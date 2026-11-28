@@ -1,0 +1,1047 @@
+using Godot;
+using OcarinaForge.Import;
+using OcarinaForge.Project;
+using System.Text;
+
+namespace OcarinaForge.Generated;
+
+/// <summary>Writes native Godot resources from a dump. The CLI and the editor plugin both call <see cref="Generate"/>.</summary>
+public static partial class ProjectEmitter
+{
+    public static int Generate()
+    {
+        string projectDir = ProjectSettings.GlobalizePath("res://");
+        try
+        {
+            var request = ManifestStore.LoadRequest(projectDir);
+            var dump = DumpFolder.Open(request.Dump);
+            if (request.ModelsOnly) return GenerateCatalog(projectDir, request, dump);
+            IEnumerable<MapAreas> groups = request.SelectedBancs.Count == 0
+                ? [MapAreas.Read(dump, request.Banc)]
+                : MapSelection.Resolve(dump, request.SelectedBancs)
+                    .GroupBy(banc => MapPaths.ForBanc(banc).Name)
+                    .Select(group => MapAreas.ReadSelected(dump, group));
+            var existing = ManifestStore.Load(projectDir) ?? new ManifestDocument();
+            var textureOwners = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            string selectedBanc = FieldLoader.FindBanc(dump, request.Banc)!;
+            var manifest = new ManifestDocument { Dump = dump.Root, Banc = selectedBanc };
+            foreach (var areas in groups)
+            foreach (string banc in areas.Bancs)
+            {
+                GD.Print($"Importing {MapPaths.ForBanc(banc).Scene}");
+                var result = GenerateField(dump, banc, existing, projectDir, textureOwners, areas);
+                if (banc == selectedBanc) manifest.Summary = result.Summary;
+                foreach (var (path, entry) in result.Files)
+                {
+                    existing.Files[path] = entry;
+                    manifest.Files[path] = entry;
+                }
+            }
+            ManifestStore.Save(projectDir, manifest);
+            GD.Print("generate done");
+            return 0;
+        }
+        catch (Exception exc)
+        {
+            GD.PrintErr(exc);
+            GD.Print("generate failed");
+            return 1;
+        }
+    }
+
+    static ManifestDocument GenerateField(DumpFolder dump, string banc, ManifestDocument existing, string projectDir,
+        Dictionary<string, string> textureOwners, MapAreas areas)
+    {
+        var field = FieldLoader.Load(dump, banc, includeAnimations: true, rebakeTerrain: true);
+        AstcTranscode.Apply(field);
+        var job = ProjectPlan.Build(dump, field, existing, projectDir, textureOwners, areas: areas);
+        int texturesWritten = 0;
+        int texturesSkipped = 0;
+        var failedTextures = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var texture in job.Textures)
+        {
+            if (texture.Current)
+            {
+                texturesSkipped++;
+                GD.Print($"generate texture {texture.Name} skipped");
+                continue;
+            }
+            if (!SaveTexture(texture.Image, texture.ResPath, field.Report))
+            {
+                failedTextures.Add(texture.ResPath);
+                GD.Print($"Warning: skipped {texture.Name} ({texture.Image.Codec}, 0x{texture.Image.FormatId:X4}); using the material fallback.");
+                continue;
+            }
+            texturesWritten++;
+            GD.Print($"generate texture {texture.Name} written");
+        }
+        int modelsWritten = 0;
+        int modelsSkipped = 0;
+        if (job.Map.HasWater) WriteWater();
+        foreach (var model in job.Models)
+        {
+            if (model.Current && !model.TexturePaths.Values.Any(failedTextures.Contains))
+            {
+                modelsSkipped++;
+                GD.Print($"generate model {model.Gyaml} skipped");
+                continue;
+            }
+            WriteModel(model, failedTextures);
+            modelsWritten++;
+            GD.Print($"generate model {model.Gyaml} written");
+        }
+        if (job.Map.Current) GD.Print($"generate map skipped {job.Map.Paths.Scene}");
+        else
+        {
+            WriteMap(job, dump);
+            GD.Print($"generate map written {job.Map.Paths.Scene}");
+        }
+        var manifest = ProjectPlan.ToManifest(job);
+        foreach (string path in failedTextures) manifest.Files.Remove(path);
+        foreach (var model in job.Models.Where(item => item.TexturePaths.Values.Any(failedTextures.Contains)))
+            foreach (var output in model.Outputs) manifest.Files.Remove(output.ResPath);
+        manifest.Summary.TexturesOk = texturesWritten + texturesSkipped;
+        manifest.Summary.Bc7Bytes = field.Bc7Bytes;
+        GD.Print($"generate models {job.Models.Count} written {modelsWritten} skipped {modelsSkipped}");
+        GD.Print($"generate textures {job.Textures.Count} written {texturesWritten} skipped {texturesSkipped}");
+        GD.Print(field.Report.Format());
+        return manifest;
+    }
+
+    internal static int CountActorPlacements(Node? node)
+    {
+        if (node is null) return 0;
+        if (node.SceneFilePath.StartsWith("res://models/", StringComparison.Ordinal)) return 1;
+        return node.GetChildren().Sum(CountActorPlacements);
+    }
+
+    public static int Check()
+    {
+        string projectDir = ProjectSettings.GlobalizePath("res://");
+        var request = ManifestStore.LoadRequest(projectDir);
+        if (request.ModelsOnly) return CheckCatalog(projectDir);
+        string mapPath = MapPaths.ForBanc(request.Banc).Scene;
+        if (!ResourceLoader.Exists(mapPath))
+        {
+            GD.PrintErr("check map missing");
+            return 1;
+        }
+        var map = ResourceLoader.Load<PackedScene>(mapPath).Instantiate<Node3D>();
+        int actors = CountActorPlacements(map.GetNodeOrNull("Actors"));
+        int meshes = Count<MeshInstance3D>(map);
+        GD.Print($"check actors {actors}");
+        GD.Print($"check meshes {meshes}");
+        string modelPath = FirstModel();
+        if (modelPath.Length == 0)
+        {
+            GD.PrintErr("check model missing");
+            return 1;
+        }
+        var model = ResourceLoader.Load<PackedScene>(modelPath).Instantiate<Node3D>();
+        var skeleton = Find<Skeleton3D>(model);
+        var player = Find<AnimationPlayer>(model);
+        GD.Print($"check skeleton {skeleton?.GetBoneCount() ?? -1}");
+        GD.Print(player is null ? "check animation missing" : "check animation player");
+        int clips = player?.GetAnimationLibrary("")?.GetAnimationListSize() ?? 0;
+        GD.Print(clips == 0 ? "check curves not imported" : $"check clips {clips}");
+        string manifest = Path.Combine(ProjectSettings.GlobalizePath("res://"), ".ocarina", "manifest.json");
+        GD.Print(File.Exists(manifest) ? "check manifest" : "check manifest missing");
+        map.Free();
+        model.Free();
+        if (actors <= 0 || meshes <= 0 || player is null || skeleton is null || !File.Exists(manifest)) return 1;
+        GD.Print("check ok");
+        return 0;
+    }
+
+    static void WriteModel(ModelJob job, IReadOnlySet<string>? failedTextures = null)
+    {
+        var textures = new Dictionary<string, Texture2D>(StringComparer.Ordinal);
+        var materials = new Dictionary<string, Material>(StringComparer.Ordinal);
+        var meshes = new Dictionary<string, ArrayMesh>(StringComparer.Ordinal);
+        var parts = job.Model.Parts.Where(ProjectPaths.Drawn).ToArray();
+        foreach (var group in parts.GroupBy(part => MaterialPath(job, part), StringComparer.Ordinal))
+        {
+            var part = group.Last();
+            materials.Add(group.Key, group.Key == ProjectPaths.WaterMaterial ? LoadUncached<Material>(group.Key) : WriteMaterial(job, part, textures, failedTextures));
+        }
+        bool hasFar = parts.Any(part => part.Lod > 0);
+        var root = new Node3D { Name = ProjectPaths.Safe(job.Gyaml) };
+        root.SetMeta("ocarina_source", job.ModelPath);
+        root.SetMeta("ocarina_animation", job.Model.Clips.Count == 0
+            ? "FSKA curves are not imported. Skeleton3D is the bind pose. AnimationPlayer has an empty library."
+            : $"{job.Model.Clips.Count} FSKA clips. Playback is 30 frames per second, which was not measured on a retail file. Cubic curves are sampled as Hermite.");
+        var names = AddSkeleton(root, job.Model.Skeleton);
+        var skeleton = root.GetNode<Skeleton3D>("Skeleton");
+        Skin? skin = skeleton.GetBoneCount() > 0 && job.Model.Parts.Any(part => part.Weights is { Count: > 0 })
+            ? skeleton.CreateSkinFromRestTransforms()
+            : null;
+        var player = new AnimationPlayer { Name = "AnimationPlayer" };
+        var library = Library(job.Model.Clips, names);
+        if (job.Model.Clips.Count > 0)
+        {
+            string path = ProjectPaths.Animations(job.Gyaml);
+            Save(library, path, ResourceSaver.SaverFlags.Compress);
+            library.SetPathCache(path);
+        }
+        player.AddAnimationLibrary("", library);
+        root.AddChild(player);
+        var used = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var part in parts)
+        {
+            string meshPath = ProjectPaths.Mesh(job.Gyaml, part.Name, part.Lod);
+            if (!meshes.TryGetValue(meshPath, out var mesh))
+            {
+                mesh = MakeMesh(part, reverseWinding: true, boneCount: skeleton.GetBoneCount());
+                Save(mesh, meshPath);
+                mesh.SetPathCache(meshPath);
+                meshes.Add(meshPath, mesh);
+            }
+            string name = NodeName(part.Name, part.Lod);
+            string nodeName = name;
+            int n = 2;
+            while (!used.Add("node:" + nodeName)) nodeName = name + "_" + n++;
+            var body = new MeshInstance3D
+            {
+                Name = nodeName,
+                Mesh = mesh,
+                MaterialOverride = materials[MaterialPath(job, part)],
+                CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+            };
+            ApplyRange(body, part, hasFar);
+            if (skin is not null && part.Weights is { Count: > 0 })
+            {
+                body.Skin = skin;
+                skeleton.AddChild(body);
+                body.Skeleton = new NodePath("..");
+            }
+            else root.AddChild(body);
+        }
+        Own(root);
+        var packed = new PackedScene();
+        if (packed.Pack(root) != Error.Ok) throw new InvalidOperationException($"could not pack {job.Gyaml}");
+        Save(packed, ProjectPaths.ModelScene(job.Gyaml));
+        root.Free();
+        GC.KeepAlive(textures);
+        GC.KeepAlive(materials);
+        GC.KeepAlive(meshes);
+        GC.KeepAlive(library);
+    }
+
+    static StandardMaterial3D WriteMaterial(ModelJob job, ImportedPart part, Dictionary<string, Texture2D> textures,
+        IReadOnlySet<string>? failedTextures)
+    {
+        string path = MaterialPath(job, part);
+        var material = new StandardMaterial3D { Roughness = 0.85f, ResourceName = ProjectPaths.Safe(ProjectPlan.MaterialKey(part)) };
+        if (!part.DoubleSided) material.CullMode = BaseMaterial3D.CullModeEnum.Back;
+        else material.CullMode = BaseMaterial3D.CullModeEnum.Disabled;
+        if (part.Alpha == "mask")
+        {
+            material.Transparency = BaseMaterial3D.TransparencyEnum.AlphaScissor;
+            material.AlphaScissorThreshold = (float)part.Cutoff;
+        }
+        else if (part.Alpha == "blend")
+            material.Transparency = BaseMaterial3D.TransparencyEnum.Alpha;
+        if (part.Texture.Length > 0 && job.TexturePaths.TryGetValue(part.Texture, out var texturePath) && failedTextures?.Contains(texturePath) != true && ResourceLoader.Exists(texturePath))
+        {
+            if (!textures.TryGetValue(texturePath, out var texture))
+            {
+                texture = LoadUncached<Texture2D>(texturePath);
+                textures.Add(texturePath, texture);
+            }
+            material.AlbedoTexture = texture;
+            if (job.Textures.TryGetValue(part.Texture, out var image))
+                material.AlbedoTextureForceSrgb = image.Srgb;
+        }
+        if (material.AlbedoTexture is null)
+        {
+            var (r, g, b) = FlatColour.For(part.Material, part.Texture);
+            material.AlbedoColor = new Color(r, g, b);
+            material.Transparency = BaseMaterial3D.TransparencyEnum.Disabled;
+        }
+        Save(material, path);
+        material.SetPathCache(path);
+        return material;
+    }
+
+    static string MaterialPath(ModelJob job, ImportedPart part) =>
+        ProjectPlan.UsesSharedWater(part, job.TexturePaths) ? ProjectPaths.WaterMaterial : job.MaterialPaths[ProjectPlan.MaterialKey(part)];
+
+    static void WriteWater()
+    {
+        if (ResourceLoader.Exists(ProjectPaths.WaterMaterial)) return;
+        var material = new StandardMaterial3D
+        {
+            ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
+            Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
+            AlbedoColor = new Color(0.35f, 0.55f, 0.55f, 0.2f),
+            DepthDrawMode = BaseMaterial3D.DepthDrawModeEnum.Disabled,
+            CullMode = BaseMaterial3D.CullModeEnum.Disabled,
+            Roughness = 0.85f,
+        };
+        Save(material, ProjectPaths.WaterMaterial);
+    }
+
+    static void WriteMap(ProjectJob job, DumpFolder dump)
+    {
+        var paths = job.Map.Paths;
+        var map = new Node3D { Name = paths.Name };
+        map.SetMeta("ocarina_age", paths.Age);
+        map.SetMeta("ocarina_banc", job.Banc);
+        var terrain = job.Field.Terrain;
+        if (job.Map.GroundBakeSources.Length > 0)
+        {
+            var ground = BakedFieldHeightMap.Read(dump, job.Map.GroundBakeSources);
+            WriteGroundHeightMap(ground, job.Banc, paths);
+            terrain = job.Field.TerrainWithBakedGround(ground);
+            map.SetMeta("ocarina_ground_height", paths.GroundHeightMap);
+            int tiles = job.Map.GroundBakeSources.Count(source => source.Length > 0);
+            GD.Print($"generate baked ground height from {tiles}/{job.Map.GroundBakeSources.Length} tiles");
+            if (terrain is not null && job.Map.HasTerrain)
+                GD.Print($"generate ground terrain mesh {terrain.Indices.Count / 3} triangles");
+        }
+        var environment = AddRig(map);
+        var terrainResources = job.Map.HasTerrain && terrain is not null ? AddTerrain(map, job.Field, terrain, paths) : null;
+        bool hasNavigation = job.Map.NavigationSources.Count > 0;
+        Own(map);
+        using var scene = new PackedScene();
+        try
+        {
+            WriteActorPlacements(job);
+            if (hasNavigation) WriteNavigation(dump, job.Map.NavigationSources, paths);
+            if (scene.Pack(map) != Error.Ok) throw new InvalidOperationException($"could not pack {paths.Scene}");
+            WriteMapScene(scene, hasNavigation, paths);
+        }
+        finally
+        {
+            map.Free();
+            GC.KeepAlive(terrainResources);
+            GC.KeepAlive(environment);
+        }
+    }
+
+    static void WriteNavigation(DumpFolder dump, List<NavigationTileSource> sources, MapPaths paths)
+    {
+        var navigation = HyruleFieldNavigation.Read(dump, sources);
+        var root = new Node3D { Name = "Navigation" };
+        var resources = new List<NavigationMesh>(sources.Count);
+        foreach (var tile in navigation.Tiles)
+        {
+            var mesh = new NavigationMesh
+            {
+                ResourceName = $"Hyrule Field {tile.Source.Name}",
+                Vertices = Array.ConvertAll(tile.Vertices, NavigationPoint),
+            };
+            foreach (var polygon in tile.Polygons) mesh.AddPolygon(polygon);
+            string path = paths.NavigationTile(tile.Source.Name);
+            Save(mesh, path, ResourceSaver.SaverFlags.Compress);
+            mesh.SetPathCache(path);
+            resources.Add(mesh);
+            root.AddChild(new NavigationRegion3D
+            {
+                Name = tile.Source.Name,
+                Position = NavigationPoint(tile.Source.Center),
+                NavigationMesh = mesh,
+                UseEdgeConnections = false,
+            });
+        }
+        var links = new Node3D { Name = "SeamLinks" };
+        root.AddChild(links);
+        foreach (var seam in navigation.Seams)
+        {
+            links.AddChild(new NavigationLink3D
+            {
+                Name = $"Seam_{links.GetChildCount() + 1}",
+                StartPosition = NavigationPoint(seam.Start),
+                EndPosition = NavigationPoint(seam.End),
+            });
+        }
+        GD.Print($"generate navigation {navigation.Tiles.Count}/256 regions, {navigation.Seams.Count} seam links");
+        if (navigation.UnpairedRecords > 0)
+            GD.PushWarning($"navigation has {navigation.UnpairedRecords} unpaired tile seam records");
+        Own(root);
+        using var scene = new PackedScene();
+        try
+        {
+            if (scene.Pack(root) != Error.Ok) throw new InvalidOperationException("could not pack navigation");
+            Save(scene, paths.Navigation, ResourceSaver.SaverFlags.Compress);
+        }
+        finally
+        {
+            root.Free();
+            GC.KeepAlive(resources);
+        }
+    }
+
+    static Vector3 NavigationPoint(Vec3 point) => new((float)point.X, (float)point.Y, (float)point.Z);
+
+    static void WriteActorPlacements(ProjectJob job)
+    {
+        var areas = job.Map.Areas!;
+        var paths = job.Map.Paths;
+        var placements = job.Models.SelectMany(model => model.Actors)
+            .GroupBy(actor => areas.Shared(job.Banc, actor.Placement)?.Area ?? areas.Area(job.Banc, actor.Placement))
+            .ToDictionary(group => group.Key, group => group.ToList(), StringComparer.Ordinal);
+        if (job.Map.WritesSharedActors)
+        {
+            foreach (string area in areas.SharedNames)
+            {
+                var shared = (placements.GetValueOrDefault(area) ?? [])
+                    .Select(actor => areas.Shared(job.Banc, actor.Placement))
+                    .OfType<MapAreas.SharedActor>();
+                WritePlacementScene(paths.SharedActors(area), "Shared", (add, _) =>
+                {
+                    foreach (var pair in shared)
+                        add(".", pair.Child, pair, ProjectPaths.ModelScene(pair.Child.Gyaml));
+                });
+            }
+        }
+        WritePlacementScene(paths.Actors, "Actors", (add, defineArea) =>
+        {
+            foreach (string area in placements.Keys.Union(areas.SharedNames).Order(StringComparer.Ordinal))
+            {
+                defineArea(area);
+                foreach (var actor in placements.GetValueOrDefault(area) ?? [])
+                    if (areas.Shared(job.Banc, actor.Placement) is null)
+                        add(area, actor.Placement, null, ProjectPaths.ModelScene(actor.Placement.Gyaml));
+                if (areas.SharedNames.Contains(area))
+                    add(area, null, null, paths.SharedActors(area));
+            }
+        });
+    }
+
+    static void WritePlacementScene(string destination, string root,
+        Action<Action<string, ActorPlacement?, MapAreas.SharedActor?, string>, Action<string>> write)
+    {
+        string stage = $"res://.ocarina/forge-actors-{Guid.NewGuid():N}";
+        string draftPath = stage + ".tscn";
+        string draftDisk = ProjectSettings.GlobalizePath(draftPath);
+        using var loader = new ActorSceneReferenceLoader();
+        var resources = new StringBuilder("[gd_scene format=3]\n\n");
+        var instances = new StringBuilder();
+        var names = new HashSet<(string Parent, string Name)>();
+        var ids = new Dictionary<string, string>(StringComparer.Ordinal);
+        write((parent, actor, shared, path) =>
+        {
+            if (!ids.TryGetValue(path, out var id))
+            {
+                id = $"forge_actor_{ids.Count + 1}";
+                ids.Add(path, id);
+                string reference = $"{stage}/{id}.tscn";
+                loader.Add(reference, path);
+                resources.AppendLine($"[ext_resource type=\"PackedScene\" path=\"{reference}\" id=\"{id}\"]");
+            }
+            string stem = actor is null ? "Shared" : $"{ProjectPaths.Safe(actor.Gyaml)}_{actor.Hash:x}";
+            string name = stem;
+            for (int suffix = 2; !names.Add((parent, name)); suffix++) name = $"{stem}_{suffix}";
+            instances.AppendLine().AppendLine($"[node name=\"{name}\" parent=\"{parent}\" instance=ExtResource(\"{id}\")]");
+            if (actor is null) return;
+            instances.AppendLine($"transform = {GD.VarToStr(ToTransform(actor.Matrix()))}");
+            instances.AppendLine($"metadata/ocarina_hash = \"{actor.Hash:x16}\"");
+            if (shared is not null)
+            {
+                WritePlacementIdentity(instances, "child", shared.Child);
+                WritePlacementIdentity(instances, "adult", shared.Adult);
+            }
+        }, area => instances.AppendLine().AppendLine($"[node name=\"{area}\" type=\"Node3D\" parent=\".\"]"));
+        resources.AppendLine().AppendLine($"[node name=\"{root}\" type=\"Node3D\"]").Append(instances);
+        try
+        {
+            File.WriteAllText(draftDisk, resources.ToString());
+            PackedScene actors;
+            ResourceLoader.AddResourceFormatLoader(loader, atFront: true);
+            try
+            {
+                actors = ResourceLoader.Load<PackedScene>(draftPath, cacheMode: ResourceLoader.CacheMode.IgnoreDeep)
+                    ?? throw new InvalidOperationException("could not pack actor placements");
+            }
+            finally
+            {
+                ResourceLoader.RemoveResourceFormatLoader(loader);
+            }
+            using (actors)
+            {
+                loader.BindDestinations();
+                Save(actors, destination, ResourceSaver.SaverFlags.Compress);
+            }
+        }
+        finally
+        {
+            File.Delete(draftDisk);
+        }
+    }
+
+    static void WritePlacementIdentity(StringBuilder output, string age, ActorPlacement actor)
+    {
+        output.AppendLine($"metadata/ocarina_{age}_hash = \"{actor.Hash:x16}\"");
+        if (actor.SourceRecord is not { } source) return;
+        Write("srt_hash", source.GetValueOrDefault("SRTHash"));
+        if (source.GetValueOrDefault("Phive") is IReadOnlyDictionary<string, object?> phive
+            && phive.GetValueOrDefault("Placement") is IReadOnlyDictionary<string, object?> placement)
+            Write("phive_id", placement.GetValueOrDefault("ID"));
+
+        void Write(string key, object? value)
+        {
+            if (value is ulong or uint or long or int)
+                output.AppendLine($"metadata/ocarina_{age}_{key} = \"{value:x}\"");
+        }
+    }
+
+    static void WriteMapScene(PackedScene scene, bool hasNavigation, MapPaths paths)
+    {
+        var children = new List<(string Name, string Path)>(2);
+        if (hasNavigation) children.Add(("Navigation", paths.Navigation));
+        children.Add(("Actors", paths.Actors));
+        string mapPath = ProjectSettings.GlobalizePath(paths.Scene);
+        string stagedPath = $"{mapPath[..^5]}.forge-{Guid.NewGuid():N}.tscn";
+        try
+        {
+            Save(scene, ProjectSettings.LocalizePath(stagedPath));
+            string text = File.ReadAllText(stagedPath);
+            int headerEnd = text.IndexOf('\n');
+            if (headerEnd < 0) throw new InvalidOperationException("could not read generated scene header");
+            using (var writer = new StreamWriter(stagedPath))
+            {
+                writer.WriteLine(text[..headerEnd].TrimEnd('\r'));
+                writer.WriteLine();
+                foreach (var (name, path) in children)
+                    writer.WriteLine($"[ext_resource type=\"PackedScene\" path=\"{path}\" id=\"forge_{name}\"]");
+                writer.Write(text[(headerEnd + 1)..]);
+                foreach (var (name, _) in children)
+                {
+                    writer.WriteLine();
+                    writer.WriteLine($"[node name=\"{name}\" parent=\".\" instance=ExtResource(\"forge_{name}\")]");
+                }
+            }
+            File.Move(stagedPath, mapPath, overwrite: true);
+        }
+        finally
+        {
+            File.Delete(stagedPath);
+        }
+    }
+
+    static void WriteGroundHeightMap(BakedFieldHeightMap ground, string banc, MapPaths paths)
+    {
+        var bytes = new byte[ground.Samples.Length * sizeof(float)];
+        Buffer.BlockCopy(ground.Samples, 0, bytes, 0, bytes.Length);
+        if (!BitConverter.IsLittleEndian)
+        {
+            for (int offset = 0; offset < bytes.Length; offset += sizeof(float))
+                Array.Reverse(bytes, offset, sizeof(float));
+        }
+        int size = BakedFieldHeightMap.Size;
+        var image = Image.CreateFromData(size, size, false, Image.Format.Rf, bytes);
+        image.ResourceName = "Hyrule Field Baked Ground";
+        image.SetMeta("world_origin_xz", new Vector2I(BakedFieldHeightMap.Origin, BakedFieldHeightMap.Origin));
+        image.SetMeta("metres_per_sample", 1);
+        image.SetMeta("source_banc", banc);
+        Save(image, paths.GroundHeightMap, ResourceSaver.SaverFlags.Compress);
+    }
+
+    static Resource[] AddTerrain(Node3D map, ImportedField field, ImportedPart terrain, MapPaths paths)
+    {
+        string disk = ProjectSettings.GlobalizePath(paths.TerrainShader);
+        Directory.CreateDirectory(Path.GetDirectoryName(disk)!);
+        File.WriteAllText(disk, TerrainShaderText.Code);
+        var mesh = MakeMesh(terrain, flipV: true);
+        Save(mesh, paths.TerrainMesh);
+        mesh.SetPathCache(paths.TerrainMesh);
+        var (material, shader) = TerrainMaterial(field, paths);
+        Save(material, paths.TerrainMaterial);
+        material.SetPathCache(paths.TerrainMaterial);
+        var body = new TerrainAlbedo
+        {
+            Name = "Terrain",
+            Mesh = mesh,
+            MaterialOverride = material,
+            CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+        };
+        map.AddChild(body);
+        int triangles = terrain.Indices.Count / 3;
+        int stride = triangles > 20000 ? triangles / 20000 : 1;
+        var vertices = new Vector3[terrain.Positions.Count];
+        for (int i = 0; i < vertices.Length; i++)
+        {
+            var point = terrain.Positions[i];
+            vertices[i] = new Vector3((float)point.X, (float)point.Y, (float)point.Z);
+        }
+        var indices = new List<int>(Math.Min(triangles, 20000) * 3);
+        for (int tri = 0; tri < triangles; tri += stride)
+        {
+            indices.Add(terrain.Indices[tri * 3]);
+            indices.Add(terrain.Indices[tri * 3 + 1]);
+            indices.Add(terrain.Indices[tri * 3 + 2]);
+        }
+        var occluder = new ArrayOccluder3D();
+        occluder.SetArrays(vertices, indices.ToArray());
+        Save(occluder, paths.TerrainOccluder);
+        occluder.SetPathCache(paths.TerrainOccluder);
+        map.AddChild(new OccluderInstance3D { Name = "TerrainOccluder", Occluder = occluder });
+        return shader is null ? [mesh, material, occluder] : [mesh, material, occluder, shader];
+    }
+
+    static (Material Material, Shader? Shader) TerrainMaterial(ImportedField field, MapPaths paths)
+    {
+        var images = new Godot.Collections.Array<Image>();
+        for (int i = 0; i < field.TerrainAlbedo.Count; i++)
+        {
+            var picture = Picture(field.TerrainAlbedo[i], field.Report);
+            if (picture is null)
+            {
+                images.Clear();
+                break;
+            }
+            images.Add(picture);
+        }
+        if (images.Count > 0)
+        {
+            var uniform = UniformLayers(images);
+            if (uniform.Count == images.Count && SaveLayers(uniform, paths))
+            {
+                var shader = new Shader { Code = TerrainShaderText.Code };
+                shader.SetPathCache(paths.TerrainShader);
+                return (new ShaderMaterial { Shader = shader }, shader);
+            }
+            field.Report.AddReason("terrain texture array was rejected");
+        }
+        return (new StandardMaterial3D
+        {
+            AlbedoColor = new Color(0.45f, 0.38f, 0.22f),
+            CullMode = BaseMaterial3D.CullModeEnum.Disabled,
+            Roughness = 1,
+        }, null);
+    }
+
+    static Godot.Environment AddRig(Node3D root)
+    {
+        var environment = new Godot.Environment
+        {
+            BackgroundMode = Godot.Environment.BGMode.Color,
+            BackgroundColor = new Color(EditorRig.BackgroundR, EditorRig.BackgroundG, EditorRig.BackgroundB),
+            AmbientLightSource = Godot.Environment.AmbientSource.Color,
+            AmbientLightColor = new Color(EditorRig.AmbientR, EditorRig.AmbientG, EditorRig.AmbientB),
+            AmbientLightEnergy = EditorRig.AmbientEnergy,
+            TonemapMode = Godot.Environment.ToneMapper.Aces,
+            TonemapExposure = EditorRig.Exposure,
+        };
+        root.AddChild(new WorldEnvironment { Name = "WorldEnvironment", Environment = environment });
+        var sun = new DirectionalLight3D
+        {
+            Name = "Sun",
+            LightColor = new Color(EditorRig.SunR, EditorRig.SunG, EditorRig.SunB),
+            LightEnergy = EditorRig.SunEnergy,
+            ShadowEnabled = false,
+        };
+        sun.LookAtFromPosition(new Vector3(EditorRig.SunX, EditorRig.SunY, EditorRig.SunZ), Vector3.Zero, Vector3.Up);
+        root.AddChild(sun);
+        return environment;
+    }
+
+    static List<(string Original, string Unique)> AddSkeleton(Node3D root, List<ImportedBone> bones)
+    {
+        var skeleton = new Skeleton3D { Name = "Skeleton" };
+        var used = new HashSet<string>(StringComparer.Ordinal);
+        var names = new List<(string, string)>();
+        foreach (var bone in bones)
+        {
+            string unique = ProjectPaths.Safe(bone.Name);
+            if (unique.Length == 0) unique = "bone";
+            string candidate = unique;
+            int n = 2;
+            while (!used.Add(candidate)) candidate = unique + "_" + n++;
+            names.Add((bone.Name, candidate));
+            skeleton.AddBone(candidate);
+        }
+        for (int i = 0; i < bones.Count; i++)
+        {
+            var bone = bones[i];
+            if (bone.Parent >= 0 && bone.Parent < bones.Count && bone.Parent != i)
+                skeleton.SetBoneParent(i, bone.Parent);
+            var quat = new Quaternion((float)bone.Rx, (float)bone.Ry, (float)bone.Rz, (float)bone.Rw);
+            if (quat.LengthSquared() < 1e-8f) quat = Quaternion.Identity;
+            else quat = quat.Normalized();
+            var scale = new Vector3((float)bone.Sx, (float)bone.Sy, (float)bone.Sz);
+            var rest = new Transform3D(new Basis(quat).Scaled(scale), new Vector3((float)bone.Px, (float)bone.Py, (float)bone.Pz));
+            skeleton.SetBoneRest(i, rest);
+            skeleton.SetBonePosePosition(i, rest.Origin);
+            skeleton.SetBonePoseRotation(i, quat);
+            skeleton.SetBonePoseScale(i, scale);
+        }
+        root.AddChild(skeleton);
+        return names;
+    }
+
+    static AnimationLibrary Library(List<ImportedClip> clips, List<(string Original, string Unique)> bones)
+    {
+        var library = new AnimationLibrary();
+        var used = new HashSet<string>(StringComparer.Ordinal);
+        var boneNames = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var (original, unique) in bones) boneNames.TryAdd(original, unique);
+        foreach (var clip in clips)
+        {
+            var animation = new Animation { Length = Math.Max(clip.FrameCount / 30f, 1f / 30f) };
+            animation.LoopMode = clip.Loop ? Animation.LoopModeEnum.Linear : Animation.LoopModeEnum.None;
+            foreach (var track in clip.Bones)
+            {
+                if (!boneNames.TryGetValue(track.Bone, out var bone) || track.Keys.Count == 0) continue;
+                var path = new NodePath("Skeleton:" + bone);
+                int pos = animation.AddTrack(Animation.TrackType.Position3D);
+                int rot = animation.AddTrack(Animation.TrackType.Rotation3D);
+                int scale = animation.AddTrack(Animation.TrackType.Scale3D);
+                animation.TrackSetPath(pos, path);
+                animation.TrackSetPath(rot, path);
+                animation.TrackSetPath(scale, path);
+                float end = 0;
+                foreach (var key in track.Keys)
+                {
+                    float time = key.Frame / 30f;
+                    end = Math.Max(end, time);
+                    animation.PositionTrackInsertKey(pos, time, new Vector3(key.Px, key.Py, key.Pz));
+                    var quat = new Quaternion(key.Rx, key.Ry, key.Rz, key.Rw);
+                    quat = quat.LengthSquared() < 1e-8f ? Quaternion.Identity : quat.Normalized();
+                    animation.RotationTrackInsertKey(rot, time, quat);
+                    animation.ScaleTrackInsertKey(scale, time, new Vector3(
+                        key.Sx == 0 ? 1 : key.Sx, key.Sy == 0 ? 1 : key.Sy, key.Sz == 0 ? 1 : key.Sz));
+                }
+                if (end > animation.Length) animation.Length = end;
+            }
+            if (animation.GetTrackCount() == 0) continue;
+            string name = ProjectPaths.Safe(clip.Name);
+            if (name.Length == 0) name = "clip";
+            string uniqueName = name;
+            int n = 2;
+            while (!used.Add(uniqueName)) uniqueName = name + "_" + n++;
+            library.AddAnimation(uniqueName, animation);
+        }
+        return library;
+    }
+
+    /// <summary>
+    /// Every terrain layer becomes RGBA8 at one size. Mips are rebuilt when the array is created,
+    /// because a PNG stores the base level. The array itself is not saved: <c>ResourceSaver</c>
+    /// writes a <c>Texture2DArray</c> whose images are null on the next load.
+    /// </summary>
+    static Godot.Collections.Array<Image> UniformLayers(Godot.Collections.Array<Image> images)
+    {
+        var prepared = new List<Image>();
+        foreach (var source in images)
+        {
+            var copy = (Image)source.Duplicate();
+            if (copy.IsCompressed()) copy.Decompress();
+            if (copy.GetFormat() != Image.Format.Rgba8) copy.Convert(Image.Format.Rgba8);
+            if (copy.GetWidth() <= 0 || copy.GetHeight() <= 0) continue;
+            prepared.Add(copy);
+        }
+        var uniform = new Godot.Collections.Array<Image>();
+        if (prepared.Count == 0) return uniform;
+        int width = prepared.Max(image => image.GetWidth());
+        int height = prepared.Max(image => image.GetHeight());
+        width = Math.Clamp(width, 4, 1024);
+        height = Math.Clamp(height, 4, 1024);
+        foreach (var image in prepared)
+        {
+            if (image.GetWidth() != width || image.GetHeight() != height)
+                image.Resize(width, height, Image.Interpolation.Lanczos);
+            if (image.HasMipmaps()) image.ClearMipmaps();
+            uniform.Add(image);
+        }
+        return uniform;
+    }
+
+    static bool SaveLayers(Godot.Collections.Array<Image> layers, MapPaths paths)
+    {
+        for (int i = 0; i < layers.Count; i++)
+        {
+            string disk = ProjectSettings.GlobalizePath(paths.TerrainLayer(i));
+            Directory.CreateDirectory(Path.GetDirectoryName(disk)!);
+            if (layers[i].SavePng(disk) != Error.Ok) return false;
+        }
+        return true;
+    }
+
+    public static int Probe(bool load)
+    {
+        string arrayPath = "res://maps/HyruleField/probe-array.res";
+        string png = ProjectSettings.GlobalizePath("res://maps/HyruleField/probe.png");
+        if (!load)
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(png)!);
+            var image = Image.CreateEmpty(8, 8, false, Image.Format.Rgba8);
+            image.Fill(new Color(0.2f, 0.4f, 0.6f));
+            var layers = new Godot.Collections.Array<Image> { image, (Image)image.Duplicate() };
+            var array = new Texture2DArray();
+            if (array.CreateFromImages(layers) != Error.Ok) throw new InvalidOperationException("rgba array rejected");
+            Save(array, arrayPath);
+            if (image.SavePng(png) != Error.Ok) throw new InvalidOperationException("png save failed");
+            GD.Print("probe saved");
+            return 0;
+        }
+        GD.Print(Describe("array", arrayPath));
+        var loaded = Image.LoadFromFile(png);
+        GD.Print(loaded is null || loaded.IsEmpty() ? "probe png image null" : $"probe png image ok {loaded.GetWidth()}x{loaded.GetHeight()}");
+        if (loaded is not null && !loaded.IsEmpty())
+        {
+            var layers = new Godot.Collections.Array<Image> { loaded };
+            var rebuilt = new Texture2DArray();
+            Error error = rebuilt.CreateFromImages(layers);
+            GD.Print(error == Error.Ok && rebuilt.GetLayers() == 1 && rebuilt.GetWidth() == 8
+                ? $"probe bind ok {rebuilt.GetWidth()}x{rebuilt.GetHeight()} layers {rebuilt.GetLayers()}"
+                : $"probe bind failed {error} layers {rebuilt.GetLayers()}");
+        }
+        return 0;
+    }
+
+    static string Describe(string label, string path)
+    {
+        var array = ResourceLoader.Load<Texture2DArray>(path, cacheMode: ResourceLoader.CacheMode.Ignore);
+        if (array is null) return $"probe {label} missing";
+        var image = array.GetLayerData(0);
+        string state = image is null || image.IsEmpty() ? "image null" : $"image ok {image.GetWidth()}x{image.GetHeight()}";
+        return $"probe {label} layers {array.GetLayers()} {state}";
+    }
+
+    static void ApplyRange(GeometryInstance3D body, ImportedPart part, bool hasFar)
+    {
+        if (hasFar && part.Lod == 0)
+        {
+            body.VisibilityRangeEnd = EditorRig.LodNearEnd;
+            body.VisibilityRangeEndMargin = 0;
+            body.VisibilityRangeFadeMode = GeometryInstance3D.VisibilityRangeFadeModeEnum.Disabled;
+        }
+        else if (part.Lod > 0)
+        {
+            body.VisibilityRangeBegin = EditorRig.LodNearEnd;
+            body.VisibilityRangeBeginMargin = 0;
+            body.VisibilityRangeEnd = EditorRig.LodFarEnd;
+            body.VisibilityRangeFadeMode = GeometryInstance3D.VisibilityRangeFadeModeEnum.Disabled;
+        }
+    }
+
+    static ArrayMesh MakeMesh(ImportedPart part, bool reverseWinding = false, int boneCount = 0, bool flipV = false)
+    {
+        var vertices = new Vector3[part.Positions.Count];
+        for (int i = 0; i < vertices.Length; i++)
+        {
+            var point = part.Positions[i];
+            vertices[i] = new Vector3((float)point.X, (float)point.Y, (float)point.Z);
+        }
+        Vector2[]? uvs = null;
+        if (part.Uvs is { Count: > 0 } && part.Uvs.Count == part.Positions.Count)
+        {
+            uvs = new Vector2[part.Uvs.Count];
+            for (int i = 0; i < uvs.Length; i++)
+            {
+                var uv = part.Uvs[i];
+                uvs[i] = new Vector2((float)uv.U, flipV ? 1f - (float)uv.V : (float)uv.V);
+            }
+        }
+        Vector3[]? normals = null;
+        if (part.Normals is { Count: > 0 } && part.Normals.Count == part.Positions.Count)
+        {
+            normals = new Vector3[part.Normals.Count];
+            for (int i = 0; i < normals.Length; i++)
+            {
+                var normal = part.Normals[i];
+                normals[i] = new Vector3((float)normal.X, (float)normal.Y, (float)normal.Z);
+            }
+        }
+        Vector2[]? uv2 = null;
+        Color[]? colors = null;
+        if (part.MaterialLayers is { Count: > 0 } && part.MaterialLayers.Count == part.Positions.Count)
+        {
+            uv2 = new Vector2[part.MaterialLayers.Count];
+            colors = new Color[part.MaterialLayers.Count];
+            for (int i = 0; i < uv2.Length; i++)
+            {
+                float other = part.MaterialLayerB is { Count: > 0 } && i < part.MaterialLayerB.Count ? part.MaterialLayerB[i] : -1;
+                float mix = part.MaterialBlend is { Count: > 0 } && i < part.MaterialBlend.Count ? part.MaterialBlend[i] : 0;
+                uv2[i] = new Vector2(part.MaterialLayers[i], other);
+                colors[i] = new Color(mix, 0, 0, 1);
+            }
+        }
+        var arrays = new Godot.Collections.Array();
+        arrays.Resize((int)Mesh.ArrayType.Max);
+        arrays[(int)Mesh.ArrayType.Vertex] = vertices;
+        var indices = part.Indices.ToArray();
+        // BFRES actor meshes face counterclockwise. Godot culls the opposite side.
+        if (reverseWinding)
+            for (int i = 0; i + 2 < indices.Length; i += 3)
+                (indices[i + 1], indices[i + 2]) = (indices[i + 2], indices[i + 1]);
+        arrays[(int)Mesh.ArrayType.Index] = indices;
+        if (uvs is not null) arrays[(int)Mesh.ArrayType.TexUV] = uvs;
+        if (uv2 is not null) arrays[(int)Mesh.ArrayType.TexUV2] = uv2;
+        if (colors is not null) arrays[(int)Mesh.ArrayType.Color] = colors;
+        if (normals is not null) arrays[(int)Mesh.ArrayType.Normal] = normals;
+        var flags = (Mesh.ArrayFormat)0;
+        if (part.Weights is { Count: > 0 } && part.Weights.Count == part.Positions.Count)
+        {
+            bool eight = part.Weights.Any(skin => skin.HasExtraInfluences);
+            int slots = eight ? 8 : 4;
+            if (eight) flags = Mesh.ArrayFormat.FlagUse8BoneWeights;
+            var bones = new int[part.Weights.Count * slots];
+            var weights = new float[part.Weights.Count * slots];
+            for (int i = 0; i < part.Weights.Count; i++)
+            {
+                var skin = part.Weights[i];
+                int at = i * slots;
+                int Bone(int index) => boneCount > 0 && (uint)index >= (uint)boneCount ? 0 : index;
+                bones[at] = Bone(skin.A);
+                bones[at + 1] = Bone(skin.B);
+                bones[at + 2] = Bone(skin.C);
+                bones[at + 3] = Bone(skin.D);
+                weights[at] = skin.Wa;
+                weights[at + 1] = skin.Wb;
+                weights[at + 2] = skin.Wc;
+                weights[at + 3] = skin.Wd;
+                if (!eight) continue;
+                bones[at + 4] = Bone(skin.E);
+                bones[at + 5] = Bone(skin.F);
+                bones[at + 6] = Bone(skin.G);
+                bones[at + 7] = Bone(skin.H);
+                weights[at + 4] = skin.We;
+                weights[at + 5] = skin.Wf;
+                weights[at + 6] = skin.Wg;
+                weights[at + 7] = skin.Wh;
+            }
+            arrays[(int)Mesh.ArrayType.Bones] = bones;
+            arrays[(int)Mesh.ArrayType.Weights] = weights;
+        }
+        var mesh = new ArrayMesh();
+        mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays, flags: flags);
+        return mesh;
+    }
+
+    static bool SaveTexture(CompressedTexture image, string resPath, LoadReport report)
+    {
+        using var picture = Picture(image, report);
+        if (picture is null) return false;
+        using var texture = ImageTexture.CreateFromImage(picture);
+        texture.ResourceName = image.Name;
+        Save(texture, resPath);
+        return true;
+    }
+
+    static Image? Picture(CompressedTexture image, LoadReport report)
+    {
+        var format = image.Codec switch
+        {
+            GpuCodec.Bc7 => Image.Format.BptcRgba,
+            GpuCodec.Bc6 when image.FormatId == 0x1F0A => Image.Format.BptcRgbfu,
+            GpuCodec.Bc6 when image.FormatId == 0x1F05 => Image.Format.BptcRgbf,
+            GpuCodec.Bc1 => Image.Format.Dxt1,
+            GpuCodec.Bc3 => Image.Format.Dxt5,
+            GpuCodec.Bc4 => Image.Format.RgtcR,
+            GpuCodec.Bc5 => Image.Format.RgtcRg,
+            GpuCodec.Rgba8 => Image.Format.Rgba8,
+            GpuCodec.Astc when image.BlockW == 4 && image.BlockH == 4 => Image.Format.Astc4X4,
+            GpuCodec.Astc when image.BlockW == 8 && image.BlockH == 8 => Image.Format.Astc8X8,
+            _ => (Image.Format?)null,
+        };
+        if (format is null || image.Blocks.Length == 0)
+        {
+            report.AddReason($"{image.Name}: {image.Codec} is not uploaded");
+            report.TexturesFailed++;
+            return null;
+        }
+        bool pixels = image.Codec == GpuCodec.Rgba8;
+        int blockW = image.BlockW > 0 ? image.BlockW : pixels ? 1 : 4;
+        int blockH = image.BlockH > 0 ? image.BlockH : blockW;
+        int bytes = image.BytesPerBlock > 0 ? image.BytesPerBlock : pixels ? 4 : 16;
+        int mip0 = MipChain.LevelBytes(image.Width, image.Height, blockW, blockH, bytes, pixels);
+        if (image.Blocks.Length < mip0)
+        {
+            report.AddReason($"{image.Name}: mip 0 has {image.Blocks.Length} bytes, needs {mip0}");
+            report.TexturesFailed++;
+            return null;
+        }
+        bool chain = image.Blocks.Length > mip0;
+        byte[] data = chain
+            ? MipChain.Fit(image.Width, image.Height, blockW, blockH, bytes, pixels, image.Blocks)
+            : image.Blocks.AsSpan(0, mip0).ToArray();
+        var picture = Image.CreateFromData(image.Width, image.Height, chain, format.Value, data);
+        if (picture is not null && !picture.IsEmpty()) return picture;
+        picture?.Dispose();
+        report.AddReason($"{image.Name}: Godot rejected the image data");
+        report.TexturesFailed++;
+        return null;
+    }
+
+    static void Save(Resource resource, string resPath, ResourceSaver.SaverFlags flags = ResourceSaver.SaverFlags.None)
+    {
+        string disk = ProjectSettings.GlobalizePath(resPath);
+        Directory.CreateDirectory(Path.GetDirectoryName(disk)!);
+        Error err = ResourceSaver.Save(resource, resPath, flags);
+        if (err != Error.Ok) throw new InvalidOperationException($"save {resPath} returned {err}");
+    }
+
+    static T LoadUncached<T>(string resPath) where T : Resource
+    {
+        // Avoid resurrecting a cached native resource whose .NET wrapper is awaiting finalization.
+        var loaded = ResourceLoader.Load<T>(resPath, cacheMode: ResourceLoader.CacheMode.IgnoreDeep)
+            ?? throw new InvalidOperationException($"could not load {resPath}");
+        loaded.SetPathCache(resPath);
+        return loaded;
+    }
+
+    static void Own(Node root)
+    {
+        var stack = new Stack<Node>();
+        stack.Push(root);
+        while (stack.Count > 0)
+        {
+            var node = stack.Pop();
+            foreach (var child in node.GetChildren())
+            {
+                if (child.Owner is null) child.Owner = root;
+                stack.Push(child);
+            }
+        }
+    }
+
+    internal static Transform3D ToTransform(double[] matrix) => new(
+        new Basis(
+            new Vector3((float)matrix[0], (float)matrix[4], (float)matrix[8]),
+            new Vector3((float)matrix[1], (float)matrix[5], (float)matrix[9]),
+            new Vector3((float)matrix[2], (float)matrix[6], (float)matrix[10])),
+        new Vector3((float)matrix[3], (float)matrix[7], (float)matrix[11]));
+
+    static string NodeName(string name, int lod)
+    {
+        string safe = ProjectPaths.Safe(name);
+        if (safe.Length == 0) safe = "part";
+        return lod == 0 ? safe : safe + "_lod" + lod;
+    }
+
+    static string FirstModel()
+    {
+        var dir = DirAccess.Open("res://models");
+        if (dir is null) return "";
+        dir.ListDirBegin();
+        while (true)
+        {
+            string folder = dir.GetNext();
+            if (folder.Length == 0) return "";
+            if (!dir.CurrentIsDir() || folder.StartsWith('.')) continue;
+            string scene = $"res://models/{folder}/{folder}.tscn";
+            if (ResourceLoader.Exists(scene)) return scene;
+        }
+    }
+
+    static int Count<T>(Node node) where T : Node
+    {
+        int count = node is T ? 1 : 0;
+        foreach (var child in node.GetChildren()) count += Count<T>(child);
+        return count;
+    }
+
+    static T? Find<T>(Node node) where T : Node
+    {
+        if (node is T found) return found;
+        foreach (var child in node.GetChildren())
+        {
+            var nested = Find<T>(child);
+            if (nested is not null) return nested;
+        }
+        return null;
+    }
+}

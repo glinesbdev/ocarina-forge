@@ -1,0 +1,110 @@
+<Window xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="OcarinaForge.Builder.BuilderWindow" Title="Ocarina Forge Builder"
+        Width="1024" Height="724" MinWidth="850" MinHeight="610"
+        WindowStartupLocation="CenterScreen" Background="#171521" Foreground="#F5F1FB">
+  <Window.Styles>
+    <Style Selector="Border.panel">
+      <Setter Property="Background" Value="#211E2D" />
+      <Setter Property="BorderBrush" Value="#393447" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="12" />
+      <Setter Property="Padding" Value="20" />
+    </Style>
+    <Style Selector="TextBlock.muted">
+      <Setter Property="Foreground" Value="#C0B8CC" />
+    </Style>
+    <Style Selector="TextBlock.section">
+      <Setter Property="FontSize" Value="21" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+    <Style Selector="Button.primary">
+      <Setter Property="Background" Value="#87E5CD" />
+      <Setter Property="Foreground" Value="#102D2B" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="Padding" Value="18,11" />
+    </Style>
+    <Style Selector="TextBox.path">
+      <Setter Property="MinHeight" Value="36" />
+    </Style>
+  </Window.Styles>
+  <Grid Margin="30,24" RowDefinitions="Auto,*,Auto,Auto" RowSpacing="16">
+    <StackPanel Spacing="4">
+      <TextBlock Text="Ocarina Forge" FontSize="34" FontWeight="SemiBold" />
+      <TextBlock Text="Build a Godot mod project from your dump" Classes="muted" FontSize="15" />
+    </StackPanel>
+
+    <Grid Grid.Row="1" ColumnDefinitions="*,1.18*" ColumnSpacing="16" x:Name="Inputs">
+      <Border Classes="panel">
+        <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+          <StackPanel Spacing="13">
+            <TextBlock Text="Project setup" Classes="section" />
+            <StackPanel Spacing="6">
+              <TextBlock Text="Game dump" />
+              <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                <TextBox x:Name="DumpPath" Classes="path" PlaceholderText="Folder containing romfs"
+                         AutomationProperties.Name="Game dump folder" />
+                <Button Grid.Column="1" Content="Browse…" Click="BrowseDump" AutomationProperties.Name="Browse game dump" />
+              </Grid>
+              <Button x:Name="LoadMapsButton" Content="Load maps" Click="LoadMapsClick" />
+            </StackPanel>
+            <StackPanel Spacing="6">
+              <TextBlock Text="Project output" />
+              <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                <TextBox x:Name="OutputPath" Classes="path" PlaceholderText="New project folder"
+                         AutomationProperties.Name="Project output folder" />
+                <Button Grid.Column="1" Content="Browse…" Click="BrowseOutput" AutomationProperties.Name="Browse project output" />
+              </Grid>
+            </StackPanel>
+            <StackPanel Spacing="6">
+              <TextBlock Text="Godot .NET executable" />
+              <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                <TextBox x:Name="GodotPath" Classes="path" PlaceholderText="Godot 4.7.2 .NET"
+                         AutomationProperties.Name="Godot .NET executable" />
+                <Button Grid.Column="1" Content="Browse…" Click="BrowseGodot" AutomationProperties.Name="Browse Godot executable" />
+              </Grid>
+            </StackPanel>
+          </StackPanel>
+        </ScrollViewer>
+      </Border>
+
+      <Border Classes="panel" Grid.Column="1">
+        <Grid RowDefinitions="Auto,Auto,*,Auto" RowSpacing="11">
+          <TextBlock Text="Maps to include" Classes="section" />
+          <TextBox Grid.Row="1" x:Name="Search" PlaceholderText="Filter by map name or age"
+                   AutomationProperties.Name="Filter maps" />
+          <Grid Grid.Row="2">
+            <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+              <StackPanel x:Name="MapRows" Spacing="4" />
+            </ScrollViewer>
+            <TextBlock x:Name="EmptyMaps" Text="Choose a dump and load its maps." Classes="muted"
+                       TextWrapping="Wrap" VerticalAlignment="Center" HorizontalAlignment="Center" />
+          </Grid>
+          <Grid Grid.Row="3" ColumnDefinitions="*,Auto">
+            <TextBlock x:Name="SelectionCount" Text="0 selected" Classes="muted" VerticalAlignment="Center" />
+            <Button Grid.Column="1" Content="Clear selection" Click="ClearSelection" />
+          </Grid>
+        </Grid>
+      </Border>
+    </Grid>
+
+    <Expander Grid.Row="2" x:Name="BuildOutput" Header="Build output" HorizontalAlignment="Stretch">
+      <StackPanel Spacing="8">
+        <ScrollViewer MaxHeight="118" x:Name="LogScroll">
+          <TextBlock x:Name="Log" FontFamily="monospace" FontSize="12" TextWrapping="Wrap" />
+        </ScrollViewer>
+        <Button x:Name="OpenLogButton" Content="Open build log" Click="OpenBuildLog" IsVisible="False" />
+      </StackPanel>
+    </Expander>
+
+    <Grid Grid.Row="3" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="10" RowDefinitions="Auto,Auto">
+      <ProgressBar x:Name="Progress" Grid.ColumnSpan="3" Height="3" IsIndeterminate="True" IsVisible="False" Margin="0,0,0,7" />
+      <TextBlock Grid.Row="1" x:Name="Status" Text="Choose the maps you want to edit."
+                 Classes="muted" TextWrapping="Wrap" VerticalAlignment="Center" />
+      <Button Grid.Row="1" Grid.Column="1" x:Name="OpenButton" Content="Open in Godot"
+              Click="OpenProject" IsVisible="False" />
+      <Button Grid.Row="1" Grid.Column="2" x:Name="BuildButton" Content="Build project"
+              Classes="primary" Click="BuildClick" IsEnabled="False" />
+    </Grid>
+  </Grid>
+</Window>
+

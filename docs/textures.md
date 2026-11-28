@@ -1,6 +1,6 @@
 # Textures
 
-BNTX images are decoded in `ocarina_forge/formats/bntx.py`. The block-linear address is `ocarina_forge/formats/swizzle.py`. This note is the Switch 2 GOB order that the castle brick walls needed.
+The BNTX readers and block-linear addressing are in `godot/Forge.Import/Bntx/`. This note is the Switch 2 GOB order that the castle brick walls needed.
 
 ## What stayed scrambled
 
@@ -66,30 +66,4 @@ The header does not select the order. The castle albedos share this BRTI prefix 
 | `+0x34` | `textureLayout` | `0x00000000`, block height log2 0 |
 | `+0x38` | `sizeRange` | `0x000100C9` |
 
-The swizzle field is 0, so it is not a pattern id. The flags byte is `0x09` on these files and is not read as a switch. `tex-debug` prints both next to `gob switch2` or `gob tegra`.
-
-## What tex-audit reports
-
-`python -m ocarina_forge tex-audit` still lists every texture whose mip-0 size implies a different block height than the usual one. It also decodes mip 0 of each image twice, once in each GOB order, and prints both edge scores. The lower score is `smoother`. A tie is an equal score: a flat colour, a linear tile, or an image under 32 pixels on a side, where the score is 0 either way.
-
-The viewer ignores that ranking. A 16-byte element is Switch 2. A line marked `disagree` is a texture whose smoother order is not that rule. That is the check for an 8-byte image that wants the swap, or a 16-byte image that wants Tegra, including one whose flags byte is not `0x09`. The summary counts `switch2`, `tegra`, `tie`, `unscored`, and `disagree`.
-
-## Cache
-
-The glb prefix is `models-68`. Decoded BNTX images are keyed with `bntx-6`, so an old `bntx/*.bwtx` is not reused. A `bntx-6` file also stores the linear blocks. Startup pruning removes entries whose recorded version is not current; entries with no version stay until the size cap evicts them. Albedo in a packed glb is a KTX2 of those blocks (BC1, BC3, or BC7; ASTC is re-encoded to BC7) plus a JPEG or PNG fallback. The editor's geometry glb leaves those images out. They are files in the shared texture store, named by `GET /api/models/<Gyaml>/textures`, and the manifest is cached under `texman/`. See [performance.md](performance.md) and [formats.md](formats.md).
-
-## Check on a dump
-
-From the repo, with the venv active and the dump that contains `romfs`:
-
-```bash
-.venv/bin/python -m ocarina_forge tex-debug Land_HrlCastle_Wall_Brick_A_Lighter_Alb --png /tmp/lighter.png --dump ~/Games/Longshot/rc/v3.0.0
-.venv/bin/python -m ocarina_forge tex-debug Land_HrlCastle_Wall_Brick_Blend_A_Alb --png /tmp/blend.png --dump ~/Games/Longshot/rc/v3.0.0
-.venv/bin/python -m ocarina_forge tex-audit --dump ~/Games/Longshot/rc/v3.0.0
-```
-
-`Lighter_Alb` should say `1024x1024`, footprint `8x5`, block height 1, `gob switch2`, flags `0x09`, swizzle `0x0000`. `Blend_A_Alb` should say footprint `6x6` and the same gob order. The PNGs should be straight bricks and plaster, not zigzag seams. In `tex-audit`, those two names should show `smoother switch2` with a lower switch2 score. A BC1 or BC4 name should say `gob tegra`. A `disagree` line is the one to paste back.
-
-## WebGPU compressed uploads
-
-On WebGPU, packed OCFG/KTX2 maps upload as BC7 or BC1 when the adapter has `texture-compression-bc`. Caps come from `renderer.backend.hasFeature`, not from the canvas context's WebGL extensions. three r187's `getFormat` maps `RGBA_BPTC_Format` itself, so Forge does not patch it. See `docs/rendering-performance.md`.
+The swizzle field is 0, so it is not a pattern id. The flags byte is `0x09` on these files and is not read as a switch.

@@ -1,0 +1,106 @@
+using Godot;
+using OcarinaForge.Project;
+
+namespace OcarinaForge.Generated;
+
+/// <summary>Editor dock. Reimport reads <c>.ocarina/project.json</c> and runs the same writer as the CLI.</summary>
+[Tool]
+public partial class OcarinaPlugin : EditorPlugin
+{
+    Control? _dock;
+
+    public override void _EnterTree()
+    {
+        var root = new VBoxContainer { Name = "OcarinaForge" };
+        var path = new LineEdit { PlaceholderText = "Dump folder" };
+        string projectDir = ProjectSettings.GlobalizePath("res://");
+        ProjectRequest request;
+        try
+        {
+            request = ManifestStore.LoadRequest(projectDir);
+            path.Text = request.Dump;
+        }
+        catch (InvalidOperationException)
+        {
+            request = new ProjectRequest();
+        }
+        var button = new Button { Text = "Reimport from dump" };
+        var status = new Label { AutowrapMode = TextServer.AutowrapMode.WordSmart };
+        button.Pressed += () =>
+        {
+            request.Dump = path.Text.Trim();
+            ManifestStore.SaveRequest(projectDir, request);
+            status.Text = "Importing. Watch the Output panel. The editor waits until it finishes.";
+            int code = ProjectEmitter.Generate();
+            status.Text = code == 0
+                ? "Import finished. New files are in FileSystem."
+                : "Import failed. The Output panel has the reason.";
+            EditorInterface.Singleton.GetResourceFilesystem().Scan();
+        };
+        root.AddChild(new Label { Text = "Ocarina Forge" });
+        root.AddChild(path);
+        root.AddChild(button);
+        var modId = new LineEdit
+        {
+            PlaceholderText = "Mod ID (owner/name)",
+            Text = LongshotPackage.DefaultId(projectDir),
+        };
+        var export = new Button { Text = "Export Longshot Mod…", Disabled = request.ModelsOnly };
+        var dialog = new EditorFileDialog
+        {
+            Title = "Export Longshot Mod",
+            Access = EditorFileDialog.AccessEnum.Filesystem,
+            FileMode = EditorFileDialog.FileModeEnum.SaveFile,
+            Filters = ["*.lsmod ; Longshot Mod"],
+            CurrentDir = projectDir,
+        };
+        export.Pressed += () =>
+        {
+            string id = modId.Text.Trim();
+            if (!LongshotPackage.ValidId(id))
+            {
+                status.Text = "Enter a mod ID such as local/my-map-mod.";
+                return;
+            }
+            dialog.CurrentFile = $"{id.Replace('/', '.')}_0.1.0.lsmod";
+            dialog.PopupCenteredRatio(0.65f);
+        };
+        dialog.FileSelected += output =>
+        {
+            try
+            {
+                EditorInterface.Singleton.SaveAllScenes();
+                var result = LongshotExport.Export(projectDir, output, modId.Text.Trim());
+                foreach (string warning in result.Warnings) GD.PushWarning(warning);
+                status.Text = result.Changes > 0
+                    ? $"Exported {result.Changes} placement changes across {result.Banks} banks.\n{output}"
+                    : "No placement transform changes to export.";
+                if (result.Changes == 0 && File.Exists(output)) status.Text += "\nThe existing package is still at this path.";
+                if (result.Warnings.Count > 0) status.Text += "\nSee the Output panel for export warnings.";
+            }
+            catch (Exception ex)
+            {
+                status.Text = $"Export failed. {ex.Message}";
+                GD.PushError(ex.ToString());
+            }
+        };
+        root.AddChild(new Label { Text = "Longshot mod ID" });
+        root.AddChild(modId);
+        root.AddChild(export);
+        root.AddChild(dialog);
+        root.AddChild(status);
+        _dock = root;
+#pragma warning disable CS0618 // Godot 4.7 prefers EditorDock. This dock still opens on the right.
+        AddControlToDock(DockSlot.RightUl, root);
+#pragma warning restore CS0618
+    }
+
+    public override void _ExitTree()
+    {
+#pragma warning disable CS0618
+        if (_dock is not null) RemoveControlFromDocks(_dock);
+#pragma warning restore CS0618
+        _dock?.QueueFree();
+        _dock = null;
+    }
+}
