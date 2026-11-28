@@ -1,5 +1,8 @@
+using System.Diagnostics;
 using System.IO.Compression;
 using System.Text.Json;
+using OcarinaForge.Cli;
+using OcarinaForge.Import;
 using Xunit;
 
 namespace OcarinaForge.Project.Tests;
@@ -38,6 +41,145 @@ public sealed class LongshotPackageTests
         finally
         {
             File.Delete(path);
+        }
+    }
+
+    [Fact]
+    public void WritesAModFolderAndReplacesOnlyItsOwnPatches()
+    {
+        string root = Path.Combine(Path.GetTempPath(), $"forge-folder-{Guid.NewGuid():N}");
+        string mods = Path.Combine(root, "mods");
+        const string child = "Banc/HyruleField/HyruleField_Child_Static.bcett.byml.zs";
+        const string adult = "Banc/HyruleField/HyruleField_Adult_Static.bcett.byml.zs";
+        const string id = "local/field-edits";
+        try
+        {
+            Directory.CreateDirectory(mods);
+            string folder = LongshotPackage.ModFolder(mods, id);
+            Assert.Equal(Path.Combine(mods, "local", "field-edits"), folder);
+            Assert.True(LongshotPackage.WriteFolder(mods, id, "Field edits", Edits(child, adult)));
+            Assert.True(Directory.Exists(Path.Combine(folder, "romfs")));
+            using (var patch = JsonDocument.Parse(File.ReadAllBytes(Patch(child))))
+                Assert.Equal(child, patch.RootElement.GetProperty("target").GetString());
+
+            string manifest = Path.Combine(folder, "mod.json");
+            File.WriteAllText(manifest, "edited");
+            string handWritten = Path.Combine(folder, "patches", "mine.json");
+            File.WriteAllText(handWritten, "mine");
+            Assert.True(LongshotPackage.WriteFolder(mods, id, "Field edits", Edits(child)));
+            Assert.True(File.Exists(Patch(child)));
+            Assert.False(File.Exists(Patch(adult)));
+            Assert.Equal("edited", File.ReadAllText(manifest));
+            Assert.Equal("mine", File.ReadAllText(handWritten));
+
+            Assert.False(LongshotPackage.WriteFolder(mods, id, "Field edits", Edits()));
+            Assert.True(File.Exists(Patch(child)));
+            Assert.Empty(Directory.GetFiles(folder, "*.forge-tmp", SearchOption.AllDirectories));
+
+            string Patch(string bank) => Path.Combine(folder, "patches", bank + ".json");
+        }
+        finally
+        {
+            Directory.Delete(root, true);
+        }
+    }
+
+    [Fact]
+    public void RefusesAFolderForgeDidNotWriteAndAFolderThatIsNotMods()
+    {
+        string root = Path.Combine(Path.GetTempPath(), $"forge-folder-{Guid.NewGuid():N}");
+        string mods = Path.Combine(root, "mods");
+        var edits = Edits("Banc/HyruleField/HyruleField_Child_Static.bcett.byml.zs");
+        try
+        {
+            string other = Path.Combine(mods, "local", "by-hand");
+            Directory.CreateDirectory(other);
+            File.WriteAllText(Path.Combine(other, "mod.json"), "by hand");
+            Assert.Throws<InvalidOperationException>(() => LongshotPackage.WriteFolder(mods, "local/by-hand", "By hand", edits));
+            Assert.Equal("by hand", File.ReadAllText(Path.Combine(other, "mod.json")));
+            Assert.Single(Directory.GetFileSystemEntries(other));
+            Assert.Throws<ArgumentException>(() => LongshotPackage.WriteFolder(other, "local/nested", "Nested", edits));
+
+            Assert.Equal(mods, LongshotPackage.FindModsFolder(root));
+            Assert.Equal(mods, LongshotPackage.FindModsFolder(Path.Combine(root, "romfs") + Path.DirectorySeparatorChar));
+            Assert.Null(LongshotPackage.FindModsFolder(other));
+        }
+        finally
+        {
+            Directory.Delete(root, true);
+        }
+    }
+
+    static Dictionary<string, List<LongshotPackage.PlacementEdit>> Edits(params string[] banks) =>
+        banks.ToDictionary(bank => bank, _ => new List<LongshotPackage.PlacementEdit> { new(1, "Translate", [1, 2, 3]) });
+
+    [Fact]
+    public async Task HeadlessExportAddsActorsCopiedFromAnotherMap()
+    {
+        string? godot = Environment.GetEnvironmentVariable("GODOT") ?? Environment.GetEnvironmentVariable("GODOT_BIN");
+        if (string.IsNullOrEmpty(godot) || !File.Exists(godot))
+        {
+            if (Environment.GetEnvironmentVariable("REQUIRE_GODOT") == "1") Assert.Fail("Set GODOT to Godot .NET.");
+            return;
+        }
+        string basePath = Path.Combine(Path.GetTempPath(), "forge-copy-" + Guid.NewGuid().ToString("N"));
+        string dump = SyntheticDump.Write(Path.Combine(basePath, "dump"));
+        string destination = FieldLoader.DefaultBanc[..^3];
+        const string source = "Banc/KokiriForest/KokiriForest_Child_Static.bcett.byml";
+        WriteBank(source, 0x90);
+        WriteBank(source.Replace("_Static", "_Dynamic", StringComparison.Ordinal), 0x91);
+        string project = Path.Combine(basePath, "project");
+        Assert.Equal(0, Generator.Run(["new", dump, project, "--godot", godot,
+            "--template", ProjectScaffold.FindTemplate(null), "--map", destination, "--map", source]));
+
+        // Paste one actor onto the map root and one under Actors, as the editor saves them.
+        string scene = ProjectPaths.Disk(project, MapPaths.ForBanc(destination).Scene);
+        var lines = File.ReadAllLines(scene).ToList();
+        lines.Insert(1, $"\n[ext_resource type=\"PackedScene\" path=\"{ProjectPaths.ModelScene("Obj_Tree")}\" id=\"copied\"]");
+        foreach (var (name, parent, hash) in new[] { ("RootCopy", ".", 0x91), ("ActorsCopy", "Actors", 0x90) })
+        {
+            lines.Add($"\n[node name=\"{name}\" parent=\"{parent}\" instance=ExtResource(\"copied\")]");
+            lines.Add("transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 5, 6, 7)");
+            lines.Add($"metadata/ocarina_hash = \"{hash:x16}\"");
+        }
+        File.WriteAllLines(scene, lines);
+
+        string mods = Path.Combine(basePath, "mods");
+        var start = new ProcessStartInfo(godot) { UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true };
+        foreach (string argument in new[] { "--headless", "--path", project, "--", "--export-longshot", mods, "--mod-id", "local/copies" })
+            start.ArgumentList.Add(argument);
+        using var process = Process.Start(start)!;
+        var streams = await Task.WhenAll(process.StandardOutput.ReadToEndAsync(), process.StandardError.ReadToEndAsync());
+        await process.WaitForExitAsync();
+        string folder = Path.Combine(mods, "local", "copies");
+        Assert.True(process.ExitCode == 0 && File.Exists(Path.Combine(folder, "mod.json")), string.Concat(streams));
+
+        Assert.True(Directory.Exists(Path.Combine(folder, "romfs")));
+        foreach (string bank in new[] { destination, destination.Replace("_Static", "_Dynamic", StringComparison.Ordinal) })
+        {
+            using var patch = JsonDocument.Parse(File.ReadAllBytes(Path.Combine(folder, "patches", bank + ".json")));
+            var added = Assert.Single(patch.RootElement.GetProperty("placements").EnumerateArray().ToArray());
+            Assert.Equal("add", added.GetProperty("op").GetString());
+            Assert.Equal("Obj_Tree", added.GetProperty("value").GetProperty("Gyaml").GetString());
+            Assert.Equal(6, added.GetProperty("value").GetProperty("Translate")[1].GetDouble());
+        }
+        Assert.Equal(2, Directory.GetFiles(Path.Combine(folder, "patches"), "*", SearchOption.AllDirectories).Length);
+
+        void WriteBank(string bank, ulong hash)
+        {
+            string path = Path.Combine(dump, "romfs", bank);
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            File.WriteAllBytes(path, BymlWriter.Dump(new Dictionary<string, object?>
+            {
+                ["Actors"] = new List<object?>
+                {
+                    new Dictionary<string, object?>
+                    {
+                        ["Gyaml"] = "Obj_Tree", ["Hash"] = new BymlU64(hash),
+                        ["Translate"] = new List<object?> { 0f, 0f, 0f },
+                    },
+                },
+            }));
         }
     }
 

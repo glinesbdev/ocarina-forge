@@ -48,11 +48,9 @@ public partial class OcarinaPlugin : EditorPlugin
         var export = new Button { Text = "Export Longshot Mod…", Disabled = request.ModelsOnly };
         var dialog = new EditorFileDialog
         {
-            Title = "Export Longshot Mod",
+            Title = "Choose Longshot's mods folder",
             Access = EditorFileDialog.AccessEnum.Filesystem,
-            FileMode = EditorFileDialog.FileModeEnum.SaveFile,
-            Filters = ["*.lsmod ; Longshot Mod"],
-            CurrentDir = projectDir,
+            FileMode = EditorFileDialog.FileModeEnum.OpenDir,
         };
         export.Pressed += () =>
         {
@@ -62,10 +60,10 @@ public partial class OcarinaPlugin : EditorPlugin
                 status.Text = "Enter a mod ID such as local/my-map-mod.";
                 return;
             }
-            dialog.CurrentFile = $"{id.Replace('/', '.')}_0.1.0.lsmod";
+            dialog.CurrentDir = LongshotPackage.FindModsFolder(path.Text.Trim()) ?? projectDir;
             dialog.PopupCenteredRatio(0.65f);
         };
-        dialog.FileSelected += output =>
+        dialog.DirSelected += output =>
         {
             try
             {
@@ -73,9 +71,10 @@ public partial class OcarinaPlugin : EditorPlugin
                 var result = LongshotExport.Export(projectDir, output, modId.Text.Trim());
                 foreach (string warning in result.Warnings) GD.PushWarning(warning);
                 status.Text = result.Changes > 0
-                    ? $"Exported {result.Changes} placement changes across {result.Banks} banks.\n{output}"
+                    ? $"Exported {result.Changes} placement changes across {result.Banks} banks.\n{result.Output}\nTurn the mod on in Longshot if it is off."
                     : "No placement transform changes to export.";
-                if (result.Changes == 0 && File.Exists(output)) status.Text += "\nThe existing package is still at this path.";
+                if (result.Changes == 0 && Directory.Exists(result.Output))
+                    status.Text += $"\nThe mod folder was left as it is: {result.Output}";
                 if (result.Warnings.Count > 0) status.Text += "\nSee the Output panel for export warnings.";
             }
             catch (Exception ex)

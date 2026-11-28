@@ -47,6 +47,7 @@ public partial class Main : Node3D
                 var result = LongshotExport.Export(project, output, args.GetValueOrDefault("mod-id") ?? LongshotPackage.DefaultId(project));
                 foreach (string warning in result.Warnings) GD.PushWarning(warning);
                 GD.Print($"exported {result.Changes} placement changes across {result.Banks} banks");
+                if (result.Changes > 0) GD.Print($"wrote {result.Output}");
                 GetTree().Quit(0);
             }
             catch (Exception ex)

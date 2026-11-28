@@ -61,15 +61,21 @@ The long line visible in child Epona's cutscene preview connects `Root` to `Skl_
 
 1. Open an age-specific map or one of its actor subscenes in the Godot editor.
 2. Move, rotate, or scale an imported actor instance. Edit the shared area scene to change a common placement in both ages. For an age-only override, edit the instance in that age's scene with **Editable Children**. On scenes imported before this exporter was added, preserve the actor name so Forge can recover its original hash.
-3. In the **OcarinaForge** dock, enter a mod ID such as `local/my-field-edits`, then choose **Export Longshot Mod…** and save an `.lsmod` file.
+3. In the **OcarinaForge** dock, enter a mod ID such as `local/my-field-edits`, then choose **Export Longshot Mod…** and select Longshot's `mods` folder. The dialog starts there when the dump folder is a game folder that has one. Forge writes the mod to `mods/<owner>/<name>/`. Turn it on in Longshot's Mods tab.
 
-Export saves open scenes and compares the generated maps with the original dump. Longshot addresses each changed placement by its original bank and 64-bit hash. The package contains a manifest and patch files. When there are no changed transforms, Forge writes no archive. Export reports ambiguous identities, removals, and transforms it cannot represent. To add a copy of an imported actor, duplicate its instance, keep the original name, and use a distinct name for the copy. The copy gets a separate placement ID and uses the actor class defaults. This export covers placement transforms. Model resources, terrain, lighting, behavior and baked collision are outside that scope.
+Export saves open scenes and compares the generated maps with the original dump. Longshot addresses each changed placement by its original bank and 64-bit hash. The mod folder holds `mod.json`, the patch files, an empty `romfs/`, and `.ocarina-forge.json`, which lists the patches Forge wrote. A later export replaces those patches and removes the ones no longer needed. It keeps an existing `mod.json` and other files you added. Forge refuses a non-empty mod folder that has no `.ocarina-forge.json`; move or delete it first. When there are no changed transforms, Forge writes nothing and leaves an earlier export as it is. Export reports ambiguous identities, removals, and transforms it cannot represent. To add a copy of an imported actor, duplicate its instance, keep the original name, and use a distinct name for the copy. The copy gets a separate placement ID and uses the actor class defaults.
 
-Load the package in a Longshot build that supports placement patches. If verifying from a terminal, Godot can run the same exporter:
+To bring an actor from another map, copy its instance from that map and paste it into the destination map, either under **Actors** or at the map root. Keep its placement metadata. Forge finds the original in the banks of the project's generated maps and adds it to the destination's static or dynamic bank, matching the original's kind. The same applies to a copy between the child and adult versions of a map. Placement parameters (`Dynamic`), links, and baked collision are not copied, and the export warns for each such addition. Both maps must be part of the same project. A model scene dragged straight from `models/` has no placement identity and is not exported. Whether a given actor works in its new map has not been tested in the game.
+
+This export covers placement transforms and added copies. Model resources, terrain, lighting, behavior and baked collision are outside that scope.
+
+Use a Longshot build that supports placement patches. If verifying from a terminal, Godot can run the same exporter. `$output` is the `mods` folder:
 
 ```powershell
 & $godot --headless --path $project -- --export-longshot $output --mod-id local/my-field-edits
 ```
+
+A path ending in `.lsmod` writes one package file instead. Longshot's documentation says a package can carry placement patches, but the build checked in [formats.md](formats.md) did not apply them.
 
 See Longshot's [placement patch documentation](https://git.magicbean.dev/MagicBeanDev/Longshot/src/branch/mod-api/docs/modding/files.md) and [package format](https://git.magicbean.dev/MagicBeanDev/Longshot/src/branch/mod-api/docs/modding/packages.md).
 
