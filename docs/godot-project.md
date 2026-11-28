@@ -1,6 +1,6 @@
 # Godot project generator
 
-`ocarina-forge-godot` reads a dump and writes a Godot 4.7 project. Models, materials, textures, and Hyrule Field are native scenes and resources. The user edits those in Godot. A later exporter will diff that project against a fresh import and write the layout Longshot's modding API expects. This step does not export a mod, and it does not launch the game.
+`ocarina-forge-godot` reads a dump and writes a Godot 4.7 project. Models, materials, textures, and Hyrule Field are native scenes and resources. The user edits those in Godot. The OcarinaForge dock can package saved placement transform edits as a Longshot mod. Forge does not launch the game.
 
 This builds on the viewer in [godot-spike.md](godot-spike.md) (PR #78). The viewer stays. The generated project is the one you edit. `scenes/benchmark.tscn` instances the same fly camera, and `--benchmark` writes `field-loop-160m.json` in the same shape as the viewer.
 
@@ -10,7 +10,7 @@ The original generator checks ran on Linux with the synthetic dump:
 
 - `dotnet test godot/Forge.Import.Tests/Forge.Import.Tests.csproj` — the importer tests, including a hand-built linear FSKA clip, a `CmnTex` albedo stored under a shorter `.bntx` stem, a graveyard plant resolved from the project file, and a flat untextured slab.
 - `dotnet test godot/Forge.Project.Tests/Forge.Project.Tests.csproj` — the planner, the manifest, and a headless generate when `GODOT` is set.
-- Godot 4.7.2 .NET `--headless` wrote `models/Obj_Tree/Obj_Tree.tscn`, `maps/HyruleField.tscn`, a BC7 `textures/Bark_Alb.res`, and `.ocarina/manifest.json`. A second run printed `skipped` and did not rewrite the mesh. `--check` loaded the map and the model. The synthetic tree has no FSKA, so the check still prints `check curves not imported`.
+- Godot 4.7.2 .NET `--headless` wrote `models/Obj_Tree/Obj_Tree.tscn`, `maps/child/HyruleField.tscn`, a BC7 `textures/Bark_Alb.res`, and `.ocarina/manifest.json`. A second run printed `skipped` and did not rewrite the mesh. `--check` loaded the map and the model. The synthetic tree has no FSKA, so the check still prints `check curves not imported`.
 - A second headless process saved an 8×8 RGBA8 `Texture2DArray` and the same pixels as a PNG, then loaded both. The array came back with a null image (`probe array` / `image null`). The PNG reloaded (`probe png image ok`) and `CreateFromImages` rebuilt an array from it (`probe bind ok`, 8×8, one layer). That is the editor error `img.is_null()` and `_create_from_images != OK`. Reading the layer back with `GetLayerData` is empty under the headless dummy renderer, so the probe checks the array's width and layer count.
 
 Not verified, so this does not claim them:
@@ -53,7 +53,25 @@ The generator writes `.ocarina/model-catalog.json` with the status and source of
 
 Godot 4.7.2 .NET can report `Handle is not initialized` while retrieving cached resources during large imports. Forge now loads each model's texture dependencies outside the resource cache and keeps those references alive while saving the model. If an older catalog process stops, run `reimport` after it exits to pick up the updated addon and reuse the saved checkpoints. [Godot issue #112067](https://github.com/godotengine/godot/issues/112067)
 
+The field writer saves actor placements as external scene references in a compressed Godot subscene. The writer stages private path references so the saver can record the real paths without loading the models and textures. It also keeps the terrain resources it creates alive until the map is saved. Godot resolves the actor references when you open the map.
+
 The long line visible in child Epona's cutscene preview connects `Root` to `Skl_Root`. Godot draws it as a skeleton link. The child cutscene moves `Skl_Root` away from the local origin by up to about 13 m while the limbs keep their proportions. The catalog preserves that authored movement.
+
+## Export a Longshot placement mod
+
+1. Open an age-specific map or one of its actor subscenes in the Godot editor.
+2. Move, rotate, or scale an imported actor instance. Edit the shared area scene to change a common placement in both ages. For an age-only override, edit the instance in that age's scene with **Editable Children**. On scenes imported before this exporter was added, preserve the actor name so Forge can recover its original hash.
+3. In the **OcarinaForge** dock, enter a mod ID such as `local/my-field-edits`, then choose **Export Longshot Mod…** and save an `.lsmod` file.
+
+Export saves open scenes and compares the generated maps with the original dump. Longshot addresses each changed placement by its original bank and 64-bit hash. The package contains a manifest and patch files. When there are no changed transforms, Forge writes no archive. Export reports ambiguous identities, removals, and transforms it cannot represent. To add a copy of an imported actor, duplicate its instance, keep the original name, and use a distinct name for the copy. The copy gets a separate placement ID and uses the actor class defaults. This export covers placement transforms. Model resources, terrain, lighting, behavior and baked collision are outside that scope.
+
+Load the package in a Longshot build that supports placement patches. If verifying from a terminal, Godot can run the same exporter:
+
+```powershell
+& $godot --headless --path $project -- --export-longshot $output --mod-id local/my-field-edits
+```
+
+See Longshot's [placement patch documentation](https://git.magicbean.dev/MagicBeanDev/Longshot/src/branch/mod-api/docs/modding/files.md) and [package format](https://git.magicbean.dev/MagicBeanDev/Longshot/src/branch/mod-api/docs/modding/packages.md).
 
 ## Layout
 
@@ -70,39 +88,45 @@ models/<Model>/<Model>.tscn    Skeleton3D, AnimationPlayer, one mesh node per pa
 models/<Model>/animations.res   linked AnimationLibrary when the model has clips
 models/<Model>/meshes/<part>_lodN.res
 models/<Model>/materials/<Material>.tres
-maps/HyruleField.tscn          terrain plus one instance per placed actor
-maps/HyruleField/terrain.res
-maps/HyruleField/terrain.tres
-maps/HyruleField/terrain.gdshader
-maps/HyruleField/layer_N.png     one RGBA8 layer of the terrain array
-maps/HyruleField/occluder.res
+maps/child/HyruleField.tscn
+maps/adult/HyruleField.tscn
+maps/<age>/HyruleField/Actors.scn
+maps/<age>/HyruleField/Navigation.scn
+maps/<age>/HyruleField/terrain.res
+maps/<age>/HyruleField/terrain.tres
+maps/<age>/HyruleField/terrain.gdshader
+maps/<age>/HyruleField/layer_N.png
+maps/<age>/HyruleField/occluder.res
+maps/shared/HyruleField/actors/<area>.scn
 scenes/benchmark.tscn          the fly camera, instancing main.tscn
 ```
 
-An actor is an instance of its model scene, with the banc translate / rotate / scale. Helpers, bounds boxes, and the other omitted shapes are not written. LOD 0 ends at 72 m and LOD 1 begins there, the same ranges as the viewer. The viewer batches repeats with MultiMesh. The project keeps one node per actor so they can be moved.
+An actor is an instance of its model scene, with the banc translate / rotate / scale. Open `Actors.scn` to edit individual placements or enable **Editable Children** on the Actors instance to make overrides in the map. Helpers, bounds boxes, and the other omitted shapes are not written. LOD 0 ends at 72 m and LOD 1 begins there, the same ranges as the viewer. The viewer batches repeats with MultiMesh.
 
 `.ocarina/manifest.json` is version 1. `files` maps a `res://` path to `kind`, `sources` (romfs paths; a pack member is `archive#member`), and `hash`. The hash is SHA-256 of the importer id `godot-project-6` plus the raw bytes of those files. It is not a hash of the Godot file, so a hand edit of an unchanged output is left in place. A source change, or a project whose manifest has an earlier importer version, rewrites that output. A later exporter can generate a second, untouched project and diff the two. Orphan files from a removed actor are not deleted. The viewer's import cache is a separate id, `godot-spike-7`.
 
-The same writer runs from the CLI and from the **Ocarina Forge** dock (Reimport from dump). Reimport refreshes the addon sources and DLLs, then generates. It does not delete `models/`, `textures/`, or `maps/`.
+The same writer runs from the CLI and from **Ocarina Forge → Reimport from dump** in the Godot editor. Run CLI reimport once after updating Forge to install the updated addon and DLLs in an existing project. After an editor reimport, reload the open map scene to see the rebuilt terrain. Generated resources whose inputs are unchanged are reused.
 
 ## Converted
 
-- BFRES meshes, LODs 0 and 1, normals, UVs (V flipped to Godot), and the bind-pose bake the viewer already does.
+- BFRES meshes, LODs 0 and 1, normals, source UVs, and the bind-pose bake the viewer already does. Forge regenerates cached models that have UVs for this correction and reuses texture resources whose inputs are current.
 - `Skeleton3D` from FSKL: name, parent, local translation, quaternion (Euler flag `0x1000` is converted first), scale. The synthetic tree has no FSKL, so its scene has an empty skeleton. A model that has one gets a bone per dictionary entry.
 - FSKA clips on that skeleton's `AnimationPlayer`. Each clip is an animation named from the file: `Skeleton:<bone>` tracks for position, rotation, and scale, at 30 frames per second. Loop follows flags bit 2. Euler clips are converted to a quaternion before the key is written. A model with skin weights gets a `Skin` from the rest pose, and the weighted meshes are children of the skeleton. Smooth vertices stay in model space. Skin 0 and skin 1 are bone-local and are baked into model space when the bone has a rigid-matrix index. The index space (palette, shape table, or the rigid half of the palette) is the one whose posed bounds stay near the rest bounds. Bone flag `0x800000` is folded into the rest locals and the clip keys. The synthetic tree has no FSKA, so its library stays empty and the check still says `check curves not imported`. A file that has clips prints `check clips N`, and the scene metadata says the 30 fps rate was not measured.
 - `StandardMaterial3D` for opaque, alpha, and scissor materials. Water is one shared unshaded material. Missing albedo uses the same flat colours as the viewer. sRGB BC7 sets `albedo_texture_force_srgb`.
 - Textures as `ImageTexture` resources whose image is the compressed blocks (BC7, BC1, BC3, BC4, BC5, RGBA8). ASTC is transcoded to BC7 the same way as the viewer (long edge 1024) because desktop AMD does not sample ASTC. `Image.Compress` needs the Godot editor binary, including `--headless`.
-- Terrain as a mesh plus the viewer's blend shader (chosen layer, other layer, blend weight). Each MaterialAlb layer is decompressed to RGBA8, resized to one shared size (long edge at most 1024), and written as `maps/HyruleField/layer_N.png`. The terrain node is a tool script that builds the `Texture2DArray` from those PNGs when the scene enters the tree, in the editor and at play. `ResourceSaver` does not keep the array's images: a saved array reloads with `img.is_null()`, and the editor draws the magenta checker. No `.mate` means the flat earth colour, which is what the synthetic field does.
-- The editor light rig from the browser viewport (not a measured in-game sun): directional colour `(1, 0.949, 0.839)` energy 2.6 from `(18, 36, 14)`, ambient `(0.557, 0.627, 0.565)` energy 0.55, background `(0.078, 0.106, 0.086)`, ACES exposure 1.05, shadows off.
+- Terrain as a mesh plus the viewer's blend shader (chosen layer, other layer, blend weight). Each MaterialAlb layer is decompressed to RGBA8, resized to one shared size (long edge at most 1024), and written as `maps/<age>/HyruleField/layer_N.png`. The terrain node is a tool script that builds the `Texture2DArray` from those PNGs when the scene enters the tree, in the editor and at play. `ResourceSaver` does not keep the array's images: a saved array reloads with `img.is_null()`, and the editor draws the magenta checker. No `.mate` means the flat earth colour, which is what the synthetic field does.
+- Hyrule Field's Child or Adult baked ground is generated as `maps/<age>/HyruleField/ground_height.res`, a 4001 × 4001 Godot `Image` in `FORMAT_RF`. Each red value is a world Y height in metres. Pixel (0, 0) is world (−2000, −2000) in XZ. Columns follow +X and rows follow +Z. NaN marks uncovered samples. The map root's `ocarina_ground_height` metadata holds the resource path. For example, `ground.get_pixel(1933, 2520).r` reads world (−67, 520). The generator also uses these samples to rebuild the visible `terrain.res` and its occluder, retaining terrain painting and existing visual tile coverage. Uncovered points on the existing visual tiles keep their TerrainArc elevations.
+- Hyrule Field's native navigation lives under **Navigation** in the scene. Each `NavigationRegion3D` references a `NavigationMesh` in `maps/<age>/HyruleField/navigation/`. The **SeamLinks** children connect the game-authored crossings. `Terrain` remains the visual mesh and shares the same world axes and units. In the 3D editor toolbar, use **View → Gizmos** and set **NavigationRegion3D** and **NavigationLink3D** to the closed-eye state to hide the viewport overlays. **Debug → Visible Navigation** controls the overlay in the running game. The generated project uses a finer navigation edge merge grid to retain the imported polygons' small edges.
+- The editor preview light rig: directional colour `(1, 0.949, 0.839)` energy 2.6 from `(18, 36, 14)`, ambient `(0.557, 0.627, 0.565)` energy 0.55, background `(0.078, 0.106, 0.086)`, ACES exposure 1.05, shadows off.
 - Texture search, helper hiding, and plant name suffixes from the viewer, plus the shorter-stem bundle search, the letter suffix, and the flat-slab hide described in [formats.md](formats.md). The load summary adds `load omitted` and the benchmark JSON adds `shapesOmitted` (and, on the viewer, `omitted` with the shape names).
 
 ## Not converted
 
 - **Material, visibility, and shape animation.** FSKA bone curves are read. `FMAA` / `FSHU`, bone visibility, and shape curves are not. The 30 fps playback rate is a guess. Cubic curves are sampled, then Godot interpolates those samples linearly. The viewer still bakes poses and does not play the clips.
-- A retail confirmation of the skin-index choice. The binder is checked on a synthetic skeleton (`Player_Adult` calm, `Player_Child` exploding, a shape table, and a rigid-half index). `skin-check` is what walks the dump. It was not run on a retail catalog here.
+- Per-model validation of skin-index choices across the full retail catalog. The importer checks candidate bindings with sampled poses and validates that shape-local tables can address all weighted indexes on the surfaces using them. `skin-check` reports candidates with suspicious poses or bounds.
 - Actor behaviour, exported properties, AI, and events.
 - Audio.
-- Phive collision. The terrain occluder is a render occluder, not gameplay collision.
+- Gameplay collision bodies and Phive collision for placed objects. The height map is saved as data for terrain tools and queries.
 - `_a1` overlay, normals, roughness, metal, emission, const-colour tints.
 - FSHP flag `0x10`, external GPU buffers, `.bfres.mc`.
 - Mod export. The manifest is the source list a diff exporter can use. It does not write `mod.json` or a romfs patch.
@@ -147,6 +171,10 @@ Another banc:
 dotnet run --project godot\Forge.Cli -- new D:\dump D:\kokiri-godot --banc Banc/KokiriForest/KokiriForest_Child_Static.bcett.byml.zs
 ```
 
-The map scene is still written to `maps/HyruleField.tscn` in this step. The actors are whatever that banc places. A per-area scene name is a later phase.
+When the dump contains both Child and Adult bancs for the selected map, Forge generates both scenes. The viewer opens the age selected by `--banc`. Bancs without an age generate under `maps/shared/`. Each age keeps its own terrain, navigation, and actor placements. In Hyrule Field, expand **Actors** to see named areas with a **Shared** scene instance wherever both ages have placements in common. Open the corresponding `.scn` under `maps/shared/HyruleField/actors/` to edit those common placements.
+
+Reimport creates the age-specific paths alongside any legacy `maps/HyruleField.tscn`. Update custom scenes that reference the old map path to use the intended age. The generator refreshes generated actor subscenes from the dump when their inputs change.
+
+Water surfaces without a resolved albedo texture use the project's existing `materials/water.tres`. Water with an authored albedo uses its own material.
 
 Do not commit the generated project. Its `.gitignore` ignores `models/`, `textures/`, `materials/`, `maps/`, and `.ocarina/`. Those files are decoded from the dump.

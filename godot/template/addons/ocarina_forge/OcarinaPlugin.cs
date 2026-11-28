@@ -40,6 +40,54 @@ public partial class OcarinaPlugin : EditorPlugin
         root.AddChild(new Label { Text = "Ocarina Forge" });
         root.AddChild(path);
         root.AddChild(button);
+        var modId = new LineEdit
+        {
+            PlaceholderText = "Mod ID (owner/name)",
+            Text = LongshotPackage.DefaultId(projectDir),
+        };
+        var export = new Button { Text = "Export Longshot Mod…", Disabled = request.ModelsOnly };
+        var dialog = new EditorFileDialog
+        {
+            Title = "Export Longshot Mod",
+            Access = EditorFileDialog.AccessEnum.Filesystem,
+            FileMode = EditorFileDialog.FileModeEnum.SaveFile,
+            Filters = ["*.lsmod ; Longshot Mod"],
+            CurrentDir = projectDir,
+        };
+        export.Pressed += () =>
+        {
+            string id = modId.Text.Trim();
+            if (!LongshotPackage.ValidId(id))
+            {
+                status.Text = "Enter a mod ID such as local/my-map-mod.";
+                return;
+            }
+            dialog.CurrentFile = $"{id.Replace('/', '.')}_0.1.0.lsmod";
+            dialog.PopupCenteredRatio(0.65f);
+        };
+        dialog.FileSelected += output =>
+        {
+            try
+            {
+                EditorInterface.Singleton.SaveAllScenes();
+                var result = LongshotExport.Export(projectDir, output, modId.Text.Trim());
+                foreach (string warning in result.Warnings) GD.PushWarning(warning);
+                status.Text = result.Changes > 0
+                    ? $"Exported {result.Changes} placement changes across {result.Banks} banks.\n{output}"
+                    : "No placement transform changes to export.";
+                if (result.Changes == 0 && File.Exists(output)) status.Text += "\nThe existing package is still at this path.";
+                if (result.Warnings.Count > 0) status.Text += "\nSee the Output panel for export warnings.";
+            }
+            catch (Exception ex)
+            {
+                status.Text = $"Export failed. {ex.Message}";
+                GD.PushError(ex.ToString());
+            }
+        };
+        root.AddChild(new Label { Text = "Longshot mod ID" });
+        root.AddChild(modId);
+        root.AddChild(export);
+        root.AddChild(dialog);
         root.AddChild(status);
         _dock = root;
 #pragma warning disable CS0618 // Godot 4.7 prefers EditorDock. This dock still opens on the right.

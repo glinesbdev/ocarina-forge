@@ -1,8 +1,11 @@
-# Restore, build, and test the Godot project. Pass -Dump and -Out to generate a project.
+# Build and test Forge. Use -PublishBuilder for a launcher and -Dump/-Out for a Godot project.
 param(
     [string]$Dump = "",
     [string]$Out = "",
-    [string]$Godot = ""
+    [string]$Godot = "",
+    [string[]]$Map = @(),
+    [ValidateSet("win-x64", "linux-x64")]
+    [string]$PublishBuilder
 )
 
 $ErrorActionPreference = "Stop"
@@ -15,7 +18,12 @@ if (($Dump -ne "") -xor ($Out -ne "")) {
     Write-Error "Pass both -Dump and -Out, or neither. -Dump is the folder that contains romfs\, or the romfs folder itself."
 }
 
+if ($Map.Count -gt 0 -and $Dump -eq "") {
+    Write-Error "Pass -Dump and -Out when choosing maps with -Map."
+}
+
 $env:DOTNET_CLI_TELEMETRY_OPTOUT = "1"
+$env:AVALONIA_TELEMETRY_OPTOUT = "1"
 
 if (-not (Get-Command dotnet -ErrorAction SilentlyContinue)) {
     Write-Error "The .NET 8 SDK was not found on PATH. Install it from $DotnetUrl"
@@ -37,25 +45,33 @@ function Find-GodotOnPath {
 }
 
 $godotBin = $null
-if ($Godot -and (Test-Path -LiteralPath $Godot)) {
+if ($Godot -and -not (Test-Path -LiteralPath $Godot -PathType Leaf)) {
+    Write-Error "The Godot executable does not exist: $Godot"
+}
+if ($Godot) {
     $godotBin = (Resolve-Path -LiteralPath $Godot).Path
 } else {
     $godotBin = Find-GodotOnPath
 }
 
+if ($godotBin -and $godotBin -match '\.exe$' -and $godotBin -notmatch '_console\.exe$') {
+    $consoleBin = $godotBin -replace '\.exe$', '_console.exe'
+    if (Test-Path -LiteralPath $consoleBin -PathType Leaf) { $godotBin = $consoleBin }
+}
+
 if ($godotBin) {
     $version = & $godotBin --version
-    if ($version -notmatch '^4\.') {
-        Write-Error "Godot at $godotBin reported '$version'. This project needs Godot 4.x .NET (mono). Download $GodotUrl"
+    if ($version -notmatch '^4\.7\.2\.') {
+        Write-Error "Godot at $godotBin reported '$version'. This project needs Godot 4.7.2 .NET (mono). Download $GodotUrl"
     }
     if ($version -notmatch 'mono') {
         Write-Error "Godot at $godotBin reported '$version'. That build is not the .NET (mono) editor. Download $GodotUrl"
     }
     Write-Host "godot $godotBin ($version)"
 } elseif ($Dump -ne "") {
-    Write-Error "Godot 4.x .NET (mono) was not found. Pass -Godot, or set GODOT_BIN. Download $GodotUrl"
+    Write-Error "Godot 4.7.2 .NET (mono) was not found. Pass -Godot, or set GODOT_BIN. Download $GodotUrl"
 } else {
-    Write-Host "Godot 4.x .NET (mono) was not found. Restore, build, and the Godot-free tests still run."
+    Write-Host "Godot 4.7.2 .NET (mono) was not found. Restore, build, and the Godot-free tests still run."
     Write-Host "Headless generate and the viewer self-test are skipped."
     Write-Host "Pass -Godot, or set GODOT_BIN. Download $GodotUrl"
 }
@@ -76,7 +92,16 @@ if ($godotBin) {
 & dotnet @projectTest
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
+if ($PublishBuilder) {
+    $publishDir = Join-Path (Join-Path $PSScriptRoot "build/launcher") $PublishBuilder
+    & dotnet publish godot\Forge.Builder -c Release -r $PublishBuilder --self-contained false --nologo -o $publishDir
+    if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+    Write-Host "Launcher published to $publishDir"
+}
+
 if ($Dump -ne "") {
-    & dotnet run --project godot\Forge.Cli --no-build -- new $Dump $Out --godot $godotBin
+    $generate = @("run", "--project", "godot\Forge.Cli", "--no-build", "--", "new", $Dump, $Out, "--godot", $godotBin)
+    foreach ($bank in $Map) { $generate += @("--map", $bank) }
+    & dotnet @generate
     exit $LASTEXITCODE
 }

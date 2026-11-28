@@ -23,6 +23,7 @@ public static class Generator
             return args[0] switch
             {
                 "new" => New(args.Skip(1).ToArray()),
+                "list-maps" => ListMaps(args.Skip(1).ToArray()),
                 "models" => Models(args.Skip(1).ToArray()),
                 "reimport" => Reimport(args.Skip(1).ToArray()),
                 "check" => Check(args.Skip(1).ToArray()),
@@ -39,14 +40,20 @@ public static class Generator
 
     static int New(string[] args)
     {
-        var options = Options.Parse(args);
-        if (options.Positionals.Count < 2)
+        var options = Options.Parse(args, allowMaps: true);
+        if (options.Positionals.Count != 2)
         {
-            Console.Error.WriteLine("usage: ocarina-forge-godot new <dump> <projectDir> [--godot <path>] [--banc <romfs path>]");
+            Console.Error.WriteLine("usage: ocarina-forge-godot new <dump> <projectDir> [--godot <path>] [--banc <romfs path> | --map <bank> ...]");
             return 2;
         }
         string dump = Path.GetFullPath(options.Positionals[0]);
         string project = Path.GetFullPath(options.Positionals[1]);
+        if (options.Maps.Count > 0)
+        {
+            if (options.Get("banc") is not null)
+                throw new InvalidOperationException("Choose either --banc or one or more --map options.");
+            return BuildSelected(dump, project, options.Maps, options.Get("godot"), options.Get("template"), Console.WriteLine);
+        }
         if (File.Exists(ProjectPaths.Disk(project, ProjectPaths.Request)) && ManifestStore.LoadRequest(project).ModelsOnly)
             throw new InvalidOperationException("Choose an output folder for the map project, or use reimport for this model catalog.");
         var opened = DumpFolder.Open(dump);
@@ -61,6 +68,18 @@ public static class Generator
         ProjectScaffold.Write(ProjectScaffold.FindTemplate(options.Get("template")), project, dump, banc);
         Console.WriteLine($"scaffolded {project}");
         return Generate(project, options.Get("godot"));
+    }
+
+    static int ListMaps(string[] args)
+    {
+        if (args.Length != 1)
+        {
+            Console.Error.WriteLine("usage: ocarina-forge-godot list-maps <dump>");
+            return 2;
+        }
+        foreach (var map in MapSelection.Discover(DumpFolder.Open(args[0])))
+            Console.WriteLine($"{map.Banc}    {map.Name} ({map.Age})");
+        return 0;
     }
 
     static int Models(string[] args)
@@ -94,7 +113,7 @@ public static class Generator
         if (!Directory.Exists(request.Dump))
             throw new ImportException($"dump folder does not exist: {request.Dump}");
         ProjectScaffold.Write(ProjectScaffold.FindTemplate(options.Get("template")), project, request.Dump, request.Banc,
-            request.ModelsOnly, request.ModelPrefix);
+            request.ModelsOnly, request.ModelPrefix, request.SelectedBancs);
         Console.WriteLine($"refreshed addon in {project}");
         return Generate(project, options.Get("godot"));
     }
@@ -167,54 +186,151 @@ public static class Generator
         return RunProcess(godot, project, new[] { "--headless", "--path", project, "--", "--check" });
     }
 
-    static int Generate(string project, string? godotArg)
+    static int Generate(string project, string? godotArg, Action<string>? report = null)
     {
-        int built = RunProcess("dotnet", project, new[] { "build", "-c", "Debug", "--nologo" });
-        if (built != 0) return built;
         string? godot = FindGodot(godotArg);
         if (godot is null)
         {
-            Console.Error.WriteLine("Godot 4.7 .NET was not found. Pass --godot or set GODOT, then run:");
-            Console.Error.WriteLine($"  godot --headless --path \"{project}\" -- --generate");
+            (report ?? Console.Error.WriteLine)("Godot 4.7 .NET was not found. Pass --godot or set GODOT.");
             return 2;
         }
-        Console.WriteLine($"godot {godot}");
-        return RunProcess(godot, project, new[] { "--headless", "--path", project, "--", "--generate" });
+        report?.Invoke("Building the Godot project");
+        int built = RunProcess("dotnet", project, ["build", "-c", "Debug", "--nologo"], report);
+        if (built != 0) return built;
+        (report ?? Console.WriteLine)($"godot {godot}");
+        return RunProcess(godot, project, ["--headless", "--path", project, "--", "--generate"], report);
     }
 
-    static int RunProcess(string file, string workingDirectory, string[] arguments)
+    static int RunProcess(string file, string workingDirectory, string[] arguments, Action<string>? report = null, int timeoutMilliseconds = -1)
     {
         var start = new ProcessStartInfo(file)
         {
             WorkingDirectory = workingDirectory,
             UseShellExecute = false,
+            RedirectStandardOutput = report is not null,
+            RedirectStandardError = report is not null,
+            CreateNoWindow = report is not null,
         };
         foreach (string argument in arguments) start.ArgumentList.Add(argument);
         using var process = Process.Start(start) ?? throw new InvalidOperationException($"could not start {file}");
+        if (report is not null)
+        {
+            process.OutputDataReceived += (_, line) => { if (line.Data is { } text) report(text); };
+            process.ErrorDataReceived += (_, line) => { if (line.Data is { } text) report(text); };
+            process.BeginOutputReadLine();
+            process.BeginErrorReadLine();
+        }
+        if (!process.WaitForExit(timeoutMilliseconds))
+        {
+            process.Kill(entireProcessTree: true);
+            process.WaitForExit();
+            throw new InvalidOperationException($"{Path.GetFileName(file)} did not respond in time.");
+        }
         process.WaitForExit();
         return process.ExitCode;
     }
 
-    static string? FindGodot(string? given)
+    public static string? FindGodot(string? given)
     {
-        foreach (string? candidate in new[] { given, Environment.GetEnvironmentVariable("GODOT") })
+        if (!string.IsNullOrWhiteSpace(given))
+            return File.Exists(given) ? ConsoleExecutable(given) : null;
+        foreach (string? candidate in new[] { Environment.GetEnvironmentVariable("GODOT"), Environment.GetEnvironmentVariable("GODOT_BIN") })
         {
-            if (!string.IsNullOrWhiteSpace(candidate) && File.Exists(candidate)) return Path.GetFullPath(candidate);
+            if (!string.IsNullOrWhiteSpace(candidate) && File.Exists(candidate)) return ConsoleExecutable(candidate);
         }
         string? path = Environment.GetEnvironmentVariable("PATH");
         if (path is not null)
         {
             foreach (string dir in path.Split(Path.PathSeparator))
             {
-                foreach (string name in new[] { "godot", "godot4", "Godot" })
+                foreach (string name in OperatingSystem.IsWindows() ? new[] { "godot.exe", "godot4.exe" } : new[] { "godot", "godot4", "Godot" })
                 {
                     string full = Path.Combine(dir, name);
-                    if (File.Exists(full)) return full;
+                    if (File.Exists(full)) return ConsoleExecutable(full);
                 }
             }
         }
         const string linux = "/tmp/godot/Godot_v4.7.2-stable_mono_linux_x86_64/Godot_v4.7.2-stable_mono_linux.x86_64";
         return File.Exists(linux) ? linux : null;
+    }
+
+    static string ConsoleExecutable(string path)
+    {
+        string full = Path.GetFullPath(path);
+        if (!OperatingSystem.IsWindows() || !full.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)) return full;
+        string console = full[..^4] + "_console.exe";
+        return File.Exists(console) ? console : full;
+    }
+
+    public static int BuildSelected(string dumpPath, string projectPath, IEnumerable<string> banks,
+        string? godot, string? template, Action<string> report)
+    {
+        var dump = DumpFolder.Open(dumpPath);
+        var selected = MapSelection.Resolve(dump, banks);
+        string project = Path.GetFullPath(projectPath);
+        if (IsInside(dump.Root, project) || IsInside(dump.Romfs, project) || IsInside(project, dump.Root))
+            throw new InvalidOperationException("Choose an output folder separate from the game dump.");
+        string executable = FindGodot(godot)
+            ?? throw new InvalidOperationException("Select the Godot 4.7.2 .NET executable.");
+        var versions = new System.Collections.Concurrent.ConcurrentQueue<string>();
+        int probe = RunProcess(executable, Path.GetDirectoryName(executable)!, ["--version"], versions.Enqueue, 10000);
+        if (probe != 0 || !versions.Any(line => line.StartsWith("4.7.2.", StringComparison.Ordinal)
+            && line.Contains(".mono.", StringComparison.OrdinalIgnoreCase)))
+            throw new InvalidOperationException("Choose the Godot 4.7.2 .NET executable. The selected file did not report that version.");
+        string source = ProjectScaffold.FindTemplate(template);
+        bool resume = Directory.Exists(project) && Directory.EnumerateFileSystemEntries(project).Any();
+        if (resume)
+        {
+            if (!File.Exists(ProjectPaths.Disk(project, ProjectPaths.Request)))
+                throw new InvalidOperationException("Choose a new or empty folder for the Godot project.");
+            var previous = ManifestStore.LoadRequest(project);
+            if (previous.ModelsOnly || !previous.SelectedBancs.SequenceEqual(selected) || !IsSamePath(previous.Dump, dump.Root))
+                throw new InvalidOperationException("Choose a new folder. This project was built from a different dump or map selection.");
+        }
+
+        string logPath = ProjectPaths.Disk(project, ProjectPaths.BuildLog);
+        Directory.CreateDirectory(Path.GetDirectoryName(logPath)!);
+        using var logFile = new StreamWriter(logPath) { AutoFlush = true };
+        var log = TextWriter.Synchronized(logFile);
+        void Record(string line)
+        {
+            log.WriteLine(line);
+            report(line);
+        }
+
+        Record($"Build started at {DateTimeOffset.Now:O}");
+        Record($"Build log: {logPath}");
+        foreach (string banc in selected) Record($"Selected {banc}");
+        try
+        {
+            if (resume)
+            {
+                Record("Refreshing the addon and resuming the existing project");
+                ProjectScaffold.RefreshAddon(source, project);
+            }
+            else
+            {
+                Record("Creating the Godot project");
+                ProjectScaffold.Write(source, project, dump.Root, selected[0], selectedBancs: selected);
+            }
+            int code = Generate(project, executable, Record);
+            Record($"Build finished with exit code {code}");
+            return code;
+        }
+        catch (Exception ex)
+        {
+            Record(ex.ToString());
+            throw;
+        }
+    }
+
+    static bool IsSamePath(string first, string second) => Path.GetRelativePath(first, second) == ".";
+
+    static bool IsInside(string parent, string child)
+    {
+        string relative = Path.GetRelativePath(parent, child);
+        return !Path.IsPathRooted(relative) && relative != ".."
+            && !relative.StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal);
     }
 
     static int Unknown(string command)
@@ -227,13 +343,14 @@ public static class Generator
     static void PrintHelp()
     {
         Console.WriteLine("""
-            ocarina-forge-godot new <dump> <projectDir> [--godot <Godot exe>] [--banc <romfs path>] [--template <dir>]
+            ocarina-forge-godot new <dump> <projectDir> [--godot <Godot exe>] [--banc <romfs path> | --map <bank> ...] [--template <dir>]
+            ocarina-forge-godot list-maps <dump>
             ocarina-forge-godot models <dump> <projectDir> [--godot <Godot exe>] [--prefix <model or actor prefix>] [--template <dir>]
             ocarina-forge-godot reimport <projectDir> [--godot <Godot exe>] [--template <dir>]
             ocarina-forge-godot check <projectDir> [--godot <Godot exe>]
             ocarina-forge-godot skin-check <dump> [--prefix <model or actor prefix>]
 
-            Writes a Godot 4.7 project. Models, materials, textures, and maps/HyruleField.tscn
+            Writes a Godot 4.7 project. Models, materials, textures, and maps
             are native resources. .ocarina/manifest.json records each output, its romfs sources, and a hash.
             A second run leaves outputs whose sources have not changed.
             """);
@@ -242,17 +359,24 @@ public static class Generator
     sealed class Options
     {
         public List<string> Positionals { get; } = new();
+        public List<string> Maps { get; } = new();
         readonly Dictionary<string, string> _flags = new(StringComparer.Ordinal);
 
         public string? Get(string name) => _flags.TryGetValue(name, out var value) ? value : null;
 
-        public static Options Parse(string[] args)
+        public static Options Parse(string[] args, bool allowMaps = false)
         {
             var options = new Options();
             for (int i = 0; i < args.Length; i++)
             {
                 string arg = args[i];
-                if (arg is "--godot" or "--banc" or "--template" or "--prefix")
+                if (allowMaps && arg == "--map")
+                {
+                    if (i + 1 >= args.Length || args[i + 1].StartsWith("--", StringComparison.Ordinal))
+                        throw new InvalidOperationException("--map needs a bank path from list-maps.");
+                    options.Maps.Add(args[++i]);
+                }
+                else if (arg is "--godot" or "--banc" or "--template" or "--prefix")
                 {
                     if (i + 1 >= args.Length) throw new InvalidOperationException($"{arg} needs a value");
                     options._flags[arg[2..]] = args[++i];

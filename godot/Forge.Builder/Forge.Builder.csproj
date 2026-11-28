@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AssemblyName>OcarinaForge.Builder</AssemblyName>
+    <RootNamespace>OcarinaForge.Builder</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Avalonia.Desktop" Version="12.0.5" />
+    <PackageReference Include="Avalonia.Themes.Fluent" Version="12.0.5" />
+    <ProjectReference Include="../Forge.Cli/Forge.Cli.csproj" />
+    <None Include="../../LICENSE" Link="LICENSE" CopyToPublishDirectory="PreserveNewest" />
+    <None Include="../NOTICE.md" Link="NOTICE.md" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="../template/**/*"
+             Exclude="../template/**/bin/**;../template/**/obj/**;../template/**/.godot/**;../template/**/*.uid"
+             Link="template/%(RecursiveDir)%(Filename)%(Extension)"
+             CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

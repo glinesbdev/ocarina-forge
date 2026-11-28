@@ -238,7 +238,7 @@ public partial class Main : Node3D
                 ["reasons"] = _field.Report.Reasons.OrderByDescending(item => item.Value).Take(8)
                     .Select(item => new Dictionary<string, object> { ["reason"] = item.Key, ["count"] = item.Value }).ToList(),
             },
-            ["note"] = "Same camera path and 1/60 s step as the browser field-loop-160m. cpuMs is Godot's measured render CPU plus frame setup. gpuMs is present when the renderer reports it. submitMs, updateMs, writeTex, heapBytes and the other browser counters are absent. batches is the draw-call count; Godot does not report three.js batch objects.",
+            ["note"] = "Uses the field-loop-160m camera path with a 1/60 s step. cpuMs is Godot's measured render CPU plus frame setup. gpuMs is present when the renderer reports it. batches is the draw-call count.",
         };
         string json = JsonSerializer.Serialize(result, new JsonSerializerOptions { WriteIndented = true });
         string path = _benchmarkOut.Length > 0 ? _benchmarkOut : Path.Combine(Directory.GetCurrentDirectory(), "field-loop-160m.json");
@@ -268,7 +268,7 @@ public partial class Main : Node3D
 
     void MatchEditorLight()
     {
-        // The browser editor's three.js rig (viewport.js), not a measured in-game sun.
+        // Default preview lighting.
         // Longshot's lighting capture still leaves sun and ambient null.
         var environment = new Godot.Environment
         {

@@ -4,18 +4,19 @@ These rules apply to every coding agent in this repository (Cursor, Codex, Claud
 
 ## Project
 
-Ocarina Forge reads a dump the user already owns and writes a Godot 4.7 project. It does not run the game. The web editor, the Python library, and the Rust tooling are the tag `web-editor-final`. Upstream Longshot is `MagicBeanDev/Longshot`.
+Ocarina Forge reads a dump the user already owns and writes a Godot 4.7 project. It does not run the game. Upstream Longshot is `MagicBeanDev/Longshot`.
 
 ### Layout
 
+- `godot/Forge.Builder` — Windows and Linux desktop builder.
 - `godot/Forge.Import` — dump readers. No Godot types.
 - `godot/Forge.Project` — the plan that maps those readers onto `res://` paths.
-- `godot/Forge.Cli` — `new`, `models`, `reimport`, `check`, and `skin-check`.
+- `godot/Forge.Cli` — `new`, `list-maps`, `models`, `reimport`, `check`, and `skin-check`.
 - `godot/Forge.Import.Tests` and `godot/Forge.Project.Tests` — synthetic fixtures. They do not need a dump.
 - `godot/viewer` — the Godot 4.7 .NET viewer.
 - `godot/template` — the addon the generator copies into a project.
 - `docs/formats.md` — file formats. `docs/asset-pipeline.md` — dump to scene. `docs/godot-project.md` — generate and reimport.
-- `build.sh` and `build.ps1` — restore, build, test, and optional generate.
+- `build.sh` and `build.ps1` — restore, build, test, publish the launcher, and generate selected maps.
 
 ### Tests
 

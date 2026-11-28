@@ -2,7 +2,7 @@ namespace OcarinaForge.Import;
 
 public readonly record struct FlightPose(double X, double Y, double Z, double LookX, double LookY, double LookZ, bool Done);
 
-/// <summary>The browser <c>field-loop-160m</c> path. Steps are a fixed 1/60 s, not the real frame delta.</summary>
+/// <summary>The <c>field-loop-160m</c> benchmark path. Steps are a fixed 1/60 s, not the real frame delta.</summary>
 public sealed class FieldFlight
 {
     public const string Scene = "hyrule-field-child";

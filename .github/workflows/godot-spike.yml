@@ -25,6 +25,10 @@ jobs:
         run: dotnet test godot/Forge.Import.Tests/Forge.Import.Tests.csproj --nologo
       - name: Project planner tests
         run: dotnet test godot/Forge.Project.Tests/Forge.Project.Tests.csproj --nologo --filter "FullyQualifiedName~ProjectPlanTests.Synthetic|FullyQualifiedName~ProjectPlanTests.Unchanged|FullyQualifiedName~ProjectPlanTests.Safe"
+      - name: Desktop builder build
+        env:
+          AVALONIA_TELEMETRY_OPTOUT: "1"
+        run: dotnet build godot/Forge.Builder/Forge.Builder.csproj --nologo
       - name: Viewer build
         run: dotnet build godot/viewer/OcarinaForge.Viewer.csproj -c Debug --nologo
       - name: Godot 4.7.2 headless self-test and project generator
@@ -34,4 +38,4 @@ jobs:
           GODOT=/tmp/godot/Godot_v4.7.2-stable_mono_linux_x86_64/Godot_v4.7.2-stable_mono_linux.x86_64
           chmod +x "$GODOT"
           "$GODOT" --headless --path godot/viewer -- --self-test
-          GODOT="$GODOT" REQUIRE_GODOT=1 dotnet test godot/Forge.Project.Tests/Forge.Project.Tests.csproj --nologo --filter "FullyQualifiedName~HeadlessGenerate"
+          GODOT="$GODOT" REQUIRE_GODOT=1 dotnet test godot/Forge.Project.Tests/Forge.Project.Tests.csproj --nologo --filter "FullyQualifiedName~HeadlessGenerate|FullyQualifiedName~MapSelectionTests|FullyQualifiedName~LongshotPackageTests"

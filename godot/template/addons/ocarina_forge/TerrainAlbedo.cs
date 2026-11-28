@@ -1,5 +1,4 @@
 using Godot;
-using OcarinaForge.Project;
 
 namespace OcarinaForge.Generated;
 
@@ -16,11 +15,12 @@ public partial class TerrainAlbedo : MeshInstance3D
 
     public void Bind()
     {
-        if (MaterialOverride is not ShaderMaterial material) return;
+        if (MaterialOverride is not ShaderMaterial material || Mesh is not { } mesh) return;
+        string directory = mesh.ResourcePath.GetBaseDir();
         var images = new Godot.Collections.Array<Image>();
         for (int i = 0; ; i++)
         {
-            string disk = ProjectSettings.GlobalizePath(ProjectPaths.TerrainLayer(i));
+            string disk = ProjectSettings.GlobalizePath($"{directory}/layer_{i}.png");
             if (!File.Exists(disk)) break;
             var image = Image.LoadFromFile(disk);
             if (image is null || image.IsEmpty()) break;

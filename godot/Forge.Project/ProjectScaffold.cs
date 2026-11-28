@@ -22,7 +22,22 @@ public static class ProjectScaffold
 
     /// <summary>Copies the editor shell and refreshes the addon. Leaves models, maps, and textures in place.</summary>
     public static void Write(string templateDir, string projectDir, string dump, string banc,
-        bool modelsOnly = false, string modelPrefix = "")
+        bool modelsOnly = false, string modelPrefix = "", List<string>? selectedBancs = null)
+    {
+        CopyTemplate(templateDir, projectDir);
+        CopyLibraries(projectDir);
+        ManifestStore.SaveRequest(projectDir, new ProjectRequest { Dump = Path.GetFullPath(dump), Banc = banc,
+            ModelsOnly = modelsOnly, ModelPrefix = modelPrefix, SelectedBancs = selectedBancs ?? [] });
+    }
+
+    public static void RefreshAddon(string templateDir, string projectDir)
+    {
+        string addon = Path.Combine("addons", "ocarina_forge");
+        CopyTemplate(Path.Combine(templateDir, addon), Path.Combine(projectDir, addon));
+        CopyLibraries(projectDir);
+    }
+
+    static void CopyTemplate(string templateDir, string projectDir)
     {
         Directory.CreateDirectory(projectDir);
         foreach (string source in Directory.EnumerateFiles(templateDir, "*", SearchOption.AllDirectories))
@@ -34,9 +49,6 @@ public static class ProjectScaffold
             Directory.CreateDirectory(Path.GetDirectoryName(dest)!);
             File.Copy(source, dest, true);
         }
-        CopyLibraries(projectDir);
-        ManifestStore.SaveRequest(projectDir, new ProjectRequest { Dump = Path.GetFullPath(dump), Banc = banc,
-            ModelsOnly = modelsOnly, ModelPrefix = modelPrefix });
     }
 
     public static void CopyLibraries(string projectDir)

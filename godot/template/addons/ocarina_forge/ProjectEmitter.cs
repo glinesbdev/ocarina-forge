@@ -1,6 +1,7 @@
 using Godot;
 using OcarinaForge.Import;
 using OcarinaForge.Project;
+using System.Text;
 
 namespace OcarinaForge.Generated;
 
@@ -15,53 +16,28 @@ public static partial class ProjectEmitter
             var request = ManifestStore.LoadRequest(projectDir);
             var dump = DumpFolder.Open(request.Dump);
             if (request.ModelsOnly) return GenerateCatalog(projectDir, request, dump);
-            var field = FieldLoader.Load(dump, request.Banc, includeAnimations: true);
-            AstcTranscode.Apply(field);
-            var existing = ManifestStore.Load(projectDir);
-            var job = ProjectPlan.Build(dump, field, existing, projectDir);
-            int texturesWritten = 0;
-            int texturesSkipped = 0;
-            foreach (var texture in job.Textures)
+            IEnumerable<MapAreas> groups = request.SelectedBancs.Count == 0
+                ? [MapAreas.Read(dump, request.Banc)]
+                : MapSelection.Resolve(dump, request.SelectedBancs)
+                    .GroupBy(banc => MapPaths.ForBanc(banc).Name)
+                    .Select(group => MapAreas.ReadSelected(dump, group));
+            var existing = ManifestStore.Load(projectDir) ?? new ManifestDocument();
+            var textureOwners = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            string selectedBanc = FieldLoader.FindBanc(dump, request.Banc)!;
+            var manifest = new ManifestDocument { Dump = dump.Root, Banc = selectedBanc };
+            foreach (var areas in groups)
+            foreach (string banc in areas.Bancs)
             {
-                if (texture.Current)
+                GD.Print($"Importing {MapPaths.ForBanc(banc).Scene}");
+                var result = GenerateField(dump, banc, existing, projectDir, textureOwners, areas);
+                if (banc == selectedBanc) manifest.Summary = result.Summary;
+                foreach (var (path, entry) in result.Files)
                 {
-                    texturesSkipped++;
-                    GD.Print($"generate texture {texture.Name} skipped");
-                    continue;
+                    existing.Files[path] = entry;
+                    manifest.Files[path] = entry;
                 }
-                if (!SaveTexture(texture.Image, texture.ResPath, field.Report))
-                    throw new InvalidOperationException($"could not write {texture.ResPath}");
-                texturesWritten++;
-                GD.Print($"generate texture {texture.Name} written");
             }
-            int modelsWritten = 0;
-            int modelsSkipped = 0;
-            if (job.Map.HasWater) WriteWater();
-            foreach (var model in job.Models)
-            {
-                if (model.Current)
-                {
-                    modelsSkipped++;
-                    GD.Print($"generate model {model.Gyaml} skipped");
-                    continue;
-                }
-                WriteModel(model);
-                modelsWritten++;
-                GD.Print($"generate model {model.Gyaml} written");
-            }
-            if (job.Map.Current) GD.Print("generate map skipped");
-            else
-            {
-                WriteMap(job);
-                GD.Print("generate map written");
-            }
-            var manifest = ProjectPlan.ToManifest(job);
-            manifest.Summary.TexturesOk = texturesWritten + texturesSkipped;
-            manifest.Summary.Bc7Bytes = field.Bc7Bytes;
             ManifestStore.Save(projectDir, manifest);
-            GD.Print($"generate models {job.Models.Count} written {modelsWritten} skipped {modelsSkipped}");
-            GD.Print($"generate textures {job.Textures.Count} written {texturesWritten} skipped {texturesSkipped}");
-            GD.Print(field.Report.Format());
             GD.Print("generate done");
             return 0;
         }
@@ -73,17 +49,85 @@ public static partial class ProjectEmitter
         }
     }
 
+    static ManifestDocument GenerateField(DumpFolder dump, string banc, ManifestDocument existing, string projectDir,
+        Dictionary<string, string> textureOwners, MapAreas areas)
+    {
+        var field = FieldLoader.Load(dump, banc, includeAnimations: true, rebakeTerrain: true);
+        AstcTranscode.Apply(field);
+        var job = ProjectPlan.Build(dump, field, existing, projectDir, textureOwners, areas: areas);
+        int texturesWritten = 0;
+        int texturesSkipped = 0;
+        var failedTextures = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var texture in job.Textures)
+        {
+            if (texture.Current)
+            {
+                texturesSkipped++;
+                GD.Print($"generate texture {texture.Name} skipped");
+                continue;
+            }
+            if (!SaveTexture(texture.Image, texture.ResPath, field.Report))
+            {
+                failedTextures.Add(texture.ResPath);
+                GD.Print($"Warning: skipped {texture.Name} ({texture.Image.Codec}, 0x{texture.Image.FormatId:X4}); using the material fallback.");
+                continue;
+            }
+            texturesWritten++;
+            GD.Print($"generate texture {texture.Name} written");
+        }
+        int modelsWritten = 0;
+        int modelsSkipped = 0;
+        if (job.Map.HasWater) WriteWater();
+        foreach (var model in job.Models)
+        {
+            if (model.Current && !model.TexturePaths.Values.Any(failedTextures.Contains))
+            {
+                modelsSkipped++;
+                GD.Print($"generate model {model.Gyaml} skipped");
+                continue;
+            }
+            WriteModel(model, failedTextures);
+            modelsWritten++;
+            GD.Print($"generate model {model.Gyaml} written");
+        }
+        if (job.Map.Current) GD.Print($"generate map skipped {job.Map.Paths.Scene}");
+        else
+        {
+            WriteMap(job, dump);
+            GD.Print($"generate map written {job.Map.Paths.Scene}");
+        }
+        var manifest = ProjectPlan.ToManifest(job);
+        foreach (string path in failedTextures) manifest.Files.Remove(path);
+        foreach (var model in job.Models.Where(item => item.TexturePaths.Values.Any(failedTextures.Contains)))
+            foreach (var output in model.Outputs) manifest.Files.Remove(output.ResPath);
+        manifest.Summary.TexturesOk = texturesWritten + texturesSkipped;
+        manifest.Summary.Bc7Bytes = field.Bc7Bytes;
+        GD.Print($"generate models {job.Models.Count} written {modelsWritten} skipped {modelsSkipped}");
+        GD.Print($"generate textures {job.Textures.Count} written {texturesWritten} skipped {texturesSkipped}");
+        GD.Print(field.Report.Format());
+        return manifest;
+    }
+
+    internal static int CountActorPlacements(Node? node)
+    {
+        if (node is null) return 0;
+        if (node.SceneFilePath.StartsWith("res://models/", StringComparison.Ordinal)) return 1;
+        return node.GetChildren().Sum(CountActorPlacements);
+    }
+
     public static int Check()
     {
         string projectDir = ProjectSettings.GlobalizePath("res://");
-        if (ManifestStore.LoadRequest(projectDir).ModelsOnly) return CheckCatalog(projectDir);
-        if (!ResourceLoader.Exists(ProjectPaths.MapScene))
+        var request = ManifestStore.LoadRequest(projectDir);
+        if (request.ModelsOnly) return CheckCatalog(projectDir);
+        string mapPath = MapPaths.ForBanc(request.Banc).Scene;
+        if (!ResourceLoader.Exists(mapPath))
         {
             GD.PrintErr("check map missing");
             return 1;
         }
-        var map = ResourceLoader.Load<PackedScene>(ProjectPaths.MapScene).Instantiate<Node3D>();
-        int actors = map.GetNodeOrNull("Actors")?.GetChildCount() ?? 0;
+        var map = ResourceLoader.Load<PackedScene>(mapPath).Instantiate<Node3D>();
+        int actors = CountActorPlacements(map.GetNodeOrNull("Actors"));
         int meshes = Count<MeshInstance3D>(map);
         GD.Print($"check actors {actors}");
         GD.Print($"check meshes {meshes}");
@@ -109,7 +153,7 @@ public static partial class ProjectEmitter
         return 0;
     }
 
-    static void WriteModel(ModelJob job)
+    static void WriteModel(ModelJob job, IReadOnlySet<string>? failedTextures = null)
     {
         var textures = new Dictionary<string, Texture2D>(StringComparer.Ordinal);
         var materials = new Dictionary<string, Material>(StringComparer.Ordinal);
@@ -118,7 +162,7 @@ public static partial class ProjectEmitter
         foreach (var group in parts.GroupBy(part => MaterialPath(job, part), StringComparer.Ordinal))
         {
             var part = group.Last();
-            materials.Add(group.Key, part.Water ? LoadUncached<Material>(group.Key) : WriteMaterial(job, part, textures));
+            materials.Add(group.Key, group.Key == ProjectPaths.WaterMaterial ? LoadUncached<Material>(group.Key) : WriteMaterial(job, part, textures, failedTextures));
         }
         bool hasFar = parts.Any(part => part.Lod > 0);
         var root = new Node3D { Name = ProjectPaths.Safe(job.Gyaml) };
@@ -183,7 +227,8 @@ public static partial class ProjectEmitter
         GC.KeepAlive(library);
     }
 
-    static StandardMaterial3D WriteMaterial(ModelJob job, ImportedPart part, Dictionary<string, Texture2D> textures)
+    static StandardMaterial3D WriteMaterial(ModelJob job, ImportedPart part, Dictionary<string, Texture2D> textures,
+        IReadOnlySet<string>? failedTextures)
     {
         string path = MaterialPath(job, part);
         var material = new StandardMaterial3D { Roughness = 0.85f, ResourceName = ProjectPaths.Safe(ProjectPlan.MaterialKey(part)) };
@@ -196,7 +241,7 @@ public static partial class ProjectEmitter
         }
         else if (part.Alpha == "blend")
             material.Transparency = BaseMaterial3D.TransparencyEnum.Alpha;
-        if (part.Texture.Length > 0 && job.TexturePaths.TryGetValue(part.Texture, out var texturePath) && ResourceLoader.Exists(texturePath))
+        if (part.Texture.Length > 0 && job.TexturePaths.TryGetValue(part.Texture, out var texturePath) && failedTextures?.Contains(texturePath) != true && ResourceLoader.Exists(texturePath))
         {
             if (!textures.TryGetValue(texturePath, out var texture))
             {
@@ -219,7 +264,7 @@ public static partial class ProjectEmitter
     }
 
     static string MaterialPath(ModelJob job, ImportedPart part) =>
-        part.Water ? ProjectPaths.WaterMaterial : job.MaterialPaths[ProjectPlan.MaterialKey(part)];
+        ProjectPlan.UsesSharedWater(part, job.TexturePaths) ? ProjectPaths.WaterMaterial : job.MaterialPaths[ProjectPlan.MaterialKey(part)];
 
     static void WriteWater()
     {
@@ -236,52 +281,279 @@ public static partial class ProjectEmitter
         Save(material, ProjectPaths.WaterMaterial);
     }
 
-    static void WriteMap(ProjectJob job)
+    static void WriteMap(ProjectJob job, DumpFolder dump)
     {
-        var map = new Node3D { Name = "HyruleField" };
+        var paths = job.Map.Paths;
+        var map = new Node3D { Name = paths.Name };
+        map.SetMeta("ocarina_age", paths.Age);
         map.SetMeta("ocarina_banc", job.Banc);
-        AddRig(map);
-        if (job.Map.HasTerrain && job.Field.Terrain is { } terrain)
-            AddTerrain(map, job.Field, terrain);
-        var actors = new Node3D { Name = "Actors" };
-        map.AddChild(actors);
-        var names = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var model in job.Models)
+        var terrain = job.Field.Terrain;
+        if (job.Map.GroundBakeSources.Length > 0)
         {
-            string scenePath = ProjectPaths.ModelScene(model.Gyaml);
-            if (!ResourceLoader.Exists(scenePath)) continue;
-            var packed = Load<PackedScene>(scenePath);
-            foreach (var actor in model.Actors)
-            {
-                var node = packed.Instantiate<Node3D>();
-                string name = $"{ProjectPaths.Safe(model.Gyaml)}_{actor.Placement.Hash:x}";
-                if (!names.Add(name)) name += "_" + names.Count;
-                node.Name = name;
-                node.Transform = ToTransform(actor.Placement.Matrix());
-                actors.AddChild(node);
-                node.Owner = map;
-            }
+            var ground = BakedFieldHeightMap.Read(dump, job.Map.GroundBakeSources);
+            WriteGroundHeightMap(ground, job.Banc, paths);
+            terrain = job.Field.TerrainWithBakedGround(ground);
+            map.SetMeta("ocarina_ground_height", paths.GroundHeightMap);
+            int tiles = job.Map.GroundBakeSources.Count(source => source.Length > 0);
+            GD.Print($"generate baked ground height from {tiles}/{job.Map.GroundBakeSources.Length} tiles");
+            if (terrain is not null && job.Map.HasTerrain)
+                GD.Print($"generate ground terrain mesh {terrain.Indices.Count / 3} triangles");
         }
+        var environment = AddRig(map);
+        var terrainResources = job.Map.HasTerrain && terrain is not null ? AddTerrain(map, job.Field, terrain, paths) : null;
+        bool hasNavigation = job.Map.NavigationSources.Count > 0;
         Own(map);
-        var scene = new PackedScene();
-        if (scene.Pack(map) != Error.Ok) throw new InvalidOperationException("could not pack Hyrule Field");
-        Save(scene, ProjectPaths.MapScene);
-        map.Free();
+        using var scene = new PackedScene();
+        try
+        {
+            WriteActorPlacements(job);
+            if (hasNavigation) WriteNavigation(dump, job.Map.NavigationSources, paths);
+            if (scene.Pack(map) != Error.Ok) throw new InvalidOperationException($"could not pack {paths.Scene}");
+            WriteMapScene(scene, hasNavigation, paths);
+        }
+        finally
+        {
+            map.Free();
+            GC.KeepAlive(terrainResources);
+            GC.KeepAlive(environment);
+        }
     }
 
-    static void AddTerrain(Node3D map, ImportedField field, ImportedPart terrain)
+    static void WriteNavigation(DumpFolder dump, List<NavigationTileSource> sources, MapPaths paths)
     {
-        string disk = ProjectSettings.GlobalizePath(ProjectPaths.TerrainShader);
+        var navigation = HyruleFieldNavigation.Read(dump, sources);
+        var root = new Node3D { Name = "Navigation" };
+        var resources = new List<NavigationMesh>(sources.Count);
+        foreach (var tile in navigation.Tiles)
+        {
+            var mesh = new NavigationMesh
+            {
+                ResourceName = $"Hyrule Field {tile.Source.Name}",
+                Vertices = Array.ConvertAll(tile.Vertices, NavigationPoint),
+            };
+            foreach (var polygon in tile.Polygons) mesh.AddPolygon(polygon);
+            string path = paths.NavigationTile(tile.Source.Name);
+            Save(mesh, path, ResourceSaver.SaverFlags.Compress);
+            mesh.SetPathCache(path);
+            resources.Add(mesh);
+            root.AddChild(new NavigationRegion3D
+            {
+                Name = tile.Source.Name,
+                Position = NavigationPoint(tile.Source.Center),
+                NavigationMesh = mesh,
+                UseEdgeConnections = false,
+            });
+        }
+        var links = new Node3D { Name = "SeamLinks" };
+        root.AddChild(links);
+        foreach (var seam in navigation.Seams)
+        {
+            links.AddChild(new NavigationLink3D
+            {
+                Name = $"Seam_{links.GetChildCount() + 1}",
+                StartPosition = NavigationPoint(seam.Start),
+                EndPosition = NavigationPoint(seam.End),
+            });
+        }
+        GD.Print($"generate navigation {navigation.Tiles.Count}/256 regions, {navigation.Seams.Count} seam links");
+        if (navigation.UnpairedRecords > 0)
+            GD.PushWarning($"navigation has {navigation.UnpairedRecords} unpaired tile seam records");
+        Own(root);
+        using var scene = new PackedScene();
+        try
+        {
+            if (scene.Pack(root) != Error.Ok) throw new InvalidOperationException("could not pack navigation");
+            Save(scene, paths.Navigation, ResourceSaver.SaverFlags.Compress);
+        }
+        finally
+        {
+            root.Free();
+            GC.KeepAlive(resources);
+        }
+    }
+
+    static Vector3 NavigationPoint(Vec3 point) => new((float)point.X, (float)point.Y, (float)point.Z);
+
+    static void WriteActorPlacements(ProjectJob job)
+    {
+        var areas = job.Map.Areas!;
+        var paths = job.Map.Paths;
+        var placements = job.Models.SelectMany(model => model.Actors)
+            .GroupBy(actor => areas.Shared(job.Banc, actor.Placement)?.Area ?? areas.Area(job.Banc, actor.Placement))
+            .ToDictionary(group => group.Key, group => group.ToList(), StringComparer.Ordinal);
+        if (job.Map.WritesSharedActors)
+        {
+            foreach (string area in areas.SharedNames)
+            {
+                var shared = (placements.GetValueOrDefault(area) ?? [])
+                    .Select(actor => areas.Shared(job.Banc, actor.Placement))
+                    .OfType<MapAreas.SharedActor>();
+                WritePlacementScene(paths.SharedActors(area), "Shared", (add, _) =>
+                {
+                    foreach (var pair in shared)
+                        add(".", pair.Child, pair, ProjectPaths.ModelScene(pair.Child.Gyaml));
+                });
+            }
+        }
+        WritePlacementScene(paths.Actors, "Actors", (add, defineArea) =>
+        {
+            foreach (string area in placements.Keys.Union(areas.SharedNames).Order(StringComparer.Ordinal))
+            {
+                defineArea(area);
+                foreach (var actor in placements.GetValueOrDefault(area) ?? [])
+                    if (areas.Shared(job.Banc, actor.Placement) is null)
+                        add(area, actor.Placement, null, ProjectPaths.ModelScene(actor.Placement.Gyaml));
+                if (areas.SharedNames.Contains(area))
+                    add(area, null, null, paths.SharedActors(area));
+            }
+        });
+    }
+
+    static void WritePlacementScene(string destination, string root,
+        Action<Action<string, ActorPlacement?, MapAreas.SharedActor?, string>, Action<string>> write)
+    {
+        string stage = $"res://.ocarina/forge-actors-{Guid.NewGuid():N}";
+        string draftPath = stage + ".tscn";
+        string draftDisk = ProjectSettings.GlobalizePath(draftPath);
+        using var loader = new ActorSceneReferenceLoader();
+        var resources = new StringBuilder("[gd_scene format=3]\n\n");
+        var instances = new StringBuilder();
+        var names = new HashSet<(string Parent, string Name)>();
+        var ids = new Dictionary<string, string>(StringComparer.Ordinal);
+        write((parent, actor, shared, path) =>
+        {
+            if (!ids.TryGetValue(path, out var id))
+            {
+                id = $"forge_actor_{ids.Count + 1}";
+                ids.Add(path, id);
+                string reference = $"{stage}/{id}.tscn";
+                loader.Add(reference, path);
+                resources.AppendLine($"[ext_resource type=\"PackedScene\" path=\"{reference}\" id=\"{id}\"]");
+            }
+            string stem = actor is null ? "Shared" : $"{ProjectPaths.Safe(actor.Gyaml)}_{actor.Hash:x}";
+            string name = stem;
+            for (int suffix = 2; !names.Add((parent, name)); suffix++) name = $"{stem}_{suffix}";
+            instances.AppendLine().AppendLine($"[node name=\"{name}\" parent=\"{parent}\" instance=ExtResource(\"{id}\")]");
+            if (actor is null) return;
+            instances.AppendLine($"transform = {GD.VarToStr(ToTransform(actor.Matrix()))}");
+            instances.AppendLine($"metadata/ocarina_hash = \"{actor.Hash:x16}\"");
+            if (shared is not null)
+            {
+                WritePlacementIdentity(instances, "child", shared.Child);
+                WritePlacementIdentity(instances, "adult", shared.Adult);
+            }
+        }, area => instances.AppendLine().AppendLine($"[node name=\"{area}\" type=\"Node3D\" parent=\".\"]"));
+        resources.AppendLine().AppendLine($"[node name=\"{root}\" type=\"Node3D\"]").Append(instances);
+        try
+        {
+            File.WriteAllText(draftDisk, resources.ToString());
+            PackedScene actors;
+            ResourceLoader.AddResourceFormatLoader(loader, atFront: true);
+            try
+            {
+                actors = ResourceLoader.Load<PackedScene>(draftPath, cacheMode: ResourceLoader.CacheMode.IgnoreDeep)
+                    ?? throw new InvalidOperationException("could not pack actor placements");
+            }
+            finally
+            {
+                ResourceLoader.RemoveResourceFormatLoader(loader);
+            }
+            using (actors)
+            {
+                loader.BindDestinations();
+                Save(actors, destination, ResourceSaver.SaverFlags.Compress);
+            }
+        }
+        finally
+        {
+            File.Delete(draftDisk);
+        }
+    }
+
+    static void WritePlacementIdentity(StringBuilder output, string age, ActorPlacement actor)
+    {
+        output.AppendLine($"metadata/ocarina_{age}_hash = \"{actor.Hash:x16}\"");
+        if (actor.SourceRecord is not { } source) return;
+        Write("srt_hash", source.GetValueOrDefault("SRTHash"));
+        if (source.GetValueOrDefault("Phive") is IReadOnlyDictionary<string, object?> phive
+            && phive.GetValueOrDefault("Placement") is IReadOnlyDictionary<string, object?> placement)
+            Write("phive_id", placement.GetValueOrDefault("ID"));
+
+        void Write(string key, object? value)
+        {
+            if (value is ulong or uint or long or int)
+                output.AppendLine($"metadata/ocarina_{age}_{key} = \"{value:x}\"");
+        }
+    }
+
+    static void WriteMapScene(PackedScene scene, bool hasNavigation, MapPaths paths)
+    {
+        var children = new List<(string Name, string Path)>(2);
+        if (hasNavigation) children.Add(("Navigation", paths.Navigation));
+        children.Add(("Actors", paths.Actors));
+        string mapPath = ProjectSettings.GlobalizePath(paths.Scene);
+        string stagedPath = $"{mapPath[..^5]}.forge-{Guid.NewGuid():N}.tscn";
+        try
+        {
+            Save(scene, ProjectSettings.LocalizePath(stagedPath));
+            string text = File.ReadAllText(stagedPath);
+            int headerEnd = text.IndexOf('\n');
+            if (headerEnd < 0) throw new InvalidOperationException("could not read generated scene header");
+            using (var writer = new StreamWriter(stagedPath))
+            {
+                writer.WriteLine(text[..headerEnd].TrimEnd('\r'));
+                writer.WriteLine();
+                foreach (var (name, path) in children)
+                    writer.WriteLine($"[ext_resource type=\"PackedScene\" path=\"{path}\" id=\"forge_{name}\"]");
+                writer.Write(text[(headerEnd + 1)..]);
+                foreach (var (name, _) in children)
+                {
+                    writer.WriteLine();
+                    writer.WriteLine($"[node name=\"{name}\" parent=\".\" instance=ExtResource(\"forge_{name}\")]");
+                }
+            }
+            File.Move(stagedPath, mapPath, overwrite: true);
+        }
+        finally
+        {
+            File.Delete(stagedPath);
+        }
+    }
+
+    static void WriteGroundHeightMap(BakedFieldHeightMap ground, string banc, MapPaths paths)
+    {
+        var bytes = new byte[ground.Samples.Length * sizeof(float)];
+        Buffer.BlockCopy(ground.Samples, 0, bytes, 0, bytes.Length);
+        if (!BitConverter.IsLittleEndian)
+        {
+            for (int offset = 0; offset < bytes.Length; offset += sizeof(float))
+                Array.Reverse(bytes, offset, sizeof(float));
+        }
+        int size = BakedFieldHeightMap.Size;
+        var image = Image.CreateFromData(size, size, false, Image.Format.Rf, bytes);
+        image.ResourceName = "Hyrule Field Baked Ground";
+        image.SetMeta("world_origin_xz", new Vector2I(BakedFieldHeightMap.Origin, BakedFieldHeightMap.Origin));
+        image.SetMeta("metres_per_sample", 1);
+        image.SetMeta("source_banc", banc);
+        Save(image, paths.GroundHeightMap, ResourceSaver.SaverFlags.Compress);
+    }
+
+    static Resource[] AddTerrain(Node3D map, ImportedField field, ImportedPart terrain, MapPaths paths)
+    {
+        string disk = ProjectSettings.GlobalizePath(paths.TerrainShader);
         Directory.CreateDirectory(Path.GetDirectoryName(disk)!);
         File.WriteAllText(disk, TerrainShaderText.Code);
-        Save(MakeMesh(terrain), ProjectPaths.TerrainMesh);
-        Material material = TerrainMaterial(field);
-        Save(material, ProjectPaths.TerrainMaterial);
+        var mesh = MakeMesh(terrain, flipV: true);
+        Save(mesh, paths.TerrainMesh);
+        mesh.SetPathCache(paths.TerrainMesh);
+        var (material, shader) = TerrainMaterial(field, paths);
+        Save(material, paths.TerrainMaterial);
+        material.SetPathCache(paths.TerrainMaterial);
         var body = new TerrainAlbedo
         {
             Name = "Terrain",
-            Mesh = Load<ArrayMesh>(ProjectPaths.TerrainMesh),
-            MaterialOverride = Load<Material>(ProjectPaths.TerrainMaterial),
+            Mesh = mesh,
+            MaterialOverride = material,
             CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
         };
         map.AddChild(body);
@@ -302,11 +574,13 @@ public static partial class ProjectEmitter
         }
         var occluder = new ArrayOccluder3D();
         occluder.SetArrays(vertices, indices.ToArray());
-        Save(occluder, ProjectPaths.TerrainOccluder);
-        map.AddChild(new OccluderInstance3D { Name = "TerrainOccluder", Occluder = Load<ArrayOccluder3D>(ProjectPaths.TerrainOccluder) });
+        Save(occluder, paths.TerrainOccluder);
+        occluder.SetPathCache(paths.TerrainOccluder);
+        map.AddChild(new OccluderInstance3D { Name = "TerrainOccluder", Occluder = occluder });
+        return shader is null ? [mesh, material, occluder] : [mesh, material, occluder, shader];
     }
 
-    static Material TerrainMaterial(ImportedField field)
+    static (Material Material, Shader? Shader) TerrainMaterial(ImportedField field, MapPaths paths)
     {
         var images = new Godot.Collections.Array<Image>();
         for (int i = 0; i < field.TerrainAlbedo.Count; i++)
@@ -322,23 +596,23 @@ public static partial class ProjectEmitter
         if (images.Count > 0)
         {
             var uniform = UniformLayers(images);
-            if (uniform.Count == images.Count && SaveLayers(uniform))
+            if (uniform.Count == images.Count && SaveLayers(uniform, paths))
             {
-                var shader = ResourceLoader.Load<Shader>(ProjectPaths.TerrainShader, cacheMode: ResourceLoader.CacheMode.Replace);
-                if (shader is null) shader = new Shader { Code = TerrainShaderText.Code };
-                return new ShaderMaterial { Shader = shader };
+                var shader = new Shader { Code = TerrainShaderText.Code };
+                shader.SetPathCache(paths.TerrainShader);
+                return (new ShaderMaterial { Shader = shader }, shader);
             }
             field.Report.AddReason("terrain texture array was rejected");
         }
-        return new StandardMaterial3D
+        return (new StandardMaterial3D
         {
             AlbedoColor = new Color(0.45f, 0.38f, 0.22f),
             CullMode = BaseMaterial3D.CullModeEnum.Disabled,
             Roughness = 1,
-        };
+        }, null);
     }
 
-    static void AddRig(Node3D root)
+    static Godot.Environment AddRig(Node3D root)
     {
         var environment = new Godot.Environment
         {
@@ -360,6 +634,7 @@ public static partial class ProjectEmitter
         };
         sun.LookAtFromPosition(new Vector3(EditorRig.SunX, EditorRig.SunY, EditorRig.SunZ), Vector3.Zero, Vector3.Up);
         root.AddChild(sun);
+        return environment;
     }
 
     static List<(string Original, string Unique)> AddSkeleton(Node3D root, List<ImportedBone> bones)
@@ -473,11 +748,11 @@ public static partial class ProjectEmitter
         return uniform;
     }
 
-    static bool SaveLayers(Godot.Collections.Array<Image> layers)
+    static bool SaveLayers(Godot.Collections.Array<Image> layers, MapPaths paths)
     {
         for (int i = 0; i < layers.Count; i++)
         {
-            string disk = ProjectSettings.GlobalizePath(ProjectPaths.TerrainLayer(i));
+            string disk = ProjectSettings.GlobalizePath(paths.TerrainLayer(i));
             Directory.CreateDirectory(Path.GetDirectoryName(disk)!);
             if (layers[i].SavePng(disk) != Error.Ok) return false;
         }
@@ -542,7 +817,7 @@ public static partial class ProjectEmitter
         }
     }
 
-    static ArrayMesh MakeMesh(ImportedPart part, bool reverseWinding = false, int boneCount = 0)
+    static ArrayMesh MakeMesh(ImportedPart part, bool reverseWinding = false, int boneCount = 0, bool flipV = false)
     {
         var vertices = new Vector3[part.Positions.Count];
         for (int i = 0; i < vertices.Length; i++)
@@ -554,7 +829,11 @@ public static partial class ProjectEmitter
         if (part.Uvs is { Count: > 0 } && part.Uvs.Count == part.Positions.Count)
         {
             uvs = new Vector2[part.Uvs.Count];
-            for (int i = 0; i < uvs.Length; i++) uvs[i] = new Vector2((float)part.Uvs[i].U, 1f - (float)part.Uvs[i].V);
+            for (int i = 0; i < uvs.Length; i++)
+            {
+                var uv = part.Uvs[i];
+                uvs[i] = new Vector2((float)uv.U, flipV ? 1f - (float)uv.V : (float)uv.V);
+            }
         }
         Vector3[]? normals = null;
         if (part.Normals is { Count: > 0 } && part.Normals.Count == part.Positions.Count)
@@ -647,6 +926,8 @@ public static partial class ProjectEmitter
         var format = image.Codec switch
         {
             GpuCodec.Bc7 => Image.Format.BptcRgba,
+            GpuCodec.Bc6 when image.FormatId == 0x1F0A => Image.Format.BptcRgbfu,
+            GpuCodec.Bc6 when image.FormatId == 0x1F05 => Image.Format.BptcRgbf,
             GpuCodec.Bc1 => Image.Format.Dxt1,
             GpuCodec.Bc3 => Image.Format.Dxt5,
             GpuCodec.Bc4 => Image.Format.RgtcR,
@@ -667,14 +948,22 @@ public static partial class ProjectEmitter
         int blockH = image.BlockH > 0 ? image.BlockH : blockW;
         int bytes = image.BytesPerBlock > 0 ? image.BytesPerBlock : pixels ? 4 : 16;
         int mip0 = MipChain.LevelBytes(image.Width, image.Height, blockW, blockH, bytes, pixels);
-        if (image.Blocks.Length < mip0) return null;
+        if (image.Blocks.Length < mip0)
+        {
+            report.AddReason($"{image.Name}: mip 0 has {image.Blocks.Length} bytes, needs {mip0}");
+            report.TexturesFailed++;
+            return null;
+        }
         bool chain = image.Blocks.Length > mip0;
         byte[] data = chain
             ? MipChain.Fit(image.Width, image.Height, blockW, blockH, bytes, pixels, image.Blocks)
             : image.Blocks.AsSpan(0, mip0).ToArray();
         var picture = Image.CreateFromData(image.Width, image.Height, chain, format.Value, data);
-        if (picture is null || picture.IsEmpty()) return null;
-        return picture;
+        if (picture is not null && !picture.IsEmpty()) return picture;
+        picture?.Dispose();
+        report.AddReason($"{image.Name}: Godot rejected the image data");
+        report.TexturesFailed++;
+        return null;
     }
 
     static void Save(Resource resource, string resPath, ResourceSaver.SaverFlags flags = ResourceSaver.SaverFlags.None)
@@ -683,13 +972,6 @@ public static partial class ProjectEmitter
         Directory.CreateDirectory(Path.GetDirectoryName(disk)!);
         Error err = ResourceSaver.Save(resource, resPath, flags);
         if (err != Error.Ok) throw new InvalidOperationException($"save {resPath} returned {err}");
-    }
-
-    static T Load<T>(string resPath) where T : Resource
-    {
-        var loaded = ResourceLoader.Load<T>(resPath, cacheMode: ResourceLoader.CacheMode.Replace);
-        if (loaded is null) throw new InvalidOperationException($"could not load {resPath}");
-        return loaded;
     }
 
     static T LoadUncached<T>(string resPath) where T : Resource
@@ -716,7 +998,7 @@ public static partial class ProjectEmitter
         }
     }
 
-    static Transform3D ToTransform(double[] matrix) => new(
+    internal static Transform3D ToTransform(double[] matrix) => new(
         new Basis(
             new Vector3((float)matrix[0], (float)matrix[4], (float)matrix[8]),
             new Vector3((float)matrix[1], (float)matrix[5], (float)matrix[9]),

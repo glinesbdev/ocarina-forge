@@ -7,7 +7,7 @@ namespace OcarinaForge.Viewer;
 /// Turns ASTC into BC7 before the cache is written. AMD desktop Vulkan does not sample ASTC,
 /// so uploading the blocks would still draw the flat colour. Godot's CPU decoder
 /// (<c>Image.Decompress</c>) and the editor BC7 encoder (<c>Image.Compress</c>) do the work.
-/// The long edge is capped at 1024, which is the browser albedo cap. The result is cached.
+/// The long edge is capped at 1024. The result is cached.
 /// </summary>
 public static class TexturePrep
 {

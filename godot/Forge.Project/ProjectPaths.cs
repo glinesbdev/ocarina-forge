@@ -4,13 +4,10 @@ namespace OcarinaForge.Project;
 public static class ProjectPaths
 {
     public const string Manifest = ".ocarina/manifest.json";
+    public const string BuildLog = ".ocarina/build.log";
     public const string Request = ".ocarina/project.json";
-    public const string MapScene = "res://maps/HyruleField.tscn";
-    public const string TerrainShader = "res://maps/HyruleField/terrain.gdshader";
-    public const string TerrainMesh = "res://maps/HyruleField/terrain.res";
-    public const string TerrainMaterial = "res://maps/HyruleField/terrain.tres";
+    public const string LegacyMapScene = "res://maps/HyruleField.tscn";
     public const string TerrainArray = "res://maps/HyruleField/albedo.res";
-    public const string TerrainOccluder = "res://maps/HyruleField/occluder.res";
     public const string WaterMaterial = "res://materials/water.tres";
 
     public static string Safe(string name)
@@ -44,8 +41,6 @@ public static class ProjectPaths
 
     public static string Texture(string name) => $"res://textures/{Safe(name)}.res";
 
-    public static string TerrainLayer(int index) => $"res://maps/HyruleField/layer_{index}.png";
-
     public static string Disk(string projectDir, string resPath)
     {
         string relative = resPath.StartsWith("res://", StringComparison.Ordinal) ? resPath["res://".Length..] : resPath;
@@ -55,4 +50,32 @@ public static class ProjectPaths
     public static bool Drawn(ImportedPart part) =>
         part.OmitReason.Length == 0 && part.Helper.Length == 0 && part.Lod <= 1
         && part.Positions.Count > 0 && part.Indices.Count >= 3;
+}
+
+public sealed record MapPaths(string Name, string Age)
+{
+    public string Scene => $"res://maps/{Age}/{Name}.tscn";
+    public string Directory => $"res://maps/{Age}/{Name}";
+    public string Actors => $"{Directory}/Actors.scn";
+    public string Navigation => $"{Directory}/Navigation.scn";
+    public string TerrainShader => $"{Directory}/terrain.gdshader";
+    public string TerrainMesh => $"{Directory}/terrain.res";
+    public string TerrainMaterial => $"{Directory}/terrain.tres";
+    public string TerrainOccluder => $"{Directory}/occluder.res";
+    public string GroundHeightMap => $"{Directory}/ground_height.res";
+    public string TerrainLayer(int index) => $"{Directory}/layer_{index}.png";
+    public string NavigationTile(string name) => $"{Directory}/navigation/{name}.res";
+    public string SharedActors(string area) => $"res://maps/shared/{Name}/actors/{area}.scn";
+
+    public static MapPaths ForBanc(string banc)
+    {
+        string stem = Path.GetFileName(banc.Replace('\\', '/')).Split('.')[0];
+        foreach (string suffix in new[] { "_Static", "_Dynamic" })
+            if (stem.EndsWith(suffix, StringComparison.Ordinal)) stem = stem[..^suffix.Length];
+        var tokens = stem.Split('_');
+        int age = Array.FindIndex(tokens, token => token is "Child" or "Adult");
+        if (age < 0) return new(ProjectPaths.Safe(stem), "shared");
+        string name = string.Join("_", tokens.Where((_, index) => index != age));
+        return new(ProjectPaths.Safe(name), tokens[age].ToLowerInvariant());
+    }
 }

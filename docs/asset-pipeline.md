@@ -15,8 +15,9 @@ The dump root is the folder that contains `romfs/`, or `romfs` itself. Nothing f
 | `models/<Model>/meshes/<part>_lodN.res` | LOD 0 and LOD 1 |
 | `models/<Model>/materials/<Material>.tres` | One `StandardMaterial3D` per material |
 | `textures/<name>.res` | A compressed image, shared by name |
-| `maps/HyruleField.tscn` | Terrain plus one node per placed actor |
-| `maps/HyruleField/layer_N.png` | One RGBA8 layer of the terrain albedo array |
+| `maps/<age>/HyruleField.tscn` | Age-specific terrain, actor and navigation scenes |
+| `maps/shared/HyruleField/actors/<area>.scn` | Common actor placements grouped by area |
+| `maps/<age>/HyruleField/layer_N.png` | One RGBA8 layer of the terrain albedo array |
 | `.ocarina/manifest.json` | Each output, its romfs sources, and the hash |
 
 The viewer in `godot/viewer` uses the same readers and draws a baked field. It does not write skin weights or play clips. The project does.
@@ -25,7 +26,7 @@ The viewer in `godot/viewer` uses the same readers and draws a baked field. It d
 
 `ModelCatalog` walks loose `romfs/Model/**/*.bfres` (and `.zs`) and BFRES members of `Pack/Actor/*.pack`. It skips `.anim`, `.Skeleton`, and `.Tex`. `ModelLocator` is the placement path: a gyaml's model info names `Project.Fmdb`, then the same files.
 
-`BfresReader` reads version-10 FMDL. Vertex positions, normals, UVs (V flipped), and skin weights become Godot arrays. Actor triangles are reversed so Godot's clockwise front face keeps the BFRES normals. A part with no UVs, a span of 8 m or more, and a thickness of at most `max(1 m, 4% of the span)` is a flat slab and is omitted. A model whose every part has no UVs and no texture name, and whose largest part spans 8 m or more, is the terrain proxy and is omitted. The omit line names the gyaml, the shape, and the material.
+`BfresReader` reads version-10 FMDL. Vertex positions, normals, source UVs, and skin weights become Godot arrays. The source model UV origin matches the decoded BNTX atlas. Actor triangles are reversed so Godot's clockwise front face keeps the BFRES normals. A part with no UVs, a span of 8 m or more, and a thickness of at most `max(1 m, 4% of the span)` is a flat slab and is omitted. A model whose every part has no UVs and no texture name, and whose largest part spans 8 m or more, is the terrain proxy and is omitted. The omit line names the gyaml, the shape, and the material.
 
 Packed meshlets (FSHP flag `0x10`) are decoded for skin count 0. Any other skin count on a meshlet is skipped. External GPU buffers and `.bfres.mc` are not read.
 
@@ -47,15 +48,25 @@ Godot skins with `poseWorld * inverse(restWorld) * vertex`. A wrong bone index i
 
 `ocarina-forge-godot skin-check <dump>` walks every catalog model, attaches external clips, and prints models whose posed extent grows past three times the rest extent, whose rest vertices sit more than 1.25 m from the bone they name, or whose indices fall outside the skeleton. The extent ratio ignores a pure translation, so a hat that slides without growing does not trip it, and a cutscene that moves `Skl_Root` by many metres does not look like an explosion. The distance check can flag a small accessory on a large skeleton. The command exits 0 either way. The tally is the report. It was not run on a retail catalog in this checkout. `Player_Adult`, `Player_Child`, Epona, and a cow were not opened here. The synthetic stand-ins are `ASmallPoseStaysNearRestAndAWrongIndexBlowsTheBounds`, `ShapeTableBeatsAPaletteThatScalesTheWrongBone`, and `RigidTailBakesABoneLocalVertexOntoThatBone`.
 
+Forge considers a shape-local binding only if every positive-weight index on each participating surface fits its shape table. Cached standalone FSKA decodes supply independent tracks to each rig before scale compensation.
+
 FSKA clips land on an `AnimationPlayer` at 30 frames per second. That rate was not measured on a retail file. Loop follows flags bit 2. Cubic keys are sampled as Hermite and Godot then plays those samples linearly. `AnimationLocator` also opens `Model/<project>.anim.bfres` from the actor's `AnimationRef`, from the model name, from the actor name, and from those names plus `_Animation`. Tracks bind by bone name. Child Epona drops retargeted adult projects and adds `Dm_MelodyGet_Epona_Animal_Horse_Epona_Child`. The retarget scale in the child component is recorded and not applied. `romfs/AS/*.root.asb.zs` is not parsed. `Model/<X>_Animation.Skeleton.bfres` is not opened. `FMAA`, `FSHU`, bone visibility, and shape curves are not read.
 
 One file that contains two models shares the clip objects. The first model's binder rewrites those keys. A second model in the same file sees the keys already compensated.
 
 ## Actors and the field
 
-`FieldLoader` reads the child static banc and the dynamic sibling, places each actor, and attaches the model. Helpers, bounds boxes, markers (`HrlField_Note_15`, a name containing `AppearPoint`, `MiniGame_Supporter`), and the omitted slabs are not instanced. LOD 0 ends at 72 m. Shadows are off. The editor light rig is the browser viewport's rig, not a measured in-game sun: directional `(1, 0.949, 0.839)` energy 2.6 from `(18, 36, 14)`, ambient `(0.557, 0.627, 0.565)` energy 0.55, background `(0.078, 0.106, 0.086)`, ACES exposure 1.05.
+`FieldLoader` reads the child static banc and the dynamic sibling, places each actor, and attaches the model. Helpers, bounds boxes, markers (`HrlField_Note_15`, a name containing `AppearPoint`, `MiniGame_Supporter`), and the omitted slabs are not instanced. LOD 0 ends at 72 m. Shadows are off. The editor light rig is a preview rig with approximate lighting: directional `(1, 0.949, 0.839)` energy 2.6 from `(18, 36, 14)`, ambient `(0.557, 0.627, 0.565)` energy 0.55, background `(0.078, 0.106, 0.086)`, ACES exposure 1.05.
 
-`models` generates the catalog without a banc. The map scene is still named `maps/HyruleField.tscn` even when `--banc` points at another area.
+The OcarinaForge dock exports placement transform edits as Longshot patches keyed by bank and actor hash. See [Export a Longshot placement mod](godot-project.md#export-a-longshot-placement-mod).
+
+The emitter writes actor placements and navigation nodes into compressed `Actors.scn` and `Navigation.scn` subscenes. The editable map retains its terrain, lighting, and references to those subscenes. Actor instances retain their transforms and external model paths. A common instance uses the Child name and stores each age's hash in metadata. Named Hyrule Field landmarks group nearby generic actors under the corresponding area.
+
+`models` generates the catalog without a banc. Map generation derives the scene name and age from the selected banc. When the other age exists, generation includes both variants. Age-neutral maps go under `maps/shared/`.
+
+For Hyrule Field, the project plan selects the baked ground files for the banc's age and includes them and their compression dictionary in the map cache inputs. The emitter rasterizes the standalone ground meshes into a native `Image` and resamples the same data onto the TerrainArc render tiles at roughly two-metre spacing or finer. TerrainArc supplies visual coverage, a fallback for uncovered heights, and the material layers. The emitter regenerates normals and the render occluder from the rebuilt mesh. See [baked ground in the format notes](formats.md#hyrule-field-baked-ground-in-v320).
+
+The map plan also tracks Hyrule Field's stitched navigation bakes and their Godot outputs. Forge writes one `NavigationMesh` resource per available tile, positions its region at the game tile center, and creates a bidirectional `NavigationLink3D` for each validated cross-tile record. The regions disable automatic inter-region welding so crossings follow the recorded links. The terrain and navigation share world coordinates, so the renderer continues to use the textured `MeshInstance3D`. See [the navigation format notes](formats.md#hyrule-field-stitched-navigation-in-v320).
 
 ## Fragile
 
@@ -67,4 +78,4 @@ One file that contains two models shares the clip objects. The first model's bin
 
 ## What is not in this pipeline yet
 
-Actor behaviour, AI, events, schedules, and the ASB clip graph need a reader for the actor-param components beyond `ModelInfo` and `AnimationRef`, and a decision about which of those become Godot nodes. Collision is Phive, and the terrain occluder is a render occluder, not gameplay collision. Audio is unread. A new asset type (a different BFRES version, a buffer that is not in the file, a texture the CPU decoder rejects) needs a format note in [formats.md](formats.md) before a decoder. Mod export, the manifest as a source list for a romfs patch, stays a later phase and is not written by this generate.
+Actor behaviour, AI, events, schedules, and the ASB clip graph need a reader for the actor-param components beyond `ModelInfo` and `AnimationRef`, and a decision about which of those become Godot nodes. Gameplay collision bodies and audio are future work. A new asset type (a different BFRES version, a buffer that is not in the file, a texture the CPU decoder rejects) needs a format note in [formats.md](formats.md) before a decoder. Mod export, the manifest as a source list for a romfs patch, stays a later phase and is not written by this generate.

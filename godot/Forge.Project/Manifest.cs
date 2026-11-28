@@ -81,6 +81,10 @@ public sealed class ProjectRequest
     [JsonPropertyName("banc")]
     public string Banc { get; set; } = FieldLoader.DefaultBanc;
 
+    // Empty for existing CLI projects, which retain automatic age pairing.
+    [JsonPropertyName("selectedBancs")]
+    public List<string> SelectedBancs { get; set; } = [];
+
     [JsonPropertyName("modelsOnly")]
     public bool ModelsOnly { get; set; }
 

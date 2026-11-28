@@ -7,6 +7,65 @@ namespace OcarinaForge.Project.Tests;
 public class ProjectPlanTests
 {
     [Fact]
+    public void MatchingPlacementsShareAnAreaButDifferentLinksStayAgeSpecific()
+    {
+        string root = SyntheticDump.Write(Temp("age-map"));
+        string child = FieldLoader.DefaultBanc[..^3];
+        string adult = child.Replace("_Child_", "_Adult_", StringComparison.Ordinal);
+        string adultDynamic = adult.Replace("_Static", "_Dynamic", StringComparison.Ordinal);
+        WriteBanc(child,
+        [
+            Placement("Land_LakeHrl_Tree_A_01", 1, 0), Placement("Enemy_Tektite_Blue", 2, 10, 1),
+            Placement("Obj_LonLon_Fence_A_02", 3, 300), Placement("Obj_Tree", 4, 1000),
+        ]);
+        WriteBanc(adult, [Placement("Land_LakeHrl_Tree_A_01", 11, 0), Placement("Enemy_Tektite_Blue", 12, 10, 2)]);
+        WriteBanc(adultDynamic, [Placement("Obj_Tree", 13, 1200)]);
+        var dump = DumpFolder.Open(root);
+        var areas = MapAreas.Read(dump, adult);
+        Assert.Equal(new[] { child, adult }, areas.Bancs);
+        var actors = FieldLoader.ReadPlacements(dump, child);
+        Assert.Equal("LakeHrl", areas.Area(child, actors[1]));
+        Assert.Equal("LonLon", areas.Area(child, actors[2]));
+        Assert.Equal("HyruleField", areas.Area(child, actors[3]));
+        Assert.Equal(11UL, areas.Shared(child, actors[0])?.Adult.Hash);
+        Assert.Null(areas.Shared(child, actors[1]));
+        Assert.Equal(3, FieldLoader.ReadPlacements(dump, adultDynamic).Count);
+
+        void WriteBanc(string path, List<object?> placements) => File.WriteAllBytes(
+            Path.Combine(root, "romfs", path), BymlWriter.Dump(new Dictionary<string, object?> { ["Actors"] = placements }));
+
+        static Dictionary<string, object?> Placement(string name, int hash, int x, int link = 0) => new()
+        {
+            ["Gyaml"] = name, ["Hash"] = hash, ["Translate"] = new List<object?> { x, 0, 0 },
+            ["Links"] = new List<object?> { link },
+        };
+    }
+
+    [Fact]
+    public void UntexturedWaterSurfaceSurvivesProxyFiltering()
+    {
+        var positions = new List<Vec3> { new(0, 0, 0), new(20, 0, 0), new(0, 0, 20) };
+        ImportedPart Part(string name, string material, string texture = "") => new()
+        {
+            Name = name, Material = material, Texture = texture, Positions = positions, Indices = [0, 1, 2],
+            Water = ShapeFilter.IsWater(name, material), OmitReason = ShapeFilter.OmitReason(name, material),
+        };
+        var front = Part("pPlane_front", "Mt_Water_Front");
+        var back = Part("pPlane_back", "Mt_Water_Back");
+        var volume = Part("WaterVolume", "Mt_Water");
+        var ground = Part("Plane", "Mt_Dirt");
+        ShapeFilter.Hide([front, back, volume, ground]);
+        Assert.True(ProjectPaths.Drawn(front));
+        Assert.True(ProjectPlan.UsesSharedWater(front, new Dictionary<string, string>()));
+        Assert.False(ProjectPaths.Drawn(back));
+        Assert.False(ProjectPaths.Drawn(volume));
+        Assert.False(ProjectPaths.Drawn(ground));
+        Assert.False(Part("Rock", "Mt_Rock_HrlField_ZoraWaterfall_A").Water);
+        var texturedWater = Part("Water", "Mt_Water", "Water_Alb");
+        Assert.False(ProjectPlan.UsesSharedWater(texturedWater, new Dictionary<string, string> { ["Water_Alb"] = "water.res" }));
+    }
+
+    [Fact]
     public void SyntheticFieldPlansAStableLayout()
     {
         string root = SyntheticDump.Write(Temp("plan"));
@@ -18,7 +77,8 @@ public class ProjectPlanTests
         Assert.Contains(model.Outputs, output => output.ResPath == "res://models/Obj_Tree/Obj_Tree.tscn" && output.Kind == "model");
         Assert.Contains(model.Sources, source => source.Replace('\\', '/').EndsWith("Model/Obj_Tree.Obj_Tree.bfres", StringComparison.Ordinal));
         Assert.False(model.Current);
-        Assert.Equal(ProjectPaths.MapScene, job.Map.Outputs[0].ResPath);
+        Assert.Equal(MapPaths.ForBanc(FieldLoader.DefaultBanc).Scene, job.Map.Outputs[0].ResPath);
+        Assert.Contains(job.Map.Outputs, output => output.ResPath == MapPaths.ForBanc(FieldLoader.DefaultBanc).Actors);
         Assert.False(job.Map.Current);
         Assert.Contains(job.Map.Sources, source => source.Contains("HyruleField_Child_Static", StringComparison.Ordinal));
         Assert.Contains(job.Map.Sources, source => source.Contains("Field.tscb", StringComparison.Ordinal));
@@ -109,7 +169,7 @@ public class ProjectPlanTests
         string project = Temp("catalog-project");
         Assert.Equal(0, Generator.Run(["models", dump, project, "--godot", godot]));
         Assert.True(ManifestStore.LoadRequest(project).ModelsOnly);
-        Assert.False(File.Exists(ProjectPaths.Disk(project, ProjectPaths.MapScene)));
+        Assert.False(File.Exists(ProjectPaths.Disk(project, MapPaths.ForBanc(FieldLoader.DefaultBanc).Scene)));
         var manifest = ManifestStore.Load(project)!;
         var scenes = manifest.Files.Where(pair => pair.Value.Kind == "model").ToArray();
         Assert.Equal(3, scenes.Length);
@@ -152,10 +212,13 @@ public class ProjectPlanTests
             Assert.Contains("probe bind ok", loaded);
         }
         string scene = Path.Combine(project, "models", "Obj_Tree", "Obj_Tree.tscn");
-        string map = Path.Combine(project, "maps", "HyruleField.tscn");
+        string map = ProjectPaths.Disk(project, MapPaths.ForBanc(FieldLoader.DefaultBanc).Scene);
+        string actors = ProjectPaths.Disk(project, MapPaths.ForBanc(FieldLoader.DefaultBanc).Actors);
         string manifest = Path.Combine(project, ".ocarina", "manifest.json");
         Assert.True(File.Exists(scene));
         Assert.True(File.Exists(map));
+        Assert.True(File.Exists(actors));
+        Assert.Contains(MapPaths.ForBanc(FieldLoader.DefaultBanc).Actors, File.ReadAllText(map));
         Assert.True(File.Exists(manifest));
         string modelText = File.ReadAllText(scene);
         Assert.Contains("Skeleton3D", modelText);
@@ -165,8 +228,10 @@ public class ProjectPlanTests
         Assert.Equal(0, Generator.Run(new[] { "check", project, "--godot", godot }));
         string mesh = Path.Combine(project, "models", "Obj_Tree", "meshes", "Trunk_lod0.res");
         DateTime written = File.GetLastWriteTimeUtc(mesh);
+        DateTime actorsWritten = File.GetLastWriteTimeUtc(actors);
         Assert.Equal(0, Generator.Run(new[] { "reimport", project, "--godot", godot }));
         Assert.Equal(written, File.GetLastWriteTimeUtc(mesh));
+        Assert.Equal(actorsWritten, File.GetLastWriteTimeUtc(actors));
         Assert.Contains("Skeleton3D", File.ReadAllText(scene));
         Assert.Contains("instance=", File.ReadAllText(map));
     }

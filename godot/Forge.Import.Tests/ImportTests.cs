@@ -8,7 +8,7 @@ public class ImportTests
     static string Fixture(string name) => Path.Combine(AppContext.BaseDirectory, "Fixtures", name);
 
     [Fact]
-    public void V10TreeMatchesPythonFixture()
+    public void V10TreeMatchesFixture()
     {
         var models = BfresReader.Read(File.ReadAllBytes(Fixture("v10-tree.bfres")));
         var expected = JsonSerializer.Deserialize<List<ExpectedModel>>(File.ReadAllText(Fixture("v10-tree.expected.json")), JsonOptions)!;
@@ -32,7 +32,7 @@ public class ImportTests
     }
 
     [Fact]
-    public void MeshletMatchesPythonFixture()
+    public void MeshletMatchesFixture()
     {
         var models = BfresReader.Read(File.ReadAllBytes(Fixture("meshlet.bfres")));
         var part = Assert.Single(models[0].Parts);
@@ -280,6 +280,32 @@ public class ImportTests
     }
 
     [Fact]
+    public void TerrainRebakeUsesWorldHeightsAndKeepsMaterialAndSkirt()
+    {
+        int sampleCount = TerrainMesh.Size * TerrainMesh.Size;
+        var tile = new TerrainMesh.Tile
+        {
+            Edge = 1,
+            Heights = Enumerable.Repeat(0.25f, sampleCount).ToArray(),
+            Layers = Enumerable.Repeat(3, sampleCount).ToArray(),
+        };
+        var origin = (X: 64d, Y: 10d, Z: 64d);
+        var original = TerrainMesh.Build([tile], 128, 20, origin, null);
+        var rebaked = TerrainMesh.Build([tile], 128, 20, origin, null,
+            bakedHeight: (x, z) => x == 0 && z == 0 ? null : 100 + x / 2);
+        Assert.True(rebaked.Indices.Count > original.Indices.Count);
+        Assert.Equal(new[] { 11d, 15d }, rebaked.Positions
+            .Where(position => position.X == 0 && position.Z == 0)
+            .Select(position => position.Y).Distinct().OrderBy(value => value));
+        Assert.Equal(new[] { 97d, 101d }, rebaked.Positions
+            .Where(position => position.X == 2 && position.Z == 0)
+            .Select(position => position.Y).Distinct().OrderBy(value => value));
+        Assert.All(rebaked.MaterialLayers!, layer => Assert.Equal(3, layer));
+        Assert.NotNull(rebaked.Normals);
+        Assert.Equal(rebaked.Positions.Count, rebaked.Normals.Count);
+    }
+
+    [Fact]
     public void HelpersAreSkippedAndPlantsStay()
     {
         Assert.Contains("marker", ActorList.SkipReason("LookAttentionActor_HidingHoleEntrance"));
@@ -484,12 +510,23 @@ public class ImportTests
                 },
             };
             var notes = new List<string>();
-            new AnimationLocator(DumpFolder.Open(root)).Attach(gyaml, resolved, notes);
+            var locator = new AnimationLocator(DumpFolder.Open(root));
+            locator.Attach(gyaml, resolved, notes);
             Assert.Contains($"Pack/Actor/{gyaml}.pack#{component}", resolved.Model.AnimationSources);
             if (importsClip)
             {
-                Assert.Equal("Walk", Assert.Single(resolved.Model.Clips).Name);
+                var first = Assert.Single(resolved.Model.Clips);
+                Assert.Equal("Walk", first.Name);
                 Assert.Contains("Model/Shared.anim.bfres", resolved.Model.AnimationSources);
+                var second = new ResolvedModel
+                {
+                    Model = new ImportedModel { Skeleton = new List<ImportedBone> { new() { Name = "Root" } } },
+                };
+                locator.Attach(gyaml, second, notes);
+                var secondClip = Assert.Single(second.Model.Clips);
+                Assert.NotSame(first, secondClip);
+                Assert.NotSame(Assert.Single(first.Bones), Assert.Single(secondClip.Bones));
+                Assert.True(secondClip.KeysCompensated);
             }
             else
             {
@@ -631,6 +668,20 @@ public class ImportTests
         Assert.Contains(model.SkinMapping, new[] { "shape", "shape-direct" });
         Assert.All(model.Parts[0].Weights!, skin => Assert.Equal(2, skin.A));
         Assert.InRange(SkinBinder.WorstExtentRatio(model), 0.5, 1.5);
+    }
+
+    [Fact]
+    public void AShapeTableCannotRemapOnlySomeWeightedSlots()
+    {
+        var model = SkinnedQuad("MixedPalette", bone: 0);
+        var part = model.Parts[0];
+        part.ShapeBones.Add(2);
+        part.Weights![3] = new VertexSkin(1, 0, 0, 0, 1, 0, 0, 0);
+        model.MatrixPalette = new List<int> { 1, 2, 0 };
+        model.SmoothMatrices = 3;
+        model.Clips.Add(Move("Wait", "Decoy", 1, 4, 0, 4, 8));
+        SkinBinder.Apply(model);
+        Assert.DoesNotContain(model.SkinMapping, new[] { "shape", "shape-direct" });
     }
 
     [Fact]

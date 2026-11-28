@@ -8,7 +8,7 @@ public sealed class ResolvedModel
 }
 
 /// <summary>
-/// Model lookup order from <c>ocarina_forge/models.py</c>: actor pack ModelInfo, then
+/// Model lookup order: actor pack ModelInfo, then
 /// <c>Model/&lt;Project&gt;.&lt;Fmdb&gt;.bfres</c>, then <c>Model/&lt;Gyaml&gt;.&lt;Gyaml&gt;.bfres</c>.
 /// An exact file that exists is not replaced by another fmdb in the same project.
 /// </summary>

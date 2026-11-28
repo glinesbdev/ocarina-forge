@@ -22,6 +22,10 @@ project/assembly_name="OcarinaForge.Generated"
 
 enabled=PackedStringArray("res://addons/ocarina_forge/plugin.cfg")
 
+[navigation]
+
+3d/merge_rasterizer_cell_scale=0.03125
+
 [rendering]
 
 renderer/rendering_method="forward_plus"

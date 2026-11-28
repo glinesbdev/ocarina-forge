@@ -121,7 +121,7 @@ public static class ShapeFilter
     public static string OmitReason(string shape, string material)
     {
         string compact = $"{shape} {material}".ToLowerInvariant().Replace("_", "").Replace(" ", "");
-        if (compact.Contains("watervolume", StringComparison.Ordinal)) return "water volume is not drawn";
+        if (compact.Contains("watervolume", StringComparison.Ordinal) || compact.Contains("waterbox", StringComparison.Ordinal)) return "water volume is not drawn";
         if (compact.Contains("bakeshadowproxy", StringComparison.Ordinal)) return "bake shadow proxy is not drawn";
         if (compact.Contains("innermesh", StringComparison.Ordinal)) return "inner mesh is not drawn";
         if (compact.Contains("eyeouter", StringComparison.Ordinal) || compact.Contains("eyeshadow", StringComparison.Ordinal))
@@ -145,7 +145,7 @@ public static class ShapeFilter
     }
 
     /// <summary>
-    /// The same hides as <c>models.py</c>: helper planes, the back water sheet when a front
+    /// Filters helper planes, the back water sheet when a front
     /// sheet exists, and a coarse untextured box under a smaller mesh that has UVs.
     /// </summary>
     public static void Hide(List<ImportedPart> parts)
@@ -153,7 +153,7 @@ public static class ShapeFilter
         bool front = parts.Any(part =>
         {
             string low = $"{part.Name} {part.Material}".ToLowerInvariant();
-            return low.Contains("front", StringComparison.Ordinal) && (low.Contains("water", StringComparison.Ordinal) || low.Contains("flow", StringComparison.Ordinal));
+            return part.Water && part.OmitReason.Length == 0 && part.Helper.Length == 0 && low.Contains("front", StringComparison.Ordinal);
         });
         bool proxy = parts.Count > 0
             && parts.All(part => part.Uvs is not { Count: > 0 } && part.Texture.Length == 0)
@@ -161,7 +161,7 @@ public static class ShapeFilter
         foreach (var part in parts)
         {
             if (part.OmitReason.Length > 0) continue;
-            if (proxy)
+            if (proxy && !part.Water)
             {
                 part.OmitReason = $"terrain proxy is not drawn ({part.Name} / {part.Material})";
                 continue;
@@ -172,17 +172,17 @@ public static class ShapeFilter
                 continue;
             }
             string low = $"{part.Name} {part.Material}".ToLowerInvariant();
-            if (front && low.Contains("back", StringComparison.Ordinal) && (low.Contains("water", StringComparison.Ordinal) || low.Contains("flow", StringComparison.Ordinal)))
+            if (front && part.Water && low.Contains("back", StringComparison.Ordinal))
             {
                 part.OmitReason = "back water layer is not drawn";
                 continue;
             }
-            if (BoundsBox(part, parts))
+            if (!part.Water && BoundsBox(part, parts))
             {
                 part.OmitReason = $"untextured bounds box is not drawn ({part.Name} / {part.Material})";
                 continue;
             }
-            if (FlatSlab(part))
+            if (!part.Water && FlatSlab(part))
                 part.OmitReason = $"flat untextured slab is not drawn ({part.Name} / {part.Material})";
         }
     }
@@ -233,7 +233,17 @@ public static class ShapeFilter
 
     public static bool IsWater(string shape, string material)
     {
-        string low = $"{shape} {material}".ToLowerInvariant();
-        return low.Contains("water", StringComparison.Ordinal) || low.Contains("flow", StringComparison.Ordinal);
+        string name = material.StartsWith("Mt_", StringComparison.OrdinalIgnoreCase) ? material[3..] : material;
+        return SurfaceName(name) || SurfaceName(shape.Split("__", 2)[0]);
+
+        static bool SurfaceName(string name)
+        {
+            string prefix = name.Split('_', 2)[0];
+            return prefix.Equals("water", StringComparison.OrdinalIgnoreCase)
+                || prefix.Equals("flow", StringComparison.OrdinalIgnoreCase)
+                || prefix.StartsWith("waterplane", StringComparison.OrdinalIgnoreCase)
+                || prefix.StartsWith("waterfall", StringComparison.OrdinalIgnoreCase)
+                || prefix.StartsWith("shallowwater", StringComparison.OrdinalIgnoreCase);
+        }
     }
 }

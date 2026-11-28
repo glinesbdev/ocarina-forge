@@ -2,9 +2,9 @@
 
 Thanks for helping with Ocarina Forge. This is enough to run a checkout and open a pull request.
 
-The project is the Godot 4.7 generator. Build and test with `./build.sh` or `build.ps1`, as [README.md](README.md) describes. The web editor these older notes used to launch is the tag `web-editor-final`.
+The project is the Godot 4.7 generator. Build and test with `./build.sh` or `build.ps1`, as [README.md](README.md) describes.
 
-Upcoming work is [docs/asset-pipeline.md](docs/asset-pipeline.md) and [docs/godot-project.md](docs/godot-project.md). [ROADMAP.md](ROADMAP.md) describes the archived editor.
+Upcoming work is [docs/asset-pipeline.md](docs/asset-pipeline.md) and [docs/godot-project.md](docs/godot-project.md). [ROADMAP.md](ROADMAP.md) tracks the desktop builder, importers, and mod export.
 
 ## Tests
 

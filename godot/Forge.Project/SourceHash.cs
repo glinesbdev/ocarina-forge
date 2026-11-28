@@ -6,10 +6,11 @@ namespace OcarinaForge.Project;
 /// <summary>SHA-256 of the importer version plus the raw bytes of each romfs file. A pack member hashes the archive.</summary>
 public static class SourceHash
 {
-    public static string Of(DumpFolder dump, IEnumerable<string> sources)
+    public static string Of(DumpFolder dump, IEnumerable<string> sources, string? outputVersion = null)
     {
         using var sha = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
         Add(sha, ProjectPlan.ImporterVersion);
+        if (outputVersion is not null) Add(sha, outputVersion);
         foreach (string source in sources.Where(item => item.Length > 0).Distinct(StringComparer.Ordinal).OrderBy(item => item, StringComparer.Ordinal))
         {
             Add(sha, source);

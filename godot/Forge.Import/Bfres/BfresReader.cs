@@ -5,7 +5,7 @@ namespace OcarinaForge.Import;
 /// <summary>
 /// BFRES reader for the version this dump uses (Switch, little-endian, major 9 and 10).
 /// Version 10 has no reserved qword between the material array and its dictionary,
-/// and FMAT is 0xB0. This is a port of <c>ocarina_forge/formats/bfres.py</c>.
+/// and FMAT is 0xB0.
 /// Vertex format ids are the big-endian ushorts documented by BfresLibrary; the
 /// decoder itself is this project's, not a copy of that library.
 /// </summary>

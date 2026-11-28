@@ -39,6 +39,23 @@ public partial class Main : Node3D
             GetTree().Quit(ProjectEmitter.Generate());
             return;
         }
+        if (args.TryGetValue("export-longshot", out string? output))
+        {
+            string project = ProjectSettings.GlobalizePath("res://");
+            try
+            {
+                var result = LongshotExport.Export(project, output, args.GetValueOrDefault("mod-id") ?? LongshotPackage.DefaultId(project));
+                foreach (string warning in result.Warnings) GD.PushWarning(warning);
+                GD.Print($"exported {result.Changes} placement changes across {result.Banks} banks");
+                GetTree().Quit(0);
+            }
+            catch (Exception ex)
+            {
+                GD.PushError(ex.ToString());
+                GetTree().Quit(1);
+            }
+            return;
+        }
         if (args.ContainsKey("check"))
         {
             GetTree().Quit(ProjectEmitter.Check());
@@ -54,8 +71,10 @@ public partial class Main : Node3D
             GetTree().Quit(ProjectEmitter.Probe(true));
             return;
         }
-        if (File.Exists(ProjectPaths.Disk(ProjectSettings.GlobalizePath("res://"), ProjectPaths.Request))
-            && ManifestStore.LoadRequest(ProjectSettings.GlobalizePath("res://")).ModelsOnly)
+        string projectDir = ProjectSettings.GlobalizePath("res://");
+        var request = File.Exists(ProjectPaths.Disk(projectDir, ProjectPaths.Request))
+            ? ManifestStore.LoadRequest(projectDir) : null;
+        if (request?.ModelsOnly == true)
         {
             _stats.Text = "Ocarina Forge model catalog\nOpen a scene under models/ in the FileSystem dock.";
             if (DisplayServer.GetName() == "headless") GetTree().Quit();
@@ -63,7 +82,10 @@ public partial class Main : Node3D
         }
         _benchmark = args.ContainsKey("benchmark");
         _benchmarkOut = args.GetValueOrDefault("benchmark-out") ?? "";
-        if (ResourceLoader.Exists(ProjectPaths.MapScene)) OpenMap();
+        string mapPath = MapPaths.ForBanc(request?.Banc ?? FieldLoader.DefaultBanc).Scene;
+        if (!ResourceLoader.Exists(mapPath) && request?.Banc == FieldLoader.DefaultBanc)
+            mapPath = ProjectPaths.LegacyMapScene;
+        if (ResourceLoader.Exists(mapPath)) OpenMap(mapPath);
         else _status = "No map yet. Run ocarina-forge-godot new, or Reimport in the Ocarina Forge dock.";
         if (DisplayServer.GetName() == "headless" && !_benchmark)
         {
@@ -124,15 +146,15 @@ public partial class Main : Node3D
         Paint();
     }
 
-    void OpenMap()
+    void OpenMap(string mapPath)
     {
-        var map = ResourceLoader.Load<PackedScene>(ProjectPaths.MapScene).Instantiate<Node3D>();
+        var map = ResourceLoader.Load<PackedScene>(mapPath).Instantiate<Node3D>();
         map.Name = "Field";
         AddChild(map);
         _open = true;
-        _status = "Opened maps/HyruleField.tscn.";
+        _status = $"Opened {mapPath}.";
         _meshes = CountMeshes(map);
-        _instances = map.GetNodeOrNull("Actors")?.GetChildCount() ?? 0;
+        _instances = ProjectEmitter.CountActorPlacements(map.GetNodeOrNull("Actors"));
         var manifest = ManifestStore.Load(ProjectSettings.GlobalizePath("res://"));
         _summary = manifest?.Summary;
         _geometryBytes = _summary?.GeometryBytes ?? 0;
@@ -188,7 +210,7 @@ public partial class Main : Node3D
                 ["shapesFailed"] = _summary.ShapesFailed,
                 ["shapesOmitted"] = _summary.ShapesOmitted,
             },
-            ["note"] = "Same camera path and 1/60 s step as the browser field-loop-160m. The scene is the generated maps/HyruleField.tscn. cpuMs is Godot's measured render CPU plus frame setup. gpuMs is present when the renderer reports it.",
+            ["note"] = "Uses the field-loop-160m camera path with a 1/60 s step. The scene is the selected generated map. cpuMs is Godot's measured render CPU plus frame setup. gpuMs is present when the renderer reports it.",
         };
         string json = JsonSerializer.Serialize(result, new JsonSerializerOptions { WriteIndented = true });
         string path = _benchmarkOut.Length > 0 ? _benchmarkOut : Path.Combine(Directory.GetCurrentDirectory(), "field-loop-160m.json");

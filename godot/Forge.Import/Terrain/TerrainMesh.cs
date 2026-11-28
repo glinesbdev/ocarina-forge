@@ -1,7 +1,7 @@
 namespace OcarinaForge.Import;
 
 /// <summary>
-/// TerrainArc height meshes. Layout matches <c>ocarina_forge/formats/terrain.py</c>:
+/// TerrainArc height meshes:
 /// TSCB scale, tile table, TARB/zstd <c>.hght</c>, 257×257 float samples, and the
 /// column-256 dashed-zero repair. Material atlases are not decoded.
 /// </summary>
@@ -13,6 +13,7 @@ public static class TerrainMesh
     const double NearM = 70;
     const double MidM = 180;
     const double SkirtM = 4;
+    const double BakedVertexSpacing = 2;
     static readonly int[] Steps = { 8, 16, 32, 64 };
 
     public sealed class Tile
@@ -174,7 +175,7 @@ public static class TerrainMesh
     public static ImportedPart Build(
         IReadOnlyList<Tile> tiles, double scale, double heightScale,
         (double X, double Y, double Z) origin, (double X0, double Z0, double X1, double Z1)? clip,
-        IReadOnlyDictionary<string, int>? steps = null)
+        IReadOnlyDictionary<string, int>? steps = null, Func<double, double, double?>? bakedHeight = null)
     {
         var jobs = new List<Job>();
         foreach (var tile in tiles)
@@ -183,6 +184,11 @@ public static class TerrainMesh
             if (clip is { } window && !(box.X1 >= window.X0 && box.X0 <= window.X1 && box.Z1 >= window.Z0 && box.Z0 <= window.Z1))
                 continue;
             int step = steps != null && steps.TryGetValue(tile.Name, out int chosen) ? chosen : 64;
+            if (bakedHeight is not null)
+            {
+                double sampleSpacing = Math.Abs(tile.Edge * scale) / (Size - 1);
+                while (step > 1 && step * sampleSpacing > BakedVertexSpacing) step /= 2;
+            }
             var samples = Indices(step);
             var grid = new float?[samples.Count][];
             for (int row = 0; row < samples.Count; row++)
@@ -247,7 +253,10 @@ public static class TerrainMesh
                 double unitX = (job.Tile.CenterX - job.Tile.Edge / 2) + job.Tile.Edge * sx / (Size - 1);
                 double unitZ = (job.Tile.CenterZ - job.Tile.Edge / 2) + job.Tile.Edge * sz / (Size - 1);
                 float height = job.Grid[row][col] ?? 0;
-                var position = new Vec3(unitX * scale + origin.X, height * heightScale + origin.Y - down, unitZ * scale + origin.Z);
+                double x = unitX * scale + origin.X;
+                double z = unitZ * scale + origin.Z;
+                double y = bakedHeight?.Invoke(x, z) ?? (height * heightScale + origin.Y);
+                var position = new Vec3(x, y - down, z);
                 int index = positions.Count;
                 positions.Add(position);
                 uvs.Add(new Vec2(position.X / 8.0, position.Z / 8.0));

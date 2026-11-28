@@ -33,12 +33,17 @@ public sealed class ModelJob
 
 public sealed class MapJob
 {
+    public MapPaths Paths { get; init; } = MapPaths.ForBanc(FieldLoader.DefaultBanc);
+    public MapAreas? Areas { get; init; }
+    public bool WritesSharedActors { get; init; }
     public string Hash { get; init; } = "";
     public List<string> Sources { get; init; } = new();
     public List<PlannedOutput> Outputs { get; init; } = new();
     public bool Current { get; set; }
     public bool HasTerrain { get; set; }
     public bool HasWater { get; set; }
+    public string[] GroundBakeSources { get; init; } = [];
+    public List<NavigationTileSource> NavigationSources { get; init; } = [];
 }
 
 public sealed class ProjectJob
@@ -56,7 +61,7 @@ public static class ProjectPlan
     public const string ImporterVersion = "godot-project-6";
 
     public static ProjectJob Build(DumpFolder dump, ImportedField field, ManifestDocument? existing, string projectDir,
-        Dictionary<string, string>? textureOwners = null, bool modelsOnly = false)
+        Dictionary<string, string>? textureOwners = null, bool modelsOnly = false, MapAreas? areas = null)
     {
         textureOwners ??= new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         var textures = new Dictionary<string, TextureJob>(StringComparer.Ordinal);
@@ -72,7 +77,12 @@ public static class ProjectPlan
                 sources.AddRange(new TextureLibrary(dump).CompanionPaths(actors[0].ModelPath, group.Key));
             foreach (var (name, source) in actors[0].TextureSources)
                 if (source.Length > 0) sources.Add(source);
-            string hash = SourceHash.Of(dump, sources);
+            var drawnParts = model.Parts.Where(ProjectPaths.Drawn).ToArray();
+            bool hasUvs = drawnParts.Any(part => part.Uvs is { Count: > 0 } && part.Uvs.Count == part.Positions.Count);
+            string? outputVersion = hasUvs ? "bfres-uv-origin-1" : null;
+            if (model.Clips.Count > 0) outputVersion += "|bfres-rig-binding-1";
+            if (model.Parts.Any(part => part.Water || LegacyWaterName(part.Name) || LegacyWaterName(part.Material))) outputVersion += "|bfres-water-surface-1";
+            string hash = SourceHash.Of(dump, sources, outputVersion);
             var outputs = new List<PlannedOutput>
             {
                 new() { ResPath = ProjectPaths.ModelScene(group.Key), Kind = "model" },
@@ -100,10 +110,10 @@ public static class ProjectPlan
                 }
             }
             var materialPaths = new Dictionary<string, string>(StringComparer.Ordinal);
-            foreach (var part in model.Parts.Where(ProjectPaths.Drawn))
+            foreach (var part in drawnParts)
             {
                 outputs.Add(new PlannedOutput { ResPath = ProjectPaths.Mesh(group.Key, part.Name, part.Lod), Kind = "mesh" });
-                if (part.Water)
+                if (UsesSharedWater(part, texturePaths))
                 {
                     water = true;
                     continue;
@@ -135,30 +145,51 @@ public static class ProjectPlan
             return new ProjectJob { Dump = dump.Root, Field = field, Textures = textures.Values.ToList(), Models = models,
                 Map = new MapJob { HasWater = water } };
 
-        var mapSources = new List<string> { field.Banc };
-        string dynamic = field.Banc.Replace("_Static", "_Dynamic", StringComparison.Ordinal);
-        if (!dynamic.Equals(field.Banc, StringComparison.Ordinal) && dump.Exists(dynamic)) mapSources.Add(dynamic);
+        var paths = MapPaths.ForBanc(field.Banc);
+        bool writesSharedActors = areas is not null && areas.Bancs[0] == field.Banc;
+        var mapSources = areas?.Sources.ToList() ?? FieldLoader.PlacementSources(dump, field.Banc)
+            .Select(source => source.Path).ToList();
         mapSources.AddRange(field.TerrainSources);
         foreach (var model in models) mapSources.AddRange(model.Sources);
         var mapOutputs = new List<PlannedOutput>
         {
-            new() { ResPath = ProjectPaths.MapScene, Kind = "map" },
+            new() { ResPath = paths.Scene, Kind = "map" },
+            new() { ResPath = paths.Actors, Kind = "map-actors" },
         };
+        string[] groundSources = BakedFieldHeightMap.Sources(dump, field.Banc);
+        var navigationSources = HyruleFieldNavigation.Sources(dump, field.Banc);
+        if (groundSources.Length > 0)
+        {
+            mapSources.AddRange(groundSources.Where(source => source.Length > 0));
+            mapOutputs.Add(new PlannedOutput { ResPath = paths.GroundHeightMap, Kind = "heightmap" });
+        }
+        if ((groundSources.Length > 0 || navigationSources.Count > 0) && dump.Exists(BakedFieldHeightMap.DictionaryPack))
+            mapSources.Add(BakedFieldHeightMap.DictionaryPack);
+        if (navigationSources.Count > 0)
+            mapOutputs.Add(new PlannedOutput { ResPath = paths.Navigation, Kind = "map-navigation" });
+        foreach (var tile in navigationSources)
+        {
+            mapSources.Add(tile.Path);
+            mapOutputs.Add(new PlannedOutput { ResPath = paths.NavigationTile(tile.Name), Kind = "navigation" });
+        }
         bool hasTerrain = field.Terrain is { Positions.Count: > 0, Indices.Count: >= 3 };
         if (hasTerrain)
         {
-            mapOutputs.Add(new PlannedOutput { ResPath = ProjectPaths.TerrainShader, Kind = "shader" });
-            mapOutputs.Add(new PlannedOutput { ResPath = ProjectPaths.TerrainMesh, Kind = "mesh" });
-            mapOutputs.Add(new PlannedOutput { ResPath = ProjectPaths.TerrainMaterial, Kind = "material" });
-            mapOutputs.Add(new PlannedOutput { ResPath = ProjectPaths.TerrainOccluder, Kind = "occluder" });
+            mapOutputs.Add(new PlannedOutput { ResPath = paths.TerrainShader, Kind = "shader" });
+            mapOutputs.Add(new PlannedOutput { ResPath = paths.TerrainMesh, Kind = "mesh" });
+            mapOutputs.Add(new PlannedOutput { ResPath = paths.TerrainMaterial, Kind = "material" });
+            mapOutputs.Add(new PlannedOutput { ResPath = paths.TerrainOccluder, Kind = "occluder" });
             if (field.TerrainAlbedo.Count > 0)
             {
                 for (int i = 0; i < field.TerrainAlbedo.Count; i++)
-                    mapOutputs.Add(new PlannedOutput { ResPath = ProjectPaths.TerrainLayer(i), Kind = "texture" });
+                    mapOutputs.Add(new PlannedOutput { ResPath = paths.TerrainLayer(i), Kind = "texture" });
             }
         }
-        if (water) mapOutputs.Add(new PlannedOutput { ResPath = ProjectPaths.WaterMaterial, Kind = "material" });
-        string mapHash = SourceHash.Of(dump, mapSources);
+        if (writesSharedActors)
+            foreach (string area in areas!.SharedNames)
+                mapOutputs.Add(new PlannedOutput { ResPath = paths.SharedActors(area), Kind = "map-shared-actors" });
+        string mapHash = SourceHash.Of(dump, mapSources,
+            hasTerrain && groundSources.Length > 0 ? "area-placements-1|baked-terrain-mesh-1" : "area-placements-1");
         return new ProjectJob
         {
             Dump = dump.Root,
@@ -168,12 +199,17 @@ public static class ProjectPlan
             Field = field,
             Map = new MapJob
             {
+                Paths = paths,
+                Areas = areas,
+                WritesSharedActors = writesSharedActors,
                 Hash = mapHash,
                 Sources = mapSources.Distinct(StringComparer.Ordinal).OrderBy(item => item, StringComparer.Ordinal).ToList(),
                 Outputs = mapOutputs,
                 Current = mapOutputs.All(output => ManifestStore.Current(existing, output.ResPath, mapHash, projectDir)),
                 HasTerrain = hasTerrain,
                 HasWater = water,
+                GroundBakeSources = groundSources,
+                NavigationSources = navigationSources,
             },
         };
     }
@@ -238,6 +274,12 @@ public static class ProjectPlan
         owners[path] = source;
         return path;
     }
+
+    static bool LegacyWaterName(string name) => name.Contains("water", StringComparison.OrdinalIgnoreCase)
+        || name.Contains("flow", StringComparison.OrdinalIgnoreCase);
+
+    public static bool UsesSharedWater(ImportedPart part, IReadOnlyDictionary<string, string> textures) =>
+        part.Water && (part.Texture.Length == 0 || !textures.ContainsKey(part.Texture));
 
     public static string MaterialKey(ImportedPart part)
     {

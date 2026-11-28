@@ -2,7 +2,7 @@ using System.Text.RegularExpressions;
 
 namespace OcarinaForge.Import;
 
-/// <summary>Albedo slot choice from <c>formats/bfres.py</c>. <c>_a0</c> wins over a normal bound beside it.</summary>
+/// <summary>Albedo slot selection. <c>_a0</c> wins over a normal bound beside it.</summary>
 public static class AlbedoRank
 {
     static readonly HashSet<string> Primary = new(StringComparer.Ordinal)

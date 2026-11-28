@@ -119,7 +119,12 @@ public static class SkinBinder
         var clips = SampleClips(model).ToList();
         if (clips.Count == 0) return "palette";
         var names = new List<string> { "palette", "direct" };
-        if (model.Parts.Any(part => part.ShapeBones.Count > 0))
+        var shapeTables = model.Parts.Where(part => part.SkinCount > 0 && part.ShapeBones.Count > 0
+            && part.RawWeights is { Count: > 0 }).ToArray();
+        // A shape's list can be a subset of the bones it references through the
+        // matrix palette. Treating only the low slots as shape-local scrambles them.
+        if (shapeTables.Length > 0 && shapeTables.All(part =>
+            !part.RawWeights!.Any(skin => Misses(skin, part.ShapeBones.Count))))
         {
             names.Add("shape");
             names.Add("shape-direct");

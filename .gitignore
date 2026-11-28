@@ -1,27 +1,9 @@
-.venv/
-__pycache__/
-*.pyc
-.pytest_cache/
-*.egg-info/
-ocarina-forge.local.yaml
-bancwright.local.yaml
 projects/
-.ocarina-forge/
-.bancwright/
 fixtures/dump/
-frontend/node_modules/
-frontend/dist/
 build/
-examples/collision-follow-test/scenes/
-native/target/
-tools/wgsl/target/
+
 *.zip
 .DS_Store
-tools/wasm-bench/node_modules/
-tools/wasm-bench/dist/
-tools/wasm-bench/pkg/
-tools/wasm-bench/data/*.bin
-tools/wasm-bench/data/*.json
 
 # Godot. Imported output, build trees, and logs stay on the machine that owns the dump.
 **/.godot/

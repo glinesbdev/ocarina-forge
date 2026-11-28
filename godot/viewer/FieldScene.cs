@@ -40,7 +40,7 @@ public static class FieldScene
         }
         if (field.Terrain is { Positions.Count: > 0, Indices.Count: >= 3 })
         {
-            var mesh = MakeMesh(field.Terrain);
+            var mesh = MakeMesh(field.Terrain, flipV: true);
             var material = TerrainMaterial(field);
             var body = Spawn("terrain", mesh, material, new[] { Transform3D.Identity });
             root.AddChild(body);
@@ -110,7 +110,7 @@ public static class FieldScene
         return (float)Math.Sqrt(max);
     }
 
-    static ArrayMesh MakeMesh(ImportedPart part)
+    static ArrayMesh MakeMesh(ImportedPart part, bool flipV = false)
     {
         var vertices = new Vector3[part.Positions.Count];
         for (int i = 0; i < vertices.Length; i++)
@@ -122,7 +122,11 @@ public static class FieldScene
         if (part.Uvs is { Count: > 0 } && part.Uvs.Count == part.Positions.Count)
         {
             uvs = new Vector2[part.Uvs.Count];
-            for (int i = 0; i < uvs.Length; i++) uvs[i] = new Vector2((float)part.Uvs[i].U, 1f - (float)part.Uvs[i].V);
+            for (int i = 0; i < uvs.Length; i++)
+            {
+                var uv = part.Uvs[i];
+                uvs[i] = new Vector2((float)uv.U, flipV ? 1f - (float)uv.V : (float)uv.V);
+            }
         }
         Vector3[]? normals = null;
         if (part.Normals is { Count: > 0 } && part.Normals.Count == part.Positions.Count)

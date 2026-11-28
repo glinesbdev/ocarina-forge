@@ -1,7 +1,7 @@
 namespace OcarinaForge.Import;
 
 /// <summary>
-/// The browser editor's three.js light rig (frontend/src/viewport.js).
+/// The default preview light rig.
 /// This is not a measured in-game sun. Longshot's lighting capture leaves sun, ambient, and exposure null.
 /// </summary>
 public static class EditorRig

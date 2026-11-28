@@ -1,1 +1,2 @@
 build.ps1 text eol=crlf
+build.sh text eol=lf

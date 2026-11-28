@@ -17,6 +17,8 @@ public sealed class ImportedField
     public string Scene { get; set; } = "";
     public List<FieldActor> Actors { get; init; } = new();
     public ImportedPart? Terrain { get; set; }
+    internal Func<BakedFieldHeightMap, ImportedPart>? RebuildTerrain { get; set; }
+    public ImportedPart? TerrainWithBakedGround(BakedFieldHeightMap ground) => RebuildTerrain?.Invoke(ground) ?? Terrain;
     public List<string> Notes { get; init; } = new();
     public long GeometryBytes { get; set; }
     public long Bc7Bytes { get; set; }
@@ -32,21 +34,39 @@ public static class FieldLoader
 {
     public const string DefaultBanc = "Banc/HyruleField/HyruleField_Child_Static.bcett.byml.zs";
 
-    public static ImportedField Load(DumpFolder dump, string? banc = null, bool includeAnimations = false)
+    public static string? FindBanc(DumpFolder dump, string? banc = null)
     {
         string relative = string.IsNullOrWhiteSpace(banc) ? DefaultBanc : banc.Replace('\\', '/');
-        if (!dump.Exists(relative))
+        if (dump.Exists(relative)) return relative;
+        string other = relative.EndsWith(".zs", StringComparison.Ordinal) ? relative[..^3] : relative + ".zs";
+        return dump.Exists(other) ? other : null;
+    }
+
+    public static IEnumerable<(string Path, string Kind)> PlacementSources(DumpFolder dump, string banc)
+    {
+        int suffix = banc.IndexOf(".bcett", StringComparison.Ordinal);
+        if (suffix < 0) suffix = banc.Length;
+        string name = banc[..suffix];
+        if (!name.EndsWith("_Static", StringComparison.Ordinal) && !name.EndsWith("_Dynamic", StringComparison.Ordinal))
         {
-            string bare = relative.EndsWith(".zs", StringComparison.Ordinal) ? relative[..^3] : relative + ".zs";
-            if (dump.Exists(bare)) relative = bare;
+            yield return (banc, "static");
+            yield break;
         }
-        if (!dump.Exists(relative))
-            throw new ImportException($"placement file is not in this dump: {relative}");
+        string stem = name[..name.LastIndexOf('_')];
+        foreach (string kind in new[] { "Static", "Dynamic" })
+            if (FindBanc(dump, stem + "_" + kind + banc[suffix..]) is { } path)
+                yield return (path, kind.ToLowerInvariant());
+    }
+
+    public static List<ActorPlacement> ReadPlacements(DumpFolder dump, string banc) => PlacementSources(dump, banc)
+        .SelectMany(source => ActorList.Read(dump.ReadByml(source.Path), source.Kind)).ToList();
+
+    public static ImportedField Load(DumpFolder dump, string? banc = null, bool includeAnimations = false, bool rebakeTerrain = false)
+    {
+        string relative = FindBanc(dump, banc)
+            ?? throw new ImportException($"placement file is not in this dump: {banc ?? DefaultBanc}");
         var field = new ImportedField { Banc = relative };
-        var placements = ActorList.Read(dump.ReadByml(relative), "static");
-        string dynamic = relative.Replace("_Static", "_Dynamic", StringComparison.Ordinal);
-        if (!dynamic.Equals(relative, StringComparison.Ordinal) && dump.Exists(dynamic))
-            placements.AddRange(ActorList.Read(dump.ReadByml(dynamic), "dynamic"));
+        var placements = ReadPlacements(dump, relative);
         var cache = new Dictionary<string, (string Path, ImportedModel Model)>(StringComparer.Ordinal);
         var texturesByModel = new Dictionary<string, Dictionary<string, CompressedTexture>>(StringComparer.Ordinal);
         var sourcesByModel = new Dictionary<string, Dictionary<string, string>>(StringComparer.Ordinal);
@@ -104,7 +124,7 @@ public static class FieldLoader
                 TextureSources = textureSources ?? new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase),
             });
         }
-        TryTerrain(dump, relative, placements, field);
+        TryTerrain(dump, relative, placements, field, rebakeTerrain);
         long geom = 0;
         long bc7 = 0;
         int drawables = 0;
@@ -163,7 +183,7 @@ public static class FieldLoader
         return (textures, sources);
     }
 
-    static void TryTerrain(DumpFolder dump, string banc, List<ActorPlacement> placements, ImportedField field)
+    static void TryTerrain(DumpFolder dump, string banc, List<ActorPlacement> placements, ImportedField field, bool rebakeTerrain)
     {
         mateTiles = 0;
         Dictionary<string, object?>? document = null;
@@ -249,6 +269,8 @@ public static class FieldLoader
         }
         if (built.Count == 0) return;
         field.Terrain = TerrainMesh.Build(built, scale, heightScale, origin, clip, steps);
+        if (rebakeTerrain)
+            field.RebuildTerrain = ground => TerrainMesh.Build(built, scale, heightScale, origin, clip, steps, ground.Sample);
         if (mateTiles == 0)
             field.Report.AddReason("terrain has no material grid; albedo stays the flat colour");
         else

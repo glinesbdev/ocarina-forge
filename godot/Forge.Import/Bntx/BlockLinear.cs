@@ -4,7 +4,7 @@ namespace OcarinaForge.Import;
 /// Tegra X1 block-linear addresses, plus the Switch 2 GOB order for 16-byte elements.
 /// 16-byte blocks (BC7, BC3, BC5, ASTC) use Switch 2: bit 5 is y1 and bit 6 is x0.
 /// BC1, BC4, and 4-byte height samples stay on Tegra X1. This is a port of
-/// <c>ocarina_forge/formats/swizzle.py</c>, which is an original implementation of the TRM layout.
+/// an implementation of the TRM layout.
 /// </summary>
 public static class BlockLinear
 {

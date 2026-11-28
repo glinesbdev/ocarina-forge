@@ -1,7 +1,7 @@
 namespace OcarinaForge.Import;
 
 /// <summary>
-/// Texture lookup from <c>ocarina_forge/models.py</c>. Longshot <c>content.model</c> serves a
+/// Texture lookup for imported models. Longshot <c>content.model</c> serves a
 /// texture as <c>Tex/&lt;name&gt;.bntx</c> and does not name sampler slots. Retail actors also
 /// keep the images in <c>Model/&lt;prefix&gt;.Tex.bfres</c> and in actor packs. A loose
 /// <c>Tex/&lt;name&gt;.bntx.zs</c> still wins.
@@ -106,7 +106,7 @@ public sealed class TextureLibrary
     /// <summary>
     /// A BNTX or <c>.Tex.bfres</c> whose file stem sits inside the texture name.
     /// <c>CmnTex_Rock.bntx</c> holds <c>CmnTex_Rock_HrlField_UmeCliff_Near_A_Alb</c>.
-    /// The exact stem is already tried. This is <c>models.py</c> <c>_search_bundles</c>
+    /// The exact stem has already been tried. This is the companion bundle search
     /// plus a companion whose prefix is the texture name, not the actor.
     /// </summary>
     CompressedTexture? Bundle(string name, IReadOnlyList<string> hints)

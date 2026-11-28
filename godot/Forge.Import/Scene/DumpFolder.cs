@@ -55,6 +55,7 @@ public sealed class ActorPlacement
     public ulong Hash { get; init; }
     public string Name { get; init; } = "";
     public string Source { get; init; } = "";
+    public IReadOnlyDictionary<string, object?>? SourceRecord { get; init; }
     public double X { get; init; }
     public double Y { get; init; }
     public double Z { get; init; }
@@ -91,6 +92,7 @@ public static class ActorList
                 Hash = Hash(actor),
                 Name = Text(actor, "Name"),
                 Source = source,
+                SourceRecord = actor,
                 X = x, Y = y, Z = z,
                 Rx = rx, Ry = ry, Rz = rz,
                 Sx = scale == default ? 1 : scale.X,

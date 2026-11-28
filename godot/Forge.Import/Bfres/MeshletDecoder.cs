@@ -16,9 +16,7 @@ public sealed class MeshletLevel
 }
 
 /// <summary>
-/// BFRES 10.4 packed meshlets. The bit layout is the one documented by NUP Explorer
-/// and implemented in <c>ocarina_forge/formats/meshlet.py</c>. This is a port of that
-/// file, not a copy of NupExplorer.
+/// BFRES 10.4 packed meshlets, using the bit layout documented by NUP Explorer.
 /// </summary>
 public static class MeshletDecoder
 {
