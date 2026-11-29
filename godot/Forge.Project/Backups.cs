@@ -26,6 +26,7 @@ public static class Backups
                 Path.GetRelativePath(Path.GetFullPath(projectDir), Path.GetFullPath(source)));
             if (File.Exists(target)) continue;
             Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+            RunJournal.Writing(target);
             File.Copy(source, target);
             copied++;
         }

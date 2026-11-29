@@ -60,6 +60,7 @@ public partial class Main : Node3D
                 if (dock.Results.GetItemMetadata(i).AsString() == actor) dock.Results.Select(i);
             string? scene = dock.ImportChosen();
             GD.Print($"library {dock.Status.Text}");
+            if (dock.Warning.Visible) GD.Print($"library {dock.Warning.Text}");
             GetTree().Quit(scene is null ? 1 : 0);
             return;
         }

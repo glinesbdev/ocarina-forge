@@ -150,6 +150,7 @@ public static partial class ProjectEmitter
         if (all.Length != listed.Length)
         {
             ProjectSettings.SetSetting(setting, all);
+            RunJournal.Writing(ProjectSettings.GlobalizePath("res://project.godot"));
             if (ProjectSettings.Save() != Error.Ok)
                 throw new InvalidOperationException("could not add the translations to project.godot");
         }
@@ -576,6 +577,7 @@ public static partial class ProjectEmitter
         resources.AppendLine().AppendLine($"[node name=\"{root}\" type=\"Node3D\"]").Append(instances);
         try
         {
+            RunJournal.Writing(draftDisk);
             File.WriteAllText(draftDisk, resources.ToString());
             PackedScene actors;
             ResourceLoader.AddResourceFormatLoader(loader, atFront: true);
@@ -642,6 +644,7 @@ public static partial class ProjectEmitter
                     writer.WriteLine($"[node name=\"{name}\" parent=\".\" instance=ExtResource(\"forge_{name}\")]");
                 }
             }
+            RunJournal.Writing(mapPath);
             File.Move(stagedPath, mapPath, overwrite: true);
         }
         finally
@@ -672,6 +675,7 @@ public static partial class ProjectEmitter
     {
         string disk = ProjectSettings.GlobalizePath(paths.TerrainShader);
         Directory.CreateDirectory(Path.GetDirectoryName(disk)!);
+        RunJournal.Writing(disk);
         File.WriteAllText(disk, TerrainShaderText.Code);
         var mesh = MakeMesh(terrain, flipV: true);
         Save(mesh, paths.TerrainMesh);
@@ -884,6 +888,7 @@ public static partial class ProjectEmitter
         {
             string disk = ProjectSettings.GlobalizePath(paths.TerrainLayer(i));
             Directory.CreateDirectory(Path.GetDirectoryName(disk)!);
+            RunJournal.Writing(disk);
             if (layers[i].SavePng(disk) != Error.Ok) return false;
         }
         return true;
@@ -1100,6 +1105,7 @@ public static partial class ProjectEmitter
     {
         string disk = ProjectSettings.GlobalizePath(resPath);
         Directory.CreateDirectory(Path.GetDirectoryName(disk)!);
+        RunJournal.Writing(disk);
         Error err = ResourceSaver.Save(resource, resPath, flags);
         if (err != Error.Ok) throw new InvalidOperationException($"save {resPath} returned {err}");
     }

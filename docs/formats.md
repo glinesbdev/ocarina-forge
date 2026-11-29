@@ -92,9 +92,30 @@ The same branch loads a player's mods only from the profile's `mods` folder, in 
 
 `GameData/GameDataList.Product.<version>.byml.zs` is a big-endian BYML (`BY`) in the checked dumps. `Data` holds a list for each kind. `Bool` (11,292 rows) and `Int` (1,259 rows) rows have `Hash`, the MurmurHash3 x86 32 of the flag's name with seed 0, and `DefaultValue`. Longshot's [files.md](https://git.magicbean.dev/MagicBeanDev/Longshot/src/branch/mod-api/docs/modding/files.md) names the hash.
 
+`EventEventFadeIn` and `EventEventFadeOut` take `Color` (0 or 1), `Length` (0 to 3), `IsWaitEnd` and `IsNoPlayAnime`. What the numbers mean has not been measured.
+
 `EventQueryHavePlayedEvent` names an event in `EventName`; for all 23 names the flows use, `HavePlayedEvent.<EventName>` is a `Bool` row. `EventExecuteProgressChallengeStep` names a `ChallengeName`; for all 43 used, `Step_<ChallengeName>` is an `Enum` row. All 143 names that `EventQueryIsGameDataBoolExp` uses are `BoolExp` rows.
 
-A `BoolExp` row's `Values` is a list of tokens, each a list that starts with a u64 operator number. Frequent ones are 2, 0, 10, 16, 12, 15 and 19 with one operand, and 3, 4 and 5 with none. after-the-ocarina's notes read 0 as pushing a bool flag by hash, 10 as pushing another expression, 3 as AND and 5 as NOT. The rest are not worked out, and Forge evaluates no expression.
+An `Enum` row (130 rows) has `DefaultValue`, `RawValues` (the value names in order) and `Values` (their hashes, in the same order: all 2,295 are the MurmurHash3 of the name at that place). A challenge's step is the enum `Step_<ChallengeName>`, with values such as `NotReady`, `Ready`, `Step01` and `Complete`. Of the 311 steps the flows set or compare, 310 are in their row; `Minigame_DampeRace_TreasureBoxState` is compared with `OpenRupee`, which it lacks.
+
+A `BoolExp` row's `Values` is a list of tokens in postfix order, each a list that starts with a u64 operator number.
+
+| Token | Meaning | Rests on |
+| --- | --- | --- |
+| `[0, bool]` | Push a bool flag, by hash | after-the-ocarina's notes; expression names |
+| `[10, expression]` | Push another `BoolExp` | after-the-ocarina's notes; expression names |
+| `[3]`, `[5]` | AND, NOT | after-the-ocarina's notes; expression names |
+| `[4]` | OR | Expression names, such as `HasAnySellableBottle_*` |
+| `[1, enum] [2, value]` | The enum equals the value | Names ending `IsCompleted` compare with `Complete`; `IsPlaying` with a playing step |
+| `[12, enum] [2, value]` | The enum is after the value in the row's order, not at it | Inferred, see below |
+| `[15, int] [16, number]` | The int equals the number | A name `IsFullRemainBullet` |
+| `[18, int] [16, number]` | The int is less than the number | `NOT (count < 1)` is named `IsClearLeastOnce` |
+| `[19, int] [16, number]` | The int is greater than the number | `NOT (count > 0)` is named `IsZeroEqual` |
+| `[8, ...]`, `[11, ...]` | Not worked out | No expression a flow uses has them |
+
+All 143 expressions the flows query use only the worked-out operators. None of these readings has been measured in the game.
+
+Operator 12 is read as strictly after because 7 of its 271 uses compare with an enum's first value, which "at or after" would make always true; one expression is `NOT (== Complete) AND (12, NotReady)`; and the game's logic nodes give IsAfter and IsEqual as separate outputs (after-the-ocarina's notes). Against it, `LinkSleepInBed` asks `..._IsAfter_Step09_Exp` and then sets `Step09_01`, which reads more naturally as "at or after".
 
 Longshot's `game.flags.get` looks a name up by its hash in the Bool, Int, Float, Enum, Text and UInt containers. It has no `BoolExp` container.
 

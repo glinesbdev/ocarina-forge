@@ -26,6 +26,8 @@ public partial class EventPlayer : Control, IDialogueView
     VBoxContainer _answers = null!;
     Label _hint = null!;
     RichTextLabel _log = null!;
+    ColorRect _shade = null!;
+    Tween? _fading;
     DialogueEventHost? _host;
     TaskCompletionSource? _next;
 
@@ -51,6 +53,10 @@ public partial class EventPlayer : Control, IDialogueView
 
         _log = new RichTextLabel { SizeFlagsVertical = SizeFlags.ExpandFill, ScrollFollowing = true };
         page.AddChild(_log);
+        // A fade covers the space above the dialogue box.
+        _shade = new ColorRect { Color = Colors.Black, Modulate = Colors.Transparent, MouseFilter = MouseFilterEnum.Ignore };
+        _log.AddChild(_shade);
+        _shade.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
 
         _box = new PanelContainer { Visible = false, CustomMinimumSize = new Vector2(0, 220) };
         _box.GuiInput += input =>
@@ -129,6 +135,25 @@ public partial class EventPlayer : Control, IDialogueView
 
     public void Close() => _box.Visible = false;
 
+    public async Task Fade(bool cover, bool white, double seconds)
+    {
+        _fading?.Kill();
+        _fading = null;
+        _shade.Color = white ? Colors.White : Colors.Black;
+        // Uncovering starts from a covered picture.
+        _shade.Modulate = cover ? new Color(1, 1, 1, _shade.Modulate.A) : Colors.White;
+        float alpha = cover ? 1 : 0;
+        if (seconds <= 0)
+        {
+            _shade.Modulate = new Color(1, 1, 1, alpha);
+            return;
+        }
+        _fading = CreateTween();
+        _fading.TweenProperty(_shade, "modulate:a", alpha, seconds);
+        // A timer rather than the tween's signal: a later fade stops this tween, and this call must still return.
+        await Wait(seconds);
+    }
+
     void Advance()
     {
         var waiting = _next;
@@ -180,6 +205,8 @@ public partial class EventPlayer : Control, IDialogueView
             GD.PushError(ex.ToString());
         }
         Close();
+        _fading?.Kill();
+        _shade.Modulate = Colors.Transparent;
         _play.Disabled = false;
     }
 

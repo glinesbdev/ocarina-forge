@@ -61,7 +61,7 @@ The long line visible in child Epona's cutscene preview connects `Root` to `Skl_
 
 The **Forge Assets** dock imports one actor's model into a map project, whichever maps place that actor. No map is read.
 
-1. Open the dock beside the Ocarina Forge dock and click the search box. It lists the dump's actors that a map would draw and whose actor pack holds or names a model. The list is read once for each editor session.
+1. Open the dock beside the Ocarina Forge dock and click the search box. It lists the dump's actors that a map would draw and whose actor pack holds or names a model. The list is read once for each editor session. An actor that no map in the dump places is marked **(no map places it)**, and selecting it shows a warning: it may not work in the game, or may stand in its default pose, as one such actor did.
 2. Search by name. Several words must all match, such as `npc shop`.
 3. Select an actor and use **Import**, or double-click it. The model, its materials, textures, and animations are written under `models/` and `textures/`, the same files a map that places the actor would write. The editor waits until the import finishes.
 4. To place it, open a map scene and use **Add to open map**. The actor appears under `Actors`, in front of the editor camera, named like a map's own actors: the actor name and a new placement hash. The hash is also kept in the instance's `ocarina_new_hash` metadata and becomes the placement's hash in the exported mod. You can also drag the model scene from the FileSystem dock into the map. Save the map.
@@ -128,7 +128,18 @@ The scripts come from the dump: `events/` has its own `.gitignore`, and they mus
 
 After **Import event flows** and a build, open `res://addons/ocarina_forge/events/event_player.tscn` and run it with **F6**. It starts on a short talk, `Npc_Kokiri_008_Child` at `SwordOnly_Choice`. Pick a flow by name, an entry point, and a language, then choose **Play**. Click or press Enter to read on, and pick an answer when asked.
 
-`DialogueEventHost` carries out these calls: `EventTalk` with its answers, `EventWait` (frames at 30 a second, which has not been measured), setting a bool or int game flag and adding to an int, the matching flag queries, answers, random choices, whether the player is a child (yes, unless the host is told otherwise), and the recent-talk flag. Flags start at the dump's values in `res://events/gamedata.json` and are not saved. Array flags and `BoolExp` expressions are not supported.
+`DialogueEventHost` carries out these calls:
+
+- `EventTalk` with its answers, `EventCloseMessageDialog`, and `EventWait` (frames at 30 a second, which has not been measured).
+- Fade out and in. The preview covers the space above the dialogue box. `Length` is taken as half seconds, `Color` 1 as white and 0 as black; neither has been measured.
+- Setting a bool or int game flag, adding to an int, and `EventExecuteProgressChallengeStep`, which sets the quest's step as named. The game's rules for finished quests and steps backwards are not modelled, and no quest banner appears.
+- Queries for bool, int and enum flags, for flag expressions (`BoolExp`, see [formats.md](formats.md#game-data-flags)), for past events (the flag `HavePlayedEvent.<event>`), and for a value the flow holds (`EventQueryIsBool`).
+- Answers, random choices, and the recent-talk flag.
+- Questions about the player that the preview answers from settings on the host: a child (`PlayerIsChild`, yes), in the dream world (`InDreamWorld`, no), and wearing armor or any mask (`WornArmor`, none).
+
+For the yes-or-no queries, case 0 is taken to be yes. after-the-ocarina measured that for a bool flag; the others follow the same pattern and were not measured.
+
+Flags start at the dump's values in `res://events/gamedata.json` and are not saved. Playing a flow does not mark it as played. Array flags are not supported. An older project gets the enum and expression data from its next build or **Import event flows**.
 
 Every other action is logged and skipped. Every other query ends the flow, so some conversations stop early. Colours, page breaks, and inserted int values are shown; emotion, animation, pause, size, and grammar tags are ignored.
 
@@ -177,6 +188,7 @@ Stable paths, so a later phase can add files without moving these:
 
 ```text
 project.godot
+OcarinaForge.Generated.csproj   the C# project, named after the assembly so Godot's Build button builds it
 addons/ocarina_forge/          plugin, writer, and the Forge DLLs
 .ocarina/project.json          dump path and banc
 .ocarina/manifest.json         each output, its romfs sources, and a source hash
@@ -200,6 +212,8 @@ maps/<age>/HyruleField/occluder.res
 maps/shared/HyruleField/actors/<area>.scn
 scenes/benchmark.tscn          the fly camera, instancing main.tscn
 ```
+
+Earlier versions of Forge wrote `OcarinaForge.csproj`, which the editor's Build button did not find. The next build or reimport renames it and keeps its contents. If both files are there, Forge keeps the one that references its libraries and moves the other to `.ocarina/backups/`.
 
 An actor is an instance of its model scene, with the banc translate / rotate / scale. Open `Actors.scn` to edit individual placements or enable **Editable Children** on the Actors instance to make overrides in the map. Helpers, bounds boxes, and the other omitted shapes are not written. LOD 0 ends at 72 m and LOD 1 begins there, the same ranges as the viewer. The viewer batches repeats with MultiMesh.
 

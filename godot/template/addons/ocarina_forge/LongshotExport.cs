@@ -308,8 +308,9 @@ internal static class LongshotExport
         // A new actor goes in the kind of bank the game usually places it in.
         var kinds = known.GroupBy(original => original.Actor.Gyaml, StringComparer.Ordinal)
             .ToDictionary(group => group.Key, group => group.First().Actor.Source, StringComparer.Ordinal);
-        FindKinds(dump, created.Select(item => item.Gyaml).Where(gyaml => !kinds.ContainsKey(gyaml))
-            .ToHashSet(StringComparer.Ordinal), kinds);
+        var unknown = created.Select(item => item.Gyaml).Where(gyaml => !kinds.ContainsKey(gyaml))
+            .ToHashSet(StringComparer.Ordinal);
+        foreach (var (gyaml, kind) in ActorLibrary.Placed(dump, [], unknown)) kinds[gyaml] = kind;
         // The instance that is named after a chosen hash takes it before any duplicate of it.
         foreach (var (instance, gyaml) in created.OrderBy(item => item.Instance.Named ? 0 : 1))
         {
@@ -321,19 +322,6 @@ internal static class LongshotExport
                 + (kind is null
                     ? "No map in the dump places this actor, so it may not work."
                     : "Whether it works in this map is not checked."));
-        }
-    }
-
-    /// <summary>Reads the dump's maps until each of these actors has been seen in a static or dynamic bank.</summary>
-    static void FindKinds(DumpFolder dump, HashSet<string> wanted, Dictionary<string, string> kinds)
-    {
-        if (wanted.Count == 0) return;
-        foreach (var map in MapSelection.Discover(dump))
-        foreach (var (path, kind) in FieldLoader.PlacementSources(dump, map.Banc))
-        {
-            foreach (var actor in ActorList.Read(dump.ReadByml(path), kind))
-                if (wanted.Remove(actor.Gyaml)) kinds[actor.Gyaml] = kind;
-            if (wanted.Count == 0) return;
         }
     }
 

@@ -16,6 +16,14 @@ The builder uses the .NET 8 SDK to compile the generated project. The Godot edit
 
 The builder keeps the dump folder, project folder, and Godot executable you last used, and fills them in the next time it starts. It then loads the dump's maps, so an existing project is ready to add to. The paths are in `OcarinaForge/builder.json` in your application data folder (`%APPDATA%` on Windows, `~/.config` on Linux). Delete that file to start with empty fields.
 
+## Cancel a build
+
+**Cancel build** stops the running build and undoes it. The builder ends the processes it started (the compiler and the headless Godot), removes every file the build wrote, and puts back every file it replaced or removed, including the compiled addon. A new project's folder is removed, or emptied if you had made it. An existing project is left as it was before the build, so maps finished during that run are removed too. Its build log stays and says the build was cancelled.
+
+Godot's own cache under `.godot/` is not put back, apart from the compiled addon; files the build added there are removed. A file that something else holds open, such as a project open in the Godot editor, may not be undone. The builder says how many, lists them in **Build output**, and keeps copies of the replaced files under `.ocarina/backups/cancelled-<date-time>/`.
+
+Closing the window does not stop a build. Cancel it first. A build that fails, rather than being cancelled, keeps what it finished so the next build can resume. If the builder or the computer stops in the middle of a build, nothing is undone. The command line has no cancel; stopping it leaves what it wrote.
+
 ## Add maps to a project
 
 Choose the folder of a project Forge built as the output folder. If the dump field is empty, the builder fills it from the project and loads its maps. The maps the project holds are checked and greyed out. Select more and use **Add maps**. Close the project in Godot first.

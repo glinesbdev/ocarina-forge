@@ -36,4 +36,38 @@ public static class ActorLibrary
         }
         return [.. found];
     }
+
+    /// <summary>
+    /// The actors the dump's maps place, each with the kind of bank it was first seen in: <c>static</c> or
+    /// <c>dynamic</c>. Reads the placement files under <c>Banc/</c>. An actor that is missing is placed by no map;
+    /// the game may still create it some other way.
+    /// </summary>
+    /// <param name="wanted">When given, only these are looked for, and reading stops once all are found.</param>
+    public static Dictionary<string, string> Placed(DumpFolder dump, List<string> notes,
+        IReadOnlySet<string>? wanted = null)
+    {
+        var placed = new Dictionary<string, string>(StringComparer.Ordinal);
+        string root = Path.Combine(dump.Romfs, "Banc");
+        if (!Directory.Exists(root) || wanted is { Count: 0 }) return placed;
+        var banks = Directory.EnumerateFiles(root, "*.bcett.byml*", SearchOption.AllDirectories)
+            .Select(file => Path.GetRelativePath(dump.Romfs, file).Replace('\\', '/'))
+            .Where(path => path.EndsWith(".bcett.byml", StringComparison.Ordinal)
+                || path.EndsWith(".bcett.byml.zs", StringComparison.Ordinal))
+            .Select(path => (Path: path, Kind: path.Contains("_Dynamic.bcett", StringComparison.Ordinal)
+                ? "dynamic" : "static"))
+            // Map by map, each static bank before its dynamic one.
+            .OrderBy(bank => bank.Path.Replace("_Dynamic.", ".").Replace("_Static.", "."), StringComparer.Ordinal)
+            .ThenByDescending(bank => bank.Kind, StringComparer.Ordinal);
+        foreach (var (path, kind) in banks)
+        {
+            try
+            {
+                foreach (var actor in ActorList.Read(dump.ReadByml(path), kind))
+                    if (wanted?.Contains(actor.Gyaml) != false) placed.TryAdd(actor.Gyaml, kind);
+            }
+            catch (Exception exc) when (exc is ImportException or IOException) { notes.Add($"{path}: {exc.Message}"); }
+            if (placed.Count == wanted?.Count) break;
+        }
+        return placed;
+    }
 }

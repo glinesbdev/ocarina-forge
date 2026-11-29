@@ -9,6 +9,14 @@ public static class Program
     public static int Main(string[] args) => Generator.Run(args);
 }
 
+/// <summary>A build was cancelled and undone.</summary>
+public sealed class BuildCancelledException(IReadOnlyList<string> notUndone)
+    : OperationCanceledException("The build was cancelled.")
+{
+    /// <summary>Files that could not be removed or put back. Empty when the project is as it was.</summary>
+    public IReadOnlyList<string> NotUndone { get; } = notUndone;
+}
+
 public static class Generator
 {
     public static int Run(string[] args)
@@ -188,7 +196,8 @@ public static class Generator
         return RunProcess(godot, project, new[] { "--headless", "--path", project, "--", "--check" });
     }
 
-    static int Generate(string project, string? godotArg, Action<string>? report = null, bool full = false)
+    static int Generate(string project, string? godotArg, Action<string>? report = null, bool full = false,
+        CancellationToken cancel = default)
     {
         string? godot = FindGodot(godotArg);
         if (godot is null)
@@ -197,15 +206,21 @@ public static class Generator
             return 2;
         }
         report?.Invoke("Building the Godot project");
-        int built = RunProcess("dotnet", project, ["build", "-c", "Debug", "--nologo"], report);
+        // The compiled addon and what the compiler keeps about it.
+        RunJournal.WritingFolder(Path.Combine(project, ".godot", "mono", "temp"));
+        // Without build servers, stopping this process stops the whole build.
+        int built = RunProcess("dotnet", project, ["build", ProjectScaffold.ProjectFile, "-c", "Debug", "--nologo",
+            "--disable-build-servers"], report, cancel: cancel);
         if (built != 0) return built;
         (report ?? Console.WriteLine)($"godot {godot}");
         string[] arguments = ["--headless", "--path", project, "--", "--generate"];
-        return RunProcess(godot, project, full ? [.. arguments, "--full"] : arguments, report);
+        return RunProcess(godot, project, full ? [.. arguments, "--full"] : arguments, report, cancel: cancel);
     }
 
-    static int RunProcess(string file, string workingDirectory, string[] arguments, Action<string>? report = null, int timeoutMilliseconds = -1)
+    static int RunProcess(string file, string workingDirectory, string[] arguments, Action<string>? report = null,
+        int timeoutMilliseconds = -1, CancellationToken cancel = default)
     {
+        cancel.ThrowIfCancellationRequested();
         var start = new ProcessStartInfo(file)
         {
             WorkingDirectory = workingDirectory,
@@ -223,10 +238,15 @@ public static class Generator
             process.BeginOutputReadLine();
             process.BeginErrorReadLine();
         }
-        if (!process.WaitForExit(timeoutMilliseconds))
+        var clock = Stopwatch.StartNew();
+        while (!process.WaitForExit(200))
         {
+            bool late = timeoutMilliseconds >= 0 && clock.ElapsedMilliseconds >= timeoutMilliseconds;
+            if (!late && !cancel.IsCancellationRequested) continue;
+            // Only the process this build started, and what it started.
             process.Kill(entireProcessTree: true);
             process.WaitForExit();
+            cancel.ThrowIfCancellationRequested();
             throw new InvalidOperationException($"{Path.GetFileName(file)} did not respond in time.");
         }
         process.WaitForExit();
@@ -265,8 +285,11 @@ public static class Generator
         return File.Exists(console) ? console : full;
     }
 
+    /// <param name="cancel">
+    /// Stops the build and undoes it, then throws <see cref="BuildCancelledException"/>.
+    /// </param>
     public static int BuildSelected(string dumpPath, string projectPath, IEnumerable<string> banks,
-        string? godot, string? template, Action<string> report)
+        string? godot, string? template, Action<string> report, CancellationToken cancel = default)
     {
         var dump = DumpFolder.Open(dumpPath);
         var selected = MapSelection.Resolve(dump, banks);
@@ -276,7 +299,8 @@ public static class Generator
         string executable = FindGodot(godot)
             ?? throw new InvalidOperationException("Select the Godot 4.7.2 .NET executable.");
         var versions = new System.Collections.Concurrent.ConcurrentQueue<string>();
-        int probe = RunProcess(executable, Path.GetDirectoryName(executable)!, ["--version"], versions.Enqueue, 10000);
+        int probe = RunProcess(executable, Path.GetDirectoryName(executable)!, ["--version"], versions.Enqueue, 10000,
+            cancel);
         if (probe != 0 || !versions.Any(line => line.StartsWith("4.7.2.", StringComparison.Ordinal)
             && line.Contains(".mono.", StringComparison.OrdinalIgnoreCase)))
             throw new InvalidOperationException("Choose the Godot 4.7.2 .NET executable. The selected file did not report that version.");
@@ -284,6 +308,9 @@ public static class Generator
         var plan = ProjectUpdate.Plan(dump, project, selected);
         if (plan.Kind == BuildKind.Blocked) throw new InvalidOperationException(plan.Problem);
 
+        cancel.ThrowIfCancellationRequested();
+        // From here on the project changes. The journal can put it back.
+        var journal = RunJournal.Start(project);
         string logPath = ProjectPaths.Disk(project, ProjectPaths.BuildLog);
         Directory.CreateDirectory(Path.GetDirectoryName(logPath)!);
         using var logFile = new StreamWriter(logPath) { AutoFlush = true };
@@ -322,12 +349,31 @@ public static class Generator
                     ManifestStore.SaveRequest(project, request);
                 }
             }
-            int code = Generate(project, executable, Record);
+            int code = Generate(project, executable, Record, cancel: cancel);
+            cancel.ThrowIfCancellationRequested();
+            journal.Commit();
             Record($"Build finished with exit code {code}");
             return code;
         }
+        // Whatever failed once cancelling was asked for, the build is undone.
+        catch (Exception) when (cancel.IsCancellationRequested)
+        {
+            Record("Build cancelled. Removing what it wrote.");
+            logFile.Dispose();
+            var failed = journal.Rollback();
+            string[] outcome = failed.Count == 0
+                ? ["The files the build wrote were removed, and those it replaced were put back."]
+                : [.. failed.Select(item => $"Could not undo {item}"),
+                    $"Copies of replaced files are under {Backups.Folder}."];
+            foreach (string line in outcome) report(line);
+            // A project that was there before keeps the log of what happened.
+            if (File.Exists(logPath)) File.AppendAllLines(logPath, outcome);
+            throw new BuildCancelledException(failed);
+        }
         catch (Exception ex)
         {
+            // A build that fails keeps what it finished, so the next one can resume.
+            journal.Commit();
             Record(ex.ToString());
             throw;
         }

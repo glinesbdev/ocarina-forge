@@ -20,8 +20,14 @@ public partial class AssetLibraryDock : VBoxContainer
     public Button PlaceButton { get; } = new() { Text = "Add to open map", Disabled = true };
     public Label Count { get; } = new() { AutowrapMode = TextServer.AutowrapMode.WordSmart };
     public Label Status { get; } = new() { AutowrapMode = TextServer.AutowrapMode.WordSmart };
+    /// <summary>Shown while the selected actor is one that no map places.</summary>
+    public Label Warning { get; } = new()
+    {
+        AutowrapMode = TextServer.AutowrapMode.WordSmart, Visible = false, Modulate = new Color(1f, 0.82f, 0.35f),
+    };
 
     List<string>? _actors;
+    Dictionary<string, string> _placed = [];
     string _listedDump = "";
 
     public AssetLibraryDock()
@@ -34,6 +40,7 @@ public partial class AssetLibraryDock : VBoxContainer
         buttons.AddChild(ImportButton);
         buttons.AddChild(PlaceButton);
         AddChild(buttons);
+        AddChild(Warning);
         AddChild(Status);
         Count.Text = "Click the search box to list the dump's actors.";
         Search.FocusEntered += () => ListActors(Search.Text);
@@ -51,6 +58,14 @@ public partial class AssetLibraryDock : VBoxContainer
 
     static bool Imported(string actor) => Godot.FileAccess.FileExists(ProjectPaths.ModelScene(actor));
 
+    bool Unplaced(string actor) => !_placed.ContainsKey(actor);
+
+    string Row(string actor) => actor + (Imported(actor) ? "  (in project)" : "")
+        + (Unplaced(actor) ? "  (no map places it)" : "");
+
+    static string Caution(string actor) =>
+        $"No map in this dump places {actor}. It may not work in the game, or may stand in its default pose.";
+
     /// <summary>Lists the actors whose name holds every word of the search.</summary>
     public void ListActors(string search)
     {
@@ -60,7 +75,9 @@ public partial class AssetLibraryDock : VBoxContainer
             if (_actors is null || _listedDump != request.Dump)
             {
                 var notes = new List<string>();
-                _actors = ActorLibrary.Discover(DumpFolder.Open(request.Dump), notes);
+                var dump = DumpFolder.Open(request.Dump);
+                _placed = ActorLibrary.Placed(dump, notes);
+                _actors = ActorLibrary.Discover(dump, notes);
                 _listedDump = request.Dump;
                 foreach (string note in notes) GD.Print($"library {note}");
             }
@@ -77,8 +94,9 @@ public partial class AssetLibraryDock : VBoxContainer
         Results.Clear();
         foreach (string actor in matches.Take(Shown))
         {
-            int index = Results.AddItem(Imported(actor) ? $"{actor}  (in project)" : actor);
+            int index = Results.AddItem(Row(actor));
             Results.SetItemMetadata(index, actor);
+            if (Unplaced(actor)) Results.SetItemTooltip(index, Caution(actor));
             if (actor == chosen) Results.Select(index);
         }
         Count.Text = matches.Count > Shown
@@ -92,6 +110,8 @@ public partial class AssetLibraryDock : VBoxContainer
         string? actor = Selected;
         ImportButton.Disabled = actor is null;
         PlaceButton.Disabled = actor is null;
+        Warning.Visible = actor is not null && Unplaced(actor);
+        Warning.Text = Warning.Visible ? Caution(actor!) : "";
     }
 
     /// <summary>Imports the selected actor. Returns its model scene, or null when it could not be imported.</summary>
@@ -103,7 +123,8 @@ public partial class AssetLibraryDock : VBoxContainer
             string scene = ProjectEmitter.ImportActor(actor);
             Status.Text = $"{actor} is in {scene}.";
             int index = Results.GetSelectedItems()[0];
-            Results.SetItemText(index, $"{actor}  (in project)");
+            Results.SetItemText(index, Row(actor));
+            RefreshButtons();
             if (Engine.IsEditorHint()) EditorInterface.Singleton.GetResourceFilesystem().Scan();
             return scene;
         }

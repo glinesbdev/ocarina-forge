@@ -1,6 +1,6 @@
 # Longshot modding API coverage of the missing event calls
 
-What Longshot's modding API offers for each event call that Forge has not implemented, checked before building any of them.
+What Longshot's modding API offers for each event call that Forge had not implemented, checked before building any of them. The **In Godot** column says what has happened since.
 
 ## What was checked
 
@@ -30,20 +30,20 @@ Everything about the API here is what its documentation and source say. Nothing 
 
 | Call | Steps | API | Gap | In Godot |
 | --- | --- | --- | --- | --- |
-| `EventQueryHavePlayedEvent` | 28 | **Yes.** `game.flags.get("HavePlayedEvent.<EventName>")` | Which case a played event takes is not verified | Data available: a bool flag. All 23 names used exist in the dump's `Bool` list |
-| `EventQueryIsGameDataBoolExp` | 692 | **Partly.** The flags an expression reads can be read one by one; `longshot/romfs` can read the list file | No function evaluates an expression, and the operators are not described | All 143 names used are `BoolExp` rows. Needs the operators worked out |
-| `EventExecuteProgressChallengeStep` | 280 | **Partly.** `flags.get` reads an enum flag | No mod writes an enum | All 43 challenge names used have an enum flag `Step_<ChallengeName>`. How a step name becomes its value, and the on-screen progress notice, are unchecked |
-| `EventQueryIsBool` | 76 | **No** | A value of the running flow, not game data | Forge's own logic. Case meaning to verify |
+| `EventQueryHavePlayedEvent` | 28 | **Yes.** `game.flags.get("HavePlayedEvent.<EventName>")` | Which case a played event takes is not verified | **Implemented** from the exported flag. Case 0 is taken as played |
+| `EventQueryIsGameDataBoolExp` | 692 | **Partly.** The flags an expression reads can be read one by one; `longshot/romfs` can read the list file | No function evaluates an expression, and the operators are not described | **Implemented.** The operators the flows use are [worked out](formats.md#game-data-flags), not measured |
+| `EventExecuteProgressChallengeStep` | 280 | **Partly.** `flags.get` reads an enum flag | No mod writes an enum | **Implemented** as setting the enum to the step's hash. No progress notice, and no rules for finished quests |
+| `EventQueryIsBool` | 76 | **No** | A value of the running flow, not game data | **Implemented.** Case 0 is taken as true |
 | `EventTriggerSetEventBool` | 206 | **No** | Not a game data flag | Forge's own logic. What reads the value is not known |
 
 ## Screen and dialogue
 
 | Call | Steps | API | Gap | In Godot |
 | --- | --- | --- | --- | --- |
-| `EventEventFadeIn` | 242 | **No** | No fade function. A mod could draw its own overlay with `longshot/ui` | A colour rectangle. The units of `Length` and the meaning of `Color` are not measured |
-| `EventEventFadeOut` | 338 | **No** | As above | As above |
+| `EventEventFadeIn` | 242 | **No** | No fade function. A mod could draw its own overlay with `longshot/ui` | **Implemented** as a colour rectangle. The units of `Length` and the meaning of `Color` are guesses |
+| `EventEventFadeOut` | 338 | **No** | As above | **Implemented**, as above |
 | `EventTransition` | 411 | **No** | Nothing starts a named event. `rules.skips` only skips one | Needs to know what `EventName` and the other values do |
-| `EventCloseMessageDialog` | 100 | **No** | `hideGameHud()` hides all 2D, including text boxes, but does not close one | Close the player's dialogue box |
+| `EventCloseMessageDialog` | 100 | **No** | `hideGameHud()` hides all 2D, including text boxes, but does not close one | **Implemented:** closes the preview's dialogue box |
 | `EventTriggerSetDisplayHeartGauge` | 55 | **Partly.** `hideGameHud()` | Hides everything 2D, not the hearts alone | Needs a heart display |
 | `EventWaitHeartGaugeStable` | 12 | **No** | | Needs a heart display |
 
@@ -97,7 +97,7 @@ Everything about the API here is what its documentation and source say. Nothing 
 
 ## What this changes
 
-- **Past events are plain flags.** `EventQueryHavePlayedEvent` can use the flag defaults Forge already exports.
-- **Quest steps are enum flags.** Forge exports only bool and int defaults, so enum flags are the next data to export.
-- **Combined conditions are not covered.** Neither the API nor Forge knows the operators. The dump's rows use numbered tokens; see [formats.md](formats.md#game-data-flags).
+- **Past events are plain flags,** and Forge now answers from them.
+- **Quest steps are enum flags,** which Forge now exports with the bool and int flags.
+- **Combined conditions are not covered by the API.** Forge worked the operators out from the dump's own expression names; see [formats.md](formats.md#game-data-flags).
 - **Most scene calls get no help from the API.** Their behavior has to be observed in the game and written for Godot.

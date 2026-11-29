@@ -78,7 +78,11 @@ public static class EventScripts
         Directory.CreateDirectory(folder);
         // The scripts come from the game's data. Keep them out of git, also in projects with an older root .gitignore.
         string ignore = Path.Combine(folder, ".gitignore");
-        if (!File.Exists(ignore)) File.WriteAllText(ignore, "*\n");
+        if (!File.Exists(ignore))
+        {
+            RunJournal.Writing(ignore);
+            File.WriteAllText(ignore, "*\n");
+        }
 
         foreach (var source in sources)
         {
@@ -107,9 +111,12 @@ public static class EventScripts
             string code = file.Flowcharts.Count == 1
                 ? Flow(source, file.Flowcharts[0], classes, warnings)
                 : TimelineScript(source, file.Timelines[0]);
-            File.WriteAllText(ProjectPaths.Disk(projectDir, source.ResPath), code, new UTF8Encoding(false));
+            string script = ProjectPaths.Disk(projectDir, source.ResPath);
+            RunJournal.Writing(script);
+            File.WriteAllText(script, code, new UTF8Encoding(false));
             written++;
         }
+        RunJournal.Writing(ProjectPaths.Disk(projectDir, Resources));
         File.WriteAllText(ProjectPaths.Disk(projectDir, Resources), JsonSerializer.Serialize(
             resources.OrderBy(pair => pair.Key, StringComparer.Ordinal).ToDictionary(pair => pair.Key, pair => pair.Value),
             new JsonSerializerOptions { WriteIndented = true, PropertyNamingPolicy = JsonNamingPolicy.CamelCase }) + "\n");

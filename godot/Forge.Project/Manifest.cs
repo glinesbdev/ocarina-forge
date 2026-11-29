@@ -124,6 +124,8 @@ public static class ManifestStore
         string path = Path.Combine(projectDir, ProjectPaths.Manifest.Replace('/', Path.DirectorySeparatorChar));
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         string temp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        RunJournal.Writing(path);
+        RunJournal.Writing(temp);
         try
         {
             using (var stream = File.Create(temp)) JsonSerializer.Serialize(stream, document, Json);
@@ -144,6 +146,7 @@ public static class ManifestStore
     {
         string path = Path.Combine(projectDir, ProjectPaths.Request.Replace('/', Path.DirectorySeparatorChar));
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        RunJournal.Writing(path);
         File.WriteAllText(path, JsonSerializer.Serialize(request, Json) + "\n");
     }
 

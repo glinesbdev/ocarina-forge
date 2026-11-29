@@ -19,16 +19,24 @@ public interface IDialogueView
     Task<int> Choose(string[] answers);
 
     void Close();
+
+    /// <summary>
+    /// Covers the picture with black or white over a time, or uncovers it. A view without a picture does nothing.
+    /// </summary>
+    Task Fade(bool cover, bool white, double seconds) => Task.CompletedTask;
 }
 
 /// <summary>
-/// Runs conversations: dialogue with answers, waits, bool and int game flags, and random branches. Every other
-/// action is logged and skipped, and every other query ends the flow.
+/// Runs conversations: dialogue with answers, waits, fades, game flags and flag expressions, quest steps, and random
+/// branches. Every other action is logged and skipped, and every other query ends the flow.
 /// </summary>
 public class DialogueEventHost : UnimplementedEventHost
 {
     // Not measured. EventWait counts frames, taken here as the game's cutscene rate of 30 a second.
     public const double FramesPerSecond = 30;
+
+    // Not measured. A fade's Length is 0 to 3 in the dump; what one step of it lasts is a guess.
+    public const double FadeSecondsPerLength = 0.5;
 
     readonly IDialogueView _view;
     readonly Func<double, Task> _wait;
@@ -48,6 +56,11 @@ public class DialogueEventHost : UnimplementedEventHost
     public GameFlags Flags { get; }
 
     public bool PlayerIsChild { get; set; } = true;
+
+    public bool InDreamWorld { get; set; }
+
+    /// <summary>The names of the armor and masks the player wears, as the flows name them.</summary>
+    public HashSet<string> WornArmor { get; } = new(StringComparer.Ordinal);
 
     /// <summary>A line for each flag change, and for each call that is not implemented.</summary>
     public event Action<string>? Noted;
@@ -73,6 +86,20 @@ public class DialogueEventHost : UnimplementedEventHost
                 int sum = (Flags.Int(name) ?? 0) + step;
                 Changed(call, name, Flags.Set(name, sum), sum.ToString(CultureInfo.InvariantCulture));
                 break;
+            case "EventExecuteProgressChallengeStep" when Text(call, "ChallengeName") is { } challenge
+                && Text(call, "StepName") is { } stepName:
+                // The step is set as named. What the game does to a finished quest, or a step backwards, is not known.
+                Changed(call, "Step_" + challenge, Flags.SetEnum("Step_" + challenge, stepName), stepName);
+                break;
+            case "EventEventFadeIn" or "EventEventFadeOut" when Number(call, "Length") is { } length:
+                // Color 1 is taken to be white and 0 black.
+                var fade = _view.Fade(call.Name == "EventEventFadeOut", Number(call, "Color") == 1,
+                    length * FadeSecondsPerLength);
+                if (!call.Parameters.TryGetValue("IsWaitEnd", out var wait) || wait.AsBool()) await fade;
+                break;
+            case "EventCloseMessageDialog":
+                _view.Close();
+                break;
             case "EventTriggerSetRecentTalkFlag":
                 _recentTalks.Add(call.Script);
                 break;
@@ -96,6 +123,24 @@ public class DialogueEventHost : UnimplementedEventHost
                 return Case(held < other ? 0u : held == other ? 1u : 2u);
             case "EventQueryPlayerIsChild":
                 return Case(PlayerIsChild ? 0u : 1u);
+            case "EventQueryIsGameDataBoolExp" when Scalar(call) is { } name && Flags.Holds(name) is { } holds:
+                return Case(holds ? 0u : 1u);
+            case "EventQueryIsGameDataEnum" when Scalar(call) is { } name && Text(call, "Value") is { } wanted
+                && Flags.Is(name, wanted) is { } matches:
+                return Case(matches ? 0u : 1u);
+            case "EventQueryHavePlayedEvent" when Text(call, "EventName") is { } played
+                && Flags.Bool("HavePlayedEvent." + played) is { } seen:
+                return Case(seen ? 0u : 1u);
+            case "EventQueryIsBool" when call.Parameters.TryGetValue("BoolValue", out var given)
+                && given.VariantType == Variant.Type.Bool:
+                return Case(given.AsBool() ? 0u : 1u);
+            case "EventQueryIsDreamWorld":
+                return Case(InDreamWorld ? 0u : 1u);
+            case "EventQueryPlayerIsEquipArmor" when Text(call, "ArmorName") is { } armor:
+                return Case(WornArmor.Contains(armor) ? 0u : 1u);
+            case "EventQueryPlayerIsEquipMask":
+                // Taken to ask about any mask.
+                return Case(WornArmor.Any(worn => worn.Contains("_Mask_", StringComparison.Ordinal)) ? 0u : 1u);
             case "EventQueryIsOnRecentTalkFlag":
                 // Case 0 is a repeat talk.
                 return Case(_recentTalks.Contains(call.Script) ? 0u : 1u);
@@ -151,6 +196,11 @@ public class DialogueEventHost : UnimplementedEventHost
     static string? Scalar(EventCall call) =>
         call.Parameters.TryGetValue("GameDataName", out var name) && name.AsString().Length > 0
         && (Number(call, "Index") ?? -1) < 0 ? name.AsString() : null;
+
+    static string? Text(EventCall call, string name) =>
+        call.Parameters.TryGetValue(name, out var value)
+        && value.VariantType is Variant.Type.String or Variant.Type.StringName && value.AsString().Length > 0
+            ? value.AsString() : null;
 
     static int? Number(EventCall call, string name) =>
         call.Parameters.TryGetValue(name, out var value) && value.VariantType == Variant.Type.Int

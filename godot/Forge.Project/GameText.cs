@@ -72,7 +72,12 @@ public static class GameText
             Directory.CreateDirectory(folder);
             // These files hold the game's text. Keep them out of git, also in projects with an older root .gitignore.
             string ignore = Path.Combine(folder, ".gitignore");
-            if (!File.Exists(ignore)) File.WriteAllText(ignore, "*\n");
+            if (!File.Exists(ignore))
+            {
+                RunJournal.Writing(ignore);
+                File.WriteAllText(ignore, "*\n");
+            }
+            RunJournal.Writing(path);
             File.WriteAllText(path, Po(archive.Locale, texts), new UTF8Encoding(false));
             files[archive.ResPath] = entry;
             messages += texts.Count;

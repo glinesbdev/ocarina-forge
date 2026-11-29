@@ -30,6 +30,12 @@ public static class TranscriptPlayer
         public void Close()
         {
         }
+
+        public Task Fade(bool cover, bool white, double seconds)
+        {
+            GD.Print($"play fade {(cover ? "out" : "in")} {(white ? "white" : "black")}");
+            return Task.CompletedTask;
+        }
     }
 
     /// <summary>0 when the flow ran to its end without waiting for anything outside it.</summary>

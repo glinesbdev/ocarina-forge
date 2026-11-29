@@ -61,6 +61,22 @@ public sealed class AssetLibraryTests
     }
 
     [Fact]
+    public void FindsHowTheDumpsMapsPlaceActors()
+    {
+        var dump = DumpFolder.Open(Dump(Temp()));
+        var notes = new List<string>();
+
+        var placed = ActorLibrary.Placed(dump, notes);
+
+        Assert.Equal("dynamic", placed["Obj_Lamp"]);
+        Assert.Equal("static", placed["Obj_Tree"]);
+        Assert.False(placed.ContainsKey("Obj_Post"));
+        Assert.Empty(notes);
+        Assert.Equal(new[] { "Obj_Lamp" },
+            ActorLibrary.Placed(dump, notes, new HashSet<string> { "Obj_Lamp", "Obj_Post" }).Keys);
+    }
+
+    [Fact]
     public async Task HeadlessImportAndExportPlaceAnActorNoMapOfTheProjectHas()
     {
         string root = Temp();
@@ -100,6 +116,8 @@ public sealed class AssetLibraryTests
             var imported = await Godot("--import-actor", actor);
             Assert.True(imported.Code == 0, imported.Output);
             Assert.Contains($"{actor} is in {ProjectPaths.ModelScene(actor)}", imported.Output);
+            // The dock warns about the post, which no map places.
+            Assert.Equal(actor == "Obj_Post", imported.Output.Contains($"No map in this dump places {actor}."));
         }
         Assert.True(File.Exists(ProjectPaths.Disk(project, lamp)));
         Assert.Equal(new[] { "Obj_Lamp", "Obj_Post" }, ManifestStore.LoadRequest(project).LibraryActors);

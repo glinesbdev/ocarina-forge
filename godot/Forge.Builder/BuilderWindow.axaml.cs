@@ -30,6 +30,8 @@ public partial class BuilderWindow : Window
     string? _builtGodot;
     string? _logPath;
     bool _busy;
+    /// <summary>Cancels the running build.</summary>
+    CancellationTokenSource? _cancel;
     readonly string _settingsPath;
     readonly BuilderSettings _settings;
 
@@ -65,7 +67,7 @@ public partial class BuilderWindow : Window
                 return;
             }
             args.Cancel = true;
-            Status.Text = "The project is still building.";
+            Status.Text = "The project is still building. Cancel the build before closing.";
         };
         _logTimer.Tick += (_, _) => ShowBuildMessages();
 
@@ -311,6 +313,10 @@ public partial class BuilderWindow : Window
         string dump = _loadedDump, output = Value(OutputPath), godot = Value(GodotPath);
         Remember(building: true);
         _busy = true;
+        using var cancel = new CancellationTokenSource();
+        _cancel = cancel;
+        CancelButton.IsEnabled = true;
+        CancelButton.IsVisible = true;
         Inputs.IsEnabled = false;
         OpenButton.IsVisible = false;
         OpenLogButton.IsVisible = false;
@@ -327,7 +333,8 @@ public partial class BuilderWindow : Window
             string absoluteOutput = Path.GetFullPath(output);
             _logPath = ProjectPaths.Disk(absoluteOutput, ProjectPaths.BuildLog);
             string template = Path.Combine(AppContext.BaseDirectory, "template");
-            int exitCode = await Task.Run(() => Generator.BuildSelected(dump, absoluteOutput, banks, godot, template, _buildMessages.Enqueue));
+            int exitCode = await Task.Run(() => Generator.BuildSelected(dump, absoluteOutput, banks, godot, template,
+                _buildMessages.Enqueue, cancel.Token));
             if (exitCode == 0)
             {
                 _builtProject = absoluteOutput;
@@ -339,6 +346,16 @@ public partial class BuilderWindow : Window
                 : $"Build failed with exit code {exitCode}. See Build output.";
             if (exitCode != 0) BuildOutput.IsExpanded = true;
         }
+        catch (OperationCanceledException ex)
+        {
+            int left = ex is BuildCancelledException cancelled ? cancelled.NotUndone.Count : 0;
+            Status.Text = left > 0
+                ? $"Build cancelled, but {left} file{(left == 1 ? "" : "s")} could not be undone. See Build output."
+                : plan.Kind == BuildKind.Create
+                    ? "Build cancelled. The files it made were removed."
+                    : "Build cancelled. The project's files are as they were before it.";
+            if (left > 0) BuildOutput.IsExpanded = true;
+        }
         catch (Exception ex)
         {
             Status.Text = ex.Message;
@@ -347,6 +364,8 @@ public partial class BuilderWindow : Window
         }
         finally
         {
+            _cancel = null;
+            CancelButton.IsVisible = false;
             _logTimer.Stop();
             OpenLogButton.IsVisible = File.Exists(_logPath);
             ShowBuildMessages(updateStatus: false);
@@ -357,13 +376,22 @@ public partial class BuilderWindow : Window
         }
     }
 
+    void CancelClick(object? sender, RoutedEventArgs args)
+    {
+        if (_cancel is not { IsCancellationRequested: false } cancel) return;
+        CancelButton.IsEnabled = false;
+        Status.Text = "Cancelling. Removing what the build wrote…";
+        cancel.Cancel();
+    }
+
     void ShowBuildMessages(bool updateStatus = true)
     {
         bool changed = false;
         while (_buildMessages.TryDequeue(out string? text))
         {
             changed = true;
-            if (updateStatus && text.StartsWith("Importing ", StringComparison.Ordinal)) Status.Text = text;
+            if (updateStatus && _cancel?.IsCancellationRequested != true
+                && text.StartsWith("Importing ", StringComparison.Ordinal)) Status.Text = text;
             _visibleMessages.Enqueue(text);
             if (_visibleMessages.Count > 180) _visibleMessages.Dequeue();
         }

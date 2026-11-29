@@ -24,10 +24,10 @@ So a converter can produce the structure faithfully: a C# class per flow or tree
 | Skeletal animation (FSKA) | Exported for the clips Forge finds |
 | Terrain, navigation, placements | Exported for the covered maps |
 | Text (MSBT) | Exported as locale files; control tags are not interpreted |
-| Event flows and timelines | Converted to C# scripts; the dialogue, wait, flag, and choice calls are implemented |
+| Event flows and timelines | Converted to C# scripts; the dialogue, wait, fade, game flag, quest step, and choice calls are implemented |
 | Behavior trees and logic modules | Missing |
 | Animation state graphs and animation events | Missing |
-| Game data flags | Starting values of bool and int flags |
+| Game data flags | Starting values of bool, int, and enum flags, and the flag expressions |
 | Actor parameters | Missing |
 | Sound and voice | Missing |
 | Camera animation, effects, other animation kinds, movies | Missing |
@@ -45,7 +45,7 @@ Before more calls are written, [the modding API coverage](modding-api-coverage.m
 1. Text to locale files. Done: [Game text](godot-project.md#game-text).
 2. Event flows to C#. Done: [Event scripts](godot-project.md#event-scripts).
 3. A playable slice: one conversation with dialogue, answers, waits, and game flags. Done: [Play a conversation](godot-project.md#play-a-conversation).
-4. The queries that end the most conversations. See the list below.
+4. The queries that end the most conversations. Flag expressions, enum flags, past events, and the player settings are done; see the results below for what is left.
 5. The speaker in the scene: the actor's model, its animation by state name (which needs the animation state graphs), and a camera. These are the calls the first slice skips.
 6. The other resources a converted flow names, one exporter at a time, as the calls that use them are written.
 7. Behavior trees. A reader, a small C# tree runtime for the built-in nodes (sequences, selectors, simultaneous), and a stub per game node class, implemented one actor at a time.
@@ -53,7 +53,15 @@ Before more calls are written, [the modding API coverage](modding-api-coverage.m
 
 ## What the playable slice showed
 
-Every flowchart entry point was run once with the dialogue host, taking the last answer each time and no time for waits. 1,514 of them showed dialogue. 812 of those met no unanswered query, which does not say that they behave as in the game: skipped actions are not counted. Seven loops stopped at the step limit. The queries that most often ended a run were `EventQueryPlayerIsEquipArmor` (617), `EventQueryIsBool` (508), `EventQueryIsGameDataBoolExp` (400), `EventQueryCheckPlayerState` (389), `EventQueryNaviAttentionType` (342), `EventQueryIsDreamWorld` (330), `EventQueryHasControllerSet` (283), and `EventQueryIsDistanceBetweenActorsClose` (265).
+Every flowchart entry point was run once with the dialogue host, taking the last answer each time and no time for waits or fades. Flags carry from one entry to the next, so the counts depend on the order, and an answered query does not mean the flow behaves as in the game: skipped actions are not counted, and several answers rest on readings that were not measured.
+
+| | First slice | With flag expressions, enum flags, quest steps, past events, fades, and player settings |
+| --- | --- | --- |
+| Entries that showed dialogue | 1,514 | 1,747 |
+| Of those, with no unanswered query | 812 | 995 |
+| Loops stopped at the step limit | 7 | 7 |
+
+The queries that ended the most runs in the first slice were `EventQueryPlayerIsEquipArmor` (617), `EventQueryIsBool` (508), and `EventQueryIsGameDataBoolExp` (400), which are now answered. The ones that end the most now are `EventQueryNaviAttentionType` (479), `EventQueryHasControllerSet` (418), `EventQueryCheckPlayerState` (413), `EventQueryIsDistanceBetweenActorsClose` (307), `EventQueryAIScheduleIsOwnerSleeping` (293), `EventQueryCheckPouchContentCategory` (282), and `EventQueryAIScheduleCheckActorActionAll` (222). They ask about the player, items, schedules, and positions, which the preview does not have.
 
 The `SwordOnly_Choice` entry of `Npc_Kokiri_008_Child` runs to its end on both answers. Its skipped actions are animation, emotion, look-at, turning, and camera calls.
 

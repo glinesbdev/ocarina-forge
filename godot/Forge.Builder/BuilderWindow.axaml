@@ -97,15 +97,18 @@
       </StackPanel>
     </Expander>
 
-    <Grid Grid.Row="3" ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="10" RowDefinitions="Auto,Auto">
-      <ProgressBar x:Name="Progress" Grid.ColumnSpan="4" Height="3" IsIndeterminate="True" IsVisible="False" Margin="0,0,0,7" />
+    <Grid Grid.Row="3" ColumnDefinitions="*,Auto,Auto,Auto,Auto" ColumnSpacing="10" RowDefinitions="Auto,Auto">
+      <ProgressBar x:Name="Progress" Grid.ColumnSpan="5" Height="3" IsIndeterminate="True" IsVisible="False" Margin="0,0,0,7" />
       <TextBlock Grid.Row="1" x:Name="Status" Text="Choose the maps you want to edit."
                  Classes="muted" TextWrapping="Wrap" VerticalAlignment="Center" />
       <CheckBox Grid.Row="1" Grid.Column="1" x:Name="ConfirmReplace" Content="Replace existing scenes"
                 IsVisible="False" VerticalAlignment="Center" />
       <Button Grid.Row="1" Grid.Column="2" x:Name="OpenButton" Content="Open in Godot"
               Click="OpenProject" IsVisible="False" />
-      <Button Grid.Row="1" Grid.Column="3" x:Name="BuildButton" Content="Build project"
+      <Button Grid.Row="1" Grid.Column="3" x:Name="CancelButton" Content="Cancel build"
+              Click="CancelClick" IsVisible="False"
+              ToolTip.Tip="Stops the build, removes the files it wrote, and puts back the ones it replaced." />
+      <Button Grid.Row="1" Grid.Column="4" x:Name="BuildButton" Content="Build project"
               Classes="primary" Click="BuildClick" IsEnabled="False" />
     </Grid>
   </Grid>
