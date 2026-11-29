@@ -114,8 +114,10 @@ public static class Generator
             throw new ImportException($"dump folder does not exist: {request.Dump}");
         ProjectScaffold.Write(ProjectScaffold.FindTemplate(options.Get("template")), project, request.Dump, request.Banc,
             request.ModelsOnly, request.ModelPrefix, request.SelectedBancs);
+        ManifestStore.SaveRequest(project, request);
         Console.WriteLine($"refreshed addon in {project}");
-        return Generate(project, options.Get("godot"));
+        // Reimport compares everything with the dump again, rather than trusting what is there.
+        return Generate(project, options.Get("godot"), full: true);
     }
 
     static int SkinCheck(string[] args)
@@ -186,7 +188,7 @@ public static class Generator
         return RunProcess(godot, project, new[] { "--headless", "--path", project, "--", "--check" });
     }
 
-    static int Generate(string project, string? godotArg, Action<string>? report = null)
+    static int Generate(string project, string? godotArg, Action<string>? report = null, bool full = false)
     {
         string? godot = FindGodot(godotArg);
         if (godot is null)
@@ -198,7 +200,8 @@ public static class Generator
         int built = RunProcess("dotnet", project, ["build", "-c", "Debug", "--nologo"], report);
         if (built != 0) return built;
         (report ?? Console.WriteLine)($"godot {godot}");
-        return RunProcess(godot, project, ["--headless", "--path", project, "--", "--generate"], report);
+        string[] arguments = ["--headless", "--path", project, "--", "--generate"];
+        return RunProcess(godot, project, full ? [.. arguments, "--full"] : arguments, report);
     }
 
     static int RunProcess(string file, string workingDirectory, string[] arguments, Action<string>? report = null, int timeoutMilliseconds = -1)

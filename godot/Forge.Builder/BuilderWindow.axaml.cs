@@ -30,11 +30,20 @@ public partial class BuilderWindow : Window
     string? _builtGodot;
     string? _logPath;
     bool _busy;
+    readonly string _settingsPath;
+    readonly BuilderSettings _settings;
 
-    public BuilderWindow()
+    public BuilderWindow() : this(BuilderSettings.DefaultPath) { }
+
+    /// <param name="settingsPath">Where the paths last used are kept.</param>
+    public BuilderWindow(string settingsPath)
     {
         InitializeComponent();
-        GodotPath.Text = Generator.FindGodot(null);
+        _settingsPath = settingsPath;
+        _settings = BuilderSettings.Load(settingsPath);
+        // A Godot that was moved or replaced since gives way to the one found now.
+        GodotPath.Text = File.Exists(_settings.Godot) ? _settings.Godot
+            : Generator.FindGodot(null) ?? _settings.Godot;
         Search.TextChanged += (_, _) => RenderMaps();
         DumpPath.TextChanged += (_, _) =>
         {
@@ -50,11 +59,36 @@ public partial class BuilderWindow : Window
         ConfirmReplace.IsCheckedChanged += (_, _) => UpdateSelection();
         Closing += (_, args) =>
         {
-            if (!_busy) return;
+            if (!_busy)
+            {
+                Remember();
+                return;
+            }
             args.Cancel = true;
             Status.Text = "The project is still building.";
         };
         _logTimer.Tick += (_, _) => ShowBuildMessages();
+
+        DumpPath.Text = _settings.Dump;
+        OutputPath.Text = _settings.Output;
+        // After the window shows, so a slow drive does not hold it back.
+        Opened += (_, _) =>
+        {
+            if (_loadedDump.Length == 0 && Directory.Exists(Value(DumpPath))) LoadMaps();
+        };
+    }
+
+    /// <summary>
+    /// Saves the paths for next time. A build saves them as they are; otherwise only one that exists replaces the
+    /// saved one.
+    /// </summary>
+    void Remember(bool building = false)
+    {
+        string dump = Value(DumpPath), output = Value(OutputPath), godot = Value(GodotPath);
+        if (building || Directory.Exists(dump)) _settings.Dump = dump;
+        if (building || Directory.Exists(output)) _settings.Output = Path.GetFullPath(output);
+        if (building || File.Exists(godot)) _settings.Godot = godot;
+        _settings.Save(_settingsPath);
     }
 
     async void BrowseDump(object? sender, RoutedEventArgs args)
@@ -68,7 +102,11 @@ public partial class BuilderWindow : Window
 
     async Task PickFolder(TextBox field, string title)
     {
-        var picked = await StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions { Title = title });
+        var picked = await StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions
+        {
+            Title = title,
+            SuggestedStartLocation = await StartIn(Value(field)),
+        });
         if (picked.FirstOrDefault()?.TryGetLocalPath() is { } path) field.Text = path;
     }
 
@@ -77,12 +115,17 @@ public partial class BuilderWindow : Window
         var picked = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
         {
             Title = "Choose the Godot .NET executable",
+            SuggestedStartLocation = await StartIn(Path.GetDirectoryName(Value(GodotPath)) ?? ""),
             FileTypeFilter = OperatingSystem.IsWindows()
                 ? [new FilePickerFileType("Programs") { Patterns = ["*.exe"] }, FilePickerFileTypes.All]
                 : [FilePickerFileTypes.All],
         });
         if (picked.FirstOrDefault()?.TryGetLocalPath() is { } path) GodotPath.Text = path;
     }
+
+    /// <summary>Opens a picker at the folder already entered, when it exists.</summary>
+    async Task<IStorageFolder?> StartIn(string folder) =>
+        Directory.Exists(folder) ? await StorageProvider.TryGetFolderFromPathAsync(Path.GetFullPath(folder)) : null;
 
     void LoadMapsClick(object? sender, RoutedEventArgs args) => LoadMaps();
 
@@ -98,6 +141,7 @@ public partial class BuilderWindow : Window
             _loadedDump = path;
             _selected.IntersectWith(_maps.Select(map => map.Banc));
             Status.Text = _maps.Count > 0 ? $"Found {_maps.Count} map versions." : "No map banks were found in this dump.";
+            Remember();
         }
         catch (Exception ex)
         {
@@ -265,6 +309,7 @@ public partial class BuilderWindow : Window
         string[] banks = Banks();
         var plan = _plan!;
         string dump = _loadedDump, output = Value(OutputPath), godot = Value(GodotPath);
+        Remember(building: true);
         _busy = true;
         Inputs.IsEnabled = false;
         OpenButton.IsVisible = false;

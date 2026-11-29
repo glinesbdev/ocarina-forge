@@ -149,6 +149,10 @@ public sealed class LongshotPackageTests
         // A copy made local: the metadata without the instance, and its mesh as an ordinary node.
         lines.Add("\n[node name=\"LocalCopy\" type=\"Node3D\" parent=\"Actors\"]\nmetadata/ocarina_hash = \"0000000000000090\"");
         lines.Add("\n[node name=\"LocalPart\" type=\"MeshInstance3D\" parent=\"Actors/LocalCopy\"]");
+        // Changes inside actors, as Editable Children saves them: a hidden mesh, and a node added further in.
+        lines.Add("\n[node name=\"Leaves\" parent=\"RootCopy\"]\nvisible = false");
+        lines.Add("\n[node name=\"DeepPart\" type=\"MeshInstance3D\" parent=\"Actors/ActorsCopy/Skeleton\"]");
+        lines.Add("\n[editable path=\"RootCopy\"]\n[editable path=\"Actors/ActorsCopy\"]");
         File.WriteAllLines(scene, lines);
         File.AppendAllText(ProjectPaths.Disk(project, ProjectPaths.ModelScene("Obj_Tree")),
             "\n[node name=\"Lamp\" type=\"OmniLight3D\" parent=\".\"]\n");
@@ -172,9 +176,13 @@ public sealed class LongshotPackageTests
         Assert.Contains("Lamp was added (OmniLight3D)", log);
         Assert.Contains("Actors/LocalCopy: not an instance of its model scene", log);
         Assert.DoesNotContain("LocalPart", log);
+        Assert.Contains("RootCopy/Leaves: this part of the actor was changed", log);
+        Assert.Contains("Actors/ActorsCopy/Skeleton/DeepPart: added inside an actor", log);
         // The generated actors themselves raise nothing.
-        Assert.DoesNotContain("this part of the actor was changed", log);
-        Assert.Equal(1, log.Split("added inside an actor").Length - 1);
+        Assert.Equal(1, log.Split("this part of the actor was changed").Length - 1);
+        Assert.Equal(2, log.Split("added inside an actor").Length - 1);
+        Assert.DoesNotContain("SCRIPT ERROR", log);
+        Assert.DoesNotContain("ERROR:", log);
         foreach (string bank in new[] { destination, destination.Replace("_Static", "_Dynamic", StringComparison.Ordinal) })
         {
             using var patch = JsonDocument.Parse(File.ReadAllBytes(Path.Combine(folder, "patches", bank + ".json")));

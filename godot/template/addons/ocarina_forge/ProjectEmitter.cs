@@ -8,8 +8,13 @@ namespace OcarinaForge.Generated;
 /// <summary>Writes native Godot resources from a dump. The CLI and the editor plugin both call <see cref="Generate"/>.</summary>
 public static partial class ProjectEmitter
 {
-    public static int Generate()
+    /// <param name="full">
+    /// Import every selected map again to compare it, as <c>--full</c> asks. Otherwise a map or model whose files are
+    /// unchanged is left alone without being imported.
+    /// </param>
+    public static int Generate(bool full = false)
     {
+        full |= OS.GetCmdlineUserArgs().Contains("--full");
         string projectDir = ProjectSettings.GlobalizePath("res://");
         try
         {
@@ -28,7 +33,10 @@ public static partial class ProjectEmitter
             var textureOwners = ProjectPlan.TextureOwners(existing);
             string run = DateTime.Now.ToString("yyyyMMdd-HHmmss", System.Globalization.CultureInfo.InvariantCulture);
             string selectedBanc = FieldLoader.FindBanc(dump, request.Banc)!;
-            var manifest = new ManifestDocument { Dump = dump.Root, Banc = selectedBanc };
+            var manifest = new ManifestDocument { Dump = dump.Root, Banc = selectedBanc, Summary = existing.Summary };
+            // What was there before this run, for saving progress as it goes.
+            var held = existing.Importer == ProjectPlan.ImporterVersion
+                ? new Dictionary<string, ManifestEntry>(existing.Files) : [];
             foreach (var (path, entry) in text.Files.Concat(events.Files))
             {
                 existing.Files[path] = entry;
@@ -37,14 +45,32 @@ public static partial class ProjectEmitter
             foreach (var areas in groups)
             foreach (string banc in areas.Bancs)
             {
-                GD.Print($"Importing {MapPaths.ForBanc(banc).Scene}");
-                var result = GenerateField(dump, banc, existing, projectDir, textureOwners, areas, run);
+                string scene = MapPaths.ForBanc(banc).Scene;
+                var reuse = full ? null : new Reuse(dump, existing, projectDir);
+                if (reuse?.Map(areas, banc) is { } unchanged)
+                {
+                    foreach (var (path, entry) in unchanged) manifest.Files[path] = entry;
+                    GD.Print($"generate map unchanged {scene}");
+                    continue;
+                }
+                GD.Print($"Importing {scene}");
+                var result = GenerateField(dump, banc, existing, projectDir, textureOwners, areas, run, reuse);
                 if (banc == selectedBanc) manifest.Summary = result.Summary;
                 foreach (var (path, entry) in result.Files)
                 {
                     existing.Files[path] = entry;
                     manifest.Files[path] = entry;
                 }
+                // A build that stops later does not import this map again.
+                SaveProgress(projectDir, manifest, held);
+            }
+            // After the maps: an actor one of them places is already written.
+            if (request.LibraryActors.Count > 0)
+            {
+                var library = WriteLibrary(dump, request.LibraryActors, existing, projectDir, textureOwners, run, full);
+                foreach (var (path, entry) in library.Files) manifest.Files[path] = entry;
+                foreach (string actor in library.Missing)
+                    GD.PushWarning($"Asset library actor {actor} has no model that can be read in this dump.");
             }
             ManifestStore.Save(projectDir, manifest);
             GD.Print("generate done");
@@ -56,6 +82,19 @@ public static partial class ProjectEmitter
             GD.Print("generate failed");
             return 1;
         }
+    }
+
+    static void SaveProgress(string projectDir, ManifestDocument manifest, Dictionary<string, ManifestEntry> held)
+    {
+        var progress = new ManifestDocument
+        {
+            Dump = manifest.Dump,
+            Banc = manifest.Banc,
+            Summary = manifest.Summary,
+            Files = new Dictionary<string, ManifestEntry>(held),
+        };
+        foreach (var (path, entry) in manifest.Files) progress.Files[path] = entry;
+        ManifestStore.Save(projectDir, progress);
     }
 
     /// <summary>Writes the game's text into an existing project without regenerating its scenes.</summary>
@@ -118,11 +157,32 @@ public static partial class ProjectEmitter
     }
 
     static ManifestDocument GenerateField(DumpFolder dump, string banc, ManifestDocument existing, string projectDir,
-        Dictionary<string, string> textureOwners, MapAreas areas, string run)
+        Dictionary<string, string> textureOwners, MapAreas areas, string run, Reuse? reuse)
     {
-        var field = FieldLoader.Load(dump, banc, includeAnimations: true, rebakeTerrain: true);
+        var field = FieldLoader.Load(dump, banc, includeAnimations: true, rebakeTerrain: true,
+            inProject: reuse is null ? null : gyaml => reuse.Model(gyaml) is not null);
         AstcTranscode.Apply(field);
-        var job = ProjectPlan.Build(dump, field, existing, projectDir, textureOwners, areas: areas);
+        var job = ProjectPlan.Build(dump, field, existing, projectDir, textureOwners, areas: areas, reuse: reuse);
+        var written = WriteModels(job, field, projectDir, run);
+        if (job.Map.Current) GD.Print($"generate map skipped {job.Map.Paths.Scene}");
+        else
+        {
+            KeepCopy(projectDir, run, job.Map.Outputs);
+            WriteMap(job, dump);
+            GD.Print($"generate map written {job.Map.Paths.Scene}");
+        }
+        var manifest = ProjectPlan.ToManifest(job);
+        DropFailed(manifest, job, written.FailedTextures);
+        manifest.Summary.TexturesOk = written.TexturesOk;
+        manifest.Summary.Bc7Bytes = field.Bc7Bytes;
+        GD.Print(field.Report.Format());
+        return manifest;
+    }
+
+    /// <summary>Writes the textures and model scenes a job holds that are not already current.</summary>
+    static (HashSet<string> FailedTextures, int TexturesOk) WriteModels(ProjectJob job, ImportedField field,
+        string projectDir, string run)
+    {
         int texturesWritten = 0;
         int texturesSkipped = 0;
         var failedTextures = new HashSet<string>(StringComparer.Ordinal);
@@ -159,23 +219,17 @@ public static partial class ProjectEmitter
             modelsWritten++;
             GD.Print($"generate model {model.Gyaml} written");
         }
-        if (job.Map.Current) GD.Print($"generate map skipped {job.Map.Paths.Scene}");
-        else
-        {
-            KeepCopy(projectDir, run, job.Map.Outputs);
-            WriteMap(job, dump);
-            GD.Print($"generate map written {job.Map.Paths.Scene}");
-        }
-        var manifest = ProjectPlan.ToManifest(job);
+        GD.Print($"generate models {job.Models.Count} written {modelsWritten} skipped {modelsSkipped}");
+        GD.Print($"generate textures {job.Textures.Count} written {texturesWritten} skipped {texturesSkipped}");
+        return (failedTextures, texturesWritten + texturesSkipped);
+    }
+
+    /// <summary>Leaves a failed texture, and the models that use it, out of the manifest so they are tried again.</summary>
+    static void DropFailed(ManifestDocument manifest, ProjectJob job, HashSet<string> failedTextures)
+    {
         foreach (string path in failedTextures) manifest.Files.Remove(path);
         foreach (var model in job.Models.Where(item => item.TexturePaths.Values.Any(failedTextures.Contains)))
             foreach (var output in model.Outputs) manifest.Files.Remove(output.ResPath);
-        manifest.Summary.TexturesOk = texturesWritten + texturesSkipped;
-        manifest.Summary.Bc7Bytes = field.Bc7Bytes;
-        GD.Print($"generate models {job.Models.Count} written {modelsWritten} skipped {modelsSkipped}");
-        GD.Print($"generate textures {job.Textures.Count} written {texturesWritten} skipped {texturesSkipped}");
-        GD.Print(field.Report.Format());
-        return manifest;
     }
 
     static void KeepCopy(string projectDir, string run, IEnumerable<PlannedOutput> outputs)

@@ -49,6 +49,20 @@ public partial class Main : Node3D
             GetTree().Quit(ProjectEmitter.ImportEvents());
             return;
         }
+        if (args.TryGetValue("import-actor", out string? actor))
+        {
+            // The same steps as the Forge Assets dock: search, select, import.
+            var dock = new AssetLibraryDock();
+            AddChild(dock);
+            dock.ListActors(actor);
+            GD.Print($"library {dock.Count.Text}");
+            for (int i = 0; i < dock.Results.ItemCount; i++)
+                if (dock.Results.GetItemMetadata(i).AsString() == actor) dock.Results.Select(i);
+            string? scene = dock.ImportChosen();
+            GD.Print($"library {dock.Status.Text}");
+            GetTree().Quit(scene is null ? 1 : 0);
+            return;
+        }
         if (args.TryGetValue("play-event", out string? play))
         {
             var parts = play.Split(':', 2);

@@ -8,6 +8,7 @@ namespace OcarinaForge.Generated;
 public partial class OcarinaPlugin : EditorPlugin
 {
     Control? _dock;
+    Control? _library;
 
     public override void _EnterTree()
     {
@@ -28,10 +29,12 @@ public partial class OcarinaPlugin : EditorPlugin
         var status = new Label { AutowrapMode = TextServer.AutowrapMode.WordSmart };
         button.Pressed += () =>
         {
+            // The asset library writes the same file, so read it again before changing it.
+            request = ManifestStore.LoadRequest(projectDir);
             request.Dump = path.Text.Trim();
             ManifestStore.SaveRequest(projectDir, request);
             status.Text = "Importing. Watch the Output panel. The editor waits until it finishes.";
-            int code = ProjectEmitter.Generate();
+            int code = ProjectEmitter.Generate(full: true);
             status.Text = code == 0
                 ? "Import finished. New files are in FileSystem."
                 : "Import failed. The Output panel has the reason.";
@@ -96,6 +99,7 @@ public partial class OcarinaPlugin : EditorPlugin
                     : "No placement or text changes to export.";
                 if (wrote)
                 {
+                    request = ManifestStore.LoadRequest(projectDir);
                     request.ModsFolder = output;
                     ManifestStore.SaveRequest(projectDir, request);
                 }
@@ -117,6 +121,11 @@ public partial class OcarinaPlugin : EditorPlugin
         _dock = root;
 #pragma warning disable CS0618 // Godot 4.7 prefers EditorDock. This dock still opens on the right.
         AddControlToDock(DockSlot.RightUl, root);
+        if (!request.ModelsOnly)
+        {
+            _library = new AssetLibraryDock { UndoRedo = GetUndoRedo() };
+            AddControlToDock(DockSlot.RightUl, _library);
+        }
 #pragma warning restore CS0618
     }
 
@@ -124,8 +133,11 @@ public partial class OcarinaPlugin : EditorPlugin
     {
 #pragma warning disable CS0618
         if (_dock is not null) RemoveControlFromDocks(_dock);
+        if (_library is not null) RemoveControlFromDocks(_library);
 #pragma warning restore CS0618
         _dock?.QueueFree();
         _dock = null;
+        _library?.QueueFree();
+        _library = null;
     }
 }

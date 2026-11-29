@@ -106,6 +106,80 @@ public sealed class ProjectUpdateTests
     }
 
     [Fact]
+    public void ImportsOnlyWhatChangedOrIsGone()
+    {
+        string root = Temp();
+        string dumpPath = Dump(Path.Combine(root, "dump"));
+        string? godot = Environment.GetEnvironmentVariable("GODOT") ?? Environment.GetEnvironmentVariable("GODOT_BIN");
+        if (string.IsNullOrEmpty(godot) || !File.Exists(godot))
+        {
+            if (Environment.GetEnvironmentVariable("REQUIRE_GODOT") == "1") Assert.Fail("Set GODOT to Godot .NET.");
+            return;
+        }
+        string project = Path.Combine(root, "project");
+        string template = ProjectScaffold.FindTemplate(null);
+        var log = new System.Collections.Concurrent.ConcurrentQueue<string>();
+        void Build(params string[] banks)
+        {
+            log.Clear();
+            Assert.True(Generator.BuildSelected(dumpPath, project, banks, godot, template, log.Enqueue) == 0,
+                string.Join(Environment.NewLine, log));
+        }
+        string Unchanged(string bank) => "generate map unchanged " + MapPaths.ForBanc(bank).Scene;
+        string tree = ProjectPaths.ModelScene("Obj_Tree");
+
+        Build(Kokiri);
+        // Only the first build imports the tree: the map added next uses the project's copy of it.
+        Assert.Contains("generate model Obj_Tree written", log);
+        Build(Child, Kokiri);
+        Assert.Contains(Unchanged(Kokiri), log);
+        Assert.DoesNotContain("Importing " + MapPaths.ForBanc(Kokiri).Scene, log);
+        Assert.Contains("generate model Obj_Tree skipped", log);
+        var added = ManifestStore.Load(project)!.Files;
+        Assert.Contains(tree, added.Keys);
+        Assert.Contains(ProjectPaths.Texture("Bark_Alb"), added.Keys);
+
+        // A manifest from before writer versions were recorded still tells that its maps are unchanged.
+        var older = ManifestStore.Load(project)!;
+        foreach (var entry in older.Files.Values) entry.Version = null;
+        ManifestStore.Save(project, older);
+        Build(Child, Kokiri);
+        Assert.Contains(Unchanged(Kokiri), log);
+        Assert.Contains(Unchanged(Child), log);
+        Assert.Equal(older.Files.Keys.Order(), ManifestStore.Load(project)!.Files.Keys.Order());
+
+        // A deleted output is written again by importing one map that uses it; the other then has all it needs.
+        File.Delete(ProjectPaths.Disk(project, tree));
+        Build(Child, Kokiri);
+        Assert.Contains("generate model Obj_Tree written", log);
+        Assert.True(File.Exists(ProjectPaths.Disk(project, tree)));
+        Assert.Contains("generate map skipped " + MapPaths.ForBanc(Child).Scene, log);
+        Assert.Contains(Unchanged(Kokiri), log);
+
+        // A changed file in the dump imports the maps made from it.
+        File.WriteAllBytes(Path.Combine(dumpPath, "romfs", "Tex", "Bark_Alb.bntx"),
+            BntxReader.WriteLinear("Bark_Alb", 8, 8, 0x2006, new byte[64]));
+        Build(Child, Kokiri);
+        Assert.DoesNotContain(Unchanged(Kokiri), log);
+        Assert.Contains("generate texture Bark_Alb written", log);
+        Assert.Contains("generate map written " + MapPaths.ForBanc(Kokiri).Scene, log);
+
+        // Reimport compares everything, and finds that maps made with kept models are the same as imported ones.
+        Build(Child, Kokiri);
+        Assert.Contains(Unchanged(Child), log);
+        string[] before = Listed(project);
+        string backups = Path.Combine(project, Backups.Folder);
+        int kept = Directory.GetFiles(backups, "*", SearchOption.AllDirectories).Length;
+        Assert.Equal(0, Generator.Run(["reimport", project, "--godot", godot, "--template", template]));
+        Assert.Equal(before, Listed(project));
+        Assert.Equal(kept, Directory.GetFiles(backups, "*", SearchOption.AllDirectories).Length);
+
+        static string[] Listed(string project) => ManifestStore.Load(project)!.Files
+            .Select(pair => $"{pair.Key} {pair.Value.Kind} {pair.Value.Hash} {string.Join(",", pair.Value.Sources)}")
+            .Order(StringComparer.Ordinal).ToArray();
+    }
+
+    [Fact]
     public void CopiesScenesOnceBeforeTheyAreWrittenAgain()
     {
         string project = Temp();
@@ -166,7 +240,7 @@ public sealed class ProjectUpdateTests
         // A different map leaves the one already there alone.
         Build(Child, Kokiri);
         Assert.Contains("Adding " + Child, log);
-        Assert.Contains("generate map skipped " + MapPaths.ForBanc(Kokiri).Scene, log);
+        Assert.Contains("generate map unchanged " + MapPaths.ForBanc(Kokiri).Scene, log);
         Assert.Contains(marker, File.ReadAllText(Scene(Kokiri)));
         Assert.Empty(Kept());
         Assert.Equal(new[] { Child, Kokiri }, ManifestStore.LoadRequest(project).SelectedBancs);
@@ -189,7 +263,7 @@ public sealed class ProjectUpdateTests
         // Building the same maps again changes nothing.
         int copies = Kept().Length;
         Build(Child, Adult, Kokiri);
-        Assert.Contains("generate map skipped " + MapPaths.ForBanc(Child).Scene, log);
+        Assert.Contains("generate map unchanged " + MapPaths.ForBanc(Child).Scene, log);
         Assert.Equal(copies, Kept().Length);
     }
 }

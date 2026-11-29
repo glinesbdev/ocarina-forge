@@ -14,13 +14,16 @@ The project records its selection for reimport. Shared actor scenes are generate
 
 The builder uses the .NET 8 SDK to compile the generated project. The Godot editor must be a .NET edition. Individual asset selection is planned.
 
+The builder keeps the dump folder, project folder, and Godot executable you last used, and fills them in the next time it starts. It then loads the dump's maps, so an existing project is ready to add to. The paths are in `OcarinaForge/builder.json` in your application data folder (`%APPDATA%` on Windows, `~/.config` on Linux). Delete that file to start with empty fields.
+
 ## Add maps to a project
 
 Choose the folder of a project Forge built as the output folder. If the dump field is empty, the builder fills it from the project and loads its maps. The maps the project holds are checked and greyed out. Select more and use **Add maps**. Close the project in Godot first.
 
 - The project must come from the same dump folder. A model catalog takes no maps.
 - Maps cannot be removed. To leave one out, build into a new folder.
-- A map already in the project is left as it is while its game files and Forge's importer version are unchanged.
+- A map already in the project is not imported again while the files it was made from are unchanged, everything written for it is still there, and Forge's importer version is the same. A new map also uses the models the project already holds. A build that stops partway does not import the finished maps again.
+- This compares the files an import read. A file newly added to the dump is not noticed. To compare everything again, use **Reimport from dump** in the Godot editor or the CLI `reimport`, which import every map and take much longer.
 - Adding the other age of a map writes that map again, because the two ages share actor scenes. A project from an older importer version has every map written again. The builder names these maps and waits for **Replace existing scenes** to be checked.
 - Before a generated map scene, actor scene, model scene, or material is written again, it is copied to `.ocarina/backups/<date-time>/` at the same path as in the project. Your edits are not merged into the new file; copy them across from the backup. Delete old backups when you no longer need them.
 

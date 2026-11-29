@@ -11,6 +11,9 @@ namespace OcarinaForge.Generated;
 
 internal static class LongshotExport
 {
+    /// <summary>The hash chosen for an actor added from the asset library. It becomes the placement's hash.</summary>
+    internal const string NewHashMeta = "ocarina_new_hash";
+
     internal sealed record Result(int Changes, int Banks, int TextLines, int Languages, List<string> Warnings,
         string Output);
 
@@ -38,7 +41,8 @@ internal static class LongshotExport
         foreach (string path in maps)
         {
             // Read the just-saved shared and age-specific scenes even when the editor has older instances open.
-            using var packed = ResourceLoader.Load<PackedScene>(path, cacheMode: ResourceLoader.CacheMode.IgnoreDeep);
+            // Models stand in as empty nodes unless the map changes something inside one.
+            using var packed = ModelStubLoader.Load(path);
             if (packed is null) throw new InvalidOperationException($"Could not load generated map {path}.");
             var map = packed.Instantiate<Node3D>();
             try
@@ -55,7 +59,7 @@ internal static class LongshotExport
             }
         }
         // A copy can come from a map that is read later, so match these after every bank is known.
-        AddForeignCopies(id, known, used, foreign, additions, warnings);
+        AddForeignCopies(dump, request, id, known, used, foreign, additions, warnings);
         warnings.AddRange(ModelEdits.Check(projectDir, manifest!));
         var text = GameTextEdits.Collect(dump, manifest!, projectDir);
         warnings.AddRange(text.Warnings);
@@ -78,8 +82,20 @@ internal static class LongshotExport
     sealed record Original(ActorPlacement Actor, string Bank, string Age);
 
     /// <summary>An instance whose placement is not in its map's banks, and the banks that map can add to.</summary>
-    sealed record ForeignCopy(ulong Hash, string Scene, Transform3D Transform, string Path, string Age,
-        (string Path, string Kind)[] Targets);
+    /// <param name="Recorded">The instance carries a placement hash, rather than at most one guessed from its name.</param>
+    /// <param name="Chosen">The hash a new actor was given, or zero. A duplicated instance carries it too.</param>
+    /// <param name="Named">The instance is the one named after <paramref name="Chosen"/>.</param>
+    sealed record ForeignCopy(ulong Hash, bool Recorded, string Scene, Transform3D Transform, string Path, string Age,
+        (string Path, string Kind)[] Targets, ulong Chosen, bool Named);
+
+    static ForeignCopy Foreign(ulong hash, Node node, Transform3D transform, string path, string age,
+        (string Path, string Kind)[] targets)
+    {
+        ulong.TryParse(node.GetMeta(NewHashMeta, "").AsString(), NumberStyles.AllowHexSpecifier,
+            CultureInfo.InvariantCulture, out ulong chosen);
+        return new ForeignCopy(hash, HasRecordedHash(node), node.SceneFilePath, transform, path, age, targets, chosen,
+            node.Name.ToString().EndsWith($"_{chosen:x}", StringComparison.Ordinal));
+    }
 
     static void Collect(DumpFolder dump, string banc, Node3D map, ManifestDocument manifest, string modId,
         Dictionary<string, List<PlacementEdit>> edits, Dictionary<string, List<PlacementAddition>> additions,
@@ -107,8 +123,8 @@ internal static class LongshotExport
             var matched = originals[hash];
             if (!matched.Any())
             {
-                foreign.AddRange(instances.Select(instance => new ForeignCopy(
-                    hash, instance.Node.SceneFilePath, instance.Transform, instance.Path, age, sources)));
+                foreign.AddRange(instances.Select(instance =>
+                    Foreign(hash, instance.Node, instance.Transform, instance.Path, age, sources)));
                 continue;
             }
             if (matched.Count() != 1)
@@ -160,8 +176,10 @@ internal static class LongshotExport
             if (node is Node3D actorNode && node.SceneFilePath.StartsWith("res://models/", StringComparison.Ordinal))
             {
                 ulong hash = PlacementHash(actorNode, age);
-                if (hash == 0)
-                    warnings.Add($"{node.Name}: no original placement identity. Added or renamed actors are not exported.");
+                if (hash == 0 && HasRecordedHash(actorNode))
+                    warnings.Add($"{path}: its placement identity cannot be read, so it is not exported.");
+                else if (hash == 0)
+                    foreign.Add(Foreign(0, node, transform, path, age, sources));
                 else
                 {
                     if (!edited.TryGetValue(hash, out var instances)) edited.Add(hash, instances = []);
@@ -196,6 +214,8 @@ internal static class LongshotExport
 
         public void Check(Node3D actor, string path, List<string> warnings)
         {
+            // Nothing inside it, either untouched or standing in for a model the map leaves alone.
+            if (actor.GetChildCount() == 0) return;
             if (!_models.TryGetValue(actor.SceneFilePath, out var model))
             {
                 var packed = ResourceLoader.Load<PackedScene>(actor.SceneFilePath);
@@ -236,14 +256,33 @@ internal static class LongshotExport
         }
     }
 
-    /// <summary>Adds an actor that was copied from one generated map into another.</summary>
-    static void AddForeignCopies(string modId, List<Original> known, HashSet<ulong> used, List<ForeignCopy> copies,
-        Dictionary<string, List<PlacementAddition>> additions, List<string> warnings)
+    /// <summary>Whether Forge wrote a placement identity on this instance. A pasted or duplicated actor keeps it.</summary>
+    static bool HasRecordedHash(Node node) => node.HasMeta("ocarina_hash") || node.HasMeta("ocarina_child_hash")
+        || node.HasMeta("ocarina_adult_hash");
+
+    /// <summary>
+    /// Adds the actors that are not their map's own: those copied from another generated map, and new instances of an
+    /// asset library or generated model.
+    /// </summary>
+    static void AddForeignCopies(DumpFolder dump, ProjectRequest request, string modId, List<Original> known,
+        HashSet<ulong> used, List<ForeignCopy> copies, Dictionary<string, List<PlacementAddition>> additions,
+        List<string> warnings)
     {
         var byHash = known.ToLookup(original => original.Actor.Hash);
+        var created = new List<(ForeignCopy Instance, string Gyaml)>();
+        var actors = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (string gyaml in known.Select(original => original.Actor.Gyaml).Concat(request.LibraryActors))
+            actors[ProjectPaths.ModelScene(gyaml)] = gyaml;
         foreach (var copy in copies)
         {
             var matched = byHash[copy.Hash].ToArray();
+            if (matched.Length == 0 && !copy.Recorded)
+            {
+                if (actors.TryGetValue(copy.Scene, out var gyaml)) created.Add((copy, gyaml));
+                else warnings.Add($"{copy.Path}: not an actor from the asset library or a generated map, "
+                    + "so it is not exported.");
+                continue;
+            }
             if (matched.Length == 0)
             {
                 warnings.Add($"{copy.Age}: placement 0x{copy.Hash:x16} is not in any generated map's banks.");
@@ -265,23 +304,55 @@ internal static class LongshotExport
             warnings.Add($"{copy.Path}: copied from {source.Bank} into {target} with actor defaults. "
                 + "Placement parameters, links, and baked collision are not copied.");
         }
+
+        // A new actor goes in the kind of bank the game usually places it in.
+        var kinds = known.GroupBy(original => original.Actor.Gyaml, StringComparer.Ordinal)
+            .ToDictionary(group => group.Key, group => group.First().Actor.Source, StringComparer.Ordinal);
+        FindKinds(dump, created.Select(item => item.Gyaml).Where(gyaml => !kinds.ContainsKey(gyaml))
+            .ToHashSet(StringComparer.Ordinal), kinds);
+        // The instance that is named after a chosen hash takes it before any duplicate of it.
+        foreach (var (instance, gyaml) in created.OrderBy(item => item.Instance.Named ? 0 : 1))
+        {
+            string? kind = kinds.GetValueOrDefault(gyaml);
+            string target = instance.Targets.OrderBy(item => item.Kind == kind ? 0 : 1).First().Path;
+            if (!AddCopy(modId, target, new ActorPlacement { Gyaml = gyaml }, instance.Transform, instance.Path, used,
+                    additions, warnings, instance.Chosen)) continue;
+            warnings.Add($"{instance.Path}: added {gyaml} to {target} as a new actor with default settings. "
+                + (kind is null
+                    ? "No map in the dump places this actor, so it may not work."
+                    : "Whether it works in this map is not checked."));
+        }
+    }
+
+    /// <summary>Reads the dump's maps until each of these actors has been seen in a static or dynamic bank.</summary>
+    static void FindKinds(DumpFolder dump, HashSet<string> wanted, Dictionary<string, string> kinds)
+    {
+        if (wanted.Count == 0) return;
+        foreach (var map in MapSelection.Discover(dump))
+        foreach (var (path, kind) in FieldLoader.PlacementSources(dump, map.Banc))
+        {
+            foreach (var actor in ActorList.Read(dump.ReadByml(path), kind))
+                if (wanted.Remove(actor.Gyaml)) kinds[actor.Gyaml] = kind;
+            if (wanted.Count == 0) return;
+        }
     }
 
     static bool AddCopy(string modId, string target, ActorPlacement actor, Transform3D transform, string path,
-        HashSet<ulong> used, Dictionary<string, List<PlacementAddition>> additions, List<string> warnings)
+        HashSet<ulong> used, Dictionary<string, List<PlacementAddition>> additions, List<string> warnings,
+        ulong chosen = 0)
     {
         if (!TryPose(transform, actor, out var angles, out var scale))
         {
-            warnings.Add($"{path}: the copied actor has an unsupported transform.");
+            warnings.Add($"{path}: the actor has an unsupported transform, such as a skew, and is not exported.");
             return false;
         }
-        ulong hash;
+        ulong hash = chosen;
         int retry = 0;
-        do
+        while (hash == 0 || !used.Add(hash))
         {
             byte[] digest = SHA256.HashData(Encoding.UTF8.GetBytes($"{modId}\n{target}\n{path}\n{retry++}"));
             hash = (BinaryPrimitives.ReadUInt64LittleEndian(digest) & ((1UL << 62) - 1)) | (1UL << 62);
-        } while (!used.Add(hash));
+        }
         if (!additions.TryGetValue(target, out var list)) additions.Add(target, list = []);
         list.Add(new PlacementAddition(hash, actor.Gyaml, Vector(transform.Origin), Vector(angles), Vector(scale)));
         return true;
@@ -362,8 +433,14 @@ internal static class LongshotExport
         if ((determinant < 0) != ((scale.X < 0) ^ (scale.Y < 0) ^ (scale.Z < 0))) scale.X = -scale.X;
         var rotation = new Basis(b.X / scale.X, b.Y / scale.Y, b.Z / scale.Z);
         var unscaled = ProjectEmitter.ToTransform(BindPose.Matrix(0, 0, 0, actor.Rx, actor.Ry, actor.Rz, 1, 1, 1));
-        angles = Same(rotation, unscaled.Basis)
-            ? new Vector3((float)actor.Rx, (float)actor.Ry, (float)actor.Rz) : rotation.GetEuler(EulerOrder.Zyx);
+        if (Same(rotation, unscaled.Basis)) angles = new Vector3((float)actor.Rx, (float)actor.Ry, (float)actor.Rz);
+        else
+        {
+            // Godot's own angles are too coarse next to a quarter turn about Y.
+            var (x, y, z) = BindPose.Angles(rotation.X.X, rotation.X.Y, rotation.X.Z, rotation.Y.X, rotation.Y.Y,
+                rotation.Z.X, rotation.Z.Y);
+            angles = new Vector3((float)x, (float)y, (float)z);
+        }
         var rebuilt = ProjectEmitter.ToTransform(BindPose.Matrix(0, 0, 0, angles.X, angles.Y, angles.Z, scale.X, scale.Y, scale.Z));
         return Same(rebuilt.Basis, b);
     }

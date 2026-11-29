@@ -29,6 +29,10 @@ public sealed class ModelJob
     public ImportedModel Model { get; init; } = new();
     public Dictionary<string, CompressedTexture> Textures { get; init; } = new(StringComparer.OrdinalIgnoreCase);
     public List<FieldActor> Actors { get; init; } = new();
+    /// <summary>The writer version in <see cref="Hash"/>, empty for none.</summary>
+    public string Version { get; init; } = "";
+    /// <summary>The manifest entries of a model that was not loaded because the project already holds it.</summary>
+    public IReadOnlyDictionary<string, ManifestEntry>? Kept { get; init; }
 }
 
 public sealed class MapJob
@@ -37,6 +41,7 @@ public sealed class MapJob
     public MapAreas? Areas { get; init; }
     public bool WritesSharedActors { get; init; }
     public string Hash { get; init; } = "";
+    public string Version { get; init; } = "";
     public List<string> Sources { get; init; } = new();
     public List<PlannedOutput> Outputs { get; init; } = new();
     public bool Current { get; set; }
@@ -61,6 +66,13 @@ public static class ProjectPlan
     public const string ImporterVersion = "godot-project-6";
 
     /// <summary>
+    /// Writer versions in a map's hash. A map whose files are unchanged is not imported again, so a change to what a
+    /// map or its models are written as needs a new one here or a new importer version.
+    /// </summary>
+    public static readonly string[] MapVersions = ["area-placements-1", "area-placements-1|baked-terrain-mesh-1"];
+    internal const string WaterVersion = "bfres-water-surface-1";
+
+    /// <summary>
     /// The texture paths a project has already given out, by source. Maps added later must not take them: a model
     /// that is not written again keeps pointing at its texture's path.
     /// </summary>
@@ -70,15 +82,34 @@ public static class ProjectPlan
             .ToDictionary(pair => pair.Key, pair => pair.Value.Sources[0], StringComparer.OrdinalIgnoreCase);
 
     public static ProjectJob Build(DumpFolder dump, ImportedField field, ManifestDocument? existing, string projectDir,
-        Dictionary<string, string>? textureOwners = null, bool modelsOnly = false, MapAreas? areas = null)
+        Dictionary<string, string>? textureOwners = null, bool modelsOnly = false, MapAreas? areas = null,
+        bool library = false, Reuse? reuse = null)
     {
         textureOwners ??= new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         var textures = new Dictionary<string, TextureJob>(StringComparer.Ordinal);
         var models = new List<ModelJob>();
         bool water = false;
-        foreach (var group in field.Actors.Where(actor => actor.Model is not null).GroupBy(actor => actor.Placement.Gyaml, StringComparer.Ordinal))
+        foreach (var group in field.Actors.Where(actor => actor.Model is not null || actor.InProject)
+            .GroupBy(actor => actor.Placement.Gyaml, StringComparer.Ordinal))
         {
             var actors = group.ToList();
+            if (actors[0].InProject)
+            {
+                var kept = reuse?.Model(group.Key)
+                    ?? throw new InvalidOperationException($"{group.Key} was not loaded and the project does not hold it.");
+                models.Add(new ModelJob
+                {
+                    Gyaml = group.Key,
+                    Hash = kept.Hash,
+                    Sources = kept.Sources,
+                    Outputs = kept.Files.Where(pair => pair.Value.Kind != "texture")
+                        .Select(pair => new PlannedOutput { ResPath = pair.Key, Kind = pair.Value.Kind }).ToList(),
+                    Current = true,
+                    Actors = actors,
+                    Kept = kept.Files,
+                });
+                continue;
+            }
             var model = actors[0].Model!;
             var sources = new List<string> { actors[0].ModelPath };
             sources.AddRange(model.AnimationSources);
@@ -90,7 +121,7 @@ public static class ProjectPlan
             bool hasUvs = drawnParts.Any(part => part.Uvs is { Count: > 0 } && part.Uvs.Count == part.Positions.Count);
             string? outputVersion = hasUvs ? "bfres-uv-origin-1" : null;
             if (model.Clips.Count > 0) outputVersion += "|bfres-rig-binding-1";
-            if (model.Parts.Any(part => part.Water || LegacyWaterName(part.Name) || LegacyWaterName(part.Material))) outputVersion += "|bfres-water-surface-1";
+            if (model.Parts.Any(part => part.Water || LegacyWaterName(part.Name) || LegacyWaterName(part.Material))) outputVersion += "|" + WaterVersion;
             string hash = SourceHash.Of(dump, sources, outputVersion);
             var outputs = new List<PlannedOutput>
             {
@@ -141,6 +172,7 @@ public static class ProjectPlan
                 Hash = hash,
                 Sources = sources.Distinct(StringComparer.Ordinal).OrderBy(item => item, StringComparer.Ordinal).ToList(),
                 Outputs = outputs,
+                Version = outputVersion ?? "",
                 TexturePaths = texturePaths,
                 MaterialPaths = materialPaths,
                 Current = current,
@@ -150,7 +182,8 @@ public static class ProjectPlan
             });
         }
 
-        if (modelsOnly)
+        // Asset library models are hashed as a map's are, so a map that places one later leaves it as it is.
+        if (modelsOnly || library)
             return new ProjectJob { Dump = dump.Root, Field = field, Textures = textures.Values.ToList(), Models = models,
                 Map = new MapJob { HasWater = water } };
 
@@ -197,8 +230,8 @@ public static class ProjectPlan
         if (writesSharedActors)
             foreach (string area in areas!.SharedNames)
                 mapOutputs.Add(new PlannedOutput { ResPath = paths.SharedActors(area), Kind = "map-shared-actors" });
-        string mapHash = SourceHash.Of(dump, mapSources,
-            hasTerrain && groundSources.Length > 0 ? "area-placements-1|baked-terrain-mesh-1" : "area-placements-1");
+        string mapVersion = MapVersions[hasTerrain && groundSources.Length > 0 ? 1 : 0];
+        string mapHash = SourceHash.Of(dump, mapSources, mapVersion);
         return new ProjectJob
         {
             Dump = dump.Root,
@@ -212,6 +245,7 @@ public static class ProjectPlan
                 Areas = areas,
                 WritesSharedActors = writesSharedActors,
                 Hash = mapHash,
+                Version = mapVersion,
                 Sources = mapSources.Distinct(StringComparer.Ordinal).OrderBy(item => item, StringComparer.Ordinal).ToList(),
                 Outputs = mapOutputs,
                 Current = mapOutputs.All(output => ManifestStore.Current(existing, output.ResPath, mapHash, projectDir)),
@@ -244,7 +278,7 @@ public static class ProjectPlan
                 ShapesOmitted = job.Field.Report.ShapesOmitted,
             },
         };
-        void Add(IEnumerable<PlannedOutput> outputs, string hash, List<string> sources)
+        void Add(IEnumerable<PlannedOutput> outputs, string hash, List<string> sources, string? version = null)
         {
             foreach (var output in outputs)
             {
@@ -253,6 +287,7 @@ public static class ProjectPlan
                     Kind = output.Kind,
                     Sources = sources,
                     Hash = hash,
+                    Version = output.Kind is "model" or "map" ? version : null,
                 };
             }
         }
@@ -265,8 +300,12 @@ public static class ProjectPlan
                 Hash = texture.Hash,
             };
         }
-        foreach (var model in job.Models) Add(model.Outputs, model.Hash, model.Sources);
-        Add(job.Map.Outputs, job.Map.Hash, job.Map.Sources);
+        foreach (var model in job.Models)
+        {
+            if (model.Kept is null) Add(model.Outputs, model.Hash, model.Sources, model.Version);
+            else foreach (var (path, entry) in model.Kept) document.Files[path] = entry;
+        }
+        Add(job.Map.Outputs, job.Map.Hash, job.Map.Sources, job.Map.Version);
         return document;
     }
 
