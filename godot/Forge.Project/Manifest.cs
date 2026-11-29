@@ -14,6 +14,14 @@ public sealed class ManifestEntry
     /// <summary>Hash of the source files and the importer version. Not a hash of the written Godot file.</summary>
     [JsonPropertyName("hash")]
     public string Hash { get; set; } = "";
+
+    /// <summary>
+    /// The writer version that went into a map or model hash, empty for none. Absent on other outputs, and in
+    /// manifests from before it was recorded.
+    /// </summary>
+    [JsonPropertyName("version")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Version { get; set; }
 }
 
 public sealed class ManifestSummary
@@ -90,6 +98,14 @@ public sealed class ProjectRequest
 
     [JsonPropertyName("modelPrefix")]
     public string ModelPrefix { get; set; } = "";
+
+    /// <summary>Actors imported from the asset library, whether or not a map places them.</summary>
+    [JsonPropertyName("libraryActors")]
+    public List<string> LibraryActors { get; set; } = [];
+
+    /// <summary>The Longshot mods folder last exported to.</summary>
+    [JsonPropertyName("modsFolder")]
+    public string ModsFolder { get; set; } = "";
 }
 
 public static class ManifestStore
@@ -108,6 +124,8 @@ public static class ManifestStore
         string path = Path.Combine(projectDir, ProjectPaths.Manifest.Replace('/', Path.DirectorySeparatorChar));
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         string temp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        RunJournal.Writing(path);
+        RunJournal.Writing(temp);
         try
         {
             using (var stream = File.Create(temp)) JsonSerializer.Serialize(stream, document, Json);
@@ -128,6 +146,7 @@ public static class ManifestStore
     {
         string path = Path.Combine(projectDir, ProjectPaths.Request.Replace('/', Path.DirectorySeparatorChar));
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        RunJournal.Writing(path);
         File.WriteAllText(path, JsonSerializer.Serialize(request, Json) + "\n");
     }
 

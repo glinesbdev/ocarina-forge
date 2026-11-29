@@ -1,6 +1,6 @@
 # Formats this version reads and writes
 
-The container rules below were reconciled with After the Ocarina's `docs/game-formats.md` and `docs/blockers.md` (branch `m8-navi-rumors`, commit `ad60e27`). Those notes were verified in game. An earlier Ocarina Forge write-up used the public MIT notes instead, and its resource-size formula was wrong. The checklist is [testing-on-real-dump.md](testing-on-real-dump.md).
+The container rules below were reconciled with outside notes that were verified in game. An earlier Ocarina Forge write-up used the public MIT notes instead, and its resource-size formula was wrong. The checklist is [testing-on-real-dump.md](testing-on-real-dump.md).
 
 `ocarina_forge/formats/LICENSE-oot-remake-modding.txt` is that MIT license. The code here is a fresh implementation of those layouts, not a copy of the third-party tree, so the editor’s library can stand on its own.
 
@@ -63,9 +63,102 @@ align8(old entry + max(0, new unpacked size - old unpacked size) + 1024)
 
 The raise is not skipped because the new file still fits under the old entry. An entry is never shrunk. Saria's schedule is the measured case: entry 14448 for a 3316-byte file. A file that grows to 3384 bytes is `align8(14448 + 68 + 1024)` = 15544. Leaving 14448 made her stand with no dialogue, because the game loaded a default schedule. The logic module's dump entry 12984, for a file that goes 12598 → 13189, becomes `align8(12984 + 591 + 1024)` = 14600.
 
-A path with no entry is not added, except when a patch asks for one. The tapestry step inserts two new hashed entries of 40152 (the CRC of the model path without `.zs`). The hashed list stays sorted. Named entries are copied unchanged. Longshot loads only the mod table that sorts last, so the shipped table has to be the one that wins.
+A path with no entry is not added unless a mod asks for one, as for a new model file. Its hashed entry is keyed by the CRC of the path without `.zs`; two added tapestry models were each given 40152, the size every tapestry model of the game has. The hashed list stays sorted. Named entries are copied unchanged. Longshot loads only the mod table that sorts last, so the shipped table has to be the one that wins.
 
-Scene export uses this formula and refuses a banc that has no row. The After the Ocarina engine writes the table with `rewrite_hashed`, including those two new rows.
+Scene export uses this formula and refuses a banc that has no row.
+
+## Message files
+
+Text is in `Mals/<region><language>.Product.<version>.sarc.zs`, 16 archives in the checked dumps, each holding `.msbt` files. Longshot's [files.md](https://git.magicbean.dev/MagicBeanDev/Longshot/src/branch/mod-api/docs/modding/files.md) names these archives and their `texts` patches. An MSBT file starts `MsgStdBn`, has `FF FE` at `+0x08`, the encoding at `+0x0C` (0 UTF-8, 1 UTF-16), the version at `+0x0D`, and a u16 section count at `+0x0E`. Sections start at `+0x20`: a four-byte magic, a u32 size, eight bytes of padding, then the body, aligned to 16.
+
+- `LBL1`: u32 group count, then per group a u32 label count and a u32 offset from the body. A label is a u8 length, the name, and a u32 text index.
+- `TXT2`: u32 text count, then a u32 offset per text from the body. A text ends at a zero code unit.
+
+A control tag is the code unit `0x0E`, then u16 group, u16 type, u16 parameter size, and the parameters. `0x0F` closes a tag and is followed by u16 group and u16 type. Parameters can contain zero bytes, so a reader has to step over tags to find the end of a text. Forge writes `{group:type:hex}` and `{/group:type}`, and doubles literal braces.
+
+Reading the `v3.2.0` and `modding-with-editor` dumps gave 21,138 labelled texts per language, with the same count in all 16, and no file or label error. The most frequent tags in `USen` are `3:0`, `5:1`, `4:0`, `0:3`, and `0:4`. Outside notes describe `3:0` as an emotion, `4:0` as an animation, `5:1` as a pause, `0:4` as a new page, and `0:3` as a colour. Forge has not checked those meanings.
+
+## Longshot text patches
+
+Read from Longshot's `mod-api` branch at `5c1cd9f5b` (2026-11-28): [files.md](https://git.magicbean.dev/MagicBeanDev/Longshot/src/branch/mod-api/docs/modding/files.md), `game/crates/content/src/patch/parse.rs`, and `text/tags.rs`.
+
+A `texts` patch has `target` (the `Mals` archive), `file` (the message file in it), optional `create`, and `texts`, a list of `{ "op": "set", "label", "text" }` or `{ "op": "remove", "label" }`. A patch file is under 1 MiB with at most 10,000 ops, a label 1 to 255 bytes, and a text at most 16,384 bytes with no control character but the line break. A tag is `{tag:<group>.<type>}`, `{tag:<group>.<type>:<hex>}` with 1 to 255 parameter bytes, or `{/tag:<group>.<type>}`. `{{` and `}}` are braces.
+
+That branch's `content` crate was built outside the game and given Forge's patches for every line of the 16 archives with one character appended: 8,368 patch files parsed, every op applied, and all 330,309 texts came out byte for byte as expected, 217,835 of them with a brace form. Seven lines cannot be written because a `201:10` tag holds more than 255 parameter bytes; those shown were in `pl_PL`. No game run has loaded one of Forge's text patches.
+
+The same branch loads a player's mods only from the profile's `mods` folder, in the order of `profile.json`; the game folder's `mods` is not read. A folder with a `mod.json` (or `mod.toml`) there is a mod, at `mods/<owner>/<name>/` of its id or directly in `mods`. The `editor-mod` build `806715ede` reads the game folder's `mods`, and its `host/mod_text.h` writes no control tags.
+
+## Game data flags
+
+`GameData/GameDataList.Product.<version>.byml.zs` is a big-endian BYML (`BY`) in the checked dumps. `Data` holds a list for each kind. `Bool` (11,292 rows) and `Int` (1,259 rows) rows have `Hash`, the MurmurHash3 x86 32 of the flag's name with seed 0, and `DefaultValue`. Longshot's [files.md](https://git.magicbean.dev/MagicBeanDev/Longshot/src/branch/mod-api/docs/modding/files.md) names the hash.
+
+`EventEventFadeIn` and `EventEventFadeOut` take `Color` (0 or 1), `Length` (0 to 3), `IsWaitEnd` and `IsNoPlayAnime`. What the numbers mean has not been measured.
+
+`EventQueryHavePlayedEvent` names an event in `EventName`; for all 23 names the flows use, `HavePlayedEvent.<EventName>` is a `Bool` row. `EventExecuteProgressChallengeStep` names a `ChallengeName`; for all 43 used, `Step_<ChallengeName>` is an `Enum` row. All 143 names that `EventQueryIsGameDataBoolExp` uses are `BoolExp` rows.
+
+An `Enum` row (130 rows) has `DefaultValue`, `RawValues` (the value names in order) and `Values` (their hashes, in the same order: all 2,295 are the MurmurHash3 of the name at that place). A challenge's step is the enum `Step_<ChallengeName>`, with values such as `NotReady`, `Ready`, `Step01` and `Complete`. Of the 311 steps the flows set or compare, 310 are in their row; `Minigame_DampeRace_TreasureBoxState` is compared with `OpenRupee`, which it lacks.
+
+A `BoolExp` row's `Values` is a list of tokens in postfix order, each a list that starts with a u64 operator number.
+
+| Token | Meaning | Rests on |
+| --- | --- | --- |
+| `[0, bool]` | Push a bool flag, by hash | Outside notes; expression names |
+| `[10, expression]` | Push another `BoolExp` | Outside notes; expression names |
+| `[3]`, `[5]` | AND, NOT | Outside notes; expression names |
+| `[4]` | OR | Expression names, such as `HasAnySellableBottle_*` |
+| `[1, enum] [2, value]` | The enum equals the value | Names ending `IsCompleted` compare with `Complete`; `IsPlaying` with a playing step |
+| `[12, enum] [2, value]` | The enum is after the value in the row's order, not at it | Inferred, see below |
+| `[15, int] [16, number]` | The int equals the number | A name `IsFullRemainBullet` |
+| `[18, int] [16, number]` | The int is less than the number | `NOT (count < 1)` is named `IsClearLeastOnce` |
+| `[19, int] [16, number]` | The int is greater than the number | `NOT (count > 0)` is named `IsZeroEqual` |
+| `[8, ...]`, `[11, ...]` | Not worked out | No expression a flow uses has them |
+
+All 143 expressions the flows query use only the worked-out operators. None of these readings has been measured in the game.
+
+Operator 12 is read as strictly after because 7 of its 271 uses compare with an enum's first value, which "at or after" would make always true; one expression is `NOT (== Complete) AND (12, NotReady)`; and the game's logic nodes give IsAfter and IsEqual as separate outputs (outside notes). Against it, `LinkSleepInBed` asks `..._IsAfter_Step09_Exp` and then sets `Step09_01`, which reads more naturally as "at or after".
+
+Longshot's `game.flags.get` looks a name up by its hash in the Bool, Int, Float, Enum, Text and UInt containers. It has no `BoolExp` container.
+
+## Dialogue calls
+
+- `EventTalk` has `MessageId`, `ChoiceNumber`, and `ChoiceLabel1` onward. An answer's text is in the same message file under the label number in four digits. In `Npc_Kokiri_008_Child`, labels `0001` and `0000` are the two answers, and case 0 of the following `EventQueryTalkChoice2` goes to the first.
+- `EventQueryIsGameDataBool` takes case 0 for a set flag. `EventQueryIsGameDataInt` takes 0, 1, or 2 for less than, equal to, or greater than its `Value`. `EventQueryPlayerIsChild` takes 0 for a child, and `EventQueryIsOnRecentTalkFlag` takes 0 for a repeat talk. The last three are from outside notes and have not been checked by Forge.
+- Message tag `0:4` starts a page. `0:3` sets a colour by a u16 index, with `FFFF` to return. Tags in group 2 carry a value name as a u16 length and ASCII. `201:13` appears before item names, so it is treated as grammar and ignored.
+
+## Event flows
+
+`Event/EventFlow/<name>.bfevfl.zs` is a little-endian `BFEVFL` file, version bytes `00 04 00 00` in every file checked. Longshot's modding API and `docs/dev` were checked first and do not describe the layout. The `modding-with-editor` and `v3.2.0` dumps hold 914 files: 653 with one flowchart and 261 with one timeline. Thirteen names also have a `<name>.110.bfevfl.zs`. Forge takes the highest number, which has not been checked against `EventFlowFileEntry`.
+
+Pointers are u64 offsets from the start of the file. A string is a u16 length and UTF-8. A dictionary is `DIC `, a u32 count, then count + 1 entries of 16 bytes whose last eight point to the key; the first entry is the root.
+
+Header: `FF FE` at `+0x0C`, a u32 pointer to the file name's characters at `+0x10`, u16 flowchart and timeline counts at `+0x20` and `+0x22`, and pointers to the two pointer arrays at `+0x28` and `+0x38`.
+
+| Record | Size | Fields |
+|---|---|---|
+| Flowchart `EVFL` | 0x48 | u16 actors `+0x10`, events `+0x16`, entry points `+0x18`; name `+0x20`; actor, event, entry dictionary, and entry arrays at `+0x28` to `+0x40` |
+| Actor | 0x38 | name, second name, argument name, action names, query names, parameters; u16 action and query counts at `+0x30` |
+| Event | 0x30 | name; u8 type at `+0x08`; fields below |
+| Entry point | 0x20 | variable dictionary `+0x08`, variables `+0x10`, u16 variable count `+0x1A`, u16 first event `+0x1C` |
+| Timeline `TLIN` | | f32 duration `+0x10`; u16 actors, actions, clips, one-shots, sub-timelines, cuts from `+0x14`; name `+0x20`; actors `+0x28`, clips `+0x30`, one-shots `+0x38`, sub-timelines `+0x48`, cuts `+0x50` |
+| Clip | 0x18 | f32 start, f32 duration, u16 actor, u16 action, parameters `+0x10` |
+
+Event types, with u16 fields from `+0x0A`. `0xFFFF` as a next event ends the flow.
+
+| Type | Meaning | Fields |
+|---|---|---|
+| 0 | action | next, actor, action; parameters `+0x10` |
+| 1 | switch | case count, actor, query; parameters `+0x10`, cases `+0x18` |
+| 2 | fork | branch count, join event; u16 branch events at `+0x10` |
+| 3 | join | next |
+| 4 | sub-flow | next; parameters `+0x10`, flowchart `+0x18` (empty for the same one), entry `+0x20` |
+| 5 | sub-flow switch | case count; parameters `+0x10`, cases `+0x18`, flowchart `+0x20`, entry `+0x28` |
+| 6 | return | u32 value at `+0x0C` |
+
+A case is eight bytes: u32 value, u16 next event. A type 5 case matches the value a type 6 event of the called flow returns. The meanings of types 5 and 6 were read from how their values pair up in the files; they have not been watched in the game.
+
+A parameter list is a container: u8 type 1, u16 count at `+0x02`, a key dictionary at `+0x08`, then a pointer per item. An item is u8 type, u16 count, and its values from `+0x10`: 0 argument (string), 2 int, 3 bool (nonzero is true), 4 float, 5 string, 9 float array, 12 actor identifier (two strings). Those are the types seen in event parameters. The reader also accepts int, bool, and string arrays as 7, 8, and 10. An entry variable is eight bytes of value or a pointer to an array, a u16 count, and the u8 type; the flows hold ints and bools.
+
+`EventTalk` and the balloon actions name their text in `MessageId` or `MessageID` as `<message file>:<label>`, the same string as the locale key. Of 10,197 distinct keys in the converted scripts, 10 are not in the `USen` text. Those listed in a check were in `Npc_Kokiri_001_Shop_Child`. Timeline time units have not been measured.
 
 ## Actor placement
 
@@ -80,6 +173,12 @@ Fields the editor treats as the actor header:
 - `Name` — optional instance name
 
 Everything else (`Dynamic`, `Links`, `Presence`, `Bakeable`, `Phive`, …) is a typed parameter. New actors get `Hash` and `Phive.Placement.ID` set to the same new u64. `make_actor` also sets `SRTHash` to the low 32 bits of that hash. A hash this project mints sets bit 62. That bit is not part of `SRTHash`.
+
+In the `modding-with-editor` dump, all 160 `Banc` files hold 97,029 distinct nonzero hashes among drawn actors. 197 of them appear in more than one file. None appears in two different maps (the folder under `Banc/`), and none names two different `Gyaml` values. A hash therefore identifies the source actor of a placement copied between maps. Longshot's placement patch `add` ([files.md](https://git.magicbean.dev/MagicBeanDev/Longshot/src/branch/mod-api/docs/modding/files.md)) takes a new hash and a value with `Gyaml` and a transform. Forge writes no `Dynamic` for a copy. On 2026-11-28 the owner reported that `Npc_Zora_003`, copied from Child Zora's Domain into Child Market, worked in the game. Other actors and maps have not been tested.
+
+Of the 7,416 actors with a model that Forge lists in that dump, 778 are placed by no banc. `Dm_Npc_Gerudo_Ganondorf` is one. Its pack inherits `AnimationRef` from `Dm_Npc_Base`, which names `AnimationParam/Dummy` with an empty `AnimationResources`, and its `ASRef` is `AS/Dummy.root.asb`. In Forge's reading, the model's own animation file, `Model/Npc_Gerudo_GEU_Ganondorf_Child.anim.bfres.zs`, holds one skeletal clip, `Npc_Gerudo_GEU_Ganondorf_Child_1stModelPose`; other files named `Dm_<cutscene>_Npc_Gerudo_GEU_Ganondorf_Child.anim.bfres.zs` belong to cutscenes. On 2026-11-29 the owner placed this actor in a map through a Longshot `add` patch: it appeared and stood in a T pose. That cutscenes are what animate it is inferred from these files and has not been tested. Being placed by no banc does not by itself show that an actor cannot work.
+
+Longshot's [packages.md](https://git.magicbean.dev/MagicBeanDev/Longshot/src/branch/mod-api/docs/modding/packages.md) says a `.lsmod` package carries typed patches. The `editor-mod` build `806715ede` did not apply them. In `index_layers` (`host/mods.c`), a mod with an id is skipped unless it has the `romfs` flag, and only folder mods set that flag. The log for the packaged mod said `loads (no script)` with no `typed patches` line. The same files unpacked into `mods/local/<name>/` logged `typed patches: 1 patch files, 1 applied`. The same check means a folder mod needs a `romfs` folder, which may be empty, for its patches to apply.
 
 `Links` is a list of dictionaries. The validator treats `Dst` as the other actor’s hash. An edited link may use `Hash` instead. `Src`, when present, is the hash of the actor that owns the link. A zero hash is an empty slot. The same check accepts a target that lives in another banc in the same area folder (the Static/Dynamic pair, or another layer in that folder).
 
@@ -252,8 +351,6 @@ Longshot's modding API, on the `main` tree checked for this note, does not expor
 | Visible map and room meshes | The static map glb, plus each `BatchedMesh` or preview `InstancedMesh` instance | Used when the walkable sample and the collision volumes both miss. The actor being dragged, and a mesh marked as its proxy, are left out of the ray. The ray is per instance, not one merged bounds box |
 
 A room such as Boss Rush Internal Room has no TSCB and often no `Land_*` floor. The surface is the room model. Snap raycasts that geometry from the drag's X and Z and writes only Y. The nearest hit at or under the pivot wins. A hit above the pivot counts only when it is within a couple of metres, so a ceiling does not pull the actor up. Every mesh of the actor being moved is left out of the ray: submeshes, batched instances, proxies, and a companion banc copy of the same hash. The translate plane stays at the height the handle assigned. Sampling it at the snapped height would take X and Z from the view ray and pin the actor to one point. If the ray misses, the actor keeps its current height. It does not fall to y = 0.
-
-The same paragraph belongs in After the Ocarina `docs/game-formats.md` under the actor-local collision note. Longshot's API was checked first and has no collision query to add there.
 
 ## BFRES models (version 10)
 
@@ -526,9 +623,9 @@ A model whose every part has no UVs and no texture name, and whose largest part 
 
 One behaviour is worth stating next to the version-10 material notes. `sample_v10_bfres` stores the sampler count at FMAT `+0xA2` and the texture count at `+0xA3`. Longshot `host/bfres_edit.c` reads the texture-name count from `+0xA2`. The C# reader takes the longest real name list among `+0xA2`, `+0xA3`, and the sampler dictionary. That is the rule the synthetic v10 fixture passes. It is not a new retail measurement.
 
-### Copy into after-the-ocarina `docs/game-formats.md`
+### What the readers rely on
 
-No new retail layout was measured for the Godot spike or the Godot project generator. The FSKA section below is the public Switch v9+ header, checked with a hand-built clip, not with a retail file. The native reader uses the layouts already written up. The part a game-formats page needs, if it does not already have it:
+No new retail layout was measured for the Godot spike or the Godot project generator. The FSKA section below is the public Switch v9+ header, checked with a hand-built clip, not with a retail file. The native reader uses the layouts already written up, and these:
 
 BFRES here is little-endian Switch, version word major 10 (`0x000Axxxx`). Version 10's FMDL has the material array and then the material dictionary, with no reserved qword between them. `+0x48` is a different pointer. FMAT is `0xB0` bytes. Name is `+0x08`, texture-name pointer array `+0x20`, sampler dictionary `+0x38`, render-state string array `+0x40`. The byte at `+0xA2` is the texture-name count in Longshot's editor (`host/bfres_edit.c`). Files written as samples store the sampler count at `+0xA2` and the texture count at `+0xA3`. Render-state slot 10 is cull (`front` / `both`), slot 11 is the alpha mode.
 

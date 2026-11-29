@@ -57,19 +57,128 @@ The field writer saves actor placements as external scene references in a compre
 
 The long line visible in child Epona's cutscene preview connects `Root` to `Skl_Root`. Godot draws it as a skeleton link. The child cutscene moves `Skl_Root` away from the local origin by up to about 13 m while the limbs keep their proportions. The catalog preserves that authored movement.
 
+## Asset library
+
+The **Forge Assets** dock imports one actor's model into a map project, whichever maps place that actor. No map is read.
+
+1. Open the dock beside the Ocarina Forge dock and click the search box. It lists the dump's actors that a map would draw and whose actor pack holds or names a model. The list is read once for each editor session. An actor that no map in the dump places is marked **(no map places it)**, and selecting it shows a warning: it may not work in the game, or may stand in its default pose, as one such actor did.
+2. Search by name. Several words must all match, such as `npc shop`.
+3. Select an actor and use **Import**, or double-click it. The model, its materials, textures, and animations are written under `models/` and `textures/`, the same files a map that places the actor would write. The editor waits until the import finishes.
+4. To place it, open a map scene and use **Add to open map**. The actor appears under `Actors`, in front of the editor camera, named like a map's own actors: the actor name and a new placement hash. The hash is also kept in the instance's `ocarina_new_hash` metadata and becomes the placement's hash in the exported mod. You can also drag the model scene from the FileSystem dock into the map. Save the map.
+
+The project records the actors in `libraryActors` in `.ocarina/project.json`, and every later build or reimport keeps their models. Names are the game's actor names; the dock has no thumbnails or translated names. An actor that is listed but whose model cannot be read says so when imported.
+
+Export adds each new instance as a new placement (see [Export a Longshot mod](#export-a-longshot-placement-mod) below). The actor goes in the Static or Dynamic bank according to how the maps place it. It has default settings: no parameters, links, or baked collision. Forge has not verified in the game that an actor works in a map that does not normally place it. A model scene you made yourself, or one from a model catalog, is not an actor and is not exported.
+
+Instances placed by hand live in the map scene. A build that writes that map again keeps a copy under `.ocarina/backups/` but does not carry the instances over.
+
+## Game text
+
+Generating a map project writes the dump's text as gettext files, one per language, in `res://locale/`, and adds them to `internationalization/locale/translations` in `project.godot`. For an existing project, choose **Import game text** in the dock, or run:
+
+```powershell
+& $godot --headless --path $project -- --import-text
+```
+
+A script reads a text with `Tr("EventFlowMsg/Npc_Kokiri_Saria_Child:<label>")`: the message file inside the language archive without `.msbt`, a colon, and the label. The locales are `de_DE`, `en_GB`, `en_US`, `es_ES`, `es_MX` (from `USes`), `fr_CA` (from `USfr`), `fr_FR`, `it_IT`, `ja_JP`, `ko_KR`, `nl_NL`, `pl_PL`, `pt_BR`, `ru_RU`, `zh_CN`, and `zh_TW`.
+
+Control tags stay in the text as markers (see [formats.md](formats.md#message-files)). Nothing in the project interprets them yet, so a `Label` shows them as written. Keep them where they belong when you edit a line. The files hold the game's text: `locale/` has its own `.gitignore`, and they must not be committed or shared. A text file is rewritten only when its source archive or the converter changes, so a hand edit stays until then. Back up edited files before updating Forge. A model catalog gets no text.
+
+### Text in an exported mod
+
+Edit a `msgstr` in a `.po` file, in a text editor or a `.po` editor, and choose **Export Longshot Mod…**. Forge compares each imported locale file with the dump and writes a Longshot `texts` patch for the changed lines only, under `patches/text/<archive>/`. A new key `<message file>:<label>` adds that label, and a message file the archive lacks is created. Control tags are kept: `{3:0:010000}` becomes `{tag:3.0:010000}`. You can also type Longshot's own forms, such as `{page}` or `{color:highlight}`, which its documentation marks as preview. `{{` and `}}` are braces.
+
+A line is left out, with a warning, when it is empty, fuzzy, not a valid tag or brace, holds a tab or another control character, or is over Longshot's limits (16384 bytes, 255 parameter bytes in a tag). A line deleted from a file is not removed from the game. A locale file written from another version of its archive or of the converter is not exported at all.
+
+**Text tags need a Longshot build that reads them.** The `mod-api` branch at `5c1cd9f5b` does. The `editor-mod` build `806715ede` does not: from its source, it would show `{tag:...}` as written. See [formats.md](formats.md#longshot-text-patches).
+
+## Event scripts
+
+Generating a map project converts every event flow and timeline in the dump to a C# script in `res://events/`. For an existing project, choose **Import event flows** in the dock, or run the command below. Then build the project to compile the scripts.
+
+```powershell
+& $godot --headless --path $project -- --import-events
+```
+
+A flow becomes a class on `EventFlow`, and a timeline a class on `EventTimeline`, in the namespace `OcarinaForge.Events`. The runtime is `addons/ocarina_forge/events/EventRuntime.cs`. The scripts hold the order of steps, branches, forks, calls between flows, and every parameter. They do not hold what an action or a query does. A game supplies that as an `IEventHost`:
+
+```csharp
+public partial class MyHost : UnimplementedEventHost
+{
+    public override Task Perform(EventCall call)
+    {
+        if (call.Name != "EventTalk") return base.Perform(call);
+        GD.Print(TranslationServer.Translate(call.Parameters["MessageId"].AsString()));
+        return Task.CompletedTask;
+    }
+}
+
+await new Npc_Kokiri_Saria_Child().Run(new MyHost(), entryPoint);
+```
+
+`UnimplementedEventHost` logs each action and query it has not been taught, once. An unanswered query returns null and ends the flow, as does a value with no case. For the true-or-false queries measured so far, in outside notes, case 0 is true. A flow that loops or calls itself needs a host that waits: the runtime stops a run after 100,000 steps, or 48 nested calls and forks, without a wait.
+
+Fork branches run together and meet at the join. In a timeline, `Perform` should start the work and return; `Finish` reports the end of a clip and `AdvanceTo` waits for a time in the file's own units. Sub-timelines and cuts are not played.
+
+`res://events/resources.json` lists the actors, actions, queries, text keys, animation names, camera scenes, and sound names each script refers to. Only the text has an exporter that matches those names.
+
+The scripts come from the dump: `events/` has its own `.gitignore`, and they must not be committed or shared. A script is rewritten only when its flow or the converter changes, so an edit stays until then.
+
+## Play a conversation
+
+After **Import event flows** and a build, open `res://addons/ocarina_forge/events/event_player.tscn` and run it with **F6**. It starts on a short talk, `Npc_Kokiri_008_Child` at `SwordOnly_Choice`. Pick a flow by name, an entry point, and a language, then choose **Play**. Click or press Enter to read on, and pick an answer when asked.
+
+`DialogueEventHost` carries out these calls:
+
+- `EventTalk` with its answers, `EventCloseMessageDialog`, and `EventWait` (frames at 30 a second, which has not been measured).
+- Fade out and in. The preview covers the space above the dialogue box. `Length` is taken as half seconds, `Color` 1 as white and 0 as black; neither has been measured.
+- Setting a bool or int game flag, adding to an int, and `EventExecuteProgressChallengeStep`, which sets the quest's step as named. The game's rules for finished quests and steps backwards are not modelled, and no quest banner appears.
+- Queries for bool, int and enum flags, for flag expressions (`BoolExp`, see [formats.md](formats.md#game-data-flags)), for past events (the flag `HavePlayedEvent.<event>`), and for a value the flow holds (`EventQueryIsBool`).
+- Answers, random choices, and the recent-talk flag.
+- Questions about the player that the preview answers from settings on the host: a child (`PlayerIsChild`, yes), in the dream world (`InDreamWorld`, no), and wearing armor or any mask (`WornArmor`, none).
+
+For the yes-or-no queries, case 0 is taken to be yes. That has been measured, outside Forge, for a bool flag; the others follow the same pattern and were not measured.
+
+Flags start at the dump's values in `res://events/gamedata.json` and are not saved. Playing a flow does not mark it as played. Array flags are not supported. An older project gets the enum and expression data from its next build or **Import event flows**.
+
+Every other action is logged and skipped. Every other query ends the flow, so some conversations stop early. Colours, page breaks, and inserted int values are shown; emotion, animation, pause, size, and grammar tags are ignored.
+
+Without a screen, `--play-event <Flow>:<Entry>` prints the talk. `--answers 0,1` picks answers in order, and `--locale` sets the language:
+
+```powershell
+& $godot --headless --path $project -- --play-event Npc_Kokiri_008_Child:SwordOnly_Choice --answers 1
+```
+
+A game uses the same host with its own `IDialogueView`.
+
 ## Export a Longshot placement mod
 
 1. Open an age-specific map or one of its actor subscenes in the Godot editor.
 2. Move, rotate, or scale an imported actor instance. Edit the shared area scene to change a common placement in both ages. For an age-only override, edit the instance in that age's scene with **Editable Children**. On scenes imported before this exporter was added, preserve the actor name so Forge can recover its original hash.
-3. In the **OcarinaForge** dock, enter a mod ID such as `local/my-field-edits`, then choose **Export Longshot Mod…** and save an `.lsmod` file.
+3. In the **OcarinaForge** dock, enter a mod ID such as `local/my-field-edits`, then choose **Export Longshot Mod…** and select Longshot's `mods` folder. Builds from the `mod-api` branch read only the profile's `mods` folder, beside its `profile.json`. Older builds read the game folder's. The dialog starts in the folder last exported to, else in the game folder's. Forge writes the mod to `mods/<owner>/<name>/`. Turn it on in Longshot's Mods tab.
 
-Export saves open scenes and compares the generated maps with the original dump. Longshot addresses each changed placement by its original bank and 64-bit hash. The package contains a manifest and patch files. When there are no changed transforms, Forge writes no archive. Export reports ambiguous identities, removals, and transforms it cannot represent. To add a copy of an imported actor, duplicate its instance, keep the original name, and use a distinct name for the copy. The copy gets a separate placement ID and uses the actor class defaults. This export covers placement transforms. Model resources, terrain, lighting, behavior and baked collision are outside that scope.
+Export saves open scenes and compares the generated maps with the original dump. It reads each map with an empty node standing in for every model, and loads a model only when the map adds or changes something inside an instance of it, so meshes and textures are not read. Longshot addresses each changed placement by its original bank and 64-bit hash. The mod folder holds `mod.json`, the patch files, an empty `romfs/`, and `.ocarina-forge.json`, which lists the patches Forge wrote. A later export replaces those patches and removes the ones no longer needed. It keeps an existing `mod.json` and other files you added. Forge refuses a non-empty mod folder that has no `.ocarina-forge.json`; move or delete it first. When there are no changed transforms and no changed text, Forge writes nothing and leaves an earlier export as it is. Export reports ambiguous identities, removals, and transforms it cannot represent. To add a copy of an imported actor, duplicate its instance, keep the original name, and use a distinct name for the copy. The copy gets a separate placement ID and uses the actor class defaults. A new instance of a generated or [asset library](#asset-library) model, one with no placement identity, is added the same way.
 
-Load the package in a Longshot build that supports placement patches. If verifying from a terminal, Godot can run the same exporter:
+To bring an actor from another map, copy its instance from that map and paste it into the destination map, either under **Actors** or at the map root. Keep its placement metadata. Forge finds the original in the banks of the project's generated maps and adds it to the destination's static or dynamic bank, matching the original's kind. The same applies to a copy between the child and adult versions of a map. Placement parameters (`Dynamic`), links, and baked collision are not copied, and the export warns for each such addition. Both maps must be part of the same project. A model scene dragged straight from `models/` has no placement identity, so it is added as a new actor of that name, in the bank where the project's maps or the dump place it. Whether a given actor works in its new map has not been tested in the game.
+
+The export warns about model changes it cannot include:
+
+- a generated model scene with an added, removed, renamed, moved, or hidden mesh, another model's mesh or material, a mesh built in the editor, or another kind of node;
+- a node added inside a placed actor, or a mesh changed there through **Editable Children**;
+- a mesh on its own in a map, such as one copied out of a model;
+- a placed actor that was made local.
+
+Edits inside mesh, material, and texture files, and to skeleton poses or animations, are not detected. The warnings are in the Output panel.
+
+This export covers placement transforms, added copies and new actors, and changed text. Model resources, terrain, lighting, behavior and baked collision are outside that scope.
+
+Use a Longshot build that supports placement patches. If verifying from a terminal, Godot can run the same exporter. `$output` is the `mods` folder:
 
 ```powershell
 & $godot --headless --path $project -- --export-longshot $output --mod-id local/my-field-edits
 ```
+
+A path ending in `.lsmod` writes one package file instead. Longshot's documentation says a package can carry placement patches, but the build checked in [formats.md](formats.md) did not apply them.
 
 See Longshot's [placement patch documentation](https://git.magicbean.dev/MagicBeanDev/Longshot/src/branch/mod-api/docs/modding/files.md) and [package format](https://git.magicbean.dev/MagicBeanDev/Longshot/src/branch/mod-api/docs/modding/packages.md).
 
@@ -79,11 +188,14 @@ Stable paths, so a later phase can add files without moving these:
 
 ```text
 project.godot
+OcarinaForge.Generated.csproj   the C# project, named after the assembly so Godot's Build button builds it
 addons/ocarina_forge/          plugin, writer, and the Forge DLLs
 .ocarina/project.json          dump path and banc
 .ocarina/manifest.json         each output, its romfs sources, and a source hash
 textures/<name>.res            shared compressed textures
 materials/water.tres
+locale/<locale>.po             the game's text, one file per language
+events/<Flow>.cs               converted event flows and timelines, resources.json, and gamedata.json
 models/<Model>/<Model>.tscn    Skeleton3D, AnimationPlayer, one mesh node per part
 models/<Model>/animations.res   linked AnimationLibrary when the model has clips
 models/<Model>/meshes/<part>_lodN.res
@@ -101,11 +213,15 @@ maps/shared/HyruleField/actors/<area>.scn
 scenes/benchmark.tscn          the fly camera, instancing main.tscn
 ```
 
+Earlier versions of Forge wrote `OcarinaForge.csproj`, which the editor's Build button did not find. The next build or reimport renames it and keeps its contents. If both files are there, Forge keeps the one that references its libraries and moves the other to `.ocarina/backups/`.
+
 An actor is an instance of its model scene, with the banc translate / rotate / scale. Open `Actors.scn` to edit individual placements or enable **Editable Children** on the Actors instance to make overrides in the map. Helpers, bounds boxes, and the other omitted shapes are not written. LOD 0 ends at 72 m and LOD 1 begins there, the same ranges as the viewer. The viewer batches repeats with MultiMesh.
 
-`.ocarina/manifest.json` is version 1. `files` maps a `res://` path to `kind`, `sources` (romfs paths; a pack member is `archive#member`), and `hash`. The hash is SHA-256 of the importer id `godot-project-6` plus the raw bytes of those files. It is not a hash of the Godot file, so a hand edit of an unchanged output is left in place. A source change, or a project whose manifest has an earlier importer version, rewrites that output. A later exporter can generate a second, untouched project and diff the two. Orphan files from a removed actor are not deleted. The viewer's import cache is a separate id, `godot-spike-7`.
+`.ocarina/manifest.json` is version 1. `files` maps a `res://` path to `kind`, `sources` (romfs paths; a pack member is `archive#member`), and `hash`. The hash is SHA-256 of the importer id `godot-project-6` plus the raw bytes of those files. It is not a hash of the Godot file, so a hand edit of an unchanged output is left in place. `map` and `model` entries also hold `version`, the writer version that went into their hash. A source change, or a project whose manifest has an earlier importer version, rewrites that output. A map scene, actor scene, model scene, or material that is about to be written again is first copied to `.ocarina/backups/<date-time>/`. A later exporter can generate a second, untouched project and diff the two. Orphan files from a removed actor are not deleted. The viewer's import cache is a separate id, `godot-spike-7`.
 
-The same writer runs from the CLI and from **Ocarina Forge → Reimport from dump** in the Godot editor. Run CLI reimport once after updating Forge to install the updated addon and DLLs in an existing project. After an editor reimport, reload the open map scene to see the rebuilt terrain. Generated resources whose inputs are unchanged are reused.
+The same writer runs from the CLI and from **Ocarina Forge → Reimport from dump** in the Godot editor. Run CLI reimport once after updating Forge to install the updated addon and DLLs in an existing project. After an editor reimport, reload the open map scene to see the rebuilt terrain. Both import every selected map again and write only the outputs whose inputs changed.
+
+A build from the desktop builder, or `new --map` on an existing project, is quicker. It hashes the files recorded in the manifest and does not import a map or model whose files are unchanged and whose outputs are all present. In one run on a Windows project with eight maps, adding one boss arena took 88 seconds and a build with nothing to add took 11; before this, adding one map took about 13 minutes. A file added to the dump that the earlier import did not read is only noticed by a reimport.
 
 ## Converted
 
@@ -149,7 +265,7 @@ dotnet run --project godot/Forge.Cli -- new /path/to/dump /path/to/hyrule-field-
 "$GODOT" --path /path/to/hyrule-field-godot -- --benchmark --benchmark-out field-loop-160m.json
 ```
 
-Windows PowerShell, from the repo. `reimport` writes into the project folder that already exists. The importer id `godot-project-6` makes the first reimport rewrite every generated output. Use `new` with a fresh directory to keep an edited project. The viewer ignores caches from earlier importer versions. `skin-check` reads the dump and does not write the project. It exits 0 even when a model is flagged, so the report is the output.
+Windows PowerShell, from the repo. `reimport` writes into the project folder that already exists. The importer id `godot-project-6` makes the first reimport rewrite every generated output. Replaced scenes and materials are copied to `.ocarina/backups/`, but edits are not merged into the new files. Use `new` with a fresh directory to leave an edited project as it is. The viewer ignores caches from earlier importer versions. `skin-check` reads the dump and does not write the project. It exits 0 even when a model is flagged, so the report is the output.
 
 ```powershell
 $env:GODOT = "C:\Godot\Godot_v4.7.2-stable_mono_win64.exe"

@@ -59,7 +59,7 @@ public sealed class MapSelectionTests
         File.AppendAllText(addon, $"\n; {marker}\n");
         Assert.True(Generator.BuildSelected(dumpPath, output, [child, kokiri], godot, template, log.Enqueue) == 0,
             string.Join(Environment.NewLine, log));
-        Assert.Contains("generate map skipped " + MapPaths.ForBanc(kokiri).Scene, log);
+        Assert.Contains("generate map unchanged " + MapPaths.ForBanc(kokiri).Scene, log);
         Assert.Contains("Refreshing the addon", File.ReadAllText(logPath));
         Assert.Contains(marker, File.ReadAllText(shell));
         Assert.DoesNotContain(marker, File.ReadAllText(addon));

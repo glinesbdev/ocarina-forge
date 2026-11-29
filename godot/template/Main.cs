@@ -39,6 +39,40 @@ public partial class Main : Node3D
             GetTree().Quit(ProjectEmitter.Generate());
             return;
         }
+        if (args.ContainsKey("import-text"))
+        {
+            GetTree().Quit(ProjectEmitter.ImportText());
+            return;
+        }
+        if (args.ContainsKey("import-events"))
+        {
+            GetTree().Quit(ProjectEmitter.ImportEvents());
+            return;
+        }
+        if (args.TryGetValue("import-actor", out string? actor))
+        {
+            // The same steps as the Forge Assets dock: search, select, import.
+            var dock = new AssetLibraryDock();
+            AddChild(dock);
+            dock.ListActors(actor);
+            GD.Print($"library {dock.Count.Text}");
+            for (int i = 0; i < dock.Results.ItemCount; i++)
+                if (dock.Results.GetItemMetadata(i).AsString() == actor) dock.Results.Select(i);
+            string? scene = dock.ImportChosen();
+            GD.Print($"library {dock.Status.Text}");
+            if (dock.Warning.Visible) GD.Print($"library {dock.Warning.Text}");
+            GetTree().Quit(scene is null ? 1 : 0);
+            return;
+        }
+        if (args.TryGetValue("play-event", out string? play))
+        {
+            var parts = play.Split(':', 2);
+            var answers = args.GetValueOrDefault("answers", "").Split(',', StringSplitOptions.RemoveEmptyEntries)
+                .Select(int.Parse);
+            GetTree().Quit(OcarinaForge.Events.TranscriptPlayer.Play(parts[0], parts.Length > 1 ? parts[1] : "",
+                answers, args.GetValueOrDefault("locale", "en_US")));
+            return;
+        }
         if (args.TryGetValue("export-longshot", out string? output))
         {
             string project = ProjectSettings.GlobalizePath("res://");
@@ -47,6 +81,8 @@ public partial class Main : Node3D
                 var result = LongshotExport.Export(project, output, args.GetValueOrDefault("mod-id") ?? LongshotPackage.DefaultId(project));
                 foreach (string warning in result.Warnings) GD.PushWarning(warning);
                 GD.Print($"exported {result.Changes} placement changes across {result.Banks} banks");
+                GD.Print($"exported {result.TextLines} text lines in {result.Languages} languages");
+                if (result.Changes > 0 || result.TextLines > 0) GD.Print($"wrote {result.Output}");
                 GetTree().Quit(0);
             }
             catch (Exception ex)

@@ -8,34 +8,69 @@ namespace OcarinaForge.Generated;
 /// <summary>Writes native Godot resources from a dump. The CLI and the editor plugin both call <see cref="Generate"/>.</summary>
 public static partial class ProjectEmitter
 {
-    public static int Generate()
+    /// <param name="full">
+    /// Import every selected map again to compare it, as <c>--full</c> asks. Otherwise a map or model whose files are
+    /// unchanged is left alone without being imported.
+    /// </param>
+    public static int Generate(bool full = false)
     {
+        full |= OS.GetCmdlineUserArgs().Contains("--full");
         string projectDir = ProjectSettings.GlobalizePath("res://");
         try
         {
             var request = ManifestStore.LoadRequest(projectDir);
             var dump = DumpFolder.Open(request.Dump);
             if (request.ModelsOnly) return GenerateCatalog(projectDir, request, dump);
+            // Text first: scripts and scenes refer to its keys.
+            var text = WriteText(dump, ManifestStore.Load(projectDir), projectDir);
+            var events = WriteEvents(dump, ManifestStore.Load(projectDir), projectDir);
             IEnumerable<MapAreas> groups = request.SelectedBancs.Count == 0
                 ? [MapAreas.Read(dump, request.Banc)]
                 : MapSelection.Resolve(dump, request.SelectedBancs)
                     .GroupBy(banc => MapPaths.ForBanc(banc).Name)
                     .Select(group => MapAreas.ReadSelected(dump, group));
             var existing = ManifestStore.Load(projectDir) ?? new ManifestDocument();
-            var textureOwners = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            var textureOwners = ProjectPlan.TextureOwners(existing);
+            string run = DateTime.Now.ToString("yyyyMMdd-HHmmss", System.Globalization.CultureInfo.InvariantCulture);
             string selectedBanc = FieldLoader.FindBanc(dump, request.Banc)!;
-            var manifest = new ManifestDocument { Dump = dump.Root, Banc = selectedBanc };
+            var manifest = new ManifestDocument { Dump = dump.Root, Banc = selectedBanc, Summary = existing.Summary };
+            // What was there before this run, for saving progress as it goes.
+            var held = existing.Importer == ProjectPlan.ImporterVersion
+                ? new Dictionary<string, ManifestEntry>(existing.Files) : [];
+            foreach (var (path, entry) in text.Files.Concat(events.Files))
+            {
+                existing.Files[path] = entry;
+                manifest.Files[path] = entry;
+            }
             foreach (var areas in groups)
             foreach (string banc in areas.Bancs)
             {
-                GD.Print($"Importing {MapPaths.ForBanc(banc).Scene}");
-                var result = GenerateField(dump, banc, existing, projectDir, textureOwners, areas);
+                string scene = MapPaths.ForBanc(banc).Scene;
+                var reuse = full ? null : new Reuse(dump, existing, projectDir);
+                if (reuse?.Map(areas, banc) is { } unchanged)
+                {
+                    foreach (var (path, entry) in unchanged) manifest.Files[path] = entry;
+                    GD.Print($"generate map unchanged {scene}");
+                    continue;
+                }
+                GD.Print($"Importing {scene}");
+                var result = GenerateField(dump, banc, existing, projectDir, textureOwners, areas, run, reuse);
                 if (banc == selectedBanc) manifest.Summary = result.Summary;
                 foreach (var (path, entry) in result.Files)
                 {
                     existing.Files[path] = entry;
                     manifest.Files[path] = entry;
                 }
+                // A build that stops later does not import this map again.
+                SaveProgress(projectDir, manifest, held);
+            }
+            // After the maps: an actor one of them places is already written.
+            if (request.LibraryActors.Count > 0)
+            {
+                var library = WriteLibrary(dump, request.LibraryActors, existing, projectDir, textureOwners, run, full);
+                foreach (var (path, entry) in library.Files) manifest.Files[path] = entry;
+                foreach (string actor in library.Missing)
+                    GD.PushWarning($"Asset library actor {actor} has no model that can be read in this dump.");
             }
             ManifestStore.Save(projectDir, manifest);
             GD.Print("generate done");
@@ -49,12 +84,106 @@ public static partial class ProjectEmitter
         }
     }
 
-    static ManifestDocument GenerateField(DumpFolder dump, string banc, ManifestDocument existing, string projectDir,
-        Dictionary<string, string> textureOwners, MapAreas areas)
+    static void SaveProgress(string projectDir, ManifestDocument manifest, Dictionary<string, ManifestEntry> held)
     {
-        var field = FieldLoader.Load(dump, banc, includeAnimations: true, rebakeTerrain: true);
+        var progress = new ManifestDocument
+        {
+            Dump = manifest.Dump,
+            Banc = manifest.Banc,
+            Summary = manifest.Summary,
+            Files = new Dictionary<string, ManifestEntry>(held),
+        };
+        foreach (var (path, entry) in manifest.Files) progress.Files[path] = entry;
+        ManifestStore.Save(projectDir, progress);
+    }
+
+    /// <summary>Writes the game's text into an existing project without regenerating its scenes.</summary>
+    public static int ImportText() => ImportInto((dump, manifest, projectDir) =>
+        WriteText(dump, manifest, projectDir).Files);
+
+    /// <summary>
+    /// Converts the event flows into an existing project, with the text they refer to. Build the project afterwards.
+    /// </summary>
+    public static int ImportEvents() => ImportInto((dump, manifest, projectDir) =>
+        WriteText(dump, manifest, projectDir).Files.Concat(WriteEvents(dump, manifest, projectDir).Files));
+
+    static int ImportInto(Func<DumpFolder, ManifestDocument, string, IEnumerable<KeyValuePair<string, ManifestEntry>>> write)
+    {
+        string projectDir = ProjectSettings.GlobalizePath("res://");
+        try
+        {
+            var dump = DumpFolder.Open(ManifestStore.LoadRequest(projectDir).Dump);
+            var manifest = ManifestStore.Load(projectDir)
+                ?? throw new InvalidOperationException("Generate the project before importing into it.");
+            foreach (var (path, entry) in write(dump, manifest, projectDir).ToList()) manifest.Files[path] = entry;
+            ManifestStore.Save(projectDir, manifest);
+            return 0;
+        }
+        catch (Exception exc)
+        {
+            GD.PrintErr(exc);
+            return 1;
+        }
+    }
+
+    static EventScripts.Result WriteEvents(DumpFolder dump, ManifestDocument? existing, string projectDir)
+    {
+        var result = EventScripts.Export(dump, existing, projectDir);
+        GD.Print($"generate event scripts {result.Files.Count} written {result.Written} skipped {result.Skipped}");
+        // The flags the scripts read start at the game's own values.
+        if (result.Files.Count > 0)
+            foreach (var (path, entry) in GameDataDefaults.Export(dump, existing, projectDir, result.Warnings))
+                result.Files[path] = entry;
+        foreach (string warning in result.Warnings) GD.PushWarning(warning);
+        return result;
+    }
+
+    static GameText.Result WriteText(DumpFolder dump, ManifestDocument? existing, string projectDir)
+    {
+        var result = GameText.Export(dump, existing, projectDir);
+        foreach (string warning in result.Warnings) GD.PushWarning(warning);
+        GD.Print($"generate locales {result.Files.Count} written {result.Written} skipped {result.Skipped}, {result.Messages} messages written");
+        if (result.Files.Count == 0) return result;
+        const string setting = "internationalization/locale/translations";
+        var listed = ProjectSettings.GetSetting(setting, Array.Empty<string>()).AsStringArray();
+        var all = listed.Union(result.Files.Keys.Order(StringComparer.Ordinal)).ToArray();
+        if (all.Length != listed.Length)
+        {
+            ProjectSettings.SetSetting(setting, all);
+            RunJournal.Writing(ProjectSettings.GlobalizePath("res://project.godot"));
+            if (ProjectSettings.Save() != Error.Ok)
+                throw new InvalidOperationException("could not add the translations to project.godot");
+        }
+        return result;
+    }
+
+    static ManifestDocument GenerateField(DumpFolder dump, string banc, ManifestDocument existing, string projectDir,
+        Dictionary<string, string> textureOwners, MapAreas areas, string run, Reuse? reuse)
+    {
+        var field = FieldLoader.Load(dump, banc, includeAnimations: true, rebakeTerrain: true,
+            inProject: reuse is null ? null : gyaml => reuse.Model(gyaml) is not null);
         AstcTranscode.Apply(field);
-        var job = ProjectPlan.Build(dump, field, existing, projectDir, textureOwners, areas: areas);
+        var job = ProjectPlan.Build(dump, field, existing, projectDir, textureOwners, areas: areas, reuse: reuse);
+        var written = WriteModels(job, field, projectDir, run);
+        if (job.Map.Current) GD.Print($"generate map skipped {job.Map.Paths.Scene}");
+        else
+        {
+            KeepCopy(projectDir, run, job.Map.Outputs);
+            WriteMap(job, dump);
+            GD.Print($"generate map written {job.Map.Paths.Scene}");
+        }
+        var manifest = ProjectPlan.ToManifest(job);
+        DropFailed(manifest, job, written.FailedTextures);
+        manifest.Summary.TexturesOk = written.TexturesOk;
+        manifest.Summary.Bc7Bytes = field.Bc7Bytes;
+        GD.Print(field.Report.Format());
+        return manifest;
+    }
+
+    /// <summary>Writes the textures and model scenes a job holds that are not already current.</summary>
+    static (HashSet<string> FailedTextures, int TexturesOk) WriteModels(ProjectJob job, ImportedField field,
+        string projectDir, string run)
+    {
         int texturesWritten = 0;
         int texturesSkipped = 0;
         var failedTextures = new HashSet<string>(StringComparer.Ordinal);
@@ -86,26 +215,28 @@ public static partial class ProjectEmitter
                 GD.Print($"generate model {model.Gyaml} skipped");
                 continue;
             }
+            KeepCopy(projectDir, run, model.Outputs);
             WriteModel(model, failedTextures);
             modelsWritten++;
             GD.Print($"generate model {model.Gyaml} written");
         }
-        if (job.Map.Current) GD.Print($"generate map skipped {job.Map.Paths.Scene}");
-        else
-        {
-            WriteMap(job, dump);
-            GD.Print($"generate map written {job.Map.Paths.Scene}");
-        }
-        var manifest = ProjectPlan.ToManifest(job);
+        GD.Print($"generate models {job.Models.Count} written {modelsWritten} skipped {modelsSkipped}");
+        GD.Print($"generate textures {job.Textures.Count} written {texturesWritten} skipped {texturesSkipped}");
+        return (failedTextures, texturesWritten + texturesSkipped);
+    }
+
+    /// <summary>Leaves a failed texture, and the models that use it, out of the manifest so they are tried again.</summary>
+    static void DropFailed(ManifestDocument manifest, ProjectJob job, HashSet<string> failedTextures)
+    {
         foreach (string path in failedTextures) manifest.Files.Remove(path);
         foreach (var model in job.Models.Where(item => item.TexturePaths.Values.Any(failedTextures.Contains)))
             foreach (var output in model.Outputs) manifest.Files.Remove(output.ResPath);
-        manifest.Summary.TexturesOk = texturesWritten + texturesSkipped;
-        manifest.Summary.Bc7Bytes = field.Bc7Bytes;
-        GD.Print($"generate models {job.Models.Count} written {modelsWritten} skipped {modelsSkipped}");
-        GD.Print($"generate textures {job.Textures.Count} written {texturesWritten} skipped {texturesSkipped}");
-        GD.Print(field.Report.Format());
-        return manifest;
+    }
+
+    static void KeepCopy(string projectDir, string run, IEnumerable<PlannedOutput> outputs)
+    {
+        int copied = Backups.Save(projectDir, run, outputs);
+        if (copied > 0) GD.Print($"generate kept {copied} files that are written again in {Backups.Folder}/{run}");
     }
 
     internal static int CountActorPlacements(Node? node)
@@ -446,6 +577,7 @@ public static partial class ProjectEmitter
         resources.AppendLine().AppendLine($"[node name=\"{root}\" type=\"Node3D\"]").Append(instances);
         try
         {
+            RunJournal.Writing(draftDisk);
             File.WriteAllText(draftDisk, resources.ToString());
             PackedScene actors;
             ResourceLoader.AddResourceFormatLoader(loader, atFront: true);
@@ -512,6 +644,7 @@ public static partial class ProjectEmitter
                     writer.WriteLine($"[node name=\"{name}\" parent=\".\" instance=ExtResource(\"forge_{name}\")]");
                 }
             }
+            RunJournal.Writing(mapPath);
             File.Move(stagedPath, mapPath, overwrite: true);
         }
         finally
@@ -542,6 +675,7 @@ public static partial class ProjectEmitter
     {
         string disk = ProjectSettings.GlobalizePath(paths.TerrainShader);
         Directory.CreateDirectory(Path.GetDirectoryName(disk)!);
+        RunJournal.Writing(disk);
         File.WriteAllText(disk, TerrainShaderText.Code);
         var mesh = MakeMesh(terrain, flipV: true);
         Save(mesh, paths.TerrainMesh);
@@ -754,6 +888,7 @@ public static partial class ProjectEmitter
         {
             string disk = ProjectSettings.GlobalizePath(paths.TerrainLayer(i));
             Directory.CreateDirectory(Path.GetDirectoryName(disk)!);
+            RunJournal.Writing(disk);
             if (layers[i].SavePng(disk) != Error.Ok) return false;
         }
         return true;
@@ -970,6 +1105,7 @@ public static partial class ProjectEmitter
     {
         string disk = ProjectSettings.GlobalizePath(resPath);
         Directory.CreateDirectory(Path.GetDirectoryName(disk)!);
+        RunJournal.Writing(disk);
         Error err = ResourceSaver.Save(resource, resPath, flags);
         if (err != Error.Ok) throw new InvalidOperationException($"save {resPath} returned {err}");
     }

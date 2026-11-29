@@ -14,6 +14,19 @@ public static class BindPose
         return Trs(x, y, z, rot.X, rot.Y, rot.Z, rot.W, sx, sy, sz);
     }
 
+    /// <summary>
+    /// Angles that <see cref="Euler"/> turns back into a rotation, given its matrix elements by row and column.
+    /// Stays accurate where Y is a quarter turn, which leaves X and Z to be chosen together.
+    /// </summary>
+    public static (double X, double Y, double Z) Angles(double r00, double r10, double r20,
+        double r01, double r11, double r02, double r12)
+    {
+        double level = Math.Sqrt(r00 * r00 + r10 * r10);
+        double z = level > 1e-6 ? Math.Atan2(r10, r00) : 0;
+        double sz = Math.Sin(z), cz = Math.Cos(z);
+        return (Math.Atan2(sz * r02 - cz * r12, cz * r11 - sz * r01), Math.Atan2(-r20, level), z);
+    }
+
     public static (double X, double Y, double Z, double W) Euler(double x, double y, double z)
     {
         double cx = Math.Cos(x * 0.5), sx = Math.Sin(x * 0.5);

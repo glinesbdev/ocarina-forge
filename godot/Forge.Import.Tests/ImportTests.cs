@@ -77,6 +77,25 @@ public class ImportTests
     }
 
     [Fact]
+    public void AnglesRebuildARotationIncludingAQuarterTurnAboutY()
+    {
+        double quarter = Math.PI / 2;
+        double[] around = [0, 0.3, -1.1, quarter, -quarter, 3.1];
+        double[] about = [0, 0.4, quarter, -quarter, quarter - 1e-4, -quarter + 1e-7, 2.5];
+        foreach (double x in around)
+        foreach (double y in about)
+        foreach (double z in around)
+        {
+            // The editor holds rotations in single precision.
+            double[] matrix = Array.ConvertAll(BindPose.Matrix(0, 0, 0, x, y, z, 1, 1, 1),
+                value => (double)(float)value);
+            var angles = BindPose.Angles(matrix[0], matrix[4], matrix[8], matrix[1], matrix[5], matrix[2], matrix[6]);
+            var rebuilt = BindPose.Matrix(0, 0, 0, angles.X, angles.Y, angles.Z, 1, 1, 1);
+            for (int i = 0; i < matrix.Length; i++) Assert.Equal(matrix[i], rebuilt[i], 2e-6);
+        }
+    }
+
+    [Fact]
     public void Bc7StaysCompressed()
     {
         var image = Assert.Single(BntxReader.Read(SyntheticDump.Bark()));

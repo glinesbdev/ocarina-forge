@@ -2,6 +2,12 @@ namespace OcarinaForge.Project;
 
 public static class ProjectScaffold
 {
+    /// <summary>The C# project file. Godot builds the one named after <c>dotnet/project/assembly_name</c>.</summary>
+    public const string ProjectFile = "OcarinaForge.Generated.csproj";
+
+    /// <summary>The name earlier versions wrote, which Godot's Build button does not find.</summary>
+    const string FormerProjectFile = "OcarinaForge.csproj";
+
     public static string FindTemplate(string? given)
     {
         if (!string.IsNullOrWhiteSpace(given))
@@ -24,6 +30,7 @@ public static class ProjectScaffold
     public static void Write(string templateDir, string projectDir, string dump, string banc,
         bool modelsOnly = false, string modelPrefix = "", List<string>? selectedBancs = null)
     {
+        RenameProjectFile(projectDir);
         CopyTemplate(templateDir, projectDir);
         CopyLibraries(projectDir);
         ManifestStore.SaveRequest(projectDir, new ProjectRequest { Dump = Path.GetFullPath(dump), Banc = banc,
@@ -32,9 +39,39 @@ public static class ProjectScaffold
 
     public static void RefreshAddon(string templateDir, string projectDir)
     {
+        RenameProjectFile(projectDir);
         string addon = Path.Combine("addons", "ocarina_forge");
         CopyTemplate(Path.Combine(templateDir, addon), Path.Combine(projectDir, addon));
         CopyLibraries(projectDir);
+    }
+
+    /// <summary>
+    /// Gives a project made by an earlier Forge the project file name Godot builds, keeping the file's contents. Two
+    /// project files would stop a plain <c>dotnet build</c>, so when both are there, the one that cannot build the
+    /// addon, or the old one, goes to the backups folder.
+    /// </summary>
+    public static void RenameProjectFile(string projectDir)
+    {
+        string former = Path.Combine(projectDir, FormerProjectFile);
+        if (!File.Exists(former)) return;
+        string current = Path.Combine(projectDir, ProjectFile);
+        if (File.Exists(current))
+        {
+            // A file Godot made on its own does not reference the Forge libraries.
+            bool keepCurrent = File.ReadAllText(current).Contains("OcarinaForge.Import", StringComparison.Ordinal);
+            string dropped = keepCurrent ? former : current;
+            string backup = Path.Combine(projectDir, Backups.Folder,
+                DateTime.Now.ToString("yyyyMMdd-HHmmss"), Path.GetFileName(dropped));
+            Directory.CreateDirectory(Path.GetDirectoryName(backup)!);
+            RunJournal.Writing(backup);
+            File.Copy(dropped, backup, true);
+            RunJournal.Writing(dropped);
+            File.Delete(dropped);
+            if (keepCurrent) return;
+        }
+        RunJournal.Writing(former);
+        RunJournal.Writing(current);
+        File.Move(former, current);
     }
 
     static void CopyTemplate(string templateDir, string projectDir)
@@ -47,6 +84,7 @@ public static class ProjectScaffold
             string destName = relative.Replace('\\', '/').Equals("gitignore.txt", StringComparison.Ordinal) ? ".gitignore" : relative;
             string dest = Path.Combine(projectDir, destName);
             Directory.CreateDirectory(Path.GetDirectoryName(dest)!);
+            RunJournal.Writing(dest);
             File.Copy(source, dest, true);
         }
     }
@@ -70,7 +108,9 @@ public static class ProjectScaffold
     {
         if (string.IsNullOrEmpty(source) || !File.Exists(source))
             throw new InvalidOperationException($"library is missing: {source}");
-        File.Copy(source, Path.Combine(destDir, Path.GetFileName(source)), true);
+        string dest = Path.Combine(destDir, Path.GetFileName(source));
+        RunJournal.Writing(dest);
+        File.Copy(source, dest, true);
     }
 
     static bool Skip(string relative)

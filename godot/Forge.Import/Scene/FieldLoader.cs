@@ -9,6 +9,8 @@ public sealed class FieldActor
     /// <summary>Romfs path for each texture name. A pack member is <c>archive#member</c>.</summary>
     public Dictionary<string, string> TextureSources { get; init; } = new(StringComparer.OrdinalIgnoreCase);
     public string Note { get; init; } = "";
+    /// <summary>The project already holds this actor's model, so it was not loaded.</summary>
+    public bool InProject { get; init; }
 }
 
 public sealed class ImportedField
@@ -61,12 +63,60 @@ public static class FieldLoader
     public static List<ActorPlacement> ReadPlacements(DumpFolder dump, string banc) => PlacementSources(dump, banc)
         .SelectMany(source => ActorList.Read(dump.ReadByml(source.Path), source.Kind)).ToList();
 
-    public static ImportedField Load(DumpFolder dump, string? banc = null, bool includeAnimations = false, bool rebakeTerrain = false)
+    /// <param name="inProject">Actors whose models need no loading because the project already holds them.</param>
+    public static ImportedField Load(DumpFolder dump, string? banc = null, bool includeAnimations = false,
+        bool rebakeTerrain = false, Func<string, bool>? inProject = null)
     {
         string relative = FindBanc(dump, banc)
             ?? throw new ImportException($"placement file is not in this dump: {banc ?? DefaultBanc}");
         var field = new ImportedField { Banc = relative };
         var placements = ReadPlacements(dump, relative);
+        LoadModels(dump, placements, field, includeAnimations, inProject);
+        TryTerrain(dump, relative, placements, field, rebakeTerrain);
+        long geom = 0;
+        long bc7 = 0;
+        int drawables = 0;
+        var seenTex = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var actor in field.Actors)
+        {
+            if (actor.Model is null) continue;
+            drawables++;
+            foreach (var part in actor.Model.Parts)
+            {
+                if (part.Lod > 1 || part.OmitReason.Length > 0) continue;
+                geom += part.Positions.Count * 12L + part.Indices.Count * 4L;
+            }
+            foreach (var (name, image) in actor.Textures)
+            {
+                if (!seenTex.Add(actor.ModelPath + "|" + name)) continue;
+                if (image.Codec == GpuCodec.Bc7) bc7 += image.Blocks.Length;
+            }
+        }
+        if (field.Terrain is not null)
+            geom += field.Terrain.Positions.Count * 12L + field.Terrain.Indices.Count * 4L;
+        field.GeometryBytes = geom;
+        field.Bc7Bytes = bc7;
+        field.Drawables = drawables;
+        foreach (string note in field.Notes)
+            field.Report.AddReason(note);
+        return field;
+    }
+
+    /// <summary>
+    /// The models of actors on their own, without a map. Each is loaded as a map that places it would load it.
+    /// An actor whose model cannot be found has no <see cref="FieldActor.Model"/>.
+    /// </summary>
+    public static ImportedField LoadActors(DumpFolder dump, IEnumerable<string> gyamls)
+    {
+        var field = new ImportedField();
+        LoadModels(dump, gyamls.Select(gyaml => new ActorPlacement { Gyaml = gyaml, Draw = true }), field,
+            includeAnimations: true);
+        return field;
+    }
+
+    static void LoadModels(DumpFolder dump, IEnumerable<ActorPlacement> placements, ImportedField field,
+        bool includeAnimations, Func<string, bool>? inProject = null)
+    {
         var cache = new Dictionary<string, (string Path, ImportedModel Model)>(StringComparer.Ordinal);
         var texturesByModel = new Dictionary<string, Dictionary<string, CompressedTexture>>(StringComparer.Ordinal);
         var sourcesByModel = new Dictionary<string, Dictionary<string, string>>(StringComparer.Ordinal);
@@ -78,6 +128,12 @@ public static class FieldLoader
             {
                 field.Report.ActorsSkipped++;
                 field.Actors.Add(new FieldActor { Placement = placement, Note = placement.SkipReason });
+                continue;
+            }
+            if (inProject?.Invoke(placement.Gyaml) == true)
+            {
+                field.Report.ActorsLoaded++;
+                field.Actors.Add(new FieldActor { Placement = placement, InProject = true });
                 continue;
             }
             if (!cache.TryGetValue(placement.Gyaml, out var resolved))
@@ -124,34 +180,6 @@ public static class FieldLoader
                 TextureSources = textureSources ?? new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase),
             });
         }
-        TryTerrain(dump, relative, placements, field, rebakeTerrain);
-        long geom = 0;
-        long bc7 = 0;
-        int drawables = 0;
-        var seenTex = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        foreach (var actor in field.Actors)
-        {
-            if (actor.Model is null) continue;
-            drawables++;
-            foreach (var part in actor.Model.Parts)
-            {
-                if (part.Lod > 1 || part.OmitReason.Length > 0) continue;
-                geom += part.Positions.Count * 12L + part.Indices.Count * 4L;
-            }
-            foreach (var (name, image) in actor.Textures)
-            {
-                if (!seenTex.Add(actor.ModelPath + "|" + name)) continue;
-                if (image.Codec == GpuCodec.Bc7) bc7 += image.Blocks.Length;
-            }
-        }
-        if (field.Terrain is not null)
-            geom += field.Terrain.Positions.Count * 12L + field.Terrain.Indices.Count * 4L;
-        field.GeometryBytes = geom;
-        field.Bc7Bytes = bc7;
-        field.Drawables = drawables;
-        foreach (string note in field.Notes)
-            field.Report.AddReason(note);
-        return field;
     }
 
     public static (Dictionary<string, CompressedTexture> Textures, Dictionary<string, string> Sources) ReadTextures(
