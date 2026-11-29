@@ -116,7 +116,7 @@ public partial class MyHost : UnimplementedEventHost
 await new Npc_Kokiri_Saria_Child().Run(new MyHost(), entryPoint);
 ```
 
-`UnimplementedEventHost` logs each action and query it has not been taught, once. An unanswered query returns null and ends the flow, as does a value with no case. For the true-or-false queries measured by after-the-ocarina, case 0 is true. A flow that loops or calls itself needs a host that waits: the runtime stops a run after 100,000 steps, or 48 nested calls and forks, without a wait.
+`UnimplementedEventHost` logs each action and query it has not been taught, once. An unanswered query returns null and ends the flow, as does a value with no case. For the true-or-false queries measured so far, in outside notes, case 0 is true. A flow that loops or calls itself needs a host that waits: the runtime stops a run after 100,000 steps, or 48 nested calls and forks, without a wait.
 
 Fork branches run together and meet at the join. In a timeline, `Perform` should start the work and return; `Finish` reports the end of a clip and `AdvanceTo` waits for a time in the file's own units. Sub-timelines and cuts are not played.
 
@@ -137,7 +137,7 @@ After **Import event flows** and a build, open `res://addons/ocarina_forge/event
 - Answers, random choices, and the recent-talk flag.
 - Questions about the player that the preview answers from settings on the host: a child (`PlayerIsChild`, yes), in the dream world (`InDreamWorld`, no), and wearing armor or any mask (`WornArmor`, none).
 
-For the yes-or-no queries, case 0 is taken to be yes. after-the-ocarina measured that for a bool flag; the others follow the same pattern and were not measured.
+For the yes-or-no queries, case 0 is taken to be yes. That has been measured, outside Forge, for a bool flag; the others follow the same pattern and were not measured.
 
 Flags start at the dump's values in `res://events/gamedata.json` and are not saved. Playing a flow does not mark it as played. Array flags are not supported. An older project gets the enum and expression data from its next build or **Import event flows**.
 

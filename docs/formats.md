@@ -1,6 +1,6 @@
 # Formats this version reads and writes
 
-The container rules below were reconciled with After the Ocarina's `docs/game-formats.md` and `docs/blockers.md` (branch `m8-navi-rumors`, commit `ad60e27`). Those notes were verified in game. An earlier Ocarina Forge write-up used the public MIT notes instead, and its resource-size formula was wrong. The checklist is [testing-on-real-dump.md](testing-on-real-dump.md).
+The container rules below were reconciled with outside notes that were verified in game. An earlier Ocarina Forge write-up used the public MIT notes instead, and its resource-size formula was wrong. The checklist is [testing-on-real-dump.md](testing-on-real-dump.md).
 
 `ocarina_forge/formats/LICENSE-oot-remake-modding.txt` is that MIT license. The code here is a fresh implementation of those layouts, not a copy of the third-party tree, so the editor’s library can stand on its own.
 
@@ -63,9 +63,9 @@ align8(old entry + max(0, new unpacked size - old unpacked size) + 1024)
 
 The raise is not skipped because the new file still fits under the old entry. An entry is never shrunk. Saria's schedule is the measured case: entry 14448 for a 3316-byte file. A file that grows to 3384 bytes is `align8(14448 + 68 + 1024)` = 15544. Leaving 14448 made her stand with no dialogue, because the game loaded a default schedule. The logic module's dump entry 12984, for a file that goes 12598 → 13189, becomes `align8(12984 + 591 + 1024)` = 14600.
 
-A path with no entry is not added, except when a patch asks for one. The tapestry step inserts two new hashed entries of 40152 (the CRC of the model path without `.zs`). The hashed list stays sorted. Named entries are copied unchanged. Longshot loads only the mod table that sorts last, so the shipped table has to be the one that wins.
+A path with no entry is not added unless a mod asks for one, as for a new model file. Its hashed entry is keyed by the CRC of the path without `.zs`; two added tapestry models were each given 40152, the size every tapestry model of the game has. The hashed list stays sorted. Named entries are copied unchanged. Longshot loads only the mod table that sorts last, so the shipped table has to be the one that wins.
 
-Scene export uses this formula and refuses a banc that has no row. The After the Ocarina engine writes the table with `rewrite_hashed`, including those two new rows.
+Scene export uses this formula and refuses a banc that has no row.
 
 ## Message files
 
@@ -76,7 +76,7 @@ Text is in `Mals/<region><language>.Product.<version>.sarc.zs`, 16 archives in t
 
 A control tag is the code unit `0x0E`, then u16 group, u16 type, u16 parameter size, and the parameters. `0x0F` closes a tag and is followed by u16 group and u16 type. Parameters can contain zero bytes, so a reader has to step over tags to find the end of a text. Forge writes `{group:type:hex}` and `{/group:type}`, and doubles literal braces.
 
-Reading the `v3.2.0` and `modding-with-editor` dumps gave 21,138 labelled texts per language, with the same count in all 16, and no file or label error. The most frequent tags in `USen` are `3:0`, `5:1`, `4:0`, `0:3`, and `0:4`. Notes from after-the-ocarina describe `3:0` as an emotion, `4:0` as an animation, `5:1` as a pause, `0:4` as a new page, and `0:3` as a colour. Forge has not checked those meanings.
+Reading the `v3.2.0` and `modding-with-editor` dumps gave 21,138 labelled texts per language, with the same count in all 16, and no file or label error. The most frequent tags in `USen` are `3:0`, `5:1`, `4:0`, `0:3`, and `0:4`. Outside notes describe `3:0` as an emotion, `4:0` as an animation, `5:1` as a pause, `0:4` as a new page, and `0:3` as a colour. Forge has not checked those meanings.
 
 ## Longshot text patches
 
@@ -102,9 +102,9 @@ A `BoolExp` row's `Values` is a list of tokens in postfix order, each a list tha
 
 | Token | Meaning | Rests on |
 | --- | --- | --- |
-| `[0, bool]` | Push a bool flag, by hash | after-the-ocarina's notes; expression names |
-| `[10, expression]` | Push another `BoolExp` | after-the-ocarina's notes; expression names |
-| `[3]`, `[5]` | AND, NOT | after-the-ocarina's notes; expression names |
+| `[0, bool]` | Push a bool flag, by hash | Outside notes; expression names |
+| `[10, expression]` | Push another `BoolExp` | Outside notes; expression names |
+| `[3]`, `[5]` | AND, NOT | Outside notes; expression names |
 | `[4]` | OR | Expression names, such as `HasAnySellableBottle_*` |
 | `[1, enum] [2, value]` | The enum equals the value | Names ending `IsCompleted` compare with `Complete`; `IsPlaying` with a playing step |
 | `[12, enum] [2, value]` | The enum is after the value in the row's order, not at it | Inferred, see below |
@@ -115,14 +115,14 @@ A `BoolExp` row's `Values` is a list of tokens in postfix order, each a list tha
 
 All 143 expressions the flows query use only the worked-out operators. None of these readings has been measured in the game.
 
-Operator 12 is read as strictly after because 7 of its 271 uses compare with an enum's first value, which "at or after" would make always true; one expression is `NOT (== Complete) AND (12, NotReady)`; and the game's logic nodes give IsAfter and IsEqual as separate outputs (after-the-ocarina's notes). Against it, `LinkSleepInBed` asks `..._IsAfter_Step09_Exp` and then sets `Step09_01`, which reads more naturally as "at or after".
+Operator 12 is read as strictly after because 7 of its 271 uses compare with an enum's first value, which "at or after" would make always true; one expression is `NOT (== Complete) AND (12, NotReady)`; and the game's logic nodes give IsAfter and IsEqual as separate outputs (outside notes). Against it, `LinkSleepInBed` asks `..._IsAfter_Step09_Exp` and then sets `Step09_01`, which reads more naturally as "at or after".
 
 Longshot's `game.flags.get` looks a name up by its hash in the Bool, Int, Float, Enum, Text and UInt containers. It has no `BoolExp` container.
 
 ## Dialogue calls
 
 - `EventTalk` has `MessageId`, `ChoiceNumber`, and `ChoiceLabel1` onward. An answer's text is in the same message file under the label number in four digits. In `Npc_Kokiri_008_Child`, labels `0001` and `0000` are the two answers, and case 0 of the following `EventQueryTalkChoice2` goes to the first.
-- `EventQueryIsGameDataBool` takes case 0 for a set flag. `EventQueryIsGameDataInt` takes 0, 1, or 2 for less than, equal to, or greater than its `Value`. `EventQueryPlayerIsChild` takes 0 for a child, and `EventQueryIsOnRecentTalkFlag` takes 0 for a repeat talk. The last three are from after-the-ocarina's notes and have not been checked by Forge.
+- `EventQueryIsGameDataBool` takes case 0 for a set flag. `EventQueryIsGameDataInt` takes 0, 1, or 2 for less than, equal to, or greater than its `Value`. `EventQueryPlayerIsChild` takes 0 for a child, and `EventQueryIsOnRecentTalkFlag` takes 0 for a repeat talk. The last three are from outside notes and have not been checked by Forge.
 - Message tag `0:4` starts a page. `0:3` sets a colour by a u16 index, with `FFFF` to return. Tags in group 2 carry a value name as a u16 length and ASCII. `201:13` appears before item names, so it is treated as grammar and ignored.
 
 ## Event flows
@@ -351,8 +351,6 @@ Longshot's modding API, on the `main` tree checked for this note, does not expor
 | Visible map and room meshes | The static map glb, plus each `BatchedMesh` or preview `InstancedMesh` instance | Used when the walkable sample and the collision volumes both miss. The actor being dragged, and a mesh marked as its proxy, are left out of the ray. The ray is per instance, not one merged bounds box |
 
 A room such as Boss Rush Internal Room has no TSCB and often no `Land_*` floor. The surface is the room model. Snap raycasts that geometry from the drag's X and Z and writes only Y. The nearest hit at or under the pivot wins. A hit above the pivot counts only when it is within a couple of metres, so a ceiling does not pull the actor up. Every mesh of the actor being moved is left out of the ray: submeshes, batched instances, proxies, and a companion banc copy of the same hash. The translate plane stays at the height the handle assigned. Sampling it at the snapped height would take X and Z from the view ray and pin the actor to one point. If the ray misses, the actor keeps its current height. It does not fall to y = 0.
-
-The same paragraph belongs in After the Ocarina `docs/game-formats.md` under the actor-local collision note. Longshot's API was checked first and has no collision query to add there.
 
 ## BFRES models (version 10)
 
@@ -625,9 +623,9 @@ A model whose every part has no UVs and no texture name, and whose largest part 
 
 One behaviour is worth stating next to the version-10 material notes. `sample_v10_bfres` stores the sampler count at FMAT `+0xA2` and the texture count at `+0xA3`. Longshot `host/bfres_edit.c` reads the texture-name count from `+0xA2`. The C# reader takes the longest real name list among `+0xA2`, `+0xA3`, and the sampler dictionary. That is the rule the synthetic v10 fixture passes. It is not a new retail measurement.
 
-### Copy into after-the-ocarina `docs/game-formats.md`
+### What the readers rely on
 
-No new retail layout was measured for the Godot spike or the Godot project generator. The FSKA section below is the public Switch v9+ header, checked with a hand-built clip, not with a retail file. The native reader uses the layouts already written up. The part a game-formats page needs, if it does not already have it:
+No new retail layout was measured for the Godot spike or the Godot project generator. The FSKA section below is the public Switch v9+ header, checked with a hand-built clip, not with a retail file. The native reader uses the layouts already written up, and these:
 
 BFRES here is little-endian Switch, version word major 10 (`0x000Axxxx`). Version 10's FMDL has the material array and then the material dictionary, with no reserved qword between them. `+0x48` is a different pointer. FMAT is `0xB0` bytes. Name is `+0x08`, texture-name pointer array `+0x20`, sampler dictionary `+0x38`, render-state string array `+0x40`. The byte at `+0xA2` is the texture-name count in Longshot's editor (`host/bfres_edit.c`). Files written as samples store the sampler count at `+0xA2` and the texture count at `+0xA3`. Render-state slot 10 is cull (`front` / `both`), slot 11 is the alpha mode.
 

@@ -37,7 +37,7 @@ On Windows, `build.ps1`. Godot 4.7 .NET and the .NET 8 SDK are the prerequisites
 ## Research and docs
 
 - Before reverse-engineering any game or engine behavior or file format (lighting, actors, formats, collision, behavior), consult Longshot's modding API and its docs first: the module list via `has()`, the type definitions, and the spec. Also check this repo's `docs/formats.md`.
-- Document everything new learned about the game or its file formats in `docs/formats.md`. The same finding must also be mirrored into the after-the-ocarina repo's `docs/game-formats.md`. Nothing should need to be rediscovered.
+- Document everything new learned about the game or its file formats in `docs/formats.md`. Nothing should need to be rediscovered.
 - Keep docs up to date with every change: plans, how-to-run, and architecture docs.
 
 ## Legal and assets
