@@ -60,6 +60,15 @@ public static class ProjectPlan
 {
     public const string ImporterVersion = "godot-project-6";
 
+    /// <summary>
+    /// The texture paths a project has already given out, by source. Maps added later must not take them: a model
+    /// that is not written again keeps pointing at its texture's path.
+    /// </summary>
+    public static Dictionary<string, string> TextureOwners(ManifestDocument? existing) =>
+        (existing?.Files ?? []).Where(pair => pair.Value.Kind == "texture" && pair.Value.Sources.Count == 1
+                && pair.Key.StartsWith("res://textures/", StringComparison.Ordinal))
+            .ToDictionary(pair => pair.Key, pair => pair.Value.Sources[0], StringComparer.OrdinalIgnoreCase);
+
     public static ProjectJob Build(DumpFolder dump, ImportedField field, ManifestDocument? existing, string projectDir,
         Dictionary<string, string>? textureOwners = null, bool modelsOnly = false, MapAreas? areas = null)
     {

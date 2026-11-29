@@ -6,13 +6,25 @@ The desktop builder creates a Godot mod project from selected maps in a dump you
 
 1. Start **Ocarina Forge Builder**. From a checkout, run `dotnet run --project godot/Forge.Builder` on Windows or Linux.
 2. Browse to a folder containing `romfs/`, or to the `romfs` folder itself. Use **Load maps** after typing a path manually.
-3. Choose a new or empty project output folder and the **Godot 4.7.2 .NET** executable. The builder looks for Godot on the path and in `GODOT` and `GODOT_BIN`.
+3. Choose a new or empty project output folder (or an [existing project](#add-maps-to-a-project)) and the **Godot 4.7.2 .NET** executable. The builder looks for Godot on the path and in `GODOT` and `GODOT_BIN`.
 4. Select the map versions you need. Child and Adult are independent choices. Versions without an age appear as Shared. A version includes its Static and Dynamic placement banks where both exist.
 5. Select **Build project**. Follow the current import in **Build output**. Use **Open build log** to read the full log, saved as `.ocarina/build.log` in the output project. Each build replaces that file. When it finishes, use **Open in Godot** to open the project.
 
-The project records its selection for reimport. Use the same output folder and matching selection to retry an interrupted build. The launcher refreshes the Forge addon before resuming. For a new selection, choose another output folder. Shared actor scenes are generated for a map when both ages were selected.
+The project records its selection for reimport. Shared actor scenes are generated for a map when both ages were selected.
 
 The builder uses the .NET 8 SDK to compile the generated project. The Godot editor must be a .NET edition. Individual asset selection is planned.
+
+## Add maps to a project
+
+Choose the folder of a project Forge built as the output folder. If the dump field is empty, the builder fills it from the project and loads its maps. The maps the project holds are checked and greyed out. Select more and use **Add maps**. Close the project in Godot first.
+
+- The project must come from the same dump folder. A model catalog takes no maps.
+- Maps cannot be removed. To leave one out, build into a new folder.
+- A map already in the project is left as it is while its game files and Forge's importer version are unchanged.
+- Adding the other age of a map writes that map again, because the two ages share actor scenes. A project from an older importer version has every map written again. The builder names these maps and waits for **Replace existing scenes** to be checked.
+- Before a generated map scene, actor scene, model scene, or material is written again, it is copied to `.ocarina/backups/<date-time>/` at the same path as in the project. Your edits are not merged into the new file; copy them across from the backup. Delete old backups when you no longer need them.
+
+With the same maps selected, **Rebuild project** retries an interrupted build or brings an unchanged selection up to date. Either way the Forge addon is refreshed first. Other project files, such as `Main.cs` and `project.godot`, are not replaced.
 
 ## Publish a desktop build
 
@@ -52,4 +64,4 @@ Run `dotnet run --project godot/Forge.Cli -- list-maps <dump>` to find the avail
   --map Banc/KokiriForest/KokiriForest_Adult_Static.bcett.byml.zs
 ```
 
-Use `-Godot`, `--godot`, or `GODOT_BIN` if Godot is outside your path. You can also run `new <dump> <out> --map <bank> ...` directly through `godot/Forge.Cli`. It uses the same selection and generator as the desktop app.
+Use `-Godot`, `--godot`, or `GODOT_BIN` if Godot is outside your path. You can also run `new <dump> <out> --map <bank> ...` directly through `godot/Forge.Cli`. It uses the same selection and generator as the desktop app. To add maps to a project from the command line, list every map it already holds as well as the new ones. The command does not ask before writing a map again; it logs which ones and keeps the same backups.

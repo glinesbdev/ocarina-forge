@@ -36,7 +36,7 @@
     <Grid Grid.Row="1" ColumnDefinitions="*,1.18*" ColumnSpacing="16" x:Name="Inputs">
       <Border Classes="panel">
         <ScrollViewer HorizontalScrollBarVisibility="Disabled">
-          <StackPanel Spacing="13">
+          <StackPanel Spacing="13" Margin="0,0,10,0">
             <TextBlock Text="Project setup" Classes="section" />
             <StackPanel Spacing="6">
               <TextBlock Text="Game dump" />
@@ -50,7 +50,7 @@
             <StackPanel Spacing="6">
               <TextBlock Text="Project output" />
               <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
-                <TextBox x:Name="OutputPath" Classes="path" PlaceholderText="New project folder"
+                <TextBox x:Name="OutputPath" Classes="path" PlaceholderText="New folder, or a project to add maps to"
                          AutomationProperties.Name="Project output folder" />
                 <Button Grid.Column="1" Content="Browse…" Click="BrowseOutput" AutomationProperties.Name="Browse project output" />
               </Grid>
@@ -63,6 +63,7 @@
                 <Button Grid.Column="1" Content="Browse…" Click="BrowseGodot" AutomationProperties.Name="Browse Godot executable" />
               </Grid>
             </StackPanel>
+            <TextBlock x:Name="ProjectNotice" Classes="muted" TextWrapping="Wrap" IsVisible="False" />
           </StackPanel>
         </ScrollViewer>
       </Border>
@@ -96,13 +97,15 @@
       </StackPanel>
     </Expander>
 
-    <Grid Grid.Row="3" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="10" RowDefinitions="Auto,Auto">
-      <ProgressBar x:Name="Progress" Grid.ColumnSpan="3" Height="3" IsIndeterminate="True" IsVisible="False" Margin="0,0,0,7" />
+    <Grid Grid.Row="3" ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="10" RowDefinitions="Auto,Auto">
+      <ProgressBar x:Name="Progress" Grid.ColumnSpan="4" Height="3" IsIndeterminate="True" IsVisible="False" Margin="0,0,0,7" />
       <TextBlock Grid.Row="1" x:Name="Status" Text="Choose the maps you want to edit."
                  Classes="muted" TextWrapping="Wrap" VerticalAlignment="Center" />
-      <Button Grid.Row="1" Grid.Column="1" x:Name="OpenButton" Content="Open in Godot"
+      <CheckBox Grid.Row="1" Grid.Column="1" x:Name="ConfirmReplace" Content="Replace existing scenes"
+                IsVisible="False" VerticalAlignment="Center" />
+      <Button Grid.Row="1" Grid.Column="2" x:Name="OpenButton" Content="Open in Godot"
               Click="OpenProject" IsVisible="False" />
-      <Button Grid.Row="1" Grid.Column="2" x:Name="BuildButton" Content="Build project"
+      <Button Grid.Row="1" Grid.Column="3" x:Name="BuildButton" Content="Build project"
               Classes="primary" Click="BuildClick" IsEnabled="False" />
     </Grid>
   </Grid>

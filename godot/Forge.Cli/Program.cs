@@ -278,15 +278,8 @@ public static class Generator
             && line.Contains(".mono.", StringComparison.OrdinalIgnoreCase)))
             throw new InvalidOperationException("Choose the Godot 4.7.2 .NET executable. The selected file did not report that version.");
         string source = ProjectScaffold.FindTemplate(template);
-        bool resume = Directory.Exists(project) && Directory.EnumerateFileSystemEntries(project).Any();
-        if (resume)
-        {
-            if (!File.Exists(ProjectPaths.Disk(project, ProjectPaths.Request)))
-                throw new InvalidOperationException("Choose a new or empty folder for the Godot project.");
-            var previous = ManifestStore.LoadRequest(project);
-            if (previous.ModelsOnly || !previous.SelectedBancs.SequenceEqual(selected) || !IsSamePath(previous.Dump, dump.Root))
-                throw new InvalidOperationException("Choose a new folder. This project was built from a different dump or map selection.");
-        }
+        var plan = ProjectUpdate.Plan(dump, project, selected);
+        if (plan.Kind == BuildKind.Blocked) throw new InvalidOperationException(plan.Problem);
 
         string logPath = ProjectPaths.Disk(project, ProjectPaths.BuildLog);
         Directory.CreateDirectory(Path.GetDirectoryName(logPath)!);
@@ -303,15 +296,28 @@ public static class Generator
         foreach (string banc in selected) Record($"Selected {banc}");
         try
         {
-            if (resume)
-            {
-                Record("Refreshing the addon and resuming the existing project");
-                ProjectScaffold.RefreshAddon(source, project);
-            }
-            else
+            if (plan.Kind == BuildKind.Create)
             {
                 Record("Creating the Godot project");
                 ProjectScaffold.Write(source, project, dump.Root, selected[0], selectedBancs: selected);
+            }
+            else
+            {
+                Record(plan.Kind == BuildKind.AddMaps
+                    ? "Refreshing the addon and adding maps to the existing project"
+                    : "Refreshing the addon and resuming the existing project");
+                foreach (string banc in plan.Added) Record($"Adding {banc}");
+                foreach (string banc in plan.Replaced)
+                    Record($"{ProjectUpdate.Describe(banc)} is written again "
+                        + (plan.Outdated ? "because an older Forge made it. " : "to share actors with its other age. ")
+                        + $"Copies of replaced scenes go to {Backups.Folder}");
+                ProjectScaffold.RefreshAddon(source, project);
+                if (plan.Kind == BuildKind.AddMaps)
+                {
+                    var request = ManifestStore.LoadRequest(project);
+                    request.SelectedBancs = selected;
+                    ManifestStore.SaveRequest(project, request);
+                }
             }
             int code = Generate(project, executable, Record);
             Record($"Build finished with exit code {code}");
@@ -323,8 +329,6 @@ public static class Generator
             throw;
         }
     }
-
-    static bool IsSamePath(string first, string second) => Path.GetRelativePath(first, second) == ".";
 
     static bool IsInside(string parent, string child)
     {

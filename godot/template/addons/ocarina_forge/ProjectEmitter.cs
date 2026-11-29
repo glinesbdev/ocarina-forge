@@ -25,7 +25,8 @@ public static partial class ProjectEmitter
                     .GroupBy(banc => MapPaths.ForBanc(banc).Name)
                     .Select(group => MapAreas.ReadSelected(dump, group));
             var existing = ManifestStore.Load(projectDir) ?? new ManifestDocument();
-            var textureOwners = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            var textureOwners = ProjectPlan.TextureOwners(existing);
+            string run = DateTime.Now.ToString("yyyyMMdd-HHmmss", System.Globalization.CultureInfo.InvariantCulture);
             string selectedBanc = FieldLoader.FindBanc(dump, request.Banc)!;
             var manifest = new ManifestDocument { Dump = dump.Root, Banc = selectedBanc };
             foreach (var (path, entry) in text.Files.Concat(events.Files))
@@ -37,7 +38,7 @@ public static partial class ProjectEmitter
             foreach (string banc in areas.Bancs)
             {
                 GD.Print($"Importing {MapPaths.ForBanc(banc).Scene}");
-                var result = GenerateField(dump, banc, existing, projectDir, textureOwners, areas);
+                var result = GenerateField(dump, banc, existing, projectDir, textureOwners, areas, run);
                 if (banc == selectedBanc) manifest.Summary = result.Summary;
                 foreach (var (path, entry) in result.Files)
                 {
@@ -117,7 +118,7 @@ public static partial class ProjectEmitter
     }
 
     static ManifestDocument GenerateField(DumpFolder dump, string banc, ManifestDocument existing, string projectDir,
-        Dictionary<string, string> textureOwners, MapAreas areas)
+        Dictionary<string, string> textureOwners, MapAreas areas, string run)
     {
         var field = FieldLoader.Load(dump, banc, includeAnimations: true, rebakeTerrain: true);
         AstcTranscode.Apply(field);
@@ -153,6 +154,7 @@ public static partial class ProjectEmitter
                 GD.Print($"generate model {model.Gyaml} skipped");
                 continue;
             }
+            KeepCopy(projectDir, run, model.Outputs);
             WriteModel(model, failedTextures);
             modelsWritten++;
             GD.Print($"generate model {model.Gyaml} written");
@@ -160,6 +162,7 @@ public static partial class ProjectEmitter
         if (job.Map.Current) GD.Print($"generate map skipped {job.Map.Paths.Scene}");
         else
         {
+            KeepCopy(projectDir, run, job.Map.Outputs);
             WriteMap(job, dump);
             GD.Print($"generate map written {job.Map.Paths.Scene}");
         }
@@ -173,6 +176,12 @@ public static partial class ProjectEmitter
         GD.Print($"generate textures {job.Textures.Count} written {texturesWritten} skipped {texturesSkipped}");
         GD.Print(field.Report.Format());
         return manifest;
+    }
+
+    static void KeepCopy(string projectDir, string run, IEnumerable<PlannedOutput> outputs)
+    {
+        int copied = Backups.Save(projectDir, run, outputs);
+        if (copied > 0) GD.Print($"generate kept {copied} files that are written again in {Backups.Folder}/{run}");
     }
 
     internal static int CountActorPlacements(Node? node)

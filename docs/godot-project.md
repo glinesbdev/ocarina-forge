@@ -188,7 +188,7 @@ scenes/benchmark.tscn          the fly camera, instancing main.tscn
 
 An actor is an instance of its model scene, with the banc translate / rotate / scale. Open `Actors.scn` to edit individual placements or enable **Editable Children** on the Actors instance to make overrides in the map. Helpers, bounds boxes, and the other omitted shapes are not written. LOD 0 ends at 72 m and LOD 1 begins there, the same ranges as the viewer. The viewer batches repeats with MultiMesh.
 
-`.ocarina/manifest.json` is version 1. `files` maps a `res://` path to `kind`, `sources` (romfs paths; a pack member is `archive#member`), and `hash`. The hash is SHA-256 of the importer id `godot-project-6` plus the raw bytes of those files. It is not a hash of the Godot file, so a hand edit of an unchanged output is left in place. A source change, or a project whose manifest has an earlier importer version, rewrites that output. A later exporter can generate a second, untouched project and diff the two. Orphan files from a removed actor are not deleted. The viewer's import cache is a separate id, `godot-spike-7`.
+`.ocarina/manifest.json` is version 1. `files` maps a `res://` path to `kind`, `sources` (romfs paths; a pack member is `archive#member`), and `hash`. The hash is SHA-256 of the importer id `godot-project-6` plus the raw bytes of those files. It is not a hash of the Godot file, so a hand edit of an unchanged output is left in place. A source change, or a project whose manifest has an earlier importer version, rewrites that output. A map scene, actor scene, model scene, or material that is about to be written again is first copied to `.ocarina/backups/<date-time>/`. A later exporter can generate a second, untouched project and diff the two. Orphan files from a removed actor are not deleted. The viewer's import cache is a separate id, `godot-spike-7`.
 
 The same writer runs from the CLI and from **Ocarina Forge → Reimport from dump** in the Godot editor. Run CLI reimport once after updating Forge to install the updated addon and DLLs in an existing project. After an editor reimport, reload the open map scene to see the rebuilt terrain. Generated resources whose inputs are unchanged are reused.
 
@@ -234,7 +234,7 @@ dotnet run --project godot/Forge.Cli -- new /path/to/dump /path/to/hyrule-field-
 "$GODOT" --path /path/to/hyrule-field-godot -- --benchmark --benchmark-out field-loop-160m.json
 ```
 
-Windows PowerShell, from the repo. `reimport` writes into the project folder that already exists. The importer id `godot-project-6` makes the first reimport rewrite every generated output. Use `new` with a fresh directory to keep an edited project. The viewer ignores caches from earlier importer versions. `skin-check` reads the dump and does not write the project. It exits 0 even when a model is flagged, so the report is the output.
+Windows PowerShell, from the repo. `reimport` writes into the project folder that already exists. The importer id `godot-project-6` makes the first reimport rewrite every generated output. Replaced scenes and materials are copied to `.ocarina/backups/`, but edits are not merged into the new files. Use `new` with a fresh directory to leave an edited project as it is. The viewer ignores caches from earlier importer versions. `skin-check` reads the dump and does not write the project. It exits 0 even when a model is flagged, so the report is the output.
 
 ```powershell
 $env:GODOT = "C:\Godot\Godot_v4.7.2-stable_mono_win64.exe"
