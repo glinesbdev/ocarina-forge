@@ -48,6 +48,9 @@ public static class GameText
             .Select(pair => new Archive(pair.Value.Source, Locales[pair.Key])).ToList();
     }
 
+    /// <summary>What a locale file's manifest entry holds: it changes with the archive and with the converter.</summary>
+    public static string Hash(DumpFolder dump, string source) => SourceHash.Of(dump, [source], OutputVersion);
+
     public static Result Export(DumpFolder dump, ManifestDocument? existing, string projectDir)
     {
         var warnings = new List<string>();
@@ -55,7 +58,7 @@ public static class GameText
         int written = 0, skipped = 0, messages = 0;
         foreach (var archive in Discover(dump, warnings))
         {
-            string hash = SourceHash.Of(dump, [archive.Source], OutputVersion);
+            string hash = Hash(dump, archive.Source);
             var entry = new ManifestEntry { Kind = "locale", Sources = [archive.Source], Hash = hash };
             if (ManifestStore.Current(existing, archive.ResPath, hash, projectDir))
             {

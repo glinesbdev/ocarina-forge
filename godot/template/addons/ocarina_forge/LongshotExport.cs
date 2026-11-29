@@ -11,7 +11,8 @@ namespace OcarinaForge.Generated;
 
 internal static class LongshotExport
 {
-    internal sealed record Result(int Changes, int Banks, List<string> Warnings, string Output);
+    internal sealed record Result(int Changes, int Banks, int TextLines, int Languages, List<string> Warnings,
+        string Output);
 
     /// <summary>
     /// Exports into Longshot's mods folder <paramref name="output"/>, or into one package file when it ends in .lsmod.
@@ -33,6 +34,7 @@ internal static class LongshotExport
         var known = new List<Original>();
         var used = new HashSet<ulong>();
         var foreign = new List<ForeignCopy>();
+        using var parts = new PartCheck();
         foreach (string path in maps)
         {
             // Read the just-saved shared and age-specific scenes even when the editor has older instances open.
@@ -45,7 +47,7 @@ internal static class LongshotExport
                 if (!IsBankPath(banc) || (path != MapPaths.ForBanc(banc).Scene && path != ProjectPaths.LegacyMapScene)
                     || !dump.Exists(banc))
                     throw new InvalidOperationException($"Could not find the original placement bank for {path}.");
-                Collect(dump, banc, map, manifest!, id, edits, additions, known, used, foreign, warnings);
+                Collect(dump, banc, map, manifest!, id, edits, additions, known, used, foreign, parts, warnings);
             }
             finally
             {
@@ -54,13 +56,21 @@ internal static class LongshotExport
         }
         // A copy can come from a map that is read later, so match these after every bank is known.
         AddForeignCopies(id, known, used, foreign, additions, warnings);
+        warnings.AddRange(ModelEdits.Check(projectDir, manifest!));
+        var text = GameTextEdits.Collect(dump, manifest!, projectDir);
+        warnings.AddRange(text.Warnings);
+        if (text.Tagged > 0)
+            warnings.Add($"{text.Tagged} changed lines hold control tags or braces. A Longshot build from before "
+                + "text tag support shows them as written.");
         int count = edits.Values.Sum(list => list.Count) + additions.Values.Sum(list => list.Count);
         string name = id.Split('/')[1].Replace('-', ' ');
         bool package = Path.GetExtension(output).Equals(".lsmod", StringComparison.OrdinalIgnoreCase);
-        if (package) Write(output, id, name, edits, additions);
-        else WriteFolder(output, id, name, edits, additions);
+        if (package) Write(output, id, name, edits, additions, text.Files);
+        else WriteFolder(output, id, name, edits, additions, text.Files);
         int banks = edits.Where(pair => pair.Value.Count > 0).Select(pair => pair.Key).Union(additions.Keys).Count();
-        return new Result(count, banks, warnings, package ? Path.GetFullPath(output) : ModFolder(output, id));
+        // A shared actor scene is read once for each map that holds it.
+        return new Result(count, banks, text.Lines, text.Languages, [.. warnings.Distinct()],
+            package ? Path.GetFullPath(output) : ModFolder(output, id));
     }
 
     sealed record Instance(Node3D Node, Transform3D Transform, string Path);
@@ -73,7 +83,7 @@ internal static class LongshotExport
 
     static void Collect(DumpFolder dump, string banc, Node3D map, ManifestDocument manifest, string modId,
         Dictionary<string, List<PlacementEdit>> edits, Dictionary<string, List<PlacementAddition>> additions,
-        List<Original> known, HashSet<ulong> used, List<ForeignCopy> foreign, List<string> warnings)
+        List<Original> known, HashSet<ulong> used, List<ForeignCopy> foreign, PartCheck parts, List<string> warnings)
     {
         if (map.GetNodeOrNull<Node3D>("Actors") is null)
             throw new InvalidOperationException($"{map.SceneFilePath} has no Actors node.");
@@ -157,9 +167,72 @@ internal static class LongshotExport
                     if (!edited.TryGetValue(hash, out var instances)) edited.Add(hash, instances = []);
                     instances.Add(new Instance(actorNode, transform, path));
                 }
+                parts.Check(actorNode, path, warnings);
                 return;
             }
+            // A placed actor keeps its metadata after Make Local, but no longer says which model it is.
+            if (node.HasMeta("ocarina_source") || node.HasMeta("ocarina_hash"))
+            {
+                warnings.Add($"{path}: not an instance of its model scene, so it is not exported. "
+                    + "Undo Make Local, or paste an instance of the actor again.");
+                return;
+            }
+            // A part of a model pasted among the actors, or anywhere else in the map, places nothing in the game.
+            if (node is MeshInstance3D loose && (path.StartsWith("Actors/", StringComparison.Ordinal)
+                || loose.Mesh?.ResourcePath.StartsWith("res://models/", StringComparison.Ordinal) == true))
+                warnings.Add($"{path}: a mesh on its own is not an actor and is not exported. "
+                    + "Copy the whole actor that has it.");
             foreach (var child in node.GetChildren()) Visit(child, transform, $"{path}/{child.Name}");
+        }
+    }
+
+    /// <summary>
+    /// Warns about changes a map makes inside an actor: nodes added under it, and meshes changed through editable
+    /// children. Changes to a model scene itself are found by <see cref="ModelEdits"/>.
+    /// </summary>
+    sealed class PartCheck : IDisposable
+    {
+        readonly Dictionary<string, Node> _models = new(StringComparer.Ordinal);
+
+        public void Check(Node3D actor, string path, List<string> warnings)
+        {
+            if (!_models.TryGetValue(actor.SceneFilePath, out var model))
+            {
+                var packed = ResourceLoader.Load<PackedScene>(actor.SceneFilePath);
+                if (packed is null) return;
+                _models.Add(actor.SceneFilePath, model = packed.Instantiate());
+            }
+            Walk(actor);
+
+            void Walk(Node node)
+            {
+                foreach (var child in node.GetChildren())
+                {
+                    string inside = actor.GetPathTo(child).ToString();
+                    // A model's own nodes belong to the instance. A map owns the ones it added.
+                    var owner = child.Owner;
+                    if (owner is not null && owner != actor && !actor.IsAncestorOf(owner))
+                    {
+                        warnings.Add($"{path}/{inside}: added inside an actor. A mod cannot add parts to an actor.");
+                        continue;
+                    }
+                    if (child is MeshInstance3D mesh && model.GetNodeOrNull(inside) is MeshInstance3D original
+                        && Changed(mesh, original))
+                        warnings.Add($"{path}/{inside}: this part of the actor was changed. "
+                            + "A mod cannot change what an actor looks like.");
+                    Walk(child);
+                }
+            }
+        }
+
+        static bool Changed(MeshInstance3D mesh, MeshInstance3D original) =>
+            !mesh.Transform.IsEqualApprox(original.Transform) || mesh.Visible != original.Visible
+            || (mesh.Mesh?.ResourcePath ?? "") != (original.Mesh?.ResourcePath ?? "")
+            || (mesh.MaterialOverride?.ResourcePath ?? "") != (original.MaterialOverride?.ResourcePath ?? "");
+
+        public void Dispose()
+        {
+            foreach (var model in _models.Values) model.Free();
         }
     }
 

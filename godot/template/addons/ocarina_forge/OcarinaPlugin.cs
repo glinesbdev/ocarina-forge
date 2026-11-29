@@ -66,7 +66,7 @@ public partial class OcarinaPlugin : EditorPlugin
         var export = new Button { Text = "Export Longshot Mod…", Disabled = request.ModelsOnly };
         var dialog = new EditorFileDialog
         {
-            Title = "Choose Longshot's mods folder",
+            Title = "Choose Longshot's mods folder (newer builds: the profile's)",
             Access = EditorFileDialog.AccessEnum.Filesystem,
             FileMode = EditorFileDialog.FileModeEnum.OpenDir,
         };
@@ -78,7 +78,8 @@ public partial class OcarinaPlugin : EditorPlugin
                 status.Text = "Enter a mod ID such as local/my-map-mod.";
                 return;
             }
-            dialog.CurrentDir = LongshotPackage.FindModsFolder(path.Text.Trim()) ?? projectDir;
+            dialog.CurrentDir = Directory.Exists(request.ModsFolder) ? request.ModsFolder
+                : LongshotPackage.FindModsFolder(path.Text.Trim()) ?? projectDir;
             dialog.PopupCenteredRatio(0.65f);
         };
         dialog.DirSelected += output =>
@@ -88,10 +89,17 @@ public partial class OcarinaPlugin : EditorPlugin
                 EditorInterface.Singleton.SaveAllScenes();
                 var result = LongshotExport.Export(projectDir, output, modId.Text.Trim());
                 foreach (string warning in result.Warnings) GD.PushWarning(warning);
-                status.Text = result.Changes > 0
-                    ? $"Exported {result.Changes} placement changes across {result.Banks} banks.\n{result.Output}\nTurn the mod on in Longshot if it is off."
-                    : "No placement transform changes to export.";
-                if (result.Changes == 0 && Directory.Exists(result.Output))
+                bool wrote = result.Changes > 0 || result.TextLines > 0;
+                status.Text = wrote
+                    ? $"Exported {result.Changes} placement changes across {result.Banks} banks, "
+                        + $"and {result.TextLines} text lines in {result.Languages} languages.\n{result.Output}\nTurn the mod on in Longshot if it is off."
+                    : "No placement or text changes to export.";
+                if (wrote)
+                {
+                    request.ModsFolder = output;
+                    ManifestStore.SaveRequest(projectDir, request);
+                }
+                if (!wrote && Directory.Exists(result.Output))
                     status.Text += $"\nThe mod folder was left as it is: {result.Output}";
                 if (result.Warnings.Count > 0) status.Text += "\nSee the Output panel for export warnings.";
             }

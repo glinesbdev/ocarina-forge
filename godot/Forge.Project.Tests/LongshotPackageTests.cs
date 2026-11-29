@@ -142,7 +142,18 @@ public sealed class LongshotPackageTests
             lines.Add("transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 5, 6, 7)");
             lines.Add($"metadata/ocarina_hash = \"{hash:x16}\"");
         }
+        // Parts a mod cannot hold: a mesh on its own under Actors, and one added inside a placed actor.
+        Assert.Empty(ModelEdits.Check(project, ManifestStore.Load(project)!));
+        lines.Add("\n[node name=\"LoosePart\" type=\"MeshInstance3D\" parent=\"Actors\"]");
+        lines.Add("\n[node name=\"AddedPart\" type=\"MeshInstance3D\" parent=\"Actors/ActorsCopy\"]");
+        // A copy made local: the metadata without the instance, and its mesh as an ordinary node.
+        lines.Add("\n[node name=\"LocalCopy\" type=\"Node3D\" parent=\"Actors\"]\nmetadata/ocarina_hash = \"0000000000000090\"");
+        lines.Add("\n[node name=\"LocalPart\" type=\"MeshInstance3D\" parent=\"Actors/LocalCopy\"]");
         File.WriteAllLines(scene, lines);
+        File.AppendAllText(ProjectPaths.Disk(project, ProjectPaths.ModelScene("Obj_Tree")),
+            "\n[node name=\"Lamp\" type=\"OmniLight3D\" parent=\".\"]\n");
+        string po = ProjectPaths.Disk(project, "res://locale/en_US.po");
+        File.WriteAllText(po, File.ReadAllText(po).Replace("quiet", "loud", StringComparison.Ordinal));
 
         string mods = Path.Combine(basePath, "mods");
         var start = new ProcessStartInfo(godot) { UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true };
@@ -155,6 +166,15 @@ public sealed class LongshotPackageTests
         Assert.True(process.ExitCode == 0 && File.Exists(Path.Combine(folder, "mod.json")), string.Concat(streams));
 
         Assert.True(Directory.Exists(Path.Combine(folder, "romfs")));
+        string log = string.Concat(streams);
+        Assert.Contains("Actors/LoosePart: a mesh on its own", log);
+        Assert.Contains("Actors/ActorsCopy/AddedPart: added inside an actor", log);
+        Assert.Contains("Lamp was added (OmniLight3D)", log);
+        Assert.Contains("Actors/LocalCopy: not an instance of its model scene", log);
+        Assert.DoesNotContain("LocalPart", log);
+        // The generated actors themselves raise nothing.
+        Assert.DoesNotContain("this part of the actor was changed", log);
+        Assert.Equal(1, log.Split("added inside an actor").Length - 1);
         foreach (string bank in new[] { destination, destination.Replace("_Static", "_Dynamic", StringComparison.Ordinal) })
         {
             using var patch = JsonDocument.Parse(File.ReadAllBytes(Path.Combine(folder, "patches", bank + ".json")));
@@ -163,8 +183,8 @@ public sealed class LongshotPackageTests
             Assert.Equal("Obj_Tree", added.GetProperty("value").GetProperty("Gyaml").GetString());
             Assert.Equal(6, added.GetProperty("value").GetProperty("Translate")[1].GetDouble());
         }
-        Assert.Equal(2, Directory.GetFiles(Path.Combine(folder, "patches"), "*", SearchOption.AllDirectories).Length);
-
+        Assert.Equal(2, Directory.GetFiles(Path.Combine(folder, "patches", "Banc"), "*", SearchOption.AllDirectories).Length);
+        Assert.Contains("loud", File.ReadAllText(Path.Combine(folder, "patches", "text", "USen", "ActorMsg.Tree.json")));
         void WriteBank(string bank, ulong hash)
         {
             string path = Path.Combine(dump, "romfs", bank);

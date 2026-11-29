@@ -48,16 +48,18 @@ public static class LongshotPackage
     }
 
     /// <summary>Writes the mod as a folder Longshot loads in place. Returns false when there is nothing to write.</summary>
+    /// <param name="patches">Patches made elsewhere, such as the changed text, by their path in the mod.</param>
     public static bool WriteFolder(string modsDir, string id, string name,
         IReadOnlyDictionary<string, List<PlacementEdit>> banks,
-        IReadOnlyDictionary<string, List<PlacementAddition>>? additions = null)
+        IReadOnlyDictionary<string, List<PlacementAddition>>? additions = null,
+        IReadOnlyList<(string Path, byte[] Data)>? patches = null)
     {
         if (!ValidId(id)) throw new ArgumentException("Use a Longshot mod ID such as local/my-map-mod.");
         // Longshot refuses a nested mod folder that does not end in its ID, so the ID goes directly under mods.
         modsDir = Path.TrimEndingDirectorySeparator(Path.GetFullPath(modsDir));
         if (!Path.GetFileName(modsDir).Equals("mods", StringComparison.OrdinalIgnoreCase))
             throw new ArgumentException($"Choose Longshot's mods folder. This folder is not named mods: {modsDir}");
-        var files = Files(id, name, banks, additions);
+        var files = Files(id, name, banks, additions, patches);
         if (files.Count == 0) return false;
 
         string folder = ModFolder(modsDir, id);
@@ -82,11 +84,11 @@ public static class LongshotPackage
             Directory.CreateDirectory(Path.GetDirectoryName(target)!);
             Replace(target, data);
         }
-        string patches = Path.Combine(folder, "patches") + Path.DirectorySeparatorChar;
+        string patchRoot = Path.Combine(folder, "patches") + Path.DirectorySeparatorChar;
         foreach (string stale in previous.Except(current))
         {
             string target = Path.GetFullPath(Path.Combine(folder, stale));
-            if (target.StartsWith(patches, StringComparison.Ordinal) && File.Exists(target)) File.Delete(target);
+            if (target.StartsWith(patchRoot, StringComparison.Ordinal) && File.Exists(target)) File.Delete(target);
         }
         Replace(marker, JsonSerializer.SerializeToUtf8Bytes(current, Json));
         return true;
@@ -102,12 +104,13 @@ public static class LongshotPackage
     /// <summary>Writes the same mod as one <c>.lsmod</c> file. Returns false when there is nothing to write.</summary>
     public static bool Write(string output, string id, string name,
         IReadOnlyDictionary<string, List<PlacementEdit>> banks,
-        IReadOnlyDictionary<string, List<PlacementAddition>>? additions = null)
+        IReadOnlyDictionary<string, List<PlacementAddition>>? additions = null,
+        IReadOnlyList<(string Path, byte[] Data)>? patches = null)
     {
         if (!ValidId(id)) throw new ArgumentException("Use a Longshot mod ID such as local/my-map-mod.");
         if (!Path.GetExtension(output).Equals(".lsmod", StringComparison.OrdinalIgnoreCase))
             throw new ArgumentException("The mod package must use the .lsmod extension.");
-        var files = Files(id, name, banks, additions);
+        var files = Files(id, name, banks, additions, patches);
         if (files.Count == 0) return false;
 
         output = Path.GetFullPath(output);
@@ -136,13 +139,14 @@ public static class LongshotPackage
     /// <summary>The manifest and patch files of a mod, or nothing when no bank changed.</summary>
     static List<(string Path, byte[] Data)> Files(string id, string name,
         IReadOnlyDictionary<string, List<PlacementEdit>> banks,
-        IReadOnlyDictionary<string, List<PlacementAddition>>? additions)
+        IReadOnlyDictionary<string, List<PlacementAddition>>? additions,
+        IReadOnlyList<(string Path, byte[] Data)>? patches)
     {
         var files = new List<(string Path, byte[] Data)>();
         var changed = banks.Where(pair => pair.Value.Count > 0).Select(pair => pair.Key)
             .Union(additions?.Where(pair => pair.Value.Count > 0).Select(pair => pair.Key) ?? [])
             .Order(StringComparer.Ordinal).ToArray();
-        if (changed.Length == 0) return files;
+        if (changed.Length == 0 && patches is not { Count: > 0 }) return files;
         if (changed.Any(target => !IsBankPath(target))) throw new ArgumentException("Invalid placement bank path.");
 
         Add("mod.json", new { id, name, version = "0.1.0" });
@@ -175,6 +179,7 @@ public static class LongshotPackage
                 });
             }
         }
+        files.AddRange(patches ?? []);
         return files;
 
         void Add<T>(string path, T value) => files.Add((path, JsonSerializer.SerializeToUtf8Bytes(value, Json)));

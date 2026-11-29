@@ -8,7 +8,7 @@ Ocarina Forge builds Godot projects from a user's dump and exports Longshot plac
 - Godot scenes with actor models, textures, materials, rigs, and animations.
 - Age-specific terrain and navigation for Hyrule Field, plus shared actor scenes where placements match.
 - Longshot placement patches for actor transforms and supported duplicates.
-- The game's text as Godot locale files.
+- The game's text as Godot locale files, with changed lines exported as Longshot text patches.
 - Event flows and timelines as C# scripts. Their actions and queries still have to be implemented.
 
 ## Next

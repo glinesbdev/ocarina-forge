@@ -78,6 +78,16 @@ A control tag is the code unit `0x0E`, then u16 group, u16 type, u16 parameter s
 
 Reading the `v3.2.0` and `modding-with-editor` dumps gave 21,138 labelled texts per language, with the same count in all 16, and no file or label error. The most frequent tags in `USen` are `3:0`, `5:1`, `4:0`, `0:3`, and `0:4`. Notes from after-the-ocarina describe `3:0` as an emotion, `4:0` as an animation, `5:1` as a pause, `0:4` as a new page, and `0:3` as a colour. Forge has not checked those meanings.
 
+## Longshot text patches
+
+Read from Longshot's `mod-api` branch at `5c1cd9f5b` (2026-11-28): [files.md](https://git.magicbean.dev/MagicBeanDev/Longshot/src/branch/mod-api/docs/modding/files.md), `game/crates/content/src/patch/parse.rs`, and `text/tags.rs`.
+
+A `texts` patch has `target` (the `Mals` archive), `file` (the message file in it), optional `create`, and `texts`, a list of `{ "op": "set", "label", "text" }` or `{ "op": "remove", "label" }`. A patch file is under 1 MiB with at most 10,000 ops, a label 1 to 255 bytes, and a text at most 16,384 bytes with no control character but the line break. A tag is `{tag:<group>.<type>}`, `{tag:<group>.<type>:<hex>}` with 1 to 255 parameter bytes, or `{/tag:<group>.<type>}`. `{{` and `}}` are braces.
+
+That branch's `content` crate was built outside the game and given Forge's patches for every line of the 16 archives with one character appended: 8,368 patch files parsed, every op applied, and all 330,309 texts came out byte for byte as expected, 217,835 of them with a brace form. Seven lines cannot be written because a `201:10` tag holds more than 255 parameter bytes; those shown were in `pl_PL`. No game run has loaded one of Forge's text patches.
+
+The same branch loads a player's mods only from the profile's `mods` folder, in the order of `profile.json`; the game folder's `mods` is not read. A folder with a `mod.json` (or `mod.toml`) there is a mod, at `mods/<owner>/<name>/` of its id or directly in `mods`. The `editor-mod` build `806715ede` reads the game folder's `mods`, and its `host/mod_text.h` writes no control tags.
+
 ## Event flows
 
 `Event/EventFlow/<name>.bfevfl.zs` is a little-endian `BFEVFL` file, version bytes `00 04 00 00` in every file checked. Longshot's modding API and `docs/dev` were checked first and do not describe the layout. The `modding-with-editor` and `v3.2.0` dumps hold 914 files: 653 with one flowchart and 261 with one timeline. Thirteen names also have a `<name>.110.bfevfl.zs`. Forge takes the highest number, which has not been checked against `EventFlowFileEntry`.

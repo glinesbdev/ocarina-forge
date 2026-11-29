@@ -67,7 +67,15 @@ Generating a map project writes the dump's text as gettext files, one per langua
 
 A script reads a text with `Tr("EventFlowMsg/Npc_Kokiri_Saria_Child:<label>")`: the message file inside the language archive without `.msbt`, a colon, and the label. The locales are `de_DE`, `en_GB`, `en_US`, `es_ES`, `es_MX` (from `USes`), `fr_CA` (from `USfr`), `fr_FR`, `it_IT`, `ja_JP`, `ko_KR`, `nl_NL`, `pl_PL`, `pt_BR`, `ru_RU`, `zh_CN`, and `zh_TW`.
 
-Control tags stay in the text as markers (see [formats.md](formats.md#message-files)). Nothing in the project interprets them yet, so a `Label` shows them as written. The files hold the game's text: `locale/` has its own `.gitignore`, and they must not be committed or shared. A text file is rewritten only when its source archive changes, so a hand edit stays until then. A model catalog gets no text.
+Control tags stay in the text as markers (see [formats.md](formats.md#message-files)). Nothing in the project interprets them yet, so a `Label` shows them as written. Keep them where they belong when you edit a line. The files hold the game's text: `locale/` has its own `.gitignore`, and they must not be committed or shared. A text file is rewritten only when its source archive or the converter changes, so a hand edit stays until then. Back up edited files before updating Forge. A model catalog gets no text.
+
+### Text in an exported mod
+
+Edit a `msgstr` in a `.po` file, in a text editor or a `.po` editor, and choose **Export Longshot Mod…**. Forge compares each imported locale file with the dump and writes a Longshot `texts` patch for the changed lines only, under `patches/text/<archive>/`. A new key `<message file>:<label>` adds that label, and a message file the archive lacks is created. Control tags are kept: `{3:0:010000}` becomes `{tag:3.0:010000}`. You can also type Longshot's own forms, such as `{page}` or `{color:highlight}`, which its documentation marks as preview. `{{` and `}}` are braces.
+
+A line is left out, with a warning, when it is empty, fuzzy, not a valid tag or brace, holds a tab or another control character, or is over Longshot's limits (16384 bytes, 255 parameter bytes in a tag). A line deleted from a file is not removed from the game. A locale file written from another version of its archive or of the converter is not exported at all.
+
+**Text tags need a Longshot build that reads them.** The `mod-api` branch at `5c1cd9f5b` does. The `editor-mod` build `806715ede` does not: from its source, it would show `{tag:...}` as written. See [formats.md](formats.md#longshot-text-patches).
 
 ## Event scripts
 
@@ -105,13 +113,22 @@ The scripts come from the dump: `events/` has its own `.gitignore`, and they mus
 
 1. Open an age-specific map or one of its actor subscenes in the Godot editor.
 2. Move, rotate, or scale an imported actor instance. Edit the shared area scene to change a common placement in both ages. For an age-only override, edit the instance in that age's scene with **Editable Children**. On scenes imported before this exporter was added, preserve the actor name so Forge can recover its original hash.
-3. In the **OcarinaForge** dock, enter a mod ID such as `local/my-field-edits`, then choose **Export Longshot Mod…** and select Longshot's `mods` folder. The dialog starts there when the dump folder is a game folder that has one. Forge writes the mod to `mods/<owner>/<name>/`. Turn it on in Longshot's Mods tab.
+3. In the **OcarinaForge** dock, enter a mod ID such as `local/my-field-edits`, then choose **Export Longshot Mod…** and select Longshot's `mods` folder. Builds from the `mod-api` branch read only the profile's `mods` folder, beside its `profile.json`. Older builds read the game folder's. The dialog starts in the folder last exported to, else in the game folder's. Forge writes the mod to `mods/<owner>/<name>/`. Turn it on in Longshot's Mods tab.
 
-Export saves open scenes and compares the generated maps with the original dump. Longshot addresses each changed placement by its original bank and 64-bit hash. The mod folder holds `mod.json`, the patch files, an empty `romfs/`, and `.ocarina-forge.json`, which lists the patches Forge wrote. A later export replaces those patches and removes the ones no longer needed. It keeps an existing `mod.json` and other files you added. Forge refuses a non-empty mod folder that has no `.ocarina-forge.json`; move or delete it first. When there are no changed transforms, Forge writes nothing and leaves an earlier export as it is. Export reports ambiguous identities, removals, and transforms it cannot represent. To add a copy of an imported actor, duplicate its instance, keep the original name, and use a distinct name for the copy. The copy gets a separate placement ID and uses the actor class defaults.
+Export saves open scenes and compares the generated maps with the original dump. Longshot addresses each changed placement by its original bank and 64-bit hash. The mod folder holds `mod.json`, the patch files, an empty `romfs/`, and `.ocarina-forge.json`, which lists the patches Forge wrote. A later export replaces those patches and removes the ones no longer needed. It keeps an existing `mod.json` and other files you added. Forge refuses a non-empty mod folder that has no `.ocarina-forge.json`; move or delete it first. When there are no changed transforms and no changed text, Forge writes nothing and leaves an earlier export as it is. Export reports ambiguous identities, removals, and transforms it cannot represent. To add a copy of an imported actor, duplicate its instance, keep the original name, and use a distinct name for the copy. The copy gets a separate placement ID and uses the actor class defaults.
 
 To bring an actor from another map, copy its instance from that map and paste it into the destination map, either under **Actors** or at the map root. Keep its placement metadata. Forge finds the original in the banks of the project's generated maps and adds it to the destination's static or dynamic bank, matching the original's kind. The same applies to a copy between the child and adult versions of a map. Placement parameters (`Dynamic`), links, and baked collision are not copied, and the export warns for each such addition. Both maps must be part of the same project. A model scene dragged straight from `models/` has no placement identity and is not exported. Whether a given actor works in its new map has not been tested in the game.
 
-This export covers placement transforms and added copies. Model resources, terrain, lighting, behavior and baked collision are outside that scope.
+The export warns about model changes it cannot include:
+
+- a generated model scene with an added, removed, renamed, moved, or hidden mesh, another model's mesh or material, a mesh built in the editor, or another kind of node;
+- a node added inside a placed actor, or a mesh changed there through **Editable Children**;
+- a mesh on its own in a map, such as one copied out of a model;
+- a placed actor that was made local.
+
+Edits inside mesh, material, and texture files, and to skeleton poses or animations, are not detected. The warnings are in the Output panel.
+
+This export covers placement transforms, added copies, and changed text. Model resources, terrain, lighting, behavior and baked collision are outside that scope.
 
 Use a Longshot build that supports placement patches. If verifying from a terminal, Godot can run the same exporter. `$output` is the `mods` folder:
 

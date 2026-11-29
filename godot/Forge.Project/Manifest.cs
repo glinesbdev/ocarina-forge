@@ -90,6 +90,10 @@ public sealed class ProjectRequest
 
     [JsonPropertyName("modelPrefix")]
     public string ModelPrefix { get; set; } = "";
+
+    /// <summary>The Longshot mods folder last exported to.</summary>
+    [JsonPropertyName("modsFolder")]
+    public string ModsFolder { get; set; } = "";
 }
 
 public static class ManifestStore
