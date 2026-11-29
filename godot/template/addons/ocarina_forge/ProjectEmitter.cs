@@ -89,8 +89,12 @@ public static partial class ProjectEmitter
     static EventScripts.Result WriteEvents(DumpFolder dump, ManifestDocument? existing, string projectDir)
     {
         var result = EventScripts.Export(dump, existing, projectDir);
-        foreach (string warning in result.Warnings) GD.PushWarning(warning);
         GD.Print($"generate event scripts {result.Files.Count} written {result.Written} skipped {result.Skipped}");
+        // The flags the scripts read start at the game's own values.
+        if (result.Files.Count > 0)
+            foreach (var (path, entry) in GameDataDefaults.Export(dump, existing, projectDir, result.Warnings))
+                result.Files[path] = entry;
+        foreach (string warning in result.Warnings) GD.PushWarning(warning);
         return result;
     }
 

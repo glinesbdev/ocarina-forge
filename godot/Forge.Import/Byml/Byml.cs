@@ -3,18 +3,19 @@ using System.Text;
 
 namespace OcarinaForge.Import;
 
-/// <summary>BYML version 7, little endian, magic <c>YB</c>. Hash maps are kept.</summary>
+/// <summary>BYML version 7, little endian (<c>YB</c>) or big endian (<c>BY</c>). Hash maps are kept.</summary>
 public static class Byml
 {
     public static object? Load(ReadOnlySpan<byte> data)
     {
-        if (data.Length < 16 || data[0] != (byte)'Y' || data[1] != (byte)'B')
-            throw new ImportException("not a little-endian BYML (expected magic YB)");
+        bool big = data.Length >= 16 && data[0] == (byte)'B' && data[1] == (byte)'Y';
+        if (data.Length < 16 || (!big && (data[0] != (byte)'Y' || data[1] != (byte)'B')))
+            throw new ImportException("not a BYML (expected magic YB or BY)");
         var bytes = data.ToArray();
-        var reader = new Reader(bytes);
-        int keysAt = (int)Bin.U32(bytes, 4);
-        int stringsAt = (int)Bin.U32(bytes, 8);
-        int rootAt = (int)Bin.U32(bytes, 12);
+        var reader = new Reader(bytes, big);
+        int keysAt = (int)reader.U32(4);
+        int stringsAt = (int)reader.U32(8);
+        int rootAt = (int)reader.U32(12);
         reader.Keys = keysAt != 0 ? reader.Table(keysAt) : new List<string>();
         reader.Strings = stringsAt != 0 ? reader.Table(stringsAt) : new List<string>();
         if (rootAt == 0) return null;
@@ -24,16 +25,29 @@ public static class Byml
     sealed class Reader
     {
         readonly byte[] _data;
+        readonly bool _big;
         public List<string> Keys = new();
         public List<string> Strings = new();
 
-        public Reader(byte[] data) => _data = data;
+        public Reader(byte[] data, bool big)
+        {
+            _data = data;
+            _big = big;
+        }
+
+        public uint U32(int at) => _big ? BinaryPrimitives.ReadUInt32BigEndian(_data.AsSpan(at)) : Bin.U32(_data, at);
+        ulong U64(int at) => _big ? BinaryPrimitives.ReadUInt64BigEndian(_data.AsSpan(at)) : Bin.U64(_data, at);
+
+        /// <summary>A node's entry count, and a dictionary entry's key index.</summary>
+        int U24(int at) => _big
+            ? (_data[at] << 16) | (_data[at + 1] << 8) | _data[at + 2]
+            : _data[at] | (_data[at + 1] << 8) | (_data[at + 2] << 16);
 
         public List<string> Table(int at)
         {
-            int count = _data[at + 1] | (_data[at + 2] << 8) | (_data[at + 3] << 16);
+            int count = U24(at + 1);
             var offsets = new int[count + 1];
-            for (int i = 0; i <= count; i++) offsets[i] = (int)Bin.U32(_data, at + 4 + 4 * i);
+            for (int i = 0; i <= count; i++) offsets[i] = (int)U32(at + 4 + 4 * i);
             var result = new List<string>(count);
             for (int i = 0; i < count; i++)
             {
@@ -51,7 +65,7 @@ public static class Byml
             if (kind == 0xA0) return Strings[(int)raw];
             if (kind == 0xA1)
             {
-                int size = (int)Bin.U32(_data, (int)raw);
+                int size = (int)U32((int)raw);
                 var blob = new byte[size];
                 Buffer.BlockCopy(_data, (int)raw + 4, blob, 0, size);
                 return blob;
@@ -60,22 +74,22 @@ public static class Byml
             if (kind == 0xD1) return unchecked((int)raw);
             if (kind == 0xD2) return BitConverter.UInt32BitsToSingle(raw);
             if (kind == 0xD3) return new BymlU32(raw);
-            if (kind == 0xD4) return new BymlS64(Bin.I64(_data, (int)raw));
-            if (kind == 0xD5) return new BymlU64(Bin.U64(_data, (int)raw));
-            if (kind == 0xD6) return new BymlF64(BitConverter.Int64BitsToDouble(Bin.I64(_data, (int)raw)));
+            if (kind == 0xD4) return new BymlS64(unchecked((long)U64((int)raw)));
+            if (kind == 0xD5) return new BymlU64(U64((int)raw));
+            if (kind == 0xD6) return new BymlF64(BitConverter.Int64BitsToDouble(unchecked((long)U64((int)raw))));
             if (kind == 0xFF) return null;
             throw new ImportException($"unknown BYML type 0x{kind:X}");
         }
 
         public object Node(int kind, int at)
         {
-            int count = _data[at + 1] | (_data[at + 2] << 8) | (_data[at + 3] << 16);
+            int count = U24(at + 1);
             if (kind == 0xC0)
             {
                 int vals = at + 4 + ((count + 3) & ~3);
                 var list = new List<object?>(count);
                 for (int i = 0; i < count; i++)
-                    list.Add(Value(_data[at + 4 + i], Bin.U32(_data, vals + 4 * i)));
+                    list.Add(Value(_data[at + 4 + i], U32(vals + 4 * i)));
                 return list;
             }
             if (kind == 0xC1)
@@ -84,8 +98,8 @@ public static class Byml
                 for (int i = 0; i < count; i++)
                 {
                     int pos = at + 4 + 8 * i;
-                    int key = _data[pos] | (_data[pos + 1] << 8) | (_data[pos + 2] << 16);
-                    dict[Keys[key]] = Value(_data[pos + 3], Bin.U32(_data, pos + 4));
+                    int key = U24(pos);
+                    dict[Keys[key]] = Value(_data[pos + 3], U32(pos + 4));
                 }
                 return dict;
             }
@@ -100,7 +114,7 @@ public static class Byml
                     for (int i = 0; i < count; i++)
                     {
                         int pos = at + 4 + stride * i;
-                        map[Bin.U64(_data, pos)] = Value(_data[typesAt + i], Bin.U32(_data, pos + stride - 4));
+                        map[U64(pos)] = Value(_data[typesAt + i], U32(pos + stride - 4));
                     }
                     return map;
                 }
@@ -108,7 +122,7 @@ public static class Byml
                 for (int i = 0; i < count; i++)
                 {
                     int pos = at + 4 + stride * i;
-                    narrow[Bin.U32(_data, pos)] = Value(_data[typesAt + i], Bin.U32(_data, pos + stride - 4));
+                    narrow[U32(pos)] = Value(_data[typesAt + i], U32(pos + stride - 4));
                 }
                 return narrow;
             }

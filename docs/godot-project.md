@@ -109,6 +109,22 @@ Fork branches run together and meet at the join. In a timeline, `Perform` should
 
 The scripts come from the dump: `events/` has its own `.gitignore`, and they must not be committed or shared. A script is rewritten only when its flow or the converter changes, so an edit stays until then.
 
+## Play a conversation
+
+After **Import event flows** and a build, open `res://addons/ocarina_forge/events/event_player.tscn` and run it with **F6**. It starts on a short talk, `Npc_Kokiri_008_Child` at `SwordOnly_Choice`. Pick a flow by name, an entry point, and a language, then choose **Play**. Click or press Enter to read on, and pick an answer when asked.
+
+`DialogueEventHost` carries out these calls: `EventTalk` with its answers, `EventWait` (frames at 30 a second, which has not been measured), setting a bool or int game flag and adding to an int, the matching flag queries, answers, random choices, whether the player is a child (yes, unless the host is told otherwise), and the recent-talk flag. Flags start at the dump's values in `res://events/gamedata.json` and are not saved. Array flags and `BoolExp` expressions are not supported.
+
+Every other action is logged and skipped. Every other query ends the flow, so some conversations stop early. Colours, page breaks, and inserted int values are shown; emotion, animation, pause, size, and grammar tags are ignored.
+
+Without a screen, `--play-event <Flow>:<Entry>` prints the talk. `--answers 0,1` picks answers in order, and `--locale` sets the language:
+
+```powershell
+& $godot --headless --path $project -- --play-event Npc_Kokiri_008_Child:SwordOnly_Choice --answers 1
+```
+
+A game uses the same host with its own `IDialogueView`.
+
 ## Export a Longshot placement mod
 
 1. Open an age-specific map or one of its actor subscenes in the Godot editor.
@@ -152,7 +168,7 @@ addons/ocarina_forge/          plugin, writer, and the Forge DLLs
 textures/<name>.res            shared compressed textures
 materials/water.tres
 locale/<locale>.po             the game's text, one file per language
-events/<Flow>.cs               converted event flows and timelines, and resources.json
+events/<Flow>.cs               converted event flows and timelines, resources.json, and gamedata.json
 models/<Model>/<Model>.tscn    Skeleton3D, AnimationPlayer, one mesh node per part
 models/<Model>/animations.res   linked AnimationLibrary when the model has clips
 models/<Model>/meshes/<part>_lodN.res

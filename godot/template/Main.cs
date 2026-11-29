@@ -49,6 +49,15 @@ public partial class Main : Node3D
             GetTree().Quit(ProjectEmitter.ImportEvents());
             return;
         }
+        if (args.TryGetValue("play-event", out string? play))
+        {
+            var parts = play.Split(':', 2);
+            var answers = args.GetValueOrDefault("answers", "").Split(',', StringSplitOptions.RemoveEmptyEntries)
+                .Select(int.Parse);
+            GetTree().Quit(OcarinaForge.Events.TranscriptPlayer.Play(parts[0], parts.Length > 1 ? parts[1] : "",
+                answers, args.GetValueOrDefault("locale", "en_US")));
+            return;
+        }
         if (args.TryGetValue("export-longshot", out string? output))
         {
             string project = ProjectSettings.GlobalizePath("res://");

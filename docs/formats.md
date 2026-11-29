@@ -88,6 +88,22 @@ That branch's `content` crate was built outside the game and given Forge's patch
 
 The same branch loads a player's mods only from the profile's `mods` folder, in the order of `profile.json`; the game folder's `mods` is not read. A folder with a `mod.json` (or `mod.toml`) there is a mod, at `mods/<owner>/<name>/` of its id or directly in `mods`. The `editor-mod` build `806715ede` reads the game folder's `mods`, and its `host/mod_text.h` writes no control tags.
 
+## Game data flags
+
+`GameData/GameDataList.Product.<version>.byml.zs` is a big-endian BYML (`BY`) in the checked dumps. `Data` holds a list for each kind. `Bool` (11,292 rows) and `Int` (1,259 rows) rows have `Hash`, the MurmurHash3 x86 32 of the flag's name with seed 0, and `DefaultValue`. Longshot's [files.md](https://git.magicbean.dev/MagicBeanDev/Longshot/src/branch/mod-api/docs/modding/files.md) names the hash.
+
+`EventQueryHavePlayedEvent` names an event in `EventName`; for all 23 names the flows use, `HavePlayedEvent.<EventName>` is a `Bool` row. `EventExecuteProgressChallengeStep` names a `ChallengeName`; for all 43 used, `Step_<ChallengeName>` is an `Enum` row. All 143 names that `EventQueryIsGameDataBoolExp` uses are `BoolExp` rows.
+
+A `BoolExp` row's `Values` is a list of tokens, each a list that starts with a u64 operator number. Frequent ones are 2, 0, 10, 16, 12, 15 and 19 with one operand, and 3, 4 and 5 with none. after-the-ocarina's notes read 0 as pushing a bool flag by hash, 10 as pushing another expression, 3 as AND and 5 as NOT. The rest are not worked out, and Forge evaluates no expression.
+
+Longshot's `game.flags.get` looks a name up by its hash in the Bool, Int, Float, Enum, Text and UInt containers. It has no `BoolExp` container.
+
+## Dialogue calls
+
+- `EventTalk` has `MessageId`, `ChoiceNumber`, and `ChoiceLabel1` onward. An answer's text is in the same message file under the label number in four digits. In `Npc_Kokiri_008_Child`, labels `0001` and `0000` are the two answers, and case 0 of the following `EventQueryTalkChoice2` goes to the first.
+- `EventQueryIsGameDataBool` takes case 0 for a set flag. `EventQueryIsGameDataInt` takes 0, 1, or 2 for less than, equal to, or greater than its `Value`. `EventQueryPlayerIsChild` takes 0 for a child, and `EventQueryIsOnRecentTalkFlag` takes 0 for a repeat talk. The last three are from after-the-ocarina's notes and have not been checked by Forge.
+- Message tag `0:4` starts a page. `0:3` sets a colour by a u16 index, with `FFFF` to return. Tags in group 2 carry a value name as a u16 length and ASCII. `201:13` appears before item names, so it is treated as grammar and ignored.
+
 ## Event flows
 
 `Event/EventFlow/<name>.bfevfl.zs` is a little-endian `BFEVFL` file, version bytes `00 04 00 00` in every file checked. Longshot's modding API and `docs/dev` were checked first and do not describe the layout. The `modding-with-editor` and `v3.2.0` dumps hold 914 files: 653 with one flowchart and 261 with one timeline. Thirteen names also have a `<name>.110.bfevfl.zs`. Forge takes the highest number, which has not been checked against `EventFlowFileEntry`.

@@ -50,7 +50,7 @@ public class UnimplementedEventHost : IEventHost
         return Task.FromResult<uint?>(null);
     }
 
-    void Report(string kind, EventCall call)
+    protected virtual void Report(string kind, EventCall call)
     {
         if (_seen.Add($"{kind} {call.Actor} {call.Name}"))
             GD.PushWarning($"{call.Script}: unimplemented {kind} {call.Actor}.{call.Name}");
