@@ -49,6 +49,15 @@ public partial class OcarinaPlugin : EditorPlugin
             EditorInterface.Singleton.GetResourceFilesystem().Scan();
         };
         root.AddChild(text);
+        var events = new Button { Text = "Import event flows", Disabled = request.ModelsOnly };
+        events.Pressed += () =>
+        {
+            status.Text = ProjectEmitter.ImportEvents() == 0
+                ? "Event scripts are in res://events. Build the project to compile them."
+                : "Event import failed. The Output panel has the reason.";
+            EditorInterface.Singleton.GetResourceFilesystem().Scan();
+        };
+        root.AddChild(events);
         var modId = new LineEdit
         {
             PlaceholderText = "Mod ID (owner/name)",

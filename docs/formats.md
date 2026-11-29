@@ -78,6 +78,41 @@ A control tag is the code unit `0x0E`, then u16 group, u16 type, u16 parameter s
 
 Reading the `v3.2.0` and `modding-with-editor` dumps gave 21,138 labelled texts per language, with the same count in all 16, and no file or label error. The most frequent tags in `USen` are `3:0`, `5:1`, `4:0`, `0:3`, and `0:4`. Notes from after-the-ocarina describe `3:0` as an emotion, `4:0` as an animation, `5:1` as a pause, `0:4` as a new page, and `0:3` as a colour. Forge has not checked those meanings.
 
+## Event flows
+
+`Event/EventFlow/<name>.bfevfl.zs` is a little-endian `BFEVFL` file, version bytes `00 04 00 00` in every file checked. Longshot's modding API and `docs/dev` were checked first and do not describe the layout. The `modding-with-editor` and `v3.2.0` dumps hold 914 files: 653 with one flowchart and 261 with one timeline. Thirteen names also have a `<name>.110.bfevfl.zs`. Forge takes the highest number, which has not been checked against `EventFlowFileEntry`.
+
+Pointers are u64 offsets from the start of the file. A string is a u16 length and UTF-8. A dictionary is `DIC `, a u32 count, then count + 1 entries of 16 bytes whose last eight point to the key; the first entry is the root.
+
+Header: `FF FE` at `+0x0C`, a u32 pointer to the file name's characters at `+0x10`, u16 flowchart and timeline counts at `+0x20` and `+0x22`, and pointers to the two pointer arrays at `+0x28` and `+0x38`.
+
+| Record | Size | Fields |
+|---|---|---|
+| Flowchart `EVFL` | 0x48 | u16 actors `+0x10`, events `+0x16`, entry points `+0x18`; name `+0x20`; actor, event, entry dictionary, and entry arrays at `+0x28` to `+0x40` |
+| Actor | 0x38 | name, second name, argument name, action names, query names, parameters; u16 action and query counts at `+0x30` |
+| Event | 0x30 | name; u8 type at `+0x08`; fields below |
+| Entry point | 0x20 | variable dictionary `+0x08`, variables `+0x10`, u16 variable count `+0x1A`, u16 first event `+0x1C` |
+| Timeline `TLIN` | | f32 duration `+0x10`; u16 actors, actions, clips, one-shots, sub-timelines, cuts from `+0x14`; name `+0x20`; actors `+0x28`, clips `+0x30`, one-shots `+0x38`, sub-timelines `+0x48`, cuts `+0x50` |
+| Clip | 0x18 | f32 start, f32 duration, u16 actor, u16 action, parameters `+0x10` |
+
+Event types, with u16 fields from `+0x0A`. `0xFFFF` as a next event ends the flow.
+
+| Type | Meaning | Fields |
+|---|---|---|
+| 0 | action | next, actor, action; parameters `+0x10` |
+| 1 | switch | case count, actor, query; parameters `+0x10`, cases `+0x18` |
+| 2 | fork | branch count, join event; u16 branch events at `+0x10` |
+| 3 | join | next |
+| 4 | sub-flow | next; parameters `+0x10`, flowchart `+0x18` (empty for the same one), entry `+0x20` |
+| 5 | sub-flow switch | case count; parameters `+0x10`, cases `+0x18`, flowchart `+0x20`, entry `+0x28` |
+| 6 | return | u32 value at `+0x0C` |
+
+A case is eight bytes: u32 value, u16 next event. A type 5 case matches the value a type 6 event of the called flow returns. The meanings of types 5 and 6 were read from how their values pair up in the files; they have not been watched in the game.
+
+A parameter list is a container: u8 type 1, u16 count at `+0x02`, a key dictionary at `+0x08`, then a pointer per item. An item is u8 type, u16 count, and its values from `+0x10`: 0 argument (string), 2 int, 3 bool (nonzero is true), 4 float, 5 string, 9 float array, 12 actor identifier (two strings). Those are the types seen in event parameters. The reader also accepts int, bool, and string arrays as 7, 8, and 10. An entry variable is eight bytes of value or a pointer to an array, a u16 count, and the u8 type; the flows hold ints and bools.
+
+`EventTalk` and the balloon actions name their text in `MessageId` or `MessageID` as `<message file>:<label>`, the same string as the locale key. Of 10,197 distinct keys in the converted scripts, 10 are not in the `USen` text. Those listed in a check were in `Npc_Kokiri_001_Shop_Child`. Timeline time units have not been measured.
+
 ## Actor placement
 
 Fields the editor treats as the actor header:

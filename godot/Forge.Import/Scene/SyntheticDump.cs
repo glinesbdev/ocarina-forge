@@ -30,6 +30,10 @@ public static class SyntheticDump
                 ["TerrainScenePosition"] = new Dictionary<string, object?> { ["X"] = 0f, ["Y"] = 0f, ["Z"] = 0f },
             }));
         File.WriteAllBytes(Path.Combine(romfs, "TerrainArc", "Field.tscb"), Tscb());
+        Directory.CreateDirectory(Path.Combine(romfs, "Event", "EventFlow"));
+        var events = SyntheticEventFlow.Sample();
+        foreach (var file in new[] { events.Flow, events.Timeline })
+            File.WriteAllBytes(Path.Combine(romfs, "Event", "EventFlow", file.Name + ".bfevfl"), SyntheticEventFlow.Write(file));
         Directory.CreateDirectory(Path.Combine(romfs, "Mals"));
         File.WriteAllBytes(Path.Combine(romfs, "Mals", "USen.Product.110.sarc"), SarcArchive.Pack(new Dictionary<string, byte[]>
         {

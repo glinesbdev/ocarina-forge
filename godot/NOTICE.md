@@ -9,6 +9,7 @@ People and libraries this work depends on or follows:
 - **KaboWabo / Kabosune** — terrain and texture notes already recorded in this repo's format docs.
 - **BfresLibrary** (KillzXGaming / Syroot) — the vertex-format id list (big-endian ushorts such as `_F32_3` = `0x0518`), the public Switch FSKA header for major 9 and 10 (flags, absolute offsets, curve element counts), and the FSKL matrix-list order (smooth entries first, the u16 at `+0x3A`, then rigid entries, the u16 at `+0x3C`). This spike does not link or copy that library. The FSKA reader follows that published header and the documented curve evaluation (value, out-slope, in-slope); it was checked with a hand-built clip, not a retail file. https://github.com/KillzXGaming/BfresLibrary
 - **Switch Toolbox** (KillzXGaming) — reference for how a displayed mesh indexes that combined matrix list, and for a rigid vertex storing an index into the rigid half. No code from it is included. https://github.com/KillzXGaming/Switch-Toolbox
+- **evfl** (leoetlino) — the community's description of the event flow format. Forge has its own reader, checked against the dump; no code from the library is included. https://github.com/zeldamods/evfl
 - **NuxsGit** — reference only. No code from it is included.
 - **ZstdSharp.Port 0.8.5** (Oleg Stepanischev) — MIT. Used to decompress zstd frames and dictionary packs. https://github.com/oleg-st/ZstdSharp
 - **zstd** (Meta / Facebook) — the format ZstdSharp ports. BSD license, https://github.com/facebook/zstd

@@ -224,6 +224,8 @@ public class ProjectPlanTests
         Assert.Contains("msgid \"ActorMsg/Tree:Name\"", File.ReadAllText(locale));
         Assert.Contains("res://locale/en_US.po", File.ReadAllText(Path.Combine(project, "project.godot")));
         Assert.Equal("locale", ManifestStore.Load(project)!.Files["res://locale/en_US.po"].Kind);
+        Assert.True(File.Exists(ProjectPaths.Disk(project, "res://events/Sample_Talk.cs")));
+        Assert.Equal("event-script", ManifestStore.Load(project)!.Files["res://events/Sample_Demo.cs"].Kind);
         string modelText = File.ReadAllText(scene);
         Assert.Contains("Skeleton3D", modelText);
         Assert.Contains("AnimationPlayer", modelText);

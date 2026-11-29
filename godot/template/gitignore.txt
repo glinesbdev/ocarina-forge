@@ -8,5 +8,6 @@ textures/
 materials/
 maps/
 locale/
+/events/
 *.uid
 field-loop-160m.json

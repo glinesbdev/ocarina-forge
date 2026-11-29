@@ -69,6 +69,38 @@ A script reads a text with `Tr("EventFlowMsg/Npc_Kokiri_Saria_Child:<label>")`: 
 
 Control tags stay in the text as markers (see [formats.md](formats.md#message-files)). Nothing in the project interprets them yet, so a `Label` shows them as written. The files hold the game's text: `locale/` has its own `.gitignore`, and they must not be committed or shared. A text file is rewritten only when its source archive changes, so a hand edit stays until then. A model catalog gets no text.
 
+## Event scripts
+
+Generating a map project converts every event flow and timeline in the dump to a C# script in `res://events/`. For an existing project, choose **Import event flows** in the dock, or run the command below. Then build the project to compile the scripts.
+
+```powershell
+& $godot --headless --path $project -- --import-events
+```
+
+A flow becomes a class on `EventFlow`, and a timeline a class on `EventTimeline`, in the namespace `OcarinaForge.Events`. The runtime is `addons/ocarina_forge/events/EventRuntime.cs`. The scripts hold the order of steps, branches, forks, calls between flows, and every parameter. They do not hold what an action or a query does. A game supplies that as an `IEventHost`:
+
+```csharp
+public partial class MyHost : UnimplementedEventHost
+{
+    public override Task Perform(EventCall call)
+    {
+        if (call.Name != "EventTalk") return base.Perform(call);
+        GD.Print(TranslationServer.Translate(call.Parameters["MessageId"].AsString()));
+        return Task.CompletedTask;
+    }
+}
+
+await new Npc_Kokiri_Saria_Child().Run(new MyHost(), entryPoint);
+```
+
+`UnimplementedEventHost` logs each action and query it has not been taught, once. An unanswered query returns null and ends the flow, as does a value with no case. For the true-or-false queries measured by after-the-ocarina, case 0 is true. A flow that loops or calls itself needs a host that waits: the runtime stops a run after 100,000 steps, or 48 nested calls and forks, without a wait.
+
+Fork branches run together and meet at the join. In a timeline, `Perform` should start the work and return; `Finish` reports the end of a clip and `AdvanceTo` waits for a time in the file's own units. Sub-timelines and cuts are not played.
+
+`res://events/resources.json` lists the actors, actions, queries, text keys, animation names, camera scenes, and sound names each script refers to. Only the text has an exporter that matches those names.
+
+The scripts come from the dump: `events/` has its own `.gitignore`, and they must not be committed or shared. A script is rewritten only when its flow or the converter changes, so an edit stays until then.
+
 ## Export a Longshot placement mod
 
 1. Open an age-specific map or one of its actor subscenes in the Godot editor.
@@ -103,6 +135,7 @@ addons/ocarina_forge/          plugin, writer, and the Forge DLLs
 textures/<name>.res            shared compressed textures
 materials/water.tres
 locale/<locale>.po             the game's text, one file per language
+events/<Flow>.cs               converted event flows and timelines, and resources.json
 models/<Model>/<Model>.tscn    Skeleton3D, AnimationPlayer, one mesh node per part
 models/<Model>/animations.res   linked AnimationLibrary when the model has clips
 models/<Model>/meshes/<part>_lodN.res

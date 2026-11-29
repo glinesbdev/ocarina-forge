@@ -18,6 +18,7 @@ public static partial class ProjectEmitter
             if (request.ModelsOnly) return GenerateCatalog(projectDir, request, dump);
             // Text first: scripts and scenes refer to its keys.
             var text = WriteText(dump, ManifestStore.Load(projectDir), projectDir);
+            var events = WriteEvents(dump, ManifestStore.Load(projectDir), projectDir);
             IEnumerable<MapAreas> groups = request.SelectedBancs.Count == 0
                 ? [MapAreas.Read(dump, request.Banc)]
                 : MapSelection.Resolve(dump, request.SelectedBancs)
@@ -27,7 +28,7 @@ public static partial class ProjectEmitter
             var textureOwners = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
             string selectedBanc = FieldLoader.FindBanc(dump, request.Banc)!;
             var manifest = new ManifestDocument { Dump = dump.Root, Banc = selectedBanc };
-            foreach (var (path, entry) in text.Files)
+            foreach (var (path, entry) in text.Files.Concat(events.Files))
             {
                 existing.Files[path] = entry;
                 manifest.Files[path] = entry;
@@ -57,15 +58,24 @@ public static partial class ProjectEmitter
     }
 
     /// <summary>Writes the game's text into an existing project without regenerating its scenes.</summary>
-    public static int ImportText()
+    public static int ImportText() => ImportInto((dump, manifest, projectDir) =>
+        WriteText(dump, manifest, projectDir).Files);
+
+    /// <summary>
+    /// Converts the event flows into an existing project, with the text they refer to. Build the project afterwards.
+    /// </summary>
+    public static int ImportEvents() => ImportInto((dump, manifest, projectDir) =>
+        WriteText(dump, manifest, projectDir).Files.Concat(WriteEvents(dump, manifest, projectDir).Files));
+
+    static int ImportInto(Func<DumpFolder, ManifestDocument, string, IEnumerable<KeyValuePair<string, ManifestEntry>>> write)
     {
         string projectDir = ProjectSettings.GlobalizePath("res://");
         try
         {
             var dump = DumpFolder.Open(ManifestStore.LoadRequest(projectDir).Dump);
             var manifest = ManifestStore.Load(projectDir)
-                ?? throw new InvalidOperationException("Generate the project before importing its text.");
-            foreach (var (path, entry) in WriteText(dump, manifest, projectDir).Files) manifest.Files[path] = entry;
+                ?? throw new InvalidOperationException("Generate the project before importing into it.");
+            foreach (var (path, entry) in write(dump, manifest, projectDir).ToList()) manifest.Files[path] = entry;
             ManifestStore.Save(projectDir, manifest);
             return 0;
         }
@@ -74,6 +84,14 @@ public static partial class ProjectEmitter
             GD.PrintErr(exc);
             return 1;
         }
+    }
+
+    static EventScripts.Result WriteEvents(DumpFolder dump, ManifestDocument? existing, string projectDir)
+    {
+        var result = EventScripts.Export(dump, existing, projectDir);
+        foreach (string warning in result.Warnings) GD.PushWarning(warning);
+        GD.Print($"generate event scripts {result.Files.Count} written {result.Written} skipped {result.Skipped}");
+        return result;
     }
 
     static GameText.Result WriteText(DumpFolder dump, ManifestDocument? existing, string projectDir)
