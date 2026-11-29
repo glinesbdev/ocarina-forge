@@ -40,6 +40,15 @@ public partial class OcarinaPlugin : EditorPlugin
         root.AddChild(new Label { Text = "Ocarina Forge" });
         root.AddChild(path);
         root.AddChild(button);
+        var text = new Button { Text = "Import game text", Disabled = request.ModelsOnly };
+        text.Pressed += () =>
+        {
+            status.Text = ProjectEmitter.ImportText() == 0
+                ? "Game text is in res://locale."
+                : "Text import failed. The Output panel has the reason.";
+            EditorInterface.Singleton.GetResourceFilesystem().Scan();
+        };
+        root.AddChild(text);
         var modId = new LineEdit
         {
             PlaceholderText = "Mod ID (owner/name)",

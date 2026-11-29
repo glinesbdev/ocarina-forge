@@ -67,6 +67,17 @@ A path with no entry is not added, except when a patch asks for one. The tapestr
 
 Scene export uses this formula and refuses a banc that has no row. The After the Ocarina engine writes the table with `rewrite_hashed`, including those two new rows.
 
+## Message files
+
+Text is in `Mals/<region><language>.Product.<version>.sarc.zs`, 16 archives in the checked dumps, each holding `.msbt` files. Longshot's [files.md](https://git.magicbean.dev/MagicBeanDev/Longshot/src/branch/mod-api/docs/modding/files.md) names these archives and their `texts` patches. An MSBT file starts `MsgStdBn`, has `FF FE` at `+0x08`, the encoding at `+0x0C` (0 UTF-8, 1 UTF-16), the version at `+0x0D`, and a u16 section count at `+0x0E`. Sections start at `+0x20`: a four-byte magic, a u32 size, eight bytes of padding, then the body, aligned to 16.
+
+- `LBL1`: u32 group count, then per group a u32 label count and a u32 offset from the body. A label is a u8 length, the name, and a u32 text index.
+- `TXT2`: u32 text count, then a u32 offset per text from the body. A text ends at a zero code unit.
+
+A control tag is the code unit `0x0E`, then u16 group, u16 type, u16 parameter size, and the parameters. `0x0F` closes a tag and is followed by u16 group and u16 type. Parameters can contain zero bytes, so a reader has to step over tags to find the end of a text. Forge writes `{group:type:hex}` and `{/group:type}`, and doubles literal braces.
+
+Reading the `v3.2.0` and `modding-with-editor` dumps gave 21,138 labelled texts per language, with the same count in all 16, and no file or label error. The most frequent tags in `USen` are `3:0`, `5:1`, `4:0`, `0:3`, and `0:4`. Notes from after-the-ocarina describe `3:0` as an emotion, `4:0` as an animation, `5:1` as a pause, `0:4` as a new page, and `0:3` as a colour. Forge has not checked those meanings.
+
 ## Actor placement
 
 Fields the editor treats as the actor header:

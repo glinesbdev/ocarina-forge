@@ -30,6 +30,11 @@ public static class SyntheticDump
                 ["TerrainScenePosition"] = new Dictionary<string, object?> { ["X"] = 0f, ["Y"] = 0f, ["Z"] = 0f },
             }));
         File.WriteAllBytes(Path.Combine(romfs, "TerrainArc", "Field.tscb"), Tscb());
+        Directory.CreateDirectory(Path.Combine(romfs, "Mals"));
+        File.WriteAllBytes(Path.Combine(romfs, "Mals", "USen.Product.110.sarc"), SarcArchive.Pack(new Dictionary<string, byte[]>
+        {
+            ["ActorMsg/Tree.msbt"] = SyntheticMsbt.Write([("Name", "A \"quiet\" tree"u8.ToArray())]),
+        }));
         File.WriteAllBytes(Path.Combine(romfs, "TerrainArc", "Field", "ground.hght"), Height());
         return root;
     }

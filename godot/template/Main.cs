@@ -39,6 +39,11 @@ public partial class Main : Node3D
             GetTree().Quit(ProjectEmitter.Generate());
             return;
         }
+        if (args.ContainsKey("import-text"))
+        {
+            GetTree().Quit(ProjectEmitter.ImportText());
+            return;
+        }
         if (args.TryGetValue("export-longshot", out string? output))
         {
             string project = ProjectSettings.GlobalizePath("res://");

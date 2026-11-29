@@ -220,6 +220,10 @@ public class ProjectPlanTests
         Assert.True(File.Exists(actors));
         Assert.Contains(MapPaths.ForBanc(FieldLoader.DefaultBanc).Actors, File.ReadAllText(map));
         Assert.True(File.Exists(manifest));
+        string locale = ProjectPaths.Disk(project, "res://locale/en_US.po");
+        Assert.Contains("msgid \"ActorMsg/Tree:Name\"", File.ReadAllText(locale));
+        Assert.Contains("res://locale/en_US.po", File.ReadAllText(Path.Combine(project, "project.godot")));
+        Assert.Equal("locale", ManifestStore.Load(project)!.Files["res://locale/en_US.po"].Kind);
         string modelText = File.ReadAllText(scene);
         Assert.Contains("Skeleton3D", modelText);
         Assert.Contains("AnimationPlayer", modelText);

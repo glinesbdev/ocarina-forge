@@ -57,6 +57,18 @@ The field writer saves actor placements as external scene references in a compre
 
 The long line visible in child Epona's cutscene preview connects `Root` to `Skl_Root`. Godot draws it as a skeleton link. The child cutscene moves `Skl_Root` away from the local origin by up to about 13 m while the limbs keep their proportions. The catalog preserves that authored movement.
 
+## Game text
+
+Generating a map project writes the dump's text as gettext files, one per language, in `res://locale/`, and adds them to `internationalization/locale/translations` in `project.godot`. For an existing project, choose **Import game text** in the dock, or run:
+
+```powershell
+& $godot --headless --path $project -- --import-text
+```
+
+A script reads a text with `Tr("EventFlowMsg/Npc_Kokiri_Saria_Child:<label>")`: the message file inside the language archive without `.msbt`, a colon, and the label. The locales are `de_DE`, `en_GB`, `en_US`, `es_ES`, `es_MX` (from `USes`), `fr_CA` (from `USfr`), `fr_FR`, `it_IT`, `ja_JP`, `ko_KR`, `nl_NL`, `pl_PL`, `pt_BR`, `ru_RU`, `zh_CN`, and `zh_TW`.
+
+Control tags stay in the text as markers (see [formats.md](formats.md#message-files)). Nothing in the project interprets them yet, so a `Label` shows them as written. The files hold the game's text: `locale/` has its own `.gitignore`, and they must not be committed or shared. A text file is rewritten only when its source archive changes, so a hand edit stays until then. A model catalog gets no text.
+
 ## Export a Longshot placement mod
 
 1. Open an age-specific map or one of its actor subscenes in the Godot editor.
@@ -90,6 +102,7 @@ addons/ocarina_forge/          plugin, writer, and the Forge DLLs
 .ocarina/manifest.json         each output, its romfs sources, and a source hash
 textures/<name>.res            shared compressed textures
 materials/water.tres
+locale/<locale>.po             the game's text, one file per language
 models/<Model>/<Model>.tscn    Skeleton3D, AnimationPlayer, one mesh node per part
 models/<Model>/animations.res   linked AnimationLibrary when the model has clips
 models/<Model>/meshes/<part>_lodN.res

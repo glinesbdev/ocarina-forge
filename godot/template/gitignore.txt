@@ -7,5 +7,6 @@ models/
 textures/
 materials/
 maps/
+locale/
 *.uid
 field-loop-160m.json

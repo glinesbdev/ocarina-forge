@@ -16,6 +16,8 @@ public static partial class ProjectEmitter
             var request = ManifestStore.LoadRequest(projectDir);
             var dump = DumpFolder.Open(request.Dump);
             if (request.ModelsOnly) return GenerateCatalog(projectDir, request, dump);
+            // Text first: scripts and scenes refer to its keys.
+            var text = WriteText(dump, ManifestStore.Load(projectDir), projectDir);
             IEnumerable<MapAreas> groups = request.SelectedBancs.Count == 0
                 ? [MapAreas.Read(dump, request.Banc)]
                 : MapSelection.Resolve(dump, request.SelectedBancs)
@@ -25,6 +27,11 @@ public static partial class ProjectEmitter
             var textureOwners = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
             string selectedBanc = FieldLoader.FindBanc(dump, request.Banc)!;
             var manifest = new ManifestDocument { Dump = dump.Root, Banc = selectedBanc };
+            foreach (var (path, entry) in text.Files)
+            {
+                existing.Files[path] = entry;
+                manifest.Files[path] = entry;
+            }
             foreach (var areas in groups)
             foreach (string banc in areas.Bancs)
             {
@@ -47,6 +54,44 @@ public static partial class ProjectEmitter
             GD.Print("generate failed");
             return 1;
         }
+    }
+
+    /// <summary>Writes the game's text into an existing project without regenerating its scenes.</summary>
+    public static int ImportText()
+    {
+        string projectDir = ProjectSettings.GlobalizePath("res://");
+        try
+        {
+            var dump = DumpFolder.Open(ManifestStore.LoadRequest(projectDir).Dump);
+            var manifest = ManifestStore.Load(projectDir)
+                ?? throw new InvalidOperationException("Generate the project before importing its text.");
+            foreach (var (path, entry) in WriteText(dump, manifest, projectDir).Files) manifest.Files[path] = entry;
+            ManifestStore.Save(projectDir, manifest);
+            return 0;
+        }
+        catch (Exception exc)
+        {
+            GD.PrintErr(exc);
+            return 1;
+        }
+    }
+
+    static GameText.Result WriteText(DumpFolder dump, ManifestDocument? existing, string projectDir)
+    {
+        var result = GameText.Export(dump, existing, projectDir);
+        foreach (string warning in result.Warnings) GD.PushWarning(warning);
+        GD.Print($"generate locales {result.Files.Count} written {result.Written} skipped {result.Skipped}, {result.Messages} messages written");
+        if (result.Files.Count == 0) return result;
+        const string setting = "internationalization/locale/translations";
+        var listed = ProjectSettings.GetSetting(setting, Array.Empty<string>()).AsStringArray();
+        var all = listed.Union(result.Files.Keys.Order(StringComparer.Ordinal)).ToArray();
+        if (all.Length != listed.Length)
+        {
+            ProjectSettings.SetSetting(setting, all);
+            if (ProjectSettings.Save() != Error.Ok)
+                throw new InvalidOperationException("could not add the translations to project.godot");
+        }
+        return result;
     }
 
     static ManifestDocument GenerateField(DumpFolder dump, string banc, ManifestDocument existing, string projectDir,
