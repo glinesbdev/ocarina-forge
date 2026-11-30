@@ -106,11 +106,12 @@ public static class FieldLoader
     /// The models of actors on their own, without a map. Each is loaded as a map that places it would load it.
     /// An actor whose model cannot be found has no <see cref="FieldActor.Model"/>.
     /// </summary>
-    public static ImportedField LoadActors(DumpFolder dump, IEnumerable<string> gyamls)
+    /// <param name="animations">Also read the models' animations, which a picture of them does not need.</param>
+    public static ImportedField LoadActors(DumpFolder dump, IEnumerable<string> gyamls, bool animations = true)
     {
         var field = new ImportedField();
         LoadModels(dump, gyamls.Select(gyaml => new ActorPlacement { Gyaml = gyaml, Draw = true }), field,
-            includeAnimations: true);
+            includeAnimations: animations);
         return field;
     }
 

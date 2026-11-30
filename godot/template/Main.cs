@@ -64,6 +64,27 @@ public partial class Main : Node3D
             GetTree().Quit(scene is null ? 1 : 0);
             return;
         }
+        if (args.TryGetValue("place-prefab", out string? prefab))
+        {
+            try
+            {
+                var numbers = args.GetValueOrDefault("at", "0,0,0").Split(',')
+                    .Select(text => float.Parse(text, System.Globalization.CultureInfo.InvariantCulture)).ToArray();
+                if (numbers.Length != 3 || !args.TryGetValue("map", out string? into))
+                    throw new InvalidOperationException("Use --place-prefab <name> --map <scene> --at <x,y,z>.");
+                string report = PrefabPlacer.PlaceInScene(ProjectSettings.GlobalizePath("res://"), into, prefab,
+                    new Vector3(numbers[0], numbers[1], numbers[2]), !args.ContainsKey("drop-conditions"),
+                    args.ContainsKey("indoor-areas"), args.GetValueOrDefault("age", ""));
+                GD.Print($"prefab {report}");
+                GetTree().Quit(0);
+            }
+            catch (Exception ex)
+            {
+                GD.PushError(ex.ToString());
+                GetTree().Quit(1);
+            }
+            return;
+        }
         if (args.TryGetValue("play-event", out string? play))
         {
             var parts = play.Split(':', 2);

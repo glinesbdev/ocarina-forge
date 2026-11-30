@@ -24,8 +24,23 @@ public static class LongshotPackage
     /// <param name="SrtHash">
     /// The placement's <c>SRTHash</c>, written when the map's baked collision has a row for it that holds the same.
     /// </param>
+    /// <param name="Extra">The placement's other values, such as its <c>Links</c> and <c>Presence</c>.</param>
     public sealed record PlacementAddition(ulong Hash, string Gyaml, float[] Translate, float[] Rotate, float[] Scale,
-        IReadOnlyDictionary<string, object?>? Parameters = null, uint? SrtHash = null);
+        IReadOnlyDictionary<string, object?>? Parameters = null, uint? SrtHash = null,
+        IReadOnlyDictionary<string, object?>? Extra = null);
+
+    /// <summary>A logic group a mod adds to a map's file.</summary>
+    /// <param name="Module">Its logic module's name, to speak of it by.</param>
+    /// <param name="Group">The whole group: its <c>Hash</c>, <c>Logic</c>, <c>References</c>, and other values.</param>
+    /// <param name="Creates">The file has no list of groups yet.</param>
+    public sealed record GroupAddition(ulong Hash, string Module, IReadOnlyDictionary<string, object?> Group,
+        bool Creates = false);
+
+    /// <summary>
+    /// A list of placements a mod adds to a map's file, to <c>SimultaneousGroups</c> or <c>FarDeleteGroups</c>.
+    /// </summary>
+    /// <param name="Creates">The file has no such list of lists yet.</param>
+    public sealed record ListAddition(string Key, IReadOnlyList<ulong> Members, bool Creates = false);
 
     public enum ValueChange { Set, Add, Remove }
 
@@ -57,7 +72,10 @@ public static class LongshotPackage
         public List<ValueEdit> Values { get; } = [];
         public List<PlacementLink> Links { get; } = [];
         public List<RailEdit> Rails { get; } = [];
-        public int Count => Removals.Count + Hidden.Count + Values.Count + Links.Count + Rails.Count;
+        public List<GroupAddition> Groups { get; } = [];
+        public List<ListAddition> Lists { get; } = [];
+        public int Count => Removals.Count + Hidden.Count + Values.Count + Links.Count + Rails.Count + Groups.Count
+            + Lists.Count;
         public bool Any => Count > 0;
     }
 
@@ -364,7 +382,7 @@ public static class LongshotPackage
         // Builds from before profiles add a field to a placement by its hash. Current ones only add whole
         // placements that way, and refuse the file otherwise, so a field is added by the placement's position.
         bool byPosition = format == LongshotManifest.Toml;
-        int fields = 0, parameters = 0, links = 0, rails = 0, hidden = 0, positionHidden = 0, walls = 0;
+        int fields = 0, parameters = 0, links = 0, rails = 0, groups = 0, hidden = 0, positionHidden = 0, walls = 0;
         var flagLists = new SortedSet<string>(StringComparer.Ordinal);
         // A flag nothing sets, named for this mod.
         string never = $"Forge.{id.Replace('/', '.')}.NeverSet";
@@ -473,12 +491,19 @@ public static class LongshotPackage
                     value["Dynamic"] = PatchValues.Json(own);
                     Retype(placement.Hash, "Dynamic", own);
                 }
+                foreach (var (key, item) in placement.Extra ?? new Dictionary<string, object?>())
+                {
+                    value[key] = PatchValues.Json(item);
+                    Retype(placement.Hash, key, item);
+                }
                 main.Add(Operation(("op", "add"), ("hash", Hex(placement.Hash)), ("value", value)));
             }
+            var grouped = new List<JsonNode>();
             if (format == LongshotManifest.Json)
             {
                 links += other.Links.Count;
                 rails += other.Rails.Count;
+                groups += other.Groups.Count;
             }
             else
             {
@@ -497,10 +522,26 @@ public static class LongshotPackage
                     .OrderBy(link => link.Hash).ThenBy(link => link.To))
                     later.Add(Operation(("op", "set"), ("hash", Hex(link.Hash)),
                         (link.Rail ? "rail" : "link", Hex(link.To))));
+                // No patch is for groups, so they go in as items of the file's list.
+                foreach (var group in other.Groups.OrderByDescending(group => group.Creates).ThenBy(group => group.Hash))
+                    grouped.Add(group.Creates
+                        ? Operation(("op", "add"), ("path", "AiGroups"),
+                            ("value", new JsonArray(PatchValues.Json(group.Group))))
+                        : Operation(("op", "add"), ("path", "AiGroups/-"), ("value", PatchValues.Json(group.Group))));
+                foreach (var list in other.Lists.OrderByDescending(list => list.Creates)
+                    .ThenBy(list => list.Key, StringComparer.Ordinal).ThenBy(list => list.Members.FirstOrDefault()))
+                {
+                    var members = new JsonArray(list.Members.Select(member => (JsonNode?)JsonValue.Create(member))
+                        .ToArray());
+                    grouped.Add(list.Creates
+                        ? Operation(("op", "add"), ("path", list.Key), ("value", new JsonArray(members)))
+                        : Operation(("op", "add"), ("path", $"{list.Key}/-"), ("value", members)));
+                }
             }
 
             Add(".0rails", "rails", newRails);
             Add(".fields", "ops", positioned.Select(Single));
+            Add(".groups", "ops", grouped.Select(Single));
             Add("", "placements", main.Select(Single));
             Add(".later", "placements", later.Select(Single));
             Add(".remove", "placements",
@@ -559,6 +600,9 @@ public static class LongshotPackage
         if (links + rails > 0)
             notes?.Add($"{links} actor links and {rails} rails are not exported: the Longshot that reads this "
                 + "mods folder has no patch for them. Export to a profile's mods folder of a current build.");
+        if (groups > 0)
+            notes?.Add($"{groups} logic group{(groups == 1 ? " is" : "s are")} not exported: Forge adds them only to a "
+                + "mod for a current Longshot build.");
 
         if (files.Count == 0 && patches is not { Count: > 0 } && manifest?.Own is null) return files;
         files.Insert(0, (format, manifest?.Own ?? LongshotManifest.New(format, id, name, manifest)));

@@ -66,11 +66,106 @@ The **Forge Assets** dock imports one actor's model into a map project, whicheve
 3. Select an actor and use **Import**, or double-click it. The model, its materials, textures, and animations are written under `models/` and `textures/`, the same files a map that places the actor would write. The editor waits until the import finishes.
 4. To place it, open a map scene and use **Add to open map**. The actor appears under `Actors`, in front of the editor camera, named like a map's own actors: the actor name and a new placement hash. The hash is also kept in the instance's `ocarina_new_hash` metadata and becomes the placement's hash in the exported mod. You can also drag the model scene from the FileSystem dock into the map. Save the map.
 
-The project records the actors in `libraryActors` in `.ocarina/project.json`, and every later build or reimport keeps their models. Names are the game's actor names; the dock has no thumbnails or translated names. An actor that is listed but whose model cannot be read says so when imported.
+The project records the actors in `libraryActors` in `.ocarina/project.json`, and every later build or reimport keeps their models. Names are the game's actor names; the dock has no translated names. The selected actor gets a [picture](#pictures), as does every row of a search that finds 24 or fewer. An actor that is listed but whose model cannot be read says so when imported.
 
 Export adds each new instance as a new placement (see [Export a Longshot mod](#export-a-longshot-placement-mod) below). The actor goes in the Static or Dynamic bank according to how the maps place it. It has default settings: no parameters or links, and baked collision only as [Copy baked collision](#export-a-longshot-placement-mod) gives it. The owner reported on 2026-11-30 that an enemy added to Hyrule Castle, where the game never places it (`Enemy_Peahat_Larva`), had its animations and collision, could hurt the player, behaved normally, and could be killed. That is one actor: another may need parameters, or something its usual map provides. A model scene you made yourself, or one from a model catalog, is not an actor and is not exported.
 
 Instances placed by hand live in the map scene. A build that writes that map again keeps a copy under `.ocarina/backups/` but does not carry the instances over.
+
+### Prefabs
+
+A prefab is a building with what belongs to it, placed in a map as ordinary actors. A **recipe** names the game's placements that make it up. This is part of [the prefab library](research/prefab-library.md). The **Forge Prefabs** dock makes recipes, shows their parts to tick, and places them. One building has been tried whole in the game: the Lon Lon house in Hyrule Castle, where the owner reported on 2026-11-30 that its collision, doors, and sleeping in the bed worked.
+
+A project made before this dock needs a build with this Forge, or its addon refreshed by the builder, to get it. Close the editor first.
+
+#### Make a recipe
+
+In the **Forge Prefabs** dock, under **Find buildings**:
+
+1. Choose a map (the open one is chosen to begin with) and **List buildings**. It lists the meshes large enough to be a building, those with a building's word in their name first, with their size. The first 40 listed get a [picture](#pictures); **Filter** narrows the list by name.
+2. Select one, change its name if you like, and choose **Save as prefab**, or double-click it. Forge writes `prefabs/<name>.json`, with a variant for each age that has the building where this one stands, and shows it under **Saved**. An existing recipe is not replaced.
+
+The same from a terminal, which also says what is in each layer:
+
+```powershell
+dotnet run --project godot\Forge.Cli -- prefab D:\dump KakarikoVillage_Child
+dotnet run --project godot\Forge.Cli -- prefab D:\dump HyruleField_Child Land_LonLon_House_A_01
+dotnet run --project godot\Forge.Cli -- prefab D:\dump HyruleField_Child Land_LonLon_House_A_01 --save D:\project --name lonlon-house
+```
+
+1. With a map only, it lists the meshes large enough to be a building, up to 40, those with a building's word in their name first. A map is named by its files' shared name, such as `Market_Child`, or by a path `list-maps` shows.
+2. With an actor, it prints what it takes to be that building: the placements inside the model boxes of the actor and the other meshes at its origin, and what stands just outside them, in layers. `[x]` marks what is chosen to begin with. When the map places the actor more than once, add `--placement <hash>`.
+3. `--save` writes `prefabs/<name>.json` into the project, with a variant for each age that has the building where this one stands. An existing recipe is not replaced.
+
+**It is a guess**, because no game file says what belongs to a building. Expect neighbouring pieces in, look through **Nearby** for pieces that belong, and check the list.
+
+| Layer | What it holds | Chosen |
+| --- | --- | --- |
+| Structure | the actor and the other meshes at its origin | yes |
+| Furnishing | other drawn pieces, plants among them | yes |
+| Fixtures | objects such as doors and beds | yes |
+| Occupants | characters, animals, enemies, and a golden skulltula's web | no |
+| Pickups | pots, chests, items, goods | no |
+| Gameplay | anchors, areas, event requests | when a chosen part links to them, or a `Common_` logic group needs them |
+| Nearby | drawn pieces up to 2.5 m outside the boxes, such as barrels against a wall, or a neighbour's | no |
+| Surroundings | cliffs, rocks, fences, wheel tracks, meshes wider than the building | no |
+
+A logic group comes along when every member is chosen and its module's name starts with `Common_`, as the bed's does. Others are named for a map or an event, such as a door shut during a game, and start off.
+
+A recipe holds each part's placement file, hash, actor, layer and whether it is chosen, and which logic groups come along. It holds no positions, settings or models. A group is checked again at export: one with a member that is not in the map is left out. The hidden placements that any listed part links to are listed too, unchosen, so that ticking a character later brings its anchors; a recipe saved before 2026-11-30 may lack some.
+
+#### Choose its parts
+
+Select a recipe under **Saved**. Its parts appear below, by layer and then by actor, each with a [picture](#pictures); the selected one is shown larger. A part's tooltip gives its actor and where it stands beside the actor the recipe was made around, in metres.
+
+- Tick or untick a part, all of one actor, or a whole layer. Ticking a part also ticks the hidden placements it needs, such as a bed's event request, and unticking it unticks them. What you ticked by hand stays. The dock says what changed along with your click.
+- **Logic groups**, at the end, are what run things such as a bed's sleeping, or a boss room and its warp. Each line starts with how many of its members are ticked and expands to show what it holds, logic modules among them. Ticking a group ticks its members. A `Common_` group is added whenever all its members are ticked; any other only when you tick it. Every member of a building's group is listed, wherever it stands. A line saying **not listed** is from a recipe saved earlier: save the building again to be able to add that group.
+- **Untick all**, then tick what you want, to take a single piece, such as one wall. A wall is a part only where the game made it an actor of its own: a building's mesh cannot be cut.
+- **Save ticks** writes them into the recipe. **Revert** goes back to the file. **Save as new** writes them as another recipe and leaves this one as it was. Ticks not saved are kept until the editor closes, and are what **Add to open map** places.
+
+#### Place a recipe
+
+1. A recipe from another project goes in this project's `prefabs/` folder.
+2. Open a map scene under `maps/`. In the **Forge Prefabs** dock, select the recipe under **Saved**.
+3. **Variant** is the map's own age to begin with. A map both ages share, such as Hyrule Castle, has no age, and shows the recipe's first variant (child, for a recipe saved from a child map). What is shown is what is placed.
+4. **Keep story conditions** (on) gives each part the condition the game gives its placement (`Presence`), so a part may show only before or after a story event. Turned off, parts the game shows in turns are all there at once, such as two beds in one place. The box is greyed out when no ticked part has such a condition. What a logic group checks, such as how far a quest has come, is inside its logic and is not changed by this box.
+5. **Include indoor areas** (off) also places the invisible volumes that mark the rooms as indoors. The game test above had them on; whether an interior needs them is not known.
+6. Choose **Add to open map**. Forge reads the ticked parts from the dump and imports the models they need, a few at a time with a progress bar. **Cancel** stops between two steps: nothing is added to the map, and the models imported by then stay in the project. Then it adds one node, `Prefab_<name>`, in front of the camera. Under it is a branch for each layer, with a model for each part, or a marker for a part that has none: anchors, areas, event requests, and plants. Undo removes it.
+7. Move or turn the `Prefab_<name>` node to place the building. It stands at the middle of the building, at the height of the actor the recipe was made around. Delete, move, or duplicate parts as you like; a duplicate of the whole node is a second prefab. Save the map.
+
+From a terminal, for a project created by this version, with the map closed in the editor. The map as it was is copied to `.ocarina/backups/`. `--at` is the position beside the `Actors` node; `--age child|adult`, `--indoor-areas`, and `--drop-conditions` are the options above.
+
+```powershell
+& $godot --headless --path $project -- --place-prefab lonlon-house --map res://maps/shared/HyruleCastle.tscn --at 40,105,-12
+```
+
+**A build that writes the map again does not keep placed prefabs**, as with any instance added by hand. The copy under `.ocarina/backups/` has them.
+
+#### Pictures
+
+The docks draw a picture of an actor, or of a building's meshes, when one is first needed, and keep it under `.ocarina/thumbnails/<importer version>/`, which is never committed. A model the project does not have is read from the dump on another thread and drawn without being written into the project. One picture is made at a time, and none during an import. A part with no model, such as an anchor or a plant, has none, and a very thin one may not show. A recipe's picture is redrawn after its file changes. Delete the folder to have them all drawn again. A headless Godot draws none.
+
+#### What export writes for a prefab
+
+Each part is exported as a new placement, read from the dump at export. Its metadata says what it is: `ocarina_prefab_source` (the placement's file and hash), `ocarina_prefab_actor`, and `ocarina_new_hash`. A part keeps these wherever you move it in the map.
+
+| From the game's placement | In the new one |
+| --- | --- |
+| Position, turn, size | Your node's |
+| `Dynamic` | As it is, or your [`ocarina_params`](#actor-parameters) |
+| `Links` | In the game's order, pointed at the parts of the same prefab that stand for what they led to. A link to something not placed is left out and named in a warning. A part you moved out of its prefab node still links and is linked while there is no second copy it could be confused with. |
+| `Presence` | The part's `ocarina_presence` metadata, which you can edit or remove. A flag of your own must exist, from a patch in your [mod files](#files-of-your-mod). |
+| `MoveRadius` | As it is, or farther when a linked part was moved farther off |
+| `IsPhysicsStable`, `IsForceActive`, `ExtraCreateRadius` | As they are |
+| Baked collision | With [Copy baked collision](#export-a-longshot-placement-mod), the same shapes. Some are refused, each named with its reason. |
+| `Name` | As it is. Logic and events may look a placement up by it, such as an anchor. A map may already have a placement of the same name; what then happens has not been tried. |
+| Logic groups the recipe brings | Added when every member is placed under the prefab node, else left out with a warning. Their logic modules go with them, each under a new number. |
+| `SimultaneousGroups`, `FarDeleteGroups` | The lists naming what was placed, or what an added group holds ([how](formats.md#sub-modules-and-what-runs-a-boss-room)) |
+| `Rails`, `Bakeable` | Not copied |
+
+Parts go in the map's static or dynamic file, as their placements do. Logic groups are added only to a mod for a current Longshot build; Longshot has no patch for them, so Forge appends them to the file's `AiGroups` list ([how](formats.md#adding-a-logic-group)). In the game, a bed's group and a boss room's two groups have worked in another map: the bed could be slept in, and the room's warp pad took the player out. No other kind of group has been tried.
+
+**A boss room is the hardest case.** Its logic may wait on a quest step or a flag, ride rails that are not copied, or start an event that expects its own map, and it can change your save: try it with a save you can lose. A room can be in more than one map, run differently in each. The Phantom Ganon room under `ForestTemple` follows the Sage of Forest quest; the copy under `DreamWorld/PhantomGanonStage` is the boss challenge's, and waits on flags of that challenge. The temple's room, placed in Hyrule Field with both its groups, was tried on a save past the boss: the warp pad worked as in the base game and no boss appeared. Its boss door came too, and stayed locked without the key until the door was moved aside in the editor, which took its lock and lattice with it. A boss may also need what its room links it to: a new Phantom Ganon from the asset library, with no links, did nothing in the game, where a Ganondorf placed the same way worked ([why](formats.md#sub-modules-and-what-runs-a-boss-room)).
 
 ## Game text
 

@@ -4,7 +4,7 @@ using OcarinaForge.Project;
 
 namespace OcarinaForge.Generated;
 
-/// <summary>Imports single actors from the dump into a project, without a map.</summary>
+/// <summary>Imports actors from the dump into a project, without a map.</summary>
 public static partial class ProjectEmitter
 {
     sealed record LibraryResult(Dictionary<string, ManifestEntry> Files, List<string> Missing);
@@ -14,6 +14,20 @@ public static partial class ProjectEmitter
     /// </summary>
     public static string ImportActor(string gyaml)
     {
+        var result = ImportActors([gyaml]);
+        return result.TryGetValue(gyaml, out string? scene) ? scene : throw new InvalidOperationException(
+            $"{gyaml} has no model that can be read in this dump, or it could not be written. The Output panel may "
+            + "have the reason.");
+    }
+
+    /// <summary>
+    /// Imports the models of several actors in one pass and records them. Returns the model scene of each actor that
+    /// has one; an actor without a model that can be read and written is left out.
+    /// </summary>
+    public static IReadOnlyDictionary<string, string> ImportActors(IReadOnlyList<string> actors)
+    {
+        var scenes = new Dictionary<string, string>(StringComparer.Ordinal);
+        if (actors.Count == 0) return scenes;
         string projectDir = ProjectSettings.GlobalizePath("res://");
         var request = ManifestStore.LoadRequest(projectDir);
         if (request.ModelsOnly) throw new InvalidOperationException("The asset library needs a map project.");
@@ -21,23 +35,25 @@ public static partial class ProjectEmitter
             ?? throw new InvalidOperationException("Generate the project before importing into it.");
         if (manifest.Importer != ProjectPlan.ImporterVersion)
             throw new InvalidOperationException("An older Forge made this project. Use Reimport from dump first.");
-        string scene = ProjectPaths.ModelScene(gyaml);
         string run = DateTime.Now.ToString("yyyyMMdd-HHmmss", System.Globalization.CultureInfo.InvariantCulture);
-        var result = WriteLibrary(DumpFolder.Open(request.Dump), [gyaml], manifest, projectDir,
+        var result = WriteLibrary(DumpFolder.Open(request.Dump), actors, manifest, projectDir,
             ProjectPlan.TextureOwners(manifest), run);
-        if (result.Missing.Count > 0 || !result.Files.ContainsKey(scene))
-            throw new InvalidOperationException(result.Missing.Count > 0
-                ? $"{gyaml} has no model that can be read in this dump."
-                : $"{gyaml} could not be written. The Output panel has the reason.");
+        foreach (string actor in actors)
+        {
+            string scene = ProjectPaths.ModelScene(actor);
+            if (!result.Missing.Contains(actor) && result.Files.ContainsKey(scene)) scenes[actor] = scene;
+        }
+        if (scenes.Count == 0) return scenes;
         foreach (var (path, entry) in result.Files) manifest.Files[path] = entry;
         ManifestStore.Save(projectDir, manifest);
-        if (!request.LibraryActors.Contains(gyaml))
+        var added = scenes.Keys.Except(request.LibraryActors).ToList();
+        if (added.Count > 0)
         {
-            request.LibraryActors.Add(gyaml);
+            request.LibraryActors.AddRange(added);
             request.LibraryActors.Sort(StringComparer.Ordinal);
             ManifestStore.SaveRequest(projectDir, request);
         }
-        return scene;
+        return scenes;
     }
 
     static LibraryResult WriteLibrary(DumpFolder dump, IReadOnlyList<string> actors, ManifestDocument existing,

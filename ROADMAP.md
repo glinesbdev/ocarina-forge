@@ -18,7 +18,8 @@ Ocarina Forge builds Godot projects from a user's dump and exports Longshot mods
 
 ## Next
 
-- Thumbnails and readable names in the asset library.
+- Readable names in the asset library.
+- Prefabs: place a whole building with its contents, or parts of it. The prefab dock finds a building's parts, saves them as a recipe with a picture, lets parts be ticked, and places them, and export writes them with their links and logic groups. Next: the collision that cannot be brought yet. See [the research](docs/research/prefab-library.md).
 - Terrain and navigation parity in more areas.
 - Import audio, visual effects, and editable behavior graphs. See [the behavior conversion plan](docs/behaviors.md).
 - Collision-aware editing, and editors for event flow and flag changes, which are written as patch files today.

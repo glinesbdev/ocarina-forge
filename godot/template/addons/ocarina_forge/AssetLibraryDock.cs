@@ -12,10 +12,18 @@ public partial class AssetLibraryDock : VBoxContainer
 {
     /// <summary>Rows shown at once; the search narrows the rest.</summary>
     const int Shown = 400;
+    /// <summary>A search this narrow has every row's picture made, not only the selected one's.</summary>
+    const int Pictured = 24;
+
+    readonly Thumbnails _pictures = new();
 
     public EditorUndoRedoManager? UndoRedo { get; set; }
     public LineEdit Search { get; } = new() { PlaceholderText = "Search actors, such as npc", ClearButtonEnabled = true };
-    public ItemList Results { get; } = new() { SizeFlagsVertical = SizeFlags.ExpandFill, CustomMinimumSize = new Vector2(0, 180) };
+    public ItemList Results { get; } = new()
+    {
+        SizeFlagsVertical = SizeFlags.ExpandFill, CustomMinimumSize = new Vector2(0, 180),
+        FixedIconSize = new Vector2I(48, 48),
+    };
     public Button ImportButton { get; } = new() { Text = "Import", Disabled = true };
     public Button PlaceButton { get; } = new() { Text = "Add to open map", Disabled = true };
     public Label Count { get; } = new() { AutowrapMode = TextServer.AutowrapMode.WordSmart };
@@ -42,10 +50,16 @@ public partial class AssetLibraryDock : VBoxContainer
         AddChild(buttons);
         AddChild(Warning);
         AddChild(Status);
+        AddChild(_pictures);
         Count.Text = "Click the search box to list the dump's actors.";
         Search.FocusEntered += () => ListActors(Search.Text);
         Search.TextChanged += ListActors;
-        Results.ItemSelected += _ => RefreshButtons();
+        Results.ItemSelected += index =>
+        {
+            RefreshButtons();
+            Picture((int)index);
+            _pictures.Hurry(Thumbnails.ActorKey(Results.GetItemMetadata((int)index).AsString()));
+        };
         Results.ItemActivated += _ => ImportSelected();
         ImportButton.Pressed += ImportSelected;
         PlaceButton.Pressed += PlaceSelected;
@@ -92,17 +106,34 @@ public partial class AssetLibraryDock : VBoxContainer
         var matches = _actors.Where(actor => words.All(word => actor.Contains(word, StringComparison.OrdinalIgnoreCase)))
             .ToList();
         Results.Clear();
+        _pictures.Drop();
         foreach (string actor in matches.Take(Shown))
         {
             int index = Results.AddItem(Row(actor));
             Results.SetItemMetadata(index, actor);
             if (Unplaced(actor)) Results.SetItemTooltip(index, Caution(actor));
             if (actor == chosen) Results.Select(index);
+            // Pictures already made cost nothing to show.
+            if (matches.Count <= Pictured || actor == chosen
+                || Godot.FileAccess.FileExists(Thumbnails.FileOf(ProjectDir, Thumbnails.ActorKey(actor))))
+                Picture(index);
         }
         Count.Text = matches.Count > Shown
             ? $"{matches.Count} actors. The first {Shown} are listed."
             : $"{matches.Count} actor{(matches.Count == 1 ? "" : "s")}.";
         RefreshButtons();
+    }
+
+    /// <summary>Shows a row's picture, once it is made.</summary>
+    void Picture(int index)
+    {
+        string actor = Results.GetItemMetadata(index).AsString();
+        _pictures.Actor(actor, texture =>
+        {
+            // The list may show something else by now.
+            for (int row = 0; row < Results.ItemCount; row++)
+                if (Results.GetItemMetadata(row).AsString() == actor) Results.SetItemIcon(row, texture);
+        });
     }
 
     void RefreshButtons()

@@ -52,7 +52,7 @@ internal sealed class MapEdits(DumpFolder dump, bool removeActors, bool gameFile
 
     public static string Key(Node map, Node node) => $"{map.SceneFilePath}|{map.GetPathTo(node)}";
 
-    BankChanges Bank(string path)
+    internal BankChanges Bank(string path)
     {
         if (!Banks.TryGetValue(path, out var bank)) Banks.Add(path, bank = new BankChanges());
         return bank;

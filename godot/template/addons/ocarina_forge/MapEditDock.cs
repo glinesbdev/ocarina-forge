@@ -115,7 +115,8 @@ public partial class MapEditDock : VBoxContainer
 
     void EditParameters(Node[] selected)
     {
-        var actors = selected.Where(IsActor).ToArray();
+        // A prefab's part has settings whether it shows a model or is a marker.
+        var actors = selected.Where(node => IsActor(node) || node.HasMeta(PrefabPlacer.SourceMeta)).ToArray();
         if (actors.Length == 0)
         {
             _status.Text = "Select an actor in a map's Actors scene.";
@@ -136,7 +137,7 @@ public partial class MapEditDock : VBoxContainer
                     lines.Add($"{node.Name}: edit {meta} under Metadata in the Inspector.");
                     continue;
                 }
-                var original = maps.Placement(node, age);
+                var original = maps.PrefabSource(node) ?? maps.Placement(node, age);
                 var parameters = original is null ? null : PlacementParameters.Of(original);
                 Set(node, meta, MapEdits.ToVariant(parameters
                     ?? (IReadOnlyDictionary<string, object?>)new Dictionary<string, object?>()),
@@ -352,6 +353,14 @@ internal sealed class ActorMaps
         }
         return null;
     }
+
+    /// <summary>The game's placement a prefab's part is made from, or null for any other node.</summary>
+    public ActorPlacement? PrefabSource(Node node) => node.HasMeta(PrefabPlacer.SourceMeta)
+        && PrefabStamps.TryParseSource(node.GetMeta(PrefabPlacer.SourceMeta).AsString(), out string bank,
+            out ulong hash)
+            ? new PrefabPlacements(_dump).Find(bank, hash,
+                node.GetMeta(PrefabPlacer.ActorMeta, "").AsString(), out _)
+            : null;
 
     /// <summary>The parameters other placements of a model's actor have, each with one value.</summary>
     public string Examples(string scene)
