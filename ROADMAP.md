@@ -8,6 +8,7 @@ Ocarina Forge builds Godot projects from a user's dump and exports Longshot mods
 - Godot scenes with actor models, textures, materials, rigs, and animations.
 - Age-specific terrain and navigation for Hyrule Field, plus shared actor scenes where placements match.
 - Longshot placement patches for actor transforms, duplicates, newly placed actors, removed actors, actor parameters, links, and rails.
+- Collision built into a map: gone with a removed actor, and moved with a moved one.
 - Edited data files and tables exported as typed patches, and a project folder for hand-written patches, replaced files, textures, music, and scripts.
 - An asset library dock that imports one actor's model into a project without loading a map.
 - A preview in the editor of the characters that walk a map's rails.
