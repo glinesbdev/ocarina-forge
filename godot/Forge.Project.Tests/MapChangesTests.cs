@@ -340,7 +340,8 @@ public sealed class MapChangesTests
         {
             ["Actors"] = new List<object?>
             {
-                Placement(0xa1, new() { ["Count"] = 3, ["Name"] = "x" }, links: 0xa3),
+                // It follows the rail that grows, with a radius that reaches no farther than the rail does now.
+                Placement(0xa1, new() { ["Count"] = 3, ["Name"] = "x" }, links: 0xa3, rail: 0xb1),
                 Placement(0xa2, null), Placement(0xa3, null), Placement(0xa4, null),
             },
             ["Rails"] = new List<object?>
@@ -359,7 +360,8 @@ public sealed class MapChangesTests
             },
         }));
         // The actor that gets moved and one that gets removed have collision baked into the map.
-        var bake = CollisionFixture.Simple((0xa1, [1, 0, 0]), (0xa3, [3, 0, 0]));
+        var bake = CompoundFixture.File(new CompoundFixture.Actor(0xa1, [1f, 0, 0]),
+            new CompoundFixture.Actor(0xa3, [3f, 0, 0]));
         string compound = Path.Combine(dump, "romfs", "Phive", "StaticCompoundBody", "KokiriForest",
             "KokiriForest_Child.Nin_Ounce_NVN2.bphsc");
         Directory.CreateDirectory(Path.GetDirectoryName(compound)!);
@@ -462,12 +464,16 @@ public sealed class MapChangesTests
             string bakedPath = Path.Combine(mods, "changes", "romfs", "Phive", "StaticCompoundBody", "KokiriForest",
                 "KokiriForest_Child.Nin_Ounce_NVN2.bphsc");
             var taken = File.ReadAllBytes(bakedPath);
-            Assert.Equal([1f, 0, 9], CollisionFixture.Position(taken, 0));
-            Assert.Equal([3f, 0, 0], CollisionFixture.Position(taken, 1));
+            Assert.Equal([1f, 0, 9], CompoundFixture.Position(taken, 0));
+            Assert.Equal([3f, 0, 0], CompoundFixture.Position(taken, 1));
+            // A copy of it goes without unless that is asked for.
+            Assert.Equal(bake.Length, taken.Length);
+            Assert.Contains("so the copy has none. Turn on \"Copy baked collision\"", log);
             Assert.Contains("Moved the baked collision of 1 actor.", log);
             Assert.Contains("do not share this mod", log);
             Assert.DoesNotContain("stays where it was", log);
             var added = Assert.Single(main, op => op.GetProperty("op").GetString() == "add");
+            Assert.False(added.GetProperty("value").TryGetProperty("SRTHash", out _));
             Assert.Equal("{\"Count\":5,\"Extra\":2.5}",
                 JsonSerializer.Serialize(added.GetProperty("value").GetProperty("Dynamic")));
 
@@ -494,6 +500,51 @@ public sealed class MapChangesTests
             Assert.Contains(later, op => op.TryGetProperty("link", out var link)
                 && link.GetString() == "0x00000000000000a1" && op.GetProperty("hash").GetString() == "0x00000000000000a2");
             Assert.Contains(later, op => op.TryGetProperty("rail", out var rail) && rail.GetString() == walk);
+            // Set to follow it again, so Longshot widens its radius.
+            Assert.Contains(later, op => op.TryGetProperty("rail", out var rail)
+                && rail.GetString() == "0x00000000000000b1"
+                && op.GetProperty("hash").GetString() == "0x00000000000000a1");
+
+            // A build from before profiles has no patches for links and rails: they go into a copy of the map's file.
+            string game = Path.Combine(basePath, "game");
+            Directory.CreateDirectory(Path.Combine(game, "mods"));
+            File.WriteAllText(Path.Combine(game, "mods.json"), "{}");
+            string old = Path.Combine(game, "mods", "local", "changes");
+            string copyPath = Path.Combine(old, "romfs", Bank.Replace('/', Path.DirectorySeparatorChar));
+            string oldLog = await Run("--export-longshot", Path.Combine(game, "mods"), "--mod-id", "local/changes",
+                "--remove-actors");
+            string oldPatches = Path.Combine(old, "patches", Bank.Replace('/', Path.DirectorySeparatorChar));
+            Assert.False(File.Exists(oldPatches + ".0rails.json"), oldLog);
+            Assert.Contains("The mod holds changed copies of the game's files", oldLog);
+            Assert.DoesNotContain("are not exported", oldLog);
+            var copied = Byml.Load(File.ReadAllBytes(copyPath));
+            var placed = ActorList.Read(copied, "static").ToDictionary(actor => actor.Hash, actor => actor.SourceRecord!);
+            Assert.Contains((List<object?>)placed[0xa2]["Links"]!, item => item is Dictionary<string, object?> link
+                && link["Dst"] is BymlU64 { Value: 0xa1 });
+            ulong walked = Convert.ToUInt64(walk, 16);
+            Assert.Contains((List<object?>)placed[0xa2]["Rails"]!, item => item is Dictionary<string, object?> link
+                && link["Dst"] is BymlU64 dst && dst.Value == walked);
+            Assert.True((float)placed[0xa1]["MoveRadius"]! > 7);
+            var lines = MapRails.Read(copied).ToDictionary(item => item.Hash, item => item.Rail);
+            Assert.Equal(8f, MapRails.Points(lines[0xb1])[1].Position[0]);
+            Assert.Equal(2, MapRails.Points(lines[walked]).Count);
+            // The removed actor's collision is moved out of reach, so it is removed rather than hidden.
+            Assert.Contains("Removed the baked collision of 1 removed actor", oldLog);
+            Assert.DoesNotContain("invisible wall", oldLog);
+            var sunk = File.ReadAllBytes(Path.Combine(old, "romfs", "Phive", "StaticCompoundBody", "KokiriForest",
+                "KokiriForest_Child.Nin_Ounce_NVN2.bphsc"));
+            Assert.Equal([3f, -10000, 0], CompoundFixture.Position(sunk, 1));
+            Assert.False(File.Exists(Path.Combine(old, "patches", "forge-hidden.json")));
+            Assert.Contains("only to a mod for a current Longshot build", oldLog);
+            using (var gone = JsonDocument.Parse(File.ReadAllBytes(oldPatches + ".remove.json")))
+                Assert.Equal(2, gone.RootElement.GetProperty("placements").GetArrayLength());
+
+            // Turned off, the copy is taken out again and the log says what is missing.
+            string without = await Run("--export-longshot", Path.Combine(game, "mods"), "--mod-id", "local/changes",
+                "--remove-actors", "--patches-only");
+            Assert.False(File.Exists(copyPath));
+            Assert.Contains("are not exported", without);
+            Assert.Contains("invisible wall", without);
             Assert.DoesNotContain("SCRIPT ERROR", log);
 
             // Without the choice to remove actors, the deleted one stays in the game.
@@ -506,6 +557,19 @@ public sealed class MapChangesTests
             string left = await Run("--export-longshot", mods, "--mod-id", "local/changes", "--keep-collision");
             Assert.False(File.Exists(bakedPath));
             Assert.Contains("its collision is baked into the map and stays where it was", left);
+            // Asked for, the copy gets a body of its own, and the placement the SRTHash its row holds.
+            string with = await Run("--export-longshot", mods, "--mod-id", "local/changes", "--remove-actors",
+                "--copy-collision");
+            Assert.Contains("Added baked collision for 1 new actor", with);
+            var twice = Assert.Single(Ops("", "placements"), op => op.GetProperty("op").GetString() == "add");
+            ulong copy = Convert.ToUInt64(twice.GetProperty("hash").GetString(), 16);
+            Assert.Equal((uint)copy, twice.GetProperty("value").GetProperty("SRTHash").GetUInt32());
+            var grown = CompoundFixture.Read(File.ReadAllBytes(bakedPath));
+            Assert.Equal((uint)copy, grown.SrtHashes[copy]);
+            // Where the actor stood when it was copied, though the one copied has moved since.
+            Assert.Equal([1f, 0, 0], Assert.Single(grown.Bodies[copy]).Position);
+            Assert.Equal([1f, 0, 9], grown.Bodies[0xa1][0].Position);
+
             // Left for a check against Longshot's own reader.
             if (Environment.GetEnvironmentVariable("FORGE_KEEP_MOD") is { Length: > 0 } keep)
             {
@@ -528,13 +592,13 @@ public sealed class MapChangesTests
         }
 
         async Task<string> Run(string first, string second, string? third = null, string? fourth = null,
-            string? fifth = null, bool userArguments = true)
+            string? fifth = null, string? sixth = null, bool userArguments = true)
         {
             var start = new ProcessStartInfo(godot)
                 { UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true };
             var arguments = new List<string> { "--headless", "--path", project };
             if (userArguments) arguments.Add("--");
-            arguments.AddRange(new[] { first, second, third, fourth, fifth }.OfType<string>());
+            arguments.AddRange(new[] { first, second, third, fourth, fifth, sixth }.OfType<string>());
             foreach (string argument in arguments) start.ArgumentList.Add(argument);
             using var process = Process.Start(start)!;
             var streams = await Task.WhenAll(process.StandardOutput.ReadToEndAsync(),
@@ -555,7 +619,7 @@ public sealed class MapChangesTests
         }
 
         static Dictionary<string, object?> Placement(ulong hash, Dictionary<string, object?>? parameters,
-            ulong links = 0)
+            ulong links = 0, ulong rail = 0)
         {
             var actor = new Dictionary<string, object?>
             {
@@ -563,6 +627,15 @@ public sealed class MapChangesTests
                 ["Translate"] = new List<object?> { (float)(hash & 0xf), 0f, 0f },
             };
             if (parameters is not null) actor["Dynamic"] = parameters;
+            if (rail != 0)
+            {
+                actor["MoveRadius"] = 4f;
+                actor["Rails"] = new List<object?>
+                {
+                    new Dictionary<string, object?> { ["Dst"] = new BymlU64(rail), ["Gyaml"] = "Reference",
+                        ["Name"] = "Reference" },
+                };
+            }
             if (links != 0)
                 actor["Links"] = new List<object?>
                 {

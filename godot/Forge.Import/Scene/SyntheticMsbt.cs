@@ -46,7 +46,10 @@ public static class SyntheticMsbt
         file.AddRange(new byte[0x20 - file.Count]);
         Section("LBL1"u8, labels);
         Section("TXT2"u8, texts);
-        return file.ToArray();
+        byte[] bytes = file.ToArray();
+        // The header holds the file's length.
+        BitConverter.GetBytes((uint)bytes.Length).CopyTo(bytes, 0x12);
+        return bytes;
 
         void Section(ReadOnlySpan<byte> magic, List<byte> body)
         {

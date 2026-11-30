@@ -175,11 +175,12 @@ public static class MapRails
     /// neighbours.
     /// </summary>
     /// <param name="original">The game's rail this one changes, whose other values it keeps.</param>
+    /// <param name="most">The most points: more than <see cref="MaxPoints"/> only for a rail no patch carries.</param>
     public static Dictionary<string, object?> Build(string kind, bool closed, IReadOnlyList<RailPoint> points,
-        IReadOnlyDictionary<string, object?>? original = null)
+        IReadOnlyDictionary<string, object?>? original = null, int most = MaxPoints)
     {
-        if (points.Count is < 2 or > MaxPoints)
-            throw new InvalidOperationException($"A rail has 2 to {MaxPoints} points.");
+        if (points.Count < 2 || points.Count > most)
+            throw new InvalidOperationException($"A rail has 2 to {most} points.");
         if (points.Any(point => point.Hash == 0) || points.Select(point => point.Hash).Distinct().Count() != points.Count)
             throw new InvalidOperationException("Each point of a rail needs a hash of its own.");
         int spans = closed ? points.Count : points.Count - 1;
@@ -241,6 +242,54 @@ public static class MapRails
                 if (match[i] is null && used.Add(i)) match[i] = had[i];
         return edited.Select((point, i) => match[i] is { Hash: not 0 } from
             ? point with { Hash = from.Hash, Extra = from.Extra } : point).ToList();
+    }
+
+    /// <summary>
+    /// How far a rail reaches from <paramref name="home"/>, sampled along its curves as Longshot samples them. A walker's
+    /// <c>MoveRadius</c> is at least this: the game's own are exactly it.
+    /// </summary>
+    public static double Reach(IReadOnlyDictionary<string, object?> rail, double[] home)
+    {
+        var points = Points(rail);
+        if (points.Count == 0) return 0;
+        var places = points.Select(point => point.Position).ToList();
+        int spans = rail.GetValueOrDefault("IsClosed") is true ? points.Count : points.Count - 1;
+        double far = places.Max(place => Distance(home, place[0], place[1], place[2]));
+        for (int i = 0; i < spans; i++)
+        {
+            var from = points[i];
+            var to = points[(i + 1) % points.Count];
+            float[] a = from.Position, b = from.Out ?? a, d = to.Position, c = to.In ?? d;
+            for (int step = 1; step < ReachSteps; step++)
+            {
+                double t = (double)step / ReachSteps, u = 1 - t;
+                double At(int k) => u * u * u * a[k] + 3 * t * u * u * b[k] + 3 * t * t * u * c[k] + t * t * t * d[k];
+                far = Math.Max(far, Distance(home, At(0), At(1), At(2)));
+            }
+        }
+        return far;
+    }
+
+    const int ReachSteps = 16;
+
+    static double Distance(double[] home, double x, double y, double z) => Math.Sqrt(
+        (x - home[0]) * (x - home[0]) + (y - home[1]) * (y - home[1]) + (z - home[2]) * (z - home[2]));
+
+    /// <summary>
+    /// The placements of a map's file that follow a rail and whose <c>MoveRadius</c> falls short of
+    /// <paramref name="rail"/>, the new shape of it.
+    /// </summary>
+    public static IEnumerable<ulong> Outgrown(object? bank, ulong hash, IReadOnlyDictionary<string, object?> rail)
+    {
+        foreach (var actor in ActorList.Read(bank, ""))
+        {
+            if (actor.SourceRecord?.GetValueOrDefault("MoveRadius") is not float radius
+                || actor.SourceRecord.GetValueOrDefault("Rails") is not List<object?> references
+                || !references.OfType<Dictionary<string, object?>>()
+                    .Any(item => item.GetValueOrDefault("Dst") is BymlU64 dst && dst.Value == hash)) continue;
+            // The game's numbers are single precision.
+            if (Reach(rail, [actor.X, actor.Y, actor.Z]) > radius + 0.01) yield return actor.Hash;
+        }
     }
 
     /// <summary>The length of the curve from one point to the next.</summary>

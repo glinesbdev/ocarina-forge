@@ -15,6 +15,30 @@ public static class MsbtReader
 
     public static List<Message> Read(byte[] data)
     {
+        var (unit, texts, found) = Parse(data);
+        uint count = Bin.U32(texts, 0);
+        return found.OrderBy(item => item.Index).Select(item =>
+        {
+            long start = Bin.U32(texts, 4 + (int)item.Index * 4);
+            long end = item.Index + 1 < count ? Bin.U32(texts, 8 + (int)item.Index * 4) : texts.Length;
+            if (start > end || end > texts.Length) throw new ImportException($"message text {item.Label} is outside its section");
+            return new Message(item.Label, Decode(texts.AsSpan((int)start, (int)(end - start)), unit, item.Label));
+        }).ToList();
+    }
+
+    /// <summary>The place of each label's text in the file's table of texts.</summary>
+    public static Dictionary<string, uint> Labels(byte[] data)
+    {
+        var found = new Dictionary<string, uint>(StringComparer.Ordinal);
+        foreach (var (index, label) in Parse(data).Found) found[label] = index;
+        return found;
+    }
+
+    /// <summary>The bytes of a character: 1 for a UTF-8 file, 2 for a UTF-16 one.</summary>
+    public static int Unit(byte[] data) => Parse(data).Unit;
+
+    static (int Unit, byte[] Texts, List<(uint Index, string Label)> Found) Parse(byte[] data)
+    {
         if (data.Length < 0x20 || !data.AsSpan(0, 8).SequenceEqual("MsgStdBn"u8))
             throw new ImportException("not a message file");
         if (data[8] != 0xFF || data[9] != 0xFE) throw new ImportException("only little-endian message files are supported");
@@ -61,13 +85,7 @@ public static class MsbtReader
                 entry += 1 + length + 4;
             }
         }
-        return found.OrderBy(item => item.Index).Select(item =>
-        {
-            long start = Bin.U32(texts, 4 + (int)item.Index * 4);
-            long end = item.Index + 1 < count ? Bin.U32(texts, 8 + (int)item.Index * 4) : texts.Length;
-            if (start > end || end > texts.Length) throw new ImportException($"message text {item.Label} is outside its section");
-            return new Message(item.Label, Decode(texts.AsSpan((int)start, (int)(end - start)), unit, item.Label));
-        }).ToList();
+        return (unit, texts, found);
     }
 
     static string Decode(ReadOnlySpan<byte> data, int unit, string label)

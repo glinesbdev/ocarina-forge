@@ -40,6 +40,19 @@ public sealed class DumpFolder
 
     public object? ReadByml(string relative) => Byml.Load(Read(relative));
 
+    /// <summary>
+    /// A changed copy of a file as the game stores it: compressed, with the dictionary the original used, when the
+    /// original is compressed.
+    /// </summary>
+    public byte[] Pack(string relative, byte[] data)
+    {
+        byte[] original = File.ReadAllBytes(Path.Combine(Romfs, relative.Replace('/', Path.DirectorySeparatorChar)));
+        if (!ZstdFrames.IsZstd(original)) return data;
+        uint id = ZstdFrames.FrameDictionaryId(original);
+        if (id != 0 && Dictionaries is null) throw new ImportException($"{relative} needs a dictionary this dump lacks");
+        return ZstdFrames.Compress(data, id == 0 ? null : Dictionaries!.Require(id));
+    }
+
     public IEnumerable<string> Files(string relativeDirectory, string search)
     {
         string dir = Path.Combine(Romfs, relativeDirectory.Replace('/', Path.DirectorySeparatorChar));

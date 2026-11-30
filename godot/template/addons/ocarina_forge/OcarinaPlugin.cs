@@ -144,11 +144,44 @@ public partial class OcarinaPlugin : EditorPlugin
             request.MoveCollision = on;
             ManifestStore.SaveRequest(projectDir, request);
         };
+        var copies = new CheckBox
+        {
+            Text = "Copy baked collision (untested)",
+            TooltipText = "A copied or newly placed actor gets collision built into its map, like the actor it "
+                + "copies. Not yet tried in the game. The mod then holds a changed copy of that map file, made from "
+                + "your game, so do not share it.",
+            ButtonPressed = request.CopyCollision,
+            Disabled = request.ModelsOnly,
+        };
+        copies.Toggled += on =>
+        {
+            // The asset library writes the same file, so read it again before changing it.
+            request = ManifestStore.LoadRequest(projectDir);
+            request.CopyCollision = on;
+            ManifestStore.SaveRequest(projectDir, request);
+        };
+        var gameFiles = new CheckBox
+        {
+            Text = "Use game files where patches cannot",
+            TooltipText = "For a change Longshot has no patch for, the mod holds a changed copy of the game's file, "
+                + "made from your game, so do not share such a mod. The export names each one.",
+            ButtonPressed = request.RomFsFiles,
+            Disabled = request.ModelsOnly,
+        };
+        gameFiles.Toggled += on =>
+        {
+            // The asset library writes the same file, so read it again before changing it.
+            request = ManifestStore.LoadRequest(projectDir);
+            request.RomFsFiles = on;
+            ManifestStore.SaveRequest(projectDir, request);
+        };
         var mapTools = new MapEditDock { UndoRedo = GetUndoRedo() };
         if (!request.ModelsOnly) root.AddChild(mapTools);
         else mapTools.QueueFree();
         root.AddChild(remove);
         root.AddChild(collision);
+        root.AddChild(copies);
+        root.AddChild(gameFiles);
         if (!request.ModelsOnly) AddModFiles(root, status, projectDir);
         root.AddChild(new Label { Text = "Longshot mod ID" });
         root.AddChild(modId);

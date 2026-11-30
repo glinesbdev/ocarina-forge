@@ -21,8 +21,11 @@ public static class LongshotPackage
     public sealed record PlacementEdit(ulong Hash, string Field, float[] Value, bool AddsField = false, int Index = -1);
 
     /// <param name="Parameters">The actor's own settings, its <c>Dynamic</c> values.</param>
+    /// <param name="SrtHash">
+    /// The placement's <c>SRTHash</c>, written when the map's baked collision has a row for it that holds the same.
+    /// </param>
     public sealed record PlacementAddition(ulong Hash, string Gyaml, float[] Translate, float[] Rotate, float[] Scale,
-        IReadOnlyDictionary<string, object?>? Parameters = null);
+        IReadOnlyDictionary<string, object?>? Parameters = null, uint? SrtHash = null);
 
     public enum ValueChange { Set, Add, Remove }
 
@@ -464,6 +467,7 @@ public static class LongshotPackage
                     ["Rotate"] = JsonSerializer.SerializeToNode(placement.Rotate),
                     ["Scale"] = JsonSerializer.SerializeToNode(placement.Scale),
                 };
+                if (placement.SrtHash is { } srt) value["SRTHash"] = srt;
                 if (placement.Parameters is { Count: > 0 } own)
                 {
                     value["Dynamic"] = PatchValues.Json(own);

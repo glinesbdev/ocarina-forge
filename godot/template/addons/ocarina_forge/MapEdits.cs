@@ -13,8 +13,11 @@ namespace OcarinaForge.Generated;
 /// What a map says beyond where its actors are: which are gone, their settings, what they are linked to, and rails.
 /// Maps are read one at a time and freed, so nodes are remembered by a key.
 /// </summary>
-internal sealed class MapEdits(DumpFolder dump, bool removeActors, string modId, List<string> warnings)
+internal sealed class MapEdits(DumpFolder dump, bool removeActors, bool gameFiles, string modId, List<string> warnings)
 {
+    /// <summary>The most points of a rail that goes into a copy of the game's file, since no patch takes it.</summary>
+    const int MostInFile = ushort.MaxValue;
+
     /// <summary>The actor's own settings, a dictionary in place of the game's <c>Dynamic</c>.</summary>
     internal const string ParametersMeta = "ocarina_params";
     /// <summary>The same for one age of an actor both ages share. It wins over <see cref="ParametersMeta"/>.</summary>
@@ -57,6 +60,9 @@ internal sealed class MapEdits(DumpFolder dump, bool removeActors, string modId,
     public void Present(string bank, ulong hash) => _present.Add((bank, hash));
 
     public void Absent(string bank, ActorPlacement actor) => _absent[(bank, actor.Hash)] = actor;
+
+    /// <summary>A removed placement as the game has it.</summary>
+    public ActorPlacement Removed(string bank, ulong hash) => _absent[(bank, hash)];
 
     /// <summary>Where a node's placement is, once known. Links and rails name nodes.</summary>
     public void Place(string key, string bank, ulong hash, ActorPlacement? original) =>
@@ -201,6 +207,29 @@ internal sealed class MapEdits(DumpFolder dump, bool removeActors, string modId,
             var link = new PlacementLink(from.Hash, to.Hash, reference.Rail);
             if (!bank.Links.Contains(link)) bank.Links.Add(link);
         }
+        Widen();
+    }
+
+    /// <summary>
+    /// A walker moves no farther than its <c>MoveRadius</c> says. Naming a rail again makes Longshot widen it, so each
+    /// follower of a rail that grew past it is set to follow that rail once more.
+    /// </summary>
+    void Widen()
+    {
+        foreach (var (path, bank) in Banks.ToArray())
+        {
+            var replaced = bank.Rails.Where(rail => rail.Replaces).ToArray();
+            if (replaced.Length == 0) continue;
+            var file = dump.ReadByml(path);
+            foreach (var rail in replaced)
+                foreach (ulong follower in MapRails.Outgrown(file, rail.Hash, rail.Rail))
+                {
+                    var link = new PlacementLink(follower, rail.Hash, true);
+                    // One set to follow another rail in place of this one is not sent back to it.
+                    bool moved = bank.Links.Any(other => other.Rail && other.Hash == follower);
+                    if (!moved) bank.Links.Add(link);
+                }
+        }
     }
 
     void Removals()
@@ -265,9 +294,12 @@ internal sealed class MapEdits(DumpFolder dump, bool removeActors, string modId,
             bool replaces = original is not null && written.Add((rail.Bank, rail.Hash));
             if (!replaces && original is not null) original = null;
             if (original is null && !rail.Wanted && !rail.Imported && !referenced.Contains(rail.Key)) continue;
-            if (rail.Points.Count is < 2 or > MapRails.MaxPoints)
+            int most = gameFiles ? MostInFile : MapRails.MaxPoints;
+            if (rail.Points.Count < 2 || rail.Points.Count > most)
             {
-                warnings.Add($"{rail.Path}: a rail has 2 to {MapRails.MaxPoints} points, so it is not exported.");
+                warnings.Add($"{rail.Path}: a rail has 2 to {most} points, so it is not exported."
+                    + (rail.Points.Count > most ? " Turn on \"Use game files where patches cannot\" for a longer one."
+                        : ""));
                 continue;
             }
             ulong hash = replaces ? rail.Hash : Hash($"{rail.Bank}\n{rail.Path}", used);
@@ -281,7 +313,7 @@ internal sealed class MapEdits(DumpFolder dump, bool removeActors, string modId,
                 points = MapRails.Merge(original!, points);
             }
             Bank(rail.Bank).Rails.Add(new RailEdit(hash,
-                MapRails.Build(rail.Kind, rail.Closed, points, original), replaces));
+                MapRails.Build(rail.Kind, rail.Closed, points, original, most), replaces));
         }
         return found;
     }
