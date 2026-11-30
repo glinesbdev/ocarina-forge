@@ -174,6 +174,7 @@ internal static class LongshotExport
     {
         readonly Dictionary<ulong, (CollisionCopy Copy, string Path)> _copies = [];
         readonly Dictionary<string, HashSet<ulong>> _solid = new(StringComparer.Ordinal);
+        readonly BakedActors _elsewhere = new(dump);
         readonly Dictionary<(string Bank, ulong Hash), CollisionMove> _moves = [];
         readonly HashSet<(string Bank, ulong Hash)> _sunk = [];
 
@@ -226,13 +227,22 @@ internal static class LongshotExport
         {
             if (!copy || !grows)
             {
-                // Only a copy of an actor the game bakes collision for is known to go without.
-                if (source is null) return;
-                if (!_solid.TryGetValue(source.Bank, out var solid))
-                    _solid.Add(source.Bank, solid = BakedCollision.Placements(dump, source.Bank));
-                if (!solid.Contains(source.Hash)) return;
-                warnings.Add($"{path}: the actor it copies has collision baked into its map, so the copy has none. "
-                    + (grows ? "Turn on \"Copy baked collision\" to give it the same (not yet tried in the game)."
+                // Only an actor the game bakes collision for is known to go without.
+                string without;
+                if (source is null)
+                {
+                    if (!_elsewhere.Has(placed.Gyaml, bank)) return;
+                    without = "the game bakes this actor's collision into its maps, so the new one has none.";
+                }
+                else
+                {
+                    if (!_solid.TryGetValue(source.Bank, out var solid))
+                        _solid.Add(source.Bank, solid = BakedCollision.Placements(dump, source.Bank));
+                    if (!solid.Contains(source.Hash)) return;
+                    without = "the actor it copies has collision baked into its map, so the copy has none.";
+                }
+                warnings.Add($"{path}: {without} "
+                    + (grows ? "Turn on \"Copy baked collision\" to give it the same."
                         : "Forge adds collision only to a mod for a current Longshot build."));
                 return;
             }
@@ -300,8 +310,9 @@ internal static class LongshotExport
                             : $"Moved the baked collision of {moved} actor{(moved == 1 ? "" : "s")}.",
                         sunk == 0 ? null : $"Removed the baked collision of {sunk} removed "
                             + $"actor{(sunk == 1 ? "" : "s")} by moving it far below the map.",
-                        copied == 0 ? null : $"Added baked collision for {copied} new actor{(copied == 1 ? "" : "s")} "
-                            + "(not yet tried in the game).",
+                        copied == 0 ? null : $"Added baked collision for {copied} new actor{(copied == 1 ? "" : "s")}"
+                            + (result.Brought.Count == 0 ? "."
+                                : $", {result.Brought.Count} with shapes from another map or part of one."),
                     }.Where(part => part is not null))
                     + " The mod now holds a changed copy of "
                     + $"{string.Join(", ", files.Select(file => file.Path[(file.Path.LastIndexOf('/') + 1)..]))}, made "

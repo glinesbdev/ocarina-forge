@@ -146,10 +146,10 @@ public partial class OcarinaPlugin : EditorPlugin
         };
         var copies = new CheckBox
         {
-            Text = "Copy baked collision (untested)",
+            Text = "Copy baked collision",
             TooltipText = "A copied or newly placed actor gets collision built into its map, like the actor it "
-                + "copies. Not yet tried in the game. The mod then holds a changed copy of that map file, made from "
-                + "your game, so do not share it.",
+                + "copies or the game's own placement of it, from another map if need be. The mod then holds a changed "
+                + "copy of that map file, made from your game, so do not share it.",
             ButtonPressed = request.CopyCollision,
             Disabled = request.ModelsOnly,
         };

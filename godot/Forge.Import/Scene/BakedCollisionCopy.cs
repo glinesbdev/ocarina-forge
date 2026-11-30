@@ -22,12 +22,17 @@ public sealed record CollisionCopy(string Bank, ulong Hash, string Name, uint Sr
 /// <param name="CopyFailed">The new placements that should have had bodies and do not, each with the reason.</param>
 public sealed record BakedChanges(IReadOnlyList<(string Path, byte[] Data)> Files, IReadOnlyList<CollisionMove> Moved,
     IReadOnlyList<(CollisionMove Move, string Why)> MoveFailed, IReadOnlyList<CollisionCopy> Copied,
-    IReadOnlyList<(CollisionCopy Copy, string Why)> CopyFailed);
+    IReadOnlyList<(CollisionCopy Copy, string Why)> CopyFailed)
+{
+    /// <summary>The ones of <see cref="Copied"/> whose shapes came from another map, or another part of one.</summary>
+    public IReadOnlyList<CollisionCopy> Brought { get; init; } = [];
+}
 
 /// <summary>
 /// Gives new placements baked static collision, in a map's <c>.bphsc</c> files. Forge makes no shapes: a new body
-/// places a shape its file already has, as the body of a placement of the same actor does. The file grows.
-/// <c>docs/formats.md</c>, "Static compound bakes", has the layout and the limits.
+/// places a shape its file already has, as the body of a placement of the same actor does, or one brought from the
+/// file where the game places that actor. The file grows. <c>docs/formats.md</c>, "Static compound bakes", has the
+/// layout and the limits.
 /// </summary>
 public static class BakedCollisionCopy
 {
@@ -43,6 +48,8 @@ public static class BakedCollisionCopy
     {
         var (files, moved, moveFailed) = BakedCollisionMove.Apply(dump, moves);
         var maps = new Maps(dump);
+        var elsewhere = new BakedActors(dump);
+        var brought = new List<CollisionCopy>();
         // Shapes and boxes are copied from the game's file, whatever the export has done to the placement copied.
         var originals = new Dictionary<string, CompoundFile>(StringComparer.Ordinal);
         var growing = new SortedDictionary<string, (CompoundFile File, List<CollisionCopy> Copies)>(StringComparer.Ordinal);
@@ -62,8 +69,9 @@ public static class BakedCollisionCopy
                 {
                     var same = actors.Values.Where(actor => actor.Gyaml == copy.Name).ToList();
                     int solid = same.Count(actor => maps.Solid(copy.Bank).Contains(actor.Hash));
-                    if (solid == 0) continue;
-                    if (solid != same.Count)
+                    // A map that never places the actor says nothing, and the rest of the game does.
+                    if (same.Count == 0 ? !elsewhere.Has(copy.Name, copy.Bank) : solid == 0) continue;
+                    if (same.Count > 0 && solid != same.Count)
                         throw new ImportException($"only some of the map's placements of {copy.Name} have baked "
                             + "collision, so whether a new one needs it cannot be told");
                 }
@@ -73,8 +81,10 @@ public static class BakedCollisionCopy
                 var bodies = Copied(original, actors, copy);
                 if (!growing.TryGetValue(path, out var target))
                     growing.Add(path, target = (CompoundFile.Parse(files.GetValueOrDefault(path) ?? dump.Read(path)), []));
-                target.File.Add(copy.Hash, copy.SrtHash, bodies);
+                bool taken = bodies is null;
+                target.File.Add(copy.Hash, copy.SrtHash, bodies ?? Bring(target.File, elsewhere, maps, copy));
                 target.Copies.Add(copy);
+                if (taken) brought.Add(copy);
             }
             catch (Exception exc) when (exc is ImportException or ArgumentException or IndexOutOfRangeException
                 or OverflowException)
@@ -101,11 +111,15 @@ public static class BakedCollisionCopy
             }
         }
         return new BakedChanges([.. files.Select(file => (file.Key, dump.Pack(file.Key, file.Value)))], moved,
-            moveFailed, done, failed);
+            moveFailed, done, failed)
+        { Brought = [.. brought.Where(done.Contains)] };
     }
 
-    /// <summary>The bodies a new placement gets: those of a placement like it in the file, at its own place.</summary>
-    static List<CompoundFile.NewBody> Copied(CompoundFile file, IReadOnlyDictionary<ulong, ActorPlacement> actors,
+    /// <summary>
+    /// The bodies a new placement gets from a placement like it in the file, at its own place. Null when the file has
+    /// none to copy.
+    /// </summary>
+    static List<CompoundFile.NewBody>? Copied(CompoundFile file, IReadOnlyDictionary<ulong, ActorPlacement> actors,
         CollisionCopy copy)
     {
         ActorPlacement like;
@@ -120,9 +134,7 @@ public static class BakedCollisionCopy
             // Else one of the same actor, as long as they all have the same collision.
             var same = actors.Values.Where(actor => actor.Gyaml == copy.Name && file.BodiesOf(actor.Hash).Count > 0)
                 .OrderBy(actor => actor.Hash).ToList();
-            if (same.Count == 0)
-                throw new ImportException($"no placement of {copy.Name} has collision in this file to copy, and "
-                    + "Forge cannot take it from another map or part of one");
+            if (same.Count == 0) return null;
             var kinds = same.Select(actor => string.Join('|', file.BodiesOf(actor.Hash).Select(body => body.Kind)))
                 .Distinct().Count();
             if (kinds != 1 || same.Any(actor => !AtPose(file.BodiesOf(actor.Hash), CollisionPose.Of(actor))))
@@ -132,11 +144,51 @@ public static class BakedCollisionCopy
         if (file.Grouped(like.Hash))
             throw new ImportException($"the collision to copy, of 0x{like.Hash.ToString("x16", CultureInfo.InvariantCulture)}, "
                 + "belongs to a group of placements");
-        var from = CollisionPose.Of(like);
-        return file.BodiesOf(like.Hash).Select(body =>
+        return Placed(file.BodiesOf(like.Hash), CollisionPose.Of(like), copy.To);
+    }
+
+    /// <summary>
+    /// The bodies brought into <paramref name="target"/> from where the game places the actor: from the placement
+    /// copied, or else from the first of the game's placements of it whose collision can be brought.
+    /// </summary>
+    static List<CompoundFile.NewBody> Bring(CompoundFile target, BakedActors elsewhere, Maps maps, CollisionCopy copy)
+    {
+        string why = "no placement of it with collision was found to take it from";
+        var donors = copy.Source is { } source
+            ? maps.Actors(source.Bank).TryGetValue(source.Hash, out var copied) && copied.Gyaml == copy.Name
+                ? [(source.Bank, copied)] : []
+            : elsewhere.Places(copy.Name, copy.Bank);
+        foreach (var (bank, actor) in donors)
+        {
+            try
+            {
+                if (elsewhere.FileOf(bank, actor, all: copy.Source is not null) is not { } file) continue;
+                var bodies = file.BodiesOf(actor.Hash);
+                if (file.Grouped(actor.Hash))
+                    throw new ImportException("its collision belongs to a group of placements");
+                var from = CollisionPose.Of(actor);
+                // For an actor placed anew, only collision that stands where its actor does is known to be its own.
+                if (copy.Source is null && !AtPose(bodies, from))
+                    throw new ImportException("the collision of the game's placements does not stand where they do");
+                return Placed(target.Import(file, bodies), from, copy.To);
+            }
+            catch (ImportException ex)
+            {
+                why = ex.Message;
+            }
+        }
+        throw new ImportException($"{copy.Name} has no collision in this file to copy, and bringing it from another "
+            + $"map failed: {why}");
+    }
+
+    /// <summary>Bodies carried from where one placement stands to where another does.</summary>
+    static List<CompoundFile.NewBody> Placed(IReadOnlyList<CompoundFile.Body> bodies, CollisionPose from,
+        CollisionPose to)
+    {
+        return bodies.Select(body =>
         {
             var instance = new BakedCollisionMove.Instance(0, 0, body.Quat, body.Position, body.Scale, 0, null, false);
-            var (position, quat, scale) = BakedCollisionMove.Moved(instance, from, copy.To);
+            var (position, quat, scale) = BakedCollisionMove.Moved(instance, from, to);
             var delta = BindPose.Multiply(BakedCollisionMove.Matrix(position, quat, scale),
                 BindPose.Invert(BakedCollisionMove.Matrix(body.Position, body.Quat, body.Scale)));
             // The box around the old box's corners, where the new transform puts them.
@@ -163,7 +215,7 @@ public static class BakedCollisionCopy
     /// The file whose part of the map a position is in. A map with several has a square grid of them, centred on the
     /// origin; a position past its edge belongs to the file at the edge.
     /// </summary>
-    static string Covering(IReadOnlyList<string> files, double[] position)
+    internal static string Covering(IReadOnlyList<string> files, double[] position)
     {
         if (files.Count == 0) throw new ImportException("its map has no baked collision file");
         var tiles = new Dictionary<(int X, int Z), string>();
@@ -185,7 +237,7 @@ public static class BakedCollisionCopy
     }
 
     /// <summary>The placements of maps, and which have collision, each read once.</summary>
-    sealed class Maps(DumpFolder dump)
+    internal sealed class Maps(DumpFolder dump)
     {
         readonly Dictionary<string, Dictionary<ulong, ActorPlacement>> _actors = new(StringComparer.Ordinal);
         readonly Dictionary<string, HashSet<ulong>> _solid = new(StringComparer.Ordinal);

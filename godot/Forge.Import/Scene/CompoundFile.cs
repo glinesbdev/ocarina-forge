@@ -13,7 +13,7 @@ namespace OcarinaForge.Import;
 /// The actor and body records, the instance transforms, and the tree boxes were documented by ToxicToucan in
 /// oot-texture-tool (GPL-3.0). No code of that program is here.
 /// </remarks>
-internal sealed class CompoundFile
+internal sealed partial class CompoundFile
 {
     const int OffsetsAt = 0x10, SizesAt = 0x28C, MostSections = 159, CountsAt = 0xC510;
     const int RowSize = 0x20, BodySize = 0x14, InstanceSize = 0x40, NodeSize = 128;
@@ -48,6 +48,8 @@ internal sealed class CompoundFile
         public required Dictionary<int, string> Items;
         public uint Keys;
         public bool Grown;
+        /// <summary>Shapes brought from another file, which no instance here places yet.</summary>
+        public readonly HashSet<long> Imported = [];
     }
 
     /// <summary>One body of a placement, with the instance it places and that instance's box.</summary>
@@ -343,7 +345,8 @@ internal sealed class CompoundFile
             if (Bits(count) > Bits(compound.Instances.Count) && Bits(count) + compound.Shapes
                     .Concat(group.Select(body => body.Like.Shape)).Distinct().Max(shape => ShapeBits(compound, shape, 0)) > 31)
                 throw new ImportException("a compound has no room to name another instance");
-            if (group.Any(body => !compound.Shapes.Contains(body.Like.Shape)))
+            if (group.Any(body => !compound.Shapes.Contains(body.Like.Shape)
+                    && !compound.Imported.Contains(body.Like.Shape)))
                 throw new ImportException("the shape to copy is not in this compound");
             ulong keys = compound.Keys;
             foreach (var body in group) keys += KeyCount(compound, body.Like.Shape);
@@ -741,16 +744,9 @@ internal sealed class CompoundFile
         section.AsSpan(0, compound.DataAt).CopyTo(output);
         grown.CopyTo(output, compound.DataAt);
         suffix.CopyTo(output, compound.DataAt + grown.Length);
-        Length(output, 0, size);
-        Length(output, compound.DataAt - 8, 8 + grown.Length);
+        ChunkLength(output, 0, size);
+        ChunkLength(output, compound.DataAt - 8, 8 + grown.Length);
         return output;
-
-        // A chunk's length is big endian, under two bits of flags.
-        static void Length(byte[] bytes, int at, int length)
-        {
-            uint flags = BinaryPrimitives.ReadUInt32BigEndian(bytes.AsSpan(at)) & 0xC0000000;
-            BinaryPrimitives.WriteUInt32BigEndian(bytes.AsSpan(at), flags | checked((uint)length));
-        }
     }
 
     // ---- Bytes ----

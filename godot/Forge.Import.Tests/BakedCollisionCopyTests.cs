@@ -129,22 +129,116 @@ public sealed class BakedCollisionCopyTests : IDisposable
         Put("Phive/StaticCompoundBody/Town/Town_Child_X0_Z0.bphsc.zs", File(new Actor(0x11, [-5f, 0, 0])));
         Put("Phive/StaticCompoundBody/Town/Town_Child_X1_Z0.bphsc.zs", File(new Actor(0x12, [5f, 0, 0])));
         Put("Phive/StaticCompoundBody/Cave/Cave_Child.bphsc.zs", File(new Actor(0x77, [0f, 0, 0])));
+        Put("Phive/StaticCompoundBody/Town/Town_Child_X1_Z0.bphsc.zs", Shaped(File(new Actor(0x12, [5f, 0, 0])), 0xCD));
 
         var result = BakedCollisionCopy.Build(DumpFolder.Open(_dump), [],
         [
             // Placed in the other half, past its edge.
             Copy(New, "Obj_Rock", At(900, 0, 0), 0x11),
-            // Taken to a map where none has collision.
+            // Taken to a map where none has collision: its shape comes along from the map it is in.
             new CollisionCopy("Banc/Cave/Cave_Child_Static.bcett.byml.zs", New + 1, "Obj_Rock", 1, At(0, 0, 0),
                 new CollisionSource(Static, 0x11)),
         ]);
 
-        var file = Assert.Single(result.Files);
-        Assert.EndsWith("Town_Child_X1_Z0.bphsc.zs", file.Path);
-        Assert.Equal([900f, 0, 0], Read(ZstdFrames.Decompress(file.Data, null)).Bodies[New][0].Position);
-        var failed = Assert.Single(result.CopyFailed);
-        Assert.Equal(New + 1, failed.Copy.Hash);
-        Assert.Contains("no placement of Obj_Rock has collision in this file", failed.Why);
+        Assert.Empty(result.CopyFailed);
+        Assert.Equal(New + 1, Assert.Single(result.Brought).Hash);
+        var town = Assert.Single(result.Files, file => file.Path.EndsWith("Town_Child_X1_Z0.bphsc.zs"));
+        Assert.Equal([900f, 0, 0], Read(ZstdFrames.Decompress(town.Data, null)).Bodies[New][0].Position);
+        var cave = Assert.Single(result.Files, file => file.Path.EndsWith("Cave_Child.bphsc.zs"));
+        var read = Read(ZstdFrames.Decompress(cave.Data, null));
+        var body = Assert.Single(read.Bodies[New + 1]);
+        // The source's own shape, which stands in the file of its half of the town.
+        Assert.All(Assert.Single(read.Bodies[New + 1]).Shape, value => Assert.Equal(0xAB, value));
+        Assert.All(read.Bodies[0x77][0].Shape, value => Assert.Equal(0xAB, value));
+        // Its material entry is appended after the one the cave had.
+        Assert.Equal(1u, body.Material);
+    }
+
+    [Fact]
+    public void BringsAnActorsCollisionToAMapThatNeverPlacesIt()
+    {
+        const string cave = "Banc/Cave/Cave_Child_Static.bcett.byml.zs";
+        Banc(Static, (0x11, "Obj_House", [-5, 0, 0]), (0x12, "Obj_Bush", [5, 0, 0]));
+        Banc(cave, (0x21, "Obj_Rock", [0, 0, 0]));
+        // The house has two bodies. The bush has none.
+        Put(Compound, Shaped(File(new Actor(0x11, [-5f, 0, 0], [-5f, 0, 0])), 0xCD));
+        var game = File(new Actor(0x21, [0f, 0, 0]));
+        Put("Phive/StaticCompoundBody/Cave/Cave_Child.bphsc.zs", game);
+        var dump = DumpFolder.Open(_dump);
+        CollisionCopy Placed(ulong hash, string name, double x) => new(cave, hash, name, (uint)hash, At(x, 0, 0), null);
+
+        var result = BakedCollisionCopy.Build(dump, [],
+            [Placed(New, "Obj_House", 3), Placed(New + 1, "Obj_House", 8), Placed(New + 2, "Obj_Bush", 12)]);
+
+        Assert.Empty(result.CopyFailed);
+        Assert.Equal([New, New + 1], result.Brought.Select(copy => copy.Hash));
+        var written = Written(result);
+        var read = Read(written);
+        Assert.Equal(3, read.Bodies.Count);
+        Assert.Equal([[3f, 0, 0], [3f, 0, 0]], read.Bodies[New].Select(body => body.Position));
+        Assert.All(read.Bodies[New].Concat(read.Bodies[New + 1]),
+            body => Assert.All(body.Shape, value => Assert.Equal(0xCD, value)));
+        Assert.All(read.Bodies[0x21][0].Shape, value => Assert.Equal(0xAB, value));
+        // Both houses share one copy of the shape and of its material entry.
+        Assert.All(read.Bodies[New].Concat(read.Bodies[New + 1]), body => Assert.Equal(1u, body.Material));
+        var one = Written(BakedCollisionCopy.Build(dump, [], [Placed(New, "Obj_House", 3)]));
+        Assert.InRange(written.Length - one.Length, 1, 0x40 * 6 + 0x200);
+        var actors = new BakedActors(dump);
+        Assert.True(actors.Has("Obj_House", cave));
+        Assert.False(actors.Has("Obj_Bush", cave));
+        Assert.False(actors.Has("Obj_Unseen", cave));
+    }
+
+    [Fact]
+    public void ReadsNoReferenceInAShapesRawData()
+    {
+        const string cave = "Banc/Cave/Cave_Child_Static.bcett.byml.zs";
+        Banc(Static, (0x11, "Obj_House", [0, 0, 0]));
+        Banc(cave, (0x21, "Obj_Rock", [0, 0, 0]));
+        var town = WithRawData(new Actor(0x11, [0f, 0, 0]));
+        // Bytes of the raw data that would read as the distance to the compound at the start of the data.
+        int shape = town.AsSpan().IndexOf(Enumerable.Repeat((byte)0xAB, 0x40).ToArray());
+        int data = town.AsSpan().IndexOf("DATA"u8) + 4;
+        BitConverter.TryWriteBytes(town.AsSpan(shape + 0x28), (long)(data - shape - 0x28));
+        Put(Compound, town);
+        Put("Phive/StaticCompoundBody/Cave/Cave_Child.bphsc.zs", WithRawData(new Actor(0x21, [0f, 0, 0])));
+
+        var result = BakedCollisionCopy.Build(DumpFolder.Open(_dump), [],
+            [new CollisionCopy(cave, New, "Obj_House", 1, At(3, 0, 0), null)]);
+
+        Assert.Empty(result.CopyFailed);
+        Assert.Single(result.Brought);
+    }
+
+    [Theory]
+    // The destination has no collision of the body's layer; the shape reaches outside itself; the source is one of a
+    // group; and its collision stands apart from it, which for a new actor cannot be told from another's.
+    [InlineData("layer", "nowhere to put")]
+    [InlineData("shared", "shares with others")]
+    [InlineData("grouped", "group of placements")]
+    [InlineData("apart", "does not stand where")]
+    public void SaysWhyCollisionCannotBeBrought(string broken, string why)
+    {
+        const string cave = "Banc/Cave/Cave_Child_Static.bcett.byml.zs";
+        Banc(Static, (0x11, "Obj_House", [0, 0, 0]));
+        Banc(cave, (0x21, "Obj_Rock", [0, 0, 0]));
+        var town = File(new Actor(0x11, [broken == "apart" ? 2f : 0, 0, 0]) { Grouped = broken == "grouped" });
+        if (broken == "layer") town[(int)BitConverter.ToUInt32(town, 0x1C) + 5] = 9;
+        if (broken == "shared")
+        {
+            // A distance inside the shape that lands on the compound at the start of the data.
+            int shape = town.AsSpan().IndexOf(Enumerable.Repeat((byte)0xAB, 0x40).ToArray());
+            int data = town.AsSpan().IndexOf("DATA"u8) + 4;
+            BitConverter.TryWriteBytes(town.AsSpan(shape + 8), (long)(data - shape - 8 + ((shape - data) & 7)));
+        }
+        Put(Compound, town);
+        Put("Phive/StaticCompoundBody/Cave/Cave_Child.bphsc.zs", File(new Actor(0x21, [0f, 0, 0])));
+
+        var result = BakedCollisionCopy.Build(DumpFolder.Open(_dump), [],
+            [new CollisionCopy(cave, New, "Obj_House", 1, At(3, 0, 0), null)]);
+
+        Assert.Empty(result.Files);
+        Assert.Contains(why, Assert.Single(result.CopyFailed).Why);
     }
 
     [Fact]

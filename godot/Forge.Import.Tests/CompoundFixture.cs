@@ -27,7 +27,12 @@ internal static class CompoundFixture
     public sealed record Contents(IReadOnlyDictionary<ulong, IReadOnlyList<Placed>> Bodies,
         IReadOnlyDictionary<ulong, uint> SrtHashes, int Height, int Nodes);
 
-    public static byte[] File(params Actor[] actors)
+    public static byte[] File(params Actor[] actors) => Make(false, actors);
+
+    /// <summary>A file whose shape ends in an item of raw bytes, from 0x20 into it.</summary>
+    public static byte[] WithRawData(params Actor[] actors) => Make(true, actors);
+
+    static byte[] Make(bool raw, Actor[] actors)
     {
         var at = actors.SelectMany(actor => actor.At).ToList();
         int count = at.Count;
@@ -80,15 +85,17 @@ internal static class CompoundFixture
 
         string[] names =
         [
-            "hknpCompoundShape", "hkFreeListArrayElement", "hkcdSimdTreeNamespace::Node", "hknpBoxShape",
+            "hknpCompoundShape", "hkFreeListArrayElement", "hkcdSimdTreeNamespace::Node", "hknpBoxShape", "hkUint8",
         ];
         var strings = Chunk("TST1", Encoding.ASCII.GetBytes(string.Join('\0', names) + "\0"));
-        var types = Chunk("TYPE", [.. strings, .. Chunk("TNA1", [5, 0, 0, 1, 0, 2, 0, 3, 0])]);
-        var items = new byte[5 * 12];
-        foreach (var (item, offset, number) in new[]
-                 {
-                     (1, 0, 1), (2, CompoundLength, count), (3, nodeStart, nodes.Count), (4, shapeAt, 1),
-                 })
+        var types = Chunk("TYPE", [.. strings, .. Chunk("TNA1", [6, 0, 0, 1, 0, 2, 0, 3, 0, 4, 0])]);
+        var listed = new List<(int, int, int)>
+        {
+            (1, 0, 1), (2, CompoundLength, count), (3, nodeStart, nodes.Count), (4, shapeAt, 1),
+        };
+        if (raw) listed.Add((5, shapeAt + 0x20, 0x20));
+        var items = new byte[(listed.Count + 1) * 12];
+        foreach (var (item, offset, number) in listed)
         {
             Put(items, item * 12, (uint)item);
             Put(items, item * 12 + 4, (uint)offset);
@@ -146,6 +153,14 @@ internal static class CompoundFixture
             (uint)actors.Length];
         for (int i = 0; i < counts.Length; i++) Put(head, CountsAt + 4 * i, counts[i]);
         return [.. head, .. sections.SelectMany(part => part)];
+    }
+
+    /// <summary>The same file with its shape's bytes changed, to tell it from another file's.</summary>
+    public static byte[] Shaped(byte[] file, byte fill)
+    {
+        var changed = (byte[])file.Clone();
+        changed.AsSpan(changed.AsSpan().IndexOf(Enumerable.Repeat((byte)0xAB, 0x40).ToArray()), 0x40).Fill(fill);
+        return changed;
     }
 
     /// <summary>Where an instance of a file this made stands, without checking the rest of it.</summary>
@@ -232,7 +247,8 @@ internal static class CompoundFixture
                 int instance = instances + index * 0x40;
                 Assert.Equal(following, BinaryPrimitives.ReadUInt16LittleEndian(file.AsSpan(instance + 0x2C)));
                 long shape = instance + 0x30 + (long)BinaryPrimitives.ReadUInt64LittleEndian(file.AsSpan(instance + 0x30));
-                Assert.Equal(data + shapeAt, shape);
+                // The file's own shape follows its tree. One brought from another file comes after that.
+                Assert.True(shape >= data + shapeAt && shape + 0x40 <= file.Length);
                 list.Add(new Placed(Floats(file, instance + 0x10, 3), Floats(file, instance, 4),
                     Floats(file, instance + 0x20, 3), file[instance + 0x1C], boxes[index].Min, boxes[index].Max,
                     file.AsSpan((int)shape, 0x40).ToArray(), U32(file, body + 0x0C)));
