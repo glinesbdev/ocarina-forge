@@ -1,3 +1,6 @@
+using System.Globalization;
+using System.Text.RegularExpressions;
+
 namespace OcarinaForge.Project;
 
 /// <summary>A model the project already holds, as the manifest lists it.</summary>
@@ -46,7 +49,7 @@ public sealed class Reuse
         // A manifest from before versions were recorded cannot say how the model's hash was made.
         if (Comparable && _existing.Files.TryGetValue(scene, out var entry) && entry is { Kind: "model", Version: { } version }
             && entry.Hash == SourceHash.Of(_dump, entry.Sources, version.Length == 0 ? null : version)
-            && ModelFiles(scene, entry) is { } files
+            && ModelFiles(scene, entry) is { } files && !Outdated(scene, entry, files)
             && (!version.Contains(ProjectPlan.WaterVersion, StringComparison.Ordinal) || Present(ProjectPaths.WaterMaterial)))
             kept = new KeptModel(entry.Hash, entry.Sources, files);
         _models.Add(gyaml, kept);
@@ -97,6 +100,43 @@ public sealed class Reuse
         }
         return files;
     }
+
+    /// <summary>
+    /// The actors among these files whose models are to be imported again for <see cref="ProjectPlan.RigVersion"/>.
+    /// </summary>
+    public IEnumerable<string> Outdated(IReadOnlyDictionary<string, ManifestEntry> files) => files
+        .Where(pair => pair.Value.Kind == "model" && ModelFolder(pair.Key) is not null && Outdated(pair.Key, pair.Value, files))
+        .Select(pair => ModelFolder(pair.Key)!.Split('/')[^1])
+        .ToList();
+
+    /// <summary>
+    /// Whether a model was written before the current way of writing rigs, and is one that way changes. Told from
+    /// what the project holds, since a manifest from before versions were recorded says nothing.
+    /// </summary>
+    bool Outdated(string scene, ManifestEntry model, IReadOnlyDictionary<string, ManifestEntry> files)
+    {
+        if (model.Version?.Contains(ProjectPlan.RigVersion, StringComparison.Ordinal) == true) return false;
+        string folder = ModelFolder(scene)!;
+        if (files.ContainsKey(ProjectPaths.Animations(folder.Split('/')[^1]))) return true;
+        string disk = ProjectPaths.Disk(_project, scene);
+        if (!File.Exists(disk)) return false;
+        string text = File.ReadAllText(disk);
+        if (!text.Contains("bones/0/name", StringComparison.Ordinal)) return false;
+        // A mesh Forge wrote beside the skeleton instead of under it: its weights could not be read.
+        if (RootMesh.Matches(text).Any(match => files.ContainsKey($"{folder}/meshes/{match.Groups[1].Value}_lod0.res")))
+            return true;
+        return BoneScale.Matches(text).Any(match =>
+        {
+            var axes = Enumerable.Range(1, 3)
+                .Select(i => double.Parse(match.Groups[i].Value, CultureInfo.InvariantCulture)).ToArray();
+            return axes.Max() - axes.Min() > 1e-3;
+        });
+    }
+
+    static readonly Regex RootMesh = new("\\[node name=\"([^\"]+)\" type=\"MeshInstance3D\" parent=\"\\.\"[ \\]]",
+        RegexOptions.Compiled);
+    static readonly Regex BoneScale = new(@"(?m)^bones/\d+/scale = Vector3\(([-+.\deE]+), ([-+.\deE]+), ([-+.\deE]+)\)",
+        RegexOptions.Compiled);
 
     /// <summary>A model's listed files and textures, or null when one of them is gone.</summary>
     Dictionary<string, ManifestEntry>? ModelFiles(string scene, ManifestEntry model)

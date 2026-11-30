@@ -13,8 +13,10 @@ public static class BfresReader
 {
     const int F32 = 0x0516, F32_2 = 0x0517, F32_3 = 0x0518, F32_4 = 0x0519;
     const int F16 = 0x050A, F16_2 = 0x0512, F16_4 = 0x0515;
-    const int U8 = 0x0102, U8_2 = 0x0109, U8_4 = 0x010B, S8_4 = 0x020B;
+    const int U8 = 0x0102, U8_2 = 0x0109, U8_4 = 0x010B, S8_2 = 0x0209, S8_4 = 0x020B;
     const int UInt8 = 0x0302, UInt8_2 = 0x0309, UInt8_4 = 0x030B;
+    // Bone indices of a model whose matrix palette holds more than 256 entries.
+    const int UInt16 = 0x030A, UInt16_2 = 0x0312, UInt16_4 = 0x0315;
     const int U16_2 = 0x0112, S16_2 = 0x0212, SN10 = 0x020E, UN10 = 0x000B;
     static readonly Regex TexName = new(@"^[A-Za-z0-9_./+-]{1,120}$", RegexOptions.Compiled);
 
@@ -25,7 +27,7 @@ public static class BfresReader
     }
 
     /// <summary>
-    /// Palette slot for <c>_i0</c>. Byte formats use the raw byte, not a 0–1 colour.
+    /// Palette slot for <c>_i0</c>. Integer formats use the stored number, not a 0–1 colour.
     /// Dividing a U8_4 byte by 255 and multiplying back can land on the next bone.
     /// </summary>
     public static int PaletteSlot(ReadOnlySpan<byte> buffer, int format, int at)
@@ -33,12 +35,33 @@ public static class BfresReader
         if ((uint)at >= (uint)buffer.Length)
             throw new ImportException("a bone index does not fit in its buffer");
         if (format is U8 or U8_2 or U8_4 or S8_4 or UInt8 or UInt8_2 or UInt8_4) return buffer[at];
-        if (format == U16_2)
+        if (format is U16_2 or UInt16 or UInt16_2 or UInt16_4)
         {
             if (at + 2 > buffer.Length) throw new ImportException("a bone index does not fit in its buffer");
             return Bin.U16(buffer, at);
         }
         return -1;
+    }
+
+    /// <summary>
+    /// The two or four bone indices a vertex stores at once. False for a format that holds one, or holds none.
+    /// </summary>
+    public static bool VertexIndices(ReadOnlySpan<byte> buffer, int format, int at, Span<int> ids)
+    {
+        var (lanes, width) = format switch
+        {
+            U8_4 or S8_4 or UInt8_4 => (4, 1),
+            U8_2 or UInt8_2 => (2, 1),
+            UInt16_4 => (4, 2),
+            UInt16_2 => (2, 2),
+            _ => (0, 0),
+        };
+        if (lanes == 0) return false;
+        if (at < 0 || at + lanes * width > buffer.Length)
+            throw new ImportException("a bone index does not fit in its buffer");
+        for (int i = 0; i < lanes; i++)
+            ids[i] = width == 2 ? Bin.U16(buffer[(at + i * 2)..], 0) : buffer[at + i];
+        return true;
     }
 
     sealed class FileCursor
@@ -50,6 +73,7 @@ public static class BfresReader
         readonly int _extDict;
         readonly int _modelValues;
         readonly int _modelDict;
+        readonly List<string> _skinNotes = new();
 
         public FileCursor(byte[] data)
         {
@@ -96,7 +120,7 @@ public static class BfresReader
             {
                 var (model, next) = Model(at, key, images);
                 model.Notes.AddRange(imageNotes);
-                model.Clips = clips;
+                model.Clips = clips.Select(clip => clip.CopyForRig()).ToList();
                 SkinBinder.Apply(model);
                 found.Add(model);
                 at = next;
@@ -205,6 +229,7 @@ public static class BfresReader
             var shapeNames = DictKeys(shapeDict);
             var parts = new List<ImportedPart>();
             var notes = new List<string>();
+            _skinNotes.Clear();
             int undecoded = 0;
             int shapeAt = shapeValues;
             for (int index = 0; index < shapeNames.Count; index++)
@@ -231,6 +256,7 @@ public static class BfresReader
             else if (undecoded > 0) notes.Add($"{undecoded} shapes use FSHP flag 0x10 and were not decoded");
             else if (parts.Count == 0) notes.Add($"{(name.Length == 0 ? fallback : name)}: no drawable shape");
             ShapeFilter.Hide(parts);
+            notes.AddRange(_skinNotes);
             return (new ImportedModel
             {
                 Name = name.Length == 0 ? fallback : name,
@@ -592,7 +618,9 @@ public static class BfresReader
             if (positions2.Count == 0 || lod.Indices.Count == 0)
                 return (new List<ImportedPart>(), end, (flags & 0x10) != 0);
             var normals2 = ReadNormals(fvtx, positions2.Count);
-            var weights2 = SkinOf(fvtx, positions2.Count, skinCount, boneIndex, bones);
+            var weights2 = SkinOf(fvtx, positions2.Count, skinCount, boneIndex, bones, out string unskinned);
+            if (unskinned.Length > 0)
+                _skinNotes.Add($"{name}: its bone weights could not be read ({unskinned}), so it does not follow the skeleton");
             var made2 = new List<ImportedPart>
             {
                 Tag(PartFrom(name, positions2, lod.Indices, uvs2, normals2, material, materialIndex, 0, weights2), skinCount, shapeBones),
@@ -611,7 +639,7 @@ public static class BfresReader
                     {
                         var (farPos, farUv) = Vertices(fvtx, coarser);
                         var farNormals = ReadNormals(fvtx, farPos.Count);
-                        var farWeights = SkinOf(fvtx, farPos.Count, skinCount, boneIndex, bones);
+                        var farWeights = SkinOf(fvtx, farPos.Count, skinCount, boneIndex, bones, out _);
                         if (farPos.Count == 0) continue;
                         best = (farPos, farUv, farNormals, farWeights, coarser.Indices);
                         bestLevel = level;
@@ -854,6 +882,7 @@ public static class BfresReader
                 U8 => new[] { blob[at] / 255.0 },
                 U8_2 => new[] { blob[at] / 255.0, blob[at + 1] / 255.0 },
                 U8_4 => new[] { blob[at] / 255.0, blob[at + 1] / 255.0, blob[at + 2] / 255.0, blob[at + 3] / 255.0 },
+                S8_2 => new[] { S8(blob[at]) / 127.0, S8(blob[at + 1]) / 127.0 },
                 S8_4 => new[] { S8(blob[at]) / 127.0, S8(blob[at + 1]) / 127.0, S8(blob[at + 2]) / 127.0, S8(blob[at + 3]) / 127.0 },
                 U16_2 => new[] { Bin.U16(blob, at) / 65535.0, Bin.U16(blob, at + 2) / 65535.0 },
                 S16_2 => new[] { Bin.I16(blob, at) / 32767.0, Bin.I16(blob, at + 2) / 32767.0 },
@@ -879,9 +908,9 @@ public static class BfresReader
         static int FormatSize(int fmt) => fmt switch
         {
             U8 or UInt8 => 1,
-            U8_2 or UInt8_2 or F16 => 2,
-            U8_4 or S8_4 or UInt8_4 or U16_2 or S16_2 or F16_2 or F32 or SN10 or UN10 => 4,
-            F16_4 or F32_2 => 8,
+            U8_2 or S8_2 or UInt8_2 or UInt16 or F16 => 2,
+            U8_4 or S8_4 or UInt8_4 or UInt16_2 or U16_2 or S16_2 or F16_2 or F32 or SN10 or UN10 => 4,
+            UInt16_4 or F16_4 or F32_2 => 8,
             F32_3 => 12,
             F32_4 => 16,
             _ => 0,
@@ -904,17 +933,33 @@ public static class BfresReader
             return bones;
         }
 
-        List<VertexSkin>? SkinOf(FvtxBuffer fvtx, int count, int skinCount, int boneIndex, List<BindPose.Bone> bones)
+        List<VertexSkin>? SkinOf(FvtxBuffer fvtx, int count, int skinCount, int boneIndex, List<BindPose.Bone> bones,
+            out string failure)
         {
-            if (bones.Count == 0 || count <= 0 || skinCount > 8) return null;
+            failure = "";
+            if (bones.Count == 0 || count <= 0) return null;
+            if (skinCount > 8)
+            {
+                failure = $"{skinCount} influences a vertex";
+                return null;
+            }
             if (skinCount == 0)
                 return RigidSkin(boneIndex, bones.Count, count);
             var indexAttr = Attr(fvtx, "_i0", "i0", "_i");
-            if (indexAttr is null) return skinCount == 1 ? null : RigidSkin(boneIndex, bones.Count, count);
+            if (indexAttr is null)
+            {
+                if (skinCount > 1) return RigidSkin(boneIndex, bones.Count, count);
+                failure = "no bone index attribute";
+                return null;
+            }
             var weightAttr = Attr(fvtx, "_w0", "w0", "_w");
             var extraIndices = skinCount > 4 ? Attr(fvtx, "_i1", "i1") : null;
             var extraWeights = skinCount > 4 ? Attr(fvtx, "_w1", "w1") : null;
-            if (skinCount > 4 && (weightAttr is null || extraIndices is null || extraWeights is null)) return null;
+            if (skinCount > 4 && (weightAttr is null || extraIndices is null || extraWeights is null))
+            {
+                failure = "the second set of influences is missing";
+                return null;
+            }
             var skin = new List<VertexSkin>(count);
             Span<int> ids = stackalloc int[8];
             Span<float> weights = stackalloc float[8];
@@ -946,7 +991,11 @@ public static class BfresReader
                         ids[4], ids[5], ids[6], ids[7], weights[4], weights[5], weights[6], weights[7]));
                 }
             }
-            catch (ImportException) { return null; }
+            catch (ImportException exc)
+            {
+                failure = exc.Message;
+                return null;
+            }
             return skin;
         }
 
@@ -972,18 +1021,7 @@ public static class BfresReader
             int stride = fvtx.Strides[attribute.Buffer];
             if (stride == 0) stride = FormatSize(attribute.Format);
             int at = index * stride + attribute.Offset;
-            int byteCount = attribute.Format switch
-            {
-                U8_4 or S8_4 or UInt8_4 => 4,
-                U8_2 or UInt8_2 => 2,
-                _ => 0,
-            };
-            if (byteCount > 0)
-            {
-                if (at + byteCount > buffer.Length) throw new ImportException("a bone index does not fit in its buffer");
-                for (int i = 0; i < byteCount; i++) ids[i] = buffer[at + i];
-            }
-            else ids[0] = ReadIndex(fvtx, attribute, index);
+            if (!VertexIndices(buffer, attribute.Format, at, ids)) ids[0] = ReadIndex(fvtx, attribute, index);
         }
 
         static ImportedPart PartFrom(

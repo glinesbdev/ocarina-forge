@@ -84,15 +84,10 @@ public static class SkinBinder
                     track.Keys = track.RawKeys.Select(Clone).ToList();
                     continue;
                 }
-                var rewritten = new List<ImportedPoseKey>(track.RawKeys.Count);
-                foreach (var key in track.RawKeys)
-                {
-                    var (sx, sy, sz) = ParentScale(model.Skeleton, raw, bone.Parent, key.Frame);
-                    var matrix = BindPose.Compensate(key.Px, key.Py, key.Pz, key.Rx, key.Ry, key.Rz, key.Rw, key.Sx, key.Sy, key.Sz, sx, sy, sz, true);
-                    rewritten.Add(From(key.Frame, BindPose.Decompose(matrix)));
-                }
-                track.Keys = rewritten;
+                track.Keys = track.RawKeys.Select(key =>
+                    Compensated(key, ParentScale(model.Skeleton, raw, bone.Parent, key.Frame))).ToList();
             }
+            FollowParentScale(model, clip, raw);
             clip.KeysCompensated = true;
         }
         if (model.Skeleton.All(bone => bone.RestCompensated || !bone.ScaleCompensate))
@@ -107,15 +102,64 @@ public static class SkinBinder
             int parent = model.Skeleton[i].Parent;
             if (parent >= 0 && parent < worlds.Count && parent != i)
                 local = BindPose.Multiply(BindPose.Invert(worlds[parent]), worlds[i]);
+            model.Skeleton[i].RawRest ??= Rest(model.Skeleton[i]);
             Write(model.Skeleton[i], BindPose.Decompose(local));
             model.Skeleton[i].RestCompensated = true;
         }
     }
 
+    static ImportedPoseKey Compensated(ImportedPoseKey key, (double X, double Y, double Z) parent) =>
+        From(key.Frame, BindPose.Decompose(BindPose.Compensate(key.Px, key.Py, key.Pz, key.Rx, key.Ry, key.Rz, key.Rw,
+            key.Sx, key.Sy, key.Sz, parent.X, parent.Y, parent.Z, true)));
+
+    /// <summary>
+    /// A compensated bone cancels its parent's scale in its own local transform. When a clip rescales the parent
+    /// and has no track for the child, the child needs one, or it keeps cancelling the rest scale and is stretched.
+    /// </summary>
+    static void FollowParentScale(ImportedModel model, ImportedClip clip, Dictionary<int, List<ImportedPoseKey>> raw)
+    {
+        for (int i = 0; i < model.Skeleton.Count; i++)
+        {
+            var bone = model.Skeleton[i];
+            if (!bone.ScaleCompensate || raw.ContainsKey(i) || !raw.TryGetValue(bone.Parent, out var parentKeys)) continue;
+            var parent = model.Skeleton[bone.Parent];
+            if (parentKeys.All(key => Same(key.Sx, parent.BindSx) && Same(key.Sy, parent.BindSy) && Same(key.Sz, parent.BindSz)))
+                continue;
+            var rest = bone.RawRest ?? Rest(bone);
+            var held = parentKeys.Select(key => At(rest, key.Frame)).ToList();
+            clip.Bones.Add(new ImportedBoneTrack
+            {
+                Bone = bone.Name,
+                Index = i,
+                RawKeys = held,
+                Keys = held.Select(key => Compensated(key, ParentScale(model.Skeleton, raw, bone.Parent, key.Frame))).ToList(),
+            });
+        }
+
+        static bool Same(float scale, double bind) => Math.Abs((scale == 0 ? 1 : scale) - (bind == 0 ? 1 : bind)) < 1e-3;
+    }
+
+    static ImportedPoseKey Rest(ImportedBone bone) => new()
+    {
+        Px = (float)bone.Px, Py = (float)bone.Py, Pz = (float)bone.Pz,
+        Rx = (float)bone.Rx, Ry = (float)bone.Ry, Rz = (float)bone.Rz, Rw = (float)bone.Rw,
+        Sx = (float)bone.Sx, Sy = (float)bone.Sy, Sz = (float)bone.Sz,
+    };
+
+    static ImportedPoseKey At(ImportedPoseKey key, float frame) => new()
+    {
+        Frame = frame,
+        Px = key.Px, Py = key.Py, Pz = key.Pz,
+        Rx = key.Rx, Ry = key.Ry, Rz = key.Rz, Rw = key.Rw,
+        Sx = key.Sx, Sy = key.Sy, Sz = key.Sz,
+    };
+
     static string Choose(ImportedModel model)
     {
         if (!model.Parts.Any(part => part.SkinCount >= 1 && part.RawWeights is { Count: > 0 }))
             return "palette";
+        if (PaletteProven(model)) return "palette";
+        // Without the file's own proof, the reading is scored by how the clips pose the mesh.
         var clips = SampleClips(model).ToList();
         if (clips.Count == 0) return "palette";
         var names = new List<string> { "palette", "direct" };
@@ -150,6 +194,40 @@ public static class SkinBinder
         if (rigid <= bestScore * 1.2) return "rigid-tail";
         if (double.IsPositiveInfinity(palette) || palette <= bestScore * 1.2) return "palette";
         return best;
+    }
+
+    /// <summary>
+    /// Each skinned shape lists the bones its vertices reach (the FSHP skin-bone table). When reading every
+    /// weighted index through the matrix palette stays inside its shape's list, the reading is certain.
+    /// </summary>
+    static bool PaletteProven(ImportedModel model)
+    {
+        var palette = model.MatrixPalette;
+        if (palette.Count == 0) return false;
+        Span<int> ids = stackalloc int[8];
+        Span<float> weights = stackalloc float[8];
+        foreach (var part in model.Parts)
+        {
+            if (part.SkinCount < 1 || part.RawWeights is not { Count: > 0 }) continue;
+            if (part.ShapeBones.Count == 0) return false;
+            var table = part.ShapeBones.ToHashSet();
+            foreach (var skin in part.RawWeights)
+            {
+                Influences(skin, ids, weights);
+                for (int i = 0; i < 8; i++)
+                    if (weights[i] > 0 && ((uint)ids[i] >= (uint)palette.Count || !table.Contains(palette[ids[i]])))
+                        return false;
+            }
+        }
+        return true;
+    }
+
+    static void Influences(VertexSkin skin, Span<int> ids, Span<float> weights)
+    {
+        ids[0] = skin.A; ids[1] = skin.B; ids[2] = skin.C; ids[3] = skin.D;
+        ids[4] = skin.E; ids[5] = skin.F; ids[6] = skin.G; ids[7] = skin.H;
+        weights[0] = skin.Wa; weights[1] = skin.Wb; weights[2] = skin.Wc; weights[3] = skin.Wd;
+        weights[4] = skin.We; weights[5] = skin.Wf; weights[6] = skin.Wg; weights[7] = skin.Wh;
     }
 
     static double Score(ImportedModel model, string mapping, List<ImportedClip> clips)
@@ -511,11 +589,5 @@ public static class SkinBinder
         Sx = (float)value.Sx, Sy = (float)value.Sy, Sz = (float)value.Sz,
     };
 
-    static ImportedPoseKey Clone(ImportedPoseKey key) => new()
-    {
-        Frame = key.Frame,
-        Px = key.Px, Py = key.Py, Pz = key.Pz,
-        Rx = key.Rx, Ry = key.Ry, Rz = key.Rz, Rw = key.Rw,
-        Sx = key.Sx, Sy = key.Sy, Sz = key.Sz,
-    };
+    static ImportedPoseKey Clone(ImportedPoseKey key) => At(key, key.Frame);
 }

@@ -48,27 +48,11 @@ public sealed class AnimationLocator(DumpFolder dump)
             model.AnimationSources.Add(path);
             foreach (var clip in external)
                 if (clip.Bones.Any(track => boneNames.Contains(track.Bone)) && clipNames.Add(clip.Name))
-                    clips.Add(CopyForRig(clip));
+                    clips.Add(clip.CopyForRig());
         }
         model.Clips = clips;
         SkinBinder.Apply(model);
     }
-
-    // SkinBinder writes rig-specific compensation and a per-clip completion flag.
-    // Cache the decoded data and give each model independent mutable tracks.
-    static ImportedClip CopyForRig(ImportedClip clip) => new()
-    {
-        Name = clip.Name,
-        FrameCount = clip.FrameCount,
-        Loop = clip.Loop,
-        Euler = clip.Euler,
-        Bones = clip.Bones.Select(track => new ImportedBoneTrack
-        {
-            Bone = track.Bone,
-            Index = track.Index,
-            Keys = track.Keys.ToList(),
-        }).ToList(),
-    };
 
     void ReadAnimationRef(string actor, List<string> projects, List<string> sources, bool allowRetargeted)
     {

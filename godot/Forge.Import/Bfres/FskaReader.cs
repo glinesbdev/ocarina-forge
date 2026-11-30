@@ -35,6 +35,24 @@ public sealed class ImportedClip
     public bool Euler { get; init; }
     public bool KeysCompensated { get; set; }
     public List<ImportedBoneTrack> Bones { get; init; } = new();
+
+    /// <summary>
+    /// The clip with its own tracks, for one model. <see cref="SkinBinder"/> writes rig-specific compensation into
+    /// the tracks, so two skeletons must not share them.
+    /// </summary>
+    public ImportedClip CopyForRig() => new()
+    {
+        Name = Name,
+        FrameCount = FrameCount,
+        Loop = Loop,
+        Euler = Euler,
+        Bones = Bones.Select(track => new ImportedBoneTrack
+        {
+            Bone = track.Bone,
+            Index = track.Index,
+            Keys = (track.RawKeys ?? track.Keys).ToList(),
+        }).ToList(),
+    };
 }
 
 /// <summary>

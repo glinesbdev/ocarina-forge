@@ -42,6 +42,8 @@ public static partial class ProjectEmitter
                 existing.Files[path] = entry;
                 manifest.Files[path] = entry;
             }
+            // Models of unchanged maps that were rigged differently from how they would be written now.
+            var outdated = new SortedSet<string>(StringComparer.Ordinal);
             foreach (var areas in groups)
             foreach (string banc in areas.Bancs)
             {
@@ -50,6 +52,7 @@ public static partial class ProjectEmitter
                 if (reuse?.Map(areas, banc) is { } unchanged)
                 {
                     foreach (var (path, entry) in unchanged) manifest.Files[path] = entry;
+                    outdated.UnionWith(reuse.Outdated(unchanged));
                     GD.Print($"generate map unchanged {scene}");
                     continue;
                 }
@@ -63,6 +66,25 @@ public static partial class ProjectEmitter
                 }
                 // A build that stops later does not import this map again.
                 SaveProgress(projectDir, manifest, held);
+            }
+            // Only those models are imported again; the maps that place them stay as they are. A few at a time,
+            // since a character with all its clips is large.
+            if (outdated.Count > 0)
+                GD.Print($"generate {outdated.Count} models have an older rig and are imported again");
+            foreach (var batch in outdated.Chunk(4))
+            {
+                var updated = WriteLibrary(dump, batch, existing, projectDir, textureOwners, run);
+                foreach (var (path, entry) in updated.Files)
+                {
+                    existing.Files[path] = entry;
+                    manifest.Files[path] = entry;
+                }
+                foreach (string actor in updated.Missing)
+                    GD.PushWarning($"{actor} has an older rig and no model that can be read in this dump, so it is left as it was.");
+                SaveProgress(projectDir, manifest, held);
+                // Godot's side of a batch is freed when its C# wrappers are finalized. Do it before the next one loads.
+                GC.Collect();
+                GC.WaitForPendingFinalizers();
             }
             // After the maps: an actor one of them places is already written.
             if (request.LibraryActors.Count > 0)
@@ -306,7 +328,9 @@ public static partial class ProjectEmitter
         Skin? skin = skeleton.GetBoneCount() > 0 && job.Model.Parts.Any(part => part.Weights is { Count: > 0 })
             ? skeleton.CreateSkinFromRestTransforms()
             : null;
-        var player = new AnimationPlayer { Name = "AnimationPlayer" };
+        // Deterministic: a bone the playing clip has no track for returns to its rest pose, instead of keeping the
+        // pose the clip before left it in.
+        var player = new AnimationPlayer { Name = "AnimationPlayer", Deterministic = true };
         var library = Library(job.Model.Clips, names);
         if (job.Model.Clips.Count > 0)
         {
@@ -795,7 +819,8 @@ public static partial class ProjectEmitter
             if (quat.LengthSquared() < 1e-8f) quat = Quaternion.Identity;
             else quat = quat.Normalized();
             var scale = new Vector3((float)bone.Sx, (float)bone.Sy, (float)bone.Sz);
-            var rest = new Transform3D(new Basis(quat).Scaled(scale), new Vector3((float)bone.Px, (float)bone.Py, (float)bone.Pz));
+            // Scaled in the bone's own axes, as the pose is. Basis.Scaled scales in the parent's.
+            var rest = new Transform3D(new Basis(quat) * Basis.FromScale(scale), new Vector3((float)bone.Px, (float)bone.Py, (float)bone.Pz));
             skeleton.SetBoneRest(i, rest);
             skeleton.SetBonePosePosition(i, rest.Origin);
             skeleton.SetBonePoseRotation(i, quat);
