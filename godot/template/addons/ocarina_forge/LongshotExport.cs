@@ -25,11 +25,14 @@ internal static class LongshotExport
     /// Exports into Longshot's mods folder <paramref name="output"/>, or into one package file when it ends in .lsmod.
     /// </summary>
     /// <param name="removeActors">Overrides the project's choice to take deleted actors out of the game.</param>
-    public static Result Export(string projectDir, string output, string id, bool? removeActors = null)
+    /// <param name="moveCollision">Overrides the project's choice to move baked collision with its actors.</param>
+    public static Result Export(string projectDir, string output, string id, bool? removeActors = null,
+        bool? moveCollision = null)
     {
         if (!ValidId(id)) throw new InvalidOperationException("Use a Longshot mod ID such as local/my-map-mod.");
         var request = ManifestStore.LoadRequest(projectDir);
         request.RemoveActors = removeActors ?? request.RemoveActors;
+        request.MoveCollision = moveCollision ?? request.MoveCollision;
         var manifest = ManifestStore.Load(projectDir);
         string[] maps = manifest?.Files.Where(pair => pair.Value.Kind == "map").Select(pair => pair.Key)
             .Order(StringComparer.Ordinal).ToArray() ?? [];
@@ -45,6 +48,7 @@ internal static class LongshotExport
         var foreign = new List<ForeignCopy>();
         var changes = new MapEdits(dump, request.RemoveActors, id, warnings);
         using var parts = new PartCheck();
+        var collision = new Collision(dump, request.MoveCollision, warnings);
         foreach (string path in maps)
         {
             // Read the just-saved shared and age-specific scenes even when the editor has older instances open.
@@ -59,7 +63,7 @@ internal static class LongshotExport
                     || !dump.Exists(banc))
                     throw new InvalidOperationException($"Could not find the original placement bank for {path}.");
                 Collect(dump, banc, map, manifest!, id, edits, additions, known, used, foreign, parts, changes,
-                    warnings);
+                    collision, warnings);
             }
             finally
             {
@@ -80,9 +84,9 @@ internal static class LongshotExport
             package ? LongshotManifest.Toml : LongshotManifest.For(output), id);
         warnings.AddRange(overlay.Warnings);
         var files = text.Files.Concat(overlay.Files).ToList();
+        files.AddRange(collision.Files(files.Select(file => file.Path), package ? null : ModFolder(output, id)));
         int count = edits.Values.Sum(list => list.Count) + additions.Values.Sum(list => list.Count)
-            + changes.Banks.Values.Sum(bank =>
-                bank.Removals.Count + bank.Values.Count + bank.Links.Count + bank.Rails.Count);
+            + changes.Banks.Values.Sum(bank => bank.Count);
         string name = id.Split('/')[1].Replace('-', ' ');
         if (package) Write(output, id, name, edits, additions, files, warnings, changes.Banks, overlay.Manifest);
         else WriteFolder(output, id, name, edits, additions, files, warnings, changes.Banks, overlay.Manifest);
@@ -95,6 +99,78 @@ internal static class LongshotExport
     }
 
     sealed record Instance(Node3D Node, Transform3D Transform, string Path, string Key);
+
+    /// <summary>The moved actors whose collision is baked into their map, and the changed map files for them.</summary>
+    sealed class Collision(DumpFolder dump, bool move, List<string> warnings)
+    {
+        readonly Dictionary<string, HashSet<ulong>> _solid = new(StringComparer.Ordinal);
+        readonly Dictionary<(string Bank, ulong Hash), CollisionMove> _moves = [];
+
+        /// <param name="changed">The placement's changed position, rotation, and scale.</param>
+        public void Moved(string bank, string name, ActorPlacement actor, IReadOnlyList<PlacementEdit> changed)
+        {
+            // Most actors make their own collision, which goes where they do.
+            if (changed.Count == 0) return;
+            if (!_solid.TryGetValue(bank, out var solid))
+                _solid.Add(bank, solid = BakedCollision.Placements(dump, bank));
+            if (!solid.Contains(actor.Hash)) return;
+            if (!move)
+            {
+                warnings.Add($"{name}: its collision is baked into the map and stays where it was. Turn on "
+                    + "\"Move baked collision\" to take it along.");
+                return;
+            }
+            var from = CollisionPose.Of(actor);
+            double[] Now(string field, double[] had) => changed.FirstOrDefault(edit => edit.Field == field) is { } found
+                ? [found.Value[0], found.Value[1], found.Value[2]] : had;
+            _moves[(bank, actor.Hash)] = new CollisionMove(bank, actor.Hash, name, from, new CollisionPose(
+                Now("Translate", from.Translate), Now("Rotate", from.Rotate), Now("Scale", from.Scale)));
+        }
+
+        /// <summary>The changed collision files, as files of the mod.</summary>
+        /// <param name="taken">The mod's other files. One of the user's own wins over Forge's.</param>
+        /// <param name="folder">The mod's folder, or null for a package.</param>
+        public IReadOnlyList<(string Path, byte[] Data)> Files(IEnumerable<string> taken, string? folder)
+        {
+            if (_moves.Count == 0) return [];
+            var result = BakedCollisionMove.Build(dump, _moves.Values);
+            foreach (var (item, why) in result.Failed)
+                warnings.Add($"{item.Name}: its collision stays where it was, because Forge cannot move it ({why}).");
+            var own = taken.ToHashSet(StringComparer.OrdinalIgnoreCase);
+            var files = new List<(string Path, byte[] Data)>();
+            foreach (var (path, data) in result.Files)
+            {
+                string inside = "romfs/" + path;
+                if (own.Contains(inside))
+                {
+                    warnings.Add($"{inside}: your mod folder has this file, so the collision moves in it are not "
+                        + "exported.");
+                    continue;
+                }
+                files.Add((inside, data));
+                if (folder is not null) Others(folder, inside);
+            }
+            if (files.Count > 0)
+                warnings.Add($"Moved the baked collision of {result.Moved.Count} actor"
+                    + $"{(result.Moved.Count == 1 ? "" : "s")}. The mod now holds a changed copy of "
+                    + $"{string.Join(", ", files.Select(file => file.Path[(file.Path.LastIndexOf('/') + 1)..]))}, made "
+                    + "from your game's files, so do not share this mod. Longshot uses one mod's copy of a file: "
+                    + "another mod with the same file would replace this one, or be replaced.");
+            return files;
+        }
+
+        /// <summary>Warns about another mod beside this one that has the same file.</summary>
+        void Others(string folder, string file)
+        {
+            string? mods = System.IO.Path.GetDirectoryName(folder);
+            if (mods is null || !Directory.Exists(mods)) return;
+            foreach (string other in Directory.EnumerateDirectories(mods))
+                if (!other.Equals(folder, StringComparison.OrdinalIgnoreCase)
+                    && File.Exists(System.IO.Path.Combine(other, file)))
+                    warnings.Add($"{System.IO.Path.GetFileName(other)} also changes {file}. Only one of the two is "
+                        + "used: the one lower in Longshot's list.");
+        }
+    }
 
     sealed record Original(ActorPlacement Actor, string Bank, string Age);
 
@@ -119,7 +195,7 @@ internal static class LongshotExport
     static void Collect(DumpFolder dump, string banc, Node3D map, ManifestDocument manifest, string modId,
         Dictionary<string, List<PlacementEdit>> edits, Dictionary<string, List<PlacementAddition>> additions,
         List<Original> known, HashSet<ulong> used, List<ForeignCopy> foreign, PartCheck parts, MapEdits changes,
-        List<string> warnings)
+        Collision collision, List<string> warnings)
     {
         if (map.GetNodeOrNull<Node3D>("Actors") is null)
             throw new InvalidOperationException($"{map.SceneFilePath} has no Actors node.");
@@ -182,7 +258,9 @@ internal static class LongshotExport
                 }
             }
             if (!edits.TryGetValue(target, out var list)) edits.Add(target, list = []);
+            int before = list.Count;
             AddPoseChanges(original.Node.Name.ToString(), actor, original.Transform, list, warnings);
+            collision.Moved(target, original.Node.Name.ToString(), actor, list.Skip(before).ToArray());
             changes.Place(original.Key, target, actor.Hash, actor);
             changes.ChangeParameters(original.Node, actor, target, age, original.Path);
         }
@@ -193,7 +271,7 @@ internal static class LongshotExport
             foreach (var (actor, bank) in group)
             {
                 if (edited.ContainsKey(group.Key) || local.Contains(group.Key)) changes.Present(bank, actor.Hash);
-                else if (shown && group.Count() == 1) changes.Absent(bank, actor.Hash, actor.Gyaml);
+                else if (shown && group.Count() == 1) changes.Absent(bank, actor);
             }
         }
 
@@ -437,8 +515,6 @@ internal static class LongshotExport
             Add("Rotate", angles, sourceRotation);
             Add("Scale", scale, sourceScale);
         }
-        if (edits.Count != start && actor.SourceRecord?.ContainsKey("Phive") == true)
-            warnings.Add($"{name}: transform exported. Any baked collision stays at its original position.");
 
         void Add(string field, Vector3 current, Vector3 previous)
         {

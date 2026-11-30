@@ -163,7 +163,7 @@ public sealed class AssetLibraryTests
         // The map has a Static and a Dynamic bank. The lamp goes where the game places lamps.
         var added = new Dictionary<string, (string Bank, JsonElement Value)>(StringComparer.Ordinal);
         var posts = new List<string>();
-        string patches = Path.Combine(mods, "local", "library", "patches", "Banc");
+        string patches = Path.Combine(mods, "library", "patches", "Banc");
         foreach (string file in Directory.GetFiles(patches, "*.json", SearchOption.AllDirectories))
         {
             using var patch = JsonDocument.Parse(File.ReadAllBytes(file));

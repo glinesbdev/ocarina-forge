@@ -37,14 +37,25 @@ public static class LongshotPackage
     /// <param name="Replaces">The rail is one of the game's, changed.</param>
     public sealed record RailEdit(ulong Hash, IReadOnlyDictionary<string, object?> Rail, bool Replaces);
 
+    /// <summary>
+    /// An actor taken out of the game that has collision baked into its map. Removing it would leave that collision
+    /// behind, so the mod gives it a condition that is never met, and the game leaves out both.
+    /// </summary>
+    /// <param name="Index">The placement's place in its file's <c>Actors</c> list.</param>
+    /// <param name="Conditional">The game already gives the placement a condition, which the mod replaces.</param>
+    /// <param name="FlagList">The game's list of flags, which gains the one that is never set.</param>
+    public sealed record HiddenPlacement(ulong Hash, int Index, bool Conditional, string FlagList);
+
     /// <summary>What a mod changes in a map's file besides moving and adding actors.</summary>
     public sealed class BankChanges
     {
         public List<ulong> Removals { get; } = [];
+        public List<HiddenPlacement> Hidden { get; } = [];
         public List<ValueEdit> Values { get; } = [];
         public List<PlacementLink> Links { get; } = [];
         public List<RailEdit> Rails { get; } = [];
-        public bool Any => Removals.Count + Values.Count + Links.Count + Rails.Count > 0;
+        public int Count => Removals.Count + Hidden.Count + Values.Count + Links.Count + Rails.Count;
+        public bool Any => Count > 0;
     }
 
     public static bool ValidId(string id)
@@ -62,8 +73,16 @@ public static class LongshotPackage
         return "local/" + (slug.Length == 0 ? "ocarina-forge" : slug);
     }
 
-    /// <summary>The folder Longshot reads an installed mod from: <c>mods/&lt;owner&gt;/&lt;name&gt;</c>.</summary>
-    public static string ModFolder(string modsDir, string id) =>
+    /// <summary>
+    /// The folder a mod goes in. A current Longshot's profile can list a mod added by hand only as <c>mods/&lt;name&gt;</c>,
+    /// so one deeper would load but could not be switched on. Builds from before profiles take
+    /// <c>mods/&lt;owner&gt;/&lt;name&gt;</c>.
+    /// </summary>
+    public static string ModFolder(string modsDir, string id) => LongshotManifest.For(modsDir) == LongshotManifest.Toml
+        ? Path.Combine(Path.GetFullPath(modsDir), id.Split('/')[^1])
+        : OwnerFolder(modsDir, id);
+
+    static string OwnerFolder(string modsDir, string id) =>
         Path.Combine([Path.GetFullPath(modsDir), .. id.Split('/')]);
 
     /// <summary>The <c>mods</c> folder of the game folder that holds the dump, when there is one.</summary>
@@ -87,7 +106,7 @@ public static class LongshotPackage
         IReadOnlyDictionary<string, BankChanges>? changes = null, ModManifest? manifest = null)
     {
         if (!ValidId(id)) throw new ArgumentException("Use a Longshot mod ID such as local/my-map-mod.");
-        // Longshot refuses a nested mod folder that does not end in its ID, so the ID goes directly under mods.
+        // Longshot refuses a nested mod folder that does not end in its ID, so a mod goes directly under mods.
         modsDir = Path.TrimEndingDirectorySeparator(Path.GetFullPath(modsDir));
         if (!Path.GetFileName(modsDir).Equals("mods", StringComparison.OrdinalIgnoreCase))
             throw new ArgumentException($"Choose Longshot's mods folder. This folder is not named mods: {modsDir}");
@@ -96,10 +115,15 @@ public static class LongshotPackage
         if (files.Count == 0) return false;
 
         string folder = ModFolder(modsDir, id);
+        MoveEarlier(OwnerFolder(modsDir, id), folder, notes);
         string marker = Path.Combine(folder, Marker);
         if (!File.Exists(marker) && Directory.Exists(folder) && Directory.EnumerateFileSystemEntries(folder).Any())
             throw new InvalidOperationException(
                 $"{folder} holds a mod that Forge did not export. Move or delete that folder, or use another mod ID.");
+        // Two IDs can share a name, and so a folder.
+        if (File.Exists(marker) && FolderId(folder) is { } held && held != id)
+            throw new InvalidOperationException(
+                $"{folder} holds the mod {held}. Use a mod ID with another name, or move that folder.");
         string[] previous = File.Exists(marker)
             ? JsonSerializer.Deserialize<string[]>(File.ReadAllBytes(marker)) ?? [] : [];
         string[] current = files.Select(file => file.Path).Where(path => path != format).ToArray();
@@ -107,11 +131,19 @@ public static class LongshotPackage
         previous = previous.Where(entry => !entry.StartsWith(ManifestEntry, StringComparison.Ordinal)).ToArray();
 
         Directory.CreateDirectory(folder);
+        // A RomFS file the user put in the exported mod themselves is not Forge's to replace or to remove.
+        var kept = files.Where(file => file.Path.StartsWith("romfs/", StringComparison.Ordinal)
+                && !previous.Contains(file.Path) && File.Exists(Path.Combine(folder, file.Path))
+                && !File.ReadAllBytes(Path.Combine(folder, file.Path)).AsSpan().SequenceEqual(file.Data))
+            .Select(file => file.Path).ToHashSet(StringComparer.Ordinal);
+        foreach (string path in kept.Order(StringComparer.Ordinal))
+            notes?.Add($"{Path.Combine(folder, path)} is not a file Forge wrote, so it was left as it is.");
+        current = current.Where(path => !kept.Contains(path)).ToArray();
         // Record both sets first, so an interrupted export can still be replaced.
         Record(previous.Union(current), written);
         // Longshot applies a folder mod's patches only when the folder also has romfs.
         Directory.CreateDirectory(Path.Combine(folder, "romfs"));
-        foreach (var (path, data) in files)
+        foreach (var (path, data) in files.Where(file => !kept.Contains(file.Path)))
         {
             if (path == format)
             {
@@ -138,11 +170,67 @@ public static class LongshotPackage
                 parent = Path.GetDirectoryName(parent)) Directory.Delete(parent);
         }
         Record(current, written);
+        if (Unlisted(modsDir, folder))
+            notes?.Add($"{id} is new to this profile. Some Longshot builds, 816d23549 among them, do not save a switch "
+                + "made in the game for a mod the profile does not list yet: if the mod is off again after a restart, "
+                + "switch it on from the launcher.");
         return true;
 
         void Record(IEnumerable<string> paths, string? manifestHash) => Replace(marker,
             JsonSerializer.SerializeToUtf8Bytes(
                 manifestHash is null ? paths.ToArray() : paths.Append(manifestHash).ToArray(), Json));
+    }
+
+    /// <summary>Moves a mod an earlier export put two folders deep to where it can be switched on.</summary>
+    static void MoveEarlier(string earlier, string folder, ICollection<string>? notes)
+    {
+        if (earlier == folder || !File.Exists(Path.Combine(earlier, Marker))) return;
+        if (Directory.Exists(folder))
+        {
+            notes?.Add($"{earlier} is an earlier export of this mod, and {folder} is used now. Delete the earlier "
+                + "folder: Longshot takes only one of two mods with the same ID.");
+            return;
+        }
+        Directory.Move(earlier, folder);
+        string owner = Path.GetDirectoryName(earlier)!;
+        if (!Directory.EnumerateFileSystemEntries(owner).Any()) Directory.Delete(owner);
+        notes?.Add($"Moved the mod from {earlier} to {folder}, where a current Longshot can switch it on.");
+    }
+
+    /// <summary>The ID a mod folder's manifest names, or null when there is none to read.</summary>
+    static string? FolderId(string folder)
+    {
+        foreach (var (name, pattern) in new[]
+        {
+            (LongshotManifest.Toml, @"(?m)^\s*id\s*=\s*[""']([^""']+)[""']"),
+            (LongshotManifest.Json, @"""id""\s*:\s*""([^""]+)"""),
+        })
+        {
+            string file = Path.Combine(folder, name);
+            if (File.Exists(file) && Regex.Match(File.ReadAllText(file), pattern) is { Success: true } found)
+                return found.Groups[1].Value;
+        }
+        return null;
+    }
+
+    /// <summary>Whether the mods folder is a profile's and its list does not name this mod's folder.</summary>
+    static bool Unlisted(string modsDir, string folder)
+    {
+        string list = Path.Combine(Path.GetDirectoryName(modsDir)!, "profile.json");
+        if (!File.Exists(list)) return false;
+        try
+        {
+            using var profile = JsonDocument.Parse(File.ReadAllBytes(list));
+            string path = "mods/" + Path.GetFileName(folder);
+            return !(profile.RootElement.TryGetProperty("mods", out var mods) && mods.ValueKind == JsonValueKind.Array
+                && mods.EnumerateArray().Any(mod => mod.ValueKind == JsonValueKind.Object
+                    && mod.TryGetProperty("path", out var named) && named.ValueKind == JsonValueKind.String
+                    && named.GetString() == path));
+        }
+        catch (JsonException)
+        {
+            return false;
+        }
     }
 
     /// <summary>
@@ -273,17 +361,51 @@ public static class LongshotPackage
         // Builds from before profiles add a field to a placement by its hash. Current ones only add whole
         // placements that way, and refuse the file otherwise, so a field is added by the placement's position.
         bool byPosition = format == LongshotManifest.Toml;
-        int fields = 0, parameters = 0, links = 0, rails = 0;
+        int fields = 0, parameters = 0, links = 0, rails = 0, hidden = 0, positionHidden = 0, walls = 0;
+        var flagLists = new SortedSet<string>(StringComparer.Ordinal);
+        // A flag nothing sets, named for this mod.
+        string never = $"Forge.{id.Replace('/', '.')}.NeverSet";
         foreach (string target in changed)
         {
             var other = changes?.GetValueOrDefault(target) ?? new BankChanges();
             var removed = other.Removals.ToHashSet();
+            // Builds from before profiles are not known to leave out the collision of a hidden actor.
+            var hide = byPosition ? other.Hidden.DistinctBy(item => item.Hash).OrderBy(item => item.Hash).ToArray() : [];
+            if (!byPosition)
+            {
+                foreach (var item in other.Hidden) removed.Add(item.Hash);
+                walls += other.Hidden.Count;
+            }
+            // An actor the mod takes out keeps no other change.
+            var gone = removed.Concat(hide.Select(item => item.Hash)).ToHashSet();
             var positioned = new List<JsonNode>();
             var main = new List<JsonNode>();
             var later = new List<JsonNode>();
             var newRails = new List<JsonNode[]>();
+            foreach (var item in hide)
+            {
+                if (item.Conditional)
+                {
+                    main.Add(Operation(("op", "set"), ("hash", Hex(item.Hash)), ("path", "Presence/FlagName"),
+                        ("value", never)));
+                    main.Add(Operation(("op", "set"), ("hash", Hex(item.Hash)), ("path", "Presence/IsNegation"),
+                        ("value", false)));
+                }
+                else
+                {
+                    var presence = new JsonObject
+                    {
+                        ["FlagName"] = never, ["IsCheckLazy"] = false, ["IsNegation"] = false,
+                    };
+                    positioned.Add(Operation(("op", "add"), ("path", $"Actors/{Position(item.Index)}/Presence"),
+                        ("value", presence)));
+                    positionHidden++;
+                }
+                flagLists.Add(item.FlagList);
+                hidden++;
+            }
 
-            foreach (var edit in (banks.GetValueOrDefault(target) ?? []).Where(edit => !removed.Contains(edit.Hash))
+            foreach (var edit in (banks.GetValueOrDefault(target) ?? []).Where(edit => !gone.Contains(edit.Hash))
                 .OrderBy(edit => edit.Hash).ThenBy(edit => edit.Field, StringComparer.Ordinal))
             {
                 if (edit.AddsField && byPosition)
@@ -298,7 +420,7 @@ public static class LongshotPackage
                         ("path", edit.Field), ("value", JsonSerializer.SerializeToNode(edit.Value))));
                 }
             }
-            foreach (var edit in other.Values.Where(edit => !removed.Contains(edit.Hash))
+            foreach (var edit in other.Values.Where(edit => !gone.Contains(edit.Hash))
                 .OrderBy(edit => edit.Hash).ThenBy(edit => edit.Path, StringComparer.Ordinal))
             {
                 string? type = PatchValues.NamedType(edit.Value);
@@ -367,7 +489,7 @@ public static class LongshotPackage
                         ("value", PatchValues.Json(found.Value)), ("type", found.Type))));
                     newRails.Add([.. group]);
                 }
-                foreach (var link in other.Links.Where(link => !removed.Contains(link.Hash))
+                foreach (var link in other.Links.Where(link => !gone.Contains(link.Hash))
                     .OrderBy(link => link.Hash).ThenBy(link => link.To))
                     later.Add(Operation(("op", "set"), ("hash", Hex(link.Hash)),
                         (link.Rail ? "rail" : "link", Hex(link.To))));
@@ -401,8 +523,29 @@ public static class LongshotPackage
             }
         }
 
+        int part = 0;
+        foreach (string list in flagLists)
+        {
+            var flags = new JsonObject
+            {
+                ["target"] = list,
+                ["flags"] = new JsonArray(Operation(("op", "add"), ("name", never), ("kind", "bool"))),
+            };
+            files.Add(($"patches/forge-hidden{(part++ == 0 ? "" : $".{part}")}.json",
+                JsonSerializer.SerializeToUtf8Bytes(flags, Json)));
+        }
+
         const string moved = " A mod that removes actors from the same map, higher in the list, would move it to "
             + "another actor.";
+        if (hidden > 0)
+            notes?.Add($"{hidden} deleted actor{(hidden == 1 ? " has" : "s have")} collision baked into the map, so "
+                + $"the mod hides {(hidden == 1 ? "it" : "them")} instead of removing "
+                + $"{(hidden == 1 ? "it" : "them")}, which takes the collision away too."
+                + (positionHidden > 0 ? " Hiding goes by the actor's position in the map's list." + moved : ""));
+        if (walls > 0)
+            notes?.Add($"{walls} removed actor{(walls == 1 ? " has" : "s have")} collision baked into the map, which "
+                + "stays: the player will hit an invisible wall there. Export to a profile's mods folder of a current build "
+                + "to hide such actors instead.");
         if (fields > 0)
             notes?.Add($"{fields} scale or rotation value{(fields == 1 ? " is" : "s are")} added by the "
                 + "actor's position in the map's list, because this Longshot cannot add one by the actor's ID." + moved);

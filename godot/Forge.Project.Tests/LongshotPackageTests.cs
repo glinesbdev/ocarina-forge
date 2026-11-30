@@ -64,7 +64,7 @@ public sealed class LongshotPackageTests
         {
             Directory.CreateDirectory(mods);
             string folder = LongshotPackage.ModFolder(mods, id);
-            Assert.Equal(Path.Combine(mods, "local", "field-edits"), folder);
+            Assert.Equal(Path.Combine(mods, "field-edits"), folder);
             Assert.True(LongshotPackage.WriteFolder(mods, id, "Field edits", Edits(child, adult)));
             Assert.True(Directory.Exists(Path.Combine(folder, "romfs")));
             using (var patch = JsonDocument.Parse(File.ReadAllBytes(Patch(child))))
@@ -102,7 +102,7 @@ public sealed class LongshotPackageTests
         var edits = Edits("Banc/HyruleField/HyruleField_Child_Static.bcett.byml.zs");
         try
         {
-            string other = Path.Combine(mods, "local", "by-hand");
+            string other = Path.Combine(mods, "by-hand");
             Directory.CreateDirectory(other);
             File.WriteAllText(Path.Combine(other, "mod.json"), "by hand");
             Assert.Throws<InvalidOperationException>(() => LongshotPackage.WriteFolder(mods, "local/by-hand", "By hand", edits));
@@ -113,6 +113,35 @@ public sealed class LongshotPackageTests
             Assert.Equal(mods, LongshotPackage.FindModsFolder(root));
             Assert.Equal(mods, LongshotPackage.FindModsFolder(Path.Combine(root, "romfs") + Path.DirectorySeparatorChar));
             Assert.Null(LongshotPackage.FindModsFolder(other));
+        }
+        finally
+        {
+            Directory.Delete(root, true);
+        }
+    }
+
+    [Fact]
+    public void KeepsOneFolderToOneModAndNamesAnEarlierExportLeftBehind()
+    {
+        string root = Path.Combine(Path.GetTempPath(), $"forge-names-{Guid.NewGuid():N}");
+        string mods = Path.Combine(root, "mods");
+        var edits = Edits("Banc/HyruleField/HyruleField_Child_Static.bcett.byml.zs");
+        try
+        {
+            Directory.CreateDirectory(mods);
+            Assert.True(LongshotPackage.WriteFolder(mods, "local/town", "town", edits));
+            var error = Assert.Throws<InvalidOperationException>(() =>
+                LongshotPackage.WriteFolder(mods, "other/town", "town", edits));
+            Assert.Contains("holds the mod local/town", error.Message);
+
+            // An export left two folders deep beside the one in use is not moved over it.
+            string earlier = Path.Combine(mods, "local", "town");
+            Directory.CreateDirectory(earlier);
+            File.WriteAllText(Path.Combine(earlier, LongshotPackage.Marker), "[]");
+            var notes = new List<string>();
+            Assert.True(LongshotPackage.WriteFolder(mods, "local/town", "town", edits, notes: notes));
+            Assert.Contains("Delete the earlier folder", Assert.Single(notes));
+            Assert.True(Directory.Exists(earlier));
         }
         finally
         {
@@ -163,7 +192,8 @@ public sealed class LongshotPackageTests
                 using var json = JsonDocument.Parse(File.ReadAllBytes(Path.Combine(folder, manifest)));
                 Assert.Equal("local/edits", json.RootElement.GetProperty("id").GetString());
             }
-            Assert.Empty(notes);
+            if (beside == "profile.json") Assert.Contains("new to this profile", Assert.Single(notes));
+            else Assert.Empty(notes);
         }
         finally
         {
@@ -196,9 +226,20 @@ public sealed class LongshotPackageTests
             var notes = new List<string>();
             Assert.True(LongshotPackage.WriteFolder(mods, "local/edits", "edits", edits, notes: notes));
 
+            // A profile takes the mod one folder up, and the earlier one goes with it.
+            Assert.False(Directory.Exists(Path.Combine(mods, "local")));
+            folder = LongshotPackage.ModFolder(mods, "local/edits");
+            Assert.Equal(Path.Combine(mods, "edits"), folder);
+            json = Path.Combine(folder, "mod.json");
+            toml = Path.Combine(folder, "mod.toml");
             Assert.False(File.Exists(json));
             Assert.True(File.Exists(json + ".bak"));
-            Assert.Contains("mod.json is now mod.toml", Assert.Single(notes));
+            Assert.Equal(3, notes.Count);
+            Assert.Contains(notes, note => note.StartsWith("Moved the mod from", StringComparison.Ordinal));
+            Assert.Contains(notes, note => note.Contains("mod.json is now mod.toml"));
+            Assert.Contains(notes, note => note.Contains("new to this profile"));
+            File.WriteAllText(Path.Combine(root, "profile.json"),
+                """{ "mods": [ { "id": "local/edits", "on": true, "path": "mods/edits" } ] }""");
             Assert.Equal(new[]
             {
                 "#:schema https://longshot.magicbean.dev/schemas/mod.schema.json",
@@ -286,7 +327,7 @@ public sealed class LongshotPackageTests
         using var process = Process.Start(start)!;
         var streams = await Task.WhenAll(process.StandardOutput.ReadToEndAsync(), process.StandardError.ReadToEndAsync());
         await process.WaitForExitAsync();
-        string folder = Path.Combine(mods, "local", "copies");
+        string folder = Path.Combine(mods, "copies");
         Assert.True(process.ExitCode == 0 && File.Exists(Path.Combine(folder, "mod.toml")), string.Concat(streams));
 
         Assert.True(Directory.Exists(Path.Combine(folder, "romfs")));

@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Text.Json;
 using OcarinaForge.Cli;
 using OcarinaForge.Import;
+using OcarinaForge.Import.Tests;
 using Xunit;
 using static OcarinaForge.Project.LongshotPackage;
 
@@ -147,6 +148,63 @@ public sealed class MapChangesTests
     }
 
     [Fact]
+    public void HidesAnActorWithBakedCollisionAndRemovesItOnAnOlderBuild()
+    {
+        string path = Path.Combine(Path.GetTempPath(), $"forge-{Guid.NewGuid():N}");
+        string mods = Path.Combine(path, "mods");
+        const string list = "GameData/GameDataList.Product.100.byml.zs";
+        var changes = new BankChanges();
+        changes.Hidden.Add(new HiddenPlacement(2, 5, false, list));
+        changes.Hidden.Add(new HiddenPlacement(3, 6, true, list));
+        // A hidden actor keeps no other change.
+        changes.Values.Add(new ValueEdit(2, "Dynamic/Count", ValueChange.Set, 7, 5));
+        var banks = new Dictionary<string, BankChanges> { [Bank] = changes };
+        try
+        {
+            Directory.CreateDirectory(mods);
+            var notes = new List<string>();
+            Assert.True(WriteFolder(mods, "local/hide", "hide", new Dictionary<string, List<PlacementEdit>>(),
+                notes: notes, changes: banks));
+            string folder = ModFolder(mods, "local/hide");
+            Assert.Equal(new[] { $"{Path.GetFileName(Bank)}.fields.json", $"{Path.GetFileName(Bank)}.json",
+                    "forge-hidden.json" },
+                Directory.GetFiles(Path.Combine(folder, "patches"), "*.json", SearchOption.AllDirectories)
+                    .Select(Path.GetFileName).Order(StringComparer.Ordinal));
+            using (var fields = Read($"{Bank}.fields.json"))
+            {
+                var added = Assert.Single(fields.RootElement.GetProperty("ops").EnumerateArray().ToArray());
+                Assert.Equal("Actors/5/Presence", added.GetProperty("path").GetString());
+                Assert.Equal("{\"FlagName\":\"Forge.local.hide.NeverSet\",\"IsCheckLazy\":false,\"IsNegation\":false}",
+                    JsonSerializer.Serialize(added.GetProperty("value")));
+            }
+            // A placement the game already gives a condition has that one replaced, by its ID.
+            using (var main = Read($"{Bank}.json"))
+                Assert.Equal(new[] { "Presence/FlagName", "Presence/IsNegation" }, main.RootElement
+                    .GetProperty("placements").EnumerateArray().Select(op => op.GetProperty("path").GetString()));
+            using (var flags = Read("forge-hidden.json"))
+                Assert.Equal(list, flags.RootElement.GetProperty("target").GetString());
+            Assert.Contains("the mod hides them", Assert.Single(notes));
+            Assert.Contains("position", notes[0]);
+
+            File.WriteAllText(Path.Combine(path, "mods.json"), "{}");
+            notes.Clear();
+            Assert.True(WriteFolder(mods, "local/old", "old", new Dictionary<string, List<PlacementEdit>>(),
+                notes: notes, changes: banks));
+            string old = ModFolder(mods, "local/old");
+            Assert.Equal($"{Path.GetFileName(Bank)}.remove.json", Path.GetFileName(Assert.Single(
+                Directory.GetFiles(Path.Combine(old, "patches"), "*.json", SearchOption.AllDirectories))));
+            Assert.Contains("invisible wall", Assert.Single(notes));
+
+            JsonDocument Read(string file) =>
+                JsonDocument.Parse(File.ReadAllBytes(Path.Combine(folder, "patches", file)));
+        }
+        finally
+        {
+            Directory.Delete(path, true);
+        }
+    }
+
+    [Fact]
     public void LeavesOutLinksAndRailsForABuildWithoutThem()
     {
         string path = Path.Combine(Path.GetTempPath(), $"forge-{Guid.NewGuid():N}");
@@ -166,6 +224,63 @@ public sealed class MapChangesTests
         finally
         {
             Directory.Delete(path, true);
+        }
+    }
+
+    [Fact]
+    public void LeavesARomfsFileTheUserPutInTheExportedMod()
+    {
+        string root = Path.Combine(Path.GetTempPath(), "forge-romfs-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            string mods = Path.Combine(root, "mods");
+            const string path = "romfs/Phive/StaticCompoundBody/Town/Town_Child.bphsc.zs";
+            var none = new Dictionary<string, List<LongshotPackage.PlacementEdit>>();
+            LongshotPackage.WriteFolder(mods, "local/town", "town", none, patches: [("patches/a.json", [1])]);
+            string file = Path.Combine(mods, "town", path);
+            Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+            File.WriteAllBytes(file, [9]);
+
+            var notes = new List<string>();
+            LongshotPackage.WriteFolder(mods, "local/town", "town", none, patches: [(path, [2])], notes: notes);
+            Assert.Equal([9], File.ReadAllBytes(file));
+            Assert.Contains(notes, note => note.Contains("is not a file Forge wrote"));
+            // Nor is it removed by an export that no longer has one.
+            LongshotPackage.WriteFolder(mods, "local/town", "town", none, patches: [("patches/a.json", [1])]);
+            Assert.Equal([9], File.ReadAllBytes(file));
+
+            // One Forge wrote is replaced, and goes when the export has none.
+            File.Delete(file);
+            LongshotPackage.WriteFolder(mods, "local/town", "town", none, patches: [(path, [2])]);
+            LongshotPackage.WriteFolder(mods, "local/town", "town", none, patches: [(path, [3])]);
+            Assert.Equal([3], File.ReadAllBytes(file));
+            LongshotPackage.WriteFolder(mods, "local/town", "town", none, patches: [("patches/a.json", [1])]);
+            Assert.False(File.Exists(file));
+        }
+        finally
+        {
+            Directory.Delete(root, true);
+        }
+    }
+
+    [Fact]
+    public void MovesCollisionUnlessTheProjectSaysNot()
+    {
+        string root = Path.Combine(Path.GetTempPath(), "forge-request-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            // A project saved before the choice existed.
+            Directory.CreateDirectory(Path.Combine(root, ".ocarina"));
+            File.WriteAllText(Path.Combine(root, ".ocarina", "project.json"), """{ "dump": "d" }""");
+            var request = ManifestStore.LoadRequest(root);
+            Assert.True(request.MoveCollision);
+            request.MoveCollision = false;
+            ManifestStore.SaveRequest(root, request);
+            Assert.False(ManifestStore.LoadRequest(root).MoveCollision);
+        }
+        finally
+        {
+            Directory.Delete(root, true);
         }
     }
 
@@ -226,7 +341,7 @@ public sealed class MapChangesTests
             ["Actors"] = new List<object?>
             {
                 Placement(0xa1, new() { ["Count"] = 3, ["Name"] = "x" }, links: 0xa3),
-                Placement(0xa2, null), Placement(0xa3, null),
+                Placement(0xa2, null), Placement(0xa3, null), Placement(0xa4, null),
             },
             ["Rails"] = new List<object?>
             {
@@ -243,6 +358,16 @@ public sealed class MapChangesTests
                 },
             },
         }));
+        // The actor that gets moved and one that gets removed have collision baked into the map.
+        var bake = CollisionFixture.Simple((0xa1, [1, 0, 0]), (0xa3, [3, 0, 0]));
+        string compound = Path.Combine(dump, "romfs", "Phive", "StaticCompoundBody", "KokiriForest",
+            "KokiriForest_Child.Nin_Ounce_NVN2.bphsc");
+        Directory.CreateDirectory(Path.GetDirectoryName(compound)!);
+        File.WriteAllBytes(compound, bake);
+        string flagList = Path.Combine(dump, "romfs", "GameData", "GameDataList.Product.100.byml");
+        Directory.CreateDirectory(Path.GetDirectoryName(flagList)!);
+        File.WriteAllBytes(flagList, BymlWriter.Dump(new Dictionary<string, object?>
+            { ["Data"] = new Dictionary<string, object?> { ["Bool"] = new List<object?>() } }));
         string project = Path.Combine(basePath, "project");
         try
         {
@@ -252,7 +377,7 @@ public sealed class MapChangesTests
 
             // An export of the untouched map changes nothing.
             string quiet = await Run("--export-longshot", mods, "--mod-id", "local/changes", "--remove-actors");
-            Assert.False(Directory.Exists(Path.Combine(mods, "local", "changes", "patches", "Banc")), quiet);
+            Assert.False(Directory.Exists(Path.Combine(mods, "changes", "patches", "Banc")), quiet);
 
             // The edits as the editor makes them: an actor deleted and one copied, parameters changed, a link, a new
             // rail that an actor follows, and one of the game's rails moved.
@@ -265,11 +390,13 @@ public sealed class MapChangesTests
                 	var first = find(root, "00000000000000a1")
                 	var second = find(root, "00000000000000a2")
                 	find(root, "00000000000000a3").free()
+                	find(root, "00000000000000a4").free()
                 	first.set_meta("ocarina_params", {"Count": 5, "Extra": 2.5})
                 	var copy = first.duplicate()
                 	copy.name = "TheCopy"
                 	first.get_parent().add_child(copy)
                 	copy.owner = root
+                	first.position = Vector3(1, 0, 9)
                 	second.set_meta("ocarina_params", {"On": true})
                 	second.set_meta("ocarina_link", second.get_path_to(first))
                 	var rails = Node3D.new()
@@ -308,22 +435,47 @@ public sealed class MapChangesTests
             await Run("--script", "res://edit.gd", userArguments: false);
             string log = await Run("--export-longshot", mods, "--mod-id", "local/changes", "--remove-actors");
 
-            string patches = Path.Combine(mods, "local", "changes", "patches",
+            string patches = Path.Combine(mods, "changes", "patches",
                 Bank.Replace('/', Path.DirectorySeparatorChar));
+            // The actor with baked collision is hidden, and the other removed.
             var removed = Assert.Single(Ops(".remove", "placements"));
-            Assert.Equal("0x00000000000000a3", removed.GetProperty("hash").GetString());
-            Assert.Contains("the mod removes 1 actor from the game: Obj_Tree", log);
+            Assert.Equal("0x00000000000000a4", removed.GetProperty("hash").GetString());
+            Assert.Contains("the mod removes 2 actors from the game: Obj_Tree x2", log);
             Assert.Contains("is named by 1 other placements", log);
+            Assert.Contains("1 deleted actor has collision baked into the map, so the mod hides it", log);
+            using (var flags = JsonDocument.Parse(File.ReadAllBytes(
+                       Path.Combine(mods, "changes", "patches", "forge-hidden.json"))))
+            {
+                Assert.Equal("GameData/GameDataList.Product.100.byml",
+                    flags.RootElement.GetProperty("target").GetString());
+                Assert.Equal("Forge.local.changes.NeverSet",
+                    flags.RootElement.GetProperty("flags")[0].GetProperty("name").GetString());
+            }
 
             var main = Ops("", "placements");
-            var set = Assert.Single(main, op => op.GetProperty("op").GetString() == "set");
-            Assert.Equal(("Dynamic/Count", 5),
-                (set.GetProperty("path").GetString(), set.GetProperty("value").GetInt32()));
+            var sets = main.Where(op => op.GetProperty("op").GetString() == "set").ToArray();
+            Assert.Equal(["Dynamic/Count", "Translate"],
+                sets.Select(op => op.GetProperty("path").GetString()!).Order(StringComparer.Ordinal));
+            Assert.Equal(5, sets.Single(op => op.GetProperty("path").GetString() == "Dynamic/Count")
+                .GetProperty("value").GetInt32());
+            // The moved actor's baked collision goes with it, without being asked.
+            string bakedPath = Path.Combine(mods, "changes", "romfs", "Phive", "StaticCompoundBody", "KokiriForest",
+                "KokiriForest_Child.Nin_Ounce_NVN2.bphsc");
+            var taken = File.ReadAllBytes(bakedPath);
+            Assert.Equal([1f, 0, 9], CollisionFixture.Position(taken, 0));
+            Assert.Equal([3f, 0, 0], CollisionFixture.Position(taken, 1));
+            Assert.Contains("Moved the baked collision of 1 actor.", log);
+            Assert.Contains("do not share this mod", log);
+            Assert.DoesNotContain("stays where it was", log);
             var added = Assert.Single(main, op => op.GetProperty("op").GetString() == "add");
             Assert.Equal("{\"Count\":5,\"Extra\":2.5}",
                 JsonSerializer.Serialize(added.GetProperty("value").GetProperty("Dynamic")));
 
-            Assert.Equal(new[] { "add Actors/0/Dynamic/Extra", "add Actors/1/Dynamic", "remove Actors/0/Dynamic/Name" },
+            Assert.Equal(new[]
+                {
+                    "add Actors/0/Dynamic/Extra", "add Actors/1/Dynamic", "add Actors/2/Presence",
+                    "remove Actors/0/Dynamic/Name",
+                },
                 Ops(".fields", "ops").Select(op =>
                     $"{op.GetProperty("op").GetString()} {op.GetProperty("path").GetString()}")
                     .Order(StringComparer.Ordinal));
@@ -347,12 +499,18 @@ public sealed class MapChangesTests
             // Without the choice to remove actors, the deleted one stays in the game.
             string kept = await Run("--export-longshot", mods, "--mod-id", "local/changes");
             Assert.False(File.Exists(patches + ".remove.json"));
+            Assert.False(File.Exists(Path.Combine(mods, "changes", "patches", "forge-hidden.json")));
             Assert.Contains("They stay in the game", kept);
+            Assert.True(File.Exists(bakedPath));
+            // Turned off, the export takes its collision file out again and says where the collision stays.
+            string left = await Run("--export-longshot", mods, "--mod-id", "local/changes", "--keep-collision");
+            Assert.False(File.Exists(bakedPath));
+            Assert.Contains("its collision is baked into the map and stays where it was", left);
             // Left for a check against Longshot's own reader.
             if (Environment.GetEnvironmentVariable("FORGE_KEEP_MOD") is { Length: > 0 } keep)
             {
                 await Run("--export-longshot", mods, "--mod-id", "local/changes", "--remove-actors");
-                Copy(Path.Combine(mods, "local", "changes"), Path.Combine(keep, "mod"));
+                Copy(Path.Combine(mods, "changes"), Path.Combine(keep, "mod"));
                 File.Copy(file, Path.Combine(keep, "base.byml"), true);
             }
 

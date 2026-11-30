@@ -55,4 +55,4 @@ dotnet run --project godot\Forge.Cli -- skin-check D:\dump --prefix Player
 
 Do not commit the generated project, `.godot/`, `bin/`, `obj/`, or a log. Those stay on the machine that owns the dump.
 
-Thanks to Hyblitze, Zirem, NupExplorer (lunixxx37), KaboWabo/Kabosune, and BfresLibrary (KillzXGaming/Syroot). Notices are in [godot/NOTICE.md](godot/NOTICE.md).
+Thanks to Hyblitze, Zirem, NupExplorer (lunixxx37), KaboWabo/Kabosune, ToxicToucan (oot-texture-tool), and BfresLibrary (KillzXGaming/Syroot). Notices are in [godot/NOTICE.md](godot/NOTICE.md).

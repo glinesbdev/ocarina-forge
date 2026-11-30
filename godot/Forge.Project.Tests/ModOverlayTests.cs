@@ -301,7 +301,7 @@ public sealed class ModOverlayTests : IDisposable
         System.IO.File.WriteAllBytes(Path.Combine(project, "mod", "textures", "Grass_A_Alb.png"), Png(8, 8));
         string mods = Path.Combine(_root, "headless", "mods");
         log = await Run("--export-longshot", mods, "--mod-id", "local/mine");
-        string folder = Path.Combine(mods, "local", "mine");
+        string folder = Path.Combine(mods, "mine");
         Assert.Contains("exported 2 files from the mod folder", log);
         Assert.Contains("wrote ", log);
         Assert.Contains("gfx.textures", System.IO.File.ReadAllText(Path.Combine(folder, "mod.toml")));

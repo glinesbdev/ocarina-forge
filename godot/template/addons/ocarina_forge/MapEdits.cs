@@ -44,7 +44,7 @@ internal sealed class MapEdits(DumpFolder dump, bool removeActors, string modId,
     readonly List<Reference> _references = [];
     readonly List<Rail> _rails = [];
     readonly HashSet<(string Bank, ulong Hash)> _present = [];
-    readonly Dictionary<(string Bank, ulong Hash), string> _absent = [];
+    readonly Dictionary<(string Bank, ulong Hash), ActorPlacement> _absent = [];
 
     public static string Key(Node map, Node node) => $"{map.SceneFilePath}|{map.GetPathTo(node)}";
 
@@ -56,7 +56,7 @@ internal sealed class MapEdits(DumpFolder dump, bool removeActors, string modId,
 
     public void Present(string bank, ulong hash) => _present.Add((bank, hash));
 
-    public void Absent(string bank, ulong hash, string gyaml) => _absent[(bank, hash)] = gyaml;
+    public void Absent(string bank, ActorPlacement actor) => _absent[(bank, actor.Hash)] = actor;
 
     /// <summary>Where a node's placement is, once known. Links and rails name nodes.</summary>
     public void Place(string key, string bank, ulong hash, ActorPlacement? original) =>
@@ -215,14 +215,26 @@ internal sealed class MapEdits(DumpFolder dump, bool removeActors, string modId,
                 continue;
             }
             var hashes = file.Select(pair => pair.Key.Hash).ToHashSet();
-            Bank(file.Key).Removals.AddRange(hashes.Order());
-            var names = file.GroupBy(pair => pair.Value).OrderByDescending(group => group.Count())
+            // Collision baked into the map stays when its actor is removed, and goes when the actor is hidden.
+            var solid = BakedCollision.Placements(dump, file.Key);
+            string? flags = GameDataDefaults.Newest(dump);
+            foreach (var (key, actor) in file.OrderBy(pair => pair.Key.Hash))
+            {
+                if (flags is not null && solid.Contains(key.Hash))
+                    Bank(file.Key).Hidden.Add(new HiddenPlacement(key.Hash, actor.Index,
+                        actor.SourceRecord?.ContainsKey("Presence") == true, flags));
+                else Bank(file.Key).Removals.Add(key.Hash);
+            }
+            if (flags is null && file.Any(pair => solid.Contains(pair.Key.Hash)))
+                warnings.Add($"{file.Key}: the dump has no list of game flags, so actors with baked collision are "
+                    + "removed and their collision stays.");
+            var names = file.GroupBy(pair => pair.Value.Gyaml).OrderByDescending(group => group.Count())
                 .ThenBy(group => group.Key, StringComparer.Ordinal)
                 .Select(group => group.Count() == 1 ? group.Key : $"{group.Key} x{group.Count()}").ToArray();
             warnings.Add($"{file.Key}: the mod removes {hashes.Count} actor{(hashes.Count == 1 ? "" : "s")} from the "
                 + $"game: {string.Join(", ", names.Take(12))}{(names.Length > 12 ? ", and more" : "")}.");
             foreach (var (hash, placements, groups) in PlacementReferences.Find(dump.ReadByml(file.Key), hashes))
-                warnings.Add($"{file.Key}: removed actor 0x{hash:x16} ({_absent[(file.Key, hash)]}) is named by "
+                warnings.Add($"{file.Key}: removed actor 0x{hash:x16} ({_absent[(file.Key, hash)].Gyaml}) is named by "
                     + $"{placements} other placements and {groups} AI groups. What they do without it is not checked.");
         }
     }

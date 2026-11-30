@@ -110,6 +110,26 @@ Read on 2026-11-29 from the dump and Longshot's `docs/dev/reference/content.md` 
 - Placements naming rails, all banks: 207 references to `Guide` rails, 92 to rails with no kind, 48 `MiniGameHitTargetConnectable`, 27 `SoundControl`, 1 `Route`, 1 `GambleRaceConnectable`. 79 actors follow `Guide` rails; 29 of them have no schedule (moving objects, enemies), and most of the rest have `Wander1`.
 - Walk and run animations move the `Root` bone forward over one loop: 1.13 m in 60 frames for a Hylian child's `Def_Move_Walk`. At 30 frames a second (assumed, as for Forge's other animations; Longshot reads the same rate for a rail point's `WaitFrame`) the previews ran at 0.23 to 0.6 m/s walking Hylians, 1.87 m/s a cucco's `Move_Run`, and 2.39 m/s a dog's. The speeds were not measured in the game.
 
+## A nightly build that did not apply typed patches
+
+Seen on 2026-11-29 on Windows. One profile held two mods made of typed patches, both switched on, which `mod-api` `816d23549` reports as `loads`. Played from Longshot Launcher `nightly-244-6bc3e1af`, with game version `nightly-939-cb0a2763` (source `f1864114`), nothing from either mod showed.
+
+- The log, `LongshotLauncher/logs/last-launch.log`, has `mods: no list yet (.../mods.json): every mod is on, in the order of the folders' names`, then `mods: <folder>: 0 RomFS files` for each mod, and no line about a patch. That build did not read the profile's `mods` switches, and took nothing from a mod without `romfs/`.
+- Its `longshot.exe` holds no `mod.toml`, `GameDataList`, `gfx.textures`, or `content.add` text, so it appears to have no typed patches. Its source was not read.
+- The launcher added `version` and `last_played` to the profile's `profile.json`. The `mod-api` builder only reports `version`, and still listed both mods as `loads` afterwards.
+
+## Switching a mod on
+
+Read on 2026-11-29 from `mod-api` `816d23549`, and seen in runs on Windows that day.
+
+- A `profile.json` entry for a mod added by hand is `{ "id", "path": "mods/<name>", "on" }`, and the path is one folder name (`api/src/loader/source.rs`). A mod at `mods/<owner>/<name>` is found and loads its manifest, but no entry can name it.
+- A confined game does not write `profile.json`: it asks the builder (`set_mods`), and sends only the mods the file already names (`api/src/loader/state.rs`). The builder refuses an ID it does not have (`launcher-profile/src/mods.rs`). So a new hand-added mod switched on in the game is dropped: the log says the file changed and the mod applies at the next start, and the next start has it off.
+- On Windows every **Restart now** goes through the builder (`longshot-game/src/rebuild.rs`), which then builds the game again before starting it (`build-driver/src/play.rs`, reason "the game asked for a build"). With a builder made from source the update log showed the whole build starting again for a change of patch files only.
+
+## First in-game results for the newer patches
+
+2026-11-29, `mod-api` `816d23549` on Windows, reported by the owner from a mod Forge exported, with another Forge mod on in the same map: a `placements` `remove` took the banner out of the Market, `set` of `Dynamic/Drop__DropActor` on 20 pots changed what they drop (green to red rupees), and the other mod's added actors still showed. The removed banner's collision stayed (see "Removed placements keep their baked collision").
+
 ## How Longshot applies patches
 
 Read from `mod-api` `816d23549` (`game/crates/content/src/patch`, `merge.rs`, `evfl.rs`).
@@ -372,6 +392,22 @@ A tagfile with no `hkcdSimdTreeNamespace::Node` array is an instance-only edit. 
 
 The scene directory is not a fixed grid. Kokiri's 4×4 per age and Hyrule Field's 256 tiles per age are the issue's counts. They were not re-counted. Under `Phive/StaticCompoundBody/`, Forge looks for the banc stem (`KokiriForest_Child_Static`), that stem without `_Static` or `_Dynamic` (`KokiriForest_Child`), and the area folder (`KokiriForest`). Every directory that exists is searched. Only `*.bphsc` and `*.bphsc.zs` are read. Symlinks are skipped. Child and Adult are separate bancs. Only the banc being edited is patched.
 
+### Removed placements keep their baked collision
+
+Seen in the game on 2026-11-29 (`mod-api` `816d23549`, Windows): a mod removed `Obj_GanonCastle_TatteredFlag_A_01` `0xab4748203f1f787b` from `Market_Child_Dynamic`. The banner was gone and the player still hit it. `Phive/StaticCompoundBody/Market/Market_Child.Nin_Ounce_NVN2.bphsc.zs` has a row for that hash with one body (526), and nothing else is placed there. That file has 1199 actor rows, 469 with bodies. A row's `SRTHash` differs from the placement's for many placements in both kinds of file (4,593 of 11,482 dynamic and 1,333 of 3,161 static ones with bodies, over all maps), the banner's among them, so a differing `SRTHash` does not by itself switch a body off.
+
+266 placements with a `Presence` condition have baked bodies, such as gossip stones that disappear, rubble in the Shadow Temple, and conditional air walls (`FldObj_AirWall_Npc`). That suggests the game switches a body off while its placement is not present. **Confirmed in the game the same day:** with the banner given a `Presence` on a new flag that is never set in place of the `remove` (`ops` `add` `Actors/73/Presence` with `FlagName`, `IsCheckLazy` false, `IsNegation` false, and a `flags` `add` of that bool flag to `GameDataList.Product.110`), the banner was not there and the player walked through its place. All 2,793 `Presence` values in the dump's map files are `{ FlagName, IsCheckLazy, IsNegation }`; with `IsNegation` false the placement is present while the flag is set. Not tried in the game: replacing the condition of a placement that already has one, an actor in a static file, and hiding more than one.
+
+### Moved placements keep their baked collision
+
+Reported from the game on 2026-11-29: the two Market banners moved by a mod's `placements` `set` of `Translate` were drawn at their new places, and Forge's export had warned that the bake stays. Checked the same day on a scratch copy of `Market_Child`'s file, without the game:
+
+- It holds 1199 actor rows, 605 bodies, and 7 compounds (423, 28, 28, 78, 1, 35, and 12 instances). Banner `0xab4748203f1f787b` is body 526, instance 402 of the first compound; `0xf528af4adf2d3ba5` is body 527, instance 403. Each instance's position equals the placement's `Translate`.
+- The Python patcher in Git history (`a6e425e^:ocarina_forge/formats/phive.py`, `patch_compound_transform`, see [`collisionFollow`](#what-collisionfollow-writes)) moves both instances and refits the tree. The file keeps its length and about 20 bytes change for each banner.
+- A mod would carry the whole file under `romfs/`, so two mods changing one map's file conflict, and the mod then holds data made from the game's. At a start with mod files, `mod-api` `816d23549` fits the resource size table itself (its `docs/modding/files.md`, "The resource size table"), so the mod need not ship one.
+
+The Godot export does this since the same day ([Move baked collision](godot-project.md#export-a-longshot-placement-mod)), in `Forge.Import/Scene/BakedCollisionMove.cs`, a C# port of that patcher. For the two banners its file matched the Python patcher's byte for byte, given the same numbers; from a Godot project, where positions are 32-bit, 42 bytes differ from the game's file. It recompresses with the dictionary id of the game's file, changes an actor in every file that holds it or in none, and fits a root node that holds leaves itself. Longshot's `mod check` accepts such a mod and warns that a `.zs` file under `romfs/` must not be shared. On 2026-11-30 the owner reported that moved collision worked in the game.
+
 ### Hyrule Field baked ground in v3.2.0
 
 Hyrule Field has 256 static-compound files per age. Each file has two standalone Havok 2025.2 `TAG0` roots of type `hknpMeshShape` in its trailing sections. Earlier `hknpCompoundShape` roots hold actor colliders with instance transforms. A scan beginning at the section offset at Phive header `+0x2c` can walk the tagfiles by their chunk lengths. A preamble can sit between the section offset and its `TAG0`.
@@ -390,7 +426,7 @@ A 12-byte face stores the first edge at `+0x00` and its u16 edge count at `+0x08
 
 ### What `collisionFollow` writes
 
-The collision methods below are research notes. Godot placement export writes transform patches and leaves baked collision in the source map.
+The collision methods below are research notes from the earlier Python exporter. The Godot export has its `bake` method as **Move baked collision** (see [Moved placements keep their baked collision](#moved-placements-keep-their-baked-collision)), without the `SRTHash` variant or a size table, which current Longshot makes itself.
 
 `srt` is variant B. A pose move keeps `Hash` and `Phive.Placement.ID`. Export mints a new `SRTHash`: the CRC-32 of `ocarina-forge-collision-follow-b:` plus the 16-digit actor hash, skipping 0, bumped until no other actor in the banc has it. Save Longshot mod adds a placements `set` of `SRTHash` (an `add` only when the key was missing). Build mod writes that same u32 into the banc. No `.bphsh` and no `.bphsc` is shipped. The shape is unchanged. Re-minting the hash is a new value in the data structure, not a new shape. It does not move the baked row.
 
