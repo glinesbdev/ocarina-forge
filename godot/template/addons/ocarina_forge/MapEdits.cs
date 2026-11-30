@@ -13,7 +13,8 @@ namespace OcarinaForge.Generated;
 /// What a map says beyond where its actors are: which are gone, their settings, what they are linked to, and rails.
 /// Maps are read one at a time and freed, so nodes are remembered by a key.
 /// </summary>
-internal sealed class MapEdits(DumpFolder dump, bool removeActors, bool gameFiles, string modId, List<string> warnings)
+internal sealed class MapEdits(DumpFolder dump, bool removeActors, bool gameFiles, string modId,
+    ProjectSchedules schedules, List<string> warnings)
 {
     /// <summary>The most points of a rail that goes into a copy of the game's file, since no patch takes it.</summary>
     const int MostInFile = ushort.MaxValue;
@@ -199,10 +200,10 @@ internal sealed class MapEdits(DumpFolder dump, bool removeActors, bool gameFile
             if ((from.Original?.SourceRecord?.GetValueOrDefault(list) as List<object?>)?
                 .OfType<Dictionary<string, object?>>()
                 .Any(item => item.GetValueOrDefault("Dst") is BymlU64 dst && dst.Value == to.Hash) == true) continue;
-            if (reference.Rail && ActorSchedule.Read(dump, from.Original?.Gyaml ?? reference.Actor).Walking
-                == RailWalking.Never)
+            string follower = from.Original?.Gyaml ?? reference.Actor;
+            if (reference.Rail && schedules.Read(follower).Walking == RailWalking.Never)
                 warnings.Add($"{reference.Path}: it is set to follow a rail, but its schedule never walks one, so it "
-                    + "stays where it is. Changing the schedule takes a content module (Longshot's patrol).");
+                    + $"stays where it is. {schedules.HowToWalk(follower)}");
             var bank = Bank(from.Bank);
             var link = new PlacementLink(from.Hash, to.Hash, reference.Rail);
             if (!bank.Links.Contains(link)) bank.Links.Add(link);

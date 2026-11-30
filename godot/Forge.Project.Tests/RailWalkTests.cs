@@ -67,6 +67,32 @@ public sealed class RailWalkTests
             Assert.Equal(RailWalking.NoSchedule, ActorSchedule.Read(folder, "Obj_Spike").Walking);
             Assert.Equal(RailWalking.NoSchedule, ActorSchedule.Read(folder, "Obj_None").Walking);
 
+            // The project's edited copy of a schedule counts, as it goes into the mod.
+            const string still = "Component/AIScheduleParam/Still.game__component__AIScheduleParam.bgyml";
+            Assert.Equal(still, ActorSchedule.FileOf(folder, "Npc_Still"));
+            Assert.Null(ActorSchedule.FileOf(folder, "Obj_Spike"));
+            string project = Path.Combine(root, "project");
+            Assert.Contains(still, new ProjectSchedules(folder, project).HowToWalk("Npc_Still"));
+            string copy = DataEdits.Create(folder, ModOverlay.Path(project), still);
+            Assert.Equal(RailWalking.Never, new ProjectSchedules(folder, project).Read("Npc_Still").Walking);
+            string text = File.ReadAllText(copy), edited = text.Replace(other.ToString(), wander.ToString());
+            Assert.NotEqual(text, edited);
+            File.WriteAllText(copy, edited);
+            Assert.Equal(RailWalking.Usually, new ProjectSchedules(folder, project).Read("Npc_Still").Walking);
+            Assert.Equal(RailWalking.Never, ActorSchedule.Read(folder, "Npc_Still").Walking);
+            // An export leaves out a copy of another version of the file, and a file it cannot read.
+            File.WriteAllText(copy, edited.Replace("\"source\": \"", "\"source\": \"0"));
+            Assert.Equal(RailWalking.Never, new ProjectSchedules(folder, project).Read("Npc_Still").Walking);
+            File.WriteAllText(copy, "{");
+            Assert.Equal(RailWalking.Never, new ProjectSchedules(folder, project).Read("Npc_Still").Walking);
+
+            // So does an edited pack file that names another schedule.
+            const string param = "Pack/Actor/Npc_Still.pack.zs/Actor/Npc_Still.engine__actor__ActorParam.bgyml";
+            string named = DataEdits.Create(folder, ModOverlay.Path(project), param);
+            File.WriteAllText(named, File.ReadAllText(named).Replace("Still.game__component__AIScheduleParam",
+                "Walker.game__component__AIScheduleParam"));
+            Assert.Equal(RailWalking.Usually, new ProjectSchedules(folder, project).Read("Npc_Still").Walking);
+
             void Actor(string name, string? reference = null, string? parent = null,
                 (string Name, string Reference)? basePart = null)
             {

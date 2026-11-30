@@ -81,6 +81,28 @@ public static class DataEdits
         return file;
     }
 
+    /// <summary>
+    /// A file as the project's copy of it under <paramref name="modFolder"/> has it, with whole numbers as
+    /// <see cref="long"/>. Null when there is no copy, or an export would not take it.
+    /// </summary>
+    public static object? Edited(DumpFolder dump, string modFolder, string path)
+    {
+        string file = Path.Combine([modFolder, Folder, .. (path + ".json").Split('/')]);
+        if (!File.Exists(file) || Find(dump, path) is not { } found) return null;
+        try
+        {
+            using var document = JsonDocument.Parse(File.ReadAllText(file));
+            var top = document.RootElement;
+            return top.ValueKind == JsonValueKind.Object && top.TryGetProperty("data", out var data)
+                && top.TryGetProperty("source", out var source) && source.ValueKind == JsonValueKind.String
+                && source.GetString() == Hash(found.Data) ? Read(data) : null;
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
+
     /// <summary>The patches for the edited files under <paramref name="modFolder"/>, by their path in the mod.</summary>
     /// <param name="copies">
     /// Gets a copy of each file with a change no patch can say. Null: those changes are named in the warnings instead.

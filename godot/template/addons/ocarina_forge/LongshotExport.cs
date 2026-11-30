@@ -57,7 +57,8 @@ internal static class LongshotExport
         var known = new List<Original>();
         var used = new HashSet<ulong>();
         var foreign = new List<ForeignCopy>();
-        var changes = new MapEdits(dump, request.RemoveActors, request.RomFsFiles, id, warnings);
+        var changes = new MapEdits(dump, request.RemoveActors, request.RomFsFiles, id,
+            new ProjectSchedules(dump, projectDir), warnings);
         using var parts = new PartCheck();
         // A build from before profiles is not known to make room for a file larger than the game's own.
         var collision = new Collision(dump, request.MoveCollision, request.CopyCollision,

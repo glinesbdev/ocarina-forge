@@ -114,6 +114,7 @@ Read on 2026-11-29 from the dump and Longshot's `docs/dev/reference/content.md` 
 - The schedule is found through the actor's pack: `Actor/<name>.engine__actor__ActorParam.bgyml`, `Components/AIScheduleRef`, else the same in its `$parent`. The reference (`?Component/AIScheduleParam/<name>...bgyml`, or `Work/...gyml`) is a file of the RomFS, and a schedule may build on a `$parent` too.
 - Placements naming rails, all banks: 207 references to `Guide` rails, 92 to rails with no kind, 48 `MiniGameHitTargetConnectable`, 27 `SoundControl`, 1 `Route`, 1 `GambleRaceConnectable`. 79 actors follow `Guide` rails; 29 of them have no schedule (moving objects, enemies), and most of the rest have `Wander1`.
 - Walk and run animations move the `Root` bone forward over one loop: 1.13 m in 60 frames for a Hylian child's `Def_Move_Walk`. At 30 frames a second (assumed, as for Forge's other animations; Longshot reads the same rate for a rail point's `WaitFrame`) the previews ran at 0.23 to 0.6 m/s walking Hylians, 1.87 m/s a cucco's `Move_Run`, and 2.39 m/s a dog's. The speeds were not measured in the game.
+- Reported by the owner on 2026-11-30: a rail Forge added, followed by a castle guard whose schedule was edited to `Wander1` (a patch of the schedule file), worked in the game. Timing and speed were not compared.
 
 ## A nightly build that did not apply typed patches
 
