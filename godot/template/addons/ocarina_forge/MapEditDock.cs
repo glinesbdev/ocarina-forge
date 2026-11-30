@@ -14,6 +14,10 @@ public partial class MapEditDock : VBoxContainer
     readonly Label _status = new() { AutowrapMode = TextServer.AutowrapMode.WordSmart };
     WalkPreview? _preview;
     Godot.Button? _walk;
+    SpinBox? _speed;
+
+    /// <summary>Where the editor keeps the preview's speed, for this project on this computer.</summary>
+    const string Settings = "ocarina_forge", SpeedSetting = "preview_walk_speed";
 
     public override void _Ready()
     {
@@ -24,9 +28,28 @@ public partial class MapEditDock : VBoxContainer
         Button("Link first actor to second", "Select the actor, then the place or actor it goes to.", Link);
         Button("Follow the selected rail", "Select the actors and one rail (a Path3D).", Follow);
         Button("Show this map's rails", "Adds the game's rails of the open map, under Rails.", _ => ShowRails());
-        _walk = Button(Preview, "Shows who follows which rail and walks a stand-in along it. Select actors or rails "
-            + "to see only theirs. Nothing is saved.", TogglePreview);
+        _walk = Button(Preview, "Walks a stand-in along the rail of every actor linked to one, and of the game's "
+            + "walkers. Select actors or rails to see only theirs. Nothing is saved.", TogglePreview);
+        AddSpeed();
         AddChild(_status);
+    }
+
+    void AddSpeed()
+    {
+        var row = new HBoxContainer();
+        row.AddChild(new Label { Text = "Preview walk speed", SizeFlagsHorizontal = SizeFlags.ExpandFill });
+        _speed = new SpinBox
+        {
+            MinValue = 0.25, MaxValue = 20, Step = 0.25, Suffix = "x",
+            TooltipText = "How fast the walking preview plays. 1 is the speed of the walk animation, and a higher "
+                + "number also shortens the stops. It changes nothing in the game.",
+        };
+        var editor = EditorInterface.Singleton.GetEditorSettings();
+        _speed.Value = editor.GetProjectMetadata(Settings, SpeedSetting, 1.0).AsDouble();
+        _speed.ValueChanged += value =>
+            EditorInterface.Singleton.GetEditorSettings().SetProjectMetadata(Settings, SpeedSetting, value);
+        row.AddChild(_speed);
+        AddChild(row);
     }
 
     const string Preview = "Preview walking";
@@ -62,7 +85,8 @@ public partial class MapEditDock : VBoxContainer
         if (_preview is null) return;
         // Another scene was opened, or this one was closed.
         if (!_preview.Alive || EditorInterface.Singleton.GetEditedSceneRoot() != _preview.Scene) StopPreview();
-        else _preview.Advance(delta);
+        // Faster time moves the stand-ins and their animations together.
+        else _preview.Advance(delta * (_speed?.Value ?? 1));
     }
 
     public override void _ExitTree() => StopPreview();
@@ -165,11 +189,13 @@ public partial class MapEditDock : VBoxContainer
             + (moving.Length == 0 ? "Only actors of the map's static file can follow a rail."
                 : $"Not exported for {string.Join(", ", moving)}: only actors of the map's static file can follow a "
                     + "rail.");
-        var idle = actors.Where(actor => ActorSchedule.Read(maps.Dump,
-                maps.Placement(actor)?.Gyaml ?? actor.SceneFilePath.GetFile().GetBaseName()).Walking
-            == RailWalking.Never).Select(actor => actor.Name.ToString()).ToArray();
-        if (idle.Length > 0)
-            _status.Text += $" {string.Join(", ", idle)} will not walk it: the schedule never walks a rail.";
+        foreach (var actor in actors)
+        {
+            string gyaml = maps.Placement(actor)?.Gyaml ?? actor.SceneFilePath.GetFile().GetBaseName();
+            if (maps.Schedules.Read(gyaml).Walking == RailWalking.Never)
+                _status.Text += $"\n{actor.Name} will not walk it in the game: its schedule never walks a rail. "
+                    + maps.Schedules.HowToWalk(gyaml);
+        }
     }
 
     static string File(string bank) => bank[(bank.LastIndexOf('/') + 1)..];
@@ -255,7 +281,8 @@ internal sealed class ActorMaps
         return found;
     }
 
-    public DumpFolder Dump => _dump;
+    /// <summary>The actors' schedules, with the project's edits of them.</summary>
+    public ProjectSchedules Schedules { get; }
 
     /// <summary>The rails of one of the project's placement files.</summary>
     public IReadOnlyList<(ulong Hash, IReadOnlyDictionary<string, object?> Rail)> Rails(string bank)
@@ -268,10 +295,11 @@ internal sealed class ActorMaps
     readonly Dictionary<string, List<(ulong Hash, IReadOnlyDictionary<string, object?> Rail)>> _rails =
         new(StringComparer.Ordinal);
 
-    ActorMaps(DumpFolder dump, string[] banks)
+    ActorMaps(DumpFolder dump, string[] banks, string projectDir)
     {
         _dump = dump;
         _banks = banks;
+        Schedules = new ProjectSchedules(dump, projectDir);
     }
 
     public static ActorMaps Open(string projectDir)
@@ -279,7 +307,7 @@ internal sealed class ActorMaps
         var dump = DumpFolder.Open(ManifestStore.LoadRequest(projectDir).Dump);
         var banks = Bancs(projectDir).SelectMany(banc => FieldLoader.PlacementSources(dump, banc))
             .Select(source => source.Path);
-        return new ActorMaps(dump, [.. banks.Distinct()]);
+        return new ActorMaps(dump, [.. banks.Distinct()], projectDir);
     }
 
     /// <summary>The placement file each of the project's maps was made from.</summary>

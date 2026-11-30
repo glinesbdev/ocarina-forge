@@ -40,11 +40,19 @@ public static class BakedCollisionMove
     /// </summary>
     public static MovedCollision Build(DumpFolder dump, IEnumerable<CollisionMove> moves)
     {
+        var (files, done, failed) = Apply(dump, moves);
+        return new MovedCollision([.. files.Select(file => (file.Key, dump.Pack(file.Key, file.Value)))], done, failed);
+    }
+
+    /// <summary>As <see cref="Build"/>, with each changed file still unpacked.</summary>
+    internal static (SortedDictionary<string, byte[]> Files, List<CollisionMove> Moved,
+        List<(CollisionMove Move, string Why)> Failed) Apply(DumpFolder dump, IEnumerable<CollisionMove> moves)
+    {
         var current = new Dictionary<string, byte[]>(StringComparer.Ordinal);
         var changed = new SortedSet<string>(StringComparer.Ordinal);
         var tables = new Dictionary<string, HashSet<ulong>>(StringComparer.Ordinal);
         var done = new List<CollisionMove>();
-        var failed = new List<(CollisionMove, string)>();
+        var failed = new List<(CollisionMove Move, string Why)>();
         foreach (var move in moves.OrderBy(move => move.Bank, StringComparer.Ordinal).ThenBy(move => move.Hash))
         {
             var staged = new List<(string Path, byte[] Data)>();
@@ -87,23 +95,15 @@ public static class BakedCollisionMove
             }
             done.Add(move);
         }
-        return new MovedCollision([.. changed.Select(path => (path, Pack(dump, path, current[path])))], done, failed);
+        var result = new SortedDictionary<string, byte[]>(StringComparer.Ordinal);
+        foreach (string path in changed) result.Add(path, current[path]);
+        return (result, done, failed);
     }
 
-    /// <summary>A changed file as the game stores it: compressed with the dictionary its original used.</summary>
-    static byte[] Pack(DumpFolder dump, string path, byte[] data)
-    {
-        byte[] original = File.ReadAllBytes(Path.Combine(dump.Romfs, path.Replace('/', Path.DirectorySeparatorChar)));
-        if (!ZstdFrames.IsZstd(original)) return data;
-        uint id = ZstdFrames.FrameDictionaryId(original);
-        // Read decompressed it, so the dictionary is there.
-        return ZstdFrames.Compress(data, id == 0 ? null : dump.Dictionaries!.Require(id));
-    }
-
-    sealed record Instance(int Offset, int Index, double[] Quat, double[] Position, double[] Scale, ulong Shape,
+    internal sealed record Instance(int Offset, int Index, double[] Quat, double[] Position, double[] Scale, ulong Shape,
         Tree? Tree, bool HasTrees);
 
-    sealed record Tree(int Start, int Count);
+    internal sealed record Tree(int Start, int Count);
 
     sealed record Lane(int Node, int Slot, double[] Min, double[] Max);
 
@@ -245,7 +245,7 @@ public static class BakedCollisionMove
     }
 
     /// <summary>The chunks between two offsets, by their kind: where each one's contents start and end.</summary>
-    static Dictionary<string, (int Start, int End)> Chunks(byte[] raw, int start, int end)
+    internal static Dictionary<string, (int Start, int End)> Chunks(byte[] raw, int start, int end)
     {
         var found = new Dictionary<string, (int, int)>(StringComparer.Ordinal);
         int offset = start;
@@ -260,7 +260,7 @@ public static class BakedCollisionMove
         return found;
     }
 
-    static List<string> TypeNames(byte[] raw, Dictionary<string, (int Start, int End)> types)
+    internal static List<string> TypeNames(byte[] raw, Dictionary<string, (int Start, int End)> types)
     {
         if (!types.TryGetValue("TST1", out var text) || !types.TryGetValue("TNA1", out var list))
             throw new ImportException("a tagfile with no type names");
@@ -347,7 +347,7 @@ public static class BakedCollisionMove
 
     // ---- Transforms ----
 
-    static (double[] Position, double[] Quat, double[] Scale) Moved(Instance instance, CollisionPose from,
+    internal static (double[] Position, double[] Quat, double[] Scale) Moved(Instance instance, CollisionPose from,
         CollisionPose to)
     {
         var numbers = from.Translate.Concat(from.Rotate).Concat(to.Translate).Concat(to.Rotate);
@@ -369,12 +369,12 @@ public static class BakedCollisionMove
             [moved.Sx, moved.Sy, moved.Sz]);
     }
 
-    static double[] Matrix(double[] position, double[] quat, double[] scale) => BindPose.Trs(
+    internal static double[] Matrix(double[] position, double[] quat, double[] scale) => BindPose.Trs(
         position[0], position[1], position[2], quat[0], quat[1], quat[2], quat[3], scale[0], scale[1], scale[2]);
 
-    static bool Close(double[] a, double[] b, double within) => a.Zip(b).All(pair => Math.Abs(pair.First - pair.Second) <= within);
+    internal static bool Close(double[] a, double[] b, double within) => a.Zip(b).All(pair => Math.Abs(pair.First - pair.Second) <= within);
 
-    static bool SameTurn(double[] a, double[] b)
+    internal static bool SameTurn(double[] a, double[] b)
     {
         double length = Math.Sqrt(a.Sum(value => value * value) * b.Sum(value => value * value));
         return length > 1e-8 && Math.Abs(a.Zip(b).Sum(pair => pair.First * pair.Second)) / length > 0.9999;

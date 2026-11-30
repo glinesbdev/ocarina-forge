@@ -26,16 +26,27 @@ public static class GameTextEdits
     /// that hold a control tag or a brace.
     /// </summary>
     public sealed record Result(List<(string Path, byte[] Data)> Files, int Lines, int Languages, int Tagged,
-        List<string> Warnings);
+        List<string> Warnings)
+    {
+        /// <summary>Copies of message files, for the lines no patch can say.</summary>
+        public List<GameCopy> Copies { get; init; } = [];
+    }
 
     sealed record Operation(string op, string label, string text);
 
     sealed record Patch(string target, string file, bool? create, Operation[] texts);
 
+    /// <summary>A changed line, and what a patch would hold of it: null when Longshot takes no patch of it.</summary>
+    sealed record Line(string Key, string Label, string Text, bool Known, string? Patched, string Problem);
+
     /// <summary>Compares each imported locale file with the dump it came from.</summary>
-    public static Result Collect(DumpFolder dump, ManifestDocument manifest, string projectDir)
+    /// <param name="gameFiles">Whether a line no patch can say goes into a copy of its message file.</param>
+    /// <param name="tags">Whether the target build writes the control tags and braces of a patched text.</param>
+    public static Result Collect(DumpFolder dump, ManifestDocument manifest, string projectDir, bool gameFiles = false,
+        bool tags = true)
     {
         var files = new List<(string Path, byte[] Data)>();
+        var copies = new List<GameCopy>();
         var warnings = new List<string>();
         int lines = 0, languages = 0, tagged = 0;
         foreach (var archive in GameText.Discover(dump))
@@ -63,8 +74,9 @@ public static class GameTextEdits
             warnings.AddRange(found.Select(warning => $"{archive.ResPath}: {warning}"));
 
             var original = GameText.Read(dump, archive.Source, []);
-            var members = new SarcArchive(dump.Read(archive.Source)).Names.ToHashSet(StringComparer.Ordinal);
-            var changes = new SortedDictionary<string, List<Operation>>(StringComparer.Ordinal);
+            var pack = new SarcArchive(dump.Read(archive.Source));
+            var members = pack.Names.ToHashSet(StringComparer.Ordinal);
+            var changes = new SortedDictionary<string, List<Line>>(StringComparer.Ordinal);
             foreach (var (key, text) in edited.OrderBy(pair => pair.Key, StringComparer.Ordinal))
             {
                 bool known = original.TryGetValue(key, out var before);
@@ -84,23 +96,34 @@ public static class GameTextEdits
                     continue;
                 }
                 string? patched = ToPatchText(text, out string problem);
-                if (patched is null)
-                {
-                    warnings.Add($"{archive.ResPath}: {key} is not exported: {problem}");
-                    continue;
-                }
                 if (!changes.TryGetValue(member, out var list)) changes.Add(member, list = []);
-                list.Add(new Operation("set", label, patched));
-                if (patched.Contains('{') || patched.Contains('}')) tagged++;
+                list.Add(new Line(key, label, text, known, patched, problem));
             }
             int removed = original.Keys.Count(key => !edited.ContainsKey(key));
             if (removed > 0)
                 warnings.Add($"{archive.ResPath}: {removed} lines are missing from the file and stay as the game has them");
-            if (changes.Count == 0) continue;
-            languages++;
+            int linesBefore = lines;
             string code = Path.GetFileName(archive.Source).Split('.')[0];
-            foreach (var (member, operations) in changes)
+            foreach (var (member, changed) in changes)
             {
+                var inFile = gameFiles ? InFile(pack, member, changed, tags) : null;
+                if (inFile is { } copy)
+                {
+                    lines += copy.Labels.Count;
+                    copies.Add(new GameCopy($"romfs/{archive.Source}/{member}", copy.Data,
+                        $"{copy.Labels.Count} line{(copy.Labels.Count == 1 ? "" : "s")} of text"));
+                }
+                var operations = new List<Operation>();
+                foreach (var line in changed.Where(line => inFile?.Labels.Contains(line.Label) != true))
+                {
+                    if (line.Patched is null)
+                    {
+                        warnings.Add($"{archive.ResPath}: {line.Key} is not exported: {line.Problem}");
+                        continue;
+                    }
+                    operations.Add(new Operation("set", line.Label, line.Patched));
+                    if (line.Patched.Contains('{') || line.Patched.Contains('}')) tagged++;
+                }
                 lines += operations.Count;
                 string name = member[..^5].Replace('/', '.');
                 int part = 0;
@@ -112,8 +135,31 @@ public static class GameTextEdits
                         new Patch(archive.Source, member, members.Contains(member) ? null : true, batch), Json)));
                 }
             }
+            if (lines > linesBefore) languages++;
         }
-        return new Result(files, lines, languages, tagged, warnings);
+        return new Result(files, lines, languages, tagged, warnings) { Copies = copies };
+    }
+
+    /// <summary>
+    /// A copy of a message file with the changed lines in it, when one of them cannot be a patch: Longshot refuses it,
+    /// or the target build would show its tags as written. Null when every line can be a patch, or none can be written
+    /// into the file. A label the file lacks stays a patch, which Longshot applies to the copy.
+    /// </summary>
+    static (byte[] Data, HashSet<string> Labels)? InFile(SarcArchive pack, string member, List<Line> changed, bool tags)
+    {
+        if (!pack.TryRead(member, out var data)) return null;
+        int unit = MsbtReader.Unit(data);
+        var texts = new Dictionary<string, byte[]>(StringComparer.Ordinal);
+        bool needed = false;
+        foreach (var line in changed.Where(line => line.Known))
+        {
+            if (MsbtWriter.Encode(line.Text, unit) is not { } bytes) continue;
+            texts[line.Label] = bytes;
+            needed |= line.Patched is null
+                || (!tags && (line.Patched.Contains('{') || line.Patched.Contains('}')));
+        }
+        // With one copy of the file in the mod, its other lines go in the same way.
+        return needed ? (MsbtWriter.Replace(data, texts), texts.Keys.ToHashSet(StringComparer.Ordinal)) : null;
     }
 
     static bool SafeMember(string member) => member.Split('/').All(part => part.Length > 0 && part is not ("." or "..")

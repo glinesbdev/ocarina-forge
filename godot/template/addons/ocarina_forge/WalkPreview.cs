@@ -6,8 +6,9 @@ using OcarinaForge.Project;
 namespace OcarinaForge.Generated;
 
 /// <summary>
-/// Shows in the editor which rails the actors of a scene follow, and walks a stand-in along each. The stand-ins and
-/// lines have no owner, so they are never saved or exported, and the actors themselves are not moved.
+/// Shows in the editor which rails the actors of a scene follow, and walks a stand-in along each: for every actor
+/// linked to a rail in the editor, and for those the game's own schedules walk. The stand-ins and lines have no owner,
+/// so they are never saved or exported, and the actors themselves are not moved.
 /// </summary>
 internal sealed class WalkPreview
 {
@@ -52,22 +53,44 @@ internal sealed class WalkPreview
 
         var lines = new List<string>();
         var drawn = new HashSet<string>(StringComparer.Ordinal);
-        var schedules = new Dictionary<string, ActorSchedule>(StringComparer.Ordinal);
         int quiet = 0;
         foreach (var actor in actors)
         {
             if (chosen.Count > 0 && !chosen.Contains(actor)) continue;
-            if (Rail(actor) is not { } line) continue;
+            bool linked = actor.HasMeta(MapEdits.RailMeta);
+            if (Rail(actor) is not { } line)
+            {
+                if (linked && rails.Count == 0)
+                    lines.Add($"{actor.Name}: its {MapEdits.RailMeta} does not lead to a rail with two or more "
+                        + "points. Select it and the rail, then press \"Follow the selected rail\" again.");
+                continue;
+            }
             if (rails.Count > 0 && (line.Node is not Path3D shown || !rails.Contains(shown))
                 && !rails.Any(rail => Same(rail, line))) continue;
-            string gyaml = maps.Placement(actor)?.Gyaml ?? actor.SceneFilePath.GetFile().GetBaseName();
-            if (!schedules.TryGetValue(gyaml, out var schedule))
-                schedules.Add(gyaml, schedule = ActorSchedule.Read(maps.Dump, gyaml));
+            var placement = maps.Placement(actor);
+            string gyaml = placement?.Gyaml ?? actor.SceneFilePath.GetFile().GetBaseName();
+            var schedule = maps.Schedules.Read(gyaml);
             if (line.Points.Count < 2) continue;
             var color = Color.FromHsv(drawn.Count * 0.61f % 1, 0.85f, 1);
-            if (drawn.Add(line.Name)) preview.Draw(line, color);
-            if (schedule.Walking is RailWalking.Usually or RailWalking.Sometimes)
-                lines.Add(preview.Add(actor, line, schedule));
+            // Two rails can share a name, so a rail of the scene is told apart by its node.
+            if (drawn.Add(line.Node?.GetInstanceId().ToString(CultureInfo.InvariantCulture) ?? line.Name))
+                preview.Draw(line, color);
+            // A link made here is walked whatever the game would do with it, and the report says what that is.
+            if (linked || schedule.Walking is RailWalking.Usually or RailWalking.Sometimes)
+            {
+                string note = schedule.Walking switch
+                {
+                    RailWalking.Sometimes => " Only at some hours or in some story states.",
+                    RailWalking.Never => " Preview only: in the game it stays where it is, because its schedule never "
+                        + "walks a rail. " + maps.Schedules.HowToWalk(gyaml),
+                    RailWalking.NoSchedule => " It has no schedule, so whether it moves in the game is up to its own "
+                        + "behaviour, which is not read.",
+                    _ => "",
+                };
+                if (linked && placement?.Source is { } bank && !bank.Contains("_Static", StringComparison.Ordinal))
+                    note += " The link is not exported: only actors of the map's static file can follow a rail.";
+                lines.Add(preview.Add(actor, line, schedule) + note);
+            }
             else if (schedule.Walking == RailWalking.Never)
                 lines.Add($"{actor.Name} names {line.Name}, but its schedule never walks a rail. The line is shown.");
             else quiet++;
@@ -156,7 +179,8 @@ internal sealed class WalkPreview
             path.GetMeta(MapEdits.RailBankMeta, "").AsString() == bank
             && path.GetMeta(MapEdits.RailHashMeta, "").AsString() == $"{hash:x16}";
 
-        static bool Same(Path3D rail, Line line) => rail.Name.ToString() == line.Name;
+        // A selected rail also picks out the game's own line of that name, which no node shows.
+        static bool Same(Path3D rail, Line line) => line.Node is null && rail.Name.ToString() == line.Name;
     }
 
     public void Advance(double delta)
@@ -235,8 +259,7 @@ internal sealed class WalkPreview
             + (waits > 0 ? $", stops at {waits}" : "") + "), "
             + (known ? $"at {speed.ToString("0.##", CultureInfo.InvariantCulture)} m/s from {used}"
                 : "at a stand-in speed: its walk animation was not found")
-            + (schedule.Walking == RailWalking.Sometimes ? ". Only at some hours or in some story states." : ".")
-            + (line.Kind != "Guide" ? $" This is a {line.Kind} rail; walkers use Guide rails." : "");
+            + "." + (line.Kind != "Guide" ? $" This is a {line.Kind} rail; walkers use Guide rails." : "");
     }
 
     /// <summary>The stop animation a rail point names, added the first time it is needed.</summary>

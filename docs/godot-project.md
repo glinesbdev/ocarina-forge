@@ -68,7 +68,7 @@ The **Forge Assets** dock imports one actor's model into a map project, whicheve
 
 The project records the actors in `libraryActors` in `.ocarina/project.json`, and every later build or reimport keeps their models. Names are the game's actor names; the dock has no thumbnails or translated names. An actor that is listed but whose model cannot be read says so when imported.
 
-Export adds each new instance as a new placement (see [Export a Longshot mod](#export-a-longshot-placement-mod) below). The actor goes in the Static or Dynamic bank according to how the maps place it. It has default settings: no parameters, links, or baked collision. Forge has not verified in the game that an actor works in a map that does not normally place it. A model scene you made yourself, or one from a model catalog, is not an actor and is not exported.
+Export adds each new instance as a new placement (see [Export a Longshot mod](#export-a-longshot-placement-mod) below). The actor goes in the Static or Dynamic bank according to how the maps place it. It has default settings: no parameters or links, and baked collision only as [Copy baked collision](#export-a-longshot-placement-mod) gives it. The owner reported on 2026-11-30 that an enemy added to Hyrule Castle, where the game never places it (`Enemy_Peahat_Larva`), had its animations and collision, could hurt the player, behaved normally, and could be killed. That is one actor: another may need parameters, or something its usual map provides. A model scene you made yourself, or one from a model catalog, is not an actor and is not exported.
 
 Instances placed by hand live in the map scene. A build that writes that map again keeps a copy under `.ocarina/backups/` but does not carry the instances over.
 
@@ -88,9 +88,9 @@ Control tags stay in the text as markers (see [formats.md](formats.md#message-fi
 
 Edit a `msgstr` in a `.po` file, in a text editor or a `.po` editor, and choose **Export Longshot Mod…**. Forge compares each imported locale file with the dump and writes a Longshot `texts` patch for the changed lines only, under `patches/text/<archive>/`. A new key `<message file>:<label>` adds that label, and a message file the archive lacks is created. Control tags are kept: `{3:0:010000}` becomes `{tag:3.0:010000}`. You can also type Longshot's own forms, such as `{page}` or `{color:highlight}`, which its documentation marks as preview. `{{` and `}}` are braces.
 
-A line is left out, with a warning, when it is empty, fuzzy, not a valid tag or brace, holds a tab or another control character, or is over Longshot's limits (16384 bytes, 255 parameter bytes in a tag). A line deleted from a file is not removed from the game. A locale file written from another version of its archive or of the converter is not exported at all.
+A line is left out, with a warning, when it is empty, fuzzy, not a valid tag or brace, or holds a tab or another control character. A line over Longshot's limits (16384 bytes, 255 parameter bytes in a tag), and for an older build a line with a tag or brace, goes into [a copy of its message file](#changes-a-patch-cannot-say); with that turned off, the long one is left out with a warning. A line deleted from a file is not removed from the game. A locale file written from another version of its archive or of the converter is not exported at all.
 
-**Text tags need a Longshot build that reads them.** The `mod-api` branch at `5c1cd9f5b` does. The `editor-mod` build `806715ede` does not: from its source, it would show `{tag:...}` as written. See [formats.md](formats.md#longshot-text-patches).
+**Text tags need a Longshot build that reads them.** The `mod-api` branch at `5c1cd9f5b` does. The `editor-mod` build `806715ede` does not: from its source, it would show `{tag:...}` as written, so for a `mod.json` mod Forge puts such lines in a copy of the message file instead. See [formats.md](formats.md#longshot-text-patches).
 
 ## Event scripts
 
@@ -163,7 +163,7 @@ The folder you choose decides the manifest. A game folder's `mods` (one beside `
 
 Export saves open scenes and compares the generated maps with the original dump. It reads each map with an empty node standing in for every model, and loads a model only when the map adds or changes something inside an instance of it, so meshes and textures are not read. Longshot addresses each changed placement by its original bank and 64-bit hash. The mod folder holds the manifest, the patch files, an empty `romfs/`, and `.ocarina-forge.json`, which lists the patches Forge wrote. A later export replaces those patches and removes the ones no longer needed. It keeps an existing manifest and other files you added. Where an earlier export left a `mod.json` and the folder now takes `mod.toml`, the export writes the same fields as `mod.toml` and renames the old file to `mod.json.bak`. Forge refuses a non-empty mod folder that has no `.ocarina-forge.json`; move or delete it first. When there is no change to put in a mod, Forge writes nothing and leaves an earlier export as it is. Export reports ambiguous identities, deleted actors, and transforms it cannot represent. To add a copy of an imported actor, duplicate its instance, keep the original name, and use a distinct name for the copy. The copy gets a separate placement ID and the original's [parameters](#actor-parameters). A new instance of a generated or [asset library](#asset-library) model, one with no placement identity, is added the same way.
 
-To bring an actor from another map, copy its instance from that map and paste it into the destination map, either under **Actors** or at the map root. Keep its placement metadata. Forge finds the original in the banks of the project's generated maps and adds it to the destination's static or dynamic bank, matching the original's kind. The same applies to a copy between the child and adult versions of a map. The copy keeps the original's parameters (`Dynamic`). The game's links, rails, and baked collision are not copied, and the export warns for each such addition. Both maps must be part of the same project. A model scene dragged straight from `models/` has no placement identity, so it is added as a new actor of that name, in the bank where the project's maps or the dump place it. Whether a given actor works in its new map has not been tested in the game.
+To bring an actor from another map, copy its instance from that map and paste it into the destination map, either under **Actors** or at the map root. Keep its placement metadata. Forge finds the original in the banks of the project's generated maps and adds it to the destination's static or dynamic bank, matching the original's kind. The same applies to a copy between the child and adult versions of a map. The copy keeps the original's parameters (`Dynamic`). The game's links and rails are not copied, and baked collision only with **Copy baked collision** on; the export warns about what an addition goes without. Both maps must be part of the same project. A model scene dragged straight from `models/` has no placement identity, so it is added as a new actor of that name, in the bank where the project's maps or the dump place it. Whether a given actor works in its new map depends on the actor; one added enemy has been seen to (see [Asset library](#asset-library)).
 
 **Scale and rotation that a placement did not have.** Many placements have no `Scale` or `Rotate`. Current Longshot cannot add one to a placement by its hash, so for a `mod.toml` mod Forge adds it with a second patch, `<bank>.fields.json`, by the actor's position in the map's list. A mod higher in Longshot's list that removes actors from the same map would shift that position, and the export warns when it uses one.
 
@@ -192,7 +192,7 @@ Deleting an actor from a map leaves it in the game unless you turn on **Remove d
 
 An actor that was made local, replaced by another model, or moved to another map still counts: only one that is gone everywhere in its map is removed. Actors the project never showed (no model) are never removed.
 
-**Baked collision.** Much of a map's collision is baked into the map and not made by the actor, and removing such an actor leaves an invisible wall in its place. No Longshot patch changes baked collision. For those actors the export writes no `remove`: it gives the actor a condition (`Presence`) on a new flag that nothing sets, so the game never places it and leaves its collision out too. This was checked in the game with a banner in the Market. The export says how many actors it hid. Giving an actor that has no condition one goes by its position in the map's list, with the same caution about other mods as adding a parameter. An older build that reads `mod.json` gets a `remove`, and the wall stays.
+**Baked collision.** Much of a map's collision is baked into the map and not made by the actor, and removing such an actor leaves an invisible wall in its place. No Longshot patch changes baked collision. For those actors the export writes no `remove`: it gives the actor a condition (`Presence`) on a new flag that nothing sets, so the game never places it and leaves its collision out too. This was checked in the game with a banner in the Market. The export says how many actors it hid. Giving an actor that has no condition one goes by its position in the map's list, with the same caution about other mods as adding a parameter. An older build that reads `mod.json` gets a `remove`, and, with [game files](#changes-a-patch-cannot-say) on, a copy of the collision files with that actor's collision moved 10,000 units below the map. With them off the wall stays. Neither was tried in the game.
 
 **Moving an actor with baked collision.** With **Move baked collision** on, as it is unless you turn it off (saved as `moveCollision` in `.ocarina/project.json`; from a terminal `--keep-collision` leaves it off for one export), a moved, turned, or resized actor takes its baked collision along. Longshot has no patch for that collision, so the mod carries a changed copy of each of the map's collision files that holds the actor, under `romfs/Phive/StaticCompoundBody/`. Only the actor's transforms in the file and the boxes of its search tree change ([the layout](formats.md#static-compound-bakes)).
 
@@ -200,10 +200,53 @@ An actor that was made local, replaced by another model, or moved to another map
 - Longshot serves one mod's copy of a file, the one lower in its list. Two mods that move actors in the same map cannot both keep their collision, and the export warns when another mod beside this one has the file.
 - A file in your project's `mod/romfs` at the same path wins over Forge's, and Forge leaves alone a file you put in the exported mod yourself. Both are warned about.
 - A later export replaces the files Forge wrote and removes the ones no longer needed.
-- Only a placement the game already has is moved. A duplicate or a copy from another map has no baked collision. An actor Forge cannot move whole keeps its collision where it was, with the reason in a warning.
+- Only a placement the game already has is moved. A duplicate or a new actor gets collision from the option below. An actor Forge cannot move whole keeps its collision where it was, with the reason in a warning.
 - Moving was checked against the dump (two banners in the Market), and the owner reported on 2026-11-30 that it worked in the game. The same changes worked in the game for a Kokiri Forest house with Forge's earlier exporter.
 
 A project made before this option needs a rebuild with the builder, or its addon refreshed, to get it.
+
+**Copied and new actors.** **Copy baked collision** is off unless you turn it on (saved as `copyCollision` in `.ocarina/project.json`; from a terminal, a project created by this version also takes `--copy-collision`). It is apart from **Move baked collision** because it makes a collision file larger than the game's. The owner reported on 2026-11-30 that a tree duplicated in Hyrule Castle was solid in the game, and that a house from Hyrule Field added there was solid with its doorway open, both also after leaving the map and coming back. Other actors have not been tried.
+
+With it on, a duplicate or a copy of an actor that has baked collision gets collision of its own at its place, turn, and size, and so does a new actor from the asset library that the game bakes collision for. Forge makes no shapes. It uses one the map file already has, from the actor copied or another placement of the same actor ([how](formats.md#added-bodies-for-new-placements)), and else brings the shape from the file where the game places the actor, in another map or another part of this one ([how](formats.md#bringing-a-shape-from-another-maps-file)). The export says how many got collision and how many had shapes brought, and names each one that needed it and did not, with the reason:
+
+- The shape is of a kind Forge does not bring over: one made of other shapes, or one that shares data with others. In a trial of 150 actors into each of three maps, about one in twelve was refused, mostly for this.
+- The destination file has nowhere for that kind of collision, or does not describe its data.
+- The collision belongs to a group of placements; the actor's placements in this map do not all have the same collision; or, for a new library actor, the game's collision does not stand where its placements do.
+- The mod is for an older build that reads `mod.json`. It is not known to make room for a larger file.
+
+A map that places the actor without collision gives a new one none. Looking through other maps adds some seconds to an export.
+
+The same warnings about sharing and one mod's copy of a file apply. With the option off, the export names each copy that goes without. Water planes have records of their own in these files, which are not copied.
+
+### Changes a patch cannot say
+
+With **Use game files where patches cannot** on, as it is unless you turn it off (saved as `romfsFiles` in `.ocarina/project.json`; from a terminal, a project created by this version also takes `--patches-only`), a change that Longshot has no patch for goes into the mod as a changed copy of the game's file, under `romfs/`. Everything a patch can say stays a patch, which Longshot applies to the mod's copy ([how](formats.md#a-mods-own-files-and-its-patches)).
+
+| Change | Builds | In the mod |
+| --- | --- | --- |
+| Links between actors, and rails | `mod.json` (older builds) | `romfs/Banc/...` with the links and rails in it, and any new actor a link needs |
+| A rail of more than 256 points | All | `romfs/Banc/...` with that rail |
+| Collision of a removed actor | `mod.json` | The map's `.bphsc.zs` files, that collision moved below the map |
+| A line of text over Longshot's limits | All | `romfs/Mals/<archive>/<message file>.msbt` |
+| A line with a tag or brace | `mod.json` | The same |
+| Changed raw bytes, or `NaN` and `Infinity`, in a data file | All | `romfs/<the file>`, or the file inside its pack |
+
+- **Do not share such a mod.** The files are the game's, edited. The export names each one and what it holds.
+- Longshot serves one mod's copy of a file, the one lower in its list. A whole file there also replaces the patches of it from mods higher in the list. The export warns when another mod beside this one has the file.
+- A file in your project's `mod/romfs` at the same path wins over Forge's, and the export says what is then missing.
+- A text copy is made from your dump's message file. Longshot's own PC wording of a line in the same file, if any, is not in it.
+
+**Still not exported,** because Forge has no writer for the file, with or without this option:
+
+- Changes to what a model looks like: meshes, materials, and skeletons (`.bfres`). Textures go in `mod/textures/`.
+- Collision shapes a map's file does not already have, such as an actor copied from another map ([copied and new actors](#remove-actors)).
+- Event flow changes beyond Longshot's `flow` patch, such as a new actor or switch (`.bfevfl`).
+- Textures and music for `mod.json` builds, and your hand-written `flow` and `rails` patches for them.
+- Terrain.
+
+You can still put such a file you made with another tool in `mod/romfs/`.
+
+None of the copies have been tried in the game.
 
 ### Actor parameters
 
@@ -216,23 +259,35 @@ Adding or removing a key goes by the actor's position in the map's list, because
 - **Link first actor to second:** select the actor, then the actor or anchor it should lead to. Forge records `ocarina_link` on the first. In the game, the link replaces the actor's link to a placement of the same kind of actor.
 - **Show this map's rails:** open a map scene or its `Actors` scene. The game's rails appear as `Path3D` nodes under `Rails`. Move their points and handles and the mod replaces that rail; an untouched one exports nothing.
 - **New rail:** add a `Path3D` under a node named `Rails`. It is written as a `Guide` rail; set the metadata `ocarina_rail_kind` for another kind.
-- **Follow the selected rail:** select one rail and the actors. Forge records `ocarina_rail`. This only changes which rail the actor's placement names. A character walks it only if its schedule has the action that walks a rail; the dock and the export say when it does not. Giving a character such a schedule is Longshot's `patrol` in a content module, which Forge does not write.
+- **Follow the selected rail:** select one rail and the actors. Forge records `ocarina_rail`. This only changes which rail the actor's placement names. A character walks it only if its schedule has the action that walks a rail; the dock and the export say when it does not, and which file to edit. [Making a character walk](#make-a-character-walk-a-rail) says how.
 - **Preview walking:** see [below](#preview-who-walks-where).
 
-Both ends of a link, and an actor and its rail, must be in the same placement file. Only the static file holds rails, so only static actors can follow one; the dock says when a choice cannot be exported. A new actor that follows a rail is put in the static file. Removing a link or a rail reference is done by deleting the metadata, which undoes only what you added: the game's own links stay. Deleting a rail node does not delete the game's rail. Builds that read `mod.json` get neither links nor rails.
+Both ends of a link, and an actor and its rail, must be in the same placement file. Only the static file holds rails, so only static actors can follow one; the dock says when a choice cannot be exported. A new actor that follows a rail is put in the static file. Removing a link or a rail reference is done by deleting the metadata, which undoes only what you added: the game's own links stay. Deleting a rail node does not delete the game's rail. Builds that read `mod.json` have no patch for either, so they go into [a copy of the map's file](#changes-a-patch-cannot-say).
+
+A walker moves no farther from where it is placed than its `MoveRadius`. When a rail you changed reaches past the radius of an actor that follows it, the export sets that actor to follow the rail again, which makes Longshot widen the radius.
+
+### Make a character walk a rail
+
+1. Press **Edit a game file** with the schedule file the dock or the export named, usually `Component/AIScheduleParam/<actor>.game__component__AIScheduleParam.bgyml`.
+2. In the copy under `mod/data/`, keep one entry in `data/DefaultSchedule/ActionSchedule`. Set `ActionTimeDivision` to `3710534274` (always), `ActionType` to `1644798398` (`Wander1`), and `Setting` to `{ "IsTurnToTargetFromVeryClose": false, "WaitMovePostTalkTime": 0 }`. Do the same in every entry of `ConditionalSchedule`, if there is one. Leave `EventEntry`.
+3. Export. The mod gets a patch of the schedule beside the rail.
+
+The schedule belongs to the actor, so every placement of that actor follows it and loses its other actions. An actor that names no schedule cannot be given one this way. Longshot's `patrol` in a script of your own is the other route, which Forge does not write. The owner reported on 2026-11-30 that a new rail with this edit worked in the game.
 
 ### Preview who walks where
 
-Open a map scene or its `Actors` scene and press **Preview walking**. Forge draws each rail an actor follows in its own colour and walks a labelled stand-in along it, with the actor's walk or run animation. The dock lists who walks which rail. Select actors to see only theirs, or select rails (after **Show this map's rails**) to see who follows them. Press **Stop preview** to end it. The stand-ins and lines are never saved or exported, and the actors themselves stay where they are placed.
+Open a map scene or its `Actors` scene and press **Preview walking**. Forge draws each rail an actor follows in its own colour and walks a labelled stand-in along it, with the actor's walk or run animation. Every actor you linked to a rail (`ocarina_rail`) gets a stand-in, whether the rail is new or the game's, and whether or not the actor is one the game places there. Where the game would not move it, the dock says so. Without a link of yours, a stand-in walks only when the actor's schedule has it walk the rail its placement names. The dock lists who walks which rail, and names a link that no longer leads to a rail. Select actors to see only theirs, or select rails (after **Show this map's rails**) to see who follows them. Press **Stop preview** to end it. The stand-ins and lines are never saved or exported, and the actors themselves stay where they are placed.
 
-A rail you edited, or a new one you assigned, is previewed as it is in the scene. What the preview shows comes from the game's files:
+A rail you edited, or a new one you assigned, is previewed as it is in the scene. Schedules are read with your edited copies in `mod/data/`; hand-written patches, files in `mod/romfs/`, and scripts are not read. The rest comes from the game's files:
 
 | Shown | From |
 | --- | --- |
-| Who walks | The actor's schedule has the action that walks its rail. It says when only some hours or story states do |
+| Who walks | Your links, and actors whose schedule has the action that walks its rail. It says when only some hours or story states do |
 | Path | The rail's curve; round if the rail is closed, otherwise to the end and back |
 | Stops | The points' waits, and the animation a point names |
-| Speed | How far the walk or run animation moves the actor, at an assumed 30 frames a second |
+| Speed | How far the walk or run animation moves the actor, at an assumed 30 frames a second, times **Preview walk speed** |
+
+**Preview walk speed** in the dock plays the preview faster or slower, from 0.25x to 20x, also while it runs. The stand-ins and their animations move together, and stops shorten or lengthen with them. The editor remembers the number for the project on your computer. It changes nothing in the scene or the game.
 
 It is not the game. Characters there walk to their path first, stand on the ground, go around each other, stop to talk, and follow the clock and the story; the stand-in follows the rail's own height, which can sit slightly above or below the ground. Moving platforms, traps, and enemies also follow rails, but by their own behaviour, so only their lines are drawn.
 
@@ -256,7 +311,7 @@ Texture replacement, music, actors, items, models, schedules, and scripts are Lo
 
 ### Edit the game's data files
 
-Enter a data file's path in the dock and press **Edit a game file**: a table such as `RSDB/ActorInfo.Product.110.rstbl.byml.zs`, or a file inside a pack such as `Pack/Actor/Enemy_Octorok.pack.zs/Component/EnemyParam/Octorok.game__component__EnemyParam.bgyml`. Entering an actor's name lists the data files in its pack. Forge writes the file as JSON to `mod/data/`. Edit the values under `data` and export: the mod gets a typed patch with only your changes (`rows` for a table, `ops` otherwise). A file inside a pack is patched in every pack that has it. Values keep the game's types, and a change that does not fit is named and left out. A copy made from another version of the file is not exported.
+Enter a data file's path in the dock and press **Edit a game file**: a table such as `RSDB/ActorInfo.Product.110.rstbl.byml.zs`, or a file inside a pack such as `Pack/Actor/Enemy_Octorok.pack.zs/Component/EnemyParam/Octorok.game__component__EnemyParam.bgyml`. Entering an actor's name lists the data files in its pack. Forge writes the file as JSON to `mod/data/`. Edit the values under `data` and export: the mod gets a typed patch with only your changes (`rows` for a table, `ops` otherwise). A file inside a pack is patched in every pack that has it. Values keep the game's types, and a change that does not fit is named and left out. Raw bytes (shown as Base64) and a number changed to `"NaN"`, `"Infinity"`, or `"-Infinity"` have no patch, so they go into [a copy of the file](#changes-a-patch-cannot-say). A copy made from another version of the file is not exported.
 
 The copy in your project holds game data, like the rest of the generated project. Do not share it.
 
@@ -327,7 +382,7 @@ When Forge changes how skeletons, skin, or clips are written, a build also impor
 - Gameplay collision bodies and Phive collision for placed objects. The height map is saved as data for terrain tools and queries.
 - `_a1` overlay, normals, roughness, metal, emission, const-colour tints.
 - FSHP flag `0x10`, external GPU buffers, `.bfres.mc`.
-- Mod export of edited meshes, materials, or terrain. A mod's `romfs/` gets only the files put in `mod/romfs/`; Forge writes none of the game's binary formats for it.
+- Mod export of edited meshes, materials, or terrain. A mod's `romfs/` gets the files put in `mod/romfs/` and Forge's [copies of data, message, map, and collision files](#changes-a-patch-cannot-say); Forge writes no model, texture, event flow, or terrain files.
 - A hardware sRGB view. `albedo_texture_force_srgb` is a material flag. The block itself is uploaded as BPTC.
 
 ## Commands

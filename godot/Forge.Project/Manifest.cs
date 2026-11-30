@@ -114,6 +114,19 @@ public sealed class ProjectRequest
     [JsonPropertyName("moveCollision")]
     public bool MoveCollision { get; set; } = true;
 
+    /// <summary>
+    /// Whether a mod gives a copied or newly placed actor collision baked into its map, like the collision the map
+    /// has for the actor it copies. Off unless turned on.
+    /// </summary>
+    [JsonPropertyName("copyCollision")]
+    public bool CopyCollision { get; set; }
+
+    /// <summary>
+    /// Whether an export puts a changed copy of a game file in the mod for what no patch can say.
+    /// </summary>
+    [JsonPropertyName("romfsFiles")]
+    public bool RomFsFiles { get; set; } = true;
+
     /// <summary>The Longshot mods folder last exported to.</summary>
     [JsonPropertyName("modsFolder")]
     public string ModsFolder { get; set; } = "";

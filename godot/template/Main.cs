@@ -87,7 +87,9 @@ public partial class Main : Node3D
                 var result = LongshotExport.Export(project, output,
                     args.GetValueOrDefault("mod-id") ?? LongshotPackage.DefaultId(project),
                     args.ContainsKey("remove-actors") ? true : null,
-                    args.ContainsKey("keep-collision") ? false : null);
+                    args.ContainsKey("keep-collision") ? false : null,
+                    args.ContainsKey("patches-only") ? false : null,
+                    args.ContainsKey("copy-collision") ? true : null);
                 foreach (string warning in result.Warnings) GD.PushWarning(warning);
                 GD.Print($"exported {result.Changes} placement changes across {result.Banks} banks");
                 GD.Print($"exported {result.TextLines} text lines in {result.Languages} languages");

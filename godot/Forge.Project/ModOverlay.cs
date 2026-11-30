@@ -26,7 +26,11 @@ public static class ModOverlay
     const string ContentModule = "src/forge-content.ts";
     const long MusicBytes = 16L << 20, ImageBytes = 64L << 20;
 
-    public sealed record Result(List<(string Path, byte[] Data)> Files, ModManifest Manifest, List<string> Warnings);
+    public sealed record Result(List<(string Path, byte[] Data)> Files, ModManifest Manifest, List<string> Warnings)
+    {
+        /// <summary>Copies of the game's data files, for the edits no patch can say.</summary>
+        public List<GameCopy> Copies { get; init; } = [];
+    }
 
     public static string Path(string projectDir) => System.IO.Path.Combine(projectDir, Folder);
 
@@ -65,9 +69,11 @@ public static class ModOverlay
     }
 
     /// <param name="format">The manifest the target build reads: <see cref="LongshotManifest.Toml"/> or Json.</param>
-    public static Result Collect(DumpFolder dump, string projectDir, string format, string id)
+    /// <param name="gameFiles">Whether an edit no patch can say goes into a copy of the game's file.</param>
+    public static Result Collect(DumpFolder dump, string projectDir, string format, string id, bool gameFiles = false)
     {
         var files = new List<(string Path, byte[] Data)>();
+        var copies = new List<GameCopy>();
         var warnings = new List<string>();
         var manifest = new ModManifest();
         string root = Path(projectDir);
@@ -76,7 +82,7 @@ public static class ModOverlay
         bool current = format == LongshotManifest.Toml;
         var textures = new List<(string Path, byte[] Data)>();
         var music = new List<(string Path, byte[] Data, string Stream)>();
-        files.AddRange(DataEdits.Collect(dump, root, warnings));
+        files.AddRange(DataEdits.Collect(dump, root, warnings, gameFiles ? copies : null));
         foreach (string file in Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories)
             .Order(StringComparer.Ordinal))
         {
@@ -153,7 +159,7 @@ public static class ModOverlay
         {
             warnings.Add($"{Folder}: textures and music are not exported. The Longshot that reads this mods folder "
                 + "has neither.");
-            return new Result(files, manifest, warnings);
+            return new Result(files, manifest, warnings) { Copies = copies };
         }
         files.AddRange(textures);
         if (textures.Count > 0) manifest = manifest with { Textures = true };
@@ -182,7 +188,7 @@ public static class ModOverlay
         if (manifest.Textures && manifest.Own is not null
             && !Encoding.UTF8.GetString(manifest.Own).Contains("gfx.textures", StringComparison.Ordinal))
             warnings.Add($"{Folder}/{format}: add the permission gfx.textures, or Longshot ignores the textures.");
-        return new Result(files, manifest, warnings);
+        return new Result(files, manifest, warnings) { Copies = copies };
     }
 
     /// <summary>Whether a replacement file is the game's own, which a mod must not hold.</summary>

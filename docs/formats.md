@@ -26,7 +26,9 @@ A scene name looks like `KokiriForest_Child_Static` or `HyruleField_Adult_Dynami
 
 ## BYML
 
-Version 7, little endian, magic `YB`. Ocarina Forge reads and writes hash maps (`0x20` u32 keys, `0x21` u64 keys) as well as the usual arrays, dicts, strings, and numeric types. Identical containers are shared. Bool is not stored as an int.
+Version 7, little endian, magic `YB`. One file seen is big endian (`BY`): `GameData/GameDataList.Product.110.byml.zs`. Ocarina Forge reads and writes both orders, hash maps (`0x20` u32 keys, `0x21` u64 keys; sorted entries of hash and value, then the type bytes, padded to 4), and the usual arrays, dicts, strings, binaries, and numeric types. Identical containers are shared. Bool is not stored as an int.
+
+On 2026-11-30 Forge wrote every `Banc` file, every `RSDB` and `GameData` file, and the data members of every twentieth actor pack of the dump in use (6,798 files) again and read each back with equal values. Longshot's `content` crate read a rewritten bank and the rewritten flag list the same as the originals, with the same patch applied to both.
 
 BYML supports hash-keyed maps in addition to string-keyed maps. Preserve these map types when reading fields such as `AuxFlags`.
 
@@ -78,6 +80,8 @@ A control tag is the code unit `0x0E`, then u16 group, u16 type, u16 parameter s
 
 Reading the `v3.2.0` and `modding-with-editor` dumps gave 21,138 labelled texts per language, with the same count in all 16, and no file or label error. The most frequent tags in `USen` are `3:0`, `5:1`, `4:0`, `0:3`, and `0:4`. Outside notes describe `3:0` as an emotion, `4:0` as an animation, `5:1` as a pause, `0:4` as a new page, and `0:3` as a colour. Forge has not checked those meanings.
 
+Writing: a changed copy keeps every section and the other texts' bytes, replaces texts in `TXT2` by their label's index, and sets the section's size and the file's length (u32 at `+0x12`). Encoding every text of the `USen` and `JPja` archives again from what the reader returned gave all 540 message files of each byte for byte (21,138 texts).
+
 ## Longshot text patches
 
 Read from Longshot's `mod-api` branch at `5c1cd9f5b` (2026-11-28): [files.md](https://git.magicbean.dev/MagicBeanDev/Longshot/src/branch/mod-api/docs/modding/files.md), `game/crates/content/src/patch/parse.rs`, and `text/tags.rs`.
@@ -100,6 +104,7 @@ Read on 2026-11-29 from the 160 `Banc/*/*.bcett.byml.zs` files of the dump in us
 - A point has `Hash` and `Translate`, and may have `Control0` and `Control1` (absolute positions of the curve's handles), `NextDistance`, `PrevDistance`, `Gyaml`, `Dynamic` (such as `WaitFrame`), `Rotate`, `RouteWidth`, and `Connections` (`RailHash`, `RailPointIndex`).
 - The distances are the length of the cubic curve between the points: 2,670 of 2,718 match within 1 percent (11 match the straight distance, 37 neither). The first point of an open rail has no `PrevDistance` and its last no `NextDistance`; a closed rail's points have both.
 - Streamed sounds are `Sound/Resource/Stream/<name>.bwav`. Most textures are one to a file, `Tex/<name>.bntx.zs`.
+- `MoveRadius` of a walker is how far its rail reaches from where it is placed: for the three walking guards in `Banc/HyruleCastle` it equals the farthest point of the rail to two decimals (7.03, 7.16, 16.41). Longshot's `set` with `rail` or `link` raises it to reach what is named, and never lowers it (`patch/apply.rs`, `reach`; a curve is sampled 16 times a span). A `rails` patch changes no placement's radius.
 
 ## Who walks a rail
 
@@ -109,6 +114,7 @@ Read on 2026-11-29 from the dump and Longshot's `docs/dev/reference/content.md` 
 - The schedule is found through the actor's pack: `Actor/<name>.engine__actor__ActorParam.bgyml`, `Components/AIScheduleRef`, else the same in its `$parent`. The reference (`?Component/AIScheduleParam/<name>...bgyml`, or `Work/...gyml`) is a file of the RomFS, and a schedule may build on a `$parent` too.
 - Placements naming rails, all banks: 207 references to `Guide` rails, 92 to rails with no kind, 48 `MiniGameHitTargetConnectable`, 27 `SoundControl`, 1 `Route`, 1 `GambleRaceConnectable`. 79 actors follow `Guide` rails; 29 of them have no schedule (moving objects, enemies), and most of the rest have `Wander1`.
 - Walk and run animations move the `Root` bone forward over one loop: 1.13 m in 60 frames for a Hylian child's `Def_Move_Walk`. At 30 frames a second (assumed, as for Forge's other animations; Longshot reads the same rate for a rail point's `WaitFrame`) the previews ran at 0.23 to 0.6 m/s walking Hylians, 1.87 m/s a cucco's `Move_Run`, and 2.39 m/s a dog's. The speeds were not measured in the game.
+- Reported by the owner on 2026-11-30: a rail Forge added, followed by a castle guard whose schedule was edited to `Wander1` (a patch of the schedule file), worked in the game. Timing and speed were not compared.
 
 ## A nightly build that did not apply typed patches
 
@@ -129,6 +135,18 @@ Read on 2026-11-29 from `mod-api` `816d23549`, and seen in runs on Windows that 
 ## First in-game results for the newer patches
 
 2026-11-29, `mod-api` `816d23549` on Windows, reported by the owner from a mod Forge exported, with another Forge mod on in the same map: a `placements` `remove` took the banner out of the Market, `set` of `Dynamic/Drop__DropActor` on 20 pots changed what they drop (green to red rupees), and the other mod's added actors still showed. The removed banner's collision stayed (see "Removed placements keep their baked collision").
+
+An added placement of an actor foreign to the map: the owner reported on 2026-11-30 that an enemy added to Hyrule Castle, where the game never places it (`Enemy_Peahat_Larva`), had its animations and collision, could hurt the player, behaved normally, and could be killed. It was a plain `add` in the static file, with a position, rotation, and scale and no `Dynamic`.
+
+## A mod's own files and its patches
+
+Read on 2026-11-30 from `mod-api` `816d23549` (`game/crates/content/src/merge.rs`) and `editor-mod` `806715ede` (`host/romfs_merge.c`).
+
+- A mod's patches of a file apply to the file the mods serve, its own `romfs/` copy included. Only a whole file (or a member, or a pack's copy that changes the member) of a mod **lower** in the list drops the patches. Both versions test `patch layer < file's layer`.
+- `romfs/<archive>.zs/<member>` puts one member into that archive, and into every other pack under `Pack/` that carries a member of that path. Archives outside `Pack/`, such as `Mals`, are not searched, so a message file goes only into the language named.
+- A `rails` patch holds 2 to 256 points a rail (`patch/parse.rs`, `RAIL_POINTS`). Whether the game itself has a limit is not known.
+- Longshot's `mod check` on a mod with a message file under `romfs/` reports no problems and warns that such a file must never be shared.
+- The map copy Forge wrote for a `mod.json` mod (a grown rail and the walker's reference to it) held the same 552 list entries as Longshot's patch code made from the `mod.toml` export of the same edit. No game run has loaded one of Forge's copies.
 
 ## How Longshot applies patches
 
@@ -332,7 +350,7 @@ Hyblitze traced the actor-pack path and the physics ray. Zirem wrote the spawn r
 
 The layout was documented by ToxicToucan in oot-texture-tool (GPL-3.0). The `SRTHash` offset and the no-body marker were confirmed on Kokiri.
 
-The file starts with `Phive`. A mesh file uses `Phive\0`. At `+0x10` there are five little-endian u32s: actor-table start, actor-table end, a word that reader does not use, body-table start, body-table end.
+The file starts with `Phive`. A mesh file uses `Phive\0`. At `+0x10` there are five little-endian u32s: actor-table start, actor-table end, a word that reader does not use, body-table start, body-table end. They are the first of a [list of section starts](#the-whole-file-and-what-adding-a-body-touches), and the unused word is where the lookup values start.
 
 An actor record is `0x20` bytes. That is the per-actor record issue [#10](https://github.com/glinesbdev/ocarina-forge/issues/10) calls section 1.
 
@@ -391,6 +409,87 @@ Moving the instance without this tree leaves the leaf on the old world box. A qu
 A tagfile with no `hkcdSimdTreeNamespace::Node` array is an instance-only edit. A tagfile that has the array, and a moved instance with no leaf, fails the export. The same is true when the array is present and does not start at the instance array. The file length stays the same. Every changed byte has to be an instance quaternion, position, or scale, or one of those six SoA floats.
 
 The scene directory is not a fixed grid. Kokiri's 4×4 per age and Hyrule Field's 256 tiles per age are the issue's counts. They were not re-counted. Under `Phive/StaticCompoundBody/`, Forge looks for the banc stem (`KokiriForest_Child_Static`), that stem without `_Static` or `_Dynamic` (`KokiriForest_Child`), and the area folder (`KokiriForest`). Every directory that exists is searched. Only `*.bphsc` and `*.bphsc.zs` are read. Symlinks are skipped. Child and Adult are separate bancs. Only the banc being edited is patched.
+
+### The whole file, and what adding a body touches
+
+Read on 2026-11-30 from all 1,772 `.bphsc.zs` files of the `modding-with-editor` dump with scripts of our own. Longshot's modding docs at `e58f22d68` were checked first: they have nothing that writes a `.bphsc`. Each rule here held in every file it applies to, except where a count is given. Names for fields are ours; what the game does with them was not watched.
+
+**Sections.** The u32 at `+0x0C` is `0x510`, where the first section starts. From `+0x10`, up to 159 u32s list where each later section starts, ending with the file's length. From `+0x28C`, as many u32s list lengths: the first is that of the section at `0x510`, then one for each pair of starts. Starts are multiples of 16, and a section may be empty. In every file the first listed start is `0xCFC0`.
+
+| Section | Holds |
+| --- | --- |
+| `0x510` | two blocks of `0x6000` bytes of 6-byte compound descriptors (byte `+3` follows the bodies' second flag byte; the rest not read), counts at `0xC510`, and the map's name |
+| actors | `0x20` per actor |
+| lookup keys | u64, two per actor |
+| lookup values | u16, two per actor, padded to 16 |
+| bodies | `0x14` per body, padded to 16 |
+| two sections | `0x10` per material entry each (a body names a run of them) |
+| 80 bytes | zero |
+| the rest | tagfiles, each compound in a section of its own, then ground meshes and records of water planes by placement hash |
+
+The counts at `0xC510` are eight u32s: bodies whose first flag byte is 0, bodies where it is 1, compounds of each of those two kinds, actors, bodies, and the entries of the two material sections.
+
+**Finding an actor.** The lookup has `2n` places for `n` actors. A hash is at `hash % 2n` or the next free place after it (wrapping), filled in the order of the actor table, and the u16 at the same place of the value list is its row. Rebuilding the two lists this way gave the game's bytes in every file. An empty place is a zero key.
+
+**Actor row.** `+0x14` to `+0x1F` is zero except in 82 rows without collision and 110 rows with bodies. 110 is also the number of baked placements that have `Phive/Placement/GroupID`; that they are the same placements was not checked. Of 82,510 rows with bodies, the `SRTHash` at `+0x10` equals the placement's in 66,298.
+
+**Body record.** `+0x00` u32 its own index, `+0x04` four flag bytes, `+0x08` u16 actor row, `+0x0A` u16 compound instance, `+0x0C` u32 first material entry, `+0x10` u32 how many. Bodies are in the order of their rows. Bodies often share material entries. There is one body for each instance of the root compounds: 104,343 of each.
+
+**Instance, the rest of it.** `+0x1C` is a flags byte: `0x02` it has a translation, `0x04` a rotation, `0x08` a scale (`0x60` is set besides in all of them). The translation bit matched a nonzero position, and the scale bit a scale other than 1; some 200 instances without the rotation bit have a rotation, all under 0.001. `+0x1D` is a u24: **the number of the tree node whose box holds the instance** (all 104,343). `+0x2C` is a u16 **shape tag, the index of the instance's body** (all 104,343), and `+0x2E` is `0xFFFF`. This says which compound each body is in, which the earlier reader worked out from positions. 82,323 baked placements stand with every instance at the actor's transform; 187 do not.
+
+**Compound fields** (from the start of its tagfile's data):
+
+| Offset | Field |
+| --- | --- |
+| `+0x1C` | u32, the bit length of the instance count |
+| `+0x40`, `+0x4C` | the instance count |
+| `+0x48` | `0xFFFFFFFF`, no free instance |
+| `+0x50`, `+0x58` | the tree's nodes, relative to the field, and how many |
+| `+0x70` | u32 sum over instances of: `1 << byte +0x1C` of a mesh shape, a nested compound's own `+0x70`, else 1 |
+| `+0x76` | u16, the top half of a float: a bounding radius, 0.7 to 1.0 times half the box's diagonal |
+| `+0x78` | the compound's box: highest x, y, z, then lowest **z, x, y**. It equals the union of the root node's boxes in all 1,060 compounds |
+
+The nodes follow the instances, which follow the compound's `0xC0` bytes.
+
+**Tree.** Node 0 is empty and node 1 the root. The byte at `+0x74` is 1 for a leaf node, whose boxes are all instances, and 0 for a node whose boxes are all nodes. `+0x75` is the node's height (a leaf node is 1), the next two bytes and the four before are zero, `+0x78` is the parent and `+0x7C` the instances below. Used boxes come first. An unused box has `0x7F7FFFEE` as its low values and `0xFF7FFFEE` as its high ones, with data `0` in a node of nodes and `0xFFFFFFFF` in a leaf node. A child's number is above its parent's, and a parent's box is exactly the union of the child's.
+
+**Tagfile pointers.** These tagfiles have no `PTCH` chunk. Every reference in the data is the distance from the referring field to its target: all 397,826 items of the compound tagfiles are the target of one. Up to the end of the node array there are only the compound, its instances, and the nodes, so the references from there to what follows are the compound's field for the nodes and the instances' shape offsets (`+0x30`). Two words after the arrays also read as a distance back into them; both are in box data. So 64 bytes can be put at the end of the instance array and 128 bytes at the end of the node array by fixing those, the item offsets and counts, the `DATA` and `TAG0` lengths, and the section lists.
+
+**Tiles.** A map with `_X<i>_Z<j>` files has a square grid of them, centred on the origin, 250 m a side: with `n` across, a position belongs to `i = floor(x / 250 + n / 2)`, kept between 0 and `n - 1`, and `j` likewise from `z`. The body rows follow that for their placement's position except 173, which are large pieces or placements on an edge. In the one age of each tiled map that was checked, no placement had bodies in two files.
+
+### Added bodies for new placements
+
+With **Copy baked collision** on ([export](godot-project.md#export-a-longshot-placement-mod)), `Forge.Import/Scene/BakedCollisionCopy.cs` gives a new placement bodies, through `CompoundFile.cs` and `CompoundImport.cs`. It makes no shapes. For a copy of a placement that has bodies, it takes the file covering the new position, and there the copied placement's bodies, or else those of a placement of the same actor, provided all of them there have the same shapes, flags, and materials and stand at their actor. A newly placed actor of a map that places it gets collision only when every placement of it there has some. Where the destination file has no placement to copy, the shape is [brought from another file](#bringing-a-shape-from-another-maps-file). It refuses a source whose row has bytes past the `SRTHash` (a group) and any file that breaks a rule above.
+
+For each new placement it appends an actor row (its hash, `SRTHash` the low 32 bits of the hash, which the added placement is given too), rebuilds the lookup, appends a body record per source body (same flags and materials) and an instance (the source's bytes with the new transform, flags, shape tag, and leaf node), and updates the counts. A box goes into the leaf node whose boxes grow least. A full leaf node is split three and two: into its parent when that has a free box, else below itself. Heights, leaf counts, parent boxes, the compound's box, radius (only raised), shape-key sum, and instance bits follow. The leaf box is the box around the source box's corners under the new transform, so a turned copy's box can be larger than a new bake's. The file grows; current Longshot sizes its resource table from the files it serves (`docs/modding/files.md`, "The resource size table"), so the export does this for `mod.toml` mods only.
+
+Checked without the game on 2026-11-30:
+
+- All 1,772 files read and written back with no change were the same, byte for byte.
+- 43,006 bodies added to the 244 files that have any, and 10,470 added through the export's entry point to 190 files (a duplicate 1 m off of up to 60 baked placements in each bank, and a few new placements), passed a separate Python reader that checks the rules above and that every earlier row, body, instance, leaf box, shape, and untouched section is as it was. Of 8,209 asked for in the second run, 61 were refused: 35 with nothing to copy in the covering file, 21 from a group, 5 whose actor's collision differs.
+- Trees grew by at most 8 levels in the first run, where hundreds of copies crowd a few places.
+- A Market project generated from the dump, both banners duplicated 3 m along X in its `Actors.scn`, exported headless with `--copy-collision`: two `add` ops with their `SRTHash`, a `Market_Child` file 528 bytes longer whose two new bodies passed the same Python reader at those places, and `longshot-builder mod check` (`mod-api` build) with no problems, only its warning about a game file in `romfs/`. The packed file's zstd frame states its unpacked length, which Longshot's size estimate reads.
+
+**First in-game result** (owner, 2026-11-30): a tree duplicated in Hyrule Castle (`Land_Kokiri_Tree_A_01`), exported with the option on, was solid, and the player could not walk through it. The mod held a changed `HyruleCastle_X4_Z3` file. So the game took a grown file and a body added to it, and the copy did without `Bakeable` here. It stayed, with full collision, after leaving the map and coming back. Open questions: whether anything outside this file counts bodies; whether any actor needs `Bakeable`; what happens at a tile's edge; and new asset-library actors, whose bodies are not yet tried. The records of water planes, which the file keeps by placement hash, are not copied.
+
+**A library actor baked elsewhere** got nothing at first (owner, 2026-11-30): `Land_LonLon_House_A_01`, added to Hyrule Castle from the asset library with **Copy baked collision** on, had no collision. Its home placements (Hyrule Field, dynamic file, both ages) are `Bakeable` with baked bodies; the castle's files hold no such shape, and the export wrote a plain `add` (no `Bakeable`, `Phive`, or `SRTHash`). Forge says nothing in this case: with no placement of the actor in the destination map, `BakedCollisionCopy` skips it without a warning. The dump does ship the actor's own shapes (`Phive/Shape/Dcc/Land_LonLon_House_A_01__{Physical,Airwall,StairSlope,StairStep}.Nin_Ounce_NVN2.bphsh.zs`); whether the game can be made to build collision from them at run time is not known. A building is several placements: `Land_LonLon_House_A_02` and `Land_LonLon_Interior_A_26` share the house's origin there, with more props, interiors, and two static doors around it.
+
+### Bringing a shape from another map's file
+
+Worked out on 2026-11-30 from the dump, with a prototype kept outside the repository. **It worked in the game** (owner, the same day): the house added to Hyrule Castle was solid to the player and to an added enemy, its walls could not be walked through, and the doorway stayed open. It stayed so after leaving the map and coming back. The export does it since the same day (`CompoundImport.cs`, `BakedActors.cs`). Longshot's modding docs at `e58f22d68` were searched first: nothing there gives an added actor collision, and `content.md` says nobody can make baked collision yet.
+
+- **Which placements are baked.** Over every placement file: 57,878 placements are baked and say `Bakeable` true, 24,632 are baked without the key, 31,349 are neither, and 6,975 say true without a body. Of 5,122 actors baked somewhere, only 10 also have a placement without. So being baked goes with the actor, and `Bakeable` does not decide it. What makes the game skip an actor's own shapes was not found.
+- **Compounds match by layer.** A body's flag bytes at `+0x04` and `+0x05` name its compound. `HyruleField_Child_X7_Z8` and `HyruleCastle_X4_Z3` both have compounds for the house's layers (0/6, 0/7, 0/8). Their type tables are byte for byte the same for 6 and 8 and differ for 7, so item type numbers are mapped by type name.
+- **A mesh shape is a block.** It runs from its offset to the next shape an instance places, and holds all its items: the mesh, its tag table, tree, sections, primitives, and bytes. The house's four blocks are 62,768, 1,744, 992, and 832 bytes. Nothing refers into one from outside but its instance. Out of one, a single 4-byte word reads as a distance to an item, inside vertex bytes, taken as chance. Nested compounds and some convex shapes do refer outside their blocks.
+- **Materials go along.** A body's run of entries in the two material sections is appended to the destination's, and the seventh and eighth counts at `0xC510`, which equal those sections' lengths over 16, grow with them.
+- **The prototype** appends the block to the destination compound's data, at the same offset modulo 16, and its item records to the item list, then adds the body as [for a copy](#added-bodies-for-new-placements). It gave the added house its four bodies in the castle's file, which held a duplicated tree already: the file passed the strict reader, the 444 earlier bodies were unchanged, the brought bytes and items matched the source's, and `longshot-builder mod check` found no problems.
+- **In the export**, the donor of a copy is the placement copied; of a new library actor, one of up to six of the game's placements of it, looked for in the file covering each, whose bodies stand at their actor. A shape is taken as its block up to the next item that is a shape, and refused when an 8-byte word in it, outside the raw data items (`hkUint8`, mesh primitives, quantised tree nodes), reads as the distance to an item outside the block. Counting the raw items too refused the house itself, by chance bytes among its vertices.
+- **Checked** on 2026-11-30: the export of a copy of the owner's project gave the house the same shapes, materials, flags, and transforms (to seven digits) as the file tried in the game. 150 baked actors into each of Hyrule Castle, the Market, and Kokiri Forest: 135, 142, and 136 added; the others refused for a nested compound, a convex shape sharing data, a missing layer, or a type the destination does not describe. Each written file passed the strict reader with its earlier bodies unchanged. Only the one house has been tried in the game.
+- **Open:** a layer the destination file has no compound for; shapes other than meshes; a shape that reaches past the destination tile; what the material entries mean.
+
+### Gaps in moving, seen while reading this
+
+Not changed. A moved instance keeps its flags byte, so a move that first gives an instance a rotation or a scale leaves the bit for it clear (11,768 instances have no rotation bit and 65,981 no scale bit). A move also leaves the compound's own box as it was, so collision moved outside it may be missed. Neither effect was watched in the game.
 
 ### Removed placements keep their baked collision
 

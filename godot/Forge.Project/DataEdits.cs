@@ -19,6 +19,9 @@ public static class DataEdits
     const string RowKey = "__RowId";
     const int OpsPerFile = 5000, FileBytes = 900_000;
 
+    /// <summary>A changed value no patch can hold, by its row in a table and its path.</summary>
+    public sealed record FileValue(string? Row, string Path, object Value);
+
     static readonly JsonSerializerOptions Json = new()
     {
         WriteIndented = true,
@@ -78,9 +81,34 @@ public static class DataEdits
         return file;
     }
 
+    /// <summary>
+    /// A file as the project's copy of it under <paramref name="modFolder"/> has it, with whole numbers as
+    /// <see cref="long"/>. Null when there is no copy, or an export would not take it.
+    /// </summary>
+    public static object? Edited(DumpFolder dump, string modFolder, string path)
+    {
+        string file = Path.Combine([modFolder, Folder, .. (path + ".json").Split('/')]);
+        if (!File.Exists(file) || Find(dump, path) is not { } found) return null;
+        try
+        {
+            using var document = JsonDocument.Parse(File.ReadAllText(file));
+            var top = document.RootElement;
+            return top.ValueKind == JsonValueKind.Object && top.TryGetProperty("data", out var data)
+                && top.TryGetProperty("source", out var source) && source.ValueKind == JsonValueKind.String
+                && source.GetString() == Hash(found.Data) ? Read(data) : null;
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
+
     /// <summary>The patches for the edited files under <paramref name="modFolder"/>, by their path in the mod.</summary>
+    /// <param name="copies">
+    /// Gets a copy of each file with a change no patch can say. Null: those changes are named in the warnings instead.
+    /// </param>
     public static List<(string Path, byte[] Data)> Collect(DumpFolder dump, string modFolder,
-        ICollection<string> warnings)
+        ICollection<string> warnings, ICollection<GameCopy>? copies = null)
     {
         var files = new List<(string Path, byte[] Data)>();
         string folder = Path.Combine(modFolder, Folder);
@@ -128,8 +156,11 @@ public static class DataEdits
                     continue;
                 }
                 var found2 = new List<string>();
-                var patches = Patches(found.Target, Byml.Load(found.Data), Read(data), found2);
+                var inFile = copies is null ? null : new List<FileValue>();
+                var patches = Patches(found.Target, Byml.Load(found.Data), Read(data), found2, inFile);
                 warnings.AddRangeTo(found2.Select(warning => $"{shown}: {warning}"));
+                if (inFile is { Count: > 0 })
+                    copies!.Add(Copy(dump, path, found.Data, inFile));
                 for (int part = 0; part < patches.Count; part++)
                     files.Add(($"patches/data/{found.Target}{(part == 0 ? "" : $".{part:D3}")}.json", patches[part]));
             }
@@ -146,13 +177,15 @@ public static class DataEdits
     /// The patch files that turn <paramref name="original"/> into <paramref name="edited"/>, in the order to apply
     /// them. A table's changes name its rows by their keys.
     /// </summary>
-    public static List<byte[]> Patches(string target, object? original, object? edited, ICollection<string> warnings)
+    /// <param name="inFile">Gets the changes no patch can say, which the patches then leave to a copy of the file.</param>
+    public static List<byte[]> Patches(string target, object? original, object? edited, ICollection<string> warnings,
+        List<FileValue>? inFile = null)
     {
         var ops = new List<JsonObject>();
         bool table = Rows(original) is not null && Rows(edited) is not null;
-        if (table) Table(Rows(original)!, Rows(edited)!, ops, warnings);
+        if (table) Table(Rows(original)!, Rows(edited)!, ops, warnings, inFile);
         else if (original is List<object?> or Dictionary<string, object?> or BymlHash32 or BymlHash64)
-            Compare("", original, edited, ops, null, warnings);
+            Compare("", original, edited, ops, null, warnings, inFile);
         // One op a file part keeps the order: Longshot applies the parts by name.
         var files = new List<byte[]>();
         var batch = new JsonArray();
@@ -194,7 +227,7 @@ public static class DataEdits
 
     static void Table(List<(string Key, Dictionary<string, object?> Row)> original,
         List<(string Key, Dictionary<string, object?> Row)> edited, List<JsonObject> ops,
-        ICollection<string> warnings)
+        ICollection<string> warnings, List<FileValue>? inFile)
     {
         var had = original.ToDictionary(row => row.Key, row => row.Row, StringComparer.Ordinal);
         var kept = edited.Select(row => row.Key).ToHashSet(StringComparer.Ordinal);
@@ -213,9 +246,16 @@ public static class DataEdits
             }
             var inside = new List<JsonObject>();
             var problems = new List<string>();
-            Compare("", old, row, inside, key, problems);
+            var values = inFile is null ? null : new List<FileValue>();
+            Compare("", old, row, inside, key, problems, values);
             // A row op can only set what is there. A row that gains or loses something is written again whole.
-            if (inside.Any(op => op["op"]!.GetValue<string>() != "set"))
+            bool again = inside.Any(op => op["op"]!.GetValue<string>() != "set");
+            // A row written again by a patch would undo what its copy in the file holds.
+            if (again && values is { Count: > 0 })
+                problems.Add($"row {key}: it gains or loses values, so its other changes that only a copy of the file "
+                    + "could hold are not exported.");
+            else if (values is not null) inFile!.AddRange(values);
+            if (again)
             {
                 ops.Add(new JsonObject { ["op"] = "remove", ["key"] = key });
                 Add(key, old, row);
@@ -254,7 +294,7 @@ public static class DataEdits
     /// whose paths start inside it.
     /// </summary>
     static void Compare(string path, object? original, object? edited, List<JsonObject> ops, string? row,
-        ICollection<string> warnings)
+        ICollection<string> warnings, List<FileValue>? inFile)
     {
         switch (original)
         {
@@ -283,6 +323,11 @@ public static class DataEdits
         if (original is float single && !float.IsFinite(single) && edited as string == Shown(single)) return;
         if (original is BymlF64 wide && !double.IsFinite(wide.Value) && edited as string == Shown(wide.Value)) return;
         if (PatchValues.Same(original, edited)) return;
+        if (inFile is not null && OnlyInFile(original, edited) is { } value)
+        {
+            inFile.Add(new FileValue(row, path.TrimStart('/'), value));
+            return;
+        }
         object? written = original is null ? PatchValues.New(edited) : PatchValues.As(original, edited);
         if (original is List<object?> or Dictionary<string, object?> or BymlHash32 or BymlHash64 or byte[]
             || (written is null && edited is not null))
@@ -301,7 +346,7 @@ public static class DataEdits
             foreach (string key in before.Where(key => !has.Contains(key)))
                 Operation("remove", $"{path}/{part(key)}", null);
             foreach (string key in after)
-                if (had.Contains(key)) Compare($"{path}/{part(key)}", was(key), now(key), ops, row, warnings);
+                if (had.Contains(key)) Compare($"{path}/{part(key)}", was(key), now(key), ops, row, warnings, inFile);
                 else Operation("add", $"{path}/{part(key)}", PatchValues.New(now(key)));
         }
 
@@ -315,7 +360,7 @@ public static class DataEdits
                 && PatchValues.Same(before[^(end + 1)], after[^(end + 1)])) end++;
             int old = before.Count - start - end, now = after.Count - start - end;
             for (int i = 0; i < Math.Min(old, now); i++)
-                Compare($"{path}/{start + i}", before[start + i], after[start + i], ops, row, warnings);
+                Compare($"{path}/{start + i}", before[start + i], after[start + i], ops, row, warnings, inFile);
             for (int i = now; i < old; i++) Operation("remove", $"{path}/{start + now}", null);
             for (int i = old; i < now; i++)
             {
@@ -355,6 +400,80 @@ public static class DataEdits
     }
 
     static string Shown(double number) => number.ToString(CultureInfo.InvariantCulture);
+
+    /// <summary>
+    /// An edited value in the original's type when only the file itself can hold it: other bytes for raw bytes, or a
+    /// number that is not finite. Null for anything else.
+    /// </summary>
+    static object? OnlyInFile(object? original, object? edited)
+    {
+        if (edited is not string text) return null;
+        if (original is byte[])
+        {
+            var bytes = new byte[text.Length];
+            return Convert.TryFromBase64String(text, bytes, out int length) ? bytes[..length] : null;
+        }
+        double? number = text switch
+        {
+            "NaN" => double.NaN, "Infinity" => double.PositiveInfinity, "-Infinity" => double.NegativeInfinity,
+            _ => null,
+        };
+        if (number is not { } found) return null;
+        return original switch
+        {
+            float => (float)found,
+            BymlF64 => new BymlF64(found),
+            _ => null,
+        };
+    }
+
+    /// <summary>A copy of a file with the values only it can hold. The mod's patches change the rest of it.</summary>
+    static GameCopy Copy(DumpFolder dump, string path, byte[] original, List<FileValue> values)
+    {
+        object? root = Byml.Load(original);
+        foreach (var value in values)
+        {
+            object? at = value.Row is null ? root : ((List<object?>)root!).OfType<Dictionary<string, object?>>()
+                .First(row => row.GetValueOrDefault(RowKey) as string == value.Row);
+            string[] parts = value.Path.Split('/').Select(part => part.Replace("~1", "/").Replace("~0", "~")).ToArray();
+            for (int i = 0; i < parts.Length; i++)
+            {
+                bool last = i == parts.Length - 1;
+                switch (at)
+                {
+                    case Dictionary<string, object?> map:
+                        if (last) map[parts[i]] = value.Value;
+                        else at = map[parts[i]];
+                        break;
+                    case List<object?> list:
+                        int index = int.Parse(parts[i], CultureInfo.InvariantCulture);
+                        if (last) list[index] = value.Value;
+                        else at = list[index];
+                        break;
+                    case BymlHash32 narrow:
+                        uint small = (uint)HashNumber(parts[i]);
+                        if (last) narrow[small] = value.Value;
+                        else at = narrow[small];
+                        break;
+                    case BymlHash64 wide:
+                        ulong large = HashNumber(parts[i]);
+                        if (last) wide[large] = value.Value;
+                        else at = wide[large];
+                        break;
+                    default:
+                        throw new ImportException($"{path} has nothing at {value.Path}");
+                }
+            }
+        }
+        byte[] data = BymlWriter.Dump(root, BymlWriter.Version(original), BymlWriter.IsBigEndian(original));
+        // A file inside a pack is held on its own, as it is in the pack: Longshot puts it into every pack that has it.
+        return new GameCopy("romfs/" + path, dump.Exists(path) ? dump.Pack(path, data) : data,
+            $"{values.Count} changed value{(values.Count == 1 ? "" : "s")} of a data file");
+    }
+
+    static ulong HashNumber(string key) => key.StartsWith("0x", StringComparison.OrdinalIgnoreCase)
+        ? ulong.Parse(key.AsSpan(2), NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture)
+        : ulong.Parse(key, CultureInfo.InvariantCulture);
 
     static bool HashKey(string key, ulong most)
     {

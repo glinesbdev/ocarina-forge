@@ -139,9 +139,21 @@ public readonly record struct BymlF64(double Value);
 public sealed class BymlHash32 : Dictionary<uint, object?> { }
 public sealed class BymlHash64 : Dictionary<ulong, object?> { }
 
+/// <summary>
+/// Writes BYML, little-endian unless asked. Equal containers and equal wide values are written once and referred to
+/// again, as the game's own files do.
+/// </summary>
 public static class BymlWriter
 {
-    public static byte[] Dump(object? root)
+    /// <summary>The version a file was written as, so a changed copy of it can keep it.</summary>
+    public static int Version(ReadOnlySpan<byte> data) => data.Length < 4 ? 7
+        : data[0] == (byte)'B' ? BinaryPrimitives.ReadUInt16BigEndian(data[2..])
+        : BinaryPrimitives.ReadUInt16LittleEndian(data[2..]);
+
+    /// <summary>Whether a file is big-endian, as the game's list of flags is, so a changed copy of it can be.</summary>
+    public static bool IsBigEndian(ReadOnlySpan<byte> data) => data.Length > 1 && data[0] == (byte)'B';
+
+    public static byte[] Dump(object? root, int version = 7, bool bigEndian = false)
     {
         var keys = new HashSet<string>();
         var strings = new HashSet<string>();
@@ -153,7 +165,7 @@ public static class BymlWriter
         if (keys.Count > 0)
         {
             keysAt = output.Count;
-            var (table, index) = StringTable(keys);
+            var (table, index) = StringTable(keys, bigEndian);
             keyIndex = index;
             output.AddRange(table);
         }
@@ -162,21 +174,46 @@ public static class BymlWriter
         if (strings.Count > 0)
         {
             stringsAt = output.Count;
-            var (table, index) = StringTable(strings);
+            var (table, index) = StringTable(strings, bigEndian);
             stringIndex = index;
             output.AddRange(table);
         }
-        var seen = new Dictionary<string, int>();
-        int rootAt = root is null ? 0 : Container(root, output, keyIndex, stringIndex, seen);
+        var state = new State(output, keyIndex, stringIndex, bigEndian);
+        int rootAt = root is null ? 0 : Container(root, state);
         while (output.Count % 4 != 0) output.Add(0);
         var bytes = output.ToArray();
-        bytes[0] = (byte)'Y';
-        bytes[1] = (byte)'B';
-        BinaryPrimitives.WriteUInt16LittleEndian(bytes.AsSpan(2), 7);
-        BinaryPrimitives.WriteInt32LittleEndian(bytes.AsSpan(4), keysAt);
-        BinaryPrimitives.WriteInt32LittleEndian(bytes.AsSpan(8), stringsAt);
-        BinaryPrimitives.WriteInt32LittleEndian(bytes.AsSpan(12), rootAt);
+        bytes[0] = (byte)(bigEndian ? 'B' : 'Y');
+        bytes[1] = (byte)(bigEndian ? 'Y' : 'B');
+        Put(bytes.AsSpan(2), checked((ushort)version), 2, bigEndian);
+        Put(bytes.AsSpan(4), (ulong)keysAt, 4, bigEndian);
+        Put(bytes.AsSpan(8), (ulong)stringsAt, 4, bigEndian);
+        Put(bytes.AsSpan(12), (ulong)rootAt, 4, bigEndian);
         return bytes;
+    }
+
+    /// <summary>The low <paramref name="width"/> bytes of a number, in the file's byte order.</summary>
+    static void Put(Span<byte> at, ulong number, int width, bool big)
+    {
+        for (int i = 0; i < width; i++) at[big ? width - 1 - i : i] = (byte)(number >> (8 * i));
+    }
+
+    static byte[] Bytes(ulong number, int width, bool big)
+    {
+        var bytes = new byte[width];
+        Put(bytes, number, width, big);
+        return bytes;
+    }
+
+    sealed record State(List<byte> Output, Dictionary<string, int> Keys, Dictionary<string, int> Strings, bool Big)
+    {
+        /// <summary>Where each value already written is, by its identity.</summary>
+        public Dictionary<int, int> Written { get; } = [];
+
+        /// <summary>A number for each different value, by its description.</summary>
+        public Dictionary<string, int> Identities { get; } = new(StringComparer.Ordinal);
+
+        /// <summary>The identity of each container already described.</summary>
+        public Dictionary<object, int> Containers { get; } = new(ReferenceEqualityComparer.Instance);
     }
 
     static void Collect(object? value, HashSet<string> keys, HashSet<string> strings)
@@ -205,7 +242,7 @@ public static class BymlWriter
         }
     }
 
-    static (byte[] Bytes, Dictionary<string, int> Index) StringTable(IEnumerable<string> names)
+    static (byte[] Bytes, Dictionary<string, int> Index) StringTable(IEnumerable<string> names, bool big)
     {
         var ordered = names.OrderBy(text => Encoding.UTF8.GetBytes(text), ByteListComparer.Instance).ToList();
         int count = ordered.Count;
@@ -219,13 +256,9 @@ public static class BymlWriter
             blob.Add(0);
         }
         offsets[count] = head + blob.Count;
-        var output = new List<byte> { 0xC2, (byte)count, (byte)(count >> 8), (byte)(count >> 16) };
-        foreach (int offset in offsets)
-        {
-            var word = new byte[4];
-            BinaryPrimitives.WriteInt32LittleEndian(word, offset);
-            output.AddRange(word);
-        }
+        var output = new List<byte> { 0xC2 };
+        output.AddRange(Bytes((ulong)count, 3, big));
+        foreach (int offset in offsets) output.AddRange(Bytes((ulong)offset, 4, big));
         output.AddRange(blob);
         while (output.Count % 4 != 0) output.Add(0);
         var index = new Dictionary<string, int>(count);
@@ -239,10 +272,10 @@ public static class BymlWriter
         bool => 0xD0,
         string => 0xA0,
         byte[] => 0xA1,
-        BymlU32 => 0xD3,
-        BymlS64 => 0xD4,
-        BymlU64 => 0xD5,
-        BymlF64 => 0xD6,
+        BymlU32 or uint => 0xD3,
+        BymlS64 or long => 0xD4,
+        BymlU64 or ulong => 0xD5,
+        BymlF64 or double => 0xD6,
         int => 0xD1,
         float => 0xD2,
         BymlHash64 => 0x21,
@@ -251,6 +284,10 @@ public static class BymlWriter
         Dictionary<string, object?> => 0xC1,
         _ => throw new ImportException($"can't store {value.GetType().Name} in BYML"),
     };
+
+    static bool IsContainer(int kind) => kind is 0xC0 or 0xC1 or 0x20 or 0x21;
+
+    static bool IsWide(int kind) => kind is 0xD4 or 0xD5 or 0xD6 or 0xA1;
 
     static void Align(List<byte> output, int boundary)
     {
@@ -264,137 +301,158 @@ public static class BymlWriter
         int number => unchecked((uint)number),
         float number => BitConverter.SingleToUInt32Bits(number),
         BymlU32 number => number.Value,
+        uint number => number,
         null => 0u,
         _ => throw new ImportException($"BYML scalar {value}"),
     };
 
-    static int Big(object value, List<byte> output, Dictionary<string, int> seen)
+    /// <summary>The 8 bytes of a number too wide to sit in its container.</summary>
+    static ulong Bits(object value) => value switch
+    {
+        BymlS64 number => unchecked((ulong)number.Value),
+        long number => unchecked((ulong)number),
+        BymlU64 number => number.Value,
+        ulong number => number,
+        BymlF64 number => unchecked((ulong)BitConverter.DoubleToInt64Bits(number.Value)),
+        double number => unchecked((ulong)BitConverter.DoubleToInt64Bits(number)),
+        _ => throw new ImportException("not a relocated BYML value"),
+    };
+
+    /// <summary>One number for each different value, so that equal values are written once.</summary>
+    static int Identity(object? value, State state)
     {
         int kind = Kind(value);
-        string signature = kind + ":" + value switch
-        {
-            byte[] blob => Convert.ToHexString(blob),
-            BymlS64 number => number.Value.ToString(),
-            BymlU64 number => number.Value.ToString(),
-            BymlF64 number => number.Value.ToString("R"),
-            _ => value.ToString() ?? "",
-        };
-        if (seen.TryGetValue(signature, out int existing)) return existing;
-        Align(output, kind == 0xA1 ? 4 : 8);
-        int at = output.Count;
+        if (IsContainer(kind) && state.Containers.TryGetValue(value!, out int known)) return known;
+        var text = new StringBuilder().Append(kind).Append(':');
         switch (value)
         {
-            case BymlS64 number:
-                var s64 = new byte[8];
-                BinaryPrimitives.WriteInt64LittleEndian(s64, number.Value);
-                output.AddRange(s64);
+            case BymlHash32 map:
+                foreach (var (key, item) in map.OrderBy(pair => pair.Key))
+                    text.Append(key).Append('=').Append(Identity(item, state)).Append(',');
                 break;
-            case BymlU64 number:
-                var u64 = new byte[8];
-                BinaryPrimitives.WriteUInt64LittleEndian(u64, number.Value);
-                output.AddRange(u64);
+            case BymlHash64 map:
+                foreach (var (key, item) in map.OrderBy(pair => pair.Key))
+                    text.Append(key).Append('=').Append(Identity(item, state)).Append(',');
                 break;
-            case BymlF64 number:
-                var f64 = new byte[8];
-                BinaryPrimitives.WriteInt64LittleEndian(f64, BitConverter.DoubleToInt64Bits(number.Value));
-                output.AddRange(f64);
+            case Dictionary<string, object?> dict:
+                // A key's place in the table stands for it, so no key's text can be read as part of another.
+                foreach (var (key, item) in dict.OrderBy(pair => state.Keys[pair.Key]))
+                    text.Append(state.Keys[key]).Append('=').Append(Identity(item, state)).Append(',');
+                break;
+            case IList<object?> list:
+                foreach (var item in list) text.Append(Identity(item, state)).Append(',');
                 break;
             case byte[] blob:
-                var size = new byte[4];
-                BinaryPrimitives.WriteInt32LittleEndian(size, blob.Length);
-                output.AddRange(size);
-                output.AddRange(blob);
+                text.Append(Convert.ToHexString(blob));
+                break;
+            case null:
+                break;
+            case string or bool or int or float or BymlU32 or uint:
+                text.Append(Scalar(value, state.Strings));
                 break;
             default:
-                throw new ImportException("not a relocated BYML value");
+                text.Append(Bits(value));
+                break;
         }
-        seen[signature] = at;
+        string described = text.ToString();
+        if (!state.Identities.TryGetValue(described, out int identity))
+            state.Identities.Add(described, identity = state.Identities.Count);
+        if (IsContainer(kind)) state.Containers[value!] = identity;
+        return identity;
+    }
+
+    static int Wide(object value, State state)
+    {
+        int identity = Identity(value, state);
+        if (state.Written.TryGetValue(identity, out int existing)) return existing;
+        var output = state.Output;
+        Align(output, value is byte[] ? 4 : 8);
+        int at = output.Count;
+        if (value is byte[] blob)
+        {
+            output.AddRange(Bytes((ulong)blob.Length, 4, state.Big));
+            output.AddRange(blob);
+        }
+        else output.AddRange(Bytes(Bits(value), 8, state.Big));
+        state.Written[identity] = at;
         return at;
     }
 
-    static int Container(object value, List<byte> output, Dictionary<string, int> keyIndex, Dictionary<string, int> stringIndex, Dictionary<string, int> seen)
+    static int Container(object value, State state)
     {
-        string signature = Signature(value);
-        if (seen.TryGetValue(signature, out int existing)) return existing;
+        int identity = Identity(value, state);
+        if (state.Written.TryGetValue(identity, out int existing)) return existing;
+        var output = state.Output;
         Align(output, 4);
         int at = output.Count;
-        seen[signature] = at;
-        List<(int Index, object? Item)> items;
-        int valsAt;
-        int stride;
-        if (value is IList<object?> list)
+        state.Written[identity] = at;
+        int kind = Kind(value);
+        // Each entry, and where its value's word is.
+        var items = new List<(object? Item, int Slot)>();
+        switch (value)
         {
-            int count = list.Count;
-            output.Add(0xC0);
-            output.Add((byte)count);
-            output.Add((byte)(count >> 8));
-            output.Add((byte)(count >> 16));
-            foreach (var item in list) output.Add((byte)Kind(item));
-            while (output.Count % 4 != 0) output.Add(0);
-            valsAt = output.Count;
-            output.AddRange(new byte[4 * count]);
-            items = list.Select((item, index) => (index, item)).ToList();
-            stride = 4;
+            case BymlHash32 map:
+                Hashes(map.Select(pair => ((ulong)pair.Key, pair.Value)), 4);
+                break;
+            case BymlHash64 map:
+                Hashes(map.Select(pair => (pair.Key, pair.Value)), 8);
+                break;
+            case Dictionary<string, object?> dict:
+                Head(dict.Count);
+                foreach (var (key, item) in dict.OrderBy(pair => state.Keys[pair.Key]))
+                {
+                    Number((ulong)state.Keys[key], 3);
+                    output.Add((byte)Kind(item));
+                    Slot(item);
+                }
+                break;
+            case IList<object?> list:
+                Head(list.Count);
+                foreach (var item in list) output.Add((byte)Kind(item));
+                Align(output, 4);
+                foreach (var item in list) Slot(item);
+                break;
+            default:
+                throw new ImportException($"{value.GetType().Name} is not a BYML container");
         }
-        else if (value is Dictionary<string, object?> dict)
+        foreach (var (item, slot) in items)
         {
-            var ordered = dict.Keys.OrderBy(key => keyIndex[key]).ToList();
-            int count = ordered.Count;
-            output.Add(0xC1);
-            output.Add((byte)count);
-            output.Add((byte)(count >> 8));
-            output.Add((byte)(count >> 16));
-            foreach (string key in ordered)
-            {
-                int index = keyIndex[key];
-                output.Add((byte)index);
-                output.Add((byte)(index >> 8));
-                output.Add((byte)(index >> 16));
-                output.Add((byte)Kind(dict[key]));
-                output.AddRange(new byte[4]);
-            }
-            valsAt = at + 8;
-            stride = 8;
-            items = ordered.Select((key, index) => (index, dict[key])).ToList();
-        }
-        else
-        {
-            throw new ImportException("BYML writer stores arrays and string dictionaries");
-        }
-        var bytes = output;
-        foreach (var (index, item) in items)
-        {
-            int kind = Kind(item);
-            int raw = kind is 0xC0 or 0xC1 or 0x20 or 0x21
-                ? Container(item!, output, keyIndex, stringIndex, seen)
-                : kind is 0xD4 or 0xD5 or 0xD6 or 0xA1
-                    ? Big(item!, output, seen)
-                    : (int)Scalar(item, stringIndex);
-            int slot = valsAt + stride * index;
-            while (bytes.Count < slot + 4) bytes.Add(0);
-            var word = bytes.GetRange(slot, 4).ToArray();
-            BinaryPrimitives.WriteInt32LittleEndian(word, raw);
-            for (int i = 0; i < 4; i++) bytes[slot + i] = word[i];
+            int type = Kind(item);
+            int raw = IsContainer(type) ? Container(item!, state)
+                : IsWide(type) ? Wide(item!, state)
+                : unchecked((int)Scalar(item, state.Strings));
+            var word = Bytes(unchecked((uint)raw), 4, state.Big);
+            for (int i = 0; i < 4; i++) output[slot + i] = word[i];
         }
         return at;
-    }
 
-    static string Signature(object? value)
-    {
-        return value switch
+        void Head(int count)
         {
-            null => "null",
-            bool flag => "b" + flag,
-            string text => "s" + text,
-            int number => "i" + number,
-            float number => "f" + BitConverter.SingleToInt32Bits(number),
-            BymlU32 number => "u32" + number.Value,
-            BymlU64 number => "u64" + number.Value,
-            BymlS64 number => "s64" + number.Value,
-            IList<object?> list => "a[" + string.Join(",", list.Select(Signature)) + "]",
-            Dictionary<string, object?> dict => "d{" + string.Join(",", dict.OrderBy(pair => pair.Key).Select(pair => pair.Key + ":" + Signature(pair.Value))) + "}",
-            _ => value.GetType().Name + value,
-        };
+            if (count > 0xFFFFFF) throw new ImportException("a BYML container has too many entries");
+            output.Add((byte)kind);
+            Number((ulong)count, 3);
+        }
+
+        void Number(ulong number, int width) => output.AddRange(Bytes(number, width, state.Big));
+
+        void Slot(object? item)
+        {
+            items.Add((item, output.Count));
+            Number(0, 4);
+        }
+
+        void Hashes(IEnumerable<(ulong Key, object? Item)> entries, int width)
+        {
+            var ordered = entries.OrderBy(pair => pair.Key).ToList();
+            Head(ordered.Count);
+            foreach (var (key, item) in ordered)
+            {
+                Number(key, width);
+                Slot(item);
+            }
+            foreach (var (_, item) in ordered) output.Add((byte)Kind(item));
+            Align(output, 4);
+        }
     }
 
     sealed class ByteListComparer : IComparer<byte[]>
