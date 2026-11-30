@@ -181,7 +181,7 @@ public sealed class PrefabStampTests : IDisposable
             hashes.Select(hash => (object?)new BymlU64(hash)).ToList();
         Write(dump, Static, new Dictionary<string, object?>
         {
-            ["Actors"] = new List<object?>(),
+            ["Actors"] = new List<object?> { Placement("Obj_Bed", 2), Placement("Request", 1) },
             ["AiGroups"] = new List<object?>
             {
                 new Dictionary<string, object?>
@@ -210,13 +210,24 @@ public sealed class PrefabStampTests : IDisposable
                 into[key] = new List<object?>();
         Write(dump, Into, into);
         return DumpFolder.Open(dump);
+    }
 
-        static void Write(string dump, string path, Dictionary<string, object?> root)
-        {
-            string file = Path.Combine(dump, "romfs", path);
-            Directory.CreateDirectory(Path.GetDirectoryName(file)!);
-            File.WriteAllBytes(file, BymlWriter.Dump(root));
-        }
+    static void Write(string dump, string path, Dictionary<string, object?> root)
+    {
+        string file = Path.Combine(dump, "romfs", path);
+        Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+        File.WriteAllBytes(file, BymlWriter.Dump(root));
+    }
+
+    static Dictionary<string, object?> Placement(string actor, ulong hash, params ulong[] links)
+    {
+        var placement = new Dictionary<string, object?> { ["Gyaml"] = actor, ["Hash"] = new BymlU64(hash) };
+        if (links.Length > 0)
+            placement["Links"] = links.Select(to => (object?)new Dictionary<string, object?>
+            {
+                ["Dst"] = new BymlU64(to), ["Gyaml"] = "Reference", ["Name"] = "Reference", ["Src"] = new BymlU64(hash),
+            }).ToList();
+        return placement;
     }
 
     [Fact]
@@ -249,6 +260,77 @@ public sealed class PrefabStampTests : IDisposable
         Assert.Contains("not every member is placed (Request)", Assert.Single(warnings));
         Assert.Equal(group.Hash,
             PrefabExport.Groups(dump, "local/test", wanted, parts, []).Single().Group.Hash);
+    }
+
+    [Fact]
+    public void SaysWhenACopyHasPartsButNoneOfItsGroups()
+    {
+        var dump = Grouped();
+        StampedPart[] parts = [Part("a", Actor("Obj_Post", 9), 11)];
+        // The second node has no part left, and so asks for nothing.
+        StampedGroup[] wanted = [new("map", "a", Static, 7), new("map", "b", Static, 7)];
+        var warnings = new List<string>();
+
+        Assert.Empty(PrefabExport.Groups(dump, "local/test", wanted, parts, warnings));
+
+        // Members that no map holds are named by what the group's own file places there.
+        Assert.Equal("a: the logic group Common_Bed_1a is left out, because not every member is placed "
+            + "(Obj_Bed, Request).", Assert.Single(warnings));
+    }
+
+    [Fact]
+    public void SaysWhichNewPlacementsLackAGroupOrEveryLinkTheGameGivesThem()
+    {
+        string root = SyntheticDump.Write(Path.Combine(_root, "linked"));
+        Write(root, Static, new Dictionary<string, object?>
+        {
+            ["Actors"] = new List<object?>
+            {
+                Placement("Boss", 1, 9), Placement("Boss", 2, 9),
+                // Not every one of these has a link, and the other is placed only once.
+                Placement("Rock", 3, 9), Placement("Rock", 4), Placement("Only", 5, 9),
+            },
+        });
+        var dump = DumpFolder.Open(root);
+        float[] zero = [0, 0, 0], one = [1, 1, 1];
+        var waits = new Dictionary<string, object?> { ["IsIntendedForEventAppear"] = true };
+        var stays = new Dictionary<string, object?> { ["IsIntendedForEventAppear"] = false };
+        PlacementAddition Add(string actor, ulong hash, Dictionary<string, object?>? parameters = null,
+            Dictionary<string, object?>? extra = null) => new(hash, actor, zero, zero, one, parameters, Extra: extra);
+        List<string> Check(BankChanges? change, params PlacementAddition[] added)
+        {
+            var changes = new Dictionary<string, BankChanges>();
+            if (change is not null) changes.Add(Into, change);
+            var warnings = new List<string>();
+            NewPlacements.Check(dump, new Dictionary<string, List<PlacementAddition>> { [Into] = [.. added] }, changes,
+                warnings);
+            return warnings;
+        }
+
+        var bare = Check(null, Add("Boss", 10, waits), Add("Boss", 11, stays), Add("Rock", 12), Add("Only", 13),
+            Add("Unplaced", 14));
+
+        Assert.Equal(2, bare.Count);
+        Assert.Contains("they may never appear: Boss.", bare[0]);
+        Assert.Contains("or at all: Boss x2.", bare[1]);
+
+        // A link from the game or the user's own, and a group that holds the one that waits.
+        var tied = new BankChanges();
+        tied.Links.Add(new PlacementLink(11, 10, false));
+        tied.Groups.Add(new GroupAddition(20, "Room", new Dictionary<string, object?>
+        {
+            ["References"] = new List<object?>
+            {
+                new Dictionary<string, object?> { ["Reference"] = new BymlU64(10) },
+            },
+        }));
+        var links = new Dictionary<string, object?> { ["Links"] = Placement("Boss", 10, 11)["Links"] };
+        Assert.Empty(Check(tied, Add("Boss", 10, waits, links), Add("Boss", 11)));
+
+        // A rail to follow is not a link.
+        var rail = new BankChanges();
+        rail.Links.Add(new PlacementLink(10, 30, true));
+        Assert.Contains("or at all: Boss.", Assert.Single(Check(rail, Add("Boss", 10))));
     }
 
     [Fact]

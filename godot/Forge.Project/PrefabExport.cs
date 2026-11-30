@@ -93,7 +93,7 @@ public static class PrefabExport
     /// <summary>
     /// The logic groups to add, each naming the parts that stand for its members, with the logic modules it holds
     /// under new numbers of their own. A group with a member that was not placed is left out, and named in
-    /// <paramref name="warnings"/>.
+    /// <paramref name="warnings"/>, unless none of its prefab node's parts or the group's members was placed.
     /// </summary>
     public static List<(string Bank, GroupAddition Group)> Groups(DumpFolder dump, string modId,
         IEnumerable<StampedGroup> wanted, IReadOnlyList<StampedPart> parts, ICollection<string> warnings)
@@ -143,7 +143,7 @@ public static class PrefabExport
                         [0, 0, 0]), request.Bank, member);
                 if (stands is null)
                 {
-                    missing.Add(found.Name(request.Bank, member));
+                    missing.Add(Named(root, member));
                     continue;
                 }
                 first ??= stands;
@@ -153,8 +153,9 @@ public static class PrefabExport
                     ["Reference"] = new BymlU64(stands.Hash),
                 });
             }
-            // A node whose parts are all gone asks for nothing.
-            if (first is null) continue;
+            // A node whose parts are all gone asks for nothing. One with parts left is told about its group, though none
+            // of the members is among them. A group of modules alone has no member to say which file it goes in.
+            if (first is null && (own.Count == 0 || missing.Count == 0)) continue;
             if (missing.Count > 0 || targets.Count != 1)
             {
                 warnings.Add($"{request.Scope}: the logic group {module} is left out, because "
@@ -236,6 +237,12 @@ public static class PrefabExport
             return root;
         }
     }
+
+    /// <summary>The actor a placement of a game file is of, whether or not it was placed in a map.</summary>
+    static string Named(Dictionary<string, object?>? file, ulong hash) =>
+        Entries(file?.GetValueOrDefault("Actors"))
+            .FirstOrDefault(item => PlacementMap.Hash(item.GetValueOrDefault("Hash")) == hash)?
+            .GetValueOrDefault("Gyaml") as string ?? $"0x{hash:x16}";
 
     static string Counted(IEnumerable<string> names) => string.Join(", ", names.GroupBy(name => name)
         .Select(same => same.Count() == 1 ? same.Key : $"{same.Key} x{same.Count()}"));

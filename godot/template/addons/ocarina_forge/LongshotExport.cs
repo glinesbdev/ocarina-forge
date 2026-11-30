@@ -89,6 +89,8 @@ internal static class LongshotExport
         AddForeignCopies(dump, request, id, known, used, foreign, additions, changes, collision, warnings);
         AddPrefabs(dump, id, prefabs, used, additions, changes, collision, warnings);
         changes.Finish();
+        // Once every new placement has the links it is going to have.
+        NewPlacements.Check(dump, additions, changes.Banks, warnings);
         warnings.AddRange(ModelEdits.Check(projectDir, manifest!));
         var text = GameTextEdits.Collect(dump, manifest!, projectDir, request.RomFsFiles,
             tags: format == LongshotManifest.Toml);
