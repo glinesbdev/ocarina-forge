@@ -36,6 +36,7 @@ public static class Generator
                 "reimport" => Reimport(args.Skip(1).ToArray()),
                 "check" => Check(args.Skip(1).ToArray()),
                 "skin-check" => SkinCheck(args.Skip(1).ToArray()),
+                "prefab" => Prefab(args.Skip(1).ToArray()),
                 _ => Unknown(args[0]),
             };
         }
@@ -88,6 +89,13 @@ public static class Generator
         foreach (var map in MapSelection.Discover(DumpFolder.Open(args[0])))
             Console.WriteLine($"{map.Banc}    {map.Name} ({map.Age})");
         return 0;
+    }
+
+    static int Prefab(string[] args)
+    {
+        var options = Options.Parse(args);
+        return PrefabCommand.Run(options.Positionals, options.Get("placement"), options.Get("save"),
+            options.Get("name"), Console.Out, Console.Error);
     }
 
     static int Models(string[] args)
@@ -402,6 +410,7 @@ public static class Generator
             ocarina-forge-godot reimport <projectDir> [--godot <Godot exe>] [--template <dir>]
             ocarina-forge-godot check <projectDir> [--godot <Godot exe>]
             ocarina-forge-godot skin-check <dump> [--prefix <model or actor prefix>]
+            ocarina-forge-godot prefab <dump> <map> [<actor>] [--placement <hash>] [--save <projectDir>] [--name <name>]
 
             Writes a Godot 4.7 project. Models, materials, textures, and maps
             are native resources. .ocarina/manifest.json records each output, its romfs sources, and a hash.
@@ -429,7 +438,8 @@ public static class Generator
                         throw new InvalidOperationException("--map needs a bank path from list-maps.");
                     options.Maps.Add(args[++i]);
                 }
-                else if (arg is "--godot" or "--banc" or "--template" or "--prefix")
+                else if (arg is "--godot" or "--banc" or "--template" or "--prefix"
+                    or "--placement" or "--save" or "--name")
                 {
                     if (i + 1 >= args.Length) throw new InvalidOperationException($"{arg} needs a value");
                     options._flags[arg[2..]] = args[++i];

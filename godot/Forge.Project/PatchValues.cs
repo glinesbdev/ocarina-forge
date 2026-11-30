@@ -54,6 +54,22 @@ public static class PatchValues
     };
 
     /// <summary>
+    /// Whether adding the whole of <paramref name="value"/> gives each value inside it the type it has here, so that
+    /// nothing needs retyping: a patch that appends to a list cannot say where its item will be.
+    /// </summary>
+    public static bool Inferred(object? value) => value switch
+    {
+        null or bool or string or int or float => true,
+        long number => number is < int.MinValue or > int.MaxValue,
+        BymlS64 number => number.Value is < int.MinValue or > int.MaxValue,
+        ulong number => number > long.MaxValue,
+        BymlU64 number => number.Value > long.MaxValue,
+        IReadOnlyDictionary<string, object?> map => map.Values.All(Inferred),
+        IList<object?> list => list.All(Inferred),
+        _ => false,
+    };
+
+    /// <summary>
     /// The values inside <paramref name="value"/> that Longshot would give another type when the whole of it is added,
     /// by their path below <paramref name="path"/>.
     /// </summary>

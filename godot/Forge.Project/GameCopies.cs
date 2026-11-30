@@ -121,6 +121,7 @@ public static class MapCopies
         };
         if (addition.SrtHash is { } srt) actor["SRTHash"] = new BymlU32(srt);
         if (addition.Parameters is { Count: > 0 } own) actor["Dynamic"] = Copy(own);
+        foreach (var (key, value) in addition.Extra ?? new Dictionary<string, object?>()) actor[key] = Copy(value);
         return actor;
 
         static List<object?> Floats(float[] values) => values.Select(value => (object?)value).ToList();

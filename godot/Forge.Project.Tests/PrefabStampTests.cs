@@ -1,0 +1,529 @@
+using System.Diagnostics;
+using System.Text.Json;
+using OcarinaForge.Cli;
+using OcarinaForge.Import;
+using Xunit;
+using static OcarinaForge.Project.LongshotPackage;
+using Town = OcarinaForge.Import.Tests.PrefabFixture;
+
+namespace OcarinaForge.Project.Tests;
+
+public sealed class PrefabStampTests : IDisposable
+{
+    readonly string _root = Path.Combine(Path.GetTempPath(), "forge-stamp-" + Guid.NewGuid().ToString("N"));
+
+    public PrefabStampTests() => Directory.CreateDirectory(_root);
+
+    public void Dispose()
+    {
+        // A headless Godot may still hold a file for a moment.
+        try { Directory.Delete(_root, true); }
+        catch (IOException) { }
+        catch (UnauthorizedAccessException) { }
+    }
+
+    (DumpFolder Dump, PrefabRecipe Recipe) House()
+    {
+        string path = Town.Write(Path.Combine(_root, "dump"));
+        string project = Path.Combine(_root, "project");
+        Directory.CreateDirectory(project);
+        File.WriteAllText(Path.Combine(project, "project.godot"), "");
+        Assert.Equal(0, PrefabCommand.Run([path, "Town_Child", "Land_Town_House_A_01"], null, project, "House",
+            new StringWriter(), new StringWriter()));
+        return (DumpFolder.Open(path), PrefabRecipes.Load(PrefabRecipes.PathOf(project, "House")));
+    }
+
+    [Fact]
+    public void SetsThePartsAboutTheMiddleOfTheBuilding()
+    {
+        var (dump, recipe) = House();
+        var variant = PrefabStamps.Variant(recipe, "child");
+
+        var plan = PrefabStamps.Plan(dump, variant, ModelBoxes.Read(dump));
+
+        Assert.Empty(plan.Problems);
+        Assert.Equal("child", plan.Age);
+        // The meshes' boxes span x 2 to 8 and z -3 to 3 beside the origin, so the middle is 5 m along its X.
+        var shell = plan.Parts.Single(part => part.Actor.Hash == Town.Shell);
+        Assert.Equal(-5, shell.Local[3], 3);
+        Assert.Equal(0, shell.Local[11], 3);
+        var table = plan.Parts.Single(part => part.Actor.Hash == Town.Table);
+        Assert.Equal(0, table.Local[3], 3);
+        Assert.Equal(1, table.Local[7], 3);
+        Assert.Equal(Math.Sqrt(18), plan.Radius, 3);
+        Assert.Equal([PrefabStamps.Source(Town.ChildStatic, PrefabRecipes.Text(Town.BedGroup))], plan.Groups);
+        Assert.DoesNotContain(plan.Parts, part => part.Actor.Hash == Town.Room);
+
+        var indoor = PrefabStamps.Plan(dump, variant, ModelBoxes.Read(dump), indoorAreas: true);
+        Assert.Equal(plan.Parts.Count + 1, indoor.Parts.Count);
+        Assert.Contains(indoor.Parts, part => part.Actor.Hash == Town.Room);
+
+        Assert.Equal("adult", PrefabStamps.Variant(recipe, "adult").Age);
+        Assert.Equal("child", PrefabStamps.Variant(recipe, "").Age);
+    }
+
+    [Fact]
+    public void ASourceNamesAFileAndAHashAndNewHashesAreLarge()
+    {
+        string text = PrefabStamps.Source(Town.ChildStatic, "000000000000010a");
+
+        Assert.True(PrefabStamps.TryParseSource(text, out string bank, out ulong hash));
+        Assert.Equal((Town.ChildStatic, Town.Anchor), (bank, hash));
+        Assert.False(PrefabStamps.TryParseSource("no hash", out _, out _));
+        Assert.False(PrefabStamps.TryParseSource("#1", out _, out _));
+        for (int i = 0; i < 20; i++) Assert.Equal(PrefabStamps.HighBits, PrefabStamps.NewHash() & PrefabStamps.HighBits);
+    }
+
+    const string Static = "Banc/Home/Home_Child_Static.bcett.byml";
+    const string Into = "Banc/Away/Away_Child_Static.bcett.byml";
+
+    static ActorPlacement Actor(string gyaml, ulong hash, params ulong[] links) =>
+        new()
+        {
+            Gyaml = gyaml, Hash = hash,
+            SourceRecord = new Dictionary<string, object?>
+            {
+                ["Links"] = links.Select(to => (object?)new Dictionary<string, object?>
+                {
+                    ["Dst"] = new BymlU64(to), ["Gyaml"] = "Reference", ["Name"] = "Reference",
+                    ["Src"] = new BymlU64(hash),
+                }).ToList(),
+            },
+        };
+
+    static StampedPart Part(string scope, ActorPlacement source, ulong hash, float x = 0) =>
+        new("map", scope, $"{scope}/{source.Gyaml}_{hash:x}", Static, source, Into,
+            PrefabStamps.HighBits | hash, [x, 0, 0]);
+
+    static List<ulong> Targets(PrefabLinks links, StampedPart part) =>
+        ((List<object?>)links.Extra[part.Hash]["Links"]!).Cast<Dictionary<string, object?>>()
+            .Select(link => ((BymlU64)link["Dst"]!).Value).ToList();
+
+    [Fact]
+    public void LinksEachCopyOfAPrefabToItsOwnPartsInTheGamesOrder()
+    {
+        ActorPlacement bed = Actor("Obj_Bed", 2), anchor = Actor("Anchor", 3),
+            request = Actor("Request", 1, 3, 2, 99);
+        StampedPart[] parts =
+        [
+            Part("a", request, 10), Part("a", bed, 11, 1), Part("a", anchor, 12, 2),
+            Part("b", request, 20, 50), Part("b", bed, 21, 51), Part("b", anchor, 22, 52),
+        ];
+        var warnings = new List<string>();
+
+        var links = PrefabExport.Links(parts, warnings);
+
+        Assert.Equal([parts[2].Hash, parts[1].Hash], Targets(links, parts[0]));
+        Assert.Equal([parts[5].Hash, parts[4].Hash], Targets(links, parts[3]));
+        var first = (Dictionary<string, object?>)((List<object?>)links.Extra[parts[0].Hash]["Links"]!)[0]!;
+        Assert.Equal(parts[0].Hash, ((BymlU64)first["Src"]!).Value);
+        Assert.Equal("Reference", first["Name"]);
+        Assert.Equal(4, links.Links);
+        Assert.False(links.Extra.ContainsKey(parts[1].Hash));
+        Assert.Contains("Request to 0x0000000000000063 x2", Assert.Single(warnings));
+    }
+
+    [Fact]
+    public void ACopyThatLostAPartDoesNotUseAnotherCopysButFindsOneMovedOut()
+    {
+        ActorPlacement bed = Actor("Obj_Bed", 2), request = Actor("Request", 1, 2);
+        StampedPart[] without = [Part("a", request, 10), Part("b", bed, 21)];
+        Assert.Equal(0, PrefabExport.Links(without, []).Links);
+
+        StampedPart[] moved = [Part("a", request, 10), Part("b", bed, 21), Part("", bed, 31, 9)];
+        var links = PrefabExport.Links(moved, []);
+        Assert.Equal([moved[2].Hash], Targets(links, moved[0]));
+
+        // A part moved out of its prefab finds the only one there is, wherever that is.
+        StampedPart[] left = [Part("", request, 10), Part("a", bed, 11)];
+        Assert.Equal([left[1].Hash], Targets(PrefabExport.Links(left, []), left[0]));
+        // Another map's parts are never used.
+        StampedPart[] apart = [Part("a", request, 10), Part("a", bed, 11) with { Map = "other" }];
+        Assert.Equal(0, PrefabExport.Links(apart, []).Links);
+    }
+
+    [Fact]
+    public void AWalkersReachCoversWhatItsPartsWereMovedTo()
+    {
+        var walker = Actor("Npc", 1, 2);
+        var record = (Dictionary<string, object?>)walker.SourceRecord!;
+        record["MoveRadius"] = 3f;
+        record["IsPhysicsStable"] = true;
+        record["Bakeable"] = true;
+
+        var near = PrefabExport.Links([Part("a", walker, 10), Part("a", Actor("Anchor", 2), 11, 1)], []);
+        var far = PrefabExport.Links([Part("a", walker, 10), Part("a", Actor("Anchor", 2), 11, 8)], []);
+
+        var extra = near.Extra[PrefabStamps.HighBits | 10];
+        Assert.Equal(3f, extra["MoveRadius"]);
+        Assert.Equal(true, extra["IsPhysicsStable"]);
+        Assert.False(extra.ContainsKey("Bakeable"));
+        Assert.Equal(8f, far.Extra[PrefabStamps.HighBits | 10]["MoveRadius"]);
+    }
+
+    /// <summary>A map file with a bed, its event request, and the group that ties them, beside an empty map.</summary>
+    DumpFolder Grouped(bool targetHasGroups = true)
+    {
+        string dump = SyntheticDump.Write(Path.Combine(_root, "grouped"));
+        static Dictionary<string, object?> Member(ulong hash, string id) => new()
+        {
+            ["Id"] = id, ["Path"] = id, ["Reference"] = new BymlU64(hash),
+        };
+        Town.Bank(dump, Static, [],
+        [
+            new Dictionary<string, object?>
+            {
+                ["Hash"] = new BymlU64(7), ["Logic"] = "Logic/Module/Common_Bed/Common_Bed_1a.logic.module.ain",
+                ["References"] = new List<object?> { Member(2, "Bed_1"), Member(1, "Request_1") },
+            },
+        ]);
+        if (targetHasGroups) Town.Bank(dump, Into, [], []);
+        else
+        {
+            string file = Path.Combine(dump, "romfs", Into);
+            Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+            File.WriteAllBytes(file, BymlWriter.Dump(new Dictionary<string, object?>
+            {
+                ["Actors"] = new List<object?>(),
+            }));
+        }
+        return DumpFolder.Open(dump);
+    }
+
+    [Fact]
+    public void AddsAGroupForEachCopyThatHasEveryMember()
+    {
+        var dump = Grouped();
+        ActorPlacement bed = Actor("Obj_Bed", 2), request = Actor("Request", 1);
+        StampedPart[] parts = [Part("a", bed, 11), Part("a", request, 10), Part("b", bed, 21)];
+        StampedGroup[] wanted = [new("map", "a", Static, 7), new("map", "b", Static, 7), new("map", "c", Static, 7)];
+        var warnings = new List<string>();
+
+        var groups = PrefabExport.Groups(dump, "local/test", wanted, parts, warnings);
+
+        var (bank, group) = Assert.Single(groups);
+        Assert.Equal((Into, "Common_Bed_1a", false), (bank, group.Module, group.Creates));
+        Assert.Equal(PrefabStamps.HighBits, group.Hash & PrefabStamps.HighBits);
+        Assert.Equal(group.Hash, ((BymlU64)group.Group["Hash"]!).Value);
+        var references = ((List<object?>)group.Group["References"]!).Cast<Dictionary<string, object?>>().ToList();
+        Assert.Equal([parts[0].Hash, parts[1].Hash],
+            references.Select(reference => ((BymlU64)reference["Reference"]!).Value));
+        Assert.Equal(["Bed_1", "Request_1"], references.Select(reference => (string)reference["Id"]!));
+        // The second copy has the bed and no request, and the third no part at all, which asks for nothing.
+        Assert.Contains("not every member is placed (Request)", Assert.Single(warnings));
+        Assert.Equal(group.Hash,
+            PrefabExport.Groups(dump, "local/test", wanted, parts, []).Single().Group.Hash);
+    }
+
+    [Fact]
+    public void WritesNewPlacementsWithTheirLinksAndTheGroupAsPatches()
+    {
+        var dump = Grouped(targetHasGroups: false);
+        ActorPlacement bed = Actor("Obj_Bed", 2), request = Actor("Request", 1, 2);
+        StampedPart[] parts = [Part("a", bed, 11), Part("a", request, 10)];
+        var links = PrefabExport.Links(parts, []);
+        var groups = PrefabExport.Groups(dump, "local/test", [new("map", "a", Static, 7)], parts, []);
+        Assert.True(Assert.Single(groups).Group.Creates);
+        var changes = new BankChanges();
+        changes.Groups.Add(groups[0].Group);
+        var extra = new Dictionary<string, object?>(links.Extra[parts[1].Hash])
+        {
+            ["Presence"] = new Dictionary<string, object?>
+            {
+                ["FlagName"] = "Home_Flag", ["IsCheckLazy"] = false, ["IsNegation"] = true,
+            },
+        };
+        float[] zero = [0, 0, 0], one = [1, 1, 1];
+        var additions = new Dictionary<string, List<PlacementAddition>>
+        {
+            [Into] =
+            [
+                new(parts[0].Hash, "Obj_Bed", zero, zero, one),
+                new(parts[1].Hash, "Request", zero, zero, one, Extra: extra),
+            ],
+        };
+        string mods = Path.Combine(_root, "mods");
+
+        Assert.True(WriteFolder(mods, "local/test", "test", new Dictionary<string, List<PlacementEdit>>(),
+            additions, changes: new Dictionary<string, BankChanges> { [Into] = changes }));
+
+        string patches = Path.Combine(mods, "test", "patches", Into);
+        using var main = JsonDocument.Parse(File.ReadAllBytes(patches + ".json"));
+        var added = main.RootElement.GetProperty("placements").EnumerateArray()
+            .Single(op => op.GetProperty("value").GetProperty("Gyaml").GetString() == "Request")
+            .GetProperty("value");
+        Assert.Equal(parts[0].Hash, added.GetProperty("Links")[0].GetProperty("Dst").GetUInt64());
+        Assert.Equal("Home_Flag", added.GetProperty("Presence").GetProperty("FlagName").GetString());
+        // A new hash this large gets the game's unsigned type by itself; the retype says so all the same.
+        using var later = JsonDocument.Parse(File.ReadAllBytes(patches + ".later.json"));
+        Assert.Contains(later.RootElement.GetProperty("placements").EnumerateArray(), op =>
+            op.GetProperty("path").GetString() == "Links/0/Dst" && op.GetProperty("type").GetString() == "uint64");
+        using var grouped = JsonDocument.Parse(File.ReadAllBytes(patches + ".groups.json"));
+        var append = Assert.Single(grouped.RootElement.GetProperty("ops").EnumerateArray().ToList());
+        Assert.Equal("AiGroups", append.GetProperty("path").GetString());
+        Assert.Equal(parts[0].Hash,
+            append.GetProperty("value")[0].GetProperty("References")[0].GetProperty("Reference").GetUInt64());
+
+        // A build from before profiles is not given groups.
+        var notes = new List<string>();
+        string older = Path.Combine(_root, "game");
+        Directory.CreateDirectory(Path.Combine(older, "romfs"));
+        Assert.True(WriteFolder(Path.Combine(older, "mods"), "local/test", "test",
+            new Dictionary<string, List<PlacementEdit>>(), additions,
+            changes: new Dictionary<string, BankChanges> { [Into] = changes }, notes: notes));
+        Assert.Empty(Directory.GetFiles(older, "*.groups.json", SearchOption.AllDirectories));
+        Assert.Contains(notes, note => note.StartsWith("1 logic group is not exported"));
+    }
+
+    [Fact]
+    public void KnowsWhichValuesAnAddedItemKeepsTheTypeOf()
+    {
+        foreach (object? kept in new object?[] { null, true, "a", 1, 1.5f, 1L << 40, new BymlU64(1UL << 63),
+            new List<object?> { 1, "a" } })
+            Assert.True(PatchValues.Inferred(kept), $"{kept}");
+        foreach (object? changed in new object?[] { 1u, 1L, 1.5, new BymlU64(1UL << 62), new BymlU32(1),
+            new Dictionary<string, object?> { ["a"] = new BymlU32(1) } })
+            Assert.False(PatchValues.Inferred(changed), $"{changed}");
+    }
+
+    const ulong Lamp = 0x501, Post = 0x502, Request = 0x503, Anchor = 0x504, Room = 0x505, Group = 0x600;
+    const string HomeStatic = "Banc/Home/Home_Child_Static.bcett.byml";
+    const string HomeDynamic = "Banc/Home/Home_Child_Dynamic.bcett.byml";
+
+    /// <summary>
+    /// The synthetic dump with a home map no project holds: a lamp that is the building, a post, and the bed set's like.
+    /// </summary>
+    static string HomeDump(string root)
+    {
+        string dump = SyntheticDump.Write(root);
+        string romfs = Path.Combine(dump, "romfs");
+        foreach (string actor in new[] { "Obj_Lamp", "Obj_Post" })
+        {
+            string pack = Path.Combine(romfs, "Pack", "Actor", actor + ".pack");
+            Directory.CreateDirectory(Path.GetDirectoryName(pack)!);
+            File.WriteAllBytes(pack, SarcArchive.Pack(new Dictionary<string, byte[]> { ["Actor/note.txt"] = [1] }));
+            File.WriteAllBytes(Path.Combine(romfs, "Model", $"{actor}.{actor}.bfres"), SyntheticDump.TreeBytes());
+        }
+        Directory.CreateDirectory(Path.Combine(romfs, "RSDB"));
+        static Dictionary<string, object?> Corner(float value) =>
+            new() { ["X"] = value, ["Y"] = value, ["Z"] = value };
+        File.WriteAllBytes(Path.Combine(romfs, "RSDB", "ActorInfo.Product.111.rstbl.byml"), BymlWriter.Dump(
+            new List<object?>
+            {
+                new Dictionary<string, object?>
+                {
+                    ["__RowId"] = "Obj_Lamp", ["ModelAabbMin"] = Corner(-2), ["ModelAabbMax"] = Corner(2),
+                },
+            }));
+
+        static Dictionary<string, object?> Place(string actor, ulong hash, float x,
+            params ulong[] links)
+        {
+            var placement = new Dictionary<string, object?>
+            {
+                ["Gyaml"] = actor, ["Hash"] = new BymlU64(hash),
+                ["Translate"] = new List<object?> { 100f + x, 0f, 100f },
+            };
+            if (links.Length > 0)
+                placement["Links"] = links.Select(to => (object?)new Dictionary<string, object?>
+                {
+                    ["Dst"] = new BymlU64(to), ["Gyaml"] = "Reference", ["Name"] = "Reference",
+                    ["Src"] = new BymlU64(hash),
+                }).ToList();
+            return placement;
+        }
+        var lamp = Place("Obj_Lamp", Lamp, 0, Anchor);
+        lamp["Presence"] = new Dictionary<string, object?>
+        {
+            ["FlagName"] = "Home_IsLit", ["IsCheckLazy"] = false, ["IsNegation"] = false,
+        };
+        var post = Place("Obj_Post", Post, 1);
+        post["Dynamic"] = new Dictionary<string, object?> { ["Height"] = 2 };
+        Town.Bank(dump, HomeDynamic, [post], []);
+        Town.Bank(dump, HomeStatic,
+        [
+            lamp, Place("EventRequestActor", Request, 2, Lamp, Anchor), Place("AnchorSleep", Anchor, 3),
+            Place("IndoorAreaBox", Room, 0),
+        ],
+        [
+            new Dictionary<string, object?>
+            {
+                ["Hash"] = new BymlU64(Group),
+                ["Logic"] = "Logic/Module/Common_Lamp/Common_Lamp_1a.logic.module.ain",
+                ["References"] = new[] { Lamp, Request }.Select(member => (object?)new Dictionary<string, object?>
+                {
+                    ["Id"] = $"m{member:x}", ["Path"] = $"m{member:x}", ["Reference"] = new BymlU64(member),
+                }).ToList(),
+            },
+        ]);
+        return dump;
+    }
+
+    static PrefabRecipe HomeRecipe()
+    {
+        static PrefabPart Part(string actor, ulong hash, string bank, string layer, bool on = true) => new()
+        {
+            Actor = actor, Hash = PrefabRecipes.Text(hash), Bank = bank, Layer = layer, On = on,
+        };
+        return new PrefabRecipe
+        {
+            Name = "Shed",
+            Variants =
+            [
+                new PrefabVariant
+                {
+                    Age = "child", Map = "Banc/Home/Home_Child",
+                    Origin = new PrefabSource
+                    {
+                        Bank = HomeStatic, Hash = PrefabRecipes.Text(Lamp), Actor = "Obj_Lamp",
+                    },
+                    Parts =
+                    [
+                        Part("Obj_Lamp", Lamp, HomeStatic, "structure"),
+                        Part("Obj_Post", Post, HomeDynamic, "fixtures"),
+                        Part("EventRequestActor", Request, HomeStatic, "gameplay"),
+                        Part("AnchorSleep", Anchor, HomeStatic, "gameplay"),
+                        Part("IndoorAreaBox", Room, HomeStatic, "gameplay", on: false),
+                    ],
+                    Groups =
+                    [
+                        new PrefabGroup
+                        {
+                            Bank = HomeStatic, Hash = PrefabRecipes.Text(Group), Logic = "Common_Lamp", On = true,
+                        },
+                    ],
+                },
+            ],
+        };
+    }
+
+    [Fact]
+    public async Task HeadlessPlacingAndExportingAddAPrefabToAnotherMap()
+    {
+        string dump = HomeDump(Path.Combine(_root, "dump"));
+        string? godot = Environment.GetEnvironmentVariable("GODOT") ?? Environment.GetEnvironmentVariable("GODOT_BIN");
+        if (string.IsNullOrEmpty(godot) || !File.Exists(godot))
+        {
+            if (Environment.GetEnvironmentVariable("REQUIRE_GODOT") == "1") Assert.Fail("Set GODOT to Godot .NET.");
+            return;
+        }
+        string project = Path.Combine(_root, "project");
+        string map = FieldLoader.DefaultBanc[..^3];
+        var log = new System.Collections.Concurrent.ConcurrentQueue<string>();
+        Assert.True(Generator.BuildSelected(dump, project, [map], godot, ProjectScaffold.FindTemplate(null),
+            log.Enqueue) == 0, string.Join(Environment.NewLine, log));
+        PrefabRecipes.Save(project, HomeRecipe());
+
+        async Task<string> Godot(params string[] arguments)
+        {
+            var start = new ProcessStartInfo(godot) { UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true };
+            foreach (string argument in new[] { "--headless", "--path", project, "--" }.Concat(arguments))
+                start.ArgumentList.Add(argument);
+            using var process = Process.Start(start)!;
+            var streams = await Task.WhenAll(process.StandardOutput.ReadToEndAsync(), process.StandardError.ReadToEndAsync());
+            await process.WaitForExitAsync();
+            string output = string.Concat(streams);
+            Assert.True(process.ExitCode == 0, output);
+            return output;
+        }
+
+        var paths = MapPaths.ForBanc(map);
+        string scene = ProjectPaths.Disk(project, paths.Scene);
+        string before = File.ReadAllText(scene);
+        // Twice: each copy is its own.
+        string first = await Godot("--place-prefab", "Shed", "--map", paths.Scene, "--at", "5,6,7");
+        // The recipe has no adult variant.
+        string second = await Godot("--place-prefab", "Shed", "--map", paths.Scene, "--at", "-20,6,7", "--age",
+            "adult");
+
+        Assert.Contains("Shed: 4 parts of the child variant, 2 of them markers", first);
+        Assert.Contains("Home_IsLit", first);
+        Assert.DoesNotContain("has no child variant", first);
+        Assert.Contains("The recipe has no adult variant, so the child one is used.", second);
+        string after = File.ReadAllText(scene);
+        Assert.Contains("metadata/ocarina_prefab = \"Shed\"", after);
+        Assert.Contains("type=\"Marker3D\"", after);
+        // The map still takes its actors from their own scene, and was kept as it was before.
+        Assert.Contains(paths.Actors, after);
+        Assert.True(after.Length < before.Length + 20_000, "the saved map holds more than the placed prefabs");
+        Assert.Equal(2, Directory.GetFiles(Path.Combine(project, Backups.Folder), Path.GetFileName(scene),
+            SearchOption.AllDirectories).Length);
+        Assert.Equal(["Obj_Lamp", "Obj_Post"], ManifestStore.LoadRequest(project).LibraryActors);
+
+        string mods = Path.Combine(_root, "mods");
+        string export = await Godot("--export-longshot", mods, "--mod-id", "local/shed", "--remove-actors");
+
+        Assert.Contains("Added 8 prefab parts to ", export);
+        Assert.Contains("Common_Lamp_1a", export);
+        Assert.DoesNotContain("the mod removes", export);
+        var added = new Dictionary<ulong, (string File, JsonElement Value)>();
+        var groups = new List<JsonElement>();
+        var retyped = new List<ulong>();
+        foreach (string file in Directory.GetFiles(Path.Combine(mods, "shed", "patches"), "*.json",
+            SearchOption.AllDirectories))
+        {
+            using var patch = JsonDocument.Parse(File.ReadAllBytes(file));
+            if (patch.RootElement.TryGetProperty("ops", out var ops))
+            {
+                // The synthetic map has no list of groups, so the first group makes it.
+                foreach (var op in ops.EnumerateArray())
+                {
+                    var value = op.GetProperty("value").Clone();
+                    bool made = op.GetProperty("path").GetString() == "AiGroups";
+                    Assert.True(made || op.GetProperty("path").GetString() == "AiGroups/-");
+                    Assert.Equal(made, groups.Count == 0);
+                    if (made) groups.AddRange(value.EnumerateArray());
+                    else groups.Add(value);
+                }
+                continue;
+            }
+            foreach (var op in patch.RootElement.GetProperty("placements").EnumerateArray())
+            {
+                ulong hash = Convert.ToUInt64(op.GetProperty("hash").GetString(), 16);
+                if (op.GetProperty("op").GetString() == "add")
+                    added.Add(hash, (Path.GetFileName(file), op.GetProperty("value").Clone()));
+                else if (op.GetProperty("path").GetString()!.EndsWith("/Dst")) retyped.Add(hash);
+            }
+        }
+
+        Assert.Equal(8, added.Count);
+        Assert.All(added.Keys, hash => Assert.Equal(PrefabStamps.HighBits, hash & PrefabStamps.HighBits));
+        List<ulong> Of(string actor) => added.Where(pair => pair.Value.Value.GetProperty("Gyaml").GetString() == actor)
+            .Select(pair => pair.Key).ToList();
+        // Each part goes in the kind of file its placement is in.
+        Assert.All(Of("Obj_Post"), hash => Assert.Contains("_Dynamic", added[hash].File));
+        Assert.All(Of("Obj_Lamp"), hash => Assert.Contains("_Static", added[hash].File));
+        Assert.All(Of("Obj_Post"), hash =>
+            Assert.Equal(2, added[hash].Value.GetProperty("Dynamic").GetProperty("Height").GetInt32()));
+        Assert.All(Of("Obj_Lamp"), hash =>
+            Assert.Equal("Home_IsLit", added[hash].Value.GetProperty("Presence").GetProperty("FlagName").GetString()));
+
+        // Each copy's request leads to its own lamp and anchor, 25 m from the other's.
+        float X(ulong hash) => added[hash].Value.GetProperty("Translate")[0].GetSingle();
+        foreach (ulong request in Of("EventRequestActor"))
+        {
+            var to = added[request].Value.GetProperty("Links").EnumerateArray()
+                .Select(link => link.GetProperty("Dst").GetUInt64()).ToList();
+            Assert.Equal(["Obj_Lamp", "AnchorSleep"],
+                to.Select(hash => added[hash].Value.GetProperty("Gyaml").GetString()));
+            Assert.All(to, hash => Assert.InRange(Math.Abs(X(hash) - X(request)), 0, 4));
+            Assert.Contains(request, retyped);
+        }
+        // The parts stand about the lamp as they did at home, around the point the prefab was placed at.
+        var lamps = Of("Obj_Lamp").Select(X).Order().ToList();
+        Assert.Equal(-20, lamps[0], 3);
+        Assert.Equal(5, lamps[1], 3);
+        Assert.Equal([6f, 7f], added[Of("Obj_Lamp")[0]].Value.GetProperty("Translate").EnumerateArray().Skip(1)
+            .Select(value => value.GetSingle()));
+
+        Assert.Equal(2, groups.Count);
+        foreach (var group in groups)
+        {
+            var members = group.GetProperty("References").EnumerateArray()
+                .Select(reference => reference.GetProperty("Reference").GetUInt64()).ToList();
+            Assert.Equal(["Obj_Lamp", "EventRequestActor"],
+                members.Select(hash => added[hash].Value.GetProperty("Gyaml").GetString()));
+            Assert.InRange(Math.Abs(X(members[0]) - X(members[1])), 0, 4);
+        }
+    }
+}

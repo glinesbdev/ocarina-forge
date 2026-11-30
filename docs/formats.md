@@ -317,6 +317,34 @@ Generated model scenes reference external Godot texture resources. Albedo is sRG
 
 Actor meshes are Switch BFRES plus embedded BNTX. The reader, the cache, and what still falls back to a box are in [models.md](models.md). The pack, the model, and the texture are global files. The banc only stores the placement. What has to be copied when a placement moves to another banc is [research/asset-library.md](research/asset-library.md).
 
+## Grouping placements into buildings
+
+Read on 2026-11-30 from the dump's 160 placement files (120,834 placements) and `RSDB` tables version 111, for [the prefab research](research/prefab-library.md).
+
+- No record keys beyond those [above](#placement-files-parameters-links-and-rails) turned up, and none names a parent or a building. `Links` are on 3,741 placements; 11,340 entries are named `Reference`, then `EventProxyRequestLink` 386, `ForSale` 128, `Scaffold` 44, `BreakTarget` 43, `FloorOmen` 38, and rarer names.
+- `AiGroups` (in 79 files) tie placements to a logic module, written `Logic/Module/<kind>/<kind>_<id>.logic.module.ain`; the file for `Common_LinkBedSet_dd50` is `Logic/Common_LinkBedSet_dd50.logic.module.ainb`. 529 kinds, many named `..._Prefab` or `...Set`, such as `Common_LinkBedSet` (a bed and its event request). They group behaviour: Lon Lon's house box holds members of four groups and no group holds its furniture.
+- `PhiveHeader.PlacementGroups` has 59 entries over all files. `IndoorAreaBox` has 35 placements in 3 map-ages only.
+- `RSDB/ActorInfo` rows give `ModelAabbMin` and `ModelAabbMax` (`X`, `Y`, `Z`, model space) for 7,264 of 8,363 actors, with `FmdbName`, `ModelProjectName`, `AnimationResources`, `ELinkUserName`, and `SLinkUserName` where they apply. Lon Lon house `A_01`'s box matches the extent its collision shape parameters state.
+- A building's shell can be several placements at one origin (`Land_LonLon_House_A_01`, `_A_02`, `Land_LonLon_Interior_A_26`). A model's box need not contain its origin: `House_A_01` spans x 2.2 to 16.9.
+- A placement's `Rotate` needs all three angles (extrinsic XYZ): many turns about Y are written with X and Z near half turns, such as `(-3.142, -0.539, -3.142)` on Kakariko house `A_01`. Checked against the leaf boxes the game baked for 3,375 `Land_` meshes with an X or Z angle in six child maps: the centre of the `ActorInfo` box, placed with all angles, was off by 0.03 m (median), against 0.22 m with the Y angle only, and was closer for 2,269 against 54 (1,052 alike). That house: 0.03 m against 3.72 m.
+- Placements inside those shells' boxes: 176 for the child Lon Lon house (138 drawn), of which 101 drawn non-shell pieces sit at the same relative place (to 0.25 m) as an adult. Kakariko house `A_01`: 95 (63 drawn), 55 the same. The boxes also catch neighbouring fences.
+- A model box can stop short of what leans on it: ten barrels and sacks against the Lon Lon house's east wall stand up to 2.1 m outside the box of `House_A_01`.
+- Some groups are one placement under a rule of its map, such as `RestrictedDoor_Single_Minigame_LonLonRanch_727f` on that house's adult door. The child door's `Dynamic` names an event of the ranch (`CheckEventNameIndoor`: `Minigame_FindOutCucco_CheckDoor`).
+- Plants such as `Land_LonLon_Plant_A_01` have an `ActorInfo` row with no model box: their pack builds on `Foliage_Base`, with an empty `ModelInfo` and a `FoliageParam`.
+- Bringing collision of such sets to another map with `BakedCollisionCopy` (not played): Lon Lon 104 of 115 into Hyrule Castle and 103 of 115 into Kokiri Forest; Kakariko `A_01` 30 of 38 into the castle and 32 of 38 into Kokiri Forest, its shell refused both times. Of 88 `Land_*House*` shell actors with baked collision, 68 went into the castle and 72 into Kokiri Forest. Refusals: `hknpCompoundShape`; an `hknpConvexShape` sharing data; no compound of the shape's layer in the destination tile; a shape type the destination file does not describe.
+
+### Adding a logic group
+
+Worked out on 2026-11-30 for [prefabs](godot-project.md#prefabs), from the v3.2.0 dump and Longshot's sources and docs at `e58f22d68`.
+
+- Over every map's two placement files, `AiGroups` were in static files only. 13,709 references named a placement of the group's own file, none one of the dynamic file, and 1,125 named no placement of either. 80 of the 159 files read, dynamic ones among those seen, have no `AiGroups` key. A group's keys are `Hash`, `Logic`, and `References`, and sometimes `InstanceName`, `Blackboards`, and `Dynamic`; a reference has `Id`, `Path`, and `Reference`, sometimes also `InstanceName` and `Logic`.
+- `Links`: all 12,176 entries had exactly `Dst`, `Gyaml`, `Name`, and `Src`, and none led to another file.
+- Placement hashes use all 64 bits: 60,659 of 120,834 have the top bit set.
+- Longshot has no patch kind for groups. An `ops` patch of the map's file can `add` to `AiGroups/-`, but a later `set` cannot find the new item, since another mod may append too. So every value must get its type from the JSON: Longshot makes a whole number an int, an int64 past that, and a uint64 only past the int64 range (`patch/apply.rs`, `infer`). Forge therefore gives a prefab's placements and groups hashes with bits 62 and 63 set, and leaves out a group holding a value that would change type.
+- A placements `set` with `link` replaces the placement's link to another placement of the same actor, so a new placement's `Links` are written whole in its `add`, with `set` ops naming `uint64` after it.
+- **Checked** on 2026-11-30, not in the game: an export of the child Lon Lon house (130 parts) into Hyrule Castle was applied to the dump's two castle files with Longshot's own patch reader and applier. Every op applied. In the written files each new placement's `Dynamic`, `Presence`, links, and `Phive` had the source's types, `Dynamic` and `Presence` its values, every link led to its new target in the same file, and the added bed group had the types of the game's own.
+- **In the game** (owner, 2026-11-30): the child Lon Lon house with its indoor areas, placed in Hyrule Castle (135 parts, 5 links, the bed group, one story condition, as the exported mod holds them). The owner reported that everything worked, collision, the doors, and sleeping in the bed among it. So a group appended this way did no harm and the bed's event ran in another map; whether it needs the group, or the links alone would do, was not tried.
+
 ## Phive shapes
 
 Actor-local collision is found in `Phive/Shape/Dcc/<Gyaml>__Physical.Nin_Ounce_NVN2.bphsh`, with or without `.zs`. This shape layout was checked against a synthetic format fixture.
@@ -486,6 +514,8 @@ Worked out on 2026-11-30 from the dump, with a prototype kept outside the reposi
 - **In the export**, the donor of a copy is the placement copied; of a new library actor, one of up to six of the game's placements of it, looked for in the file covering each, whose bodies stand at their actor. A shape is taken as its block up to the next item that is a shape, and refused when an 8-byte word in it, outside the raw data items (`hkUint8`, mesh primitives, quantised tree nodes), reads as the distance to an item outside the block. Counting the raw items too refused the house itself, by chance bytes among its vertices.
 - **Checked** on 2026-11-30: the export of a copy of the owner's project gave the house the same shapes, materials, flags, and transforms (to seven digits) as the file tried in the game. 150 baked actors into each of Hyrule Castle, the Market, and Kokiri Forest: 135, 142, and 136 added; the others refused for a nested compound, a convex shape sharing data, a missing layer, or a type the destination does not describe. Each written file passed the strict reader with its earlier bodies unchanged. Only the one house has been tried in the game.
 - **Open:** a layer the destination file has no compound for; shapes other than meshes; a shape that reaches past the destination tile; what the material entries mean.
+
+**A furnished house, copied by hand** (owner, 2026-11-30): 11 placements of the child Lon Lon house pasted from Hyrule Field into Hyrule Castle in Godot (the three meshes at its origin, both doors and their hinges, both beds, two barrels), under one parent turned 165 degrees, and exported with **Copy baked collision**. All were `add`s without `Links` or groups; the nine with baked collision got `SRTHash` and bodies. In the game, everything the owner tried worked, collision and the doors among it. The front door carried its `CheckEventNameIndoor` (`Minigame_FindOutCucco_CheckDoor`) into the castle. Not reported: sleeping in the bed, or how sound, camera, and light are indoors without the indoor areas.
 
 ### Gaps in moving, seen while reading this
 

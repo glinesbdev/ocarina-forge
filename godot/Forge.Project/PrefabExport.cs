@@ -1,0 +1,214 @@
+using System.Buffers.Binary;
+using System.Security.Cryptography;
+using System.Text;
+using OcarinaForge.Import;
+using static OcarinaForge.Project.LongshotPackage;
+
+namespace OcarinaForge.Project;
+
+/// <summary>A prefab's part standing in a map, once it has its new hash and its place in a file of that map.</summary>
+/// <param name="Map">The map scene it stands in.</param>
+/// <param name="Scope">The prefab node it is under, or empty for one moved out of every prefab.</param>
+/// <param name="Path">Its node, which orders parts that are otherwise alike.</param>
+/// <param name="Bank">The file the placement it was made from is in.</param>
+/// <param name="Source">That placement.</param>
+/// <param name="Target">The file it is added to.</param>
+/// <param name="Position">Where it stands.</param>
+public sealed record StampedPart(string Map, string Scope, string Path, string Bank, ActorPlacement Source,
+    string Target, ulong Hash, float[] Position);
+
+/// <summary>A logic group a prefab node asks for.</summary>
+public sealed record StampedGroup(string Map, string Scope, string Bank, ulong Hash);
+
+/// <param name="Extra">What each new placement holds besides its actor, pose, and settings, by its hash.</param>
+/// <param name="Links">How many links were pointed at new placements.</param>
+public sealed record PrefabLinks(IReadOnlyDictionary<ulong, IReadOnlyDictionary<string, object?>> Extra, int Links);
+
+/// <summary>Ties the placed parts of a prefab to each other as the game ties what they were made from.</summary>
+public static class PrefabExport
+{
+    /// <summary>Settings of a placement outside <c>Dynamic</c> that go with a copy as they are.</summary>
+    static readonly string[] Kept = ["IsPhysicsStable", "IsForceActive", "ExtraCreateRadius"];
+
+    /// <summary>
+    /// Each part's links, in the game's order, pointed at the parts that stand for what they led to. A link to
+    /// something that was not placed is dropped, and named in <paramref name="warnings"/>.
+    /// </summary>
+    public static PrefabLinks Links(IReadOnlyList<StampedPart> parts, ICollection<string> warnings)
+    {
+        var found = new Stand(parts);
+        var result = new Dictionary<ulong, IReadOnlyDictionary<string, object?>>();
+        var dropped = new SortedDictionary<string, int>(StringComparer.Ordinal);
+        var rails = new SortedSet<string>(StringComparer.Ordinal);
+        int written = 0;
+        foreach (var part in parts)
+        {
+            var record = part.Source.SourceRecord;
+            var extra = new Dictionary<string, object?>(StringComparer.Ordinal);
+            foreach (string key in Kept)
+                if (record?.GetValueOrDefault(key) is { } value) extra[key] = value;
+            var links = new List<object?>();
+            double reach = 0;
+            foreach (var link in Entries(record?.GetValueOrDefault("Links")))
+            {
+                ulong to = PlacementMap.Hash(link.GetValueOrDefault("Dst"));
+                var target = found.For(part, part.Bank, to);
+                if (target is null || target.Target != part.Target)
+                {
+                    string what = $"{part.Source.Gyaml} to {found.Name(part.Bank, to)}";
+                    dropped[what] = dropped.GetValueOrDefault(what) + 1;
+                    continue;
+                }
+                var copy = new Dictionary<string, object?>(link, StringComparer.Ordinal)
+                {
+                    ["Dst"] = new BymlU64(target.Hash),
+                };
+                if (copy.ContainsKey("Src")) copy["Src"] = new BymlU64(part.Hash);
+                links.Add(copy);
+                reach = Math.Max(reach, Distance(part.Position, target.Position));
+            }
+            if (links.Count > 0) extra["Links"] = links;
+            written += links.Count;
+            // A walker moves no farther than this, and a part may have been moved apart from what it walks to.
+            if (record?.GetValueOrDefault("MoveRadius") is float radius)
+                extra["MoveRadius"] = (float)Math.Max(radius, reach);
+            if (Entries(record?.GetValueOrDefault("Rails")).Any()) rails.Add(part.Source.Gyaml);
+            if (extra.Count > 0) result[part.Hash] = extra;
+        }
+        if (dropped.Count > 0)
+            warnings.Add("Prefab links left out, because what they lead to was not placed with them: "
+                + $"{string.Join(", ", dropped.Select(pair => pair.Value == 1 ? pair.Key : $"{pair.Key} x{pair.Value}"))}.");
+        if (rails.Count > 0)
+            warnings.Add($"Prefab parts that follow a rail in their own map are placed without it: "
+                + $"{string.Join(", ", rails)}.");
+        return new PrefabLinks(result, written);
+    }
+
+    /// <summary>
+    /// The logic groups to add, each naming the parts that stand for its members. A group with a member that was not
+    /// placed is left out, and named in <paramref name="warnings"/>.
+    /// </summary>
+    public static List<(string Bank, GroupAddition Group)> Groups(DumpFolder dump, string modId,
+        IEnumerable<StampedGroup> wanted, IReadOnlyList<StampedPart> parts, ICollection<string> warnings)
+    {
+        var found = new Stand(parts);
+        var files = new Dictionary<string, Dictionary<string, object?>?>(StringComparer.Ordinal);
+        var result = new List<(string Bank, GroupAddition Group)>();
+        var used = new HashSet<ulong>();
+        foreach (var request in wanted)
+        {
+            if (!files.TryGetValue(request.Bank, out var root))
+            {
+                root = PrefabRecipes.IsPlacementFile(dump, request.Bank) && dump.Exists(request.Bank)
+                    ? dump.ReadByml(request.Bank) as Dictionary<string, object?> : null;
+                files.Add(request.Bank, root);
+            }
+            var group = Entries(root?.GetValueOrDefault("AiGroups"))
+                .FirstOrDefault(item => PlacementMap.Hash(item.GetValueOrDefault("Hash")) == request.Hash);
+            if (group is null)
+            {
+                warnings.Add($"{request.Scope}: {request.Bank} has no logic group 0x{request.Hash:x16}.");
+                continue;
+            }
+            string module = BuildingGroup.ModuleOf(group.GetValueOrDefault("Logic") as string ?? "");
+            // The members are looked for where the prefab node is, as a part of it would look.
+            var own = parts.Where(part => part.Map == request.Map && part.Scope == request.Scope).ToList();
+            var references = new List<object?>();
+            var targets = new HashSet<string>(StringComparer.Ordinal);
+            var missing = new List<string>();
+            StampedPart? first = null;
+            foreach (var reference in Entries(group.GetValueOrDefault("References")))
+            {
+                ulong member = PlacementMap.Hash(reference.GetValueOrDefault("Reference"));
+                var stands = found.For(first ?? own.FirstOrDefault()
+                    ?? new StampedPart(request.Map, request.Scope, "", request.Bank, new ActorPlacement(), "", 0,
+                        [0, 0, 0]), request.Bank, member);
+                if (stands is null)
+                {
+                    missing.Add(found.Name(request.Bank, member));
+                    continue;
+                }
+                first ??= stands;
+                targets.Add(stands.Target);
+                references.Add(new Dictionary<string, object?>(reference, StringComparer.Ordinal)
+                {
+                    ["Reference"] = new BymlU64(stands.Hash),
+                });
+            }
+            // A node whose parts are all gone asks for nothing.
+            if (first is null) continue;
+            if (missing.Count > 0 || targets.Count != 1)
+            {
+                warnings.Add($"{request.Scope}: the logic group {module} is left out, because "
+                    + (missing.Count > 0 ? $"not every member is placed ({string.Join(", ", missing)})."
+                        : "its members are in different files of the map."));
+                continue;
+            }
+            ulong hash = Hash($"{modId}\n{request.Map}\n{request.Scope}\n{request.Bank}\n{request.Hash:x16}", used);
+            var added = new Dictionary<string, object?>(group, StringComparer.Ordinal)
+            {
+                ["Hash"] = new BymlU64(hash),
+                ["References"] = references,
+            };
+            if (!PatchValues.Inferred(added))
+            {
+                warnings.Add($"{request.Scope}: the logic group {module} is left out, because it holds a value a "
+                    + "patch cannot add with the game's type.");
+                continue;
+            }
+            string target = targets.Single();
+            // A file without the list has it made for the first group added to it.
+            bool creates = dump.ReadByml(target) is Dictionary<string, object?> to && !to.ContainsKey("AiGroups")
+                && !result.Any(item => item.Bank == target);
+            result.Add((target, new GroupAddition(hash, module, added, creates)));
+        }
+        return result;
+    }
+
+    /// <summary>Finds the placed part that stands for a placement of the game's, as seen from another part.</summary>
+    sealed class Stand
+    {
+        readonly ILookup<(string Map, string Bank, ulong Hash), StampedPart> _parts;
+        readonly Dictionary<(string Bank, ulong Hash), string> _names = [];
+
+        public Stand(IReadOnlyList<StampedPart> parts)
+        {
+            _parts = parts.ToLookup(part => (part.Map, part.Bank, part.Source.Hash));
+            foreach (var part in parts) _names[(part.Bank, part.Source.Hash)] = part.Source.Gyaml;
+        }
+
+        public string Name(string bank, ulong hash) =>
+            _names.TryGetValue((bank, hash), out var name) ? name : $"0x{hash:x16}";
+
+        /// <summary>
+        /// The one under the same prefab node, so that two copies of a prefab do not use each other's. Failing that, a
+        /// part moved out of every prefab node, or for such a part, the only one there is. Of several, the nearest.
+        /// </summary>
+        public StampedPart? For(StampedPart from, string bank, ulong hash)
+        {
+            var all = _parts[(from.Map, bank, hash)].ToList();
+            var near = all.Where(part => part.Scope == from.Scope).ToList();
+            if (near.Count == 0 && from.Scope.Length > 0) near = all.Where(part => part.Scope.Length == 0).ToList();
+            else if (near.Count == 0 && all.Count == 1) near = all;
+            return near.OrderBy(part => Distance(from.Position, part.Position))
+                .ThenBy(part => part.Path, StringComparer.Ordinal).FirstOrDefault();
+        }
+    }
+
+    /// <summary>A hash for a group, the same at every export.</summary>
+    static ulong Hash(string of, HashSet<ulong> used)
+    {
+        for (int retry = 0; ; retry++)
+        {
+            byte[] digest = SHA256.HashData(Encoding.UTF8.GetBytes($"{of}\n{retry}"));
+            ulong hash = BinaryPrimitives.ReadUInt64LittleEndian(digest) | PrefabStamps.HighBits;
+            if (used.Add(hash)) return hash;
+        }
+    }
+
+    static double Distance(float[] a, float[] b) => Math.Sqrt((a[0] - b[0]) * (a[0] - b[0])
+        + (a[1] - b[1]) * (a[1] - b[1]) + (a[2] - b[2]) * (a[2] - b[2]));
+
+    static IEnumerable<Dictionary<string, object?>> Entries(object? list) =>
+        (list as List<object?>)?.OfType<Dictionary<string, object?>>() ?? [];
+}

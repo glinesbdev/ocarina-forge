@@ -57,6 +57,7 @@ internal static class LongshotExport
         var known = new List<Original>();
         var used = new HashSet<ulong>();
         var foreign = new List<ForeignCopy>();
+        var prefabs = new PrefabNodes([], []);
         var changes = new MapEdits(dump, request.RemoveActors, request.RomFsFiles, id,
             new ProjectSchedules(dump, projectDir), warnings);
         using var parts = new PartCheck();
@@ -76,8 +77,8 @@ internal static class LongshotExport
                 if (!IsBankPath(banc) || (path != MapPaths.ForBanc(banc).Scene && path != ProjectPaths.LegacyMapScene)
                     || !dump.Exists(banc))
                     throw new InvalidOperationException($"Could not find the original placement bank for {path}.");
-                Collect(dump, banc, map, manifest!, id, edits, additions, known, used, foreign, parts, changes,
-                    collision, warnings);
+                Collect(dump, banc, map, manifest!, id, edits, additions, known, used, foreign, prefabs, parts,
+                    changes, collision, warnings);
             }
             finally
             {
@@ -86,6 +87,7 @@ internal static class LongshotExport
         }
         // A copy can come from a map that is read later, so match these after every bank is known.
         AddForeignCopies(dump, request, id, known, used, foreign, additions, changes, collision, warnings);
+        AddPrefabs(dump, id, prefabs, used, additions, changes, collision, warnings);
         changes.Finish();
         warnings.AddRange(ModelEdits.Check(projectDir, manifest!));
         var text = GameTextEdits.Collect(dump, manifest!, projectDir, request.RomFsFiles,
@@ -335,17 +337,121 @@ internal static class LongshotExport
     static ForeignCopy Foreign(ulong hash, Node node, Transform3D transform, string path, string age,
         (string Path, string Kind)[] targets, string key, List<string> warnings)
     {
-        ulong.TryParse(node.GetMeta(NewHashMeta, "").AsString(), NumberStyles.AllowHexSpecifier,
-            CultureInfo.InvariantCulture, out ulong chosen);
+        ulong chosen = ChosenHash(node);
         return new ForeignCopy(hash, HasRecordedHash(node), node.SceneFilePath, transform, path, age, targets, chosen,
             node.Name.ToString().EndsWith($"_{chosen:x}", StringComparison.Ordinal), key,
             MapEdits.Parameters(node, age, path, warnings), node.HasMeta(MapEdits.RailMeta));
     }
 
+    static ulong ChosenHash(Node node) => ulong.TryParse(node.GetMeta(NewHashMeta, "").AsString(),
+        NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out ulong hash) ? hash : 0;
+
+    /// <summary>A prefab's part as a map has it.</summary>
+    /// <param name="Prefab">The node of the prefab it is under, or empty.</param>
+    /// <param name="Scene">The model it is an instance of, or empty for a marker.</param>
+    sealed record PrefabNode(string Map, string Prefab, string Source, string Actor, string Scene,
+        Transform3D Transform, string Path, string Key, ulong Chosen, (string Path, string Kind)[] Targets,
+        IReadOnlyDictionary<string, object?>? Parameters, IReadOnlyDictionary<string, object?>? Presence,
+        bool Follows);
+
+    sealed record PrefabNodes(List<PrefabNode> Parts, List<StampedGroup> Groups);
+
+    /// <summary>The story condition a prefab's part is to have, or null.</summary>
+    static IReadOnlyDictionary<string, object?>? Presence(Node node, string path, List<string> warnings)
+    {
+        if (!node.HasMeta(PrefabPlacer.PresenceMeta)) return null;
+        var meta = node.GetMeta(PrefabPlacer.PresenceMeta);
+        if (meta.VariantType == Variant.Type.Dictionary)
+        {
+            var held = meta.AsGodotDictionary();
+            if (held.TryGetValue("FlagName", out var flag) && flag.VariantType == Variant.Type.String
+                && flag.AsString().Length > 0)
+            {
+                bool Is(string key) => held.TryGetValue(key, out var value) && value.AsBool();
+                return new Dictionary<string, object?>(StringComparer.Ordinal)
+                {
+                    ["FlagName"] = flag.AsString(), ["IsCheckLazy"] = Is("IsCheckLazy"),
+                    ["IsNegation"] = Is("IsNegation"),
+                };
+            }
+        }
+        warnings.Add($"{path}: {PrefabPlacer.PresenceMeta} is not a dictionary naming a flag in FlagName, so the "
+            + "part is exported without a condition.");
+        return null;
+    }
+
+    /// <summary>
+    /// Adds the parts of the prefabs placed in the maps, read from the dump, then ties them together as what they are
+    /// made from is tied: their links, and the logic groups their prefabs ask for.
+    /// </summary>
+    static void AddPrefabs(DumpFolder dump, string modId, PrefabNodes prefabs, HashSet<ulong> used,
+        Dictionary<string, List<PlacementAddition>> additions, MapEdits changes, Collision collision,
+        List<string> warnings)
+    {
+        if (prefabs.Parts.Count == 0) return;
+        var placements = new PrefabPlacements(dump);
+        var placed = new List<StampedPart>();
+        var conditions = new Dictionary<ulong, IReadOnlyDictionary<string, object?>>();
+        // Of two copies of a prefab, the one that comes first by name keeps the hashes both carry.
+        foreach (var node in prefabs.Parts.OrderBy(node => node.Path, StringComparer.Ordinal))
+        {
+            if (!PrefabStamps.TryParseSource(node.Source, out string bank, out ulong from))
+            {
+                warnings.Add($"{node.Path}: {node.Source} does not name a placement, so it is not exported.");
+                continue;
+            }
+            if (placements.Find(bank, from, node.Actor, out string? why) is not { } source)
+            {
+                warnings.Add($"{node.Path}: it is not exported, because the dump differs from where it was placed "
+                    + $"({why}).");
+                continue;
+            }
+            if (node.Scene.StartsWith("res://models/", StringComparison.Ordinal)
+                && node.Scene != ProjectPaths.ModelScene(source.Gyaml))
+            {
+                warnings.Add($"{node.Path}: replacing a prefab part with a different model is not exported.");
+                continue;
+            }
+            // The game's links stay within a file, so a part goes in the kind its placement is in.
+            string kind = node.Follows || !bank.Contains("_Dynamic.", StringComparison.Ordinal) ? "static" : "dynamic";
+            string target = node.Targets.OrderBy(item => item.Kind == kind ? 0 : 1).First().Path;
+            ulong hash = AddCopy(modId, target, source, node.Transform, node.Path, node.Key, node.Parameters, used,
+                additions, changes, collision, new CollisionSource(bank, source.Hash), warnings, node.Chosen,
+                PrefabStamps.HighBits);
+            if (hash == 0) continue;
+            placed.Add(new StampedPart(node.Map, node.Prefab, node.Path, bank, source, target, hash,
+                Vector(node.Transform.Origin)));
+            if (node.Presence is { } presence) conditions[hash] = presence;
+        }
+
+        var links = PrefabExport.Links(placed, warnings);
+        foreach (var part in placed)
+        {
+            var extra = links.Extra.TryGetValue(part.Hash, out var found)
+                ? new Dictionary<string, object?>(found, StringComparer.Ordinal)
+                : new Dictionary<string, object?>(StringComparer.Ordinal);
+            if (conditions.TryGetValue(part.Hash, out var presence)) extra["Presence"] = presence;
+            if (extra.Count == 0) continue;
+            var list = additions[part.Target];
+            int at = list.FindIndex(item => item.Hash == part.Hash);
+            list[at] = list[at] with { Extra = extra };
+        }
+        var groups = PrefabExport.Groups(dump, modId, prefabs.Groups.Distinct(), placed, warnings);
+        foreach (var (bank, group) in groups) changes.Bank(bank).Groups.Add(group);
+        if (placed.Count == 0) return;
+        string banks = string.Join(", ", placed.Select(part => part.Target).Distinct().Order(StringComparer.Ordinal));
+        string modules = string.Join(", ", groups.Select(item => item.Group.Module).Distinct());
+        string flags = string.Join(", ", conditions.Values.Select(item => (string)item["FlagName"]!).Distinct());
+        warnings.Add($"Added {placed.Count} prefab parts to {banks}, with {links.Links} of the game's links"
+            + (modules.Length == 0 ? "." : $" and the logic groups {modules}.")
+            + (flags.Length == 0 ? "" : $" Parts that depend on story flags: {conditions.Count} ({flags}).")
+            + " Whether they work in this map is not checked.");
+    }
+
     static void Collect(DumpFolder dump, string banc, Node3D map, ManifestDocument manifest, string modId,
         Dictionary<string, List<PlacementEdit>> edits, Dictionary<string, List<PlacementAddition>> additions,
-        List<Original> known, HashSet<ulong> used, List<ForeignCopy> foreign, PartCheck parts, MapEdits changes,
-        Collision collision, List<string> warnings)
+        List<Original> known, HashSet<ulong> used, List<ForeignCopy> foreign, PrefabNodes prefabs, PartCheck parts,
+        MapEdits changes, Collision collision, List<string> warnings)
     {
         if (map.GetNodeOrNull<Node3D>("Actors") is null)
             throw new InvalidOperationException($"{map.SceneFilePath} has no Actors node.");
@@ -364,7 +470,7 @@ internal static class LongshotExport
         // Actors still in the map in a form that is not exported.
         var local = new HashSet<ulong>();
         // Walk the whole map. An actor pasted onto the map root is as much a placement as one under Actors.
-        foreach (var child in map.GetChildren()) Visit(child, Transform3D.Identity, child.Name.ToString());
+        foreach (var child in map.GetChildren()) Visit(child, Transform3D.Identity, child.Name.ToString(), "");
 
         foreach (var (hash, instances) in edited.OrderBy(pair => pair.Key))
         {
@@ -398,9 +504,9 @@ internal static class LongshotExport
                 original = named[0];
                 foreach (var copy in valid.Where(instance => instance != original).OrderBy(instance => instance.Path, StringComparer.Ordinal))
                 {
-                    if (!AddCopy(modId, target, actor, copy.Transform, copy.Path, copy.Key,
+                    if (AddCopy(modId, target, actor, copy.Transform, copy.Path, copy.Key,
                             MapEdits.Parameters(copy.Node, age, copy.Path, warnings), used, additions, changes,
-                            collision, new CollisionSource(target, actor.Hash), warnings))
+                            collision, new CollisionSource(target, actor.Hash), warnings) == 0)
                         continue;
                     if (actor.SourceRecord?.ContainsKey("Phive") == true)
                         warnings.Add($"{copy.Path}: duplicate exported with its parameters. Links are not copied.");
@@ -431,9 +537,33 @@ internal static class LongshotExport
             return node.Name == $"{ProjectPaths.Safe(actor.Gyaml)}_{canonical}";
         }
 
-        void Visit(Node node, Transform3D parent, string path)
+        void Visit(Node node, Transform3D parent, string path, string prefab)
         {
             var transform = node is Node3D spatial ? spatial.TopLevel ? spatial.Transform : parent * spatial.Transform : parent;
+            if (node.HasMeta(PrefabPlacer.NameMeta))
+            {
+                prefab = path;
+                foreach (string source in node.GetMeta(PrefabPlacer.GroupsMeta, System.Array.Empty<string>())
+                    .AsStringArray())
+                {
+                    if (PrefabStamps.TryParseSource(source, out string bank, out ulong group))
+                        prefabs.Groups.Add(new StampedGroup(map.SceneFilePath, prefab, bank, group));
+                    else warnings.Add($"{path}: {source} does not name a logic group.");
+                }
+            }
+            // A prefab's part names the placement it is made from, so it needs no model to be exported.
+            if (node is Node3D part && node.HasMeta(PrefabPlacer.SourceMeta))
+            {
+                prefabs.Parts.Add(new PrefabNode(map.SceneFilePath, prefab, part.GetMeta(PrefabPlacer.SourceMeta)
+                        .AsString(), part.GetMeta(PrefabPlacer.ActorMeta, "").AsString(), part.SceneFilePath,
+                    transform, path, MapEdits.Key(map, part), ChosenHash(part), sources,
+                    MapEdits.Parameters(part, age, path, warnings), Presence(part, path, warnings),
+                    part.HasMeta(MapEdits.RailMeta)));
+                changes.Links(map, part, path);
+                if (part.SceneFilePath.StartsWith("res://models/", StringComparison.Ordinal))
+                    parts.Check(part, path, warnings);
+                return;
+            }
             if (node is Node3D actorNode && node.SceneFilePath.StartsWith("res://models/", StringComparison.Ordinal))
             {
                 ulong hash = PlacementHash(actorNode, age);
@@ -464,7 +594,7 @@ internal static class LongshotExport
                 warnings.Add($"{path}: a mesh on its own is not an actor and is not exported. "
                     + "Copy the whole actor that has it.");
             if (node is Path3D line) changes.Path(map, line, transform, path, sources);
-            foreach (var child in node.GetChildren()) Visit(child, transform, $"{path}/{child.Name}");
+            foreach (var child in node.GetChildren()) Visit(child, transform, $"{path}/{child.Name}", prefab);
         }
     }
 
@@ -565,8 +695,8 @@ internal static class LongshotExport
             // Keep the static or dynamic kind the actor had. A map with one bank takes either.
             string kept = copy.Follows ? "static" : source.Actor.Source;
             string target = copy.Targets.OrderBy(item => item.Kind == kept ? 0 : 1).First().Path;
-            if (!AddCopy(modId, target, source.Actor, copy.Transform, copy.Path, copy.Key, copy.Parameters, used,
-                    additions, changes, collision, new CollisionSource(source.Bank, source.Actor.Hash), warnings))
+            if (AddCopy(modId, target, source.Actor, copy.Transform, copy.Path, copy.Key, copy.Parameters, used,
+                    additions, changes, collision, new CollisionSource(source.Bank, source.Actor.Hash), warnings) == 0)
                 continue;
             warnings.Add($"{copy.Path}: copied from {source.Bank} into {target} with its parameters. "
                 + "The game's links and rails are not copied.");
@@ -584,9 +714,9 @@ internal static class LongshotExport
             // Only an actor of the static file can follow a rail.
             string? kind = instance.Follows ? "static" : kinds.GetValueOrDefault(gyaml);
             string target = instance.Targets.OrderBy(item => item.Kind == kind ? 0 : 1).First().Path;
-            if (!AddCopy(modId, target, new ActorPlacement { Gyaml = gyaml }, instance.Transform, instance.Path,
+            if (AddCopy(modId, target, new ActorPlacement { Gyaml = gyaml }, instance.Transform, instance.Path,
                     instance.Key, instance.Parameters, used, additions, changes, collision, null, warnings,
-                    instance.Chosen)) continue;
+                    instance.Chosen) == 0) continue;
             warnings.Add($"{instance.Path}: added {gyaml} to {target} as a new actor with "
                 + (instance.Parameters is { Count: > 0 } ? "your parameters. " : "default settings. ")
                 + (!kinds.ContainsKey(gyaml)
@@ -595,22 +725,25 @@ internal static class LongshotExport
         }
     }
 
-    static bool AddCopy(string modId, string target, ActorPlacement actor, Transform3D transform, string path,
+    /// <param name="chosen">The hash to use if no other placement has it, or zero.</param>
+    /// <param name="bits">Bits a hash made here has besides those every one has.</param>
+    /// <returns>The new placement's hash, or zero when it cannot be added.</returns>
+    static ulong AddCopy(string modId, string target, ActorPlacement actor, Transform3D transform, string path,
         string key, IReadOnlyDictionary<string, object?>? edited, HashSet<ulong> used,
         Dictionary<string, List<PlacementAddition>> additions, MapEdits changes, Collision collision,
-        CollisionSource? source, List<string> warnings, ulong chosen = 0)
+        CollisionSource? source, List<string> warnings, ulong chosen = 0, ulong bits = 0)
     {
         if (!TryPose(transform, actor, out var angles, out var scale))
         {
             warnings.Add($"{path}: the actor has an unsupported transform, such as a skew, and is not exported.");
-            return false;
+            return 0;
         }
         ulong hash = chosen;
         int retry = 0;
         while (hash == 0 || !used.Add(hash))
         {
             byte[] digest = SHA256.HashData(Encoding.UTF8.GetBytes($"{modId}\n{target}\n{path}\n{retry++}"));
-            hash = (BinaryPrimitives.ReadUInt64LittleEndian(digest) & ((1UL << 62) - 1)) | (1UL << 62);
+            hash = (BinaryPrimitives.ReadUInt64LittleEndian(digest) & ((1UL << 62) - 1)) | (1UL << 62) | bits;
         }
         if (!additions.TryGetValue(target, out var list)) additions.Add(target, list = []);
         var original = PlacementParameters.Of(actor);
@@ -621,7 +754,7 @@ internal static class LongshotExport
         collision.Added(target, placed, source, path);
         // A new placement has none of the game's links yet.
         changes.Place(key, target, hash, null);
-        return true;
+        return hash;
     }
 
     internal static ulong PlacementHash(Node3D node, string age)
