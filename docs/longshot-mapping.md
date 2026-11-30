@@ -1,7 +1,25 @@
 # Longshot mapping
 
-Forge exports a Longshot mod folder, `mods/<owner>/<name>/`, containing `mod.json`, placement patches, text patches for changed `.po` lines, and an empty `romfs/`. A patch names the original Static or Dynamic banc and identifies a placement by its 64-bit hash. Position, rotation in radians, and scale use `Translate`, `Rotate`, and `Scale`.
+Forge exports a Longshot mod folder, `mods/<owner>/<name>/`, containing a manifest (`mod.toml`, or `mod.json` in a game folder's `mods`), typed patches, text patches for changed `.po` lines, a `romfs/` (empty unless `mod/romfs/` has files), and whatever else [the project's mod folder](godot-project.md#files-of-your-mod) holds. For a `mod.toml` mod, a `Scale` or `Rotate` that the original placement lacks is added by a key patch at the actor's position in the bank; see [the format notes](formats.md#longshot-manifest-and-added-placement-fields). A patch names the original Static or Dynamic banc and identifies a placement by its 64-bit hash. Position, rotation in radians, and scale use `Translate`, `Rotate`, and `Scale`.
 
-Shared instances resolve to the original placement hash for each age. A duplicate of a generated instance is an `add` placement with a separate ID, the original actor class, and the new transform. Longshot creates the placement using that actor's defaults. A new instance of a generated or asset library model is added the same way. Map-specific links, behavior parameters, and baked collision are separate concerns.
+Shared instances resolve to the original placement hash for each age. A duplicate of a generated instance is an `add` placement with a separate ID, the original actor class, and the new transform. Longshot creates the placement using that actor's defaults. A new instance of a generated or asset library model is added the same way. A copy keeps the original's `Dynamic` values; links, rails, and baked collision are not copied.
+
+## What each edit becomes
+
+| In the project | Longshot patch | Notes |
+| --- | --- | --- |
+| Moved, rotated, or scaled actor | `placements` `set` | A missing `Scale` or `Rotate` is an `ops` `add` by position |
+| Copied or new actor | `placements` `add` | With its `Dynamic` values |
+| Deleted actor, with **Remove deleted actors** on | `placements` `remove` | In `<bank>.remove.json`, applied last |
+| `ocarina_params` | `placements` `set` `Dynamic/<key>`; `ops` `add` or `remove` by position for keys | |
+| `ocarina_link`, `ocarina_rail` | `placements` `set` with `link` or `rail` | In `<bank>.later.json`. A rail is walked only by an actor whose [schedule walks one](formats.md#who-walks-a-rail) |
+| A changed or new `Path3D` rail | `rails` `remove` and `add` | In `<bank>.0rails.json`, applied first |
+| `mod/data/` | `rows` for a table, `ops` otherwise | |
+| `mod/patches/` | as written: `flow`, `flags`, and the rest | |
+| `mod/romfs/`, `mod/textures/`, `mod/music/` | files, texture pack, content module `sound()` | |
+
+Longshot applies one mod's patches of a file in the order of the patch files' names, which is why the bank files are named as they are ([format notes](formats.md#how-longshot-applies-patches)).
+
+Not made by Forge: removing a link, deleting a rail, new switches or actions in an event flow beyond what a `flow` patch can express, and the content module calls other than `sound()` (write those in `mod/src/`).
 
 See [the export workflow](godot-project.md#export-a-longshot-placement-mod), [format notes](formats.md), and [Longshot's placement patch documentation](https://git.magicbean.dev/MagicBeanDev/Longshot/src/branch/mod-api/docs/modding/files.md).

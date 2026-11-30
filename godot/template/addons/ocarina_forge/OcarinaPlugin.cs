@@ -1,4 +1,5 @@
 using Godot;
+using OcarinaForge.Import;
 using OcarinaForge.Project;
 
 namespace OcarinaForge.Generated;
@@ -92,11 +93,12 @@ public partial class OcarinaPlugin : EditorPlugin
                 EditorInterface.Singleton.SaveAllScenes();
                 var result = LongshotExport.Export(projectDir, output, modId.Text.Trim());
                 foreach (string warning in result.Warnings) GD.PushWarning(warning);
-                bool wrote = result.Changes > 0 || result.TextLines > 0;
+                bool wrote = result.Wrote;
                 status.Text = wrote
-                    ? $"Exported {result.Changes} placement changes across {result.Banks} banks, "
-                        + $"and {result.TextLines} text lines in {result.Languages} languages.\n{result.Output}\nTurn the mod on in Longshot if it is off."
-                    : "No placement or text changes to export.";
+                    ? $"Exported {result.Changes} map changes across {result.Banks} banks, "
+                        + $"{result.TextLines} text lines in {result.Languages} languages, and {result.ModFiles} "
+                        + $"files from the mod folder.\n{result.Output}\nTurn the mod on in Longshot if it is off."
+                    : "No changes to export.";
                 if (wrote)
                 {
                     request = ManifestStore.LoadRequest(projectDir);
@@ -113,6 +115,25 @@ public partial class OcarinaPlugin : EditorPlugin
                 GD.PushError(ex.ToString());
             }
         };
+        var remove = new CheckBox
+        {
+            Text = "Remove deleted actors",
+            TooltipText = "An actor deleted from a map is taken out of the game by the mod.",
+            ButtonPressed = request.RemoveActors,
+            Disabled = request.ModelsOnly,
+        };
+        remove.Toggled += on =>
+        {
+            // The asset library writes the same file, so read it again before changing it.
+            request = ManifestStore.LoadRequest(projectDir);
+            request.RemoveActors = on;
+            ManifestStore.SaveRequest(projectDir, request);
+        };
+        var mapTools = new MapEditDock { UndoRedo = GetUndoRedo() };
+        if (!request.ModelsOnly) root.AddChild(mapTools);
+        else mapTools.QueueFree();
+        root.AddChild(remove);
+        if (!request.ModelsOnly) AddModFiles(root, status, projectDir);
         root.AddChild(new Label { Text = "Longshot mod ID" });
         root.AddChild(modId);
         root.AddChild(export);
@@ -127,6 +148,51 @@ public partial class OcarinaPlugin : EditorPlugin
             AddControlToDock(DockSlot.RightUl, _library);
         }
 #pragma warning restore CS0618
+    }
+
+    /// <summary>The project's own mod files: the folder of them, and copies of the game's data files to edit.</summary>
+    static void AddModFiles(VBoxContainer root, Label status, string projectDir)
+    {
+        var folder = new Button { Text = "Open mod files folder" };
+        folder.Pressed += () =>
+        {
+            ModOverlay.Create(projectDir);
+            OS.ShellOpen(ModOverlay.Path(projectDir));
+            status.Text = "What you put in the mod folder goes into the exported mod. README.md there says where.";
+        };
+        var file = new LineEdit
+        {
+            PlaceholderText = "Game file, or an actor's name",
+            TooltipText = "A data file of the game by its path, such as RSDB/ActorInfo.Product.111.rstbl.byml.zs.",
+        };
+        var edit = new Button { Text = "Edit a game file" };
+        edit.Pressed += () => status.Text = EditData(projectDir, file.Text.Trim());
+        root.AddChild(folder);
+        root.AddChild(file);
+        root.AddChild(edit);
+    }
+
+    /// <summary>Copies a data file into the mod folder as JSON, or lists an actor's.</summary>
+    internal static string EditData(string projectDir, string path)
+    {
+        try
+        {
+            if (path.Length == 0) return "Enter a game file's path, or an actor's name to see its files.";
+            var dump = DumpFolder.Open(ManifestStore.LoadRequest(projectDir).Dump);
+            var inside = DataEdits.ActorFiles(dump, path);
+            if (inside.Count > 0)
+            {
+                GD.Print($"{path} has these data files:\n{string.Join('\n', inside)}");
+                return $"{path} has {inside.Count} data files, listed in the Output panel. Enter one of those paths.";
+            }
+            ModOverlay.Create(projectDir);
+            string written = DataEdits.Create(dump, ModOverlay.Path(projectDir), path);
+            return $"Edit the values under \"data\" in {written}, then export the mod.";
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or ImportException or IOException)
+        {
+            return ex.Message;
+        }
     }
 
     public override void _ExitTree()

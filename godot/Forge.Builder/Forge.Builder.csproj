@@ -1,6 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
+    <ApplicationIcon>Assets/forge-icon.ico</ApplicationIcon>
     <TargetFramework>net8.0</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
@@ -8,6 +9,7 @@
     <RootNamespace>OcarinaForge.Builder</RootNamespace>
   </PropertyGroup>
   <ItemGroup>
+    <AvaloniaResource Include="../template/forge-icon.png" Link="Assets/forge-icon.png" />
     <PackageReference Include="Avalonia.Desktop" Version="12.0.5" />
     <PackageReference Include="Avalonia.Themes.Fluent" Version="12.0.5" />
     <ProjectReference Include="../Forge.Cli/Forge.Cli.csproj" />

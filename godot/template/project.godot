@@ -7,7 +7,7 @@ config/name="Ocarina Forge"
 config/description="Godot project generated from a local dump. Game files stay on the machine that owns the dump."
 run/main_scene="res://main.tscn"
 config/features=PackedStringArray("4.7", "C#")
-config/icon="res://icon.svg"
+config/icon="res://forge-icon.png"
 
 [display]
 

@@ -55,6 +55,8 @@ public sealed class ActorPlacement
     public ulong Hash { get; init; }
     public string Name { get; init; } = "";
     public string Source { get; init; } = "";
+    /// <summary>Its place in its file's <c>Actors</c> list, or -1 for an actor that was not read from one.</summary>
+    public int Index { get; init; } = -1;
     public IReadOnlyDictionary<string, object?>? SourceRecord { get; init; }
     public double X { get; init; }
     public double Y { get; init; }
@@ -78,9 +80,9 @@ public static class ActorList
         var found = new List<ActorPlacement>();
         if (document is not Dictionary<string, object?> root) return found;
         if (root.GetValueOrDefault("Actors") is not List<object?> actors) return found;
-        foreach (var item in actors)
+        for (int index = 0; index < actors.Count; index++)
         {
-            if (item is not Dictionary<string, object?> actor) continue;
+            if (actors[index] is not Dictionary<string, object?> actor) continue;
             string gyaml = Text(actor, "Gyaml");
             var (x, y, z) = Vec(actor, "Translate");
             var (rx, ry, rz) = Vec(actor, "Rotate");
@@ -92,6 +94,7 @@ public static class ActorList
                 Hash = Hash(actor),
                 Name = Text(actor, "Name"),
                 Source = source,
+                Index = index,
                 SourceRecord = actor,
                 X = x, Y = y, Z = z,
                 Rx = rx, Ry = ry, Rz = rz,

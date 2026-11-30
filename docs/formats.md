@@ -86,7 +86,77 @@ A `texts` patch has `target` (the `Mals` archive), `file` (the message file in i
 
 That branch's `content` crate was built outside the game and given Forge's patches for every line of the 16 archives with one character appended: 8,368 patch files parsed, every op applied, and all 330,309 texts came out byte for byte as expected, 217,835 of them with a brace form. Seven lines cannot be written because a `201:10` tag holds more than 255 parameter bytes; those shown were in `pl_PL`. No game run has loaded one of Forge's text patches.
 
-The same branch loads a player's mods only from the profile's `mods` folder, in the order of `profile.json`; the game folder's `mods` is not read. A folder with a `mod.json` (or `mod.toml`) there is a mod, at `mods/<owner>/<name>/` of its id or directly in `mods`. The `editor-mod` build `806715ede` reads the game folder's `mods`, and its `host/mod_text.h` writes no control tags.
+The same branch loads a player's mods only from the profile's `mods` folder, in the order of `profile.json`; the game folder's `mods` is not read. A folder with a `mod.json` (or `mod.toml`) there is a mod, at `mods/<owner>/<name>/` of its id or directly in `mods`. The `editor-mod` build `806715ede` reads the game folder's `mods`, and its `host/mod_text.h` writes no control tags. Newer `mod-api` builds read only `mod.toml` (next section).
+
+## Placement files: parameters, links, and rails
+
+Read on 2026-11-29 from the 160 `Banc/*/*.bcett.byml.zs` files of the dump in use (data tables version 110).
+
+- Actor keys seen: `Gyaml`, `Hash` (uint64), `SRTHash` (uint32), `Phive`, `Translate`, `Rotate`, `Scale`, `Name`, `Dynamic`, `Links`, `Rails`, `MoveRadius`, `Presence`, `Bakeable`, `IsPhysicsStable`, `IsForceActive`, `ExtraCreateRadius`.
+- `Dynamic` is the placement's own settings. Its values here are only bool, int, float, string, and lists.
+- `Links` entries are `Dst` and `Src` (uint64 placement hashes) with `Gyaml` and `Name` both `Reference`. An actor's `Rails` entries are `Dst` (a rail hash), `Gyaml`, and `Name`.
+- Root keys: `Actors`, `Rails`, `AiGroups` (`Hash`, `Logic`, `References` of `Id`, `Path`, `Reference`), `SimultaneousGroups` and `FarDeleteGroups` (lists of hashes), `PhiveHeader`, `PlgGdTable`, `FilePath`.
+- Rails appear only in static files (53 files, 629 rails). A rail has `Hash`, `IsClosed`, `Points`, and usually `Gyaml` and `Name`; a few have `Dynamic`. Kinds: none 196, `Guide` 182, `NavigationMeshRoad` 176, `MiniGameHitTargetConnectable` 45, `SoundControl` 15, `Route` 14, `GambleRaceConnectable` 1.
+- A point has `Hash` and `Translate`, and may have `Control0` and `Control1` (absolute positions of the curve's handles), `NextDistance`, `PrevDistance`, `Gyaml`, `Dynamic` (such as `WaitFrame`), `Rotate`, `RouteWidth`, and `Connections` (`RailHash`, `RailPointIndex`).
+- The distances are the length of the cubic curve between the points: 2,670 of 2,718 match within 1 percent (11 match the straight distance, 37 neither). The first point of an open rail has no `PrevDistance` and its last no `NextDistance`; a closed rail's points have both.
+- Streamed sounds are `Sound/Resource/Stream/<name>.bwav`. Most textures are one to a file, `Tex/<name>.bntx.zs`.
+
+## Who walks a rail
+
+Read on 2026-11-29 from the dump and Longshot's `docs/dev/reference/content.md` ("Paths and patrols") at `816d23549`.
+
+- A placement's `Rails` reference alone does not move a character. The actor's schedule has to hold the action that walks it: `ActionType` is the MurmurHash3 of `Wander1`, in `DefaultSchedule/ActionSchedule` or a state under `ConditionalSchedule`. Its `Setting/MovingAS` names another gait (`Run`, `Walk_Slowly`, `LookingFor_Walk`, `Swim_Walk`, `FlyMove`); without it the actor's own walk.
+- The schedule is found through the actor's pack: `Actor/<name>.engine__actor__ActorParam.bgyml`, `Components/AIScheduleRef`, else the same in its `$parent`. The reference (`?Component/AIScheduleParam/<name>...bgyml`, or `Work/...gyml`) is a file of the RomFS, and a schedule may build on a `$parent` too.
+- Placements naming rails, all banks: 207 references to `Guide` rails, 92 to rails with no kind, 48 `MiniGameHitTargetConnectable`, 27 `SoundControl`, 1 `Route`, 1 `GambleRaceConnectable`. 79 actors follow `Guide` rails; 29 of them have no schedule (moving objects, enemies), and most of the rest have `Wander1`.
+- Walk and run animations move the `Root` bone forward over one loop: 1.13 m in 60 frames for a Hylian child's `Def_Move_Walk`. At 30 frames a second (assumed, as for Forge's other animations; Longshot reads the same rate for a rail point's `WaitFrame`) the previews ran at 0.23 to 0.6 m/s walking Hylians, 1.87 m/s a cucco's `Move_Run`, and 2.39 m/s a dog's. The speeds were not measured in the game.
+
+## How Longshot applies patches
+
+Read from `mod-api` `816d23549` (`game/crates/content/src/patch`, `merge.rs`, `evfl.rs`).
+
+- A patch file is under 1 MiB and has at most 10,000 ops of one kind. The patches of one target apply by the mods' order and then by the patch file's path, so one mod's files apply in name order.
+- A new JSON number becomes an int, an int64 or uint64 when too large, or a float when written with a fraction or exponent. A `set` of a single value keeps the type the file has unless `type` names another; a `set` of a list or dictionary replaces it with the inferred types. Only a `set` (and a key `add`) can name a type.
+- `placements`: `add` takes a whole placement, and its `Translate`, `Rotate`, and `Scale` become floats and `SRTHash` a uint. `set` needs the path to exist. `remove` takes only the hash and leaves references to it. `set` with `link` or `rail` adds or replaces the reference to the same kind of target and grows `MoveRadius`; both ends are in the same file.
+- `rails` `add` types each point's `Hash`, vectors, distances, and `WaitFrame` itself; other numbers are inferred.
+- `rows` `set` needs the path to exist inside the row. `add` puts the row at its sorted place.
+- A `flow` patch adds action events and bool-flag branches to a flow, using actors and actions the flow already has.
+- Checked on this PC with Longshot's own `content` crate and the dump's files: Forge's data-file patches for 1,058 to 1,447 files a run (three random runs, about 13,000 edits) applied and matched the edits, apart from two keys that were not hashes, which Forge now leaves out; map patches (removal, parameters, a copy, a link, a rail change) applied to a real bank; and the `files.md` flow example and a new flag applied to `Dm_SY_Ocarina` and the flag list. None of this was run in the game.
+
+## Longshot manifest and added placement fields
+
+Read from source on 2026-11-29: `editor-mod` `806715ede`, and `mod-api` `5c1cd9f5b` and `6c87b497`.
+
+| Build | Manifest read | `placements` op `add` with a `path` (a new field on a placement) |
+| --- | --- | --- |
+| `806715ede` | `mod.json` only | Adds that key (`host/mod_patch.c`, `read_place_op`) |
+| `5c1cd9f5b` | `mod.toml` or `mod.json`; a mod holding both is refused | Refused |
+| `6c87b497` | `mod.toml` only; a `mod.json` is not read (`docs/modding/manifest.md`) | Refused |
+
+- `mod.toml` needs `id`, `name` (1 to 128 bytes) and `version` (`major.minor.patch`). A mod that only changes files needs no permissions. An id half is 1 to 64 of `a-z 0-9 . _ -`, starting and ending with a letter or digit, with no two of `. _ -` together; `longshot` and `system` are reserved.
+- In `6c87b497`, a folder with `romfs/` and no `mod.toml` is a plain file mod: its `patches/` still apply, and it is named `local/<path under mods>` (`game/crates/api/src/loader/mod.rs`, `find_mods` and `build_layers`).
+- In `mod-api` (`game/crates/content/src/patch/parse.rs`), a placement `add` takes the whole placement and no `path`, and a `set` of a field the placement lacks fails (`its path is not in the document`). A patch file with an op that does not parse is refused whole.
+- A key patch (`ops`) can add the field: `{"op": "add", "path": "Actors/<index>/Scale", "value": [1.0, 1.0, 1.0]}`, where the index is the placement's position in the file's `Actors` list. A number without a decimal point becomes an integer there. Placement `add`s go to the end of the list, so they do not move earlier positions; a `remove` does.
+
+Checked on 2026-11-29: the patch reader's own source files from `6c87b497`, built outside the game, parsed all three patches of a Forge export of a real map (one placement moved and scaled, one added, one text line). The two placement patches were applied to the dump's bank with no failed op, and the scaled actor had float `Translate` and `Scale`. The text patch was parsed, not applied. The manifest was read with another TOML parser, not Longshot's. Nothing was run in the game.
+
+### Run in the game
+
+On 2026-11-29 the owner reported that a Forge mod showed in the game: a `mod.toml` and one `placements` patch with six whole-actor `add`s to a map's static bank, in a profile at `mods/<name>/`, switched on in `profile.json`, on `mod-api` `816d23549` built on Windows 10 with the three local fixes below. Added `Scale`/`Rotate` fields and text patches were not part of that mod.
+
+- A placement `add` makes whole numbers in `Translate`, `Rotate` and `Scale` floats, and sets `Hash` and `Phive/Placement/ID` itself (`game/crates/content/src/patch/apply.rs`).
+- A folder holding a manifest is found up to four levels below `mods`. A mod with a manifest that `profile.json` does not list starts off.
+- This commit reads no `mod.json`; one beside the `mod.toml` did no harm.
+- Start a profile through `longshot-builder play`: the sandboxed game cannot write `profile.json` or the settings itself.
+
+Unfixed, `816d23549` did not work with a profile on Windows. Its own file tests are written to run under Wine.
+
+| Fault seen | Cause | Local fix |
+| --- | --- | --- |
+| Start ends: the saves folder "could not be made" | `host/hos_main.c` chose the save folder before the sandbox's file layer was in, and kept the refusal | Skip that early call inside the AppContainer |
+| Start ends: "the game cannot write there" | `builder/crates/build-core/src/files_windows.rs` opened a file without `FILE_READ_ATTRIBUTES`, so its own link check failed on write-only opens | `open_in` adds that right to its open |
+| Profile mods reported "not in the profile" | The handle given to the game lacked that right, so `std::fs::symlink_metadata` was denied | The handle given carries it too, as `CreateFileW`'s does |
+
+The same commit built without `LONGSHOT_ROOT` set to a plain path failed to compile: the builder found its checkout as a `\\?\` path, and the compiler did not follow includes there.
 
 ## Game data flags
 

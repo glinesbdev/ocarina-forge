@@ -103,6 +103,10 @@ public sealed class ProjectRequest
     [JsonPropertyName("libraryActors")]
     public List<string> LibraryActors { get; set; } = [];
 
+    /// <summary>Whether a mod takes out of the game the actors deleted from a map.</summary>
+    [JsonPropertyName("removeActors")]
+    public bool RemoveActors { get; set; }
+
     /// <summary>The Longshot mods folder last exported to.</summary>
     [JsonPropertyName("modsFolder")]
     public string ModsFolder { get; set; } = "";

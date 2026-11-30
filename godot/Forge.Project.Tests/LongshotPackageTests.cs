@@ -19,24 +19,32 @@ public sealed class LongshotPackageTests
             var edits = new Dictionary<string, List<LongshotPackage.PlacementEdit>>
             {
                 [bank] = [new(0xfcd602cf82539d10UL, "Translate", [10, 20, -30]),
-                    new(0xfcd602cf82539d10UL, "Scale", [2, 2, 2], AddsField: true)],
+                    new(0xfcd602cf82539d10UL, "Scale", [2, 0.5f, 2], AddsField: true, Index: 7)],
                 ["Banc/HyruleField/HyruleField_Adult_Static.bcett.byml.zs"] = [],
             };
-            Assert.True(LongshotPackage.Write(path, "local/field-edits", "Field edits", edits));
+            var notes = new List<string>();
+            Assert.True(LongshotPackage.Write(path, "local/field-edits", "Field edits", edits, notes: notes));
+            Assert.Contains("1 scale or rotation value is added", Assert.Single(notes));
             Assert.False(LongshotPackage.Write(path, "local/field-edits", "Field edits", new Dictionary<string, List<LongshotPackage.PlacementEdit>>()));
             using var archive = ZipFile.OpenRead(path);
-            Assert.Equal(new[] { "mod.json", $"patches/{bank}.json", "romfs/" }, archive.Entries.Select(entry => entry.FullName));
-            using var manifest = JsonDocument.Parse(archive.GetEntry("mod.json")!.Open());
-            Assert.Equal("local/field-edits", manifest.RootElement.GetProperty("id").GetString());
-            Assert.False(manifest.RootElement.TryGetProperty("runtime", out _));
+            Assert.Equal(new[] { "mod.toml", $"patches/{bank}.fields.json", $"patches/{bank}.json", "romfs/" },
+                archive.Entries.Select(entry => entry.FullName));
+            // Current Longshot refuses a placement "add" that names a field, so the field is added by position.
+            using var fields = JsonDocument.Parse(archive.GetEntry($"patches/{bank}.fields.json")!.Open());
+            var added = Assert.Single(fields.RootElement.GetProperty("ops").EnumerateArray());
+            Assert.Equal("add", added.GetProperty("op").GetString());
+            Assert.Equal("Actors/7/Scale", added.GetProperty("path").GetString());
+            Assert.Equal(new[] { "2.0", "0.5", "2.0" },
+                added.GetProperty("value").EnumerateArray().Select(value => value.GetRawText()));
+            using var manifest = new StreamReader(archive.GetEntry("mod.toml")!.Open());
+            Assert.Equal(Manifest("local/field-edits", "Field edits"), manifest.ReadToEnd());
             using var patch = JsonDocument.Parse(archive.GetEntry($"patches/{bank}.json")!.Open());
             Assert.Equal(bank, patch.RootElement.GetProperty("target").GetString());
             var changes = patch.RootElement.GetProperty("placements");
-            Assert.Equal("0xfcd602cf82539d10", changes[0].GetProperty("hash").GetString());
-            Assert.Equal("add", changes[0].GetProperty("op").GetString());
-            Assert.Equal("Scale", changes[0].GetProperty("path").GetString());
-            Assert.Equal("set", changes[1].GetProperty("op").GetString());
-            Assert.Equal(-30, changes[1].GetProperty("value")[2].GetInt32());
+            var set = Assert.Single(changes.EnumerateArray());
+            Assert.Equal("0xfcd602cf82539d10", set.GetProperty("hash").GetString());
+            Assert.Equal("set", set.GetProperty("op").GetString());
+            Assert.Equal(-30, set.GetProperty("value")[2].GetInt32());
         }
         finally
         {
@@ -62,7 +70,9 @@ public sealed class LongshotPackageTests
             using (var patch = JsonDocument.Parse(File.ReadAllBytes(Patch(child))))
                 Assert.Equal(child, patch.RootElement.GetProperty("target").GetString());
 
-            string manifest = Path.Combine(folder, "mod.json");
+            string manifest = Path.Combine(folder, "mod.toml");
+            Assert.Equal(Manifest(id, "Field edits"), File.ReadAllText(manifest));
+            Assert.False(File.Exists(Path.Combine(folder, "mod.json")));
             File.WriteAllText(manifest, "edited");
             string handWritten = Path.Combine(folder, "patches", "mine.json");
             File.WriteAllText(handWritten, "mine");
@@ -103,6 +113,116 @@ public sealed class LongshotPackageTests
             Assert.Equal(mods, LongshotPackage.FindModsFolder(root));
             Assert.Equal(mods, LongshotPackage.FindModsFolder(Path.Combine(root, "romfs") + Path.DirectorySeparatorChar));
             Assert.Null(LongshotPackage.FindModsFolder(other));
+        }
+        finally
+        {
+            Directory.Delete(root, true);
+        }
+    }
+
+    static string Manifest(string id, string name) =>
+        "#:schema https://longshot.magicbean.dev/schemas/mod.schema.json\n"
+        + $"id = \"{id}\"\nname = \"{name}\"\nversion = \"0.1.0\"\n";
+
+    [Theory]
+    [InlineData("profile.json", "mod.toml")]
+    [InlineData("mods.json", "mod.json")]
+    [InlineData("longshot.exe", "mod.json")]
+    [InlineData("romfs/", "mod.json")]
+    [InlineData("", "mod.toml")]
+    public void WritesTheManifestTheModsFoldersBuildReads(string beside, string manifest)
+    {
+        string root = Path.Combine(Path.GetTempPath(), $"forge-manifest-{Guid.NewGuid():N}");
+        string mods = Path.Combine(root, "mods");
+        try
+        {
+            Directory.CreateDirectory(mods);
+            if (beside.EndsWith('/')) Directory.CreateDirectory(Path.Combine(root, beside));
+            else if (beside.Length > 0) File.WriteAllText(Path.Combine(root, beside), "{}");
+            var notes = new List<string>();
+
+            Assert.True(LongshotPackage.WriteFolder(mods, "local/edits", "edits",
+                Edits("Banc/HyruleField/HyruleField_Child_Static.bcett.byml.zs"), notes: notes));
+
+            string folder = LongshotPackage.ModFolder(mods, "local/edits");
+            Assert.Equal(manifest, Assert.Single(Directory.GetFiles(folder, "mod.*").Select(Path.GetFileName)));
+            var adds = new Dictionary<string, List<LongshotPackage.PlacementEdit>>
+            {
+                ["Banc/HyruleField/HyruleField_Adult_Static.bcett.byml.zs"] =
+                    [new(5, "Scale", [2, 2, 2], AddsField: true, Index: 0)],
+            };
+            Assert.True(LongshotPackage.WriteFolder(mods, "local/adds", "adds", adds));
+            string[] written = Directory.GetFiles(LongshotPackage.ModFolder(mods, "local/adds"), "*.json",
+                SearchOption.AllDirectories).Where(file => file.Contains("patches")).ToArray();
+            // Builds from before profiles add the field by the placement's hash; current ones by its position.
+            Assert.Equal(manifest == "mod.json" ? "placements" : "ops",
+                JsonDocument.Parse(File.ReadAllBytes(Assert.Single(written))).RootElement.EnumerateObject()
+                    .Last().Name);
+            if (manifest == "mod.json")
+            {
+                using var json = JsonDocument.Parse(File.ReadAllBytes(Path.Combine(folder, manifest)));
+                Assert.Equal("local/edits", json.RootElement.GetProperty("id").GetString());
+            }
+            Assert.Empty(notes);
+        }
+        finally
+        {
+            Directory.Delete(root, true);
+        }
+    }
+
+    [Fact]
+    public void TurnsAnEarlierExportsManifestIntoTomlAndKeepsWhatWasAdded()
+    {
+        string root = Path.Combine(Path.GetTempPath(), $"forge-manifest-{Guid.NewGuid():N}");
+        string mods = Path.Combine(root, "mods");
+        var edits = Edits("Banc/HyruleField/HyruleField_Child_Static.bcett.byml.zs");
+        try
+        {
+            Directory.CreateDirectory(mods);
+            File.WriteAllText(Path.Combine(root, "mods.json"), "{}");
+            Assert.True(LongshotPackage.WriteFolder(mods, "local/edits", "edits", edits));
+            string folder = LongshotPackage.ModFolder(mods, "local/edits");
+            string json = Path.Combine(folder, "mod.json"), toml = Path.Combine(folder, "mod.toml");
+            File.WriteAllText(json, """
+                { "$schema": "x", "id": "local/edits", "name": "My \"best\" mod \u00e9\n", "version": "1.2.0",
+                  "author": null, "game": { "builds": ["*"] }, "settings": [ { "id": "a", "on": true, "max": 3.5 } ],
+                  "odd key": [] }
+                """);
+
+            // The folder is now read by a build with profiles.
+            File.Delete(Path.Combine(root, "mods.json"));
+            File.WriteAllText(Path.Combine(root, "profile.json"), "{}");
+            var notes = new List<string>();
+            Assert.True(LongshotPackage.WriteFolder(mods, "local/edits", "edits", edits, notes: notes));
+
+            Assert.False(File.Exists(json));
+            Assert.True(File.Exists(json + ".bak"));
+            Assert.Contains("mod.json is now mod.toml", Assert.Single(notes));
+            Assert.Equal(new[]
+            {
+                "#:schema https://longshot.magicbean.dev/schemas/mod.schema.json",
+                "id = \"local/edits\"",
+                "name = \"My \\\"best\\\" mod \u00e9\\u000A\"",
+                "version = \"1.2.0\"",
+                "game = { builds = [\"*\"] }",
+                "settings = [{ id = \"a\", on = true, max = 3.5 }]",
+                "\"odd key\" = []",
+            }, File.ReadAllLines(toml));
+
+            // From then on the mod.toml is the user's.
+            File.WriteAllText(toml, "edited");
+            Assert.True(LongshotPackage.WriteFolder(mods, "local/edits", "edits", edits));
+            Assert.Equal("edited", File.ReadAllText(toml));
+
+            // A manifest that cannot be read is left alone.
+            File.Delete(toml);
+            File.WriteAllText(json, "{ broken");
+            notes.Clear();
+            Assert.True(LongshotPackage.WriteFolder(mods, "local/edits", "edits", edits, notes: notes));
+            Assert.False(File.Exists(toml));
+            Assert.Equal("{ broken", File.ReadAllText(json));
+            Assert.Contains("cannot be read", Assert.Single(notes));
         }
         finally
         {
@@ -167,7 +287,7 @@ public sealed class LongshotPackageTests
         var streams = await Task.WhenAll(process.StandardOutput.ReadToEndAsync(), process.StandardError.ReadToEndAsync());
         await process.WaitForExitAsync();
         string folder = Path.Combine(mods, "local", "copies");
-        Assert.True(process.ExitCode == 0 && File.Exists(Path.Combine(folder, "mod.json")), string.Concat(streams));
+        Assert.True(process.ExitCode == 0 && File.Exists(Path.Combine(folder, "mod.toml")), string.Concat(streams));
 
         Assert.True(Directory.Exists(Path.Combine(folder, "romfs")));
         string log = string.Concat(streams);
