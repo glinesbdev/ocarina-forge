@@ -24,12 +24,25 @@ internal static class PrefabPlacer
     /// <param name="Radius">How far the parts reach sideways from the node, in metres.</param>
     internal sealed record Built(Node3D Node, double Radius, string Report);
 
-    /// <summary>The project's recipe files, by name.</summary>
-    internal static IReadOnlyList<string> Recipes(string projectDir)
+    /// <summary>What placing a recipe will make, before its models are imported.</summary>
+    /// <param name="Age">The age asked for, or else the map's.</param>
+    internal sealed record Prepared(PrefabRecipe Recipe, string Age, PrefabStamp Plan)
     {
-        string folder = Path.Combine(projectDir, PrefabRecipes.Folder);
-        return Directory.Exists(folder)
-            ? Directory.GetFiles(folder, "*.json").Order(StringComparer.OrdinalIgnoreCase).ToArray() : [];
+        /// <summary>The actors whose models are to be imported.</summary>
+        public IReadOnlyList<string> Models => Plan.Parts.Where(part => part.Actor.Draw)
+            .Select(part => part.Actor.Gyaml).Distinct().Order(StringComparer.Ordinal).ToList();
+    }
+
+    /// <summary>Reads a recipe's chosen parts from the dump.</summary>
+    /// <param name="chosen"><c>child</c> or <c>adult</c>, or empty for the age of the map.</param>
+    internal static Prepared Prepare(string projectDir, Node map, PrefabRecipe recipe, bool indoorAreas,
+        string chosen = "")
+    {
+        var dump = DumpFolder.Open(ManifestStore.LoadRequest(projectDir).Dump);
+        // A map both ages share has no age of its own.
+        string age = chosen.Length > 0 ? chosen : map.GetMeta("ocarina_age", "").AsString();
+        var variant = PrefabStamps.Variant(recipe, age);
+        return new Prepared(recipe, age, PrefabStamps.Plan(dump, variant, ModelBoxes.Read(dump), indoorAreas));
     }
 
     /// <summary>
@@ -40,15 +53,15 @@ internal static class PrefabPlacer
     internal static Built Build(string projectDir, Node map, string recipeFile, bool conditions, bool indoorAreas,
         string chosen = "")
     {
-        var dump = DumpFolder.Open(ManifestStore.LoadRequest(projectDir).Dump);
-        var recipe = PrefabRecipes.Load(recipeFile);
-        // A map both ages share has no age of its own.
-        string age = chosen.Length > 0 ? chosen : map.GetMeta("ocarina_age", "").AsString();
-        var variant = PrefabStamps.Variant(recipe, age);
-        var plan = PrefabStamps.Plan(dump, variant, ModelBoxes.Read(dump), indoorAreas);
-        var scenes = ProjectEmitter.ImportActors(plan.Parts.Where(part => part.Actor.Draw)
-            .Select(part => part.Actor.Gyaml).Distinct().Order(StringComparer.Ordinal).ToList());
+        var prepared = Prepare(projectDir, map, PrefabRecipes.Load(recipeFile), indoorAreas, chosen);
+        return Assemble(prepared, ProjectEmitter.ImportActors(prepared.Models), conditions);
+    }
 
+    /// <summary>The nodes of a prepared recipe. They are not in the map yet.</summary>
+    /// <param name="scenes">The model scene of each actor that has one; the others get markers.</param>
+    internal static Built Assemble(Prepared prepared, IReadOnlyDictionary<string, string> scenes, bool conditions)
+    {
+        var (recipe, age, plan) = prepared;
         var root = new Node3D { Name = $"Prefab_{ProjectPaths.Safe(recipe.Name)}" };
         root.SetMeta(NameMeta, recipe.Name);
         root.SetMeta(GroupsMeta, plan.Groups.ToArray());

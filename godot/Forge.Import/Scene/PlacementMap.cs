@@ -4,7 +4,12 @@ namespace OcarinaForge.Import;
 public sealed record MapPlacement(string Bank, ActorPlacement Actor);
 
 /// <summary>A group of a placement file that ties placements to a logic module (<c>AiGroups</c>).</summary>
-public sealed record LogicGroup(string Bank, ulong Hash, string Logic, IReadOnlyList<ulong> Members);
+/// <param name="Members">The placements it names.</param>
+public sealed record LogicGroup(string Bank, ulong Hash, string Logic, IReadOnlyList<ulong> Members)
+{
+    /// <summary>The logic modules it holds besides its placements, each by its own logic's name.</summary>
+    public IReadOnlyList<string> Modules { get; init; } = [];
+}
 
 /// <summary>One map in one age: the placements and logic groups of its static and dynamic files.</summary>
 /// <param name="Name">The path both files share, such as <c>Banc/Market/Market_Child</c>.</param>
@@ -68,20 +73,32 @@ public sealed record PlacementMap(string Name, IReadOnlyList<MapPlacement> Place
         .Select(kind => new[] { $"{name}{kind}.bcett.byml.zs", $"{name}{kind}.bcett.byml" }.FirstOrDefault(dump.Exists))
         .OfType<string>();
 
-    static IEnumerable<LogicGroup> ReadGroups(object? document, string bank)
+    /// <summary>The logic groups a placement file holds.</summary>
+    public static IEnumerable<LogicGroup> ReadGroups(object? document, string bank)
     {
         if (document is not Dictionary<string, object?> root
             || root.GetValueOrDefault("AiGroups") is not List<object?> groups) yield break;
         foreach (var group in groups.OfType<Dictionary<string, object?>>())
         {
-            var members = (group.GetValueOrDefault("References") as List<object?> ?? [])
-                .OfType<Dictionary<string, object?>>()
+            var references = (group.GetValueOrDefault("References") as List<object?> ?? [])
+                .OfType<Dictionary<string, object?>>().ToList();
+            var members = references.Where(reference => !IsModule(reference))
                 .Select(reference => Hash(reference.GetValueOrDefault("Reference")))
                 .Where(hash => hash != 0).ToList();
             yield return new LogicGroup(bank, Hash(group.GetValueOrDefault("Hash")),
-                group.GetValueOrDefault("Logic") as string ?? "", members);
+                group.GetValueOrDefault("Logic") as string ?? "", members)
+            {
+                Modules = references.Where(IsModule).Select(reference => (string)reference["Logic"]!).ToList(),
+            };
         }
     }
+
+    /// <summary>
+    /// Whether a group's reference is a logic module inside the group, such as a boss room's warp, and not one of its
+    /// placements. Its number names the module alone (<c>docs/formats.md</c>, "Sub-modules").
+    /// </summary>
+    public static bool IsModule(IReadOnlyDictionary<string, object?> reference) =>
+        reference.GetValueOrDefault("Logic") is string;
 
     /// <summary>A placement or rail hash as a file writes it, or zero.</summary>
     public static ulong Hash(object? value) => value switch

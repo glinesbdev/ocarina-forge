@@ -202,11 +202,15 @@ public static class ModelLocator
 
     static string[] ModelFiles(DumpFolder dump)
     {
-        if (ListedModels.TryGetValue(dump.Romfs, out var cached)) return cached;
-        string dir = Path.Combine(dump.Romfs, "Model");
-        string[] names = Directory.Exists(dir) ? Directory.EnumerateFiles(dir).Select(Path.GetFileName).Where(name => name is not null).Cast<string>().ToArray() : Array.Empty<string>();
-        ListedModels[dump.Romfs] = names;
-        return names;
+        // Models are also read off the main thread, to draw their pictures.
+        lock (ListedModels)
+        {
+            if (ListedModels.TryGetValue(dump.Romfs, out var cached)) return cached;
+            string dir = Path.Combine(dump.Romfs, "Model");
+            string[] names = Directory.Exists(dir) ? Directory.EnumerateFiles(dir).Select(Path.GetFileName).Where(name => name is not null).Cast<string>().ToArray() : Array.Empty<string>();
+            ListedModels[dump.Romfs] = names;
+            return names;
+        }
     }
 
     /// <summary>

@@ -5,18 +5,25 @@ using OcarinaForge.Project;
 namespace OcarinaForge.Generated;
 
 /// <summary>
-/// Editor dock that searches the dump's actors, imports the chosen one, and places it in the open map. It also places
-/// the project's prefab recipes.
+/// Editor dock that searches the dump's actors, imports the chosen one, and places it in the open map.
 /// </summary>
 [Tool]
 public partial class AssetLibraryDock : VBoxContainer
 {
     /// <summary>Rows shown at once; the search narrows the rest.</summary>
     const int Shown = 400;
+    /// <summary>A search this narrow has every row's picture made, not only the selected one's.</summary>
+    const int Pictured = 24;
+
+    readonly Thumbnails _pictures = new();
 
     public EditorUndoRedoManager? UndoRedo { get; set; }
     public LineEdit Search { get; } = new() { PlaceholderText = "Search actors, such as npc", ClearButtonEnabled = true };
-    public ItemList Results { get; } = new() { SizeFlagsVertical = SizeFlags.ExpandFill, CustomMinimumSize = new Vector2(0, 180) };
+    public ItemList Results { get; } = new()
+    {
+        SizeFlagsVertical = SizeFlags.ExpandFill, CustomMinimumSize = new Vector2(0, 180),
+        FixedIconSize = new Vector2I(48, 48),
+    };
     public Button ImportButton { get; } = new() { Text = "Import", Disabled = true };
     public Button PlaceButton { get; } = new() { Text = "Add to open map", Disabled = true };
     public Label Count { get; } = new() { AutowrapMode = TextServer.AutowrapMode.WordSmart };
@@ -26,27 +33,6 @@ public partial class AssetLibraryDock : VBoxContainer
     {
         AutowrapMode = TextServer.AutowrapMode.WordSmart, Visible = false, Modulate = new Color(1f, 0.82f, 0.35f),
     };
-
-    /// <summary>The project's prefab recipes, each item's metadata its file.</summary>
-    public OptionButton Prefabs { get; } = new() { ClipText = true };
-    /// <summary>Which age's variant to place.</summary>
-    public OptionButton Age { get; } = new()
-    {
-        TooltipText = "Which age's variant of the building to place. A map both ages share has no age of its own, "
-            + "and gets the recipe's first variant unless one is chosen.",
-    };
-    public CheckBox KeepConditions { get; } = new()
-    {
-        Text = "Keep story conditions", ButtonPressed = true,
-        TooltipText = "A part the game shows only before or after a story event keeps that condition. Without it, "
-            + "parts the game shows in turns are all there at once.",
-    };
-    public CheckBox IndoorAreas { get; } = new()
-    {
-        Text = "Include indoor areas",
-        TooltipText = "Also place the invisible volumes that mark the building's rooms as indoors.",
-    };
-    public Button PrefabButton { get; } = new() { Text = "Add prefab to open map", Disabled = true };
 
     List<string>? _actors;
     Dictionary<string, string> _placed = [];
@@ -63,107 +49,20 @@ public partial class AssetLibraryDock : VBoxContainer
         buttons.AddChild(PlaceButton);
         AddChild(buttons);
         AddChild(Warning);
-        AddChild(new HSeparator());
-        AddChild(new Label { Text = "Prefabs" });
-        AddChild(Prefabs);
-        foreach (string item in new[] { "Variant: the map's age", "Variant: child", "Variant: adult" })
-            Age.AddItem(item);
-        AddChild(Age);
-        AddChild(KeepConditions);
-        AddChild(IndoorAreas);
-        AddChild(PrefabButton);
         AddChild(Status);
+        AddChild(_pictures);
         Count.Text = "Click the search box to list the dump's actors.";
         Search.FocusEntered += () => ListActors(Search.Text);
         Search.TextChanged += ListActors;
-        Results.ItemSelected += _ => RefreshButtons();
+        Results.ItemSelected += index =>
+        {
+            RefreshButtons();
+            Picture((int)index);
+            _pictures.Hurry(Thumbnails.ActorKey(Results.GetItemMetadata((int)index).AsString()));
+        };
         Results.ItemActivated += _ => ImportSelected();
         ImportButton.Pressed += ImportSelected;
         PlaceButton.Pressed += PlaceSelected;
-        PrefabButton.Pressed += PlacePrefab;
-        // A recipe may be saved while the editor is open.
-        VisibilityChanged += ListPrefabs;
-        Prefabs.GetPopup().AboutToPopup += ListPrefabs;
-        TreeEntered += ListPrefabs;
-    }
-
-    /// <summary>Lists the recipes in the project's <c>prefabs/</c> folder.</summary>
-    public void ListPrefabs()
-    {
-        string chosen = Prefabs.Selected >= 0 ? Prefabs.GetItemMetadata(Prefabs.Selected).AsString() : "";
-        var files = PrefabPlacer.Recipes(ProjectDir);
-        if (!files.SequenceEqual(Enumerable.Range(0, Prefabs.ItemCount)
-                .Select(index => Prefabs.GetItemMetadata(index).AsString())))
-        {
-            Prefabs.Clear();
-            foreach (string file in files)
-            {
-                Prefabs.AddItem(Path.GetFileNameWithoutExtension(file));
-                Prefabs.SetItemMetadata(Prefabs.ItemCount - 1, file);
-                if (file == chosen) Prefabs.Select(Prefabs.ItemCount - 1);
-            }
-        }
-        PrefabButton.Disabled = Prefabs.ItemCount == 0;
-        Prefabs.TooltipText = Prefabs.ItemCount == 0
-            ? "No recipe in prefabs/. Save one with the prefab command of the Forge CLI." : "";
-    }
-
-    void PlacePrefab()
-    {
-        if (Prefabs.Selected < 0 || !Engine.IsEditorHint()) return;
-        string file = Prefabs.GetItemMetadata(Prefabs.Selected).AsString();
-        var map = EditorInterface.Singleton.GetEditedSceneRoot();
-        if (map is null || !map.HasMeta("ocarina_banc"))
-        {
-            Status.Text = "Open a map scene under maps/, then add the prefab.";
-            return;
-        }
-        // The import blocks the editor; show that it started.
-        Status.Text = "Importing the prefab's models. The editor waits until it finishes.";
-        Callable.From(() => AddPrefab(map, file)).CallDeferred();
-    }
-
-    void AddPrefab(Node map, string file)
-    {
-        PrefabPlacer.Built built;
-        try
-        {
-            built = PrefabPlacer.Build(ProjectDir, map, file, KeepConditions.ButtonPressed,
-                IndoorAreas.ButtonPressed, Age.Selected == 1 ? "child" : Age.Selected == 2 ? "adult" : "");
-        }
-        catch (Exception ex)
-        {
-            Status.Text = $"The prefab was not added. {ex.Message}";
-            GD.PushError(ex.ToString());
-            return;
-        }
-        EditorInterface.Singleton.GetResourceFilesystem().Scan();
-        var node = built.Node;
-        if (UndoRedo is null || EditorInterface.Singleton.GetEditedSceneRoot() != map)
-        {
-            node.Free();
-            Status.Text = "The prefab was not added, because another scene was opened.";
-            return;
-        }
-        var parent = map.GetNodeOrNull("Actors") ?? map;
-        // Far enough in front of the editor camera for the whole building to be in view.
-        var camera = EditorInterface.Singleton.GetEditorViewport3D(0).GetCamera3D();
-        if (camera is not null && parent is Node3D spatial)
-            node.Position = spatial.GlobalTransform.AffineInverse()
-                * (camera.GlobalPosition - camera.GlobalBasis.Z * (float)Math.Max(10, built.Radius * 2));
-        UndoRedo.CreateAction($"Add prefab {node.Name}");
-        UndoRedo.AddDoMethod(parent, Node.MethodName.AddChild, node, true);
-        foreach (var owned in PrefabPlacer.Owned(node))
-            UndoRedo.AddDoProperty(owned, Node.PropertyName.Owner, map);
-        UndoRedo.AddDoReference(node);
-        UndoRedo.AddUndoMethod(parent, Node.MethodName.RemoveChild, node);
-        UndoRedo.CommitAction();
-        var selection = EditorInterface.Singleton.GetSelection();
-        selection.Clear();
-        selection.AddNode(node);
-        GD.Print(built.Report);
-        Status.Text = $"{built.Report}\nIt is in front of the camera: move it into place, save the map, then export. "
-            + "A build that writes this map again leaves it out (a copy stays in .ocarina/backups).";
     }
 
     static string ProjectDir => ProjectSettings.GlobalizePath("res://");
@@ -207,17 +106,34 @@ public partial class AssetLibraryDock : VBoxContainer
         var matches = _actors.Where(actor => words.All(word => actor.Contains(word, StringComparison.OrdinalIgnoreCase)))
             .ToList();
         Results.Clear();
+        _pictures.Drop();
         foreach (string actor in matches.Take(Shown))
         {
             int index = Results.AddItem(Row(actor));
             Results.SetItemMetadata(index, actor);
             if (Unplaced(actor)) Results.SetItemTooltip(index, Caution(actor));
             if (actor == chosen) Results.Select(index);
+            // Pictures already made cost nothing to show.
+            if (matches.Count <= Pictured || actor == chosen
+                || Godot.FileAccess.FileExists(Thumbnails.FileOf(ProjectDir, Thumbnails.ActorKey(actor))))
+                Picture(index);
         }
         Count.Text = matches.Count > Shown
             ? $"{matches.Count} actors. The first {Shown} are listed."
             : $"{matches.Count} actor{(matches.Count == 1 ? "" : "s")}.";
         RefreshButtons();
+    }
+
+    /// <summary>Shows a row's picture, once it is made.</summary>
+    void Picture(int index)
+    {
+        string actor = Results.GetItemMetadata(index).AsString();
+        _pictures.Actor(actor, texture =>
+        {
+            // The list may show something else by now.
+            for (int row = 0; row < Results.ItemCount; row++)
+                if (Results.GetItemMetadata(row).AsString() == actor) Results.SetItemIcon(row, texture);
+        });
     }
 
     void RefreshButtons()

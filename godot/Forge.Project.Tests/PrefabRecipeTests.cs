@@ -49,7 +49,7 @@ public sealed class PrefabRecipeTests : IDisposable
         Assert.Contains("[ ]   1 Npc_Villager  (with settings, not in the other age, depends on flag Villager_IsHome)",
             house.Output);
         Assert.Contains("Group Common_BedSet: 2 of 2 members chosen, comes along", house.Output);
-        Assert.Contains("Group Town_Common: 0 of 2 members chosen, left out", house.Output);
+        Assert.Contains("Group Town_Common: 0 of 2 members chosen, 1 logic module inside, left out", house.Output);
         Assert.Contains("Group Town_ShutDoor_1a: 1 of 1 members chosen, left out: it may belong to its map",
             house.Output);
         Assert.Contains("[ ]   1 Land_Town_Barrel_A_01  (not in the other age)", house.Output);
@@ -68,7 +68,7 @@ public sealed class PrefabRecipeTests : IDisposable
             (child.Origin.Bank, child.Origin.Hash, child.Origin.Actor));
         var door = child.Parts.Single(part => part.Actor == "Obj_Town_Door_A_01");
         Assert.Equal(("fixtures", true), (door.Layer, door.On));
-        Assert.False(child.Parts.Single(part => part.Actor == "Npc_Villager").On);
+        Assert.Equal(2, child.Parts.Count(part => part.Actor == "Npc_Villager" && !part.On));
         Assert.Equal("0000000000000200", recipe.Variants[1].Origin.Hash);
 
         string text = File.ReadAllText(PrefabRecipes.PathOf(_project, "House"));

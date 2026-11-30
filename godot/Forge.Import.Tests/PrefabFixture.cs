@@ -43,8 +43,6 @@ public static class PrefabFixture
             Place("Land_Town_House_A_01", Shell, 10, 0, 10, yaw: Math.PI / 2),
             Place("Land_Town_Interior_A_01", Interior, 10, 0, 10, yaw: Math.PI / 2),
             Local("Land_Town_Interior_A_02", Table, 5, 1, 0),
-            Local("Obj_Town_Door_A_01", Door, 8.2, 0, 0),
-            Local("Obj_Common_Bed_A_01", Bed, 4, 0, 2),
             Local("Obj_Pot_A_01", Pot, 3, 0, 1),
             Local("Land_Town_Cliff_A_01", Cliff, 6, 0, -2),
             Local("Land_Town_Square_A_01", Square, 5, 0, 1),
@@ -60,6 +58,9 @@ public static class PrefabFixture
         ], []);
         Bank(dump, ChildStatic,
         [
+            // With the groups that name them: a group's members are in its own file.
+            Local("Obj_Town_Door_A_01", Door, 8.2, 0, 0),
+            Local("Obj_Common_Bed_A_01", Bed, 4, 0, 2),
             With(Local("Npc_Villager", Villager, 5, 0, 1),
                 ("Links", Links((Anchor, "Reference"), (Sleep, "Reference"), (Stranger, "Reference"))),
                 ("Presence", new Dictionary<string, object?> { ["FlagName"] = "Villager_IsHome" }),
@@ -74,7 +75,7 @@ public static class PrefabFixture
         ],
         [
             Group(BedGroup, "Common_BedSet", Bed, Request),
-            Group(TownGroup, "Town_Common", Room, Stranger),
+            WithModule(Group(TownGroup, "Town_Common", Room, Stranger)),
             // A rule of this town's for its door alone.
             Group(DoorGroup, "Logic/Module/Town_ShutDoor/Town_ShutDoor_1a.logic.module.ain", Door),
         ]);
@@ -123,6 +124,20 @@ public static class PrefabFixture
             ["Reference"] = new BymlU64(member),
         }).ToList(),
     };
+
+    /// <summary>The number of the module inside the town's group: small, as some of the game's are.</summary>
+    public const ulong TownModule = 0x4c41aba686208b63;
+
+    static Dictionary<string, object?> WithModule(Dictionary<string, object?> group)
+    {
+        ((List<object?>)group["References"]!).Insert(1, new Dictionary<string, object?>
+        {
+            ["Id"] = "AiGroup", ["InstanceName"] = "Town_Warp_1a_2b",
+            ["Logic"] = "Logic/Module/Town_Warp/Town_Warp_1a.logic.module.ain", ["Path"] = "_1/AiGroup",
+            ["Reference"] = new BymlU64(TownModule),
+        });
+        return group;
+    }
 
     public static void Bank(string dump, string path, List<Dictionary<string, object?>> actors,
         List<Dictionary<string, object?>> groups)

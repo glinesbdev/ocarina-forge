@@ -130,7 +130,7 @@ Step 1 (2026-11-30, on `prefab-library`): `BuildingFinder`, `PlacementMap` and `
 
 Run on the dump: both ages of the Lon Lon house save as one recipe, with 120 of the child's 188 placements chosen, the bed's group among them. Candidates are meshes from 4 x 2.5 x 4 m up to 100 m wide, without cliffs, rocks, fences and wheel tracks, those with a building's word first.
 
-Step 2 (2026-11-30): `PrefabStamp` and `PrefabExport` in `Forge.Project`, `PrefabPlacer` in the addon, a **Prefabs** section in the Forge Assets dock, and export of what is placed ([how to use it](../godot-project.md#prefabs)). It differs from the design above in these ways:
+Step 2 (2026-11-30): `PrefabStamp` and `PrefabExport` in `Forge.Project`, `PrefabPlacer` in the addon, a **Prefabs** section in the Forge Assets dock (moved to [its own dock](#the-dock) in step 3), and export of what is placed ([how to use it](../godot-project.md#prefabs)). It differs from the design above in these ways:
 
 - **Presence** is kept or dropped when placing, and kept as node metadata, so a flag of one's own can be written there.
 - **Links** are written whole in each new placement, because Longshot's `link` keeps one link for each kind of target.
@@ -153,11 +153,25 @@ The child recipe with the owner's ten barrels ticked (130 parts) was placed into
 
 Still open for step 2: whether `IndoorAreaBox` and `SoundOcclusionArea`, left off, are needed for an interior to behave as one. Plants have no model here, so no drawing shows them.
 
+### The dock
+
+Step 3 (2026-11-30): `PrefabLibrary` and `PrefabSelection` in `Forge.Project`; `PrefabDock`, `Thumbnails` and `PreviewEmitter` in the addon ([how to use it](../godot-project.md#prefabs)).
+
+- Pictures are drawn in the dock's own `SubViewport`. A model the project lacks is built in memory from the dump, so browsing writes nothing but the pictures. One actor took 3 to 300 ms to read, and a character with animations 1.9 s, which are skipped for pictures.
+- A recipe now also lists, unchosen, the hidden placements any listed part links to. Without that a character ticked later had no anchors to come with.
+- Importing goes four actors at a time between redraws of the editor.
+
+Seen in a windowed editor on a copy of a project (Windows, Godot 4.7.2): 108 buildings of Kakariko listed with 40 pictures in 19 s; a building saved from the list, its parts unticked by a click, one saved alone and placed; the Lon Lon house's 188 parts pictured in a few seconds; an import cancelled with nothing added. The owner has since saved and placed the temple's boss room from the dock (below).
+
+### Groups that hold modules
+
+The owner's first boss room (2026-11-30) was scenery: no group came. Forge counted a group's logic modules as missing placements, so no boss room's group could be ticked or exported. Fixed the same day: modules go with their group under new numbers, every member of a building's group is listed, names are copied, and the game's `SimultaneousGroups` and `FarDeleteGroups` entries follow ([format notes](../formats.md#sub-modules-and-what-runs-a-boss-room)). In the game (owner, 2026-11-30), the temple's room with both groups in Hyrule Field: the warp pad worked; the boss did not appear on a save past it, so the fight is untried.
+
 ## Order of work
 
 1. **Recipes and discovery** in `Forge.Import`/`Forge.Project`, with synthetic tests and a command that prints a building's parts.
 2. **Stamp and export** (built and played 2026-11-30): sources read from the dump, parameters, link rewrite, presence choice, marker nodes, whole logic groups.
-3. **Dock**: prefab list, part tree with checkboxes, thumbnails, batched import.
+3. **Dock** (built 2026-11-30, [below](#the-dock)): prefab list, part tree with checkboxes, thumbnails, batched import.
 4. **Collision gaps**, one refusal kind at a time. Could move ahead of 3 if solid buildings matter more than browsing.
 5. **Groups, rails, schedules, attached mod files.**
 

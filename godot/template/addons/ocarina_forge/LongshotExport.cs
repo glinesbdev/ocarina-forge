@@ -438,6 +438,13 @@ internal static class LongshotExport
         }
         var groups = PrefabExport.Groups(dump, modId, prefabs.Groups.Distinct(), placed, warnings);
         foreach (var (bank, group) in groups) changes.Bank(bank).Groups.Add(group);
+        foreach (var (bank, list) in PrefabExport.Lists(dump, placed, groups)) changes.Bank(bank).Lists.Add(list);
+        var roots = groups.Where(item => item.Group.Group.GetValueOrDefault("Logic") is string logic
+            && logic.Contains(".logic.root.", StringComparison.Ordinal)).Select(item => item.Group.Module)
+            .Distinct().ToList();
+        if (roots.Count > 0)
+            warnings.Add($"{string.Join(", ", roots)} is the main logic of the map it comes from. Whether it works in "
+                + "another map is not known.");
         if (placed.Count == 0) return;
         string banks = string.Join(", ", placed.Select(part => part.Target).Distinct().Order(StringComparer.Ordinal));
         string modules = string.Join(", ", groups.Select(item => item.Group.Module).Distinct());

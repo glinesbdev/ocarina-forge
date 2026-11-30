@@ -55,20 +55,14 @@ public static class PrefabCommand
             return 2;
         }
 
-        var other = map.OtherAge is { } twin && PlacementMap.Exists(dump, twin) ? PlacementMap.Load(dump, twin) : null;
-        var building = BuildingFinder.Find(map, matches[0], boxes, other);
+        var other = PrefabLibrary.OtherAge(dump, map);
+        var recipe = PrefabLibrary.Create(map, matches[0], boxes, name ?? actor, other, out var building);
         Print(building, other, output);
         if (save is null) return 0;
 
         string project = Path.GetFullPath(save);
         if (!File.Exists(Path.Combine(project, "project.godot")))
             throw new InvalidOperationException($"{project} is not a Godot project.");
-        var buildings = new List<Building> { building };
-        // The same building as the other age has it is the recipe's other variant.
-        if (other is not null && BuildingFinder.Counterpart(other, matches[0].Actor) is { } same
-            && boxes.ContainsKey(same.Gyaml))
-            buildings.Add(BuildingFinder.Find(other, other.Placements.First(item => item.Actor == same), boxes, map));
-        var recipe = PrefabRecipes.From(name ?? actor, buildings);
         string written = PrefabRecipes.Save(project, recipe);
         output.WriteLine();
         output.WriteLine($"saved {written} ({string.Join(" and ", recipe.Variants.Select(variant =>
@@ -132,7 +126,9 @@ public static class PrefabCommand
         foreach (var group in building.Groups)
         {
             int chosen = group.Group.Members.Count(on.Contains);
+            int modules = group.Group.Modules.Count;
             output.WriteLine($"Group {group.Module}: {chosen} of {group.Group.Members.Count} members chosen"
+                + (modules == 0 ? "" : $", {modules} logic module{(modules == 1 ? "" : "s")} inside")
                 + (group.On ? ", comes along" : chosen < group.Group.Members.Count || group.Shared ? ", left out"
                     : ", left out: it may belong to its map"));
         }

@@ -149,6 +149,7 @@ public sealed class PrefabStampTests : IDisposable
         var record = (Dictionary<string, object?>)walker.SourceRecord!;
         record["MoveRadius"] = 3f;
         record["IsPhysicsStable"] = true;
+        record["Name"] = "Performer";
         record["Bakeable"] = true;
 
         var near = PrefabExport.Links([Part("a", walker, 10), Part("a", Actor("Anchor", 2), 11, 1)], []);
@@ -157,11 +158,18 @@ public sealed class PrefabStampTests : IDisposable
         var extra = near.Extra[PrefabStamps.HighBits | 10];
         Assert.Equal(3f, extra["MoveRadius"]);
         Assert.Equal(true, extra["IsPhysicsStable"]);
+        Assert.Equal("Performer", extra["Name"]);
         Assert.False(extra.ContainsKey("Bakeable"));
         Assert.Equal(8f, far.Extra[PrefabStamps.HighBits | 10]["MoveRadius"]);
     }
 
-    /// <summary>A map file with a bed, its event request, and the group that ties them, beside an empty map.</summary>
+    /// <summary>A number below 2^63, which a patch would add with the wrong type.</summary>
+    const ulong Module = 0x4c41aba686208b63;
+
+    /// <summary>
+    /// A map file with a bed, its event request, the group that ties them with a module of its own, and lists naming
+    /// them together, beside an empty map.
+    /// </summary>
     DumpFolder Grouped(bool targetHasGroups = true)
     {
         string dump = SyntheticDump.Write(Path.Combine(_root, "grouped"));
@@ -169,25 +177,46 @@ public sealed class PrefabStampTests : IDisposable
         {
             ["Id"] = id, ["Path"] = id, ["Reference"] = new BymlU64(hash),
         };
-        Town.Bank(dump, Static, [],
-        [
-            new Dictionary<string, object?>
-            {
-                ["Hash"] = new BymlU64(7), ["Logic"] = "Logic/Module/Common_Bed/Common_Bed_1a.logic.module.ain",
-                ["References"] = new List<object?> { Member(2, "Bed_1"), Member(1, "Request_1") },
-            },
-        ]);
-        if (targetHasGroups) Town.Bank(dump, Into, [], []);
-        else
+        static List<object?> Hashes(params ulong[] hashes) =>
+            hashes.Select(hash => (object?)new BymlU64(hash)).ToList();
+        Write(dump, Static, new Dictionary<string, object?>
         {
-            string file = Path.Combine(dump, "romfs", Into);
-            Directory.CreateDirectory(Path.GetDirectoryName(file)!);
-            File.WriteAllBytes(file, BymlWriter.Dump(new Dictionary<string, object?>
+            ["Actors"] = new List<object?>(),
+            ["AiGroups"] = new List<object?>
             {
-                ["Actors"] = new List<object?>(),
-            }));
-        }
+                new Dictionary<string, object?>
+                {
+                    ["Hash"] = new BymlU64(7), ["Logic"] = "Logic/Module/Common_Bed/Common_Bed_1a.logic.module.ain",
+                    ["References"] = new List<object?>
+                    {
+                        Member(2, "Bed_1"),
+                        new Dictionary<string, object?>
+                        {
+                            ["Id"] = "AiGroup", ["InstanceName"] = "Warp_1",
+                            ["Logic"] = "Logic/Module/Warp/Warp_1.logic.module.ain", ["Path"] = "_1/AiGroup",
+                            ["Reference"] = new BymlU64(Module),
+                        },
+                        Member(1, "Request_1"),
+                    },
+                },
+            },
+            // The second list also names a placement no copy here has, and the third none of the group.
+            ["SimultaneousGroups"] = new List<object?> { Hashes(2, 1) },
+            ["FarDeleteGroups"] = new List<object?> { Hashes(2, 1, 5), Hashes(2, 6) },
+        });
+        var into = new Dictionary<string, object?> { ["Actors"] = new List<object?>() };
+        if (targetHasGroups)
+            foreach (string key in new[] { "AiGroups", "SimultaneousGroups", "FarDeleteGroups" })
+                into[key] = new List<object?>();
+        Write(dump, Into, into);
         return DumpFolder.Open(dump);
+
+        static void Write(string dump, string path, Dictionary<string, object?> root)
+        {
+            string file = Path.Combine(dump, "romfs", path);
+            Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+            File.WriteAllBytes(file, BymlWriter.Dump(root));
+        }
     }
 
     [Fact]
@@ -206,13 +235,38 @@ public sealed class PrefabStampTests : IDisposable
         Assert.Equal(PrefabStamps.HighBits, group.Hash & PrefabStamps.HighBits);
         Assert.Equal(group.Hash, ((BymlU64)group.Group["Hash"]!).Value);
         var references = ((List<object?>)group.Group["References"]!).Cast<Dictionary<string, object?>>().ToList();
-        Assert.Equal([parts[0].Hash, parts[1].Hash],
-            references.Select(reference => ((BymlU64)reference["Reference"]!).Value));
-        Assert.Equal(["Bed_1", "Request_1"], references.Select(reference => (string)reference["Id"]!));
+        var numbers = references.Select(reference => ((BymlU64)reference["Reference"]!).Value).ToList();
+        Assert.Equal([parts[0].Hash, parts[1].Hash], [numbers[0], numbers[2]]);
+        Assert.Equal(["Bed_1", "AiGroup", "Request_1"], references.Select(reference => (string)reference["Id"]!));
+        // The module stays itself, under a number of its own that a patch gives the game's type.
+        Assert.Equal("Warp_1", references[1]["InstanceName"]);
+        Assert.Equal(PrefabStamps.HighBits, numbers[1] & PrefabStamps.HighBits);
+        Assert.NotEqual(Module, numbers[1]);
+        var again = (List<object?>)PrefabExport.Groups(dump, "local/test", wanted, parts, []).Single()
+            .Group.Group["References"]!;
+        Assert.Equal(numbers[1], ((BymlU64)((Dictionary<string, object?>)again[1]!)["Reference"]!).Value);
         // The second copy has the bed and no request, and the third no part at all, which asks for nothing.
         Assert.Contains("not every member is placed (Request)", Assert.Single(warnings));
         Assert.Equal(group.Hash,
             PrefabExport.Groups(dump, "local/test", wanted, parts, []).Single().Group.Hash);
+    }
+
+    [Fact]
+    public void NamesAGroupsPartsTogetherAsTheGameDoes()
+    {
+        var dump = Grouped();
+        ActorPlacement bed = Actor("Obj_Bed", 2), request = Actor("Request", 1);
+        StampedPart[] parts = [Part("a", bed, 11), Part("a", request, 10), Part("b", bed, 21)];
+        var groups = PrefabExport.Groups(dump, "local/test", [new("map", "a", Static, 7)], parts, []);
+
+        var lists = PrefabExport.Lists(dump, parts, groups);
+
+        // The whole list, and the members of one that holds the group; not a list the other copy has only a part of.
+        Assert.Equal(["SimultaneousGroups", "FarDeleteGroups"], lists.Select(item => item.List.Key));
+        Assert.All(lists, item => Assert.Equal((Into, false), (item.Bank, item.List.Creates)));
+        Assert.All(lists, item => Assert.Equal([parts[0].Hash, parts[1].Hash], item.List.Members));
+        // Without the group, only a list whose every member is placed comes.
+        Assert.Equal("SimultaneousGroups", Assert.Single(PrefabExport.Lists(dump, parts, [])).List.Key);
     }
 
     [Fact]
@@ -226,6 +280,7 @@ public sealed class PrefabStampTests : IDisposable
         Assert.True(Assert.Single(groups).Group.Creates);
         var changes = new BankChanges();
         changes.Groups.Add(groups[0].Group);
+        changes.Lists.AddRange(PrefabExport.Lists(dump, parts, groups).Select(item => item.List));
         var extra = new Dictionary<string, object?>(links.Extra[parts[1].Hash])
         {
             ["Presence"] = new Dictionary<string, object?>
@@ -259,10 +314,14 @@ public sealed class PrefabStampTests : IDisposable
         Assert.Contains(later.RootElement.GetProperty("placements").EnumerateArray(), op =>
             op.GetProperty("path").GetString() == "Links/0/Dst" && op.GetProperty("type").GetString() == "uint64");
         using var grouped = JsonDocument.Parse(File.ReadAllBytes(patches + ".groups.json"));
-        var append = Assert.Single(grouped.RootElement.GetProperty("ops").EnumerateArray().ToList());
-        Assert.Equal("AiGroups", append.GetProperty("path").GetString());
+        var ops = grouped.RootElement.GetProperty("ops").EnumerateArray().ToList();
+        // The file has none of the three lists, so each is made with its first item.
+        Assert.Equal(["AiGroups", "FarDeleteGroups", "SimultaneousGroups"],
+            ops.Select(op => op.GetProperty("path").GetString()));
         Assert.Equal(parts[0].Hash,
-            append.GetProperty("value")[0].GetProperty("References")[0].GetProperty("Reference").GetUInt64());
+            ops[0].GetProperty("value")[0].GetProperty("References")[0].GetProperty("Reference").GetUInt64());
+        Assert.Equal([parts[0].Hash, parts[1].Hash],
+            ops[2].GetProperty("value")[0].EnumerateArray().Select(member => member.GetUInt64()));
 
         // A build from before profiles is not given groups.
         var notes = new List<string>();
@@ -337,13 +396,14 @@ public sealed class PrefabStampTests : IDisposable
         {
             ["FlagName"] = "Home_IsLit", ["IsCheckLazy"] = false, ["IsNegation"] = false,
         };
+        var anchor = Place("AnchorSleep", Anchor, 3);
+        anchor["Name"] = "center";
         var post = Place("Obj_Post", Post, 1);
         post["Dynamic"] = new Dictionary<string, object?> { ["Height"] = 2 };
         Town.Bank(dump, HomeDynamic, [post], []);
         Town.Bank(dump, HomeStatic,
         [
-            lamp, Place("EventRequestActor", Request, 2, Lamp, Anchor), Place("AnchorSleep", Anchor, 3),
-            Place("IndoorAreaBox", Room, 0),
+            lamp, Place("EventRequestActor", Request, 2, Lamp, Anchor), anchor, Place("IndoorAreaBox", Room, 0),
         ],
         [
             new Dictionary<string, object?>
@@ -353,9 +413,22 @@ public sealed class PrefabStampTests : IDisposable
                 ["References"] = new[] { Lamp, Request }.Select(member => (object?)new Dictionary<string, object?>
                 {
                     ["Id"] = $"m{member:x}", ["Path"] = $"m{member:x}", ["Reference"] = new BymlU64(member),
+                }).Append(new Dictionary<string, object?>
+                {
+                    ["Id"] = "AiGroup", ["InstanceName"] = "Glow_1",
+                    ["Logic"] = "Logic/Module/Glow/Glow_1.logic.module.ain", ["Path"] = "_1/AiGroup",
+                    ["Reference"] = new BymlU64(Module),
                 }).ToList(),
             },
         ]);
+        // The two are made and removed together.
+        string home = Path.Combine(dump, "romfs", HomeStatic);
+        var file = (Dictionary<string, object?>)Byml.Load(File.ReadAllBytes(home))!;
+        file["SimultaneousGroups"] = new List<object?>
+        {
+            new List<object?> { new BymlU64(Lamp), new BymlU64(Request) },
+        };
+        File.WriteAllBytes(home, BymlWriter.Dump(file));
         return dump;
     }
 
@@ -458,6 +531,7 @@ public sealed class PrefabStampTests : IDisposable
         Assert.DoesNotContain("the mod removes", export);
         var added = new Dictionary<ulong, (string File, JsonElement Value)>();
         var groups = new List<JsonElement>();
+        var together = new List<JsonElement>();
         var retyped = new List<ulong>();
         foreach (string file in Directory.GetFiles(Path.Combine(mods, "shed", "patches"), "*.json",
             SearchOption.AllDirectories))
@@ -465,15 +539,16 @@ public sealed class PrefabStampTests : IDisposable
             using var patch = JsonDocument.Parse(File.ReadAllBytes(file));
             if (patch.RootElement.TryGetProperty("ops", out var ops))
             {
-                // The synthetic map has no list of groups, so the first group makes it.
+                // The synthetic map has neither list, so the first item of each makes it.
                 foreach (var op in ops.EnumerateArray())
                 {
                     var value = op.GetProperty("value").Clone();
-                    bool made = op.GetProperty("path").GetString() == "AiGroups";
-                    Assert.True(made || op.GetProperty("path").GetString() == "AiGroups/-");
-                    Assert.Equal(made, groups.Count == 0);
-                    if (made) groups.AddRange(value.EnumerateArray());
-                    else groups.Add(value);
+                    string at = op.GetProperty("path").GetString()!;
+                    var into = at.StartsWith("AiGroups", StringComparison.Ordinal) ? groups : together;
+                    bool made = !at.EndsWith("/-", StringComparison.Ordinal);
+                    Assert.Equal(made, into.Count == 0);
+                    if (made) into.AddRange(value.EnumerateArray());
+                    else into.Add(value);
                 }
                 continue;
             }
@@ -519,11 +594,22 @@ public sealed class PrefabStampTests : IDisposable
         Assert.Equal(2, groups.Count);
         foreach (var group in groups)
         {
-            var members = group.GetProperty("References").EnumerateArray()
+            var references = group.GetProperty("References").EnumerateArray().ToList();
+            var members = references.Take(2)
                 .Select(reference => reference.GetProperty("Reference").GetUInt64()).ToList();
             Assert.Equal(["Obj_Lamp", "EventRequestActor"],
                 members.Select(hash => added[hash].Value.GetProperty("Gyaml").GetString()));
             Assert.InRange(Math.Abs(X(members[0]) - X(members[1])), 0, 4);
+            Assert.Equal("Glow_1", references[2].GetProperty("InstanceName").GetString());
+            // Each copy's list names its own two.
+            Assert.Contains(together, list => list.EnumerateArray().Select(member => member.GetUInt64())
+                .SequenceEqual(members));
         }
+        Assert.Equal(2, together.Count);
+        // Each copy's module has a number of its own.
+        Assert.Equal(2, groups.Select(group => group.GetProperty("References")[2].GetProperty("Reference")
+            .GetUInt64()).Distinct().Count());
+        Assert.All(Of("AnchorSleep"), hash =>
+            Assert.Equal("center", added[hash].Value.GetProperty("Name").GetString()));
     }
 }

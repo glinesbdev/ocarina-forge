@@ -27,8 +27,14 @@ public sealed record PrefabLinks(IReadOnlyDictionary<ulong, IReadOnlyDictionary<
 /// <summary>Ties the placed parts of a prefab to each other as the game ties what they were made from.</summary>
 public static class PrefabExport
 {
-    /// <summary>Settings of a placement outside <c>Dynamic</c> that go with a copy as they are.</summary>
-    static readonly string[] Kept = ["IsPhysicsStable", "IsForceActive", "ExtraCreateRadius"];
+    /// <summary>
+    /// Values of a placement outside <c>Dynamic</c> that go with a copy as they are. Its <c>Name</c> is what a logic
+    /// module or an event may look for it by, such as an anchor's.
+    /// </summary>
+    static readonly string[] Kept = ["Name", "IsPhysicsStable", "IsForceActive", "ExtraCreateRadius"];
+
+    /// <summary>The lists of a placement file that name placements to be made and removed together.</summary>
+    static readonly string[] Together = ["SimultaneousGroups", "FarDeleteGroups"];
 
     /// <summary>
     /// Each part's links, in the game's order, pointed at the parts that stand for what they led to. A link to
@@ -85,8 +91,9 @@ public static class PrefabExport
     }
 
     /// <summary>
-    /// The logic groups to add, each naming the parts that stand for its members. A group with a member that was not
-    /// placed is left out, and named in <paramref name="warnings"/>.
+    /// The logic groups to add, each naming the parts that stand for its members, with the logic modules it holds
+    /// under new numbers of their own. A group with a member that was not placed is left out, and named in
+    /// <paramref name="warnings"/>.
     /// </summary>
     public static List<(string Bank, GroupAddition Group)> Groups(DumpFolder dump, string modId,
         IEnumerable<StampedGroup> wanted, IReadOnlyList<StampedPart> parts, ICollection<string> warnings)
@@ -119,6 +126,17 @@ public static class PrefabExport
             StampedPart? first = null;
             foreach (var reference in Entries(group.GetValueOrDefault("References")))
             {
+                // A module of the group's own goes as it is, but for its number: no two may have the same.
+                if (PlacementMap.IsModule(reference))
+                {
+                    ulong number = PlacementMap.Hash(reference.GetValueOrDefault("Reference"));
+                    references.Add(new Dictionary<string, object?>(reference, StringComparer.Ordinal)
+                    {
+                        ["Reference"] = new BymlU64(Hash($"{modId}\n{request.Map}\n{request.Scope}\n{request.Bank}\n"
+                            + $"{request.Hash:x16}\nmodule {number:x16}", used)),
+                    });
+                    continue;
+                }
                 ulong member = PlacementMap.Hash(reference.GetValueOrDefault("Reference"));
                 var stands = found.For(first ?? own.FirstOrDefault()
                     ?? new StampedPart(request.Map, request.Scope, "", request.Bank, new ActorPlacement(), "", 0,
@@ -140,7 +158,7 @@ public static class PrefabExport
             if (missing.Count > 0 || targets.Count != 1)
             {
                 warnings.Add($"{request.Scope}: the logic group {module} is left out, because "
-                    + (missing.Count > 0 ? $"not every member is placed ({string.Join(", ", missing)})."
+                    + (missing.Count > 0 ? $"not every member is placed ({Counted(missing)})."
                         : "its members are in different files of the map."));
                 continue;
             }
@@ -164,6 +182,63 @@ public static class PrefabExport
         }
         return result;
     }
+
+    /// <summary>
+    /// The lists of placements made and removed together that go with what was placed: each of the game's whose every
+    /// member was placed, and, of one that holds an added group's members, the members that were.
+    /// </summary>
+    /// <param name="groups">The groups <see cref="Groups"/> adds.</param>
+    public static List<(string Bank, ListAddition List)> Lists(DumpFolder dump, IReadOnlyList<StampedPart> parts,
+        IReadOnlyList<(string Bank, GroupAddition Group)> groups)
+    {
+        var found = new Stand(parts);
+        var grouped = groups.Select(item => Entries(item.Group.Group.GetValueOrDefault("References"))
+                .Where(reference => !PlacementMap.IsModule(reference))
+                .Select(reference => PlacementMap.Hash(reference.GetValueOrDefault("Reference"))).ToList())
+            .Where(members => members.Count > 1).ToList();
+        var files = new Dictionary<string, Dictionary<string, object?>?>(StringComparer.Ordinal);
+        var into = new Dictionary<string, Dictionary<string, object?>?>(StringComparer.Ordinal);
+        var result = new List<(string Bank, ListAddition List)>();
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var prefab in parts.GroupBy(part => (part.Map, part.Scope, part.Bank)))
+        {
+            var root = Read(files, prefab.Key.Bank);
+            // Each of the prefab's parts by what it stands for, the first of several.
+            var own = prefab.GroupBy(part => part.Source.Hash).ToDictionary(same => same.Key, same => same.First());
+            foreach (string key in Together)
+            {
+                foreach (var list in (root?.GetValueOrDefault(key) as List<object?> ?? []).OfType<List<object?>>())
+                {
+                    var members = list.Select(PlacementMap.Hash).ToList();
+                    var from = members.Select(own.GetValueOrDefault).OfType<StampedPart>().FirstOrDefault();
+                    if (from is null) continue;
+                    var stands = members.Select(member => found.For(from, prefab.Key.Bank, member))
+                        .OfType<StampedPart>().ToList();
+                    var hashes = stands.Select(part => part.Hash).ToHashSet();
+                    if (stands.Any(part => part.Target != from.Target)
+                        || (stands.Count < members.Count && !grouped.Any(group => group.All(hashes.Contains))))
+                        continue;
+                    string target = from.Target;
+                    if (!seen.Add($"{target}|{key}|{string.Join(",", hashes.Order())}")) continue;
+                    bool creates = Read(into, target) is { } file && !file.ContainsKey(key)
+                        && !result.Any(item => item.Bank == target && item.List.Key == key);
+                    result.Add((target, new ListAddition(key, stands.Select(part => part.Hash).ToList(), creates)));
+                }
+            }
+        }
+        return result;
+
+        Dictionary<string, object?>? Read(Dictionary<string, Dictionary<string, object?>?> held, string bank)
+        {
+            if (!held.TryGetValue(bank, out var root))
+                held.Add(bank, root = PrefabRecipes.IsPlacementFile(dump, bank) && dump.Exists(bank)
+                    ? dump.ReadByml(bank) as Dictionary<string, object?> : null);
+            return root;
+        }
+    }
+
+    static string Counted(IEnumerable<string> names) => string.Join(", ", names.GroupBy(name => name)
+        .Select(same => same.Count() == 1 ? same.Key : $"{same.Key} x{same.Count()}"));
 
     /// <summary>Finds the placed part that stands for a placement of the game's, as seen from another part.</summary>
     sealed class Stand

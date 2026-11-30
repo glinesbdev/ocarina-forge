@@ -62,7 +62,12 @@ public sealed class PrefabRecipe
 }
 
 /// <param name="Local">Its transform beside the prefab's origin, which has no scale: a row-major 4 by 4 matrix.</param>
-public sealed record ResolvedPart(PrefabPart Part, ActorPlacement Actor, double[] Local);
+public sealed record ResolvedPart(PrefabPart Part, ActorPlacement Actor, double[] Local)
+{
+    /// <summary>The story condition the game gives the placement (<c>Presence</c>), or null.</summary>
+    public IReadOnlyDictionary<string, object?>? Presence =>
+        Actor.SourceRecord?.GetValueOrDefault("Presence") as IReadOnlyDictionary<string, object?>;
+}
 
 /// <param name="Problems">The parts the dump does not have as the recipe names them.</param>
 public sealed record ResolvedPrefab(ActorPlacement Origin, IReadOnlyList<ResolvedPart> Parts,
@@ -150,6 +155,19 @@ public static class PrefabRecipes
         File.WriteAllText(path, JsonSerializer.Serialize(recipe, Json) + "\n");
         return path;
     }
+
+    /// <summary>Writes a recipe in place of the file it was read from.</summary>
+    public static void Replace(string path, PrefabRecipe recipe)
+    {
+        // Whole, or not at all: the old file stays until the new one is written.
+        string staging = path + ".forge-tmp";
+        File.WriteAllText(staging, JsonSerializer.Serialize(recipe, Json) + "\n");
+        File.Move(staging, path, overwrite: true);
+    }
+
+    /// <summary>A recipe that can be changed without changing the one it was copied from.</summary>
+    public static PrefabRecipe Copy(PrefabRecipe recipe) =>
+        JsonSerializer.Deserialize<PrefabRecipe>(JsonSerializer.Serialize(recipe, Json), Json)!;
 
     public static PrefabRecipe Load(string path)
     {

@@ -74,7 +74,11 @@ public static class AstcTranscode
         field.Bc7Bytes = bc7;
     }
 
-    internal static CompressedTexture? Transcode(CompressedTexture image, LoadReport report)
+    /// <summary>
+    /// An ASTC image's pixels, no longer than <paramref name="maxEdge"/> on a side and with sides that divide by four,
+    /// or null when it cannot be unpacked.
+    /// </summary>
+    internal static Image? Decode(CompressedTexture image, LoadReport report, int maxEdge)
     {
         var format = image.BlockW == 8 && image.BlockH == 8 ? Image.Format.Astc8X8
             : image.BlockW == 4 && image.BlockH == 4 ? Image.Format.Astc4X4
@@ -103,9 +107,9 @@ public static class AstcTranscode
             return null;
         }
         int edge = Math.Max(picture.GetWidth(), picture.GetHeight());
-        if (edge > MaxEdge)
+        if (edge > maxEdge)
         {
-            float scale = MaxEdge / (float)edge;
+            float scale = maxEdge / (float)edge;
             int width = Math.Max(4, ((int)(picture.GetWidth() * scale) + 3) & ~3);
             int height = Math.Max(4, ((int)(picture.GetHeight() * scale) + 3) & ~3);
             picture.Resize(width, height, Image.Interpolation.Lanczos);
@@ -116,6 +120,12 @@ public static class AstcTranscode
             int height = Math.Max(4, (picture.GetHeight() + 3) & ~3);
             picture.Resize(width, height, Image.Interpolation.Lanczos);
         }
+        return picture;
+    }
+
+    internal static CompressedTexture? Transcode(CompressedTexture image, LoadReport report)
+    {
+        if (Decode(image, report, MaxEdge) is not { } picture) return null;
         picture.GenerateMipmaps();
         var source = image.Srgb ? Image.CompressSource.Srgb : Image.CompressSource.Generic;
         if (picture.Compress(Image.CompressMode.Bptc, source) == Error.Ok && picture.GetFormat() == Image.Format.BptcRgba)

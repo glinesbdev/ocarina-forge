@@ -101,21 +101,28 @@ public sealed class BuildingFinderTests : IDisposable
     {
         var building = Find();
 
-        // The villager is not chosen, so neither are the places it is linked to, and the one outside is not listed.
+        // The villager is not chosen, so neither are the places it is linked to. The hidden one outside is listed all
+        // the same, to be had with the villager.
         Assert.False(Part(building, Town.Anchor).On);
-        Assert.DoesNotContain(building.Parts, part => part.Actor.Hash is Town.Sleep or Town.Stranger);
+        Assert.Equal((false, false), (Part(building, Town.Sleep).Inside, Part(building, Town.Sleep).On));
         Assert.Contains(new BuildingLink(Town.Request, Town.Bed, "Reference"), building.Links);
         Assert.Contains(new BuildingLink(Town.Villager, Town.Sleep, "Reference"), building.Links);
-        // The stranger links to the door from outside.
-        Assert.Equal(1, building.Incoming);
+        // The one placement outside that links to the door is listed for its group, so none is left to report.
+        Assert.Equal(0, building.Incoming);
+        Assert.Contains(new BuildingLink(Town.Stranger, Town.Door, "Reference"), building.Links);
         var bed = building.Groups.Single(group => group.Group.Hash == Town.BedGroup);
         Assert.True(bed.Whole);
         // The bed's group brought its event request, and that brought what it links to.
         Assert.Equal((false, true), (Part(building, Town.Bedside).Inside, Part(building, Town.Bedside).On));
         // A room is not needed by any chosen part.
         Assert.False(Part(building, Town.Room).On);
+        // The town's group has a member in the room and one far off, which is listed so that the group can be had.
         var town = building.Groups.Single(group => group.Group.Hash == Town.TownGroup);
-        Assert.Equal((1, false), (town.Held, town.Whole));
+        Assert.Equal((2, true, false), (town.Held, town.Whole, town.On));
+        Assert.Equal((false, false), (Part(building, Town.Stranger).Inside, Part(building, Town.Stranger).On));
+        // The module inside it is not a placement.
+        Assert.Equal(["Logic/Module/Town_Warp/Town_Warp_1a.logic.module.ain"], town.Group.Modules);
+        Assert.Equal([Town.Room, Town.Stranger], town.Group.Members.Order());
     }
 
     [Fact]
@@ -126,8 +133,8 @@ public sealed class BuildingFinderTests : IDisposable
         Assert.False(Part(building, Town.Barrel).Inside);
         // This one is 2 m outside two sides of the box, which is as near as the barrel.
         Assert.Equal(PrefabLayer.Nearby, Part(building, Town.Beside).Layer);
-        // The villager far off is not.
-        Assert.DoesNotContain(building.Parts, part => part.Actor.Hash == Town.Stranger);
+        // The villager far off is listed only for its group.
+        Assert.NotEqual(PrefabLayer.Nearby, Part(building, Town.Stranger).Layer);
     }
 
     [Fact]

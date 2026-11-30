@@ -10,6 +10,7 @@ public partial class OcarinaPlugin : EditorPlugin
 {
     Control? _dock;
     Control? _library;
+    Control? _prefabs;
 
     public override void _EnterTree()
     {
@@ -195,6 +196,8 @@ public partial class OcarinaPlugin : EditorPlugin
         {
             _library = new AssetLibraryDock { UndoRedo = GetUndoRedo() };
             AddControlToDock(DockSlot.RightUl, _library);
+            _prefabs = new PrefabDock { UndoRedo = GetUndoRedo() };
+            AddControlToDock(DockSlot.RightUl, _prefabs);
         }
 #pragma warning restore CS0618
     }
@@ -249,10 +252,13 @@ public partial class OcarinaPlugin : EditorPlugin
 #pragma warning disable CS0618
         if (_dock is not null) RemoveControlFromDocks(_dock);
         if (_library is not null) RemoveControlFromDocks(_library);
+        if (_prefabs is not null) RemoveControlFromDocks(_prefabs);
 #pragma warning restore CS0618
         _dock?.QueueFree();
         _dock = null;
         _library?.QueueFree();
         _library = null;
+        _prefabs?.QueueFree();
+        _prefabs = null;
     }
 }

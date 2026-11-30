@@ -36,6 +36,12 @@ public static class LongshotPackage
     public sealed record GroupAddition(ulong Hash, string Module, IReadOnlyDictionary<string, object?> Group,
         bool Creates = false);
 
+    /// <summary>
+    /// A list of placements a mod adds to a map's file, to <c>SimultaneousGroups</c> or <c>FarDeleteGroups</c>.
+    /// </summary>
+    /// <param name="Creates">The file has no such list of lists yet.</param>
+    public sealed record ListAddition(string Key, IReadOnlyList<ulong> Members, bool Creates = false);
+
     public enum ValueChange { Set, Add, Remove }
 
     /// <summary>A value inside a placement, by its path below it, such as <c>Dynamic/IconType</c>.</summary>
@@ -67,7 +73,9 @@ public static class LongshotPackage
         public List<PlacementLink> Links { get; } = [];
         public List<RailEdit> Rails { get; } = [];
         public List<GroupAddition> Groups { get; } = [];
-        public int Count => Removals.Count + Hidden.Count + Values.Count + Links.Count + Rails.Count + Groups.Count;
+        public List<ListAddition> Lists { get; } = [];
+        public int Count => Removals.Count + Hidden.Count + Values.Count + Links.Count + Rails.Count + Groups.Count
+            + Lists.Count;
         public bool Any => Count > 0;
     }
 
@@ -520,6 +528,15 @@ public static class LongshotPackage
                         ? Operation(("op", "add"), ("path", "AiGroups"),
                             ("value", new JsonArray(PatchValues.Json(group.Group))))
                         : Operation(("op", "add"), ("path", "AiGroups/-"), ("value", PatchValues.Json(group.Group))));
+                foreach (var list in other.Lists.OrderByDescending(list => list.Creates)
+                    .ThenBy(list => list.Key, StringComparer.Ordinal).ThenBy(list => list.Members.FirstOrDefault()))
+                {
+                    var members = new JsonArray(list.Members.Select(member => (JsonNode?)JsonValue.Create(member))
+                        .ToArray());
+                    grouped.Add(list.Creates
+                        ? Operation(("op", "add"), ("path", list.Key), ("value", new JsonArray(members)))
+                        : Operation(("op", "add"), ("path", $"{list.Key}/-"), ("value", members)));
+                }
             }
 
             Add(".0rails", "rails", newRails);

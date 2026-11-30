@@ -111,9 +111,7 @@ public static class BuildingFinder
     {
         if (!boxes.ContainsKey(origin.Actor.Gyaml))
             throw new ImportException($"{origin.Actor.Gyaml} has no model box, so nothing can be looked for inside it");
-        var shells = map.Placements.Where(item => item == origin
-            || (IsMesh(item.Actor) && boxes.ContainsKey(item.Actor.Gyaml)
-                && Distance(item.Actor, origin.Actor) <= SameOrigin)).ToList();
+        var shells = Shells(map, origin, boxes);
         var frames = shells.Select(shell => (Inverse: BindPose.Invert(shell.Actor.Matrix()),
             Box: boxes[shell.Actor.Gyaml], shell.Actor)).ToList();
         double widest = shells.Max(shell => Footprint(shell.Actor, boxes[shell.Actor.Gyaml]));
@@ -167,6 +165,28 @@ public static class BuildingFinder
         }
         while (follow.Count > 0);
 
+        // A logic group is added only whole, so every placement of one with a member here is listed, unchosen,
+        // wherever it stands.
+        var touched = map.Groups.Where(group => group.Members.Any(parts.ContainsKey)).ToList();
+        foreach (ulong member in touched.SelectMany(group => group.Members))
+            if (!parts.ContainsKey(member) && all.TryGetValue(member, out var outside))
+                parts.Add(member, Part(outside, shell: false, inside: false));
+
+        // The hidden placements the other parts link to are listed too, unchosen, so that ticking such a part later,
+        // as a character for its anchors, can bring them.
+        var rest = new Queue<ulong>(parts.Keys);
+        while (rest.TryDequeue(out ulong from))
+        {
+            foreach (var (to, _) in Targets(parts[from].Actor, "Links"))
+            {
+                if (parts.ContainsKey(to) || !all.TryGetValue(to, out var outside)) continue;
+                var part = Part(outside, shell: false, inside: false);
+                if (part.Layer != PrefabLayer.Gameplay) continue;
+                parts.Add(to, part);
+                rest.Enqueue(to);
+            }
+        }
+
         var links = parts.Values.SelectMany(part => Targets(part.Actor, "Links")
             .Select(link => new BuildingLink(part.Actor.Hash, link.To, link.Name))).ToList();
         int incoming = map.Placements.Count(item => !parts.ContainsKey(item.Actor.Hash)
@@ -200,6 +220,12 @@ public static class BuildingFinder
             return new BuildingPart(item, layer, inside, on, both, map.Baked.Contains(item.Actor.Hash));
         }
     }
+
+    /// <summary>A building's own meshes: the placement and the <c>Land_</c> meshes that share its origin.</summary>
+    public static List<MapPlacement> Shells(PlacementMap map, MapPlacement origin,
+        IReadOnlyDictionary<string, ModelBox> boxes) => map.Placements.Where(item => item == origin
+        || (IsMesh(item.Actor) && boxes.ContainsKey(item.Actor.Gyaml)
+            && Distance(item.Actor, origin.Actor) <= SameOrigin)).ToList();
 
     /// <summary>The placement of the other age that is the same building: the same actor, where this one stands.</summary>
     public static ActorPlacement? Counterpart(PlacementMap otherAge, ActorPlacement origin) => otherAge.Placements
@@ -262,7 +288,7 @@ public static class BuildingFinder
     }
 
     /// <summary>The targets of a placement's <c>Links</c> or <c>Rails</c>, with each entry's name.</summary>
-    internal static IEnumerable<(ulong To, string Name)> Targets(ActorPlacement actor, string list)
+    public static IEnumerable<(ulong To, string Name)> Targets(ActorPlacement actor, string list)
     {
         if (actor.SourceRecord?.GetValueOrDefault(list) is not List<object?> entries) yield break;
         foreach (var entry in entries.OfType<Dictionary<string, object?>>())
