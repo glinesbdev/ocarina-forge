@@ -51,7 +51,8 @@ public static class GameDataDefaults
     }
 
     /// <summary><c>GameDataList.Product.&lt;version&gt;.byml</c> with the highest version.</summary>
-    static string? Newest(DumpFolder dump) => dump.Files("GameData", "GameDataList.Product.*.byml*")
+    /// <summary>The newest list of the game's flags, or null when the dump has none.</summary>
+    public static string? Newest(DumpFolder dump) => dump.Files("GameData", "GameDataList.Product.*.byml*")
         .Select(path => (Path: path, Parts: System.IO.Path.GetFileName(path).Split('.')))
         .Where(item => item.Parts.Length > 3 && int.TryParse(item.Parts[2], out _))
         .OrderBy(item => int.Parse(item.Parts[2], CultureInfo.InvariantCulture))

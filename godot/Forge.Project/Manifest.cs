@@ -103,6 +103,17 @@ public sealed class ProjectRequest
     [JsonPropertyName("libraryActors")]
     public List<string> LibraryActors { get; set; } = [];
 
+    /// <summary>Whether a mod takes out of the game the actors deleted from a map.</summary>
+    [JsonPropertyName("removeActors")]
+    public bool RemoveActors { get; set; }
+
+    /// <summary>
+    /// Whether a mod moves the collision baked into a map along with the actor it belongs to. On unless turned off.
+    /// The mod then carries a changed copy of the map's collision file.
+    /// </summary>
+    [JsonPropertyName("moveCollision")]
+    public bool MoveCollision { get; set; } = true;
+
     /// <summary>The Longshot mods folder last exported to.</summary>
     [JsonPropertyName("modsFolder")]
     public string ModsFolder { get; set; } = "";

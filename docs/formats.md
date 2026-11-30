@@ -86,7 +86,97 @@ A `texts` patch has `target` (the `Mals` archive), `file` (the message file in i
 
 That branch's `content` crate was built outside the game and given Forge's patches for every line of the 16 archives with one character appended: 8,368 patch files parsed, every op applied, and all 330,309 texts came out byte for byte as expected, 217,835 of them with a brace form. Seven lines cannot be written because a `201:10` tag holds more than 255 parameter bytes; those shown were in `pl_PL`. No game run has loaded one of Forge's text patches.
 
-The same branch loads a player's mods only from the profile's `mods` folder, in the order of `profile.json`; the game folder's `mods` is not read. A folder with a `mod.json` (or `mod.toml`) there is a mod, at `mods/<owner>/<name>/` of its id or directly in `mods`. The `editor-mod` build `806715ede` reads the game folder's `mods`, and its `host/mod_text.h` writes no control tags.
+The same branch loads a player's mods only from the profile's `mods` folder, in the order of `profile.json`; the game folder's `mods` is not read. A folder with a `mod.json` (or `mod.toml`) there is a mod, at `mods/<owner>/<name>/` of its id or directly in `mods`. The `editor-mod` build `806715ede` reads the game folder's `mods`, and its `host/mod_text.h` writes no control tags. Newer `mod-api` builds read only `mod.toml` (next section).
+
+## Placement files: parameters, links, and rails
+
+Read on 2026-11-29 from the 160 `Banc/*/*.bcett.byml.zs` files of the dump in use (data tables version 110).
+
+- Actor keys seen: `Gyaml`, `Hash` (uint64), `SRTHash` (uint32), `Phive`, `Translate`, `Rotate`, `Scale`, `Name`, `Dynamic`, `Links`, `Rails`, `MoveRadius`, `Presence`, `Bakeable`, `IsPhysicsStable`, `IsForceActive`, `ExtraCreateRadius`.
+- `Dynamic` is the placement's own settings. Its values here are only bool, int, float, string, and lists.
+- `Links` entries are `Dst` and `Src` (uint64 placement hashes) with `Gyaml` and `Name` both `Reference`. An actor's `Rails` entries are `Dst` (a rail hash), `Gyaml`, and `Name`.
+- Root keys: `Actors`, `Rails`, `AiGroups` (`Hash`, `Logic`, `References` of `Id`, `Path`, `Reference`), `SimultaneousGroups` and `FarDeleteGroups` (lists of hashes), `PhiveHeader`, `PlgGdTable`, `FilePath`.
+- Rails appear only in static files (53 files, 629 rails). A rail has `Hash`, `IsClosed`, `Points`, and usually `Gyaml` and `Name`; a few have `Dynamic`. Kinds: none 196, `Guide` 182, `NavigationMeshRoad` 176, `MiniGameHitTargetConnectable` 45, `SoundControl` 15, `Route` 14, `GambleRaceConnectable` 1.
+- A point has `Hash` and `Translate`, and may have `Control0` and `Control1` (absolute positions of the curve's handles), `NextDistance`, `PrevDistance`, `Gyaml`, `Dynamic` (such as `WaitFrame`), `Rotate`, `RouteWidth`, and `Connections` (`RailHash`, `RailPointIndex`).
+- The distances are the length of the cubic curve between the points: 2,670 of 2,718 match within 1 percent (11 match the straight distance, 37 neither). The first point of an open rail has no `PrevDistance` and its last no `NextDistance`; a closed rail's points have both.
+- Streamed sounds are `Sound/Resource/Stream/<name>.bwav`. Most textures are one to a file, `Tex/<name>.bntx.zs`.
+
+## Who walks a rail
+
+Read on 2026-11-29 from the dump and Longshot's `docs/dev/reference/content.md` ("Paths and patrols") at `816d23549`.
+
+- A placement's `Rails` reference alone does not move a character. The actor's schedule has to hold the action that walks it: `ActionType` is the MurmurHash3 of `Wander1`, in `DefaultSchedule/ActionSchedule` or a state under `ConditionalSchedule`. Its `Setting/MovingAS` names another gait (`Run`, `Walk_Slowly`, `LookingFor_Walk`, `Swim_Walk`, `FlyMove`); without it the actor's own walk.
+- The schedule is found through the actor's pack: `Actor/<name>.engine__actor__ActorParam.bgyml`, `Components/AIScheduleRef`, else the same in its `$parent`. The reference (`?Component/AIScheduleParam/<name>...bgyml`, or `Work/...gyml`) is a file of the RomFS, and a schedule may build on a `$parent` too.
+- Placements naming rails, all banks: 207 references to `Guide` rails, 92 to rails with no kind, 48 `MiniGameHitTargetConnectable`, 27 `SoundControl`, 1 `Route`, 1 `GambleRaceConnectable`. 79 actors follow `Guide` rails; 29 of them have no schedule (moving objects, enemies), and most of the rest have `Wander1`.
+- Walk and run animations move the `Root` bone forward over one loop: 1.13 m in 60 frames for a Hylian child's `Def_Move_Walk`. At 30 frames a second (assumed, as for Forge's other animations; Longshot reads the same rate for a rail point's `WaitFrame`) the previews ran at 0.23 to 0.6 m/s walking Hylians, 1.87 m/s a cucco's `Move_Run`, and 2.39 m/s a dog's. The speeds were not measured in the game.
+
+## A nightly build that did not apply typed patches
+
+Seen on 2026-11-29 on Windows. One profile held two mods made of typed patches, both switched on, which `mod-api` `816d23549` reports as `loads`. Played from Longshot Launcher `nightly-244-6bc3e1af`, with game version `nightly-939-cb0a2763` (source `f1864114`), nothing from either mod showed.
+
+- The log, `LongshotLauncher/logs/last-launch.log`, has `mods: no list yet (.../mods.json): every mod is on, in the order of the folders' names`, then `mods: <folder>: 0 RomFS files` for each mod, and no line about a patch. That build did not read the profile's `mods` switches, and took nothing from a mod without `romfs/`.
+- Its `longshot.exe` holds no `mod.toml`, `GameDataList`, `gfx.textures`, or `content.add` text, so it appears to have no typed patches. Its source was not read.
+- The launcher added `version` and `last_played` to the profile's `profile.json`. The `mod-api` builder only reports `version`, and still listed both mods as `loads` afterwards.
+
+## Switching a mod on
+
+Read on 2026-11-29 from `mod-api` `816d23549`, and seen in runs on Windows that day.
+
+- A `profile.json` entry for a mod added by hand is `{ "id", "path": "mods/<name>", "on" }`, and the path is one folder name (`api/src/loader/source.rs`). A mod at `mods/<owner>/<name>` is found and loads its manifest, but no entry can name it.
+- A confined game does not write `profile.json`: it asks the builder (`set_mods`), and sends only the mods the file already names (`api/src/loader/state.rs`). The builder refuses an ID it does not have (`launcher-profile/src/mods.rs`). So a new hand-added mod switched on in the game is dropped: the log says the file changed and the mod applies at the next start, and the next start has it off.
+- On Windows every **Restart now** goes through the builder (`longshot-game/src/rebuild.rs`), which then builds the game again before starting it (`build-driver/src/play.rs`, reason "the game asked for a build"). With a builder made from source the update log showed the whole build starting again for a change of patch files only.
+
+## First in-game results for the newer patches
+
+2026-11-29, `mod-api` `816d23549` on Windows, reported by the owner from a mod Forge exported, with another Forge mod on in the same map: a `placements` `remove` took the banner out of the Market, `set` of `Dynamic/Drop__DropActor` on 20 pots changed what they drop (green to red rupees), and the other mod's added actors still showed. The removed banner's collision stayed (see "Removed placements keep their baked collision").
+
+## How Longshot applies patches
+
+Read from `mod-api` `816d23549` (`game/crates/content/src/patch`, `merge.rs`, `evfl.rs`).
+
+- A patch file is under 1 MiB and has at most 10,000 ops of one kind. The patches of one target apply by the mods' order and then by the patch file's path, so one mod's files apply in name order.
+- A new JSON number becomes an int, an int64 or uint64 when too large, or a float when written with a fraction or exponent. A `set` of a single value keeps the type the file has unless `type` names another; a `set` of a list or dictionary replaces it with the inferred types. Only a `set` (and a key `add`) can name a type.
+- `placements`: `add` takes a whole placement, and its `Translate`, `Rotate`, and `Scale` become floats and `SRTHash` a uint. `set` needs the path to exist. `remove` takes only the hash and leaves references to it. `set` with `link` or `rail` adds or replaces the reference to the same kind of target and grows `MoveRadius`; both ends are in the same file.
+- `rails` `add` types each point's `Hash`, vectors, distances, and `WaitFrame` itself; other numbers are inferred.
+- `rows` `set` needs the path to exist inside the row. `add` puts the row at its sorted place.
+- A `flow` patch adds action events and bool-flag branches to a flow, using actors and actions the flow already has.
+- Checked on this PC with Longshot's own `content` crate and the dump's files: Forge's data-file patches for 1,058 to 1,447 files a run (three random runs, about 13,000 edits) applied and matched the edits, apart from two keys that were not hashes, which Forge now leaves out; map patches (removal, parameters, a copy, a link, a rail change) applied to a real bank; and the `files.md` flow example and a new flag applied to `Dm_SY_Ocarina` and the flag list. None of this was run in the game.
+
+## Longshot manifest and added placement fields
+
+Read from source on 2026-11-29: `editor-mod` `806715ede`, and `mod-api` `5c1cd9f5b` and `6c87b497`.
+
+| Build | Manifest read | `placements` op `add` with a `path` (a new field on a placement) |
+| --- | --- | --- |
+| `806715ede` | `mod.json` only | Adds that key (`host/mod_patch.c`, `read_place_op`) |
+| `5c1cd9f5b` | `mod.toml` or `mod.json`; a mod holding both is refused | Refused |
+| `6c87b497` | `mod.toml` only; a `mod.json` is not read (`docs/modding/manifest.md`) | Refused |
+
+- `mod.toml` needs `id`, `name` (1 to 128 bytes) and `version` (`major.minor.patch`). A mod that only changes files needs no permissions. An id half is 1 to 64 of `a-z 0-9 . _ -`, starting and ending with a letter or digit, with no two of `. _ -` together; `longshot` and `system` are reserved.
+- In `6c87b497`, a folder with `romfs/` and no `mod.toml` is a plain file mod: its `patches/` still apply, and it is named `local/<path under mods>` (`game/crates/api/src/loader/mod.rs`, `find_mods` and `build_layers`).
+- In `mod-api` (`game/crates/content/src/patch/parse.rs`), a placement `add` takes the whole placement and no `path`, and a `set` of a field the placement lacks fails (`its path is not in the document`). A patch file with an op that does not parse is refused whole.
+- A key patch (`ops`) can add the field: `{"op": "add", "path": "Actors/<index>/Scale", "value": [1.0, 1.0, 1.0]}`, where the index is the placement's position in the file's `Actors` list. A number without a decimal point becomes an integer there. Placement `add`s go to the end of the list, so they do not move earlier positions; a `remove` does.
+
+Checked on 2026-11-29: the patch reader's own source files from `6c87b497`, built outside the game, parsed all three patches of a Forge export of a real map (one placement moved and scaled, one added, one text line). The two placement patches were applied to the dump's bank with no failed op, and the scaled actor had float `Translate` and `Scale`. The text patch was parsed, not applied. The manifest was read with another TOML parser, not Longshot's. Nothing was run in the game.
+
+### Run in the game
+
+On 2026-11-29 the owner reported that a Forge mod showed in the game: a `mod.toml` and one `placements` patch with six whole-actor `add`s to a map's static bank, in a profile at `mods/<name>/`, switched on in `profile.json`, on `mod-api` `816d23549` built on Windows 10 with the three local fixes below. Added `Scale`/`Rotate` fields and text patches were not part of that mod.
+
+- A placement `add` makes whole numbers in `Translate`, `Rotate` and `Scale` floats, and sets `Hash` and `Phive/Placement/ID` itself (`game/crates/content/src/patch/apply.rs`).
+- A folder holding a manifest is found up to four levels below `mods`. A mod with a manifest that `profile.json` does not list starts off.
+- This commit reads no `mod.json`; one beside the `mod.toml` did no harm.
+- Start a profile through `longshot-builder play`: the sandboxed game cannot write `profile.json` or the settings itself.
+
+Unfixed, `816d23549` did not work with a profile on Windows. Its own file tests are written to run under Wine.
+
+| Fault seen | Cause | Local fix |
+| --- | --- | --- |
+| Start ends: the saves folder "could not be made" | `host/hos_main.c` chose the save folder before the sandbox's file layer was in, and kept the refusal | Skip that early call inside the AppContainer |
+| Start ends: "the game cannot write there" | `builder/crates/build-core/src/files_windows.rs` opened a file without `FILE_READ_ATTRIBUTES`, so its own link check failed on write-only opens | `open_in` adds that right to its open |
+| Profile mods reported "not in the profile" | The handle given to the game lacked that right, so `std::fs::symlink_metadata` was denied | The handle given carries it too, as `CreateFileW`'s does |
+
+The same commit built without `LONGSHOT_ROOT` set to a plain path failed to compile: the builder found its checkout as a `\\?\` path, and the compiler did not follow includes there.
 
 ## Game data flags
 
@@ -302,6 +392,22 @@ A tagfile with no `hkcdSimdTreeNamespace::Node` array is an instance-only edit. 
 
 The scene directory is not a fixed grid. Kokiri's 4×4 per age and Hyrule Field's 256 tiles per age are the issue's counts. They were not re-counted. Under `Phive/StaticCompoundBody/`, Forge looks for the banc stem (`KokiriForest_Child_Static`), that stem without `_Static` or `_Dynamic` (`KokiriForest_Child`), and the area folder (`KokiriForest`). Every directory that exists is searched. Only `*.bphsc` and `*.bphsc.zs` are read. Symlinks are skipped. Child and Adult are separate bancs. Only the banc being edited is patched.
 
+### Removed placements keep their baked collision
+
+Seen in the game on 2026-11-29 (`mod-api` `816d23549`, Windows): a mod removed `Obj_GanonCastle_TatteredFlag_A_01` `0xab4748203f1f787b` from `Market_Child_Dynamic`. The banner was gone and the player still hit it. `Phive/StaticCompoundBody/Market/Market_Child.Nin_Ounce_NVN2.bphsc.zs` has a row for that hash with one body (526), and nothing else is placed there. That file has 1199 actor rows, 469 with bodies. A row's `SRTHash` differs from the placement's for many placements in both kinds of file (4,593 of 11,482 dynamic and 1,333 of 3,161 static ones with bodies, over all maps), the banner's among them, so a differing `SRTHash` does not by itself switch a body off.
+
+266 placements with a `Presence` condition have baked bodies, such as gossip stones that disappear, rubble in the Shadow Temple, and conditional air walls (`FldObj_AirWall_Npc`). That suggests the game switches a body off while its placement is not present. **Confirmed in the game the same day:** with the banner given a `Presence` on a new flag that is never set in place of the `remove` (`ops` `add` `Actors/73/Presence` with `FlagName`, `IsCheckLazy` false, `IsNegation` false, and a `flags` `add` of that bool flag to `GameDataList.Product.110`), the banner was not there and the player walked through its place. All 2,793 `Presence` values in the dump's map files are `{ FlagName, IsCheckLazy, IsNegation }`; with `IsNegation` false the placement is present while the flag is set. Not tried in the game: replacing the condition of a placement that already has one, an actor in a static file, and hiding more than one.
+
+### Moved placements keep their baked collision
+
+Reported from the game on 2026-11-29: the two Market banners moved by a mod's `placements` `set` of `Translate` were drawn at their new places, and Forge's export had warned that the bake stays. Checked the same day on a scratch copy of `Market_Child`'s file, without the game:
+
+- It holds 1199 actor rows, 605 bodies, and 7 compounds (423, 28, 28, 78, 1, 35, and 12 instances). Banner `0xab4748203f1f787b` is body 526, instance 402 of the first compound; `0xf528af4adf2d3ba5` is body 527, instance 403. Each instance's position equals the placement's `Translate`.
+- The Python patcher in Git history (`a6e425e^:ocarina_forge/formats/phive.py`, `patch_compound_transform`, see [`collisionFollow`](#what-collisionfollow-writes)) moves both instances and refits the tree. The file keeps its length and about 20 bytes change for each banner.
+- A mod would carry the whole file under `romfs/`, so two mods changing one map's file conflict, and the mod then holds data made from the game's. At a start with mod files, `mod-api` `816d23549` fits the resource size table itself (its `docs/modding/files.md`, "The resource size table"), so the mod need not ship one.
+
+The Godot export does this since the same day ([Move baked collision](godot-project.md#export-a-longshot-placement-mod)), in `Forge.Import/Scene/BakedCollisionMove.cs`, a C# port of that patcher. For the two banners its file matched the Python patcher's byte for byte, given the same numbers; from a Godot project, where positions are 32-bit, 42 bytes differ from the game's file. It recompresses with the dictionary id of the game's file, changes an actor in every file that holds it or in none, and fits a root node that holds leaves itself. Longshot's `mod check` accepts such a mod and warns that a `.zs` file under `romfs/` must not be shared. On 2026-11-30 the owner reported that moved collision worked in the game.
+
 ### Hyrule Field baked ground in v3.2.0
 
 Hyrule Field has 256 static-compound files per age. Each file has two standalone Havok 2025.2 `TAG0` roots of type `hknpMeshShape` in its trailing sections. Earlier `hknpCompoundShape` roots hold actor colliders with instance transforms. A scan beginning at the section offset at Phive header `+0x2c` can walk the tagfiles by their chunk lengths. A preamble can sit between the section offset and its `TAG0`.
@@ -320,7 +426,7 @@ A 12-byte face stores the first edge at `+0x00` and its u16 edge count at `+0x08
 
 ### What `collisionFollow` writes
 
-The collision methods below are research notes. Godot placement export writes transform patches and leaves baked collision in the source map.
+The collision methods below are research notes from the earlier Python exporter. The Godot export has its `bake` method as **Move baked collision** (see [Moved placements keep their baked collision](#moved-placements-keep-their-baked-collision)), without the `SRTHash` variant or a size table, which current Longshot makes itself.
 
 `srt` is variant B. A pose move keeps `Hash` and `Phive.Placement.ID`. Export mints a new `SRTHash`: the CRC-32 of `ocarina-forge-collision-follow-b:` plus the 16-digit actor hash, skipping 0, bumped until no other actor in the banc has it. Save Longshot mod adds a placements `set` of `SRTHash` (an `add` only when the key was missing). Build mod writes that same u32 into the banc. No `.bphsh` and no `.bphsc` is shipped. The shape is unchanged. Re-minting the hash is a new value in the data structure, not a new shape. It does not move the baked row.
 
@@ -629,7 +735,7 @@ No new retail layout was measured for the Godot spike or the Godot project gener
 
 BFRES here is little-endian Switch, version word major 10 (`0x000Axxxx`). Version 10's FMDL has the material array and then the material dictionary, with no reserved qword between them. `+0x48` is a different pointer. FMAT is `0xB0` bytes. Name is `+0x08`, texture-name pointer array `+0x20`, sampler dictionary `+0x38`, render-state string array `+0x40`. The byte at `+0xA2` is the texture-name count in Longshot's editor (`host/bfres_edit.c`). Files written as samples store the sampler count at `+0xA2` and the texture count at `+0xA3`. Render-state slot 10 is cull (`front` / `both`), slot 11 is the alpha mode.
 
-Vertex attributes carry a big-endian ushort format id at `+8` (`_F32_3` is `0x0518`, `_F32_2` is `0x0517`, `_SN10` is `0x020E`, `_UN10` is `0x000B`). Snorm8 divides by 127. SN10's sign bit is `0x200` and the scale is 511. UN10 divides by 1023. `_i0` is a palette slot. U8, U8_2, U8_4, and S8_4 use the first byte as that slot, not a 0–1 colour.
+Vertex attributes carry a big-endian ushort format id at `+8` (`_F32_3` is `0x0518`, `_F32_2` is `0x0517`, `_SN10` is `0x020E`, `_UN10` is `0x000B`). Snorm8 divides by 127. `0x0209` is two such numbers; one shape in the dump uses it (a cracked-glass piece of `Land_HrlCity_SceneConnectProp_A_01`). SN10's sign bit is `0x200` and the scale is 511. UN10 divides by 1023. `_i0` holds palette slots, as stored integers and not 0–1 colours. A model with more than 256 slots stores them in 16 bits. See [bone indices](#bone-indices-and-the-shapes-bone-table).
 
 Godot 4.7 sizes a compressed mip chain through 1×1, and each level is at least one block, including 2×2 and 1×1. It counts `floor(log2(max(width, height)))` extra levels: 341×341 BC7 is 158416 bytes, 512×512 DXT1 is 174776, 171×171 DXT1 is 20040. A chain that stops on the first level that fits in one block is 8 or 16 bytes short of that. Those lengths come from Godot's error text, not from counting offsets in a retail BNTX.
 
@@ -637,7 +743,7 @@ Packed meshlets are BFRES `0x000A0400` with FSHP flag `0x10`. The bit layout is 
 
 FSKA, for BFRES major 9 and 10, is the public Switch layout. The file's skeletal-animation values are the u64 at `0x58` and the dictionary is the u64 at `0x60` (absolute). Each clip is 80 bytes and starts with `FSKA`. Flags are the u32 at `+0x04`. Then seven u64s: name, path, bind skeleton, bind-index array, bone-anim array, user-data values, user-data dictionary. `+0x40` is the frame count (i32), `+0x44` the curve count, `+0x48` the baked size, `+0x4C` the bone-anim count (u16). Loop is flags bit 2. `(flags >> 12) & 7 == 1` means Euler XYZ; otherwise the rotation is a quaternion. A bone track is 56 bytes: name u64, curve array u64, base data u64, 16 reserved bytes, flags u32, then the begin-rotate / begin-translate / curve-count / begin-base-translate bytes and the curve start i32. A curve is 48 bytes: frame offset, key offset, flags u16, key count u16, anim-data offset u32, start / end / scale / offset / delta floats. Frame type is flags bits 0–1 (float, signed Q10.5, byte). Key type is bits 2–3 (float, int16, sbyte). Curve type is bits 4–6: 0 is cubic (four elements: value, out-slope, in-slope, delta), 1 is linear (two), anything else is a step (one). The value is `offset + key[0] * scale`, and a scale of 0 is treated as 1. Cubic slopes are multiplied by the frame span and evaluated as Hermite. Anim-data offsets: scale `0x04` / `0x08` / `0x0C`, translate `0x10` / `0x14` / `0x18`, rotate `0x20` / `0x24` / `0x28` / `0x2C`. Base data (flags bit 3 scale, bit 4 rotate, bit 5 translate) fills channels that have no curve. Bind indices are one u16 per bone track. This was not measured on a retail FSKA. `FMAA`, visibility, and shape curves are not read.
 
-Skin weights are stored beside the positions. Skin 0 puts weight 1 on the shape bone (`0xFFFF` means none). Skin 1 and above read `_i0` and normalize `_w0` (a U8_4 weight is the byte over 255). Skin counts 5-8 also read `_i1` and `_w1`. `_i0` is a slot, not always a skeleton bone. The FSKL matrix list is smooth entries first (u16 at `+0x3A`) and rigid entries after them (u16 at `+0x3C`), which is the order BfresLibrary publishes. FSHP keeps a separate skin-bone table (the u64 after the mesh array, major 9 and up). The importer tries the combined palette, the raw index as a bone, the shape table, and the rigid half, and keeps the reading whose posed bounds stay near the rest bounds. A skin-count of 0 or 1 stores the vertex in that bone's space and is baked into model space when the bone has a rigid-matrix index. A smooth vertex (skin count 2 or more, or a bone with rigid index -1) stays in model space so the rest pose does not move it a second time. Bone flag `0x800000` is segment-scale compensation (`T * inverse(parentScale) * R * S`); that is folded into the Godot rest locals and into the clip keys. Godot's formula is `poseWorld * inverse(restWorld) * vertex`, so a wrong index looks correct at the bind pose and explodes once a clip moves the bone the index actually names. `ocarina-forge-godot skin-check <dump>` walks every catalog model and prints the ones whose posed extent grows past three times the rest extent, whose rest vertices sit more than 1.25 m from the bone they name, or whose indices fall outside the skeleton. A small accessory on a large skeleton can trip the distance check. The viewer still draws the baked mesh and does not play the curves. This was checked on a synthetic skeleton, not on a retail `Player_Adult` or `Player_Child`.
+Skin weights are stored beside the positions. Skin 0 puts weight 1 on the shape bone (`0xFFFF` means none). Skin 1 and above read `_i0` and normalize `_w0` (a U8_4 weight is the byte over 255). Skin counts 5-8 also read `_i1` and `_w1`. `_i0` is a slot, not always a skeleton bone. The FSKL matrix list is smooth entries first (u16 at `+0x3A`) and rigid entries after them (u16 at `+0x3C`), which is the order BfresLibrary publishes. FSHP keeps a separate skin-bone table (the u64 after the mesh array, major 9 and up). The shape table lists bones, and reading each index through the palette lands inside it ([bone indices](#bone-indices-and-the-shapes-bone-table)). Only a file without that proof has the other readings (raw index as a bone, shape table, rigid half) scored by posed bounds. A skin-count of 0 or 1 stores the vertex in that bone's space and is baked into model space when the bone has a rigid-matrix index. A smooth vertex (skin count 2 or more, or a bone with rigid index -1) stays in model space so the rest pose does not move it a second time. Bone flag `0x800000` is segment-scale compensation (`T * inverse(parentScale) * R * S`); that is folded into the Godot rest locals and into the clip keys. Godot's formula is `poseWorld * inverse(restWorld) * vertex`, so a wrong index looks correct at the bind pose and explodes once a clip moves the bone the index actually names. `ocarina-forge-godot skin-check <dump>` walks every catalog model and prints the ones whose posed extent grows past three times the rest extent, whose rest vertices sit more than 1.25 m from the bone they name, or whose indices fall outside the skeleton. A small accessory on a large skeleton can trip the distance check, as can any large static map piece. The viewer still draws the baked mesh and does not play the curves.
 
 BNTX BC7 is `0x2001` (UNORM) or `0x2006` (sRGB). The blocks are the same; the sampler's colour space is not. 16-byte blocks on Switch 2 use a different GOB order from Tegra X1: bit 5 is y1 and bit 6 is x0. BC1, BC4, and 4-byte height samples stay on Tegra X1. A desktop upload should keep BC7 compressed. BC4 is `0x1D01` (8 bytes a block, one channel) and BC5 is `0x1E01` (16 bytes, two channels). Neither is an albedo.
 
@@ -675,7 +781,19 @@ In the v3.2.0 Child and Adult Malon BFRES files, `Mt_Leather` uses the correspon
 
 `Npc_Kaepora` and `Npc_Kaepora_LakeHylia` use the same `Npc_U_Kaepora` BFRES rig and the same two external FSKA sources. The model has 211 bones with 199 smooth and 2 rigid matrix slots. Several weighted surfaces use vertex index values above the end of their FSHP bone table. For example, the feather mesh has 113 table entries and weighted indexes as high as 196. The matrix palette can resolve those indexes. Mixing shape-local lookup for the low indexes with palette lookup for the remaining indexes caused stretched triangles.
 
-Forge now considers shape-local mapping only when every positive-weight index on each participating surface fits its shape table. It also gives every rig separate mutable animation tracks before scale compensation. The cached decode stays in source form, so animation binding and compensation are independent of which actor uses a clip first.
+The indices are palette slots; the table lists the bones those slots name, which is why an index can lie past the table's end ([bone indices](#bone-indices-and-the-shapes-bone-table)). Forge gives every rig separate mutable animation tracks before scale compensation, for external clip files and for the models that share one file. The cached decode stays in source form, so animation binding and compensation are independent of which actor uses a clip first.
+
+### Bone indices and the shape's bone table
+
+Measured on 2026-11-29 over every model the catalog finds in the dump (6,409 models, 5,546 skinned shapes), and read again through Godot 4.7.2 for a few.
+
+- `_i0` and `_i1` formats are `0x0302` / `0x0309` / `0x030B` (one, two, four unsigned bytes) and `0x030A` / `0x0312` / `0x0315` (one, two, four unsigned 16-bit numbers). The 16-bit forms are used when the matrix palette has more than 256 entries (13 models). One shape can use `0x0315` for `_i0` and `0x0312` for `_i1`.
+- For every weighted influence, one-influence and smooth shapes alike, `palette[index]` is a bone in that shape's FSHP skin-bone table (the u16 list at FSHP `+0x20`), and each shape uses all of its table. There were no exceptions and no index past the palette. This fixes the meaning of the index. The index is not a position in the shape table, and not a bone number.
+- One-influence shapes only name bones that have a rigid-matrix index, and smooth shapes only bones that have a smooth-matrix index.
+- Five files, all `.bfres.mc`, are not read: `Enemy_DeadHand`, `Item_Hookshot_Body`, `Item_Hookshot_Chain`, `Npc_Gerudo_GEN_001`, `Npc_Hylia_WU_Impa`.
+- Segment-scale compensation: a compensated bone's local transform cancels its parent's scale, so a clip that rescales a parent needs a track for each compensated child, whether the file has one or not. `Player_Adult_1st` (13 bones, sleeves among them) and nine clips of `Npc_Kokiri_WC_Saria` (eyelids among them) rescale a parent without a child track.
+- The 510 `Model/Npc_*.anim.bfres` files hold only compact cubic curves. The second number of a key fits a slope per frame: over 41 million keys its ratio to the neighbouring keys' finite difference has a median of 0.99.
+- A clip that has no track for a bone leaves the bone at its rest pose. `Npc_Gerudo_GEU_Ganondorf_Child_1stModelPose` is, despite its name, 2,400 frames of movement. A mesh that spans both hands changes size by 4 times in it, which `skin-check` reports as posed bounds growing.
 
 ### Hyrule Field age variants and placed actors
 

@@ -1,0 +1,113 @@
+using System.Text;
+using System.Text.Json;
+
+namespace OcarinaForge.Project;
+
+/// <summary>
+/// A mod's manifest. Current Longshot reads <c>mod.toml</c> and nothing else; builds from before profiles read only
+/// <c>mod.json</c>.
+/// </summary>
+public static class LongshotManifest
+{
+    public const string Toml = "mod.toml";
+    public const string Json = "mod.json";
+
+    const string Schema = "#:schema https://longshot.magicbean.dev/schemas/mod.schema.json";
+
+    /// <summary>
+    /// The manifest the Longshot that reads this <c>mods</c> folder takes. A profile's folder, beside its
+    /// <c>profile.json</c>, is read by current builds. A game folder's is read only by builds from before profiles.
+    /// Anywhere else gets the current one.
+    /// </summary>
+    public static string For(string modsDir)
+    {
+        string? parent = Path.GetDirectoryName(Path.TrimEndingDirectorySeparator(Path.GetFullPath(modsDir)));
+        if (parent is null || File.Exists(Path.Combine(parent, "profile.json"))) return Toml;
+        bool game = Directory.Exists(Path.Combine(parent, "romfs"))
+            || new[] { "mods.json", "image.bin", "longshot.exe", "Longshot.exe" }
+                .Any(name => File.Exists(Path.Combine(parent, name)));
+        return game ? Json : Toml;
+    }
+
+    /// <summary>
+    /// The manifest of a mod that only changes files has no code and asks for nothing. A texture pack, or a mod with
+    /// the content module Forge writes, says so.
+    /// </summary>
+    public static byte[] New(string format, string id, string name, ModManifest? needs = null)
+    {
+        var values = new Dictionary<string, object>
+        {
+            ["id"] = id, ["name"] = name, ["version"] = "0.1.0",
+        };
+        if (needs?.Content is { } module)
+        {
+            values["api"] = "0.1";
+            values["runtime"] = "js";
+            values["content"] = module;
+            // What a mod adds is part of the world everyone in a room plays in.
+            values["multiplayer"] = "all";
+        }
+        if (needs is { Permissions.Count: > 0 }) values["permissions"] = needs.Permissions;
+        var fields = JsonSerializer.SerializeToElement(values);
+        return format == Toml
+            ? Write(fields)
+            : JsonSerializer.SerializeToUtf8Bytes(fields, new JsonSerializerOptions { WriteIndented = true });
+    }
+
+    /// <summary>
+    /// The same manifest as a <c>mod.toml</c>, with every field of the <c>mod.json</c>. Null when that cannot be read.
+    /// </summary>
+    public static byte[]? FromJson(byte[] json)
+    {
+        try
+        {
+            ReadOnlySpan<byte> text = json;
+            if (text.StartsWith((ReadOnlySpan<byte>)[0xEF, 0xBB, 0xBF])) text = text[3..];
+            using var document = JsonDocument.Parse(text.ToArray());
+            return document.RootElement.ValueKind == JsonValueKind.Object ? Write(document.RootElement) : null;
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
+
+    static byte[] Write(JsonElement manifest)
+    {
+        var text = new StringBuilder(Schema).Append('\n');
+        // "$schema" is the first line's job in TOML.
+        foreach (var field in Fields(manifest).Where(field => field.Name != "$schema"))
+            text.Append(Key(field.Name)).Append(" = ").Append(Value(field.Value)).Append('\n');
+        return new UTF8Encoding(false).GetBytes(text.ToString());
+    }
+
+    /// <summary>TOML has no null; a field left out means the same.</summary>
+    static IEnumerable<JsonProperty> Fields(JsonElement table) =>
+        table.EnumerateObject().Where(field => field.Value.ValueKind != JsonValueKind.Null);
+
+    static string Value(JsonElement value) => value.ValueKind switch
+    {
+        JsonValueKind.String => Quoted(value.GetString()!),
+        JsonValueKind.Array => "[" + string.Join(", ", value.EnumerateArray()
+            .Where(item => item.ValueKind != JsonValueKind.Null).Select(Value)) + "]",
+        // An inline table: it stays on the line of its key.
+        JsonValueKind.Object => "{" + string.Join(",", Fields(value)
+            .Select(field => $" {Key(field.Name)} = {Value(field.Value)}")) + " }",
+        _ => value.GetRawText(),
+    };
+
+    static string Key(string name) =>
+        name.Length > 0 && name.All(c => char.IsAsciiLetterOrDigit(c) || c is '_' or '-') ? name : Quoted(name);
+
+    static string Quoted(string value)
+    {
+        var text = new StringBuilder("\"");
+        foreach (char c in value)
+        {
+            if (c is '"' or '\\') text.Append('\\').Append(c);
+            else if (char.IsControl(c)) text.Append($"\\u{(int)c:X4}");
+            else text.Append(c);
+        }
+        return text.Append('"').ToString();
+    }
+}

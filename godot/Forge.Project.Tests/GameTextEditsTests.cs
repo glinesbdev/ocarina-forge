@@ -89,7 +89,7 @@ public sealed class GameTextEditsTests
             string mods = Path.Combine(basePath, "mods");
             Assert.True(LongshotPackage.WriteFolder(mods, "local/words", "words",
                 new Dictionary<string, List<LongshotPackage.PlacementEdit>>(), patches: result.Files));
-            Assert.True(File.Exists(Path.Combine(mods, "local", "words", "patches", "text", "USen", "Mine.Signs.json")));
+            Assert.True(File.Exists(Path.Combine(mods, "words", "patches", "text", "USen", "Mine.Signs.json")));
 
             // A locale file from another version of the archive is left alone.
             manifest.Files["res://locale/en_US.po"].Hash = "old";

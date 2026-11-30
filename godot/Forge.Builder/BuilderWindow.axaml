@@ -1,5 +1,5 @@
 <Window xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        x:Class="OcarinaForge.Builder.BuilderWindow" Title="Ocarina Forge Builder"
+        x:Class="OcarinaForge.Builder.BuilderWindow" Title="Ocarina Forge Builder" Icon="avares://OcarinaForge.Builder/Assets/forge-icon.png"
         Width="1024" Height="724" MinWidth="850" MinHeight="610"
         WindowStartupLocation="CenterScreen" Background="#171521" Foreground="#F5F1FB">
   <Window.Styles>

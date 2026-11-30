@@ -71,6 +71,11 @@ public static class ProjectPlan
     /// </summary>
     public static readonly string[] MapVersions = ["area-placements-1", "area-placements-1|baked-terrain-mesh-1"];
     internal const string WaterVersion = "bfres-water-surface-1";
+    /// <summary>
+    /// How a rigged model's skeleton, skin, and clips are written. A model a project holds from before this version
+    /// is imported again (see <see cref="Reuse"/>).
+    /// </summary>
+    public const string RigVersion = "bfres-rig-binding-2";
 
     /// <summary>
     /// The texture paths a project has already given out, by source. Maps added later must not take them: a model
@@ -120,7 +125,7 @@ public static class ProjectPlan
             var drawnParts = model.Parts.Where(ProjectPaths.Drawn).ToArray();
             bool hasUvs = drawnParts.Any(part => part.Uvs is { Count: > 0 } && part.Uvs.Count == part.Positions.Count);
             string? outputVersion = hasUvs ? "bfres-uv-origin-1" : null;
-            if (model.Clips.Count > 0) outputVersion += "|bfres-rig-binding-1";
+            if (Rigged(model)) outputVersion += "|" + RigVersion;
             if (model.Parts.Any(part => part.Water || LegacyWaterName(part.Name) || LegacyWaterName(part.Material))) outputVersion += "|" + WaterVersion;
             string hash = SourceHash.Of(dump, sources, outputVersion);
             var outputs = new List<PlannedOutput>
@@ -322,6 +327,15 @@ public static class ProjectPlan
         owners[path] = source;
         return path;
     }
+
+    /// <summary>
+    /// Whether the way rigs are written shows in this model: it has clips, bends its mesh, scales a bone unevenly,
+    /// or holds a mesh that could not be put on its skeleton.
+    /// </summary>
+    static bool Rigged(ImportedModel model) => model.Clips.Count > 0
+        || model.Parts.Any(part => part.SkinCount > 0)
+        || model.Skeleton.Any(bone => Math.Abs(bone.Sx - bone.Sy) > 1e-3 || Math.Abs(bone.Sy - bone.Sz) > 1e-3)
+        || model.Skeleton.Count > 0 && model.Parts.Any(part => ProjectPaths.Drawn(part) && part.Weights is not { Count: > 0 });
 
     static bool LegacyWaterName(string name) => name.Contains("water", StringComparison.OrdinalIgnoreCase)
         || name.Contains("flow", StringComparison.OrdinalIgnoreCase);

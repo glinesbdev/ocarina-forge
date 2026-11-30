@@ -75,6 +75,8 @@ public sealed class ImportedBone
     public double BindSx { get; set; } = 1;
     public double BindSy { get; set; } = 1;
     public double BindSz { get; set; } = 1;
+    /// <summary>The rest pose from the file. Set when compensation first rewrites the values above.</summary>
+    public ImportedPoseKey? RawRest { get; set; }
 }
 
 public sealed class ImportedModel

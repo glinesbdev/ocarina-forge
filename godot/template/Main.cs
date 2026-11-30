@@ -73,16 +73,26 @@ public partial class Main : Node3D
                 answers, args.GetValueOrDefault("locale", "en_US")));
             return;
         }
+        if (args.TryGetValue("edit-data", out string? data))
+        {
+            GD.Print(OcarinaPlugin.EditData(ProjectSettings.GlobalizePath("res://"), data));
+            GetTree().Quit();
+            return;
+        }
         if (args.TryGetValue("export-longshot", out string? output))
         {
             string project = ProjectSettings.GlobalizePath("res://");
             try
             {
-                var result = LongshotExport.Export(project, output, args.GetValueOrDefault("mod-id") ?? LongshotPackage.DefaultId(project));
+                var result = LongshotExport.Export(project, output,
+                    args.GetValueOrDefault("mod-id") ?? LongshotPackage.DefaultId(project),
+                    args.ContainsKey("remove-actors") ? true : null,
+                    args.ContainsKey("keep-collision") ? false : null);
                 foreach (string warning in result.Warnings) GD.PushWarning(warning);
                 GD.Print($"exported {result.Changes} placement changes across {result.Banks} banks");
                 GD.Print($"exported {result.TextLines} text lines in {result.Languages} languages");
-                if (result.Changes > 0 || result.TextLines > 0) GD.Print($"wrote {result.Output}");
+                GD.Print($"exported {result.ModFiles} files from the mod folder");
+                if (result.Wrote) GD.Print($"wrote {result.Output}");
                 GetTree().Quit(0);
             }
             catch (Exception ex)
