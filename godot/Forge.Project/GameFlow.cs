@@ -1,0 +1,251 @@
+using System.Text.RegularExpressions;
+using OcarinaForge.Import;
+
+namespace OcarinaForge.Project;
+
+/// <summary>A talk step of a flow that a new line can be a copy of.</summary>
+/// <param name="Step">The step's place in the flow.</param>
+/// <param name="Actor">Who says it, as the flow names them.</param>
+/// <param name="MessageFile">The message file its text is in, without its extension.</param>
+public sealed record TalkTemplate(int Step, string Actor, string Action, IReadOnlyList<FlowParameter> Parameters,
+    string MessageFile);
+
+/// <summary>One of the dump's conversations: the flowchart, what a patch can change in it, and how it reads.</summary>
+public sealed class GameFlow
+{
+    public const string SetFlag = "EventTriggerSetGameDataBool";
+    const string Talk = "EventTalk", OwnCharacter = "Npc_EventStarter";
+
+    Dictionary<string, HashSet<int>>? _reached;
+
+    public GameFlow(string name, string path, Flowchart chart)
+    {
+        Name = name;
+        Path = path;
+        Chart = chart;
+    }
+
+    public string Name { get; }
+
+    /// <summary>The flow's file in the dump.</summary>
+    public string Path { get; }
+
+    public Flowchart Chart { get; }
+
+    /// <summary>The newest file of the flow's name, or null when the dump has no flowchart of that name.</summary>
+    public static GameFlow? Load(DumpFolder dump, string name, IReadOnlyList<EventScripts.Source>? sources = null)
+    {
+        var source = (sources ?? EventScripts.Discover(dump)).FirstOrDefault(item => item.Name == name);
+        if (source is null) return null;
+        var file = EventFlowReader.Read(dump.Read(source.Path));
+        return file.Flowcharts.Count == 1 ? new GameFlow(name, source.Path, file.Flowcharts[0]) : null;
+    }
+
+    /// <summary>Why no patch can add anything to this flow, or null.</summary>
+    public string? CannotChange =>
+        HasFlagActor(actor => actor.Queries.Contains(FlowPatching.FlagQuery)) ? null
+            : $"Longshot's flow patches add a step only behind a flag check, and {Name} has no "
+              + $"{FlowPatching.FlagActor} that checks one. Only a changed copy of the flow file could change it, and "
+              + "Forge does not write flow files.";
+
+    /// <summary>Why no patch can make this flow set a flag, or null.</summary>
+    public string? CannotSet =>
+        HasFlagActor(actor => actor.Actions.Contains(SetFlag)) ? null
+            : $"{Name} has no {FlowPatching.FlagActor} that sets an on/off flag, and a patch cannot give it one.";
+
+    bool HasFlagActor(Func<FlowActor, bool> can)
+    {
+        int actor = FlowPatching.Actor(Chart, FlowPatching.FlagActor);
+        return actor >= 0 && can(Chart.Actors[actor]);
+    }
+
+    public int Find(string step)
+    {
+        for (int i = 0; i < Chart.Events.Count; i++)
+            if (Chart.Events[i].Name == step) return i;
+        return -1;
+    }
+
+    /// <summary>The text a step shows, as <c>file:label</c>, or null.</summary>
+    public static string? MessageKey(FlowEvent item) => item is ActionEvent step
+        && step.Parameters.FirstOrDefault(parameter => parameter.Name is "MessageId" or "MessageID")?.Value
+            is string { Length: > 0 } key ? key : null;
+
+    /// <summary>How many answers a talk step offers.</summary>
+    public static int Choices(IReadOnlyList<FlowParameter> parameters) =>
+        parameters.FirstOrDefault(parameter => parameter.Name == "ChoiceNumber")?.Value is int count ? count : 0;
+
+    /// <summary>
+    /// The talk step a new line at <paramref name="step"/> copies: the step itself when it is one, else the nearest one
+    /// after it, else any in the flow, the flow's own character before others. Null when a patch can copy none.
+    /// </summary>
+    public TalkTemplate? Template(int step)
+    {
+        if (step >= 0 && Chart.Events[step] is ActionEvent own && own.Action.StartsWith(Talk, StringComparison.Ordinal)
+            && Copyable(step) is { } same) return same;
+        var near = new List<int>();
+        var seen = new HashSet<int> { step };
+        var open = new Queue<int>(step >= 0 ? FlowPatching.Targets(Chart.Events[step]) : []);
+        while (open.TryDequeue(out int at))
+        {
+            if (!seen.Add(at)) continue;
+            near.Add(at);
+            foreach (int next in FlowPatching.Targets(Chart.Events[at])) open.Enqueue(next);
+        }
+        foreach (var candidates in new[] { near, Enumerable.Range(0, Chart.Events.Count).ToList() })
+        {
+            var talks = candidates.Where(at => Chart.Events[at] is ActionEvent { Action: Talk })
+                .Select(Copyable).OfType<TalkTemplate>().ToList();
+            if (talks.Count > 0) return talks.FirstOrDefault(item => item.Actor == OwnCharacter) ?? talks[0];
+        }
+        return null;
+    }
+
+    /// <summary>The step as a patch can write it again, or null.</summary>
+    TalkTemplate? Copyable(int at)
+    {
+        var step = (ActionEvent)Chart.Events[at];
+        string actor = Chart.Actors[step.Actor].Name;
+        // A patch names an actor, and Longshot takes the first of that name.
+        int named = FlowPatching.Actor(Chart, actor);
+        if (!Chart.Actors[named].Actions.Contains(step.Action) || step.Parameters.Count > 32
+            || step.Parameters.Any(parameter => parameter.Value is not (bool or int or float or string))) return null;
+        if (MessageKey(step) is not { } key || key.IndexOf(':') is not (> 0 and var colon)) return null;
+        return new TalkTemplate(at, actor, step.Action, step.Parameters, key[..colon]);
+    }
+
+    /// <summary>
+    /// The steps an entry point can reach, in an order to read them in: each step before those after it, and the steps
+    /// of an entry point of this flow that it calls before what follows the call.
+    /// </summary>
+    public static List<int> Walk(Flowchart chart, string entry)
+    {
+        var order = new List<int>();
+        var seen = new HashSet<int>();
+        var open = new Stack<int>();
+        if (chart.EntryPoints.FirstOrDefault(item => item.Name == entry) is { } start) open.Push(start.Event);
+        while (open.TryPop(out int at))
+        {
+            if (at < 0 || at >= chart.Events.Count || !seen.Add(at)) continue;
+            order.Add(at);
+            var item = chart.Events[at];
+            var next = FlowPatching.Targets(item).ToList();
+            var (called, to) = item switch
+            {
+                SubFlowEvent call => (call.Flowchart, call.Entry),
+                SubFlowSwitchEvent call => (call.Flowchart, call.Entry),
+                _ => ("", ""),
+            };
+            if (to.Length > 0 && (called.Length == 0 || called == chart.Name)
+                && chart.EntryPoints.FirstOrDefault(point => point.Name == to) is { } inner)
+                next.Insert(0, inner.Event);
+            // Last in is read first.
+            for (int i = next.Count - 1; i >= 0; i--) open.Push(next[i]);
+        }
+        return order;
+    }
+
+    /// <summary>The entry points that reach a step: a change to the step shows in each of them.</summary>
+    public List<string> Entries(int step)
+    {
+        _reached ??= Chart.EntryPoints.ToDictionary(entry => entry.Name,
+            entry => Walk(Chart, entry.Name).ToHashSet(), StringComparer.Ordinal);
+        return _reached.Where(pair => pair.Value.Contains(step)).Select(pair => pair.Key)
+            .Order(StringComparer.Ordinal).ToList();
+    }
+
+    /// <summary>One line about a step.</summary>
+    /// <param name="text">The game's text of a <c>file:label</c> key, or null.</param>
+    /// <param name="name">How to name a step a line refers to.</param>
+    public static string Describe(Flowchart chart, int at, Func<string, string?> text,
+        Func<int, string>? name = null)
+    {
+        name ??= next => next < 0 ? "end" : chart.Events[next].Name;
+        var item = chart.Events[at];
+        switch (item)
+        {
+            case ActionEvent step:
+                string actor = chart.Actors[step.Actor].Name;
+                if (MessageKey(step) is { } key)
+                {
+                    int answers = Choices(step.Parameters);
+                    return $"{actor} says: {Short(text(key) ?? key)}"
+                        + (answers > 0 ? $" [asks, {answers} answers]" : "") + After(step.Next);
+                }
+                if (step.Action == SetFlag && Parameter(step.Parameters, "GameDataName") is string flag)
+                    return $"Sets {flag} {(Parameter(step.Parameters, "Value") is true ? "on" : "off")}"
+                        + After(step.Next);
+                return $"{actor}: {step.Action}{After(step.Next)}";
+            case SwitchEvent query when query.Query == FlowPatching.FlagQuery
+                    && Parameter(query.Parameters, "GameDataName") is string asked:
+                return $"Is {asked} on? {string.Join(", ", query.Cases.Select(option =>
+                    $"{(option.Value == 0 ? "yes" : "no")}: {name(option.Next)}"))}";
+            case SwitchEvent query:
+                return $"Asks {query.Query}: {Cases(query.Cases)}";
+            case ForkEvent fork:
+                return $"At once: {string.Join(", ", fork.Branches.Select(name))}; then {name(fork.Join)}";
+            case JoinEvent join:
+                return $"Waits for the others{After(join.Next)}";
+            case SubFlowEvent call:
+                return $"Plays {Called(chart, call.Flowchart, call.Entry)}{After(call.Next)}";
+            case SubFlowSwitchEvent call:
+                return $"Plays {Called(chart, call.Flowchart, call.Entry)}, then by its answer: {Cases(call.Cases)}";
+            case ReturnEvent:
+                return "Hands an answer back";
+            default:
+                return item.Name;
+        }
+
+        string After(int next) => next < 0 ? "; ends" : $"; then {name(next)}";
+        string Cases(IReadOnlyList<SwitchCase> cases) =>
+            string.Join(", ", cases.Select(option => $"{option.Value}: {name(option.Next)}"));
+    }
+
+    static string Called(Flowchart chart, string flowchart, string entry) =>
+        flowchart.Length == 0 || flowchart == chart.Name ? entry : $"{flowchart} {entry}";
+
+    static object? Parameter(IReadOnlyList<FlowParameter> parameters, string name) =>
+        parameters.FirstOrDefault(parameter => parameter.Name == name)?.Value;
+
+    static string Short(string text)
+    {
+        string line = Regex.Replace(text, @"\s+", " ").Trim();
+        return line.Length > 90 ? $"\"{line[..87]}...\"" : $"\"{line}\"";
+    }
+}
+
+/// <summary>The game's text in one language, read a message file at a time.</summary>
+public sealed class GameLines
+{
+    readonly Dictionary<string, Dictionary<string, string>> _files = new(StringComparer.Ordinal);
+    readonly SarcArchive? _archive;
+
+    /// <summary>US English where the dump has it, else its first language.</summary>
+    public GameLines(DumpFolder dump)
+    {
+        var archives = GameText.Discover(dump);
+        var chosen = archives.FirstOrDefault(item => item.Locale == "en_US") ?? archives.FirstOrDefault();
+        if (chosen is not null) _archive = new SarcArchive(dump.Read(chosen.Source));
+    }
+
+    /// <summary>A <c>file:label</c> key's text with Forge's tag markers, or null.</summary>
+    public string? Text(string key)
+    {
+        int colon = key.IndexOf(':');
+        if (colon < 0 || _archive is null) return null;
+        string member = key[..colon] + ".msbt";
+        if (!_files.TryGetValue(member, out var texts))
+        {
+            texts = new Dictionary<string, string>(StringComparer.Ordinal);
+            if (_archive.TryRead(member, out var data))
+                foreach (var message in MsbtReader.Read(data)) texts.TryAdd(message.Label, message.Text);
+            _files[member] = texts;
+        }
+        return texts.GetValueOrDefault(key[(colon + 1)..]);
+    }
+
+    /// <summary>The text without its tags, with a blank line between boxes.</summary>
+    public string? Plain(string key) => Text(key) is not { } text ? null
+        : string.Join("\n\n", MessageMarkup.Pages(text)
+            .Select(page => Regex.Replace(page, @"\[/?color[^\]]*\]", "").Replace("[lb]", "[")));
+}

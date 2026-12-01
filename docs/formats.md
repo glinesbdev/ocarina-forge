@@ -318,6 +318,41 @@ A parameter list is a container: u8 type 1, u16 count at `+0x02`, a key dictiona
 
 `EventTalk` and the balloon actions name their text in `MessageId` or `MessageID` as `<message file>:<label>`, the same string as the locale key. Of 10,197 distinct keys in the converted scripts, 10 are not in the `USen` text. Those listed in a check were in `Npc_Kokiri_001_Shop_Child`. Timeline time units have not been measured.
 
+### Adding and replacing lines by patch
+
+What Forge's [conversation changes](godot-project.md#conversations) rest on. Read on 2026-12-01 from Longshot `e58f22d68` (`content/src/evfl.rs`, `content/src/patch/parse.rs`, `docs/modding/files.md`) and measured on the `modding-with-editor` dump.
+
+**How the two operations combine** (source; the doc says the same of the first two points):
+
+- A `branch` moves to the new check everything that led to `before`: each step's next, each switch case, each fork branch (never a fork's join), each entry point, and the `next`, `then`, and `before` of the steps **earlier operations added**. The check goes to `then` while the flag is set and to `before` while it is clear. There is no check for a clear flag.
+- Two checks put before one step chain: the later one comes first, and its clear side is the earlier one.
+- Operations apply in order, and `next`, `before`, and `then` name a step of the flow or the `id` of an earlier operation. Patches of one flow apply in turn, each to what the one before made, so a later patch's check also moves an earlier patch's steps.
+- An actor is found by its name alone, the first of that name. 236 of the 640 flowcharts have two actors with one name.
+- A number in `params` written without a fraction becomes an int, so a float needs one (`2.0`).
+
+**Shapes that need no loop.** An added step that leads to the step its own check is put before is led back to the check. The order below keeps every route as meant, with `X` the game's step and `A` a flag that is always set:
+
+| Change | Operations, in order |
+| --- | --- |
+| New steps while `F` is set, going past `X` or ending | the actions; `branch` before `X`, flag `F`, then the first action |
+| The same, always | the actions; `branch` before `X`, flag `A`, then the first action |
+| New steps that go on to `X` | first of all, `G`: `branch` before `X`, flag `A`, then `X`. The actions end at `X`; the check goes before `G` |
+| New steps while `F` is **clear** | with `P` the first check or step at `X` so far: `Q`: `branch` before `P`, `A`, then `P`; `C`: `branch` before the first action, `F`, then `P`; `branch` before `Q`, `A`, then `C` |
+| Several changes at one step | all actions first, then each change's checks from the last to the first, each before the one so far |
+| Changes at several steps | every `G`, then every action, then every check. A route that goes past one step into another names that step's `G` where it has one |
+
+**Talk steps.** 9,949 `EventTalk` steps; 9,613 have only bool, int, float, and string parameters, so a patch can copy them. 9,937 have the same 22 parameters and 12 have two more. Of the 349 flowcharts a `branch` can change, 289 have a talk step to copy from an actor found by name, and 324 can set a bool flag.
+
+**Text boxes.** Over the 20,748 boxes of the `USen` event messages (split at tag `0:4`, tags removed): 10,493 hold one line, 9,108 two, 1,147 three, and **none more**. The longest line is 73 characters, the 99th percentile 60. What the game does with more is not known.
+
+**Which conversations a character has.** Its schedule's `EventEntry` names `EventSetting` rows, each a flow and an entry point ([below](#the-tables)). Many states of the story name the same entry.
+
+**Checked outside the game** (2026-12-01, Longshot `e58f22d68`'s `content` crate): Forge exported random changes at up to 16 steps in each of the 349 flowcharts (334 could take some), with lines, flag checks of both kinds, flag settings, and all three ways on. Longshot applied all 23,364 operations of the files checked (14,016 of flows, 9,345 lines of text, 3 flags), 0 failed. Forge's reader read each of the 334 written flows with the same 14,016 added steps, nexts, cases, entry points, and parameters as Forge's own model of the patch, and none of the added steps led round to itself. 9,345 added lines were read back from `USen`, `EUen`, and `JPja` (new labels in existing message files).
+
+**Played** (owner, 2026-12-01, the same build, with only this mod switched on): a mod made with the dock, of one change at the switch `Event12` (`EventQueryHaveTalked`) of `Npc_Kokiri_012_Child`. While a new project flag is clear, it says a new line, sets the flag, and ends the conversation. Its patch is two actions and three checks (the shape for a clear flag). The owner reported that it was working, without saying what was seen talk by talk. The game's log shows the merged copies of the flow, the flag list, and `Mals/USen` being used, and no failed mod operation was found in it.
+
+**Not tried in the game:** new steps that go on to the game's step, an always-on change made with the dock, several changes at one step or at steps that lead to one another, lines added at a fork, and a message file created in a language that lacks it. A line in place of the game's behind an always-set flag, and a flag set by a flow, have also worked from hand-written patches ([test 1](#a-flow-patch-applied-and-played), [test 2](#a-flow-that-sets-a-new-flag)).
+
 ### Sizes and shapes seen
 
 Read on 2026-11-30, newest file of each of the 901 names (640 flowcharts, 261 timelines):

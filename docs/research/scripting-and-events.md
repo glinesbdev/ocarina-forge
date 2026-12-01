@@ -260,7 +260,7 @@ A `GraphEdit` plugin in the addon showing **one entry point at a time**: median 
 
 ## 4. Phased plan
 
-Phase 2 was started on 2026-12-01 with new session flags and actor conditions ([the Flags dock](../godot-project.md#flags)). The rest below is not agreed or started. Persistent flags wait on Longshot.
+Phase 2 was started on 2026-12-01 with new session flags and actor conditions ([the Flags dock](../godot-project.md#flags)), then flow edits as `flow` patches that add and replace lines and set and check flags ([the Talk dock](../godot-project.md#conversations)), made as a list of changes at steps and not as a graph. Event rows, triggers, and a graph preview are not agreed or started, nor is anything else below. Persistent flags wait on Longshot.
 
 | Phase | Content | Done when | Needs |
 | --- | --- | --- | --- |

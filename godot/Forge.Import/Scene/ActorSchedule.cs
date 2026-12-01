@@ -13,6 +13,13 @@ public enum RailWalking
     Usually,
 }
 
+/// <summary>An event a schedule state starts.</summary>
+/// <param name="Row">The row of the game's event table.</param>
+/// <param name="Kind">What starts it, such as <c>OnPlayerTalk</c>.</param>
+/// <param name="Flag">The flag the state waits for, or empty for the usual state.</param>
+/// <param name="Reversed">The state holds while the flag is off.</param>
+public sealed record ScheduleEvent(string Row, string Kind, string Flag = "", bool Reversed = false);
+
 /// <param name="Gait">The animation the walking action names, such as <c>Run</c>, or empty for the actor's walk.</param>
 public sealed record ActorSchedule(RailWalking Walking, string Gait = "")
 {
@@ -68,6 +75,50 @@ public sealed record ActorSchedule(RailWalking Walking, string Gait = "")
             long type and >= 0 and <= uint.MaxValue => (uint)type,
             _ => 0,
         };
+    }
+
+    /// <summary>
+    /// The events an actor's schedule names, by the state they belong to, through the schedule files it builds on.
+    /// </summary>
+    public static List<ScheduleEvent> Events(DumpFolder dump, string actor)
+    {
+        var found = new List<ScheduleEvent>();
+        if (Find(dump, actor, null) is not { } schedules) return found;
+        var (_, files, reference) = schedules;
+        Dictionary<string, object?>? usual = null;
+        List<object?>? conditional = null;
+        string? next = Member(reference);
+        for (int depth = 0; depth < 16 && next is not null; depth++)
+        {
+            string path = next;
+            string? loose = new[] { path, path + ".zs" }.FirstOrDefault(dump.Exists);
+            var document = loose is not null ? dump.ReadByml(loose)
+                : files.TryRead(path, out var bytes) ? Byml.Load(bytes) : null;
+            if (document is not Dictionary<string, object?> schedule) break;
+            usual ??= schedule.GetValueOrDefault("DefaultSchedule") as Dictionary<string, object?>;
+            conditional ??= schedule.GetValueOrDefault("ConditionalSchedule") as List<object?>;
+            next = schedule.GetValueOrDefault("$parent") is string parent ? Member(parent) : null;
+        }
+        // A conditional state replaces the usual one while its flag says so.
+        foreach (var state in (conditional ?? []).OfType<Dictionary<string, object?>>().Prepend(usual ?? []))
+        {
+            string flag = state.GetValueOrDefault("ConditionFlag") as string ?? "";
+            bool reversed = state.GetValueOrDefault("IsReverseCondition") is true;
+            foreach (var entry in (state.GetValueOrDefault("EventEntry") as List<object?> ?? [])
+                .OfType<Dictionary<string, object?>>())
+            {
+                string kind = entry.GetValueOrDefault("$type") as string ?? "";
+                kind = kind[(kind.LastIndexOf('_') + 1)..];
+                foreach (string key in new[] { "EventName", "TalkEventName", "NearEventName" })
+                {
+                    // Work/Event/EventSetting/<row>.engine__event__EventSettingParam.gyml names the row.
+                    if (entry.GetValueOrDefault(key) is not string { Length: > 0 } name) continue;
+                    string row = name[(name.LastIndexOf('/') + 1)..].Split('.')[0];
+                    if (row.Length > 0) found.Add(new ScheduleEvent(row, kind, flag, reversed));
+                }
+            }
+        }
+        return found;
     }
 
     /// <summary>The schedule file an actor names, as "Edit a game file" takes it, or null when it names none.</summary>

@@ -358,6 +358,7 @@ public static class PatchCheck
         var chart = file.Flowcharts[0];
         var events = chart.Events.Select(item => item.Name).ToHashSet(StringComparer.Ordinal);
         var added = new HashSet<string>(StringComparer.Ordinal);
+        var applied = new List<FlowOp>();
         for (int i = 0; i < ops.Count; i++)
         {
             var op = ops[i];
@@ -383,7 +384,13 @@ public static class PatchCheck
                 Event(Text(op, "before")!, "before");
                 Event(Text(op, "then")!, "then");
             }
-            if (problems.Count == 0) added.Add(id);
+            if (problems.Count == 0)
+            {
+                added.Add(id);
+                applied.Add(Text(op, "op") == "action"
+                    ? new AddAction(id, Text(op, "actor")!, Text(op, "action")!, [], Text(op, "next"))
+                    : new AddCheck(id, Text(op, "before")!, Text(op, "flag")!, Text(op, "then")!));
+            }
             else warnings.Add($"op {i + 1}: {string.Join("; ", problems)}.");
 
             void Event(string name, string key)
@@ -392,5 +399,12 @@ public static class PatchCheck
                     problems.Add($"the flow has no event {name} ({key})");
             }
         }
+        const string mod = "patch";
+        var looping = FlowPatching.Loops(FlowPatching.Apply(chart, applied, mod), chart.Events.Count)
+            .Select(name => name[(mod.Length + 1)..]).ToList();
+        if (looping.Count > 0)
+            warnings.Add($"the added steps {string.Join(", ", looping)} lead round to themselves, so the conversation "
+                + "repeats while the flags stay as they are. A branch also moves the actions added before it that lead "
+                + "to its \"before\" step.");
     }
 }

@@ -414,7 +414,56 @@ Each is one step to undo. The dock records the metadata `ocarina_presence` on th
 
 The export gives a new placement its condition with it. For one of the game's placements it writes only what differs: a changed value by the actor's ID; a condition added to an actor that had none, or taken away, by the actor's position in the map's list on a current build, with the same caution about other mods as [a parameter](#actor-parameters). It warns about a condition on a flag that neither the game nor your `mod/` folder adds, and on a flag that is not on or off. A flag that a script's content module declares (`M<8 digits>.<name>`) is not checked.
 
-Conditions on new flags have worked in the game from hand-written patches ([a pot and a rock](formats.md#a-flow-that-sets-a-new-flag)). A mod made with the dock was played on 2026-12-01, on a guard of Hyrule Castle and a flag that starts on. Set to show while it is off, he was not in the game, nor was his collision or any interaction; set to show while it is on, he was there as normal ([the notes](formats.md#a-condition-added-to-one-of-the-games-placements)). Something has to set the flag: a [`flow` patch](#files-of-your-mod) of a conversation, or a script. A project made before this dock needs a rebuild with the builder, or its addon refreshed, to get it.
+Conditions on new flags have worked in the game from hand-written patches ([a pot and a rock](formats.md#a-flow-that-sets-a-new-flag)). A mod made with the dock was played on 2026-12-01, on a guard of Hyrule Castle and a flag that starts on. Set to show while it is off, he was not in the game, nor was his collision or any interaction; set to show while it is on, he was there as normal ([the notes](formats.md#a-condition-added-to-one-of-the-games-placements)). Something has to set the flag: a [conversation change](#conversations), a hand-written [`flow` patch](#files-of-your-mod), or a script. A project made before this dock needs a rebuild with the builder, or its addon refreshed, to get it.
+
+### Conversations
+
+The **Talk** dock adds and replaces a character's lines, and has a conversation check and set your [flags](#flags). The export writes Longshot patches, so the mod holds your lines and the names of the game's steps, and nothing of the game's files. A project made before this dock needs a rebuild with the builder, or its addon refreshed, to get it.
+
+**Find the conversation.** Select a character in a map's `Actors` scene and press **Talks of the selected character**: it lists the entry points the character's schedule starts for talking and for coming near, and the states of the story they belong to (the tooltip names them). Or enter part of a flow's name and press **Find**; a character's flow usually has the character's name. **My changes** lists the flows you changed. Events a map's logic or a placement's settings start are not listed under a character.
+
+**Choose a step.** Pick an entry point. The list shows each step it can reach, with the English text of talk steps, read from your dump. Select the step you want to change; the line below shows its whole text, who would say a new line there, and whether other entry points share the step. A step shared by several entries changes in all of them. A character often says different lines in different states of the story, from different entries or behind the game's own flag checks, so change the step your save will reach.
+
+**Make a change** and press **Add change**:
+
+| Field | Choices |
+| --- | --- |
+| When | **Always**, or while one of your on/off flags (or an on/off flag of the game, by name) is on, or off |
+| Line | What the character says. Break lines yourself. A blank line starts a new box. The game's tags work as in the [text files](#text-in-an-exported-mod), so a brace is written twice |
+| Flags to set | On/off flags switched on or off after the line. Type or pick each and press **Set this flag** |
+| Then | **In place of the game's step**, **Then the game's step runs** (your line comes first), or **Then the conversation ends** |
+
+A change needs a line, a flag to set, or both. A step can have several changes: **the first whose flag fits is the one that happens**, and with none fitting the game's step runs as before. **Move up** changes their order; a new change goes before an **Always** one, which nothing can follow. For "first time, then afterwards": add *while Met is off*: say the first line, set `Met` on, in place; then *Always*: say the other line, in place.
+
+The changes are saved in `mod/flows/<flow>.edit.json` as you make them, and a change the export would leave out is refused with the reason. **Show with my changes** lists the conversation as the exported mod leaves it, with added steps marked `+`. The preview player still plays the game's own flow.
+
+**What the export writes:**
+
+| File in the mod | Holds |
+| --- | --- |
+| `patches/forge-talk/<flow>.json` | A `flow` patch: your new steps and the flag checks that lead to them |
+| `patches/forge-talk-text/<language>/<flow>/<message file>.json` | A `texts` patch adding your lines, **the same text in every language** |
+| `patches/forge-talk-flag.json` | One flag of the mod that is always on, when a change needs it (Longshot adds a step only behind a flag check) |
+
+**What cannot be done this way.** A `flow` patch only adds an action step, of a character and an action the flow already has, and a check of an on/off flag ([the layout](formats.md#adding-and-replacing-lines-by-patch)). So:
+
+| Not possible | Why |
+| --- | --- |
+| Any change to 291 of the game's 640 conversations | They have no check for the patch to use. The dock says so |
+| Lines in 60 of the other 349 | No talk step in them can be copied. Changes there can only set flags |
+| Setting flags in 25 of the 349 | They have no action that sets one |
+| New answers to choose from, or a new question | A patch adds no question. A line put in place of a question keeps the game's answers |
+| Checking a number flag or the game's expressions, or giving an item | A patch adds only the on/off check, and no new action or character |
+| Skipping a step with several ways on | Put the change before it, or end the conversation there |
+| A conversation of your own | New events and their triggers are not built yet |
+
+Only a changed or new flow file could do these. Forge writes game files where [patches cannot](#changes-a-patch-cannot-say), but it has **no writer for flow files**, so this option adds nothing for conversations.
+
+**Flags set this way last until the game quits**, like every flag a mod adds. A conversation that sets one of the game's own flags changes the story or the save; the dock and the export warn. A flag a conversation sets can show or hide actors at once ([Flags](#flags)). Mods for older builds (`mod.json`) get no conversation changes.
+
+**Two mods, or a patch of your own, on one flow.** Longshot applies every patch of a flow in turn. A check a later patch puts before a step also moves what earlier ones added that leads there, so two changes to the same step chain, and a hand-written patch in `mod/patches` for the same flow should be tried together with the dock's changes. The export warns when your own patches change a flow the dock also changes, and when the steps of a hand-written patch lead round to themselves.
+
+Patches of these shapes were applied by Longshot's own code outside the game to every conversation a patch can change, and one exported from this dock passed Longshot's `mod check` ([the checks](formats.md#adding-and-replacing-lines-by-patch)). A mod made with this dock was played on 2026-12-01 and reported as working: while a project flag is off, a character says a new line, switches the flag on, and ends the talk ([the notes](formats.md#adding-and-replacing-lines-by-patch)). **Then the game's step runs**, several changes at once, and the other forms have not been tried in the game with this dock.
 
 ### Files of your mod
 
@@ -424,6 +473,7 @@ Conditions on new flags have worked in the game from hand-written patches ([a po
 | --- | --- | --- |
 | `patches/**.json` | `patches/user/` | Longshot's patch rules, and the ops against your dump: paths, rows, placements, rails, flag names, and a flow's events, actors, and actions |
 | `flags.json` | `patches/forge-flags.json` | See [Flags](#flags) |
+| `flows/<flow>.edit.json` | `patches/forge-talk*` | See [Conversations](#conversations) |
 | `data/**.json` | `patches/data/`, only what changed | See [below](#edit-the-games-data-files) |
 | `romfs/**` | `romfs/` | A file identical to the game's is left out |
 | `textures/**` | `textures/`, and the permission `gfx.textures` | Image type and size; the texture's name where Forge can find its file |
