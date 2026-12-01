@@ -39,6 +39,45 @@ On Windows, a focused Godot 4.7.2 headless run reopened the regenerated Cow and 
 
 Child Epona exports its own model-pose clip and the three child-rig clips from the Melody Get sequence. The adult file named with `IsRetarget: true` in the child's animation component is excluded from this scene. Adult Epona retains its own library. Reimport with importer version 5 replaces the earlier child library.
 
+## Open a map
+
+The top of the **Ocarina Forge** dock lists the project's maps by age (child, adult, shared). Choose one and **Open map**.
+
+1. The map's files are first read on Godot's loading threads, many at once, and the editor can be used meanwhile. The dock counts the files as they are read. Its bar moves while the files are being listed, then shows how many of them are read; for Hyrule Field listing takes most of the read.
+2. Then the editor opens the map. It waits for that last part, as it does for any scene.
+3. A map that is already open is only switched to.
+
+One map is opened at a time: asking for another meanwhile says so, and switching to a map that is open works. If you open the map being read from the file list, the read stops there. **Open the usual way** stops reading ahead and opens the map as the file list does, keeping what was read by then. A read that fails also ends in the usual opening, with a message in the dock. While a map is being opened, **Reimport from dump** and **Export Longshot Mod…** wait their turn. Closing the editor or switching the addon off during a read waits for the files on their way and opens nothing. The addon does the same when the scripts are rebuilt.
+
+Only this list opens maps this way. Double-clicking a scene in the FileSystem dock, **Open Scene**, and the scenes reopened when the editor starts read one file after another, as before. A headless Godot, such as the command-line build and export, always reads that way too: threaded reading there printed rendering errors in some runs.
+
+### How it reads, and why
+
+`ReadAhead` (in `Forge.Project`) lists what the map needs on a thread of its own with `ResourceLoader.get_dependencies`. Each file gets its own `load_threaded_request`, without sub-threads, **only once everything it needs has been read**, with at most 512 requests at a time. The dock takes each file as it is read, holds them until the editor shows the map, and then lets them go.
+
+Both halves of that rule come from Godot 4.7.2 on Windows. Keep them if this is changed:
+
+- **No sub-threads.** One request for the map's scene with `use_sub_threads` is less code and was a little quicker, but what it reads is never freed. After Hyrule Field was opened that way and closed again, the editor still held 3,010 MB (7,600 resources) against 1,169 MB (34) after the usual opening, and warned at exit that thousands of objects had leaked. A script that read a map the same way and let it go left the same behind.
+- **No loading thread waiting for another file.** With every file requested at once, the editor hung for good when its file list opened the map that was being read (once in the editor, once in a script). Reading on threads of our own, which also wait for one another, hung the same way in a script. Requesting a file only after its dependencies are read did not hang in the editor or in eight script runs that loaded a map on the main thread meanwhile. Why Godot hangs was not traced into the engine.
+
+### Measured
+
+On 2026-12-01, Godot 4.7.2 .NET on Windows (Ryzen 9 5900X, 31.9 GB, Radeon RX 7800 XT, NVMe, warm file cache), on a copy of a project with child Hyrule Field, Hyrule Castle, and Forest Temple. Two runs of each, each in a new editor with no scene reopened, V-Sync and the editor's idle sleep off. **File list** is the editor's own opening, **dock** this list's.
+
+| Map | Until the editor's opening returns: file list, dock | Until the map's first frame: file list, dock | Peak private memory (MB): file list, dock |
+| --- | --- | --- | --- |
+| Hyrule Field | 11.2 and 11.8 s, 5.6 and 5.7 s | 16.0 and 16.9 s, 10.7 and 10.8 s | 6,950 and 7,216, 7,296 and 7,463 |
+| Hyrule Castle | 8.7 and 8.7 s, 5.1 and 5.1 s | 10.7 and 10.8 s, 7.1 and 7.1 s | 5,261 and 5,380, 5,499 and 5,520 |
+| Forest Temple | 3.9 and 3.9 s, 1.9 and 1.9 s | 6.2 and 6.3 s, 4.2 and 4.2 s | 3,777 and 3,802, 4,010 and 4,055 |
+
+- The dock's times include its read: 4.3 s of Field's, 4.7 s of the Castle's, 1.5 s of the Temple's. The longest frame while reading was 25 to 42 ms.
+- The drawing after the opening returns, about 5 s for Field, is the same either way.
+- The same nodes, meshes, surfaces, and vertices came out. Godot's own memory count was the same afterwards, within 15 MB.
+- Field, one run each with the editor's default frame pacing: returns at 12.4 s and 5.8 s, first frame at 18.0 s and 11.3 s. In one run with 100 ms set between frames, as an editor without focus has them by default, the dock's opening returned at 5.9 s.
+- After one open and close of Field, Godot's memory count was back to the usual (1,180 MB against 1,169 MB), but the process held more private memory: 4,740 MB against 3,649 MB in one pair of runs, 4,965 MB against 4,250 MB in another.
+- Opening and closing Field four times in one editor ended at 5,654 MB of private memory from the file list and 5,634 MB from the dock, so that difference did not add up. Both grew from one round to the next.
+- Neither a Linux machine nor another GPU was tried.
+
 ## Model catalog
 
 The `models` command writes an editable Godot library from a dump, independently of map placements. It discovers loose BFRES containers under `romfs/Model` and BFRES members of actor packs, then reads the mesh entries inside each container. Standalone animation, skeleton and texture companion files are excluded from the model list. When actor ModelInfo names the model, the importer can follow that actor's animation component. The catalog uses the same mesh, material, skin and animation writers as the map generator.
@@ -56,6 +95,20 @@ Godot 4.7.2 .NET can report `Handle is not initialized` while retrieving cached 
 The field writer saves actor placements as external scene references in a compressed Godot subscene. The writer stages private path references so the saver can record the real paths without loading the models and textures. It also keeps the terrain resources it creates alive until the map is saved. Godot resolves the actor references when you open the map.
 
 The long line visible in child Epona's cutscene preview connects `Root` to `Skl_Root`. Godot draws it as a skeleton link. The child cutscene moves `Skl_Root` away from the local origin by up to about 13 m while the limbs keep their proportions. The catalog preserves that authored movement.
+
+## Editor docks
+
+The **OcarinaForge** dock and the **Forge Assets**, **Forge Prefabs**, **Flags**, and **Talk** docks open as tabs on the right. Where a window is too short for a dock, that dock scrolls. A message at the bottom of a scrolling dock can end below what is shown, so scroll down for the rest. **Talk** keeps its last message in view below its scrolling part. A project made earlier gets this with a build with this Forge, or its addon refreshed by the builder. Close the editor first.
+
+Before this, the docks could push Godot's bottom panel, with **Output**, off the screen until the tall dock's tab had been shown once. The editor makes its side column as tall as the tallest dock in it, counting the tabs that are not shown, and a wrapping label that has not been laid out yet and has no least width wraps almost every letter. In a 2560×1377 window the Flags dock asked for a height of 1,925 and Forge Assets for 1,252.
+
+When you add a dock or a control to one (Godot 4.7):
+
+- Add the dock through `DockScroll.Around`, or give it a `ScrollContainer` of its own, as Talk has. The container then asks for no height of its content.
+- Give a wrapping label outside a scroll container a least width (`CustomMinimumSize`).
+- A scroll container asks for room for its scrollbar until its dock has been shown, so the column can start a few pixels wider than it ends.
+
+`DockHeightTests` opens the headless editor and fails when a dock asks for more than 500 pixels of height before any tab is shown, the bottom panel leaves a 1920×1030 or 1280×720 window, a long message in a dock other than Talk makes that dock taller than 500, or a control cannot be scrolled into its dock in the 1280×720 window. Add a new dock's tab name to its list. A separate probe found the bottom panel inside a 1920×1030 window at editor display scales 125% and 150% too. These runs were headless, on Windows; the docks have not been checked on screen.
 
 ## Asset library
 
