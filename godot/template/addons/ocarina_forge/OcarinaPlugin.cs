@@ -13,6 +13,7 @@ public partial class OcarinaPlugin : EditorPlugin
     Control? _prefabs;
     Control? _flags;
     Control? _talk;
+    MapOpenDock? _maps;
 
     public override void _EnterTree()
     {
@@ -33,6 +34,7 @@ public partial class OcarinaPlugin : EditorPlugin
         var status = new Label { AutowrapMode = TextServer.AutowrapMode.WordSmart };
         button.Pressed += () =>
         {
+            if (_maps?.Busy == true) { status.Text = MapOpenDock.Wait; return; }
             // The asset library writes the same file, so read it again before changing it.
             request = ManifestStore.LoadRequest(projectDir);
             request.Dump = path.Text.Trim();
@@ -45,6 +47,7 @@ public partial class OcarinaPlugin : EditorPlugin
             EditorInterface.Singleton.GetResourceFilesystem().Scan();
         };
         root.AddChild(new Label { Text = "Ocarina Forge" });
+        if (!request.ModelsOnly) root.AddChild(_maps = new MapOpenDock { Name = "OpenMap" });
         root.AddChild(path);
         root.AddChild(button);
         var text = new Button { Text = "Import game text", Disabled = request.ModelsOnly };
@@ -79,6 +82,8 @@ public partial class OcarinaPlugin : EditorPlugin
         };
         export.Pressed += () =>
         {
+            // Exporting changes how scenes load, which must not happen while loading threads are at work.
+            if (_maps?.Busy == true) { status.Text = MapOpenDock.Wait; return; }
             string id = modId.Text.Trim();
             if (!LongshotPackage.ValidId(id))
             {
@@ -191,16 +196,16 @@ public partial class OcarinaPlugin : EditorPlugin
         root.AddChild(export);
         root.AddChild(dialog);
         root.AddChild(status);
-        _dock = root;
+        _dock = DockScroll.Around(root);
 #pragma warning disable CS0618 // Godot 4.7 prefers EditorDock. This dock still opens on the right.
-        AddControlToDock(DockSlot.RightUl, root);
+        AddControlToDock(DockSlot.RightUl, _dock);
         if (!request.ModelsOnly)
         {
-            _library = new AssetLibraryDock { UndoRedo = GetUndoRedo() };
+            _library = DockScroll.Around(new AssetLibraryDock { UndoRedo = GetUndoRedo() });
             AddControlToDock(DockSlot.RightUl, _library);
-            _prefabs = new PrefabDock { UndoRedo = GetUndoRedo() };
+            _prefabs = DockScroll.Around(new PrefabDock { UndoRedo = GetUndoRedo() });
             AddControlToDock(DockSlot.RightUl, _prefabs);
-            _flags = new FlagDock { Name = "Flags", UndoRedo = GetUndoRedo() };
+            _flags = DockScroll.Around(new FlagDock { Name = "Flags", UndoRedo = GetUndoRedo() });
             AddControlToDock(DockSlot.RightUl, _flags);
             _talk = new ConversationDock { Name = "Talk" };
             AddControlToDock(DockSlot.RightUl, _talk);
@@ -255,6 +260,8 @@ public partial class OcarinaPlugin : EditorPlugin
 
     public override void _ExitTree()
     {
+        _maps?.Close();
+        _maps = null;
 #pragma warning disable CS0618
         if (_dock is not null) RemoveControlFromDocks(_dock);
         if (_library is not null) RemoveControlFromDocks(_library);

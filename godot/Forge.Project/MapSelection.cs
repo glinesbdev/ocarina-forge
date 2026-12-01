@@ -35,6 +35,6 @@ public static class MapSelection
         return choices;
     }
 
-    static string DisplayName(string name) =>
+    internal static string DisplayName(string name) =>
         Regex.Replace(name.Replace('_', ' '), "(?<=[a-z0-9])(?=[A-Z])", " ");
 }

@@ -47,7 +47,7 @@ public partial class ConversationDock : VBoxContainer
     readonly OptionButton _then = new() { Name = "Then" };
     readonly Godot.Button _add = new() { Name = "Add", Text = "Add change" };
     readonly Godot.Button _update = new() { Name = "Update", Text = "Update selected" };
-    readonly Label _status = Note("Status");
+    readonly Label _status = Note("Status", width: 200);
 
     string _project = "", _dumpPath = "";
     DumpFolder? _dump;
@@ -593,7 +593,14 @@ public partial class ConversationDock : VBoxContainer
         TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis,
     };
 
-    static Label Note(string name) => new() { Name = name, AutowrapMode = TextServer.AutowrapMode.WordSmart };
+    /// <summary>
+    /// A wrapping label. Outside a scroll container it needs a least width: until the editor first lays the dock out, a
+    /// label without one wraps almost every letter, and so asks for a very tall dock.
+    /// </summary>
+    static Label Note(string name, int width = 0) => new()
+    {
+        Name = name, AutowrapMode = TextServer.AutowrapMode.WordSmart, CustomMinimumSize = new Vector2(width, 0),
+    };
 
     static HBoxContainer Row(Control first, Control second)
     {
