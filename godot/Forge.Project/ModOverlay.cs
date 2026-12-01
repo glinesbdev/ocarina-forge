@@ -53,6 +53,7 @@ public static class ModOverlay
 
             - `patches/`: Longshot typed patches (`*.json`): `flow`, `flags`, `ops`, `rows`, `placements`, `texts`, `rails`.
             - `flags.json`: the on/off and number flags your mod adds ("Flags" in the dock writes it).
+            - `flows/`: your changes to the game's conversations ("Talk" in the dock writes them).
             - `data/`: copies of the game's data files to edit ("Edit a game file" in the dock). The mod gets only what
               you changed.
             - `romfs/`: whole files, or files inside a pack (`romfs/Pack/Actor/X.pack.zs/<path in the pack>`).
@@ -81,6 +82,7 @@ public static class ModOverlay
         var warnings = new List<string>();
         var manifest = new ModManifest();
         var patched = new Dictionary<uint, string>();
+        var flows = new HashSet<string>(StringComparer.Ordinal);
         string root = Path(projectDir);
         if (!Directory.Exists(root)) return new Result(files, manifest, warnings);
 
@@ -97,8 +99,10 @@ public static class ModOverlay
             if (parts.Any(part => part.StartsWith('.')) || parts[0] == DataEdits.Folder || path == "README.md"
                 || path.EndsWith(".import", StringComparison.Ordinal)
                 || path.EndsWith(".uid", StringComparison.Ordinal)) continue;
-            // Written as a patch below.
-            if (path == ProjectFlags.FileName) continue;
+            // Written as patches below.
+            if (path == ProjectFlags.FileName || (parts.Length == 2 && parts[0] == Conversations.Folder
+                    && path.EndsWith(Conversations.Suffix, StringComparison.Ordinal)
+                    && Conversations.ValidName(parts[1][..^Conversations.Suffix.Length]))) continue;
             if (path is LongshotManifest.Toml or LongshotManifest.Json)
             {
                 if (path != format)
@@ -135,6 +139,11 @@ public static class ModOverlay
                     }
                     files.Add(($"patches/user/{string.Join('/', parts[1..])}", patch));
                     foreach (var (hash, kind) in PatchCheck.AddedFlags(patch)) patched.TryAdd(hash, kind);
+                    if (checkedPatch is { Kind: "flow", Target: { } flow }) flows.Add(flow);
+                    break;
+                case Conversations.Folder:
+                    warnings.Add($"{shown}: not exported. This folder holds a conversation's changes, as "
+                        + $"<flow>{Conversations.Suffix}.");
                     break;
                 case "romfs":
                     if (parts.Length < 2) continue;
@@ -171,6 +180,16 @@ public static class ModOverlay
             files.Add(added);
             foreach (var (hash, kind) in PatchCheck.AddedFlags(added.Data)) flags.TryAdd(hash, kind);
         }
+
+        if (current)
+        {
+            var talk = ConversationExport.Collect(dump, projectDir, id, flags, flows, warnings);
+            files.AddRange(talk.Files);
+            foreach (var (hash, kind) in talk.Flags) flags.TryAdd(hash, kind);
+        }
+        else if (Conversations.Changed(projectDir).Count > 0)
+            warnings.Add($"{Folder}/{Conversations.Folder}: conversation changes are not exported. The Longshot that "
+                + "reads this mods folder has no flow patches.");
 
         if (!current && (textures.Count > 0 || music.Count > 0))
         {
