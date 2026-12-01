@@ -92,6 +92,8 @@ That branch's `content` crate was built outside the game and given Forge's patch
 
 The same branch loads a player's mods only from the profile's `mods` folder, in the order of `profile.json`; the game folder's `mods` is not read. A folder with a `mod.json` (or `mod.toml`) there is a mod, at `mods/<owner>/<name>/` of its id or directly in `mods`. The `editor-mod` build `806715ede` reads the game folder's `mods`, and its `host/mod_text.h` writes no control tags. Newer `mod-api` builds read only `mod.toml` (next section).
 
+At `816d23549` (read on 2026-11-30, not tried in the game) the loader finds a player's mods in the profile's `mods/` and in the development mods that `LONGSHOT_DEV_MODS` names. `Longshot.exe mod run [folder]` links that one folder in for the run, switched on and not written into the list. The game folder's `mods/` is not read (`game/crates/api/src/loader/mod.rs`, `find_player_mods`; `docs/dev/reference/mods.md`). The same commit's `docs/modding/scripting.md` says `mod run` loads each folder of the game folder's `mods` instead; `game/crates/modtool/src/cmd/run.rs` and `tools.md` say the folder given, which is what is recorded here. The scan goes four levels deep and skips names that start with `-`, `_`, or `.`. A folder with a manifest directly in `mods/` may hold any id; deeper, its path must end in `<owner>/<name>` of its id. `scripting.md` says that of two copies of an id, the one at that path wins.
+
 ## Placement files: parameters, links, and rails
 
 Read on 2026-11-29 from the 160 `Banc/*/*.bcett.byml.zs` files of the dump in use (data tables version 110).
@@ -131,6 +133,12 @@ Read on 2026-11-29 from `mod-api` `816d23549`, and seen in runs on Windows that 
 - A `profile.json` entry for a mod added by hand is `{ "id", "path": "mods/<name>", "on" }`, and the path is one folder name (`api/src/loader/source.rs`). A mod at `mods/<owner>/<name>` is found and loads its manifest, but no entry can name it.
 - A confined game does not write `profile.json`: it asks the builder (`set_mods`), and sends only the mods the file already names (`api/src/loader/state.rs`). The builder refuses an ID it does not have (`launcher-profile/src/mods.rs`). So a new hand-added mod switched on in the game is dropped: the log says the file changed and the mod applies at the next start, and the next start has it off.
 - On Windows every **Restart now** goes through the builder (`longshot-game/src/rebuild.rs`), which then builds the game again before starting it (`build-driver/src/play.rs`, reason "the game asked for a build"). With a builder made from source the update log showed the whole build starting again for a change of patch files only.
+
+Read again on 2026-11-30 at the same commit, source only (the **Restart now** point was not re-checked):
+
+- An entry's `path` still takes one folder name, `mods/<name>` (`loader/source.rs`; `manifest.md` says the same of a mod added by hand).
+- The loader matches entries to the mods it found by id, though. It applies each entry's `on` to the mod of that id whatever its `path` (`loader/mod.rs`, where the list orders the rows), logs nothing about an entry with neither a `path` nor a `version` and `hash` when a mod of its id was found (`find_sources`), and writes such an entry, with no `path`, for a two-deep mod it adds to the list (`loader/state.rs`). So an entry `{ "id": "owner/name", "on": true }` should switch a mod at `mods/<owner>/<name>`, which "no entry can name it" above does not allow for. This was not tried, and how the builder and launcher treat such an entry was not checked. `mods/<name>` remains the form known to work.
+- A confined game still sends the builder only the entries the file already has, with their grants other than the unsafe tier's, and the builder refuses an ID it does not have (`launcher-profile/src/mods.rs`, `set_mods`).
 
 ## First in-game results for the newer patches
 
@@ -227,6 +235,48 @@ Operator 12 is read as strictly after because 7 of its 271 uses compare with an 
 
 Longshot's `game.flags.get` looks a name up by its hash in the Bool, Int, Float, Enum, Text and UInt containers. It has no `BoolExp` container.
 
+### The other kinds, and what a row says about saving
+
+Read on 2026-11-30 from `GameDataList.Product.110` of the `v3.2.0` dump. `Data` has 26 lists:
+
+| List | Rows | List | Rows |
+| --- | --- | --- | --- |
+| `Bool` / `BoolArray` | 11,292 / 13 | `String16` / `32` / `64` / `64Array` | 1 / 2 / 54 / 5 |
+| `Bool64bitKey` | 11,657 | `WString16` / `WString16Array` | 2 / 2 |
+| `BoolExp` | 884 | `Vector3` | 26 |
+| `Int` / `IntArray` | 1,259 / 156 | `Float` / `FloatArray` | 89 / 4 |
+| `UInt` / `UIntArray` | 97 / 33 | `Int64` / `Int64Array` | 33 / 4 |
+| `UInt64` / `UInt64Array` | 6 / 4 | `Binary` / `BinaryArray` | 11 / 2 |
+| `Enum` / `EnumArray` | 130 / 14 | `Struct` | 874 |
+
+- Every row has `Hash`, `ResetTypeValue` and `SaveFileIndex`. Rows other than `Bool64bitKey` and `BoolExp` have `DefaultValue`. Array rows add `OriginalSize`, most also `TotalSize`.
+- `Hash` is a u32 except in `Bool64bitKey`, where it is a u64 and there is no default. 3,686 of those keys equal a placement's `Hash` in some `Banc` file. What the others key on is not known. `ExtraByte` appears on 2,424 of the rows.
+- A `Struct` row's `DefaultValue` is a list of `Hash` and `Value` pairs, taken to be its members.
+- `ResetTypeValue` has several values (`Bool`: 8 on 9,784 rows, then 9, 24, 1, 33, 288). The bits have not been worked out.
+- `SaveFileIndex` is -1, 0, 1, 2 or 3. `MetaData/SaveDirectory` lists four files in order (`slot_%02d/progress.sav`, `option.sav`, `slot_%02d/caption.sav`, `account.sav`), so the index is read as the file, with -1 not saved (1,037 `Bool` rows). That reading has not been checked in a save. `MetaData` also holds the save sizes and offsets (`SaveDataSize`, `AllDataSaveSize`).
+
+### Recovering flag names
+
+The list holds hashes and no names. Hashing the strings of the `v3.2.0` dump (values and keys of the BYML files in `AI`, `Banc`, `Chemical`, `Component`, `Event`, `Game`, `GameParameter`, `Logic`, `Reaction`, `RSDB`, `Sequence`, `UI`, `WorldMgr` and of every pack, event flow string parameters, printable runs in AINB files, and the built names `HavePlayedEvent.<event>`, `IsGet.<actor>`, `IsGetAnyway.<actor>`, `Step_<challenge>`) named:
+
+| List | Named | Rows |
+| --- | --- | --- |
+| `Bool` | 5,952 | 11,292 |
+| `BoolExp` | 488 | 884 |
+| `Enum` | 60 | 130 |
+| `Int` | 167 | 1,259 |
+| `Float` / `UInt` | 17 / 5 | 89 / 97 |
+| `String64` / `Struct` / `IntArray` | 19 / 36 / 0 | 54 / 874 / 156 |
+
+The rest were not found by this method. They may be named only in the game's code, or built from parts. The `BoolExp` rows are not in hash order.
+
+### Where flags are named
+
+- A placement's `Presence/FlagName`: 1,723 name a `Bool` and 1,070 a `BoolExp`, over all `Banc` files. 394 of them have `Presence/IsCheckLazy` true (`modding-with-editor` dump); in [one test](#a-flow-that-sets-a-new-flag) a lazy and a non-lazy placement both appeared at once when their flag was set, so what it changes is still unknown.
+- A schedule state's `ConditionFlag`: 171 name a `Bool` and 165 a `BoolExp`, over the 315 loose schedule files.
+- AINB files: 2,115 distinct flag names (`Bool`, `Int`, `Enum` or `BoolExp`) appear as strings in 1,401 of the 5,036 distinct files, 1,189 of those with `logic` in their name. This is a string scan, so it does not say which node reads or writes them.
+- `Event/ResidentEventList`: an entry may name `StartGameData` or `FinishGameData` beside its event. What they do is not known.
+
 ## Dialogue calls
 
 - `EventTalk` has `MessageId`, `ChoiceNumber`, and `ChoiceLabel1` onward. An answer's text is in the same message file under the label number in four digits. In `Npc_Kokiri_008_Child`, labels `0001` and `0000` are the two answers, and case 0 of the following `EventQueryTalkChoice2` goes to the first.
@@ -235,7 +285,7 @@ Longshot's `game.flags.get` looks a name up by its hash in the Bool, Int, Float,
 
 ## Event flows
 
-`Event/EventFlow/<name>.bfevfl.zs` is a little-endian `BFEVFL` file, version bytes `00 04 00 00` in every file checked. Longshot's modding API and `docs/dev` were checked first and do not describe the layout. The `modding-with-editor` and `v3.2.0` dumps hold 914 files: 653 with one flowchart and 261 with one timeline. Thirteen names also have a `<name>.110.bfevfl.zs`. Forge takes the highest number, which has not been checked against `EventFlowFileEntry`.
+`Event/EventFlow/<name>.bfevfl.zs` is a little-endian `BFEVFL` file, version bytes `00 04 00 00` in every file checked. When Forge's reader was written, Longshot's modding API and `docs/dev` did not describe the layout. At `816d23549` the header comment of `game/crates/content/src/evfl.rs` says how Longshot's flow patches rewrite a file (events moved past the old relocation table, then a new table) and cites the [evfl](https://github.com/leoetlino/evfl) library for the layout. Both are GPL, so Forge takes no code from them. The `modding-with-editor` and `v3.2.0` dumps hold 914 files: 653 with one flowchart and 261 with one timeline. Thirteen names also have a `<name>.110.bfevfl.zs`. Forge takes the highest number. `Event/EventFlow/EventFlowFileEntry.Product.110.byml.zs` holds `Versions`, a map from name to `"110"` for exactly those thirteen names (read 2026-11-30), so the file the table names is the one Forge takes.
 
 Pointers are u64 offsets from the start of the file. A string is a u16 length and UTF-8. A dictionary is `DIC `, a u32 count, then count + 1 entries of 16 bytes whose last eight point to the key; the first entry is the root.
 
@@ -267,6 +317,175 @@ A case is eight bytes: u32 value, u16 next event. A type 5 case matches the valu
 A parameter list is a container: u8 type 1, u16 count at `+0x02`, a key dictionary at `+0x08`, then a pointer per item. An item is u8 type, u16 count, and its values from `+0x10`: 0 argument (string), 2 int, 3 bool (nonzero is true), 4 float, 5 string, 9 float array, 12 actor identifier (two strings). Those are the types seen in event parameters. The reader also accepts int, bool, and string arrays as 7, 8, and 10. An entry variable is eight bytes of value or a pointer to an array, a u16 count, and the u8 type; the flows hold ints and bools.
 
 `EventTalk` and the balloon actions name their text in `MessageId` or `MessageID` as `<message file>:<label>`, the same string as the locale key. Of 10,197 distinct keys in the converted scripts, 10 are not in the `USen` text. Those listed in a check were in `Npc_Kokiri_001_Shop_Child`. Timeline time units have not been measured.
+
+### Sizes and shapes seen
+
+Read on 2026-11-30, newest file of each of the 901 names (640 flowcharts, 261 timelines):
+
+- Flowcharts hold 72,048 events (median 69, 95th percentile 377, largest 783) and 5,350 entry points, of which 5 declare variables. 3,410 parameters take an argument by name.
+- 3,666 forks, 8,752 sub-flow calls (3,835 to another file), 886 sub-flow switches, 568 returns.
+- 962 action and query names in flowcharts, 94 action names in timelines (50 of them only there). Each parameter of a name has one literal type wherever it is used, so a typed list of calls can be read from the flows.
+- 68 of the 198 queries have a case value above 1, up to 99. 11,530 switches (sub-flow switches included) have at most 43 cases each, 8 of them more than 32. A fork has up to 24 branches.
+- Graph shape: 48 flowcharts have a cycle. 414 flowcharts have a step other than a join that two or more steps lead to (4,191 such steps). Every event is reached from an entry point, 4,821 from more than one. From one entry point (following next steps, cases, branches and joins, not sub-flow calls) the reachable events number: median 10, 95th percentile 44, 99th 76, largest 277.
+- Actor records: 1,359 have a second name, 222 an argument name, and 6,313 have a parameter list, each of those with `EventMemberCreateMethod`, `IsBindNearestActor`, `IsGrounding`, `IsWorld`, `UseEventModelAnime` and `UseEventAS`; others add equipment and binding keys. 581 distinct actor names. Forge's reader returns these, and its C# conversion keeps only the two names.
+- 349 of the 640 flowcharts (52,596 of the 72,048 events) have the actor `GameDataActor` with the query `EventQueryIsGameDataBool`, which Longshot's `branch` flow patch needs. Of 43,866 action events, 7,304 have a parameter that is not a bool, int, float or string (arrays, arguments), which a flow patch cannot write.
+
+### Node definitions
+
+`AI/`, `Logic/` and `Sequence/NodeDefinition/Node.Product.111.aidefn.byml.zs` are dictionaries from a node name to `Inputs` and `Tags` (5,531, 523 and 433 names). `Inputs` is a dictionary by type (`Bool`, `Int`, `Float`, `String`, `Vector3`, and C++ type names), each holding parameter names with a `default`. All 962 flowchart call names and all 94 timeline action names are defined there. Their tags separate them (`EventNode`, `EventQuery`, `EventTrigger`, `AIScheduler`, an `EventColor_*`), but only one of the flowchart names has any `Inputs`, so an event call's parameters are not listed there.
+
+### A flow patch applied and played
+
+On 2026-11-30 a mod of one `flags` patch (a new `bool` with `default` true), one `flow` patch of `Npc_Kokiri_012_Child` (two `action` steps of `EventTalk`, each behind a `branch` on that flag), and a `texts` patch for `USen` and `EUen` (two new labels) was applied to the `modding-with-editor` dump's files with the `content` crate of Longshot `e58f22d68`. Forge's `mod/` folder export had written it, with no warning.
+
+- All nine ops applied. The flag was appended with `DefaultValue` true, `ResetTypeValue` 0 and `SaveFileIndex` -1.
+- Forge's reader read the patched flow: 61 events became 65. The new events are named `<mod id>.<op id>`. Each `branch` is an `EventQueryIsGameDataBool` switch with case 0 to the new step and case 1 to the step it was put before. Only the two steps that led to those (`Event12`, `Event2`) changed.
+- Every `EventTalk` parameter of this flow is a bool, int or string, so a copy of one with another `MessageId` is a complete `action` op.
+- The new labels were added, and the message file's other texts and the archive's other files came out unchanged.
+- **In the game** (owner, 2026-12-01, the `mod-api` build `e58f22d68` on Windows, the mod added by hand to a profile that holds three other mods): the new first line showed. So a `flow` patch's `branch` and `action` run, a new flag with `default` true reads as set to the flow, and a `texts` patch's new label is shown. The game's log shows the merged copies of `Mals/USen`, `GameDataList`, and the flow being used, and no failed op was found in it.
+- The second pair (the repeat talk line) has no report.
+
+The flow's talk entry, for a new game by Forge's reading: `EventQueryHaveTalked` (case 1, not yet) leads to the first greeting `Event7`; else a talk that is not a recent repeat says `Event32` and then one of two tips, and a recent repeat goes to the tips directly.
+
+### A flow that sets a new flag
+
+On 2026-12-01 a second mod was applied on top of that one with the same code: two `flags` adds, a `flow` patch of `Obj_Kokiri_Signboard_GuideAction_A_04` (the two jump signs by the pond in child Kokiri Forest), a `flow` patch of `Npc_Kokiri_012_Child`, two `placements` adds whose `Presence` names a new flag, and one text label. Every op applied, Forge's reader showed the intended routes through both flows, and the bank's own placements came out unchanged.
+
+- 390 of the 640 flowcharts have `GameDataActor` with `EventTriggerSetGameDataBool`, and 324 of those also have the query a `branch` needs (newest version of each file, `modding-with-editor` dump). Its parameters are `GameDataName` (string), `Value` (bool) and `Index` (int, -1 here), so a copy of one with another name is a complete `action` op.
+- The sign's `Talk` entry calls `SignboardWood#Talk_ReadableOnlyFront`, then checks `Area_JumpDisplay_02`; while clear it sets that flag and `Area_JumpDisplay_01`.
+- A `branch` also moves what **earlier ops of the patch** added: an added action whose `next` is the `before` event is led to the check instead (Longshot `e58f22d68`, `content/src/evfl.rs` `redirect`; read in the source, not run). So "check a flag that is always set, do one thing, go on to the same step" written as an `action` and then a `branch` loops. Lead the added step past that event, or end it.
+
+**In the game** (owner, 2026-12-01, the same build, with only these two mods switched on):
+
+- Reading a sign made both new placements appear **at once**, in the map the player was in: a pot with `IsCheckLazy` false and a liftable rock with it true. No difference between the two was reported.
+- Both stayed there between map loads (the game's log shows a trip to the Lost Woods and back).
+- The Kokiri's lines changed. The owner did not quote them.
+- So a `flow` patch sets a new flag, a placement's `Presence` follows it as it changes, and it lasts across a map change. Saving, loading a save, and quitting were not tried; Longshot says such a flag is never saved.
+
+### A flow under a new name
+
+On 2026-12-01 a copy of `NpcSecurityGuard.bfevfl` (2,968 bytes; entry `Talk` calls `InitTalk#InitTalk`, then one `EventTalk` of `Npc_EventStarter`) was made under the name `NpcForgeEvTest04`, a name of the same length that the game has no flow of.
+
+- In this file one string is the header's file name (u32 at `0x10`), the flowchart's name, and its key in the flowchart name dictionary (pointer at `0x30`). Changing its characters changes all three; no offset moves.
+- A one-name dictionary's tree node holds the lowest set bit of the name, counted from the last character. Both names give bit 2, so the lookup (Longshot's `evfl.rs` reading of it) finds the new name unchanged. Another new name may need that number rewritten.
+- One message label was changed the same way, to a label a `texts` patch adds, so that the copy's line differs.
+- Compressed with dictionary 1, as the game's flow is, and put in `romfs/Event/EventFlow/` of the mod.
+- The mod also registers two events (both tables) and points two characters' talk at them: one names the new file, the other, as a control, the game's own flow.
+- Longshot `e58f22d68`'s code applied the patches and its flow code read the new file (a probe step added); Forge's reader showed the new name and label. 15 bytes differ from the game's file.
+- **In the game** (owner, 2026-12-01, the same build, with only this mod switched on): both characters' talk worked, the one that names the new file and the control. The log shows `NpcForgeEvTest04.bfevfl.zs` read from the mod's `romfs/` as the map loaded, and "1 added files estimated" for the resource size table. So **the game loads an event flow of a name it does not have**, registered by both rows, with nothing more.
+- Such a copy is the game's file, edited: it must not be shared.
+
+### A script that hears a flag
+
+On 2026-12-01 a mod of a `flags` patch, a `flow` patch of `Npc_Kokiri_012_Child`, `texts` patches, and a script was written to Forge's `mod/` folder, with its own `mod.toml` (permissions `state.read`, `state.write`). The conversation switches a patched flag on and says two lines; the script watches that flag, writes a second flag at once, and a third at the first frame in play; the next talk's branches say which of the two are set.
+
+- Longshot `e58f22d68`'s game code reads a flag by the hash of the name a script gives (`api/src/services/game.rs`, `game-core/src/watch.rs`; read in the source), Bool flags among them, so a flag of a `flags` patch needs no name list. The reference says otherwise (a name list).
+- Its writes page says `flags.set` writes only while the game is in play, and returns false otherwise. `flagChanged` reads a watched flag once a frame, and the first read after a listener names it tells nothing.
+- Longshot's `mod check` found no problem in the exported mod, and `mod test` passed three tests of the script over its fake game (with the mode set to `movie`, the first write returned false and the second landed). In the fake game, `setFlag` without `kind` makes an Int flag.
+- Longshot's code applied every patch; Forge's reader showed each route through the flow.
+
+**In the game** (owner, 2026-12-01, the same build, with only this mod switched on; the next talk said "only the write after our talk landed", and the log agrees):
+
+- The mod's patches loaded at the start while its script waited, off, for the permissions. The player allowed them in the game's prompt, and the script **started in the same run**.
+- The script heard the flag the flow set, with the mode **`movie`**: a talk is not play.
+- Its write during the talk returned false (the log's debug line: "write not now (not in play)").
+- At the first frame in play, 434 frames after it heard the signal, the write was taken, and a second later read back 1; the first flag read 0.
+- **The next talk's `branch` saw the flag the script had written.** So a flow and a script can pass flags both ways, the script's writes only between events.
+
+### A flag over a save and a load
+
+On 2026-12-01 a mod of two new session flags, a `flow` patch of `Npc_Kokiri_012_Child` that sets both, two placements (one shown while the first flag is set, one while it is clear), and a script (permissions `state.read`, `state.write`, `storage`) was played on Longshot `e58f22d68`. The script copies the first flag into a `saveFlags` switch of its own and writes the switch back into the flag after a load. The owner talked, saved to a slot, and loaded it **without quitting**.
+
+- **A load in the same run keeps session flags.** After it the second flag, which the script never writes, was still set.
+- **The save flag did not survive.** The script was told `slot none` for the whole run, including at the save and the load. The load passed through the mode `title`, where `storage.save` was emptied, so the script read 0 and wrote 0 over the flag the game had kept. The mod's save data folder (`saves/modstore/` of the profile) stayed empty although the slot's `progress.sav` was written.
+- **Cause, read in the source:** nothing in the running game reports a slot as read, written, created, or deleted to the storage service (`api/src/storage.rs`, `Note`). Only that file's tests, another test, and the fake game send those notes, so `storage.save` is never written to disk and `slot()` stays null. No other branch of the local checkout sends them either, nor does upstream `mod-api` at `5740a5dff` (read 2026-12-01). The save request has a listener hook there (`game-core/src/session.rs`, `set_save_listener`) that nothing registers. The earlier C version of the mod API sent the notes from its file layer (`host/nn_fs.c`, read at `9e2e8870c`); the Rust port of the storage service lacks those calls. The `mod test` pass over the fake game could not show this.
+- `saveWriting` fired for some saves of the run and not between the talk and the load, where the slot was written.
+- **A placement shown while a flag is clear appeared** when the script cleared the flag after the map had loaded (the owner saw the rock appear; the other object was not reported).
+- Not seen: whether quitting clears the flags (Longshot says they are never saved).
+
+So a persistent flag cannot be made this way on this build.
+
+## Registering and starting events
+
+Read on 2026-11-30 from the `v3.2.0` dump. What the game requires for an event to run is partly known ([the test of new rows](#new-rows-for-existing-entry-points)).
+
+### New rows for existing entry points
+
+On 2026-12-01 a mod was applied after the two test mods above, with the same code. It registers two events by new row names and has two child Kokiri Forest characters ask for them:
+
+| | Case A | Case B |
+| --- | --- | --- |
+| Character | `Npc_Kokiri_009_Child` | `Npc_Kokiri_010_Child` |
+| `rows` add to `EventSetting` | `ForgeEvTest3_A`, `from` the character's `_C1_T` row with `EntryPointName` `AfterDekuClear` | `ForgeEvTest3_B`, likewise |
+| `rows` add to `GameAnalyzedEventInfo` | none | the same key, `from` the same row |
+| Schedule (`ops`) | `DefaultSchedule/EventEntry/0/EventName` set to `Work/Event/EventSetting/<row>.engine__event__EventSettingParam.gyml` | the same |
+| `flow` and `texts` | after the entry's talk set-up, a new line and the end, so that none of the entry's late-game steps run | the same |
+
+Every op applied. The tables kept their key order and their own rows, each new row differs from its source only in the key (and, in `EventSetting`, the entry point), and only the talk event changed in each schedule. Both actor packs name the loose schedule file in `Components/AIScheduleRef`.
+
+**In the game** (owner, 2026-12-01, the same build, with the two earlier test mods on):
+
+- **Case B showed its line.** So a row name of a mod's own, named by a schedule, starts a flow's entry point.
+- **Case A did nothing:** the talk was skipped, every time.
+- The game's log shows the merged copies of both tables and both schedules being used, and `Npc_Kokiri_010_Child`'s flow read as the map loaded. `Npc_Kokiri_009_Child`'s flow was never read.
+- The cases differ in **two** ways, so this run alone left the cause open: the `GameAnalyzedEventInfo` row, and the character. Case B's default state also has an `OnNearPlayer` event (the game's `_D_N` row, in the same flow), which may be why that flow was loaded. In case A the renamed event was the only one of its default state.
+
+**The follow-up** (owner, 2026-12-01): the same mod with the analyzed row swapped (A has it, B does not), under new row, flag and text names, with only this mod switched on.
+
+- **Case A showed its line.**
+- **Case B's talk was skipped.**
+- The log shows both flows read as the map loaded.
+- So **a new event row needs a `GameAnalyzedEventInfo` row.** Each character's talk ran when its new event had the row and was skipped when it did not. Having the flow loaded is not enough (case B, follow-up). A copy of the source event's row was enough.
+- Without the row, a flow nothing else named was not read at all (case A, first run).
+- Not known: which of the row's fields the game reads, such as `SubFlowList` for a flow of a new name.
+
+### The tables
+
+`RSDB/EventSetting.Product.<version>.rstbl.byml.zs` (2,380 rows, keyed by `__RowId`) names what an event plays:
+
+| Field | Rows | Value |
+| --- | --- | --- |
+| `FlowchartFileName` | 2,319 | `Work/Event/EventFlow/<name>.evfc`, the flowchart `<name>.bfevfl` |
+| `EntryPointName` | 2,038 | An entry point of that flow |
+| `TimelineFileName` | 90 | `Work/Event/EventFlow/<name>.evtm` |
+| `SubTimelineNames`, `TimelineFileNameSyncMovie`, `MovieFileName` | 87, 12, 229 | Further timelines, and a movie in `Event/Movie` |
+| `EventSettingComponentList` | 2,380 | How it runs, such as `NPCTalkNoPause` or `NPCNear`: a file in `Event/EventSetting/` naming game function, priority, and non-member settings, with a `$parent` |
+| `EventBaseSetting`, `EventSoundSetting`, `EventEffectSetting`, `EventXLinkSetting`, `ExtraResources`, `StartWaitFrame`, `EventFileType` | | Not looked into |
+
+All 2,037 rows that name both a flowchart and an entry point resolve to that entry point in the newest file of that name. 282 name a flowchart and no entry point, and 61 name no flowchart.
+
+`RSDB/GameAnalyzedEventInfo` has a row for each `EventSetting` row but one (`PlayOcarina_ReplaceEvent`). It lists what an event uses, such as `SubFlowList`, `ChildEventList`, `VoiceBarsNameList` and `BgmNameList`, and how the player starts it (`IsPlayerEventStartWithDrawn` and others). It looks like a table made from the flows. In [a test](#new-rows-for-existing-entry-points), a new event ran only with a row here, even when its flow was loaded.
+
+Of the 901 flow names, 703 are named by an `EventSetting` row, 186 more only as another flow's sub-flow or sub-timeline, and 12 by neither (movies' timelines and a few others).
+
+Other places refer to an event either by the row's name or by a path `Work/Event/EventSetting/<row>.engine__event__EventSettingParam.gyml`. No such file was found: the path names the row.
+
+### What starts an event
+
+| Where | How | Seen |
+| --- | --- | --- |
+| Actor schedules | `EventEntry` of a state (below) | 1,030 references in the loose schedule files, all to a row |
+| Placements | `Dynamic` keys such as `RequestEventName` (740), `FirstEventName`, `NextEventName` (161 each), `NomralEvent` (87), `GetEventName`, `TalkEventName`, `OpenChainEvent` | 1,704 values under 20 keys name a row |
+| Actor packs | `EnemyDictionaryParam/RematchEvent`, `NaviAttentionParam/HintEventName`, `ReplaceEventParam`, `SignboardParam/EventName`, `ShowItemReplaceEventParam`, `DungeonBossCommonParam`, blackboard string tables | paths or row names |
+| `Event/ResidentEventList` | 20 global entries, such as item get, ocarina, bottle and game over events | |
+| Game data and UI tables in `Bootup` | `TimerScreenEventTable`, `ScreenVisibleEventTable` | row names |
+| AINB files | event row names as strings, 121 rows over 140 files | which node uses them was not read |
+
+737 `EventRequestActor` placements (and 3 `EventProxyRequestActor`) have `RequestEventName`. 736 of the 737 are members of a logic group of their file (`AiGroups`), and none has a `Presence`, so the group's logic module is taken to be what asks for the event. The 562 groups that hold one use 265 module names (the trailing four hex digits dropped), mostly named for one map or gimmick; 12 groups use a `Common_` module (`Common_LinkBedSet`).
+
+### Schedules: states, conditions, and event entries
+
+An actor's `AIScheduleParam` (315 loose files in `Component/AIScheduleParam`, 187 more in `Pack/AIScheduleParam.pack.zs`) has `DefaultSchedule` and often `ConditionalSchedule`, a list of states. A state has `ActionSchedule`, `ConditionFlag` (a `Bool` or `BoolExp` name), sometimes `IsReverseCondition` or `IsResetRecentTalkFlagOnChange`, and `EventEntry`.
+
+`EventEntry` is a list with `$type` `game__aischedule__` and one of `OnPlayerTalk` (680 over all 502 files), `OnNearPlayer` (409), `OnActorGathering` (84, with `NearEventName`, `TalkEventName`, `TargetAction`, `TargetActor`), `OnStepStart` (10), `EachFrame` (10), `ChasePlayer` (3). All but `ChasePlayer` have a base file under `AISchedule/`.
+
+Event rows for schedules are usually named `<actor>_<state>_<kind>`: the state `D` or `C<number>`, the kind `T` talk, `N` near, `GT` and `GN` gathering. This is a naming habit and not a rule: of 886 such references in the loose files, the state tag matched the state's list position in 585. 172 rows are instead named `<hash>_<hash>_<hash>_...`: the first hash is the MurmurHash3 of the row's flow name (all 172), the second mostly of a quest step name (168), and the third matched an actor name in 38. They look like per-step overrides in challenge flows.
+
+`ActionType` and `ActionTimeDivision` are MurmurHash3 values of names. Over the 502 files there are 13 action types, of which only `Wander1` (71 uses) and `Sleep1` (18) were recovered by hashing strings from the dump. `ActionTimeDivision` is mostly `Always` or `Free`, with `Night` and one unnamed value.
+
+### Behaviour and logic files
+
+All 5,036 distinct AINB files, loose and packed, are version `0x408`, as Longshot's behaviour tree reference says. Forge has no AINB reader.
 
 ## Actor placement
 
@@ -802,68 +1021,48 @@ A compressed mip chain keeps going to 1×1. A level whose width and height both 
 
 ## Longshot mod permissions
 
-The table below records Longshot permissions from upstream commit `563ca4e5`. See the upstream modding documentation for current permissions.
+Read on 2026-11-30 from `mod-api` `816d23549`: `game/modapi/schema/api.toml`, `game/crates/api/src/manifest`, `game/crates/api/src/loader/trust.rs`, and `permissions.md`, `manifest.md`, `scripting.md`, and `tools.md` in `docs/modding`. The local checkout is `e58f22d68`, which differs from that commit only in `builder/crates/build-core/src/files_windows.rs` and `host/hos_main.c`. Nothing here was tried in the game, and newer upstream commits were not read.
 
-A mod's `mod.json` has two lists. `permissions` is what the game must grant before the mod can be enabled. `optionalPermissions` is what the mod may ask for later with `longshot/permissions` `request()`. A name in `permissions` is not also listed in `optionalPermissions`. Unknown names and duplicates are refused. `mods.inspect`, `mods.control`, and `ipc` are system-mod only. A player mod (`local/...`) that names them is refused.
+### In the manifest
 
-`net` entries are `"wss://host[:port]"`, `"https://host[:port]"`, or `"*"`. Each one is the permission `net:<origin>` (`net:*` when the entry is `*`). That permission is required unless it is in `optionalPermissions`. Hosts are lower case. `:443` and the same host without a port are one origin, and the game grants the string as written. The two lists together name at most 64 origins.
+- `mod.toml` has `permissions`, which must be granted before the mod starts, and `optionalPermissions`, which the mod may ask for while it runs with `longshot/permissions` `request()`. A name in both lists, a name twice, or an unknown name refuses the manifest. `native` is refused as removed.
+- A `net` entry is `"https://host[:port]"` or `"wss://host[:port]"`, with a lower-case host and no path, or `"*"`. Each is also the permission `net:<origin>` or `net:*`, required unless `optionalPermissions` lists it. The two lists hold at most 64 origins together.
+- `settings.read` needs `reads`, and `ipc` needs the `ipc` list of endpoints.
+- A `content` module needs `content.add` in `permissions`, or `content.patch` for a module of typed patches alone.
+- `multiplayer` cannot be `"local"`, its default, when either list has `state.write`, `items.grant`, `content.add`, `actors.spawn`, or `actors.remove`.
+- Raw data (`romfs.read`, `memory.read`, `stats.system`) cannot be held with a way off the PC (a `net` origin, `net:*`, `net.lan`, `ipc`, `discord.status`). `manifest.md` also lists `session` there, which is not a permission in this schema.
+- A mod that only changes files, its `patches/` included, needs no permission. A `textures/` folder needs `gfx.textures`.
 
-`content` is read only when `runtime` is set, and only when `permissions` includes `content.add`, or `content.patch` when that module is typed patches and nothing else. Putting either name only in `optionalPermissions` does not satisfy this.
+### The permissions
 
-`multiplayer` cannot be `"local"` when `state.write`, `items.grant`, `content.add`, `actors.spawn`, or `actors.remove` is in either list. Those change the shared game, so the manifest says `"all"` or `"host"`.
+The schema has 49. `permissions.md` says what the player is told for each and which calls need it.
 
-`romfs.read` and `memory.read` cannot be held, in either list, together with a way off this PC: a `net` origin, `net:*`, `net.lan`, `session`, `ipc`, or `discord.status`.
+| Risk | Permissions |
+| --- | --- |
+| low | `state.read`, `settings.read`, `storage`, `actors.read`, `items.read`, `input.read`, `content.read`, `content.patch`, `camera.write`, `audio`, `audio.game`, `audio.pad`, `ui.hud`, `ui.window`, `ui.settings`, `gfx.world`, `gfx.textures`, `gfx.seen`, `gfx.pipeline`, `gfx.curve`, `gfx.constants`, `hooks.observe`, `stats.read` |
+| medium | `state.write`, `items.grant`, `input.write`, `content.add`, `gfx.shader`, `gfx.afterdraw`, `net:<origin>`, `discord.status`, `hooks.change`, `stats.system`, `mods.inspect` |
+| high | `actors.write`, `actors.spawn`, `actors.remove`, `save.flags`, `net:*`, `net.lan`, `romfs.read`, `mods.control`, `mods.host`, `settings.host` |
+| unsafe | `memory.read`, `memory.write`, `hooks.unsafe`, `exefs`, `ipc` |
 
-These calls need no permission: `longshot` `has()`, `longshot/log`, `longshot/settings` `get` / `set` / `changed`, `longshot/permissions` `has` / `request` / `changed`, `longshot/dev`, `longshot/time`, `longshot/files`, `longshot/game` `frame.on`, `longshot/lifecycle` `stopping`, and every handle's `release()`. `longshot/mods` needs nothing except `inspect` / `logs` (`mods.inspect`) and `restart` / `setEnabled` / `reload` (`mods.control`).
+- Only Longshot's own system mods may hold `mods.inspect`, `mods.control`, `mods.host`, `settings.host`, and `ipc`.
+- `hooks.unsafe` includes what `hooks.change` allows, and that includes `hooks.observe`.
+- Some calls need no permission, among them `has()`, logging, the mod's own settings, `longshot/permissions`, `longshot/dev`, `longshot/time`, `longshot/files`, the `frame` event, and `stopping`.
 
-| Permission | Player is told | Risk | Needed by |
-| --- | --- | --- | --- |
-| `state.read` | Can see what happens in your game | low | `longshot/game` state, after, flags.get, flags.has, and the update, mapLoading, mapLoaded, saveWriting, flagChanged, paused events; `longshot/player` state; `longshot/camera` state; `longshot/world` ray, destinations, states, state |
-| `state.write` | Can change your game and what gets saved | medium | `longshot/game` flags.set, textShown; `longshot/player` set, setPosition, setAge; `longshot/rules` remove and the rewards, skips, actorLife, prices, heals, falls, rupees, bottles, damageTaken, damageDealt adds; `longshot/world` travel, setState |
-| `camera.write` | Can move the camera, pause the game and hide its HUD | low | `longshot/game` pause; `longshot/camera` override, follow, and CameraOverride methods |
-| `storage` | Can keep its own data on this PC | low | `longshot/storage` (any call): save.slot, flags, saves, Store global, profile, save, save.loaded |
-| `save.flags` | Can change what your game saves and how | high | A content module's saved flags. No script call asks for this yet |
-| `actors.read` | Can see the characters and enemies around you | low | `longshot/actors` list, info, alive, attached, and the removed, spawned, died, damaged, lifted, thrown, dropped events; `longshot/behaviour` (any call) |
-| `actors.write` | Can change the characters, enemies and things around you: their health, where they are, which way they face, how they move, whether they are seen, what they hold on to and what their behaviour is told | high | `longshot/actors` damage, setLife, setPosition, setRotation, setVelocity, setVisible, light, attach, detach, answer |
-| `actors.spawn` | Can make characters, enemies and things appear in your game, and take away the ones it made | high | `longshot/actors` spawn, remove |
-| `actors.remove` | Can take away characters, enemies and things that are in your game | high | `longshot/actors` despawn |
-| `items.read` | Can see the items you find and the places you take them from | low | `longshot/items` held, checked, granted |
-| `items.grant` | Can give you items, and keeps a list of what it gave | medium | `longshot/items` grant, pending, remove |
-| `input.read` | Can see the buttons you press on your controller | low | `longshot/input` action, pad.state, pointer.capture |
-| `input.write` | Can press buttons for you, and change what your controller does | medium | `longshot/input` press, rumble, pad.intercept |
-| `content.add` | Can add new items, characters and places to your game | medium | `longshot/content` item, actor, model, modelOf, place, change, changeActor, text, flag, tree, messages, sound |
-| `content.read` | Can read the names and data of the game's actors and texts | low | `longshot/content` read.row, read.text, read.actorName, read.mapName, read.component, read.placements |
-| `content.patch` | Can change the game's data in checked ways | low | `longshot/content` patch |
-| `audio` | Can play its own sounds | low | `longshot/audio` load, play, playAt, playOn, and Sound and Voice handles |
-| `audio.game` | Can change how loud the game's own music, sounds and voices are | low | `longshot/audio` setGroupVolume, duck |
-| `ui.hud` | Can draw on your screen over the game | low | `longshot/ui` Hud and World |
-| `ui.window` | Can open its own windows | low | `longshot/ui` Window; `longshot/capture` thumbnail, load, saved, remove |
-| `ui.settings` | Can show its own page in the Mods tab | low | `longshot/ui` SettingsPage and DebugPage |
-| `gfx.world` | Can draw its own shapes and labels in the game's world | low | `longshot/gfx` model, world.line, world.box, world.circle, world.billboard, world.model, and WorldShape methods |
-| `gfx.shader` | Can run its own graphics effects on your GPU | medium | `longshot/gfx` effect, and Effect.set, setEnabled |
-| `gfx.textures` | Can change how the game looks with its own pictures | low | A textures folder. No script call asks for this |
-| `net:<origin>` | Can talk to that origin | medium | `longshot/net` connect and fetch. One permission per `net` entry |
-| `net:*` | Can talk to any server on the internet | high | `longshot/net` when `net` is `*` |
-| `net.lan` | Can talk to devices on your home network | high | `longshot/net` to home-network addresses |
-| `romfs.read` | Can read the game's own files on this PC (never with the network) | high | `longshot/romfs` read, size. Never together with a way off this PC |
-| `romfs.provide` | Can make game files while the game runs | high | No script call asks for this yet |
-| `memory.read` | Can read all of the running game's memory. Full access to the running game: only for mods you trust | unsafe | `longshot/memory` read, regions. Never together with a way off this PC |
-| `memory.write` | Can change the running game's memory directly, which can run any code on your PC, as you, with full access to your files: only for mods whose source you trust | unsafe | `longshot/memory` write |
-| `hooks.unsafe` | Hooks the game's own code where Longshot never named a place. Full access to the running game: only for mods you trust | unsafe | `longshot/hooks` listen, sites, setValue |
-| `session` | Can send messages to the players in your room | medium | No script call asks for this yet |
-| `discord.status` | Can change your Discord status, which your Discord friends see | medium | No script call asks for this |
-| `exefs` | Changes the game's own code. Full access to the running game: only for mods you trust | unsafe | The mod's own exefs patches. No script call asks for this |
-| `mods.inspect` | Can see how your other mods run: their time, memory, faults and log | medium, system mods only | `longshot/mods` inspect, logs |
-| `mods.control` | Can restart your other mods and switch them on and off | high, system mods only | `longshot/mods` restart, setEnabled, reload |
-| `ipc` | Can talk to other programs on this PC through the local sockets or pipes it names | unsafe, system mods only | `longshot/ipc` (any call) |
+### Grants
 
-The editor's **Mod permissions** panel (the header, the project dialog, the build dialog, and the search command of the same name) is this table. Each row is off, required, or optional. System-only rows stay disabled for a player mod. The network field is the `net` list. Errors from the rules above are shown before the file is written. Saving writes `permissions`, `optionalPermissions`, `net`, and `multiplayer` (only when it is not `local`) into the project's `manifest.yaml`. Export copies those fields into `mod.json`. A patch-only project that never set them keeps an imported manifest's lists, and an empty saved list clears them.
+- The game asks the player in its own window: when a mod is turned on, when a mod that is on lacks a grant (a new version that asks for more among them), and when a mod requests an optional one.
+- Grants are kept in the profile's `profile.json`, in the mod entry's `"granted"` array. The unsafe tier's (`memory.read`, `memory.write`, `hooks.unsafe`, `exefs`) are kept in `trust.json` beside it, which a confined game cannot write; its yes to one of those lasts the run.
+- A test setup may write `"granted"` by hand: `{ "id": "local/heart-log", "path": "mods/heart-log", "on": true, "granted": ["state.read"] }`.
+- A mod whose `permissions` are not all granted does not start. A call without its permission throws `PermissionError`, which names it. A name in `"granted"` that the manifest lacks is not given.
+- `Longshot.exe mod allow [id] [--grant PERMISSION]` opens the builder's window to accept a mod's code and unsafe permissions. Only the player's Accept writes anything.
+- A changed `mod.toml` takes effect at the next start.
+- Neither the game nor the builder reads `mods.json` or `longshot_mods.txt`.
 
-The panel also scans the mod's `entry` and `content` scripts and the static relative imports they reach. A static `longshot/...` import's calls are mapped with the table above. A call with no matching row is a hint, not a required permission. An imported module with no mapped call is a hint naming the permissions that module's calls use. `import()` is flagged. Spec 7.2: dynamic import is not supported, and a mod's modules are its static imports. A missing permission has an Add button that puts it in `permissions`.
+### Older builds
 
-Player grants are not `mod.json`. Spec 12.4 keeps them on the mod entry's `"granted"` array in the game's mod list. A missing grant raises `PermissionError` and the message names `mods.json`. The list sits beside the settings file: `mods.json` next to `longshot_options.ini`, or `user/mods.json`. A profile file is `profile.json` and its switch is `"on"`, not `"enabled"`. On the modding-with-editor build used for local testing, `longshot mod allow` writes `<game>/dev/mods.json`. Forge's **Pre-grant in mods.json** writes the declared permissions (required and optional, plus each `net` origin) into that entry, only for the folder named in the panel. It copies the existing file to `<name>.bak` first. It does not create or edit a folder that has no `mods/`, `dev/`, or `longshot_options.ini`, and it does not follow a link. Changing `mod.json` permissions may need the mod turned off and on again, or the game restarted, before the new manifest is read. `longshot mod restart` starts the runtime again and does not re-read `mod.json`.
+This section held a table from upstream commit `563ca4e5`. In that period the manifest was `mod.json`, and grants were in the mod list `mods.json`. On the `modding-with-editor` build, `longshot mod allow` wrote `<game>/dev/mods.json`, and `longshot mod restart` did not re-read `mod.json`. Of what that table named, `romfs.provide` is not in the current schema, and `stopping` now belongs to `longshot`, not `longshot/lifecycle`.
 
-The lighting-capture mod's manifest is checked against this table when it is installed. Its permissions stay `state.read`, `actors.read`, `storage`, and `gfx.world`. The first three are the calls in `capture.js`. `gfx.world` is the permission the spec attaches to `longshot/gfx`, which the gfx-probe entry imports and does not call.
+The **Mod permissions** panel, **Pre-grant in mods.json**, and the lighting-capture mod's manifest check described here before were parts of Forge's web editor, removed in `a6e425e`. Forge now writes no grants. It puts `content.add` (with `multiplayer = "all"`) in a manifest it writes for a music content module, and `gfx.textures` for textures (`ModOverlay.cs`, `LongshotManifest.cs`); both match the rules above. `LongshotManifest.For` still looks for `mods.json`, only as one sign of a game folder for a build from before profiles.
 
 ## Godot spike
 
