@@ -30,6 +30,9 @@ public static class ModOverlay
     {
         /// <summary>Copies of the game's data files, for the edits no patch can say.</summary>
         public List<GameCopy> Copies { get; init; } = [];
+
+        /// <summary>The flags the mod adds, by the hash of their names, with their kind.</summary>
+        public Dictionary<uint, string> Flags { get; init; } = [];
     }
 
     public static string Path(string projectDir) => System.IO.Path.Combine(projectDir, Folder);
@@ -49,6 +52,7 @@ public static class ModOverlay
             game's files, or images made from them.
 
             - `patches/`: Longshot typed patches (`*.json`): `flow`, `flags`, `ops`, `rows`, `placements`, `texts`, `rails`.
+            - `flags.json`: the on/off and number flags your mod adds ("Flags" in the dock writes it).
             - `data/`: copies of the game's data files to edit ("Edit a game file" in the dock). The mod gets only what
               you changed.
             - `romfs/`: whole files, or files inside a pack (`romfs/Pack/Actor/X.pack.zs/<path in the pack>`).
@@ -76,6 +80,7 @@ public static class ModOverlay
         var copies = new List<GameCopy>();
         var warnings = new List<string>();
         var manifest = new ModManifest();
+        var patched = new Dictionary<uint, string>();
         string root = Path(projectDir);
         if (!Directory.Exists(root)) return new Result(files, manifest, warnings);
 
@@ -92,6 +97,8 @@ public static class ModOverlay
             if (parts.Any(part => part.StartsWith('.')) || parts[0] == DataEdits.Folder || path == "README.md"
                 || path.EndsWith(".import", StringComparison.Ordinal)
                 || path.EndsWith(".uid", StringComparison.Ordinal)) continue;
+            // Written as a patch below.
+            if (path == ProjectFlags.FileName) continue;
             if (path is LongshotManifest.Toml or LongshotManifest.Json)
             {
                 if (path != format)
@@ -127,6 +134,7 @@ public static class ModOverlay
                         continue;
                     }
                     files.Add(($"patches/user/{string.Join('/', parts[1..])}", patch));
+                    foreach (var (hash, kind) in PatchCheck.AddedFlags(patch)) patched.TryAdd(hash, kind);
                     break;
                 case "romfs":
                     if (parts.Length < 2) continue;
@@ -155,11 +163,20 @@ public static class ModOverlay
             }
         }
 
+        var declared = ProjectFlags.Read(projectDir);
+        warnings.AddRange(declared.Problems);
+        var flags = new Dictionary<uint, string>(patched);
+        if (ProjectFlags.Patch(dump, declared.Flags, patched, warnings) is { } added)
+        {
+            files.Add(added);
+            foreach (var (hash, kind) in PatchCheck.AddedFlags(added.Data)) flags.TryAdd(hash, kind);
+        }
+
         if (!current && (textures.Count > 0 || music.Count > 0))
         {
             warnings.Add($"{Folder}: textures and music are not exported. The Longshot that reads this mods folder "
                 + "has neither.");
-            return new Result(files, manifest, warnings) { Copies = copies };
+            return new Result(files, manifest, warnings) { Copies = copies, Flags = flags };
         }
         files.AddRange(textures);
         if (textures.Count > 0) manifest = manifest with { Textures = true };
@@ -188,7 +205,7 @@ public static class ModOverlay
         if (manifest.Textures && manifest.Own is not null
             && !Encoding.UTF8.GetString(manifest.Own).Contains("gfx.textures", StringComparison.Ordinal))
             warnings.Add($"{Folder}/{format}: add the permission gfx.textures, or Longshot ignores the textures.");
-        return new Result(files, manifest, warnings) { Copies = copies };
+        return new Result(files, manifest, warnings) { Copies = copies, Flags = flags };
     }
 
     /// <summary>Whether a replacement file is the game's own, which a mod must not hold.</summary>

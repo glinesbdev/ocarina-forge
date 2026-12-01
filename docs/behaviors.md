@@ -49,7 +49,7 @@ Before more calls are written, [the modding API coverage](modding-api-coverage.m
 5. The speaker in the scene: the actor's model, its animation by state name (which needs the animation state graphs), and a camera. These are the calls the first slice skips.
 6. The other resources a converted flow names, one exporter at a time, as the calls that use them are written.
 7. Behavior trees. A reader, a small C# tree runtime for the built-in nodes (sequences, selectors, simultaneous), and a stub per game node class, implemented one actor at a time.
-8. Changes back to the game. Longshot's `mod-api` documents `flow` patches, which add actions and flag checks to a game flow. Forge does not write them.
+8. Changes back to the game. Longshot's `mod-api` documents `flow` patches, which add actions and flag checks to a game flow. Forge does not write them. What can be changed and added, and a plan for visual tools and code, are in [scripting and events](research/scripting-and-events.md).
 
 ## What the playable slice showed
 

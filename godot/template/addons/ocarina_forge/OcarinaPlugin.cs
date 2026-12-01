@@ -11,6 +11,7 @@ public partial class OcarinaPlugin : EditorPlugin
     Control? _dock;
     Control? _library;
     Control? _prefabs;
+    Control? _flags;
 
     public override void _EnterTree()
     {
@@ -198,6 +199,8 @@ public partial class OcarinaPlugin : EditorPlugin
             AddControlToDock(DockSlot.RightUl, _library);
             _prefabs = new PrefabDock { UndoRedo = GetUndoRedo() };
             AddControlToDock(DockSlot.RightUl, _prefabs);
+            _flags = new FlagDock { Name = "Flags", UndoRedo = GetUndoRedo() };
+            AddControlToDock(DockSlot.RightUl, _flags);
         }
 #pragma warning restore CS0618
     }
@@ -253,6 +256,7 @@ public partial class OcarinaPlugin : EditorPlugin
         if (_dock is not null) RemoveControlFromDocks(_dock);
         if (_library is not null) RemoveControlFromDocks(_library);
         if (_prefabs is not null) RemoveControlFromDocks(_prefabs);
+        if (_flags is not null) RemoveControlFromDocks(_flags);
 #pragma warning restore CS0618
         _dock?.QueueFree();
         _dock = null;
@@ -260,5 +264,7 @@ public partial class OcarinaPlugin : EditorPlugin
         _library = null;
         _prefabs?.QueueFree();
         _prefabs = null;
+        _flags?.QueueFree();
+        _flags = null;
     }
 }
