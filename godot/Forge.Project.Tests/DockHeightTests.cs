@@ -5,6 +5,7 @@ using Xunit;
 
 namespace OcarinaForge.Project.Tests;
 
+[Collection("Headless editor")]
 public sealed class DockHeightTests : IDisposable
 {
     readonly string _root = Path.Combine(Path.GetTempPath(), "forge-docks-" + Guid.NewGuid().ToString("N"));

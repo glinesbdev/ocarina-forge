@@ -240,7 +240,9 @@ public partial class OcarinaPlugin : EditorPlugin
 
     public override void _MakeVisible(bool visible)
     {
-        if (_dialog is not null) _dialog.Visible = visible;
+        if (_dialog is null) return;
+        _dialog.Visible = visible;
+        if (visible) _dialog.Shown();
     }
 
     /// <summary>The project's own mod files: the folder of them, and copies of the game's data files to edit.</summary>
