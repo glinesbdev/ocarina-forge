@@ -75,6 +75,32 @@ public static class PatchCheck
         }
     }
 
+    /// <summary>
+    /// The flags a patch file adds, by the hash of their names, with their kind. None when it is not a flags patch
+    /// <see cref="Check"/> accepts.
+    /// </summary>
+    public static IEnumerable<(uint Hash, string Kind)> AddedFlags(byte[] data)
+    {
+        ReadOnlyMemory<byte> text = data;
+        if (data.AsSpan().StartsWith((ReadOnlySpan<byte>)[0xEF, 0xBB, 0xBF])) text = text[3..];
+        var added = new List<(uint, string)>();
+        try
+        {
+            using var document = JsonDocument.Parse(text);
+            if (document.RootElement.ValueKind != JsonValueKind.Object
+                || !document.RootElement.TryGetProperty("flags", out var ops)
+                || ops.ValueKind != JsonValueKind.Array) return added;
+            foreach (var op in ops.EnumerateArray())
+                // A bool64 flag is named by a placement's key, not by a name.
+                if (Text(op, "name") is { } name && Text(op, "kind") is { } kind && kind != "bool64")
+                    added.Add((Murmur3.Hash32(name), kind));
+        }
+        catch (JsonException)
+        {
+        }
+        return added;
+    }
+
     static string? Text(JsonElement item, string key) =>
         item.ValueKind == JsonValueKind.Object && item.TryGetProperty(key, out var value)
             && value.ValueKind == JsonValueKind.String ? value.GetString() : null;

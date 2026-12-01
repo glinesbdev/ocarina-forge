@@ -44,6 +44,9 @@ internal sealed class MapEdits(DumpFolder dump, bool removeActors, bool gameFile
 
     public Dictionary<string, BankChanges> Banks { get; } = new(StringComparer.Ordinal);
 
+    /// <summary>The flag of each condition the mod gives a placement, with the node that gives it.</summary>
+    public List<(string Node, string Flag)> Conditions { get; } = [];
+
     readonly Dictionary<string, Placed> _placed = new(StringComparer.Ordinal);
     readonly List<Reference> _references = [];
     readonly List<Rail> _rails = [];
@@ -92,6 +95,38 @@ internal sealed class MapEdits(DumpFolder dump, bool removeActors, bool gameFile
         if (Parameters(node, age, path, warnings) is not { } edited) return;
         var changes = PlacementParameters.Compare(actor, edited, path, warnings);
         if (changes.Count > 0) Bank(bank).Values.AddRange(changes);
+    }
+
+    /// <summary>
+    /// What a node says its condition is. <c>Said</c> is false when it says nothing, and a null condition with it true
+    /// means no condition at all.
+    /// </summary>
+    public static (bool Said, PlacementCondition? Condition) Condition(Node node, string path, List<string> warnings)
+    {
+        if (!node.HasMeta(PrefabPlacer.PresenceMeta)) return (false, null);
+        try
+        {
+            if (PlacementCondition.TryRead(Value(node.GetMeta(PrefabPlacer.PresenceMeta)), out var condition))
+                return (true, condition);
+        }
+        catch (InvalidOperationException)
+        {
+            // The warning below says what the value is to be.
+        }
+        warnings.Add($"{path}: {PrefabPlacer.PresenceMeta} is not a dictionary naming a flag in FlagName, nor an "
+            + "empty one, so the condition is not exported.");
+        return (false, null);
+    }
+
+    /// <summary>Gives one of the game's placements the condition its node has, if it has one.</summary>
+    public void ChangeCondition(Node node, ActorPlacement actor, string bank, string path)
+    {
+        var (said, condition) = Condition(node, path, warnings);
+        if (!said) return;
+        var changes = PlacementCondition.Changes(actor, condition);
+        if (changes.Count == 0) return;
+        Bank(bank).Values.AddRange(changes);
+        if (condition is not null) Conditions.Add((path, condition.Flag));
     }
 
     /// <summary>Reads what an actor node is linked to and follows.</summary>

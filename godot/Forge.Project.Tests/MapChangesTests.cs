@@ -126,7 +126,7 @@ public sealed class MapChangesTests
 
             Assert.Equal(new[] { "0x0000000000000001", "0x0000000000000009" },
                 Ops(".remove", "placements").Select(op => Text(op, "hash")));
-            Assert.Contains("3 actor parameters are added or removed", Assert.Single(notes));
+            Assert.Contains("3 actor settings are added or removed", Assert.Single(notes));
 
             JsonElement[] Ops(string kind, string key)
             {

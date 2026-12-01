@@ -405,6 +405,10 @@ On 2026-12-01 a mod of two new session flags, a `flow` patch of `Npc_Kokiri_012_
 
 So a persistent flag cannot be made this way on this build.
 
+### A condition added to one of the game's placements
+
+On 2026-12-01 a mod exported by Forge gave `Npc_Hylia_Soldier_009_Child` of Hyrule Castle (position 175 of the static file, which had no condition) a `Presence`, with an `ops` `add` of `Actors/175/Presence`: a new bool flag that starts set, `IsNegation` true, `IsCheckLazy` false. The mod also added the flag. On Longshot `e58f22d68` the guard was **not in the game**: the owner saw no actor, collision, or interaction. The log shows the merged bank used and the map loaded. The same day, with `IsNegation` false and the flag still starting set, the owner saw him **there as normal**. So a condition added to a placement by position decides whether the game places it.
+
 ## Registering and starting events
 
 Read on 2026-11-30 from the `v3.2.0` dump. What the game requires for an event to run is partly known ([the test of new rows](#new-rows-for-existing-entry-points)).

@@ -154,7 +154,7 @@ Each part is exported as a new placement, read from the dump at export. Its meta
 | Position, turn, size | Your node's |
 | `Dynamic` | As it is, or your [`ocarina_params`](#actor-parameters) |
 | `Links` | In the game's order, pointed at the parts of the same prefab that stand for what they led to. A link to something not placed is left out and named in a warning. A part you moved out of its prefab node still links and is linked while there is no second copy it could be confused with. |
-| `Presence` | The part's `ocarina_presence` metadata, which you can edit or remove. A flag of your own must exist, from a patch in your [mod files](#files-of-your-mod). |
+| `Presence` | The part's `ocarina_presence` metadata, which you can edit or remove. Change it with the [Flags](#flags) dock. A flag of your own must be declared there or added by a patch in your [mod files](#files-of-your-mod). |
 | `MoveRadius` | As it is, or farther when a linked part was moved farther off |
 | `IsPhysicsStable`, `IsForceActive`, `ExtraCreateRadius` | As they are |
 | Baked collision | With [Copy baked collision](#export-a-longshot-placement-mod), the same shapes. Some are refused, each named with its reason. |
@@ -393,6 +393,29 @@ A rail you edited, or a new one you assigned, is previewed as it is in the scene
 
 It is not the game. Characters there walk to their path first, stand on the ground, go around each other, stop to talk, and follow the clock and the story; the stand-in follows the rail's own height, which can sit slightly above or below the ground. Moving platforms, traps, and enemies also follow rails, but by their own behaviour, so only their lines are drawn.
 
+### Flags
+
+The **Flags** dock declares flags of your own and says which flag shows an actor.
+
+**Declare a flag.** Give it a name, choose **On or off** or **Number**, say what it starts as, and press **Save flag**. Forge keeps the list in `mod/flags.json`, which you can also edit; the note beside a flag stays in the project. An export writes one `flags` patch, `patches/forge-flags.json`, that adds them to the game's newest flag list. Choose a name no other mod is likely to use, such as one that starts with your mod's name: names are the game's own, shared by every mod. A name is at most 255 bytes, without colons. The export leaves out, with a warning, a name the game has already and one your own patch in `mod/patches` adds.
+
+**A flag lasts from the game's start until it quits.** No save keeps it. It is not cleared by loading a save without quitting ([seen in the game](formats.md#a-flag-over-a-save-and-a-load)). Longshot's saved values for scripts do not work on the build tried, so Forge offers no flag that lasts.
+
+**Show or hide actors.** Select actors in a map's `Actors` scene, choose a flag in the list or type the name of any on/off flag of the game, and press:
+
+| Button | The selected actors |
+| --- | --- |
+| **Show while on** / **Show while off** | Are there only while the flag is on, or off |
+| **Always show** | Have no condition, even where the game gives them one |
+| **Remove my condition** | Go back to the game's condition. A copy, a new actor, or a prefab's part then has none |
+| **What shows them?** | Are listed with what you set |
+
+Each is one step to undo. The dock records the metadata `ocarina_presence` on the node, which you can also edit: a dictionary with `FlagName`, `IsNegation`, and `IsCheckLazy`, or an empty one for no condition. An actor in a scene both ages share gets the condition in both. A copy has no condition unless you give it one, even when the actor copied has one in the game. The editor does not hide anything.
+
+The export gives a new placement its condition with it. For one of the game's placements it writes only what differs: a changed value by the actor's ID; a condition added to an actor that had none, or taken away, by the actor's position in the map's list on a current build, with the same caution about other mods as [a parameter](#actor-parameters). It warns about a condition on a flag that neither the game nor your `mod/` folder adds, and on a flag that is not on or off. A flag that a script's content module declares (`M<8 digits>.<name>`) is not checked.
+
+Conditions on new flags have worked in the game from hand-written patches ([a pot and a rock](formats.md#a-flow-that-sets-a-new-flag)). A mod made with the dock was played on 2026-12-01, on a guard of Hyrule Castle and a flag that starts on. Set to show while it is off, he was not in the game, nor was his collision or any interaction; set to show while it is on, he was there as normal ([the notes](formats.md#a-condition-added-to-one-of-the-games-placements)). Something has to set the flag: a [`flow` patch](#files-of-your-mod) of a conversation, or a script. A project made before this dock needs a rebuild with the builder, or its addon refreshed, to get it.
+
 ### Files of your mod
 
 **Open mod files folder** makes `res://mod/` (Godot ignores it) and opens it. An export puts its files into the mod:
@@ -400,6 +423,7 @@ It is not the game. Characters there walk to their path first, stand on the grou
 | In `mod/` | In the mod | Checked by Forge |
 | --- | --- | --- |
 | `patches/**.json` | `patches/user/` | Longshot's patch rules, and the ops against your dump: paths, rows, placements, rails, flag names, and a flow's events, actors, and actions |
+| `flags.json` | `patches/forge-flags.json` | See [Flags](#flags) |
 | `data/**.json` | `patches/data/`, only what changed | See [below](#edit-the-games-data-files) |
 | `romfs/**` | `romfs/` | A file identical to the game's is left out |
 | `textures/**` | `textures/`, and the permission `gfx.textures` | Image type and size; the texture's name where Forge can find its file |

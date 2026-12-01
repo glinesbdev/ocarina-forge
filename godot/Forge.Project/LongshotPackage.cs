@@ -595,7 +595,7 @@ public static class LongshotPackage
             notes?.Add($"{fields} scale or rotation value{(fields == 1 ? " is" : "s are")} added by the "
                 + "actor's position in the map's list, because this Longshot cannot add one by the actor's ID." + moved);
         if (parameters > 0)
-            notes?.Add($"{parameters} actor parameter{(parameters == 1 ? " is" : "s are")} added or removed by the "
+            notes?.Add($"{parameters} actor setting{(parameters == 1 ? " is" : "s are")} added or removed by the "
                 + "actor's position in the map's list, because Longshot cannot do that by the actor's ID." + moved);
         if (links + rails > 0)
             notes?.Add($"{links} actor links and {rails} rails are not exported: the Longshot that reads this "
