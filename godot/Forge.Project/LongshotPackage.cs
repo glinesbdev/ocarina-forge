@@ -190,6 +190,14 @@ public static class LongshotPackage
                     && !Directory.EnumerateFileSystemEntries(parent).Any();
                 parent = Path.GetDirectoryName(parent)) Directory.Delete(parent);
         }
+        // The content module an earlier export wrote for tree changes (it started with this line) is gone with them.
+        string oldModule = Path.Combine(folder, ModOverlay.ContentModule.Replace('/', Path.DirectorySeparatorChar));
+        if (!current.Contains(ModOverlay.ContentModule) && File.Exists(oldModule)
+            && File.ReadLines(oldModule).FirstOrDefault() == "// Written by Ocarina Forge from the files of mod/characters.")
+        {
+            File.Delete(oldModule);
+            notes?.Add($"{oldModule} was written by an earlier export for changes to actors, so it is removed.");
+        }
         Record(current, written);
         if (Unlisted(modsDir, folder))
             notes?.Add($"{id} is new to this profile. Some Longshot builds, 816d23549 among them, do not save a switch "
@@ -272,6 +280,14 @@ public static class LongshotPackage
             {
                 Replace(file, data);
                 return Fingerprint(data);
+            }
+            // An earlier export named Forge's content module for tree changes, which no longer exists.
+            if (needs?.Content is null && LongshotManifest.WithoutForgeContent(had, ModOverlay.ContentModule) is { } cleaned)
+            {
+                Replace(file, cleaned);
+                notes?.Add($"{file} named {ModOverlay.ContentModule} and the content.add permission, which an earlier "
+                    + "export wrote for changes to actors. Both are taken out.");
+                return written;
             }
             if (!had.AsSpan().SequenceEqual(data) && needs is not null
                 && (needs.Own is not null || needs.Permissions.Count > 0))

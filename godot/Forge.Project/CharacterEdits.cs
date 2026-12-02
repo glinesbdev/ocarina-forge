@@ -18,9 +18,6 @@ public sealed record TreeChange(int Node, string Kind, string Name, string Value
 /// <summary>The changes to one tree of an actor's pack.</summary>
 public sealed record TreeEdit(string Tree, IReadOnlyList<TreeChange> Changes);
 
-/// <summary>Where a component of the actor names a tree: its reference (<c>EventPerformer</c>) and the path in its file.</summary>
-public sealed record TreeSlot(string Component, string Path);
-
 /// <summary>
 /// The changes a project makes to an actor's behaviour trees, in <c>mod/characters/&lt;actor&gt;.edit.json</c>: names
 /// and the user's values, nothing of the game's. An export turns them into a content module that gives the game's actor
@@ -184,137 +181,149 @@ public static class CharacterEdits
                 return (null, $"A {type} cannot be changed.");
         }
     }
+}
 
-    // ---- which component names a tree ----
-
-    /// <summary>
-    /// The component of the actor whose file names the tree (<c>Work/AI/Root/Event/NpcKokiri.event.root.ain</c> names
-    /// <c>AI/NpcKokiri.event.root.ainb</c>), through the actor's parents, or null when none does. Only a tree named
-    /// there can be given the game's actor as a changed copy.
-    /// </summary>
-    public static TreeSlot? FindSlot(SarcArchive files, string actor, string tree)
-    {
-        string name = tree[(tree.LastIndexOf('/') + 1)..];
-        if (name.EndsWith(".ainb", StringComparison.Ordinal)) name = name[..^"b".Length];
-        foreach (var (reference, file) in ActorBehaviour.Components(files, actor))
-        {
-            if (!files.TryRead(ActorBehaviour.Member(file), out var bytes) || Byml.Load(bytes) is not { } document) continue;
-            string? found = Find(document, "", name);
-            if (found is not null)
-                return new TreeSlot(reference.EndsWith("Ref", StringComparison.Ordinal) ? reference[..^"Ref".Length] : reference, found);
-        }
-        return null;
-    }
-
-    static string? Find(object? node, string path, string name)
-    {
-        switch (node)
-        {
-            case string text when text.EndsWith("/" + name, StringComparison.Ordinal) || text == name:
-                return path;
-            case Dictionary<string, object?> map:
-                foreach (var (key, value) in map)
-                    if (Find(value, path.Length == 0 ? key : path + "/" + key, name) is { } hit) return hit;
-                return null;
-            case List<object?> list:
-                for (int i = 0; i < list.Count; i++)
-                    if (Find(list[i], path.Length == 0 ? i.ToString(CultureInfo.InvariantCulture) : $"{path}/{i}", name) is { } hit) return hit;
-                return null;
-            default:
-                return null;
-        }
-    }
+/// <summary>The actors whose packs carry a tree file, and the ones whose copy is not the same bytes as the rest.</summary>
+public sealed record TreeCarriers(IReadOnlyList<string> Actors, IReadOnlyList<string> Different)
+{
+    public bool Identical => Different.Count == 0;
 }
 
 /// <summary>
-/// Turns the project's tree changes into a content module: for each actor, <c>changeActor</c> naming the component that
-/// holds each changed tree, with a <c>tree</c> that copies the game's tree and changes its constants (Longshot's
-/// <c>content.tree</c>). A change that cannot be exported is left out, with the reason as a warning.
+/// Writes the project's changes to behaviour trees into the mod as files of the actors' packs. A mod's file at
+/// <c>romfs/Pack/Actor/&lt;actor&gt;.pack.zs/AI/&lt;tree&gt;.ainb</c> goes, in Longshot, into every pack of the game that has
+/// a member of that path ("Pack members by their path", Longshot's files.md). The file is the game's tree with only the
+/// changed constants' bytes different: the same name, the same place, the same length, so no reference, component or
+/// size table entry changes. A change that cannot be made is left out, with the reason as a warning.
 /// </summary>
 public static class CharacterExport
 {
-    /// <summary>The module's source, or null when the project changes no tree.</summary>
-    public static string? Compile(DumpFolder dump, string projectDir, List<string> warnings)
+    static readonly Dictionary<(string Dump, string Member), TreeCarriers> Known = [];
+
+    /// <summary>
+    /// The actors whose packs have <paramref name="member"/> (such as <c>AI/NpcKokiri.event.root.ainb</c>), which a change
+    /// of it reaches. Reads every actor pack once; the answer is kept for the session.
+    /// </summary>
+    public static TreeCarriers Carriers(DumpFolder dump, string member)
     {
-        var body = new StringBuilder();
-        int number = 0;
+        lock (Known)
+            if (Known.TryGetValue((dump.Root, member), out var known)) return known;
+        var actors = new List<string>();
+        var hashes = new Dictionary<string, List<string>>(StringComparer.Ordinal);
+        foreach (string path in dump.Files("Pack/Actor", "*.pack*").Order(StringComparer.Ordinal))
+        {
+            SarcArchive archive;
+            try { archive = new SarcArchive(dump.Read(path)); }
+            catch (ImportException) { continue; }
+            if (!archive.TryRead(member, out var data)) continue;
+            string actor = System.IO.Path.GetFileName(path).Split('.')[0];
+            actors.Add(actor);
+            string hash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(data));
+            if (!hashes.TryGetValue(hash, out var list)) hashes[hash] = list = [];
+            list.Add(actor);
+        }
+        // The most common copy is taken as the game's; the actors with another are the different ones.
+        var different = hashes.Count <= 1 ? []
+            : hashes.OrderByDescending(pair => pair.Value.Count).Skip(1).SelectMany(pair => pair.Value).ToList();
+        var carriers = new TreeCarriers(actors, different);
+        lock (Known) Known[(dump.Root, member)] = carriers;
+        return carriers;
+    }
+
+    static string? PackOf(DumpFolder dump, string actor)
+    {
+        string pack = $"Pack/Actor/{actor}.pack.zs";
+        if (!CharacterEdits.ValidName(actor)) return null;
+        return dump.Exists(pack) ? pack : dump.Exists(pack[..^3]) ? pack[..^3] : null;
+    }
+
+    /// <summary>The changed tree files for the mod, by their path in it, one for each tree the project changes.</summary>
+    public static List<GameCopy> Collect(DumpFolder dump, string projectDir, List<string> warnings)
+    {
+        // The same tree changed through several actors: their changes are one, as the file is.
+        var trees = new SortedDictionary<string, (string Actor, SortedDictionary<(int, string, string), (TreeChange Change, string From)> Changes)>(StringComparer.Ordinal);
         foreach (string actor in CharacterEdits.Changed(projectDir))
         {
             var (edits, problems) = CharacterEdits.Read(projectDir, actor);
             warnings.AddRange(problems);
-            var slots = new SortedDictionary<string, SortedDictionary<string, string>>(StringComparer.Ordinal);
-            string pack = $"Pack/Actor/{actor}.pack.zs";
-            if (!(dump.Exists(pack) || dump.Exists(pack[..^3])))
+            if (PackOf(dump, actor) is null)
             {
-                warnings.Add($"{CharacterEdits.Folder}/{actor}: the dump has no such actor, so its changes are left out.");
+                if (edits.Count > 0)
+                    warnings.Add($"{CharacterEdits.Folder}/{actor}: the dump has no pack for {actor}, so its changes are left out.");
                 continue;
             }
-            var files = new SarcArchive(dump.Read(dump.Exists(pack) ? pack : pack[..^3]));
             foreach (var edit in edits)
             {
-                string shown = $"{CharacterEdits.Folder}/{actor}: {edit.Tree}";
-                if (!files.TryRead(edit.Tree, out var bytes))
-                {
-                    warnings.Add($"{shown} is not in the actor's own pack (a shared tree is not changed), so it is left out.");
-                    continue;
-                }
-                if (CharacterEdits.FindSlot(files, actor, edit.Tree) is not { } slot)
-                {
-                    warnings.Add($"{shown} is not named by any component of the actor, so no changed copy can be given to it.");
-                    continue;
-                }
-                AinbFile tree;
-                try { tree = AinbFile.Read(bytes); }
-                catch (ImportException exc)
-                {
-                    warnings.Add($"{shown} cannot be read: {exc.Message}");
-                    continue;
-                }
-                var constants = CharacterEdits.Constants(tree).GroupBy(item => (item.Node, item.Kind, item.Name))
-                    .ToDictionary(group => group.Key, group => group.First());
-                var ops = new List<string>();
+                if (!trees.TryGetValue(edit.Tree, out var held)) trees[edit.Tree] = held = (actor, []);
                 foreach (var change in edit.Changes)
                 {
-                    if (!constants.TryGetValue((change.Node, change.Kind, change.Name), out var constant))
-                    {
-                        warnings.Add($"{shown}: node {change.Node} has no constant {change.Name}, so the change is left out.");
-                        continue;
-                    }
-                    var (value, problem) = CharacterEdits.Parse(constant.Type, change.Value);
-                    if (problem is not null)
-                    {
-                        warnings.Add($"{shown}: {change.Name} of node {change.Node}: {problem}");
-                        continue;
-                    }
-                    ops.Add($"{{ op: \"{change.Kind}\", node: {change.Node}, name: {Quote(change.Name)}, value: {Literal(value)} }}");
+                    var key = (change.Node, change.Kind, change.Name);
+                    if (held.Changes.TryGetValue(key, out var other) && other.Change.Value != change.Value)
+                        warnings.Add($"{CharacterEdits.Folder}/{actor}: {change.Name} of node {change.Node} of {edit.Tree} is "
+                            + $"{change.Value} here and {other.Change.Value} in {other.From}'s changes. They are one file, so "
+                            + $"{other.From}'s value is used.");
+                    else held.Changes.TryAdd(key, (change, actor));
                 }
-                if (ops.Count == 0) continue;
-                string id = "Forge" + Regex.Replace(tree.Name, "[^A-Za-z0-9]", "");
-                body.Append($"const tree{number} = tree({{\n  id: {Quote(id + number)},\n  from: {Quote(edit.Tree)},\n  patch: [\n    ")
-                    .Append(string.Join(",\n    ", ops)).Append(",\n  ],\n});\n");
-                if (!slots.TryGetValue(slot.Component, out var paths)) slots[slot.Component] = paths = new(StringComparer.Ordinal);
-                paths[slot.Path] = $"tree{number}";
-                number++;
             }
-            if (slots.Count == 0) continue;
-            body.Append($"changeActor({{\n  actor: {Quote(actor)},\n  components: {{\n");
-            foreach (var (component, paths) in slots)
-                body.Append($"    {component}: {{ {string.Join(", ", paths.Select(pair => $"{Quote(pair.Key)}: {pair.Value}"))} }},\n");
-            body.Append("  },\n});\n\n");
         }
-        return body.Length == 0 ? null
-            : "// Written by Ocarina Forge from the files of mod/characters.\nimport { changeActor, tree } from \"longshot/content\";\n\n"
-                + body;
+
+        var copies = new List<GameCopy>();
+        foreach (var (tree, (actor, changes)) in trees)
+        {
+            string shown = $"{CharacterEdits.Folder}/{actor}: {tree}";
+            string pack = PackOf(dump, actor)!;
+            if (!tree.StartsWith("AI/", StringComparison.Ordinal)
+                || !new SarcArchive(dump.Read(pack)).TryRead(tree, out var bytes))
+            {
+                warnings.Add($"{shown} is not in the actor's own pack, so the change is left out.");
+                continue;
+            }
+            var carriers = Carriers(dump, tree);
+            if (!carriers.Identical)
+            {
+                warnings.Add($"{shown}: not every actor has the same {tree} ({string.Join(", ", carriers.Different.Take(6))} "
+                    + "differ). Longshot would put this file into all of them, so the change is left out.");
+                continue;
+            }
+            AinbFile file;
+            try { file = AinbFile.Read(bytes); }
+            catch (ImportException exc)
+            {
+                warnings.Add($"{shown} cannot be read: {exc.Message}");
+                continue;
+            }
+            var constants = CharacterEdits.Constants(file).GroupBy(item => (item.Node, item.Kind, item.Name))
+                .ToDictionary(group => group.Key, group => group.First());
+            byte[] now = bytes;
+            int made = 0;
+            foreach (var (_, (change, _)) in changes)
+            {
+                if (!constants.TryGetValue((change.Node, change.Kind, change.Name), out var constant))
+                {
+                    warnings.Add($"{shown}: node {change.Node} has no constant {change.Name}, so the change is left out.");
+                    continue;
+                }
+                var (value, problem) = CharacterEdits.Parse(constant.Type, change.Value);
+                if (problem is not null)
+                {
+                    warnings.Add($"{shown}: {change.Name} of node {change.Node}: {problem}");
+                    continue;
+                }
+                try
+                {
+                    now = AinbFile.Read(now).WithConstant(change.Node, change.Kind, change.Name, value!);
+                    made++;
+                }
+                catch (ImportException exc)
+                {
+                    warnings.Add($"{shown}: {change.Name} of node {change.Node}: {exc.Message}");
+                }
+            }
+            if (made == 0 || now.AsSpan().SequenceEqual(bytes)) continue;
+            copies.Add(new GameCopy($"romfs/{pack}/{tree}", now,
+                $"{made} changed constant{(made == 1 ? "" : "s")} of the behaviour tree {tree}, which "
+                + $"{carriers.Actors.Count} actors have ({string.Join(", ", carriers.Actors.Take(4))}{(carriers.Actors.Count > 4 ? ", ..." : "")})"));
+        }
+        return copies;
     }
-
-    static string Quote(string text) => "\"" + text.Replace("\\", "\\\\").Replace("\"", "\\\"") + "\"";
-
-    static string Literal(object? value) => value switch
-    {
-        bool flag => flag ? "true" : "false",
-        float[] vector => "[" + string.Join(", ", vector.Select(part => part.ToString("R", CultureInfo.InvariantCulture))) + "]",
-        float number => number.ToString("R", CultureInfo.InvariantCulture),
-        string text => Quote(text),
-        _ => Convert.ToString(value, CultureInfo.InvariantCulture) ?? "null",
-    };
 }

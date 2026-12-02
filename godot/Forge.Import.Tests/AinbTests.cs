@@ -56,6 +56,44 @@ public sealed class AinbTests
         Assert.Throws<ImportException>(() => AinbFile.Read(noEnd));
     }
 
+    [Fact]
+    public void ChangesAConstantInPlaceWithTheRestOfTheFileUntouched()
+    {
+        byte[] bytes = SyntheticAinb.Write();
+        var tree = AinbFile.Read(bytes);
+
+        // An int, a float and a text the file already holds: only the value's own four bytes differ, the length is the same.
+        byte[] changed = tree.WithConstant(0, "param", "Count", 9);
+        Assert.Equal(bytes.Length, changed.Length);
+        Assert.Equal(1, bytes.Zip(changed).Count(pair => pair.First != pair.Second));
+        Assert.Equal(new AinbParam("int", "Count", 0, 9), AinbFile.Read(changed).Nodes[0].Params[0]);
+
+        var speed = AinbFile.Read(tree.WithConstant(0, "input", "Speed", 2.5f)).Nodes[0].Inputs[0];
+        Assert.Equal(2.5f, speed.Value);
+        // "Head" and "Hand" are both in the pool, so one can become the other.
+        byte[] hand = tree.WithConstant(0, "param", "BoneName", "Hand");
+        Assert.Equal("Hand", AinbFile.Read(hand).Nodes[0].Params[1].Value);
+        Assert.Equal(bytes.Length, hand.Length);
+
+        // Everything else reads as it did.
+        var again = AinbFile.Read(changed);
+        Assert.Equal(tree.Commands, again.Commands);
+        Assert.Equal(tree.Blackboard, again.Blackboard);
+        Assert.Equal(tree.Nodes[1].Inputs.Select(item => (item.Name, item.Value)), again.Nodes[1].Inputs.Select(item => (item.Name, item.Value)));
+    }
+
+    [Fact]
+    public void RefusesAChangeItCannotMakeInPlace()
+    {
+        var tree = AinbFile.Read(SyntheticAinb.Write());
+        // A text the file lacks would make it longer; a type that does not fit; a constant that does not exist; an input
+        // another node feeds.
+        Assert.Throws<ImportException>(() => tree.WithConstant(0, "param", "BoneName", "Elbow"));
+        Assert.Throws<ImportException>(() => tree.WithConstant(0, "param", "Count", "nine"));
+        Assert.Throws<ImportException>(() => tree.WithConstant(0, "param", "Nothing", 1));
+        Assert.Throws<ImportException>(() => tree.WithConstant(1, "input", "AttachBoneName", "Head"));
+    }
+
     [Theory]
     [InlineData(2, "Sequence (in order)")]
     [InlineData(7, "Selector by yes or no")]

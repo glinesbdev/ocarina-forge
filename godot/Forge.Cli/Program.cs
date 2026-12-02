@@ -176,7 +176,9 @@ public static class Generator
         if (args.Length == 4 && args[2] == "export")
         {
             var warnings = new List<string>();
-            Console.WriteLine(CharacterExport.Compile(dump, args[3], warnings) ?? "(nothing to export)");
+            var copies = CharacterExport.Collect(dump, args[3], warnings);
+            foreach (var copy in copies) Console.WriteLine($"{copy.Path} ({copy.Data.Length} bytes): {copy.Why}");
+            if (copies.Count == 0) Console.WriteLine("(nothing to export)");
             foreach (string warning in warnings) Console.WriteLine("warning: " + warning);
             return 0;
         }
@@ -203,8 +205,8 @@ public static class Generator
                 var tree = AinbFile.Read(files.Read(args[2]));
                 if (args.Length > 3 && args[3] == "constants")
                 {
-                    var slot = CharacterEdits.FindSlot(files, args[1], args[2]);
-                    Console.WriteLine(slot is null ? "no component names this tree" : $"named by {slot.Component}: {slot.Path}");
+                    var carriers = CharacterExport.Carriers(dump, args[2]);
+                    Console.WriteLine($"{carriers.Actors.Count} actors have this file ({(carriers.Identical ? "all the same" : carriers.Different.Count + " differ")})");
                     var constants = CharacterEdits.Constants(tree);
                     Console.WriteLine($"{constants.Count} constants");
                     foreach (var item in constants.Take(15))

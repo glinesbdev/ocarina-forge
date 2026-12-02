@@ -60,6 +60,9 @@ public sealed class AinbFile
     byte[] _b = [];
     int _pool;
 
+    /// <summary>Where each constant's value sits in the file, by node, kind (param or input) and name: the first of a name.</summary>
+    readonly Dictionary<(int Node, string Kind, string Name), (int At, int Type, uint Flags)> _where = [];
+
     /// <summary>What a built-in node kind is called.</summary>
     public static string BuiltIn(int kind) => kind switch
     {
@@ -138,6 +141,7 @@ public sealed class AinbFile
                 parameters.Add(t == 5
                     ? new AinbParam(ParamTypes[t], Text(U32(entry)), U32(entry + 8), null, Text(U32(entry + 4)))
                     : new AinbParam(ParamTypes[t], Text(U32(entry)), U32(entry + 4), Value(t, entry + 8)));
+                if (t != 5) _where.TryAdd((index, "param", Text(U32(entry))), ((int)entry + 8, t, U32(entry + 4)));
             }
         }
 
@@ -154,6 +158,9 @@ public sealed class AinbFile
                 long source = t == 5 ? entry + 8 : entry + 4;
                 inputs.Add(new AinbInput(ParamTypes[t], Text(U32(entry)), (short)U16(source), (short)U16(source + 2),
                     U32(source + 4), t == 5 ? null : Value(t, entry + 12)));
+                // An input another node feeds, or one bound to the blackboard or an expression, has no value of its own.
+                if (t != 5 && (short)U16(source) < 0 && (U32(source + 4) & 0x80000000) == 0)
+                    _where.TryAdd((index, "input", Text(U32(entry))), ((int)entry + 12, t, U32(source + 4)));
             }
             var (ofirst, ocount) = Pair(body, 0x30 + 16 * t + 8);
             for (int k = 0; k < ocount; k++)
@@ -209,6 +216,48 @@ public sealed class AinbFile
             }
         }
         return found;
+    }
+
+    /// <summary>
+    /// A copy of the file with one constant changed where it already is: the same bytes in the same places and the same
+    /// length, only the value's own bytes differ. A text can only be changed to one the file already holds (a new string
+    /// would make the file longer).
+    /// </summary>
+    /// <param name="kind"><c>param</c>, or <c>input</c> for an input that no node, blackboard entry or expression feeds.</param>
+    /// <param name="value">An int, bool, float, string or three floats, as the constant's type reads it.</param>
+    public byte[] WithConstant(int node, string kind, string name, object value)
+    {
+        if (!_where.TryGetValue((node, kind, name), out var place))
+            throw new ImportException($"node {node} has no constant {name} of its own to change");
+        if (kind == "param" && (place.Flags & 0x80000000) != 0)
+            throw new ImportException($"{name} of node {node} is bound to the blackboard or an expression");
+        var copy = (byte[])_b.Clone();
+        void Put(int at, uint word) => BitConverter.GetBytes(word).CopyTo(copy, at);
+        switch (place.Type, value)
+        {
+            case (0, int whole): Put(place.At, (uint)whole); break;
+            case (1, bool flag): Put(place.At, flag ? 1u : 0u); break;
+            case (2, float number): Put(place.At, BitConverter.SingleToUInt32Bits(number)); break;
+            case (4, float[] { Length: 3 } vector):
+                for (int i = 0; i < 3; i++) Put(place.At + 4 * i, BitConverter.SingleToUInt32Bits(vector[i]));
+                break;
+            case (3, string text):
+                // The pool is a run of strings: find this one's start.
+                int found = -1;
+                for (int at = _pool; at < _b.Length;)
+                {
+                    int end = Array.IndexOf(_b, (byte)0, at);
+                    if (end < 0) break;
+                    if (Encoding.UTF8.GetString(_b, at, end - at) == text) { found = at - _pool; break; }
+                    at = end + 1;
+                }
+                if (found < 0) throw new ImportException($"\"{text}\" is not a text this file holds, and a new one would make it longer");
+                Put(place.At, (uint)found);
+                break;
+            default:
+                throw new ImportException($"{name} of node {node} is a {ParamTypes[place.Type]}, not a {value.GetType().Name}");
+        }
+        return copy;
     }
 
     /// <summary>

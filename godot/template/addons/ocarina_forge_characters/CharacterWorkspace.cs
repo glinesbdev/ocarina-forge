@@ -290,7 +290,7 @@ public partial class CharacterWorkspace : HSplitContainer
 
     /// <summary>
     /// The constants of one of the actor's own trees, to change one at a time. A change is kept in the project
-    /// (<c>mod/characters</c>) and goes into the exported mod as a changed copy of the tree.
+    /// (<c>mod/characters</c>) and goes into the exported mod as the tree's file with only those values different.
     /// </summary>
     Control ConstantsEditor(string gyaml, string treeFile)
     {
@@ -299,28 +299,41 @@ public partial class CharacterWorkspace : HSplitContainer
         box.AddChild(new HSeparator());
         box.AddChild(new Label { Text = "Change this tree's constants" });
         List<TreeConstant> constants;
-        TreeSlot? slot;
+        AinbFile tree;
+        DumpFolder dump;
         try
         {
-            var dump = Dump();
+            dump = Dump();
             string pack = $"Pack/Actor/{gyaml}.pack.zs";
             var files = new SarcArchive(dump.Read(dump.Exists(pack) ? pack : pack[..^3]));
-            constants = CharacterEdits.Constants(AinbFile.Read(files.Read(treeFile)));
-            slot = CharacterEdits.FindSlot(files, gyaml, treeFile);
+            tree = AinbFile.Read(files.Read(treeFile));
+            constants = CharacterEdits.Constants(tree);
         }
         catch (Exception ex) when (ex is InvalidOperationException or ImportException or IOException or KeyNotFoundException)
         {
             box.AddChild(Wrapped("The tree could not be read: " + ex.Message));
             return box;
         }
-        if (slot is null)
+        // A change is made in the tree's file, which every actor that has the same file shares.
+        var reach = Wrapped("Finding the actors that have this file...");
+        box.AddChild(reach);
+        var carriers = Task.Run(() => CharacterExport.Carriers(dump, treeFile));
+        carriers.ContinueWith(done => Callable.From(() =>
         {
-            box.AddChild(Wrapped("No component of this actor names this tree, so a changed copy cannot be given to it. "
-                + "Only the tree the actor's event performer names can be changed."));
-            return box;
-        }
-        box.AddChild(Wrapped($"A changed copy is given to the game's actor through its {slot.Component} component ({slot.Path}) "
-            + "when you export the mod. Not yet seen in the game."));
+            if (!IsInstanceValid(reach)) return;
+            if (done.IsFaulted)
+            {
+                reach.Text = "Could not find the actors that have this file.";
+                return;
+            }
+            var found = done.Result;
+            reach.Text = $"A change is made in the tree's file, so it reaches all {found.Actors.Count} actors that have it: "
+                + string.Join(", ", found.Actors.Take(10)) + (found.Actors.Count > 10 ? ", ..." : "")
+                + (found.Identical ? "." : $". Their copies are not all the same ({string.Join(", ", found.Different.Take(4))} differ), "
+                    + "so an export leaves the change out.")
+                + " It goes into the exported mod as a changed copy of the game's file (with \"Use game files where patches cannot\" on). Not yet seen in the game.";
+        }).CallDeferred());
+        box.AddChild(Wrapped("Only a constant that has its own value can change. A text can only become a text this file already has."));
 
         var filter = new LineEdit { PlaceholderText = "Part of a node or constant's name", ClearButtonEnabled = true };
         var list = new ItemList { CustomMinimumSize = new Vector2(0, 220), SizeFlagsHorizontal = SizeFlags.ExpandFill };
@@ -374,7 +387,12 @@ public partial class CharacterWorkspace : HSplitContainer
             var item = shown[keep];
             if (!remove)
             {
-                var (_, problem) = CharacterEdits.Parse(item.Type, value.Text);
+                var (parsed, problem) = CharacterEdits.Parse(item.Type, value.Text);
+                if (problem is null)
+                {
+                    try { tree.WithConstant(item.Node, item.Kind, item.Name, parsed!); }
+                    catch (ImportException exc) { problem = exc.Message; }
+                }
                 if (problem is not null)
                 {
                     status.Text = problem;
