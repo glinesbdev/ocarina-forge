@@ -1,0 +1,295 @@
+using System.Text.Json;
+using System.Text.RegularExpressions;
+
+namespace OcarinaForge.Project;
+
+/// <summary>A starting point for a script of the mod, with what it needs the player to allow.</summary>
+/// <param name="Id">A short name for the template.</param>
+/// <param name="Title">What the Scripts tab calls it.</param>
+/// <param name="Permissions">The permissions its code uses, which the mod's manifest has to ask for.</param>
+public sealed record ScriptTemplate(string Id, string Title, string Description, string File,
+    IReadOnlyList<string> Permissions, string Text);
+
+/// <summary>A permission a script mod can ask the player for, in the words the player is told.</summary>
+public sealed record ScriptPermission(string Name, string Told);
+
+/// <summary>
+/// The scripts of a project's mod: TypeScript (or JavaScript) files in <c>mod/src</c>, which Longshot runs in the game
+/// with no build step. The permissions they need are kept in <c>mod/.scripts.json</c>, which is not exported, and the
+/// manifest of an export carries them.
+/// </summary>
+public static class ModScripts
+{
+    public const string Folder = "src";
+
+    /// <summary>The module the game starts a script mod from.</summary>
+    public const string Entry = "src/main.ts";
+
+    public const string SettingsFile = ".scripts.json";
+
+    static readonly string[] Extensions = [".ts", ".tsx", ".mts", ".js"];
+
+    /// <summary>The permissions Forge offers (the ones its templates and most scripts need), with what the player reads.</summary>
+    public static readonly IReadOnlyList<ScriptPermission> Catalog =
+    [
+        new("state.read", "Can see what happens in your game"),
+        new("state.write", "Can change your game and what gets saved"),
+        new("actors.read", "Can see the characters and enemies around you"),
+        new("actors.write", "Can change the characters, enemies and things around you"),
+        new("actors.spawn", "Can make characters, enemies and things appear"),
+        new("actors.remove", "Can take away characters, enemies and things"),
+        new("items.read", "Can see the items you find"),
+        new("items.grant", "Can give you items"),
+        new("input.read", "Can see the buttons you press"),
+        new("input.write", "Can press buttons for you"),
+        new("camera.write", "Can move the camera and pause the game"),
+        new("storage", "Can keep its own data on this PC"),
+        new("content.add", "Can add new items, characters and places"),
+        new("content.read", "Can read the names and data of the game's actors"),
+        new("audio", "Can play its own sounds"),
+        new("ui.hud", "Can draw on your screen over the game"),
+        new("gfx.world", "Can draw its own shapes and labels in the world"),
+    ];
+
+    public static string Path(string projectDir) => System.IO.Path.Combine(ModOverlay.Path(projectDir), Folder);
+
+    /// <summary>A file directly in the folder, named with letters, digits, <c>_</c>, <c>-</c> and one dot.</summary>
+    public static bool ValidName(string name) =>
+        Regex.IsMatch(name, @"^[A-Za-z0-9][A-Za-z0-9_-]*\.(ts|tsx|mts|js)$");
+
+    /// <summary>The script files, by name, entry first.</summary>
+    public static List<string> Files(string projectDir)
+    {
+        string folder = Path(projectDir);
+        if (!Directory.Exists(folder)) return [];
+        return [.. Directory.EnumerateFiles(folder)
+            .Select(file => System.IO.Path.GetFileName(file))
+            .Where(name => Extensions.Contains(System.IO.Path.GetExtension(name), StringComparer.OrdinalIgnoreCase))
+            .OrderBy(name => name == System.IO.Path.GetFileName(Entry) ? 0 : 1)
+            .ThenBy(name => name, StringComparer.Ordinal)];
+    }
+
+    /// <summary>True when the mod has the module the game starts from.</summary>
+    public static bool HasEntry(string projectDir) =>
+        File.Exists(System.IO.Path.Combine(ModOverlay.Path(projectDir), Entry));
+
+    // ---- permissions and settings ----
+
+    static string SettingsPath(string projectDir) => System.IO.Path.Combine(ModOverlay.Path(projectDir), SettingsFile);
+
+    /// <summary>The permissions the mod's scripts ask for, as the user ticked them.</summary>
+    public static List<string> Permissions(string projectDir) => Read(projectDir, "permissions");
+
+    /// <summary>The Longshot program the Scripts tab checks with, or empty.</summary>
+    public static string Program(string projectDir) => Read(projectDir, "program").FirstOrDefault() ?? "";
+
+    public static void SetPermissions(string projectDir, IEnumerable<string> permissions) =>
+        Write(projectDir, "permissions", permissions.Distinct().Order(StringComparer.Ordinal).ToList());
+
+    public static void SetProgram(string projectDir, string program) =>
+        Write(projectDir, "program", program.Length == 0 ? [] : [program]);
+
+    static List<string> Read(string projectDir, string key)
+    {
+        try
+        {
+            string file = SettingsPath(projectDir);
+            if (!File.Exists(file)) return [];
+            using var document = JsonDocument.Parse(File.ReadAllText(file));
+            return document.RootElement.TryGetProperty(key, out var list) && list.ValueKind == JsonValueKind.Array
+                ? [.. list.EnumerateArray().Where(item => item.ValueKind == JsonValueKind.String).Select(item => item.GetString()!)]
+                : [];
+        }
+        catch (JsonException)
+        {
+            return [];
+        }
+    }
+
+    static void Write(string projectDir, string key, List<string> values)
+    {
+        string file = SettingsPath(projectDir);
+        var all = new SortedDictionary<string, List<string>>(StringComparer.Ordinal)
+        {
+            ["permissions"] = Read(projectDir, "permissions"), ["program"] = Read(projectDir, "program"),
+        };
+        all[key] = values;
+        Directory.CreateDirectory(System.IO.Path.GetDirectoryName(file)!);
+        RunJournal.Writing(file);
+        File.WriteAllText(file, JsonSerializer.Serialize(all, new JsonSerializerOptions { WriteIndented = true }));
+    }
+
+    // ---- reading what a script needs ----
+
+    static readonly (string Module, string[] Always, (string Pattern, string Permission)[] Calls)[] Needs =
+    [
+        ("longshot/game", ["state.read"],
+            [(@"\b(flags\.set|textShown)\b", "state.write"), (@"\bpause\s*\(", "camera.write")]),
+        ("longshot/player", ["state.read"], [(@"\bplayer\.(set|setPosition|setAge|provideStat)\b", "state.write")]),
+        ("longshot/world", ["state.read"], [(@"\b(travel|setState)\b", "state.write")]),
+        ("longshot/rules", ["state.write"], []),
+        ("longshot/actors", ["actors.read"],
+            [(@"\b(damage|setLife|setPosition|setRotation|setVelocity|setVisible|light|attach|detach|answer)\s*\(", "actors.write"),
+             (@"\b(spawn)\s*\(", "actors.spawn"), (@"\b(despawn)\s*\(", "actors.remove")]),
+        ("longshot/behaviour", ["actors.read"], [(@"\.actor\.(set\w+|damage)\s*\(", "actors.write")]),
+        ("longshot/items", ["items.read"], [(@"\b(grant|pending)\s*\(", "items.grant")]),
+        ("longshot/input", ["input.read"], [(@"\b(press|rumble)\s*\(", "input.write")]),
+        ("longshot/camera", ["camera.write"], []),
+        ("longshot/storage", ["storage"], []),
+        ("longshot/content", ["content.add"], [(@"\bread\.", "content.read")]),
+        ("longshot/audio", ["audio"], []),
+        ("longshot/gfx", ["gfx.world"], []),
+    ];
+
+    /// <summary>
+    /// The permissions the code's imports and calls point to. A guess from the text: Longshot's own check is the judge,
+    /// and a permission the code does not use is not asked for twice.
+    /// </summary>
+    public static List<string> Detect(string code)
+    {
+        var found = new SortedSet<string>(StringComparer.Ordinal);
+        foreach (var (module, always, calls) in Needs)
+        {
+            if (!Regex.IsMatch(code, $"from\\s+[\"']{Regex.Escape(module)}[\"']")) continue;
+            foreach (string permission in always) found.Add(permission);
+            foreach (var (pattern, permission) in calls)
+                if (Regex.IsMatch(code, pattern)) found.Add(permission);
+        }
+        // A scripted behaviour reads Link's position through the player module, which needs state.read.
+        return [.. found];
+    }
+
+    /// <summary>What the scripts of the project need, over all of its files.</summary>
+    public static List<string> DetectAll(string projectDir) =>
+        [.. Files(projectDir).SelectMany(name => Detect(File.ReadAllText(System.IO.Path.Combine(Path(projectDir), name))))
+            .Distinct().Order(StringComparer.Ordinal)];
+
+    // ---- new scripts ----
+
+    /// <summary>Writes a script from a template and ticks the permissions it needs. The file must not be there.</summary>
+    public static string Create(string projectDir, ScriptTemplate template, string name)
+    {
+        if (!ValidName(name))
+            throw new InvalidOperationException(
+                $"\"{name}\" is not a file name for a script: letters, digits, _ and -, then .ts (or .tsx, .mts, .js).");
+        string file = System.IO.Path.Combine(Path(projectDir), name);
+        if (File.Exists(file)) throw new InvalidOperationException($"{name} is already there.");
+        ModOverlay.Create(projectDir);
+        Directory.CreateDirectory(System.IO.Path.GetDirectoryName(file)!);
+        RunJournal.Writing(file);
+        File.WriteAllText(file, template.Text);
+        SetPermissions(projectDir, Permissions(projectDir).Concat(template.Permissions));
+        // The game runs the entry module and what it imports, so a script beside it has to be imported.
+        if (name != System.IO.Path.GetFileName(Entry) && HasEntry(projectDir))
+            EditEntry(projectDir, text => text.Contains(ImportLine(name), StringComparison.Ordinal) ? text : ImportLine(name) + "\n" + text);
+        return file;
+    }
+
+    static string ImportLine(string name) => $"import \"./{name}\";";
+
+    static void EditEntry(string projectDir, Func<string, string> change)
+    {
+        string entry = System.IO.Path.Combine(ModOverlay.Path(projectDir), Entry);
+        string text = File.ReadAllText(entry), changed = change(text);
+        if (changed == text) return;
+        RunJournal.Writing(entry);
+        File.WriteAllText(entry, changed);
+    }
+
+    /// <summary>Deletes a script, and the import of it in the entry module.</summary>
+    public static void Delete(string projectDir, string name)
+    {
+        if (!ValidName(name)) throw new InvalidOperationException($"\"{name}\" is not a script of the mod.");
+        string file = System.IO.Path.Combine(Path(projectDir), name);
+        if (!File.Exists(file)) return;
+        RunJournal.Writing(file);
+        File.Delete(file);
+        if (name != System.IO.Path.GetFileName(Entry) && HasEntry(projectDir))
+            EditEntry(projectDir, text => string.Join('\n', text.Split('\n').Where(line => line.TrimEnd('\r').Trim() != ImportLine(name))));
+    }
+
+    public static IReadOnlyList<ScriptTemplate> Templates { get; } =
+    [
+        new("blank", "A blank script", "An empty module that logs when it starts.", "main.ts", [],
+            """
+            // The game compiles this file itself when it loads: there is no build step.
+            // Each export of the game's API is imported from "longshot/<module>"; log lines go to the game's log.
+            import log from "longshot/log";
+
+            log.info("my script started");
+
+            """),
+        new("map", "Do something when a map loads", "Runs each time a map finishes loading.", "on-map.ts", ["state.read"],
+            """
+            import { mapLoaded } from "longshot/game";
+            import log from "longshot/log";
+
+            // `e.map` is the game's own name of the map; `e.from` is the one that was left, or null.
+            mapLoaded.on((e) => {
+              log.info(`Loaded ${e.map}${e.from ? ` (from ${e.from})` : ""}`);
+            });
+
+            """),
+        new("flag-watch", "React when a flag changes", "Runs when a flag of yours (or the game's) changes value.", "watch-flag.ts",
+            ["state.read"],
+            """
+            import { flagChanged } from "longshot/game";
+            import log from "longshot/log";
+
+            // A flag as it is named in the Flags tab, or the game's own name for one.
+            const FLAG = "My_Flag";
+
+            // `previous` and `value` are 0 or 1 for an on/off flag.
+            flagChanged.on((e) => {
+              log.info(`${e.flag}: ${e.previous} -> ${e.value}`);
+            }, { flag: FLAG });
+
+            """),
+        new("flag-set", "Set a flag when something happens", "Sets a flag in play, such as on entering a map.", "set-flag.ts",
+            ["state.read", "state.write"],
+            """
+            import { flags, mapLoaded } from "longshot/game";
+
+            const MAP = "The_Map_Name"; // the game's own name for the map
+            const FLAG = "My_Flag";     // a flag of yours, or one of the game's
+
+            mapLoaded.on((e) => {
+              // `set` writes nothing outside play (it returns false), and not while an event or a load runs.
+              if (e.map === MAP && flags.has(FLAG)) flags.set(FLAG, 1);
+            });
+
+            """),
+        new("behaviour", "Change how a game character behaves", "A scripted behaviour for every actor of one type.",
+            "behaviour.ts", ["state.read", "actors.read", "actors.write"],
+            """
+            import { attach, component } from "longshot/behaviour";
+            import player from "longshot/player";
+
+            // Every Octorok runs away from Link for three seconds after it is hurt. Change the type's name to use
+            // another character; an actor's name is the one the game gives it (Enemy_Octorok, Npc_Hylia_Malon_Child).
+            const flee = component("forge.Flee", {
+              rate: "frame",                                   // onUpdate every frame; or n a second, up to 60
+              state: () => ({ max: 0, left: 0 }),              // each actor's own state
+              onSpawn(a, s) { s.max = a.maxLife ?? 0; },
+              onDamaged(a, s, hit) { if (hit.life * 2 < s.max) s.left = 3; },
+              onUpdate(a, s, dt) {
+                if ((s.left -= dt) <= 0) return;
+                const link = player.state()?.position;
+                const at = a.position;
+                if (link && at) a.actor.setVelocity({ x: at.x - link.x, y: 0, z: at.z - link.z });
+              },
+            });
+
+            attach("Enemy_Octorok", flee);
+
+            """),
+        new("damage", "Change the damage a hit does", "Halves what one kind of enemy does to Link.", "damage.ts", ["state.write"],
+            """
+            import { damageTaken } from "longshot/rules";
+
+            // scale 0.5 halves it. `where` narrows the rule: here, only what an Octorok throws or hits with.
+            damageTaken.add({ scale: 0.5, where: { source: { owner: "Enemy_Octorok" } } });
+
+            """),
+    ];
+}

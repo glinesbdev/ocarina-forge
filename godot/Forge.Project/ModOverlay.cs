@@ -9,10 +9,15 @@ namespace OcarinaForge.Project;
 /// <param name="Own">The user's own manifest, used as it is in place of one Forge writes.</param>
 /// <param name="Textures">The mod is a texture pack.</param>
 /// <param name="Content">The content module Forge wrote, or null.</param>
-public sealed record ModManifest(byte[]? Own = null, bool Textures = false, string? Content = null)
+/// <param name="Entry">The module of the user's own script the game starts from, or null.</param>
+/// <param name="ScriptPermissions">What the user's scripts ask the player for.</param>
+public sealed record ModManifest(byte[]? Own = null, bool Textures = false, string? Content = null,
+    string? Entry = null, IReadOnlyList<string>? ScriptPermissions = null)
 {
     public IReadOnlyList<string> Permissions =>
-        Textures ? ["gfx.textures"] : Content is null ? [] : ["content.add"];
+        [.. (Textures ? ["gfx.textures"] : Content is null ? Array.Empty<string>() : ["content.add"])
+            .Concat(Entry is null ? [] : ScriptPermissions ?? [])
+            .Distinct().Order(StringComparer.Ordinal)];
 }
 
 /// <summary>
@@ -60,7 +65,8 @@ public static class ModOverlay
             - `textures/`: your PNG or KTX2 images, named `<texture>.png` or `<file without .bntx.zs>/<texture>.png`.
             - `music/`: `<stream>.ogg` or `.wav`, replacing the game's stream of that name.
             - `mod.toml`: your own manifest, used in place of the one Forge writes.
-            - Any other file, such as `src/` scripts, is copied into the mod as it is.
+            - `src/`: your scripts (TypeScript or JavaScript). The Scripts tab writes them; the manifest names `src/main.ts` as its entry.
+            - Any other file is copied into the mod as it is.
 
             """);
 
@@ -224,6 +230,15 @@ public static class ModOverlay
         if (manifest.Textures && manifest.Own is not null
             && !Encoding.UTF8.GetString(manifest.Own).Contains("gfx.textures", StringComparison.Ordinal))
             warnings.Add($"{Folder}/{format}: add the permission gfx.textures, or Longshot ignores the textures.");
+        // The user's scripts: a mod.toml of their own says what they need, else Forge's manifest names the entry module
+        // and the permissions ticked in the Scripts tab.
+        if (current && manifest.Own is null && ModScripts.HasEntry(projectDir))
+        {
+            manifest = manifest with { Entry = ModScripts.Entry, ScriptPermissions = ModScripts.Permissions(projectDir) };
+        }
+        else if (!current && ModScripts.HasEntry(projectDir))
+            warnings.Add($"{Folder}/{ModScripts.Folder}: the scripts are copied, but the Longshot that reads this mods "
+                + "folder takes only mod.json, which has no scripts.");
         return new Result(files, manifest, warnings) { Copies = copies, Flags = flags };
     }
 

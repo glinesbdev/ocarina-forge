@@ -213,8 +213,19 @@ public partial class OcarinaPlugin : EditorPlugin
             // The Dialog tab beside 2D, 3D and Script.
             _dialog = new DialogWorkspace { Visible = false };
             EditorInterface.Singleton.GetEditorMainScreen().AddChild(_dialog);
+            // The Scripts tab is a plugin of its own. A project made before it has the files after a refresh but not the
+            // switch, which project.godot keeps and a refresh does not replace.
+            Callable.From(EnableScriptsTab).CallDeferred();
         }
 #pragma warning restore CS0618
+    }
+
+    static void EnableScriptsTab()
+    {
+        const string name = "ocarina_forge_scripts";
+        var editor = EditorInterface.Singleton;
+        if (Godot.FileAccess.FileExists($"res://addons/{name}/plugin.cfg") && !editor.IsPluginEnabled(name))
+            editor.SetPluginEnabled(name, true);
     }
 
     /// <summary>
