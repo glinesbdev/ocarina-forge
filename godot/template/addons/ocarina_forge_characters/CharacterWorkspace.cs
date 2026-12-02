@@ -1,0 +1,397 @@
+using Godot;
+using OcarinaForge.Import;
+using OcarinaForge.Project;
+
+namespace OcarinaForge.Generated;
+
+/// <summary>
+/// The Character tab: pick a character of the game and read what it can do in one place. Its animations, the
+/// conversations the game starts for it (with a link into the Dialog tab), the lines of the mod's scripts that name it
+/// (with a link into the Scripts tab), and the maps that place it. Nothing here is edited: each section links to the tab
+/// that edits it. The dump is read apart from the editor, so a long read does not stop it.
+/// </summary>
+[Tool]
+public partial class CharacterWorkspace : HSplitContainer
+{
+    const int FirstLines = 5;
+
+    readonly LineEdit _search = new() { PlaceholderText = "Part of a character's name", ClearButtonEnabled = true };
+    readonly OptionButton _kind = new();
+    readonly ItemList _list = new() { SizeFlagsVertical = SizeFlags.ExpandFill, AllowReselect = true };
+    readonly Label _status = new() { AutowrapMode = TextServer.AutowrapMode.WordSmart, CustomMinimumSize = new Vector2(200, 0) };
+    readonly VBoxContainer _page = new() { SizeFlagsHorizontal = SizeFlags.ExpandFill };
+
+    string _project = "", _dumpPath = "";
+    DumpFolder? _dump;
+    CharacterIndex? _index;
+    List<EventScripts.Source> _sources = [];
+    Dictionary<string, (string Flow, string Entry)>? _rows;
+    bool _indexing;
+    int _asked;
+    /// <summary>The characters the list shows, in its order.</summary>
+    List<string> _shown = [];
+    string? _current;
+
+    static readonly (string Title, string Category)[] Kinds =
+        [("All characters", ""), ("People", "npc"), ("Enemies", "enemy"), ("Animals", "animal")];
+
+    public override void _Ready()
+    {
+        if (GetChildCount() > 0) return;
+        Name = "Character";
+        _project = ProjectSettings.GlobalizePath("res://");
+        SizeFlagsVertical = SizeFlags.ExpandFill;
+        SizeFlagsHorizontal = SizeFlags.ExpandFill;
+
+        var left = new VBoxContainer { CustomMinimumSize = new Vector2(240, 0) };
+        left.AddChild(new Label { Text = "Characters of the game" });
+        left.AddChild(_search);
+        foreach (var (title, _) in Kinds) _kind.AddItem(title);
+        left.AddChild(_kind);
+        left.AddChild(_list);
+        left.AddChild(_status);
+        AddChild(left);
+
+        var scroll = new ScrollContainer
+        {
+            SizeFlagsHorizontal = SizeFlags.ExpandFill, HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled,
+        };
+        scroll.AddChild(new MarginContainer { Name = "Pad", SizeFlagsHorizontal = SizeFlags.ExpandFill }.WithChild(_page));
+        AddChild(scroll);
+        _page.AddChild(new Label { Text = "Choose a character on the left." });
+
+        _search.TextChanged += _ => Fill();
+        _kind.ItemSelected += _ => Fill();
+        _list.ItemSelected += at => Try(() => Choose((int)at));
+    }
+
+    void Try(Action work)
+    {
+        try { work(); }
+        catch (Exception ex) when (ex is InvalidOperationException or ImportException or IOException)
+        {
+            _status.Text = ex.Message;
+        }
+    }
+
+    /// <summary>Called as the tab is shown: the characters are read from the maps the first time.</summary>
+    public void Shown() => Try(ReadIndex);
+
+    DumpFolder Dump()
+    {
+        string path = ManifestStore.LoadRequest(_project).Dump;
+        if (_dump is not null && path == _dumpPath) return _dump;
+        _dump = DumpFolder.Open(path);
+        _dumpPath = path;
+        _sources = EventScripts.Discover(_dump);
+        _rows = null;
+        _index = null;
+        return _dump;
+    }
+
+    void ReadIndex()
+    {
+        var dump = Dump();
+        if (_index is not null || _indexing) return;
+        _indexing = true;
+        _status.Text = "Reading the maps for their characters...";
+        var work = Task.Run(() =>
+        {
+            var problems = new List<string>();
+            return (Index: CharacterIndex.Read(dump, problems), Problems: problems, Rows: CharacterTalks.EventRows(dump));
+        });
+        work.ContinueWith(done => Callable.From(() => Indexed(done, dump)).CallDeferred());
+    }
+
+    void Indexed(Task<(CharacterIndex Index, List<string> Problems, Dictionary<string, (string Flow, string Entry)> Rows)> done,
+        DumpFolder dump)
+    {
+        _indexing = false;
+        if (done.IsFaulted)
+        {
+            _status.Text = "The characters could not be read. " + done.Exception?.GetBaseException().Message;
+            return;
+        }
+        if (dump != _dump) return;
+        _index = done.Result.Index;
+        _rows = done.Result.Rows;
+        Fill();
+        if (done.Result.Problems.Count > 0)
+            _status.Text += $" {done.Result.Problems.Count} maps could not be read: {done.Result.Problems[0]}";
+    }
+
+    void Fill()
+    {
+        _list.Clear();
+        _shown = [];
+        if (_index is null) return;
+        string part = _search.Text.Trim();
+        string category = Kinds[Math.Max(_kind.Selected, 0)].Category;
+        _shown = _index.Characters
+            .Where(name => (category.Length == 0 || ActorList.Category(name) == category)
+                && (part.Length == 0 || name.Contains(part, StringComparison.OrdinalIgnoreCase))).ToList();
+        foreach (string name in _shown)
+        {
+            _list.AddItem(name);
+            if (name == _current) _list.Select(_list.ItemCount - 1);
+        }
+        _status.Text = $"{_shown.Count} of {_index.Characters.Count} characters.";
+    }
+
+    void Choose(int at)
+    {
+        if (at < 0 || at >= _shown.Count || _index is null) return;
+        string gyaml = _current = _shown[at];
+        var dump = Dump();
+        int ask = ++_asked;
+        var (index, sources, rows) = (_index, _sources, _rows);
+        string project = _project;
+        ClearPage();
+        _page.AddChild(new Label { Text = $"Reading {gyaml}..." });
+        var work = Task.Run(() => CharacterProfiles.Read(dump, project, gyaml, index!, sources, rows));
+        work.ContinueWith(done => Callable.From(() => Show(done, ask, gyaml)).CallDeferred());
+    }
+
+    void ClearPage()
+    {
+        foreach (var child in _page.GetChildren())
+        {
+            _page.RemoveChild(child);
+            child.QueueFree();
+        }
+    }
+
+    void Show(Task<CharacterProfile> done, int ask, string gyaml)
+    {
+        // Another character was chosen while this was read.
+        if (ask != _asked) return;
+        ClearPage();
+        if (done.IsFaulted)
+        {
+            _page.AddChild(new Label { Text = $"{gyaml} could not be read. " + done.Exception?.GetBaseException().Message });
+            return;
+        }
+        Draw(done.Result);
+    }
+
+    void Draw(CharacterProfile profile)
+    {
+        _page.AddChild(new Label { Text = profile.Gyaml, ThemeTypeVariation = "HeaderLarge" });
+        _page.AddChild(Wrapped($"{Pretty(profile.Category)}. {Walking(profile)}"));
+
+        Section($"Maps ({profile.Maps.Count})");
+        if (profile.Maps.Count == 0) _page.AddChild(Wrapped("No map of the game places this character."));
+        foreach (var map in profile.Maps)
+            _page.AddChild(Wrapped($"{map.Name} ({map.Age}){(map.Count > 1 ? $", placed {map.Count} times" : "")}"));
+
+        Section($"Dialog ({profile.Conversations.Count} conversations)");
+        if (profile.Conversations.Count == 0)
+            _page.AddChild(Wrapped("The game names no conversation for this character. Search for a flow by name in the Dialog tab."));
+        foreach (var talk in profile.Conversations) DrawConversation(talk);
+
+        Section($"Scripts ({profile.Scripts.Count} places in your mod)");
+        if (profile.Scripts.Count == 0)
+            _page.AddChild(Wrapped("No script of your mod names this character or its conversations. The Scripts tab makes one."));
+        foreach (var mention in profile.Scripts)
+        {
+            var open = new Godot.Button
+            {
+                Text = $"{mention.File}:{mention.Line}   {mention.Text}", Flat = true, Alignment = HorizontalAlignment.Left,
+                ClipText = true, TooltipText = "Open in the Scripts tab",
+            };
+            open.Pressed += () => OpenIn("Scripts", "OpenScript", mention.File, mention.Line);
+            _page.AddChild(open);
+        }
+
+        DrawBehaviour(profile);
+        DrawAnimations(profile);
+        foreach (string note in profile.Notes) _page.AddChild(Wrapped("Note: " + note));
+    }
+
+    void DrawConversation(CharacterConversation talk)
+    {
+        var bar = new HBoxContainer();
+        string title = talk.Talk.Entry.Length > 0 ? $"{talk.Talk.Flow}  {talk.Talk.Entry}" : talk.Talk.Flow;
+        bar.AddChild(new Label { Text = title });
+        var open = new Godot.Button { Text = "Open in Dialog" };
+        open.Pressed += () => OpenIn("Dialog", "OpenFlow", talk.Talk.Flow, talk.Talk.Entry);
+        bar.AddChild(open);
+        if (talk.Changed) bar.AddChild(new Label { Text = "changed by your project" });
+        _page.AddChild(bar);
+        _page.AddChild(Wrapped($"Starts: {talk.Talk.When.Replace("; ", ", or ")}. {talk.LineCount} lines."));
+        var rest = new VBoxContainer { Visible = false };
+        for (int i = 0; i < talk.Lines.Count; i++)
+        {
+            var line = Wrapped($"  {talk.Lines[i].Text.ReplaceLineEndings(" ")}");
+            line.TooltipText = talk.Lines[i].Step;
+            (i < FirstLines ? _page : rest).AddChild(line);
+        }
+        if (talk.Lines.Count > FirstLines)
+        {
+            var more = new Godot.Button { Text = $"Show the other {talk.Lines.Count - FirstLines}", Flat = true };
+            more.Pressed += () =>
+            {
+                rest.Visible = !rest.Visible;
+                more.Text = rest.Visible ? "Show fewer" : $"Show the other {talk.Lines.Count - FirstLines}";
+            };
+            _page.AddChild(more);
+            _page.AddChild(rest);
+        }
+        else rest.QueueFree();
+        if (talk.LineCount > talk.Lines.Count)
+            _page.AddChild(Wrapped($"  (the first {talk.Lines.Count} of {talk.LineCount} lines)"));
+    }
+
+    /// <summary>
+    /// What the actor's behaviour trees (AINB files) do, outlined: where each can start, what its nodes do, and the game
+    /// data it names. Read only. Many NPCs share trees (<c>NpcCommon</c>), so a change there would change them all.
+    /// </summary>
+    void DrawBehaviour(CharacterProfile profile)
+    {
+        Section($"Behaviour ({profile.Behaviour.Count} trees)");
+        if (profile.Behaviour.Count == 0)
+        {
+            _page.AddChild(Wrapped("The dump names no behaviour tree for this actor."));
+            return;
+        }
+        _page.AddChild(Wrapped("Read from the game's behaviour trees. Shared trees (from the shared AI pack) are used by many actors."));
+        foreach (var tree in profile.Behaviour)
+        {
+            var body = new VBoxContainer { Visible = false };
+            string title = $"{tree.Role}: {tree.File[(tree.File.LastIndexOf('/') + 1)..]}";
+            var toggle = new Godot.Button
+            {
+                Text = $"▸ {title}  ({tree.Nodes} nodes, {tree.Commands.Count} commands)", Flat = true,
+                Alignment = HorizontalAlignment.Left, TooltipText = tree.Source.Length > 0 ? $"From {tree.Source}" : "",
+            };
+            toggle.Pressed += () =>
+            {
+                body.Visible = !body.Visible;
+                toggle.Text = $"{(body.Visible ? "▾" : "▸")} {title}  ({tree.Nodes} nodes, {tree.Commands.Count} commands)";
+            };
+            _page.AddChild(toggle);
+            if (tree.Problem.Length > 0) body.AddChild(Wrapped("  " + tree.Problem));
+            if (tree.Commands.Count > 0)
+                body.AddChild(Wrapped("  Can start at: " + string.Join(", ", tree.Commands.Take(14))
+                    + (tree.Commands.Count > 14 ? $", and {tree.Commands.Count - 14} more" : "")));
+            if (tree.Actions.Count > 0)
+                body.AddChild(Wrapped("  Its nodes: " + string.Join("; ", tree.Actions.Take(12)
+                    .Select(item => item.Count > 1 ? $"{item.Action} (x{item.Count})" : item.Action))));
+            foreach (var item in tree.Data.Take(30))
+                body.AddChild(Wrapped($"  {item.What} {item.Kind} {item.Name}"));
+            if (tree.Data.Count > 30) body.AddChild(Wrapped($"  and {tree.Data.Count - 30} more"));
+            _page.AddChild(body);
+        }
+    }
+
+    void DrawAnimations(CharacterProfile profile)
+    {
+        Section($"Animations ({profile.Clips.Count})");
+        if (!profile.ModelFound)
+        {
+            _page.AddChild(Wrapped("The dump holds no model for this actor, so it has no animations to list."));
+            return;
+        }
+        if (profile.Clips.Count == 0)
+        {
+            _page.AddChild(Wrapped("The model has no animations."));
+            return;
+        }
+        var filter = new LineEdit { PlaceholderText = "Part of an animation's name", ClearButtonEnabled = true };
+        var clips = new ItemList { CustomMinimumSize = new Vector2(0, 260), SizeFlagsHorizontal = SizeFlags.ExpandFill };
+        void Refill()
+        {
+            clips.Clear();
+            foreach (var clip in profile.Clips.Where(clip =>
+                filter.Text.Trim().Length == 0 || clip.Name.Contains(filter.Text.Trim(), StringComparison.OrdinalIgnoreCase)))
+            {
+                clips.AddItem($"{clip.Name}   {clip.Frames} frames, {clip.Frames / 30.0:0.#} s{(clip.Loop ? ", loops" : "")}");
+                clips.SetItemMetadata(clips.ItemCount - 1, clip.Name);
+            }
+        }
+        filter.TextChanged += _ => Refill();
+        Refill();
+        string scene = ProjectPaths.ModelScene(profile.Gyaml);
+        if (Godot.FileAccess.FileExists(scene))
+        {
+            var preview = new Godot.Button
+            {
+                Text = "Play in Godot's animation editor", TooltipText = $"Opens {scene} and selects its AnimationPlayer, so the editor's own Animation panel plays the clips.",
+            };
+            preview.Pressed += () => Try(() => Preview(scene, ""));
+            _page.AddChild(preview);
+            _page.AddChild(Wrapped("Choose a clip below to open it in that panel."));
+            clips.ItemActivated += at => Try(() => Preview(scene, clips.GetItemMetadata((int)at).AsString()));
+        }
+        else
+            _page.AddChild(Wrapped("The project has no model of this actor yet (a map that places it makes one), so there is nothing to play."));
+        _page.AddChild(filter);
+        _page.AddChild(clips);
+        _page.AddChild(Wrapped("Lengths assume the game's 30 frames a second."));
+    }
+
+    /// <summary>
+    /// Opens the actor's model scene and selects its AnimationPlayer, which makes the editor's own Animation panel show
+    /// and play the clips; nothing is drawn here. A clip name is made the player's current one.
+    /// </summary>
+    public void Preview(string scene, string clip)
+    {
+        var editor = EditorInterface.Singleton;
+        if (editor.GetEditedSceneRoot()?.SceneFilePath != scene) editor.OpenSceneFromPath(scene);
+        Callable.From(() =>
+        {
+            var root = editor.GetEditedSceneRoot();
+            var player = root?.FindChildren("*", "AnimationPlayer", true, false).OfType<AnimationPlayer>().FirstOrDefault();
+            if (player is null)
+            {
+                _status.Text = "The model scene has no AnimationPlayer.";
+                return;
+            }
+            editor.SetMainScreenEditor("3D");
+            if (clip.Length > 0 && player.HasAnimation(clip)) player.AssignedAnimation = clip;
+            editor.GetSelection().Clear();
+            editor.GetSelection().AddNode(player);
+            editor.EditNode(player);
+        }).CallDeferred();
+    }
+
+    static string Walking(CharacterProfile profile) => profile.Walking switch
+    {
+        RailWalking.NoSchedule => "No schedule moves it along a rail.",
+        RailWalking.Never => "Its schedule never has it walk a rail.",
+        RailWalking.Sometimes => "Its schedule has it walk a rail at some hours or states of the story"
+            + (profile.Gait.Length > 0 ? $", as {profile.Gait}." : "."),
+        _ => "Its schedule has it walk a rail" + (profile.Gait.Length > 0 ? $", as {profile.Gait}." : "."),
+    };
+
+    static string Pretty(string category) => category switch
+    {
+        "npc" => "A person", "enemy" => "An enemy", "animal" => "An animal", _ => "An actor",
+    };
+
+    void Section(string title)
+    {
+        _page.AddChild(new HSeparator());
+        _page.AddChild(new Label { Text = title, ThemeTypeVariation = "HeaderMedium" });
+    }
+
+    static Label Wrapped(string text) => new()
+    {
+        Text = text, AutowrapMode = TextServer.AutowrapMode.WordSmart, SizeFlagsHorizontal = SizeFlags.ExpandFill,
+        CustomMinimumSize = new Vector2(300, 0),
+    };
+
+    /// <summary>Shows another tab of Ocarina Forge and asks it to open something. Does nothing when the tab is not there.</summary>
+    void OpenIn(string tab, string method, Variant first, Variant second)
+    {
+        var main = EditorInterface.Singleton.GetEditorMainScreen();
+        var target = main.GetChildren().FirstOrDefault(node => node.HasMethod(method));
+        if (target is null)
+        {
+            _status.Text = $"The {tab} tab is not in this project.";
+            return;
+        }
+        EditorInterface.Singleton.SetMainScreenEditor(tab);
+        target.Call(method, first, second);
+    }
+}

@@ -425,6 +425,18 @@ public partial class ScriptsWorkspace : HSplitContainer
         _marked = [.. lines];
     }
 
+    /// <summary>Opens a script at a line, for the links of the Character tab. A name the mod lacks is ignored.</summary>
+    public void OpenScript(string name, int line) => Try(() =>
+    {
+        _project = ProjectSettings.GlobalizePath("res://");
+        if (!ModScripts.Files(_project).Contains(name)) return;
+        if (_open != name) OpenFile(name, reload: false);
+        if (line <= 0) return;
+        _code.SetCaretLine(line - 1);
+        _code.CenterViewportToCaret();
+        _code.GrabFocus();
+    });
+
     void GoToProblem(int index)
     {
         if (index < 0 || index >= _shown.Count) return;

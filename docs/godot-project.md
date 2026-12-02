@@ -555,6 +555,23 @@ A **Scripts** tab beside 2D, 3D, Script and Dialog writes the TypeScript of your
 
 Code: `Forge.Project/ModScripts.cs` (files, templates, permissions), `ScriptCheck.cs`, `ModOverlay.cs` and `LongshotManifest.cs` (the manifest); addon `ocarina_forge_scripts/ScriptsPlugin.cs` and `ScriptsWorkspace.cs`. Tests: `ModScriptsTests.cs` (which also runs Longshot's real check over every template when its program is on this PC) and `ScriptsWorkspaceTests.cs` (a headless editor makes, edits and deletes scripts).
 
+### The Character tab
+
+A **Character** tab beside 2D, 3D, Script, Dialog and Scripts outlines what one character of the game can do, in one place. It is read only: each section links to the tab that edits it. It is a plugin of its own, `addons/ocarina_forge_characters` (a plugin has one main screen); Ocarina Forge's plugin switches it on in a project that lacks it, and a refresh of the addon copies it. A project with no maps (a models-only project) has no tab.
+
+- **List:** every person (`Npc_`, `Shop_`), enemy and animal that some map of the dump places, found by reading the placements of every map once (about 2 seconds for the full game, off the editor's thread). Filter by name or by kind.
+- **Maps:** each map that places the character, its age (child, adult, shared) and how many times.
+- **Dialog:** the conversations the game starts for it (the same lookup as the Dialog tab's "Talks of the selected character": its schedule's events, and the flow of its own name), when each starts, how many lines it says, and the first lines in English in the order they are said. **Open in Dialog** shows the conversation in the Dialog tab. A conversation your project changes (`mod/flows`) says so.
+- **Behaviour:** what the dump says the actor does besides talking: the behaviour trees (AINB files) its components name (main action, special action, brain, utility) and the ones its pack carries (event actions, modules, action sequences). Each tree folds open to show where it can start (its commands: for a person Wait, Walk, Sleep, Turn, Talk and so on), a count of what its nodes do in plain words ("one shot: set non struct game data bool") and the flags and numbers it names. Read only: Forge has an AINB reader and no writer. Shared trees (`NpcCommon...`) belong to many actors. See [Behaviour and logic files](formats.md#behaviour-and-logic-files).
+- **Scripts:** the lines of `mod/src` that name the character or one of its flows as a whole word (at most 60), each a link that opens the file at that line in the Scripts tab. It is a text search, so a script that reaches the character another way (by a prefix, say) is not listed.
+- **Animations:** the clips of its model, as the importer reads them (the model's own and the animation files the actor names), with length in frames and seconds at an assumed 30 frames a second, and whether the clip loops; a filter box narrows the list. **Play in Godot's animation editor** (and double-clicking a clip) opens the actor's model scene (`res://models/<actor>/<actor>.tscn`, which exists when a map of the project places the actor) and selects its AnimationPlayer, so the editor's own Animation panel plays the clip; Forge draws no player of its own. An actor with no model in the dump says so.
+- **Also shown:** whether its schedule has it walk a rail, and the gait.
+- **Not in it yet** (the sections are read only): opening the character's map in the editor, changing what a character does. Events a map's logic starts are not listed (see [Conversations](#conversations)).
+
+Command line: `ocarina-forge-godot character <dump>` lists the characters and their map counts; `character <dump> <actor> [--project <dir>]` prints the same sections for one. `behaviour <dump>` reads every AINB file of the dump and counts the ones that could not be read; `behaviour <dump> <actor>` outlines the actor's trees; `behaviour <dump> <actor> <pack member>` prints one file of its pack.
+
+Code: `Forge.Project/CharacterProfile.cs` (`CharacterIndex`, `CharacterProfiles`), reusing `CharacterTalks.cs`, `GameFlow.cs`, `ModScripts.cs` and the importer's `ModelLocator` and `AnimationLocator`; addon `ocarina_forge_characters/CharacterPlugin.cs` and `CharacterWorkspace.cs`; `DialogWorkspace.OpenFlow` and `ScriptsWorkspace.OpenScript` are what its links call. Tests: `CharacterProfileTests.cs`, `ActorBehaviourTests.cs`, `AinbTests.cs` (in the importer's tests, on a synthetic tree, `SyntheticAinb`) and `CharacterWorkspaceTests.cs` (one headless editor start that opens the tab, chooses a character and follows both links).
+
 ### Files of your mod
 
 **Open mod files folder** makes `res://mod/` (Godot ignores it) and opens it. An export puts its files into the mod:

@@ -528,7 +528,11 @@ Event rows for schedules are usually named `<actor>_<state>_<kind>`: the state `
 
 ### Behaviour and logic files
 
-All 5,036 distinct AINB files, loose and packed, are version `0x408`, as Longshot's behaviour tree reference says. Forge has no AINB reader.
+All 5,036 distinct AINB files, loose and packed, are version `0x408`, as Longshot's behaviour tree reference says. Forge reads them (read only: `Forge.Import/Events/AinbReader.cs`, `AinbFile`), by the layout in Longshot's `docs/dev/reference/behaviour-trees.md`. It has no writer.
+
+Read in the `modding-with-editor` dump: the loose files and every AINB in `Pack/Actor/*` read with 0 refused (9,016 files, 548,629 nodes, 411,978 of them classes of the game's code); the rest of the 11,707 are in `Pack/AI.Global.Product.111.pack.zs`. Node kinds seen: 0 (a class, named), 1 selector by number, 2 sequence, 3 simultaneous, 4 selector by decimal, 5 by text, 6 random, 7 by yes or no, 10, 20 (expression), 100 to 105, 200 to 205, 300 and 500 (500 is the most common built-in after 0 to 7 and holds children; it has a `ChildStateSyncPolicy`). The names of kinds other than 0 to 7 are not known; Forge shows them as "Built-in N".
+
+What an actor's logic is made of (read from `Npc_Kokiri_012_Child`; the same shape for other actors): the actor's `ActorParam` chain (`$parent`) names a `BSARef` component whose file lists the actor's trees: `ActionSlotMainAin` (for people `NpcCommon.action.root`: commands Wait, Walk, Sleep, Run, Turn, AIScheduleBehavior and so on), `ActionSlotSPAin` (special actions: Talk, Call, Dislike...), `BrainAinPath`, `UtilityAinPath` and more. Trees are named `Work/AI/Root/<name>.ain` and are `AI/<name>.ainb` in the actor's pack, else in `Pack/AI.Global.Product.111.pack.zs`. The pack also carries the actor's own trees: an **event tree** (`AI/NpcKokiri.event.root.ainb`, 218 commands named after the event flow actions such as `EventOpenShopBuyScreen`; each command's nodes do what a flow's step asks for), modules (`*.module.ainb`) and action sequences (`*.actionseq.root.ainb`). A node's class name reads as what it does (`OneShotSetNonStructGameDataBool`, `ExecuteWaitShopBuyScreenInput`), and the game data a node names (a flag, a number) is a string input or constant: `Shop_IsUpdatableStockNumDisplay`, `Shop_SelectItemIndex` and others were read from that event tree.
 
 ## Actor placement
 

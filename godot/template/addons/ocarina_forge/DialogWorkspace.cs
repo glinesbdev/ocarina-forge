@@ -168,6 +168,16 @@ public partial class DialogWorkspace : HSplitContainer
             return (talk.Flow, talk.Entry, talk.Entry.Length > 0 ? $"{talk.Flow} {talk.Entry}: {first}" : talk.Flow);
         });
 
+    /// <summary>Opens a conversation of the game: what the Character tab's links ask for.</summary>
+    /// <param name="entry">The entry point to start at, or empty for the usual one.</param>
+    public void OpenFlow(string flow, string entry) => Try(() =>
+    {
+        Dump();
+        Show([(flow, entry, entry.Length > 0 ? $"{flow} {entry}" : flow)]);
+        _found.Select(0);
+        Open(0);
+    });
+
     /// <summary>Called as the tab is shown: the open map's characters are listed when another scene is open.</summary>
     public void Shown() => Try(() => ScanMap(force: false));
 

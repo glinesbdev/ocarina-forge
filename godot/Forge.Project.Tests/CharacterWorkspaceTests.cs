@@ -1,0 +1,236 @@
+using System.Diagnostics;
+using OcarinaForge.Cli;
+using OcarinaForge.Import;
+using Xunit;
+
+namespace OcarinaForge.Project.Tests;
+
+// Each of these opens a whole editor, and with other tests' Godot runs in the way their time limits are missed.
+[Collection("Headless editor")]
+public sealed class CharacterWorkspaceTests : IDisposable
+{
+    const string Npc = "Npc_Test_Child";
+    const string Bank = "Banc/KokiriForest/KokiriForest_Child_Static.bcett.byml";
+
+    readonly string _root = Path.Combine(Path.GetTempPath(), "forge-character-ui-" + Guid.NewGuid().ToString("N"));
+
+    public void Dispose()
+    {
+        try { Directory.Delete(_root, true); }
+        catch (IOException) { }
+        catch (UnauthorizedAccessException) { }
+    }
+
+    static void Game(string dump, string path, byte[] data)
+    {
+        string file = Path.Combine(dump, "romfs", path);
+        Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+        File.WriteAllBytes(file, data);
+    }
+
+    [Fact]
+    public async Task TheCharacterTabListsACharacterAndLinksToTheOtherTabs()
+    {
+        string? godot = Environment.GetEnvironmentVariable("GODOT") ?? Environment.GetEnvironmentVariable("GODOT_BIN");
+        if (string.IsNullOrEmpty(godot) || !File.Exists(godot))
+        {
+            if (Environment.GetEnvironmentVariable("REQUIRE_GODOT") == "1") Assert.Fail("Set GODOT to Godot .NET.");
+            return;
+        }
+        string dump = SyntheticDump.Write(Path.Combine(_root, "dump"));
+        Game(dump, Bank, BymlWriter.Dump(new Dictionary<string, object?>
+        {
+            ["Actors"] = new List<object?>
+            {
+                new Dictionary<string, object?>
+                {
+                    ["Gyaml"] = Npc, ["Hash"] = new BymlU64(0xa1), ["Translate"] = new List<object?> { 1f, 0f, 0f },
+                },
+            },
+        }));
+        Game(dump, $"Model/{Npc}.{Npc}.bfres", SyntheticDump.TreeBytes());
+        var talker = new FlowActor("Npc_EventStarter", "", "", ["EventTalk"], [], []);
+        Game(dump, $"Event/EventFlow/{Npc}.bfevfl", SyntheticEventFlow.Write(new EventFile(Npc,
+            [new Flowchart(Npc, [talker],
+                [new ActionEvent("Ask", -1, 0, "EventTalk", [new("ChoiceNumber", 0), new("MessageId", "Talk/Test:Hello")])],
+                [new("Talk", 0, [])])], [])));
+        Game(dump, "Mals/USen.Product.110.sarc", SarcArchive.Pack(new Dictionary<string, byte[]>
+        {
+            ["Talk/Test.msbt"] = SyntheticMsbt.Write([("Hello", "Game words"u8.ToArray())]),
+        }));
+        string project = Path.Combine(_root, "project");
+        Assert.Equal(0, Generator.Run(["new", dump, project, "--godot", godot,
+            "--template", ProjectScaffold.FindTemplate(null), "--map", Bank]));
+        Directory.CreateDirectory(ModScripts.Path(project));
+        File.WriteAllText(Path.Combine(ModScripts.Path(project), "main.ts"), $"// first\nactors.on(\"{Npc}\");\n");
+
+        string probe = Path.Combine(project, "addons", "character_check");
+        Directory.CreateDirectory(probe);
+        File.WriteAllText(Path.Combine(probe, "plugin.cfg"),
+            "[plugin]\nname=\"Character check\"\ndescription=\"\"\nauthor=\"\"\nversion=\"1\"\nscript=\"check.gd\"\n");
+        File.WriteAllText(Path.Combine(probe, "check.gd"), Check.Replace("__NPC__", Npc));
+        string shell = Path.Combine(project, "project.godot");
+        const string characters = "\"res://addons/ocarina_forge_characters/plugin.cfg\"";
+        string settings = File.ReadAllText(shell);
+        Assert.Contains(characters, settings);
+        // A project made before the Character tab has the files after a refresh but not the switch: Ocarina Forge's own
+        // plugin has to turn it on.
+        File.WriteAllText(shell, settings.Replace(characters, "\"res://addons/character_check/plugin.cfg\""));
+
+        var start = new ProcessStartInfo(godot)
+            { UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true };
+        foreach (string argument in new[] { "--headless", "--editor", "--path", project, "--resolution", "1920x1030",
+            "--quit-after", "30000" })
+            start.ArgumentList.Add(argument);
+        foreach (string name in new[] { "APPDATA", "LOCALAPPDATA", "XDG_CONFIG_HOME", "XDG_DATA_HOME",
+            "XDG_CACHE_HOME" })
+            start.Environment[name] = Directory.CreateDirectory(Path.Combine(_root, name)).FullName;
+        using var process = Process.Start(start)!;
+        var output = Task.WhenAll(process.StandardOutput.ReadToEndAsync(), process.StandardError.ReadToEndAsync());
+        using var limit = new CancellationTokenSource(TimeSpan.FromMinutes(5));
+        try
+        {
+            await process.WaitForExitAsync(limit.Token);
+        }
+        catch (OperationCanceledException)
+        {
+            process.Kill(entireProcessTree: true);
+        }
+        string log = string.Concat(await output);
+        string[] said = log.Split('\n').Where(line => line.StartsWith("CHARACTER ", StringComparison.Ordinal))
+            .Select(line => line.TrimEnd()).ToArray();
+
+        Assert.True(said.Contains("CHARACTER done"), "The check did not finish.\n" + log);
+        Assert.False(said.Any(line => line.StartsWith("CHARACTER FAIL", StringComparison.Ordinal)), string.Join('\n', said) + "\n" + log);
+        Assert.DoesNotContain("SCRIPT ERROR", log);
+        Assert.True(process.ExitCode == 0, log);
+    }
+
+    /// <summary>An editor plugin that opens the Character tab, chooses the character and follows its links.</summary>
+    const string Check = """
+        @tool
+        extends EditorPlugin
+
+        func _enter_tree():
+        	run.call_deferred()
+
+        func fail(what):
+        	print("CHARACTER FAIL ", what)
+
+        func wait(frames):
+        	for i in frames:
+        		await get_tree().process_frame
+
+        func walk(node):
+        	var found = []
+        	var pending = [node]
+        	while not pending.is_empty():
+        		var next = pending.pop_front()
+        		found.append(next)
+        		pending.append_array(next.get_children(true))
+        	return found
+
+        func find(root, klass, text = ""):
+        	for node in walk(root):
+        		if node.is_class(klass) and (text == "" or ("text" in node and node.text.contains(text))):
+        			return node
+        	return null
+
+        func wait_for(root, klass, text):
+        	for i in 300:
+        		var node = find(root, klass, text)
+        		if node != null:
+        			return node
+        		await get_tree().process_frame
+        	return null
+
+        func run():
+        	await wait(120)
+        	var main = EditorInterface.get_editor_main_screen()
+        	var tab = null
+        	for child in main.get_children():
+        		if child.name == "Character":
+        			tab = child
+        	if tab == null:
+        		fail("the Character tab is not in the main screen")
+        		finish()
+        		return
+        	EditorInterface.set_main_screen_editor("Character")
+        	await wait(20)
+        	if not tab.is_visible_in_tree():
+        		fail("the Character tab did not show")
+        	var list = null
+        	for i in 300:
+        		for node in walk(tab):
+        			if node is ItemList and node.item_count > 0:
+        				list = node
+        		if list != null:
+        			break
+        		await get_tree().process_frame
+        	if list == null or list.get_item_text(0) != "__NPC__":
+        		fail("the character is not listed")
+        		finish()
+        		return
+        	list.select(0)
+        	list.item_selected.emit(0)
+        	var open_dialog = await wait_for(tab, "Button", "Open in Dialog")
+        	if open_dialog == null:
+        		fail("the conversation has no link to the Dialog tab")
+        		finish()
+        		return
+        	if find(tab, "Label", "Kokiri Forest") == null:
+        		fail("the map is not listed")
+        	if find(tab, "Label", "Game words") == null:
+        		fail("the line of the conversation is not shown")
+        	if find(tab, "Label", "Behaviour (") == null:
+        		fail("there is no behaviour section")
+        	if find(tab, "Label", "Animations (") == null:
+        		fail("there is no animations section")
+        	var script = find(tab, "Button", "main.ts:2")
+        	if script == null:
+        		fail("the script that names the character is not linked")
+        	else:
+        		script.pressed.emit()
+        		await wait(10)
+        		var scripts = null
+        		for child in main.get_children():
+        			if child.has_method("OpenScript"):
+        				scripts = child
+        		var code = find(scripts, "CodeEdit")
+        		if code == null or not code.text.contains("actors.on"):
+        			fail("the Scripts tab did not open the script")
+        		elif code.get_caret_line() != 1:
+        			fail("the Scripts tab did not go to the line: %d" % code.get_caret_line())
+        	open_dialog.pressed.emit()
+        	await wait(30)
+        	var dialog = null
+        	for child in main.get_children():
+        		if child.has_method("OpenFlow"):
+        			dialog = child
+        	if dialog == null or not dialog.is_visible_in_tree():
+        		fail("the Dialog tab did not show")
+        	elif find(dialog, "Label", "__NPC__") == null:
+        		fail("the Dialog tab did not open the conversation")
+        	# Playing a clip is the editor's own panel: the model scene opens with its AnimationPlayer selected.
+        	var scene = "res://models/__NPC__/__NPC__.tscn"
+        	if not FileAccess.file_exists(scene):
+        		fail("the project made no model scene: " + scene)
+        	else:
+        		tab.call("Preview", scene, "")
+        		await wait(30)
+        		var root = EditorInterface.get_edited_scene_root()
+        		if root == null or root.scene_file_path != scene:
+        			fail("the model scene was not opened")
+        		else:
+        			var chosen = EditorInterface.get_selection().get_selected_nodes()
+        			if chosen.is_empty() or not (chosen[0] is AnimationPlayer):
+        				fail("the AnimationPlayer was not selected")
+        	if tab.get_class() == "":
+        		fail("unreachable")
+        	finish()
+
+        func finish():
+        	print("CHARACTER done")
+        	get_tree().quit()
+        """;
+}

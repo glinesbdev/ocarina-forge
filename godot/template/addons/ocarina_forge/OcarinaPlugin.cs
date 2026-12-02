@@ -226,13 +226,18 @@ public partial class OcarinaPlugin : EditorPlugin
             // The Scripts tab is a plugin of its own. A project made before it has the files after a refresh but not the
             // switch, which project.godot keeps and a refresh does not replace.
             Callable.From(EnableScriptsTab).CallDeferred();
+            Callable.From(EnableCharacterTab).CallDeferred();
         }
 #pragma warning restore CS0618
     }
 
-    static void EnableScriptsTab()
+    static void EnableScriptsTab() => EnableTab("ocarina_forge_scripts");
+
+    /// <summary>The Character tab is a plugin of its own too, and a project made before it lacks the switch.</summary>
+    static void EnableCharacterTab() => EnableTab("ocarina_forge_characters");
+
+    static void EnableTab(string name)
     {
-        const string name = "ocarina_forge_scripts";
         var editor = EditorInterface.Singleton;
         if (Godot.FileAccess.FileExists($"res://addons/{name}/plugin.cfg") && !editor.IsPluginEnabled(name))
             editor.SetPluginEnabled(name, true);

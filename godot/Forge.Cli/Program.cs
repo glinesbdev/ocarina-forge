@@ -37,6 +37,8 @@ public static class Generator
                 "check" => Check(args.Skip(1).ToArray()),
                 "skin-check" => SkinCheck(args.Skip(1).ToArray()),
                 "prefab" => Prefab(args.Skip(1).ToArray()),
+                "character" => Character(args.Skip(1).ToArray()),
+                "behaviour" => Behaviour(args.Skip(1).ToArray()),
                 _ => Unknown(args[0]),
             };
         }
@@ -88,6 +90,131 @@ public static class Generator
         }
         foreach (var map in MapSelection.Discover(DumpFolder.Open(args[0])))
             Console.WriteLine($"{map.Banc}    {map.Name} ({map.Age})");
+        return 0;
+    }
+
+    /// <summary>Lists the characters the maps place, or prints what the dump and a project say about one.</summary>
+    static int Character(string[] args)
+    {
+        var options = Options.Parse(args);
+        if (options.Positionals.Count is < 1 or > 2)
+        {
+            Console.Error.WriteLine("usage: ocarina-forge-godot character <dump> [<actor>] [--project <projectDir>]");
+            return 2;
+        }
+        var dump = DumpFolder.Open(options.Positionals[0]);
+        var problems = new List<string>();
+        var index = CharacterIndex.Read(dump, problems);
+        foreach (string problem in problems) Console.Error.WriteLine(problem);
+        if (options.Positionals.Count == 1)
+        {
+            foreach (string name in index.Characters)
+                Console.WriteLine($"{name}    {index.MapsOf(name).Count} maps");
+            return 0;
+        }
+        string project = options.Get("project") ?? "";
+        var profile = CharacterProfiles.Read(dump, project, options.Positionals[1], index);
+        Console.WriteLine($"{profile.Gyaml} ({profile.Category}), rail walking: {profile.Walking}"
+            + (profile.Gait.Length > 0 ? $", gait {profile.Gait}" : ""));
+        Console.WriteLine(profile.ModelFound ? $"animations ({profile.Clips.Count}):" : "animations: no model in the dump");
+        foreach (var clip in profile.Clips) Console.WriteLine($"  {clip.Name}  {clip.Frames} frames{(clip.Loop ? ", loops" : "")}");
+        Console.WriteLine($"conversations ({profile.Conversations.Count}):");
+        foreach (var talk in profile.Conversations)
+        {
+            Console.WriteLine($"  {talk.Talk.Flow} {talk.Talk.Entry}: {talk.Talk.When} ({talk.LineCount} lines{(talk.Changed ? ", changed by the project" : "")})");
+            foreach (var line in talk.Lines.Take(3)) Console.WriteLine($"    {line.Step}: {line.Text.ReplaceLineEndings(" ")}");
+        }
+        Console.WriteLine($"scripts ({profile.Scripts.Count}):");
+        foreach (var mention in profile.Scripts) Console.WriteLine($"  {mention.File}:{mention.Line}  {mention.Text}");
+        Console.WriteLine($"maps ({profile.Maps.Count}):");
+        foreach (var map in profile.Maps) Console.WriteLine($"  {map.Name} ({map.Age}) x{map.Count}  {map.Banc}");
+        foreach (string note in profile.Notes) Console.WriteLine($"note: {note}");
+        return 0;
+    }
+
+    static int Behaviour(string[] args)
+    {
+        var dump = DumpFolder.Open(args[0]);
+        if (args.Length == 1)
+        {
+            int read = 0, failed = 0, nodes = 0, classes = 0;
+            var kinds = new SortedDictionary<int, int>();
+            var reasons = new Dictionary<string, int>();
+            void Try(string where, byte[] data)
+            {
+                try
+                {
+                    var tree = AinbFile.Read(data);
+                    read++;
+                    nodes += tree.Nodes.Count;
+                    foreach (var node in tree.Nodes)
+                    {
+                        if (node.Kind == 0) classes++;
+                        kinds[node.Kind] = kinds.GetValueOrDefault(node.Kind) + 1;
+                    }
+                }
+                catch (ImportException exc)
+                {
+                    failed++;
+                    reasons[exc.Message] = reasons.GetValueOrDefault(exc.Message) + 1;
+                    if (failed < 5) Console.WriteLine($"{where}: {exc.Message}");
+                }
+            }
+            foreach (string path in dump.Files("", "*.ainb*")) Try(path, dump.Read(path));
+            foreach (string path in dump.Files("Pack/Actor", "*.pack*"))
+            {
+                SarcArchive archive;
+                try { archive = new SarcArchive(dump.Read(path)); } catch (ImportException) { continue; }
+                foreach (string name in archive.Names.Where(name => name.EndsWith(".ainb", StringComparison.Ordinal)))
+                    Try(path + "#" + name, archive.Read(name));
+            }
+            Console.WriteLine($"{read} files read, {failed} refused, {nodes} nodes, {classes} class nodes");
+            Console.WriteLine("node kinds: " + string.Join(", ", kinds.Select(pair => $"{pair.Key}x{pair.Value}")));
+            foreach (var reason in reasons) Console.WriteLine($"{reason.Value} x {reason.Key}");
+            return 0;
+        }
+        if (args.Length == 2)
+        {
+            var report = ActorBehaviour.Read(dump, args[1]);
+            foreach (var tree in report.Trees)
+            {
+                Console.WriteLine($"{tree.Role}: {tree.File} [{tree.Source}] {tree.Nodes} nodes, {tree.Commands.Count} commands {tree.Problem}");
+                Console.WriteLine("   starts: " + string.Join(", ", tree.Commands.Take(6)) + (tree.Commands.Count > 6 ? ", ..." : ""));
+                Console.WriteLine("   does: " + string.Join("; ", tree.Actions.Take(8).Select(a => $"{a.Action} x{a.Count}")));
+                foreach (var item in tree.Data.Take(8)) Console.WriteLine($"   {item.What} {item.Kind} {item.Name}");
+            }
+            foreach (string note in report.Notes) Console.WriteLine("note: " + note);
+            return 0;
+        }
+        string pack = $"Pack/Actor/{args[1]}.pack.zs";
+        var files = new SarcArchive(dump.Read(pack));
+        if (args.Length <= 2) foreach (string name in files.Names.Order(StringComparer.Ordinal)) Console.WriteLine(name);
+        if (args.Length > 2)
+        {
+            if (args[2].EndsWith(".ainb", StringComparison.Ordinal))
+            {
+                var tree = AinbFile.Read(files.Read(args[2]));
+                Console.WriteLine($"{tree.Name} [{tree.Category}] {tree.Commands.Count} commands, {tree.Nodes.Count} nodes, {tree.Blackboard.Count} blackboard");
+                foreach (var command in tree.Commands.Take(args.Length > 3 ? 100 : 12))
+                {
+                    Console.WriteLine($"command {command.Name} root {command.Root}");
+                    foreach (var (node, depth) in tree.Walk(command.Root).Take(25))
+                        Console.WriteLine($"{new string(' ', depth * 2 + 2)}{node.Title} {string.Join(", ", node.Params.Select(p => $"{p.Name}={(p.Value is float[] v ? string.Join('/', v) : p.Value)}"))}");
+                }
+            }
+            else Console.WriteLine(System.Text.Json.JsonSerializer.Serialize(Byml.Load(files.Read(args[2]))));
+            return 0;
+        }
+        string member = $"Actor/{args[1]}.engine__actor__ActorParam.bgyml";
+        for (int depth = 0; depth < 8 && files.TryRead(member, out var bytes); depth++)
+        {
+            var doc = Byml.Load(bytes) as Dictionary<string, object?>;
+            Console.WriteLine("--- " + member);
+            foreach (var pair in (doc?.GetValueOrDefault("Components") as Dictionary<string, object?>) ?? [])
+                Console.WriteLine($"{pair.Key} = {pair.Value}");
+            if (doc?.GetValueOrDefault("$parent") is not string parent) break;
+            member = parent.TrimStart('?').Replace("Work/", "").Replace(".gyml", ".bgyml");
+        }
         return 0;
     }
 
@@ -410,6 +537,7 @@ public static class Generator
             ocarina-forge-godot reimport <projectDir> [--godot <Godot exe>] [--template <dir>]
             ocarina-forge-godot check <projectDir> [--godot <Godot exe>]
             ocarina-forge-godot skin-check <dump> [--prefix <model or actor prefix>]
+            ocarina-forge-godot character <dump> [<actor>] [--project <projectDir>]
             ocarina-forge-godot prefab <dump> <map> [<actor>] [--placement <hash>] [--save <projectDir>] [--name <name>]
 
             Writes a Godot 4.7 project. Models, materials, textures, and maps
@@ -439,7 +567,7 @@ public static class Generator
                     options.Maps.Add(args[++i]);
                 }
                 else if (arg is "--godot" or "--banc" or "--template" or "--prefix"
-                    or "--placement" or "--save" or "--name")
+                    or "--placement" or "--save" or "--name" or "--project")
                 {
                     if (i + 1 >= args.Length) throw new InvalidOperationException($"{arg} needs a value");
                     options._flags[arg[2..]] = args[++i];
