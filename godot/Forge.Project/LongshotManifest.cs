@@ -39,15 +39,25 @@ public static class LongshotManifest
         {
             ["id"] = id, ["name"] = name, ["version"] = "0.1.0",
         };
-        if (needs?.Content is { } module)
+        if (needs?.Content is { } module || needs?.Entry is not null)
         {
             values["api"] = "0.1";
             values["runtime"] = "js";
-            values["content"] = module;
+        }
+        if (needs?.Content is { } content)
+        {
+            values["content"] = content;
             // What a mod adds is part of the world everyone in a room plays in.
             values["multiplayer"] = "all";
         }
-        if (needs is { Permissions.Count: > 0 }) values["permissions"] = needs.Permissions;
+        if (needs?.Entry is { } entry) values["entry"] = entry;
+        if (needs is { Permissions.Count: > 0 })
+        {
+            values["permissions"] = needs.Permissions;
+            // Longshot refuses these as a mod each player chooses for themselves: they change the world everyone shares.
+            if (needs.Permissions.Any(item => item is "state.write" or "items.grant" or "content.add" or "actors.spawn" or "actors.remove"))
+                values["multiplayer"] = "all";
+        }
         var fields = JsonSerializer.SerializeToElement(values);
         return format == Toml
             ? Write(fields)

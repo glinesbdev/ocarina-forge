@@ -40,8 +40,13 @@ public static class ProjectScaffold
     public static void RefreshAddon(string templateDir, string projectDir)
     {
         RenameProjectFile(projectDir);
-        string addon = Path.Combine("addons", "ocarina_forge");
-        CopyTemplate(Path.Combine(templateDir, addon), Path.Combine(projectDir, addon));
+        // The Scripts tab is a plugin of its own (a plugin has one main screen).
+        foreach (string name in new[] { "ocarina_forge", "ocarina_forge_scripts" })
+        {
+            string addon = Path.Combine("addons", name);
+            if (Directory.Exists(Path.Combine(templateDir, addon)))
+                CopyTemplate(Path.Combine(templateDir, addon), Path.Combine(projectDir, addon));
+        }
         CopyLibraries(projectDir);
     }
 

@@ -196,8 +196,18 @@ public partial class OcarinaPlugin : EditorPlugin
         root.AddChild(modId);
         root.AddChild(export);
         root.AddChild(dialog);
+        var hide = new CheckBox
+        {
+            Text = "Hide Script, Game and Asset Store", ButtonPressed = EditorFeatures.IsWanted(),
+            TooltipText = "Tabs of Godot that Longshot's game cannot take part in: GDScript and C# never run in it, "
+                + "the Game view runs the project in Godot, not the game, and the Asset Store's content is not made for it. "
+                + "Uses an editor feature profile, and puts yours back when the project closes.",
+        };
+        hide.Toggled += on => status.Text = EditorFeatures.Set(on);
+        root.AddChild(hide);
         root.AddChild(status);
         _dock = DockScroll.Around(root);
+        Callable.From(() => { if (EditorFeatures.Apply() is { Length: > 0 } note) status.Text = note; }).CallDeferred();
 #pragma warning disable CS0618 // Godot 4.7 prefers EditorDock. This dock still opens on the right.
         AddControlToDock(DockSlot.RightUl, _dock);
         if (!request.ModelsOnly)
@@ -213,8 +223,19 @@ public partial class OcarinaPlugin : EditorPlugin
             // The Dialog tab beside 2D, 3D and Script.
             _dialog = new DialogWorkspace { Visible = false };
             EditorInterface.Singleton.GetEditorMainScreen().AddChild(_dialog);
+            // The Scripts tab is a plugin of its own. A project made before it has the files after a refresh but not the
+            // switch, which project.godot keeps and a refresh does not replace.
+            Callable.From(EnableScriptsTab).CallDeferred();
         }
 #pragma warning restore CS0618
+    }
+
+    static void EnableScriptsTab()
+    {
+        const string name = "ocarina_forge_scripts";
+        var editor = EditorInterface.Singleton;
+        if (Godot.FileAccess.FileExists($"res://addons/{name}/plugin.cfg") && !editor.IsPluginEnabled(name))
+            editor.SetPluginEnabled(name, true);
     }
 
     /// <summary>
@@ -292,6 +313,7 @@ public partial class OcarinaPlugin : EditorPlugin
 
     public override void _ExitTree()
     {
+        EditorFeatures.Release();
         _maps?.Close();
         _maps = null;
 #pragma warning disable CS0618
