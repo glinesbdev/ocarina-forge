@@ -33,13 +33,26 @@ public sealed record ConversationChange(string Say = "", FlagValue? When = null,
 public sealed record ConversationStep(string Step, IReadOnlyList<ConversationChange> Changes);
 
 /// <summary>
+/// The game's own text at a step, written over: the line a character says there, or the line Navi's balloon plays. The
+/// message file and label are the game's, the text the user's.
+/// </summary>
+/// <param name="File">The message file without its extension, as in <c>EventFlowMsg/NaviChat</c>.</param>
+public sealed record TextChange(string Step, string File, string Label, string Text);
+
+/// <summary>
 /// The changes to one of the game's conversations, in <c>mod/flows/&lt;flow&gt;.edit.json</c>. The file names the flow's
 /// steps and holds the user's own lines, nothing of the game's.
 /// </summary>
-public sealed record ConversationEdit(string Flow, IReadOnlyList<ConversationStep> Steps)
+/// <param name="Texts">Game texts the user wrote over, one for each step at most.</param>
+public sealed record ConversationEdit(string Flow, IReadOnlyList<ConversationStep> Steps,
+    IReadOnlyList<TextChange>? Texts = null)
 {
+    public IReadOnlyList<TextChange> Texts { get; init; } = Texts ?? [];
+
     public IReadOnlyList<ConversationChange> At(string step) =>
         Steps.FirstOrDefault(item => item.Step == step)?.Changes ?? [];
+
+    public TextChange? TextAt(string step) => Texts.FirstOrDefault(item => item.Step == step);
 }
 
 public static class Conversations
@@ -76,9 +89,27 @@ public static class Conversations
             using var document = JsonDocument.Parse(System.IO.File.ReadAllBytes(path),
                 new JsonDocumentOptions { AllowTrailingCommas = true, CommentHandling = JsonCommentHandling.Skip });
             var root = document.RootElement;
-            if (!Keys(root, "steps") || !root.TryGetProperty("steps", out var list)
+            if (!Keys(root, "steps", "texts") || !root.TryGetProperty("steps", out var list)
                 || list.ValueKind != JsonValueKind.Array)
-                return (edit, [$"{shown}: it is not an object with one list, \"steps\"."]);
+                return (edit, [$"{shown}: it is not an object with a list of \"steps\" and, if any, a list of \"texts\"."]);
+            var texts = new List<TextChange>();
+            edit = edit with { Texts = texts };
+            if (root.TryGetProperty("texts", out var written))
+            {
+                if (written.ValueKind != JsonValueKind.Array)
+                    problems.Add($"{shown}: \"texts\" is a list.");
+                else
+                    foreach (var item in written.EnumerateArray())
+                    {
+                        if (!Keys(item, "step", "file", "label", "text") || Text(item, "step") is not { Length: > 0 } at
+                            || Text(item, "file") is not { Length: > 0 } file
+                            || Text(item, "label") is not { Length: > 0 } label || Text(item, "text") is not { } text)
+                            problems.Add($"{shown}: a text is left out. It has a \"step\", a \"file\", a \"label\", and a \"text\".");
+                        else if (texts.Any(held => held.Step == at))
+                            problems.Add($"{shown}: {at} has two texts, and the second is left out.");
+                        else texts.Add(new TextChange(at, file, label, text));
+                    }
+            }
             foreach (var item in list.EnumerateArray())
             {
                 string? step = Keys(item, "step", "changes") ? Text(item, "step") : null;
@@ -127,9 +158,28 @@ public static class Conversations
         }
         else if (at >= 0) steps[at] = new ConversationStep(step, changes);
         else steps.Add(new ConversationStep(step, changes));
+        return Write(projectDir, flow, steps, edit.Texts);
+    }
 
+    /// <summary>
+    /// Writes the game's text at a step over, or with null takes it back. The message file and label are the game's; a
+    /// file left with nothing in it is deleted.
+    /// </summary>
+    public static ConversationEdit PutText(string projectDir, string flow, string step, TextChange? change)
+    {
+        var (edit, problems) = Read(projectDir, flow);
+        if (problems.Count > 0)
+            throw new InvalidOperationException($"Correct the file first. {string.Join(" ", problems)}");
+        var texts = edit.Texts.Where(item => item.Step != step).ToList();
+        if (change is not null) texts.Add(change with { Step = step });
+        return Write(projectDir, flow, edit.Steps, texts);
+    }
+
+    static ConversationEdit Write(string projectDir, string flow, IReadOnlyList<ConversationStep> steps,
+        IReadOnlyList<TextChange> texts)
+    {
         string path = File(projectDir, flow);
-        if (steps.Count == 0)
+        if (steps.Count == 0 && texts.Count == 0)
         {
             if (System.IO.File.Exists(path)) System.IO.File.Delete(path);
             return new ConversationEdit(flow, steps);
@@ -143,12 +193,18 @@ public static class Conversations
             foreach (var change in held.Changes) written.Add(Json(change));
             list.Add(new JsonObject { ["step"] = held.Step, ["changes"] = written });
         }
+        var root = new JsonObject { ["steps"] = list };
+        if (texts.Count > 0)
+            root["texts"] = new JsonArray(texts.Select(item => (JsonNode?)new JsonObject
+            {
+                ["step"] = item.Step, ["file"] = item.File, ["label"] = item.Label, ["text"] = item.Text,
+            }).ToArray());
         RunJournal.Writing(path);
-        System.IO.File.WriteAllText(path, new JsonObject { ["steps"] = list }.ToJsonString(new JsonSerializerOptions
+        System.IO.File.WriteAllText(path, root.ToJsonString(new JsonSerializerOptions
         {
             WriteIndented = true, Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
         }) + "\n");
-        return new ConversationEdit(flow, steps);
+        return new ConversationEdit(flow, steps, texts);
     }
 
     static JsonObject Json(ConversationChange change)

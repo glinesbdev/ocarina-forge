@@ -21,7 +21,7 @@ public sealed class DialogWorkspaceTests : IDisposable
         catch (UnauthorizedAccessException) { }
     }
 
-    static ActionEvent Talk(string name, int next, int answers = 0) => new(name, next, 0, "EventTalk",
+    static ActionEvent Talk(string name, int next, int answers = 0) => new(name, next, 1, "EventTalk",
     [
         new("ChoiceNumber", answers), new("MessageId", "Talk/Test:Hello"),
     ]);
@@ -29,19 +29,21 @@ public sealed class DialogWorkspaceTests : IDisposable
     /// <summary>A question with two answers that both lead to two plain steps and a goodbye.</summary>
     static Flowchart Chart(string name)
     {
+        // The game's flag actor is what a patch needs to add a step.
+        var data = new FlowActor("GameDataActor", "", "", [GameFlow.SetFlag], [FlowPatching.FlagQuery], []);
         var talker = new FlowActor("Npc_EventStarter", "", "", ["EventTalk", "EventCameraMove"], ["EventQueryTalkChoice2"], []);
         FlowEvent[] events =
         [
             Talk("Ask", 1, answers: 2),
-            new SwitchEvent("Pick", 0, "EventQueryTalkChoice2", [], [new(0, 2), new(1, 3)]),
+            new SwitchEvent("Pick", 1, "EventQueryTalkChoice2", [], [new(0, 2), new(1, 3)]),
             Talk("Yes", 4),
             Talk("No", 4),
             // Two plain steps, which the tab folds into one card. The second answer links to the first.
-            new ActionEvent("Cam1", 5, 0, "EventCameraMove", []),
-            new ActionEvent("Cam2", 6, 0, "EventCameraMove", []),
+            new ActionEvent("Cam1", 5, 1, "EventCameraMove", []),
+            new ActionEvent("Cam2", 6, 1, "EventCameraMove", []),
             Talk("Bye", -1),
         ];
-        return new Flowchart(name, [talker], events, [new("Talk", 0, [])]);
+        return new Flowchart(name, [data, talker], events, [new("Talk", 0, [])]);
     }
 
     [Fact]
@@ -174,8 +176,8 @@ public sealed class DialogWorkspaceTests : IDisposable
         			search = node
         		if node is ItemList:
         			lists.append(node)
-        	# The characters of the open map come first, then the conversations.
-        	if search == null or lists.size() != 2:
+        	# The characters of the open map come first, then the conversations (the editor's own list of set flags is after).
+        	if search == null or lists.size() < 2:
         		fail("the search box or the list was not found")
         		finish()
         		return
@@ -206,6 +208,8 @@ public sealed class DialogWorkspaceTests : IDisposable
         	if not shown.any(func(text): return text.begins_with("Goes on at Cam1")):
         		fail("the second answer does not link to Cam1")
         	await go_to_folded(dialog)
+        	await change_a_line(dialog)
+        	await change_game_text(dialog)
         	await list_characters(dialog, lists[0], list)
         	var bottom
         	for node in walk(EditorInterface.get_base_control()):
@@ -259,6 +263,135 @@ public sealed class DialogWorkspaceTests : IDisposable
         	var view = scroll.get_global_rect().grow(1)
         	if not view.encloses(target.get_global_rect()):
         		fail("the step is at %s, outside the scroll area %s (scrolled %d, %d of at most %d, %d)" % [target.get_global_rect(), view, scroll.scroll_horizontal, scroll.scroll_vertical, scroll.get_h_scroll_bar().max_value, scroll.get_v_scroll_bar().max_value])
+
+        func button_of(dialog, text, tip = ""):
+        	for node in walk(dialog):
+        		if node is Button and node.text == text and (tip == "" or node.tooltip_text.begins_with(tip)):
+        			return node
+        	return null
+
+        func edit_file():
+        	return ProjectSettings.globalize_path("res://") + "mod/flows/Test_Talk.edit.json"
+
+        func saved():
+        	return FileAccess.file_exists(edit_file()) and FileAccess.get_file_as_string(edit_file()).contains("Hello there")
+
+        # A + adds a line, the fields change it, and undo and redo take it out and put it back.
+        func change_a_line(dialog):
+        	var add = button_of(dialog, "+", "Add a line or a flag")
+        	var field
+        	for node in walk(dialog):
+        		if node is TextEdit and node.placeholder_text.begins_with("What the character says"):
+        			field = node
+        	if add == null or field == null:
+        		fail("the + button or the line field was not found")
+        		return
+        	# The + is a menu: a line of text, or a flag to set.
+        	add.get_popup().id_pressed.emit(0)
+        	await wait(5)
+        	if not FileAccess.file_exists(edit_file()):
+        		fail("adding a line saved nothing")
+        		return
+        	if not field.is_visible_in_tree() or field.text != "New line":
+        		fail("the new line was not selected for editing: '%s'" % field.text)
+        	field.text = "Hello there"
+        	field.focus_exited.emit()
+        	await wait(5)
+        	if not saved():
+        		fail("the new text was not saved")
+        	var undo = button_of(dialog, "Undo")
+        	var redo = button_of(dialog, "Redo")
+        	undo.pressed.emit()
+        	await wait(5)
+        	if saved():
+        		fail("undo left the text")
+        	undo.pressed.emit()
+        	await wait(5)
+        	if FileAccess.file_exists(edit_file()):
+        		fail("a second undo left the added line")
+        	redo.pressed.emit()
+        	redo.pressed.emit()
+        	await wait(5)
+        	if not saved():
+        		fail("redo did not bring the text back")
+
+        func texts_file():
+        	return FileAccess.get_file_as_string(edit_file())
+
+        # A game line is written over from the card's own fields, and taken back.
+        func change_game_text(dialog):
+        	var card = panel_of(dialog, "Says", "Yes")
+        	if card == null:
+        		fail("the Says card of the step Yes was not found")
+        		return
+        	var click = InputEventMouseButton.new()
+        	click.button_index = MOUSE_BUTTON_LEFT
+        	click.pressed = true
+        	card.gui_input.emit(click)
+        	await wait(5)
+        	var field
+        	for node in walk(dialog):
+        		if node is TextEdit and node.placeholder_text.begins_with("The text to show instead"):
+        			field = node
+        	if field == null or not field.is_visible_in_tree() or field.text != "Game words":
+        		fail("the game's text was not offered for change: '%s'" % (field.text if field != null else "no field"))
+        		return
+        	field.text = "Changed words"
+        	field.focus_exited.emit()
+        	await wait(5)
+        	if not texts_file().contains('"texts"') or not texts_file().contains("Changed words") or not texts_file().contains("Talk/Test"):
+        		fail("the written-over text was not saved: " + texts_file())
+        		return
+        	if not dialog_has_label(dialog, "Changed words"):
+        		fail("the card does not show the new text")
+        	# Another game card must still be selectable once a text is written over.
+        	var other = panel_of(dialog, "Asks", "")
+        	if other == null:
+        		fail("the Asks card was not found")
+        		return
+        	other.gui_input.emit(click)
+        	await wait(5)
+        	var detail
+        	for node in walk(dialog):
+        		if node is RichTextLabel and node.bbcode_enabled and node.text.contains("[b]"):
+        			detail = node
+        	if detail == null or not detail.text.contains("[b]Asks[/b]"):
+        		fail("another card could not be selected after a text was changed: " + (detail.text if detail != null else "no detail"))
+        		return
+        	# Clicking away from a text that was typed but not left yet saves it and still moves the selection.
+        	card = panel_of(dialog, "Says", "Yes")
+        	card.gui_input.emit(click)
+        	await wait(5)
+        	field.text = "Typed then clicked away"
+        	other = panel_of(dialog, "Asks", "")
+        	# The box that has the keyboard lets go as the click lands, before the card hears the click, and that saves
+        	# and draws every card again: the card that is clicked is an old one by then.
+        	field.focus_exited.emit()
+        	other.gui_input.emit(click)
+        	await wait(5)
+        	for node in walk(dialog):
+        		if node is RichTextLabel and node.bbcode_enabled and node.text.contains("[b]"):
+        			detail = node
+        	if not detail.text.contains("[b]Asks[/b]"):
+        		fail("clicking away from a typed text lost the click: " + detail.text)
+        		return
+        	if not texts_file().contains("Typed then clicked away"):
+        		fail("clicking away did not save the typed text")
+        		return
+        	var restore = button_of(dialog, "Use the game's text again")
+        	card = panel_of(dialog, "Says", "Yes")
+        	card.gui_input.emit(click)
+        	await wait(5)
+        	restore.pressed.emit()
+        	await wait(5)
+        	if texts_file().contains('"texts"'):
+        		fail("taking the text back left it in the file")
+
+        func dialog_has_label(dialog, text):
+        	for node in walk(dialog):
+        		if node is Label and node.text == text:
+        			return true
+        	return false
 
         # With a map's actors open, the tab lists the characters that have a conversation and opens it.
         func list_characters(dialog, actors, found):

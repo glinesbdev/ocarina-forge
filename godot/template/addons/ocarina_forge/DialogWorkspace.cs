@@ -6,7 +6,8 @@ namespace OcarinaForge.Generated;
 
 /// <summary>
 /// The Dialog tab beside 2D, 3D and Script: a game conversation as cards. Game steps are locked and show the game's
-/// own line. This first version only reads; changes are still made in the Talk dock.
+/// own line. A "+" before a step adds a line of the project's own, which is kept in the same file as the Talk dock's
+/// changes (see DialogWorkspace.Editing.cs).
 /// </summary>
 [Tool]
 public partial class DialogWorkspace : HSplitContainer
@@ -32,8 +33,7 @@ public partial class DialogWorkspace : HSplitContainer
     readonly VBoxContainer _canvas = new() { SizeFlagsHorizontal = SizeFlags.ShrinkCenter };
     readonly RichTextLabel _detail = new()
     {
-        BbcodeEnabled = true, FitContent = false, SizeFlagsVertical = SizeFlags.ExpandFill,
-        CustomMinimumSize = new Vector2(DetailWidth, 0),
+        BbcodeEnabled = true, FitContent = true, CustomMinimumSize = new Vector2(DetailWidth, 0),
     };
 
     /// <summary>The characters of the open map with conversations, and the conversations of each.</summary>
@@ -90,10 +90,18 @@ public partial class DialogWorkspace : HSplitContainer
         _scroll.AddChild(new MarginContainer { Name = "Pad" }.WithChild(_canvas));
         middle.AddChild(_scroll);
         rest.AddChild(middle);
-        var right = new VBoxContainer { CustomMinimumSize = new Vector2(DetailWidth, 0) };
+        var right = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
         right.AddChild(new Label { Text = "Selected card" });
         right.AddChild(_detail);
-        rest.AddChild(right);
+        BuildEditing(bar, right);
+        BuildTexts(right);
+        // What is shown for a change is taller than the tab may be.
+        var side = new ScrollContainer
+        {
+            HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled, CustomMinimumSize = new Vector2(DetailWidth, 0),
+        };
+        side.AddChild(right);
+        rest.AddChild(side);
 
         _character.Pressed += () => Try(FindCharacter);
         _refresh.Pressed += () => Try(() => ScanMap(force: true));
@@ -308,6 +316,7 @@ public partial class DialogWorkspace : HSplitContainer
     void ShowCards()
     {
         foreach (var child in _canvas.GetChildren()) child.QueueFree();
+        ClearChosen();
         _cards.Clear();
         _byStep.Clear();
         _folds.Clear();
@@ -315,10 +324,10 @@ public partial class DialogWorkspace : HSplitContainer
         _detail.Text = "Click a card to read it.";
         if (_flow is null || _entries.ItemCount == 0) return;
         string entry = _entries.GetItemText(_entries.Selected);
-        var edit = Conversations.Read(_project, _flow.Name).Edit;
+        var edit = _edit = Conversations.Read(_project, _flow.Name).Edit;
         var cards = DialogCards.Build(_flow, entry, Lines().Plain, edit);
         _canvas.AddChild(Chain(cards));
-        _status.Text = (_flow.CannotChange ?? "You can change this conversation in the Talk dock. Editing here is coming.")
+        _status.Text = (_flow.CannotChange ?? "Click a + to add a line before a step, or a blue card to change it.")
             + $" {DialogCards.Count(cards)} steps from {entry}.";
     }
 
@@ -355,6 +364,7 @@ public partial class DialogWorkspace : HSplitContainer
             box.AddChild(hidden);
             return box;
         }
+        AddEditing(box, card);
         box.AddChild(Panel(card));
         if (card.Lanes.Count > 0)
         {
@@ -406,6 +416,7 @@ public partial class DialogWorkspace : HSplitContainer
             });
         panel.AddChild(inside);
         _cards[panel] = card;
+        panel.SetMeta(StepMeta, card.Kind == CardKind.Goto ? -1 : card.Step);
         if (card.Kind != CardKind.Goto && card.Step >= 0) _byStep.TryAdd(card.Step, panel);
         panel.GuiInput += input =>
         {
@@ -443,9 +454,35 @@ public partial class DialogWorkspace : HSplitContainer
         _scroll.ScrollHorizontal = Math.Max(0, (int)(at.X + panel.Size.X / 2 - _scroll.Size.X / 2));
     }
 
+    const string StepMeta = "ocarina_step";
+
     void Select(PanelContainer panel)
     {
-        if (_selected is not null && _cards.TryGetValue(_selected, out var before))
+        // A text box that still has the keyboard saves as the click lands, before this runs, and that draws every card
+        // again: the panel that was clicked is then an old one, though it still answers. Its step is kept on it so the
+        // same step's new card can be selected instead (a click on an old card must not be lost, or the selection stays
+        // where it was until something else redraws).
+        if (!_cards.ContainsKey(panel))
+        {
+            int old = panel.HasMeta(StepMeta) ? panel.GetMeta(StepMeta).AsInt32() : -1;
+            if (old < 0 || !_byStep.TryGetValue(old, out var current)) return;
+            panel = current;
+        }
+        var wanted = _cards[panel];
+        Try(CommitEditor);
+        Try(CommitText);
+        // Saving a typed text here draws every card again too: go on with the same step's new card.
+        if (!IsInstanceValid(panel) || !_cards.ContainsKey(panel))
+        {
+            if (wanted.Kind == CardKind.Goto || wanted.Step < 0 || !_byStep.TryGetValue(wanted.Step, out var again)) return;
+            panel = again;
+        }
+        if (_chosenPanel is not null && IsInstanceValid(_chosenPanel))
+            _chosenPanel.AddThemeStyleboxOverride("panel", ChangeStyle(selected: false));
+        _chosenPanel = null;
+        _chosen = null;
+        _editor.Visible = false;
+        if (_selected is not null && IsInstanceValid(_selected) && _cards.TryGetValue(_selected, out var before))
             _selected.AddThemeStyleboxOverride("panel", Style(before, selected: false));
         _selected = panel;
         var card = _cards[panel];
@@ -462,6 +499,7 @@ public partial class DialogWorkspace : HSplitContainer
                     + (entries.Count > 1 ? "\nA change here shows in all of them." : ""));
         }
         _detail.Text = string.Join('\n', lines);
+        ShowText(card);
     }
 
     static Color Accent(CardKind kind) => kind switch

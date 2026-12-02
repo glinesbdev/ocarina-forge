@@ -24,6 +24,8 @@ public enum CardKind
     Return,
     /// <summary>Something else the game does (a camera, an animation, a sound).</summary>
     Action,
+    /// <summary>A speech balloon of Navi's, whose line is in her balloon table.</summary>
+    Balloon,
     /// <summary>Several untouched steps that are not lines, shown as one.</summary>
     Folded,
     /// <summary>The conversation goes on at a step shown elsewhere.</summary>
@@ -50,6 +52,12 @@ public sealed class DialogCard
 
     /// <summary>For a flag card, the flag.</summary>
     public string Flag { get; init; } = "";
+
+    /// <summary>The <c>file:label</c> of the text a card shows, or empty (a balloon of Navi's whose line is not chosen).</summary>
+    public string Key { get; init; } = "";
+
+    /// <summary>The project has written its own text over the game's, which <see cref="Text"/> then holds.</summary>
+    public bool Replaced { get; init; }
 
     /// <summary>How many changes the project already has at this step.</summary>
     public int Changes { get; init; }
@@ -150,20 +158,31 @@ public static class DialogCards
             return cards;
         }
 
-        DialogCard Card(int at, CardKind kind, string title, string body = "", string flag = "") => new()
+        DialogCard Card(int at, CardKind kind, string title, string body = "", string flag = "", string key = "",
+            bool replaced = false) => new()
         {
-            Kind = kind, Step = at, Name = chart.Events[at].Name, Title = title, Text = body, Flag = flag,
-            Changes = edit?.At(chart.Events[at].Name).Count ?? 0,
+            Kind = kind, Step = at, Name = chart.Events[at].Name, Title = title, Text = body, Flag = flag, Key = key,
+            Replaced = replaced,
+            Changes = (edit?.At(chart.Events[at].Name).Count ?? 0) + (edit?.TextAt(chart.Events[at].Name) is null ? 0 : 1),
         };
 
         DialogCard Action(int at, ActionEvent step)
         {
             string actor = chart.Actors[step.Actor].Name;
+            var written = edit?.TextAt(step.Name);
             if (GameFlow.MessageKey(step) is { } key)
             {
                 bool asks = GameFlow.Choices(step.Parameters) > 0;
+                // A question's answers are part of its text, so only a line that does not ask can be written over.
+                var over = asks ? null : written;
                 return Card(at, asks ? CardKind.Ask : CardKind.Say, asks ? "Asks" : "Says",
-                    text(key) ?? "(the game's text was not found: " + key + ")");
+                    over?.Text ?? text(key) ?? "(the game's text was not found: " + key + ")", key: key, replaced: over is not null);
+            }
+            if (step.Action == GameFlow.NaviBalloon)
+            {
+                string shown = written is null ? "(Choose which of her lines this is, on the right.)" : written.Text;
+                return Card(at, CardKind.Balloon, "Navi's balloon", shown,
+                    key: written is null ? "" : $"{written.File}:{written.Label}", replaced: written is not null);
             }
             if (step.Action == GameFlow.SetFlag && Read(step.Parameters, "GameDataName") is string flag)
             {
