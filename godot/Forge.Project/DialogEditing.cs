@@ -63,6 +63,20 @@ public static class DialogEditing
         return start with { Say = "", Set = [new FlagValue(flags[0])] };
     }
 
+    /// <summary>
+    /// A change that takes the place of one of the game's own set-flag steps: it sets the same flag the other way, and the
+    /// conversation goes on to what followed the game's step. The user then edits it like any change of theirs.
+    /// </summary>
+    /// <param name="gameOn">The value the game's step sets.</param>
+    public static ConversationChange ReplacingFlag(IReadOnlyList<ConversationChange> held, string flag, bool gameOn)
+    {
+        if (held.Any(item => item.When is null))
+            throw new InvalidOperationException(
+                "This step already has a change that always happens. Choose it, and set its \"After it\" to \"In place of "
+                + "the game's step\" to change what the game's flag step does.");
+        return new ConversationChange(Set: [new FlagValue(flag, !gameOn)], Then: ConversationThen.Instead);
+    }
+
     /// <summary>True for a change that only sets flags: it says nothing.</summary>
     public static bool SetsOnly(ConversationChange change) => change.Say.Trim().Length == 0 && change.Set.Count > 0;
 

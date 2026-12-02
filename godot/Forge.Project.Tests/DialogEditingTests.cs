@@ -102,6 +102,21 @@ public sealed class DialogEditingTests
     }
 
     [Fact]
+    public void AChangeInPlaceOfAGameFlagSetsItTheOtherWay()
+    {
+        var on = DialogEditing.ReplacingFlag([], "Seen", gameOn: true);
+        Assert.Equal([new FlagValue("Seen", false)], on.Set);
+        Assert.Equal(ConversationThen.Instead, on.Then);
+        Assert.Null(on.When);
+        Assert.Equal("", on.Say);
+        Assert.Equal([new FlagValue("Seen")], DialogEditing.ReplacingFlag([When("A")], "Seen", gameOn: false).Set);
+
+        // A step that already has an always-change cannot take another: the user edits that one.
+        Assert.Throws<InvalidOperationException>(() => DialogEditing.ReplacingFlag([Always()], "Seen", true));
+        Assert.Equal(2, DialogEditing.Add([When("A")], on).Count);
+    }
+
+    [Fact]
     public void KeepsChangesThroughText()
     {
         var changes = new List<ConversationChange>

@@ -35,6 +35,10 @@ public partial class DialogWorkspace
     readonly Godot.Button _down = new() { Text = "Move down" };
     readonly Godot.Button _remove = new() { Text = "Remove" };
 
+    readonly VBoxContainer _gameFlagGroup = new() { Visible = false };
+    readonly Label _gameFlagNote = new() { AutowrapMode = TextServer.AutowrapMode.WordSmart, CustomMinimumSize = new Vector2(180, 0) };
+    readonly Godot.Button _gameFlagChange = new() { Text = "Change what it sets" };
+
     /// <summary>The changes the project has at each step of the open conversation.</summary>
     ConversationEdit? _edit;
     /// <summary>The blue card drawn for each change, with the step it is at and its place among that step's.</summary>
@@ -89,6 +93,13 @@ public partial class DialogWorkspace
         _editor.AddChild(row);
         _editor.AddChild(_remove);
         right.AddChild(_editor);
+
+        _gameFlagGroup.AddChild(new HSeparator());
+        _gameFlagGroup.AddChild(new Label { Text = "Change this flag" });
+        _gameFlagGroup.AddChild(_gameFlagNote);
+        _gameFlagGroup.AddChild(_gameFlagChange);
+        right.AddChild(_gameFlagGroup);
+        _gameFlagChange.Pressed += () => Try(ChangeGameFlag);
 
         _when.ItemSelected += _ => Try(CommitEditor);
         _flagPick.ItemSelected += _ => Try(CommitEditor);
@@ -229,6 +240,37 @@ public partial class DialogWorkspace
         _say.SelectAll();
     }
 
+    /// <summary>The card of one of the game's set-flag steps whose flag the fields offer to change.</summary>
+    DialogCard? _gameFlagFor;
+
+    /// <summary>Shows what the selected game card sets, and a button to change it, for a set-flag step.</summary>
+    void ShowGameFlag(DialogCard card)
+    {
+        _gameFlagFor = null;
+        bool can = CanChange(card) && card.Kind == CardKind.SetFlag && card.Flag.Length > 0;
+        _gameFlagGroup.Visible = can;
+        if (!can) return;
+        _gameFlagFor = card;
+        var held = _edit?.At(card.Name) ?? [];
+        bool replaced = held.Any(item => item.Then == ConversationThen.Instead);
+        _gameFlagNote.Text = replaced
+            ? "Your change here takes the place of this step. Choose the blue card above it to edit it."
+            : $"The game sets {card.Flag} {(GameSetsOn(card) ? "on" : "off")} here. A change of yours can set it the other way, "
+              + "or set another flag, in its place.";
+        _gameFlagChange.Disabled = replaced;
+    }
+
+    static bool GameSetsOn(DialogCard card) => card.Text.EndsWith("→ on", StringComparison.Ordinal);
+
+    /// <summary>Puts a change of the project's in place of the game's set-flag step, set the other way, and selects it.</summary>
+    void ChangeGameFlag()
+    {
+        if (_gameFlagFor is not { } card || _flow is null) return;
+        string step = card.Name;
+        var made = DialogEditing.ReplacingFlag(Held(step), card.Flag, GameSetsOn(card));
+        Apply(step, current => DialogEditing.Add(current, made), after => after.FindIndex(item => ReferenceEquals(item, made)));
+    }
+
     /// <summary>Selects a blue card and shows its fields.</summary>
     void ChooseChange(PanelContainer panel)
     {
@@ -236,6 +278,8 @@ public partial class DialogWorkspace
         CommitEditor();
         CommitText();
         _textGroup.Visible = false;
+        _gameFlagGroup.Visible = false;
+        _gameFlagFor = null;
         _textFor = null;
         if (!_changePanels.TryGetValue(panel, out var at) || !IsInstanceValid(panel)) return;
         var held = Held(at.Step);
@@ -247,7 +291,9 @@ public partial class DialogWorkspace
         _chosenPanel = panel;
         _chosen = at;
         panel.AddThemeStyleboxOverride("panel", ChangeStyle(selected: true, _greens.Contains(panel)));
-        _detail.Text = $"[b]Your change[/b]\nBefore the game's step {at.Step}.";
+        _detail.Text = held[at.Index].Then == ConversationThen.Instead
+            ? $"[b]Your change[/b]\nIn place of the game's step {at.Step}."
+            : $"[b]Your change[/b]\nBefore the game's step {at.Step}.";
         Fill(held[at.Index]);
         _editor.Visible = true;
     }
@@ -438,6 +484,8 @@ public partial class DialogWorkspace
         _changePanels.Clear();
         _greens.Clear();
         _textGroup.Visible = false;
+        _gameFlagGroup.Visible = false;
+        _gameFlagFor = null;
         _textFor = null;
         _chosen = null;
         _chosenPanel = null;

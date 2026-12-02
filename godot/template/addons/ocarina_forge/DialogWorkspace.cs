@@ -500,6 +500,7 @@ public partial class DialogWorkspace : HSplitContainer
         }
         _detail.Text = string.Join('\n', lines);
         ShowText(card);
+        ShowGameFlag(card);
     }
 
     static Color Accent(CardKind kind) => kind switch
