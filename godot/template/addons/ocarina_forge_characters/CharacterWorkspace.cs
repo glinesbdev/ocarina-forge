@@ -264,9 +264,13 @@ public partial class CharacterWorkspace : HSplitContainer
                 Text = $"▸ {title}  ({tree.Nodes} nodes, {tree.Commands.Count} commands)", Flat = true,
                 Alignment = HorizontalAlignment.Left, TooltipText = tree.Source.Length > 0 ? $"From {tree.Source}" : "",
             };
+            Control? editor = null;
             toggle.Pressed += () =>
             {
                 body.Visible = !body.Visible;
+                // The constants are read the first time the tree is opened.
+                if (body.Visible && editor is null && tree.Source == "the actor's pack" && tree.Problem.Length == 0)
+                    body.AddChild(editor = ConstantsEditor(profile.Gyaml, tree.File));
                 toggle.Text = $"{(body.Visible ? "▾" : "▸")} {title}  ({tree.Nodes} nodes, {tree.Commands.Count} commands)";
             };
             _page.AddChild(toggle);
@@ -282,6 +286,122 @@ public partial class CharacterWorkspace : HSplitContainer
             if (tree.Data.Count > 30) body.AddChild(Wrapped($"  and {tree.Data.Count - 30} more"));
             _page.AddChild(body);
         }
+    }
+
+    /// <summary>
+    /// The constants of one of the actor's own trees, to change one at a time. A change is kept in the project
+    /// (<c>mod/characters</c>) and goes into the exported mod as a changed copy of the tree.
+    /// </summary>
+    Control ConstantsEditor(string gyaml, string treeFile)
+    {
+        var box = new VBoxContainer();
+        var status = new Label { AutowrapMode = TextServer.AutowrapMode.WordSmart, CustomMinimumSize = new Vector2(300, 0) };
+        box.AddChild(new HSeparator());
+        box.AddChild(new Label { Text = "Change this tree's constants" });
+        List<TreeConstant> constants;
+        TreeSlot? slot;
+        try
+        {
+            var dump = Dump();
+            string pack = $"Pack/Actor/{gyaml}.pack.zs";
+            var files = new SarcArchive(dump.Read(dump.Exists(pack) ? pack : pack[..^3]));
+            constants = CharacterEdits.Constants(AinbFile.Read(files.Read(treeFile)));
+            slot = CharacterEdits.FindSlot(files, gyaml, treeFile);
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or ImportException or IOException or KeyNotFoundException)
+        {
+            box.AddChild(Wrapped("The tree could not be read: " + ex.Message));
+            return box;
+        }
+        if (slot is null)
+        {
+            box.AddChild(Wrapped("No component of this actor names this tree, so a changed copy cannot be given to it. "
+                + "Only the tree the actor's event performer names can be changed."));
+            return box;
+        }
+        box.AddChild(Wrapped($"A changed copy is given to the game's actor through its {slot.Component} component ({slot.Path}) "
+            + "when you export the mod. Not yet seen in the game."));
+
+        var filter = new LineEdit { PlaceholderText = "Part of a node or constant's name", ClearButtonEnabled = true };
+        var list = new ItemList { CustomMinimumSize = new Vector2(0, 220), SizeFlagsHorizontal = SizeFlags.ExpandFill };
+        var value = new LineEdit { PlaceholderText = "New value", Editable = false, SizeFlagsHorizontal = SizeFlags.ExpandFill };
+        var set = new Godot.Button { Text = "Change", Disabled = true };
+        var reset = new Godot.Button { Text = "Put back", Disabled = true, TooltipText = "Back to the game's value" };
+        var shown = new List<TreeConstant>();
+        var row = new HBoxContainer();
+        row.AddChild(value);
+        row.AddChild(set);
+        row.AddChild(reset);
+
+        void Refill()
+        {
+            var changed = CharacterEdits.Read(_project, gyaml).Edits.FirstOrDefault(edit => edit.Tree == treeFile)?.Changes ?? [];
+            string part = filter.Text.Trim();
+            shown = constants.Where(item => part.Length == 0
+                    || item.Name.Contains(part, StringComparison.OrdinalIgnoreCase)
+                    || item.NodeTitle.Contains(part, StringComparison.OrdinalIgnoreCase)).Take(300).ToList();
+            list.Clear();
+            foreach (var item in shown)
+            {
+                var mine = changed.FirstOrDefault(change => change.Node == item.Node && change.Kind == item.Kind && change.Name == item.Name);
+                list.AddItem($"node {item.Node} {ActorBehaviour.Humanize(item.NodeTitle)}: {item.Name} = "
+                    + (mine is null ? CharacterEdits.Show(item.Value) : $"{mine.Value}   (game: {CharacterEdits.Show(item.Value)})"));
+            }
+            status.Text = $"{changed.Count} changed. {constants.Count} constants" + (shown.Count < constants.Count && part.Length == 0 ? ", the first 300 shown." : ".");
+        }
+
+        filter.TextChanged += _ => Refill();
+        list.ItemSelected += at =>
+        {
+            var item = shown[(int)at];
+            var mine = CharacterEdits.Read(_project, gyaml).Edits.FirstOrDefault(edit => edit.Tree == treeFile)?.Changes
+                .FirstOrDefault(change => change.Node == item.Node && change.Kind == item.Kind && change.Name == item.Name);
+            value.Editable = true;
+            value.Text = mine?.Value ?? CharacterEdits.Show(item.Value);
+            value.PlaceholderText = $"A {item.Type}";
+            set.Disabled = false;
+            reset.Disabled = mine is null;
+        };
+        set.Pressed += () => Try(() => Apply(false));
+        reset.Pressed += () => Try(() => Apply(true));
+        value.TextSubmitted += _ => Try(() => Apply(false));
+
+        void Apply(bool remove)
+        {
+            var at = list.GetSelectedItems();
+            if (at.Length == 0) return;
+            int keep = at[0];
+            var item = shown[keep];
+            if (!remove)
+            {
+                var (_, problem) = CharacterEdits.Parse(item.Type, value.Text);
+                if (problem is not null)
+                {
+                    status.Text = problem;
+                    return;
+                }
+            }
+            try
+            {
+                CharacterEdits.Put(_project, gyaml, treeFile, new TreeChange(item.Node, item.Kind, item.Name, value.Text.Trim()), remove);
+            }
+            catch (Exception ex) when (ex is InvalidOperationException or IOException or UnauthorizedAccessException)
+            {
+                status.Text = ex.Message;
+                return;
+            }
+            Refill();
+            list.Select(keep);
+            list.EmitSignal(ItemList.SignalName.ItemSelected, keep);
+            status.Text += remove ? " Put back." : " Saved. Export the mod to try it.";
+        }
+
+        box.AddChild(filter);
+        box.AddChild(list);
+        box.AddChild(row);
+        box.AddChild(status);
+        Refill();
+        return box;
     }
 
     void DrawAnimations(CharacterProfile profile)

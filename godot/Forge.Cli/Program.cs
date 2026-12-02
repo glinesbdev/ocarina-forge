@@ -173,6 +173,13 @@ public static class Generator
             foreach (var reason in reasons) Console.WriteLine($"{reason.Value} x {reason.Key}");
             return 0;
         }
+        if (args.Length == 4 && args[2] == "export")
+        {
+            var warnings = new List<string>();
+            Console.WriteLine(CharacterExport.Compile(dump, args[3], warnings) ?? "(nothing to export)");
+            foreach (string warning in warnings) Console.WriteLine("warning: " + warning);
+            return 0;
+        }
         if (args.Length == 2)
         {
             var report = ActorBehaviour.Read(dump, args[1]);
@@ -194,6 +201,16 @@ public static class Generator
             if (args[2].EndsWith(".ainb", StringComparison.Ordinal))
             {
                 var tree = AinbFile.Read(files.Read(args[2]));
+                if (args.Length > 3 && args[3] == "constants")
+                {
+                    var slot = CharacterEdits.FindSlot(files, args[1], args[2]);
+                    Console.WriteLine(slot is null ? "no component names this tree" : $"named by {slot.Component}: {slot.Path}");
+                    var constants = CharacterEdits.Constants(tree);
+                    Console.WriteLine($"{constants.Count} constants");
+                    foreach (var item in constants.Take(15))
+                        Console.WriteLine($"  node {item.Node} {item.NodeTitle}: {item.Kind} {item.Name} ({item.Type}) = {CharacterEdits.Show(item.Value)}");
+                    return 0;
+                }
                 Console.WriteLine($"{tree.Name} [{tree.Category}] {tree.Commands.Count} commands, {tree.Nodes.Count} nodes, {tree.Blackboard.Count} blackboard");
                 foreach (var command in tree.Commands.Take(args.Length > 3 ? 100 : 12))
                 {

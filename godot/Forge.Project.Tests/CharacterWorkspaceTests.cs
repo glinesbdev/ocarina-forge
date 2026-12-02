@@ -54,6 +54,20 @@ public sealed class CharacterWorkspaceTests : IDisposable
             [new Flowchart(Npc, [talker],
                 [new ActionEvent("Ask", -1, 0, "EventTalk", [new("ChoiceNumber", 0), new("MessageId", "Talk/Test:Hello")])],
                 [new("Talk", 0, [])])], [])));
+        // The actor's event performer names an event tree of its pack, which the tab lets the user change.
+        Game(dump, $"Pack/Actor/{Npc}.pack", SarcArchive.Pack(new Dictionary<string, byte[]>
+        {
+            [$"Actor/{Npc}.engine__actor__ActorParam.bgyml"] = BymlWriter.Dump(new Dictionary<string, object?>
+            {
+                ["Components"] = new Dictionary<string, object?>
+                {
+                    ["EventPerformerRef"] = "?Component/EventPerformerParam/T.engine__component__EventPerformerParam.bgyml",
+                },
+            }),
+            ["Component/EventPerformerParam/T.engine__component__EventPerformerParam.bgyml"] =
+                BymlWriter.Dump(new Dictionary<string, object?> { ["EventUniqueAin"] = "Work/AI/Root/Event/T.event.root.ain" }),
+            ["AI/T.event.root.ainb"] = SyntheticAinb.Write(),
+        }));
         Game(dump, "Mals/USen.Product.110.sarc", SarcArchive.Pack(new Dictionary<string, byte[]>
         {
             ["Talk/Test.msbt"] = SyntheticMsbt.Write([("Hello", "Game words"u8.ToArray())]),
@@ -68,7 +82,8 @@ public sealed class CharacterWorkspaceTests : IDisposable
         Directory.CreateDirectory(probe);
         File.WriteAllText(Path.Combine(probe, "plugin.cfg"),
             "[plugin]\nname=\"Character check\"\ndescription=\"\"\nauthor=\"\"\nversion=\"1\"\nscript=\"check.gd\"\n");
-        File.WriteAllText(Path.Combine(probe, "check.gd"), Check.Replace("__NPC__", Npc));
+        File.WriteAllText(Path.Combine(probe, "check.gd"),
+            Check.Replace("__NPC__", Npc).Replace("__PROJECT__", project.Replace('\\', '/')));
         string shell = Path.Combine(project, "project.godot");
         const string characters = "\"res://addons/ocarina_forge_characters/plugin.cfg\"";
         string settings = File.ReadAllText(shell);
@@ -211,6 +226,36 @@ public sealed class CharacterWorkspaceTests : IDisposable
         		fail("the Dialog tab did not show")
         	elif find(dialog, "Label", "__NPC__") == null:
         		fail("the Dialog tab did not open the conversation")
+        	# A constant of the actor's own event tree is changed and kept in the project.
+        	var fold = await wait_for(tab, "Button", "T.event.root.ainb")
+        	if fold == null:
+        		fail("the event tree is not listed")
+        	else:
+        		fold.pressed.emit()
+        		await wait(5)
+        		var constants = await wait_for(tab, "Label", "Change this tree")
+        		if constants == null:
+        			fail("the constants are not offered")
+        		else:
+        			var rows = null
+        			for node in walk(tab):
+        				if node is ItemList and node.item_count > 0 and node.get_item_text(0).contains("Count"):
+        					rows = node
+        			if rows == null:
+        				fail("the constants are not listed")
+        			else:
+        				rows.select(0)
+        				rows.item_selected.emit(0)
+        				var box = find(tab, "LineEdit", "")
+        				for node in walk(tab):
+        					if node is LineEdit and node.placeholder_text == "A int":
+        						box = node
+        				box.text = "9"
+        				find(tab, "Button", "Change").pressed.emit()
+        				await wait(5)
+        				var kept = "__PROJECT__/mod/characters/__NPC__.edit.json"
+        				if not FileAccess.file_exists(kept) or not FileAccess.get_file_as_string(kept).contains('"value": "9"'):
+        					fail("the change was not kept in the project: " + kept)
         	# Playing a clip is the editor's own panel: the model scene opens with its AnimationPlayer selected.
         	var scene = "res://models/__NPC__/__NPC__.tscn"
         	if not FileAccess.file_exists(scene):

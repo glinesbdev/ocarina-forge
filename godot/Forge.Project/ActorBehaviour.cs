@@ -57,6 +57,25 @@ public static class ActorBehaviour
         return new ActorBehaviourReport(gyaml, trees, notes);
     }
 
+    /// <summary>
+    /// The components an actor has by their reference (<c>EventPerformerRef</c>) and the reference's file, through its
+    /// <c>$parent</c> chain with the child's value in place of the parent's.
+    /// </summary>
+    public static Dictionary<string, string> Components(SarcArchive files, string gyaml)
+    {
+        var found = new Dictionary<string, string>(StringComparer.Ordinal);
+        string member = $"Actor/{gyaml}.engine__actor__ActorParam.bgyml";
+        for (int depth = 0; depth < 16 && files.TryRead(member, out var bytes); depth++)
+        {
+            if (Byml.Load(bytes) is not Dictionary<string, object?> parameters) break;
+            foreach (var (key, value) in parameters.GetValueOrDefault("Components") as Dictionary<string, object?> ?? [])
+                if (value is string { Length: > 0 } file) found.TryAdd(key, file);
+            if (parameters.GetValueOrDefault("$parent") is not string parent) break;
+            member = Member(parent);
+        }
+        return found;
+    }
+
     /// <summary>The BSA component's tree slots, through the actor's component chain, the child's value first.</summary>
     static IEnumerable<(string Key, string Path)> BsaTrees(SarcArchive files, string gyaml, List<string> notes)
     {
@@ -80,7 +99,8 @@ public static class ActorBehaviour
             if (bsa.GetValueOrDefault(key) is string { Length: > 0 } path) yield return (key, path);
     }
 
-    static string Member(string reference)
+    /// <summary>A component reference as the member of the actor's pack that holds it.</summary>
+    public static string Member(string reference)
     {
         string path = reference.TrimStart('?');
         if (path.StartsWith("Work/", StringComparison.Ordinal)) path = path["Work/".Length..];

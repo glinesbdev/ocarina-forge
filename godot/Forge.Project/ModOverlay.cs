@@ -59,6 +59,7 @@ public static class ModOverlay
             - `patches/`: Longshot typed patches (`*.json`): `flow`, `flags`, `ops`, `rows`, `placements`, `texts`, `rails`.
             - `flags.json`: the on/off and number flags your mod adds ("Flags" in the dock writes it).
             - `flows/`: your changes to the game's conversations ("Talk" in the dock writes them).
+            - `characters/`: your changes to what a game character does ("Character" tab, Behaviour section, writes them).
             - `data/`: copies of the game's data files to edit ("Edit a game file" in the dock). The mod gets only what
               you changed.
             - `romfs/`: whole files, or files inside a pack (`romfs/Pack/Actor/X.pack.zs/<path in the pack>`).
@@ -106,6 +107,8 @@ public static class ModOverlay
                 || path.EndsWith(".import", StringComparison.Ordinal)
                 || path.EndsWith(".uid", StringComparison.Ordinal)) continue;
             // Written as patches below.
+            if (parts.Length == 2 && parts[0] == CharacterEdits.Folder && path.EndsWith(CharacterEdits.Suffix, StringComparison.Ordinal)
+                && CharacterEdits.ValidName(parts[1][..^CharacterEdits.Suffix.Length])) continue;
             if (path == ProjectFlags.FileName || (parts.Length == 2 && parts[0] == Conversations.Folder
                     && path.EndsWith(Conversations.Suffix, StringComparison.Ordinal)
                     && Conversations.ValidName(parts[1][..^Conversations.Suffix.Length]))) continue;
@@ -197,6 +200,13 @@ public static class ModOverlay
             warnings.Add($"{Folder}/{Conversations.Folder}: conversation changes are not exported. The Longshot that "
                 + "reads this mods folder has no flow patches.");
 
+        // The project's changes to actors' behaviour trees are a content module.
+        string? characters = null;
+        if (current) characters = CharacterExport.Compile(dump, projectDir, warnings);
+        else if (CharacterEdits.Changed(projectDir).Count > 0)
+            warnings.Add($"{Folder}/{CharacterEdits.Folder}: changes to actors are not exported. The Longshot that reads "
+                + "this mods folder has no content module.");
+
         if (!current && (textures.Count > 0 || music.Count > 0))
         {
             warnings.Add($"{Folder}: textures and music are not exported. The Longshot that reads this mods folder "
@@ -219,11 +229,26 @@ public static class ModOverlay
             else
             {
                 files.AddRange(music.Select(item => (item.Path, item.Data)));
-                var module = new StringBuilder("// Written by Ocarina Forge from the files of mod/music.\n")
+                var module = new StringBuilder(characters is null ? "" : characters + "\n")
+                    .Append("// Written by Ocarina Forge from the files of mod/music.\n")
                     .Append("import { sound } from \"longshot/content\";\n\n");
                 foreach (var item in music)
                     module.Append($"sound({{ replace: \"{item.Stream}\", file: \"{item.Path}\" }});\n");
                 files.Add((ContentModule, new UTF8Encoding(false).GetBytes(module.ToString())));
+                manifest = manifest with { Content = ContentModule };
+            }
+        }
+        if (characters is not null && music.Count == 0)
+        {
+            if (textures.Count > 0)
+                warnings.Add($"{Folder}/{CharacterEdits.Folder}: not exported. Longshot does not let one mod hold both "
+                    + "textures and a content module: export the textures as a mod of their own.");
+            else if (manifest.Own is not null || files.Any(file => file.Path == ContentModule))
+                warnings.Add($"{Folder}/{CharacterEdits.Folder}: not exported, because you have your own manifest or "
+                    + $"{ContentModule}. Declare the changes in your content module with changeActor().");
+            else
+            {
+                files.Add((ContentModule, new UTF8Encoding(false).GetBytes(characters)));
                 manifest = manifest with { Content = ContentModule };
             }
         }
