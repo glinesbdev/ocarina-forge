@@ -81,6 +81,19 @@ public sealed class EditorFeatureTests : IDisposable
         // Closing the project put back the profile the user had, which was none.
         string saved = File.ReadAllText(Directory.EnumerateFiles(Path.Combine(_root, "config", "Godot"), "editor_settings-*.tres").First());
         Assert.Contains("_default_feature_profile = \"\"", saved);
+
+        // A profile of the user's own is left on, and Forge's is still made so that the editor lists it.
+        File.Delete(profile);
+        string folder = Path.GetDirectoryName(profile)!;
+        File.WriteAllText(Path.Combine(folder, "Mine.profile"),
+            "{\n\t\"disabled_classes\": [],\n\t\"disabled_editors\": [],\n\t\"disabled_features\": [],\n\t\"disabled_properties\": [],\n\t\"type\": \"feature_profile\"\n}");
+        string editorSettings = Directory.EnumerateFiles(Path.Combine(_root, "config", "Godot"), "editor_settings-*.tres").First();
+        File.WriteAllText(editorSettings, File.ReadAllText(editorSettings).Replace("_default_feature_profile = \"\"", "_default_feature_profile = \"Mine\""));
+        var third = await Start(godot, project);
+        Assert.True(File.Exists(profile), third);
+        Assert.Contains("FEATURES profile Mine", third);
+        Assert.Contains("FEATURES tabs 2D=true 3D=true Script=true Game=true Store=true", third);
+        Assert.Contains("_default_feature_profile = \"Mine\"", File.ReadAllText(editorSettings));
     }
 
     async Task<string> Start(string godot, string project)

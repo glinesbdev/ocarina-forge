@@ -21,8 +21,8 @@ public partial class ScriptsWorkspace : HSplitContainer
     };
     readonly LineEdit _program = new()
     {
-        PlaceholderText = "Longshot.exe, or longshot-builder.exe",
-        TooltipText = "Longshot's program, which checks the scripts the way the game will read them.",
+        PlaceholderText = "longshot-builder.exe",
+        TooltipText = "Longshot's builder, which checks the scripts the way the game will read them. Not the game: longshot.exe and longshot-game.exe are refused.",
     };
     readonly Label _name = new() { Text = "No script open", SizeFlagsHorizontal = SizeFlags.ExpandFill };
     readonly Godot.Button _save = new() { Text = "Save" };
@@ -67,7 +67,7 @@ public partial class ScriptsWorkspace : HSplitContainer
         left.AddChild(scroll);
         left.AddChild(_detect);
         left.AddChild(new HSeparator());
-        left.AddChild(new Label { Text = "Longshot program" });
+        left.AddChild(new Label { Text = "Longshot builder" });
         left.AddChild(_program);
         AddChild(left);
 
@@ -316,7 +316,8 @@ public partial class ScriptsWorkspace : HSplitContainer
         if (path == ModScripts.Program(_project)) return;
         ModScripts.SetProgram(_project, path);
         _program.Text = path;
-        if (path.Length > 0 && !File.Exists(path)) _status.Text = "That file is not there.";
+        // The program is only started if it is a builder: the game must never be started by a check.
+        if (path.Length > 0 && ScriptCheck.Refusal(path) is { } why) _status.Text = why;
         else RunCheckSoon();
     }
 
@@ -339,7 +340,7 @@ public partial class ScriptsWorkspace : HSplitContainer
         string program = ModScripts.Program(_project);
         if (program.Length == 0)
         {
-            _status.Text = "Set the Longshot program on the left to check the scripts.";
+            _status.Text = "Set the Longshot builder on the left to check the scripts.";
             return;
         }
         // One check at a time; a change made while it runs gets another when it ends.

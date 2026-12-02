@@ -39,11 +39,14 @@ static class EditorFeatures
         if (!IsWanted()) return "";
         var editor = EditorInterface.Singleton;
         string current = editor.GetCurrentFeatureProfile();
-        if (current == ProfileName) return "";
-        if (current.Length > 0) return $"Your editor feature profile \"{current}\" is in use, so Forge left the editor's features as they are.";
+        // The file is made whatever profile is on, so that Manage Feature Profiles lists it.
         string path = ProfilePath();
         bool known = Godot.FileAccess.FileExists(path);
         Write(path);
+        if (current == ProfileName) return "";
+        if (current.Length > 0)
+            return $"Your editor feature profile \"{current}\" is on, so Forge left it. To hide Script, Game and Asset Store, "
+                + $"choose \"{ProfileName}\" in Editor > Manage Feature Profiles (the editor lists it after a restart).";
         // The editor lists the profiles when it starts: a profile it has not seen cannot be switched to until it restarts.
         if (!known)
         {

@@ -23,10 +23,27 @@ public static class ScriptCheck
     /// <summary>Notes that are about publishing a mod, which a mod for oneself does not need.</summary>
     static readonly string[] Quiet = ["manifest.license", "manifest.local"];
 
+    /// <summary>
+    /// Why this program must not be run for a check, or null. A check starts the program, and a program that is the game
+    /// (<c>longshot.exe</c> beside its <c>romfs</c> folder, <c>longshot-game.exe</c>, the launcher's <c>Longshot.exe</c>)
+    /// would start the game. Only a builder is run.
+    /// </summary>
+    public static string? Refusal(string program)
+    {
+        if (program.Length == 0) return "Set the Longshot builder (longshot-builder.exe) to check the scripts.";
+        if (!File.Exists(program)) return "That file is not there.";
+        string name = Path.GetFileNameWithoutExtension(program);
+        string? folder = Path.GetDirectoryName(Path.GetFullPath(program));
+        bool game = folder is not null && Directory.Exists(Path.Combine(folder, "romfs"));
+        if (!name.Contains("builder", StringComparison.OrdinalIgnoreCase) || game)
+            return $"{Path.GetFileName(program)} is not the Longshot builder, and may start the game, so it is not run. "
+                + "Use the builder: longshot-builder.exe (LongshotBuilder.exe).";
+        return null;
+    }
+
     public static ScriptCheckResult Run(string program, string projectDir, string modId, TimeSpan? limit = null)
     {
-        if (program.Length == 0 || !File.Exists(program))
-            return Failed("Set the Longshot program (Longshot.exe, or longshot-builder) to check the scripts.");
+        if (Refusal(program) is { } refusal) return Failed(refusal);
         string folder = Path.Combine(Path.GetTempPath(), "forge-scriptcheck-" + Guid.NewGuid().ToString("N"));
         try
         {
@@ -98,7 +115,7 @@ public static class ScriptCheck
         try
         {
             int start = json.IndexOf('{');
-            if (start < 0) return Failed("The program answered nothing a check could be read from.");
+            if (start < 0) return Failed("The program answered nothing a check could be read from. It may not be the Longshot builder.");
             using var document = JsonDocument.Parse(json[start..]);
             var root = document.RootElement;
             bool ok = root.TryGetProperty("ok", out var flag) && flag.ValueKind == JsonValueKind.True;

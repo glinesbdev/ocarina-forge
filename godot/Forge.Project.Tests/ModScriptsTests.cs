@@ -131,6 +131,30 @@ public sealed class ModScriptsTests : IDisposable
         Assert.False(ScriptCheck.Run("", _project, "local/test").Ran);
     }
 
+    [Fact]
+    public void NeverRunsTheGameForACheck()
+    {
+        string game = Path.Combine(_root, "game");
+        Directory.CreateDirectory(Path.Combine(game, "romfs"));
+        foreach (string name in new[] { "longshot.exe", "Longshot.exe", "longshot-game.exe", "longshot-builder.exe" })
+            File.WriteAllText(Path.Combine(game, name), "x");
+        // Beside a romfs folder it is the game's own folder, whatever it is called.
+        Assert.NotNull(ScriptCheck.Refusal(Path.Combine(game, "longshot-builder.exe")));
+        string tools = Path.Combine(_root, "tools");
+        Directory.CreateDirectory(tools);
+        foreach (string name in new[] { "longshot.exe", "Longshot.exe", "longshot-game.exe", "LongshotBuilder.exe", "longshot-builder.exe" })
+            File.WriteAllText(Path.Combine(tools, name), "x");
+        foreach (string name in new[] { "longshot.exe", "Longshot.exe", "longshot-game.exe" })
+        {
+            Assert.NotNull(ScriptCheck.Refusal(Path.Combine(tools, name)));
+            Assert.False(ScriptCheck.Run(Path.Combine(tools, name), _project, "local/test").Ran);
+        }
+        Assert.Null(ScriptCheck.Refusal(Path.Combine(tools, "longshot-builder.exe")));
+        Assert.Null(ScriptCheck.Refusal(Path.Combine(tools, "LongshotBuilder.exe")));
+        Assert.NotNull(ScriptCheck.Refusal(""));
+        Assert.NotNull(ScriptCheck.Refusal(Path.Combine(tools, "missing-builder.exe")));
+    }
+
     /// <summary>The real program, where this PC has it (Longshot's builder, built for the game).</summary>
     [Fact]
     public void LongshotsCheckFindsAMistakeInAScript()
