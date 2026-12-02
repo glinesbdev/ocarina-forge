@@ -21,6 +21,37 @@ public static partial class ProjectEmitter
             var request = ManifestStore.LoadRequest(projectDir);
             var dump = DumpFolder.Open(request.Dump);
             if (request.ModelsOnly) return GenerateCatalog(projectDir, request, dump);
+            foreach (var _ in Steps(full, projectDir, request, dump)) { }
+            GD.Print("generate done");
+            return 0;
+        }
+        catch (Exception exc)
+        {
+            GD.PrintErr(exc);
+            GD.Print("generate failed");
+            return 1;
+        }
+    }
+
+    /// <summary>Where a stepped import is: what it is doing, and how many of its maps are finished.</summary>
+    public sealed record GenerateStep(string Message, int Done, int Total);
+
+    /// <summary>
+    /// The same import as <see cref="Generate"/>, one map or model batch at a time, so that a caller can show
+    /// progress and stop between steps. Nothing runs until the first step is asked for, and an error is thrown from
+    /// the step that met it. A map projects only: a model catalog has <see cref="Generate"/>.
+    /// </summary>
+    public static IEnumerable<GenerateStep> GenerateSteps(bool full = false)
+    {
+        string projectDir = ProjectSettings.GlobalizePath("res://");
+        var request = ManifestStore.LoadRequest(projectDir);
+        if (request.ModelsOnly) throw new InvalidOperationException("A model catalog has no maps to add.");
+        return Steps(full, projectDir, request, DumpFolder.Open(request.Dump));
+    }
+
+    static IEnumerable<GenerateStep> Steps(bool full, string projectDir, ProjectRequest request, DumpFolder dump)
+    {
+        {
             // Text first: scripts and scenes refer to its keys.
             var text = WriteText(dump, ManifestStore.Load(projectDir), projectDir);
             var events = WriteEvents(dump, ManifestStore.Load(projectDir), projectDir);
@@ -44,10 +75,13 @@ public static partial class ProjectEmitter
             }
             // Models of unchanged maps that were rigged differently from how they would be written now.
             var outdated = new SortedSet<string>(StringComparer.Ordinal);
+            int total = Math.Max(1, request.SelectedBancs.Count), done = 0;
+            yield return new GenerateStep("Reading the game's text and events", 0, total);
             foreach (var areas in groups)
             foreach (string banc in areas.Bancs)
             {
                 string scene = MapPaths.ForBanc(banc).Scene;
+                yield return new GenerateStep($"Working on {scene}", done++, total);
                 var reuse = full ? null : new Reuse(dump, existing, projectDir);
                 if (reuse?.Map(areas, banc) is { } unchanged)
                 {
@@ -95,14 +129,7 @@ public static partial class ProjectEmitter
                     GD.PushWarning($"Asset library actor {actor} has no model that can be read in this dump.");
             }
             ManifestStore.Save(projectDir, manifest);
-            GD.Print("generate done");
-            return 0;
-        }
-        catch (Exception exc)
-        {
-            GD.PrintErr(exc);
-            GD.Print("generate failed");
-            return 1;
+            yield return new GenerateStep("Finished", total, total);
         }
     }
 

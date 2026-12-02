@@ -19,11 +19,16 @@ public sealed class RunJournal
     string HeldFolders => Path.Combine(Root, "folders");
     string Originals => Path.Combine(Root, "original");
     string Created => Path.Combine(Root, "new");
+    string EditorMark => Path.Combine(Root, "editor");
 
     RunJournal(string project) => _project = project;
 
-    /// <summary>Starts a journal for a build into this folder, which need not exist yet.</summary>
-    public static RunJournal Start(string projectDir)
+    /// <summary>
+    /// Starts a journal for a build into this folder, which need not exist yet. <paramref name="inEditor"/> is for a
+    /// run inside the Godot editor that has the project open: the editor keeps writing to <c>.godot</c> on its own,
+    /// so a rollback leaves that cache alone, where after a build by the builder it removes what the build added.
+    /// </summary>
+    public static RunJournal Start(string projectDir, bool inEditor = false)
     {
         var journal = new RunJournal(Path.TrimEndingDirectorySeparator(Path.GetFullPath(projectDir)));
         string state = !Directory.Exists(journal._project) ? "new"
@@ -40,6 +45,7 @@ public sealed class RunJournal
         Directory.CreateDirectory(journal.Root);
         File.WriteAllLines(journal.Held, files);
         File.WriteAllLines(journal.HeldFolders, folders);
+        if (inEditor) File.WriteAllText(journal.EditorMark, "");
         // Last: a journal counts once its lists are complete.
         File.WriteAllText(journal.State, state);
         return journal;
@@ -104,8 +110,9 @@ public sealed class RunJournal
             foreach (string suffix in new[] { "", ".uid", ".import" })
                 if (!held.Contains(relative + suffix)) Delete(Path.Combine(_project, relative + suffix), failed);
         }
-        foreach (string file in Files(Path.Combine(_project, Cache)))
-            if (!held.Contains(Relative(file))) Delete(file, failed);
+        if (!File.Exists(EditorMark))
+            foreach (string file in Files(Path.Combine(_project, Cache)))
+                if (!held.Contains(Relative(file))) Delete(file, failed);
         foreach (string copy in Files(Originals))
         {
             string target = Path.Combine(_project, Path.GetRelativePath(Originals, copy));

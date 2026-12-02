@@ -1,0 +1,349 @@
+using Godot;
+using OcarinaForge.Import;
+using OcarinaForge.Project;
+
+namespace OcarinaForge.Generated;
+
+/// <summary>
+/// The Ocarina Forge dock's "Add maps": lists the maps of the project's dump that the project does not hold, imports
+/// the ones chosen into the open project, and opens the first. It runs the same writer the builder runs in a headless
+/// Godot (<see cref="ProjectEmitter.GenerateSteps"/>), reusing the builder's plan (<see cref="MapAdding"/>) and its
+/// undo (<see cref="RunJournal"/>), so Cancel puts the project back as it was.
+/// <para>
+/// The import runs on the editor's own thread, one map at a time, because the writer builds Godot resources and
+/// scenes. The editor is therefore busy while a map is being written, and Cancel takes effect between maps. The
+/// builder alone can compile the addon and take a <c>.nup</c> apart: see docs/godot-project.md.
+/// </para>
+/// </summary>
+[Tool]
+public partial class MapAddDock : VBoxContainer
+{
+    public const string Wait = "Maps are being added. Try this again when they are in.";
+
+    /// <summary>The dock's list of the project's maps, shown again and told to open one when the import ends.</summary>
+    public MapOpenDock? Maps { get; set; }
+
+    ItemList? _list;
+    LineEdit? _filter;
+    Button? _find;
+    Button? _add;
+    Button? _cancel;
+    CheckBox? _replace;
+    Label? _notice;
+    Label? _status;
+    ProgressBar? _progress;
+    MapAdding.Offer? _offer;
+    DumpFolder? _dump;
+    BuildPlan? _plan;
+    IEnumerator<ProjectEmitter.GenerateStep>? _steps;
+    RunJournal? _journal;
+    bool _cancelling;
+    /// <summary>Waiting for the editor to scan the new files before it opens one.</summary>
+    string? _opening;
+    IReadOnlyList<string> _replaced = [];
+
+    public bool Busy => _steps is not null || _opening is not null;
+
+    static string ProjectDir => ProjectSettings.GlobalizePath("res://");
+
+    public override void _Ready()
+    {
+        if (GetChildCount() > 0) return;
+        AddChild(new Label { Text = "Add maps from the dump" });
+        _find = new Button
+        {
+            Name = "Find", Text = "Find maps to add",
+            TooltipText = "Lists the maps of the dump this project was made from that it does not hold yet.",
+        };
+        _find.Pressed += Load;
+        AddChild(_find);
+        _filter = new LineEdit { Name = "Filter", PlaceholderText = "Filter", ClearButtonEnabled = true, Visible = false };
+        _filter.TextChanged += _ => ShowList();
+        AddChild(_filter);
+        _list = new ItemList
+        {
+            Name = "Available", SelectMode = ItemList.SelectModeEnum.Multi, CustomMinimumSize = new Vector2(0, 130),
+            Visible = false,
+        };
+        _list.MultiSelected += (_, _) => Plan();
+        _list.EmptyClicked += (_, _) => Plan();
+        AddChild(_list);
+        _notice = new Label
+        {
+            Name = "Notice", AutowrapMode = TextServer.AutowrapMode.WordSmart,
+            CustomMinimumSize = new Vector2(200, 0), Visible = false,
+        };
+        AddChild(_notice);
+        _replace = new CheckBox
+        {
+            Name = "Replace", Text = "Replace existing scenes", Visible = false,
+            TooltipText = "Adding the other age of a map writes that map again, since the two ages share actor "
+                + "scenes. Copies of the scenes it replaces go to .ocarina/backups. Your edits are not merged.",
+        };
+        _replace.Toggled += _ => Plan();
+        AddChild(_replace);
+        var row = new HBoxContainer();
+        _add = new Button
+        {
+            Name = "Add", Text = "Add maps", Disabled = true,
+            TooltipText = "Imports the chosen maps into this project. The editor waits while each map is written.",
+        };
+        _add.Pressed += Start;
+        row.AddChild(_add);
+        _cancel = new Button
+        {
+            Name = "Cancel", Text = "Cancel", Visible = false,
+            TooltipText = "Stops after the map being written and puts the project back as it was.",
+        };
+        _cancel.Pressed += Cancel;
+        row.AddChild(_cancel);
+        AddChild(row);
+        _progress = new ProgressBar
+        {
+            Name = "Progress", Visible = false, SizeFlagsVertical = SizeFlags.ShrinkCenter,
+            EditorPreviewIndeterminate = true,
+        };
+        AddChild(_progress);
+        _status = new Label
+        {
+            Name = "Status", AutowrapMode = TextServer.AutowrapMode.WordSmart,
+            CustomMinimumSize = new Vector2(200, 0), Visible = false,
+        };
+        AddChild(_status);
+        SetProcess(false);
+    }
+
+    /// <summary>
+    /// Stops what is running and puts the project back, for when the editor closes or the addon is switched off.
+    /// </summary>
+    public void Close()
+    {
+        if (_steps is null) return;
+        _cancelling = true;
+        Undo("Stopped.");
+    }
+
+    /// <summary>Reads the dump and lists the maps the project lacks.</summary>
+    public void Load()
+    {
+        if (Busy) { Say(Wait); return; }
+        try
+        {
+            _offer = MapAdding.Read(ProjectDir, out var dump);
+            _dump = dump;
+            ShowList();
+            Say(_offer.Available.Count == 0
+                ? "The project holds every map in its dump."
+                : $"{_offer.Available.Count} maps are not in the project yet.");
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or ImportException or System.Text.Json.JsonException)
+        {
+            _offer = null;
+            ShowList();
+            Say(ex.Message);
+        }
+    }
+
+    void ShowList()
+    {
+        if (_list is null || _filter is null) return;
+        var chosen = Chosen();
+        _list.Clear();
+        string needle = _filter.Text.Trim();
+        foreach (var map in _offer?.Available ?? [])
+        {
+            string title = $"{map.Name} ({(map.Age.Length > 0 ? map.Age : "shared")})";
+            if (needle.Length > 0 && !title.Contains(needle, StringComparison.OrdinalIgnoreCase)) continue;
+            int index = _list.AddItem(title);
+            _list.SetItemMetadata(index, map.Banc);
+            _list.SetItemTooltip(index, map.Banc);
+            if (chosen.Contains(map.Banc)) _list.Select(index, single: false);
+        }
+        _list.Visible = _filter.Visible = _offer is not null;
+        Plan();
+    }
+
+    /// <summary>The banks selected in the list, kept when the filter hides them.</summary>
+    HashSet<string> Chosen()
+    {
+        var banks = new HashSet<string>(StringComparer.Ordinal);
+        if (_list is null) return banks;
+        foreach (int index in _list.GetSelectedItems()) banks.Add(_list.GetItemMetadata(index).AsString());
+        return banks;
+    }
+
+    string[] Selected() => [.. Chosen()];
+
+    /// <summary>Tells what adding the selection would do, and lets the button work when it would be allowed.</summary>
+    void Plan()
+    {
+        if (_add is null || _notice is null || _replace is null) return;
+        _plan = null;
+        string text = "";
+        var banks = Selected();
+        if (_dump is not null && banks.Length > 0 && !Busy)
+        {
+            try
+            {
+                _plan = MapAdding.Plan(ProjectDir, _dump, banks);
+                text = _plan.Kind switch
+                {
+                    BuildKind.Blocked => _plan.Problem,
+                    BuildKind.AddMaps => _plan.Replaced.Count > 0
+                        ? $"{string.Join(", ", _plan.Replaced.Select(ProjectUpdate.Describe))} will be written again "
+                            + (_plan.Outdated ? "because an older Forge made this project. " : "to share actors with the other age. ")
+                            + $"Your edits there are replaced; copies are kept in {Backups.Folder}."
+                        : "",
+                    _ => "",
+                };
+            }
+            catch (Exception ex) when (ex is InvalidOperationException or ImportException or System.Text.Json.JsonException)
+            {
+                text = ex.Message;
+            }
+        }
+        _notice.Text = text;
+        _notice.Visible = text.Length > 0;
+        bool replaces = _plan is { Replaced.Count: > 0 };
+        _replace.Visible = replaces;
+        if (!replaces) _replace.ButtonPressed = false;
+        _add.Disabled = Busy || _plan is not { Kind: BuildKind.AddMaps } || (replaces && !_replace.ButtonPressed);
+    }
+
+    void Start()
+    {
+        if (Busy) return;
+        if (Maps?.Busy == true) { Say(MapOpenDock.Wait); return; }
+        Plan();
+        if (_plan is not { Kind: BuildKind.AddMaps } plan || _dump is null || _add is null) return;
+        var banks = Selected();
+        try
+        {
+            // Replaced scenes are written over what the editor may hold.
+            if (plan.Replaced.Count > 0) EditorInterface.Singleton.SaveAllScenes();
+            _journal = RunJournal.Start(ProjectDir, inEditor: true);
+            var applied = MapAdding.Apply(ProjectDir, _dump, banks, _replace?.ButtonPressed == true);
+            _replaced = applied.Replaced.Select(bank => MapPaths.ForBanc(bank).Scene).ToArray();
+            _added = applied.Added.Select(bank => MapPaths.ForBanc(bank).Scene).ToArray();
+            _steps = ProjectEmitter.GenerateSteps().GetEnumerator();
+        }
+        catch (Exception ex)
+        {
+            _steps = null;
+            _journal?.Rollback();
+            _journal = null;
+            Say(ex.Message);
+            Plan();
+            return;
+        }
+        _cancelling = false;
+        Running(true);
+        Say($"Adding {_added.Count} map version{(_added.Count == 1 ? "" : "s")}. The editor waits while each map is written.");
+        SetProcess(true);
+    }
+
+    IReadOnlyList<string> _added = [];
+
+    void Running(bool running)
+    {
+        if (_cancel is null || _progress is null || _list is null || _find is null) return;
+        _cancel.Visible = running;
+        _cancel.Disabled = false;
+        _progress.Visible = running;
+        _progress.Indeterminate = running;
+        _find.Disabled = running;
+        if (_add is not null) _add.Disabled = true;
+    }
+
+    void Cancel()
+    {
+        if (_steps is null || _cancelling) return;
+        _cancelling = true;
+        if (_cancel is not null) _cancel.Disabled = true;
+        Say("Cancelling. The map being written finishes first, then what was written is removed.");
+    }
+
+    public override void _Process(double delta)
+    {
+        if (_steps is not null)
+        {
+            if (_cancelling) { Undo("Cancelled."); return; }
+            try
+            {
+                if (_steps.MoveNext())
+                {
+                    var step = _steps.Current;
+                    if (_progress is not null)
+                    {
+                        _progress.Indeterminate = step.Total <= 0;
+                        _progress.Value = step.Total <= 0 ? 0 : 100.0 * step.Done / step.Total;
+                    }
+                    if (!_cancelling) Say($"{step.Message} ({Math.Min(step.Done + 1, step.Total)} of {step.Total})");
+                }
+                else Finish();
+            }
+            catch (Exception ex)
+            {
+                GD.PushError(ex.ToString());
+                Undo($"Adding maps failed, so the project was put back as it was. {ex.Message}");
+            }
+            return;
+        }
+        if (_opening is not null && !EditorInterface.Singleton.GetResourceFilesystem().IsScanning())
+        {
+            string scene = _opening;
+            _opening = null;
+            SetProcess(false);
+            Maps?.Reload();
+            Maps?.OpenScene(scene);
+            Plan();
+        }
+    }
+
+    void Finish()
+    {
+        _steps?.Dispose();
+        _steps = null;
+        _journal?.Commit();
+        _journal = null;
+        var editor = EditorInterface.Singleton;
+        editor.GetResourceFilesystem().Scan();
+        // A scene written again that is open would otherwise go on showing the old one.
+        var open = editor.GetOpenScenes();
+        foreach (string scene in _replaced)
+            if (open.Contains(scene)) editor.ReloadSceneFromPath(scene);
+        string first = _added.FirstOrDefault() ?? "";
+        Running(false);
+        // The maps are held now, so they leave the list.
+        Load();
+        _opening = first.Length > 0 ? first : null;
+        if (_opening is null) SetProcess(false);
+        Say($"Added {_added.Count} map version{(_added.Count == 1 ? "" : "s")}. "
+            + (first.Length > 0 ? "Opening the first one." : ""));
+    }
+
+    /// <summary>Puts the project back as it was, and says why.</summary>
+    void Undo(string why)
+    {
+        _steps?.Dispose();
+        _steps = null;
+        var left = _journal?.Rollback() ?? [];
+        _journal = null;
+        _cancelling = false;
+        Running(false);
+        SetProcess(false);
+        if (IsInsideTree()) EditorInterface.Singleton.GetResourceFilesystem().Scan();
+        Load();
+        Say(left.Count > 0
+            ? $"{why} {left.Count} files could not be put back; copies are under {Backups.Folder}. See the Output panel."
+            : $"{why} The project is as it was.");
+        foreach (string item in left) GD.PushWarning($"Could not undo {item}");
+    }
+
+    void Say(string text)
+    {
+        if (_status is null) return;
+        _status.Text = text;
+        _status.Visible = text.Length > 0;
+    }
+}

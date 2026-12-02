@@ -35,7 +35,7 @@ Closing the window does not stop a build. Cancel it first. A build that fails, r
 
 ## Add maps to a project
 
-Choose the folder of a project Forge built as the output folder. If the dump field is empty, the builder fills it from the project and loads its maps. The maps the project holds are checked and greyed out. Select more and use **Add maps**. Close the project in Godot first.
+Choose the folder of a project Forge built as the output folder. If the dump field is empty, the builder fills it from the project and loads its maps. The maps the project holds are checked and greyed out. Select more and use **Add maps**. Close the project in Godot first. With the project open in Godot you can instead use **Add maps from the dump** in the Ocarina Forge dock (see [Add maps in the editor](godot-project.md#add-maps-in-the-editor)); the builder is still needed to create a project, to take a `.nup` apart and to update the addon.
 
 - The project must come from the same dump folder. A model catalog takes no maps.
 - Maps cannot be removed. To leave one out, build into a new folder.
