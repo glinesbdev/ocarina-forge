@@ -14,6 +14,7 @@ public partial class OcarinaPlugin : EditorPlugin
     Control? _flags;
     Control? _talk;
     MapOpenDock? _maps;
+    DialogWorkspace? _dialog;
 
     public override void _EnterTree()
     {
@@ -209,8 +210,39 @@ public partial class OcarinaPlugin : EditorPlugin
             AddControlToDock(DockSlot.RightUl, _flags);
             _talk = new ConversationDock { Name = "Talk" };
             AddControlToDock(DockSlot.RightUl, _talk);
+            // The Dialog tab beside 2D, 3D and Script.
+            _dialog = new DialogWorkspace { Visible = false };
+            EditorInterface.Singleton.GetEditorMainScreen().AddChild(_dialog);
         }
 #pragma warning restore CS0618
+    }
+
+    /// <summary>
+    /// The editor asks this as it adds the plugin, before <see cref="_EnterTree"/> runs, so the answer cannot depend on
+    /// what that built. A project with no game data has no conversations to show.
+    /// </summary>
+    public override bool _HasMainScreen()
+    {
+        try
+        {
+            return !ManifestStore.LoadRequest(ProjectSettings.GlobalizePath("res://")).ModelsOnly;
+        }
+        catch (InvalidOperationException)
+        {
+            return false;
+        }
+    }
+
+    public override string _GetPluginName() => "Dialog";
+
+    public override Texture2D _GetPluginIcon() =>
+        EditorInterface.Singleton.GetEditorTheme().GetIcon("RichTextLabel", "EditorIcons");
+
+    public override void _MakeVisible(bool visible)
+    {
+        if (_dialog is null) return;
+        _dialog.Visible = visible;
+        if (visible) _dialog.Shown();
     }
 
     /// <summary>The project's own mod files: the folder of them, and copies of the game's data files to edit.</summary>
@@ -279,5 +311,7 @@ public partial class OcarinaPlugin : EditorPlugin
         _flags = null;
         _talk?.QueueFree();
         _talk = null;
+        _dialog?.QueueFree();
+        _dialog = null;
     }
 }

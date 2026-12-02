@@ -394,6 +394,48 @@ public sealed class ConversationTests : IDisposable
     }
 
     [Fact]
+    public void KeepsAndExportsAGameTextWrittenOver()
+    {
+        Conversations.PutText(_project, Name, "Bye", new TextChange("", "Talk/Test", "Hello", "Changed \"words\""));
+        var (edit, problems) = Conversations.Read(_project, Name);
+        Assert.Empty(problems);
+        Assert.Equal(new TextChange("Bye", "Talk/Test", "Hello", "Changed \"words\""), edit.TextAt("Bye"));
+        Assert.Empty(edit.Steps);
+        // The steps' own changes leave the texts alone, and the other way round.
+        Conversations.Put(_project, Name, "Ask", [new ConversationChange("x")]);
+        Assert.Single(Conversations.Read(_project, Name).Edit.Texts);
+        var dump = DumpFolder.Open(_dumpFolder);
+
+        var result = ModOverlay.Collect(dump, _project, LongshotManifest.Toml, Mod);
+
+        var patch = Json(result, "patches/forge-talk-replace/USen/Test_Talk/Talk.Test.json");
+        Assert.Equal("Talk/Test.msbt", patch.GetProperty("file").GetString());
+        Assert.False(patch.TryGetProperty("create", out _));
+        var set = patch.GetProperty("texts")[0];
+        Assert.Equal(("set", "Hello", "Changed \"words\""),
+            (set.GetProperty("op").GetString(), set.GetProperty("label").GetString(), set.GetProperty("text").GetString()));
+        // A language without that message file gets nothing, and none of the patches is refused.
+        Assert.DoesNotContain(result.Files, file => file.Path.Contains("forge-talk-replace/JPja"));
+        Assert.Contains(result.Warnings, line => line.Contains("wherever the game uses it"));
+        foreach (var (_, data) in result.Files) Assert.Empty(PatchCheck.Check(dump, data).Refused);
+
+        Conversations.PutText(_project, Name, "Bye", null);
+        Conversations.Put(_project, Name, "Ask", []);
+        Assert.False(File.Exists(Conversations.File(_project, Name)));
+    }
+
+    [Fact]
+    public void LeavesOutAGameTextThatIsNotThere()
+    {
+        Conversations.PutText(_project, Name, "Bye", new TextChange("", "Talk/Test", "Missing", "x"));
+
+        var result = ModOverlay.Collect(DumpFolder.Open(_dumpFolder), _project, LongshotManifest.Toml, Mod);
+
+        Assert.DoesNotContain(result.Files, file => file.Path.Contains("forge-talk-replace"));
+        Assert.Contains(result.Warnings, line => line.Contains("has no text Talk/Test:Missing"));
+    }
+
+    [Fact]
     public void ExportsNoConversationForABuildWithoutFlowPatches()
     {
         Conversations.Put(_project, Name, "Bye", [new ConversationChange("x")]);

@@ -14,6 +14,12 @@ public sealed record TalkTemplate(int Step, string Actor, string Action, IReadOn
 public sealed class GameFlow
 {
     public const string SetFlag = "EventTriggerSetGameDataBool";
+
+    /// <summary>Navi's speech balloon. It names an entry of her balloon table, not a message, so its text is not in the step.</summary>
+    public const string NaviBalloon = "EventNaviRequestBallonMessage";
+
+    /// <summary>The message file Navi's balloon lines are in.</summary>
+    public const string NaviFile = "EventFlowMsg/NaviChat";
     const string Talk = "EventTalk", OwnCharacter = "Npc_EventStarter";
 
     Dictionary<string, HashSet<int>>? _reached;
@@ -70,6 +76,24 @@ public sealed class GameFlow
     public static string? MessageKey(FlowEvent item) => item is ActionEvent step
         && step.Parameters.FirstOrDefault(parameter => parameter.Name is "MessageId" or "MessageID")?.Value
             is string { Length: > 0 } key ? key : null;
+
+    /// <summary>The on/off flags this conversation's own steps set or check, by name, for a picker.</summary>
+    public List<string> FlagsUsed()
+    {
+        var names = new SortedSet<string>(StringComparer.Ordinal);
+        foreach (var item in Chart.Events)
+        {
+            var parameters = item switch
+            {
+                ActionEvent { Action: SetFlag } step => step.Parameters,
+                SwitchEvent { Query: FlowPatching.FlagQuery } query => query.Parameters,
+                _ => null,
+            };
+            if (parameters?.FirstOrDefault(parameter => parameter.Name == "GameDataName")?.Value is string { Length: > 0 } name)
+                names.Add(name);
+        }
+        return [.. names];
+    }
 
     /// <summary>How many answers a talk step offers.</summary>
     public static int Choices(IReadOnlyList<FlowParameter> parameters) =>
@@ -242,6 +266,15 @@ public sealed class GameLines
             _files[member] = texts;
         }
         return texts.GetValueOrDefault(key[(colon + 1)..]);
+    }
+
+    /// <summary>The labels of a message file (<c>EventFlowMsg/NaviChat</c>) with their plain text, by label.</summary>
+    public List<(string Label, string Text)> Labels(string file)
+    {
+        Text(file + ":");
+        string member = file + ".msbt";
+        if (!_files.TryGetValue(member, out var texts)) return [];
+        return texts.Keys.Order(StringComparer.Ordinal).Select(label => (label, Plain($"{file}:{label}") ?? "")).ToList();
     }
 
     /// <summary>The text without its tags, with a blank line between boxes.</summary>

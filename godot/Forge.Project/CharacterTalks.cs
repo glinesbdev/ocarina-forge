@@ -14,8 +14,10 @@ public sealed record CharacterTalk(string Flow, string Entry, string When);
 /// </summary>
 public static class CharacterTalks
 {
+    /// <param name="rows">The event table's rows from <see cref="EventRows"/>, when many actors are asked about.</param>
     public static List<CharacterTalk> Find(DumpFolder dump, string actor,
-        IReadOnlyList<EventScripts.Source>? sources = null)
+        IReadOnlyList<EventScripts.Source>? sources = null,
+        IReadOnlyDictionary<string, (string Flow, string Entry)>? rows = null)
     {
         var flows = (sources ?? EventScripts.Discover(dump)).Select(source => source.Name)
             .ToHashSet(StringComparer.Ordinal);
@@ -23,7 +25,7 @@ public static class CharacterTalks
         var events = ActorSchedule.Events(dump, actor);
         if (events.Count > 0)
         {
-            var rows = Rows(dump);
+            rows ??= EventRows(dump);
             foreach (var group in events.GroupBy(item => item.Row, StringComparer.Ordinal))
             {
                 if (!rows.TryGetValue(group.Key, out var row) || !flows.Contains(row.Flow)) continue;
@@ -53,7 +55,7 @@ public static class CharacterTalks
     }
 
     /// <summary>The flow and entry point of each row of the newest event table.</summary>
-    static Dictionary<string, (string Flow, string Entry)> Rows(DumpFolder dump)
+    public static Dictionary<string, (string Flow, string Entry)> EventRows(DumpFolder dump)
     {
         var rows = new Dictionary<string, (string, string)>(StringComparer.Ordinal);
         string? table = dump.Files("RSDB", "EventSetting.Product.*.rstbl.byml*")

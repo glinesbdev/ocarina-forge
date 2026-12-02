@@ -48,6 +48,7 @@ public sealed record CompiledConversation(GameFlow Flow, List<FlowOp> Ops, List<
 public static class ConversationExport
 {
     public const string FlowFolder = "patches/forge-talk", TextFolder = "patches/forge-talk-text",
+        ReplaceFolder = "patches/forge-talk-replace",
         FlagPatch = "patches/forge-talk-flag.json";
 
     // The most lines the game's own boxes hold, and its longest line, over the English event text (docs/formats.md).
@@ -93,11 +94,18 @@ public static class ConversationExport
         var book = new FlagBook(modFlags, game);
         string always = AlwaysFlag(modId);
         List<(string Source, string Code, HashSet<string> Members)>? languages = null;
+        GameLines? game_lines = null;
         foreach (string name in changed)
         {
             string shown = Shown(name);
             var (edit, problems) = Conversations.Read(projectDir, name);
             warnings.AddRange(problems);
+            if (edit.Texts.Count > 0)
+            {
+                languages ??= Languages(dump);
+                game_lines ??= new GameLines(dump);
+                ReplaceTexts(result, languages, game_lines, name, edit, shown, warnings);
+            }
             if (edit.Steps.Count == 0) continue;
             CompiledConversation? compiled;
             try
@@ -122,9 +130,7 @@ public static class ConversationExport
             }
             if (compiled.Lines.Count > 0)
             {
-                languages ??= GameText.Discover(dump).Select(archive => (archive.Source,
-                    Path.GetFileName(archive.Source).Split('.')[0],
-                    new SarcArchive(dump.Read(archive.Source)).Names.ToHashSet(StringComparer.Ordinal))).ToList();
+                languages ??= Languages(dump);
                 if (languages.Count == 0)
                 {
                     warnings.Add($"{shown}: not exported. The dump has no message archives for its lines.");
@@ -157,6 +163,46 @@ public static class ConversationExport
                 }),
             })));
         return result;
+    }
+
+    static List<(string Source, string Code, HashSet<string> Members)> Languages(DumpFolder dump) =>
+        GameText.Discover(dump).Select(archive => (archive.Source, Path.GetFileName(archive.Source).Split('.')[0],
+            new SarcArchive(dump.Read(archive.Source)).Names.ToHashSet(StringComparer.Ordinal))).ToList();
+
+    /// <summary>
+    /// The game's own texts the user wrote over become texts patches that set the existing labels, in every language
+    /// that has the message file. A text that cannot be written is left out with the reason.
+    /// </summary>
+    static void ReplaceTexts(Result result, List<(string Source, string Code, HashSet<string> Members)> languages,
+        GameLines lines, string flow, ConversationEdit edit, string shown, List<string> warnings)
+    {
+        var made = new List<ConversationLine>();
+        foreach (var change in edit.Texts)
+        {
+            if (lines.Text($"{change.File}:{change.Label}") is null)
+            {
+                warnings.Add($"{shown}: the text at {change.Step} is not exported. The game has no text "
+                    + $"{change.File}:{change.Label}.");
+                continue;
+            }
+            if (Line(change.Text, out string problem, out var sizes) is not { } patched)
+            {
+                warnings.Add($"{shown}: the text at {change.Step} is not exported, because of {problem}.");
+                continue;
+            }
+            warnings.AddRange(sizes.Select(size => $"{shown}: the text at {change.Step}: {size}."));
+            warnings.Add($"{shown}: the text at {change.Step} replaces {change.File}:{change.Label} wherever the game "
+                + "uses it, and drops the game's own tags in it (colours, expressions).");
+            made.Add(new ConversationLine(change.Label, change.File, patched));
+        }
+        foreach (var group in made.GroupBy(line => line.File, StringComparer.Ordinal))
+        {
+            string member = group.Key + ".msbt";
+            foreach (var (source, code, members) in languages)
+                if (members.Contains(member))
+                    result.Files.Add(($"{ReplaceFolder}/{code}/{flow}/{group.Key.Replace('/', '.')}.json",
+                        Texts(source, member, create: false, group)));
+        }
     }
 
     static byte[] Texts(string target, string member, bool create, IEnumerable<ConversationLine> lines)
