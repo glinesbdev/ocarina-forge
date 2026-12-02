@@ -39,11 +39,18 @@
           <StackPanel Spacing="13" Margin="0,0,10,0">
             <TextBlock Text="Project setup" Classes="section" />
             <StackPanel Spacing="6">
-              <TextBlock Text="Game dump" />
+              <TextBlock Text="Game (.nup file, or a dump folder)" />
+              <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+                <TextBox x:Name="DumpPath" Classes="path" PlaceholderText="Your game's .nup, or a folder containing romfs"
+                         AutomationProperties.Name="Game .nup or dump folder" />
+                <Button Grid.Column="1" Content=".nup…" Click="BrowseNup" AutomationProperties.Name="Browse game .nup file" />
+                <Button Grid.Column="2" Content="Folder…" Click="BrowseDump" AutomationProperties.Name="Browse game dump folder" />
+              </Grid>
+              <TextBlock Text="Keep a .nup's extracted files in" Classes="muted" />
               <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
-                <TextBox x:Name="DumpPath" Classes="path" PlaceholderText="Folder containing romfs"
-                         AutomationProperties.Name="Game dump folder" />
-                <Button Grid.Column="1" Content="Browse…" Click="BrowseDump" AutomationProperties.Name="Browse game dump" />
+                <TextBox x:Name="GamesPath" Classes="path" AutomationProperties.Name="Folder for the game's extracted files"
+                         ToolTip.Tip="Where Forge keeps the files it takes out of a .nup: about the size of the .nup for each game. Empty: the Games folder of your user." />
+                <Button Grid.Column="1" Content="Browse…" Click="BrowseGames" AutomationProperties.Name="Browse extracted games folder" />
               </Grid>
               <Button x:Name="LoadMapsButton" Content="Load maps" Click="LoadMapsClick" />
             </StackPanel>

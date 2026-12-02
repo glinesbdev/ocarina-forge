@@ -149,8 +149,12 @@ public sealed class ModScriptsTests : IDisposable
             Assert.NotNull(ScriptCheck.Refusal(Path.Combine(tools, name)));
             Assert.False(ScriptCheck.Run(Path.Combine(tools, name), _project, "local/test").Ran);
         }
+        // The setup tool that builds the game is not the mod tool.
+        Assert.NotNull(ScriptCheck.Refusal(Path.Combine(tools, "LongshotBuilder.exe")));
+        // A builder with no mod tools in it cannot check, and one that has them can.
+        Assert.NotNull(ScriptCheck.Refusal(Path.Combine(tools, "longshot-builder.exe")));
+        File.WriteAllText(Path.Combine(tools, "longshot-builder.exe"), "mod check");
         Assert.Null(ScriptCheck.Refusal(Path.Combine(tools, "longshot-builder.exe")));
-        Assert.Null(ScriptCheck.Refusal(Path.Combine(tools, "LongshotBuilder.exe")));
         Assert.NotNull(ScriptCheck.Refusal(""));
         Assert.NotNull(ScriptCheck.Refusal(Path.Combine(tools, "missing-builder.exe")));
     }

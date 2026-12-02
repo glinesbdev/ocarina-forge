@@ -22,7 +22,7 @@ public partial class ScriptsWorkspace : HSplitContainer
     readonly LineEdit _program = new()
     {
         PlaceholderText = "longshot-builder.exe",
-        TooltipText = "Longshot's builder, which checks the scripts the way the game will read them. Not the game: longshot.exe and longshot-game.exe are refused.",
+        TooltipText = "Longshot's builder, which checks the scripts the way the game will read them. Left empty, Forge looks where Longshot's docs install it. Not the game: longshot.exe and longshot-game.exe are refused.",
     };
     readonly Label _name = new() { Text = "No script open", SizeFlagsHorizontal = SizeFlags.ExpandFill };
     readonly Godot.Button _save = new() { Text = "Save" };
@@ -201,6 +201,7 @@ public partial class ScriptsWorkspace : HSplitContainer
         string? keep = _open;
         FillFiles();
         _program.Text = ModScripts.Program(_project);
+        ShowBuilder();
         var ticked = ModScripts.Permissions(_project);
         foreach (var (name, box) in _boxes) box.SetPressedNoSignal(ticked.Contains(name));
         if (keep is not null && ModScripts.Files(_project).Contains(keep)) OpenFile(keep, reload: !_dirty);
@@ -329,18 +330,37 @@ public partial class ScriptsWorkspace : HSplitContainer
         RunCheckSoon();
     }
 
+    /// <summary>The builder the checks use: the one entered, else the one Longshot's docs put where Forge looks.</summary>
+    string Builder()
+    {
+        string set = ModScripts.Program(_project);
+        return set.Length > 0 ? set : LongshotBuilder.Find(accept: found => LongshotBuilder.Has(found, "mod check"))?.Program ?? "";
+    }
+
+    /// <summary>Says which builder is used, or that none is found and where Forge looked.</summary>
+    void ShowBuilder()
+    {
+        if (ModScripts.Program(_project).Length > 0) return;
+        var found = LongshotBuilder.Find(accept: item => LongshotBuilder.Has(item, "mod check"));
+        _program.PlaceholderText = found is null ? "longshot-builder.exe (not found)" : $"{found.Program}  (found)";
+        if (found is null)
+            _status.Text = "The Longshot builder with the mod tools was not found. Looked in:\n  "
+                + string.Join("\n  ", LongshotBuilder.Places()) + "\nEnter its path in the box on the left.";
+    }
+
     void RunCheckSoon()
     {
-        if (ModScripts.Program(_project).Length > 0) CheckNow();
+        if (Builder().Length > 0) CheckNow();
     }
 
     void CheckNow()
     {
         Flush();
-        string program = ModScripts.Program(_project);
+        string program = Builder();
         if (program.Length == 0)
         {
-            _status.Text = "Set the Longshot builder on the left to check the scripts.";
+            _status.Text = "The Longshot builder with the mod tools was not found. Looked in:\n  "
+                + string.Join("\n  ", LongshotBuilder.Places()) + "\nEnter its path in the box on the left.";
             return;
         }
         // One check at a time; a change made while it runs gets another when it ends.
