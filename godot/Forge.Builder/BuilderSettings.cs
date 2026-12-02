@@ -11,6 +11,9 @@ public sealed class BuilderSettings
     public string Output { get; set; } = "";
     public string Godot { get; set; } = "";
 
+    /// <summary>The folder the files taken out of a .nup are kept in; empty is the user's Games folder.</summary>
+    public string Games { get; set; } = "";
+
     public static string DefaultPath => Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData, Environment.SpecialFolderOption.DoNotVerify),
         "OcarinaForge", "builder.json");

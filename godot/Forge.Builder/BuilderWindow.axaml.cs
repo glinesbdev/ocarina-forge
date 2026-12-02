@@ -21,6 +21,8 @@ public partial class BuilderWindow : Window
     IReadOnlyList<MapChoice> _maps = [];
     DumpFolder? _dump;
     string _loadedDump = "";
+    /// <summary>The .nup the person was told about, to be extracted when they ask again.</summary>
+    string _pendingNup = "";
     /// <summary>The project already in the output folder.</summary>
     ExistingProject? _project;
     BuildPlan? _plan;
@@ -49,6 +51,7 @@ public partial class BuilderWindow : Window
         Search.TextChanged += (_, _) => RenderMaps();
         DumpPath.TextChanged += (_, _) =>
         {
+            _pendingNup = "";
             if (Value(DumpPath) == _loadedDump) return;
             _maps = [];
             _selected.Clear();
@@ -72,11 +75,16 @@ public partial class BuilderWindow : Window
         _logTimer.Tick += (_, _) => ShowBuildMessages();
 
         DumpPath.Text = _settings.Dump;
+        GamesPath.Text = _settings.Games.Length > 0 ? _settings.Games : NupDump.DefaultRoot();
+        GamesPath.TextChanged += (_, _) => _pendingNup = "";
         OutputPath.Text = _settings.Output;
         // After the window shows, so a slow drive does not hold it back.
         Opened += (_, _) =>
         {
-            if (_loadedDump.Length == 0 && Directory.Exists(Value(DumpPath))) LoadMaps();
+            string saved = Value(DumpPath);
+            // A .nup is read straight away only when its files were taken out already: that is a copy of 20 GB or more.
+            if (_loadedDump.Length == 0 && (Directory.Exists(saved) || (NupDump.IsNup(saved) && NupDump.Ready(saved, NupDump.Root(Value(GamesPath))) is not null)))
+                LoadMaps();
         };
     }
 
@@ -87,9 +95,12 @@ public partial class BuilderWindow : Window
     void Remember(bool building = false)
     {
         string dump = Value(DumpPath), output = Value(OutputPath), godot = Value(GodotPath);
-        if (building || Directory.Exists(dump)) _settings.Dump = dump;
+        if (building || Directory.Exists(dump) || NupDump.IsNup(dump)) _settings.Dump = dump;
         if (building || Directory.Exists(output)) _settings.Output = Path.GetFullPath(output);
         if (building || File.Exists(godot)) _settings.Godot = godot;
+        // Only a folder other than the default is kept, so that the default follows the user.
+        string games = Value(GamesPath);
+        _settings.Games = games.Length == 0 || string.Equals(games, NupDump.DefaultRoot(), StringComparison.OrdinalIgnoreCase) ? "" : games;
         _settings.Save(_settingsPath);
     }
 
@@ -98,6 +109,22 @@ public partial class BuilderWindow : Window
         await PickFolder(DumpPath, "Choose the game dump folder");
         if (Value(DumpPath).Length > 0 && Value(DumpPath) != _loadedDump) LoadMaps();
     }
+
+    async void BrowseNup(object? sender, RoutedEventArgs args)
+    {
+        var picked = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+        {
+            Title = "Choose your game's .nup file",
+            SuggestedStartLocation = await StartIn(Path.GetDirectoryName(Value(DumpPath)) ?? ""),
+            FileTypeFilter = [new FilePickerFileType("Switch game packages") { Patterns = ["*.nup"] }, FilePickerFileTypes.All],
+        });
+        if (picked.FirstOrDefault()?.TryGetLocalPath() is not { } path) return;
+        DumpPath.Text = path;
+        if (Value(DumpPath) != _loadedDump) LoadMaps();
+    }
+
+    async void BrowseGames(object? sender, RoutedEventArgs args) =>
+        await PickFolder(GamesPath, "Choose where to keep the extracted game files");
 
     async void BrowseOutput(object? sender, RoutedEventArgs args) =>
         await PickFolder(OutputPath, "Choose the Godot project folder");
@@ -131,13 +158,28 @@ public partial class BuilderWindow : Window
 
     void LoadMapsClick(object? sender, RoutedEventArgs args) => LoadMaps();
 
-    void LoadMaps()
+    async void LoadMaps()
     {
         try
         {
             string path = Value(DumpPath);
-            if (path.Length == 0) throw new InvalidOperationException("Enter the dump folder.");
-            var dump = DumpFolder.Open(path);
+            if (path.Length == 0) throw new InvalidOperationException("Enter your game's .nup file, or the dump folder.");
+            string folder = path;
+            if (path.EndsWith(".nup", StringComparison.OrdinalIgnoreCase))
+            {
+                // Longshot starts from the .nup; Forge reads the files taken out of it.
+                folder = await PrepareNup(path) ?? "";
+                if (folder.Length == 0)
+                {
+                    _maps = [];
+                    _selected.Clear();
+                    _dump = null;
+                    _loadedDump = "";
+                    ReadOutput();
+                    return;
+                }
+            }
+            var dump = DumpFolder.Open(folder);
             _maps = MapSelection.Discover(dump);
             _dump = dump;
             _loadedDump = path;
@@ -154,6 +196,67 @@ public partial class BuilderWindow : Window
             Status.Text = ex.Message;
         }
         ReadOutput();
+    }
+
+    /// <summary>
+    /// The folder of the game's files taken out of the .nup, which Longshot's builder does once (its extract-romfs). Null
+    /// with the reason in the status when there is none yet: no builder found, no room, not asked for yet, or it failed.
+    /// </summary>
+    async Task<string?> PrepareNup(string nup)
+    {
+        if (!File.Exists(nup)) throw new InvalidOperationException($"{nup} is not there.");
+        string games = NupDump.Root(Value(GamesPath));
+        if (NupDump.Ready(nup, games) is { } ready) return ready;
+        var builder = LongshotBuilder.Find(accept: found => LongshotBuilder.Has(found, "extract-romfs"));
+        if (builder is null)
+        {
+            Status.Text = "The Longshot builder was not found, so the game's files cannot be taken out of the .nup. Looked in:\n  "
+                + string.Join("\n  ", LongshotBuilder.Places())
+                + $"\nInstall the Longshot Launcher, or set {LongshotBuilder.EnvName} to longshot-builder.exe.";
+            return null;
+        }
+        string folder = NupDump.Folder(nup, games);
+        long needed = NupDump.Needed(nup);
+        if (NupDump.SpaceProblem(folder, needed) is { } space)
+        {
+            Status.Text = space + " Free some room on that drive and press Load maps again.";
+            return null;
+        }
+        if (_pendingNup != nup)
+        {
+            _pendingNup = nup;
+            Status.Text = $"Forge takes the game's files out of the .nup once, with the builder found in {builder.Where}. "
+                + $"They take about {needed / (1L << 30)} GB in {folder}, and several minutes. Press Load maps again to start.";
+            return null;
+        }
+        _pendingNup = "";
+        _busy = true;
+        using var cancel = new CancellationTokenSource();
+        _cancel = cancel;
+        CancelButton.IsEnabled = true;
+        CancelButton.IsVisible = true;
+        Inputs.IsEnabled = false;
+        Progress.IsVisible = true;
+        Status.Text = "Taking the game's files out of the .nup…";
+        try
+        {
+            return await Task.Run(() => NupDump.Extract(builder.Program, nup, step => Dispatcher.UIThread.Post(() =>
+                Status.Text = step.Fraction >= 0 ? $"Taking the game's files out of the .nup… {step.Fraction:P0}"
+                    : $"Taking the game's files out of the .nup… {step.Text}"), games, cancel.Token));
+        }
+        catch (OperationCanceledException)
+        {
+            Status.Text = "Cancelled. What was taken out was removed.";
+            return null;
+        }
+        finally
+        {
+            _cancel = null;
+            CancelButton.IsVisible = false;
+            Progress.IsVisible = false;
+            Inputs.IsEnabled = true;
+            _busy = false;
+        }
     }
 
     /// <summary>Looks for a project in the output folder, and shows the maps it already holds.</summary>
@@ -310,7 +413,8 @@ public partial class BuilderWindow : Window
         if (!BuildButton.IsEnabled) return;
         string[] banks = Banks();
         var plan = _plan!;
-        string dump = _loadedDump, output = Value(OutputPath), godot = Value(GodotPath);
+        // The folder the files are read from: for a .nup, the one they were taken out into.
+        string dump = _dump?.Root ?? _loadedDump, output = Value(OutputPath), godot = Value(GodotPath);
         Remember(building: true);
         _busy = true;
         using var cancel = new CancellationTokenSource();

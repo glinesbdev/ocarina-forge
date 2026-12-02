@@ -23,23 +23,11 @@ public static class ScriptCheck
     /// <summary>Notes that are about publishing a mod, which a mod for oneself does not need.</summary>
     static readonly string[] Quiet = ["manifest.license", "manifest.local"];
 
-    /// <summary>
-    /// Why this program must not be run for a check, or null. A check starts the program, and a program that is the game
-    /// (<c>longshot.exe</c> beside its <c>romfs</c> folder, <c>longshot-game.exe</c>, the launcher's <c>Longshot.exe</c>)
-    /// would start the game. Only a builder is run.
-    /// </summary>
-    public static string? Refusal(string program)
-    {
-        if (program.Length == 0) return "Set the Longshot builder (longshot-builder.exe) to check the scripts.";
-        if (!File.Exists(program)) return "That file is not there.";
-        string name = Path.GetFileNameWithoutExtension(program);
-        string? folder = Path.GetDirectoryName(Path.GetFullPath(program));
-        bool game = folder is not null && Directory.Exists(Path.Combine(folder, "romfs"));
-        if (!name.Contains("builder", StringComparison.OrdinalIgnoreCase) || game)
-            return $"{Path.GetFileName(program)} is not the Longshot builder, and may start the game, so it is not run. "
-                + "Use the builder: longshot-builder.exe (LongshotBuilder.exe).";
-        return null;
-    }
+    /// <summary>Why this program must not be run for a check, or null (see <see cref="LongshotBuilder.Refusal"/>).</summary>
+    public static string? Refusal(string program) =>
+        LongshotBuilder.Refusal(program) is { } why ? why
+        : LongshotBuilder.Has(program, "mod check") ? null
+        : $"{Path.GetFileName(program)} is a builder without the mod tools, so it cannot check scripts. Use a newer one.";
 
     public static ScriptCheckResult Run(string program, string projectDir, string modId, TimeSpan? limit = null)
     {
@@ -94,7 +82,7 @@ public static class ScriptCheck
         {
             RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false, CreateNoWindow = true,
         };
-        foreach (string argument in new[] { "--output", "json", "mod", "check", folder }) start.ArgumentList.Add(argument);
+        foreach (string argument in new[] { "mod", "--output", "json", "check", folder }) start.ArgumentList.Add(argument);
         // A cache of its own, so that the check leaves nothing in the player's.
         start.Environment["LONGSHOT_CACHE"] = folder + "-cache";
         using var process = Process.Start(start) ?? throw new InvalidOperationException("The program did not start.");
