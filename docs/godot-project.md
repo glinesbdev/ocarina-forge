@@ -534,6 +534,16 @@ Not in the tab yet: number flags, new questions, and changing a game line in pla
 
 Code: `Forge.Project/DialogCards.cs` (the cards) and `DialogEditing.cs` (adding, replacing, moving, and checking changes), no Godot types; addon `DialogWorkspace.cs` and `DialogWorkspace.Editing.cs`, `OcarinaPlugin.cs` (`_HasMainScreen`). Tests: `DialogCardsTests.cs`, `DialogEditingTests.cs`, and `DialogWorkspaceTests.cs`, which opens the tab in a headless editor, adds and changes a line, and undoes and redoes it.
 
+### Features of Godot that are hidden
+
+Longshot's game runs none of Godot, so Forge hides what cannot work with it, using an **editor feature profile** named *Ocarina Forge*: **Script** (GDScript and C# never run in the game; write TypeScript in the Scripts tab), **Game** (it runs the project in Godot, not Longshot's game; Forge has no bridge to Longshot's game (its docs mention a control bridge in dev mode, which Forge does not use), so the game is not played from the editor) and **Asset Store** (nothing there is made for the game). The Play buttons stay, and the 2D and 3D views are untouched. A checkbox in the Ocarina Forge dock, **Hide Script, Game and Asset Store**, turns it off for the project.
+
+- **The profile is the editor's, not the project's:** Godot keeps the current profile for every project. Forge puts its profile on when a Forge project opens and puts back the one you had when it closes (kept in the project's editor metadata). If you chose a profile of your own, Forge leaves it and says so. After a crash the profile may stay on; choose another in Editor > Manage Feature Profiles.
+- **The first time needs a restart:** the editor lists its profiles as it starts, so a profile made while it runs cannot be switched to (checked: the call logs an error and does nothing). The first Forge project to open writes `feature_profiles/Ocarina Forge.profile` in the editor's settings folder and asks to restart; from then on it applies at once.
+- **No plugin can hide just one main tab otherwise,** and a profile has only these features: 3D, Script, Asset Store, Game, the Scene, Node, FileSystem, Import, History, Signals and Groups docks. The Scene, Node, FileSystem, Import, History, Signals and Groups docks are left as they are: they were not looked at, and Forge's own tools use the scene tree.
+
+Code: `template/addons/ocarina_forge/EditorFeatures.cs`, hooked in `OcarinaPlugin.cs`. Test: `EditorFeatureTests.cs` (two headless editor starts).
+
 ### The Scripts tab
 
 A **Scripts** tab beside 2D, 3D, Script and Dialog writes the TypeScript of your mod. Longshot's game compiles `.ts` files itself when it loads them, with no build step and no type check, so Forge only keeps the files in `mod/src/`. It is a plugin of its own, `addons/ocarina_forge_scripts` (a plugin has one main screen); Ocarina Forge's plugin switches it on in a project that lacks it, and a refresh of the addon copies it.
