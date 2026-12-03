@@ -41,6 +41,8 @@ public partial class BlocksPanel : HSplitContainer
         AutowrapMode = TextServer.AutowrapMode.WordSmart,
     };
 
+    readonly BlocksData _data = new();
+    readonly BlocksPalette _palette = new();
     string _project = "";
     List<BlockRow> _rows = [];
     readonly List<RowView> _views = [];
@@ -74,6 +76,10 @@ public partial class BlocksPanel : HSplitContainer
         foot.AddChild(_convert);
         left.AddChild(foot);
         left.AddChild(_status);
+        left.AddChild(_palette);
+        AddChild(_data);
+        _palette.Use(_data);
+        _data.Changed += Rewarn;
         AddChild(left);
         var right = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
         right.AddChild(new Label { Text = "The code these blocks make (src/blocks-main.generated.ts)" });
@@ -99,6 +105,7 @@ public partial class BlocksPanel : HSplitContainer
     public void Load(string project) => Try(() =>
     {
         _project = project;
+        _data.Load(project);
         _rows = Blocks.Read(project).Rows;
         _done.Clear();
         _undone.Clear();
@@ -267,6 +274,7 @@ public partial class BlocksPanel : HSplitContainer
         up.Pressed += () => Try(() => Change(rows => (rows[index - 1], rows[index]) = (rows[index], rows[index - 1]), index - 1));
         down.Pressed += () => Try(() => Change(rows => (rows[index + 1], rows[index]) = (rows[index], rows[index + 1]), index + 1));
         delete.Pressed += () => Try(() => Change(rows => rows.RemoveAt(index), index));
+        FlagSuggest.Attach(view.Flag, () => _data.Catalog, () => Try(() => Commit(index)));
         view.Flag.TextSubmitted += _ => Try(() => Commit(index));
         view.Flag.FocusExited += () => Try(() => Commit(index));
         view.Value.TextSubmitted += _ => Try(() => Commit(index));
@@ -329,8 +337,26 @@ public partial class BlocksPanel : HSplitContainer
     void ShowProblems(int at, IReadOnlyList<string> problems)
     {
         if (at >= _views.Count) return;
-        _views[at].Error.Text = string.Join("\n", problems);
-        _views[at].Error.Visible = problems.Count > 0;
+        var lines = new List<string>(problems);
+        if (UnknownFlag(_views[at].Flag.Text.Trim()) is { } note) lines.Add(note);
+        _views[at].Error.Text = string.Join("\n", lines);
+        _views[at].Error.Visible = lines.Count > 0;
+        _views[at].Error.Modulate = problems.Count > 0 ? new Color(1f, 0.55f, 0.55f) : new Color(1f, 0.85f, 0.45f);
+    }
+
+    /// <summary>A name that is not among the flags found in the dump: typed freely, so this is a warning and not an error.</summary>
+    string? UnknownFlag(string name)
+    {
+        if (!_data.CatalogReady || name.Length == 0 || !FlagHooks.ValidFlag(name)) return null;
+        if (_data.Catalog.Flags.Any(flag => flag.Name == name)) return null;
+        return $"Note: {name} is not among the flags Forge found names for ({_data.Catalog.Named} of the game's {_data.Catalog.TableTotal}, "
+            + "and Longshot's documented ones). It may still be a game flag; a flag the game does not have is refused when the mod starts listening, and the log says so.";
+    }
+
+    /// <summary>The flag names arrived: rows are checked again.</summary>
+    void Rewarn()
+    {
+        for (int i = 0; i < _views.Count && i < _rows.Count; i++) ShowProblems(i, Blocks.ProblemsOf(_rows[i]));
     }
 
     void Select(int at)

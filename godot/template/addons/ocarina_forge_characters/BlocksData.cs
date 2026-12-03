@@ -1,0 +1,95 @@
+using Godot;
+using OcarinaForge.Import;
+using OcarinaForge.Project;
+
+namespace OcarinaForge.Generated;
+
+/// <summary>
+/// What the Blocks list reads from outside the project, away from the editor's thread: the API's palette (from the
+/// builder's generated types) and the names of the game's flags (from the dump). Both are kept for the editor session.
+/// </summary>
+public partial class BlocksData : Node
+{
+    static FlagCatalog? s_catalog;
+    static string s_catalogFor = "";
+    static List<ApiMember>? s_members;
+    static string s_note = "";
+
+    public FlagCatalog Catalog { get; private set; } = FlagCatalog.Empty;
+    public bool CatalogReady { get; private set; }
+    public IReadOnlyList<PaletteEntry> Entries { get; private set; } = [];
+    public bool PaletteReady { get; private set; }
+    /// <summary>Why the palette is the short built-in one, or what it was checked against.</summary>
+    public string PaletteNote { get; private set; } = "";
+
+    public event Action? Changed;
+
+    string _project = "";
+
+    public void Load(string project)
+    {
+        _project = project;
+        string dumpPath = "";
+        try { dumpPath = ManifestStore.LoadRequest(project).Dump; }
+        catch (Exception ex) when (ex is IOException or InvalidOperationException or ImportException) { }
+        if (s_catalog is not null && s_catalogFor == dumpPath && s_members is not null)
+        {
+            Apply(s_members, s_note);
+            Catalog = s_catalog;
+            CatalogReady = true;
+            Changed?.Invoke();
+            return;
+        }
+        var work = Task.Run(() =>
+        {
+            string builder = ModScripts.Program(project);
+            if (builder.Length == 0)
+                builder = LongshotBuilder.Find(accept: found => LongshotBuilder.Has(found, "mod check"))?.Program ?? "";
+            string? types = null;
+            string why = builder.Length == 0 ? "Longshot's builder was not found, so the palette is the short built-in one." : "";
+            if (builder.Length > 0) types = ApiPalette.Generate(builder, out why);
+            var members = types is null ? [] : ApiPalette.Read(types);
+            var documented = ApiPalette.FallbackFlags.Concat(types is null ? [] : ApiPalette.DocumentedFlags(types)).Distinct().ToList();
+            string note = types is null ? why + " " : "";
+            if (members.Count > 0 && ApiPalette.Verify(members) is { Count: > 0 } mismatches)
+                note += "The blocks do not match this Longshot: " + string.Join(" ", mismatches);
+            return (Members: members, Note: note.Trim(), Documented: documented);
+        });
+        work.ContinueWith(done => Callable.From(() => Palette(done, dumpPath)).CallDeferred());
+    }
+
+    void Palette(Task<(List<ApiMember> Members, string Note, List<string> Documented)> done, string dumpPath)
+    {
+        if (done.IsFaulted) { PaletteNote = "The palette could not be read: " + done.Exception?.GetBaseException().Message; PaletteReady = true; Changed?.Invoke(); return; }
+        var (members, note, documented) = done.Result;
+        Apply(members, note);
+        s_members = members;
+        s_note = note;
+        Changed?.Invoke();
+        string project = _project;
+        var catalog = Task.Run(() =>
+        {
+            try { return GameFlagCatalog.Build(DumpFolder.Open(dumpPath), project, documented); }
+            catch (Exception ex) when (ex is IOException or ImportException or InvalidOperationException)
+            {
+                return new FlagCatalog([.. documented.Select(name => new GameFlag(name, "int", name.Contains('.', StringComparison.Ordinal) ? name[..name.IndexOf('.', StringComparison.Ordinal)] : "game", true))],
+                    new Dictionary<string, int>(), 0, 0);
+            }
+        });
+        catalog.ContinueWith(task => Callable.From(() =>
+        {
+            if (task.IsFaulted) return;
+            Catalog = s_catalog = task.Result;
+            s_catalogFor = dumpPath;
+            CatalogReady = true;
+            Changed?.Invoke();
+        }).CallDeferred());
+    }
+
+    void Apply(List<ApiMember> members, string note)
+    {
+        Entries = members.Count > 0 ? ApiPalette.Entries(members) : [];
+        PaletteNote = note;
+        PaletteReady = true;
+    }
+}

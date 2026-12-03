@@ -356,6 +356,53 @@ public sealed class CharacterWorkspaceTests : IDisposable
         				fail("undo did not bring the last complete row back")
         			if not "state.read" in FileAccess.get_file_as_string("__PROJECT__/mod/.scripts.json"):
         				fail("state.read was not ticked for the blocks")
+        			# The flag box is a searchable list of the game's flags, and a name outside it is a warning, not an error.
+        			var rebuilt = null
+        			for node in walk(panel):
+        				if node is PanelContainer and node.name == "Row1":
+        					rebuilt = node
+        			var flag_box = null
+        			for node in walk(rebuilt):
+        				if node is LineEdit and node.placeholder_text == "flag name":
+        					flag_box = node
+        			var flag_list = null
+        			for tries in 200:
+        				flag_box.text = "PlayerStatus"
+        				flag_box.text_changed.emit("PlayerStatus")
+        				await wait(3)
+        				for node in walk(flag_box):
+        					if node is ItemList:
+        						flag_list = node
+        				if flag_list != null and flag_list.item_count > 0:
+        					break
+        			if flag_list == null or flag_list.item_count == 0:
+        				fail("typing in the flag box offered no flags")
+        			else:
+        				if not flag_list.get_item_text(0).begins_with("PlayerStatus."):
+        					fail("the flag list is not filtered by what was typed: " + flag_list.get_item_text(0))
+        				if not flag_list.get_item_text(0).contains("PlayerStatus]") and not flag_list.get_item_text(0).contains("· PlayerStatus"):
+        					fail("a flag in the list does not say where it comes from: " + flag_list.get_item_text(0))
+        				flag_list.item_selected.emit(0)
+        				await wait(5)
+        				if not flag_box.text.begins_with("PlayerStatus."):
+        					fail("choosing a flag did not fill the box")
+        				if not FileAccess.get_file_as_string("__PROJECT__/mod/.blocks/main.json").contains("PlayerStatus."):
+        					fail("the chosen flag was not kept in the block file")
+        			flag_box.text = "Not_A_Real_Flag"
+        			flag_box.text_submitted.emit("Not_A_Real_Flag")
+        			await wait(5)
+        			var warned = false
+        			for node in walk(rebuilt):
+        				if node is Label and node.visible and node.text.contains("Note: Not_A_Real_Flag is not among"):
+        					warned = true
+        			if not warned:
+        				fail("a name outside the list was not warned about")
+        			if not FileAccess.get_file_as_string("__PROJECT__/mod/src/blocks-main.generated.ts").contains("Not_A_Real_Flag"):
+        				fail("a name outside the list was refused instead of allowed")
+        			# The palette from the API has its Preview toggle, on by default.
+        			var toggle = find(panel, "CheckButton", "Show Preview blocks")
+        			if toggle == null or not toggle.button_pressed:
+        				fail("the Show Preview blocks toggle is missing or off")
         	# Playing a clip is the editor's own panel: the model scene opens with its AnimationPlayer selected.
         	var scene = "res://models/__NPC__/__NPC__.tscn"
         	if not FileAccess.file_exists(scene):
