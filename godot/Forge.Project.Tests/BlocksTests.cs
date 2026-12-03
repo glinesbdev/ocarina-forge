@@ -280,6 +280,19 @@ public sealed class BlocksTests : IDisposable
 
     static BlockRow Of(BlockTrigger when, params BlockAction[] then) => new(when, new ValueCondition("any", "0"), [], [.. then]);
 
+    [Fact]
+    public void AMapIsNamedAsTheGameNamesItAndATypoFindsTheMapsLikeIt()
+    {
+        Assert.Equal("KokiriForest_Child", Blocks.GameMapName("Banc/KokiriForest/KokiriForest_Child_Static.bcett.byml.zs"));
+        Assert.Equal("HyruleField_Adult", Blocks.GameMapName(@"Banc\HyruleField\HyruleField_Adult_Dynamic.bcett.byml"));
+        Assert.Equal("Title", Blocks.GameMapName("Banc/Title.bcett.byml"));
+        string[] maps = ["HyruleField_Child", "KokiriForest_Adult", "KokiriForest_Child", "LinkHouse_Child"];
+        Assert.Equal(["KokiriForest_Adult", "KokiriForest_Child"], Blocks.MapsLike("kokiriForest", maps));
+        Assert.Equal(["HyruleField_Child", "KokiriForest_Child", "LinkHouse_Child"], Blocks.MapsLike("child", maps).Order().ToList());
+        Assert.Empty(Blocks.MapsLike("Lake", maps));
+        Assert.Empty(Blocks.MapsLike(" ", maps));
+    }
+
     static BlockAction Link(string property, string op, string number) => new("link", Name: property, Number: number, Op: op);
 
     [Fact]

@@ -305,7 +305,7 @@ public partial class BlocksPanel : HSplitContainer
             PlaceholderText = row.When.Kind switch { "map" => "any map", "item" => "any item", _ => "flag name" },
             TooltipText = row.When.Kind switch
             {
-                "map" => "The game's name for a map, such as KokiriForest. Empty means every map.",
+                "map" => "The game's name for a map, with its age, such as KokiriForest_Child: pick one from the list. Empty means every map.",
                 "item" => "The game's own name for an item, such as Item_Bomb. Empty means every item.",
                 _ => "The game's name for the flag, such as Shop_SelectItemIndex or PlayerStatus.Life.",
             },
@@ -456,7 +456,10 @@ public partial class BlocksPanel : HSplitContainer
         view.Trigger.ItemSelected += chosen => Try(() => ChangeRow(at, r => Blocks.WithTrigger(r with { When = r.When with { Arg = "" } }, Blocks.TriggerKinds[(int)chosen].Kind)));
         view.AddCondition.Pressed += () => Try(() => ChangeRow(at, r => r with { And = [.. r.And, new FlagCondition("", "eq", "1")] }));
         view.AddAction.Pressed += () => Try(() => ChangeRow(at, r => r with { Then = [.. r.Then, Blocks.NewAction("log")] }));
-        FlagSuggest.Attach(view.Arg, () => _data.Catalog, () => Try(() => Commit(at)));
+        // What the box offers follows the trigger: the game's flags, or its maps. An item trigger offers no list yet.
+        if (row.When.Kind == "flag") FlagSuggest.Attach(view.Arg, () => _data.Catalog, () => Try(() => Commit(at)));
+        else if (row.When.Kind == "map")
+            FlagSuggest.AttachNames(view.Arg, "MapList", () => _data.Maps.Select(map => (map.Name, map.Note, false)), () => Try(() => Commit(at)));
         foreach (var edit in new[] { view.Arg, view.Value, view.Name })
         {
             edit.TextSubmitted += _ => Try(() => Commit(at));
@@ -677,6 +680,7 @@ public partial class BlocksPanel : HSplitContainer
         if (at >= _views.Count) return;
         var lines = new List<string>(problems);
         if (_views[at].Arg.Text.Trim() is { Length: > 0 } flag && _rows.Count > at && _rows[at].When.Kind == "flag" && UnknownFlag(flag) is { } note) lines.Add(note);
+        if (_views[at].Arg.Text.Trim() is { Length: > 0 } map && _rows.Count > at && _rows[at].When.Kind == "map" && UnknownMap(map) is { } mapNote) lines.Add(mapNote);
         _views[at].Error.Say(lines);
         _views[at].Error.AddThemeColorOverride("font_color", problems.Count > 0 ? ForgeUi.ErrorColor : new Color(1f, 0.85f, 0.45f));
     }
@@ -694,6 +698,18 @@ public partial class BlocksPanel : HSplitContainer
         if (_data.Catalog.Flags.Any(flag => flag.Name == name)) return null;
         return $"Note: {name} is not among the flags Forge found names for ({_data.Catalog.Named} of the game's {_data.Catalog.TableTotal}, "
             + "and Longshot's documented ones). It may still be a game flag; a flag the game does not have is refused when the mod starts listening, and the log says so.";
+    }
+
+    /// <summary>
+    /// A map name the dump has no map for: the game compares the name exactly, so such a rule never runs. A warning, not
+    /// an error, since the list comes from the dump and the name is still saved.
+    /// </summary>
+    string? UnknownMap(string name)
+    {
+        if (!_data.MapsReady || _data.Maps.Any(map => map.Name == name)) return null;
+        var like = Blocks.MapsLike(name, _data.Maps.Select(map => map.Name));
+        return $"Note: the game has no map called {name}, so this rule would never run (the name must match exactly, case too)."
+            + (like.Count > 0 ? " Did you mean " + string.Join(" or ", like) + "?" : " Pick one from the list.");
     }
 
     /// <summary>The flag names arrived: rows are checked again.</summary>

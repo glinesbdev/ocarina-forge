@@ -4,8 +4,8 @@ using OcarinaForge.Project;
 namespace OcarinaForge.Generated;
 
 /// <summary>
-/// Makes a text box a searchable list of the game's flags: typing shows the flags whose name holds the text, each with
-/// its kind and where it comes from; choosing one fills the box. Any other name can still be typed.
+/// Makes a text box a searchable list of the game's flags (or of other names, such as maps): typing shows the names
+/// that hold the text, each with its kind and where it comes from; choosing one fills the box. Any other name can still be typed.
 /// </summary>
 /// <remarks>
 /// The list is a control drawn over the rest of the window, not a popup window: a popup window takes the keyboard
@@ -19,9 +19,19 @@ public static class FlagSuggest
 
     /// <param name="catalog">Gives the flags as they are known now: the dump is read in the background.</param>
     /// <param name="chosen">Called after the box is filled by a choice.</param>
-    public static void Attach(LineEdit box, Func<FlagCatalog> catalog, Action chosen)
+    public static void Attach(LineEdit box, Func<FlagCatalog> catalog, Action chosen) =>
+        AttachNames(box, "FlagList", () => catalog().Flags
+            .OrderBy(flag => flag.Group == "this mod" ? 0 : 1)
+            .Select(flag => (flag.Name, $"{flag.Kind} · {flag.Group}", !flag.Listenable)), chosen);
+
+    /// <summary>
+    /// The same searchable list over any names, each with words shown beside it (and dimmed when <c>Dim</c>), such as
+    /// the game's maps. The order given is kept after the names that start with what is typed.
+    /// </summary>
+    /// <param name="listName">The list's node name (<c>FlagList</c>, <c>MapList</c>).</param>
+    public static void AttachNames(LineEdit box, string listName, Func<IEnumerable<(string Name, string Note, bool Dim)>> items, Action chosen)
     {
-        var panel = new PanelContainer { Name = "FlagList", TopLevel = true, ZIndex = 200, Visible = false, MouseFilter = Control.MouseFilterEnum.Stop };
+        var panel = new PanelContainer { Name = listName, TopLevel = true, ZIndex = 200, Visible = false, MouseFilter = Control.MouseFilterEnum.Stop };
         var list = new ItemList { CustomMinimumSize = new Vector2(460, 240), AllowReselect = true, FocusMode = Control.FocusModeEnum.None };
         panel.AddChild(list);
         box.AddChild(panel);
@@ -30,15 +40,14 @@ public static class FlagSuggest
         void Show()
         {
             string text = box.Text.Trim();
-            var matches = catalog().Flags.Where(flag => text.Length == 0 || flag.Name.Contains(text, StringComparison.OrdinalIgnoreCase))
-                .OrderBy(flag => flag.Name.StartsWith(text, StringComparison.OrdinalIgnoreCase) ? 0 : 1)
-                .ThenBy(flag => flag.Group == "this mod" ? 0 : 1).Take(Most).ToList();
+            var matches = items().Where(item => text.Length == 0 || item.Name.Contains(text, StringComparison.OrdinalIgnoreCase))
+                .OrderBy(item => item.Name.StartsWith(text, StringComparison.OrdinalIgnoreCase) ? 0 : 1).Take(Most).ToList();
             list.Clear();
-            names = [.. matches.Select(flag => flag.Name)];
-            foreach (var flag in matches)
+            names = [.. matches.Select(item => item.Name)];
+            foreach (var item in matches)
             {
-                int at = list.AddItem($"{flag.Name}    [{flag.Kind} · {flag.Group}]");
-                if (!flag.Listenable) list.SetItemCustomFgColor(at, new Color(1, 1, 1, 0.55f));
+                int at = list.AddItem($"{item.Name}    [{item.Note}]");
+                if (item.Dim) list.SetItemCustomFgColor(at, new Color(1, 1, 1, 0.55f));
             }
             if (matches.Count == 0) { panel.Hide(); return; }
             panel.Size = Vector2.Zero;

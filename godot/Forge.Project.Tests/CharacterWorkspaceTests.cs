@@ -563,6 +563,31 @@ public sealed class CharacterWorkspaceTests : IDisposable
         						var after_map = FileAccess.get_file_as_string("__PROJECT__/mod/src/blocks-main.generated.ts")
         						if not after_map.contains("mapLoaded.on((e) => {") or after_map.contains("flagChanged"):
         							fail("choosing a map trigger did not change the code: " + after_map)
+        					# A map trigger offers the game's maps, not its flags, and warns about a name the game has no map for.
+        					var map_row = null
+        					for node in walk(panel):
+        						if node is PanelContainer and node.name == "Row1":
+        							map_row = node
+        					var map_box = null
+        					for node in walk(map_row):
+        						if node is LineEdit and node.placeholder_text == "any map":
+        							map_box = node
+        					if map_box == null or map_box.find_child("MapList", true, false) == null or map_box.find_child("FlagList", true, false) != null:
+        						fail("the map box does not offer maps (or still offers flags)")
+        					else:
+        						map_box.text = "kokiriForest"
+        						map_box.text_changed.emit("kokiriForest")
+        						var map_list = map_box.find_child("MapList", true, false).get_child(0)
+        						if map_list.item_count != 1 or not map_list.get_item_text(0).begins_with("KokiriForest_Child"):
+        							fail("typing in the map box did not list KokiriForest_Child: %d" % map_list.item_count)
+        						map_box.text_submitted.emit("kokiriForest")
+        						await wait(5)
+        						var map_note = false
+        						for node in walk(panel):
+        							if node is Label and node.visible and node.text.contains("no map called kokiriForest") and node.text.contains("Did you mean KokiriForest_Child?"):
+        								map_note = true
+        						if not map_note:
+        							fail("a map the game does not have gave no note")
         					# A third action changes Link: rupees, decreased by 5, shown as a line of code too.
         					var link_row = null
         					for node in walk(panel):

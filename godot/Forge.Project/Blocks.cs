@@ -319,6 +319,29 @@ public static class Blocks
         "map" => ["map", "from"], "item" => ["item", "count"], _ => ["value", "previous", "flag"],
     };
 
+    /// <summary>
+    /// The game's name for a map, as <c>mapLoaded</c>'s <c>e.map</c> and <c>state().map</c> give it: the banc file's stem
+    /// without <c>_Static</c> or <c>_Dynamic</c>, such as <c>KokiriForest_Child</c> (seen in a run; docs/formats.md).
+    /// </summary>
+    public static string GameMapName(string banc)
+    {
+        string stem = System.IO.Path.GetFileName(banc.Replace('\\', '/')).Split('.')[0];
+        foreach (string suffix in new[] { "_Static", "_Dynamic" })
+            if (stem.EndsWith(suffix, StringComparison.Ordinal)) return stem[..^suffix.Length];
+        return stem;
+    }
+
+    /// <summary>The maps whose game name is like a typed one that is not a map: the same but for case, or holding it.</summary>
+    public static List<string> MapsLike(string typed, IEnumerable<string> maps)
+    {
+        typed = typed.Trim();
+        if (typed.Length == 0) return [];
+        return [.. maps.Where(map => map.StartsWith(typed, StringComparison.OrdinalIgnoreCase)
+                || map.Contains(typed, StringComparison.OrdinalIgnoreCase))
+            .OrderBy(map => map.StartsWith(typed, StringComparison.OrdinalIgnoreCase) ? 0 : 1)
+            .ThenBy(map => map, StringComparer.Ordinal).Take(4)];
+    }
+
     static void CheckNumber(List<string> problems, string label, string text, double least, double most, bool whole = false, bool quarters = false)
     {
         if (!ValidNumber(text, out double number)) problems.Add($"{label}: the number is not a number.");

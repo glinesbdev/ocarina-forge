@@ -42,6 +42,15 @@ public partial class BlocksData : Node
         private set { _base = value; _merged = null; }
     }
     public bool CatalogReady { get; private set; }
+
+    /// <summary>
+    /// The game's maps by the names the game gives them (<c>KokiriForest_Child</c>), each with the words to show beside it
+    /// (<c>Kokiri Forest · child</c>), read from the dump's banc files; empty until read, or when there is no dump.
+    /// </summary>
+    public IReadOnlyList<(string Name, string Note)> Maps { get; private set; } = [];
+    public bool MapsReady { get; private set; }
+    static List<(string Name, string Note)>? s_maps;
+    static string s_mapsFor = "";
     public IReadOnlyList<PaletteEntry> Entries { get; private set; } = [];
     public bool PaletteReady { get; private set; }
     /// <summary>Why the palette is the short built-in one, or what it was checked against.</summary>
@@ -57,6 +66,7 @@ public partial class BlocksData : Node
         string dumpPath = "";
         try { dumpPath = ManifestStore.LoadRequest(project).Dump; }
         catch (Exception ex) when (ex is IOException or InvalidOperationException or ImportException) { }
+        LoadMaps(dumpPath);
         if (s_catalog is not null && s_catalogFor == dumpPath && s_members is not null)
         {
             Apply(s_members, s_note);
@@ -107,6 +117,34 @@ public partial class BlocksData : Node
             Catalog = s_catalog = task.Result;
             s_catalogFor = dumpPath;
             CatalogReady = true;
+            Changed?.Invoke();
+        }).CallDeferred());
+    }
+
+    void LoadMaps(string dumpPath)
+    {
+        if (s_maps is not null && s_mapsFor == dumpPath)
+        {
+            Maps = s_maps;
+            MapsReady = true;
+            return;
+        }
+        var work = Task.Run(() =>
+        {
+            try
+            {
+                return MapSelection.Discover(DumpFolder.Open(dumpPath))
+                    .Select(choice => (Name: Blocks.GameMapName(choice.Banc), Note: $"{choice.Name} · {choice.Age}"))
+                    .DistinctBy(map => map.Name).OrderBy(map => map.Name, StringComparer.Ordinal).ToList();
+            }
+            catch (Exception ex) when (ex is IOException or ImportException or InvalidOperationException or UnauthorizedAccessException) { return null; }
+        });
+        work.ContinueWith(done => Callable.From(() =>
+        {
+            if (done.IsFaulted || done.Result is null) return;
+            Maps = s_maps = done.Result;
+            s_mapsFor = dumpPath;
+            MapsReady = true;
             Changed?.Invoke();
         }).CallDeferred());
     }
