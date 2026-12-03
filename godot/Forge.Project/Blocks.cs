@@ -64,6 +64,17 @@ public static class Blocks
         "player.state() then player.set({ life } or { rupees }) of longshot/player", "state.write", BlockStatus.Documented,
         "In Longshot's docs; setting hearts was seen working by the owner, increase and decrease were not run. Read and changed when "
         + "play goes on: hearts stay from a quarter heart to Link's most, rupees from 0 to what his wallet holds.");
+    /// <summary>
+    /// Link's magic: not in Longshot's docs. The game's flag list holds the counters <c>PlayerStatus.MP</c> and
+    /// <c>PlayerStatus.MPMax</c> (found by their hashes in the dump, 2026-12-03), and Longshot lets a mod write any counter
+    /// not on its deny list.
+    /// </summary>
+    public static readonly BlockKind ChangeMagic = new("change-magic", "change Link's magic",
+        "flags.get(\"PlayerStatus.MP\") and flags.get(\"PlayerStatus.MPMax\"), then flags.set(\"PlayerStatus.MP\", n) of longshot/game",
+        "state.write", BlockStatus.Preview,
+        "Not in Longshot's docs and not run by anyone: the game's flag list has PlayerStatus.MP and PlayerStatus.MPMax, which a mod "
+        + "may write like any counter. Kept from 0 to PlayerStatus.MPMax (0 before the Great Fairy gives magic). The game may keep "
+        + "magic elsewhere and undo the write, as it did for life before Longshot handled it: try it in a game.");
     public static readonly BlockKind DamageTaken = new("damage-taken", "the damage Link takes",
         "rules.damageTaken.add({ scale, add, min, max, where }) of longshot/rules", "state.write", BlockStatus.Proven,
         "Multiplying (scale) a hit by the type that dealt it was run in a game by the owner (the damage script). add, min and max are in the docs, not run by us.");
@@ -73,7 +84,7 @@ public static class Blocks
 
     public static IReadOnlyList<BlockKind> Triggers { get; } = [FlagChanges, MapLoads, ItemGranted];
     public static IReadOnlyList<BlockKind> Conditions { get; } = [NewValue];
-    public static IReadOnlyList<BlockKind> Actions { get; } = [WriteLog, SetFlag, GiveItem, TakeItem, SpawnNear, ChangeLink];
+    public static IReadOnlyList<BlockKind> Actions { get; } = [WriteLog, SetFlag, GiveItem, TakeItem, SpawnNear, ChangeLink, ChangeMagic];
 
     /// <summary>The kinds a rule's trigger takes, in the order the choice shows them: kind id and the words after "When".</summary>
     public static readonly (string Kind, string Words, BlockKind Block)[] TriggerKinds =
@@ -92,7 +103,7 @@ public static class Blocks
     /// limits, Link's most hearts and his wallet, are read when the change runs). Hearts are in hearts here, quarters in the game.
     /// </summary>
     public static readonly (string Id, string Words, double Least, double Most)[] LinkProperties =
-        [("hearts", "hearts", 0.25, 20), ("rupees", "rupees", 0, 9999)];
+        [("hearts", "hearts", 0.25, 20), ("rupees", "rupees", 0, 9999), ("magic", "magic", 0, 1000)];
 
     /// <summary>How a property is changed: id, the words the choice shows, and the operator the row's line of code shows.</summary>
     public static readonly (string Op, string Words, string Code)[] ChangeOps =
@@ -152,7 +163,8 @@ public static class Blocks
         if (row.When.Kind == "flag" && row.If.Op != "any") yield return NewValue;
         if (row.And.Count > 0) yield return FlagIs;
         foreach (var action in row.Then)
-            if (ActionKinds.FirstOrDefault(item => item.Kind == action.Kind).Block is { } block) yield return block;
+            if (action is { Kind: "link", Name: "magic" }) yield return ChangeMagic;
+            else if (ActionKinds.FirstOrDefault(item => item.Kind == action.Kind).Block is { } block) yield return block;
     }
 
     /// <summary>The badge of a row: an error when it is not complete, else the least proven of the blocks it uses.</summary>
@@ -445,7 +457,7 @@ public static class Blocks
                     // A set can be any value Link can have; a change is at least the smallest step.
                     double least = action.Op == "set" ? property.Least : property.Id == "hearts" ? 0.25 : 1;
                     CheckNumber(problems, label.Length == 0 ? what : $"{label} ({property.Words})", action.Number, least, property.Most,
-                        whole: property.Id == "rupees", quarters: property.Id == "hearts");
+                        whole: property.Id != "hearts", quarters: property.Id == "hearts");
                     break;
                 default:
                     Say($"choose what to do.");
@@ -573,7 +585,7 @@ public static class Blocks
         "give-item" => $"giveItem({Quote(action.Name.Trim())}, {Number(action.Number)});",
         "take-item" => $"takeItem({Quote(action.Name.Trim())}, {Number(action.Number)});",
         "spawn" => $"spawnBesideLink({Quote(action.Name.Trim())}, {Number(action.Number)});",
-        "link" => $"changeLink({Quote(action.Name == "hearts" ? "life" : "rupees")}, {Quote(action.Op)}, "
+        "link" => $"changeLink({Quote(action.Name switch { "hearts" => "life", "magic" => "magic", _ => "rupees" })}, {Quote(action.Op)}, "
             + $"{(action.Name == "hearts" ? (double.Parse(action.Number.Trim(), CultureInfo.InvariantCulture) * 4).ToString("R", CultureInfo.InvariantCulture) : Number(action.Number))});",
         _ => "",
     };
@@ -600,12 +612,13 @@ public static class Blocks
             itemRows = done.Any(row => row.When.Kind == "item"), reads = done.Any(row => row.And.Count > 0);
         bool setsFlags = actions.Contains("set-flag"), spawns = actions.Contains("spawn"),
             setsLink = actions.Contains("link"),
+            changesMagic = done.Any(row => row.Then.Any(action => action is { Kind: "link", Name: "magic" })),
             gives = actions.Contains("give-item"), takes = actions.Contains("take-item");
         // The game queues a given item itself; the other changes it refuses outside play.
         bool waits = setsFlags || takes || spawns || setsLink;
 
         var game = new List<string>();
-        if (flagRows || reads || setsFlags) game.Add("flags");
+        if (flagRows || reads || setsFlags || changesMagic) game.Add("flags");
         if (flagRows) game.Add("flagChanged");
         if (flagRows || mapRows) game.Add("mapLoaded");
         if (waits) game.AddRange(["state", "update"]);
@@ -736,27 +749,46 @@ public static class Blocks
                 "",
             ]);
         if (setsLink)
+        {
+            // Magic is a pair of the game's counters, read and written as flags; hearts and rupees are Link's own fields.
+            string kinds = changesMagic ? "\"life\" | \"rupees\" | \"magic\"" : "\"life\" | \"rupees\"";
             code.AddRange(
             [
-                "// Link's hearts (life, in quarters) or rupees, set to, increased by or decreased by an amount. Read when the change",
-                "// is made, so changes that waited add up. Hearts stay from a quarter heart to Link's most; rupees from 0 to his wallet.",
+                "// Link's hearts (life, in quarters)" + (changesMagic ? ", rupees or magic" : " or rupees") + ": set to, increased by or decreased by an amount. Read",
+                "// when the change is made, so changes that waited add up. Hearts stay from a quarter heart to Link's most; rupees",
+                "// from 0 to his wallet" + (changesMagic ? "; magic from 0 to PlayerStatus.MPMax (0 before he has magic)." : "."),
                 "// The game makes a write after the frame, so a second change in the same frame starts from what the first wrote.",
-                "const written: { life?: [number, number]; rupees?: [number, number] } = {};",
-                "function changeLink(what: \"life\" | \"rupees\", op: \"set\" | \"add\" | \"sub\", amount: number) {",
+                $"const written: {{ [what: string]: [number, number] }} = {{}};",
+                $"function changeLink(what: {kinds}, op: \"set\" | \"add\" | \"sub\", amount: number) {{",
                 "  inPlay(() => {",
                 "    try {",
                 "      const now = player.state();",
                 "      if (!now) { log.warn(\"Cannot change Link: there is no Link.\"); return; }",
-                "      const life = what === \"life\";",
-                "      const before = written[what];",
                 "      // A field this build of the game lacks reads null: the most falls back to 20 hearts and 999 rupees.",
-                "      const current = before && before[0] === now.frame ? before[1] : life ? now.life : now.rupees;",
+                "      let range: [number | null, number, number];",
+            ]);
+            if (changesMagic)
+                code.AddRange(
+                [
+                    "      if (what === \"magic\") {",
+                    "        if (!flags.has(\"PlayerStatus.MP\") || !flags.has(\"PlayerStatus.MPMax\")) { log.warn(\"Cannot change Link's magic: this game has no PlayerStatus.MP.\"); return; }",
+                    "        range = [flags.get(\"PlayerStatus.MP\"), 0, flags.get(\"PlayerStatus.MPMax\")];",
+                    "      } else if (what === \"life\") range = [now.life, 1, now.maxLife ?? 80];",
+                ]);
+            else code.Add("      if (what === \"life\") range = [now.life, 1, now.maxLife ?? 80];");
+            code.AddRange(
+            [
+                "      else range = [now.rupees, 0, now.maxRupees ?? 999];",
+                "      const before = written[what];",
+                "      const current = before && before[0] === now.frame ? before[1] : range[0];",
                 "      if (current === null) { log.warn(`Cannot change Link: this game does not tell his ${what}.`); return; }",
-                "      const least = life ? 1 : 0, most = (life ? now.maxLife : now.maxRupees) ?? (life ? 80 : 999);",
                 "      const wanted = op === \"set\" ? amount : op === \"add\" ? current + amount : current - amount;",
-                "      const value = Math.min(Math.max(wanted, least), most);",
+                "      const value = Math.min(Math.max(wanted, range[1]), range[2]);",
                 "      if (value === current) return;",
-                "      if (player.set(life ? { life: value } : { rupees: value })) written[what] = [now.frame, value];",
+                changesMagic
+                    ? "      const done = what === \"magic\" ? flags.set(\"PlayerStatus.MP\", value) : player.set(what === \"life\" ? { life: value } : { rupees: value });"
+                    : "      const done = player.set(what === \"life\" ? { life: value } : { rupees: value });",
+                "      if (done) written[what] = [now.frame, value];",
                 "      else log.warn(\"Link was not changed.\");",
                 "    } catch (err) {",
                 "      log.warn(`Cannot change Link: ${err}`);",
@@ -765,6 +797,7 @@ public static class Blocks
                 "}",
                 "",
             ]);
+        }
 
         foreach (int i in complete)
         {

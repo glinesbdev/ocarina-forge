@@ -65,7 +65,7 @@ Everything about the API here is what its documentation and source say. Nothing 
 | --- | --- | --- | --- | --- |
 | `EventTriggerHealLifeMax` | 8 | **Yes.** `player.set({ life: maxLife })` | In play only | Needs player health |
 | `EventPlayerWarpToTargetPosAndRot` | 220 | **Partly.** `player.setPosition` | Same map only, no facing, in play only. Animation and cloth options absent | Needs a player in a scene |
-| `EventTriggerPlayerHealMPMax` | 11 | **No** | `player.set` has life and rupees. No flag `PlayerStatus.CurrentMP` is in the dump | Needs player magic |
+| `EventTriggerPlayerHealMPMax` | 11 | **Partly, not run** | `player.set` has life and rupees only. The game's list has `PlayerStatus.MP` and `PlayerStatus.MPMax` (Int; no `PlayerStatus.CurrentMP`), so `flags.set("PlayerStatus.MP", flags.get("PlayerStatus.MPMax"))` may do it; not run in a game | Needs player magic |
 | `EventQueryCheckPlayerState` | 226 | **No** | `player.state` and `game.state` read some state, but the numbers of `State` are not given | The numbers have to be identified |
 | `EventTriggerParticipateEvent` | 753 | **No** | | Needs a player. What it does is not known |
 | `EventPlayerTurnAndLook` | 458 | **No** | No player animation or look control | Needs a rigged player and animation states |

@@ -643,7 +643,7 @@ public sealed class CharacterWorkspaceTests : IDisposable
         							link_row = node
         					var property = null
         					for node in walk(link_row):
-        						if node is OptionButton and node.visible and node.item_count == 2 and node.get_item_text(0) == "hearts":
+        						if node is OptionButton and node.visible and node.item_count == 3 and node.get_item_text(0) == "hearts":
         							property = node
         					if property == null:
         						fail("choosing change Link's did not show what of Link to change")

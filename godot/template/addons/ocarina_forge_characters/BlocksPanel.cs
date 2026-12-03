@@ -275,9 +275,13 @@ public partial class BlocksPanel : HSplitContainer
     };
 
     /// <summary>The number box's words for a change of Link: hearts go by quarters, rupees are whole.</summary>
-    static (string Hint, string Tip) LinkFields(string property) => property == "rupees"
-        ? ("rupees", "A whole number. Rupees stay from 0 to what Link's wallet holds.")
-        : ("hearts", "In hearts, by quarters (0.5 is half a heart). Link keeps at least a quarter heart and never goes above his most.");
+    static (string Hint, string Tip) LinkFields(string property) => property switch
+    {
+        "rupees" => ("rupees", "A whole number. Rupees stay from 0 to what Link's wallet holds."),
+        "magic" => ("magic", "A whole number, in the game's own magic points. Magic stays from 0 to his most (PlayerStatus.MPMax, 0 before "
+            + "he has magic). Not run in a game yet: the game's PlayerStatus.MP flag is written."),
+        _ => ("hearts", "In hearts, by quarters (0.5 is half a heart). Link keeps at least a quarter heart and never goes above his most."),
+    };
 
     RowView Build(int at)
     {

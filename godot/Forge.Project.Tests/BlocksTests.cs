@@ -360,8 +360,23 @@ public sealed class BlocksTests : IDisposable
         Assert.Contains("changeLink(\"life\", \"sub\", 1);", text);
         Assert.Contains("changeLink(\"rupees\", \"add\", 99);", text);
         // Kept within Link's limits when the change is made: a quarter heart to his most, 0 to his wallet.
-        Assert.Contains("const least = life ? 1 : 0, most = (life ? now.maxLife : now.maxRupees) ?? (life ? 80 : 999);", text);
-        Assert.Contains("const value = Math.min(Math.max(wanted, least), most);", text);
+        Assert.Contains("if (what === \"life\") range = [now.life, 1, now.maxLife ?? 80];", text);
+        Assert.Contains("else range = [now.rupees, 0, now.maxRupees ?? 999];", text);
+        Assert.Contains("const value = Math.min(Math.max(wanted, range[1]), range[2]);", text);
+        // No magic asked for: no flags read for it, and the game module's flags are not imported.
+        Assert.DoesNotContain("PlayerStatus.MP", text);
+        Assert.DoesNotContain("import { flags", text);
+        // Magic is the game's PlayerStatus.MP counter, kept from 0 to PlayerStatus.MPMax.
+        string magic = Blocks.Compile([Of(new BlockTrigger("map", ""), Link("magic", "add", "12"))]).Text;
+        Assert.Contains("changeLink(\"magic\", \"add\", 12);", magic);
+        Assert.Contains("range = [flags.get(\"PlayerStatus.MP\"), 0, flags.get(\"PlayerStatus.MPMax\")];", magic);
+        Assert.Contains("flags.set(\"PlayerStatus.MP\", value)", magic);
+        Assert.Contains("import { flags, mapLoaded, state, update } from \"longshot/game\";", magic);
+        Assert.Contains("state.write", ModScripts.Detect(magic));
+        // Not in Longshot's docs and not run: the weakest badge.
+        Assert.Equal(BlockStatus.Preview, Blocks.ChangeMagic.Status);
+        Assert.Equal(RowBadge.Preview, Blocks.BadgeOf(Of(new BlockTrigger("map", ""), Link("magic", "add", "12"))));
+        Assert.Equal(RowBadge.Documented, Blocks.BadgeOf(Of(new BlockTrigger("map", ""), Link("rupees", "add", "12"))));
         Assert.Contains("takeItem(\"Item_Bomb\", 2);", text);
         // items.remove needs the items.grant permission, which the detector has to see.
         Assert.Contains("items.grant", ModScripts.Detect(text));
@@ -422,8 +437,11 @@ public sealed class BlocksTests : IDisposable
         Assert.Contains("from 0.25 to 20", One(Link("hearts", "sub", "0")));
         Assert.Contains("whole number", One(Link("rupees", "set", "1.5")));
         Assert.Contains("from 1 to 9999", One(Link("rupees", "sub", "0")));
+        Assert.Contains("whole number", One(Link("magic", "add", "2.5")));
+        Assert.Contains("from 1 to 1000", One(Link("magic", "sub", "0")));
+        Assert.Empty(One(Link("magic", "set", "0")));
         Assert.Empty(One(Link("rupees", "set", "0")));
-        Assert.Contains("hoose what of Link", One(Link("magic", "set", "1")));
+        Assert.Contains("hoose what of Link", One(Link("luck", "set", "1")));
         Assert.Contains("hoose to set, increase or decrease", One(Link("hearts", "double", "1")));
         Assert.Contains("hoose what to do", One(new BlockAction("dance")));
         Assert.Contains("Add something to do", string.Join(" ", Blocks.ProblemsOf(new BlockRow(new BlockTrigger("map", ""), new ValueCondition("any", "0"), [], []))));
@@ -531,7 +549,7 @@ public sealed class BlocksTests : IDisposable
                 new BlockAction("take-item", Name: "Item_Bomb", Number: "1"), new BlockAction("spawn", Name: "Enemy_Octorok", Number: "3"),
                 Link("hearts", "set", "3.5"), Link("hearts", "sub", "0.5"), Link("rupees", "add", "20"),
             ] },
-            Of(new BlockTrigger("map", "KokiriForest"), Blocks.Log("in {map} from {from}")),
+            Of(new BlockTrigger("map", "KokiriForest"), Blocks.Log("in {map} from {from}"), Link("magic", "sub", "4")),
             Of(new BlockTrigger("item", "Item_Bomb"), Blocks.Log("got {count} {item}")),
         };
         var rules = new List<DamageBlock>
@@ -560,10 +578,10 @@ public sealed class BlocksTests : IDisposable
         // In the field: 1 heart, then 5 fewer (kept at a quarter heart), then half a heart more. In the shop: 20 hearts and
         // 9999 rupees more, kept at Link's most and his wallet.
         var row = Of(new BlockTrigger("map", "test-field"), Link("hearts", "set", "1"), Link("hearts", "sub", "5"),
-            Link("hearts", "add", "0.5"), Link("rupees", "set", "20"));
-        var shop = Of(new BlockTrigger("map", "test-shop"), Link("hearts", "add", "20"), Link("rupees", "add", "9999"));
+            Link("hearts", "add", "0.5"), Link("rupees", "set", "20"), Link("magic", "sub", "30"), Link("magic", "add", "5"));
+        var shop = Of(new BlockTrigger("map", "test-shop"), Link("hearts", "add", "20"), Link("rupees", "add", "9999"), Link("magic", "add", "999"));
         string text = Blocks.Compile([row, shop]).Text;
-        Assert.Contains("import { mapLoaded, state, update } from \"longshot/game\";", text);
+        Assert.Contains("import { flags, mapLoaded, state, update } from \"longshot/game\";", text);
         Assert.Contains("if (waiting.length === 0 && state().mode === \"play\") change();", text);
         // A given item waits in the game's own queue, so it needs none of this.
         Assert.DoesNotContain("inPlay", Blocks.Compile([Of(new BlockTrigger("map", ""), new BlockAction("give-item", Name: "Item_Bomb", Number: "1"))]).Text);
@@ -583,6 +601,8 @@ public sealed class BlocksTests : IDisposable
             export default {
               "waits for play": { fake: true, run: async (game, assert) => {
                 game.setPlayer({ life: 12, maxLife: 12, rupees: 0, maxRupees: 99 });
+                game.setFlag("PlayerStatus.MP", 20, { kind: "int" });
+                game.setFlag("PlayerStatus.MPMax", 48, { kind: "int" });
                 await game.frames(1);
                 // The map loads, and an event takes over before the block hears of it.
                 game.enterMap("test-field");
@@ -595,11 +615,14 @@ public sealed class BlocksTests : IDisposable
                 // 4 quarters, down to 1 (not below), then 2 more.
                 assert.equal(player.state()?.life, 3);
                 assert.equal(player.state()?.rupees, 20);
+                // 20 magic, down to 0 (not below), then 5 more.
+                assert.equal(game.flag("PlayerStatus.MP"), 5);
                 assert.equal(game.logs.filter((l) => l.text.includes("not changed")).length, 0);
                 game.enterMap("test-shop");
                 await game.frames(5);
                 assert.equal(player.state()?.life, 12);
                 assert.equal(player.state()?.rupees, 99);
+                assert.equal(game.flag("PlayerStatus.MP"), 48);
               } },
             };
             """);

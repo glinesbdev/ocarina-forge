@@ -208,6 +208,8 @@ The same commit built without `LONGSHOT_ROOT` set to a plain path failed to comp
 
 `GameData/GameDataList.Product.<version>.byml.zs` is a big-endian BYML (`BY`) in the checked dumps. `Data` holds a list for each kind. `Bool` (11,292 rows) and `Int` (1,259 rows) rows have `Hash`, the MurmurHash3 x86 32 of the flag's name with seed 0, and `DefaultValue`. Longshot's [files.md](https://git.magicbean.dev/MagicBeanDev/Longshot/src/branch/mod-api/docs/modding/files.md) names the hash.
 
+Link's magic is two `Int` rows of that list, found by hashing candidate names against the local dump on 2026-12-03: `PlayerStatus.MP` (current magic) and `PlayerStatus.MPMax` (the most). `PlayerStatus.Life`, `PlayerStatus.MaxLife` and `PlayerStatus.CurrentRupee` are `Int` rows too. `PlayerStatus.CurrentMP`, `PlayerStatus.Magic`, `PlayerStatus.MagicPoint` and `PlayerStatus.MaxMP` are not in the list. Longshot's `player.state()` and `player.set` have no magic field, and its docs give no range for these flags. Whether a write of `PlayerStatus.MP` holds in a game run (the game copied life from Link's component over its flag each frame until Longshot handled it) is not known.
+
 `EventEventFadeIn` and `EventEventFadeOut` take `Color` (0 or 1), `Length` (0 to 3), `IsWaitEnd` and `IsNoPlayAnime`. What the numbers mean has not been measured.
 
 `EventQueryHavePlayedEvent` names an event in `EventName`; for all 23 names the flows use, `HavePlayedEvent.<EventName>` is a `Bool` row. `EventExecuteProgressChallengeStep` names a `ChallengeName`; for all 43 used, `Step_<ChallengeName>` is an `Enum` row. All 143 names that `EventQueryIsGameDataBoolExp` uses are `BoolExp` rows.
