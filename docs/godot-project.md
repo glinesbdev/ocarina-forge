@@ -78,6 +78,32 @@ On 2026-12-01, Godot 4.7.2 .NET on Windows (Ryzen 9 5900X, 31.9 GB, Radeon RX 78
 - Opening and closing Field four times in one editor ended at 5,654 MB of private memory from the file list and 5,634 MB from the dock, so that difference did not add up. Both grew from one round to the next.
 - Neither a Linux machine nor another GPU was tried.
 
+## Add maps in the editor
+
+Under the map list, the **Ocarina Forge** dock has **Add maps from the dump**: add maps to the project you have open, without the Forge Builder.
+
+1. **Find maps to add** reads the dump the project was made from (`dump` in `.ocarina/project.json`; for a game taken from a `.nup`, the folder it was extracted into) and lists the maps the project does not hold, by name and age. A filter box narrows the list. Select one or more.
+2. Under the list, a note says what adding them would do. Adding the other age of a map the project holds writes that map again, because the two ages share actor scenes. The note names those maps and **Replace existing scenes** must be ticked before **Add maps** works, as in the builder. The editor saves its open scenes first, copies of every scene that is replaced go to `.ocarina/backups/<date-time>/`, and a replaced scene that is open is reloaded. Your edits in it are not merged: copy them across from the backup.
+3. **Add maps** imports them. A bar and the text under it show which map is being written. **Cancel** stops after the map being written and puts the project back as it was.
+4. When it ends, the new files are scanned, the maps leave the list, the map list above shows them, and the first one is opened the way **Open map** opens one.
+
+While it runs, **Reimport from dump**, **Export Longshot Mod…** and opening a map wait their turn.
+
+### What it does underneath
+
+It is the builder's import, not a copy of it. `MapAdding` (`Forge.Project`, no Godot types) reads the project and its dump, lists the maps not held, and uses `ProjectUpdate.Plan`, the builder's own plan, to say what is added and what is written again. **Add maps** puts the held banks and the new ones in `selectedBancs` of `.ocarina/project.json`, which is exactly what the builder's **Add maps** does, and then runs `ProjectEmitter.GenerateSteps`, the same writer as `--generate` and **Reimport from dump**, as steps. A map or model the files of which are unchanged is skipped as before, so held maps are only compared, not imported again (`Reuse`); the new map reuses the models and textures the project already holds.
+
+Undo is the builder's `RunJournal`, started with `inEditor: true`. Everything the import writes goes through it, so a **Cancel**, or an error in the middle, removes the files the import added and puts back those it replaced, including `.ocarina/project.json` and the manifest. Unlike a builder build, a journal started in the editor leaves Godot's own cache under `.godot/` alone on rollback: the open editor writes there itself, and removing what it added would break it. An error in the middle puts the project back too, where a failed builder build keeps what it finished; pressing **Add maps** again starts over. Closing the editor during an import does the same.
+
+### What cannot be done from inside the editor
+
+- **The editor is busy while a map is written.** The writer makes Godot resources, meshes, textures and scenes, which it does on the editor's main thread (a background thread is not safe for what it calls). The dock gets a frame between maps, so the bar and **Cancel** work between them, but one large map, such as Hyrule Field, freezes the editor for as long as it takes. **Cancel** acts after that map. The builder runs the same code in a separate headless Godot and does not have this limit.
+- **It cannot update the addon.** The importer that runs is the one compiled into the open project (`addons/ocarina_forge/lib/*.dll`, built by `dotnet build`). A project made by a Forge from before this feature has no **Add maps** control and has to be refreshed once by a builder (**Rebuild project**, or the CLI `reimport`). Newer importer code, a new importer version, or a changed template cannot be loaded into a running editor either: Godot holds the assembly, and compiling it is the builder's `dotnet build`. If an older importer made the project (importer version differs), every map is written again, which the dock treats like the other age: it asks for **Replace existing scenes**.
+- **It cannot make the project or take a `.nup` apart.** Creating a project (scaffolding, the first build), and Longshot's `extract-romfs` of a `.nup` to a `romfs` folder, stay in the builder. The dump the project was made from has to be there; a missing dump is said in the dock.
+- **It cannot add maps from another dump**, or take a map out. As in the builder, maps cannot be removed.
+- **Godot's cache is not rebuilt for you.** New files are scanned (so the FileSystem dock and the map list show them), but nothing is moved in `.godot/`. A file something else holds open is not undone, and the dock says how many.
+- **No game run.** Nothing here starts the game. This was checked in a headless Godot editor with a synthetic dump (see `MapAddDockTests`); it was not played, and a large real map was not added from the dock.
+
 ## Model catalog
 
 The `models` command writes an editable Godot library from a dump, independently of map placements. It discovers loose BFRES containers under `romfs/Model` and BFRES members of actor packs, then reads the mesh entries inside each container. Standalone animation, skeleton and texture companion files are excluded from the model list. When actor ModelInfo names the model, the importer can follow that actor's animation component. The catalog uses the same mesh, material, skin and animation writers as the map generator.

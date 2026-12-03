@@ -103,6 +103,23 @@ public partial class MapOpenDock : VBoxContainer, IMapEditor, IFileLoader, ISeri
     {
     }
 
+    /// <summary>Lists the project's maps again, for after maps were added.</summary>
+    public void Reload() => Refresh();
+
+    /// <summary>Chooses this map in the list and opens it, the way Open map does.</summary>
+    public void OpenScene(string scene)
+    {
+        Refresh();
+        if (_list is null) return;
+        for (int index = 0; index < _list.ItemCount; index++)
+        {
+            if (_list.IsItemSeparator(index) || _list.GetItemMetadata(index).AsString() != scene) continue;
+            _list.Select(index);
+            OpenChosen();
+            return;
+        }
+    }
+
     void Refresh()
     {
         if (_list is null) return;
