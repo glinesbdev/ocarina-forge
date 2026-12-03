@@ -250,6 +250,7 @@ public partial class ForgeBadge : HBoxContainer
     public ForgeBadge()
     {
         Name = "Badge";
+        Visible = false;
         AddThemeConstantOverride("separation", ForgeUi.Px(4));
         AddChild(_icon);
         AddChild(_word);
@@ -263,6 +264,7 @@ public partial class ForgeBadge : HBoxContainer
     public void Set(ForgeStatus status, string word, string tip = "")
     {
         _status = status;
+        Visible = true;
         _word.Text = word;
         TooltipText = tip;
         Paint();
@@ -303,6 +305,7 @@ public partial class ForgeCard : PanelContainer
     readonly PanelContainer _head = new() { Name = "Header" };
     readonly HBoxContainer _headBox = new();
     readonly HBoxContainer _actions = new() { Name = "Actions" };
+    readonly Control _divider = ForgeUi.Divider();
     bool _selected;
 
     /// <summary>The editable name; null on a card with a fixed name.</summary>
@@ -343,7 +346,8 @@ public partial class ForgeCard : PanelContainer
             _headBox.AddChild(NameLabel);
         }
         _headBox.AddChild(Badge);
-        _headBox.AddChild(ForgeUi.Divider());
+        _divider.Visible = false;
+        _headBox.AddChild(_divider);
         _headBox.AddChild(_actions);
         _headBox.AddThemeConstantOverride("separation", ForgeUi.Px(ForgeUi.Gap));
         _actions.AddThemeConstantOverride("separation", ForgeUi.Px(4));
@@ -360,7 +364,11 @@ public partial class ForgeCard : PanelContainer
     }
 
     /// <summary>Adds an icon button (up, down, delete) to the header.</summary>
-    public void AddAction(Button button) => _actions.AddChild(button);
+    public void AddAction(Button button)
+    {
+        _actions.AddChild(button);
+        _divider.Visible = true;
+    }
 
     /// <summary>Marks the card that holds the selection (the one whose code is marked).</summary>
     public bool Selected
