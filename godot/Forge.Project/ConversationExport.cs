@@ -225,7 +225,7 @@ public static class ConversationExport
 
     /// <summary>A step whose changes can be exported.</summary>
     sealed record Planned(string Step, int At, List<(ConversationChange Change, string? Line)> Changes,
-        TalkTemplate? Template);
+        TalkTemplate? Template, TalkTemplate? Balloon);
 
     /// <summary>
     /// The patch for one flow's changes, or null when none of them can be one. A step with a change that cannot be
@@ -285,12 +285,13 @@ public static class ConversationExport
                 }
                 if (line is not null)
                 {
-                    var template = step.Template!;
-                    string label = $"ForgeTalk_{labels:x8}_{lines.Count + 1}";
+                    var template = change.Balloon ? step.Balloon! : step.Template!;
+                    string label = $"{(change.Balloon ? "Near_" : "")}ForgeTalk_{labels:x8}_{lines.Count + 1}";
                     lines.Add(new ConversationLine(label, template.MessageFile, line));
                     string id = Id();
-                    ops.Add(new AddAction(id, template.Actor, template.Action,
-                        Parameters(template, step.At, change.Then, $"{template.MessageFile}:{label}"), exit));
+                    var parameters = change.Balloon ? BalloonParameters(template, $"{template.MessageFile}:{label}")
+                        : Parameters(template, step.At, change.Then, $"{template.MessageFile}:{label}");
+                    ops.Add(new AddAction(id, template.Actor, template.Action, parameters, exit));
                     exit = id;
                 }
                 heads[(step.Step, i)] = exit!;
@@ -357,7 +358,7 @@ public static class ConversationExport
         }
         if (changes.Count == 0) return null;
 
-        TalkTemplate? template = null;
+        TalkTemplate? template = null, balloon = null;
         var planned = new List<(ConversationChange, string?)>();
         for (int i = 0; i < changes.Count; i++)
         {
@@ -380,13 +381,26 @@ public static class ConversationExport
             string? line = null;
             if (change.Say.Trim().Length > 0)
             {
-                template ??= flow.Template(at);
-                if (template is null)
-                    problems.Add($"{which}: the flow has no talk step that a patch can copy, so it cannot be given a "
-                        + "new line");
+                if (change.Balloon)
+                {
+                    balloon ??= flow.BalloonTemplate(at);
+                    if (balloon is null)
+                        problems.Add($"{which}: the flow has no text balloon step that a patch can copy, and its "
+                            + $"character has no {GameFlow.TextBalloon} action to start one, so it cannot be given a "
+                            + "text balloon");
+                }
+                else
+                {
+                    template ??= flow.Template(at);
+                    if (template is null)
+                        problems.Add($"{which}: the flow has no talk step that a patch can copy, so it cannot be given a "
+                            + "new line");
+                }
                 line = Line(change.Say, out string problem, out var sizes);
                 if (line is null) problems.Add($"{which}: its line cannot be written, because of {problem}");
                 notes.AddRange(sizes.Select(size => $"{which}: {size}"));
+                if (change.Balloon && Regex.IsMatch(change.Say, @"\n[ \t]*\r?\n"))
+                    notes.Add($"{which} is a text balloon with more than one box, and a balloon is meant for one short line");
             }
             else if (change.Then == ConversationThen.Instead && item is ActionEvent asking
                 && GameFlow.Choices(asking.Parameters) > 0)
@@ -395,7 +409,7 @@ public static class ConversationExport
         }
         if (problems.Count > 0) return Refuse();
         warnings.AddRange(notes.Select(note => $"{shown}: {step.Step}: {note}."));
-        return new Planned(step.Step, at, planned, template);
+        return new Planned(step.Step, at, planned, template, balloon);
 
         Planned? Refuse()
         {
@@ -423,6 +437,11 @@ public static class ConversationExport
             sizes.Add($"a line is longer than {LineLength} characters, longer than any of the game's own, so break it");
         return patched;
     }
+
+    /// <summary>The new balloon step's parameters: the copied balloon's, with the new line's message id.</summary>
+    static List<FlowParameter> BalloonParameters(TalkTemplate template, string key) => template.Parameters
+        .Select(parameter => parameter.Name is "MessageId" or "MessageID" ? new FlowParameter(parameter.Name, key) : parameter)
+        .ToList();
 
     /// <summary>The new talk step's parameters: the copied step's, with the new line's text.</summary>
     static List<FlowParameter> Parameters(TalkTemplate template, int at, ConversationThen then, string key)

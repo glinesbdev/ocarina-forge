@@ -18,6 +18,12 @@ public sealed class GameFlow
     /// <summary>Navi's speech balloon. It names an entry of her balloon table, not a message, so its text is not in the step.</summary>
     public const string NaviBalloon = "EventNaviRequestBallonMessage";
 
+    /// <summary>
+    /// A character's own text balloon, the short line over their head (a "Near" line). Its text is a message id in the
+    /// step, as a talk step's is.
+    /// </summary>
+    public const string TextBalloon = "EventTriggerBalloonMessage";
+
     /// <summary>The message file Navi's balloon lines are in.</summary>
     public const string NaviFile = "EventFlowMsg/NaviChat";
     const string Talk = "EventTalk", OwnCharacter = "Npc_EventStarter";
@@ -107,6 +113,19 @@ public sealed class GameFlow
     {
         if (step >= 0 && Chart.Events[step] is ActionEvent own && own.Action.StartsWith(Talk, StringComparison.Ordinal)
             && Copyable(step) is { } same) return same;
+        var near = Nearby(step);
+        foreach (var candidates in new[] { near, Enumerable.Range(0, Chart.Events.Count).ToList() })
+        {
+            var talks = candidates.Where(at => Chart.Events[at] is ActionEvent { Action: Talk })
+                .Select(Copyable).OfType<TalkTemplate>().ToList();
+            if (talks.Count > 0) return talks.FirstOrDefault(item => item.Actor == OwnCharacter) ?? talks[0];
+        }
+        return null;
+    }
+
+    /// <summary>The steps that can be reached from a step, nearest first.</summary>
+    List<int> Nearby(int step)
+    {
         var near = new List<int>();
         var seen = new HashSet<int> { step };
         var open = new Queue<int>(step >= 0 ? FlowPatching.Targets(Chart.Events[step]) : []);
@@ -116,13 +135,32 @@ public sealed class GameFlow
             near.Add(at);
             foreach (int next in FlowPatching.Targets(Chart.Events[at])) open.Enqueue(next);
         }
-        foreach (var candidates in new[] { near, Enumerable.Range(0, Chart.Events.Count).ToList() })
+        return near;
+    }
+
+    /// <summary>The settings a new text balloon starts with when the flow has no balloon step to copy (the dump's usual).</summary>
+    static readonly FlowParameter[] BalloonDefaults =
+    [
+        new("IsChallenge", false), new("DisplayFrame", 180), new("IsIgnoreDisplayKeepDepth", false),
+        new("IsDisplayInTerror", false), new("NotOverriddenByInterestBalloon", false), new("MessageID", ""),
+    ];
+
+    /// <summary>
+    /// The text balloon step a new balloon at <paramref name="step"/> copies: the nearest one after it, else any in the
+    /// flow, the flow's own character before others. Without one, the usual settings, when the flow's own character
+    /// has the action. Null when a patch cannot add a balloon to this flow.
+    /// </summary>
+    public TalkTemplate? BalloonTemplate(int step)
+    {
+        foreach (var candidates in new[] { Nearby(step), Enumerable.Range(0, Chart.Events.Count).ToList() })
         {
-            var talks = candidates.Where(at => Chart.Events[at] is ActionEvent { Action: Talk })
+            var balloons = candidates.Where(at => Chart.Events[at] is ActionEvent { Action: TextBalloon })
                 .Select(Copyable).OfType<TalkTemplate>().ToList();
-            if (talks.Count > 0) return talks.FirstOrDefault(item => item.Actor == OwnCharacter) ?? talks[0];
+            if (balloons.Count > 0) return balloons.FirstOrDefault(item => item.Actor == OwnCharacter) ?? balloons[0];
         }
-        return null;
+        int actor = FlowPatching.Actor(Chart, OwnCharacter);
+        return actor >= 0 && Chart.Actors[actor].Actions.Contains(TextBalloon)
+            ? new TalkTemplate(-1, OwnCharacter, TextBalloon, BalloonDefaults, "EventFlowMsg/" + Name) : null;
     }
 
     /// <summary>The step as a patch can write it again, or null.</summary>

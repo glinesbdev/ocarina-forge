@@ -58,7 +58,8 @@ public sealed class ConversationTests : IDisposable
     {
         var data = new FlowActor("GameDataActor", "", "", set ? [GameFlow.SetFlag] : [],
             flags ? [FlowPatching.FlagQuery] : [], []);
-        var talker = new FlowActor("Npc_EventStarter", "", "", ["EventTalk"], ["EventQueryTalkChoice2"], []);
+        var talker = new FlowActor("Npc_EventStarter", "", "", ["EventTalk", GameFlow.TextBalloon],
+            ["EventQueryTalkChoice2"], []);
         FlowEvent[] events =
         [
             Talk("Ask", 1, answers: 2),
@@ -591,6 +592,103 @@ public sealed class ConversationTests : IDisposable
         Assert.True(File.Exists(Path.Combine(patches, "forge-flags.json")));
         Assert.False(Directory.Exists(Path.Combine(mods, "talk", Conversations.Folder)));
         Assert.DoesNotContain("not exported", log);
+    }
+
+    [Fact]
+    public void KeepsATextBalloonAsABalloon()
+    {
+        Conversations.Put(_project, Name, "Bye", [new ConversationChange("Hi there", Balloon: true, Then: ConversationThen.Before)]);
+        Assert.Contains("\"balloon\": true", File.ReadAllText(Conversations.File(_project, Name)));
+        var read = Assert.Single(Conversations.Read(_project, Name).Edit.At("Bye"));
+        Assert.True(read.Balloon);
+        Assert.Equal("Hi there", read.Say);
+        // A spoken line writes no such key.
+        Conversations.Put(_project, Name, "Bye", [new ConversationChange("Hi there", Then: ConversationThen.Before)]);
+        Assert.DoesNotContain("balloon", File.ReadAllText(Conversations.File(_project, Name)));
+        Assert.False(Assert.Single(Conversations.Read(_project, Name).Edit.At("Bye")).Balloon);
+        // Undo holds it too.
+        Assert.True(DialogEditing.Deserialize(DialogEditing.Serialize([DialogEditing.StartingBalloon([], [])]))[0].Balloon);
+    }
+
+    [Fact]
+    public void StartsATextBalloonFromTheUsualSettings()
+    {
+        var compiled = Compile([Step("Bye", new ConversationChange("Hello", Balloon: true, Then: ConversationThen.Before))]);
+        var action = compiled.Ops.OfType<AddAction>().Single();
+        Assert.Equal(("Npc_EventStarter", GameFlow.TextBalloon), (action.Actor, action.Action));
+        string label = Assert.Single(compiled.Lines).Label;
+        Assert.StartsWith("Near_ForgeTalk_", label);
+        Assert.Equal("EventFlowMsg/Test_Talk", compiled.Lines[0].File);
+        Assert.Equal($"EventFlowMsg/Test_Talk:{label}", Value(action, "MessageID"));
+        Assert.Equal(180, Value(action, "DisplayFrame"));
+        Assert.Equal(false, Value(action, "IsChallenge"));
+        // It goes on to the game's step, which is the goodbye (which is a talk step, copied for nothing).
+        Assert.Equal("Bye", action.Next);
+        Assert.DoesNotContain(compiled.Ops.OfType<AddAction>(), op => op.Action == "EventTalk");
+    }
+
+    [Fact]
+    public void CopiesTheNearestTextBalloonStepsSettings()
+    {
+        var talker = new FlowActor("Npc_EventStarter", "", "", ["EventTalk", GameFlow.TextBalloon], [], []);
+        var data = new FlowActor("GameDataActor", "", "", [], [FlowPatching.FlagQuery], []);
+        FlowEvent[] events =
+        [
+            new ActionEvent("Far", -1, 1, GameFlow.TextBalloon, Balloon(300, "EventFlowMsg/Elsewhere:Near_09")),
+            new ActionEvent("Talk", 2, 1, "EventTalk", [new("ChoiceNumber", 0), new("MessageId", "Talk/Test:Hello")]),
+            new ActionEvent("Near", -1, 1, GameFlow.TextBalloon, Balloon(90, "EventFlowMsg/Test_Talk:Near_01")),
+        ];
+        var chart = new Flowchart(Name, [data, talker], events, [new("Near", 1, []), new("Other", 0, [])]);
+        var compiled = Compile([Step("Talk", new ConversationChange("Short", Balloon: true, Then: ConversationThen.Before))], chart);
+        var action = compiled.Ops.OfType<AddAction>().Single();
+        Assert.Equal(90, Value(action, "DisplayFrame"));
+        Assert.Equal("EventFlowMsg/Test_Talk", compiled.Lines[0].File);
+
+        static FlowParameter[] Balloon(int frames, string key) =>
+            [new("IsChallenge", false), new("DisplayFrame", frames), new("MessageID", key)];
+    }
+
+    [Fact]
+    public void RefusesATextBalloonWhereTheCharacterHasNoSuchAction()
+    {
+        var chart = Chart();
+        var talker = new FlowActor("Npc_EventStarter", "", "", ["EventTalk"], [], []);
+        chart = chart with { Actors = [chart.Actors[0], talker] };
+        var warnings = new List<string>();
+        var compiled = ConversationExport.Compile(new GameFlow(Name, Flow, chart),
+            new ConversationEdit(Name, [Step("Bye", new ConversationChange("Hello", Balloon: true, Then: ConversationThen.Before))]),
+            Mod, Book(), warnings);
+        Assert.Null(compiled);
+        Assert.Contains(warnings, line => line.Contains("text balloon") && line.Contains("not exported"));
+    }
+
+    [Fact]
+    public void ExportsATextBalloonAsAStepAndALabel()
+    {
+        Conversations.Put(_project, Name, "Bye",
+            [new ConversationChange("Hello \"you\"", Balloon: true, Then: ConversationThen.Before)]);
+        var dump = DumpFolder.Open(_dumpFolder);
+        var result = ModOverlay.Collect(dump, _project, LongshotManifest.Toml, Mod);
+
+        Assert.Empty(result.Warnings);
+        foreach (var (path, data) in result.Files)
+        {
+            var checkedPatch = PatchCheck.Check(dump, data);
+            Assert.Empty(checkedPatch.Refused);
+            Assert.True(checkedPatch.Warnings.Count == 0, $"{path}: {string.Join(" ", checkedPatch.Warnings)}");
+        }
+        var flow = Json(result, "patches/forge-talk/Test_Talk.json").GetProperty("flow").EnumerateArray()
+            .Single(op => op.GetProperty("op").GetString() == "action");
+        Assert.Equal(GameFlow.TextBalloon, flow.GetProperty("action").GetString());
+        string key = flow.GetProperty("params").GetProperty("MessageID").GetString()!;
+        Assert.StartsWith("EventFlowMsg/Test_Talk:Near_ForgeTalk_", key);
+        // The message file is new to the dump, so every language gets it created, with the label in it.
+        var english = Json(result, "patches/forge-talk-text/USen/Test_Talk/EventFlowMsg.Test_Talk.json");
+        Assert.Equal("EventFlowMsg/Test_Talk.msbt", english.GetProperty("file").GetString());
+        Assert.True(english.GetProperty("create").GetBoolean());
+        var text = english.GetProperty("texts")[0];
+        Assert.Equal(key, "EventFlowMsg/Test_Talk:" + text.GetProperty("label").GetString());
+        Assert.Equal("Hello \"you\"", text.GetProperty("text").GetString());
     }
 
     static ConversationStep Step(string name, params ConversationChange[] changes) => new(name, changes);

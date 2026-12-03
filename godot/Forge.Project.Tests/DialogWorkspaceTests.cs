@@ -31,7 +31,7 @@ public sealed class DialogWorkspaceTests : IDisposable
     {
         // The game's flag actor is what a patch needs to add a step.
         var data = new FlowActor("GameDataActor", "", "", [GameFlow.SetFlag], [FlowPatching.FlagQuery], []);
-        var talker = new FlowActor("Npc_EventStarter", "", "", ["EventTalk", "EventCameraMove"], ["EventQueryTalkChoice2"], []);
+        var talker = new FlowActor("Npc_EventStarter", "", "", ["EventTalk", "EventCameraMove", GameFlow.TextBalloon], ["EventQueryTalkChoice2"], []);
         FlowEvent[] events =
         [
             Talk("Ask", 1, answers: 2),
@@ -243,6 +243,7 @@ public sealed class DialogWorkspaceTests : IDisposable
         		fail("the Dialog tab has no footer")
         	await go_to_folded(dialog)
         	await change_a_line(dialog)
+        	await change_a_balloon(dialog)
         	await change_game_text(dialog)
         	await list_characters(dialog, lists[0], list)
         	var bottom
@@ -320,7 +321,7 @@ public sealed class DialogWorkspaceTests : IDisposable
 
         # A + adds a line, the fields change it, and undo and redo take it out and put it back.
         func change_a_line(dialog):
-        	var add = button_of(dialog, "", "Add a line or a flag")
+        	var add = button_of(dialog, "", "Add a line, a text balloon")
         	var field
         	for node in walk(dialog):
         		if node is TextEdit and node.placeholder_text.begins_with("What the character says"):
@@ -366,6 +367,56 @@ public sealed class DialogWorkspaceTests : IDisposable
         	await wait(5)
         	if not saved():
         		fail("redo did not bring the text back")
+
+        # The + offers a text balloon: it is a card of its own kind, saved as a balloon, and undone like any change.
+        func change_a_balloon(dialog):
+        	var add = button_of(dialog, "+", "Add a line, a text balloon")
+        	var field
+        	for node in walk(dialog):
+        		if node is TextEdit and node.placeholder_text.begins_with("What the character says"):
+        			field = node
+        	if add == null or field == null:
+        		fail("the + button or the line field was not found for a balloon")
+        		return
+        	if add.get_popup().get_item_text(add.get_popup().get_item_index(2)) != "A text balloon":
+        		fail("the + menu has no text balloon choice")
+        		return
+        	# The line from before is taken back first, since one that always happens leaves no room for another.
+        	var undo = button_of(dialog, "Undo")
+        	undo.pressed.emit()
+        	undo.pressed.emit()
+        	await wait(5)
+        	add = button_of(dialog, "+", "Add a line, a text balloon")
+        	add.get_popup().id_pressed.emit(2)
+        	await wait(5)
+        	if not FileAccess.file_exists(edit_file()) or not FileAccess.get_file_as_string(edit_file()).contains('"balloon": true'):
+        		fail("adding a text balloon did not save a balloon: " + (FileAccess.get_file_as_string(edit_file()) if FileAccess.file_exists(edit_file()) else "no file"))
+        		return
+        	if not field.is_visible_in_tree() or field.text != "New text balloon":
+        		fail("the new balloon was not selected for editing: '%s'" % field.text)
+        	if not dialog_has_label(dialog, "Yours: a text balloon. Always"):
+        		fail("the balloon's card does not say it is a text balloon")
+        	field.text = "Balloon words"
+        	field.focus_exited.emit()
+        	await wait(5)
+        	if not texts_file().contains("Balloon words") or not texts_file().contains('"balloon": true'):
+        		fail("the balloon text was not saved: " + texts_file())
+        	undo = button_of(dialog, "Undo")
+        	undo.pressed.emit()
+        	undo.pressed.emit()
+        	await wait(5)
+        	if FileAccess.file_exists(edit_file()):
+        		fail("undo left the balloon")
+        	var redo = button_of(dialog, "Redo")
+        	redo.pressed.emit()
+        	redo.pressed.emit()
+        	await wait(5)
+        	if not texts_file().contains("Balloon words"):
+        		fail("redo did not bring the balloon back")
+        	# What this test added is taken out, so the next ones start from a flow with no change.
+        	undo.pressed.emit()
+        	undo.pressed.emit()
+        	await wait(5)
 
         func texts_file():
         	return FileAccess.get_file_as_string(edit_file())
