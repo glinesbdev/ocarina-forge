@@ -282,6 +282,80 @@ public sealed class CharacterWorkspaceTests : IDisposable
         		await wait(5)
         		if FileAccess.get_file_as_string(hook) != before:
         			fail("a second press changed the hook")
+        	# Blocks: React with a block adds a sentence row, and a word is changed where it is read.
+        	EditorInterface.set_main_screen_editor("Character")
+        	await wait(5)
+        	var block = find(tab, "Button", "React with a block")
+        	if block == null:
+        		fail("the flag has no React with a block button")
+        	else:
+        		block.pressed.emit()
+        		await wait(10)
+        		var panel = null
+        		for node in walk(tab):
+        			if node is HSplitContainer and node.name == "Blocks":
+        				panel = node
+        		var row = null
+        		if panel != null:
+        			for node in walk(panel):
+        				if node is PanelContainer and node.name == "Row1":
+        					row = node
+        		if panel == null or not panel.is_visible_in_tree() or row == null:
+        			fail("the Blocks list did not show a row for the flag")
+        		else:
+        			var generated = "__PROJECT__/mod/src/blocks-main.generated.ts"
+        			var code = FileAccess.get_file_as_string(generated) if FileAccess.file_exists(generated) else ""
+        			if not code.contains('when("Shop_Flag"'):
+        				fail("the blocks made no code for the flag: " + code)
+        			if not FileAccess.get_file_as_string("__PROJECT__/mod/src/main.ts").contains('import "./blocks-main.generated.ts";'):
+        				fail("main.ts does not import the generated blocks")
+        			var shown = null
+        			for node in walk(panel):
+        				if node is CodeEdit:
+        					shown = node
+        			if shown == null or not shown.text.contains("flagChanged.on"):
+        				fail("the code is not shown beside the blocks")
+        			var edits = {}
+        			for node in walk(row):
+        				if node is LineEdit:
+        					edits[node.placeholder_text] = node
+        			var op = null
+        			for node in walk(row):
+        				if node is OptionButton and node.item_count == 4:
+        					op = node
+        			op.select(1)
+        			op.item_selected.emit(1)
+        			edits["number"].text = "5"
+        			edits["number"].text_submitted.emit("5")
+        			edits["what the line says"].text = "item {value}"
+        			edits["what the line says"].text_submitted.emit("item {value}")
+        			await wait(5)
+        			code = FileAccess.get_file_as_string(generated)
+        			if not code.contains("if (e.value > 5)") or not code.contains("item ${e.value}"):
+        				fail("changing the words did not change the code: " + code)
+        			if not shown.text.contains("if (e.value > 5)"):
+        				fail("the code beside the blocks did not follow")
+        			if not FileAccess.get_file_as_string("__PROJECT__/mod/.blocks/main.json").contains('"gt"'):
+        				fail("the block file did not keep the change")
+        			# A word that is not complete shows an error on its row and is left out of the code.
+        			edits["number"].text = "many"
+        			edits["number"].text_submitted.emit("many")
+        			await wait(5)
+        			var said = false
+        			for node in walk(row):
+        				if node is Label and node.visible and node.text.contains("not a number"):
+        					said = true
+        			if not said:
+        				fail("the incomplete row shows no error")
+        			if FileAccess.get_file_as_string(generated).contains("many"):
+        				fail("an incomplete row was written into the code")
+        			# Undo takes the change back.
+        			find(panel, "Button", "Undo").pressed.emit()
+        			await wait(5)
+        			if not FileAccess.get_file_as_string(generated).contains("if (e.value > 5)"):
+        				fail("undo did not bring the last complete row back")
+        			if not "state.read" in FileAccess.get_file_as_string("__PROJECT__/mod/.scripts.json"):
+        				fail("state.read was not ticked for the blocks")
         	# Playing a clip is the editor's own panel: the model scene opens with its AnimationPlayer selected.
         	var scene = "res://models/__NPC__/__NPC__.tscn"
         	if not FileAccess.file_exists(scene):

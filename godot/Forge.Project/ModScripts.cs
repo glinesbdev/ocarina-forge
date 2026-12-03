@@ -55,7 +55,7 @@ public static class ModScripts
 
     /// <summary>A file directly in the folder, named with letters, digits, <c>_</c>, <c>-</c> and one dot.</summary>
     public static bool ValidName(string name) =>
-        Regex.IsMatch(name, @"^[A-Za-z0-9][A-Za-z0-9_-]*\.(ts|tsx|mts|js)$");
+        Regex.IsMatch(name, @"^[A-Za-z0-9][A-Za-z0-9_-]*(\.generated)?\.(ts|tsx|mts|js)$");
 
     /// <summary>The script files, by name, entry first.</summary>
     public static List<string> Files(string projectDir)

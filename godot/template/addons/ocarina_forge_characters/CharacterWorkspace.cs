@@ -20,6 +20,13 @@ public partial class CharacterWorkspace : HSplitContainer
     readonly ItemList _list = new() { SizeFlagsVertical = SizeFlags.ExpandFill, AllowReselect = true };
     readonly Label _status = new() { AutowrapMode = TextServer.AutowrapMode.WordSmart, CustomMinimumSize = new Vector2(200, 0) };
     readonly VBoxContainer _page = new() { SizeFlagsHorizontal = SizeFlags.ExpandFill };
+    readonly BlocksPanel _blocks = new() { Visible = false };
+    readonly Button _blocksButton = new()
+    {
+        Text = "Blocks", ToggleMode = true,
+        TooltipText = "Make behaviour of your own from sentences: when a flag changes, if the value is..., then write to the log. The code they make is shown beside them.",
+    };
+    ScrollContainer? _pageScroll;
 
     string _project = "", _dumpPath = "";
     DumpFolder? _dump;
@@ -44,6 +51,7 @@ public partial class CharacterWorkspace : HSplitContainer
         SizeFlagsHorizontal = SizeFlags.ExpandFill;
 
         var left = new VBoxContainer { CustomMinimumSize = new Vector2(240, 0) };
+        left.AddChild(_blocksButton);
         left.AddChild(new Label { Text = "Characters of the game" });
         left.AddChild(_search);
         foreach (var (title, _) in Kinds) _kind.AddItem(title);
@@ -58,6 +66,9 @@ public partial class CharacterWorkspace : HSplitContainer
         };
         scroll.AddChild(new MarginContainer { Name = "Pad", SizeFlagsHorizontal = SizeFlags.ExpandFill }.WithChild(_page));
         AddChild(scroll);
+        _pageScroll = scroll;
+        AddChild(_blocks);
+        _blocksButton.Toggled += on => { if (on) ShowBlocks(); else HideBlocks(); };
         _page.AddChild(new Label { Text = "Choose a character on the left." });
 
         _search.TextChanged += _ => Fill();
@@ -138,9 +149,26 @@ public partial class CharacterWorkspace : HSplitContainer
         _status.Text = $"{_shown.Count} of {_index.Characters.Count} characters.";
     }
 
+    /// <summary>Shows the Blocks list in place of a character's page.</summary>
+    void ShowBlocks()
+    {
+        _pageScroll!.Visible = false;
+        _blocks.Visible = true;
+        _blocksButton.SetPressedNoSignal(true);
+        _blocks.Load(_project);
+    }
+
+    void HideBlocks()
+    {
+        _pageScroll!.Visible = true;
+        _blocks.Visible = false;
+        _blocksButton.SetPressedNoSignal(false);
+    }
+
     void Choose(int at)
     {
         if (at < 0 || at >= _shown.Count || _index is null) return;
+        HideBlocks();
         string gyaml = _current = _shown[at];
         var dump = Dump();
         int ask = ++_asked;
@@ -296,8 +324,16 @@ public partial class CharacterWorkspace : HSplitContainer
                     };
                     string flag = item.Name;
                     react.Pressed += () => React(flag);
+                    var block = new Button
+                    {
+                        Text = "React with a block",
+                        TooltipText = $"Adds a row to the Blocks list: when the game's flag {item.Name} changes, write to the log. "
+                            + "A block is edited as a sentence, and Forge writes the code.",
+                    };
+                    block.Pressed += () => ReactWithBlock(flag);
                     line.AddChild(label);
                     line.AddChild(react);
+                    line.AddChild(block);
                     body.AddChild(line);
                 }
                 else body.AddChild(label);
@@ -537,6 +573,13 @@ public partial class CharacterWorkspace : HSplitContainer
         Text = text, AutowrapMode = TextServer.AutowrapMode.WordSmart, SizeFlagsHorizontal = SizeFlags.ExpandFill,
         CustomMinimumSize = new Vector2(300, 0),
     };
+
+    /// <summary>Adds a row for a flag to the Blocks list and shows the list.</summary>
+    void ReactWithBlock(string flag) => Try(() =>
+    {
+        ShowBlocks();
+        _blocks.AddFlag(flag);
+    });
 
     /// <summary>Makes (or finds) the script that reacts to a flag, and shows it in the Scripts tab.</summary>
     void React(string flag) => Try(() =>
