@@ -29,8 +29,14 @@ public sealed record ValueCondition(string Op, string Value);
 /// <summary>"Write to the log." The text may hold {value}, {previous} and {flag}.</summary>
 public sealed record LogAction(string Text);
 
-/// <summary>One sentence of the list: when, if, then.</summary>
-public sealed record BlockRow(FlagTrigger When, ValueCondition If, LogAction Then);
+/// <summary>
+/// One sentence of the list: when, if, then. <c>Name</c> is the card's title; it is optional (older files have none), and
+/// <see cref="Blocks.NameOf"/> gives the one to show.
+/// </summary>
+public sealed record BlockRow(FlagTrigger When, ValueCondition If, LogAction Then, string? Name = null);
+
+/// <summary>What a row's badge says: how far its blocks have been seen to work, or that it is not complete.</summary>
+public enum RowBadge { Proven, Documented, Preview, Error }
 
 /// <summary>The mod's blocks, as kept in <c>mod/.blocks/main.json</c>. <c>Written</c> is the hash of the code last written for them.</summary>
 public sealed record BlockFile(int Format, List<BlockRow> Rows, string? Written);
@@ -73,14 +79,41 @@ public static class Blocks
     public static readonly (string Op, string Words)[] Ops =
         [("any", "has any value"), ("gt", "is more than"), ("lt", "is less than"), ("eq", "is equal to")];
 
-    static readonly JsonSerializerOptions Json = new() { WriteIndented = true, PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
+    static readonly JsonSerializerOptions Json = new()
+    {
+        WriteIndented = true, PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+        DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull,
+    };
+
+    /// <summary>The longest name a rule's card keeps.</summary>
+    public const int MaxName = 80;
+
+    /// <summary>A name as kept: one line, no control characters, trimmed, not longer than <see cref="MaxName"/>.</summary>
+    public static string CleanName(string? name)
+    {
+        string one = new([.. (name ?? "").Where(c => !char.IsControl(c))]);
+        one = one.Trim();
+        return one.Length > MaxName ? one[..MaxName].TrimEnd() : one;
+    }
+
+    /// <summary>The title a rule's card shows: its name, else its flag, else "New rule".</summary>
+    public static string NameOf(BlockRow row) =>
+        CleanName(row.Name) is { Length: > 0 } name ? name : row.When.Flag.Trim().Length > 0 ? row.When.Flag.Trim() : "New rule";
+
+    /// <summary>The badge of a row: an error when it is not complete, else the least proven of the blocks it uses.</summary>
+    public static RowBadge BadgeOf(BlockRow row)
+    {
+        if (ProblemsOf(row).Count > 0) return RowBadge.Error;
+        var worst = new[] { FlagChanges, NewValue, WriteLog }.Max(kind => kind.Status);
+        return worst switch { BlockStatus.Proven => RowBadge.Proven, BlockStatus.Documented => RowBadge.Documented, _ => RowBadge.Preview };
+    }
 
     public static string Path(string projectDir) => System.IO.Path.Combine(ModOverlay.Path(projectDir), Folder, FileName);
 
     public static string GeneratedPath(string projectDir) => System.IO.Path.Combine(ModScripts.Path(projectDir), Generated);
 
-    public static BlockRow NewRow(string flag = "") =>
-        new(new FlagTrigger(flag), new ValueCondition("any", "0"), new LogAction("{flag}: {previous} -> {value}"));
+    public static BlockRow NewRow(string flag = "", string? name = null) =>
+        new(new FlagTrigger(flag), new ValueCondition("any", "0"), new LogAction("{flag}: {previous} -> {value}"), name);
 
     // ---- the file ----
 
@@ -213,7 +246,8 @@ public static class Blocks
             var row = rows[i];
             string flag = row.When.Flag.Trim();
             int from = code.Count + 1;
-            code.Add($"// Row {i + 1}: {Describe(row)}.");
+            code.Add(CleanName(row.Name) is { Length: > 0 } name
+                ? $"// Row {i + 1}, {name}: {Describe(row)}." : $"// Row {i + 1}: {Describe(row)}.");
             code.Add($"when({Quote(flag)}, (e) => {{");
             string log = $"log.info({Template(row.Then.Text, flag)});";
             if (row.If.Op == "any") code.Add("  " + log);
