@@ -22,6 +22,7 @@ public partial class DialogWorkspace
         CustomMinimumSize = new Vector2(0, 130), WrapMode = TextEdit.LineWrappingMode.None,
         PlaceholderText = "What the character says.\nBreak lines yourself; a blank line starts a new box.",
     };
+    readonly Label _lineLabel = new() { Text = "Line" };
     readonly Label _size = new() { AutowrapMode = TextServer.AutowrapMode.WordSmart, CustomMinimumSize = new Vector2(180, 0) };
     readonly OptionButton _then = new();
     readonly VBoxContainer _lineGroup = new(), _setGroup = new();
@@ -68,7 +69,7 @@ public partial class DialogWorkspace
         _when.AddItem("While a flag is off");
         _editor.AddChild(_when);
         _editor.AddChild(_flagPick);
-        _lineGroup.AddChild(new Label { Text = "Line" });
+        _lineGroup.AddChild(_lineLabel);
         _lineGroup.AddChild(_say);
         _lineGroup.AddChild(_size);
         _editor.AddChild(_lineGroup);
@@ -146,13 +147,14 @@ public partial class DialogWorkspace
         }
         var add = new MenuButton
         {
-            Text = "+", Flat = true, TooltipText = "Add a line or a flag before this step",
+            Text = "+", Flat = true, TooltipText = "Add a line, a text balloon, or a flag before this step",
             CustomMinimumSize = new Vector2(24, 20), SizeFlagsHorizontal = SizeFlags.ShrinkCenter,
         };
         var menu = add.GetPopup();
         menu.AddItem("A line of text", 0);
         menu.AddItem("A flag to set", 1);
-        menu.IdPressed += id => Try(() => AddChange(card.Name, flag: id == 1));
+        menu.AddItem("A text balloon", 2);
+        menu.IdPressed += id => Try(() => AddChange(card.Name, flag: id == 1, balloon: id == 2));
         box.AddChild(add);
     }
 
@@ -167,7 +169,7 @@ public partial class DialogWorkspace
         string when = change.When is null ? "Always" : $"While {change.When.Flag} is {(change.When.On ? "on" : "off")}";
         inside.AddChild(new Label
         {
-            Text = flagOnly ? "Yours: sets a flag. " + when : when,
+            Text = flagOnly ? "Yours: sets a flag. " + when : change.Balloon ? "Yours: a text balloon. " + when : when,
             Modulate = flagOnly ? new Color(0.55f, 0.9f, 0.7f) : new Color(Blue.Lerp(Colors.White, 0.5f)),
         });
         if (flagOnly)
@@ -230,10 +232,12 @@ public partial class DialogWorkspace
         [.. ProjectFlags.Read(_project).Flags.Where(flag => !flag.Number).Select(flag => flag.Name)];
 
     /// <summary>A change is a line of text or a flag to set, not both (a change made in the Talk dock may be both).</summary>
-    void AddChange(string step, bool flag)
+    void AddChange(string step, bool flag, bool balloon = false)
     {
         var held = Held(step);
-        var made = flag ? DialogEditing.StartingFlag(held, PickableFlags()) : DialogEditing.Starting(held, ProjectFlagNames());
+        var made = flag ? DialogEditing.StartingFlag(held, PickableFlags())
+            : balloon ? DialogEditing.StartingBalloon(held, ProjectFlagNames())
+            : DialogEditing.Starting(held, ProjectFlagNames());
         Apply(step, current => DialogEditing.Add(current, made), after => after.FindIndex(item => ReferenceEquals(item, made)));
         if (flag) return;
         _say.GrabFocus();
@@ -314,6 +318,7 @@ public partial class DialogWorkspace
         _flagPick.Visible = change.When is not null;
         if (change.When is not null) _flagPick.Selected = names.IndexOf(change.When.Flag);
         _say.Text = change.Say;
+        _lineLabel.Text = change.Balloon ? "Text balloon (a short line over the character)" : "Line";
         _then.Selected = change.Then switch { ConversationThen.End => 1, ConversationThen.Instead => 2, _ => 0 };
         _setList.Clear();
         foreach (var set in change.Set) _setList.AddItem($"{set.Flag}: {(set.On ? "on" : "off")}");

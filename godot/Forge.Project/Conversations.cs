@@ -23,8 +23,9 @@ public sealed record FlagValue(string Flag, bool On = true);
 /// <param name="Say">A line to say, as the user wrote it, or empty. A blank line starts a new box.</param>
 /// <param name="When">The change happens only while the flag has this value. Null: it always happens.</param>
 /// <param name="Set">Flags to set, after the line.</param>
+/// <param name="Balloon">The line is a text balloon over the character's head, not spoken dialog.</param>
 public sealed record ConversationChange(string Say = "", FlagValue? When = null, IReadOnlyList<FlagValue>? Set = null,
-    ConversationThen Then = ConversationThen.Instead)
+    ConversationThen Then = ConversationThen.Instead, bool Balloon = false)
 {
     public IReadOnlyList<FlagValue> Set { get; init; } = Set ?? [];
 }
@@ -127,7 +128,7 @@ public static class Conversations
                 var read = changes.EnumerateArray().Select(Change).ToList();
                 // With one of them missing, the others would happen at other times than meant.
                 if (read.Any(change => change is null))
-                    problems.Add($"{shown}: {step} is left out. A change has \"say\", \"when\" (a \"flag\" and "
+                    problems.Add($"{shown}: {step} is left out. A change has \"say\", \"balloon\", \"when\" (a \"flag\" and "
                         + "\"on\"), \"set\" (a list of those), and \"then\" (instead, before, or end).");
                 else if (read.Count > 0) steps.Add(new ConversationStep(step, read.OfType<ConversationChange>().ToList()));
             }
@@ -212,6 +213,7 @@ public static class Conversations
         var item = new JsonObject();
         if (change.When is { } when) item["when"] = Json(when);
         if (change.Say.Length > 0) item["say"] = change.Say;
+        if (change.Balloon) item["balloon"] = true;
         if (change.Set.Count > 0) item["set"] = new JsonArray(change.Set.Select(value => (JsonNode?)Json(value)).ToArray());
         item["then"] = change.Then.ToString().ToLowerInvariant();
         return item;
@@ -221,7 +223,13 @@ public static class Conversations
 
     static ConversationChange? Change(JsonElement item)
     {
-        if (!Keys(item, "say", "when", "set", "then")) return null;
+        if (!Keys(item, "say", "balloon", "when", "set", "then")) return null;
+        bool balloon = false;
+        if (item.TryGetProperty("balloon", out var shown))
+        {
+            if (shown.ValueKind is not (JsonValueKind.True or JsonValueKind.False)) return null;
+            balloon = shown.GetBoolean();
+        }
         string say = "";
         if (item.TryGetProperty("say", out _))
         {
@@ -251,7 +259,7 @@ public static class Conversations
                 default: return null;
             }
         }
-        return new ConversationChange(say, when, set, then);
+        return new ConversationChange(say, when, set, then, balloon);
     }
 
     static FlagValue? Flag(JsonElement item)
