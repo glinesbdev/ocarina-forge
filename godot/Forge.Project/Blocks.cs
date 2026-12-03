@@ -332,15 +332,37 @@ public static class Blocks
     }
 
     /// <summary>The maps whose game name is like a typed one that is not a map: the same but for case, or holding it.</summary>
-    public static List<string> MapsLike(string typed, IEnumerable<string> maps)
+    public static List<string> MapsLike(string typed, IEnumerable<string> maps) => NamesLike(typed, maps);
+
+    /// <summary>The names like a typed one that is not among them: the same but for case, or holding it (at most four).</summary>
+    public static List<string> NamesLike(string typed, IEnumerable<string> names)
     {
         typed = typed.Trim();
         if (typed.Length == 0) return [];
-        return [.. maps.Where(map => map.StartsWith(typed, StringComparison.OrdinalIgnoreCase)
-                || map.Contains(typed, StringComparison.OrdinalIgnoreCase))
-            .OrderBy(map => map.StartsWith(typed, StringComparison.OrdinalIgnoreCase) ? 0 : 1)
-            .ThenBy(map => map, StringComparer.Ordinal).Take(4)];
+        return [.. names.Where(name => name.Contains(typed, StringComparison.OrdinalIgnoreCase))
+            .OrderBy(name => name.StartsWith(typed, StringComparison.OrdinalIgnoreCase) ? 0 : 1)
+            .ThenBy(name => name, StringComparer.Ordinal).Take(4)];
     }
+
+    /// <summary>
+    /// The game's items by the name the mod API takes and gives them (<c>items.grant</c>, <c>items.granted</c>): the
+    /// name of the item's actor, such as <c>Item_Bomb</c>, read from the dump's actor packs (<c>Pack/Actor/Item_*.pack.zs</c>).
+    /// </summary>
+    public static List<string> GameItemNames(IEnumerable<string> packFiles) =>
+        [.. packFiles.Select(file => System.IO.Path.GetFileName(file.Replace('\\', '/')).Split('.')[0])
+            .Where(name => name.StartsWith("Item_", StringComparison.Ordinal) && name.Length > "Item_".Length)
+            .Distinct().Order(StringComparer.Ordinal)];
+
+    /// <summary>The words shown beside an item's name: <c>Item_BombBag_Large</c> is "Bomb Bag Large".</summary>
+    public static string ItemWords(string item) => MapSelection.DisplayName(item.StartsWith("Item_", StringComparison.Ordinal) ? item[5..] : item);
+
+    /// <summary>
+    /// Whether a name is one of the items: the item itself, or a dungeon's item named with its dungeon after it, as the
+    /// API takes them (<c>Item_Dungeon_SmallKey_ForestTemple</c> for the pack <c>Item_Dungeon_SmallKey</c>).
+    /// </summary>
+    public static bool KnownItem(string name, IReadOnlyCollection<string> items) =>
+        items.Contains(name) || (name.StartsWith("Item_Dungeon_", StringComparison.Ordinal)
+            && name.Split('_') is { Length: > 3 } parts && items.Contains(string.Join('_', parts[..3])));
 
     static void CheckNumber(List<string> problems, string label, string text, double least, double most, bool whole = false, bool quarters = false)
     {

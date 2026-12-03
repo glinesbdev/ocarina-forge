@@ -293,6 +293,20 @@ public sealed class BlocksTests : IDisposable
         Assert.Empty(Blocks.MapsLike(" ", maps));
     }
 
+    [Fact]
+    public void ItemsAreTheItemActorPacksAndADungeonItemNamesItsDungeon()
+    {
+        var items = Blocks.GameItemNames(["Pack/Actor/Item_Bomb.pack.zs", "Pack/Actor/Item_Bomb.pack", @"Pack\Actor\Item_BombBag_Large.pack.zs",
+            "Pack/Actor/Item_Dungeon_SmallKey.pack.zs", "Pack/Actor/Npc_Kokiri.pack.zs", "Pack/Actor/Item_.pack.zs", "Pack/Actor/Obj_Heart_Piece.pack.zs"]);
+        Assert.Equal(["Item_Bomb", "Item_BombBag_Large", "Item_Dungeon_SmallKey"], items);
+        Assert.Equal("Bomb Bag Large", Blocks.ItemWords("Item_BombBag_Large"));
+        Assert.True(Blocks.KnownItem("Item_Bomb", items));
+        Assert.True(Blocks.KnownItem("Item_Dungeon_SmallKey_ForestTemple", items));
+        Assert.False(Blocks.KnownItem("Item_Dungeon_BossKey_ForestTemple", items));
+        Assert.False(Blocks.KnownItem("item_bomb", items));
+        Assert.Equal(["Item_Bomb", "Item_BombBag_Large"], Blocks.NamesLike("bomb", items));
+    }
+
     static BlockAction Link(string property, string op, string number) => new("link", Name: property, Number: number, Op: op);
 
     [Fact]

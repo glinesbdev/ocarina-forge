@@ -54,6 +54,8 @@ public sealed class CharacterWorkspaceTests : IDisposable
             [new Flowchart(Npc, [talker],
                 [new ActionEvent("Ask", -1, 0, "EventTalk", [new("ChoiceNumber", 0), new("MessageId", "Talk/Test:Hello")])],
                 [new("Talk", 0, [])])], [])));
+        // An item's actor pack: the Blocks item boxes list the game's items from these.
+        Game(dump, "Pack/Actor/Item_Bomb.pack", SarcArchive.Pack(new Dictionary<string, byte[]>()));
         // The actor's event performer names an event tree of its pack, which the tab lets the user change.
         Game(dump, $"Pack/Actor/{Npc}.pack", SarcArchive.Pack(new Dictionary<string, byte[]>
         {
@@ -525,6 +527,37 @@ public sealed class CharacterWorkspaceTests : IDisposable
         					var generated_more = FileAccess.get_file_as_string("__PROJECT__/mod/src/blocks-main.generated.ts")
         					if not generated_more.contains('giveItem("Item_Bomb", 1);'):
         						fail("choosing give an item did not make the call: " + generated_more)
+        					# The give box offers the game's items, not its flags, and warns about a name the game has no item for.
+        					var give_row = null
+        					for node in walk(panel):
+        						if node is PanelContainer and node.name == "Row1":
+        							give_row = node
+        					var give_box = null
+        					for node in walk(give_row):
+        						if node is LineEdit and node.visible and node.placeholder_text == "item":
+        							give_box = node
+        					if give_box == null or give_box.find_child("ItemList", true, false) == null or give_box.find_child("FlagList", true, false) != null:
+        						fail("the give box does not offer items (or still offers flags)")
+        					else:
+        						give_box.text = "bomb"
+        						give_box.text_changed.emit("bomb")
+        						var item_list = give_box.find_child("ItemList", true, false).get_child(0)
+        						if item_list.item_count != 1 or not item_list.get_item_text(0).begins_with("Item_Bomb"):
+        							fail("typing in the give box did not list Item_Bomb: %d" % item_list.item_count)
+        						give_box.text_submitted.emit("bomb")
+        						await wait(5)
+        						var item_note = false
+        						for node in walk(panel):
+        							if node is Label and node.visible and node.text.contains("no item called bomb") and node.text.contains("Did you mean Item_Bomb?"):
+        								item_note = true
+        						if not item_note:
+        							fail("an item the game does not have gave no note")
+        						give_box.text = "Item_Bomb"
+        						give_box.text_submitted.emit("Item_Bomb")
+        						await wait(5)
+        						for node in walk(panel):
+        							if node is Label and node.visible and node.text.contains("no item called"):
+        								fail("a known item still has a note: " + node.text)
         					if not "items.grant" in FileAccess.get_file_as_string("__PROJECT__/mod/.scripts.json"):
         						fail("items.grant was not ticked for the blocks")
         					more_row = null

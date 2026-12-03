@@ -417,7 +417,9 @@ public partial class BlocksPanel : HSplitContainer
             view.Panel.Body.AddChild(line);
             view.Actions.Add(item);
             int index = k;
-            FlagSuggest.Attach(item.Name, () => _data.Catalog, () => Try(() => Commit(at)));
+            // The name box offers what the action takes: the game's flags to set, or its items to give or take.
+            if (action.Kind == "set-flag") FlagSuggest.Attach(item.Name, () => _data.Catalog, () => Try(() => Commit(at)));
+            else if (action.Kind is "give-item" or "take-item") AttachItems(item.Name, at);
             item.Kind.ItemSelected += chosen => Try(() => ChangeRow(at, r =>
                 r with { Then = [.. r.Then.Select((entry, idx) => idx == index ? Blocks.NewAction(Blocks.ActionKinds[(int)chosen].Kind) : entry)] }));
             // Hearts and rupees take different numbers, so the box's words change with the property: draw the card again.
@@ -456,10 +458,11 @@ public partial class BlocksPanel : HSplitContainer
         view.Trigger.ItemSelected += chosen => Try(() => ChangeRow(at, r => Blocks.WithTrigger(r with { When = r.When with { Arg = "" } }, Blocks.TriggerKinds[(int)chosen].Kind)));
         view.AddCondition.Pressed += () => Try(() => ChangeRow(at, r => r with { And = [.. r.And, new FlagCondition("", "eq", "1")] }));
         view.AddAction.Pressed += () => Try(() => ChangeRow(at, r => r with { Then = [.. r.Then, Blocks.NewAction("log")] }));
-        // What the box offers follows the trigger: the game's flags, or its maps. An item trigger offers no list yet.
+        // What the box offers follows the trigger: the game's flags, its maps, or its items.
         if (row.When.Kind == "flag") FlagSuggest.Attach(view.Arg, () => _data.Catalog, () => Try(() => Commit(at)));
         else if (row.When.Kind == "map")
             FlagSuggest.AttachNames(view.Arg, "MapList", () => _data.Maps.Select(map => (map.Name, map.Note, false)), () => Try(() => Commit(at)));
+        else if (row.When.Kind == "item") AttachItems(view.Arg, at);
         foreach (var edit in new[] { view.Arg, view.Value, view.Name })
         {
             edit.TextSubmitted += _ => Try(() => Commit(at));
@@ -681,6 +684,11 @@ public partial class BlocksPanel : HSplitContainer
         var lines = new List<string>(problems);
         if (_views[at].Arg.Text.Trim() is { Length: > 0 } flag && _rows.Count > at && _rows[at].When.Kind == "flag" && UnknownFlag(flag) is { } note) lines.Add(note);
         if (_views[at].Arg.Text.Trim() is { Length: > 0 } map && _rows.Count > at && _rows[at].When.Kind == "map" && UnknownMap(map) is { } mapNote) lines.Add(mapNote);
+        if (_views[at].Arg.Text.Trim() is { Length: > 0 } got && _rows.Count > at && _rows[at].When.Kind == "item" && UnknownItem(got) is { } gotNote) lines.Add(gotNote);
+        for (int k = 0; k < _views[at].Actions.Count && _rows.Count > at && k < _rows[at].Then.Count; k++)
+            if (_rows[at].Then[k].Kind is "give-item" or "take-item" && _views[at].Actions[k].Name.Text.Trim() is { Length: > 0 } item
+                && UnknownItem(item) is { } itemNote)
+                lines.Add((_views[at].Actions.Count > 1 ? $"Action {k + 1}: " : "") + itemNote);
         _views[at].Error.Say(lines);
         _views[at].Error.AddThemeColorOverride("font_color", problems.Count > 0 ? ForgeUi.ErrorColor : new Color(1f, 0.85f, 0.45f));
     }
@@ -709,6 +717,22 @@ public partial class BlocksPanel : HSplitContainer
         if (!_data.MapsReady || _data.Maps.Any(map => map.Name == name)) return null;
         var like = Blocks.MapsLike(name, _data.Maps.Select(map => map.Name));
         return $"Note: the game has no map called {name}, so this rule would never run (the name must match exactly, case too)."
+            + (like.Count > 0 ? " Did you mean " + string.Join(" or ", like) + "?" : " Pick one from the list.");
+    }
+
+    /// <summary>Makes a box a searchable list of the game's items.</summary>
+    void AttachItems(LineEdit box, int at) =>
+        FlagSuggest.AttachNames(box, "ItemList", () => _data.Items.Select(item => (item.Name, item.Note, false)), () => Try(() => Commit(at)));
+
+    /// <summary>
+    /// An item name the dump has no item for: the game compares the name exactly, so such a rule never runs and such a
+    /// gift is refused. A warning, not an error, as for maps.
+    /// </summary>
+    string? UnknownItem(string name)
+    {
+        if (!_data.MapsReady || _data.ItemNames.Count == 0 || Blocks.KnownItem(name, (IReadOnlyCollection<string>)_data.ItemNames)) return null;
+        var like = Blocks.NamesLike(name, _data.ItemNames);
+        return $"Note: the game has no item called {name} (the name must match exactly, case too)."
             + (like.Count > 0 ? " Did you mean " + string.Join(" or ", like) + "?" : " Pick one from the list.");
     }
 

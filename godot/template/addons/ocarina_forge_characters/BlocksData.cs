@@ -49,7 +49,15 @@ public partial class BlocksData : Node
     /// </summary>
     public IReadOnlyList<(string Name, string Note)> Maps { get; private set; } = [];
     public bool MapsReady { get; private set; }
-    static List<(string Name, string Note)>? s_maps;
+
+    /// <summary>
+    /// The game's items by the name the mod API takes (<c>Item_Bomb</c>), each with its words (<c>Bomb</c>), read from the
+    /// dump's actor packs with the maps; empty until read, or when there is no dump.
+    /// </summary>
+    public IReadOnlyList<(string Name, string Note)> Items { get; private set; } = [];
+    /// <summary>The item names alone, for looking one up.</summary>
+    public IReadOnlySet<string> ItemNames { get; private set; } = new HashSet<string>();
+    static List<(string Name, string Note)>? s_maps, s_items;
     static string s_mapsFor = "";
     public IReadOnlyList<PaletteEntry> Entries { get; private set; } = [];
     public bool PaletteReady { get; private set; }
@@ -123,30 +131,41 @@ public partial class BlocksData : Node
 
     void LoadMaps(string dumpPath)
     {
-        if (s_maps is not null && s_mapsFor == dumpPath)
+        if (s_maps is not null && s_items is not null && s_mapsFor == dumpPath)
         {
-            Maps = s_maps;
-            MapsReady = true;
+            UseNames(s_maps, s_items);
             return;
         }
         var work = Task.Run(() =>
         {
             try
             {
-                return MapSelection.Discover(DumpFolder.Open(dumpPath))
+                var dump = DumpFolder.Open(dumpPath);
+                var maps = MapSelection.Discover(dump)
                     .Select(choice => (Name: Blocks.GameMapName(choice.Banc), Note: $"{choice.Name} · {choice.Age}"))
                     .DistinctBy(map => map.Name).OrderBy(map => map.Name, StringComparer.Ordinal).ToList();
+                var items = Blocks.GameItemNames(dump.Files("Pack/Actor", "Item_*.pack*"))
+                    .Select(item => (Name: item, Note: Blocks.ItemWords(item))).ToList();
+                return ((List<(string Name, string Note)> Maps, List<(string Name, string Note)> Items)?)(maps, items);
             }
             catch (Exception ex) when (ex is IOException or ImportException or InvalidOperationException or UnauthorizedAccessException) { return null; }
         });
         work.ContinueWith(done => Callable.From(() =>
         {
-            if (done.IsFaulted || done.Result is null) return;
-            Maps = s_maps = done.Result;
+            if (done.IsFaulted || done.Result is not { } read) return;
+            (s_maps, s_items) = (read.Maps, read.Items);
             s_mapsFor = dumpPath;
-            MapsReady = true;
+            UseNames(read.Maps, read.Items);
             Changed?.Invoke();
         }).CallDeferred());
+    }
+
+    void UseNames(List<(string Name, string Note)> maps, List<(string Name, string Note)> items)
+    {
+        Maps = maps;
+        Items = items;
+        ItemNames = items.Select(item => item.Name).ToHashSet(StringComparer.Ordinal);
+        MapsReady = true;
     }
 
     void Apply(List<ApiMember> members, string note)
