@@ -15,7 +15,32 @@ public partial class BlocksData : Node
     static List<ApiMember>? s_members;
     static string s_note = "";
 
-    public FlagCatalog Catalog { get; private set; } = FlagCatalog.Empty;
+    FlagCatalog _base = FlagCatalog.Empty;
+    FlagCatalog? _merged;
+    DateTime _flagsSeen;
+
+    /// <summary>
+    /// The game's flags (kept for the session) with the project's own flags as they are now: those are read from
+    /// <c>mod/flags.json</c> each time it changes, so a flag made in the Flags dock is offered at once.
+    /// </summary>
+    public FlagCatalog Catalog
+    {
+        get
+        {
+            if (_project.Length == 0 || ReferenceEquals(_base, FlagCatalog.Empty)) return _base;
+            string file = ProjectFlags.File(_project);
+            var stamp = File.Exists(file) ? File.GetLastWriteTimeUtc(file) : DateTime.MinValue;
+            if (_merged is null || stamp != _flagsSeen)
+            {
+                _flagsSeen = stamp;
+                var mine = ProjectFlags.Read(_project).Flags.Select(flag => new GameFlag(flag.Name, flag.Number ? "int" : "bool", "this mod", true)).ToList();
+                var names = mine.Select(flag => flag.Name).ToHashSet();
+                _merged = _base with { Flags = [.. mine.OrderBy(flag => flag.Name, StringComparer.Ordinal), .. _base.Flags.Where(flag => flag.Group != "this mod" && !names.Contains(flag.Name))] };
+            }
+            return _merged;
+        }
+        private set { _base = value; _merged = null; }
+    }
     public bool CatalogReady { get; private set; }
     public IReadOnlyList<PaletteEntry> Entries { get; private set; } = [];
     public bool PaletteReady { get; private set; }

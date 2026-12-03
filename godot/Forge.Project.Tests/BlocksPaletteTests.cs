@@ -110,7 +110,9 @@ public sealed class BlocksPaletteTests : IDisposable
         var entries = ApiPalette.Entries(ApiPalette.Read(Types));
         var trigger = entries.Single(item => item.Title == "a game flag changes");
         Assert.Equal(("trigger", "state.read", true, false), (trigger.Kind, trigger.Permission, trigger.Buildable, trigger.Preview));
-        Assert.False(entries.Single(item => item.Title == "a map loads").Buildable);
+        Assert.True(entries.Single(item => item.Title == "a map loads").Buildable);
+        Assert.True(trigger.Proven);
+        Assert.False(entries.Single(item => item.Title == "a map loads").Proven);
         Assert.Equal("none", entries.Single(item => item.Title == "write to the log").Permission);
         var set = entries.Single(item => item.Title == "set a game flag");
         Assert.True(set.Preview);

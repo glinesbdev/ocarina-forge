@@ -244,6 +244,7 @@ public sealed class DialogWorkspaceTests : IDisposable
         	await go_to_folded(dialog)
         	await change_a_line(dialog)
         	await change_a_balloon(dialog)
+        	await change_when_searched(dialog)
         	await change_game_text(dialog)
         	await list_characters(dialog, lists[0], list)
         	var bottom
@@ -370,7 +371,7 @@ public sealed class DialogWorkspaceTests : IDisposable
 
         # The + offers a text balloon: it is a card of its own kind, saved as a balloon, and undone like any change.
         func change_a_balloon(dialog):
-        	var add = button_of(dialog, "+", "Add a line, a text balloon")
+        	var add = button_of(dialog, "", "Add a line, a text balloon")
         	var field
         	for node in walk(dialog):
         		if node is TextEdit and node.placeholder_text.begins_with("What the character says"):
@@ -386,7 +387,7 @@ public sealed class DialogWorkspaceTests : IDisposable
         	undo.pressed.emit()
         	undo.pressed.emit()
         	await wait(5)
-        	add = button_of(dialog, "+", "Add a line, a text balloon")
+        	add = button_of(dialog, "", "Add a line, a text balloon")
         	add.get_popup().id_pressed.emit(2)
         	await wait(5)
         	if not FileAccess.file_exists(edit_file()) or not FileAccess.get_file_as_string(edit_file()).contains('"balloon": true'):
@@ -394,7 +395,7 @@ public sealed class DialogWorkspaceTests : IDisposable
         		return
         	if not field.is_visible_in_tree() or field.text != "New text balloon":
         		fail("the new balloon was not selected for editing: '%s'" % field.text)
-        	if not dialog_has_label(dialog, "Yours: a text balloon. Always"):
+        	if not (dialog_has_label(dialog, "Text balloon") and dialog_has_label(dialog, "Yours")):
         		fail("the balloon's card does not say it is a text balloon")
         	field.text = "Balloon words"
         	field.focus_exited.emit()
@@ -420,6 +421,55 @@ public sealed class DialogWorkspaceTests : IDisposable
 
         func texts_file():
         	return FileAccess.get_file_as_string(edit_file())
+
+        # A change can wait on any flag found by searching, not only the picker's few, and a typed set-flag box searches too.
+        func change_when_searched(dialog):
+        	var made = FileAccess.open(ProjectSettings.globalize_path("res://") + "mod/flags.json", FileAccess.WRITE)
+        	made.store_string('{"flags":[{"name":"Dlg_First","kind":"bool"},{"name":"Dlg_Searched","kind":"bool"}]}')
+        	made.close()
+        	var add = button_of(dialog, "", "Add a line, a text balloon")
+        	if add == null:
+        		fail("the + button was not found for a searched flag")
+        		return
+        	add.get_popup().id_pressed.emit(0)
+        	await wait(5)
+        	var when = null
+        	var search = null
+        	var set_box = null
+        	for node in walk(dialog):
+        		if node is OptionButton and node.item_count == 3 and node.get_item_text(0) == "Always":
+        			when = node
+        		if node is LineEdit and node.placeholder_text == "Or search every on/off flag of the game":
+        			search = node
+        		if node is LineEdit and node.placeholder_text == "Search your flags and the game's":
+        			set_box = node
+        	if when == null or search == null or set_box == null:
+        		fail("the change has no condition choice or no flag search box")
+        		return
+        	when.select(1)
+        	when.item_selected.emit(1)
+        	await wait(5)
+        	if not search.is_visible_in_tree():
+        		fail("the flag search box is not shown for a flag condition")
+        	search.text = "Dlg_Searched"
+        	search.text_submitted.emit("Dlg_Searched")
+        	await wait(5)
+        	if not texts_file().contains("Dlg_Searched"):
+        		fail("the searched flag was not made the condition: " + texts_file())
+        	var offered = null
+        	set_box.text = "Dlg_"
+        	set_box.text_changed.emit("Dlg_")
+        	await wait(3)
+        	for node in walk(set_box):
+        		if node is ItemList:
+        			offered = node
+        	if offered == null or offered.item_count != 2 or not offered.get_item_text(0).contains("this mod"):
+        		fail("the set-flag search did not offer the project's flags")
+        	var undo = button_of(dialog, "Undo")
+        	for tries in 4:
+        		undo.pressed.emit()
+        	await wait(5)
+        	DirAccess.remove_absolute(ProjectSettings.globalize_path("res://") + "mod/flags.json")
 
         # A game line is written over from the card's own fields, and taken back.
         func change_game_text(dialog):

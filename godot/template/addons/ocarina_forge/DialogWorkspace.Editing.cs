@@ -28,7 +28,8 @@ public partial class DialogWorkspace
     readonly VBoxContainer _lineGroup = new(), _setGroup = new();
     readonly ItemList _setList = new() { CustomMinimumSize = new Vector2(0, 70), SelectMode = ItemList.SelectModeEnum.Single };
     readonly OptionButton _setPick = new() { FitToLongestItem = false, ClipText = true };
-    readonly LineEdit _setName = new() { PlaceholderText = "A flag of yours, or one of the game's" };
+    readonly LineEdit _setName = new() { PlaceholderText = "Search your flags and the game's" };
+    readonly LineEdit _whenName = new() { Visible = false, PlaceholderText = "Or search every on/off flag of the game" };
     readonly OptionButton _setValue = new();
     readonly Godot.Button _setAdd = new() { Text = "Set this flag" };
     readonly Godot.Button _setRemove = new() { Text = "Remove selected" };
@@ -70,6 +71,7 @@ public partial class DialogWorkspace
         _when.AddItem("While a flag is off");
         _editor.AddChild(_when);
         _editor.AddChild(_flagPick);
+        _editor.AddChild(_whenName);
         _lineGroup.AddChild(_lineLabel);
         _lineGroup.AddChild(_say);
         _lineGroup.AddChild(_size);
@@ -105,6 +107,9 @@ public partial class DialogWorkspace
 
         _when.ItemSelected += _ => Try(CommitEditor);
         _flagPick.ItemSelected += _ => Try(CommitEditor);
+        FlagSuggest.Attach(_setName, () => GameFlagNames.Bools(_project), () => { });
+        FlagSuggest.Attach(_whenName, () => GameFlagNames.Bools(_project), () => Try(PickWhenFlag));
+        _whenName.TextSubmitted += _ => Try(PickWhenFlag);
         _then.ItemSelected += _ => Try(CommitEditor);
         _say.TextChanged += ShowSize;
         // A line is kept when the cursor leaves it, which is also what happens when another card is clicked.
@@ -317,6 +322,9 @@ public partial class DialogWorkspace
         foreach (string name in names) _flagPick.AddItem(name);
         _when.Selected = change.When is null ? 0 : change.When.On ? 1 : 2;
         _flagPick.Visible = change.When is not null;
+        _whenName.Visible = change.When is not null;
+        _whenName.Text = "";
+        GameFlagNames.Request(_project, _dumpPath);
         if (change.When is not null) _flagPick.Selected = names.IndexOf(change.When.Flag);
         _say.Text = change.Say;
         _lineLabel.Text = change.Balloon ? "Text balloon (a short line over the character)" : "Line";
@@ -344,6 +352,26 @@ public partial class DialogWorkspace
             : $"{size.Boxes} box{(size.Boxes > 1 ? "es" : "")}, longest line {size.LongestLine} of {DialogEditing.LineWidth}"
               + over;
         _size.Modulate = size.Fits ? ForgeUi.Muted : ForgeUi.Role(ForgeRole.If);
+    }
+
+    /// <summary>Makes the flag searched for the one the change waits on: it joins the picker and is chosen in it.</summary>
+    void PickWhenFlag()
+    {
+        string name = _whenName.Text.Trim();
+        if (_loading || name.Length == 0) return;
+        if (ProjectFlags.NameProblem(name) is { } why)
+        {
+            _status.Text = why;
+            return;
+        }
+        int at = Enumerable.Range(0, _flagPick.ItemCount).FirstOrDefault(index => _flagPick.GetItemText(index) == name, -1);
+        if (at < 0)
+        {
+            _flagPick.AddItem(name);
+            at = _flagPick.ItemCount - 1;
+        }
+        _flagPick.Selected = at;
+        CommitEditor();
     }
 
     /// <summary>Takes what the fields say into the selected change, if it differs from what is saved.</summary>

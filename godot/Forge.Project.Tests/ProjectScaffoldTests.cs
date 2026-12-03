@@ -56,4 +56,20 @@ public sealed class ProjectScaffoldTests
             SearchOption.AllDirectories));
         Assert.Equal(backedUp, Path.GetFileName(backup));
     }
+
+    [Fact]
+    public void ARefreshTakesAwayAFileThatMovedToAnotherAddon()
+    {
+        string project = Temp();
+        string stale = Path.Combine(project, "addons", "ocarina_forge_characters", "FlagSuggest.cs");
+        Directory.CreateDirectory(Path.GetDirectoryName(stale)!);
+        File.WriteAllText(stale, "// the earlier place");
+        File.WriteAllText(stale + ".uid", "uid://x");
+
+        ProjectScaffold.RefreshAddon(ProjectScaffold.FindTemplate(null), project);
+
+        Assert.False(File.Exists(stale));
+        Assert.False(File.Exists(stale + ".uid"));
+        Assert.True(File.Exists(Path.Combine(project, "addons", "ocarina_forge", "FlagSuggest.cs")));
+    }
 }

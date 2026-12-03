@@ -221,7 +221,7 @@ public static class ModScripts
             [(@"\b(damage|setLife|setPosition|setRotation|setVelocity|setVisible|light|attach|detach|answer)\s*\(", "actors.write"),
              (@"\b(spawn)\s*\(", "actors.spawn"), (@"\b(despawn)\s*\(", "actors.remove")]),
         ("longshot/behaviour", ["actors.read"], [(@"\.actor\.(set\w+|damage)\s*\(", "actors.write")]),
-        ("longshot/items", ["items.read"], [(@"\b(grant|pending)\s*\(", "items.grant")]),
+        ("longshot/items", ["items.read"], [(@"\b(grant|pending|remove)\s*\(", "items.grant")]),
         ("longshot/input", ["input.read"], [(@"\b(press|rumble)\s*\(", "input.write")]),
         ("longshot/camera", ["camera.write"], []),
         ("longshot/storage", ["storage"], []),

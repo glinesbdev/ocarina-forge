@@ -14,8 +14,9 @@ public sealed record ApiMember(string Module, string Name, string Kind, string D
 
 /// <summary>A block of the palette made from the API.</summary>
 /// <param name="Buildable">Whether the Blocks editor can compile it yet.</param>
+/// <param name="Proven">Whether a game run by the owner showed it working (only for what is buildable).</param>
 public sealed record PaletteEntry(string Kind, string Title, string Api, string Permission, string Feature, bool Preview,
-    string Summary, bool Buildable);
+    string Summary, bool Buildable, bool Proven = false);
 
 /// <summary>
 /// Longshot's API as <c>longshot-builder mod types</c> writes it (<c>types/longshot.d.ts</c>, made from the API's own
@@ -51,6 +52,16 @@ public static class ApiPalette
     /// Members Longshot's own guide marks Preview ("read from the game's code, not confirmed by a run yet") where the generated
     /// description does not say it.
     /// </summary>
+    /// <summary>What the Blocks editor compiles: the module and the name of each, and which of them a game run has shown working.</summary>
+    static readonly string[] Built =
+    [
+        "longshot/game.flagChanged", "longshot/game.mapLoaded", "longshot/items.granted", "longshot/log.info", "longshot/game.flags.set",
+        "longshot/items.grant", "longshot/items.remove", "longshot/actors.spawn", "longshot/player.set",
+        "longshot/rules.damageTaken", "longshot/rules.damageDealt",
+    ];
+
+    static readonly string[] ProvenByRun = ["longshot/game.flagChanged", "longshot/log.info", "longshot/rules.damageTaken"];
+
     static readonly string[] PreviewByGuide = ["heals.add", "falls.add", "rupees.add", "prices.add", "rewards.add", "skips.add", "bottles.add", "actorLife.add"];
 
     /// <summary>The builds of an editor session: the types are made once, by the builder, and kept.</summary>
@@ -183,20 +194,21 @@ public static class ApiPalette
         foreach (var member in members.Where(item => Modules.Contains(item.Module)))
         {
             string key = member.Module + "." + member.Name;
-            bool buildable = key is "longshot/game.flagChanged" or "longshot/log.info";
+            bool buildable = Built.Contains(key);
+            bool proven = ProvenByRun.Contains(key);
             string plain = Friendly.GetValueOrDefault(key, member.Name + " (" + member.Module["longshot/".Length..] + ")");
             if (member.Kind == "event" && member.Module is ("longshot/game" or "longshot/actors" or "longshot/items"))
             {
                 if (member.Name is "frame" or "update" or "stopping" or "saveWriting") continue;
                 entries.Add(new PaletteEntry("trigger", plain, member.Name + ".on(...)",
-                    member.Permission, member.Feature, member.Preview, member.Summary, buildable));
+                    member.Permission, member.Feature, member.Preview, member.Summary, buildable, proven));
             }
             else if (member.Kind == "function" && (member.Permission is "state.write" or "items.grant" or "actors.write" or "actors.spawn" or "actors.remove"
                 || key == "longshot/log.info"))
             {
                 entries.Add(new PaletteEntry("action", plain, member.Name + "(...)",
                     member.Permission.Length == 0 ? "none" : member.Permission, member.Feature,
-                    member.Preview || PreviewByGuide.Contains(member.Name), member.Summary, buildable));
+                    member.Preview || PreviewByGuide.Contains(member.Name), member.Summary, buildable, proven));
             }
             else if (member.Kind == "value" && member.Declaration.Contains("Rules;", StringComparison.Ordinal) && rules.Count > 0)
             {
@@ -205,7 +217,7 @@ public static class ApiPalette
                 entries.Add(new PaletteEntry("action", plain, member.Name + ".add({...})",
                     add.Permission, member.Feature.Length > 0 ? member.Feature : add.Feature,
                     member.Preview || add.Preview || PreviewByGuide.Contains(member.Name + ".add"),
-                    add.Summary, false));
+                    add.Summary, Built.Contains(key), proven));
             }
         }
         return [.. entries.OrderBy(item => item.Kind, StringComparer.Ordinal).ThenBy(item => item.Title, StringComparer.Ordinal)];

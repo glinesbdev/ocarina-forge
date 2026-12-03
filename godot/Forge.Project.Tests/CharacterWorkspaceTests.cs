@@ -321,7 +321,7 @@ public sealed class CharacterWorkspaceTests : IDisposable
         					edits[node.placeholder_text] = node
         			var op = null
         			for node in walk(row):
-        				if node is OptionButton and node.item_count == 4:
+        				if node is OptionButton and node.item_count == 6:
         					op = node
         			op.select(1)
         			op.item_selected.emit(1)
@@ -483,6 +483,123 @@ public sealed class CharacterWorkspaceTests : IDisposable
         				fail("a name outside the list was not warned about")
         			if not FileAccess.get_file_as_string("__PROJECT__/mod/src/blocks-main.generated.ts").contains("Not_A_Real_Flag"):
         				fail("a name outside the list was refused instead of allowed")
+        			# A project flag made after the names were read (in the Flags dock) is offered at once, grouped as this mod's.
+        			var made_flags = FileAccess.open("__PROJECT__/mod/flags.json", FileAccess.WRITE)
+        			made_flags.store_string('{"flags":[{"name":"Block_Made_Late","kind":"bool"}]}')
+        			made_flags.close()
+        			flag_box.text = "Block_Made"
+        			flag_box.text_changed.emit("Block_Made")
+        			await wait(3)
+        			var late_list = null
+        			for node in walk(flag_box):
+        				if node is ItemList:
+        					late_list = node
+        			if late_list == null or late_list.item_count != 1 or not late_list.get_item_text(0).contains("Block_Made_Late") or not late_list.get_item_text(0).contains("this mod"):
+        				fail("a project flag made after the names were read was not offered")
+        			# More than a log line: another action, another trigger, a condition on a flag, and a damage rule.
+        			var more_row = null
+        			for node in walk(panel):
+        				if node is PanelContainer and node.name == "Row1":
+        					more_row = node
+        			var add_action = find(more_row, "Button", "Add an action")
+        			var add_condition = find(more_row, "Button", "Add a condition")
+        			if add_action == null or add_condition == null:
+        				fail("the row has no Add an action or Add a condition button")
+        			else:
+        				add_action.pressed.emit()
+        				await wait(5)
+        				more_row = null
+        				for node in walk(panel):
+        					if node is PanelContainer and node.name == "Row1":
+        						more_row = node
+        				var kinds = []
+        				for node in walk(more_row):
+        					if node is OptionButton and node.item_count == 7:
+        						kinds.append(node)
+        				if kinds.size() != 2:
+        					fail("Add an action did not add a second action: %d" % kinds.size())
+        				else:
+        					kinds[1].select(2)
+        					kinds[1].item_selected.emit(2)
+        					await wait(5)
+        					var generated_more = FileAccess.get_file_as_string("__PROJECT__/mod/src/blocks-main.generated.ts")
+        					if not generated_more.contains('giveItem("Item_Bomb", 1);'):
+        						fail("choosing give an item did not make the call: " + generated_more)
+        					if not "items.grant" in FileAccess.get_file_as_string("__PROJECT__/mod/.scripts.json"):
+        						fail("items.grant was not ticked for the blocks")
+        					more_row = null
+        					for node in walk(panel):
+        						if node is PanelContainer and node.name == "Row1":
+        							more_row = node
+        					add_condition = find(more_row, "Button", "Add a condition")
+        					add_condition.pressed.emit()
+        					await wait(5)
+        					more_row = null
+        					for node in walk(panel):
+        						if node is PanelContainer and node.name == "Row1":
+        							more_row = node
+        					var cond_flag = null
+        					for node in walk(more_row):
+        						if node is LineEdit and node.placeholder_text == "flag":
+        							cond_flag = node
+        					if cond_flag == null:
+        						fail("Add a condition did not add a flag condition")
+        					else:
+        						cond_flag.text = "Other_Flag"
+        						cond_flag.text_submitted.emit("Other_Flag")
+        						await wait(5)
+        						if not FileAccess.get_file_as_string("__PROJECT__/mod/src/blocks-main.generated.ts").contains('read("Other_Flag") === 1'):
+        							fail("the flag condition was not made into code")
+        					var triggers = []
+        					for node in walk(more_row):
+        						if node is OptionButton and node.item_count == 3 and node.get_item_text(0).begins_with("a game flag"):
+        							triggers.append(node)
+        					if triggers.size() != 1:
+        						fail("the trigger choice was not found")
+        					else:
+        						triggers[0].select(1)
+        						triggers[0].item_selected.emit(1)
+        						await wait(5)
+        						var after_map = FileAccess.get_file_as_string("__PROJECT__/mod/src/blocks-main.generated.ts")
+        						if not after_map.contains("mapLoaded.on((e) => {") or after_map.contains("flagChanged"):
+        							fail("choosing a map trigger did not change the code: " + after_map)
+        			var add_rule = find(panel, "Button", "Add a damage rule")
+        			if add_rule == null:
+        				fail("the panel has no Add a damage rule button")
+        			else:
+        				add_rule.pressed.emit()
+        				await wait(5)
+        				var rule_card = null
+        				for node in walk(panel):
+        					if node is PanelContainer and node.name == "Rule1":
+        						rule_card = node
+        				if rule_card == null:
+        					fail("a damage rule card was not drawn")
+        				else:
+        					var from_box = null
+        					var scale_box = null
+        					for node in walk(rule_card):
+        						if node is LineEdit and node.placeholder_text == "from any type":
+        							from_box = node
+        						if node is LineEdit and node.placeholder_text == "multiply by":
+        							scale_box = node
+        					scale_box.text = "4"
+        					scale_box.text_submitted.emit("4")
+        					from_box.text = "Enemy_Octorok"
+        					from_box.text_submitted.emit("Enemy_Octorok")
+        					await wait(5)
+        					var with_rule = FileAccess.get_file_as_string("__PROJECT__/mod/src/blocks-main.generated.ts")
+        					if not with_rule.contains("damageTaken.add({") or not with_rule.contains('source: { owner: "Enemy_Octorok" }') or not with_rule.contains("scale: 4,"):
+        						fail("the damage rule was not made into code: " + with_rule)
+        					if not FileAccess.get_file_as_string("__PROJECT__/mod/.blocks/main.json").contains('"rules"'):
+        						fail("the block file did not keep the damage rule")
+        					if rule_card.find_child("Badge", true, false) == null:
+        						fail("the damage rule has no badge")
+        					var remove_rule = rule_card.find_child("Delete", true, false)
+        					remove_rule.pressed.emit()
+        					await wait(5)
+        					if FileAccess.get_file_as_string("__PROJECT__/mod/src/blocks-main.generated.ts").contains("damageTaken"):
+        						fail("deleting the damage rule left its code")
         			# The palette from the API has its Preview toggle, on by default.
         			var toggle = find(panel, "CheckButton", "Show Preview blocks")
         			if toggle == null or not toggle.button_pressed:

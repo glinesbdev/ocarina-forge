@@ -40,7 +40,7 @@ public partial class BlocksPalette : VBoxContainer
         bool shown = _preview.ButtonPressed;
         foreach (var entry in _data.Entries.Where(item => shown || !item.Preview))
         {
-            string mark = entry.Preview ? "  [Preview]" : entry.Buildable ? "  [Proven]" : "";
+            string mark = entry.Preview ? "  [Preview]" : entry.Proven ? "  [Proven]" : entry.Buildable ? "  [Documented]" : "";
             int at = _items.AddItem($"{(entry.Kind == "trigger" ? "When" : "Then")}  {entry.Title}  - needs {entry.Permission}{mark}"
                 + (entry.Buildable ? "" : "  (not buildable yet)"));
             _items.SetItemTooltip(at, $"{entry.Summary}\n{entry.Api}  ({entry.Feature})");

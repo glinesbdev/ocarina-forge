@@ -21,7 +21,7 @@ public sealed class BlocksTests : IDisposable
     }
 
     static BlockRow Row(string flag = "Shop_SelectItemIndex", string op = "gt", string value = "0", string text = "looking at item {value}") =>
-        new(new FlagTrigger(flag), new ValueCondition(op, value), new LogAction(text));
+        new(new BlockTrigger("flag", flag), new ValueCondition(op, value), [], [Blocks.Log(text)]);
 
     string Src(string name) => Path.Combine(ModScripts.Path(_project), name);
 
@@ -115,7 +115,7 @@ public sealed class BlocksTests : IDisposable
         var read = Blocks.Read(_project);
         Assert.Equal(Blocks.Format, read.Format);
         Assert.Equal(Blocks.Serialize(rows), Blocks.Serialize(read.Rows));
-        Assert.Equal(rows, Blocks.Deserialize(Blocks.Serialize(rows)));
+        Assert.Equal(Blocks.Serialize(rows), Blocks.Serialize(Blocks.Deserialize(Blocks.Serialize(rows))));
         Assert.NotNull(read.Written);
         // The block file is Forge's own: an export does not carry it.
         string dump = SyntheticDump.Write(Path.Combine(_root, "dump"));
@@ -220,8 +220,12 @@ public sealed class BlocksTests : IDisposable
         Assert.All(Blocks.Triggers.Concat(Blocks.Conditions).Concat(Blocks.Actions), kind =>
         {
             Assert.NotEmpty(kind.Api);
-            Assert.Equal(BlockStatus.Proven, kind.Status);
+            Assert.NotEmpty(kind.Permission);
         });
+        // Only what a game run showed is Proven: the first three blocks and the scaled damage Link takes.
+        Assert.All(new[] { Blocks.FlagChanges, Blocks.NewValue, Blocks.WriteLog, Blocks.DamageTaken }, kind => Assert.Equal(BlockStatus.Proven, kind.Status));
+        Assert.All(new[] { Blocks.MapLoads, Blocks.ItemGranted, Blocks.FlagIs, Blocks.SetFlag, Blocks.GiveItem, Blocks.TakeItem, Blocks.SpawnNear,
+            Blocks.SetLife, Blocks.SetRupees, Blocks.DamageDealt }, kind => Assert.Equal(BlockStatus.Documented, kind.Status));
         // The declared permission is what the detector finds in the code.
         Assert.Equal([Blocks.FlagChanges.Permission], ModScripts.Detect(Blocks.Compile([Row()]).Text));
     }
@@ -270,5 +274,231 @@ public sealed class BlocksTests : IDisposable
         Assert.Equal(RowBadge.Proven, Blocks.BadgeOf(Row()));
         Assert.Equal(RowBadge.Error, Blocks.BadgeOf(Row(flag: "")));
         Assert.Equal(RowBadge.Error, Blocks.BadgeOf(Row(value: "many")));
+    }
+
+    // ---- more than a log line: other triggers, several actions, conditions on flags, damage rules ----
+
+    static BlockRow Of(BlockTrigger when, params BlockAction[] then) => new(when, new ValueCondition("any", "0"), [], [.. then]);
+
+    [Fact]
+    public void AFlagCanBeSetAnItemGivenAndAnActorMadeAppearByOneRule()
+    {
+        var row = Of(new BlockTrigger("flag", "Shop_SelectItemIndex"),
+            new BlockAction("set-flag", Name: "My_Flag", Number: "1"), new BlockAction("give-item", Name: "Item_Bomb", Number: "5"),
+            new BlockAction("spawn", Name: "Enemy_Octorok", Number: "3"), Blocks.Log("done"));
+        var code = Blocks.Compile([row]);
+        Assert.Empty(code.Problems[0]);
+        string text = code.Text;
+        Assert.Contains("import { flags, flagChanged, mapLoaded } from \"longshot/game\";", text);
+        Assert.Contains("import items from \"longshot/items\";", text);
+        Assert.Contains("import player from \"longshot/player\";", text);
+        Assert.Contains("import actors from \"longshot/actors\";", text);
+        Assert.Contains("  setFlag(\"My_Flag\", 1);\n  giveItem(\"Item_Bomb\", 5);\n  spawnBesideLink(\"Enemy_Octorok\", 3);\n  log.info(`done`);", text);
+        Assert.Equal(["actors.read", "actors.spawn", "items.grant", "items.read", "state.read", "state.write"], ModScripts.Detect(text));
+    }
+
+    [Fact]
+    public void HeartsAreWrittenInQuartersAndAItemCanBeTaken()
+    {
+        string text = Blocks.Compile([Of(new BlockTrigger("map", ""), new BlockAction("set-life", Number: "2.5"),
+            new BlockAction("set-rupees", Number: "99"), new BlockAction("take-item", Name: "Item_Bomb", Number: "2"))]).Text;
+        Assert.Contains("setLink({ life: 10 });", text);
+        Assert.Contains("setLink({ rupees: 99 });", text);
+        Assert.Contains("takeItem(\"Item_Bomb\", 2);", text);
+        // items.remove needs the items.grant permission, which the detector has to see.
+        Assert.Contains("items.grant", ModScripts.Detect(text));
+        Assert.Contains("state.write", ModScripts.Detect(text));
+    }
+
+    [Fact]
+    public void AMapAndAnItemTriggerFilterOnTheirNameAndFillTheirOwnHoles()
+    {
+        string text = Blocks.Compile(
+        [
+            Of(new BlockTrigger("map", "KokiriForest"), Blocks.Log("in {map} from {from}")),
+            Of(new BlockTrigger("item", ""), Blocks.Log("got {count} {item}")),
+            Of(new BlockTrigger("item", "Item_Bomb"), Blocks.Log("bomb")),
+        ]).Text;
+        Assert.Contains("mapLoaded.on((e) => {\n  if (e.map === \"KokiriForest\") {\n    log.info(`in ${e.map} from ${e.from}`);\n  }\n});", text);
+        Assert.Contains("items.granted.on((e) => {\n  log.info(`got ${e.count} ${e.item}`);\n});", text);
+        Assert.Contains("if (e.item === \"Item_Bomb\") {", text);
+        // No flag trigger: nothing is listened to by name, and the flag helper is not written.
+        Assert.DoesNotContain("flagChanged", text);
+        Assert.DoesNotContain("function listen", text);
+        Assert.Equal(["items.read", "state.read"], ModScripts.Detect(text));
+    }
+
+    [Fact]
+    public void AnAndConditionReadsAnotherFlagWhenTheRuleRuns()
+    {
+        var row = Row() with { And = [new FlagCondition("Other_Flag", "eq", "1"), new FlagCondition("Third", "gt", "2.5")] };
+        string text = Blocks.Compile([row]).Text;
+        Assert.Contains("function read(flag: string): number {", text);
+        Assert.Contains("  if (e.value > 0 && read(\"Other_Flag\") === 1 && read(\"Third\") > 2.5) {", text);
+        Assert.Contains("and Other_Flag is equal to 1", Blocks.Describe(row));
+        Assert.Contains("Condition 1: the number to compare", string.Join(" ", Blocks.ProblemsOf(row with { And = [new FlagCondition("A", "gt", "x")] })));
+        Assert.Contains("Condition 1: choose how", string.Join(" ", Blocks.ProblemsOf(row with { And = [new FlagCondition("A", "any", "1")] })));
+    }
+
+    [Fact]
+    public void TheHolesOfALogLineFollowTheTrigger()
+    {
+        Assert.Contains("{previous} is not known here", Blocks.ProblemsOf(Of(new BlockTrigger("map", ""), Blocks.Log("{previous}")))[0]);
+        Assert.Contains("{map} is not known here", Blocks.ProblemsOf(Row(text: "{map}"))[0]);
+        Assert.Empty(Blocks.ProblemsOf(Of(new BlockTrigger("item", "Item_Bomb"), Blocks.Log("{item} x{count}"))));
+    }
+
+    [Fact]
+    public void EachKindOfActionSaysWhatIsMissing()
+    {
+        string One(BlockAction action) => string.Join(" | ", Blocks.ProblemsOf(Of(new BlockTrigger("map", ""), action)));
+        Assert.Contains("ame the flag to set", One(new BlockAction("set-flag", Number: "1")));
+        Assert.Contains("whole number", One(new BlockAction("set-flag", Name: "A", Number: "1.5")));
+        Assert.Contains("ame the item", One(new BlockAction("give-item", Name: "Item Bomb", Number: "1")));
+        Assert.Contains("1 to 999", One(new BlockAction("give-item", Name: "Item_Bomb", Number: "0")));
+        Assert.Contains("ame the actor's type", One(new BlockAction("spawn", Name: "", Number: "1")));
+        Assert.Contains("quarters", One(new BlockAction("set-life", Number: "2.3")));
+        Assert.Contains("from 0 to 20", One(new BlockAction("set-life", Number: "21")));
+        Assert.Contains("whole number", One(new BlockAction("set-rupees", Number: "1.5")));
+        Assert.Contains("hoose what to do", One(new BlockAction("dance")));
+        Assert.Contains("Add something to do", string.Join(" ", Blocks.ProblemsOf(new BlockRow(new BlockTrigger("map", ""), new ValueCondition("any", "0"), [], []))));
+        Assert.Empty(One(new BlockAction("give-item", Name: "Item_Bomb", Number: "5")));
+    }
+
+    [Fact]
+    public void ADamageRuleBecomesARuleOfTheRulesModule()
+    {
+        var rules = new[]
+        {
+            new DamageBlock("taken", "", "Enemy_Octorok", "4", "", "", ""),
+            new DamageBlock("dealt", "Enemy_Keese", "", "", "2", "1", "40"),
+        };
+        var code = Blocks.Compile([], rules);
+        Assert.All(code.Problems, list => Assert.Empty(list));
+        Assert.Contains("import { damageDealt, damageTaken } from \"longshot/rules\";", code.Text);
+        Assert.Contains("damageTaken.add({\n  scale: 4,\n  where: { source: { owner: \"Enemy_Octorok\" } },\n});", code.Text);
+        Assert.Contains("damageDealt.add({\n  add: 2,\n  min: 1,\n  max: 40,\n  where: { target: \"Enemy_Keese\" },\n});", code.Text);
+        Assert.NotNull(code.Lines[0]);
+        Assert.NotNull(code.Lines[1]);
+        Assert.Equal(["state.write"], ModScripts.Detect(code.Text));
+        Assert.DoesNotContain("longshot/log", code.Text);
+        Assert.DoesNotContain("listen", code.Text);
+    }
+
+    [Fact]
+    public void ADamageRuleSaysWhatIsMissingAndRulesAndRowsShareOneListOfProblems()
+    {
+        Assert.Contains("Say what the rule does", string.Join(" ", Blocks.ProblemsOf(new DamageBlock("taken", "", "", "", "", "", ""))));
+        Assert.Contains("0 to 1000", string.Join(" ", Blocks.ProblemsOf(new DamageBlock("taken", "", "", "1001", "", "", ""))));
+        Assert.Contains("whole number", string.Join(" ", Blocks.ProblemsOf(new DamageBlock("taken", "", "", "", "1.5", "", ""))));
+        Assert.Contains("cannot be more", string.Join(" ", Blocks.ProblemsOf(new DamageBlock("taken", "", "", "", "", "9", "3"))));
+        Assert.Contains("type name", string.Join(" ", Blocks.ProblemsOf(new DamageBlock("taken", "", "a b", "2", "", "", ""))));
+        var code = Blocks.Compile([Row(flag: "")], [new DamageBlock("taken", "", "", "2", "", "", "")]);
+        Assert.Equal(2, code.Problems.Count);
+        Assert.NotEmpty(code.Problems[0]);
+        Assert.Empty(code.Problems[1]);
+        Assert.Null(code.Lines[0]);
+        Assert.NotNull(code.Lines[1]);
+    }
+
+    [Fact]
+    public void OnlyTheScaledDamageLinkTakesIsProvenTheRestIsDocumented()
+    {
+        Assert.Equal(RowBadge.Proven, Blocks.BadgeOf(new DamageBlock("taken", "", "Enemy_Octorok", "4", "", "", "")));
+        Assert.Equal(RowBadge.Documented, Blocks.BadgeOf(new DamageBlock("taken", "", "", "", "2", "", "")));
+        Assert.Equal(RowBadge.Documented, Blocks.BadgeOf(new DamageBlock("dealt", "", "", "2", "", "", "")));
+        Assert.Equal(RowBadge.Error, Blocks.BadgeOf(new DamageBlock("taken", "", "", "", "", "", "")));
+        Assert.Equal(RowBadge.Proven, Blocks.BadgeOf(Row()));
+        Assert.Equal(RowBadge.Documented, Blocks.BadgeOf(Of(new BlockTrigger("map", ""), Blocks.Log("x"))));
+        Assert.Equal(RowBadge.Documented, Blocks.BadgeOf(Row() with { Then = [Blocks.Log("x"), new BlockAction("give-item", Name: "Item_Bomb", Number: "1")] }));
+    }
+
+    [Fact]
+    public void RulesAreKeptInTheFileUndoCarriesThemAndAFormatOneFileLoads()
+    {
+        var rows = new List<BlockRow> { Of(new BlockTrigger("item", "Item_Bomb"), new BlockAction("set-flag", Name: "Got_Bomb", Number: "1")) };
+        var rules = new List<DamageBlock> { new("dealt", "Enemy_Keese", "", "0.5", "", "", "", "Weak keese") };
+        Blocks.Save(_project, rows, rules);
+        var read = Blocks.Read(_project);
+        Assert.Equal(Blocks.Serialize(rows, rules), Blocks.Serialize(read.Rows, read.AllRules));
+        var (backRows, backRules) = Blocks.DeserializeAll(Blocks.Serialize(rows, rules));
+        Assert.Equal("Item_Bomb", backRows[0].When.Arg);
+        Assert.Equal("Weak keese", backRules[0].Name);
+        Assert.Contains("\"format\": 2", File.ReadAllText(Blocks.Path(_project)));
+        // Format 1 had one flag, one condition and one log line to a row.
+        File.WriteAllText(Blocks.Path(_project), """
+            { "format": 1, "rows": [ { "when": { "flag": "Old_Flag" }, "if": { "op": "gt", "value": "2" }, "then": { "text": "hi {value}" }, "name": "Old" } ] }
+            """);
+        var old = Blocks.Read(_project);
+        Assert.Equal(Blocks.Format, old.Format);
+        Assert.Equal(new BlockTrigger("flag", "Old_Flag"), old.Rows[0].When);
+        Assert.Equal("gt", old.Rows[0].If.Op);
+        Assert.Equal("hi {value}", Assert.Single(old.Rows[0].Then).Text);
+        Assert.Empty(old.Rows[0].And);
+        Assert.Empty(old.AllRules);
+        Assert.Empty(Blocks.ProblemsOf(old.Rows[0]));
+    }
+
+    [Fact]
+    public void ConvertKeepsTheDamageRulesToo()
+    {
+        Blocks.Save(_project, [], [new DamageBlock("taken", "", "Enemy_Octorok", "4", "", "", "")]);
+        Blocks.Convert(_project, "mine.ts");
+        Assert.Contains("damageTaken.add({", File.ReadAllText(Src("mine.ts")));
+        Assert.Contains("state.write", ModScripts.Permissions(_project));
+    }
+
+    [Fact]
+    public void EveryNewBlockPassesLongshotsCheckWithItsPermissions()
+    {
+        string? program = new[]
+        {
+            Environment.GetEnvironmentVariable("LONGSHOT_BUILDER"),
+            @"C:\Users\gline\src\longshot-mod-api-next\target\x86_64-pc-windows-gnullvm\release\longshot-builder.exe",
+            @"C:\Users\gline\src\longshot-mod-api\target\x86_64-pc-windows-gnullvm\release\longshot-builder.exe",
+        }.FirstOrDefault(path => !string.IsNullOrEmpty(path) && File.Exists(path));
+        if (program is null) return;
+        var rows = new List<BlockRow>
+        {
+            Row() with { And = [new FlagCondition("PlayerStatus.Life", "gt", "4")], Then =
+            [
+                Blocks.Log("{value}"), new BlockAction("set-flag", Name: "My_Flag", Number: "1"), new BlockAction("give-item", Name: "Item_Bomb", Number: "5"),
+                new BlockAction("take-item", Name: "Item_Bomb", Number: "1"), new BlockAction("spawn", Name: "Enemy_Octorok", Number: "3"),
+                new BlockAction("set-life", Number: "3.5"), new BlockAction("set-rupees", Number: "20"),
+            ] },
+            Of(new BlockTrigger("map", "KokiriForest"), Blocks.Log("in {map} from {from}")),
+            Of(new BlockTrigger("item", "Item_Bomb"), Blocks.Log("got {count} {item}")),
+        };
+        var rules = new List<DamageBlock>
+        {
+            new("taken", "", "Enemy_Octorok", "4", "1", "1", "40"), new("dealt", "Enemy_Keese", "", "", "-2", "", ""),
+        };
+        Assert.All(Blocks.Compile(rows, rules).Problems, list => Assert.Empty(list));
+        Blocks.Save(_project, rows, rules);
+        var result = ScriptCheck.Run(program, _project, "local/test");
+        Assert.True(result.Ran && result.Ok, string.Join("; ", result.Problems.Select(item => $"{item.File}:{item.Line} {item.Text}")));
+        // The permissions the code needs are all ticked by saving, and the check fails without them.
+        var needed = ModScripts.DetectAll(_project);
+        Assert.All(needed, permission => Assert.Contains(permission, ModScripts.Permissions(_project)));
+        ModScripts.SetPermissions(_project, []);
+        Assert.False(ScriptCheck.Run(program, _project, "local/test").Ok);
+    }
+
+    [Fact]
+    public void OnAndOffCheckASwitchWithoutANumber()
+    {
+        var on = Row(op: "true", value: "");
+        var off = Row() with { If = new ValueCondition("false", ""), And = [new FlagCondition("Other_Flag", "true", ""), new FlagCondition("Third", "false", "")] };
+        Assert.Empty(Blocks.ProblemsOf(on));
+        Assert.Empty(Blocks.ProblemsOf(off));
+        Assert.Contains("if (e.value !== 0) {", Blocks.Compile([on]).Text);
+        string text = Blocks.Compile([off]).Text;
+        Assert.Contains("  if (e.value === 0 && read(\"Other_Flag\") !== 0 && read(\"Third\") === 0) {", text);
+        Assert.Contains("if the new value is off (false), and Other_Flag is on (true), and Third is off (false)", Blocks.Describe(off));
+        // A number is still needed for the comparisons, and a bad op is still refused.
+        Assert.Contains("not a number", string.Join(" ", Blocks.ProblemsOf(Row(op: "gt", value: ""))));
+        Assert.Contains("Choose how", string.Join(" ", Blocks.ProblemsOf(Row(op: "maybe"))));
+        Assert.False(Blocks.NeedsNumber("true"));
+        Assert.Equal(RowBadge.Proven, Blocks.BadgeOf(on));
     }
 }

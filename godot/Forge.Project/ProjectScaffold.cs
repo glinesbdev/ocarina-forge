@@ -47,7 +47,26 @@ public static class ProjectScaffold
             if (Directory.Exists(Path.Combine(templateDir, addon)))
                 CopyTemplate(Path.Combine(templateDir, addon), Path.Combine(projectDir, addon));
         }
+        RemoveMoved(projectDir);
         CopyLibraries(projectDir);
+    }
+
+    /// <summary>
+    /// Files that an earlier Forge put in one addon and this one has in another. A copy left behind defines the same class
+    /// twice, so the project would not build.
+    /// </summary>
+    static readonly string[] Moved = ["addons/ocarina_forge_characters/FlagSuggest.cs"];
+
+    static void RemoveMoved(string projectDir)
+    {
+        foreach (string old in Moved)
+            foreach (string file in new[] { old, old + ".uid" })
+            {
+                string path = Path.Combine(projectDir, file.Replace('/', Path.DirectorySeparatorChar));
+                if (!File.Exists(path)) continue;
+                RunJournal.Writing(path);
+                File.Delete(path);
+            }
     }
 
     /// <summary>
