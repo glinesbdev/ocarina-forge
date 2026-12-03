@@ -14,15 +14,23 @@ public partial class BlocksPanel : HSplitContainer
 {
     sealed class ActionView
     {
-        public OptionButton Kind = null!;
+        public OptionButton Kind = null!, Property = null!, Op = null!;
         public LineEdit Text = null!, Name = null!, Number = null!;
+        /// <summary>A spawn's place: its kind, side of Link and metres, the picked point, and which way it faces; null otherwise.</summary>
+        public OptionButton? Place, Side, Facing;
+        public LineEdit? Distance;
+        public Label Code = null!;
         public ForgeButton Remove = null!;
     }
 
     sealed class ConditionView
     {
-        public LineEdit Flag = null!, Value = null!;
-        public OptionButton Op = null!;
+        /// <summary>Indexes from the top of the rule's conditions, then into groups.</summary>
+        public int[] Path = [];
+        /// <summary>A group's "any of" / "all of" choice; null for a test.</summary>
+        public OptionButton? Group;
+        public OptionButton Subject = null!, Op = null!;
+        public LineEdit Arg = null!, Value = null!;
         public ForgeButton Remove = null!;
     }
 
@@ -35,7 +43,8 @@ public partial class BlocksPanel : HSplitContainer
         public List<ActionView> Actions = [];
         public ForgeError Error = null!;
         public ForgeButton Up = null!, Down = null!;
-        public ForgeButton AddCondition = null!, AddAction = null!;
+        public ForgeButton AddCondition = null!, AddGroup = null!, AddAction = null!;
+        public Label ConditionCode = null!;
         public bool HasIf;
     }
 
@@ -269,11 +278,140 @@ public partial class BlocksPanel : HSplitContainer
         "set-flag" => ("flag to set", "The game's name for the flag, or one of your mod's own. Only a switch or a counter can be written.", "value", "1 turns a switch on, 0 off; a counter takes any whole number."),
         "give-item" => ("item", "The game's own name for the item, such as Item_Bomb.", "how many", "1 to 999."),
         "take-item" => ("item", "The game's own name for the item, such as Item_Bomb.", "how many", "1 to 999."),
-        "spawn" => ("actor type", "The game's name for the actor, such as Enemy_Octorok.", "metres away", "How far from Link, along the map's x axis (a minus goes the other way)."),
-        "set-life" => ("", "", "hearts", "Link's hearts, in quarters (2.5 is two and a half). A value outside his range is refused."),
-        "set-rupees" => ("", "", "rupees", "Link's rupees, a whole number. A value outside the wallet is refused."),
+        "spawn" => ("actor type", "The game's name for the actor, such as Enemy_Octorok: pick one from the list (enemies, characters, animals, objects, chests, items, weapons).", "", ""),
         _ => ("", "", "", ""),
     };
+
+    /// <summary>The number box's words for a change of Link: hearts go by quarters, rupees are whole.</summary>
+    static (string Hint, string Tip) LinkFields(string property) => property switch
+    {
+        "rupees" => ("rupees", "A whole number. Rupees stay from 0 to what Link's wallet holds."),
+        "magic" => ("magic", "A whole number, in the game's own magic points: a full meter read 480. Magic stays from 0 to his most "
+            + "(PlayerStatus.MPMax, 0 before he has magic). It holds only with a Longshot that writes Link's own magic record "
+            + "(pull request MagicBeanDev/Longshot#3123): without it the game puts its own magic back on the next frame."),
+        _ => ("hearts", "In hearts, by quarters (0.5 is half a heart). Link keeps at least a quarter heart and never goes above his most."),
+    };
+
+    /// <summary>
+    /// Draws a rule's conditions: a row for each test, and for each group a row that says whether any or all of its
+    /// conditions are needed, with the group's own conditions indented under it and its own add buttons.
+    /// </summary>
+    void BuildConditions(RowView view, int at, List<BlockCondition> items, int[] path, int depth)
+    {
+        for (int k = 0; k < items.Count; k++)
+        {
+            var item = items[k];
+            int[] here = [.. path, k];
+            string word = depth == 0 ? "And" : k == 0 ? "" : FindGroupWord(view, at, path);
+            var line = new ForgeRow(ForgeRole.If, word) { JoinNext = true };
+            var indent = new MarginContainer { Name = "Condition" + string.Join("_", here.Select(index => index + 1)) };
+            indent.AddThemeConstantOverride("margin_left", ForgeUi.Px(28 * depth));
+            indent.AddChild(line);
+            view.Panel.Body.AddChild(indent);
+            var remove = ForgeUi.Button(ForgeButtonKind.Icon, "", "Remove", item.IsGroup ? "Take this group and its conditions away" : "Take this condition away", "RemoveCondition");
+            remove.Pressed += () => Try(() => ChangeRow(at, r => r with { And = Blocks.ChangeAt(Read(at).And, here, _ => null) }));
+            if (item.IsGroup)
+            {
+                var group = Choice(["any of these", "all of these"], item.Group == "all" ? 1 : 0,
+                    "Any of these: one true is enough (or). All of these: every one must be true (and).");
+                group.ItemSelected += _ => Try(() => ChangeRow(at, r => r with { And = Read(at).And }));
+                group.FocusEntered += () => Select(at);
+                line.First.AddChild(group);
+                bool full = Blocks.Tests(_rows[at].And).Count() >= Blocks.MostConditions;
+                var addTest = ForgeUi.Button(ForgeButtonKind.Secondary, "Add", "Add", "Add a condition to this group.", "AddToGroup");
+                addTest.Disabled = full;
+                addTest.Pressed += () => Try(() => ChangeRow(at, r => r with { And = Blocks.AddAt(Read(at).And, here, Blocks.NewTest()) }));
+                line.Second.AddChild(addTest);
+                if (depth + 1 < Blocks.DeepestGroup)
+                {
+                    var addGroup = ForgeUi.Button(ForgeButtonKind.Secondary, "Add a group", "Add", "Add a group inside this one: (A and B) or C.", "AddGroupToGroup");
+                    addGroup.Disabled = full;
+                    addGroup.Pressed += () => Try(() => ChangeRow(at, r => r with
+                    {
+                        And = Blocks.AddAt(Read(at).And, here, BlockCondition.Of(item.Group == "any" ? "all" : "any", Blocks.NewTest(), Blocks.NewTest())),
+                    }));
+                    line.Second.AddChild(addGroup);
+                }
+                line.Second.AddChild(new Control { SizeFlagsHorizontal = SizeFlags.ExpandFill });
+                line.Second.AddChild(remove);
+                view.Ands.Add(new ConditionView { Path = here, Group = group, Subject = group, Op = group, Arg = new LineEdit(), Value = new LineEdit(), Remove = remove });
+                BuildConditions(view, at, item.Children, here, depth + 1);
+                continue;
+            }
+
+            int subjectAt = Math.Max(0, Array.FindIndex(Blocks.Subjects, entry => entry.Id == item.Subject));
+            var subject = Blocks.Subjects[subjectAt];
+            string[] ops = Blocks.OpsFor(subject.Id);
+            var condition = new ConditionView
+            {
+                Path = here,
+                Subject = Choice(Blocks.Subjects.Select(entry => entry.Words), subjectAt, subject.Block.Api),
+                Arg = new LineEdit
+                {
+                    Text = item.Arg, PlaceholderText = subject.Arg, SizeFlagsHorizontal = SizeFlags.ExpandFill, Visible = subject.Arg.Length > 0,
+                    TooltipText = subject.Id == "item" ? "The game's name for the item, such as Item_Bomb." : "A flag to read when the rule runs. A flag the game does not have reads as 0.",
+                },
+                Op = Choice(ops.Select(op => Blocks.OpWords(subject.Id, op)), Math.Max(0, Array.IndexOf(ops, item.Op)), subject.Block.Api),
+                Value = new LineEdit
+                {
+                    Text = item.Value, SizeFlagsHorizontal = subject.Arg.Length > 0 ? SizeFlags.Fill : SizeFlags.ExpandFill,
+                    CustomMinimumSize = new Vector2(ForgeUi.Px(90), 0),
+                    PlaceholderText = subject.Id switch { "map" => "map", "age" => "child or adult", "hearts" or "max-hearts" => "hearts", _ => "number" },
+                    TooltipText = subject.Id switch
+                    {
+                        "map" => "The game's name for a map, such as KokiriForest_Child: pick one from the list.",
+                        "age" => "child or adult.",
+                        "hearts" or "max-hearts" => "In hearts, by quarters (2.5 is two and a half).",
+                        "magic" => "In the game's magic points: a full meter read 480.",
+                        _ => "A number.",
+                    },
+                    Visible = Blocks.NeedsNumber(item.Op) || subject.Id is "map" or "age",
+                },
+                Remove = remove,
+            };
+            line.First.AddChild(condition.Subject);
+            line.Second.AddChild(condition.Arg);
+            line.Second.AddChild(condition.Op);
+            line.Second.AddChild(condition.Value);
+            line.Second.AddChild(condition.Remove);
+            view.Ands.Add(condition);
+            if (subject.Id == "flag") FlagSuggest.Attach(condition.Arg, () => _data.Catalog, () => Try(() => Commit(at)));
+            else if (subject.Id == "item") AttachItems(condition.Arg, at);
+            if (subject.Id == "map")
+                FlagSuggest.AttachNames(condition.Value, "MapList", () => _data.Maps.Select(map => (map.Name, map.Note, false)), () => Try(() => Commit(at)));
+            else if (subject.Id == "age")
+                FlagSuggest.AttachNames(condition.Value, "AgeList", () => [("child", "young Link", false), ("adult", "Link seven years later", false)], () => Try(() => Commit(at)));
+            // A new subject takes other comparisons and values, and a comparison may or may not take a number: draw again.
+            condition.Subject.ItemSelected += chosen => Try(() => ChangeRow(at, r => r with
+            {
+                And = Blocks.ChangeAt(Read(at).And, here, _ => Blocks.NewTest(Blocks.Subjects[(int)chosen].Id)),
+            }));
+            condition.Op.ItemSelected += _ => Try(() => ChangeRow(at, r => r with { And = Read(at).And }));
+            condition.Subject.FocusEntered += () => Select(at);
+            condition.Op.FocusEntered += () => Select(at);
+            foreach (var edit in new[] { condition.Arg, condition.Value })
+            {
+                edit.TextSubmitted += _ => Try(() => Commit(at));
+                edit.FocusExited += () => Try(() => Commit(at));
+                edit.TextChanged += _ => Try(() => Preview(at));
+                edit.FocusEntered += () => Select(at);
+            }
+        }
+    }
+
+    /// <summary>The word before the second and later conditions of a group: "or" for any of them, "and" for all.</summary>
+    string FindGroupWord(RowView view, int at, int[] groupPath)
+    {
+        var items = _rows[at].And;
+        BlockCondition? group = null;
+        foreach (int index in groupPath)
+        {
+            if (index >= items.Count) return "";
+            group = items[index];
+            items = group.Children;
+        }
+        return group?.Group == "all" ? "and" : "or";
+    }
 
     RowView Build(int at)
     {
@@ -301,7 +439,7 @@ public partial class BlocksPanel : HSplitContainer
             PlaceholderText = row.When.Kind switch { "map" => "any map", "item" => "any item", _ => "flag name" },
             TooltipText = row.When.Kind switch
             {
-                "map" => "The game's name for a map, such as KokiriForest. Empty means every map.",
+                "map" => "The game's name for a map, with its age, such as KokiriForest_Child: pick one from the list. Empty means every map.",
                 "item" => "The game's own name for an item, such as Item_Bomb. Empty means every item.",
                 _ => "The game's name for the flag, such as Shop_SelectItemIndex or PlayerStatus.Life.",
             },
@@ -326,42 +464,14 @@ public partial class BlocksPanel : HSplitContainer
             view.Value = new LineEdit { Visible = false };
         }
 
-        for (int k = 0; k < row.And.Count; k++)
+        BuildConditions(view, at, row.And, [], 0);
+        view.ConditionCode = new Label
         {
-            var and = row.And[k];
-            var line = new ForgeRow(ForgeRole.If, "And") { JoinNext = true };
-            line.First.AddChild(Choice(Blocks.Conditions.Select(item => "a flag"), 0, Blocks.FlagIs.Api));
-            var condition = new ConditionView
-            {
-                Flag = new LineEdit
-                {
-                    Text = and.Flag, PlaceholderText = "flag", SizeFlagsHorizontal = SizeFlags.ExpandFill,
-                    TooltipText = "A flag to read when the rule runs. A flag the game does not have reads as 0.",
-                },
-                Op = Choice(Blocks.Ops.Skip(1).Select(item => item.Words), Math.Max(0, Array.FindIndex(Blocks.Ops.Skip(1).ToArray(), item => item.Op == and.Op)), Blocks.FlagIs.Api),
-                Value = new LineEdit { Text = and.Value, CustomMinimumSize = new Vector2(ForgeUi.Px(90), 0), PlaceholderText = "number" },
-                Remove = ForgeUi.Button(ForgeButtonKind.Icon, "", "Remove", "Take this condition away", "RemoveCondition"),
-            };
-            line.Second.AddChild(condition.Flag);
-            line.Second.AddChild(condition.Op);
-            line.Second.AddChild(condition.Value);
-            line.Second.AddChild(condition.Remove);
-            view.Panel.Body.AddChild(line);
-            view.Ands.Add(condition);
-            int condAt = k;
-            FlagSuggest.Attach(condition.Flag, () => _data.Catalog, () => Try(() => Commit(at)));
-            condition.Remove.Pressed += () => Try(() => ChangeRow(at, r => r with { And = [.. r.And.Where((_, idx) => idx != condAt)] }));
-            foreach (var edit in new[] { condition.Flag, condition.Value })
-            {
-                edit.TextSubmitted += _ => Try(() => Commit(at));
-                edit.FocusExited += () => Try(() => Commit(at));
-                edit.TextChanged += _ => Try(() => Preview(at));
-                edit.FocusEntered += () => Select(at);
-            }
-            condition.Value.Visible = Blocks.NeedsNumber(and.Op);
-            condition.Op.ItemSelected += _ => Try(() => Commit(at));
-            condition.Op.FocusEntered += () => Select(at);
-        }
+            Name = "ConditionCode", Text = Blocks.ConditionLine(row.And), Visible = row.And.Count > 0,
+            TooltipText = "The conditions as a line of code: || is or, && is and.", AutowrapMode = TextServer.AutowrapMode.WordSmart,
+        };
+        view.ConditionCode.AddThemeColorOverride("font_color", new Color(1, 1, 1, 0.6f));
+        view.Panel.Body.AddChild(view.ConditionCode);
 
         for (int k = 0; k < row.Then.Count; k++)
         {
@@ -369,9 +479,20 @@ public partial class BlocksPanel : HSplitContainer
             var line = new ForgeRow(ForgeRole.Then, k == 0 ? "Then" : "Also") { JoinNext = k < row.Then.Count - 1 };
             int actionAt = Math.Max(0, Array.FindIndex(Blocks.ActionKinds, item => item.Kind == action.Kind));
             var (nameHint, nameTip, numberHint, numberTip) = Fields(action.Kind);
+            bool link = action.Kind == "link";
+            if (link) (numberHint, numberTip) = LinkFields(action.Name);
             var item = new ActionView
             {
                 Kind = Choice(Blocks.ActionKinds.Select(entry => entry.Words), actionAt, Blocks.ActionKinds[actionAt].Block.Api),
+                Property = Choice(Blocks.LinkProperties.Select(entry => entry.Words),
+                    Math.Max(0, Array.FindIndex(Blocks.LinkProperties, entry => entry.Id == action.Name)), "What of Link to change."),
+                Op = Choice(Blocks.ChangeOps.Select(entry => entry.Words),
+                    Math.Max(0, Array.FindIndex(Blocks.ChangeOps, entry => entry.Op == action.Op)), "Set it, or change it from what it is when the rule runs."),
+                Code = new Label
+                {
+                    Text = Blocks.CodeLine(action), Visible = link || action.Kind == "spawn", Name = "Code",
+                    TooltipText = "The action as a line of code.",
+                },
                 Text = new LineEdit
                 {
                     Text = action.Text, PlaceholderText = "what the line says", SizeFlagsHorizontal = SizeFlags.ExpandFill,
@@ -390,17 +511,32 @@ public partial class BlocksPanel : HSplitContainer
                 },
                 Remove = ForgeUi.Button(ForgeButtonKind.Icon, "", "Remove", "Take this away", "RemoveAction"),
             };
+            item.Property.Visible = item.Op.Visible = link;
             line.First.AddChild(item.Kind);
+            line.Second.AddChild(item.Property);
+            line.Second.AddChild(item.Op);
             line.Second.AddChild(item.Text);
             line.Second.AddChild(item.Name);
             line.Second.AddChild(item.Number);
+            line.Second.AddChild(item.Code);
             line.Second.AddChild(item.Remove);
             view.Panel.Body.AddChild(line);
             view.Actions.Add(item);
             int index = k;
-            FlagSuggest.Attach(item.Name, () => _data.Catalog, () => Try(() => Commit(at)));
+            if (action.Kind == "spawn") BuildPlace(view, item, at, index, action.At ?? new BlockPlace(), k < row.Then.Count - 1);
+            // The name box offers what the action takes: the game's flags to set, or its items to give or take.
+            if (action.Kind == "set-flag") FlagSuggest.Attach(item.Name, () => _data.Catalog, () => Try(() => Commit(at)));
+            else if (action.Kind is "give-item" or "take-item") AttachItems(item.Name, at);
+            else if (action.Kind == "spawn")
+                FlagSuggest.AttachNames(item.Name, "ActorList", () => _data.Actors.Select(actor => (actor.Name, actor.Note, false)), () => Try(() => Commit(at)));
             item.Kind.ItemSelected += chosen => Try(() => ChangeRow(at, r =>
                 r with { Then = [.. r.Then.Select((entry, idx) => idx == index ? Blocks.NewAction(Blocks.ActionKinds[(int)chosen].Kind) : entry)] }));
+            // Hearts and rupees take different numbers, so the box's words change with the property: draw the card again.
+            item.Property.ItemSelected += chosen => Try(() => ChangeRow(at, r =>
+                r with { Then = [.. Read(at).Then.Select((entry, idx) => idx == index ? entry with { Name = Blocks.LinkProperties[(int)chosen].Id } : entry)] }));
+            item.Op.ItemSelected += _ => Try(() => Commit(at));
+            item.Op.FocusEntered += () => Select(at);
+            item.Property.FocusEntered += () => Select(at);
             item.Remove.Pressed += () => Try(() => ChangeRow(at, r => r with { Then = [.. r.Then.Where((_, idx) => idx != index)] }));
             foreach (var edit in new[] { item.Text, item.Name, item.Number })
             {
@@ -413,11 +549,17 @@ public partial class BlocksPanel : HSplitContainer
 
         var more = new HBoxContainer { Name = "More" };
         more.AddThemeConstantOverride("separation", ForgeUi.Px(ForgeUi.Gap));
-        view.AddCondition = ForgeUi.Button(ForgeButtonKind.Secondary, "Add a condition", "Add", "Also needs a flag to be more than, less than or equal to a number.", "AddCondition");
-        view.AddCondition.Disabled = row.And.Count >= Blocks.MostConditions;
+        bool full = Blocks.Tests(row.And).Count() >= Blocks.MostConditions;
+        view.AddCondition = ForgeUi.Button(ForgeButtonKind.Secondary, "Add a condition", "Add",
+            "Also needs something to be true when the rule runs: a flag, the map, Link's age, hearts, rupees, magic, or an item he holds.", "AddCondition");
+        view.AddCondition.Disabled = full;
+        view.AddGroup = ForgeUi.Button(ForgeButtonKind.Secondary, "Add an either / or", "Add",
+            "A group that is true when any one of its conditions is (or, if you choose, when all of them are): (A or B).", "AddGroup");
+        view.AddGroup.Disabled = full;
         view.AddAction = ForgeUi.Button(ForgeButtonKind.Secondary, "Add an action", "Add", "Do one more thing when the rule runs.", "AddAction");
         view.AddAction.Disabled = row.Then.Count >= Blocks.MostActions;
         more.AddChild(view.AddCondition);
+        more.AddChild(view.AddGroup);
         more.AddChild(view.AddAction);
         view.Panel.Body.AddChild(more);
 
@@ -429,9 +571,17 @@ public partial class BlocksPanel : HSplitContainer
         view.Down.Pressed += () => Try(() => Change((rows, _) => (rows[index2 + 1], rows[index2]) = (rows[index2], rows[index2 + 1]), index2 + 1));
         delete.Pressed += () => Try(() => Change((rows, _) => rows.RemoveAt(index2), index2));
         view.Trigger.ItemSelected += chosen => Try(() => ChangeRow(at, r => Blocks.WithTrigger(r with { When = r.When with { Arg = "" } }, Blocks.TriggerKinds[(int)chosen].Kind)));
-        view.AddCondition.Pressed += () => Try(() => ChangeRow(at, r => r with { And = [.. r.And, new FlagCondition("", "eq", "1")] }));
+        view.AddCondition.Pressed += () => Try(() => ChangeRow(at, r => r with { And = Blocks.AddAt(Read(at).And, [], Blocks.NewTest()) }));
+        view.AddGroup.Pressed += () => Try(() => ChangeRow(at, r => r with
+        {
+            And = Blocks.AddAt(Read(at).And, [], BlockCondition.Of("any", Blocks.NewTest("map"), Blocks.NewTest("map"))),
+        }));
         view.AddAction.Pressed += () => Try(() => ChangeRow(at, r => r with { Then = [.. r.Then, Blocks.NewAction("log")] }));
-        FlagSuggest.Attach(view.Arg, () => _data.Catalog, () => Try(() => Commit(at)));
+        // What the box offers follows the trigger: the game's flags, its maps, or its items.
+        if (row.When.Kind == "flag") FlagSuggest.Attach(view.Arg, () => _data.Catalog, () => Try(() => Commit(at)));
+        else if (row.When.Kind == "map")
+            FlagSuggest.AttachNames(view.Arg, "MapList", () => _data.Maps.Select(map => (map.Name, map.Note, false)), () => Try(() => Commit(at)));
+        else if (row.When.Kind == "item") AttachItems(view.Arg, at);
         foreach (var edit in new[] { view.Arg, view.Value, view.Name })
         {
             edit.TextSubmitted += _ => Try(() => Commit(at));
@@ -560,17 +710,35 @@ public partial class BlocksPanel : HSplitContainer
         string kind = Blocks.TriggerKinds[Math.Clamp(view.Trigger.Selected, 0, Blocks.TriggerKinds.Length - 1)].Kind;
         string op = view.HasIf ? Blocks.Ops[Math.Clamp(view.Op.Selected, 0, Blocks.Ops.Length - 1)].Op : old.If.Op;
         string value = view.HasIf ? view.Value.Text.Trim() : old.If.Value;
-        var ands = new List<FlagCondition>();
-        for (int k = 0; k < view.Ands.Count; k++)
-        {
-            var and = view.Ands[k];
-            ands.Add(new FlagCondition(and.Flag.Text.Trim(), Blocks.Ops[1 + Math.Clamp(and.Op.Selected, 0, Blocks.Ops.Length - 2)].Op, and.Value.Text.Trim()));
-        }
+        var ands = old.And;
+        foreach (var condition in view.Ands)
+            ands = Blocks.ChangeAt(ands, condition.Path, item => condition.Group is { } group
+                ? item with { Group = group.Selected == 1 ? "all" : "any" }
+                : item with
+                {
+                    Arg = condition.Arg.Text.Trim(),
+                    Op = Blocks.OpsFor(item.Subject)[Math.Clamp(condition.Op.Selected, 0, Blocks.OpsFor(item.Subject).Length - 1)],
+                    Value = condition.Value.Text.Trim(),
+                });
         var then = new List<BlockAction>();
         for (int k = 0; k < view.Actions.Count && k < old.Then.Count; k++)
         {
             var item = view.Actions[k];
-            then.Add(new BlockAction(old.Then[k].Kind, item.Text.Text, item.Name.Text.Trim(), item.Number.Text.Trim()));
+            if (old.Then[k].Kind == "spawn")
+            {
+                var was = old.Then[k].At ?? new BlockPlace();
+                then.Add(new BlockAction("spawn", "", item.Name.Text.Trim(), "", "", was with
+                {
+                    Side = item.Side is { } side ? Blocks.Sides[Math.Clamp(side.Selected, 0, Blocks.Sides.Length - 1)].Id : was.Side,
+                    Distance = item.Distance?.Text.Trim() ?? was.Distance,
+                    Facing = item.Facing is { } facing ? Blocks.Facings[Math.Clamp(facing.Selected, 0, Blocks.Facings.Length - 1)].Id : was.Facing,
+                }));
+                continue;
+            }
+            then.Add(old.Then[k].Kind == "link"
+                ? new BlockAction("link", "", Blocks.LinkProperties[Math.Clamp(item.Property.Selected, 0, Blocks.LinkProperties.Length - 1)].Id,
+                    item.Number.Text.Trim(), Blocks.ChangeOps[Math.Clamp(item.Op.Selected, 0, Blocks.ChangeOps.Length - 1)].Op)
+                : new BlockAction(old.Then[k].Kind, item.Text.Text, item.Name.Text.Trim(), item.Number.Text.Trim()));
         }
         string name = Blocks.CleanName(view.Name.Text);
         return new BlockRow(new BlockTrigger(kind, view.Arg.Text.Trim()), new ValueCondition(op, value), ands, then, name.Length == 0 ? null : name);
@@ -590,8 +758,8 @@ public partial class BlocksPanel : HSplitContainer
         if (_building || at >= _views.Count || at >= _rows.Count) return;
         var now = Read(at);
         _views[at].Value.Visible = _views[at].HasIf && Blocks.NeedsNumber(now.If.Op);
-        for (int k = 0; k < _views[at].Ands.Count && k < now.And.Count; k++) _views[at].Ands[k].Value.Visible = Blocks.NeedsNumber(now.And[k].Op);
         _views[at].Name.PlaceholderText = Blocks.NameOf(now with { Name = null });
+        ShowCodeLines(at, now);
         if (Blocks.Serialize([now]) == Blocks.Serialize([_rows[at]])) return;
         _done.Add(Blocks.Serialize(_rows, _rules));
         _undone.Clear();
@@ -621,7 +789,16 @@ public partial class BlocksPanel : HSplitContainer
         ShowCode(code);
         ShowProblems(at, code.Problems[at]);
         _views[at].Name.PlaceholderText = Blocks.NameOf(rows[at] with { Name = null });
+        ShowCodeLines(at, rows[at]);
         Badge(at, rows[at]);
+    }
+
+    /// <summary>The line of code each property change shows, such as <c>Link.hearts -= 0.5</c>.</summary>
+    void ShowCodeLines(int at, BlockRow row)
+    {
+        for (int k = 0; k < _views[at].Actions.Count && k < row.Then.Count; k++)
+            _views[at].Actions[k].Code.Text = Blocks.CodeLine(row.Then[k]);
+        _views[at].ConditionCode.Text = Blocks.ConditionLine(row.And);
     }
 
     void PreviewRule(int at)
@@ -640,6 +817,15 @@ public partial class BlocksPanel : HSplitContainer
         if (at >= _views.Count) return;
         var lines = new List<string>(problems);
         if (_views[at].Arg.Text.Trim() is { Length: > 0 } flag && _rows.Count > at && _rows[at].When.Kind == "flag" && UnknownFlag(flag) is { } note) lines.Add(note);
+        if (_views[at].Arg.Text.Trim() is { Length: > 0 } map && _rows.Count > at && _rows[at].When.Kind == "map" && UnknownMap(map) is { } mapNote) lines.Add(mapNote);
+        if (_views[at].Arg.Text.Trim() is { Length: > 0 } got && _rows.Count > at && _rows[at].When.Kind == "item" && UnknownItem(got) is { } gotNote) lines.Add(gotNote);
+        for (int k = 0; k < _views[at].Actions.Count && _rows.Count > at && k < _rows[at].Then.Count; k++)
+            if (_rows[at].Then[k].Kind is "give-item" or "take-item" && _views[at].Actions[k].Name.Text.Trim() is { Length: > 0 } item
+                && UnknownItem(item) is { } itemNote)
+                lines.Add((_views[at].Actions.Count > 1 ? $"Action {k + 1}: " : "") + itemNote);
+            else if (_rows[at].Then[k].Kind == "spawn" && _views[at].Actions[k].Name.Text.Trim() is { Length: > 0 } actor
+                && UnknownActor(actor) is { } actorNote)
+                lines.Add((_views[at].Actions.Count > 1 ? $"Action {k + 1}: " : "") + actorNote);
         _views[at].Error.Say(lines);
         _views[at].Error.AddThemeColorOverride("font_color", problems.Count > 0 ? ForgeUi.ErrorColor : new Color(1f, 0.85f, 0.45f));
     }
@@ -657,6 +843,128 @@ public partial class BlocksPanel : HSplitContainer
         if (_data.Catalog.Flags.Any(flag => flag.Name == name)) return null;
         return $"Note: {name} is not among the flags Forge found names for ({_data.Catalog.Named} of the game's {_data.Catalog.TableTotal}, "
             + "and Longshot's documented ones). It may still be a game flag; a flag the game does not have is refused when the mod starts listening, and the log says so.";
+    }
+
+    /// <summary>
+    /// A map name the dump has no map for: the game compares the name exactly, so such a rule never runs. A warning, not
+    /// an error, since the list comes from the dump and the name is still saved.
+    /// </summary>
+    string? UnknownMap(string name)
+    {
+        if (!_data.MapsReady || _data.Maps.Any(map => map.Name == name)) return null;
+        var like = Blocks.MapsLike(name, _data.Maps.Select(map => map.Name));
+        return $"Note: the game has no map called {name}, so this rule would never run (the name must match exactly, case too)."
+            + (like.Count > 0 ? " Did you mean " + string.Join(" or ", like) + "?" : " Pick one from the list.");
+    }
+
+    /// <summary>An actor name the dump has no actor pack for: the game makes nothing of it.</summary>
+    string? UnknownActor(string name)
+    {
+        if (!_data.MapsReady || _data.ActorNames.Count == 0 || _data.ActorNames.Contains(name)) return null;
+        var like = Blocks.NamesLike(name, _data.Actors.Select(actor => actor.Name));
+        return $"Note: the game has no actor called {name}, so nothing would appear (the name must match exactly, case too)."
+            + (like.Count > 0 ? " Did you mean " + string.Join(" or ", like) + "?" : " Pick one from the list.");
+    }
+
+    /// <summary>
+    /// The "at" row under a spawn: where it appears (near Link, a point of a map, a placed actor), the side and metres or the
+    /// picked point with its Use the selected button, and which way it faces.
+    /// </summary>
+    void BuildPlace(RowView view, ActionView item, int at, int index, BlockPlace place, bool joinNext)
+    {
+        var line = new ForgeRow(ForgeRole.Then, "at") { JoinNext = joinNext, Name = $"Place{index + 1}" };
+        int kindAt = Math.Max(0, Array.FindIndex(Blocks.PlaceKinds, entry => entry.Id == place.Kind));
+        item.Place = Choice(Blocks.PlaceKinds.Select(entry => entry.Words), kindAt, Blocks.Spawn.Api);
+        line.First.AddChild(item.Place);
+        if (place.Kind == "link")
+        {
+            item.Distance = new LineEdit
+            {
+                Text = place.Distance, PlaceholderText = "metres", CustomMinimumSize = new Vector2(ForgeUi.Px(80), 0),
+                TooltipText = "How many metres from Link.",
+            };
+            item.Side = Choice(Blocks.Sides.Select(entry => entry.Words), Math.Max(0, Array.FindIndex(Blocks.Sides, entry => entry.Id == place.Side)),
+                "Which side of Link: the way he faces is his front.");
+            line.Second.AddChild(item.Distance);
+            line.Second.AddChild(new Label { Text = "metres" });
+            line.Second.AddChild(item.Side);
+            item.Distance.TextSubmitted += _ => Try(() => Commit(at));
+            item.Distance.FocusExited += () => Try(() => Commit(at));
+            item.Distance.TextChanged += _ => Try(() => Preview(at));
+            item.Distance.FocusEntered += () => Select(at);
+            item.Side.ItemSelected += _ => Try(() => Commit(at));
+        }
+        else
+        {
+            var picked = new Label
+            {
+                Name = "Picked", SizeFlagsHorizontal = SizeFlags.ExpandFill, ClipText = true,
+                Text = place.Map.Trim().Length == 0 ? "nothing picked yet"
+                    : (place.Kind == "placement" && place.Label.Length > 0 ? place.Label + " in " : "") + $"{place.Map} ({place.X}, {place.Y}, {place.Z})",
+            };
+            var use = ForgeUi.Button(ForgeButtonKind.Secondary, "Use the selected", "", place.Kind == "placement"
+                ? "Select an actor in a map's Actors scene (the 3D view or the Scene tree), then press this: its point in the game is used."
+                : "Select any node in a map's Actors scene (an actor, or a Marker3D you placed), then press this: its point is used.", "UseSelected");
+            use.Pressed += () => Try(() => UseSelected(at, index, place.Kind));
+            line.Second.AddChild(picked);
+            line.Second.AddChild(use);
+        }
+        item.Facing = Choice(Blocks.Facings.Select(entry => entry.Words), Math.Max(0, Array.FindIndex(Blocks.Facings, entry => entry.Id == place.Facing)),
+            "Which way it faces when it appears.");
+        item.Facing.ItemSelected += _ => Try(() => Commit(at));
+        line.Second.AddChild(item.Facing);
+        view.Panel.Body.AddChild(line);
+        item.Place.ItemSelected += chosen => Try(() => ChangeRow(at, r => r with
+        {
+            Then = [.. Read(at).Then.Select((entry, idx) => idx == index ? entry with { At = (entry.At ?? new BlockPlace()) with { Kind = Blocks.PlaceKinds[(int)chosen].Id } } : entry)],
+        }));
+        item.Place.FocusEntered += () => Select(at);
+    }
+
+    /// <summary>
+    /// Takes a spawn's point from the editor's selection in a map's Actors scene: a placed actor's own point in the game (from
+    /// the dump's placement), or for a point any node's position in the scene (the scene's units are the game's metres).
+    /// </summary>
+    void UseSelected(int at, int index, string kind)
+    {
+        var root = EditorInterface.Singleton.GetEditedSceneRoot();
+        string? banc = root is null ? null : ActorMaps.Banc(_project, root);
+        var node = EditorInterface.Singleton.GetSelection().GetSelectedNodes().OfType<Node3D>().FirstOrDefault();
+        if (root is not Node3D scene || banc is null || node is null)
+            throw new InvalidOperationException(kind == "placement"
+                ? "Open a map's Actors scene and select an actor in it, then press Use the selected."
+                : "Open a map's Actors scene and select a node in it (an actor, or a Marker3D you placed), then press Use the selected.");
+        string map = Blocks.GameMapName(banc);
+        BlockPlace Picked(BlockPlace was)
+        {
+            if (kind == "placement")
+            {
+                if (!MapEditDock.IsActor(node) || ActorMaps.Open(_project).Placement(node) is not { } placed)
+                    throw new InvalidOperationException($"{node.Name} is not one of the game's placed actors. Select one, or choose at a point of a map.");
+                return was with { Map = map, X = Text(placed.X), Y = Text(placed.Y), Z = Text(placed.Z), Label = placed.Gyaml };
+            }
+            var point = scene.GlobalTransform.AffineInverse() * node.GlobalPosition;
+            return was with { Map = map, X = Text(point.X), Y = Text(point.Y), Z = Text(point.Z), Label = node.Name };
+        }
+        ChangeRow(at, r => r with { Then = [.. Read(at).Then.Select((entry, idx) => idx == index ? entry with { At = Picked(entry.At ?? new BlockPlace()) } : entry)] });
+
+        static string Text(double value) => Math.Round(value, 3).ToString("R", System.Globalization.CultureInfo.InvariantCulture);
+    }
+
+    /// <summary>Makes a box a searchable list of the game's items.</summary>
+    void AttachItems(LineEdit box, int at) =>
+        FlagSuggest.AttachNames(box, "ItemList", () => _data.Items.Select(item => (item.Name, item.Note, false)), () => Try(() => Commit(at)));
+
+    /// <summary>
+    /// An item name the dump has no item for: the game compares the name exactly, so such a rule never runs and such a
+    /// gift is refused. A warning, not an error, as for maps.
+    /// </summary>
+    string? UnknownItem(string name)
+    {
+        if (!_data.MapsReady || _data.ItemNames.Count == 0 || Blocks.KnownItem(name, (IReadOnlyCollection<string>)_data.ItemNames)) return null;
+        var like = Blocks.NamesLike(name, _data.ItemNames);
+        return $"Note: the game has no item called {name} (the name must match exactly, case too)."
+            + (like.Count > 0 ? " Did you mean " + string.Join(" or ", like) + "?" : " Pick one from the list.");
     }
 
     /// <summary>The flag names arrived: rows are checked again.</summary>

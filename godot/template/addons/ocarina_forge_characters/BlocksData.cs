@@ -42,6 +42,30 @@ public partial class BlocksData : Node
         private set { _base = value; _merged = null; }
     }
     public bool CatalogReady { get; private set; }
+
+    /// <summary>
+    /// The game's maps by the names the game gives them (<c>KokiriForest_Child</c>), each with the words to show beside it
+    /// (<c>Kokiri Forest · child</c>), read from the dump's banc files; empty until read, or when there is no dump.
+    /// </summary>
+    public IReadOnlyList<(string Name, string Note)> Maps { get; private set; } = [];
+    public bool MapsReady { get; private set; }
+
+    /// <summary>
+    /// The game's items by the name the mod API takes (<c>Item_Bomb</c>), each with its words (<c>Bomb</c>), read from the
+    /// dump's actor packs with the maps; empty until read, or when there is no dump.
+    /// </summary>
+    public IReadOnlyList<(string Name, string Note)> Items { get; private set; } = [];
+    /// <summary>The item names alone, for looking one up.</summary>
+    public IReadOnlySet<string> ItemNames { get; private set; } = new HashSet<string>();
+    /// <summary>
+    /// The actors the spawn list offers (enemies, characters, objects, items …), each with its kind; and every actor's name,
+    /// for telling a typed name the game has from one it has not. Read from the dump's actor packs with the maps.
+    /// </summary>
+    public IReadOnlyList<(string Name, string Note)> Actors { get; private set; } = [];
+    public IReadOnlySet<string> ActorNames { get; private set; } = new HashSet<string>();
+    static List<(string Name, string Note)>? s_maps, s_items, s_actors;
+    static HashSet<string>? s_actorNames;
+    static string s_mapsFor = "";
     public IReadOnlyList<PaletteEntry> Entries { get; private set; } = [];
     public bool PaletteReady { get; private set; }
     /// <summary>Why the palette is the short built-in one, or what it was checked against.</summary>
@@ -57,6 +81,7 @@ public partial class BlocksData : Node
         string dumpPath = "";
         try { dumpPath = ManifestStore.LoadRequest(project).Dump; }
         catch (Exception ex) when (ex is IOException or InvalidOperationException or ImportException) { }
+        LoadMaps(dumpPath);
         if (s_catalog is not null && s_catalogFor == dumpPath && s_members is not null)
         {
             Apply(s_members, s_note);
@@ -109,6 +134,52 @@ public partial class BlocksData : Node
             CatalogReady = true;
             Changed?.Invoke();
         }).CallDeferred());
+    }
+
+    void LoadMaps(string dumpPath)
+    {
+        if (s_maps is not null && s_items is not null && s_actors is not null && s_actorNames is not null && s_mapsFor == dumpPath)
+        {
+            UseNames(s_maps, s_items, s_actors, s_actorNames);
+            return;
+        }
+        var work = Task.Run(() =>
+        {
+            try
+            {
+                var dump = DumpFolder.Open(dumpPath);
+                var maps = MapSelection.Discover(dump)
+                    .Select(choice => (Name: Blocks.GameMapName(choice.Banc), Note: $"{choice.Name} · {choice.Age}"))
+                    .DistinctBy(map => map.Name).OrderBy(map => map.Name, StringComparer.Ordinal).ToList();
+                var items = Blocks.GameItemNames(dump.Files("Pack/Actor", "Item_*.pack*"))
+                    .Select(item => (Name: item, Note: Blocks.ItemWords(item))).ToList();
+                var every = Blocks.GameActorNames(dump.Files("Pack/Actor", "*.pack*"));
+                var actors = every.Where(name => Blocks.SpawnKind(name) is not null)
+                    .Select(name => (Name: name, Note: Blocks.SpawnKind(name)!)).ToList();
+                return ((List<(string Name, string Note)> Maps, List<(string Name, string Note)> Items, List<(string Name, string Note)> Actors,
+                    HashSet<string> Every)?)(maps, items, actors, every.ToHashSet(StringComparer.Ordinal));
+            }
+            catch (Exception ex) when (ex is IOException or ImportException or InvalidOperationException or UnauthorizedAccessException) { return null; }
+        });
+        work.ContinueWith(done => Callable.From(() =>
+        {
+            if (done.IsFaulted || done.Result is not { } read) return;
+            (s_maps, s_items, s_actors, s_actorNames) = (read.Maps, read.Items, read.Actors, read.Every);
+            s_mapsFor = dumpPath;
+            UseNames(read.Maps, read.Items, read.Actors, read.Every);
+            Changed?.Invoke();
+        }).CallDeferred());
+    }
+
+    void UseNames(List<(string Name, string Note)> maps, List<(string Name, string Note)> items, List<(string Name, string Note)> actors,
+        HashSet<string> every)
+    {
+        Actors = actors;
+        ActorNames = every;
+        Maps = maps;
+        Items = items;
+        ItemNames = items.Select(item => item.Name).ToHashSet(StringComparer.Ordinal);
+        MapsReady = true;
     }
 
     void Apply(List<ApiMember> members, string note)

@@ -54,6 +54,10 @@ public sealed class CharacterWorkspaceTests : IDisposable
             [new Flowchart(Npc, [talker],
                 [new ActionEvent("Ask", -1, 0, "EventTalk", [new("ChoiceNumber", 0), new("MessageId", "Talk/Test:Hello")])],
                 [new("Talk", 0, [])])], [])));
+        // An item's actor pack: the Blocks item boxes list the game's items from these.
+        Game(dump, "Pack/Actor/Item_Bomb.pack", SarcArchive.Pack(new Dictionary<string, byte[]>()));
+        // An enemy's pack: the spawn box lists the actors from these.
+        Game(dump, "Pack/Actor/Enemy_Octorok.pack", SarcArchive.Pack(new Dictionary<string, byte[]>()));
         // The actor's event performer names an event tree of its pack, which the tab lets the user change.
         Game(dump, $"Pack/Actor/{Npc}.pack", SarcArchive.Pack(new Dictionary<string, byte[]>
         {
@@ -321,7 +325,7 @@ public sealed class CharacterWorkspaceTests : IDisposable
         					edits[node.placeholder_text] = node
         			var op = null
         			for node in walk(row):
-        				if node is OptionButton and node.item_count == 6:
+        				if node is OptionButton and node.item_count == 9 and node.get_item_text(0) == "has any value":
         					op = node
         			op.select(1)
         			op.item_selected.emit(1)
@@ -514,7 +518,7 @@ public sealed class CharacterWorkspaceTests : IDisposable
         						more_row = node
         				var kinds = []
         				for node in walk(more_row):
-        					if node is OptionButton and node.item_count == 7:
+        					if node is OptionButton and node.item_count == 6 and node.get_item_text(0) == "write to the log":
         						kinds.append(node)
         				if kinds.size() != 2:
         					fail("Add an action did not add a second action: %d" % kinds.size())
@@ -525,6 +529,37 @@ public sealed class CharacterWorkspaceTests : IDisposable
         					var generated_more = FileAccess.get_file_as_string("__PROJECT__/mod/src/blocks-main.generated.ts")
         					if not generated_more.contains('giveItem("Item_Bomb", 1);'):
         						fail("choosing give an item did not make the call: " + generated_more)
+        					# The give box offers the game's items, not its flags, and warns about a name the game has no item for.
+        					var give_row = null
+        					for node in walk(panel):
+        						if node is PanelContainer and node.name == "Row1":
+        							give_row = node
+        					var give_box = null
+        					for node in walk(give_row):
+        						if node is LineEdit and node.visible and node.placeholder_text == "item":
+        							give_box = node
+        					if give_box == null or give_box.find_child("ItemList", true, false) == null or give_box.find_child("FlagList", true, false) != null:
+        						fail("the give box does not offer items (or still offers flags)")
+        					else:
+        						give_box.text = "bomb"
+        						give_box.text_changed.emit("bomb")
+        						var item_list = give_box.find_child("ItemList", true, false).get_child(0)
+        						if item_list.item_count != 1 or not item_list.get_item_text(0).begins_with("Item_Bomb"):
+        							fail("typing in the give box did not list Item_Bomb: %d" % item_list.item_count)
+        						give_box.text_submitted.emit("bomb")
+        						await wait(5)
+        						var item_note = false
+        						for node in walk(panel):
+        							if node is Label and node.visible and node.text.contains("no item called bomb") and node.text.contains("Did you mean Item_Bomb?"):
+        								item_note = true
+        						if not item_note:
+        							fail("an item the game does not have gave no note")
+        						give_box.text = "Item_Bomb"
+        						give_box.text_submitted.emit("Item_Bomb")
+        						await wait(5)
+        						for node in walk(panel):
+        							if node is Label and node.visible and node.text.contains("no item called"):
+        								fail("a known item still has a note: " + node.text)
         					if not "items.grant" in FileAccess.get_file_as_string("__PROJECT__/mod/.scripts.json"):
         						fail("items.grant was not ticked for the blocks")
         					more_row = null
@@ -550,6 +585,63 @@ public sealed class CharacterWorkspaceTests : IDisposable
         						await wait(5)
         						if not FileAccess.get_file_as_string("__PROJECT__/mod/src/blocks-main.generated.ts").contains('read("Other_Flag") === 1'):
         							fail("the flag condition was not made into code")
+        						# An either / or group: two map tests joined by or, then by and, then one made a test of Link's hearts, then taken away.
+        						var group_row = null
+        						for node in walk(panel):
+        							if node is PanelContainer and node.name == "Row1":
+        								group_row = node
+        						find(group_row, "Button", "Add an either / or").pressed.emit()
+        						await wait(5)
+        						var with_group = FileAccess.get_file_as_string("__PROJECT__/mod/src/blocks-main.generated.ts")
+        						if not with_group.contains('(state().map === "KokiriForest_Child" || state().map === "KokiriForest_Child")'):
+        							fail("the either / or group was not made into code: " + with_group)
+        						for node in walk(panel):
+        							if node is PanelContainer and node.name == "Row1":
+        								group_row = node
+        						var code_label = group_row.find_child("ConditionCode", true, false)
+        						if code_label == null or not code_label.text.contains('(game.map == "KokiriForest_Child" || game.map == "KokiriForest_Child")'):
+        							fail("the conditions do not show their line of code: " + (code_label.text if code_label != null else "none"))
+        						var join = null
+        						for node in walk(group_row):
+        							if node is OptionButton and node.item_count == 2 and node.get_item_text(0) == "any of these":
+        								join = node
+        						if join == null:
+        							fail("the group has no any / all choice")
+        						else:
+        							join.select(1)
+        							join.item_selected.emit(1)
+        							await wait(5)
+        							if not FileAccess.get_file_as_string("__PROJECT__/mod/src/blocks-main.generated.ts").contains('state().map === "KokiriForest_Child" && state().map === "KokiriForest_Child"'):
+        								fail("choosing all of these did not join the tests with and")
+        						for node in walk(panel):
+        							if node is PanelContainer and node.name == "Row1":
+        								group_row = node
+        						var first_in_group = group_row.find_child("Condition2_1", true, false)
+        						var subject = null
+        						if first_in_group != null:
+        							for node in walk(first_in_group):
+        								if node is OptionButton and node.get_item_count() == 8 and node.get_item_text(0) == "a flag":
+        									subject = node
+        						if subject == null:
+        							fail("the group's first test has no subject choice")
+        						else:
+        							subject.select(3)
+        							subject.item_selected.emit(3)
+        							await wait(5)
+        							if not FileAccess.get_file_as_string("__PROJECT__/mod/src/blocks-main.generated.ts").contains('stat("life") >= 12 && state().map === "KokiriForest_Child"'):
+        								fail("choosing Link's hearts did not change the test: " + FileAccess.get_file_as_string("__PROJECT__/mod/src/blocks-main.generated.ts"))
+        						for node in walk(panel):
+        							if node is PanelContainer and node.name == "Row1":
+        								group_row = node
+        						var group_line = group_row.find_child("Condition2", true, false)
+        						group_line.find_child("RemoveCondition", true, false).pressed.emit()
+        						await wait(5)
+        						var without_group = FileAccess.get_file_as_string("__PROJECT__/mod/src/blocks-main.generated.ts")
+        						if without_group.contains("state().map") or without_group.contains("stat(") or not without_group.contains('read("Other_Flag") === 1'):
+        							fail("taking the group away left its code, or took the flag condition with it: " + without_group)
+        						for node in walk(panel):
+        							if node is PanelContainer and node.name == "Row1":
+        								more_row = node
         					var triggers = []
         					for node in walk(more_row):
         						if node is OptionButton and node.item_count == 3 and node.get_item_text(0).begins_with("a game flag"):
@@ -563,6 +655,171 @@ public sealed class CharacterWorkspaceTests : IDisposable
         						var after_map = FileAccess.get_file_as_string("__PROJECT__/mod/src/blocks-main.generated.ts")
         						if not after_map.contains("mapLoaded.on((e) => {") or after_map.contains("flagChanged"):
         							fail("choosing a map trigger did not change the code: " + after_map)
+        					# A map trigger offers the game's maps, not its flags, and warns about a name the game has no map for.
+        					var map_row = null
+        					for node in walk(panel):
+        						if node is PanelContainer and node.name == "Row1":
+        							map_row = node
+        					var map_box = null
+        					for node in walk(map_row):
+        						if node is LineEdit and node.placeholder_text == "any map":
+        							map_box = node
+        					if map_box == null or map_box.find_child("MapList", true, false) == null or map_box.find_child("FlagList", true, false) != null:
+        						fail("the map box does not offer maps (or still offers flags)")
+        					else:
+        						map_box.text = "kokiriForest"
+        						map_box.text_changed.emit("kokiriForest")
+        						var map_list = map_box.find_child("MapList", true, false).get_child(0)
+        						if map_list.item_count != 1 or not map_list.get_item_text(0).begins_with("KokiriForest_Child"):
+        							fail("typing in the map box did not list KokiriForest_Child: %d" % map_list.item_count)
+        						map_box.text_submitted.emit("kokiriForest")
+        						await wait(5)
+        						var map_note = false
+        						for node in walk(panel):
+        							if node is Label and node.visible and node.text.contains("no map called kokiriForest") and node.text.contains("Did you mean KokiriForest_Child?"):
+        								map_note = true
+        						if not map_note:
+        							fail("a map the game does not have gave no note")
+        					# A third action changes Link: rupees, decreased by 5, shown as a line of code too.
+        					var link_row = null
+        					for node in walk(panel):
+        						if node is PanelContainer and node.name == "Row1":
+        							link_row = node
+        					find(link_row, "Button", "Add an action").pressed.emit()
+        					await wait(5)
+        					for node in walk(panel):
+        						if node is PanelContainer and node.name == "Row1":
+        							link_row = node
+        					var third = []
+        					for node in walk(link_row):
+        						if node is OptionButton and node.item_count == 6 and node.get_item_text(0) == "write to the log":
+        							third.append(node)
+        					third[2].select(5)
+        					third[2].item_selected.emit(5)
+        					await wait(5)
+        					for node in walk(panel):
+        						if node is PanelContainer and node.name == "Row1":
+        							link_row = node
+        					var property = null
+        					for node in walk(link_row):
+        						if node is OptionButton and node.visible and node.item_count == 3 and node.get_item_text(0) == "hearts":
+        							property = node
+        					if property == null:
+        						fail("choosing change Link's did not show what of Link to change")
+        					else:
+        						property.select(1)
+        						property.item_selected.emit(1)
+        						await wait(5)
+        						for node in walk(panel):
+        							if node is PanelContainer and node.name == "Row1":
+        								link_row = node
+        						var change_op = null
+        						var amount = null
+        						for node in walk(link_row):
+        							if node is OptionButton and node.visible and node.item_count == 3 and node.get_item_text(0) == "set to":
+        								change_op = node
+        							if node is LineEdit and node.visible and node.placeholder_text == "rupees":
+        								amount = node
+        						if change_op == null or amount == null:
+        							fail("the change of Link's rupees has no set / increase / decrease choice or no rupees box")
+        						else:
+        							change_op.select(2)
+        							change_op.item_selected.emit(2)
+        							amount.text = "5"
+        							amount.text_submitted.emit("5")
+        							await wait(5)
+        							var with_link = FileAccess.get_file_as_string("__PROJECT__/mod/src/blocks-main.generated.ts")
+        							if not with_link.contains('changeLink("rupees", "sub", 5);'):
+        								fail("decreasing Link's rupees did not make the call: " + with_link)
+        							var code_line = null
+        							for node in walk(link_row):
+        								if node is Label and node.name == "Code" and node.visible:
+        									code_line = node
+        							if code_line == null or code_line.text != "Link.rupees -= 5":
+        								fail("the change does not show its line of code: " + (code_line.text if code_line != null else "none"))
+        							# A fourth action makes an actor appear: picked from the actor list, to Link's left, facing him, then at a point of a map.
+        							var spawn_row = null
+        							for node in walk(panel):
+        								if node is PanelContainer and node.name == "Row1":
+        									spawn_row = node
+        							find(spawn_row, "Button", "Add an action").pressed.emit()
+        							await wait(5)
+        							for node in walk(panel):
+        								if node is PanelContainer and node.name == "Row1":
+        									spawn_row = node
+        							var spawn_kinds = []
+        							for node in walk(spawn_row):
+        								if node is OptionButton and node.item_count == 6 and node.get_item_text(0) == "write to the log":
+        									spawn_kinds.append(node)
+        							spawn_kinds[3].select(4)
+        							spawn_kinds[3].item_selected.emit(4)
+        							await wait(5)
+        							for node in walk(panel):
+        								if node is PanelContainer and node.name == "Row1":
+        									spawn_row = node
+        							var actor_box = null
+        							for node in walk(spawn_row):
+        								if node is LineEdit and node.visible and node.placeholder_text == "actor type":
+        									actor_box = node
+        							if actor_box == null or actor_box.find_child("ActorList", true, false) == null:
+        								fail("the spawn has no actor box with the actor list")
+        							else:
+        								actor_box.text = "octorok"
+        								actor_box.text_changed.emit("octorok")
+        								var actor_list = actor_box.find_child("ActorList", true, false).get_child(0)
+        								if actor_list.item_count != 1 or not actor_list.get_item_text(0).begins_with("Enemy_Octorok"):
+        									fail("typing in the actor box did not list Enemy_Octorok: %d" % actor_list.item_count)
+        								actor_box.text = "Enemy_Octorok"
+        								actor_box.text_submitted.emit("Enemy_Octorok")
+        								await wait(5)
+        								if not FileAccess.get_file_as_string("__PROJECT__/mod/src/blocks-main.generated.ts").contains('spawnAt("Enemy_Octorok", () => near("front", 2, "none"));'):
+        									fail("the spawn was not made into code: " + FileAccess.get_file_as_string("__PROJECT__/mod/src/blocks-main.generated.ts"))
+        								var place_row = spawn_row.find_child("Place4", true, false)
+        								var side = null
+        								var facing = null
+        								for node in walk(place_row):
+        									if node is OptionButton and node.get_item_text(0) == "in front of him":
+        										side = node
+        									if node is OptionButton and node.get_item_text(0) == "facing the default way":
+        										facing = node
+        								if side == null or facing == null:
+        									fail("the spawn's place has no side or facing choice")
+        								else:
+        									side.select(2)
+        									side.item_selected.emit(2)
+        									facing.select(2)
+        									facing.item_selected.emit(2)
+        									await wait(5)
+        									if not FileAccess.get_file_as_string("__PROJECT__/mod/src/blocks-main.generated.ts").contains('spawnAt("Enemy_Octorok", () => near("left", 2, "toward"));'):
+        										fail("the side and facing were not made into code: " + FileAccess.get_file_as_string("__PROJECT__/mod/src/blocks-main.generated.ts"))
+        									var kind = null
+        									for node in walk(place_row):
+        										if node is OptionButton and node.get_item_text(0) == "near Link":
+        											kind = node
+        									kind.select(1)
+        									kind.item_selected.emit(1)
+        									await wait(5)
+        									for node in walk(panel):
+        										if node is PanelContainer and node.name == "Row1":
+        											spawn_row = node
+        									var use = spawn_row.find_child("UseSelected", true, false)
+        									if use == null:
+        										fail("a point of a map has no Use the selected button")
+        									else:
+        										use.pressed.emit()
+        										await wait(5)
+        										var use_said = false
+        										for node in walk(panel):
+        											if node is Label and node.text.contains("Open a map's Actors scene and select a node"):
+        												use_said = true
+        										if not use_said:
+        											fail("Use the selected with nothing selected said nothing")
+        										var picked_note = false
+        										for node in walk(panel):
+        											if node is Label and node.visible and node.text.contains("ick the point: select a node"):
+        												picked_note = true
+        										if not picked_note:
+        											fail("a point not picked yet does not say so")
         			var add_rule = find(panel, "Button", "Add a damage rule")
         			if add_rule == null:
         				fail("the panel has no Add a damage rule button")
