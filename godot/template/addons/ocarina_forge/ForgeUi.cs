@@ -87,7 +87,7 @@ public static class ForgeUi
     // ---- boxes ----
 
     /// <summary>A rounded box in the theme's colours. <paramref name="top"/> and <paramref name="bottom"/> choose which corners round.</summary>
-    public static StyleBoxFlat Box(Color fill, Color border, bool top = true, bool bottom = true, float pad = Pad)
+    public static StyleBoxFlat Box(Color fill, Color border, bool top = true, bool bottom = true, float pad = Pad, int border_width = 1)
     {
         int r = Px(Radius);
         var box = new StyleBoxFlat
@@ -96,7 +96,7 @@ public static class ForgeUi
             CornerRadiusTopLeft = top ? r : 0, CornerRadiusTopRight = top ? r : 0,
             CornerRadiusBottomLeft = bottom ? r : 0, CornerRadiusBottomRight = bottom ? r : 0,
         };
-        box.SetBorderWidthAll(Math.Max(1, Px(1)));
+        box.SetBorderWidthAll(Math.Max(border_width, Px(border_width)));
         box.SetContentMarginAll(Px(pad));
         return box;
     }
@@ -246,6 +246,7 @@ public partial class ForgeBadge : HBoxContainer
     };
     readonly Label _word = new() { VerticalAlignment = VerticalAlignment.Center, MouseFilter = MouseFilterEnum.Pass };
     ForgeStatus _status = ForgeStatus.Muted;
+    string? _iconName;
 
     public ForgeBadge()
     {
@@ -261,8 +262,10 @@ public partial class ForgeBadge : HBoxContainer
     /// <summary>The word the badge shows.</summary>
     public string Word => _word.Text;
 
-    public void Set(ForgeStatus status, string word, string tip = "")
+    /// <param name="icon">An editor icon to show instead of the status's own (a lock for "Game", a pencil for "Yours").</param>
+    public void Set(ForgeStatus status, string word, string tip = "", string? icon = null)
     {
+        _iconName = icon;
         _status = status;
         Visible = true;
         _word.Text = word;
@@ -288,7 +291,7 @@ public partial class ForgeBadge : HBoxContainer
     void PaintNow()
     {
         var color = ForgeUi.Status(_status);
-        _icon.Texture = ForgeUi.Icon(ForgeUi.StatusIcon(_status));
+        _icon.Texture = ForgeUi.Icon(_iconName ?? ForgeUi.StatusIcon(_status));
         _icon.CustomMinimumSize = new Vector2(ForgeUi.Px(16), ForgeUi.Px(16));
         _icon.Modulate = color;
         _icon.Visible = _icon.Texture is not null;
@@ -306,7 +309,55 @@ public partial class ForgeCard : PanelContainer
     readonly HBoxContainer _headBox = new();
     readonly HBoxContainer _actions = new() { Name = "Actions" };
     readonly Control _divider = ForgeUi.Divider();
+    readonly TextureRect _kindIcon = new()
+    {
+        StretchMode = TextureRect.StretchModeEnum.KeepCentered, ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
+        Visible = false, MouseFilter = MouseFilterEnum.Ignore, Name = "KindIcon",
+    };
+    readonly MarginContainer _bodyMargin = new() { SizeFlagsHorizontal = SizeFlags.ExpandFill };
+    string _iconName = "";
+    Color _iconColor = Colors.White;
+    bool _hover;
     bool _selected;
+
+    /// <summary>A colour the card's fill leans toward (a kind: says, checks, does). Null for the plain card.</summary>
+    public Color? Tint { get => _tint; set { _tint = value; Paint(); } }
+    Color? _tint;
+
+    /// <summary>The border when the card is neither selected nor hovered. Null for the plain line colour.</summary>
+    public Color? Edge { get => _edge; set { _edge = value; Paint(); } }
+    Color? _edge;
+
+    /// <summary>When true the border lights up under the mouse.</summary>
+    public bool Hoverable
+    {
+        get => _hoverable;
+        set
+        {
+            _hoverable = value;
+            if (!value) return;
+            MouseEntered += () => { _hover = true; Paint(); };
+            MouseExited += () => { _hover = false; Paint(); };
+        }
+    }
+    bool _hoverable;
+
+    /// <summary>A kind icon at the left of the header, in a colour.</summary>
+    public void SetIcon(string icon, Color color)
+    {
+        _iconName = icon;
+        _iconColor = color;
+        Paint();
+    }
+
+    /// <summary>Lets the card take the height it is given (for a list card in a column).</summary>
+    public void Fill()
+    {
+        SizeFlagsVertical = SizeFlags.ExpandFill;
+        GetChild<Control>(0).SizeFlagsVertical = SizeFlags.ExpandFill;
+        _bodyMargin.SizeFlagsVertical = SizeFlags.ExpandFill;
+        Body.SizeFlagsVertical = SizeFlags.ExpandFill;
+    }
 
     /// <summary>The editable name; null on a card with a fixed name.</summary>
     public LineEdit? NameEdit { get; }
@@ -328,6 +379,8 @@ public partial class ForgeCard : PanelContainer
         SizeFlagsHorizontal = SizeFlags.ExpandFill;
         var column = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
         column.AddThemeConstantOverride("separation", 0);
+        _head.MouseFilter = MouseFilterEnum.Pass;
+        _headBox.AddChild(_kindIcon);
         if (editable)
         {
             NameEdit = new LineEdit
@@ -353,7 +406,7 @@ public partial class ForgeCard : PanelContainer
         _actions.AddThemeConstantOverride("separation", ForgeUi.Px(4));
         _head.AddChild(_headBox);
         column.AddChild(_head);
-        var body = new MarginContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
+        var body = _bodyMargin;
         foreach (string side in new[] { "left", "right", "top", "bottom" })
             body.AddThemeConstantOverride("margin_" + side, ForgeUi.Px(ForgeUi.Pad));
         Body.AddThemeConstantOverride("separation", ForgeUi.Px(ForgeUi.RowGap));
@@ -399,8 +452,13 @@ public partial class ForgeCard : PanelContainer
 
     void PaintNow()
     {
-        var border = _selected ? ForgeUi.Accent : ForgeUi.Line;
-        AddThemeStyleboxOverride("panel", ForgeUi.Box(ForgeUi.CardFill, border, pad: 0));
+        var border = _selected ? ForgeUi.Accent : _hover ? ForgeUi.Accent with { A = 0.6f } : _edge ?? ForgeUi.Line;
+        var fill = _tint is { } tint ? ForgeUi.CardFill.Lerp(tint, 0.12f) : ForgeUi.CardFill;
+        _kindIcon.Texture = ForgeUi.Icon(_iconName);
+        _kindIcon.Visible = _kindIcon.Texture is not null;
+        _kindIcon.Modulate = _iconColor;
+        _kindIcon.CustomMinimumSize = new Vector2(ForgeUi.Px(18), ForgeUi.Px(18));
+        AddThemeStyleboxOverride("panel", ForgeUi.Box(fill, border, pad: 0, border_width: _selected ? 2 : 1));
         _head.AddThemeStyleboxOverride("panel", ForgeUi.Box(ForgeUi.HeaderFill, border with { A = 0f }, bottom: false, pad: ForgeUi.Gap));
     }
 }

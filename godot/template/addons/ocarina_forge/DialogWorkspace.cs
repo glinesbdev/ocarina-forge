@@ -14,18 +14,16 @@ public partial class DialogWorkspace : HSplitContainer
 {
     const int CardWidth = 250, ListWidth = 210, DetailWidth = 230, MostFound = 200;
 
-    readonly Godot.Button _character = new() { Text = "Talks of the selected character" };
-    readonly Godot.Button _refresh = new()
-    {
-        Text = "Look in the open map again",
-        TooltipText = "Lists the actors of the scene open in the editor that have a conversation.",
-    };
+    readonly Godot.Button _character = ForgeUi.Button(ForgeButtonKind.Secondary, "Talks of the selected character", "Node", "", "TalksOfSelected");
+    readonly Godot.Button _refresh = ForgeUi.Button(ForgeButtonKind.Secondary, "Look in the open map again", "Reload",
+        "Lists the actors of the scene open in the editor that have a conversation.", "LookAgain");
+    readonly ForgeFooter _footer = new();
     readonly ItemList _actors = new()
     {
         SizeFlagsVertical = SizeFlags.ExpandFill, AllowReselect = true, CustomMinimumSize = new Vector2(0, 120),
     };
     readonly LineEdit _search = new() { PlaceholderText = "Part of a flow's name" };
-    readonly Godot.Button _mine = new() { Text = "My changes" };
+    readonly Godot.Button _mine = ForgeUi.Button(ForgeButtonKind.Secondary, "My changes", "Edit", "The conversations your project changes", "MyChanges");
     readonly ItemList _found = new() { SizeFlagsVertical = SizeFlags.ExpandFill, AllowReselect = true };
     readonly Label _title = new() { Text = "Choose a conversation on the left." };
     readonly OptionButton _entries = new() { FitToLongestItem = false, ClipText = true, CustomMinimumSize = new Vector2(180, 0) };
@@ -64,37 +62,54 @@ public partial class DialogWorkspace : HSplitContainer
         SizeFlagsVertical = SizeFlags.ExpandFill;
         SizeFlagsHorizontal = SizeFlags.ExpandFill;
 
-        var left = new VBoxContainer { CustomMinimumSize = new Vector2(ListWidth, 0) };
-        left.AddChild(new Label { Text = "Characters in the open map" });
-        left.AddChild(_actors);
-        left.AddChild(_refresh);
-        left.AddChild(new HSeparator());
-        left.AddChild(new Label { Text = "Conversations" });
-        left.AddChild(_character);
-        left.AddChild(_search);
-        left.AddChild(_mine);
-        left.AddChild(_found);
+        // The lists are cards of the design language (see DialogWorkspace.Look.cs).
+        var left = new VBoxContainer { CustomMinimumSize = new Vector2(ForgeUi.Px(ListWidth), 0) };
+        left.AddThemeConstantOverride("separation", ForgeUi.Px(ForgeUi.CardGap));
+        var characters = new ForgeCard("Characters in the open map", editable: false) { Name = "Characters" };
+        characters.Body.AddChild(_actors);
+        characters.Body.AddChild(_refresh);
+        characters.Fill();
+        left.AddChild(characters);
+        var conversations = new ForgeCard("Conversations", editable: false) { Name = "Conversations" };
+        conversations.Body.AddChild(_character);
+        conversations.Body.AddChild(_search);
+        conversations.Body.AddChild(_mine);
+        conversations.Body.AddChild(_found);
+        conversations.Fill();
+        left.AddChild(conversations);
         AddChild(left);
 
         var rest = new HSplitContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
         AddChild(rest);
         var middle = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
         var bar = new HBoxContainer();
+        bar.AddThemeConstantOverride("separation", ForgeUi.Px(ForgeUi.Gap));
+        _title.AddThemeFontSizeOverride("font_size", Math.Max(12, ForgeUi.Px(16)));
         bar.AddChild(_title);
         bar.AddChild(new Control { SizeFlagsHorizontal = SizeFlags.ExpandFill });
         bar.AddChild(new Label { Text = "Starts at" });
         bar.AddChild(_entries);
-        middle.AddChild(bar);
-        middle.AddChild(_status);
+        var top = new PanelContainer { Name = "TopBar" };
+        top.AddThemeStyleboxOverride("panel", ForgeUi.Box(ForgeUi.PanelFill, ForgeUi.Line, pad: ForgeUi.Gap));
+        top.AddChild(bar);
+        middle.AddChild(top);
         _canvas.AddThemeConstantOverride("separation", 0);
         _scroll.AddChild(new MarginContainer { Name = "Pad" }.WithChild(_canvas));
         middle.AddChild(_scroll);
+        // The status line and the save state are the shared footer.
+        middle.AddChild(_status);
+        middle.AddChild(_footer);
         rest.AddChild(middle);
         var right = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
-        right.AddChild(new Label { Text = "Selected card" });
-        right.AddChild(_detail);
+        right.AddThemeConstantOverride("separation", ForgeUi.Px(ForgeUi.CardGap));
+        var selectedCard = new ForgeCard("Selected card", editable: false) { Name = "SelectedCard" };
+        selectedCard.Body.AddChild(_detail);
+        right.AddChild(selectedCard);
         BuildEditing(bar, right);
         BuildTexts(right);
+        Carded(right, _editor, "Your change");
+        Carded(right, _gameFlagGroup, "Change this flag");
+        Carded(right, _textGroup, "Change this text");
         // What is shown for a change is taller than the tab may be.
         var side = new ScrollContainer
         {
@@ -381,6 +396,7 @@ public partial class DialogWorkspace : HSplitContainer
             return box;
         }
         AddEditing(box, card);
+        StyleInserts(box);
         box.AddChild(Panel(card));
         if (card.Lanes.Count > 0)
         {
@@ -406,31 +422,9 @@ public partial class DialogWorkspace : HSplitContainer
 
     PanelContainer Panel(DialogCard card)
     {
-        var panel = new PanelContainer
-        {
-            CustomMinimumSize = new Vector2(CardWidth, 0), MouseFilter = MouseFilterEnum.Stop,
-            TooltipText = card.Kind == CardKind.Goto ? "Double-click to go to " + card.Target : card.Name,
-        };
-        panel.AddThemeStyleboxOverride("panel", Style(card, selected: false));
-        var inside = new VBoxContainer();
-        inside.AddThemeConstantOverride("separation", 2);
-        inside.AddChild(new Label { Text = card.Title, Modulate = Accent(card.Kind) });
-        if (card.Text.Length > 0)
-            inside.AddChild(new Label
-            {
-                Text = card.Text, AutowrapMode = TextServer.AutowrapMode.WordSmart,
-                CustomMinimumSize = new Vector2(CardWidth - 24, 0),
-            });
-        string note = card.Kind is CardKind.End ? ""
-            : card.Kind is CardKind.Goto ? "double-click to go there"
-            : card.Changes > 0 ? $"{card.Changes} of your changes here" : "game · locked";
-        if (note.Length > 0)
-            inside.AddChild(new Label
-            {
-                Text = note, Modulate = card.Changes > 0 ? ForgeUi.Accent : ForgeUi.Muted,
-                ThemeTypeVariation = "HeaderSmall",
-            });
-        panel.AddChild(inside);
+        // A shared card (DialogWorkspace.Look.cs): the kind icon and title in its header, a badge for who owns the step.
+        var panel = GameCard(card);
+        panel.TooltipText = card.Kind == CardKind.Goto ? "Double-click to go to " + card.Target : card.Name;
         _cards[panel] = card;
         panel.SetMeta(StepMeta, card.Kind == CardKind.Goto ? -1 : card.Step);
         if (card.Kind != CardKind.Goto && card.Step >= 0) _byStep.TryAdd(card.Step, panel);
@@ -499,10 +493,10 @@ public partial class DialogWorkspace : HSplitContainer
         _chosen = null;
         _editor.Visible = false;
         if (_selected is not null && IsInstanceValid(_selected) && _cards.TryGetValue(_selected, out var before))
-            _selected.AddThemeStyleboxOverride("panel", Style(before, selected: false));
+            Mark(_selected, false);
         _selected = panel;
         var card = _cards[panel];
-        panel.AddThemeStyleboxOverride("panel", Style(card, selected: true));
+        Mark(panel, true);
         var lines = new List<string> { $"[b]{card.Title}[/b]" };
         if (card.Text.Length > 0) lines.Add(card.Text.Replace("[", "[lb]"));
         if (card.Step >= 0 && _flow is not null)
@@ -517,34 +511,6 @@ public partial class DialogWorkspace : HSplitContainer
         _detail.Text = string.Join('\n', lines);
         ShowText(card);
         ShowGameFlag(card);
-    }
-
-    static Color Accent(CardKind kind) => kind switch
-    {
-        CardKind.Say or CardKind.Ask => ForgeUi.ThemeColor("font_color", Colors.White) with { A = 1f },
-        CardKind.SetFlag or CardKind.CheckFlag => ForgeUi.Role(ForgeRole.Then),
-        CardKind.Goto or CardKind.End => ForgeUi.Muted,
-        _ => ForgeUi.ThemeColor("font_color", Colors.White) with { A = 0.85f },
-    };
-
-    static StyleBoxFlat Style(DialogCard card, bool selected)
-    {
-        var fill = card.Kind switch
-        {
-            CardKind.Say or CardKind.Ask => ForgeUi.CardFill.Lerp(ForgeUi.Accent, 0.12f),
-            CardKind.SetFlag or CardKind.CheckFlag => ForgeUi.CardFill.Lerp(ForgeUi.Role(ForgeRole.Then), 0.12f),
-            CardKind.Goto or CardKind.End => ForgeUi.CardFill,
-            _ => ForgeUi.CardFill.Lerp(ForgeUi.HeaderFill, 0.5f),
-        };
-        var style = new StyleBoxFlat
-        {
-            BgColor = fill, BorderColor = selected ? ForgeUi.Accent
-                : card.Changes > 0 ? ForgeUi.Accent with { A = 0.7f } : ForgeUi.Line,
-            ContentMarginLeft = 10, ContentMarginRight = 10, ContentMarginTop = 6, ContentMarginBottom = 6,
-        };
-        style.SetBorderWidthAll(selected ? 2 : 1);
-        style.SetCornerRadiusAll(8);
-        return style;
     }
 }
 

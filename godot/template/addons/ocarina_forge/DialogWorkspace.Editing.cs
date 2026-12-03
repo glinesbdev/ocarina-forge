@@ -133,7 +133,7 @@ public partial class DialogWorkspace
                 ContentMarginLeft = 6, ContentMarginRight = 6, ContentMarginTop = 4, ContentMarginBottom = 6,
             };
             frame.SetBorderWidthAll(1);
-            frame.SetCornerRadiusAll(10);
+            frame.SetCornerRadiusAll(ForgeUi.Px(ForgeUi.Radius + 2));
             slot.AddThemeStyleboxOverride("panel", frame);
             var inside = new VBoxContainer();
             inside.AddThemeConstantOverride("separation", 4);
@@ -141,7 +141,7 @@ public partial class DialogWorkspace
             {
                 Text = held.Count > 1 ? "Yours, the first that fits" : "Yours", Modulate = new Color(Blue.Lerp(Colors.White, 0.4f)),
             });
-            for (int i = 0; i < held.Count; i++) inside.AddChild(ChangePanel(card.Name, i, held[i]));
+            for (int i = 0; i < held.Count; i++) inside.AddChild(Dress(ChangePanel(card.Name, i, held[i]), held[i]));
             slot.AddChild(inside);
             box.AddChild(slot);
         }
@@ -286,7 +286,7 @@ public partial class DialogWorkspace
         var held = Held(at.Step);
         if (at.Index >= held.Count) return;
         if (_selected is not null && _cards.TryGetValue(_selected, out var before))
-            _selected.AddThemeStyleboxOverride("panel", Style(before, selected: false));
+            Mark(_selected, false);
         _selected = null;
         _chosenPanel?.AddThemeStyleboxOverride("panel", ChangeStyle(selected: false, _chosenPanel is not null && _greens.Contains(_chosenPanel)));
         _chosenPanel = panel;
@@ -432,10 +432,12 @@ public partial class DialogWorkspace
         if (notes is null)
         {
             _status.Text = "Not saved. The export could not make this change" + (refusal.Length > 0 ? ": " + refusal : ".");
+            _footer.NotSaved(_status.Text);
             if (fields is not null) Fill(fields);
             return;
         }
         Conversations.Put(_project, flow.Name, step, after);
+        _footer.Saved();
         _done.Add(new Edited(flow.Name, step, was, now));
         _undone.Clear();
         Redraw(step, select(after));
