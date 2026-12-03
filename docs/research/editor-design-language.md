@@ -32,11 +32,11 @@ value for the editor's current theme.
 | Token | Meaning | Source |
 | --- | --- | --- |
 | `When` | trigger rows, their icon and word | blue: the editor's `accent_color` hue, kept blue in a light theme by a darker variant |
-| `If` | condition rows | amber: `warning_color` of the editor theme (an amber of its own where that is not amber) |
-| `Then` | action rows | green: `success_color` |
+| `If` | condition rows | amber, our own (the editor's `warning_color` is a pale tan); a darker amber in a light theme |
+| `Then` | action rows | green: the editor's `success_color` |
 | `Proven` | seen working in a game run | `success_color` |
 | `Documented` | in Longshot's docs, not run by us | `accent_color` |
-| `Preview` | Longshot marks it Preview or limited | `warning_color` |
+| `Preview` | Longshot marks it Preview or limited | the `If` amber |
 | `Error` | a row or field is not complete or not valid | `error_color` |
 | `Muted` | hints, file paths, the "Autosaved" text when idle | `font_placeholder_color` |
 | `Card` / `CardHeader` / `Line` | card body, card header, thin divider and the line joining rows | `dark_color_1` / `dark_color_3` / `contrast_color_1` |
@@ -98,7 +98,7 @@ A panel has one primary button. A destructive button is never primary.
 | `ForgeCard` | a named card: header (editable or fixed name, badge, icon-button actions) and a body of rows |
 | `ForgeRow` | a labelled row with a coloured icon and word, then fields placed in the two aligned columns |
 | `ForgeUi.Badge(status, text)` | a pill with an icon, a word and a tooltip |
-| `ForgeUi.Error(text)` | an inline message in the error colour with the error icon; hidden when empty |
+| `ForgeUi.Error()` | an inline message in the error colour (words; the badge carries the icon); hidden when empty |
 | `ForgeFooter` | the status footer: the autosave state at left, controls at right |
 | `ForgeUi.Button(kind, text, icon, tip)` | the four button kinds |
 | `ForgeUi.Scale(px)` | pixels times the editor scale |
@@ -120,7 +120,7 @@ Rules that go with them:
 | Editor | Becomes |
 | --- | --- |
 | **Blocks** | panel "Blocks of your mod", tools = undo, redo, divider, primary "+ Add a row"; each rule is a `ForgeCard` with a name and a Proven/Preview/error badge; rows When / If / Then; footer "Autosaved" + file name + "Convert to script"; code panel at the right |
-| **Dialog** | each text card keeps its graph position but takes the card's look: header with the text's name or id, badge for state (changed / from the game / error), icon buttons for move, delete; the tools line takes the undo, redo and the primary "+" menu |
+| **Dialog** | the graph and each card keep their shape and behaviour; colours, border, wire and warning text come from the tokens (theme-following), undo and redo are the shared buttons. Header badges and icon buttons on graph cards are not done: they would change what the cards do |
 | **Scripts** | the file list is a list of cards (name, badge "needs permission", icon buttons); the permission boxes are rows (icon, word, checkbox) with the Proven/Preview badges; footer holds the autosave state and Save/Convert controls |
 | **Character** | each section ("Where it appears", "Behaviour", "Talks", ...) is a card; a flag or number line is a row; the "React in a script" and "React with a block" buttons are secondary buttons in the row |
 | **Forge dock** | the section titles and buttons take the same tokens (secondary buttons, primary for the one main action, errors and hints in the token colours); no cards, since a dock is narrow |
@@ -145,3 +145,7 @@ keeps its own test green.
 - No new icon set; no custom font. If the owner wants the mockup's exact icons later, they replace the names in the table and
   nothing else.
 - A light theme was reasoned from the theme keys, not looked at on screen (see the stage reports for what was checked).
+
+## Status (2026-12-02)
+
+Built: `ForgeUi.cs` (all pieces above), the Blocks tab on it as in the mockup, the Scripts tab (permission and builder cards, button kinds, a footer with the save state), the Character tab (each section a card), the Dialog tab (colours from the tokens, shared undo and redo buttons) and the Flag and Conversation docks (button kinds). Not done, on purpose: card headers with badges and move icons in the Dialog graph; a file list of cards in the Scripts tab (the list stays an item list); the Map, Prefab, Asset and Walk docks (not restyled). A light theme and a 4K editor scale are reasoned from theme keys, not looked at.
