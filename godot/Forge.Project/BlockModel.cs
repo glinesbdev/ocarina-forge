@@ -48,11 +48,21 @@ public sealed record BlockCondition(string Subject = "flag", string Arg = "", st
 /// <summary>
 /// One thing a rule does. <c>Kind</c>: <c>log</c> (<c>Text</c>), <c>set-flag</c> (<c>Name</c> the flag, <c>Number</c> its value),
 /// <c>give-item</c> and <c>take-item</c> (<c>Name</c> the item, <c>Number</c> how many), <c>spawn</c> (<c>Name</c> the actor's
-/// type, <c>Number</c> metres from Link) and <c>link</c>: one of Link's properties (<c>Name</c>: <c>hearts</c> or <c>rupees</c>)
+/// type, <c>At</c> where) and <c>link</c>: one of Link's properties (<c>Name</c>: <c>hearts</c> or <c>rupees</c>)
 /// set to, increased by or decreased by <c>Number</c> (<c>Op</c>: <c>set</c>, <c>add</c> or <c>sub</c>), kept within Link's limits
 /// when it runs. Format 2 had <c>set-life</c> and <c>set-rupees</c>; they are read as <c>link</c> with <c>set</c>.
 /// </summary>
-public sealed record BlockAction(string Kind, string Text = "", string Name = "", string Number = "", string Op = "");
+public sealed record BlockAction(string Kind, string Text = "", string Name = "", string Number = "", string Op = "", BlockPlace? At = null);
+
+/// <summary>
+/// Where something happens. <c>Kind</c> <c>link</c>: <c>Distance</c> metres to Link's <c>Side</c> (<c>front</c>, <c>behind</c>,
+/// <c>left</c>, <c>right</c>, <c>above</c>, or <c>x</c>: along the map's x axis, as format 4's spawn was); <c>point</c>: the
+/// point <c>X</c>, <c>Y</c>, <c>Z</c> (game metres) of the map <c>Map</c>; <c>placement</c>: the same, taken from a placed actor
+/// of that map (<c>Label</c> names it). <c>Facing</c>: <c>none</c> (the default way, +z), <c>link</c> (the way Link faces) or
+/// <c>toward</c> (toward Link).
+/// </summary>
+public sealed record BlockPlace(string Kind = "link", string Side = "front", string Distance = "2", string Facing = "none",
+    string Map = "", string X = "0", string Y = "0", string Z = "0", string Label = "");
 
 /// <summary>
 /// One sentence of the list: when, if, and, then. <c>Name</c> is the card's title; it is optional (older files have none),

@@ -224,7 +224,7 @@ public sealed class BlocksTests : IDisposable
         });
         // Only what a game run showed is Proven: the first three blocks and the scaled damage Link takes.
         Assert.All(new[] { Blocks.FlagChanges, Blocks.NewValue, Blocks.WriteLog, Blocks.DamageTaken }, kind => Assert.Equal(BlockStatus.Proven, kind.Status));
-        Assert.All(new[] { Blocks.MapLoads, Blocks.ItemGranted, Blocks.FlagIs, Blocks.SetFlag, Blocks.GiveItem, Blocks.TakeItem, Blocks.SpawnNear,
+        Assert.All(new[] { Blocks.MapLoads, Blocks.ItemGranted, Blocks.FlagIs, Blocks.SetFlag, Blocks.GiveItem, Blocks.TakeItem, Blocks.Spawn,
             Blocks.ChangeLink, Blocks.DamageDealt }, kind => Assert.Equal(BlockStatus.Documented, kind.Status));
         // The declared permission is what the detector finds in the code.
         Assert.Equal([Blocks.FlagChanges.Permission], ModScripts.Detect(Blocks.Compile([Row()]).Text));
@@ -396,6 +396,117 @@ public sealed class BlocksTests : IDisposable
         Assert.Equal(Blocks.ConditionLine(grouped.And), Blocks.ConditionLine(Blocks.Read(_project).Rows[0].And));
     }
 
+    static string? Builder() => new[]
+    {
+        Environment.GetEnvironmentVariable("LONGSHOT_BUILDER"),
+        @"C:\Users\gline\src\longshot-mod-api-next\target\x86_64-pc-windows-gnullvm\release\longshot-builder.exe",
+    }.FirstOrDefault(path => !string.IsNullOrEmpty(path) && File.Exists(path));
+
+    /// <summary>Saves the rows, then runs one test file against them in Longshot's fake game (<c>mod test</c>).</summary>
+    void RunFake(string program, List<BlockRow> rows, string test)
+    {
+        Blocks.Save(_project, rows, []);
+        string mod = Path.Combine(_project, "fake-" + Guid.NewGuid().ToString("N")[..8]);
+        Directory.CreateDirectory(Path.Combine(mod, "src"));
+        Directory.CreateDirectory(Path.Combine(mod, "test"));
+        foreach (string file in Directory.EnumerateFiles(ModScripts.Path(_project)))
+            File.Copy(file, Path.Combine(mod, "src", Path.GetFileName(file)));
+        File.WriteAllBytes(Path.Combine(mod, LongshotManifest.Toml), LongshotManifest.New(LongshotManifest.Toml, "local/test", "Test",
+            new ModManifest(Entry: ModScripts.Entry, ScriptPermissions: ModScripts.Permissions(_project))));
+        File.WriteAllText(Path.Combine(mod, "test", "blocks.test.ts"), test);
+        var start = new System.Diagnostics.ProcessStartInfo(program) { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false };
+        foreach (string argument in new[] { "mod", "test", mod }) start.ArgumentList.Add(argument);
+        start.Environment["LONGSHOT_CACHE"] = Path.Combine(_project, "fake-cache");
+        using var process = System.Diagnostics.Process.Start(start)!;
+        var errors = process.StandardError.ReadToEndAsync();
+        string output = process.StandardOutput.ReadToEnd();
+        process.WaitForExit();
+        Assert.True(process.ExitCode == 0, output + errors.Result);
+    }
+
+    [Fact]
+    public void AnActorAppearsNearLinkAtAPointOrAtAPlacedActorAndFormatFourSpawnIsAlongX()
+    {
+        static BlockAction Spawn(string type, BlockPlace at) => new("spawn", Name: type, At: at);
+        // The list: every pack is a name the game has; the spawn list offers enemies, characters, objects, items …
+        var every = Blocks.GameActorNames(["Pack/Actor/Enemy_Octorok.pack.zs", @"Pack\Actor\Land_Kokiri_01.pack.zs", "Pack/Actor/Npc_Kokiri_001.pack",
+            "Pack/Actor/TBox_Normal.pack.zs", "Pack/Actor/Enemy_Octorok.pack"]);
+        Assert.Equal(["Enemy_Octorok", "Land_Kokiri_01", "Npc_Kokiri_001", "TBox_Normal"], every);
+        Assert.Equal(["enemy", null, "character", "chest"], every.Select(Blocks.SpawnKind));
+        var front = Spawn("Enemy_Octorok", new BlockPlace("link", "front", "2", "toward"));
+        var point = Spawn("Obj_Pot_A_01", new BlockPlace("point", Map: "KokiriForest_Child", X: "1.5", Y: "0", Z: "-2"));
+        var placed = Spawn("Enemy_Octorok", new BlockPlace("placement", Map: "KokiriForest_Child", X: "4", Y: "1", Z: "5", Facing: "link", Label: "Obj_GossipStone_A_01"));
+        var row = Of(new BlockTrigger("map", ""), front, point, placed);
+        Assert.Empty(Blocks.ProblemsOf(row));
+        string text = Blocks.Compile([row]).Text;
+        Assert.Contains("spawnAt(\"Enemy_Octorok\", () => near(\"front\", 2, \"toward\"));", text);
+        Assert.Contains("spawnAt(\"Obj_Pot_A_01\", () => at(\"KokiriForest_Child\", 1.5, 0, -2, \"none\"));", text);
+        Assert.Contains("spawnAt(\"Enemy_Octorok\", () => at(\"KokiriForest_Child\", 4, 1, 5, \"link\"));", text);
+        Assert.Contains("function near(side: string, metres: number, facing: string): Spot | null {", text);
+        Assert.Contains("function at(map: string, x: number, y: number, z: number, facing: string): Spot | null {", text);
+        Assert.Equal(["actors.read", "actors.spawn", "state.read"], ModScripts.Detect(text));
+        // Only the helpers a place needs are written.
+        Assert.DoesNotContain("function at(", Blocks.Compile([Of(new BlockTrigger("map", ""), front)]).Text);
+        Assert.DoesNotContain("function near(", Blocks.Compile([Of(new BlockTrigger("map", ""), point)]).Text);
+
+        Assert.Equal("spawn(\"Enemy_Octorok\", Link.front(2).facing(Link))", Blocks.CodeLine(front));
+        Assert.Equal("spawn(\"Obj_Pot_A_01\", at(\"KokiriForest_Child\", 1.5, 0, -2))", Blocks.CodeLine(point));
+        Assert.Contains("make Enemy_Octorok appear 2 metres in front of Link, facing Link", Blocks.Describe(row));
+        Assert.Contains("make Obj_Pot_A_01 appear at (1.5, 0, -2) in KokiriForest_Child", Blocks.Describe(row));
+        Assert.Contains("make Enemy_Octorok appear at Obj_GossipStone_A_01 in KokiriForest_Child, facing the way Link faces", Blocks.Describe(row));
+
+        string One(BlockAction action) => string.Join(" | ", Blocks.ProblemsOf(Of(new BlockTrigger("map", ""), action)));
+        Assert.Contains("ick the point", One(Spawn("Obj_Pot_A_01", new BlockPlace("point"))));
+        Assert.Contains("ick the actor", One(Spawn("Obj_Pot_A_01", new BlockPlace("placement"))));
+        Assert.Contains("three numbers", One(Spawn("Obj_Pot_A_01", new BlockPlace("point", Map: "KokiriForest_Child", X: "a"))));
+        Assert.Contains("from 0 to 1000", One(Spawn("Obj_Pot_A_01", new BlockPlace("link", "front", "-1"))));
+        Assert.Contains("which side of Link", One(Spawn("Obj_Pot_A_01", new BlockPlace("link", "under"))));
+        Assert.Contains("which way it faces", One(Spawn("Obj_Pot_A_01", new BlockPlace(Facing: "up"))));
+        Assert.Contains("where it appears", One(Spawn("Obj_Pot_A_01", new BlockPlace("sky"))));
+
+        // Format 4's spawn was a number of metres from Link along the map's x axis.
+        Directory.CreateDirectory(Path.GetDirectoryName(Blocks.Path(_project))!);
+        File.WriteAllText(Blocks.Path(_project), """
+            { "format": 4, "rows": [ { "when": { "kind": "map", "arg": "" }, "if": { "op": "any", "value": "0" }, "and": [],
+              "then": [ { "kind": "spawn", "name": "Enemy_Octorok", "number": "3" } ] } ] }
+            """);
+        var read = Blocks.Read(_project);
+        Assert.Equal(new BlockPlace("link", "x", "3", "none"), read.Rows[0].Then[0].At);
+        Assert.Contains("near(\"x\", 3, \"none\")", Blocks.Compile(read.Rows).Text);
+
+        if (Builder() is not { } program) return;
+        // In the fake game: Link at (10, 0, 20) facing +x (yaw 90). Two metres in front is (12, 0, 20), facing back at him
+        // (yaw -90); one metre to his right is (10, 0, 19) (at yaw 0 his right is +x); a point of another map makes nothing.
+        var fake = new List<BlockRow>
+        {
+            Of(new BlockTrigger("map", "test-field"), front, Spawn("Obj_Pot_A_01", new BlockPlace("link", "right", "1")),
+                Spawn("Obj_Pot_A_01", new BlockPlace("point", Map: "test-field", X: "1", Y: "2", Z: "3", Facing: "link")),
+                Spawn("Obj_Pot_A_01", new BlockPlace("point", Map: "test-shop", X: "7", Y: "7", Z: "7"))),
+        };
+        Assert.All(Blocks.Compile(fake).Problems, list => Assert.Empty(list));
+        RunFake(program, fake, """
+            export default {
+              "places": { fake: true, run: async (game, assert) => {
+                game.setPlayer({ life: 12, maxLife: 12, position: { x: 10, y: 0, z: 20 } });
+                // (the fake game's own Link has no rotation: a second actor of his type carries it)
+                game.setActor("Player", { type: "Player", position: { x: 10, y: 0, z: 20 }, rotation: { yaw: 90, pitch: 0, roll: 0 } });
+                await game.frames(2);
+                game.enterMap("test-field");
+                // (the game makes a spawn at Link's update once its play clock ticked after the ask: up to a second)
+                await game.frames(70);
+                const live = game.spawned.live;
+                assert.equal(live.length, 3, JSON.stringify(game.logs.map((l) => l.text)) + " " + JSON.stringify(game.spawned));
+                const near = (p, x, y, z) => Math.abs(p.x - x) < 0.001 && Math.abs(p.y - y) < 0.001 && Math.abs(p.z - z) < 0.001;
+                assert.ok(live.some((a) => a.type === "Enemy_Octorok" && near(a.position, 12, 0, 20) && Math.abs(a.rotation.yaw + 90) < 0.001), JSON.stringify(live));
+                assert.ok(live.some((a) => a.type === "Obj_Pot_A_01" && near(a.position, 10, 0, 19)), JSON.stringify(live));
+                assert.ok(live.some((a) => near(a.position, 1, 2, 3) && Math.abs(a.rotation.yaw - 90) < 0.001), JSON.stringify(live));
+                assert.ok(!live.some((a) => near(a.position, 7, 7, 7)));
+                assert.ok(game.logs.some((l) => l.text.includes("the place is in test-shop")));
+              } },
+            };
+            """);
+    }
+
     static BlockAction Link(string property, string op, string number) => new("link", Name: property, Number: number, Op: op);
 
     [Fact]
@@ -428,7 +539,7 @@ public sealed class BlocksTests : IDisposable
     {
         var row = Of(new BlockTrigger("flag", "Shop_SelectItemIndex"),
             new BlockAction("set-flag", Name: "My_Flag", Number: "1"), new BlockAction("give-item", Name: "Item_Bomb", Number: "5"),
-            new BlockAction("spawn", Name: "Enemy_Octorok", Number: "3"), Blocks.Log("done"));
+            new BlockAction("spawn", Name: "Enemy_Octorok", At: new BlockPlace("link", "x", "3")), Blocks.Log("done"));
         var code = Blocks.Compile([row]);
         Assert.Empty(code.Problems[0]);
         string text = code.Text;
@@ -436,7 +547,7 @@ public sealed class BlocksTests : IDisposable
         Assert.Contains("import items from \"longshot/items\";", text);
         Assert.Contains("import player from \"longshot/player\";", text);
         Assert.Contains("import actors from \"longshot/actors\";", text);
-        Assert.Contains("  setFlag(\"My_Flag\", 1);\n  giveItem(\"Item_Bomb\", 5);\n  spawnBesideLink(\"Enemy_Octorok\", 3);\n  log.info(`done`);", text);
+        Assert.Contains("  setFlag(\"My_Flag\", 1);\n  giveItem(\"Item_Bomb\", 5);\n  spawnAt(\"Enemy_Octorok\", () => near(\"x\", 3, \"none\"));\n  log.info(`done`);", text);
         Assert.Equal(["actors.read", "actors.spawn", "items.grant", "items.read", "state.read", "state.write"], ModScripts.Detect(text));
     }
 
@@ -518,7 +629,7 @@ public sealed class BlocksTests : IDisposable
         Assert.Contains("whole number", One(new BlockAction("set-flag", Name: "A", Number: "1.5")));
         Assert.Contains("ame the item", One(new BlockAction("give-item", Name: "Item Bomb", Number: "1")));
         Assert.Contains("1 to 999", One(new BlockAction("give-item", Name: "Item_Bomb", Number: "0")));
-        Assert.Contains("ame the actor's type", One(new BlockAction("spawn", Name: "", Number: "1")));
+        Assert.Contains("ame the actor's type", One(new BlockAction("spawn", Name: "", At: new BlockPlace())));
         Assert.Contains("quarters", One(Link("hearts", "add", "2.3")));
         Assert.Contains("from 0.25 to 20", One(Link("hearts", "set", "21")));
         // Setting Link's hearts to none is refused: he keeps at least a quarter heart.
@@ -596,7 +707,7 @@ public sealed class BlocksTests : IDisposable
         var (backRows, backRules) = Blocks.DeserializeAll(Blocks.Serialize(rows, rules));
         Assert.Equal("Item_Bomb", backRows[0].When.Arg);
         Assert.Equal("Weak keese", backRules[0].Name);
-        Assert.Contains("\"format\": 4", File.ReadAllText(Blocks.Path(_project)));
+        Assert.Contains("\"format\": 5", File.ReadAllText(Blocks.Path(_project)));
         // Format 1 had one flag, one condition and one log line to a row.
         File.WriteAllText(Blocks.Path(_project), """
             { "format": 1, "rows": [ { "when": { "flag": "Old_Flag" }, "if": { "op": "gt", "value": "2" }, "then": { "text": "hi {value}" }, "name": "Old" } ] }
@@ -635,10 +746,11 @@ public sealed class BlocksTests : IDisposable
             Row() with { And = [BlockCondition.Flag("PlayerStatus.Life", "gt", "4")], Then =
             [
                 Blocks.Log("{value}"), new BlockAction("set-flag", Name: "My_Flag", Number: "1"), new BlockAction("give-item", Name: "Item_Bomb", Number: "5"),
-                new BlockAction("take-item", Name: "Item_Bomb", Number: "1"), new BlockAction("spawn", Name: "Enemy_Octorok", Number: "3"),
+                new BlockAction("take-item", Name: "Item_Bomb", Number: "1"), new BlockAction("spawn", Name: "Enemy_Octorok", At: new BlockPlace("link", "front", "3", "toward")),
                 Link("hearts", "set", "3.5"), Link("hearts", "sub", "0.5"), Link("rupees", "add", "20"),
             ] },
-            Of(new BlockTrigger("map", "KokiriForest"), Blocks.Log("in {map} from {from}"), Link("magic", "sub", "4")) with
+            Of(new BlockTrigger("map", "KokiriForest"), Blocks.Log("in {map} from {from}"), Link("magic", "sub", "4"),
+                new BlockAction("spawn", Name: "Obj_Pot_A_01", At: new BlockPlace("point", Map: "KokiriForest_Child", X: "1.5", Y: "0", Z: "-2", Facing: "link"))) with
             {
                 And =
                 [

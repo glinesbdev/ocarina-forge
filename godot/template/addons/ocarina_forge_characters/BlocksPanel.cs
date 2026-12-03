@@ -16,6 +16,9 @@ public partial class BlocksPanel : HSplitContainer
     {
         public OptionButton Kind = null!, Property = null!, Op = null!;
         public LineEdit Text = null!, Name = null!, Number = null!;
+        /// <summary>A spawn's place: its kind, side of Link and metres, the picked point, and which way it faces; null otherwise.</summary>
+        public OptionButton? Place, Side, Facing;
+        public LineEdit? Distance;
         public Label Code = null!;
         public ForgeButton Remove = null!;
     }
@@ -275,7 +278,7 @@ public partial class BlocksPanel : HSplitContainer
         "set-flag" => ("flag to set", "The game's name for the flag, or one of your mod's own. Only a switch or a counter can be written.", "value", "1 turns a switch on, 0 off; a counter takes any whole number."),
         "give-item" => ("item", "The game's own name for the item, such as Item_Bomb.", "how many", "1 to 999."),
         "take-item" => ("item", "The game's own name for the item, such as Item_Bomb.", "how many", "1 to 999."),
-        "spawn" => ("actor type", "The game's name for the actor, such as Enemy_Octorok.", "metres away", "How far from Link, along the map's x axis (a minus goes the other way)."),
+        "spawn" => ("actor type", "The game's name for the actor, such as Enemy_Octorok: pick one from the list (enemies, characters, animals, objects, chests, items, weapons).", "", ""),
         _ => ("", "", "", ""),
     };
 
@@ -487,7 +490,7 @@ public partial class BlocksPanel : HSplitContainer
                     Math.Max(0, Array.FindIndex(Blocks.ChangeOps, entry => entry.Op == action.Op)), "Set it, or change it from what it is when the rule runs."),
                 Code = new Label
                 {
-                    Text = Blocks.CodeLine(action), Visible = link, Name = "Code",
+                    Text = Blocks.CodeLine(action), Visible = link || action.Kind == "spawn", Name = "Code",
                     TooltipText = "The action as a line of code.",
                 },
                 Text = new LineEdit
@@ -520,9 +523,12 @@ public partial class BlocksPanel : HSplitContainer
             view.Panel.Body.AddChild(line);
             view.Actions.Add(item);
             int index = k;
+            if (action.Kind == "spawn") BuildPlace(view, item, at, index, action.At ?? new BlockPlace(), k < row.Then.Count - 1);
             // The name box offers what the action takes: the game's flags to set, or its items to give or take.
             if (action.Kind == "set-flag") FlagSuggest.Attach(item.Name, () => _data.Catalog, () => Try(() => Commit(at)));
             else if (action.Kind is "give-item" or "take-item") AttachItems(item.Name, at);
+            else if (action.Kind == "spawn")
+                FlagSuggest.AttachNames(item.Name, "ActorList", () => _data.Actors.Select(actor => (actor.Name, actor.Note, false)), () => Try(() => Commit(at)));
             item.Kind.ItemSelected += chosen => Try(() => ChangeRow(at, r =>
                 r with { Then = [.. r.Then.Select((entry, idx) => idx == index ? Blocks.NewAction(Blocks.ActionKinds[(int)chosen].Kind) : entry)] }));
             // Hearts and rupees take different numbers, so the box's words change with the property: draw the card again.
@@ -718,6 +724,17 @@ public partial class BlocksPanel : HSplitContainer
         for (int k = 0; k < view.Actions.Count && k < old.Then.Count; k++)
         {
             var item = view.Actions[k];
+            if (old.Then[k].Kind == "spawn")
+            {
+                var was = old.Then[k].At ?? new BlockPlace();
+                then.Add(new BlockAction("spawn", "", item.Name.Text.Trim(), "", "", was with
+                {
+                    Side = item.Side is { } side ? Blocks.Sides[Math.Clamp(side.Selected, 0, Blocks.Sides.Length - 1)].Id : was.Side,
+                    Distance = item.Distance?.Text.Trim() ?? was.Distance,
+                    Facing = item.Facing is { } facing ? Blocks.Facings[Math.Clamp(facing.Selected, 0, Blocks.Facings.Length - 1)].Id : was.Facing,
+                }));
+                continue;
+            }
             then.Add(old.Then[k].Kind == "link"
                 ? new BlockAction("link", "", Blocks.LinkProperties[Math.Clamp(item.Property.Selected, 0, Blocks.LinkProperties.Length - 1)].Id,
                     item.Number.Text.Trim(), Blocks.ChangeOps[Math.Clamp(item.Op.Selected, 0, Blocks.ChangeOps.Length - 1)].Op)
@@ -806,6 +823,9 @@ public partial class BlocksPanel : HSplitContainer
             if (_rows[at].Then[k].Kind is "give-item" or "take-item" && _views[at].Actions[k].Name.Text.Trim() is { Length: > 0 } item
                 && UnknownItem(item) is { } itemNote)
                 lines.Add((_views[at].Actions.Count > 1 ? $"Action {k + 1}: " : "") + itemNote);
+            else if (_rows[at].Then[k].Kind == "spawn" && _views[at].Actions[k].Name.Text.Trim() is { Length: > 0 } actor
+                && UnknownActor(actor) is { } actorNote)
+                lines.Add((_views[at].Actions.Count > 1 ? $"Action {k + 1}: " : "") + actorNote);
         _views[at].Error.Say(lines);
         _views[at].Error.AddThemeColorOverride("font_color", problems.Count > 0 ? ForgeUi.ErrorColor : new Color(1f, 0.85f, 0.45f));
     }
@@ -835,6 +855,100 @@ public partial class BlocksPanel : HSplitContainer
         var like = Blocks.MapsLike(name, _data.Maps.Select(map => map.Name));
         return $"Note: the game has no map called {name}, so this rule would never run (the name must match exactly, case too)."
             + (like.Count > 0 ? " Did you mean " + string.Join(" or ", like) + "?" : " Pick one from the list.");
+    }
+
+    /// <summary>An actor name the dump has no actor pack for: the game makes nothing of it.</summary>
+    string? UnknownActor(string name)
+    {
+        if (!_data.MapsReady || _data.ActorNames.Count == 0 || _data.ActorNames.Contains(name)) return null;
+        var like = Blocks.NamesLike(name, _data.Actors.Select(actor => actor.Name));
+        return $"Note: the game has no actor called {name}, so nothing would appear (the name must match exactly, case too)."
+            + (like.Count > 0 ? " Did you mean " + string.Join(" or ", like) + "?" : " Pick one from the list.");
+    }
+
+    /// <summary>
+    /// The "at" row under a spawn: where it appears (near Link, a point of a map, a placed actor), the side and metres or the
+    /// picked point with its Use the selected button, and which way it faces.
+    /// </summary>
+    void BuildPlace(RowView view, ActionView item, int at, int index, BlockPlace place, bool joinNext)
+    {
+        var line = new ForgeRow(ForgeRole.Then, "at") { JoinNext = joinNext, Name = $"Place{index + 1}" };
+        int kindAt = Math.Max(0, Array.FindIndex(Blocks.PlaceKinds, entry => entry.Id == place.Kind));
+        item.Place = Choice(Blocks.PlaceKinds.Select(entry => entry.Words), kindAt, Blocks.Spawn.Api);
+        line.First.AddChild(item.Place);
+        if (place.Kind == "link")
+        {
+            item.Distance = new LineEdit
+            {
+                Text = place.Distance, PlaceholderText = "metres", CustomMinimumSize = new Vector2(ForgeUi.Px(80), 0),
+                TooltipText = "How many metres from Link.",
+            };
+            item.Side = Choice(Blocks.Sides.Select(entry => entry.Words), Math.Max(0, Array.FindIndex(Blocks.Sides, entry => entry.Id == place.Side)),
+                "Which side of Link: the way he faces is his front.");
+            line.Second.AddChild(item.Distance);
+            line.Second.AddChild(new Label { Text = "metres" });
+            line.Second.AddChild(item.Side);
+            item.Distance.TextSubmitted += _ => Try(() => Commit(at));
+            item.Distance.FocusExited += () => Try(() => Commit(at));
+            item.Distance.TextChanged += _ => Try(() => Preview(at));
+            item.Distance.FocusEntered += () => Select(at);
+            item.Side.ItemSelected += _ => Try(() => Commit(at));
+        }
+        else
+        {
+            var picked = new Label
+            {
+                Name = "Picked", SizeFlagsHorizontal = SizeFlags.ExpandFill, ClipText = true,
+                Text = place.Map.Trim().Length == 0 ? "nothing picked yet"
+                    : (place.Kind == "placement" && place.Label.Length > 0 ? place.Label + " in " : "") + $"{place.Map} ({place.X}, {place.Y}, {place.Z})",
+            };
+            var use = ForgeUi.Button(ForgeButtonKind.Secondary, "Use the selected", "", place.Kind == "placement"
+                ? "Select an actor in a map's Actors scene (the 3D view or the Scene tree), then press this: its point in the game is used."
+                : "Select any node in a map's Actors scene (an actor, or a Marker3D you placed), then press this: its point is used.", "UseSelected");
+            use.Pressed += () => Try(() => UseSelected(at, index, place.Kind));
+            line.Second.AddChild(picked);
+            line.Second.AddChild(use);
+        }
+        item.Facing = Choice(Blocks.Facings.Select(entry => entry.Words), Math.Max(0, Array.FindIndex(Blocks.Facings, entry => entry.Id == place.Facing)),
+            "Which way it faces when it appears.");
+        item.Facing.ItemSelected += _ => Try(() => Commit(at));
+        line.Second.AddChild(item.Facing);
+        view.Panel.Body.AddChild(line);
+        item.Place.ItemSelected += chosen => Try(() => ChangeRow(at, r => r with
+        {
+            Then = [.. Read(at).Then.Select((entry, idx) => idx == index ? entry with { At = (entry.At ?? new BlockPlace()) with { Kind = Blocks.PlaceKinds[(int)chosen].Id } } : entry)],
+        }));
+        item.Place.FocusEntered += () => Select(at);
+    }
+
+    /// <summary>
+    /// Takes a spawn's point from the editor's selection in a map's Actors scene: a placed actor's own point in the game (from
+    /// the dump's placement), or for a point any node's position in the scene (the scene's units are the game's metres).
+    /// </summary>
+    void UseSelected(int at, int index, string kind)
+    {
+        var root = EditorInterface.Singleton.GetEditedSceneRoot();
+        string? banc = root is null ? null : ActorMaps.Banc(_project, root);
+        var node = EditorInterface.Singleton.GetSelection().GetSelectedNodes().OfType<Node3D>().FirstOrDefault();
+        if (root is not Node3D scene || banc is null || node is null)
+            throw new InvalidOperationException(kind == "placement"
+                ? "Open a map's Actors scene and select an actor in it, then press Use the selected."
+                : "Open a map's Actors scene and select a node in it (an actor, or a Marker3D you placed), then press Use the selected.");
+        string map = Blocks.GameMapName(banc);
+        BlockPlace Picked(BlockPlace was)
+        {
+            if (kind == "placement")
+            {
+                if (!MapEditDock.IsActor(node) || ActorMaps.Open(_project).Placement(node) is not { } placed)
+                    throw new InvalidOperationException($"{node.Name} is not one of the game's placed actors. Select one, or choose at a point of a map.");
+                return was with { Map = map, X = Text(placed.X), Y = Text(placed.Y), Z = Text(placed.Z), Label = placed.Gyaml };
+            }
+            var point = scene.GlobalTransform.AffineInverse() * node.GlobalPosition;
+            return was with { Map = map, X = Text(point.X), Y = Text(point.Y), Z = Text(point.Z), Label = node.Name };
+        }
+        ChangeRow(at, r => r with { Then = [.. Read(at).Then.Select((entry, idx) => idx == index ? entry with { At = Picked(entry.At ?? new BlockPlace()) } : entry)] });
+
+        static string Text(double value) => Math.Round(value, 3).ToString("R", System.Globalization.CultureInfo.InvariantCulture);
     }
 
     /// <summary>Makes a box a searchable list of the game's items.</summary>

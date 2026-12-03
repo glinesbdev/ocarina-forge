@@ -21,9 +21,10 @@ public static class Blocks
     /// <summary>
     /// The file's format: 1 had one flag trigger, one condition and one log line to a row; 2 has lists and damage rules; 3
     /// changes Link's hearts and rupees with one action that sets, increases or decreases (2's <c>set-life</c> and <c>set-rupees</c>);
-    /// 4 has conditions of many kinds and groups of them (3's <c>{ flag, op, value }</c> is a test of a flag).
+    /// 4 has conditions of many kinds and groups of them (3's <c>{ flag, op, value }</c> is a test of a flag); 5 makes an actor
+    /// appear at a place (4's spawn, a number of metres from Link along x, is that place).
     /// </summary>
-    public const int Format = 4;
+    public const int Format = 5;
     /// <summary>The line every generated file starts with. A file that lacks it is not Forge's to overwrite.</summary>
     public const string Marker = "// Written by Ocarina Forge from mod/.blocks/main.json. Do not edit: change the blocks.";
     /// <summary>Flags one mod listens to before Forge warns (Longshot's limit is 256, all mods together).</summary>
@@ -72,9 +73,13 @@ public static class Blocks
     public static readonly BlockKind TakeItem = new("take-item", "take an item from Link",
         "items.remove(item, { count }) of longshot/items", "items.grant", BlockStatus.Documented,
         "In Longshot's docs; not run by us. Only in play; it takes what Link has, down to none.");
-    public static readonly BlockKind SpawnNear = new("spawn-near-link", "make an actor appear beside Link",
-        "actors.spawn({ type, position }) of longshot/actors, at Link's position moved along x", "actors.spawn", BlockStatus.Documented,
-        "In Longshot's docs; not run by us. Needs play; at most 16 spawned at once, 8 a second; the actor goes with its map. Reads Link's position (state.read).");
+    public static readonly BlockKind Spawn = new("spawn", "make an actor appear",
+        "actors.spawn({ type, position, rotation }) of longshot/actors, at a place: near Link (player.state() and his facing from "
+        + "actors.list), a point of a map, or a placed actor's point", "actors.spawn", BlockStatus.Documented,
+        "In Longshot's docs; not run by us. Needs play; a mod has at most 64 spawned or waiting at once and asks for at most 32 in "
+        + "60 frames, and the game makes it up to a second after the ask. A spawned actor goes when its map is left (it is not a "
+        + "lasting change). Link's facing comes from his actor's yaw; his left and right follow Longshot's camera docs (x is his "
+        + "right); neither was checked in a game.");
     public static readonly BlockKind ChangeLink = new("change-link", "change Link's hearts or rupees",
         "player.state() then player.set({ life } or { rupees }) of longshot/player", "state.write", BlockStatus.Documented,
         "In Longshot's docs; setting hearts was seen working by the owner, increase and decrease were not run. Read and changed when "
@@ -100,7 +105,7 @@ public static class Blocks
 
     public static IReadOnlyList<BlockKind> Triggers { get; } = [FlagChanges, MapLoads, ItemGranted];
     public static IReadOnlyList<BlockKind> Conditions { get; } = [NewValue, FlagIs, GameIs, LinkIs, MagicIs, ItemHeld];
-    public static IReadOnlyList<BlockKind> Actions { get; } = [WriteLog, SetFlag, GiveItem, TakeItem, SpawnNear, ChangeLink, ChangeMagic];
+    public static IReadOnlyList<BlockKind> Actions { get; } = [WriteLog, SetFlag, GiveItem, TakeItem, Spawn, ChangeLink, ChangeMagic];
 
     /// <summary>The kinds a rule's trigger takes, in the order the choice shows them: kind id and the words after "When".</summary>
     public static readonly (string Kind, string Words, BlockKind Block)[] TriggerKinds =
@@ -110,7 +115,7 @@ public static class Blocks
     public static readonly (string Kind, string Words, BlockKind Block)[] ActionKinds =
     [
         ("log", "write to the log", WriteLog), ("set-flag", "set a flag", SetFlag), ("give-item", "give Link an item", GiveItem),
-        ("take-item", "take an item from Link", TakeItem), ("spawn", "make an actor appear beside Link", SpawnNear),
+        ("take-item", "take an item from Link", TakeItem), ("spawn", "make an actor appear", Spawn),
         ("link", "change Link's", ChangeLink),
     ];
 
@@ -122,6 +127,19 @@ public static class Blocks
         [("hearts", "hearts", 0.25, 20), ("rupees", "rupees", 0, 9999), ("magic", "magic", 0, 1000)];
 
     /// <summary>How a property is changed: id, the words the choice shows, and the operator the row's line of code shows.</summary>
+    /// <summary>The kinds of place: id and the words the choice shows.</summary>
+    public static readonly (string Id, string Words)[] PlaceKinds =
+        [("link", "near Link"), ("point", "at a point of a map"), ("placement", "at a placed actor")];
+
+    /// <summary>Which side of Link: id, the words, and the code's direction name.</summary>
+    public static readonly (string Id, string Words)[] Sides =
+        [("front", "in front of him"), ("behind", "behind him"), ("left", "to his left"), ("right", "to his right"), ("above", "above him"),
+         ("x", "along the map's x axis")];
+
+    /// <summary>Which way a made actor faces: id and the words.</summary>
+    public static readonly (string Id, string Words)[] Facings =
+        [("none", "facing the default way"), ("link", "facing the way Link faces"), ("toward", "facing Link")];
+
     public static readonly (string Op, string Words, string Code)[] ChangeOps =
         [("set", "set to", "="), ("add", "increase by", "+="), ("sub", "decrease by", "-=")];
 
@@ -263,7 +281,7 @@ public static class Blocks
         "log" => Log("{flag}: {previous} -> {value}"),
         "set-flag" => new BlockAction(kind, Name: "", Number: "1"),
         "give-item" or "take-item" => new BlockAction(kind, Name: "Item_Bomb", Number: "1"),
-        "spawn" => new BlockAction(kind, Name: "", Number: "2"),
+        "spawn" => new BlockAction(kind, Name: "", At: new BlockPlace()),
         "link" => new BlockAction(kind, Name: "hearts", Number: "1", Op: "add"),
         _ => throw new ArgumentException("No such action: " + kind),
     };
@@ -350,7 +368,9 @@ public static class Blocks
                     }
             if (row["then"] is JsonArray actions)
                 foreach (var action in actions.OfType<JsonObject>())
-                    if ((string?)action["kind"] is "set-life" or "set-rupees")
+                    if ((string?)action["kind"] == "spawn" && action["at"] is null)
+                        action["at"] = new JsonObject { ["kind"] = "link", ["side"] = "x", ["distance"] = (string?)action["number"] ?? "0", ["facing"] = "none" };
+                    else if ((string?)action["kind"] is "set-life" or "set-rupees")
                     {
                         action["name"] = (string?)action["kind"] == "set-life" ? "hearts" : "rupees";
                         action["kind"] = "link";
@@ -430,6 +450,25 @@ public static class Blocks
         [.. packFiles.Select(file => System.IO.Path.GetFileName(file.Replace('\\', '/')).Split('.')[0])
             .Where(name => name.StartsWith("Item_", StringComparison.Ordinal) && name.Length > "Item_".Length)
             .Distinct().Order(StringComparer.Ordinal)];
+
+    /// <summary>
+    /// The kinds of actor the spawn list offers, by the start of the actor's name, with the word shown beside each. The
+    /// rest (map pieces <c>Land_*</c>, effects, sounds, music, cutscene pieces) can still be typed.
+    /// </summary>
+    public static readonly (string Prefix, string Kind)[] SpawnKinds =
+    [
+        ("Enemy_", "enemy"), ("Npc_", "character"), ("Animal_", "animal"), ("EnvironmentalAnimal_", "animal"), ("Obj_", "object"),
+        ("FldObj_", "object"), ("TBox_", "chest"), ("Item_", "item"), ("Weapon_", "weapon"), ("Armor_", "armour"), ("Shop_", "shop"),
+    ];
+
+    /// <summary>Every actor of the game by the name <c>actors.spawn</c> takes: the dump's actor packs (<c>Pack/Actor/&lt;type&gt;.pack</c>).</summary>
+    public static List<string> GameActorNames(IEnumerable<string> packFiles) =>
+        [.. packFiles.Select(file => System.IO.Path.GetFileName(file.Replace('\\', '/')).Split('.')[0])
+            .Where(name => TypeName.IsMatch(name)).Distinct().Order(StringComparer.Ordinal)];
+
+    /// <summary>The kind an actor is listed under for spawning ("enemy", "character" …), or null when the list leaves it out.</summary>
+    public static string? SpawnKind(string actor) =>
+        SpawnKinds.FirstOrDefault(entry => actor.StartsWith(entry.Prefix, StringComparison.Ordinal)).Kind;
 
     /// <summary>The words shown beside an item's name: <c>Item_BombBag_Large</c> is "Bomb Bag Large".</summary>
     public static string ItemWords(string item) => MapSelection.DisplayName(item.StartsWith("Item_", StringComparison.Ordinal) ? item[5..] : item);
@@ -524,7 +563,21 @@ public static class Blocks
                     break;
                 case "spawn":
                     if (!TypeName.IsMatch(action.Name.Trim())) Say($"name the actor's type, such as Enemy_Octorok (letters, digits and _).");
-                    CheckNumber(problems, label.Length == 0 ? "Metres" : label + " (metres)", action.Number, -1000, 1000);
+                    var at = action.At ?? new BlockPlace();
+                    if (!Facings.Any(item => item.Id == at.Facing)) Say("choose which way it faces.");
+                    if (at.Kind == "link")
+                    {
+                        if (!Sides.Any(item => item.Id == at.Side)) Say("choose which side of Link.");
+                        CheckNumber(problems, label.Length == 0 ? "Metres" : label + " (metres)", at.Distance, at.Side == "x" ? -1000 : 0, 1000);
+                    }
+                    else if (at.Kind is "point" or "placement")
+                    {
+                        if (!MapName.IsMatch(at.Map.Trim()))
+                            Say(at.Kind == "point" ? "pick the point: select a node in a map's Actors scene, then Use the selected."
+                                : "pick the actor: select one in a map's Actors scene, then Use the selected.");
+                        else if (!ValidNumber(at.X, out _) || !ValidNumber(at.Y, out _) || !ValidNumber(at.Z, out _)) Say("the point is not three numbers.");
+                    }
+                    else Say("choose where it appears.");
                     break;
                 case "link":
                     var property = LinkProperties.FirstOrDefault(item => item.Id == action.Name);
@@ -680,7 +733,7 @@ public static class Blocks
         "set-flag" => $"set {action.Name.Trim()} to {action.Number.Trim()}",
         "give-item" => $"give Link {action.Number.Trim()} of {action.Name.Trim()}",
         "take-item" => $"take {action.Number.Trim()} of {action.Name.Trim()} from Link",
-        "spawn" => $"make {action.Name.Trim()} appear {action.Number.Trim()} metres from Link",
+        "spawn" => $"make {action.Name.Trim()} appear {PlaceWords(action.At ?? new BlockPlace())}",
         "link" => action.Op switch
         {
             "add" => $"increase Link's {action.Name} by {action.Number.Trim()}",
@@ -694,9 +747,34 @@ public static class Blocks
     /// An action as a line of code, such as <c>Link.hearts -= 0.5</c>, for the row to show under the action; empty for an
     /// action that is not a property change.
     /// </summary>
-    public static string CodeLine(BlockAction action) => action.Kind == "link"
-        ? $"Link.{action.Name} {ChangeOps.FirstOrDefault(item => item.Op == action.Op).Code ?? "="} {action.Number.Trim()}"
-        : "";
+    public static string CodeLine(BlockAction action) => action.Kind switch
+    {
+        "link" => $"Link.{action.Name} {ChangeOps.FirstOrDefault(item => item.Op == action.Op).Code ?? "="} {action.Number.Trim()}",
+        "spawn" => $"spawn(\"{action.Name.Trim()}\", {PlaceLine(action.At ?? new BlockPlace())})",
+        _ => "",
+    };
+
+    /// <summary>A place in words: "2 metres in front of Link, facing Link", "at Obj_GossipStone_A_01 in KokiriForest_Child".</summary>
+    public static string PlaceWords(BlockPlace at)
+    {
+        string where = at.Kind switch
+        {
+            "point" => $"at ({at.X.Trim()}, {at.Y.Trim()}, {at.Z.Trim()}) in {at.Map.Trim()}",
+            "placement" => $"at {(at.Label.Trim().Length > 0 ? at.Label.Trim() : "a placed actor")} in {at.Map.Trim()}",
+            _ => at.Side == "x" ? $"{at.Distance.Trim()} metres from Link along the map's x axis"
+                : $"{at.Distance.Trim()} metres {(Sides.FirstOrDefault(item => item.Id == at.Side).Words ?? at.Side).Replace("him", "Link").Replace("his", "Link's")}",
+        };
+        return at.Facing is "link" or "toward" ? where + ", " + Facings.First(item => item.Id == at.Facing).Words : where;
+    }
+
+    /// <summary>A place as code: <c>Link.front(2)</c>, <c>at("KokiriForest_Child", 1, 2, 3)</c>, with <c>.facing(Link)</c> when it faces.</summary>
+    static string PlaceLine(BlockPlace at)
+    {
+        string where = at.Kind is "point" or "placement"
+            ? $"at(\"{at.Map.Trim()}\", {at.X.Trim()}, {at.Y.Trim()}, {at.Z.Trim()})"
+            : $"Link.{(at.Side == "x" ? "alongX" : at.Side)}({at.Distance.Trim()})";
+        return at.Facing switch { "link" => where + ".facingAsLink()", "toward" => where + ".facing(Link)", _ => where };
+    }
 
     public static string Describe(BlockRow row)
     {
@@ -771,7 +849,7 @@ public static class Blocks
         "set-flag" => $"setFlag({Quote(action.Name.Trim())}, {Number(action.Number)});",
         "give-item" => $"giveItem({Quote(action.Name.Trim())}, {Number(action.Number)});",
         "take-item" => $"takeItem({Quote(action.Name.Trim())}, {Number(action.Number)});",
-        "spawn" => $"spawnBesideLink({Quote(action.Name.Trim())}, {Number(action.Number)});",
+        "spawn" => $"spawnAt({Quote(action.Name.Trim())}, () => {PlaceCode(action.At ?? new BlockPlace())});",
         "link" => $"changeLink({Quote(action.Name switch { "hearts" => "life", "magic" => "magic", _ => "rupees" })}, {Quote(action.Op)}, "
             + $"{(action.Name == "hearts" ? (double.Parse(action.Number.Trim(), CultureInfo.InvariantCulture) * 4).ToString("R", CultureInfo.InvariantCulture) : Number(action.Number))});",
         _ => "",
@@ -801,6 +879,11 @@ public static class Blocks
         static string Quarters(string hearts) =>
             (double.Parse(hearts, CultureInfo.InvariantCulture) * 4).ToString("R", CultureInfo.InvariantCulture);
     }
+
+    /// <summary>A place as the generated code's call that finds it when the change is made.</summary>
+    static string PlaceCode(BlockPlace at) => at.Kind is "point" or "placement"
+        ? $"at({Quote(at.Map.Trim())}, {Number(at.X)}, {Number(at.Y)}, {Number(at.Z)}, {Quote(at.Facing)})"
+        : $"near({Quote(at.Side)}, {Number(at.Distance)}, {Quote(at.Facing)})";
 
     /// <summary>The generated script for the rows and rules. One that is not complete is left out of the code and says why.</summary>
     public static BlocksCode Compile(IReadOnlyList<BlockRow> rows, IReadOnlyList<DamageBlock>? rules = null)
@@ -974,15 +1057,66 @@ public static class Blocks
                 "",
             ]);
         if (spawns)
+        {
+            var places = done.SelectMany(row => row.Then).Where(action => action.Kind == "spawn").Select(action => action.At ?? new BlockPlace()).ToList();
+            bool nearLink = places.Any(place => place.Kind == "link"), atPoint = places.Any(place => place.Kind != "link");
             code.AddRange(
             [
-                "// Appears the given number of metres from Link along the map's x axis.",
-                "function spawnBesideLink(type: string, metres: number) {",
+                "// A place: where an actor appears and the way it faces (yaw in degrees, 0 facing +z; null for the default way).",
+                "type Spot = { position: { x: number; y: number; z: number }; yaw: number | null };",
+                "",
+                "// Link's position and the way he faces (from his actor's rotation; 0 when it cannot be read).",
+                "function link(): { position: { x: number; y: number; z: number }; yaw: number } | null {",
+                "  const position = player.state()?.position;",
+                "  if (!position) return null;",
+                "  let yaw = 0;",
+                "  try { yaw = actors.list({ type: \"Player\" }).find((me) => me.rotation)?.rotation?.yaw ?? 0; } catch { yaw = 0; }",
+                "  return { position, yaw };",
+                "}",
+                "",
+                "function faced(position: { x: number; z: number }, facing: string, me: { position: { x: number; z: number }; yaw: number } | null): number | null {",
+                "  if (facing === \"none\" || !me) return null;",
+                "  if (facing === \"link\") return me.yaw;",
+                "  return Math.atan2(me.position.x - position.x, me.position.z - position.z) * 180 / Math.PI;",
+                "}",
+                "",
+            ]);
+            if (nearLink)
+                code.AddRange(
+                [
+                    "// Metres from Link: in front of him (the way he faces), behind, to his left or right, above, or along the map's x axis.",
+                    "// Yaw 0 faces +z and 90 faces +x, and his right is +x at yaw 0 (as Longshot's camera rig on Link has x to his right).",
+                    "function near(side: string, metres: number, facing: string): Spot | null {",
+                    "  const me = link();",
+                    "  if (!me) return null;",
+                    "  const r = me.yaw * Math.PI / 180, ahead = { x: Math.sin(r), z: Math.cos(r) };",
+                    "  const way = side === \"front\" ? { x: ahead.x, y: 0, z: ahead.z } : side === \"behind\" ? { x: -ahead.x, y: 0, z: -ahead.z }",
+                    "    : side === \"right\" ? { x: ahead.z, y: 0, z: -ahead.x } : side === \"left\" ? { x: -ahead.z, y: 0, z: ahead.x }",
+                    "    : side === \"above\" ? { x: 0, y: 1, z: 0 } : { x: 1, y: 0, z: 0 };",
+                    "  const position = { x: me.position.x + way.x * metres, y: me.position.y + way.y * metres, z: me.position.z + way.z * metres };",
+                    "  return { position, yaw: faced(position, facing, me) };",
+                    "}",
+                    "",
+                ]);
+            if (atPoint)
+                code.AddRange(
+                [
+                    "// A point of one map, in the game's metres: nothing appears while another map is loaded.",
+                    "function at(map: string, x: number, y: number, z: number, facing: string): Spot | null {",
+                    "  if (state().map !== map) { log.warn(`Nothing made: the place is in ${map}, and the map is ${state().map}.`); return null; }",
+                    "  const position = { x, y, z };",
+                    "  return { position, yaw: faced(position, facing, facing === \"none\" ? null : link()) };",
+                    "}",
+                    "",
+                ]);
+            code.AddRange(
+            [
+                "function spawnAt(type: string, where: () => Spot | null) {",
                 "  inPlay(() => {",
-                "    const at = player.state()?.position;",
-                "    if (!at) { log.warn(`Cannot make ${type} appear: there is no Link.`); return; }",
+                "    const spot = where();",
+                "    if (!spot) { log.warn(`Cannot make ${type} appear: there is no place for it (no Link, or another map).`); return; }",
                 "    try {",
-                "      actors.spawn({ type, position: { x: at.x + metres, y: at.y, z: at.z } })",
+                "      actors.spawn(spot.yaw === null ? { type, position: spot.position } : { type, position: spot.position, rotation: { yaw: spot.yaw } })",
                 "        .then((key) => { if (key === null) log.warn(`${type} was not made.`); })",
                 "        .catch((err) => log.warn(`Cannot make ${type} appear: ${err}`));",
                 "    } catch (err) {",
@@ -992,6 +1126,7 @@ public static class Blocks
                 "}",
                 "",
             ]);
+        }
         if (setsLink)
         {
             // Magic is a pair of the game's counters, read and written as flags; hearts and rupees are Link's own fields.

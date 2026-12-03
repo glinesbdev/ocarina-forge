@@ -57,7 +57,14 @@ public partial class BlocksData : Node
     public IReadOnlyList<(string Name, string Note)> Items { get; private set; } = [];
     /// <summary>The item names alone, for looking one up.</summary>
     public IReadOnlySet<string> ItemNames { get; private set; } = new HashSet<string>();
-    static List<(string Name, string Note)>? s_maps, s_items;
+    /// <summary>
+    /// The actors the spawn list offers (enemies, characters, objects, items …), each with its kind; and every actor's name,
+    /// for telling a typed name the game has from one it has not. Read from the dump's actor packs with the maps.
+    /// </summary>
+    public IReadOnlyList<(string Name, string Note)> Actors { get; private set; } = [];
+    public IReadOnlySet<string> ActorNames { get; private set; } = new HashSet<string>();
+    static List<(string Name, string Note)>? s_maps, s_items, s_actors;
+    static HashSet<string>? s_actorNames;
     static string s_mapsFor = "";
     public IReadOnlyList<PaletteEntry> Entries { get; private set; } = [];
     public bool PaletteReady { get; private set; }
@@ -131,9 +138,9 @@ public partial class BlocksData : Node
 
     void LoadMaps(string dumpPath)
     {
-        if (s_maps is not null && s_items is not null && s_mapsFor == dumpPath)
+        if (s_maps is not null && s_items is not null && s_actors is not null && s_actorNames is not null && s_mapsFor == dumpPath)
         {
-            UseNames(s_maps, s_items);
+            UseNames(s_maps, s_items, s_actors, s_actorNames);
             return;
         }
         var work = Task.Run(() =>
@@ -146,22 +153,29 @@ public partial class BlocksData : Node
                     .DistinctBy(map => map.Name).OrderBy(map => map.Name, StringComparer.Ordinal).ToList();
                 var items = Blocks.GameItemNames(dump.Files("Pack/Actor", "Item_*.pack*"))
                     .Select(item => (Name: item, Note: Blocks.ItemWords(item))).ToList();
-                return ((List<(string Name, string Note)> Maps, List<(string Name, string Note)> Items)?)(maps, items);
+                var every = Blocks.GameActorNames(dump.Files("Pack/Actor", "*.pack*"));
+                var actors = every.Where(name => Blocks.SpawnKind(name) is not null)
+                    .Select(name => (Name: name, Note: Blocks.SpawnKind(name)!)).ToList();
+                return ((List<(string Name, string Note)> Maps, List<(string Name, string Note)> Items, List<(string Name, string Note)> Actors,
+                    HashSet<string> Every)?)(maps, items, actors, every.ToHashSet(StringComparer.Ordinal));
             }
             catch (Exception ex) when (ex is IOException or ImportException or InvalidOperationException or UnauthorizedAccessException) { return null; }
         });
         work.ContinueWith(done => Callable.From(() =>
         {
             if (done.IsFaulted || done.Result is not { } read) return;
-            (s_maps, s_items) = (read.Maps, read.Items);
+            (s_maps, s_items, s_actors, s_actorNames) = (read.Maps, read.Items, read.Actors, read.Every);
             s_mapsFor = dumpPath;
-            UseNames(read.Maps, read.Items);
+            UseNames(read.Maps, read.Items, read.Actors, read.Every);
             Changed?.Invoke();
         }).CallDeferred());
     }
 
-    void UseNames(List<(string Name, string Note)> maps, List<(string Name, string Note)> items)
+    void UseNames(List<(string Name, string Note)> maps, List<(string Name, string Note)> items, List<(string Name, string Note)> actors,
+        HashSet<string> every)
     {
+        Actors = actors;
+        ActorNames = every;
         Maps = maps;
         Items = items;
         ItemNames = items.Select(item => item.Name).ToHashSet(StringComparer.Ordinal);

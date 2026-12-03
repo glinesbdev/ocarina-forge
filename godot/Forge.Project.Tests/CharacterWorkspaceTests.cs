@@ -56,6 +56,8 @@ public sealed class CharacterWorkspaceTests : IDisposable
                 [new("Talk", 0, [])])], [])));
         // An item's actor pack: the Blocks item boxes list the game's items from these.
         Game(dump, "Pack/Actor/Item_Bomb.pack", SarcArchive.Pack(new Dictionary<string, byte[]>()));
+        // An enemy's pack: the spawn box lists the actors from these.
+        Game(dump, "Pack/Actor/Enemy_Octorok.pack", SarcArchive.Pack(new Dictionary<string, byte[]>()));
         // The actor's event performer names an event tree of its pack, which the tab lets the user change.
         Game(dump, $"Pack/Actor/{Npc}.pack", SarcArchive.Pack(new Dictionary<string, byte[]>
         {
@@ -735,6 +737,89 @@ public sealed class CharacterWorkspaceTests : IDisposable
         									code_line = node
         							if code_line == null or code_line.text != "Link.rupees -= 5":
         								fail("the change does not show its line of code: " + (code_line.text if code_line != null else "none"))
+        							# A fourth action makes an actor appear: picked from the actor list, to Link's left, facing him, then at a point of a map.
+        							var spawn_row = null
+        							for node in walk(panel):
+        								if node is PanelContainer and node.name == "Row1":
+        									spawn_row = node
+        							find(spawn_row, "Button", "Add an action").pressed.emit()
+        							await wait(5)
+        							for node in walk(panel):
+        								if node is PanelContainer and node.name == "Row1":
+        									spawn_row = node
+        							var spawn_kinds = []
+        							for node in walk(spawn_row):
+        								if node is OptionButton and node.item_count == 6 and node.get_item_text(0) == "write to the log":
+        									spawn_kinds.append(node)
+        							spawn_kinds[3].select(4)
+        							spawn_kinds[3].item_selected.emit(4)
+        							await wait(5)
+        							for node in walk(panel):
+        								if node is PanelContainer and node.name == "Row1":
+        									spawn_row = node
+        							var actor_box = null
+        							for node in walk(spawn_row):
+        								if node is LineEdit and node.visible and node.placeholder_text == "actor type":
+        									actor_box = node
+        							if actor_box == null or actor_box.find_child("ActorList", true, false) == null:
+        								fail("the spawn has no actor box with the actor list")
+        							else:
+        								actor_box.text = "octorok"
+        								actor_box.text_changed.emit("octorok")
+        								var actor_list = actor_box.find_child("ActorList", true, false).get_child(0)
+        								if actor_list.item_count != 1 or not actor_list.get_item_text(0).begins_with("Enemy_Octorok"):
+        									fail("typing in the actor box did not list Enemy_Octorok: %d" % actor_list.item_count)
+        								actor_box.text = "Enemy_Octorok"
+        								actor_box.text_submitted.emit("Enemy_Octorok")
+        								await wait(5)
+        								if not FileAccess.get_file_as_string("__PROJECT__/mod/src/blocks-main.generated.ts").contains('spawnAt("Enemy_Octorok", () => near("front", 2, "none"));'):
+        									fail("the spawn was not made into code: " + FileAccess.get_file_as_string("__PROJECT__/mod/src/blocks-main.generated.ts"))
+        								var place_row = spawn_row.find_child("Place4", true, false)
+        								var side = null
+        								var facing = null
+        								for node in walk(place_row):
+        									if node is OptionButton and node.get_item_text(0) == "in front of him":
+        										side = node
+        									if node is OptionButton and node.get_item_text(0) == "facing the default way":
+        										facing = node
+        								if side == null or facing == null:
+        									fail("the spawn's place has no side or facing choice")
+        								else:
+        									side.select(2)
+        									side.item_selected.emit(2)
+        									facing.select(2)
+        									facing.item_selected.emit(2)
+        									await wait(5)
+        									if not FileAccess.get_file_as_string("__PROJECT__/mod/src/blocks-main.generated.ts").contains('spawnAt("Enemy_Octorok", () => near("left", 2, "toward"));'):
+        										fail("the side and facing were not made into code: " + FileAccess.get_file_as_string("__PROJECT__/mod/src/blocks-main.generated.ts"))
+        									var kind = null
+        									for node in walk(place_row):
+        										if node is OptionButton and node.get_item_text(0) == "near Link":
+        											kind = node
+        									kind.select(1)
+        									kind.item_selected.emit(1)
+        									await wait(5)
+        									for node in walk(panel):
+        										if node is PanelContainer and node.name == "Row1":
+        											spawn_row = node
+        									var use = spawn_row.find_child("UseSelected", true, false)
+        									if use == null:
+        										fail("a point of a map has no Use the selected button")
+        									else:
+        										use.pressed.emit()
+        										await wait(5)
+        										var use_said = false
+        										for node in walk(panel):
+        											if node is Label and node.text.contains("Open a map's Actors scene and select a node"):
+        												use_said = true
+        										if not use_said:
+        											fail("Use the selected with nothing selected said nothing")
+        										var picked_note = false
+        										for node in walk(panel):
+        											if node is Label and node.visible and node.text.contains("ick the point: select a node"):
+        												picked_note = true
+        										if not picked_note:
+        											fail("a point not picked yet does not say so")
         			var add_rule = find(panel, "Button", "Add a damage rule")
         			if add_rule == null:
         				fail("the panel has no Add a damage rule button")
