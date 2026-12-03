@@ -25,8 +25,25 @@ public sealed record BlockTrigger(string Kind, string Arg);
 /// <summary>"If the new value is more than 0." <c>Op</c> is <c>any</c> (no condition), <c>gt</c>, <c>lt</c> or <c>eq</c>. For a flag trigger only.</summary>
 public sealed record ValueCondition(string Op, string Value);
 
-/// <summary>"And the flag X is more than N" (the flag as it is when the rule runs). <c>Op</c> is <c>gt</c>, <c>lt</c> or <c>eq</c>.</summary>
-public sealed record FlagCondition(string Flag, string Op, string Value);
+/// <summary>
+/// A condition read when the rule runs: a test, or a group of conditions. A test is <c>Subject</c> (<c>flag</c> with
+/// <c>Arg</c> the flag, <c>map</c>, <c>age</c>, <c>hearts</c>, <c>max-hearts</c>, <c>rupees</c>, <c>magic</c>, or <c>item</c> with
+/// <c>Arg</c> the item: how many Link holds) compared by <c>Op</c> (<c>eq</c>, <c>ne</c>, <c>gt</c>, <c>ge</c>, <c>lt</c>,
+/// <c>le</c>, and for a flag <c>true</c> / <c>false</c>) with <c>Value</c>. A group has <c>Group</c> <c>any</c> (or) or
+/// <c>all</c> (and) and its <c>Items</c>. Format 3 had only flag tests (<c>{ flag, op, value }</c>); they are read as these.
+/// </summary>
+public sealed record BlockCondition(string Subject = "flag", string Arg = "", string Op = "eq", string Value = "",
+    string? Group = null, List<BlockCondition>? Items = null)
+{
+    [System.Text.Json.Serialization.JsonIgnore] public bool IsGroup => Group is not null;
+    [System.Text.Json.Serialization.JsonIgnore] public List<BlockCondition> Children => Items ?? [];
+
+    /// <summary>A test of a flag, as format 3 had them.</summary>
+    public static BlockCondition Flag(string flag, string op, string value) => new("flag", flag, op, value);
+
+    /// <summary>A group: <c>any</c> (one of them is true) or <c>all</c> (every one is).</summary>
+    public static BlockCondition Of(string group, params BlockCondition[] items) => new("", "", "", "", group, [.. items]);
+}
 
 /// <summary>
 /// One thing a rule does. <c>Kind</c>: <c>log</c> (<c>Text</c>), <c>set-flag</c> (<c>Name</c> the flag, <c>Number</c> its value),
@@ -41,7 +58,7 @@ public sealed record BlockAction(string Kind, string Text = "", string Name = ""
 /// One sentence of the list: when, if, and, then. <c>Name</c> is the card's title; it is optional (older files have none),
 /// and <see cref="Blocks.NameOf"/> gives the one to show.
 /// </summary>
-public sealed record BlockRow(BlockTrigger When, ValueCondition If, List<FlagCondition> And, List<BlockAction> Then, string? Name = null);
+public sealed record BlockRow(BlockTrigger When, ValueCondition If, List<BlockCondition> And, List<BlockAction> Then, string? Name = null);
 
 /// <summary>
 /// An always rule about the damage of a hit (<c>rules.damageTaken</c> / <c>damageDealt</c>): the hits Link takes (<c>taken</c>)

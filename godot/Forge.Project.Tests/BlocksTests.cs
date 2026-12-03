@@ -307,6 +307,95 @@ public sealed class BlocksTests : IDisposable
         Assert.Equal(["Item_Bomb", "Item_BombBag_Large"], Blocks.NamesLike("bomb", items));
     }
 
+    [Fact]
+    public void ConditionsGroupAnyAndAllAndReadTheMapLinkAndItems()
+    {
+        // The owner's example: when a map loads, if (map X or map Y) and (4 hearts or more than 100 magic).
+        var row = Of(new BlockTrigger("map", ""), Blocks.Log("in {map}")) with
+        {
+            And =
+            [
+                BlockCondition.Of("any", new BlockCondition("map", "", "eq", "KokiriForest_Child"), new BlockCondition("map", "", "eq", "LinkHouse_Child")),
+                BlockCondition.Of("any", new BlockCondition("hearts", "", "ge", "4"), new BlockCondition("magic", "", "gt", "100")),
+            ],
+        };
+        Assert.Empty(Blocks.ProblemsOf(row));
+        string text = Blocks.Compile([row]).Text;
+        Assert.Contains("  if ((state().map === \"KokiriForest_Child\" || state().map === \"LinkHouse_Child\") && (stat(\"life\") >= 16 || magic() > 100)) {", text);
+        Assert.Contains("function stat(what: \"life\" | \"maxLife\" | \"rupees\"): number {", text);
+        Assert.Contains("function magic(): number {", text);
+        Assert.Contains("import { flags, mapLoaded, state } from \"longshot/game\";", text);
+        Assert.Contains("import player from \"longshot/player\";", text);
+        Assert.Equal("(game.map == \"KokiriForest_Child\" || game.map == \"LinkHouse_Child\") && (Link.hearts >= 4 || Link.magic > 100)", Blocks.ConditionLine(row.And));
+        Assert.Contains("if (the map is KokiriForest_Child or the map is LinkHouse_Child) and (Link's hearts is at least 4 or Link's magic is more than 100)", Blocks.Describe(row));
+        // Magic is read from a flag Longshot does not document: the weakest badge.
+        Assert.Equal(RowBadge.Preview, Blocks.BadgeOf(row));
+
+        // (A and B) or C; an item held and Link's age; a group of one needs no brackets.
+        var nested = row with
+        {
+            And =
+            [
+                BlockCondition.Of("any", BlockCondition.Of("all", new BlockCondition("age", "", "eq", "child"), new BlockCondition("item", "Item_Bomb", "ge", "1")), new BlockCondition("rupees", "", "ne", "0")),
+                BlockCondition.Of("all", new BlockCondition("max-hearts", "", "lt", "3.5")),
+            ],
+        };
+        Assert.Empty(Blocks.ProblemsOf(nested));
+        string more = Blocks.Compile([nested]).Text;
+        Assert.Contains("  if (((state().age === \"child\" && held(\"Item_Bomb\") >= 1) || stat(\"rupees\") !== 0) && stat(\"maxLife\") < 14) {", more);
+        Assert.Contains("function held(item: string): number {", more);
+        Assert.Contains("import items from \"longshot/items\";", more);
+        Assert.Equal(["items.read", "state.read"], ModScripts.Detect(more));
+        Assert.Equal(RowBadge.Documented, Blocks.BadgeOf(nested));
+        Assert.Equal("((Link.age == \"child\" && Link.holds(\"Item_Bomb\") >= 1) || Link.rupees != 0) && Link.maxHearts < 3.5", Blocks.ConditionLine(nested.And));
+
+        // What each kind of test says is missing.
+        string Say(params BlockCondition[] and) => string.Join(" | ", Blocks.ProblemsOf(row with { And = [.. and] }));
+        Assert.Contains("Condition 1: name the map", Say(new BlockCondition("map", "", "eq", "")));
+        Assert.Contains("child or adult", Say(new BlockCondition("age", "", "eq", "old")));
+        Assert.Contains("quarters", Say(new BlockCondition("hearts", "", "ge", "1.3")));
+        Assert.Contains("whole number", Say(new BlockCondition("magic", "", "ge", "1.5")));
+        Assert.Contains("name the item", Say(new BlockCondition("item", "", "ge", "1")));
+        Assert.Contains("choose how it is compared", Say(new BlockCondition("map", "", "gt", "KokiriForest_Child")));
+        Assert.Contains("choose what to test", Say(new BlockCondition("weather", "", "eq", "1")));
+        Assert.Contains("A group has no conditions", Say(BlockCondition.Of("any")));
+        Assert.Contains("Choose whether a group", Say(new BlockCondition("", "", "", "", "some", [Blocks.NewTest()])));
+        Assert.Contains("at most 3 deep", Say(BlockCondition.Of("any", BlockCondition.Of("all", BlockCondition.Of("any", BlockCondition.Of("all", Blocks.NewTest("age")))))));
+        Assert.Contains("At most 12 conditions", Say([.. Enumerable.Range(0, 13).Select(_ => Blocks.NewTest("age"))]));
+        Assert.Contains("Condition 2: name the flag", Say(Blocks.NewTest("age"), BlockCondition.Of("any", new BlockCondition("flag", "", "eq", "1"))));
+        Assert.All(Blocks.Subjects, subject => Assert.Empty(Say(Blocks.NewTest(subject.Id) with { Arg = subject.Id == "flag" ? "A" : Blocks.NewTest(subject.Id).Arg })));
+    }
+
+    [Fact]
+    public void ConditionsChangeByTheirPathAndAFormatThreeFlagTestIsRead()
+    {
+        List<BlockCondition> tree = [Blocks.NewTest("age"), BlockCondition.Of("any", Blocks.NewTest("map"))];
+        var added = Blocks.AddAt(tree, [1], Blocks.NewTest("hearts"));
+        Assert.Equal(["map", "hearts"], added[1].Children.Select(item => item.Subject));
+        Assert.Equal(3, Blocks.Tests(Blocks.AddAt(tree, [], Blocks.NewTest())).Count());
+        var changed = Blocks.ChangeAt(added, [1, 1], item => item with { Value = "5" });
+        Assert.Equal("5", changed[1].Children[1].Value);
+        Assert.Equal("3", added[1].Children[1].Value);
+        Assert.Single(Blocks.ChangeAt(added, [1, 0], _ => null)[1].Children);
+        Assert.Single(Blocks.ChangeAt(added, [0], _ => null));
+        Assert.Equal(2, Blocks.ChangeAt(added, [5], _ => null).Count);
+
+        Directory.CreateDirectory(Path.GetDirectoryName(Blocks.Path(_project))!);
+        File.WriteAllText(Blocks.Path(_project), """
+            { "format": 3, "rows": [ { "when": { "kind": "map", "arg": "" }, "if": { "op": "any", "value": "0" },
+              "and": [ { "flag": "Old_Flag", "op": "gt", "value": "2" } ], "then": [ { "kind": "log", "text": "hi" } ] } ] }
+            """);
+        var read = Blocks.Read(_project);
+        Assert.Equal(BlockCondition.Flag("Old_Flag", "gt", "2"), Assert.Single(read.Rows[0].And) with { Items = null });
+        Assert.Contains("read(\"Old_Flag\") > 2", Blocks.Compile(read.Rows).Text);
+        // Groups go through undo's text and the file.
+        var grouped = read.Rows[0] with { And = [BlockCondition.Of("any", Blocks.NewTest("map"), Blocks.NewTest("age"))] };
+        var (back, _) = Blocks.DeserializeAll(Blocks.Serialize([grouped]));
+        Assert.Equal(Blocks.ConditionLine(grouped.And), Blocks.ConditionLine(back[0].And));
+        Blocks.Save(_project, [grouped]);
+        Assert.Equal(Blocks.ConditionLine(grouped.And), Blocks.ConditionLine(Blocks.Read(_project).Rows[0].And));
+    }
+
     static BlockAction Link(string property, string op, string number) => new("link", Name: property, Number: number, Op: op);
 
     [Fact]
@@ -404,13 +493,13 @@ public sealed class BlocksTests : IDisposable
     [Fact]
     public void AnAndConditionReadsAnotherFlagWhenTheRuleRuns()
     {
-        var row = Row() with { And = [new FlagCondition("Other_Flag", "eq", "1"), new FlagCondition("Third", "gt", "2.5")] };
+        var row = Row() with { And = [BlockCondition.Flag("Other_Flag", "eq", "1"), BlockCondition.Flag("Third", "gt", "2.5")] };
         string text = Blocks.Compile([row]).Text;
         Assert.Contains("function read(flag: string): number {", text);
         Assert.Contains("  if (e.value > 0 && read(\"Other_Flag\") === 1 && read(\"Third\") > 2.5) {", text);
-        Assert.Contains("and Other_Flag is equal to 1", Blocks.Describe(row));
-        Assert.Contains("Condition 1: the number to compare", string.Join(" ", Blocks.ProblemsOf(row with { And = [new FlagCondition("A", "gt", "x")] })));
-        Assert.Contains("Condition 1: choose how", string.Join(" ", Blocks.ProblemsOf(row with { And = [new FlagCondition("A", "any", "1")] })));
+        Assert.Contains("and Other_Flag is equal to 1 and Third is more than 2.5", Blocks.Describe(row));
+        Assert.Contains("Condition 1: the number to compare", string.Join(" ", Blocks.ProblemsOf(row with { And = [BlockCondition.Flag("A", "gt", "x")] })));
+        Assert.Contains("Condition 1: choose how", string.Join(" ", Blocks.ProblemsOf(row with { And = [BlockCondition.Flag("A", "any", "1")] })));
     }
 
     [Fact]
@@ -507,7 +596,7 @@ public sealed class BlocksTests : IDisposable
         var (backRows, backRules) = Blocks.DeserializeAll(Blocks.Serialize(rows, rules));
         Assert.Equal("Item_Bomb", backRows[0].When.Arg);
         Assert.Equal("Weak keese", backRules[0].Name);
-        Assert.Contains("\"format\": 3", File.ReadAllText(Blocks.Path(_project)));
+        Assert.Contains("\"format\": 4", File.ReadAllText(Blocks.Path(_project)));
         // Format 1 had one flag, one condition and one log line to a row.
         File.WriteAllText(Blocks.Path(_project), """
             { "format": 1, "rows": [ { "when": { "flag": "Old_Flag" }, "if": { "op": "gt", "value": "2" }, "then": { "text": "hi {value}" }, "name": "Old" } ] }
@@ -543,13 +632,21 @@ public sealed class BlocksTests : IDisposable
         if (program is null) return;
         var rows = new List<BlockRow>
         {
-            Row() with { And = [new FlagCondition("PlayerStatus.Life", "gt", "4")], Then =
+            Row() with { And = [BlockCondition.Flag("PlayerStatus.Life", "gt", "4")], Then =
             [
                 Blocks.Log("{value}"), new BlockAction("set-flag", Name: "My_Flag", Number: "1"), new BlockAction("give-item", Name: "Item_Bomb", Number: "5"),
                 new BlockAction("take-item", Name: "Item_Bomb", Number: "1"), new BlockAction("spawn", Name: "Enemy_Octorok", Number: "3"),
                 Link("hearts", "set", "3.5"), Link("hearts", "sub", "0.5"), Link("rupees", "add", "20"),
             ] },
-            Of(new BlockTrigger("map", "KokiriForest"), Blocks.Log("in {map} from {from}"), Link("magic", "sub", "4")),
+            Of(new BlockTrigger("map", "KokiriForest"), Blocks.Log("in {map} from {from}"), Link("magic", "sub", "4")) with
+            {
+                And =
+                [
+                    BlockCondition.Of("any", new BlockCondition("map", "", "eq", "KokiriForest_Child"), new BlockCondition("age", "", "ne", "adult")),
+                    BlockCondition.Of("any", new BlockCondition("hearts", "", "ge", "4"), new BlockCondition("magic", "", "gt", "100"),
+                        BlockCondition.Of("all", new BlockCondition("item", "Item_Bomb", "ge", "1"), new BlockCondition("rupees", "", "le", "50"), new BlockCondition("max-hearts", "", "eq", "3"))),
+                ],
+            },
             Of(new BlockTrigger("item", "Item_Bomb"), Blocks.Log("got {count} {item}")),
         };
         var rules = new List<DamageBlock>
@@ -579,8 +676,16 @@ public sealed class BlocksTests : IDisposable
         // 9999 rupees more, kept at Link's most and his wallet.
         var row = Of(new BlockTrigger("map", "test-field"), Link("hearts", "set", "1"), Link("hearts", "sub", "5"),
             Link("hearts", "add", "0.5"), Link("rupees", "set", "20"), Link("magic", "sub", "30"), Link("magic", "add", "5"));
-        var shop = Of(new BlockTrigger("map", "test-shop"), Link("hearts", "add", "20"), Link("rupees", "add", "9999"), Link("magic", "add", "999"));
-        string text = Blocks.Compile([row, shop]).Text;
+        var shop = Of(new BlockTrigger("map", ""), Link("hearts", "add", "20"), Link("rupees", "add", "9999"), Link("magic", "add", "999")) with
+        {
+            And = [BlockCondition.Of("any", new BlockCondition("map", "", "eq", "test-nowhere"), new BlockCondition("map", "", "eq", "test-shop")), new BlockCondition("hearts", "", "ge", "0.5")],
+        };
+        // Never true in the shop (3 quarters is less than 99 hearts): its rupees are not taken.
+        var never = Of(new BlockTrigger("map", ""), Link("rupees", "set", "0")) with
+        {
+            And = [new BlockCondition("map", "", "eq", "test-shop"), BlockCondition.Of("any", new BlockCondition("hearts", "", "ge", "19"), new BlockCondition("magic", "", "gt", "999"))],
+        };
+        string text = Blocks.Compile([row, shop, never]).Text;
         Assert.Contains("import { flags, mapLoaded, state, update } from \"longshot/game\";", text);
         Assert.Contains("if (waiting.length === 0 && state().mode === \"play\") change();", text);
         // A given item waits in the game's own queue, so it needs none of this.
@@ -588,7 +693,7 @@ public sealed class BlocksTests : IDisposable
         if (program is null) return;
 
         // Run it in Longshot's fake game: a map loads while an event holds the game (mode "movie"), then play goes on.
-        Blocks.Save(_project, [row, shop], []);
+        Blocks.Save(_project, [row, shop, never], []);
         string mod = Path.Combine(_project, "fake-mod");
         Directory.CreateDirectory(Path.Combine(mod, "src"));
         Directory.CreateDirectory(Path.Combine(mod, "test"));
@@ -640,13 +745,13 @@ public sealed class BlocksTests : IDisposable
     public void OnAndOffCheckASwitchWithoutANumber()
     {
         var on = Row(op: "true", value: "");
-        var off = Row() with { If = new ValueCondition("false", ""), And = [new FlagCondition("Other_Flag", "true", ""), new FlagCondition("Third", "false", "")] };
+        var off = Row() with { If = new ValueCondition("false", ""), And = [BlockCondition.Flag("Other_Flag", "true", ""), BlockCondition.Flag("Third", "false", "")] };
         Assert.Empty(Blocks.ProblemsOf(on));
         Assert.Empty(Blocks.ProblemsOf(off));
         Assert.Contains("if (e.value !== 0) {", Blocks.Compile([on]).Text);
         string text = Blocks.Compile([off]).Text;
         Assert.Contains("  if (e.value === 0 && read(\"Other_Flag\") !== 0 && read(\"Third\") === 0) {", text);
-        Assert.Contains("if the new value is off (false), and Other_Flag is on (true), and Third is off (false)", Blocks.Describe(off));
+        Assert.Contains("if the new value is off (false), and Other_Flag is on (true) and Third is off (false)", Blocks.Describe(off));
         // A number is still needed for the comparisons, and a bad op is still refused.
         Assert.Contains("not a number", string.Join(" ", Blocks.ProblemsOf(Row(op: "gt", value: ""))));
         Assert.Contains("Choose how", string.Join(" ", Blocks.ProblemsOf(Row(op: "maybe"))));

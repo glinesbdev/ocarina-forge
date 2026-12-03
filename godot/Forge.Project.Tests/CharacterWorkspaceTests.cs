@@ -323,7 +323,7 @@ public sealed class CharacterWorkspaceTests : IDisposable
         					edits[node.placeholder_text] = node
         			var op = null
         			for node in walk(row):
-        				if node is OptionButton and node.item_count == 6 and node.get_item_text(0) == "has any value":
+        				if node is OptionButton and node.item_count == 9 and node.get_item_text(0) == "has any value":
         					op = node
         			op.select(1)
         			op.item_selected.emit(1)
@@ -583,6 +583,63 @@ public sealed class CharacterWorkspaceTests : IDisposable
         						await wait(5)
         						if not FileAccess.get_file_as_string("__PROJECT__/mod/src/blocks-main.generated.ts").contains('read("Other_Flag") === 1'):
         							fail("the flag condition was not made into code")
+        						# An either / or group: two map tests joined by or, then by and, then one made a test of Link's hearts, then taken away.
+        						var group_row = null
+        						for node in walk(panel):
+        							if node is PanelContainer and node.name == "Row1":
+        								group_row = node
+        						find(group_row, "Button", "Add an either / or").pressed.emit()
+        						await wait(5)
+        						var with_group = FileAccess.get_file_as_string("__PROJECT__/mod/src/blocks-main.generated.ts")
+        						if not with_group.contains('(state().map === "KokiriForest_Child" || state().map === "KokiriForest_Child")'):
+        							fail("the either / or group was not made into code: " + with_group)
+        						for node in walk(panel):
+        							if node is PanelContainer and node.name == "Row1":
+        								group_row = node
+        						var code_label = group_row.find_child("ConditionCode", true, false)
+        						if code_label == null or not code_label.text.contains('(game.map == "KokiriForest_Child" || game.map == "KokiriForest_Child")'):
+        							fail("the conditions do not show their line of code: " + (code_label.text if code_label != null else "none"))
+        						var join = null
+        						for node in walk(group_row):
+        							if node is OptionButton and node.item_count == 2 and node.get_item_text(0) == "any of these":
+        								join = node
+        						if join == null:
+        							fail("the group has no any / all choice")
+        						else:
+        							join.select(1)
+        							join.item_selected.emit(1)
+        							await wait(5)
+        							if not FileAccess.get_file_as_string("__PROJECT__/mod/src/blocks-main.generated.ts").contains('state().map === "KokiriForest_Child" && state().map === "KokiriForest_Child"'):
+        								fail("choosing all of these did not join the tests with and")
+        						for node in walk(panel):
+        							if node is PanelContainer and node.name == "Row1":
+        								group_row = node
+        						var first_in_group = group_row.find_child("Condition2_1", true, false)
+        						var subject = null
+        						if first_in_group != null:
+        							for node in walk(first_in_group):
+        								if node is OptionButton and node.get_item_count() == 8 and node.get_item_text(0) == "a flag":
+        									subject = node
+        						if subject == null:
+        							fail("the group's first test has no subject choice")
+        						else:
+        							subject.select(3)
+        							subject.item_selected.emit(3)
+        							await wait(5)
+        							if not FileAccess.get_file_as_string("__PROJECT__/mod/src/blocks-main.generated.ts").contains('stat("life") >= 12 && state().map === "KokiriForest_Child"'):
+        								fail("choosing Link's hearts did not change the test: " + FileAccess.get_file_as_string("__PROJECT__/mod/src/blocks-main.generated.ts"))
+        						for node in walk(panel):
+        							if node is PanelContainer and node.name == "Row1":
+        								group_row = node
+        						var group_line = group_row.find_child("Condition2", true, false)
+        						group_line.find_child("RemoveCondition", true, false).pressed.emit()
+        						await wait(5)
+        						var without_group = FileAccess.get_file_as_string("__PROJECT__/mod/src/blocks-main.generated.ts")
+        						if without_group.contains("state().map") or without_group.contains("stat(") or not without_group.contains('read("Other_Flag") === 1'):
+        							fail("taking the group away left its code, or took the flag condition with it: " + without_group)
+        						for node in walk(panel):
+        							if node is PanelContainer and node.name == "Row1":
+        								more_row = node
         					var triggers = []
         					for node in walk(more_row):
         						if node is OptionButton and node.item_count == 3 and node.get_item_text(0).begins_with("a game flag"):

@@ -20,15 +20,18 @@ public static class Blocks
     public const string Generated = "blocks-main.generated.ts";
     /// <summary>
     /// The file's format: 1 had one flag trigger, one condition and one log line to a row; 2 has lists and damage rules; 3
-    /// changes Link's hearts and rupees with one action that sets, increases or decreases (2's <c>set-life</c> and <c>set-rupees</c>).
+    /// changes Link's hearts and rupees with one action that sets, increases or decreases (2's <c>set-life</c> and <c>set-rupees</c>);
+    /// 4 has conditions of many kinds and groups of them (3's <c>{ flag, op, value }</c> is a test of a flag).
     /// </summary>
-    public const int Format = 3;
+    public const int Format = 4;
     /// <summary>The line every generated file starts with. A file that lacks it is not Forge's to overwrite.</summary>
     public const string Marker = "// Written by Ocarina Forge from mod/.blocks/main.json. Do not edit: change the blocks.";
     /// <summary>Flags one mod listens to before Forge warns (Longshot's limit is 256, all mods together).</summary>
     public const int WarnFlags = 32;
     /// <summary>The most things one rule does, and the most "and" conditions it has.</summary>
-    public const int MostActions = 8, MostConditions = 4;
+    public const int MostActions = 8;
+    /// <summary>The most tests a rule's conditions hold (groups not counted), and how deep groups go (a group in a group in a group).</summary>
+    public const int MostConditions = 12, DeepestGroup = 3;
 
     // ---- the palette ----
 
@@ -46,6 +49,18 @@ public static class Blocks
     public static readonly BlockKind FlagIs = new("flag-is", "a flag is more than / less than / equal to",
         "flags.get(name) of longshot/game, read when the rule runs", "state.read", BlockStatus.Documented,
         "In Longshot's docs; not run by us. A flag the game does not have reads as 0.");
+    public static readonly BlockKind GameIs = new("game-is", "the map / Link's age is",
+        "state().map and state().age of longshot/game, read when the rule runs", "state.read", BlockStatus.Documented,
+        "In Longshot's docs; not run by us. The map by the game's own name, such as KokiriForest_Child (as the map list gives it).");
+    public static readonly BlockKind LinkIs = new("link-is", "Link's hearts / most hearts / rupees is",
+        "player.state() of longshot/player, read when the rule runs", "state.read", BlockStatus.Documented,
+        "In Longshot's docs; not run by us. Hearts in hearts (2.5 is two and a half); no Link (the title screen) reads as 0.");
+    public static readonly BlockKind MagicIs = new("magic-is", "Link's magic is",
+        "flags.get(\"PlayerStatus.MP\") of longshot/game, read when the rule runs", "state.read", BlockStatus.Preview,
+        "Not in Longshot's docs: the game's PlayerStatus.MP counter (a full meter read 480). Reading it was not checked in a game.");
+    public static readonly BlockKind ItemHeld = new("item-held", "how many of an item Link holds",
+        "items.held(item) of longshot/items, read when the rule runs", "items.read", BlockStatus.Documented,
+        "In Longshot's docs; not run by us. An item Link does not have, or no save loaded, reads as 0.");
     public static readonly BlockKind WriteLog = new("write-log", "write to the log",
         "log.info(text) of longshot/log", "none", BlockStatus.Proven, "The line goes to the game's log (start-log.txt). {value}, {previous} and {flag} are filled in.");
     public static readonly BlockKind SetFlag = new("set-flag", "set a flag",
@@ -72,9 +87,10 @@ public static class Blocks
     public static readonly BlockKind ChangeMagic = new("change-magic", "change Link's magic",
         "flags.get(\"PlayerStatus.MP\") and flags.get(\"PlayerStatus.MPMax\"), then flags.set(\"PlayerStatus.MP\", n) of longshot/game",
         "state.write", BlockStatus.Preview,
-        "Not in Longshot's docs and not run by anyone: the game's flag list has PlayerStatus.MP and PlayerStatus.MPMax, which a mod "
-        + "may write like any counter. Kept from 0 to PlayerStatus.MPMax (0 before the Great Fairy gives magic). The game may keep "
-        + "magic elsewhere and undo the write, as it did for life before Longshot handled it: try it in a game.");
+        "Not in Longshot's docs. The game's flag list has PlayerStatus.MP and PlayerStatus.MPMax, which a mod may write like any "
+        + "counter; a full meter read 480. In the owner's run (2026-12-03) the write was made (480 -> 479) but the next map load "
+        + "read 480 again: the game seems to put its own magic back over the flag, as it did for life before Longshot wrote Link's "
+        + "life itself. Until Longshot does the same for magic, this change may not hold.");
     public static readonly BlockKind DamageTaken = new("damage-taken", "the damage Link takes",
         "rules.damageTaken.add({ scale, add, min, max, where }) of longshot/rules", "state.write", BlockStatus.Proven,
         "Multiplying (scale) a hit by the type that dealt it was run in a game by the owner (the damage script). add, min and max are in the docs, not run by us.");
@@ -83,7 +99,7 @@ public static class Blocks
         "In Longshot's docs; not run by us. The hits every actor but Link takes.");
 
     public static IReadOnlyList<BlockKind> Triggers { get; } = [FlagChanges, MapLoads, ItemGranted];
-    public static IReadOnlyList<BlockKind> Conditions { get; } = [NewValue];
+    public static IReadOnlyList<BlockKind> Conditions { get; } = [NewValue, FlagIs, GameIs, LinkIs, MagicIs, ItemHeld];
     public static IReadOnlyList<BlockKind> Actions { get; } = [WriteLog, SetFlag, GiveItem, TakeItem, SpawnNear, ChangeLink, ChangeMagic];
 
     /// <summary>The kinds a rule's trigger takes, in the order the choice shows them: kind id and the words after "When".</summary>
@@ -111,10 +127,49 @@ public static class Blocks
 
     public static readonly (string Op, string Words)[] Ops =
         [("any", "has any value"), ("gt", "is more than"), ("lt", "is less than"), ("eq", "is equal to"),
-         ("true", "is on (true)"), ("false", "is off (false)")];
+         ("true", "is on (true)"), ("false", "is off (false)"),
+         ("ne", "is not equal to"), ("ge", "is at least"), ("le", "is at most")];
 
     /// <summary>Whether a comparison has a number to compare with (on and off do not).</summary>
-    public static bool NeedsNumber(string op) => op is "gt" or "lt" or "eq";
+    public static bool NeedsNumber(string op) => op is "gt" or "lt" or "eq" or "ne" or "ge" or "le";
+
+    /// <summary>
+    /// What a condition can test: id, the words the choice shows, the placeholder of its name box (empty when it has
+    /// none), and the block it is.
+    /// </summary>
+    public static readonly (string Id, string Words, string Arg, BlockKind Block)[] Subjects =
+    [
+        ("flag", "a flag", "flag", FlagIs), ("map", "the map", "", GameIs), ("age", "Link's age", "", GameIs),
+        ("hearts", "Link's hearts", "", LinkIs), ("max-hearts", "Link's most hearts", "", LinkIs),
+        ("rupees", "Link's rupees", "", LinkIs), ("magic", "Link's magic", "", MagicIs),
+        ("item", "how many Link holds of", "item", ItemHeld),
+    ];
+
+    /// <summary>The comparisons a subject takes, in the order its choice shows them.</summary>
+    public static string[] OpsFor(string subject) => subject switch
+    {
+        "flag" => ["eq", "ne", "gt", "ge", "lt", "le", "true", "false"],
+        "map" or "age" => ["eq", "ne"],
+        _ => ["eq", "ne", "gt", "ge", "lt", "le"],
+    };
+
+    /// <summary>The words of a comparison for a subject: a map or an age "is" or "is not" one.</summary>
+    public static string OpWords(string subject, string op) => (subject, op) switch
+    {
+        ("map" or "age", "eq") => "is",
+        ("map" or "age", "ne") => "is not",
+        _ => Ops.FirstOrDefault(item => item.Op == op).Words ?? op,
+    };
+
+    /// <summary>The operator a comparison shows in a condition's line of code.</summary>
+    static string OpCode(string op) => op switch
+    {
+        "ne" => "!=", "gt" => ">", "ge" => ">=", "lt" => "<", "le" => "<=", _ => "==",
+    };
+
+    /// <summary>The tests of conditions (groups not counted), in order.</summary>
+    public static IEnumerable<BlockCondition> Tests(IEnumerable<BlockCondition> conditions) =>
+        conditions.SelectMany(item => item.IsGroup ? Tests(item.Children) : [item]);
 
     static readonly JsonSerializerOptions Json = new()
     {
@@ -161,7 +216,8 @@ public static class Blocks
     {
         yield return TriggerKinds.FirstOrDefault(item => item.Kind == row.When.Kind).Block ?? FlagChanges;
         if (row.When.Kind == "flag" && row.If.Op != "any") yield return NewValue;
-        if (row.And.Count > 0) yield return FlagIs;
+        foreach (var test in Tests(row.And))
+            if (Subjects.FirstOrDefault(item => item.Id == test.Subject).Block is { } block) yield return block;
         foreach (var action in row.Then)
             if (action is { Kind: "link", Name: "magic" }) yield return ChangeMagic;
             else if (ActionKinds.FirstOrDefault(item => item.Kind == action.Kind).Block is { } block) yield return block;
@@ -282,6 +338,16 @@ public static class Blocks
                 if (row["then"] is JsonObject then)
                     row["then"] = new JsonArray(new JsonObject { ["kind"] = "log", ["text"] = (string?)then["text"] ?? "" });
             }
+            // Format 3's conditions were all flags; a test names its subject now. (Undo's text has no format, and its
+            // tests already have a subject, so they are left as they are.)
+            if (row["and"] is JsonArray ands)
+                foreach (var test in ands.OfType<JsonObject>())
+                    if (test["subject"] is null && test["flag"] is not null)
+                    {
+                        test["subject"] = "flag";
+                        test["arg"] = (string?)test["flag"] ?? "";
+                        test.Remove("flag");
+                    }
             if (row["then"] is JsonArray actions)
                 foreach (var action in actions.OfType<JsonObject>())
                     if ((string?)action["kind"] is "set-life" or "set-rupees")
@@ -411,16 +477,27 @@ public static class Blocks
                 problems.Add("Choose what the rule waits for.");
                 break;
         }
-        if (row.And.Count > MostConditions) problems.Add($"At most {MostConditions} conditions.");
-        for (int i = 0; i < row.And.Count; i++)
+        int tests = Tests(row.And).Count();
+        if (tests > MostConditions) problems.Add($"At most {MostConditions} conditions.");
+        int number = 0;
+        void CheckAll(List<BlockCondition> items, int depth)
         {
-            var and = row.And[i];
-            string label = $"Condition {i + 1}";
-            if (and.Flag.Trim().Length == 0) problems.Add($"{label}: name the flag.");
-            else if (!FlagHooks.ValidFlag(and.Flag.Trim())) problems.Add($"{label}: a flag's name has letters, digits, _ and . only.");
-            if (and.Op == "any" || !Ops.Any(item => item.Op == and.Op)) problems.Add($"{label}: choose how the flag is compared.");
-            else if (NeedsNumber(and.Op) && !ValidNumber(and.Value, out _)) problems.Add($"{label}: the number to compare with is not a number.");
+            foreach (var item in items)
+            {
+                if (item.IsGroup)
+                {
+                    if (item.Group is not ("any" or "all")) problems.Add("Choose whether a group needs any or all of its conditions.");
+                    if (item.Children.Count == 0) problems.Add("A group has no conditions: add one, or take the group away.");
+                    if (depth >= DeepestGroup) problems.Add($"Groups go at most {DeepestGroup} deep.");
+                    CheckAll(item.Children, depth + 1);
+                    continue;
+                }
+                number++;
+                string label = $"Condition {number}";
+                problems.AddRange(ProblemsOf(item).Select(text => $"{label}: {text}"));
+            }
         }
+        CheckAll(row.And, 1);
         if (row.Then.Count == 0) problems.Add("Add something to do.");
         if (row.Then.Count > MostActions) problems.Add($"At most {MostActions} things to do.");
         for (int i = 0; i < row.Then.Count; i++)
@@ -484,6 +561,115 @@ public static class Blocks
         return problems;
     }
 
+    /// <summary>A new test of a subject, with a comparison and a value that suit it.</summary>
+    public static BlockCondition NewTest(string subject = "flag") => subject switch
+    {
+        "map" => new("map", "", "eq", "KokiriForest_Child"),
+        "age" => new("age", "", "eq", "child"),
+        "hearts" or "max-hearts" => new(subject, "", "ge", "3"),
+        "item" => new("item", "Item_Bomb", "ge", "1"),
+        "flag" => new("flag", "", "eq", "1"),
+        _ => new(subject, "", "ge", "1"),
+    };
+
+    /// <summary>
+    /// The conditions with the one at <paramref name="path"/> (indexes from the top, then into groups) changed, or
+    /// taken away when <paramref name="change"/> gives null.
+    /// </summary>
+    public static List<BlockCondition> ChangeAt(IReadOnlyList<BlockCondition> items, IReadOnlyList<int> path, Func<BlockCondition, BlockCondition?> change)
+    {
+        var list = items.ToList();
+        if (path.Count == 0 || path[0] < 0 || path[0] >= list.Count) return list;
+        if (path.Count == 1)
+        {
+            if (change(list[path[0]]) is { } changed) list[path[0]] = changed;
+            else list.RemoveAt(path[0]);
+            return list;
+        }
+        var group = list[path[0]];
+        list[path[0]] = group with { Items = ChangeAt(group.Children, [.. path.Skip(1)], change) };
+        return list;
+    }
+
+    /// <summary>The conditions with one more at the end of the group at <paramref name="path"/> (the top when the path is empty).</summary>
+    public static List<BlockCondition> AddAt(IReadOnlyList<BlockCondition> items, IReadOnlyList<int> path, BlockCondition item) =>
+        path.Count == 0 ? [.. items, item] : ChangeAt(items, path, group => group with { Items = [.. group.Children, item] });
+
+    /// <summary>What is wrong with one test of a condition, in the words the row shows; empty when it is complete.</summary>
+    public static List<string> ProblemsOf(BlockCondition test)
+    {
+        var problems = new List<string>();
+        string arg = test.Arg.Trim(), value = test.Value.Trim();
+        if (!Subjects.Any(item => item.Id == test.Subject)) { problems.Add("choose what to test."); return problems; }
+        if (!OpsFor(test.Subject).Contains(test.Op)) { problems.Add("choose how it is compared."); return problems; }
+        switch (test.Subject)
+        {
+            case "flag":
+                if (arg.Length == 0) problems.Add("name the flag.");
+                else if (!FlagHooks.ValidFlag(arg)) problems.Add("a flag's name has letters, digits, _ and . only.");
+                break;
+            case "item":
+                if (!TypeName.IsMatch(arg)) problems.Add("name the item, such as Item_Bomb (letters, digits and _).");
+                break;
+            case "map":
+                if (!MapName.IsMatch(value)) problems.Add("name the map, such as KokiriForest_Child.");
+                return problems;
+            case "age":
+                if (value is not ("child" or "adult")) problems.Add("Link's age is child or adult.");
+                return problems;
+        }
+        if (NeedsNumber(test.Op))
+        {
+            if (!ValidNumber(value, out double number)) problems.Add("the number to compare with is not a number.");
+            else if (test.Subject is "hearts" or "max-hearts" && number * 4 != Math.Floor(number * 4)) problems.Add("hearts go by quarters (0.25).");
+            else if (test.Subject is "rupees" or "magic" or "item" && number != Math.Floor(number)) problems.Add("the number is a whole number.");
+        }
+        return problems;
+    }
+
+    /// <summary>One test or group in words: "Link's hearts is at least 4", "(the map is A or the map is B)".</summary>
+    public static string Words(BlockCondition item, bool top = false)
+    {
+        if (item.IsGroup)
+        {
+            string inner = string.Join(item.Group == "any" ? " or " : " and ", item.Children.Select(child => Words(child)));
+            return top || item.Children.Count < 2 ? inner : "(" + inner + ")";
+        }
+        string subject = item.Subject switch
+        {
+            "flag" => item.Arg.Trim(), "item" => "how many Link holds of " + item.Arg.Trim(),
+            _ => Subjects.FirstOrDefault(entry => entry.Id == item.Subject).Words ?? item.Subject,
+        };
+        return $"{subject} {OpWords(item.Subject, item.Op)}{(NeedsNumber(item.Op) || item.Subject is "map" or "age" ? " " + item.Value.Trim() : "")}";
+    }
+
+    /// <summary>
+    /// A rule's conditions as one line of code, to show under them: <c>(game.map == "A" || game.map == "B") &amp;&amp; Link.hearts &gt;= 4</c>.
+    /// Empty when there are none.
+    /// </summary>
+    public static string ConditionLine(IReadOnlyList<BlockCondition> conditions) =>
+        conditions.Count == 0 ? "" : string.Join(" && ", conditions.Select(item => Line(item, conditions.Count > 1)));
+
+    static string Line(BlockCondition item, bool inner)
+    {
+        if (item.IsGroup)
+        {
+            string text = string.Join(item.Group == "any" ? " || " : " && ", item.Children.Select(child => Line(child, item.Children.Count > 1)));
+            return inner && item.Children.Count > 1 ? "(" + text + ")" : text;
+        }
+        string value = item.Value.Trim();
+        string left = item.Subject switch
+        {
+            "flag" => $"flags[\"{item.Arg.Trim()}\"]", "map" => "game.map", "age" => "Link.age",
+            "item" => $"Link.holds(\"{item.Arg.Trim()}\")", "max-hearts" => "Link.maxHearts", _ => "Link." + item.Subject,
+        };
+        return item.Op switch
+        {
+            "true" => left, "false" => "!" + left,
+            _ => $"{left} {OpCode(item.Op)} {(item.Subject is "map" or "age" ? "\"" + value + "\"" : value)}",
+        };
+    }
+
     // ---- words ----
 
     static string Number(string text) => double.Parse(text.Trim(), CultureInfo.InvariantCulture).ToString("R", CultureInfo.InvariantCulture);
@@ -522,8 +708,8 @@ public static class Blocks
             _ => $"When {arg} changes",
         };
         if (row.When.Kind == "flag" && row.If.Op != "any") text += $", if the new value {Ops.First(item => item.Op == row.If.Op).Words}{(NeedsNumber(row.If.Op) ? " " + row.If.Value.Trim() : "")}";
-        foreach (var and in row.And)
-            text += $", and {and.Flag.Trim()} {Ops.FirstOrDefault(item => item.Op == and.Op).Words ?? and.Op}{(NeedsNumber(and.Op) ? " " + and.Value.Trim() : "")}";
+        if (row.And.Count > 0)
+            text += (row.When.Kind == "flag" && row.If.Op != "any" ? ", and " : ", if ") + string.Join(" and ", row.And.Select(item => Words(item, row.And.Count == 1)));
         return text + ", " + (row.Then.Count == 0 ? "do nothing" : string.Join(", then ", row.Then.Select(Phrase)));
     }
 
@@ -574,7 +760,8 @@ public static class Blocks
     static string Check(string value, string op, string number) => op switch
     {
         "true" => $"{value} !== 0", "false" => $"{value} === 0",
-        "gt" => $"{value} > {Number(number)}", "lt" => $"{value} < {Number(number)}", _ => $"{value} === {Number(number)}",
+        "gt" => $"{value} > {Number(number)}", "lt" => $"{value} < {Number(number)}", "ne" => $"{value} !== {Number(number)}",
+        "ge" => $"{value} >= {Number(number)}", "le" => $"{value} <= {Number(number)}", _ => $"{value} === {Number(number)}",
     };
 
     /// <summary>The code of one thing a rule does.</summary>
@@ -589,6 +776,31 @@ public static class Blocks
             + $"{(action.Name == "hearts" ? (double.Parse(action.Number.Trim(), CultureInfo.InvariantCulture) * 4).ToString("R", CultureInfo.InvariantCulture) : Number(action.Number))});",
         _ => "",
     };
+
+    /// <summary>The code of a condition: a test, or a group in brackets when it stands beside others.</summary>
+    static string Expression(BlockCondition item, bool inner)
+    {
+        if (item.IsGroup)
+        {
+            string text = string.Join(item.Group == "any" ? " || " : " && ", item.Children.Select(child => Expression(child, item.Children.Count > 1)));
+            return inner && item.Children.Count > 1 ? "(" + text + ")" : text;
+        }
+        string value = item.Value.Trim();
+        return item.Subject switch
+        {
+            "flag" => Check($"read({Quote(item.Arg.Trim())})", item.Op, value),
+            "map" => $"state().map {(item.Op == "ne" ? "!==" : "===")} {Quote(value)}",
+            "age" => $"state().age {(item.Op == "ne" ? "!==" : "===")} {Quote(value)}",
+            "hearts" => Check("stat(\"life\")", item.Op, Quarters(value)),
+            "max-hearts" => Check("stat(\"maxLife\")", item.Op, Quarters(value)),
+            "rupees" => Check("stat(\"rupees\")", item.Op, value),
+            "magic" => Check("magic()", item.Op, value),
+            _ => Check($"held({Quote(item.Arg.Trim())})", item.Op, value),
+        };
+
+        static string Quarters(string hearts) =>
+            (double.Parse(hearts, CultureInfo.InvariantCulture) * 4).ToString("R", CultureInfo.InvariantCulture);
+    }
 
     /// <summary>The generated script for the rows and rules. One that is not complete is left out of the code and says why.</summary>
     public static BlocksCode Compile(IReadOnlyList<BlockRow> rows, IReadOnlyList<DamageBlock>? rules = null)
@@ -609,7 +821,11 @@ public static class Blocks
         var done = complete.Select(i => rows[i]).ToList();
         var actions = done.SelectMany(row => row.Then.Select(action => action.Kind)).ToHashSet();
         bool flagRows = done.Any(row => row.When.Kind == "flag"), mapRows = done.Any(row => row.When.Kind == "map"),
-            itemRows = done.Any(row => row.When.Kind == "item"), reads = done.Any(row => row.And.Count > 0);
+            itemRows = done.Any(row => row.When.Kind == "item");
+        var tested = done.SelectMany(row => Tests(row.And)).Select(test => test.Subject).ToHashSet();
+        bool reads = tested.Contains("flag"), readsGame = tested.Contains("map") || tested.Contains("age"),
+            readsLink = tested.Overlaps(["hearts", "max-hearts", "rupees"]), readsMagic = tested.Contains("magic"),
+            readsItems = tested.Contains("item");
         bool setsFlags = actions.Contains("set-flag"), spawns = actions.Contains("spawn"),
             setsLink = actions.Contains("link"),
             changesMagic = done.Any(row => row.Then.Any(action => action is { Kind: "link", Name: "magic" })),
@@ -618,14 +834,15 @@ public static class Blocks
         bool waits = setsFlags || takes || spawns || setsLink;
 
         var game = new List<string>();
-        if (flagRows || reads || setsFlags || changesMagic) game.Add("flags");
+        if (flagRows || reads || setsFlags || changesMagic || readsMagic) game.Add("flags");
         if (flagRows) game.Add("flagChanged");
         if (flagRows || mapRows) game.Add("mapLoaded");
-        if (waits) game.AddRange(["state", "update"]);
+        if (waits || readsGame) game.Add("state");
+        if (waits) game.Add("update");
         if (game.Count > 0) code.Add($"import {{ {string.Join(", ", game)} }} from \"longshot/game\";");
         if (done.Count > 0) code.Add("import log from \"longshot/log\";");
-        if (itemRows || gives || takes) code.Add("import items from \"longshot/items\";");
-        if (spawns || setsLink) code.Add("import player from \"longshot/player\";");
+        if (itemRows || gives || takes || readsItems) code.Add("import items from \"longshot/items\";");
+        if (spawns || setsLink || readsLink) code.Add("import player from \"longshot/player\";");
         if (spawns) code.Add("import actors from \"longshot/actors\";");
         var sides = completeRules.Select(j => rules[j].Side).Distinct().Order(StringComparer.Ordinal).ToList();
         if (sides.Count > 0)
@@ -666,6 +883,33 @@ public static class Blocks
                 "// A flag the game does not have reads as 0.",
                 "function read(flag: string): number {",
                 "  try { return flags.has(flag) ? flags.get(flag) : 0; } catch { return 0; }",
+                "}",
+                "",
+            ]);
+        if (readsLink)
+            code.AddRange(
+            [
+                "// Link's hearts (life, in quarters), most hearts or rupees now; no Link (the title screen) reads as 0.",
+                "function stat(what: \"life\" | \"maxLife\" | \"rupees\"): number {",
+                "  try { return player.state()?.[what] ?? 0; } catch { return 0; }",
+                "}",
+                "",
+            ]);
+        if (readsMagic)
+            code.AddRange(
+            [
+                "// Link's magic is the game's PlayerStatus.MP counter (a full meter read 480); a game without it reads as 0.",
+                "function magic(): number {",
+                "  try { return flags.has(\"PlayerStatus.MP\") ? flags.get(\"PlayerStatus.MP\") : 0; } catch { return 0; }",
+                "}",
+                "",
+            ]);
+        if (readsItems)
+            code.AddRange(
+            [
+                "// How many of an item Link holds; none, or no save loaded, reads as 0.",
+                "function held(item: string): number {",
+                "  try { return items.held(item) ?? 0; } catch { return 0; }",
                 "}",
                 "",
             ]);
@@ -810,7 +1054,8 @@ public static class Blocks
             if (kind == "flag" && row.If.Op != "any") checks.Add(Check("e.value", row.If.Op, row.If.Value));
             if (kind == "map" && arg.Length > 0) checks.Add($"e.map === {Quote(arg)}");
             if (kind == "item" && arg.Length > 0) checks.Add($"e.item === {Quote(arg)}");
-            foreach (var and in row.And) checks.Add(Check($"read({Quote(and.Flag.Trim())})", and.Op, and.Value));
+            bool beside = row.And.Count > 1 || checks.Count > 0;
+            checks.AddRange([.. row.And.Select(item => Expression(item, beside))]);
             code.Add(kind switch
             {
                 "map" => "mapLoaded.on((e) => {",
