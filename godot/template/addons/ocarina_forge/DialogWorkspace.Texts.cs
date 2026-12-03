@@ -16,7 +16,7 @@ public partial class DialogWorkspace
     readonly Label _guessNote = new()
     {
         AutowrapMode = TextServer.AutowrapMode.WordSmart, CustomMinimumSize = new Vector2(180, 0), Visible = false,
-        Modulate = new Color(1f, 0.85f, 0.45f),
+        Modulate = ForgeUi.Role(ForgeRole.If),
     };
     string _guessKey = "";
     readonly Label _textKey = new() { AutowrapMode = TextServer.AutowrapMode.Arbitrary, CustomMinimumSize = new Vector2(180, 0) };
@@ -108,7 +108,7 @@ public partial class DialogWorkspace
         _replaceSize.Text = size.Boxes == 0 ? ""
             : $"{size.Boxes} box{(size.Boxes > 1 ? "es" : "")}, longest line {size.LongestLine} of {DialogEditing.LineWidth}"
               + (size.Fits ? "" : "\nThe game's boxes hold 3 lines of 73 characters. What does not fit may be cut off.");
-        _replaceSize.Modulate = size.Fits ? new Color(1, 1, 1, 0.6f) : new Color(1f, 0.7f, 0.4f);
+        _replaceSize.Modulate = size.Fits ? ForgeUi.Muted : ForgeUi.Role(ForgeRole.If);
     }
 
     /// <summary>The key of the text the fields are for: the card's, or the one picked for Navi's balloon.</summary>

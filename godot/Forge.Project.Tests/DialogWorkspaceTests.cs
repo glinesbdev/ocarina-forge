@@ -148,6 +148,12 @@ public sealed class DialogWorkspaceTests : IDisposable
         	for i in frames:
         		await get_tree().process_frame
 
+        func find_text(root, text):
+        	for node in walk(root):
+        		if node is Label and node.text == text:
+        			return true
+        	return false
+
         func walk(node):
         	var found = []
         	var pending = [node]
@@ -207,6 +213,34 @@ public sealed class DialogWorkspaceTests : IDisposable
         		fail("the game's line is not shown")
         	if not shown.any(func(text): return text.begins_with("Goes on at Cam1")):
         		fail("the second answer does not link to Cam1")
+        	# The design language: the flow's cards are shared cards with a kind icon, a name and a badge.
+        	var flow_cards = []
+        	var inserts = []
+        	for node in walk(dialog):
+        		if node.name == "FlowCard" and node is PanelContainer:
+        			flow_cards.append(node)
+        		if node.name == "Insert" and node is MenuButton:
+        			inserts.append(node)
+        	if flow_cards.size() < 3:
+        		fail("the flow's cards are not shared cards: %d" % flow_cards.size())
+        	for card in flow_cards:
+        		if card.find_child("Header", true, false) == null or card.find_child("KindIcon", true, false) == null:
+        			fail("a flow card has no header or kind icon")
+        			break
+        	var game_badges = 0
+        	for card in flow_cards:
+        		var badge = card.find_child("Badge", true, false)
+        		if badge != null and badge.visible and find_text(badge, "Game"):
+        			game_badges += 1
+        	if game_badges == 0:
+        		fail("no flow card says Game in a badge")
+        	if inserts.is_empty() or inserts[0].text != "" or inserts[0].icon == null:
+        		fail("the + insert points are not icon buttons")
+        	for name in ["SelectedCard", "Characters", "Conversations", "TopBar"]:
+        		if dialog.find_child(name, true, false) == null:
+        			fail("the Dialog tab has no " + name + " card or bar")
+        	if dialog.find_child("Footer", true, false) == null:
+        		fail("the Dialog tab has no footer")
         	await go_to_folded(dialog)
         	await change_a_line(dialog)
         	await change_game_text(dialog)
@@ -286,7 +320,7 @@ public sealed class DialogWorkspaceTests : IDisposable
 
         # A + adds a line, the fields change it, and undo and redo take it out and put it back.
         func change_a_line(dialog):
-        	var add = button_of(dialog, "+", "Add a line or a flag")
+        	var add = button_of(dialog, "", "Add a line or a flag")
         	var field
         	for node in walk(dialog):
         		if node is TextEdit and node.placeholder_text.begins_with("What the character says"):

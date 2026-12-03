@@ -182,6 +182,8 @@ public partial class CharacterWorkspace : HSplitContainer
 
     void ClearPage()
     {
+        _section = null;
+        _page.AddThemeConstantOverride("separation", ForgeUi.Px(ForgeUi.CardGap));
         foreach (var child in _page.GetChildren())
         {
             _page.RemoveChild(child);
@@ -205,21 +207,21 @@ public partial class CharacterWorkspace : HSplitContainer
     void Draw(CharacterProfile profile)
     {
         _page.AddChild(new Label { Text = profile.Gyaml, ThemeTypeVariation = "HeaderLarge" });
-        _page.AddChild(Wrapped($"{Pretty(profile.Category)}. {Walking(profile)}"));
+        Into.AddChild(Wrapped($"{Pretty(profile.Category)}. {Walking(profile)}"));
 
         Section($"Maps ({profile.Maps.Count})");
-        if (profile.Maps.Count == 0) _page.AddChild(Wrapped("No map of the game places this character."));
+        if (profile.Maps.Count == 0) Into.AddChild(Wrapped("No map of the game places this character."));
         foreach (var map in profile.Maps)
-            _page.AddChild(Wrapped($"{map.Name} ({map.Age}){(map.Count > 1 ? $", placed {map.Count} times" : "")}"));
+            Into.AddChild(Wrapped($"{map.Name} ({map.Age}){(map.Count > 1 ? $", placed {map.Count} times" : "")}"));
 
         Section($"Dialog ({profile.Conversations.Count} conversations)");
         if (profile.Conversations.Count == 0)
-            _page.AddChild(Wrapped("The game names no conversation for this character. Search for a flow by name in the Dialog tab."));
+            Into.AddChild(Wrapped("The game names no conversation for this character. Search for a flow by name in the Dialog tab."));
         foreach (var talk in profile.Conversations) DrawConversation(talk);
 
         Section($"Scripts ({profile.Scripts.Count} places in your mod)");
         if (profile.Scripts.Count == 0)
-            _page.AddChild(Wrapped("No script of your mod names this character or its conversations. The Scripts tab makes one."));
+            Into.AddChild(Wrapped("No script of your mod names this character or its conversations. The Scripts tab makes one."));
         foreach (var mention in profile.Scripts)
         {
             var open = new Godot.Button
@@ -228,12 +230,12 @@ public partial class CharacterWorkspace : HSplitContainer
                 ClipText = true, TooltipText = "Open in the Scripts tab",
             };
             open.Pressed += () => OpenIn("Scripts", "OpenScript", mention.File, mention.Line);
-            _page.AddChild(open);
+            Into.AddChild(open);
         }
 
         DrawBehaviour(profile);
         DrawAnimations(profile);
-        foreach (string note in profile.Notes) _page.AddChild(Wrapped("Note: " + note));
+        foreach (string note in profile.Notes) Into.AddChild(Wrapped("Note: " + note));
     }
 
     void DrawConversation(CharacterConversation talk)
@@ -245,14 +247,14 @@ public partial class CharacterWorkspace : HSplitContainer
         open.Pressed += () => OpenIn("Dialog", "OpenFlow", talk.Talk.Flow, talk.Talk.Entry);
         bar.AddChild(open);
         if (talk.Changed) bar.AddChild(new Label { Text = "changed by your project" });
-        _page.AddChild(bar);
-        _page.AddChild(Wrapped($"Starts: {talk.Talk.When.Replace("; ", ", or ")}. {talk.LineCount} lines."));
+        Into.AddChild(bar);
+        Into.AddChild(Wrapped($"Starts: {talk.Talk.When.Replace("; ", ", or ")}. {talk.LineCount} lines."));
         var rest = new VBoxContainer { Visible = false };
         for (int i = 0; i < talk.Lines.Count; i++)
         {
             var line = Wrapped($"  {talk.Lines[i].Text.ReplaceLineEndings(" ")}");
             line.TooltipText = talk.Lines[i].Step;
-            (i < FirstLines ? _page : rest).AddChild(line);
+            (i < FirstLines ? Into : rest).AddChild(line);
         }
         if (talk.Lines.Count > FirstLines)
         {
@@ -262,12 +264,12 @@ public partial class CharacterWorkspace : HSplitContainer
                 rest.Visible = !rest.Visible;
                 more.Text = rest.Visible ? "Show fewer" : $"Show the other {talk.Lines.Count - FirstLines}";
             };
-            _page.AddChild(more);
-            _page.AddChild(rest);
+            Into.AddChild(more);
+            Into.AddChild(rest);
         }
         else rest.QueueFree();
         if (talk.LineCount > talk.Lines.Count)
-            _page.AddChild(Wrapped($"  (the first {talk.Lines.Count} of {talk.LineCount} lines)"));
+            Into.AddChild(Wrapped($"  (the first {talk.Lines.Count} of {talk.LineCount} lines)"));
     }
 
     /// <summary>
@@ -279,10 +281,10 @@ public partial class CharacterWorkspace : HSplitContainer
         Section($"Behaviour ({profile.Behaviour.Count} trees)");
         if (profile.Behaviour.Count == 0)
         {
-            _page.AddChild(Wrapped("The dump names no behaviour tree for this actor."));
+            Into.AddChild(Wrapped("The dump names no behaviour tree for this actor."));
             return;
         }
-        _page.AddChild(Wrapped("Read from the game's behaviour trees. Shared trees (from the shared AI pack) are used by many actors."));
+        Into.AddChild(Wrapped("Read from the game's behaviour trees. Shared trees (from the shared AI pack) are used by many actors."));
         foreach (var tree in profile.Behaviour)
         {
             var body = new VBoxContainer { Visible = false };
@@ -301,7 +303,7 @@ public partial class CharacterWorkspace : HSplitContainer
                     body.AddChild(editor = ConstantsEditor(profile.Gyaml, tree.File));
                 toggle.Text = $"{(body.Visible ? "▾" : "▸")} {title}  ({tree.Nodes} nodes, {tree.Commands.Count} commands)";
             };
-            _page.AddChild(toggle);
+            Into.AddChild(toggle);
             if (tree.Problem.Length > 0) body.AddChild(Wrapped("  " + tree.Problem));
             if (tree.Commands.Count > 0)
                 body.AddChild(Wrapped("  Can start at: " + string.Join(", ", tree.Commands.Take(14))
@@ -339,7 +341,7 @@ public partial class CharacterWorkspace : HSplitContainer
                 else body.AddChild(label);
             }
             if (tree.Data.Count > 30) body.AddChild(Wrapped($"  and {tree.Data.Count - 30} more"));
-            _page.AddChild(body);
+            Into.AddChild(body);
         }
     }
 
@@ -482,12 +484,12 @@ public partial class CharacterWorkspace : HSplitContainer
         Section($"Animations ({profile.Clips.Count})");
         if (!profile.ModelFound)
         {
-            _page.AddChild(Wrapped("The dump holds no model for this actor, so it has no animations to list."));
+            Into.AddChild(Wrapped("The dump holds no model for this actor, so it has no animations to list."));
             return;
         }
         if (profile.Clips.Count == 0)
         {
-            _page.AddChild(Wrapped("The model has no animations."));
+            Into.AddChild(Wrapped("The model has no animations."));
             return;
         }
         var filter = new LineEdit { PlaceholderText = "Part of an animation's name", ClearButtonEnabled = true };
@@ -512,15 +514,15 @@ public partial class CharacterWorkspace : HSplitContainer
                 Text = "Play in Godot's animation editor", TooltipText = $"Opens {scene} and selects its AnimationPlayer, so the editor's own Animation panel plays the clips.",
             };
             preview.Pressed += () => Try(() => Preview(scene, ""));
-            _page.AddChild(preview);
-            _page.AddChild(Wrapped("Choose a clip below to open it in that panel."));
+            Into.AddChild(preview);
+            Into.AddChild(Wrapped("Choose a clip below to open it in that panel."));
             clips.ItemActivated += at => Try(() => Preview(scene, clips.GetItemMetadata((int)at).AsString()));
         }
         else
-            _page.AddChild(Wrapped("The project has no model of this actor yet (a map that places it makes one), so there is nothing to play."));
-        _page.AddChild(filter);
-        _page.AddChild(clips);
-        _page.AddChild(Wrapped("Lengths assume the game's 30 frames a second."));
+            Into.AddChild(Wrapped("The project has no model of this actor yet (a map that places it makes one), so there is nothing to play."));
+        Into.AddChild(filter);
+        Into.AddChild(clips);
+        Into.AddChild(Wrapped("Lengths assume the game's 30 frames a second."));
     }
 
     /// <summary>
@@ -562,10 +564,17 @@ public partial class CharacterWorkspace : HSplitContainer
         "npc" => "A person", "enemy" => "An enemy", "animal" => "An animal", _ => "An actor",
     };
 
+    /// <summary>Where the page's lines go: the open section's card, else the page itself.</summary>
+    Control Into => _section ?? _page;
+
+    Control? _section;
+
+    /// <summary>A section of a character's page is a card of the design language (docs/research/editor-design-language.md).</summary>
     void Section(string title)
     {
-        _page.AddChild(new HSeparator());
-        _page.AddChild(new Label { Text = title, ThemeTypeVariation = "HeaderMedium" });
+        var card = new ForgeCard(title, editable: false) { Name = "Section" };
+        _page.AddChild(card);
+        _section = card.Body;
     }
 
     static Label Wrapped(string text) => new()

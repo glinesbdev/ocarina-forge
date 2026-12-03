@@ -13,10 +13,11 @@ public partial class BlocksPanel : HSplitContainer
 {
     sealed class RowView
     {
-        public PanelContainer Panel = null!;
+        public ForgeCard Panel = null!;
         public OptionButton Trigger = null!, Subject = null!, Op = null!, Action = null!;
-        public LineEdit Flag = null!, Value = null!, Text = null!;
-        public Label Error = null!, Chip = null!;
+        public LineEdit Flag = null!, Value = null!, Text = null!, Name = null!;
+        public ForgeError Error = null!;
+        public ForgeButton Up = null!, Down = null!;
     }
 
     readonly VBoxContainer _list = new() { SizeFlagsHorizontal = SizeFlags.ExpandFill };
@@ -25,16 +26,18 @@ public partial class BlocksPanel : HSplitContainer
         Editable = false, SizeFlagsHorizontal = SizeFlags.ExpandFill, SizeFlagsVertical = SizeFlags.ExpandFill,
         CustomMinimumSize = new Vector2(380, 0), GuttersDrawLineNumbers = true, TooltipText = "The code the blocks make. Read only.",
     };
-    readonly Button _add = new() { Text = "Add a row" };
-    readonly Button _undo = new() { Text = "Undo", Disabled = true };
-    readonly Button _redo = new() { Text = "Redo", Disabled = true };
-    readonly Button _convert = new()
+    readonly ForgeButton _add = ForgeUi.Button(ForgeButtonKind.Primary, "Add a row", "Add", "Add a rule: when, if, then.", "AddRow");
+    readonly ForgeButton _undo = ForgeUi.Button(ForgeButtonKind.Icon, "", "UndoRedo", "Undo the last change", "Undo");
+    readonly ForgeButton _redo = ForgeUi.Button(ForgeButtonKind.Icon, "", "Redo", "Redo the change that was undone", "Redo");
+    readonly ForgeButton _convert = ForgeUi.Button(ForgeButtonKind.Secondary, "Convert to script", "Save",
+        "Makes a script of your own from this code and takes the blocks away. It cannot be turned back into blocks.", "Convert");
+    readonly LineEdit _convertName = new()
     {
-        Text = "Convert to script",
-        TooltipText = "Makes a script of your own from this code and takes the blocks away. It cannot be turned back into blocks.",
+        Name = "ConvertName", Text = "my-blocks.ts", CustomMinimumSize = new Vector2(ForgeUi.Px(150), 0),
+        TooltipText = "The name of the script Convert to script makes, in mod/src.",
     };
-    readonly LineEdit _convertName = new() { Text = "my-blocks.ts", CustomMinimumSize = new Vector2(150, 0) };
-    readonly Label _status = new() { AutowrapMode = TextServer.AutowrapMode.WordSmart, CustomMinimumSize = new Vector2(300, 0) };
+    readonly ForgeFooter _footer = new();
+    readonly Label _status = ForgeUi.Hint("");
     readonly Label _empty = new()
     {
         Text = "No rows yet. Add a row, or press React with a block next to a flag in a character's Behaviour section.",
@@ -57,32 +60,29 @@ public partial class BlocksPanel : HSplitContainer
         Name = "Blocks";
         SizeFlagsHorizontal = SizeFlags.ExpandFill;
         SizeFlagsVertical = SizeFlags.ExpandFill;
-        var left = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill, CustomMinimumSize = new Vector2(520, 0) };
-        var bar = new HBoxContainer();
-        bar.AddChild(new Label { Text = "Blocks of your mod", SizeFlagsHorizontal = SizeFlags.ExpandFill });
-        bar.AddChild(_add);
-        bar.AddChild(_undo);
-        bar.AddChild(_redo);
-        left.AddChild(bar);
+        var left = new ForgePanel("Blocks of your mod") { Name = "Panel", CustomMinimumSize = new Vector2(ForgeUi.Px(760), 0) };
+        left.Tools.AddChild(_undo);
+        left.Tools.AddChild(_redo);
+        left.Tools.AddChild(ForgeUi.Divider());
+        left.Tools.AddChild(_add);
         var scroll = new ScrollContainer
         {
             SizeFlagsVertical = SizeFlags.ExpandFill, HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled,
             SizeFlagsHorizontal = SizeFlags.ExpandFill,
         };
         scroll.AddChild(_list);
-        left.AddChild(scroll);
-        var foot = new HBoxContainer();
-        foot.AddChild(_convertName);
-        foot.AddChild(_convert);
-        left.AddChild(foot);
-        left.AddChild(_status);
-        left.AddChild(_palette);
+        left.Content.AddChild(scroll);
+        left.Content.AddChild(_status);
+        left.Content.AddChild(_palette);
+        _footer.Controls.AddChild(_convertName);
+        _footer.Controls.AddChild(_convert);
+        left.SetFooter(_footer);
         AddChild(_data);
         _palette.Use(_data);
         _data.Changed += Rewarn;
         AddChild(left);
         var right = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
-        right.AddChild(new Label { Text = "The code these blocks make (src/blocks-main.generated.ts)" });
+        right.AddChild(ForgeUi.Hint("The code these blocks make (src/blocks-main.generated.ts)", wrap: false));
         right.AddChild(_code);
         AddChild(right);
 
@@ -98,6 +98,7 @@ public partial class BlocksPanel : HSplitContainer
         catch (Exception ex) when (ex is InvalidOperationException or IOException or UnauthorizedAccessException)
         {
             _status.Text = ex.Message;
+            _footer.NotSaved(ex.Message);
         }
     }
 
@@ -153,9 +154,12 @@ public partial class BlocksPanel : HSplitContainer
         var sync = Blocks.Save(_project, _rows);
         ShowCode(sync.Code);
         for (int i = 0; i < _views.Count && i < sync.Code.Problems.Count; i++) ShowProblems(i, sync.Code.Problems[i]);
+        for (int i = 0; i < _views.Count && i < _rows.Count; i++) Badge(i, _rows[i]);
         string permission = ModScripts.Permissions(_project).Contains(Blocks.FlagChanges.Permission) && _rows.Count > 0
             ? "\nIt asks the player to allow state.read: the game asks once." : "";
         _status.Text = sync.Message + permission + (sync.Code.Warnings.Count > 0 ? "\n" + string.Join("\n", sync.Code.Warnings) : "");
+        // The rows are always kept; "Autosaved" is only said when the generated script was written too.
+        if (sync.Written) _footer.Saved(); else _footer.NotSaved(sync.Message);
         _undo.Disabled = _done.Count == 0;
         _redo.Disabled = _undone.Count == 0;
     }
@@ -185,6 +189,7 @@ public partial class BlocksPanel : HSplitContainer
             child.QueueFree();
         }
         _views.Clear();
+        _list.AddThemeConstantOverride("separation", ForgeUi.Px(ForgeUi.CardGap));
         if (_rows.Count == 0) _list.AddChild(_empty);
         for (int i = 0; i < _rows.Count; i++)
         {
@@ -194,105 +199,105 @@ public partial class BlocksPanel : HSplitContainer
         }
         var problems = Blocks.Compile(_rows).Problems;
         for (int i = 0; i < _views.Count; i++) ShowProblems(i, problems[i]);
+        for (int i = 0; i < _views.Count; i++) Badge(i, _rows[i]);
         _building = false;
         _undo.Disabled = _done.Count == 0;
         _redo.Disabled = _undone.Count == 0;
         Highlight();
     }
 
-    static Label Word(string text) => new() { Text = text, VerticalAlignment = VerticalAlignment.Center };
-
     RowView Build(int at)
     {
         var row = _rows[at];
-        var view = new RowView { Panel = new PanelContainer { Name = $"Row{at + 1}" } };
-        var box = new HBoxContainer();
-        var sentence = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
+        var view = new RowView { Panel = new ForgeCard(row.Name ?? "", true, Blocks.NameOf(row with { Name = null })) { Name = $"Row{at + 1}" } };
+        view.Name = view.Panel.NameEdit!;
 
-        var when = new HFlowContainer();
-        when.AddChild(Word("When"));
+        view.Up = ForgeUi.Button(ForgeButtonKind.Icon, "", "MoveUp", "Move this rule up", "Up");
+        view.Up.Disabled = at == 0;
+        view.Down = ForgeUi.Button(ForgeButtonKind.Icon, "", "MoveDown", "Move this rule down", "Down");
+        view.Down.Disabled = at == _rows.Count - 1;
+        var delete = ForgeUi.Button(ForgeButtonKind.Danger, "", "Remove", "Delete this rule", "Delete");
+        view.Panel.AddAction(view.Up);
+        view.Panel.AddAction(view.Down);
+        view.Panel.AddAction(delete);
+
+        var when = new ForgeRow(ForgeRole.When, "When") { JoinNext = true };
         view.Trigger = Choice(Blocks.Triggers.Select(item => item.Title), 0, Blocks.FlagChanges.Api);
-        when.AddChild(view.Trigger);
+        when.First.AddChild(view.Trigger);
         view.Flag = new LineEdit
         {
-            Text = row.When.Flag, PlaceholderText = "flag name", CustomMinimumSize = new Vector2(210, 0),
+            Text = row.When.Flag, PlaceholderText = "flag name", SizeFlagsHorizontal = SizeFlags.ExpandFill,
             TooltipText = "The game's name for the flag, such as Shop_SelectItemIndex or PlayerStatus.Life.",
         };
-        when.AddChild(view.Flag);
-        sentence.AddChild(when);
+        when.Second.AddChild(view.Flag);
+        view.Panel.Body.AddChild(when);
 
-        var iff = new HFlowContainer();
-        iff.AddChild(Word("If"));
+        var iff = new ForgeRow(ForgeRole.If, "If") { JoinNext = true };
         view.Subject = Choice(Blocks.Conditions.Select(item => "the new value"), 0, Blocks.NewValue.Api);
-        iff.AddChild(view.Subject);
+        iff.First.AddChild(view.Subject);
         view.Op = Choice(Blocks.Ops.Select(item => item.Words), Math.Max(0, Array.FindIndex(Blocks.Ops, item => item.Op == row.If.Op)), "");
-        iff.AddChild(view.Op);
-        view.Value = new LineEdit { Text = row.If.Value, CustomMinimumSize = new Vector2(70, 0), PlaceholderText = "number" };
-        iff.AddChild(view.Value);
-        sentence.AddChild(iff);
+        iff.Second.AddChild(view.Op);
+        view.Value = new LineEdit { Text = row.If.Value, CustomMinimumSize = new Vector2(ForgeUi.Px(90), 0), PlaceholderText = "number" };
+        iff.Second.AddChild(view.Value);
+        view.Panel.Body.AddChild(iff);
 
-        var then = new HFlowContainer();
-        then.AddChild(Word("Then"));
+        var then = new ForgeRow(ForgeRole.Then, "Then");
         view.Action = Choice(Blocks.Actions.Select(item => item.Title), 0, Blocks.WriteLog.Api);
-        then.AddChild(view.Action);
+        then.First.AddChild(view.Action);
         view.Text = new LineEdit
         {
-            Text = row.Then.Text, PlaceholderText = "what the line says", CustomMinimumSize = new Vector2(260, 0),
-            SizeFlagsHorizontal = SizeFlags.ExpandFill,
+            Text = row.Then.Text, PlaceholderText = "what the line says", SizeFlagsHorizontal = SizeFlags.ExpandFill,
             TooltipText = "{value} is the flag's new value, {previous} the one before, {flag} its name.",
         };
-        then.AddChild(view.Text);
-        sentence.AddChild(then);
+        then.Second.AddChild(view.Text);
+        view.Panel.Body.AddChild(then);
 
-        view.Error = new Label
-        {
-            AutowrapMode = TextServer.AutowrapMode.WordSmart, Modulate = new Color(1f, 0.55f, 0.55f), Visible = false,
-            CustomMinimumSize = new Vector2(300, 0),
-        };
-        sentence.AddChild(view.Error);
-        box.AddChild(sentence);
-
-        var side = new VBoxContainer();
-        var moves = new HBoxContainer();
-        var up = new Button { Text = "↑", TooltipText = "Move this row up", Disabled = at == 0 };
-        var down = new Button { Text = "↓", TooltipText = "Move this row down", Disabled = at == _rows.Count - 1 };
-        var delete = new Button { Text = "✕", TooltipText = "Delete this row" };
-        moves.AddChild(up);
-        moves.AddChild(down);
-        moves.AddChild(delete);
-        side.AddChild(moves);
-        view.Chip = new Label
-        {
-            Text = "Proven", Modulate = new Color(0.55f, 0.9f, 0.6f),
-            TooltipText = "Seen working in a game run: " + Blocks.FlagChanges.Note + " Needs the permission " + Blocks.FlagChanges.Permission + ".",
-        };
-        side.AddChild(view.Chip);
-        box.AddChild(side);
-        view.Panel.AddChild(box);
+        view.Error = new ForgeError();
+        view.Panel.Body.AddChild(view.Error);
 
         int index = at;
-        up.Pressed += () => Try(() => Change(rows => (rows[index - 1], rows[index]) = (rows[index], rows[index - 1]), index - 1));
-        down.Pressed += () => Try(() => Change(rows => (rows[index + 1], rows[index]) = (rows[index], rows[index + 1]), index + 1));
+        view.Up.Pressed += () => Try(() => Change(rows => (rows[index - 1], rows[index]) = (rows[index], rows[index - 1]), index - 1));
+        view.Down.Pressed += () => Try(() => Change(rows => (rows[index + 1], rows[index]) = (rows[index], rows[index + 1]), index + 1));
         delete.Pressed += () => Try(() => Change(rows => rows.RemoveAt(index), index));
         FlagSuggest.Attach(view.Flag, () => _data.Catalog, () => Try(() => Commit(index)));
-        view.Flag.TextSubmitted += _ => Try(() => Commit(index));
-        view.Flag.FocusExited += () => Try(() => Commit(index));
-        view.Value.TextSubmitted += _ => Try(() => Commit(index));
-        view.Value.FocusExited += () => Try(() => Commit(index));
-        view.Text.TextSubmitted += _ => Try(() => Commit(index));
-        view.Text.FocusExited += () => Try(() => Commit(index));
+        foreach (LineEdit edit in new[] { view.Flag, view.Value, view.Text, view.Name })
+        {
+            edit.TextSubmitted += _ => Try(() => Commit(index));
+            edit.FocusExited += () => Try(() => Commit(index));
+            edit.TextChanged += _ => Try(() => Preview(index));
+            edit.FocusEntered += () => Select(index);
+        }
         view.Op.ItemSelected += _ => Try(() => Commit(index));
-        view.Flag.TextChanged += _ => Try(() => Preview(index));
-        view.Value.TextChanged += _ => Try(() => Preview(index));
-        view.Text.TextChanged += _ => Try(() => Preview(index));
-        foreach (Control control in new Control[] { view.Flag, view.Value, view.Text, view.Op })
-            control.FocusEntered += () => Select(index);
+        view.Op.FocusEntered += () => Select(index);
         view.Panel.GuiInput += input =>
         {
             if (input is InputEventMouseButton { Pressed: true }) Select(index);
         };
         view.Value.Visible = row.If.Op != "any";
         return view;
+    }
+
+    /// <summary>The badge of a row: Proven, Preview or an error, with the words of the API under its tooltip.</summary>
+    void Badge(int at, BlockRow row)
+    {
+        if (at >= _views.Count) return;
+        var badge = _views[at].Panel.Badge;
+        string api = " Needs the permission " + Blocks.FlagChanges.Permission + ".";
+        switch (Blocks.BadgeOf(row))
+        {
+            case RowBadge.Proven:
+                badge.Set(ForgeStatus.Proven, "Proven", "Seen working in a game run: " + Blocks.FlagChanges.Note + api);
+                break;
+            case RowBadge.Documented:
+                badge.Set(ForgeStatus.Documented, "Documented", "In Longshot's docs, not run by us yet." + api);
+                break;
+            case RowBadge.Preview:
+                badge.Set(ForgeStatus.Preview, "Preview", "Longshot marks a block of this rule Preview, so it may change." + api);
+                break;
+            default:
+                badge.Set(ForgeStatus.Error, "Not complete", "This rule is left out of the code until its problems are fixed.");
+                break;
+        }
     }
 
     static OptionButton Choice(IEnumerable<string> items, int selected, string tip)
@@ -307,8 +312,9 @@ public partial class BlocksPanel : HSplitContainer
     {
         var view = _views[at];
         string op = Blocks.Ops[Math.Clamp(view.Op.Selected, 0, Blocks.Ops.Length - 1)].Op;
+        string name = Blocks.CleanName(view.Name.Text);
         return new BlockRow(new FlagTrigger(view.Flag.Text.Trim()), new ValueCondition(op, view.Value.Text.Trim()),
-            new LogAction(view.Text.Text));
+            new LogAction(view.Text.Text), name.Length == 0 ? null : name);
     }
 
     /// <summary>A field was finished: the row is kept (with an undo step) and saved.</summary>
@@ -317,6 +323,7 @@ public partial class BlocksPanel : HSplitContainer
         if (_building || at >= _views.Count || at >= _rows.Count) return;
         var now = Read(at);
         _views[at].Value.Visible = now.If.Op != "any";
+        _views[at].Name.PlaceholderText = Blocks.NameOf(now with { Name = null });
         if (now == _rows[at]) return;
         _done.Add(Blocks.Serialize(_rows));
         _undone.Clear();
@@ -332,6 +339,8 @@ public partial class BlocksPanel : HSplitContainer
         var code = Blocks.Compile(rows);
         ShowCode(code);
         ShowProblems(at, code.Problems[at]);
+        _views[at].Name.PlaceholderText = Blocks.NameOf(rows[at] with { Name = null });
+        Badge(at, rows[at]);
     }
 
     void ShowProblems(int at, IReadOnlyList<string> problems)
@@ -339,9 +348,8 @@ public partial class BlocksPanel : HSplitContainer
         if (at >= _views.Count) return;
         var lines = new List<string>(problems);
         if (UnknownFlag(_views[at].Flag.Text.Trim()) is { } note) lines.Add(note);
-        _views[at].Error.Text = string.Join("\n", lines);
-        _views[at].Error.Visible = lines.Count > 0;
-        _views[at].Error.Modulate = problems.Count > 0 ? new Color(1f, 0.55f, 0.55f) : new Color(1f, 0.85f, 0.45f);
+        _views[at].Error.Say(lines);
+        _views[at].Error.AddThemeColorOverride("font_color", problems.Count > 0 ? ForgeUi.ErrorColor : new Color(1f, 0.85f, 0.45f));
     }
 
     /// <summary>A name that is not among the flags found in the dump: typed freely, so this is a warning and not an error.</summary>
@@ -388,7 +396,6 @@ public partial class BlocksPanel : HSplitContainer
                 marked.Add(line);
             }
         _marked = [.. marked];
-        for (int i = 0; i < _views.Count; i++)
-            _views[i].Panel.SelfModulate = i == _selected ? new Color(0.75f, 0.85f, 1f) : Colors.White;
+        for (int i = 0; i < _views.Count; i++) _views[i].Panel.Selected = i == _selected;
     }
 }

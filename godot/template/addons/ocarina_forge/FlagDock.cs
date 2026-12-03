@@ -26,7 +26,7 @@ public partial class FlagDock : VBoxContainer
         PlaceholderText = "Flag that shows the selected actors",
         TooltipText = "One of the flags above, or any on/off flag of the game by its name.",
     };
-    readonly Godot.Button _save = new() { Text = "Save flag" };
+    readonly Godot.Button _save = ForgeUi.Button(ForgeButtonKind.Primary, "Save flag", "Save", "", "SaveFlag");
     readonly Godot.Button _remove = new() { Text = "Remove flag" };
     readonly Label _status = new() { AutowrapMode = TextServer.AutowrapMode.WordSmart };
 
@@ -57,7 +57,7 @@ public partial class FlagDock : VBoxContainer
         var edit = new HBoxContainer();
         edit.AddChild(_save);
         edit.AddChild(_remove);
-        var reload = new Godot.Button { Text = "Reload", TooltipText = "Reads mod/flags.json again." };
+        var reload = ForgeUi.Button(ForgeButtonKind.Secondary, "Reload", "Reload", "Reads mod/flags.json again.");
         reload.Pressed += Refresh;
         edit.AddChild(reload);
         AddChild(edit);
