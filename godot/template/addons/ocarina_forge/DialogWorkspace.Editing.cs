@@ -10,10 +10,10 @@ namespace OcarinaForge.Generated;
 /// </summary>
 public partial class DialogWorkspace
 {
-    static readonly Color Blue = new(0.22f, 0.54f, 0.87f);
+    static Color Blue => ForgeUi.Accent;
 
-    readonly Godot.Button _undo = new() { Text = "Undo", Disabled = true };
-    readonly Godot.Button _redo = new() { Text = "Redo", Disabled = true };
+    readonly Godot.Button _undo = ForgeUi.Button(ForgeButtonKind.Secondary, "Undo", "UndoRedo", "", "Undo");
+    readonly Godot.Button _redo = ForgeUi.Button(ForgeButtonKind.Secondary, "Redo", "Redo", "", "Redo");
     readonly VBoxContainer _editor = new() { Visible = false };
     readonly OptionButton _when = new();
     readonly OptionButton _flagPick = new() { Visible = false, FitToLongestItem = false, ClipText = true };
@@ -55,6 +55,7 @@ public partial class DialogWorkspace
 
     void BuildEditing(HBoxContainer bar, VBoxContainer right)
     {
+        _undo.Disabled = _redo.Disabled = true;
         bar.AddChild(_undo);
         bar.AddChild(_redo);
         _undo.Pressed += () => Try(() => Step(_done, _undone, undo: true));
@@ -168,7 +169,7 @@ public partial class DialogWorkspace
         inside.AddChild(new Label
         {
             Text = flagOnly ? "Yours: sets a flag. " + when : when,
-            Modulate = flagOnly ? new Color(0.55f, 0.9f, 0.7f) : new Color(Blue.Lerp(Colors.White, 0.5f)),
+            Modulate = flagOnly ? ForgeUi.Role(ForgeRole.Then) : Blue.Lerp(Colors.White, 0.5f),
         });
         if (flagOnly)
             foreach (var set in change.Set)
@@ -187,7 +188,7 @@ public partial class DialogWorkspace
         };
         if (change.Set.Count > 0 && !flagOnly)
             after = "sets " + string.Join(", ", change.Set.Select(set => $"{set.Flag} {(set.On ? "on" : "off")}")) + "; " + after;
-        inside.AddChild(new Label { Text = after, Modulate = new Color(1, 1, 1, 0.5f), ThemeTypeVariation = "HeaderSmall" });
+        inside.AddChild(new Label { Text = after, Modulate = ForgeUi.Muted, ThemeTypeVariation = "HeaderSmall" });
         panel.AddChild(inside);
         _changePanels[panel] = (step, index);
         if (flagOnly) _greens.Add(panel);
@@ -202,8 +203,8 @@ public partial class DialogWorkspace
     {
         var style = new StyleBoxFlat
         {
-            BgColor = green ? new Color(0.13f, 0.30f, 0.24f) : new Color(0.13f, 0.23f, 0.36f),
-            BorderColor = selected ? Colors.White : green ? new Color(0.45f, 0.8f, 0.6f) : Blue,
+            BgColor = ForgeUi.CardFill.Lerp(green ? ForgeUi.Role(ForgeRole.Then) : Blue, 0.18f),
+            BorderColor = selected ? Blue.Lightened(0.5f) : green ? ForgeUi.Role(ForgeRole.Then) : Blue,
             ContentMarginLeft = 8, ContentMarginRight = 8, ContentMarginTop = 5, ContentMarginBottom = 5,
         };
         style.SetBorderWidthAll(selected ? 2 : 1);
@@ -337,7 +338,7 @@ public partial class DialogWorkspace
         _size.Text = size.Boxes == 0 ? "No line yet."
             : $"{size.Boxes} box{(size.Boxes > 1 ? "es" : "")}, longest line {size.LongestLine} of {DialogEditing.LineWidth}"
               + over;
-        _size.Modulate = size.Fits ? new Color(1, 1, 1, 0.6f) : new Color(1f, 0.7f, 0.4f);
+        _size.Modulate = size.Fits ? ForgeUi.Muted : ForgeUi.Role(ForgeRole.If);
     }
 
     /// <summary>Takes what the fields say into the selected change, if it differs from what is saved.</summary>

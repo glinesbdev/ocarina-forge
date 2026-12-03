@@ -361,7 +361,7 @@ public partial class DialogWorkspace : HSplitContainer
 
     static Control Wire() => new ColorRect
     {
-        CustomMinimumSize = new Vector2(2, 12), Color = new Color(0.5f, 0.5f, 0.55f),
+        CustomMinimumSize = new Vector2(2, 12), Color = ForgeUi.Line,
         SizeFlagsHorizontal = SizeFlags.ShrinkCenter,
     };
 
@@ -394,7 +394,7 @@ public partial class DialogWorkspace : HSplitContainer
                 one.AddChild(new Label
                 {
                     Text = lane.Label, HorizontalAlignment = HorizontalAlignment.Center,
-                    Modulate = new Color(0.75f, 0.8f, 0.9f),
+                    Modulate = ForgeUi.Muted,
                 });
                 one.AddChild(Chain(lane.Cards));
                 lanes.AddChild(one);
@@ -427,7 +427,7 @@ public partial class DialogWorkspace : HSplitContainer
         if (note.Length > 0)
             inside.AddChild(new Label
             {
-                Text = note, Modulate = card.Changes > 0 ? new Color(0.45f, 0.75f, 1f) : new Color(1, 1, 1, 0.45f),
+                Text = note, Modulate = card.Changes > 0 ? ForgeUi.Accent : ForgeUi.Muted,
                 ThemeTypeVariation = "HeaderSmall",
             });
         panel.AddChild(inside);
@@ -521,25 +521,25 @@ public partial class DialogWorkspace : HSplitContainer
 
     static Color Accent(CardKind kind) => kind switch
     {
-        CardKind.Say or CardKind.Ask => new Color(1f, 1f, 1f),
-        CardKind.SetFlag or CardKind.CheckFlag => new Color(0.55f, 0.9f, 0.7f),
-        CardKind.Goto or CardKind.End => new Color(0.7f, 0.7f, 0.72f),
-        _ => new Color(0.8f, 0.8f, 0.85f),
+        CardKind.Say or CardKind.Ask => ForgeUi.ThemeColor("font_color", Colors.White) with { A = 1f },
+        CardKind.SetFlag or CardKind.CheckFlag => ForgeUi.Role(ForgeRole.Then),
+        CardKind.Goto or CardKind.End => ForgeUi.Muted,
+        _ => ForgeUi.ThemeColor("font_color", Colors.White) with { A = 0.85f },
     };
 
     static StyleBoxFlat Style(DialogCard card, bool selected)
     {
         var fill = card.Kind switch
         {
-            CardKind.Say or CardKind.Ask => new Color(0.2f, 0.22f, 0.27f),
-            CardKind.SetFlag or CardKind.CheckFlag => new Color(0.16f, 0.25f, 0.22f),
-            CardKind.Goto or CardKind.End => new Color(0.17f, 0.17f, 0.18f),
-            _ => new Color(0.19f, 0.19f, 0.21f),
+            CardKind.Say or CardKind.Ask => ForgeUi.CardFill.Lerp(ForgeUi.Accent, 0.12f),
+            CardKind.SetFlag or CardKind.CheckFlag => ForgeUi.CardFill.Lerp(ForgeUi.Role(ForgeRole.Then), 0.12f),
+            CardKind.Goto or CardKind.End => ForgeUi.CardFill,
+            _ => ForgeUi.CardFill.Lerp(ForgeUi.HeaderFill, 0.5f),
         };
         var style = new StyleBoxFlat
         {
-            BgColor = fill, BorderColor = selected ? new Color(0.22f, 0.54f, 0.87f)
-                : card.Changes > 0 ? new Color(0.22f, 0.54f, 0.87f, 0.7f) : new Color(1, 1, 1, 0.12f),
+            BgColor = fill, BorderColor = selected ? ForgeUi.Accent
+                : card.Changes > 0 ? ForgeUi.Accent with { A = 0.7f } : ForgeUi.Line,
             ContentMarginLeft = 10, ContentMarginRight = 10, ContentMarginTop = 6, ContentMarginBottom = 6,
         };
         style.SetBorderWidthAll(selected ? 2 : 1);
