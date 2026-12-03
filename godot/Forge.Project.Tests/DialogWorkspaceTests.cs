@@ -270,6 +270,14 @@ public sealed class DialogWorkspaceTests : IDisposable
         			return node
         	return null
 
+        # How many times the graph's first card is drawn: a redraw that leaves the old one makes it two.
+        func asks_cards(dialog):
+        	var count = 0
+        	for node in walk(dialog):
+        		if node is Label and node.text == "Asks":
+        			count += 1
+        	return count
+
         func edit_file():
         	return ProjectSettings.globalize_path("res://") + "mod/flows/Test_Talk.edit.json"
 
@@ -286,9 +294,17 @@ public sealed class DialogWorkspaceTests : IDisposable
         	if add == null or field == null:
         		fail("the + button or the line field was not found")
         		return
+        	var once = asks_cards(dialog)
+        	if once != 1:
+        		fail("the graph holds the Asks card %d times before the change" % once)
         	# The + is a menu: a line of text, or a flag to set.
         	add.get_popup().id_pressed.emit(0)
+        	# At once, before any frame: the old drawing is not still in the tree beside the new one.
+        	if asks_cards(dialog) != once:
+        		fail("the graph holds the Asks card %d times right after adding a line" % asks_cards(dialog))
         	await wait(5)
+        	if asks_cards(dialog) != once:
+        		fail("the graph holds the Asks card %d times after adding a line" % asks_cards(dialog))
         	if not FileAccess.file_exists(edit_file()):
         		fail("adding a line saved nothing")
         		return
@@ -299,6 +315,8 @@ public sealed class DialogWorkspaceTests : IDisposable
         	await wait(5)
         	if not saved():
         		fail("the new text was not saved")
+        	if asks_cards(dialog) != once:
+        		fail("the graph holds the Asks card %d times after the text was saved" % asks_cards(dialog))
         	var undo = button_of(dialog, "Undo")
         	var redo = button_of(dialog, "Redo")
         	undo.pressed.emit()

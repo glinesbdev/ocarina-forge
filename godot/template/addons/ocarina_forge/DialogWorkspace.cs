@@ -325,7 +325,13 @@ public partial class DialogWorkspace : HSplitContainer
 
     void ShowCards()
     {
-        foreach (var child in _canvas.GetChildren()) child.QueueFree();
+        // Taken out at once, not only queued for freeing: a queued card stays in the tree and drawn until the end of the
+        // frame (and the editor may not run one for a while), so the graph showed twice after a change.
+        foreach (var child in _canvas.GetChildren())
+        {
+            _canvas.RemoveChild(child);
+            child.QueueFree();
+        }
         ClearChosen();
         _cards.Clear();
         _byStep.Clear();
