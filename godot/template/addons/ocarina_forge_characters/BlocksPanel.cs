@@ -14,8 +14,9 @@ public partial class BlocksPanel : HSplitContainer
 {
     sealed class ActionView
     {
-        public OptionButton Kind = null!;
+        public OptionButton Kind = null!, Property = null!, Op = null!;
         public LineEdit Text = null!, Name = null!, Number = null!;
+        public Label Code = null!;
         public ForgeButton Remove = null!;
     }
 
@@ -270,10 +271,13 @@ public partial class BlocksPanel : HSplitContainer
         "give-item" => ("item", "The game's own name for the item, such as Item_Bomb.", "how many", "1 to 999."),
         "take-item" => ("item", "The game's own name for the item, such as Item_Bomb.", "how many", "1 to 999."),
         "spawn" => ("actor type", "The game's name for the actor, such as Enemy_Octorok.", "metres away", "How far from Link, along the map's x axis (a minus goes the other way)."),
-        "set-life" => ("", "", "hearts", "Link's hearts, in quarters (2.5 is two and a half). A value outside his range is refused."),
-        "set-rupees" => ("", "", "rupees", "Link's rupees, a whole number. A value outside the wallet is refused."),
         _ => ("", "", "", ""),
     };
+
+    /// <summary>The number box's words for a change of Link: hearts go by quarters, rupees are whole.</summary>
+    static (string Hint, string Tip) LinkFields(string property) => property == "rupees"
+        ? ("rupees", "A whole number. Rupees stay from 0 to what Link's wallet holds.")
+        : ("hearts", "In hearts, by quarters (0.5 is half a heart). Link keeps at least a quarter heart and never goes above his most.");
 
     RowView Build(int at)
     {
@@ -369,9 +373,20 @@ public partial class BlocksPanel : HSplitContainer
             var line = new ForgeRow(ForgeRole.Then, k == 0 ? "Then" : "Also") { JoinNext = k < row.Then.Count - 1 };
             int actionAt = Math.Max(0, Array.FindIndex(Blocks.ActionKinds, item => item.Kind == action.Kind));
             var (nameHint, nameTip, numberHint, numberTip) = Fields(action.Kind);
+            bool link = action.Kind == "link";
+            if (link) (numberHint, numberTip) = LinkFields(action.Name);
             var item = new ActionView
             {
                 Kind = Choice(Blocks.ActionKinds.Select(entry => entry.Words), actionAt, Blocks.ActionKinds[actionAt].Block.Api),
+                Property = Choice(Blocks.LinkProperties.Select(entry => entry.Words),
+                    Math.Max(0, Array.FindIndex(Blocks.LinkProperties, entry => entry.Id == action.Name)), "What of Link to change."),
+                Op = Choice(Blocks.ChangeOps.Select(entry => entry.Words),
+                    Math.Max(0, Array.FindIndex(Blocks.ChangeOps, entry => entry.Op == action.Op)), "Set it, or change it from what it is when the rule runs."),
+                Code = new Label
+                {
+                    Text = Blocks.CodeLine(action), Visible = link, Name = "Code",
+                    TooltipText = "The action as a line of code.",
+                },
                 Text = new LineEdit
                 {
                     Text = action.Text, PlaceholderText = "what the line says", SizeFlagsHorizontal = SizeFlags.ExpandFill,
@@ -390,10 +405,14 @@ public partial class BlocksPanel : HSplitContainer
                 },
                 Remove = ForgeUi.Button(ForgeButtonKind.Icon, "", "Remove", "Take this away", "RemoveAction"),
             };
+            item.Property.Visible = item.Op.Visible = link;
             line.First.AddChild(item.Kind);
+            line.Second.AddChild(item.Property);
+            line.Second.AddChild(item.Op);
             line.Second.AddChild(item.Text);
             line.Second.AddChild(item.Name);
             line.Second.AddChild(item.Number);
+            line.Second.AddChild(item.Code);
             line.Second.AddChild(item.Remove);
             view.Panel.Body.AddChild(line);
             view.Actions.Add(item);
@@ -401,6 +420,12 @@ public partial class BlocksPanel : HSplitContainer
             FlagSuggest.Attach(item.Name, () => _data.Catalog, () => Try(() => Commit(at)));
             item.Kind.ItemSelected += chosen => Try(() => ChangeRow(at, r =>
                 r with { Then = [.. r.Then.Select((entry, idx) => idx == index ? Blocks.NewAction(Blocks.ActionKinds[(int)chosen].Kind) : entry)] }));
+            // Hearts and rupees take different numbers, so the box's words change with the property: draw the card again.
+            item.Property.ItemSelected += chosen => Try(() => ChangeRow(at, r =>
+                r with { Then = [.. Read(at).Then.Select((entry, idx) => idx == index ? entry with { Name = Blocks.LinkProperties[(int)chosen].Id } : entry)] }));
+            item.Op.ItemSelected += _ => Try(() => Commit(at));
+            item.Op.FocusEntered += () => Select(at);
+            item.Property.FocusEntered += () => Select(at);
             item.Remove.Pressed += () => Try(() => ChangeRow(at, r => r with { Then = [.. r.Then.Where((_, idx) => idx != index)] }));
             foreach (var edit in new[] { item.Text, item.Name, item.Number })
             {
@@ -570,7 +595,10 @@ public partial class BlocksPanel : HSplitContainer
         for (int k = 0; k < view.Actions.Count && k < old.Then.Count; k++)
         {
             var item = view.Actions[k];
-            then.Add(new BlockAction(old.Then[k].Kind, item.Text.Text, item.Name.Text.Trim(), item.Number.Text.Trim()));
+            then.Add(old.Then[k].Kind == "link"
+                ? new BlockAction("link", "", Blocks.LinkProperties[Math.Clamp(item.Property.Selected, 0, Blocks.LinkProperties.Length - 1)].Id,
+                    item.Number.Text.Trim(), Blocks.ChangeOps[Math.Clamp(item.Op.Selected, 0, Blocks.ChangeOps.Length - 1)].Op)
+                : new BlockAction(old.Then[k].Kind, item.Text.Text, item.Name.Text.Trim(), item.Number.Text.Trim()));
         }
         string name = Blocks.CleanName(view.Name.Text);
         return new BlockRow(new BlockTrigger(kind, view.Arg.Text.Trim()), new ValueCondition(op, value), ands, then, name.Length == 0 ? null : name);
@@ -592,6 +620,7 @@ public partial class BlocksPanel : HSplitContainer
         _views[at].Value.Visible = _views[at].HasIf && Blocks.NeedsNumber(now.If.Op);
         for (int k = 0; k < _views[at].Ands.Count && k < now.And.Count; k++) _views[at].Ands[k].Value.Visible = Blocks.NeedsNumber(now.And[k].Op);
         _views[at].Name.PlaceholderText = Blocks.NameOf(now with { Name = null });
+        ShowCodeLines(at, now);
         if (Blocks.Serialize([now]) == Blocks.Serialize([_rows[at]])) return;
         _done.Add(Blocks.Serialize(_rows, _rules));
         _undone.Clear();
@@ -621,7 +650,15 @@ public partial class BlocksPanel : HSplitContainer
         ShowCode(code);
         ShowProblems(at, code.Problems[at]);
         _views[at].Name.PlaceholderText = Blocks.NameOf(rows[at] with { Name = null });
+        ShowCodeLines(at, rows[at]);
         Badge(at, rows[at]);
+    }
+
+    /// <summary>The line of code each property change shows, such as <c>Link.hearts -= 0.5</c>.</summary>
+    void ShowCodeLines(int at, BlockRow row)
+    {
+        for (int k = 0; k < _views[at].Actions.Count && k < row.Then.Count; k++)
+            _views[at].Actions[k].Code.Text = Blocks.CodeLine(row.Then[k]);
     }
 
     void PreviewRule(int at)

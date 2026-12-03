@@ -18,8 +18,11 @@ public static class Blocks
     public const string Folder = ".blocks";
     public const string FileName = "main.json";
     public const string Generated = "blocks-main.generated.ts";
-    /// <summary>The file's format: 1 had one flag trigger, one condition and one log line to a row; 2 has lists and damage rules.</summary>
-    public const int Format = 2;
+    /// <summary>
+    /// The file's format: 1 had one flag trigger, one condition and one log line to a row; 2 has lists and damage rules; 3
+    /// changes Link's hearts and rupees with one action that sets, increases or decreases (2's <c>set-life</c> and <c>set-rupees</c>).
+    /// </summary>
+    public const int Format = 3;
     /// <summary>The line every generated file starts with. A file that lacks it is not Forge's to overwrite.</summary>
     public const string Marker = "// Written by Ocarina Forge from mod/.blocks/main.json. Do not edit: change the blocks.";
     /// <summary>Flags one mod listens to before Forge warns (Longshot's limit is 256, all mods together).</summary>
@@ -57,12 +60,10 @@ public static class Blocks
     public static readonly BlockKind SpawnNear = new("spawn-near-link", "make an actor appear beside Link",
         "actors.spawn({ type, position }) of longshot/actors, at Link's position moved along x", "actors.spawn", BlockStatus.Documented,
         "In Longshot's docs; not run by us. Needs play; at most 16 spawned at once, 8 a second; the actor goes with its map. Reads Link's position (state.read).");
-    public static readonly BlockKind SetLife = new("set-life", "set Link's hearts",
-        "player.set({ life }) of longshot/player", "state.write", BlockStatus.Documented,
-        "In Longshot's docs; not run by us. A value outside Link's range is refused, not clamped.");
-    public static readonly BlockKind SetRupees = new("set-rupees", "set Link's rupees",
-        "player.set({ rupees }) of longshot/player", "state.write", BlockStatus.Documented,
-        "In Longshot's docs; not run by us. A value outside the wallet is refused, not clamped.");
+    public static readonly BlockKind ChangeLink = new("change-link", "change Link's hearts or rupees",
+        "player.state() then player.set({ life } or { rupees }) of longshot/player", "state.write", BlockStatus.Documented,
+        "In Longshot's docs; setting hearts was seen working by the owner, increase and decrease were not run. Read and changed when "
+        + "play goes on: hearts stay from a quarter heart to Link's most, rupees from 0 to what his wallet holds.");
     public static readonly BlockKind DamageTaken = new("damage-taken", "the damage Link takes",
         "rules.damageTaken.add({ scale, add, min, max, where }) of longshot/rules", "state.write", BlockStatus.Proven,
         "Multiplying (scale) a hit by the type that dealt it was run in a game by the owner (the damage script). add, min and max are in the docs, not run by us.");
@@ -72,7 +73,7 @@ public static class Blocks
 
     public static IReadOnlyList<BlockKind> Triggers { get; } = [FlagChanges, MapLoads, ItemGranted];
     public static IReadOnlyList<BlockKind> Conditions { get; } = [NewValue];
-    public static IReadOnlyList<BlockKind> Actions { get; } = [WriteLog, SetFlag, GiveItem, TakeItem, SpawnNear, SetLife, SetRupees];
+    public static IReadOnlyList<BlockKind> Actions { get; } = [WriteLog, SetFlag, GiveItem, TakeItem, SpawnNear, ChangeLink];
 
     /// <summary>The kinds a rule's trigger takes, in the order the choice shows them: kind id and the words after "When".</summary>
     public static readonly (string Kind, string Words, BlockKind Block)[] TriggerKinds =
@@ -83,8 +84,19 @@ public static class Blocks
     [
         ("log", "write to the log", WriteLog), ("set-flag", "set a flag", SetFlag), ("give-item", "give Link an item", GiveItem),
         ("take-item", "take an item from Link", TakeItem), ("spawn", "make an actor appear beside Link", SpawnNear),
-        ("set-life", "set Link's hearts", SetLife), ("set-rupees", "set Link's rupees", SetRupees),
+        ("link", "change Link's", ChangeLink),
     ];
+
+    /// <summary>
+    /// What of Link an action can change: id, the words the choice shows, and the limits checked in the editor (the game's own
+    /// limits, Link's most hearts and his wallet, are read when the change runs). Hearts are in hearts here, quarters in the game.
+    /// </summary>
+    public static readonly (string Id, string Words, double Least, double Most)[] LinkProperties =
+        [("hearts", "hearts", 0.25, 20), ("rupees", "rupees", 0, 9999)];
+
+    /// <summary>How a property is changed: id, the words the choice shows, and the operator the row's line of code shows.</summary>
+    public static readonly (string Op, string Words, string Code)[] ChangeOps =
+        [("set", "set to", "="), ("add", "increase by", "+="), ("sub", "decrease by", "-=")];
 
     public static readonly (string Op, string Words)[] Ops =
         [("any", "has any value"), ("gt", "is more than"), ("lt", "is less than"), ("eq", "is equal to"),
@@ -184,8 +196,7 @@ public static class Blocks
         "set-flag" => new BlockAction(kind, Name: "", Number: "1"),
         "give-item" or "take-item" => new BlockAction(kind, Name: "Item_Bomb", Number: "1"),
         "spawn" => new BlockAction(kind, Name: "", Number: "2"),
-        "set-life" => new BlockAction(kind, Number: "3"),
-        "set-rupees" => new BlockAction(kind, Number: "100"),
+        "link" => new BlockAction(kind, Name: "hearts", Number: "1", Op: "add"),
         _ => throw new ArgumentException("No such action: " + kind),
     };
 
@@ -239,19 +250,34 @@ public static class Blocks
 
     static BlockRow Fill(BlockRow row) => row with { And = row.And ?? [], Then = row.Then ?? [] };
 
-    /// <summary>Format 1 had <c>when: { flag }</c> and <c>then: { text }</c>; format 2 has a kind of trigger and a list of things to do.</summary>
+    /// <summary>
+    /// Format 1 had <c>when: { flag }</c> and <c>then: { text }</c>; format 2 has a kind of trigger and a list of things to do,
+    /// and its <c>set-life</c> / <c>set-rupees</c> are format 3's <c>link</c> action with <c>set</c>.
+    /// </summary>
     static JsonObject Migrate(JsonObject file)
     {
-        if ((int?)file["format"] is not (null or 1) || file["rows"] is not JsonArray rows) return file;
+        int format = (int?)file["format"] ?? 1;
+        if (format >= Format || file["rows"] is not JsonArray rows) return file;
         foreach (var row in rows.OfType<JsonObject>())
         {
-            if (row["when"] is JsonObject when && when["kind"] is null)
+            if (format == 1)
             {
-                string flag = (string?)when["flag"] ?? "";
-                row["when"] = new JsonObject { ["kind"] = "flag", ["arg"] = flag };
+                if (row["when"] is JsonObject when && when["kind"] is null)
+                {
+                    string flag = (string?)when["flag"] ?? "";
+                    row["when"] = new JsonObject { ["kind"] = "flag", ["arg"] = flag };
+                }
+                if (row["then"] is JsonObject then)
+                    row["then"] = new JsonArray(new JsonObject { ["kind"] = "log", ["text"] = (string?)then["text"] ?? "" });
             }
-            if (row["then"] is JsonObject then)
-                row["then"] = new JsonArray(new JsonObject { ["kind"] = "log", ["text"] = (string?)then["text"] ?? "" });
+            if (row["then"] is JsonArray actions)
+                foreach (var action in actions.OfType<JsonObject>())
+                    if ((string?)action["kind"] is "set-life" or "set-rupees")
+                    {
+                        action["name"] = (string?)action["kind"] == "set-life" ? "hearts" : "rupees";
+                        action["kind"] = "link";
+                        action["op"] = "set";
+                    }
         }
         file["format"] = Format;
         return file;
@@ -366,11 +392,15 @@ public static class Blocks
                     if (!TypeName.IsMatch(action.Name.Trim())) Say($"name the actor's type, such as Enemy_Octorok (letters, digits and _).");
                     CheckNumber(problems, label.Length == 0 ? "Metres" : label + " (metres)", action.Number, -1000, 1000);
                     break;
-                case "set-life":
-                    CheckNumber(problems, label.Length == 0 ? "Hearts" : label + " (hearts)", action.Number, 0, 20, quarters: true);
-                    break;
-                case "set-rupees":
-                    CheckNumber(problems, label.Length == 0 ? "Rupees" : label + " (rupees)", action.Number, 0, 9999, whole: true);
+                case "link":
+                    var property = LinkProperties.FirstOrDefault(item => item.Id == action.Name);
+                    if (property.Id is null) { Say("choose what of Link to change."); break; }
+                    if (!ChangeOps.Any(item => item.Op == action.Op)) { Say("choose to set, increase or decrease."); break; }
+                    string what = char.ToUpperInvariant(property.Words[0]) + property.Words[1..];
+                    // A set can be any value Link can have; a change is at least the smallest step.
+                    double least = action.Op == "set" ? property.Least : property.Id == "hearts" ? 0.25 : 1;
+                    CheckNumber(problems, label.Length == 0 ? what : $"{label} ({property.Words})", action.Number, least, property.Most,
+                        whole: property.Id == "rupees", quarters: property.Id == "hearts");
                     break;
                 default:
                     Say($"choose what to do.");
@@ -408,10 +438,22 @@ public static class Blocks
         "give-item" => $"give Link {action.Number.Trim()} of {action.Name.Trim()}",
         "take-item" => $"take {action.Number.Trim()} of {action.Name.Trim()} from Link",
         "spawn" => $"make {action.Name.Trim()} appear {action.Number.Trim()} metres from Link",
-        "set-life" => $"set Link's hearts to {action.Number.Trim()}",
-        "set-rupees" => $"set Link's rupees to {action.Number.Trim()}",
+        "link" => action.Op switch
+        {
+            "add" => $"increase Link's {action.Name} by {action.Number.Trim()}",
+            "sub" => $"decrease Link's {action.Name} by {action.Number.Trim()}",
+            _ => $"set Link's {action.Name} to {action.Number.Trim()}",
+        },
         _ => action.Kind,
     };
+
+    /// <summary>
+    /// An action as a line of code, such as <c>Link.hearts -= 0.5</c>, for the row to show under the action; empty for an
+    /// action that is not a property change.
+    /// </summary>
+    public static string CodeLine(BlockAction action) => action.Kind == "link"
+        ? $"Link.{action.Name} {ChangeOps.FirstOrDefault(item => item.Op == action.Op).Code ?? "="} {action.Number.Trim()}"
+        : "";
 
     public static string Describe(BlockRow row)
     {
@@ -486,8 +528,8 @@ public static class Blocks
         "give-item" => $"giveItem({Quote(action.Name.Trim())}, {Number(action.Number)});",
         "take-item" => $"takeItem({Quote(action.Name.Trim())}, {Number(action.Number)});",
         "spawn" => $"spawnBesideLink({Quote(action.Name.Trim())}, {Number(action.Number)});",
-        "set-life" => $"setLink({{ life: {double.Parse(action.Number.Trim(), CultureInfo.InvariantCulture) * 4} }});",
-        "set-rupees" => $"setLink({{ rupees: {Number(action.Number)} }});",
+        "link" => $"changeLink({Quote(action.Name == "hearts" ? "life" : "rupees")}, {Quote(action.Op)}, "
+            + $"{(action.Name == "hearts" ? (double.Parse(action.Number.Trim(), CultureInfo.InvariantCulture) * 4).ToString("R", CultureInfo.InvariantCulture) : Number(action.Number))});",
         _ => "",
     };
 
@@ -512,7 +554,7 @@ public static class Blocks
         bool flagRows = done.Any(row => row.When.Kind == "flag"), mapRows = done.Any(row => row.When.Kind == "map"),
             itemRows = done.Any(row => row.When.Kind == "item"), reads = done.Any(row => row.And.Count > 0);
         bool setsFlags = actions.Contains("set-flag"), spawns = actions.Contains("spawn"),
-            setsLink = actions.Contains("set-life") || actions.Contains("set-rupees"),
+            setsLink = actions.Contains("link"),
             gives = actions.Contains("give-item"), takes = actions.Contains("take-item");
         // The game queues a given item itself; the other changes it refuses outside play.
         bool waits = setsFlags || takes || spawns || setsLink;
@@ -651,11 +693,26 @@ public static class Blocks
         if (setsLink)
             code.AddRange(
             [
-                "// Hearts are written in quarters. A value outside Link's range is refused, not clamped.",
-                "function setLink(changes: { life?: number; rupees?: number }) {",
+                "// Link's hearts (life, in quarters) or rupees, set to, increased by or decreased by an amount. Read when the change",
+                "// is made, so changes that waited add up. Hearts stay from a quarter heart to Link's most; rupees from 0 to his wallet.",
+                "// The game makes a write after the frame, so a second change in the same frame starts from what the first wrote.",
+                "const written: { life?: [number, number]; rupees?: [number, number] } = {};",
+                "function changeLink(what: \"life\" | \"rupees\", op: \"set\" | \"add\" | \"sub\", amount: number) {",
                 "  inPlay(() => {",
                 "    try {",
-                "      if (!player.set(changes)) log.warn(\"Link was not changed.\");",
+                "      const now = player.state();",
+                "      if (!now) { log.warn(\"Cannot change Link: there is no Link.\"); return; }",
+                "      const life = what === \"life\";",
+                "      const before = written[what];",
+                "      // A field this build of the game lacks reads null: the most falls back to 20 hearts and 999 rupees.",
+                "      const current = before && before[0] === now.frame ? before[1] : life ? now.life : now.rupees;",
+                "      if (current === null) { log.warn(`Cannot change Link: this game does not tell his ${what}.`); return; }",
+                "      const least = life ? 1 : 0, most = (life ? now.maxLife : now.maxRupees) ?? (life ? 80 : 999);",
+                "      const wanted = op === \"set\" ? amount : op === \"add\" ? current + amount : current - amount;",
+                "      const value = Math.min(Math.max(wanted, least), most);",
+                "      if (value === current) return;",
+                "      if (player.set(life ? { life: value } : { rupees: value })) written[what] = [now.frame, value];",
+                "      else log.warn(\"Link was not changed.\");",
                 "    } catch (err) {",
                 "      log.warn(`Cannot change Link: ${err}`);",
                 "    }",

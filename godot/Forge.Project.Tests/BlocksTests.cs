@@ -225,7 +225,7 @@ public sealed class BlocksTests : IDisposable
         // Only what a game run showed is Proven: the first three blocks and the scaled damage Link takes.
         Assert.All(new[] { Blocks.FlagChanges, Blocks.NewValue, Blocks.WriteLog, Blocks.DamageTaken }, kind => Assert.Equal(BlockStatus.Proven, kind.Status));
         Assert.All(new[] { Blocks.MapLoads, Blocks.ItemGranted, Blocks.FlagIs, Blocks.SetFlag, Blocks.GiveItem, Blocks.TakeItem, Blocks.SpawnNear,
-            Blocks.SetLife, Blocks.SetRupees, Blocks.DamageDealt }, kind => Assert.Equal(BlockStatus.Documented, kind.Status));
+            Blocks.ChangeLink, Blocks.DamageDealt }, kind => Assert.Equal(BlockStatus.Documented, kind.Status));
         // The declared permission is what the detector finds in the code.
         Assert.Equal([Blocks.FlagChanges.Permission], ModScripts.Detect(Blocks.Compile([Row()]).Text));
     }
@@ -280,6 +280,33 @@ public sealed class BlocksTests : IDisposable
 
     static BlockRow Of(BlockTrigger when, params BlockAction[] then) => new(when, new ValueCondition("any", "0"), [], [.. then]);
 
+    static BlockAction Link(string property, string op, string number) => new("link", Name: property, Number: number, Op: op);
+
+    [Fact]
+    public void AChangeOfLinkReadsLikeCodeAndAFormatTwoSetIsReadAsOne()
+    {
+        Assert.Equal("Link.hearts -= 0.5", Blocks.CodeLine(Link("hearts", "sub", "0.5")));
+        Assert.Equal("Link.rupees += 10", Blocks.CodeLine(Link("rupees", "add", "10")));
+        Assert.Equal("Link.hearts = 3", Blocks.CodeLine(Link("hearts", "set", "3")));
+        Assert.Equal("", Blocks.CodeLine(Blocks.Log("x")));
+        Assert.Contains("decrease Link's hearts by 0.5", Blocks.Describe(Of(new BlockTrigger("map", ""), Link("hearts", "sub", "0.5"))));
+        var made = Blocks.NewAction("link");
+        Assert.Empty(Blocks.ProblemsOf(Of(new BlockTrigger("map", ""), made)));
+        // Format 2 set Link's hearts and rupees with an action of each; format 3 has one that sets, increases or decreases.
+        Directory.CreateDirectory(Path.GetDirectoryName(Blocks.Path(_project))!);
+        File.WriteAllText(Blocks.Path(_project), """
+            { "format": 2, "rows": [ { "when": { "kind": "map", "arg": "" }, "if": { "op": "any", "value": "0" }, "and": [],
+              "then": [ { "kind": "set-life", "number": "2.5" }, { "kind": "set-rupees", "number": "50" }, { "kind": "log", "text": "hi" } ] } ] }
+            """);
+        var read = Blocks.Read(_project);
+        Assert.Equal(Blocks.Format, read.Format);
+        Assert.Equal([Link("hearts", "set", "2.5"), Link("rupees", "set", "50"), Blocks.Log("hi")], read.Rows[0].Then);
+        Assert.Empty(Blocks.ProblemsOf(read.Rows[0]));
+        // Undo's text has no format and is not changed by the reading.
+        var (back, _) = Blocks.DeserializeAll(Blocks.Serialize(read.Rows));
+        Assert.Equal(read.Rows[0].Then, back[0].Then);
+    }
+
     [Fact]
     public void AFlagCanBeSetAnItemGivenAndAnActorMadeAppearByOneRule()
     {
@@ -300,10 +327,14 @@ public sealed class BlocksTests : IDisposable
     [Fact]
     public void HeartsAreWrittenInQuartersAndAItemCanBeTaken()
     {
-        string text = Blocks.Compile([Of(new BlockTrigger("map", ""), new BlockAction("set-life", Number: "2.5"),
-            new BlockAction("set-rupees", Number: "99"), new BlockAction("take-item", Name: "Item_Bomb", Number: "2"))]).Text;
-        Assert.Contains("setLink({ life: 10 });", text);
-        Assert.Contains("setLink({ rupees: 99 });", text);
+        string text = Blocks.Compile([Of(new BlockTrigger("map", ""), Link("hearts", "set", "2.5"), Link("hearts", "sub", "0.25"),
+            Link("rupees", "add", "99"), new BlockAction("take-item", Name: "Item_Bomb", Number: "2"))]).Text;
+        Assert.Contains("changeLink(\"life\", \"set\", 10);", text);
+        Assert.Contains("changeLink(\"life\", \"sub\", 1);", text);
+        Assert.Contains("changeLink(\"rupees\", \"add\", 99);", text);
+        // Kept within Link's limits when the change is made: a quarter heart to his most, 0 to his wallet.
+        Assert.Contains("const least = life ? 1 : 0, most = (life ? now.maxLife : now.maxRupees) ?? (life ? 80 : 999);", text);
+        Assert.Contains("const value = Math.min(Math.max(wanted, least), most);", text);
         Assert.Contains("takeItem(\"Item_Bomb\", 2);", text);
         // items.remove needs the items.grant permission, which the detector has to see.
         Assert.Contains("items.grant", ModScripts.Detect(text));
@@ -357,9 +388,16 @@ public sealed class BlocksTests : IDisposable
         Assert.Contains("ame the item", One(new BlockAction("give-item", Name: "Item Bomb", Number: "1")));
         Assert.Contains("1 to 999", One(new BlockAction("give-item", Name: "Item_Bomb", Number: "0")));
         Assert.Contains("ame the actor's type", One(new BlockAction("spawn", Name: "", Number: "1")));
-        Assert.Contains("quarters", One(new BlockAction("set-life", Number: "2.3")));
-        Assert.Contains("from 0 to 20", One(new BlockAction("set-life", Number: "21")));
-        Assert.Contains("whole number", One(new BlockAction("set-rupees", Number: "1.5")));
+        Assert.Contains("quarters", One(Link("hearts", "add", "2.3")));
+        Assert.Contains("from 0.25 to 20", One(Link("hearts", "set", "21")));
+        // Setting Link's hearts to none is refused: he keeps at least a quarter heart.
+        Assert.Contains("from 0.25 to 20", One(Link("hearts", "set", "0")));
+        Assert.Contains("from 0.25 to 20", One(Link("hearts", "sub", "0")));
+        Assert.Contains("whole number", One(Link("rupees", "set", "1.5")));
+        Assert.Contains("from 1 to 9999", One(Link("rupees", "sub", "0")));
+        Assert.Empty(One(Link("rupees", "set", "0")));
+        Assert.Contains("hoose what of Link", One(Link("magic", "set", "1")));
+        Assert.Contains("hoose to set, increase or decrease", One(Link("hearts", "double", "1")));
         Assert.Contains("hoose what to do", One(new BlockAction("dance")));
         Assert.Contains("Add something to do", string.Join(" ", Blocks.ProblemsOf(new BlockRow(new BlockTrigger("map", ""), new ValueCondition("any", "0"), [], []))));
         Assert.Empty(One(new BlockAction("give-item", Name: "Item_Bomb", Number: "5")));
@@ -424,7 +462,7 @@ public sealed class BlocksTests : IDisposable
         var (backRows, backRules) = Blocks.DeserializeAll(Blocks.Serialize(rows, rules));
         Assert.Equal("Item_Bomb", backRows[0].When.Arg);
         Assert.Equal("Weak keese", backRules[0].Name);
-        Assert.Contains("\"format\": 2", File.ReadAllText(Blocks.Path(_project)));
+        Assert.Contains("\"format\": 3", File.ReadAllText(Blocks.Path(_project)));
         // Format 1 had one flag, one condition and one log line to a row.
         File.WriteAllText(Blocks.Path(_project), """
             { "format": 1, "rows": [ { "when": { "flag": "Old_Flag" }, "if": { "op": "gt", "value": "2" }, "then": { "text": "hi {value}" }, "name": "Old" } ] }
@@ -464,7 +502,7 @@ public sealed class BlocksTests : IDisposable
             [
                 Blocks.Log("{value}"), new BlockAction("set-flag", Name: "My_Flag", Number: "1"), new BlockAction("give-item", Name: "Item_Bomb", Number: "5"),
                 new BlockAction("take-item", Name: "Item_Bomb", Number: "1"), new BlockAction("spawn", Name: "Enemy_Octorok", Number: "3"),
-                new BlockAction("set-life", Number: "3.5"), new BlockAction("set-rupees", Number: "20"),
+                Link("hearts", "set", "3.5"), Link("hearts", "sub", "0.5"), Link("rupees", "add", "20"),
             ] },
             Of(new BlockTrigger("map", "KokiriForest"), Blocks.Log("in {map} from {from}")),
             Of(new BlockTrigger("item", "Item_Bomb"), Blocks.Log("got {count} {item}")),
@@ -492,8 +530,12 @@ public sealed class BlocksTests : IDisposable
             Environment.GetEnvironmentVariable("LONGSHOT_BUILDER"),
             @"C:\Users\gline\src\longshot-mod-api-next\target\x86_64-pc-windows-gnullvm\release\longshot-builder.exe",
         }.FirstOrDefault(path => !string.IsNullOrEmpty(path) && File.Exists(path));
-        var row = Of(new BlockTrigger("map", ""), new BlockAction("set-life", Number: "1"), new BlockAction("set-rupees", Number: "20"));
-        string text = Blocks.Compile([row]).Text;
+        // In the field: 1 heart, then 5 fewer (kept at a quarter heart), then half a heart more. In the shop: 20 hearts and
+        // 9999 rupees more, kept at Link's most and his wallet.
+        var row = Of(new BlockTrigger("map", "test-field"), Link("hearts", "set", "1"), Link("hearts", "sub", "5"),
+            Link("hearts", "add", "0.5"), Link("rupees", "set", "20"));
+        var shop = Of(new BlockTrigger("map", "test-shop"), Link("hearts", "add", "20"), Link("rupees", "add", "9999"));
+        string text = Blocks.Compile([row, shop]).Text;
         Assert.Contains("import { mapLoaded, state, update } from \"longshot/game\";", text);
         Assert.Contains("if (waiting.length === 0 && state().mode === \"play\") change();", text);
         // A given item waits in the game's own queue, so it needs none of this.
@@ -501,7 +543,7 @@ public sealed class BlocksTests : IDisposable
         if (program is null) return;
 
         // Run it in Longshot's fake game: a map loads while an event holds the game (mode "movie"), then play goes on.
-        Blocks.Save(_project, [row], []);
+        Blocks.Save(_project, [row, shop], []);
         string mod = Path.Combine(_project, "fake-mod");
         Directory.CreateDirectory(Path.Combine(mod, "src"));
         Directory.CreateDirectory(Path.Combine(mod, "test"));
@@ -513,7 +555,7 @@ public sealed class BlocksTests : IDisposable
             import player from "longshot/player";
             export default {
               "waits for play": { fake: true, run: async (game, assert) => {
-                game.setPlayer({ life: 12, maxLife: 12, rupees: 0 });
+                game.setPlayer({ life: 12, maxLife: 12, rupees: 0, maxRupees: 99 });
                 await game.frames(1);
                 // The map loads, and an event takes over before the block hears of it.
                 game.enterMap("test-field");
@@ -523,8 +565,14 @@ public sealed class BlocksTests : IDisposable
                 assert.equal(game.logs.filter((l) => l.text.includes("not changed")).length, 0);
                 game.setState({ mode: "play" });
                 await game.frames(5);
-                assert.equal(player.state()?.life, 4);
+                // 4 quarters, down to 1 (not below), then 2 more.
+                assert.equal(player.state()?.life, 3);
                 assert.equal(player.state()?.rupees, 20);
+                assert.equal(game.logs.filter((l) => l.text.includes("not changed")).length, 0);
+                game.enterMap("test-shop");
+                await game.frames(5);
+                assert.equal(player.state()?.life, 12);
+                assert.equal(player.state()?.rupees, 99);
               } },
             };
             """);

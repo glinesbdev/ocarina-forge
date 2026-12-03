@@ -321,7 +321,7 @@ public sealed class CharacterWorkspaceTests : IDisposable
         					edits[node.placeholder_text] = node
         			var op = null
         			for node in walk(row):
-        				if node is OptionButton and node.item_count == 6:
+        				if node is OptionButton and node.item_count == 6 and node.get_item_text(0) == "has any value":
         					op = node
         			op.select(1)
         			op.item_selected.emit(1)
@@ -514,7 +514,7 @@ public sealed class CharacterWorkspaceTests : IDisposable
         						more_row = node
         				var kinds = []
         				for node in walk(more_row):
-        					if node is OptionButton and node.item_count == 7:
+        					if node is OptionButton and node.item_count == 6 and node.get_item_text(0) == "write to the log":
         						kinds.append(node)
         				if kinds.size() != 2:
         					fail("Add an action did not add a second action: %d" % kinds.size())
@@ -563,6 +563,63 @@ public sealed class CharacterWorkspaceTests : IDisposable
         						var after_map = FileAccess.get_file_as_string("__PROJECT__/mod/src/blocks-main.generated.ts")
         						if not after_map.contains("mapLoaded.on((e) => {") or after_map.contains("flagChanged"):
         							fail("choosing a map trigger did not change the code: " + after_map)
+        					# A third action changes Link: rupees, decreased by 5, shown as a line of code too.
+        					var link_row = null
+        					for node in walk(panel):
+        						if node is PanelContainer and node.name == "Row1":
+        							link_row = node
+        					find(link_row, "Button", "Add an action").pressed.emit()
+        					await wait(5)
+        					for node in walk(panel):
+        						if node is PanelContainer and node.name == "Row1":
+        							link_row = node
+        					var third = []
+        					for node in walk(link_row):
+        						if node is OptionButton and node.item_count == 6 and node.get_item_text(0) == "write to the log":
+        							third.append(node)
+        					third[2].select(5)
+        					third[2].item_selected.emit(5)
+        					await wait(5)
+        					for node in walk(panel):
+        						if node is PanelContainer and node.name == "Row1":
+        							link_row = node
+        					var property = null
+        					for node in walk(link_row):
+        						if node is OptionButton and node.visible and node.item_count == 2 and node.get_item_text(0) == "hearts":
+        							property = node
+        					if property == null:
+        						fail("choosing change Link's did not show what of Link to change")
+        					else:
+        						property.select(1)
+        						property.item_selected.emit(1)
+        						await wait(5)
+        						for node in walk(panel):
+        							if node is PanelContainer and node.name == "Row1":
+        								link_row = node
+        						var change_op = null
+        						var amount = null
+        						for node in walk(link_row):
+        							if node is OptionButton and node.visible and node.item_count == 3 and node.get_item_text(0) == "set to":
+        								change_op = node
+        							if node is LineEdit and node.visible and node.placeholder_text == "rupees":
+        								amount = node
+        						if change_op == null or amount == null:
+        							fail("the change of Link's rupees has no set / increase / decrease choice or no rupees box")
+        						else:
+        							change_op.select(2)
+        							change_op.item_selected.emit(2)
+        							amount.text = "5"
+        							amount.text_submitted.emit("5")
+        							await wait(5)
+        							var with_link = FileAccess.get_file_as_string("__PROJECT__/mod/src/blocks-main.generated.ts")
+        							if not with_link.contains('changeLink("rupees", "sub", 5);'):
+        								fail("decreasing Link's rupees did not make the call: " + with_link)
+        							var code_line = null
+        							for node in walk(link_row):
+        								if node is Label and node.name == "Code" and node.visible:
+        									code_line = node
+        							if code_line == null or code_line.text != "Link.rupees -= 5":
+        								fail("the change does not show its line of code: " + (code_line.text if code_line != null else "none"))
         			var add_rule = find(panel, "Button", "Add a damage rule")
         			if add_rule == null:
         				fail("the panel has no Add a damage rule button")

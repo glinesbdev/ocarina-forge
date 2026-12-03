@@ -31,9 +31,11 @@ public sealed record FlagCondition(string Flag, string Op, string Value);
 /// <summary>
 /// One thing a rule does. <c>Kind</c>: <c>log</c> (<c>Text</c>), <c>set-flag</c> (<c>Name</c> the flag, <c>Number</c> its value),
 /// <c>give-item</c> and <c>take-item</c> (<c>Name</c> the item, <c>Number</c> how many), <c>spawn</c> (<c>Name</c> the actor's
-/// type, <c>Number</c> metres from Link), <c>set-life</c> (<c>Number</c> hearts) and <c>set-rupees</c> (<c>Number</c>).
+/// type, <c>Number</c> metres from Link) and <c>link</c>: one of Link's properties (<c>Name</c>: <c>hearts</c> or <c>rupees</c>)
+/// set to, increased by or decreased by <c>Number</c> (<c>Op</c>: <c>set</c>, <c>add</c> or <c>sub</c>), kept within Link's limits
+/// when it runs. Format 2 had <c>set-life</c> and <c>set-rupees</c>; they are read as <c>link</c> with <c>set</c>.
 /// </summary>
-public sealed record BlockAction(string Kind, string Text = "", string Name = "", string Number = "");
+public sealed record BlockAction(string Kind, string Text = "", string Name = "", string Number = "", string Op = "");
 
 /// <summary>
 /// One sentence of the list: when, if, and, then. <c>Name</c> is the card's title; it is optional (older files have none),
