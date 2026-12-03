@@ -33,7 +33,7 @@ public sealed class FlagHooksTests : IDisposable
         Assert.Contains("import \"./hook-Shop_SelectItemIndex.ts\";", entry);
         Assert.Contains("// mine\nlog.info(\"hi\");", entry);
         Assert.Contains("state.read", ModScripts.Permissions(_project));
-        Assert.True(ModScripts.Files(_project).Contains(name));
+        Assert.Contains(name, ModScripts.Files(_project));
     }
 
     [Fact]

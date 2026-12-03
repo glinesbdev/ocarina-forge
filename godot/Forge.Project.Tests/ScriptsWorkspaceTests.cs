@@ -192,6 +192,48 @@ public sealed class ScriptsWorkspaceTests : IDisposable
         		fail("the script was not deleted")
         	if file_text("main.ts").contains("behaviour.ts"):
         		fail("the import of the deleted script stayed in the entry")
+        	# The permissions follow the code: typing code that needs one ticks it, says so, and Undo takes it back.
+        	files.item_selected.emit(0)
+        	await wait(5)
+        	code.text = code.text + "\nimport { grant } from 'longshot/items';\ngrant('x');\n"
+        	code.text_changed.emit()
+        	await get_tree().create_timer(1.6).timeout
+        	var grant = find(tab, "CheckBox", "items.grant")
+        	if grant == null or not grant.button_pressed:
+        		fail("items.grant was not ticked by itself after typing")
+        	var note = null
+        	for node in walk(tab):
+        		if node is Label and node.text.begins_with("Added items.grant"):
+        			note = node
+        	if note == null:
+        		fail("the tab did not say what it added")
+        	var undo = find(tab, "Button", "Undo")
+        	if undo == null or not undo.visible:
+        		fail("there is no Undo for what was added")
+        	else:
+        		undo.pressed.emit()
+        		await wait(5)
+        		if find(tab, "CheckBox", "items.grant").button_pressed:
+        			fail("Undo did not untick it")
+        		if undo.visible:
+        			fail("the note stayed after Undo")
+        	# What the game will ask is said, and the player's grant is not written by Forge.
+        	var asks = false
+        	for node in walk(tab):
+        		if node is Label and node.text.contains("you will be asked to allow"):
+        			asks = true
+        	if not asks:
+        		fail("the tab does not say the game asks for the permissions")
+        	if FileAccess.get_file_as_string(SRC + "/../.scripts.json").contains('"granted"'):
+        		fail("a grant was written")
+        	# A script changed outside Godot: coming back to the tab ticks what it needs.
+        	var outside = FileAccess.open(SRC + "/outside.ts", FileAccess.WRITE)
+        	outside.store_string("import { press } from 'longshot/input';\npress('a');\n")
+        	outside.close()
+        	tab.call("Shown")
+        	await wait(5)
+        	if not find(tab, "CheckBox", "input.write").button_pressed:
+        		fail("input.write was not ticked for a script made outside Godot")
         	finish()
 
         func finish():

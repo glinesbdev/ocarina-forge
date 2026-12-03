@@ -24,6 +24,13 @@ public partial class ScriptsWorkspace : HSplitContainer
         PlaceholderText = "longshot-builder.exe",
         TooltipText = "Longshot's builder, which checks the scripts the way the game will read them. Left empty, Forge looks where Longshot's docs install it. Not the game: longshot.exe and longshot-game.exe are refused.",
     };
+    readonly Label _note = new() { AutowrapMode = TextServer.AutowrapMode.WordSmart, CustomMinimumSize = new Vector2(200, 0) };
+    readonly Godot.Button _undo = new() { Text = "Undo", Visible = false, TooltipText = "Unticks what was added by itself. It is not added again until you press Add what the code needs." };
+    readonly Label _grant = new()
+    {
+        AutowrapMode = TextServer.AutowrapMode.WordSmart, CustomMinimumSize = new Vector2(200, 0),
+        TooltipText = "Forge only lists what the mod asks for. Whether the mod may have it is the player's choice in the game.",
+    };
     readonly Label _name = new() { Text = "No script open", SizeFlagsHorizontal = SizeFlags.ExpandFill };
     readonly Godot.Button _save = new() { Text = "Save" };
     readonly Godot.Button _check = new() { Text = "Check" };
@@ -66,6 +73,9 @@ public partial class ScriptsWorkspace : HSplitContainer
         scroll.AddChild(_permissions);
         left.AddChild(scroll);
         left.AddChild(_detect);
+        left.AddChild(_note);
+        left.AddChild(_undo);
+        left.AddChild(_grant);
         left.AddChild(new HSeparator());
         left.AddChild(new Label { Text = "Longshot builder" });
         left.AddChild(_program);
@@ -101,6 +111,12 @@ public partial class ScriptsWorkspace : HSplitContainer
         _save.Pressed += () => Try(Flush);
         _check.Pressed += () => Try(CheckNow);
         _detect.Pressed += () => Try(DetectPermissions);
+        _undo.Pressed += () => Try(() =>
+        {
+            ModScripts.UndoAdded(_project);
+            ShowPermissions();
+            _status.Text = "Took back what was added by itself. It is not added again until you press Add what the code needs.";
+        });
         _program.TextSubmitted += _ => Try(SaveProgram);
         _program.FocusExited += () => Try(SaveProgram);
         _problems.ItemActivated += index => Try(() => GoToProblem((int)index));
@@ -196,14 +212,22 @@ public partial class ScriptsWorkspace : HSplitContainer
 
     public void Shown() => Try(Refresh);
 
+    /// <summary>Back from another program: a script may have been changed there, so the permissions follow it.</summary>
+    public override void _Notification(int what)
+    {
+        if (what == NotificationApplicationFocusIn && !string.IsNullOrEmpty(_project) && IsVisibleInTree())
+            Try(() => { Flush(); Refresh(); });
+    }
+
     void Refresh()
     {
         string? keep = _open;
         FillFiles();
         _program.Text = ModScripts.Program(_project);
         ShowBuilder();
-        var ticked = ModScripts.Permissions(_project);
-        foreach (var (name, box) in _boxes) box.SetPressedNoSignal(ticked.Contains(name));
+        // Scripts may have been made by the Character tab or changed outside Godot: the permissions follow the code.
+        ModScripts.AddNeeded(_project);
+        ShowPermissions();
         if (keep is not null && ModScripts.Files(_project).Contains(keep)) OpenFile(keep, reload: !_dirty);
         else if (keep is null && ModScripts.Files(_project) is { Count: > 0 } files) OpenFile(files[0]);
         else if (keep is not null) CloseFile();
@@ -296,19 +320,43 @@ public partial class ScriptsWorkspace : HSplitContainer
 
     void SavePermissions()
     {
-        ModScripts.SetPermissions(_project, _boxes.Where(pair => pair.Value.ButtonPressed).Select(pair => pair.Key));
+        ModScripts.SetTicked(_project, _boxes.Where(pair => pair.Value.ButtonPressed).Select(pair => pair.Key));
+        ShowPermissions();
         _status.Text = "The next export asks for these.";
+    }
+
+    /// <summary>Follows the code: ticks what a script needs and says so, with an Undo. Nothing is unticked by itself.</summary>
+    void AutoPermissions()
+    {
+        ModScripts.AddNeeded(_project);
+        ShowPermissions();
+    }
+
+    /// <summary>The boxes, the note about what was added, the unused ones, and what the game will ask.</summary>
+    void ShowPermissions()
+    {
+        var ticked = ModScripts.Permissions(_project);
+        foreach (var (name, box) in _boxes) box.SetPressedNoSignal(ticked.Contains(name));
+        var added = ModScripts.Added(_project);
+        _note.Text = added.Count == 0 ? "" : "Added " + string.Join("; ", added.Select(item => $"{item.Permission} for {ModScripts.Folder}/{item.File}"))
+            + ". The permissions follow what the scripts use.";
+        _undo.Visible = added.Count > 0;
+        foreach (var (name, box) in _boxes)
+            box.Text = ModScripts.Unused(_project).Contains(name) ? $"{name}  (no script uses it)" : name;
+        string own = System.IO.Path.Combine(ModOverlay.Path(_project), LongshotManifest.Toml);
+        _grant.Text = (File.Exists(own) ? "This mod has a mod.toml of its own: its permissions line is what the export uses, not these boxes.\n" : "")
+            + (ticked.Count == 0 ? "No permission is asked for."
+                : $"In the game you will be asked to allow: {string.Join(", ", ticked)}. Forge only lists them: the mod does not start until they are granted there (the profile's profile.json holds them in the mod's \"granted\" list).");
     }
 
     void DetectPermissions()
     {
         Flush();
-        var found = ModScripts.DetectAll(_project);
-        var added = found.Where(name => !_boxes[name].ButtonPressed).ToList();
-        foreach (string name in found) _boxes[name].SetPressedNoSignal(true);
-        SavePermissions();
+        ModScripts.ForgetDeclined(_project);
+        var added = ModScripts.AddNeeded(_project);
+        ShowPermissions();
         _status.Text = added.Count == 0 ? "Nothing to add: the permissions already cover the imports and calls."
-            : $"Added {string.Join(", ", added)}.";
+            : $"Added {string.Join(", ", added.Select(item => item.Permission))}.";
     }
 
     void SaveProgram()
@@ -327,6 +375,7 @@ public partial class ScriptsWorkspace : HSplitContainer
     void AfterTyping()
     {
         Try(Flush);
+        Try(AutoPermissions);
         RunCheckSoon();
     }
 
