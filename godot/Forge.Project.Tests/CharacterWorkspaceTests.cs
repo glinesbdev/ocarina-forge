@@ -66,7 +66,7 @@ public sealed class CharacterWorkspaceTests : IDisposable
             }),
             ["Component/EventPerformerParam/T.engine__component__EventPerformerParam.bgyml"] =
                 BymlWriter.Dump(new Dictionary<string, object?> { ["EventUniqueAin"] = "Work/AI/Root/Event/T.event.root.ain" }),
-            ["AI/T.event.root.ainb"] = SyntheticAinb.Write(),
+            ["AI/T.event.root.ainb"] = SyntheticAinb.Write("OneShotSetNonStructGameDataBool", "GameDataFullName", "Shop_Flag"),
         }));
         Game(dump, "Mals/USen.Product.110.sarc", SarcArchive.Pack(new Dictionary<string, byte[]>
         {
@@ -256,6 +256,32 @@ public sealed class CharacterWorkspaceTests : IDisposable
         				var kept = "__PROJECT__/mod/characters/__NPC__.edit.json"
         				if not FileAccess.file_exists(kept) or not FileAccess.get_file_as_string(kept).contains('"value": "9"'):
         					fail("the change was not kept in the project: " + kept)
+        	# A flag the tree sets can be reacted to: the button makes a script of its own and shows it in the Scripts tab.
+        	var react = find(tab, "Button", "React in a script")
+        	if react == null:
+        		fail("the flag has no React in a script button")
+        	else:
+        		react.pressed.emit()
+        		await wait(20)
+        		var hook = "__PROJECT__/mod/src/hook-Shop_Flag.ts"
+        		if not FileAccess.file_exists(hook) or not FileAccess.get_file_as_string(hook).contains("flagChanged.on"):
+        			fail("the hook script was not made: " + hook)
+        		var entry = FileAccess.get_file_as_string("__PROJECT__/mod/src/main.ts")
+        		if not entry.contains('import "./hook-Shop_Flag.ts";') or not entry.contains("// first"):
+        			fail("main.ts does not import the hook, or lost its own text")
+        		var shown = null
+        		for child in main.get_children():
+        			if child.has_method("OpenScript"):
+        				shown = child
+        		var editor = find(shown, "CodeEdit")
+        		if editor == null or not editor.text.contains("Shop_Flag"):
+        			fail("the Scripts tab did not show the hook")
+        		# A second press changes nothing.
+        		var before = FileAccess.get_file_as_string(hook)
+        		react.pressed.emit()
+        		await wait(5)
+        		if FileAccess.get_file_as_string(hook) != before:
+        			fail("a second press changed the hook")
         	# Playing a clip is the editor's own panel: the model scene opens with its AnimationPlayer selected.
         	var scene = "res://models/__NPC__/__NPC__.tscn"
         	if not FileAccess.file_exists(scene):

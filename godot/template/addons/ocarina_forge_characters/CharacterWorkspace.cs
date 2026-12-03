@@ -282,7 +282,26 @@ public partial class CharacterWorkspace : HSplitContainer
                 body.AddChild(Wrapped("  Its nodes: " + string.Join("; ", tree.Actions.Take(12)
                     .Select(item => item.Count > 1 ? $"{item.Action} (x{item.Count})" : item.Action))));
             foreach (var item in tree.Data.Take(30))
-                body.AddChild(Wrapped($"  {item.What} {item.Kind} {item.Name}"));
+            {
+                var label = Wrapped($"  {item.What} {item.Kind} {item.Name}");
+                // A flag or number can be heard by a script (flagChanged): the button makes the script.
+                if (item.Kind is "flag" or "number" && FlagHooks.ValidFlag(item.Name))
+                {
+                    var line = new HBoxContainer();
+                    var react = new Button
+                    {
+                        Text = "React in a script",
+                        TooltipText = $"Makes a script in the Scripts tab that runs when the game's flag {item.Name} changes. "
+                            + "A script of yours is never changed.",
+                    };
+                    string flag = item.Name;
+                    react.Pressed += () => React(flag);
+                    line.AddChild(label);
+                    line.AddChild(react);
+                    body.AddChild(line);
+                }
+                else body.AddChild(label);
+            }
             if (tree.Data.Count > 30) body.AddChild(Wrapped($"  and {tree.Data.Count - 30} more"));
             _page.AddChild(body);
         }
@@ -518,6 +537,15 @@ public partial class CharacterWorkspace : HSplitContainer
         Text = text, AutowrapMode = TextServer.AutowrapMode.WordSmart, SizeFlagsHorizontal = SizeFlags.ExpandFill,
         CustomMinimumSize = new Vector2(300, 0),
     };
+
+    /// <summary>Makes (or finds) the script that reacts to a flag, and shows it in the Scripts tab.</summary>
+    void React(string flag) => Try(() =>
+    {
+        var (name, created) = FlagHooks.Add(_project, flag);
+        _status.Text = created ? $"Made {name}: change react() in it. The game runs it when {flag} changes."
+            : $"{name} is already there: it is shown, not changed.";
+        OpenIn("Scripts", "OpenScript", name, 0);
+    });
 
     /// <summary>Shows another tab of Ocarina Forge and asks it to open something. Does nothing when the tab is not there.</summary>
     void OpenIn(string tab, string method, Variant first, Variant second)
