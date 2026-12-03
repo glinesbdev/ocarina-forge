@@ -12,28 +12,27 @@ public partial class ScriptsWorkspace : HSplitContainer
 {
     readonly ItemList _files = new() { SizeFlagsVertical = SizeFlags.ExpandFill, AllowReselect = true, CustomMinimumSize = new Vector2(0, 120) };
     readonly MenuButton _new = new() { Text = "New script", Flat = false, TooltipText = "A script from a starting point" };
-    readonly Godot.Button _delete = new() { Text = "Delete", Disabled = true };
+    readonly Godot.Button _delete = ForgeUi.Button(ForgeButtonKind.Danger, "Delete", "Remove", "Delete the open script", "DeleteScript");
     readonly VBoxContainer _permissions = new();
-    readonly Godot.Button _detect = new()
-    {
-        Text = "Add what the code needs",
-        TooltipText = "Ticks the permissions the scripts' imports and calls point to. A guess: the check is the judge.",
-    };
+    readonly Godot.Button _detect = ForgeUi.Button(ForgeButtonKind.Secondary, "Add what the code needs", "Reload",
+        "Ticks the permissions the scripts' imports and calls point to. A guess: the check is the judge.", "DetectPermissions");
     readonly LineEdit _program = new()
     {
         PlaceholderText = "longshot-builder.exe",
         TooltipText = "Longshot's builder, which checks the scripts the way the game will read them. Left empty, Forge looks where Longshot's docs install it. Not the game: longshot.exe and longshot-game.exe are refused.",
     };
     readonly Label _note = new() { AutowrapMode = TextServer.AutowrapMode.WordSmart, CustomMinimumSize = new Vector2(200, 0) };
-    readonly Godot.Button _undo = new() { Text = "Undo", Visible = false, TooltipText = "Unticks what was added by itself. It is not added again until you press Add what the code needs." };
+    readonly Godot.Button _undo = ForgeUi.Button(ForgeButtonKind.Secondary, "Undo", "UndoRedo",
+        "Unticks what was added by itself. It is not added again until you press Add what the code needs.", "UndoPermissions");
+    readonly ForgeFooter _footer = new();
     readonly Label _grant = new()
     {
         AutowrapMode = TextServer.AutowrapMode.WordSmart, CustomMinimumSize = new Vector2(200, 0),
         TooltipText = "Forge only lists what the mod asks for. Whether the mod may have it is the player's choice in the game.",
     };
     readonly Label _name = new() { Text = "No script open", SizeFlagsHorizontal = SizeFlags.ExpandFill };
-    readonly Godot.Button _save = new() { Text = "Save" };
-    readonly Godot.Button _check = new() { Text = "Check" };
+    readonly Godot.Button _save = ForgeUi.Button(ForgeButtonKind.Secondary, "Save", "Save", "Write the open script now (Ctrl+S)", "SaveScript");
+    readonly Godot.Button _check = ForgeUi.Button(ForgeButtonKind.Secondary, "Check", "Play", "Longshot's check of the scripts", "CheckScripts");
     readonly CodeEdit _code = new() { SizeFlagsVertical = SizeFlags.ExpandFill, SizeFlagsHorizontal = SizeFlags.ExpandFill, Editable = false };
     readonly ItemList _problems = new() { CustomMinimumSize = new Vector2(0, 130), AllowReselect = true };
     readonly Label _status = new() { AutowrapMode = TextServer.AutowrapMode.WordSmart, CustomMinimumSize = new Vector2(200, 0) };
@@ -52,16 +51,19 @@ public partial class ScriptsWorkspace : HSplitContainer
         SizeFlagsVertical = SizeFlags.ExpandFill;
         SizeFlagsHorizontal = SizeFlags.ExpandFill;
 
-        var left = new VBoxContainer { CustomMinimumSize = new Vector2(250, 0) };
-        left.AddChild(new Label { Text = "Scripts of your mod" });
+        _delete.Disabled = true;
+        _undo.Visible = false;
+        var left = new VBoxContainer { CustomMinimumSize = new Vector2(ForgeUi.Px(250), 0) };
+        left.AddThemeConstantOverride("separation", ForgeUi.Px(ForgeUi.Gap));
+        left.AddChild(ForgeUi.Title("Scripts of your mod"));
         left.AddChild(_files);
         var row = new HBoxContainer();
         _new.SizeFlagsHorizontal = SizeFlags.ExpandFill;
         row.AddChild(_new);
         row.AddChild(_delete);
         left.AddChild(row);
-        left.AddChild(new HSeparator());
-        left.AddChild(new Label { Text = "Asks the player to allow" });
+        // The permissions and the builder are cards of the design language (see docs/research/editor-design-language.md).
+        var allow = new ForgeCard("Asks the player to allow", editable: false);
         var scroll = new ScrollContainer { CustomMinimumSize = new Vector2(0, 170), HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled };
         foreach (var permission in ModScripts.Catalog)
         {
@@ -71,26 +73,27 @@ public partial class ScriptsWorkspace : HSplitContainer
             _permissions.AddChild(box);
         }
         scroll.AddChild(_permissions);
-        left.AddChild(scroll);
-        left.AddChild(_detect);
-        left.AddChild(_note);
-        left.AddChild(_undo);
-        left.AddChild(_grant);
-        left.AddChild(new HSeparator());
-        left.AddChild(new Label { Text = "Longshot builder" });
-        left.AddChild(_program);
+        allow.Body.AddChild(scroll);
+        allow.Body.AddChild(_detect);
+        allow.Body.AddChild(_note);
+        allow.Body.AddChild(_undo);
+        allow.Body.AddChild(_grant);
+        left.AddChild(allow);
+        var builder = new ForgeCard("Longshot builder", editable: false);
+        builder.Body.AddChild(_program);
+        left.AddChild(builder);
         AddChild(left);
 
         var right = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
-        var header = new HBoxContainer();
-        header.AddChild(_name);
-        header.AddChild(_save);
-        header.AddChild(_check);
-        right.AddChild(header);
+        _name.AddThemeFontSizeOverride("font_size", ForgeUi.Px(16));
+        right.AddChild(_name);
         SetUpCode();
         right.AddChild(_code);
         right.AddChild(_problems);
         right.AddChild(_status);
+        _footer.Controls.AddChild(_save);
+        _footer.Controls.AddChild(_check);
+        right.AddChild(_footer);
         AddChild(right);
 
         AddChild(_later);
@@ -125,6 +128,7 @@ public partial class ScriptsWorkspace : HSplitContainer
         {
             if (_loading || _open is null) return;
             _dirty = true;
+            _footer.State.Set(ForgeStatus.Muted, "Unsaved changes", "Saved by itself a moment after you stop typing.");
             _later.Start();
         };
         _code.GuiInput += input =>
@@ -286,6 +290,7 @@ public partial class ScriptsWorkspace : HSplitContainer
         RunJournal.Writing(file);
         File.WriteAllText(file, _code.Text);
         _dirty = false;
+        _footer.Saved();
     }
 
     void NewScript(ScriptTemplate template)
@@ -446,9 +451,9 @@ public partial class ScriptsWorkspace : HSplitContainer
             int at = _problems.AddItem($"{problem.Severity}  {place}{problem.Text}");
             _problems.SetItemCustomFgColor(at, problem.Severity switch
             {
-                "error" => new Color(1f, 0.45f, 0.45f),
-                "warning" => new Color(1f, 0.85f, 0.45f),
-                _ => new Color(1, 1, 1, 0.6f),
+                "error" => ForgeUi.ErrorColor,
+                "warning" => ForgeUi.Role(ForgeRole.If),
+                _ => ForgeUi.Muted,
             });
         }
         int errors = _shown.Count(item => item.Severity == "error");
