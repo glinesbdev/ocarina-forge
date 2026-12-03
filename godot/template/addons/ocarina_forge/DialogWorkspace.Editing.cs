@@ -169,7 +169,7 @@ public partial class DialogWorkspace
         inside.AddChild(new Label
         {
             Text = flagOnly ? "Yours: sets a flag. " + when : when,
-            Modulate = flagOnly ? ForgeUi.Role(ForgeRole.Then) : Blue.Lerp(Colors.White, 0.5f),
+            Modulate = flagOnly ? new Color(0.55f, 0.9f, 0.7f) : new Color(Blue.Lerp(Colors.White, 0.5f)),
         });
         if (flagOnly)
             foreach (var set in change.Set)
