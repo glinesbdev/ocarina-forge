@@ -201,10 +201,10 @@ public partial class CharacterWorkspace : HSplitContainer
             _page.AddChild(new Label { Text = $"{gyaml} could not be read. " + done.Exception?.GetBaseException().Message });
             return;
         }
-        Draw(done.Result);
+        ShowProfile(done.Result);
     }
 
-    void Draw(CharacterProfile profile)
+    void ShowProfile(CharacterProfile profile)
     {
         _page.AddChild(new Label { Text = profile.Gyaml, ThemeTypeVariation = "HeaderLarge" });
         Into.AddChild(Wrapped($"{Pretty(profile.Category)}. {Walking(profile)}"));
