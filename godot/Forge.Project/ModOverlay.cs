@@ -28,7 +28,8 @@ public static class ModOverlay
 {
     public const string Folder = "mod";
 
-    const string ContentModule = "src/forge-content.ts";
+    /// <summary>The content module Forge writes for music, and wrote for tree changes in an earlier version.</summary>
+    public const string ContentModule = "src/forge-content.ts";
     const long MusicBytes = 16L << 20, ImageBytes = 64L << 20;
 
     public sealed record Result(List<(string Path, byte[] Data)> Files, ModManifest Manifest, List<string> Warnings)
@@ -59,6 +60,7 @@ public static class ModOverlay
             - `patches/`: Longshot typed patches (`*.json`): `flow`, `flags`, `ops`, `rows`, `placements`, `texts`, `rails`.
             - `flags.json`: the on/off and number flags your mod adds ("Flags" in the dock writes it).
             - `flows/`: your changes to the game's conversations ("Talk" in the dock writes them).
+            - `characters/`: your changes to what a game character does ("Character" tab, Behaviour section, writes them).
             - `data/`: copies of the game's data files to edit ("Edit a game file" in the dock). The mod gets only what
               you changed.
             - `romfs/`: whole files, or files inside a pack (`romfs/Pack/Actor/X.pack.zs/<path in the pack>`).
@@ -106,6 +108,8 @@ public static class ModOverlay
                 || path.EndsWith(".import", StringComparison.Ordinal)
                 || path.EndsWith(".uid", StringComparison.Ordinal)) continue;
             // Written as patches below.
+            if (parts.Length == 2 && parts[0] == CharacterEdits.Folder && path.EndsWith(CharacterEdits.Suffix, StringComparison.Ordinal)
+                && CharacterEdits.ValidName(parts[1][..^CharacterEdits.Suffix.Length])) continue;
             if (path == ProjectFlags.FileName || (parts.Length == 2 && parts[0] == Conversations.Folder
                     && path.EndsWith(Conversations.Suffix, StringComparison.Ordinal)
                     && Conversations.ValidName(parts[1][..^Conversations.Suffix.Length]))) continue;
@@ -196,6 +200,19 @@ public static class ModOverlay
         else if (Conversations.Changed(projectDir).Count > 0)
             warnings.Add($"{Folder}/{Conversations.Folder}: conversation changes are not exported. The Longshot that "
                 + "reads this mods folder has no flow patches.");
+
+        // The project's changes to actors' behaviour trees go in as changed files of the actors' packs, by Longshot's
+        // pack-member rule. (An earlier export wrote them as a content module, which crashed the game: see formats.md.)
+        if (CharacterEdits.Changed(projectDir).Count > 0)
+        {
+            if (!current)
+                warnings.Add($"{Folder}/{CharacterEdits.Folder}: changes to actors are not exported. The Longshot that "
+                    + "reads this mods folder does not take a file by its place in a pack.");
+            else if (!gameFiles)
+                warnings.Add($"{Folder}/{CharacterEdits.Folder}: changes to actors are not exported, because Use game files "
+                    + "where patches cannot is off. They are written as a changed copy of the game's behaviour tree.");
+            else copies.AddRange(CharacterExport.Collect(dump, projectDir, warnings));
+        }
 
         if (!current && (textures.Count > 0 || music.Count > 0))
         {

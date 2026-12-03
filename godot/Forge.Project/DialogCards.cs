@@ -175,7 +175,8 @@ public static class DialogCards
                 bool asks = GameFlow.Choices(step.Parameters) > 0;
                 // A question's answers are part of its text, so only a line that does not ask can be written over.
                 var over = asks ? null : written;
-                return Card(at, asks ? CardKind.Ask : CardKind.Say, asks ? "Asks" : "Says",
+                return Card(at, asks ? CardKind.Ask : CardKind.Say,
+                    asks ? "Asks" : step.Action == GameFlow.TextBalloon ? "Text balloon" : "Says",
                     over?.Text ?? text(key) ?? "(the game's text was not found: " + key + ")", key: key, replaced: over is not null);
             }
             if (step.Action == GameFlow.NaviBalloon)

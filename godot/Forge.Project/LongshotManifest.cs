@@ -65,6 +65,29 @@ public static class LongshotManifest
     }
 
     /// <summary>
+    /// The manifest of an earlier Forge export that named Forge's content module (for tree changes), without that
+    /// module and the <c>content.add</c> permission it asked for. Null when the manifest does not name it.
+    /// </summary>
+    public static byte[]? WithoutForgeContent(byte[] manifest, string module)
+    {
+        string text = Encoding.UTF8.GetString(manifest);
+        string[] lines = text.Replace("\r\n", "\n").Split('\n');
+        if (!lines.Any(line => System.Text.RegularExpressions.Regex.IsMatch(line,
+                $"^\\s*\"?content\"?\\s*=\\s*[\"']{System.Text.RegularExpressions.Regex.Escape(module)}[\"']\\s*$"))) return null;
+        var kept = new List<string>();
+        foreach (string line in lines)
+        {
+            if (System.Text.RegularExpressions.Regex.IsMatch(line, @"^\s*""?content""?\s*=")) continue;
+            kept.Add(System.Text.RegularExpressions.Regex.IsMatch(line, @"^\s*""?permissions""?\s*=")
+                ? System.Text.RegularExpressions.Regex.Replace(
+                    System.Text.RegularExpressions.Regex.Replace(line, @"\s*[""']content\.add[""']\s*,", ""),
+                    @",\s*[""']content\.add[""']|[""']content\.add[""']", "")
+                : line);
+        }
+        return new UTF8Encoding(false).GetBytes(string.Join("\n", kept));
+    }
+
+    /// <summary>
     /// The same manifest as a <c>mod.toml</c>, with every field of the <c>mod.json</c>. Null when that cannot be read.
     /// </summary>
     public static byte[]? FromJson(byte[] json)

@@ -14,7 +14,7 @@ public static class DialogEditing
     /// <summary>The game's text boxes hold this many lines of this many characters (from the game's own text).</summary>
     public const int BoxLines = 3, LineWidth = 73;
 
-    public const string NewLine = "New line";
+    public const string NewLine = "New line", NewBalloon = "New text balloon";
 
     /// <summary>How a line of text lays out in the game's boxes. A blank line starts a new box.</summary>
     public sealed record TextSize(int Boxes, int LongestLine, int MostLines)
@@ -49,6 +49,10 @@ public static class DialogEditing
                 + "the Flags tab first.");
         return new ConversationChange(NewLine, new FlagValue(flags[0], false), Then: ConversationThen.Before);
     }
+
+    /// <summary>What a new text balloon starts as: a short line over the character, going on to the game's step.</summary>
+    public static ConversationChange StartingBalloon(IReadOnlyList<ConversationChange> held, IReadOnlyList<string> flags) =>
+        Starting(held, flags) with { Say = NewBalloon, Balloon = true };
 
     /// <summary>
     /// What a new change that only sets a flag starts as: it sets the flag on and goes on to the game's step, under a

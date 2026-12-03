@@ -10,10 +10,10 @@ namespace OcarinaForge.Generated;
 /// </summary>
 public partial class DialogWorkspace
 {
-    static readonly Color Blue = new(0.22f, 0.54f, 0.87f);
+    static Color Blue => ForgeUi.Accent;
 
-    readonly Godot.Button _undo = new() { Text = "Undo", Disabled = true };
-    readonly Godot.Button _redo = new() { Text = "Redo", Disabled = true };
+    readonly Godot.Button _undo = ForgeUi.Button(ForgeButtonKind.Secondary, "Undo", "UndoRedo", "", "Undo");
+    readonly Godot.Button _redo = ForgeUi.Button(ForgeButtonKind.Secondary, "Redo", "Redo", "", "Redo");
     readonly VBoxContainer _editor = new() { Visible = false };
     readonly OptionButton _when = new();
     readonly OptionButton _flagPick = new() { Visible = false, FitToLongestItem = false, ClipText = true };
@@ -22,6 +22,7 @@ public partial class DialogWorkspace
         CustomMinimumSize = new Vector2(0, 130), WrapMode = TextEdit.LineWrappingMode.None,
         PlaceholderText = "What the character says.\nBreak lines yourself; a blank line starts a new box.",
     };
+    readonly Label _lineLabel = new() { Text = "Line" };
     readonly Label _size = new() { AutowrapMode = TextServer.AutowrapMode.WordSmart, CustomMinimumSize = new Vector2(180, 0) };
     readonly OptionButton _then = new();
     readonly VBoxContainer _lineGroup = new(), _setGroup = new();
@@ -55,6 +56,7 @@ public partial class DialogWorkspace
 
     void BuildEditing(HBoxContainer bar, VBoxContainer right)
     {
+        _undo.Disabled = _redo.Disabled = true;
         bar.AddChild(_undo);
         bar.AddChild(_redo);
         _undo.Pressed += () => Try(() => Step(_done, _undone, undo: true));
@@ -68,7 +70,7 @@ public partial class DialogWorkspace
         _when.AddItem("While a flag is off");
         _editor.AddChild(_when);
         _editor.AddChild(_flagPick);
-        _lineGroup.AddChild(new Label { Text = "Line" });
+        _lineGroup.AddChild(_lineLabel);
         _lineGroup.AddChild(_say);
         _lineGroup.AddChild(_size);
         _editor.AddChild(_lineGroup);
@@ -132,7 +134,7 @@ public partial class DialogWorkspace
                 ContentMarginLeft = 6, ContentMarginRight = 6, ContentMarginTop = 4, ContentMarginBottom = 6,
             };
             frame.SetBorderWidthAll(1);
-            frame.SetCornerRadiusAll(10);
+            frame.SetCornerRadiusAll(ForgeUi.Px(ForgeUi.Radius + 2));
             slot.AddThemeStyleboxOverride("panel", frame);
             var inside = new VBoxContainer();
             inside.AddThemeConstantOverride("separation", 4);
@@ -140,19 +142,20 @@ public partial class DialogWorkspace
             {
                 Text = held.Count > 1 ? "Yours, the first that fits" : "Yours", Modulate = new Color(Blue.Lerp(Colors.White, 0.4f)),
             });
-            for (int i = 0; i < held.Count; i++) inside.AddChild(ChangePanel(card.Name, i, held[i]));
+            for (int i = 0; i < held.Count; i++) inside.AddChild(Dress(ChangePanel(card.Name, i, held[i]), held[i]));
             slot.AddChild(inside);
             box.AddChild(slot);
         }
         var add = new MenuButton
         {
-            Text = "+", Flat = true, TooltipText = "Add a line or a flag before this step",
+            Text = "+", Flat = true, TooltipText = "Add a line, a text balloon, or a flag before this step",
             CustomMinimumSize = new Vector2(24, 20), SizeFlagsHorizontal = SizeFlags.ShrinkCenter,
         };
         var menu = add.GetPopup();
         menu.AddItem("A line of text", 0);
         menu.AddItem("A flag to set", 1);
-        menu.IdPressed += id => Try(() => AddChange(card.Name, flag: id == 1));
+        menu.AddItem("A text balloon", 2);
+        menu.IdPressed += id => Try(() => AddChange(card.Name, flag: id == 1, balloon: id == 2));
         box.AddChild(add);
     }
 
@@ -167,7 +170,7 @@ public partial class DialogWorkspace
         string when = change.When is null ? "Always" : $"While {change.When.Flag} is {(change.When.On ? "on" : "off")}";
         inside.AddChild(new Label
         {
-            Text = flagOnly ? "Yours: sets a flag. " + when : when,
+            Text = flagOnly ? "Yours: sets a flag. " + when : change.Balloon ? "Yours: a text balloon. " + when : when,
             Modulate = flagOnly ? new Color(0.55f, 0.9f, 0.7f) : new Color(Blue.Lerp(Colors.White, 0.5f)),
         });
         if (flagOnly)
@@ -187,7 +190,7 @@ public partial class DialogWorkspace
         };
         if (change.Set.Count > 0 && !flagOnly)
             after = "sets " + string.Join(", ", change.Set.Select(set => $"{set.Flag} {(set.On ? "on" : "off")}")) + "; " + after;
-        inside.AddChild(new Label { Text = after, Modulate = new Color(1, 1, 1, 0.5f), ThemeTypeVariation = "HeaderSmall" });
+        inside.AddChild(new Label { Text = after, Modulate = ForgeUi.Muted, ThemeTypeVariation = "HeaderSmall" });
         panel.AddChild(inside);
         _changePanels[panel] = (step, index);
         if (flagOnly) _greens.Add(panel);
@@ -202,8 +205,8 @@ public partial class DialogWorkspace
     {
         var style = new StyleBoxFlat
         {
-            BgColor = green ? new Color(0.13f, 0.30f, 0.24f) : new Color(0.13f, 0.23f, 0.36f),
-            BorderColor = selected ? Colors.White : green ? new Color(0.45f, 0.8f, 0.6f) : Blue,
+            BgColor = ForgeUi.CardFill.Lerp(green ? ForgeUi.Role(ForgeRole.Then) : Blue, 0.18f),
+            BorderColor = selected ? Blue.Lightened(0.5f) : green ? ForgeUi.Role(ForgeRole.Then) : Blue,
             ContentMarginLeft = 8, ContentMarginRight = 8, ContentMarginTop = 5, ContentMarginBottom = 5,
         };
         style.SetBorderWidthAll(selected ? 2 : 1);
@@ -230,10 +233,12 @@ public partial class DialogWorkspace
         [.. ProjectFlags.Read(_project).Flags.Where(flag => !flag.Number).Select(flag => flag.Name)];
 
     /// <summary>A change is a line of text or a flag to set, not both (a change made in the Talk dock may be both).</summary>
-    void AddChange(string step, bool flag)
+    void AddChange(string step, bool flag, bool balloon = false)
     {
         var held = Held(step);
-        var made = flag ? DialogEditing.StartingFlag(held, PickableFlags()) : DialogEditing.Starting(held, ProjectFlagNames());
+        var made = flag ? DialogEditing.StartingFlag(held, PickableFlags())
+            : balloon ? DialogEditing.StartingBalloon(held, ProjectFlagNames())
+            : DialogEditing.Starting(held, ProjectFlagNames());
         Apply(step, current => DialogEditing.Add(current, made), after => after.FindIndex(item => ReferenceEquals(item, made)));
         if (flag) return;
         _say.GrabFocus();
@@ -285,7 +290,7 @@ public partial class DialogWorkspace
         var held = Held(at.Step);
         if (at.Index >= held.Count) return;
         if (_selected is not null && _cards.TryGetValue(_selected, out var before))
-            _selected.AddThemeStyleboxOverride("panel", Style(before, selected: false));
+            Mark(_selected, false);
         _selected = null;
         _chosenPanel?.AddThemeStyleboxOverride("panel", ChangeStyle(selected: false, _chosenPanel is not null && _greens.Contains(_chosenPanel)));
         _chosenPanel = panel;
@@ -314,6 +319,7 @@ public partial class DialogWorkspace
         _flagPick.Visible = change.When is not null;
         if (change.When is not null) _flagPick.Selected = names.IndexOf(change.When.Flag);
         _say.Text = change.Say;
+        _lineLabel.Text = change.Balloon ? "Text balloon (a short line over the character)" : "Line";
         _then.Selected = change.Then switch { ConversationThen.End => 1, ConversationThen.Instead => 2, _ => 0 };
         _setList.Clear();
         foreach (var set in change.Set) _setList.AddItem($"{set.Flag}: {(set.On ? "on" : "off")}");
@@ -337,7 +343,7 @@ public partial class DialogWorkspace
         _size.Text = size.Boxes == 0 ? "No line yet."
             : $"{size.Boxes} box{(size.Boxes > 1 ? "es" : "")}, longest line {size.LongestLine} of {DialogEditing.LineWidth}"
               + over;
-        _size.Modulate = size.Fits ? new Color(1, 1, 1, 0.6f) : new Color(1f, 0.7f, 0.4f);
+        _size.Modulate = size.Fits ? ForgeUi.Muted : ForgeUi.Role(ForgeRole.If);
     }
 
     /// <summary>Takes what the fields say into the selected change, if it differs from what is saved.</summary>
@@ -431,10 +437,12 @@ public partial class DialogWorkspace
         if (notes is null)
         {
             _status.Text = "Not saved. The export could not make this change" + (refusal.Length > 0 ? ": " + refusal : ".");
+            _footer.NotSaved(_status.Text);
             if (fields is not null) Fill(fields);
             return;
         }
         Conversations.Put(_project, flow.Name, step, after);
+        _footer.Saved();
         _done.Add(new Edited(flow.Name, step, was, now));
         _undone.Clear();
         Redraw(step, select(after));

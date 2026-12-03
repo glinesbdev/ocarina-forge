@@ -20,7 +20,7 @@ project/assembly_name="OcarinaForge.Generated"
 
 [editor_plugins]
 
-enabled=PackedStringArray("res://addons/ocarina_forge/plugin.cfg", "res://addons/ocarina_forge_scripts/plugin.cfg")
+enabled=PackedStringArray("res://addons/ocarina_forge/plugin.cfg", "res://addons/ocarina_forge_scripts/plugin.cfg", "res://addons/ocarina_forge_characters/plugin.cfg")
 
 [navigation]
 

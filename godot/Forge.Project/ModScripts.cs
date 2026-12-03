@@ -55,7 +55,7 @@ public static class ModScripts
 
     /// <summary>A file directly in the folder, named with letters, digits, <c>_</c>, <c>-</c> and one dot.</summary>
     public static bool ValidName(string name) =>
-        Regex.IsMatch(name, @"^[A-Za-z0-9][A-Za-z0-9_-]*\.(ts|tsx|mts|js)$");
+        Regex.IsMatch(name, @"^[A-Za-z0-9][A-Za-z0-9_-]*(\.generated)?\.(ts|tsx|mts|js)$");
 
     /// <summary>The script files, by name, entry first.</summary>
     public static List<string> Files(string projectDir)
@@ -106,17 +106,106 @@ public static class ModScripts
         }
     }
 
+    static readonly string[] Keys = ["added", "declined", "permissions", "program"];
+
     static void Write(string projectDir, string key, List<string> values)
     {
         string file = SettingsPath(projectDir);
-        var all = new SortedDictionary<string, List<string>>(StringComparer.Ordinal)
-        {
-            ["permissions"] = Read(projectDir, "permissions"), ["program"] = Read(projectDir, "program"),
-        };
+        var all = new SortedDictionary<string, List<string>>(StringComparer.Ordinal);
+        foreach (string name in Keys) all[name] = Read(projectDir, name);
         all[key] = values;
         Directory.CreateDirectory(System.IO.Path.GetDirectoryName(file)!);
         RunJournal.Writing(file);
         File.WriteAllText(file, JsonSerializer.Serialize(all, new JsonSerializerOptions { WriteIndented = true }));
+    }
+
+    // ---- permissions that follow the code ----
+
+    /// <summary>A permission added because a script needs it, and the first script that does.</summary>
+    public sealed record AddedPermission(string Permission, string File);
+
+    /// <summary>What the latest automatic addition added, for the note in the Scripts tab (with an undo).</summary>
+    public static List<AddedPermission> Added(string projectDir) =>
+        [.. Read(projectDir, "added").Select(item => item.Split('|', 2)).Where(parts => parts.Length == 2)
+            .Select(parts => new AddedPermission(parts[0], parts[1]))];
+
+    /// <summary>Permissions the player took back with Undo: not added again by themselves until they ask for it.</summary>
+    public static List<string> Declined(string projectDir) => Read(projectDir, "declined");
+
+    /// <summary>The permissions the scripts need, each with the first script (entry first) whose code points to it.</summary>
+    public static List<AddedPermission> NeededBy(string projectDir)
+    {
+        var found = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (string name in Files(projectDir))
+            foreach (string permission in Detect(File.ReadAllText(System.IO.Path.Combine(Path(projectDir), name))))
+                found.TryAdd(permission, name);
+        return [.. found.OrderBy(pair => pair.Key, StringComparer.Ordinal).Select(pair => new AddedPermission(pair.Key, pair.Value))];
+    }
+
+    /// <summary>
+    /// Ticks the permissions the scripts clearly need and the mod has not ticked, and remembers them for the note.
+    /// Only adds: a permission ticked by hand stays ticked even when no script uses it (see <see cref="Unused"/>), and
+    /// one the player took back stays off until they ask for it. This declares what the mod asks for; the player's
+    /// grant in the game (<c>profile.json</c>, <c>trust.json</c>) is not touched.
+    /// </summary>
+    /// <returns>What was added now.</returns>
+    public static List<AddedPermission> AddNeeded(string projectDir, IEnumerable<string>? alsoNeeded = null, string alsoFile = "")
+    {
+        var ticked = Permissions(projectDir);
+        var declined = Declined(projectDir);
+        var needed = NeededBy(projectDir);
+        foreach (string permission in alsoNeeded ?? [])
+            if (!needed.Any(item => item.Permission == permission)) needed.Add(new AddedPermission(permission, alsoFile));
+        var added = needed.Where(item => !ticked.Contains(item.Permission) && !declined.Contains(item.Permission)
+            && Catalog.Any(known => known.Name == item.Permission)).ToList();
+        if (added.Count == 0) return added;
+        SetPermissions(projectDir, ticked.Concat(added.Select(item => item.Permission)));
+        // The note is about the latest addition, so that Undo takes back that one and not everything since the start.
+        Write(projectDir, "added", [.. added.Select(item => $"{item.Permission}|{item.File}")]);
+        return added;
+    }
+
+    /// <summary>Ticked permissions that no script's code points to: kept, and shown as unused.</summary>
+    public static List<string> Unused(string projectDir)
+    {
+        var needed = NeededBy(projectDir).Select(item => item.Permission).ToHashSet();
+        return [.. Permissions(projectDir).Where(item => !needed.Contains(item))];
+    }
+
+    /// <summary>The note's Undo: unticks what was added by itself and does not add it again until asked.</summary>
+    public static void UndoAdded(string projectDir)
+    {
+        var added = Added(projectDir).Select(item => item.Permission).Distinct().ToList();
+        if (added.Count == 0) return;
+        SetPermissions(projectDir, Permissions(projectDir).Where(item => !added.Contains(item)));
+        Write(projectDir, "declined", [.. Declined(projectDir).Concat(added).Distinct().Order(StringComparer.Ordinal)]);
+        Write(projectDir, "added", []);
+    }
+
+    /// <summary>
+    /// A box the player unticked or ticked: a needed permission they untick is declined (not added again by itself),
+    /// and one they tick is not declined any more.
+    /// </summary>
+    public static void SetTicked(string projectDir, IEnumerable<string> ticked)
+    {
+        var now = ticked.ToHashSet();
+        var needed = NeededBy(projectDir).Select(item => item.Permission);
+        var declined = Declined(projectDir).Concat(needed.Where(item => !now.Contains(item))).Where(item => !now.Contains(item))
+            .Distinct().Order(StringComparer.Ordinal).ToList();
+        SetPermissions(projectDir, now);
+        if (!declined.SequenceEqual(Declined(projectDir))) Write(projectDir, "declined", declined);
+    }
+
+    /// <summary>The note was read: it is not shown again.</summary>
+    public static void ClearAdded(string projectDir)
+    {
+        if (Read(projectDir, "added").Count > 0) Write(projectDir, "added", []);
+    }
+
+    /// <summary>The player asked for the code's permissions (the "Add what the code needs" button): nothing stays declined.</summary>
+    public static void ForgetDeclined(string projectDir)
+    {
+        if (Declined(projectDir).Count > 0) Write(projectDir, "declined", []);
     }
 
     // ---- reading what a script needs ----
@@ -178,7 +267,7 @@ public static class ModScripts
         Directory.CreateDirectory(System.IO.Path.GetDirectoryName(file)!);
         RunJournal.Writing(file);
         File.WriteAllText(file, template.Text);
-        SetPermissions(projectDir, Permissions(projectDir).Concat(template.Permissions));
+        AddNeeded(projectDir, template.Permissions, name);
         // The game runs the entry module and what it imports, so a script beside it has to be imported.
         if (name != System.IO.Path.GetFileName(Entry) && HasEntry(projectDir))
             EditEntry(projectDir, text => text.Contains(ImportLine(name), StringComparison.Ordinal) ? text : ImportLine(name) + "\n" + text);

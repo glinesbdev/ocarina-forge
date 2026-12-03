@@ -31,7 +31,7 @@ public sealed class DialogWorkspaceTests : IDisposable
     {
         // The game's flag actor is what a patch needs to add a step.
         var data = new FlowActor("GameDataActor", "", "", [GameFlow.SetFlag], [FlowPatching.FlagQuery], []);
-        var talker = new FlowActor("Npc_EventStarter", "", "", ["EventTalk", "EventCameraMove"], ["EventQueryTalkChoice2"], []);
+        var talker = new FlowActor("Npc_EventStarter", "", "", ["EventTalk", "EventCameraMove", GameFlow.TextBalloon], ["EventQueryTalkChoice2"], []);
         FlowEvent[] events =
         [
             Talk("Ask", 1, answers: 2),
@@ -148,6 +148,12 @@ public sealed class DialogWorkspaceTests : IDisposable
         	for i in frames:
         		await get_tree().process_frame
 
+        func find_text(root, text):
+        	for node in walk(root):
+        		if node is Label and node.text == text:
+        			return true
+        	return false
+
         func walk(node):
         	var found = []
         	var pending = [node]
@@ -207,8 +213,37 @@ public sealed class DialogWorkspaceTests : IDisposable
         		fail("the game's line is not shown")
         	if not shown.any(func(text): return text.begins_with("Goes on at Cam1")):
         		fail("the second answer does not link to Cam1")
+        	# The design language: the flow's cards are shared cards with a kind icon, a name and a badge.
+        	var flow_cards = []
+        	var inserts = []
+        	for node in walk(dialog):
+        		if node.name == "FlowCard" and node is PanelContainer:
+        			flow_cards.append(node)
+        		if node.name == "Insert" and node is MenuButton:
+        			inserts.append(node)
+        	if flow_cards.size() < 3:
+        		fail("the flow's cards are not shared cards: %d" % flow_cards.size())
+        	for card in flow_cards:
+        		if card.find_child("Header", true, false) == null or card.find_child("KindIcon", true, false) == null:
+        			fail("a flow card has no header or kind icon")
+        			break
+        	var game_badges = 0
+        	for card in flow_cards:
+        		var badge = card.find_child("Badge", true, false)
+        		if badge != null and badge.visible and find_text(badge, "Game"):
+        			game_badges += 1
+        	if game_badges == 0:
+        		fail("no flow card says Game in a badge")
+        	if inserts.is_empty() or inserts[0].text != "" or inserts[0].icon == null:
+        		fail("the + insert points are not icon buttons")
+        	for name in ["SelectedCard", "Characters", "Conversations", "TopBar"]:
+        		if dialog.find_child(name, true, false) == null:
+        			fail("the Dialog tab has no " + name + " card or bar")
+        	if dialog.find_child("Footer", true, false) == null:
+        		fail("the Dialog tab has no footer")
         	await go_to_folded(dialog)
         	await change_a_line(dialog)
+        	await change_a_balloon(dialog)
         	await change_game_text(dialog)
         	await list_characters(dialog, lists[0], list)
         	var bottom
@@ -270,6 +305,14 @@ public sealed class DialogWorkspaceTests : IDisposable
         			return node
         	return null
 
+        # How many times the graph's first card is drawn: a redraw that leaves the old one makes it two.
+        func asks_cards(dialog):
+        	var count = 0
+        	for node in walk(dialog):
+        		if node is Label and node.text == "Asks":
+        			count += 1
+        	return count
+
         func edit_file():
         	return ProjectSettings.globalize_path("res://") + "mod/flows/Test_Talk.edit.json"
 
@@ -278,7 +321,7 @@ public sealed class DialogWorkspaceTests : IDisposable
 
         # A + adds a line, the fields change it, and undo and redo take it out and put it back.
         func change_a_line(dialog):
-        	var add = button_of(dialog, "+", "Add a line or a flag")
+        	var add = button_of(dialog, "", "Add a line, a text balloon")
         	var field
         	for node in walk(dialog):
         		if node is TextEdit and node.placeholder_text.begins_with("What the character says"):
@@ -286,9 +329,17 @@ public sealed class DialogWorkspaceTests : IDisposable
         	if add == null or field == null:
         		fail("the + button or the line field was not found")
         		return
+        	var once = asks_cards(dialog)
+        	if once != 1:
+        		fail("the graph holds the Asks card %d times before the change" % once)
         	# The + is a menu: a line of text, or a flag to set.
         	add.get_popup().id_pressed.emit(0)
+        	# At once, before any frame: the old drawing is not still in the tree beside the new one.
+        	if asks_cards(dialog) != once:
+        		fail("the graph holds the Asks card %d times right after adding a line" % asks_cards(dialog))
         	await wait(5)
+        	if asks_cards(dialog) != once:
+        		fail("the graph holds the Asks card %d times after adding a line" % asks_cards(dialog))
         	if not FileAccess.file_exists(edit_file()):
         		fail("adding a line saved nothing")
         		return
@@ -299,6 +350,8 @@ public sealed class DialogWorkspaceTests : IDisposable
         	await wait(5)
         	if not saved():
         		fail("the new text was not saved")
+        	if asks_cards(dialog) != once:
+        		fail("the graph holds the Asks card %d times after the text was saved" % asks_cards(dialog))
         	var undo = button_of(dialog, "Undo")
         	var redo = button_of(dialog, "Redo")
         	undo.pressed.emit()
@@ -314,6 +367,56 @@ public sealed class DialogWorkspaceTests : IDisposable
         	await wait(5)
         	if not saved():
         		fail("redo did not bring the text back")
+
+        # The + offers a text balloon: it is a card of its own kind, saved as a balloon, and undone like any change.
+        func change_a_balloon(dialog):
+        	var add = button_of(dialog, "+", "Add a line, a text balloon")
+        	var field
+        	for node in walk(dialog):
+        		if node is TextEdit and node.placeholder_text.begins_with("What the character says"):
+        			field = node
+        	if add == null or field == null:
+        		fail("the + button or the line field was not found for a balloon")
+        		return
+        	if add.get_popup().get_item_text(add.get_popup().get_item_index(2)) != "A text balloon":
+        		fail("the + menu has no text balloon choice")
+        		return
+        	# The line from before is taken back first, since one that always happens leaves no room for another.
+        	var undo = button_of(dialog, "Undo")
+        	undo.pressed.emit()
+        	undo.pressed.emit()
+        	await wait(5)
+        	add = button_of(dialog, "+", "Add a line, a text balloon")
+        	add.get_popup().id_pressed.emit(2)
+        	await wait(5)
+        	if not FileAccess.file_exists(edit_file()) or not FileAccess.get_file_as_string(edit_file()).contains('"balloon": true'):
+        		fail("adding a text balloon did not save a balloon: " + (FileAccess.get_file_as_string(edit_file()) if FileAccess.file_exists(edit_file()) else "no file"))
+        		return
+        	if not field.is_visible_in_tree() or field.text != "New text balloon":
+        		fail("the new balloon was not selected for editing: '%s'" % field.text)
+        	if not dialog_has_label(dialog, "Yours: a text balloon. Always"):
+        		fail("the balloon's card does not say it is a text balloon")
+        	field.text = "Balloon words"
+        	field.focus_exited.emit()
+        	await wait(5)
+        	if not texts_file().contains("Balloon words") or not texts_file().contains('"balloon": true'):
+        		fail("the balloon text was not saved: " + texts_file())
+        	undo = button_of(dialog, "Undo")
+        	undo.pressed.emit()
+        	undo.pressed.emit()
+        	await wait(5)
+        	if FileAccess.file_exists(edit_file()):
+        		fail("undo left the balloon")
+        	var redo = button_of(dialog, "Redo")
+        	redo.pressed.emit()
+        	redo.pressed.emit()
+        	await wait(5)
+        	if not texts_file().contains("Balloon words"):
+        		fail("redo did not bring the balloon back")
+        	# What this test added is taken out, so the next ones start from a flow with no change.
+        	undo.pressed.emit()
+        	undo.pressed.emit()
+        	await wait(5)
 
         func texts_file():
         	return FileAccess.get_file_as_string(edit_file())

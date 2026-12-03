@@ -45,7 +45,7 @@ public partial class ConversationDock : VBoxContainer
     readonly ItemList _sets = List("Sets", 45);
     readonly Godot.Button _setRemove = new() { Name = "SetRemove", Text = "Do not set it" };
     readonly OptionButton _then = new() { Name = "Then" };
-    readonly Godot.Button _add = new() { Name = "Add", Text = "Add change" };
+    readonly Godot.Button _add = ForgeUi.Button(ForgeButtonKind.Secondary, "Add change", "Add", "", "Add");
     readonly Godot.Button _update = new() { Name = "Update", Text = "Update selected" };
     readonly Label _status = Note("Status", width: 200);
 
