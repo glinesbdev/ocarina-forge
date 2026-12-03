@@ -514,11 +514,14 @@ public static class Blocks
         bool setsFlags = actions.Contains("set-flag"), spawns = actions.Contains("spawn"),
             setsLink = actions.Contains("set-life") || actions.Contains("set-rupees"),
             gives = actions.Contains("give-item"), takes = actions.Contains("take-item");
+        // The game queues a given item itself; the other changes it refuses outside play.
+        bool waits = setsFlags || takes || spawns || setsLink;
 
         var game = new List<string>();
         if (flagRows || reads || setsFlags) game.Add("flags");
         if (flagRows) game.Add("flagChanged");
         if (flagRows || mapRows) game.Add("mapLoaded");
+        if (waits) game.AddRange(["state", "update"]);
         if (game.Count > 0) code.Add($"import {{ {string.Join(", ", game)} }} from \"longshot/game\";");
         if (done.Count > 0) code.Add("import log from \"longshot/log\";");
         if (itemRows || gives || takes) code.Add("import items from \"longshot/items\";");
@@ -566,16 +569,36 @@ public static class Blocks
                 "}",
                 "",
             ]);
+        if (waits)
+            code.AddRange(
+            [
+                "// The game takes a change only in play: not in a conversation, a cutscene, a menu or a load. A change asked",
+                "// for then waits here, and is made in order when play goes on. The title screen drops what waits.",
+                "const waiting: Array<() => void> = [];",
+                "function inPlay(change: () => void) {",
+                "  if (waiting.length === 0 && state().mode === \"play\") change();",
+                "  else waiting.push(change);",
+                "}",
+                "update.on(() => {",
+                "  if (waiting.length === 0) return;",
+                "  const mode = state().mode;",
+                "  if (mode === \"title\") waiting.length = 0;",
+                "  else if (mode === \"play\") for (const change of waiting.splice(0)) change();",
+                "});",
+                "",
+            ]);
         if (setsFlags)
             code.AddRange(
             [
-                "// Nothing is written outside play, and a flag the game keeps read only is refused: the log says so.",
+                "// A flag the game keeps read only is refused: the log says so.",
                 "function setFlag(flag: string, value: number) {",
-                "  try {",
-                "    if (!flags.set(flag, value)) log.warn(`${flag} was not set: the game is not in play now.`);",
-                "  } catch (err) {",
-                "    log.warn(`Cannot set ${flag}: ${err}`);",
-                "  }",
+                "  inPlay(() => {",
+                "    try {",
+                "      if (!flags.set(flag, value)) log.warn(`${flag} was not set.`);",
+                "    } catch (err) {",
+                "      log.warn(`Cannot set ${flag}: ${err}`);",
+                "    }",
+                "  });",
                 "}",
                 "",
             ]);
@@ -596,11 +619,13 @@ public static class Blocks
             code.AddRange(
             [
                 "function takeItem(item: string, count: number) {",
-                "  try {",
-                "    if (!items.remove(item, { count })) log.warn(`${item} was not taken: the game is not in play now.`);",
-                "  } catch (err) {",
-                "    log.warn(`Cannot take ${item}: ${err}`);",
-                "  }",
+                "  inPlay(() => {",
+                "    try {",
+                "      if (!items.remove(item, { count })) log.warn(`${item} was not taken.`);",
+                "    } catch (err) {",
+                "      log.warn(`Cannot take ${item}: ${err}`);",
+                "    }",
+                "  });",
                 "}",
                 "",
             ]);
@@ -609,15 +634,17 @@ public static class Blocks
             [
                 "// Appears the given number of metres from Link along the map's x axis.",
                 "function spawnBesideLink(type: string, metres: number) {",
-                "  const at = player.state()?.position;",
-                "  if (!at) { log.warn(`Cannot make ${type} appear: Link is not in play.`); return; }",
-                "  try {",
-                "    actors.spawn({ type, position: { x: at.x + metres, y: at.y, z: at.z } })",
-                "      .then((key) => { if (key === null) log.warn(`${type} was not made.`); })",
-                "      .catch((err) => log.warn(`Cannot make ${type} appear: ${err}`));",
-                "  } catch (err) {",
-                "    log.warn(`Cannot make ${type} appear: ${err}`);",
-                "  }",
+                "  inPlay(() => {",
+                "    const at = player.state()?.position;",
+                "    if (!at) { log.warn(`Cannot make ${type} appear: there is no Link.`); return; }",
+                "    try {",
+                "      actors.spawn({ type, position: { x: at.x + metres, y: at.y, z: at.z } })",
+                "        .then((key) => { if (key === null) log.warn(`${type} was not made.`); })",
+                "        .catch((err) => log.warn(`Cannot make ${type} appear: ${err}`));",
+                "    } catch (err) {",
+                "      log.warn(`Cannot make ${type} appear: ${err}`);",
+                "    }",
+                "  });",
                 "}",
                 "",
             ]);
@@ -626,11 +653,13 @@ public static class Blocks
             [
                 "// Hearts are written in quarters. A value outside Link's range is refused, not clamped.",
                 "function setLink(changes: { life?: number; rupees?: number }) {",
-                "  try {",
-                "    if (!player.set(changes)) log.warn(\"Link was not changed: the game is not in play now.\");",
-                "  } catch (err) {",
-                "    log.warn(`Cannot change Link: ${err}`);",
-                "  }",
+                "  inPlay(() => {",
+                "    try {",
+                "      if (!player.set(changes)) log.warn(\"Link was not changed.\");",
+                "    } catch (err) {",
+                "      log.warn(`Cannot change Link: ${err}`);",
+                "    }",
+                "  });",
                 "}",
                 "",
             ]);

@@ -289,7 +289,7 @@ public sealed class BlocksTests : IDisposable
         var code = Blocks.Compile([row]);
         Assert.Empty(code.Problems[0]);
         string text = code.Text;
-        Assert.Contains("import { flags, flagChanged, mapLoaded } from \"longshot/game\";", text);
+        Assert.Contains("import { flags, flagChanged, mapLoaded, state, update } from \"longshot/game\";", text);
         Assert.Contains("import items from \"longshot/items\";", text);
         Assert.Contains("import player from \"longshot/player\";", text);
         Assert.Contains("import actors from \"longshot/actors\";", text);
@@ -482,6 +482,60 @@ public sealed class BlocksTests : IDisposable
         Assert.All(needed, permission => Assert.Contains(permission, ModScripts.Permissions(_project)));
         ModScripts.SetPermissions(_project, []);
         Assert.False(ScriptCheck.Run(program, _project, "local/test").Ok);
+    }
+
+    [Fact]
+    public void AChangeAskedForOutsidePlayWaitsForPlay()
+    {
+        string? program = new[]
+        {
+            Environment.GetEnvironmentVariable("LONGSHOT_BUILDER"),
+            @"C:\Users\gline\src\longshot-mod-api-next\target\x86_64-pc-windows-gnullvm\release\longshot-builder.exe",
+        }.FirstOrDefault(path => !string.IsNullOrEmpty(path) && File.Exists(path));
+        var row = Of(new BlockTrigger("map", ""), new BlockAction("set-life", Number: "1"), new BlockAction("set-rupees", Number: "20"));
+        string text = Blocks.Compile([row]).Text;
+        Assert.Contains("import { mapLoaded, state, update } from \"longshot/game\";", text);
+        Assert.Contains("if (waiting.length === 0 && state().mode === \"play\") change();", text);
+        // A given item waits in the game's own queue, so it needs none of this.
+        Assert.DoesNotContain("inPlay", Blocks.Compile([Of(new BlockTrigger("map", ""), new BlockAction("give-item", Name: "Item_Bomb", Number: "1"))]).Text);
+        if (program is null) return;
+
+        // Run it in Longshot's fake game: a map loads while an event holds the game (mode "movie"), then play goes on.
+        Blocks.Save(_project, [row], []);
+        string mod = Path.Combine(_project, "fake-mod");
+        Directory.CreateDirectory(Path.Combine(mod, "src"));
+        Directory.CreateDirectory(Path.Combine(mod, "test"));
+        foreach (string file in Directory.EnumerateFiles(ModScripts.Path(_project)))
+            File.Copy(file, Path.Combine(mod, "src", Path.GetFileName(file)));
+        File.WriteAllBytes(Path.Combine(mod, LongshotManifest.Toml), LongshotManifest.New(LongshotManifest.Toml, "local/test", "Test",
+            new ModManifest(Entry: ModScripts.Entry, ScriptPermissions: ModScripts.Permissions(_project))));
+        File.WriteAllText(Path.Combine(mod, "test", "wait.test.ts"), """
+            import player from "longshot/player";
+            export default {
+              "waits for play": { fake: true, run: async (game, assert) => {
+                game.setPlayer({ life: 12, maxLife: 12, rupees: 0 });
+                await game.frames(1);
+                // The map loads, and an event takes over before the block hears of it.
+                game.enterMap("test-field");
+                game.setState({ mode: "movie" });
+                await game.frames(5);
+                assert.equal(player.state()?.life, 12);
+                assert.equal(game.logs.filter((l) => l.text.includes("not changed")).length, 0);
+                game.setState({ mode: "play" });
+                await game.frames(5);
+                assert.equal(player.state()?.life, 4);
+                assert.equal(player.state()?.rupees, 20);
+              } },
+            };
+            """);
+        var start = new System.Diagnostics.ProcessStartInfo(program) { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false };
+        foreach (string argument in new[] { "mod", "test", mod }) start.ArgumentList.Add(argument);
+        start.Environment["LONGSHOT_CACHE"] = Path.Combine(_project, "fake-cache");
+        using var process = System.Diagnostics.Process.Start(start)!;
+        var errors = process.StandardError.ReadToEndAsync();
+        string output = process.StandardOutput.ReadToEnd();
+        process.WaitForExit();
+        Assert.True(process.ExitCode == 0, output + errors.Result);
     }
 
     [Fact]
