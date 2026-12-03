@@ -225,4 +225,50 @@ public sealed class BlocksTests : IDisposable
         // The declared permission is what the detector finds in the code.
         Assert.Equal([Blocks.FlagChanges.Permission], ModScripts.Detect(Blocks.Compile([Row()]).Text));
     }
+
+    [Fact]
+    public void ARuleHasANameThatDefaultsToItsFlagAndIsKeptOneLine()
+    {
+        Assert.Equal("Shop_SelectItemIndex", Blocks.NameOf(Row()));
+        Assert.Equal("New rule", Blocks.NameOf(Row(flag: " ")));
+        Assert.Equal("Log shop stock", Blocks.NameOf(Row() with { Name = "  Log shop stock  " }));
+        Assert.Equal("Shop_SelectItemIndex", Blocks.NameOf(Row() with { Name = "   " }));
+        Assert.Equal("ab", Blocks.CleanName("a\r\nb"));
+        Assert.Equal(Blocks.MaxName, Blocks.CleanName(new string('x', 500)).Length);
+    }
+
+    [Fact]
+    public void TheNameIsKeptInTheFileAndAFileWithoutOneStillLoads()
+    {
+        Blocks.Save(_project, [Row() with { Name = "Log shop stock changes" }, Row("Other_Flag")]);
+        var read = Blocks.Read(_project).Rows;
+        Assert.Equal("Log shop stock changes", read[0].Name);
+        Assert.Null(read[1].Name);
+        Assert.Contains("\"name\": \"Log shop stock changes\"", File.ReadAllText(Blocks.Path(_project)));
+        // Older files have no name at all.
+        File.WriteAllText(Blocks.Path(_project), """
+            { "format": 1, "rows": [ { "when": { "flag": "Old_Flag" }, "if": { "op": "any", "value": "0" }, "then": { "text": "hi" } } ] }
+            """);
+        var old = Blocks.Read(_project).Rows;
+        Assert.Single(old);
+        Assert.Null(old[0].Name);
+        Assert.Equal("Old_Flag", Blocks.NameOf(old[0]));
+    }
+
+    [Fact]
+    public void TheNameIsInTheCodeCommentAndCannotBreakOutOfIt()
+    {
+        var code = Blocks.Compile([Row() with { Name = "Look\nat this\r// evil();" }]);
+        Assert.Contains("// Row 1, Lookat this// evil();: When", code.Text);
+        Assert.DoesNotContain("\n// evil", code.Text);
+        Assert.Contains("// Row 1: When", Blocks.Compile([Row()]).Text);
+    }
+
+    [Fact]
+    public void ARowsBadgeIsProvenOrAnErrorWhenItIsNotComplete()
+    {
+        Assert.Equal(RowBadge.Proven, Blocks.BadgeOf(Row()));
+        Assert.Equal(RowBadge.Error, Blocks.BadgeOf(Row(flag: "")));
+        Assert.Equal(RowBadge.Error, Blocks.BadgeOf(Row(value: "many")));
+    }
 }

@@ -337,6 +337,36 @@ public sealed class CharacterWorkspaceTests : IDisposable
         				fail("the code beside the blocks did not follow")
         			if not FileAccess.get_file_as_string("__PROJECT__/mod/.blocks/main.json").contains('"gt"'):
         				fail("the block file did not keep the change")
+        			# The design language: a named card with a badge, rows When/If/Then, the footer.
+        			var title = row.find_child("CardName", true, false)
+        			if title == null or title.placeholder_text != "Shop_Flag":
+        				fail("the card has no name field that defaults to its flag")
+        			else:
+        				title.text = "Log the shop"
+        				title.text_submitted.emit("Log the shop")
+        				await wait(5)
+        				if not FileAccess.get_file_as_string("__PROJECT__/mod/.blocks/main.json").contains('"name": "Log the shop"'):
+        					fail("the rule's name was not kept in the block file")
+        				if not FileAccess.get_file_as_string(generated).contains("Row 1, Log the shop:"):
+        					fail("the rule's name is not in the code")
+        			var badge = row.find_child("Badge", true, false)
+        			if badge == null or find(badge, "Label", "Proven") == null:
+        				fail("the card shows no Proven badge")
+        			for word in ["When", "If", "Then"]:
+        				if row.find_child(word, true, false) == null:
+        					fail("the card has no " + word + " row")
+        			for action in ["Up", "Down", "Delete"]:
+        				if row.find_child(action, true, false) == null:
+        					fail("the card header has no " + action + " button")
+        			var footer = panel.find_child("Footer", true, false)
+        			if footer == null or find(footer, "Label", "Autosaved") == null:
+        				fail("the footer does not say Autosaved")
+        			if footer == null or find(footer, "Button", "Convert to script") == null:
+        				fail("the footer has no Convert to script button")
+        			if find(panel, "Button", "Add a row") == null:
+        				fail("the panel has no primary Add a row button")
+        			if find(panel, "Label", "Blocks of your mod") == null:
+        				fail("the panel has no title")
         			# A word that is not complete shows an error on its row and is left out of the code.
         			edits["number"].text = "many"
         			edits["number"].text_submitted.emit("many")
@@ -350,7 +380,11 @@ public sealed class CharacterWorkspaceTests : IDisposable
         			if FileAccess.get_file_as_string(generated).contains("many"):
         				fail("an incomplete row was written into the code")
         			# Undo takes the change back.
-        			find(panel, "Button", "Undo").pressed.emit()
+        			var undo = panel.find_child("Undo", true, false)
+        			if undo == null or not (undo is Button) or undo.text != "":
+        				fail("the Undo icon button is missing")
+        			else:
+        				undo.pressed.emit()
         			await wait(5)
         			if not FileAccess.get_file_as_string(generated).contains("if (e.value > 5)"):
         				fail("undo did not bring the last complete row back")
