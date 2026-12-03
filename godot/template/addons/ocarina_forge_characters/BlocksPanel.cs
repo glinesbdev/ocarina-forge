@@ -287,8 +287,8 @@ public partial class BlocksPanel : HSplitContainer
     {
         "rupees" => ("rupees", "A whole number. Rupees stay from 0 to what Link's wallet holds."),
         "magic" => ("magic", "A whole number, in the game's own magic points: a full meter read 480. Magic stays from 0 to his most "
-            + "(PlayerStatus.MPMax, 0 before he has magic). In a game run the write was made but did not hold: the game seems to put "
-            + "its own magic back."),
+            + "(PlayerStatus.MPMax, 0 before he has magic). It holds only with a Longshot that writes Link's own magic record "
+            + "(pull request MagicBeanDev/Longshot#3123): without it the game puts its own magic back on the next frame."),
         _ => ("hearts", "In hearts, by quarters (0.5 is half a heart). Link keeps at least a quarter heart and never goes above his most."),
     };
 

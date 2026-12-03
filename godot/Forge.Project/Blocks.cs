@@ -93,9 +93,9 @@ public static class Blocks
         "flags.get(\"PlayerStatus.MP\") and flags.get(\"PlayerStatus.MPMax\"), then flags.set(\"PlayerStatus.MP\", n) of longshot/game",
         "state.write", BlockStatus.Preview,
         "Not in Longshot's docs. The game's flag list has PlayerStatus.MP and PlayerStatus.MPMax, which a mod may write like any "
-        + "counter; a full meter read 480. In the owner's run (2026-12-03) the write was made (480 -> 479) but the next map load "
-        + "read 480 again: the game seems to put its own magic back over the flag, as it did for life before Longshot wrote Link's "
-        + "life itself. Until Longshot does the same for magic, this change may not hold.");
+        + "counter; a full meter read 480. The flag is only a mirror: the game keeps Link's magic in a record among his "
+        + "components and sets the flag back to it on the next frame, so a write of the flag alone does not hold. Longshot's "
+        + "pull request MagicBeanDev/Longshot#3123 writes that record too; until a Longshot with it is used, this change does not hold.");
     public static readonly BlockKind DamageTaken = new("damage-taken", "the damage Link takes",
         "rules.damageTaken.add({ scale, add, min, max, where }) of longshot/rules", "state.write", BlockStatus.Proven,
         "Multiplying (scale) a hit by the type that dealt it was run in a game by the owner (the damage script). add, min and max are in the docs, not run by us.");
