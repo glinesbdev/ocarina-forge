@@ -388,6 +388,56 @@ public sealed class CharacterWorkspaceTests : IDisposable
         					fail("choosing a flag did not fill the box")
         				if not FileAccess.get_file_as_string("__PROJECT__/mod/.blocks/main.json").contains("PlayerStatus."):
         					fail("the chosen flag was not kept in the block file")
+        			# Typing a letter at a time (insert_text_at_caret is what a key press does): the box keeps the focus while the list shows and narrows on every letter.
+        			flag_box.text = ""
+        			flag_box.grab_focus()
+        			await wait(3)
+        			var overlay = flag_list.get_parent()
+        			var narrowed = 9999
+        			for ch in "PlayerStatus.Cu":
+        				flag_box.insert_text_at_caret(ch)
+        				flag_box.text_changed.emit(flag_box.text)
+        				await wait(2)
+        				if not flag_box.has_focus():
+        					fail("the flag box lost the focus after typing " + ch)
+        					break
+        				if flag_list.item_count > narrowed:
+        					fail("the list grew when a letter was added: " + ch)
+        				narrowed = flag_list.item_count
+        			if flag_box.text != "PlayerStatus.Cu":
+        				fail("the letters typed one after another did not all arrive: " + flag_box.text)
+        			if flag_list.item_count != 1 or not flag_list.get_item_text(0).begins_with("PlayerStatus.CurrentRupee"):
+        				fail("the list did not narrow to the flag typed: %d" % flag_list.item_count)
+        			if not overlay.visible:
+        				fail("the list is not shown while typing")
+        			# Down marks a suggestion and Enter picks it.
+        			for key_code in [KEY_DOWN, KEY_ENTER]:
+        				var pressed_key = InputEventKey.new()
+        				pressed_key.pressed = true
+        				pressed_key.keycode = key_code
+        				flag_box.gui_input.emit(pressed_key)
+        				await wait(2)
+        			if flag_box.text != "PlayerStatus.CurrentRupee":
+        				fail("Down and Enter did not pick the suggestion: " + flag_box.text)
+        			if overlay.visible:
+        				fail("the list stayed open after Enter picked a flag")
+        			# Enter with nothing marked keeps what was typed; Escape closes the list; the box keeps the focus.
+        			flag_box.text = "Typed_Name"
+        			flag_box.text_changed.emit("Typed_Name")
+        			flag_box.text = "Player"
+        			flag_box.text_changed.emit("Player")
+        			await wait(2)
+        			if not overlay.visible:
+        				fail("the list did not open for Player")
+        			var escape_key = InputEventKey.new()
+        			escape_key.pressed = true
+        			escape_key.keycode = KEY_ESCAPE
+        			flag_box.gui_input.emit(escape_key)
+        			await wait(2)
+        			if overlay.visible:
+        				fail("Escape did not close the list")
+        			if not flag_box.has_focus():
+        				fail("Escape took the focus from the box")
         			flag_box.text = "Not_A_Real_Flag"
         			flag_box.text_submitted.emit("Not_A_Real_Flag")
         			await wait(5)
