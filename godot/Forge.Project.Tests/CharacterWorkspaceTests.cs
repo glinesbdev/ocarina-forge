@@ -359,6 +359,12 @@ public sealed class CharacterWorkspaceTests : IDisposable
         			for word in ["When", "If", "Then"]:
         				if row.find_child(word, true, false) == null:
         					fail("the card has no " + word + " row")
+        			# A flag's rule compares one thing, the new value: a word, not a list of copies of it.
+        			if row.find_child("NewValue", true, false) == null:
+        				fail("the If row does not say the new value")
+        			for node in walk(row):
+        				if node is OptionButton and node.item_count > 0 and node.get_item_text(0) == "the new value":
+        					fail("the new value is a list of %d" % node.item_count)
         			for action in ["Up", "Down", "Delete"]:
         				if row.find_child(action, true, false) == null:
         					fail("the card header has no " + action + " button")

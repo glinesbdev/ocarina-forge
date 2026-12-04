@@ -16,6 +16,8 @@ public partial class BlocksPanel : HSplitContainer
     {
         /// <summary>The action (log, change, make appear), the value a change changes, a world state's choice, and how it changes.</summary>
         public OptionButton Kind = null!, Property = null!, ArgChoice = null!, Op = null!;
+        /// <summary>The changes the Op choice offers, in its order (a flag's follow its kind: a switch true or false, a counter a number).</summary>
+        public string[] Ops = [];
         public LineEdit Text = null!, Name = null!, Number = null!;
         /// <summary>A spawn's place: its kind, side of Link and metres, the picked point, and which way it faces; null otherwise.</summary>
         public OptionButton? Place, Side, Facing;
@@ -485,8 +487,8 @@ public partial class BlocksPanel : HSplitContainer
         if (view.HasIf)
         {
             var iff = new ForgeRow(ForgeRole.If, "If") { JoinNext = true };
-            var subject = Choice(Blocks.Conditions.Select(item => "the new value"), 0, Blocks.NewValue.Api);
-            iff.First.AddChild(subject);
+            // (the one thing a flag's rule compares: a word, not a choice of one)
+            iff.First.AddChild(new Label { Text = "the new value", TooltipText = Blocks.NewValue.Api, Name = "NewValue" });
             view.Op = Choice(Blocks.Ops.Select(item => item.Words), Math.Max(0, Array.FindIndex(Blocks.Ops, item => item.Op == row.If.Op)), "");
             iff.Second.AddChild(view.Op);
             view.Value = new LineEdit { Text = row.If.Value, CustomMinimumSize = new Vector2(ForgeUi.Px(90), 0), PlaceholderText = "number" };
@@ -520,6 +522,13 @@ public partial class BlocksPanel : HSplitContainer
                 ? (of.Arg is ValueArg.Flag or ValueArg.Item or ValueArg.Actor ? of.ArgHint : "", of.ArgTip, of.NumberHint, of.NumberTip)
                 : Fields(action.Kind);
             string[] ops = value?.ChangeOps ?? [];
+            if (value?.Arg == ValueArg.Flag)
+            {
+                // A switch is set true or false, a counter to a number, as the game's list says of the named flag.
+                ops = BlockValues.FlagOps(_data.Catalog.Flags.FirstOrDefault(flag => flag.Name == arg)?.Kind);
+                if (!ops.Contains(how)) how = ops[0] == "set" ? "set" : how == "set" ? ops[0] : how;
+                if (how != "set") numberHint = "";
+            }
             string api = Blocks.ActionKinds.FirstOrDefault(entry => entry.Kind == action.Kind).Block?.Api ?? "";
             var offered = BlockProperties.OfferedWorldStates;
             var item = new ActionView
@@ -555,6 +564,7 @@ public partial class BlocksPanel : HSplitContainer
                     CustomMinimumSize = new Vector2(ForgeUi.Px(110), 0), Visible = numberHint.Length > 0,
                 },
                 Remove = ForgeUi.Button(ForgeButtonKind.Icon, "", "Remove", "Take this away", "RemoveAction"),
+                Ops = ops,
             };
             item.Property.Visible = item.Op.Visible = change;
             item.ArgChoice.Visible = world;
@@ -569,7 +579,8 @@ public partial class BlocksPanel : HSplitContainer
             // The name box offers what the value is of: the game's flags, its items, or the actors that have what changes.
             switch (value?.Arg)
             {
-                case ValueArg.Flag: FlagSuggest.Attach(item.Name, () => _data.Catalog, () => Try(() => Commit(at))); break;
+                // (a flag picked may be a switch or a counter: the card is drawn again with its changes)
+                case ValueArg.Flag: FlagSuggest.Attach(item.Name, () => _data.Catalog, () => Try(() => ChangeRow(at, _ => Read(at)))); break;
                 case ValueArg.Item: AttachItems(item.Name, at); break;
                 case ValueArg.Actor:
                     string property = action.Text;
@@ -598,8 +609,10 @@ public partial class BlocksPanel : HSplitContainer
                     })],
                 }));
             item.ArgChoice.ItemSelected += _ => Try(() => Commit(at));
+            // A flag's number box shows only for "to the number": draw the card again when that changes.
+            if (value?.Arg == ValueArg.Flag) item.Op.ItemSelected += _ => Try(() => ChangeRow(at, _ => Read(at)));
+            else item.Op.ItemSelected += _ => Try(() => Commit(at));
             item.ArgChoice.FocusEntered += () => Select(at);
-            item.Op.ItemSelected += _ => Try(() => Commit(at));
             item.Op.FocusEntered += () => Select(at);
             item.Property.FocusEntered += () => Select(at);
             item.Remove.Pressed += () => Try(() => ChangeRow(at, r => r with { Then = [.. r.Then.Where((_, idx) => idx != index)] }));
@@ -927,7 +940,7 @@ public partial class BlocksPanel : HSplitContainer
                 string arg = changed.Arg != ValueArg.WorldState ? item.Name.Text.Trim()
                     : item.ArgChoice.Selected < 0 ? BlockValues.ArgOf(old.Then[k]) // (a state not offered, kept as the rule had it)
                     : offered[Math.Clamp(item.ArgChoice.Selected, 0, offered.Length - 1)].Id;
-                then.Add(BlockValues.Change(changed.Id, arg, changed.ChangeOps[Math.Clamp(item.Op.Selected, 0, changed.ChangeOps.Length - 1)],
+                then.Add(BlockValues.Change(changed.Id, arg, item.Ops[Math.Clamp(item.Op.Selected, 0, item.Ops.Length - 1)],
                     item.Number.Text.Trim()));
                 continue;
             }

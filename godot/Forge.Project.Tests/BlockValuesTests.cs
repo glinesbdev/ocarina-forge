@@ -19,19 +19,28 @@ public sealed class BlockValuesTests
                     ValueArg.Flag => "Shop_Flag", ValueArg.Item => "Item_Bomb", ValueArg.Actor => "Enemy_Octorok",
                     ValueArg.WorldState => "kakarikoGate", _ => "",
                 };
-                string number = value.NumberHint.Length > 0 ? "2" : "";
+                string number = value.NumberHint.Length > 0 && op is not ("true" or "false") ? "2" : "";
                 var kept = BlockValues.Change(value.Id, arg, op, number);
                 Assert.Equal(value, BlockValues.ValueOf(kept));
                 Assert.Equal(arg, BlockValues.ArgOf(kept));
                 Assert.Equal(op, BlockValues.OpOf(kept));
-                Assert.Equal(number, kept.Number);
+                Assert.Equal(op switch { "true" => "1", "false" => "0", _ => number }, kept.Number);
                 Assert.Equal(1, Blocks.ChoiceOf(kept));
                 Assert.Empty(Blocks.ProblemsOf(Of(new BlockTrigger("map", ""), kept)));
             }
         // The actions an older Forge wrote are the same actions: a project reads as it was.
         Assert.Equal(new BlockAction("give-item", Name: "Item_Bomb", Number: "2"), BlockValues.Change("item", "Item_Bomb", "add", "2"));
         Assert.Equal(new BlockAction("take-item", Name: "Item_Bomb", Number: "2"), BlockValues.Change("item", "Item_Bomb", "sub", "2"));
-        Assert.Equal(new BlockAction("set-flag", Name: "F", Number: "1"), BlockValues.Change("flag", "F", "set", "1"));
+        // A flag is set true or false (1 or 0, as the game keeps a switch), or a counter to a number; the script writes the number.
+        Assert.Equal(new BlockAction("set-flag", Name: "F", Number: "1"), BlockValues.Change("flag", "F", "true", ""));
+        Assert.Equal(new BlockAction("set-flag", Name: "F", Number: "0"), BlockValues.Change("flag", "F", "false", "7"));
+        Assert.Equal(new BlockAction("set-flag", Name: "F", Number: "7"), BlockValues.Change("flag", "F", "set", "7"));
+        Assert.Equal("set", BlockValues.OpOf(new BlockAction("set-flag", Name: "F", Number: "7")));
+        Assert.Contains("setFlag(\"F\", 0);", Blocks.Compile([Of(new BlockTrigger("map", ""), BlockValues.Change("flag", "F", "false", ""))]).Text);
+        Assert.Equal(["true", "false"], BlockValues.FlagOps("bool"));
+        Assert.Equal(["set"], BlockValues.FlagOps("int"));
+        Assert.Equal(["true", "false", "set"], BlockValues.FlagOps(null));
+        Assert.Equal("to false", BlockValues.ChangeWords(BlockValues.Of("flag")!, "false"));
         Assert.Equal(new BlockAction("link", Name: "hearts", Number: "1", Op: "add"), BlockValues.Change("hearts", "", "add", "1"));
         Assert.Equal(new BlockAction("actor", "shown", "Npc_A", "", "off"), BlockValues.Change("actor-shown", "Npc_A", "off", ""));
         Assert.Equal(new BlockAction("world", Name: "openForest", Op: "on"), BlockValues.Change("world", "openForest", "on", ""));

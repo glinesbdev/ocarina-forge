@@ -49,9 +49,9 @@ public static class BlockValues
             + "(pull request MagicBeanDev/Longshot#3123): without it the game puts its own magic back on the next frame."),
         new("map", "the map", ValueArg.None, ["eq", "ne"], [], "map", "", "", "", ""),
         new("age", "Link's age", ValueArg.None, ["eq", "ne"], [], "age", "", "", "", ""),
-        new("flag", "a flag", ValueArg.Flag, [.. Numbers, "true", "false"], ["set"], "",
+        new("flag", "a flag", ValueArg.Flag, [.. Numbers, "true", "false"], ["true", "false", "set"], "",
             "flag", "The game's name for the flag, or one of your mod's own. Only a switch or a counter can be written.",
-            "value", "1 turns a switch on, 0 off; a counter takes any whole number."),
+            "number", "A counter's new value, a whole number."),
         new("item", "how many Link holds of", ValueArg.Item, Numbers, ["add", "sub"], "", "item", ItemTip,
             "how many", "1 to 999. An increase gives him the items (they wait until the game can take them); a decrease takes "
             + "what he has, down to none."),
@@ -112,10 +112,21 @@ public static class BlockValues
     /// <summary>What names the thing a kept change is of: the flag, the item, the actor's file or the world state; empty for Link's.</summary>
     public static string ArgOf(BlockAction action) => action.Kind is "link" ? "" : action.Name;
 
-    /// <summary>How a kept change changes its value: a flag is set, a gift adds, a take subtracts.</summary>
+    /// <summary>
+    /// The changes a flag of the game's <paramref name="kind"/> takes: a switch (<c>bool</c>) is set true or false, a counter
+    /// (<c>int</c>, <c>enum</c>) to a number; a flag the list does not know (a mod's own, or a name not found) is offered both.
+    /// </summary>
+    public static string[] FlagOps(string? kind) => kind switch
+    {
+        "bool" => ["true", "false"],
+        "int" or "enum" => ["set"],
+        _ => ["true", "false", "set"],
+    };
+
+    /// <summary>How a kept change changes its value: a flag set to 1 is set true, to 0 false, to another number set; a gift adds, a take subtracts.</summary>
     public static string OpOf(BlockAction action) => action.Kind switch
     {
-        "set-flag" => "set",
+        "set-flag" => action.Number.Trim() switch { "1" => "true", "0" => "false", _ => "set" },
         "give-item" => "add",
         "take-item" => "sub",
         _ => action.Op,
@@ -128,7 +139,8 @@ public static class BlockValues
     public static BlockAction Change(string value, string arg, string op, string number) => value switch
     {
         "hearts" or "rupees" or "magic" => new BlockAction("link", Name: value, Number: number, Op: op),
-        "flag" => new BlockAction("set-flag", Name: arg, Number: number),
+        // (a switch is 1 when true and 0 when false, as the game keeps it)
+        "flag" => new BlockAction("set-flag", Name: arg, Number: op switch { "true" => "1", "false" => "0", _ => number }),
         "item" => new BlockAction(op == "sub" ? "take-item" : "give-item", Name: arg, Number: number),
         "actor-health" => new BlockAction("actor", "health", arg, number, op),
         "actor-shown" => new BlockAction("actor", "shown", arg, "", op),
@@ -141,7 +153,7 @@ public static class BlockValues
     {
         "hearts" => Change(value, "", "add", "1"),
         "rupees" or "magic" => Change(value, "", "add", "10"),
-        "flag" => Change(value, "", "set", "1"),
+        "flag" => Change(value, "", "true", ""),
         "item" => Change(value, "Item_Bomb", "add", "1"),
         "actor-health" => Change(value, "", "sub", "1"),
         "actor-shown" => Change(value, "", "off", ""),
@@ -154,6 +166,9 @@ public static class BlockValues
     {
         ("actor-shown", "on") => "to shown",
         ("actor-shown", "off") => "to hidden",
+        ("flag", "true") => "to true",
+        ("flag", "false") => "to false",
+        ("flag", "set") => "to the number",
         (_, "on") => "on",
         (_, "off") => "off",
         _ => BlockProperties.OpWords(op),
