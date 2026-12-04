@@ -98,6 +98,10 @@ public static class ModOverlay
         var textures = new List<(string Path, byte[] Data)>();
         var music = new List<(string Path, byte[] Data, string Stream)>();
         files.AddRange(DataEdits.Collect(dump, root, warnings, gameFiles ? copies : null));
+        // The blocks' load-time changes of actors' data (most health, attack...): patches, and copies of the actor's file
+        // for what a patch cannot say, which go into a pack by Longshot's pack-member rule (the current Longshot only).
+        files.AddRange(BlockTunings.Collect(dump, projectDir, warnings, gameFiles && current ? copies : null));
+        Blocks.ExportWarnings(projectDir, warnings);
         foreach (string file in Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories)
             .Order(StringComparer.Ordinal))
         {

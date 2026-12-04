@@ -518,7 +518,7 @@ public sealed class CharacterWorkspaceTests : IDisposable
         						more_row = node
         				var kinds = []
         				for node in walk(more_row):
-        					if node is OptionButton and node.item_count == 6 and node.get_item_text(0) == "write to the log":
+        					if node is OptionButton and node.item_count == 8 and node.get_item_text(0) == "write to the log":
         						kinds.append(node)
         				if kinds.size() != 2:
         					fail("Add an action did not add a second action: %d" % kinds.size())
@@ -644,7 +644,7 @@ public sealed class CharacterWorkspaceTests : IDisposable
         								more_row = node
         					var triggers = []
         					for node in walk(more_row):
-        						if node is OptionButton and node.item_count == 3 and node.get_item_text(0).begins_with("a game flag"):
+        						if node is OptionButton and node.item_count == 4 and node.get_item_text(0).begins_with("a game flag"):
         							triggers.append(node)
         					if triggers.size() != 1:
         						fail("the trigger choice was not found")
@@ -692,7 +692,7 @@ public sealed class CharacterWorkspaceTests : IDisposable
         							link_row = node
         					var third = []
         					for node in walk(link_row):
-        						if node is OptionButton and node.item_count == 6 and node.get_item_text(0) == "write to the log":
+        						if node is OptionButton and node.item_count == 8 and node.get_item_text(0) == "write to the log":
         							third.append(node)
         					third[2].select(5)
         					third[2].item_selected.emit(5)
@@ -749,7 +749,7 @@ public sealed class CharacterWorkspaceTests : IDisposable
         									spawn_row = node
         							var spawn_kinds = []
         							for node in walk(spawn_row):
-        								if node is OptionButton and node.item_count == 6 and node.get_item_text(0) == "write to the log":
+        								if node is OptionButton and node.item_count == 8 and node.get_item_text(0) == "write to the log":
         									spawn_kinds.append(node)
         							spawn_kinds[3].select(4)
         							spawn_kinds[3].item_selected.emit(4)
@@ -857,6 +857,49 @@ public sealed class CharacterWorkspaceTests : IDisposable
         					await wait(5)
         					if FileAccess.get_file_as_string("__PROJECT__/mod/src/blocks-main.generated.ts").contains("damageTaken"):
         						fail("deleting the damage rule left its code")
+        			# A load-time change: its card checks the actor against the game's data (the fixture's Octorok pack is empty).
+        			var add_tuning = find(panel, "Button", "Add a load-time change")
+        			if add_tuning == null:
+        				fail("the panel has no Add a load-time change button")
+        			else:
+        				add_tuning.pressed.emit()
+        				await wait(5)
+        				var tuning_card = null
+        				for node in walk(panel):
+        					if node is PanelContainer and node.name == "Tuning1":
+        						tuning_card = node
+        				if tuning_card == null:
+        					fail("a load-time change card was not drawn")
+        				else:
+        					var kept = FileAccess.get_file_as_string("__PROJECT__/mod/.blocks/main.json")
+        					if not kept.contains('"tunings"') or not kept.contains('"max-health"'):
+        						fail("the block file did not keep the load-time change: " + kept)
+        					var said_missing = false
+        					for node in walk(tuning_card):
+        						if node is Label and node.visible and node.text.contains("Enemy_Octorok has no life component"):
+        							said_missing = true
+        					if not said_missing:
+        						fail("the load-time change of an actor with no life did not say so")
+        					var tuned = tuning_card.find_child("TuningProperty", true, false)
+        					if tuned == null or tuned.item_count != 5 or tuned.get_item_text(0) != "most health":
+        						fail("the load-time change does not offer the five properties")
+        					else:
+        						tuned.select(4)
+        						tuned.item_selected.emit(4)
+        						await wait(5)
+        						for node in walk(panel):
+        							if node is PanelContainer and node.name == "Tuning1":
+        								tuning_card = node
+        						var weapon = tuning_card.find_child("TuningWeapon", true, false)
+        						if weapon == null or not weapon.visible:
+        							fail("damage taken from shows no weapon")
+        						if not FileAccess.get_file_as_string("__PROJECT__/mod/.blocks/main.json").contains('"damage-from"'):
+        							fail("choosing damage taken from was not kept")
+        					var remove_tuning = tuning_card.find_child("Delete", true, false)
+        					remove_tuning.pressed.emit()
+        					await wait(5)
+        					if FileAccess.get_file_as_string("__PROJECT__/mod/.blocks/main.json").contains('"damage-from"'):
+        						fail("deleting the load-time change left it in the file")
         			# The palette from the API has its Preview toggle, on by default.
         			var toggle = find(panel, "CheckButton", "Show Preview blocks")
         			if toggle == null or not toggle.button_pressed:

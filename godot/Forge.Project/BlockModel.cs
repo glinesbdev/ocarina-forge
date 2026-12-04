@@ -2,15 +2,18 @@ using System.Text.Json.Serialization;
 
 namespace OcarinaForge.Project;
 
-/// <summary>How far a block has been seen to work.</summary>
+/// <summary>
+/// How far an option of the blocks has been seen to work: each option has its own (a world state, a property, a change),
+/// not one for the whole action.
+/// </summary>
 public enum BlockStatus
 {
-    /// <summary>Run in a game by the owner.</summary>
+    /// <summary>Run in a game by the owner, and seen working.</summary>
     Proven,
-    /// <summary>In Longshot's docs, not run by us.</summary>
-    Documented,
-    /// <summary>Marked Preview or limited by Longshot's own docs.</summary>
+    /// <summary>Longshot's API has it, but no game run has shown it working yet: offered, with a warning saying what is not confirmed.</summary>
     Preview,
+    /// <summary>Not offered: the Longshot in use lacks it, or a game run showed it does not work. Its note says which.</summary>
+    LeftOut,
 }
 
 /// <summary>A block of the palette: what it is called, the API it compiles to, the permission it needs.</summary>
@@ -78,13 +81,15 @@ public sealed record BlockRow(BlockTrigger When, ValueCondition If, List<BlockCo
 /// </summary>
 public sealed record DamageBlock(string Side, string Target, string From, string Scale, string Add, string Min, string Max, string? Name = null);
 
-/// <summary>What a row's badge says: how far its blocks have been seen to work, or that it is not complete.</summary>
-public enum RowBadge { Proven, Documented, Preview, Error }
+/// <summary>What a row's badge says: every option it uses was seen working, one is not confirmed yet, or it is not complete.</summary>
+public enum RowBadge { Proven, Preview, Error }
 
 /// <summary>The mod's blocks, as kept in <c>mod/.blocks/main.json</c>. <c>Written</c> is the hash of the code last written for them.</summary>
-public sealed record BlockFile(int Format, List<BlockRow> Rows, string? Written, List<DamageBlock>? Rules = null)
+public sealed record BlockFile(int Format, List<BlockRow> Rows, string? Written, List<DamageBlock>? Rules = null,
+    List<ActorTuning>? Tunings = null)
 {
     [JsonIgnore] public List<DamageBlock> AllRules => Rules ?? [];
+    [JsonIgnore] public List<ActorTuning> AllTunings => Tunings ?? [];
 }
 
 /// <summary>
