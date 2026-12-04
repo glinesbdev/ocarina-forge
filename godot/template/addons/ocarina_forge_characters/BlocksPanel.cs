@@ -374,13 +374,16 @@ public partial class BlocksPanel : HSplitContainer
                 continue;
             }
 
-            int subjectAt = Math.Max(0, Array.FindIndex(Blocks.Subjects, entry => entry.Id == item.Subject));
-            var subject = Blocks.Subjects[subjectAt];
+            // What a condition tests: every value, then what this rule's event brings ("what hit", "the hit's size").
+            var subjects = Blocks.SubjectsFor(_rows[at].When.Kind);
+            int subjectAt = Math.Max(0, Array.FindIndex(subjects, entry => entry.Id == item.Subject));
+            var subject = subjects[subjectAt];
+            var field = BlockEvents.AnyField(subject.Id);
             string[] ops = Blocks.OpsFor(subject.Id);
             var condition = new ConditionView
             {
                 Path = here,
-                Subject = Choice(Blocks.Subjects.Select(entry => entry.Words), subjectAt, subject.Block.Api),
+                Subject = Choice(subjects.Select(entry => entry.Words), subjectAt, subject.Block.Api),
                 Arg = new LineEdit
                 {
                     Text = item.Arg, PlaceholderText = subject.Arg, SizeFlagsHorizontal = SizeFlags.ExpandFill, Visible = subject.Arg.Length > 0,
@@ -391,8 +394,8 @@ public partial class BlocksPanel : HSplitContainer
                 {
                     Text = item.Value, SizeFlagsHorizontal = subject.Arg.Length > 0 ? SizeFlags.Fill : SizeFlags.ExpandFill,
                     CustomMinimumSize = new Vector2(ForgeUi.Px(90), 0),
-                    PlaceholderText = subject.Id switch { "map" => "map", "age" => "child or adult", "hearts" or "max-hearts" => "hearts", _ => "number" },
-                    TooltipText = subject.Id switch
+                    PlaceholderText = field?.Hint ?? subject.Id switch { "map" => "map", "age" => "child or adult", "hearts" or "max-hearts" => "hearts", _ => "number" },
+                    TooltipText = field?.Tip ?? subject.Id switch
                     {
                         "map" => "The game's name for a map, such as KokiriForest_Child: pick one from the list.",
                         "age" => "child or adult.",
@@ -400,7 +403,7 @@ public partial class BlocksPanel : HSplitContainer
                         "magic" => "In the game's magic points: a full meter read 480.",
                         _ => "A number.",
                     },
-                    Visible = Blocks.NeedsNumber(item.Op) || subject.Id is "map" or "age",
+                    Visible = Blocks.NeedsNumber(item.Op) || subject.Id is "map" or "age" || field is { Number: false },
                 },
                 Remove = remove,
             };
@@ -419,7 +422,7 @@ public partial class BlocksPanel : HSplitContainer
             // A new subject takes other comparisons and values, and a comparison may or may not take a number: draw again.
             condition.Subject.ItemSelected += chosen => Try(() => ChangeRow(at, r => r with
             {
-                And = Blocks.ChangeAt(Read(at).And, here, _ => Blocks.NewTest(Blocks.Subjects[(int)chosen].Id)),
+                And = Blocks.ChangeAt(Read(at).And, here, _ => Blocks.NewTest(subjects[(int)chosen].Id)),
             }));
             condition.Op.ItemSelected += _ => Try(() => ChangeRow(at, r => r with { And = Read(at).And }));
             condition.Subject.FocusEntered += () => Select(at);
@@ -468,18 +471,11 @@ public partial class BlocksPanel : HSplitContainer
         int kindAt = Math.Max(0, Array.FindIndex(Blocks.TriggerKinds, item => item.Kind == row.When.Kind));
         view.Trigger = Choice(Blocks.TriggerKinds.Select(item => item.Words), kindAt, Blocks.TriggerKinds[kindAt].Block.Api);
         when.First.AddChild(view.Trigger);
+        var trigger = BlockEvents.For(row.When.Kind);
         view.Arg = new LineEdit
         {
             Text = row.When.Arg, SizeFlagsHorizontal = SizeFlags.ExpandFill,
-            PlaceholderText = row.When.Kind switch { "map" => "any map", "item" => "any item", "actor" => "actor's file", _ => "flag name" },
-            TooltipText = row.When.Kind switch
-            {
-                "map" => "The game's name for a map, with its age, such as KokiriForest_Child: pick one from the list. Empty means every map.",
-                "item" => "The game's own name for an item, such as Item_Bomb. Empty means every item.",
-                "actor" => "The actor's file, such as Enemy_Octorok: the rule runs as each one appears (the game makes actors away from "
-                    + "Link only as he comes near, so a map-loaded rule misses them). Pick one from the list.",
-                _ => "The game's name for the flag, such as Shop_SelectItemIndex or PlayerStatus.Life.",
-            },
+            PlaceholderText = trigger.ArgHint, TooltipText = trigger.ArgTip, Visible = trigger.Arg.Length > 0,
         };
         when.Second.AddChild(view.Arg);
         view.Panel.Body.AddChild(when);
@@ -660,7 +656,7 @@ public partial class BlocksPanel : HSplitContainer
         else if (row.When.Kind == "map")
             FlagSuggest.AttachNames(view.Arg, "MapList", () => _data.Maps.Select(map => (map.Name, map.Note, false)), () => Try(() => Commit(at)));
         else if (row.When.Kind == "item") AttachItems(view.Arg, at);
-        else if (row.When.Kind == "actor")
+        else if (trigger.Arg == "actor")
             FlagSuggest.AttachNames(view.Arg, "ActorList", () => _data.Actors.Select(actor => (actor.Name, actor.Note, false)), () => Try(() => Commit(at)));
         foreach (var edit in new[] { view.Arg, view.Value, view.Name })
         {

@@ -1,0 +1,126 @@
+using OcarinaForge.Project;
+using Xunit;
+
+namespace OcarinaForge.Project.Tests;
+
+/// <summary>The catalog of events: every trigger, its holes, and conditions on what it brings.</summary>
+public sealed class BlockEventsTests : IDisposable
+{
+    readonly string _root = Path.Combine(Path.GetTempPath(), "forge-events-" + Guid.NewGuid().ToString("N"));
+    readonly string _project;
+
+    public BlockEventsTests()
+    {
+        _project = Path.Combine(_root, "project");
+        Directory.CreateDirectory(Path.Combine(_project, "mod"));
+    }
+
+    public void Dispose()
+    {
+        try { Directory.Delete(_root, true); } catch (IOException) { }
+    }
+
+    static BlockRow Of(BlockTrigger when, params BlockAction[] then) => new(when, new ValueCondition("any", "0"), [], [.. then]);
+
+    static string? Builder() => new[]
+    {
+        Environment.GetEnvironmentVariable("LONGSHOT_BUILDER"),
+        @"C:\Users\gline\src\longshot-mod-api-next\target\x86_64-pc-windows-gnullvm\release\longshot-builder.exe",
+    }.FirstOrDefault(path => !string.IsNullOrEmpty(path) && File.Exists(path));
+
+    [Fact]
+    public void EveryTriggerComesFromTheCatalogAndANewRuleOfEachIsComplete()
+    {
+        Assert.Equal(["flag", "map", "item", "actor", "hit", "link-hit", "died"], Blocks.TriggerKinds.Select(item => item.Kind));
+        Assert.Equal(Blocks.Triggers, BlockEvents.All.Select(item => item.Block));
+        foreach (var when in BlockEvents.All)
+        {
+            string arg = when.Arg switch { "flag" => "Shop_Flag", "actor" => "Enemy_Octorok", _ => "" };
+            var row = Blocks.NewRow(when.Kind, arg, null);
+            Assert.Empty(Blocks.ProblemsOf(row));
+            Assert.All(System.Text.RegularExpressions.Regex.Matches(row.Then[0].Text, @"\{(\w+)\}"),
+                hole => Assert.Contains(hole.Groups[1].Value, when.Holes));
+        }
+        Assert.Equal("When Enemy_Octorok is hit", Blocks.NameOf(Blocks.NewRow("hit", "Enemy_Octorok", null)));
+        Assert.Equal("When an actor is hit", Blocks.NameOf(Blocks.NewRow("hit", "", null)));
+        Assert.Equal("When Link is hit", Blocks.NameOf(Blocks.NewRow("link-hit", "", null)));
+        Assert.Equal("When an actor is defeated", Blocks.NameOf(Blocks.NewRow("died", "", null)));
+        // The triggers that were there keep their titles.
+        Assert.Equal("When KokiriForest_Child loads", Blocks.NameOf(Blocks.NewRow("map", "KokiriForest_Child", null)));
+        Assert.Equal("Shop_Flag", Blocks.NameOf(Blocks.NewRow("flag", "Shop_Flag", null)));
+        Assert.Equal("New rule", Blocks.NameOf(Blocks.NewRow("flag", "", null)));
+        // The new ones are not confirmed in a game yet.
+        Assert.All(new[] { Blocks.ActorHit, Blocks.LinkHit, Blocks.ActorDefeated }, kind => Assert.Equal(BlockStatus.Preview, kind.Status));
+        Assert.Contains("an actor is hit", Blocks.Unconfirmed(Blocks.NewRow("hit", "", null)).Single());
+    }
+
+    [Fact]
+    public void AHitListensForTheGamesHitsAndItsConditionsTestWhatHitAndHowHard()
+    {
+        var arrow = Blocks.NewRow("hit", "Enemy_Octorok", "Arrow") with
+        {
+            And = [new BlockCondition("event.source", "", "eq", "Item_Arrow"), new BlockCondition("event.amount", "", "ge", "2")],
+        };
+        Assert.Empty(Blocks.ProblemsOf(arrow));
+        string code = Blocks.Compile([arrow]).Text;
+        Assert.Contains("actors.damaged.on((e) => {", code);
+        Assert.Contains("  if (e.sourceType === \"Item_Arrow\" && e.amount >= 2) {", code);
+        Assert.Contains("log.info(`${e.file} was hit by ${e.sourceType} for ${e.amount}, ${e.life} left`);", code);
+        Assert.Contains("}, { file: \"Enemy_Octorok\" });", code);
+        Assert.Contains("import actors from \"longshot/actors\";", code);
+        Assert.Equal("event.source == \"Item_Arrow\" && event.amount >= 2", Blocks.ConditionLine(arrow.And));
+        Assert.Contains("if what hit is Item_Arrow and the hit's size is at least 2", Blocks.Describe(arrow));
+        // Every actor: no filter. Link: the game's type for him.
+        Assert.EndsWith("});", Blocks.Compile([Blocks.NewRow("hit", "", null)]).Text.TrimEnd().Split('\n').Last());
+        Assert.Contains("}, { type: \"Player\" });", Blocks.Compile([Blocks.NewRow("link-hit", "", null)]).Text);
+        Assert.Contains("actors.died.on((e) => {", Blocks.Compile([Blocks.NewRow("died", "Enemy_Keese", null)]).Text);
+        // What hit is a name: is / is not; the hit's size a number.
+        Assert.Equal(["eq", "ne"], Blocks.OpsFor("event.source"));
+        Assert.Equal("is not", Blocks.OpWords("event.source", "ne"));
+        Assert.Contains("ge", Blocks.OpsFor("event.amount"));
+        // The subjects of a hit's rule are every value and then what the hit brings.
+        Assert.Equal(["event.amount", "event.life", "event.source", "event.owner", "event.kind"],
+            Blocks.SubjectsFor("hit").Skip(Blocks.Subjects.Length).Select(item => item.Id));
+        Assert.Equal(Blocks.Subjects.Length, Blocks.SubjectsFor("map").Length);
+        Assert.Equal(new BlockCondition("event.source", "", "eq", ""), Blocks.NewTest("event.source"));
+
+        // What is missing, and a test of what another trigger brings.
+        Assert.Contains(Blocks.ProblemsOf(arrow with { And = [new BlockCondition("event.source", "", "eq", "")] }), item => item.Contains("name what what hit is"));
+        Assert.Contains(Blocks.ProblemsOf(arrow with { And = [new BlockCondition("event.amount", "", "ge", "x")] }), item => item.Contains("not a number"));
+        var onMap = arrow with { When = new BlockTrigger("map", "") };
+        Assert.Contains(Blocks.ProblemsOf(onMap), item => item.Contains("the hit's size comes with another trigger"));
+        // A change of trigger drops the old event's tests (and an emptied group), and keeps a log line that reads values.
+        var mixed = arrow with
+        {
+            And = [new BlockCondition("hearts", "", "ge", "1"), BlockCondition.Of("any", new BlockCondition("event.life", "", "eq", "0"))],
+            Then = [Blocks.Log("{hearts} hearts")],
+        };
+        var moved = Blocks.WithTrigger(mixed, "map");
+        Assert.Equal([new BlockCondition("hearts", "", "ge", "1")], moved.And);
+        Assert.Equal("{hearts} hearts", moved.Then[0].Text);
+        Assert.Empty(Blocks.ProblemsOf(moved));
+    }
+
+    [Fact]
+    public void TheNewTriggersPassLongshotsCheck()
+    {
+        if (Builder() is not { } program) return;
+        var rows = new List<BlockRow>
+        {
+            Blocks.NewRow("hit", "Enemy_Octorok", null) with
+            {
+                And = [new BlockCondition("event.source", "", "eq", "Item_Arrow"), new BlockCondition("event.kind", "", "eq", "player"),
+                    new BlockCondition("event.amount", "", "ge", "2"), new BlockCondition("event.life", "", "eq", "0"),
+                    new BlockCondition("event.owner", "", "ne", "Player")],
+            },
+            Blocks.NewRow("hit", "", null),
+            Blocks.NewRow("link-hit", "", null) with { Then = [Blocks.Log("{source} {owner} {kind} {amount} {life} {hearts}")] },
+            Blocks.NewRow("died", "Enemy_Keese", null),
+            Blocks.NewRow("died", "", null),
+        };
+        Blocks.Save(_project, rows, []);
+        var result = ScriptCheck.Run(program, _project, "local/test");
+        Assert.True(result.Ran && result.Ok, string.Join("; ", result.Problems.Select(item => $"{item.File}:{item.Line} {item.Text}")));
+        Assert.Contains("actors.read", ModScripts.Permissions(_project));
+    }
+}

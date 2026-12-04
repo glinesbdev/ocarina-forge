@@ -69,7 +69,8 @@ fails on `main`, no game files) are in its `CONTRIBUTING.md`. A Longshot change 
 ### The weapon behind a blow
 
 - **Forge:** "damage to an enemy from an item" for melee weapons (a sword, the hammer), as a field of the hit event and
-  of the damage rules.
+  of the damage rules. The hit triggers ("an actor is hit", "Link is hit") are built on `actors.damaged`; their "what hit"
+  is the projectile or, for a blow, Link.
 - **Longshot now:** `actors.damaged` and `rules.damage*` `where.source` give the actor that hit: the projectile for an
   arrow or a bomb, but Link (`Player`) for a blow. The game knows the weapon (an actor's damage rates are per weapon),
   but the API does not give it.

@@ -665,7 +665,7 @@ public sealed class CharacterWorkspaceTests : IDisposable
         								more_row = node
         					var triggers = []
         					for node in walk(more_row):
-        						if node is OptionButton and node.item_count == 4 and node.get_item_text(0).begins_with("a game flag"):
+        						if node is OptionButton and node.item_count == 7 and node.get_item_text(0).begins_with("a game flag"):
         							triggers.append(node)
         					if triggers.size() != 1:
         						fail("the trigger choice was not found")

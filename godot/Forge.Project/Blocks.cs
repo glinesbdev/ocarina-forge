@@ -112,7 +112,19 @@ public static class Blocks
         "Run in a game by the owner: Octoroks, Tektites and the Temple of Time's door each fired it. Fires once for each actor of the file, on its first update: "
         + "one the game makes again later (an enemy back after a map change) fires again.");
 
-    public static IReadOnlyList<BlockKind> Triggers { get; } = [FlagChanges, MapLoads, ItemGranted, ActorAppears];
+    /// <summary>An actor is hit (Link too): once a hit, with its size, the life it left, and what and who hit.</summary>
+    public static readonly BlockKind ActorHit = new("actor-hit", "an actor is hit",
+        "actors.damaged.on(fn, { file }) of longshot/actors", "actors.read", BlockStatus.Preview,
+        "In Longshot's docs (actors.md, Events), not run in a game yet. Once a hit that lowered a life, after the mods' damage rules: "
+        + "what hit (a projectile, or the attacker for a blow) and who dealt it are read from the game's links at the hit.");
+    public static readonly BlockKind LinkHit = new("link-hit", "Link is hit",
+        "actors.damaged.on(fn, { type: \"Player\" }) of longshot/actors", "actors.read", BlockStatus.Preview,
+        "In Longshot's docs (actors.md, Events), not run in a game yet. Once a hit on Link, in quarter hearts, before the Insert menu's damage setting scales it.");
+    public static readonly BlockKind ActorDefeated = new("actor-defeated", "an actor is defeated",
+        "actors.died.on(fn, { file }) of longshot/actors", "actors.read", BlockStatus.Preview,
+        "In Longshot's docs (actors.md, Events), not run in a game yet. Once when an actor's life goes from above 0 to 0, until it comes back.");
+
+    public static IReadOnlyList<BlockKind> Triggers { get; } = [FlagChanges, MapLoads, ItemGranted, ActorAppears, ActorHit, LinkHit, ActorDefeated];
     public static IReadOnlyList<BlockKind> Conditions { get; } = [NewValue, FlagIs, GameIs, LinkIs, MagicIs, ItemHeld];
     /// <summary>
     /// An actor's health or whether it is shown, on every actor of one actor file that is there when the rule runs
@@ -135,9 +147,10 @@ public static class Blocks
     public static IReadOnlyList<BlockKind> Actions { get; } = [WriteLog, SetFlag, GiveItem, TakeItem, Spawn, ChangeLink, ChangeMagic, ChangeActor, ChangeWorld, TuneActor];
 
     /// <summary>The kinds a rule's trigger takes, in the order the choice shows them: kind id and the words after "When".</summary>
-    public static readonly (string Kind, string Words, BlockKind Block)[] TriggerKinds =
-        [("flag", "a game flag changes", FlagChanges), ("map", "a map has loaded", MapLoads), ("item", "Link gets an item", ItemGranted),
-         ("actor", "an actor appears", ActorAppears)];
+    /// (Read from the catalog when first asked for, not when this class is made: the catalog's events name this class's kinds.)
+    public static (string Kind, string Words, BlockKind Block)[] TriggerKinds =>
+        s_triggerKinds ??= [.. BlockEvents.All.Select(item => (item.Kind, item.Words, item.Block))];
+    static (string Kind, string Words, BlockKind Block)[]? s_triggerKinds;
 
     /// <summary>The kinds of thing a rule does: kind id, the words after "Then", and the block it is.</summary>
     public static readonly (string Kind, string Words, BlockKind Block)[] ActionKinds =
@@ -198,6 +211,13 @@ public static class Blocks
     public static readonly (string Id, string Words, string Arg, BlockKind Block)[] Subjects =
         [.. BlockValues.Readable.Select(value => (value.Id, value.Words, value.ArgHint, ReadBlock(value.Id)))];
 
+    /// <summary>
+    /// What a condition of a rule with this trigger can test: every value, then what its event brings that a condition
+    /// tests (<c>event.amount</c>, <c>event.source</c>: "the hit's size", "what hit").
+    /// </summary>
+    public static (string Id, string Words, string Arg, BlockKind Block)[] SubjectsFor(string kind) =>
+        [.. Subjects, .. BlockEvents.For(kind).Fields.Where(field => field.Testable).Select(field => (field.Subject, field.Words, "", BlockEvents.For(kind).Block))];
+
     /// <summary>The block a reading of a value is: its API and how far it was seen to work.</summary>
     static BlockKind ReadBlock(string value) => value switch
     {
@@ -209,13 +229,17 @@ public static class Blocks
     };
 
     /// <summary>The comparisons a subject takes, in the order its choice shows them (the catalog's).</summary>
-    public static string[] OpsFor(string subject) => BlockValues.Of(subject)?.CompareOps ?? [];
+    public static string[] OpsFor(string subject) => BlockEvents.AnyField(subject) is { } field
+        ? field.Number ? ["eq", "ne", "gt", "ge", "lt", "le"] : ["eq", "ne"]
+        : BlockValues.Of(subject)?.CompareOps ?? [];
 
     /// <summary>The words of a comparison for a subject: a map or an age "is" or "is not" one.</summary>
     public static string OpWords(string subject, string op) => (subject, op) switch
     {
         ("map" or "age", "eq") => "is",
         ("map" or "age", "ne") => "is not",
+        (_, "eq") when BlockEvents.AnyField(subject) is { Number: false } => "is",
+        (_, "ne") when BlockEvents.AnyField(subject) is { Number: false } => "is not",
         _ => Ops.FirstOrDefault(item => item.Op == op).Words ?? op,
     };
 
@@ -253,13 +277,8 @@ public static class Blocks
     {
         if (CleanName(row.Name) is { Length: > 0 } name) return name;
         string arg = row.When.Arg.Trim();
-        return row.When.Kind switch
-        {
-            "map" => arg.Length > 0 ? "When " + arg + " loads" : "When a map loads",
-            "actor" => arg.Length > 0 ? "When " + arg + " appears" : "When an actor appears",
-            "item" => arg.Length > 0 ? "When Link gets " + arg : "When Link gets an item",
-            _ => arg.Length > 0 ? arg : "New rule",
-        };
+        var when = BlockEvents.For(row.When.Kind);
+        return arg.Length > 0 && when.Title.Length > 0 ? when.Title.Replace("{0}", arg, StringComparison.Ordinal) : when.AnyTitle;
     }
 
     /// <summary>The title of a damage rule's card: its name, else the side and who dealt the hits.</summary>
@@ -281,7 +300,7 @@ public static class Blocks
         yield return (trigger.Status, trigger.Title, trigger.Note);
         if (row.When.Kind == "flag" && row.If.Op != "any") yield return (NewValue.Status, NewValue.Title, NewValue.Note);
         foreach (var test in Tests(row.And))
-            if (Subjects.FirstOrDefault(item => item.Id == test.Subject).Block is { } block) yield return (block.Status, block.Title, block.Note);
+            if (SubjectsFor(row.When.Kind).FirstOrDefault(item => item.Id == test.Subject).Block is { } block) yield return (block.Status, block.Title, block.Note);
         foreach (string hole in ValueHolesOf(row))
         {
             var read = ReadBlock(BlockValues.HoleValue(hole));
@@ -402,8 +421,7 @@ public static class Blocks
     /// <summary>A new rule for the kind of trigger, with a log line that suits it.</summary>
     public static BlockRow NewRow(string kind, string arg, string? name) =>
         new(new BlockTrigger(kind, arg), new ValueCondition("any", "0"), [],
-            [Log(kind switch { "map" => "{map} loaded (from {from})", "item" => "got {count} of {item}", "actor" => "{file} appeared",
-                _ => "{flag}: {previous} -> {value}" })], name);
+            [Log(BlockEvents.For(kind).Log)], name);
 
     public static BlockAction NewAction(string kind) => kind switch
     {
@@ -431,9 +449,16 @@ public static class Blocks
     {
         var made = NewRow(kind, "", row.Name);
         var then = row.Then.Select(action => action.Kind == "log"
-            && Regex.Matches(action.Text, @"\{(\w+)\}").Any(hole => !HolesOf(kind).Contains(hole.Groups[1].Value))
+            && Regex.Matches(action.Text, @"\{(\w+)\}").Any(hole => !AllHolesOf(kind).Contains(hole.Groups[1].Value))
                 ? made.Then[0] : action).ToList();
-        return row with { When = made.When, If = made.If, Then = then };
+        return row with { When = made.When, If = made.If, And = KeepFor(row.And, kind), Then = then };
+
+        // (a test of what the old event brought means nothing for the new one: it goes, and an emptied group with it)
+        static List<BlockCondition> KeepFor(List<BlockCondition> items, string kind) =>
+        [
+            .. items.Select(item => item.IsGroup ? item with { Items = KeepFor(item.Children, kind) } : item)
+                .Where(item => item.IsGroup ? item.Children.Count > 0 : !BlockEvents.IsField(item.Subject) || BlockEvents.Field(kind, item.Subject) is not null),
+        ];
     }
 
     // ---- the file ----
@@ -553,10 +578,7 @@ public static class Blocks
     static readonly Regex MapName = new(@"^[A-Za-z0-9_.\-]{1,63}$", RegexOptions.Compiled);
 
     /// <summary>The words that can be put in a log line for a kind of trigger.</summary>
-    public static string[] HolesOf(string kind) => kind switch
-    {
-        "map" => ["map", "from"], "item" => ["item", "count"], "actor" => ["file", "key"], _ => ["value", "previous", "flag"],
-    };
+    public static string[] HolesOf(string kind) => BlockEvents.For(kind).Holes;
 
     /// <summary>
     /// The game's name for a map, as <c>mapLoaded</c>'s <c>e.map</c> and <c>state().map</c> give it: the banc file's stem
@@ -657,6 +679,11 @@ public static class Blocks
                 // Every actor of the game would be hundreds a map: the rule names one actor file.
                 if (!TypeName.IsMatch(arg)) problems.Add("Name the actor's file, such as Enemy_Octorok (letters, digits and _).");
                 break;
+            case "hit" or "died":
+                if (arg.Length > 0 && !TypeName.IsMatch(arg)) problems.Add("An actor's file has letters, digits and _ only, such as Enemy_Octorok (or leave it empty for every actor).");
+                break;
+            case "link-hit":
+                break;
             default:
                 problems.Add("Choose what the rule waits for.");
                 break;
@@ -678,7 +705,7 @@ public static class Blocks
                 }
                 number++;
                 string label = $"Condition {number}";
-                problems.AddRange(ProblemsOf(item).Select(text => $"{label}: {text}"));
+                problems.AddRange(ProblemsOf(item, row.When.Kind).Select(text => $"{label}: {text}"));
             }
         }
         CheckAll(row.And, 1);
@@ -776,6 +803,7 @@ public static class Blocks
     /// <summary>A new test of a subject, with a comparison and a value that suit it.</summary>
     public static BlockCondition NewTest(string subject = "flag") => subject switch
     {
+        _ when BlockEvents.AnyField(subject) is { } field => field.Number ? new(subject, "", "ge", "1") : new(subject, "", "eq", ""),
         "map" => new("map", "", "eq", "KokiriForest_Child"),
         "age" => new("age", "", "eq", "child"),
         "hearts" or "max-hearts" => new(subject, "", "ge", "3"),
@@ -808,10 +836,19 @@ public static class Blocks
         path.Count == 0 ? [.. items, item] : ChangeAt(items, path, group => group with { Items = [.. group.Children, item] });
 
     /// <summary>What is wrong with one test of a condition, in the words the row shows; empty when it is complete.</summary>
-    public static List<string> ProblemsOf(BlockCondition test)
+    public static List<string> ProblemsOf(BlockCondition test, string kind = "flag")
     {
         var problems = new List<string>();
         string arg = test.Arg.Trim(), value = test.Value.Trim();
+        if (BlockEvents.IsField(test.Subject))
+        {
+            if (BlockEvents.Field(kind, test.Subject) is not { } field)
+                problems.Add($"{BlockEvents.AnyField(test.Subject)?.Words ?? test.Subject} comes with another trigger: choose what to test.");
+            else if (!OpsFor(test.Subject).Contains(test.Op)) problems.Add("choose how it is compared.");
+            else if (field.Number && !ValidNumber(value, out _)) problems.Add("the number to compare with is not a number.");
+            else if (!field.Number && value.Length == 0) problems.Add($"name what {field.Words} is.");
+            return problems;
+        }
         if (!Subjects.Any(item => item.Id == test.Subject)) { problems.Add("choose what to test."); return problems; }
         if (!OpsFor(test.Subject).Contains(test.Op)) { problems.Add("choose how it is compared."); return problems; }
         switch (test.Subject)
@@ -847,12 +884,14 @@ public static class Blocks
             string inner = string.Join(item.Group == "any" ? " or " : " and ", item.Children.Select(child => Words(child)));
             return top || item.Children.Count < 2 ? inner : "(" + inner + ")";
         }
+        var field = BlockEvents.AnyField(item.Subject);
         string subject = item.Subject switch
         {
             "flag" => item.Arg.Trim(), "item" => "how many Link holds of " + item.Arg.Trim(),
-            _ => Subjects.FirstOrDefault(entry => entry.Id == item.Subject).Words ?? item.Subject,
+            _ => field?.Words ?? Subjects.FirstOrDefault(entry => entry.Id == item.Subject).Words ?? item.Subject,
         };
-        return $"{subject} {OpWords(item.Subject, item.Op)}{(NeedsNumber(item.Op) || item.Subject is "map" or "age" ? " " + item.Value.Trim() : "")}";
+        bool named = item.Subject is "map" or "age" || field is { Number: false };
+        return $"{subject} {OpWords(item.Subject, item.Op)}{(NeedsNumber(item.Op) || named ? " " + item.Value.Trim() : "")}";
     }
 
     /// <summary>
@@ -870,6 +909,8 @@ public static class Blocks
             return inner && item.Children.Count > 1 ? "(" + text + ")" : text;
         }
         string value = item.Value.Trim();
+        if (BlockEvents.AnyField(item.Subject) is { } field)
+            return $"{item.Subject} {OpCode(item.Op)} {(field.Number ? value : "\"" + value + "\"")}";
         string left = item.Subject switch
         {
             "flag" => $"flags[\"{item.Arg.Trim()}\"]", "map" => "game.map", "age" => "Link.age",
@@ -951,7 +992,8 @@ public static class Blocks
             "map" => arg.Length > 0 ? $"When {arg} has loaded" : "When a map has loaded",
             "actor" => $"When {arg} appears",
             "item" => arg.Length > 0 ? $"When Link gets {arg}" : "When Link gets an item",
-            _ => $"When {arg} changes",
+            "flag" => $"When {arg} changes",
+            _ => NameOf(row with { Name = null }),
         };
         if (row.When.Kind == "flag" && row.If.Op != "any") text += $", if the new value {Ops.First(item => item.Op == row.If.Op).Words}{(NeedsNumber(row.If.Op) ? " " + row.If.Value.Trim() : "")}";
         if (row.And.Count > 0)
@@ -987,7 +1029,8 @@ public static class Blocks
                 var hole = Regex.Match(text[i..], @"^\{(\w+)\}");
                 if (hole.Success && holes.Contains(hole.Groups[1].Value))
                 {
-                    sb.Append(kind == "flag" && hole.Groups[1].Value == "flag" ? Escape(flag) : "${e." + hole.Groups[1].Value + "}");
+                    string code = BlockEvents.For(kind).Fields.First(field => field.Hole == hole.Groups[1].Value).Code;
+                    sb.Append(kind == "flag" && hole.Groups[1].Value == "flag" ? Escape(flag) : "${" + code + "}");
                     i += hole.Length - 1;
                     continue;
                 }
@@ -1043,6 +1086,8 @@ public static class Blocks
             return inner && item.Children.Count > 1 ? "(" + text + ")" : text;
         }
         string value = item.Value.Trim();
+        if (BlockEvents.AnyField(item.Subject) is { } field)
+            return field.Number ? Check(field.Code, item.Op, value) : $"{field.Code} {(item.Op == "ne" ? "!==" : "===")} {Quote(value)}";
         return item.Subject switch
         {
             "flag" => Check($"read({Quote(item.Arg.Trim())})", item.Op, value),
@@ -1083,7 +1128,8 @@ public static class Blocks
         var done = complete.Select(i => rows[i]).ToList();
         var actions = done.SelectMany(row => row.Then.Select(action => action.Kind)).ToHashSet();
         bool flagRows = done.Any(row => row.When.Kind == "flag"), mapRows = done.Any(row => row.When.Kind == "map"),
-            itemRows = done.Any(row => row.When.Kind == "item"), actorRows = done.Any(row => row.When.Kind == "actor");
+            itemRows = done.Any(row => row.When.Kind == "item"),
+            actorRows = done.Any(row => row.When.Kind is "actor" or "hit" or "link-hit" or "died");
         var tested = done.SelectMany(row => Tests(row.And)).Select(test => test.Subject)
             .Concat(done.SelectMany(ValueHolesOf).Select(BlockValues.HoleValue)).ToHashSet();
         bool reads = tested.Contains("flag"), readsGame = tested.Contains("map") || tested.Contains("age"),
@@ -1489,22 +1535,17 @@ public static class Blocks
                 ? $"// Row {i + 1}, {name}: {Describe(row)}." : $"// Row {i + 1}: {Describe(row)}.");
             var checks = new List<string>();
             if (kind == "flag" && row.If.Op != "any") checks.Add(Check("e.value", row.If.Op, row.If.Value));
-            if (kind == "map" && arg.Length > 0) checks.Add($"e.map === {Quote(arg)}");
-            if (kind == "item" && arg.Length > 0) checks.Add($"e.item === {Quote(arg)}");
+            var when = BlockEvents.For(kind);
+            if (when.Test.Length > 0 && arg.Length > 0) checks.Add(when.Test.Replace("{0}", Quote(arg), StringComparison.Ordinal));
             bool beside = row.And.Count > 1 || checks.Count > 0;
             checks.AddRange([.. row.And.Select(item => Expression(item, beside))]);
-            code.Add(kind switch
-            {
-                "map" => "mapLoaded.on((e) => {",
-                "item" => "items.granted.on((e) => {",
-                "actor" => "actors.spawned.on((e) => {",
-                _ => $"when({Quote(arg)}, (e) => {{",
-            });
+            code.Add(when.Listen.Replace("{0}", Quote(arg), StringComparison.Ordinal));
             string indent = checks.Count > 0 ? "    " : "  ";
             if (checks.Count > 0) code.Add($"  if ({string.Join(" && ", checks)}) {{");
             foreach (var action in row.Then) code.Add(indent + ActionCode(action, kind, arg));
             if (checks.Count > 0) code.Add("  }");
-            code.Add(kind == "actor" ? $"}}, {{ file: {Quote(arg)} }});" : "});");
+            string filter = when.Filter.Length > 0 && arg.Length > 0 ? when.Filter.Replace("{0}", Quote(arg), StringComparison.Ordinal) : when.Fixed;
+            code.Add(filter.Length > 0 ? $"}}, {filter});" : "});");
             lines[i] = (from, code.Count);
             code.Add("");
         }
