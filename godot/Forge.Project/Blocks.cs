@@ -116,12 +116,8 @@ public static class Blocks
     public static readonly BlockKind ActorHit = new("actor-hit", "an actor is hit",
         "actors.damaged.on(fn, { file }) of longshot/actors", "actors.read", BlockStatus.Proven,
         "Run in a game by the owner (2026-12-04): a rule for Enemy_Tektite_Blue ran at its hits. Once a hit that lowered a life, after the mods' "
-        + "damage rules. What the hit brings (what hit, who dealt it, its size) has its own status: not seen in a game yet.");
-    /// <summary>Reading what an event brings (what hit, who dealt it, the hit's size): its own status, apart from the trigger's.</summary>
-    public static readonly BlockKind EventFields = new("event-fields", "what the event brings",
-        "the event's fields: e.amount, e.life, e.sourceType, e.ownerType, e.sourceKind of longshot/actors", "actors.read", BlockStatus.Preview,
-        "In Longshot's docs (actors.md, Events), not seen in a game yet: what hit is the projectile, or the attacker itself for a blow "
-        + "(a blow from Link names him, not his weapon); whose hit is read from the game's code. Write them to the log to see them.");
+        + "damage rules. Each thing the hit brings (what hit, who dealt it, its size) has its own status.");
+
     public static readonly BlockKind LinkHit = new("link-hit", "Link is hit",
         "actors.damaged.on(fn, { type: \"Player\" }) of longshot/actors", "actors.read", BlockStatus.Proven,
         "Run in a game by the owner (2026-12-04): a hit on Link (71 -> 61) made the rule's actor appear behind him. Once a hit on Link, "
@@ -229,7 +225,8 @@ public static class Blocks
     /// tests (<c>event.amount</c>, <c>event.source</c>: "the hit's size", "what hit").
     /// </summary>
     public static (string Id, string Words, string Arg, BlockKind Block)[] SubjectsFor(string kind) =>
-        [.. Subjects, .. BlockEvents.For(kind).Fields.Where(field => field.Testable).Select(field => (field.Subject, field.Words, "", EventFields))];
+        [.. Subjects, .. BlockEvents.For(kind).Fields.Where(field => field.Testable && field.Status != BlockStatus.LeftOut)
+            .Select(field => (field.Subject, field.Words, "", field.Read))];
 
     /// <summary>The block a reading of a value is: its API and how far it was seen to work.</summary>
     static BlockKind ReadBlock(string value) => value switch
@@ -314,10 +311,10 @@ public static class Blocks
         if (row.When.Kind == "flag" && row.If.Op != "any") yield return (NewValue.Status, NewValue.Title, NewValue.Note);
         foreach (var test in Tests(row.And))
             if (SubjectsFor(row.When.Kind).FirstOrDefault(item => item.Id == test.Subject).Block is { } block) yield return (block.Status, block.Title, block.Note);
-        var fields = BlockEvents.For(row.When.Kind).Fields.Where(field => field.Testable).Select(field => field.Hole).ToHashSet();
+        var fields = BlockEvents.For(row.When.Kind).Fields.Where(field => field.Testable).ToDictionary(field => field.Hole);
         foreach (string hole in row.Then.Where(action => action.Kind == "log")
-            .SelectMany(action => Regex.Matches(action.Text, @"\{(\w+)\}").Select(match => match.Groups[1].Value)).Where(fields.Contains).Distinct())
-            yield return (EventFields.Status, $"the log's {{{hole}}}", EventFields.Note);
+            .SelectMany(action => Regex.Matches(action.Text, @"\{(\w+)\}").Select(match => match.Groups[1].Value)).Where(fields.ContainsKey).Distinct())
+            yield return (fields[hole].Status, $"the log's {{{hole}}}", fields[hole].Note);
         foreach (string hole in ValueHolesOf(row))
         {
             var read = ReadBlock(BlockValues.HoleValue(hole));
@@ -876,6 +873,7 @@ public static class Blocks
         {
             if (BlockEvents.Field(kind, test.Subject) is not { } field)
                 problems.Add($"{BlockEvents.AnyField(test.Subject)?.Words ?? test.Subject} comes with another trigger: choose what to test.");
+            else if (field.Status == BlockStatus.LeftOut) problems.Add($"{field.Words} is left out: {field.Note}");
             else if (!OpsFor(test.Subject).Contains(test.Op)) problems.Add("choose how it is compared.");
             else if (field.Number && !ValidNumber(value, out _)) problems.Add("the number to compare with is not a number.");
             else if (!field.Number && value.Length == 0) problems.Add($"name what {field.Words} is.");

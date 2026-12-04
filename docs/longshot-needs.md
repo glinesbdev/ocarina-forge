@@ -45,6 +45,21 @@ fails on `main`, no game files) are in its `CONTRIBUTING.md`. A Longshot change 
   what the game's own events use to remove such objects), and either make `despawn` use that path or answer false with
   the reason. Unit test for the refusal; game run: the door gone and the doorway passable.
 
+### A hit's `sourceKind` says `other` for a blow from Link
+
+- **Forge:** the hit's "whose hit" (player / other), as a condition and the log hole `{kind}`. Left out of the editor until
+  this is fixed: test "who dealt it is Player" instead, which a run showed right.
+- **Longshot now:** `ActorDamage.sourceKind` (and `DamageWhere.sourceKind` of the damage rules) comes from one bit of the hit
+  actor's life component (`layout::rules::LIFE_FROM_PLAYER`, life component +0x1370, bit 0: set is `player`), read in
+  `game_core::rules::life` when the life is lowered. Its docs say "read from the game's code, not confirmed by a run yet".
+- **Evidence:** the owner's run (2026-12-04, `d6b5bd512`): a rule on `actors.damaged` for `Enemy_Tektite_Blue` logging
+  `{kind} {source} {owner} {amount}` wrote `other Player Player 1` for a blow from Link: the source and owner name him,
+  the kind does not. A damage rule with `where: { sourceKind: "player" }` would then miss Link's blows too.
+- **PR plan:** read the bit on a few hits in the game (Link's sword, his arrow, an enemy's rock, a fall) to find what it
+  holds at the life apply, or whether it is set later or elsewhere (another field of the damage calculator); fix the
+  read, or derive `player` from the hit's owner being Link where the game links one. Unit test on the read; game run:
+  Link's sword and arrow read `player`, an Octorok's rock `other`, and the damage rules' `sourceKind` agree.
+
 ### An event when a hit is blocked
 
 - **Forge:** a trigger "when a hit is blocked", with what blocked it (a shield, Nayru's Love) as a field (Blocks'

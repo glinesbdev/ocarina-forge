@@ -51,11 +51,18 @@ public sealed class BlockEventsTests : IDisposable
         Assert.Equal("New rule", Blocks.NameOf(Blocks.NewRow("flag", "", null)));
         // An actor's hit and Link's were run in a game (2026-12-04); a defeat was not, nor what a hit brings.
         Assert.All(new[] { Blocks.ActorHit, Blocks.LinkHit }, kind => Assert.Equal(BlockStatus.Proven, kind.Status));
-        Assert.All(new[] { Blocks.ActorDefeated, Blocks.EventFields }, kind => Assert.Equal(BlockStatus.Preview, kind.Status));
+        Assert.Equal(BlockStatus.Preview, Blocks.ActorDefeated.Status);
+        // What a hit brings, each on its own: its size, what hit and who dealt it were seen; the life it left was not; whose hit was
+        // seen wrong (other for a blow from Link) and is left out.
         var hit = Blocks.NewRow("hit", "Enemy_Tektite_Blue", null);
-        Assert.Equal(["the log's {source}", "the log's {amount}", "the log's {life}"], Blocks.StatusesOf(hit).Where(item => item.Status != BlockStatus.Proven).Select(item => item.What));
+        Assert.Equal(["the log's {life}"], Blocks.StatusesOf(hit).Where(item => item.Status != BlockStatus.Proven).Select(item => item.What));
         Assert.Equal(RowBadge.Proven, Blocks.BadgeOf(hit with { Then = [BlockValues.Change("hearts", "", "sub", "1")] }));
-        Assert.Equal(RowBadge.Preview, Blocks.BadgeOf(hit with { Then = [BlockValues.Change("hearts", "", "sub", "1")], And = [new BlockCondition("event.amount", "", "ge", "1")] }));
+        Assert.Equal(RowBadge.Proven, Blocks.BadgeOf(hit with { Then = [BlockValues.Change("hearts", "", "sub", "1")], And = [new BlockCondition("event.owner", "", "eq", "Player")] }));
+        Assert.Equal(RowBadge.Preview, Blocks.BadgeOf(hit with { Then = [BlockValues.Change("hearts", "", "sub", "1")], And = [new BlockCondition("event.life", "", "eq", "0")] }));
+        var whose = hit with { And = [new BlockCondition("event.kind", "", "eq", "player")] };
+        Assert.Equal(RowBadge.Error, Blocks.BadgeOf(whose));
+        Assert.Contains(Blocks.ProblemsOf(whose), item => item.Contains("whose hit is left out") && item.Contains("who dealt it is Player"));
+        Assert.DoesNotContain(Blocks.SubjectsFor("hit"), item => item.Id == "event.kind");
     }
 
     [Fact]
@@ -83,7 +90,7 @@ public sealed class BlockEventsTests : IDisposable
         Assert.Equal("is not", Blocks.OpWords("event.source", "ne"));
         Assert.Contains("ge", Blocks.OpsFor("event.amount"));
         // The subjects of a hit's rule are every value and then what the hit brings.
-        Assert.Equal(["event.amount", "event.life", "event.source", "event.owner", "event.kind"],
+        Assert.Equal(["event.amount", "event.life", "event.source", "event.owner"],
             Blocks.SubjectsFor("hit").Skip(Blocks.Subjects.Length).Select(item => item.Id));
         Assert.Equal(Blocks.Subjects.Length, Blocks.SubjectsFor("map").Length);
         Assert.Equal(new BlockCondition("event.source", "", "eq", ""), Blocks.NewTest("event.source"));
@@ -139,7 +146,7 @@ public sealed class BlockEventsTests : IDisposable
         {
             Blocks.NewRow("hit", "Enemy_Octorok", null) with
             {
-                And = [new BlockCondition("event.source", "", "eq", "Item_Arrow"), new BlockCondition("event.kind", "", "eq", "player"),
+                And = [new BlockCondition("event.source", "", "eq", "Item_Arrow"), new BlockCondition("event.owner", "", "eq", "Player"),
                     new BlockCondition("event.amount", "", "ge", "2"), new BlockCondition("event.life", "", "eq", "0"),
                     new BlockCondition("event.owner", "", "ne", "Player")],
             },

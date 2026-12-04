@@ -9,9 +9,14 @@ namespace OcarinaForge.Project;
 /// <param name="Words">Its words in a condition ("what hit it"); empty when a condition does not test it.</param>
 /// <param name="Number">A number (compared more than / less than) rather than a name (is / is not).</param>
 /// <param name="Hint">The value box's placeholder, and <paramref name="Tip"/> its tooltip.</param>
-public sealed record EventField(string Hole, string Code, string Words = "", bool Number = false, string Hint = "", string Tip = "")
+/// <param name="Status">How far reading it was seen to work, apart from its trigger's (what hit was seen; whose hit was seen wrong), and <paramref name="Note"/> why.</param>
+public sealed record EventField(string Hole, string Code, string Words = "", bool Number = false, string Hint = "", string Tip = "",
+    BlockStatus Status = BlockStatus.Preview, string Note = "Not seen in a game yet.")
 {
     public bool Testable => Words.Length > 0;
+
+    /// <summary>Reading it as a block: its words, the API, and its own status.</summary>
+    public BlockKind Read => new("event." + Hole, Words, Code + " of the event (longshot/actors)", "actors.read", Status, Note);
 
     /// <summary>The id of a condition on this field: <c>event.amount</c>.</summary>
     public string Subject => "event." + Hole;
@@ -45,16 +50,21 @@ public static class BlockEvents
     static readonly EventField[] HitFields =
     [
         new("amount", "e.amount", "the hit's size", true, "number",
-            "In the game's own life points, after the mods' damage rules (Link's are quarter hearts: 4 is a heart)."),
+            "In the game's own life points, after the mods' damage rules (Link's are quarter hearts: 4 is a heart).",
+            BlockStatus.Proven, "Seen in a game run (2026-12-04): a blow from Link on a Tektite read 1."),
         new("life", "e.life", "the life it left", true, "number", "In the game's own life points: 0 when the hit was deadly."),
         new("source", "e.sourceType", "what hit", false, "type",
             "The game's name for what hit: a projectile (an arrow, a rock) or the attacker itself for a blow (Link is Player). "
-            + "A blow from Link names him, not his weapon (Longshot does not give it yet: docs/longshot-needs.md). Not seen in a game yet: "
-            + "write {source} to the log to see the names your hits have."),
+            + "A blow from Link names him, not his weapon (Longshot does not give it yet: docs/longshot-needs.md). "
+            + "Write {source} to the log to see the names your hits have.",
+            BlockStatus.Proven, "Seen in a game run (2026-12-04): a blow from Link read Player (him, not his weapon)."),
         new("owner", "e.ownerType", "who dealt it", false, "type",
-            "The game's name for who threw, shot or struck it (Link is Player). Not seen in a game yet."),
+            "The game's name for who threw, shot or struck it (Link is Player). To test that Link dealt a hit, test who dealt it is Player.",
+            BlockStatus.Proven, "Seen in a game run (2026-12-04): a blow from Link read Player."),
         new("kind", "e.sourceKind", "whose hit", false, "player or other",
-            "player: Link dealt it; other: anyone else. Read from the game's code, not confirmed by a run yet."),
+            "player: Link dealt it; other: anyone else, as Longshot reads it.",
+            BlockStatus.LeftOut, "a game run (2026-12-04) read other for a blow from Link, so it does not say who hit: "
+            + "test who dealt it is Player instead. See docs/longshot-needs.md."),
     ];
 
     public static readonly BlockEvent[] All =
