@@ -618,7 +618,9 @@ public sealed class BlocksTests : IDisposable
     public void TheHolesOfALogLineFollowTheTrigger()
     {
         Assert.Contains("{previous} is not known here", Blocks.ProblemsOf(Of(new BlockTrigger("map", ""), Blocks.Log("{previous}")))[0]);
-        Assert.Contains("{map} is not known here", Blocks.ProblemsOf(Row(text: "{map}"))[0]);
+        // Another trigger's own hole is not known; a value any rule reads is ({map} on a flag's rule is the map now).
+        Assert.Contains("{count} is not known here", Blocks.ProblemsOf(Row(text: "{count}"))[0]);
+        Assert.Empty(Blocks.ProblemsOf(Row(text: "{map}")));
         Assert.Empty(Blocks.ProblemsOf(Of(new BlockTrigger("item", "Item_Bomb"), Blocks.Log("{item} x{count}"))));
     }
 

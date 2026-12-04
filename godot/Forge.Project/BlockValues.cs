@@ -1,0 +1,161 @@
+namespace OcarinaForge.Project;
+
+/// <summary>What names the one thing a value is of: nothing (Link's hearts), a flag, an item, an actor's file, or a world state.</summary>
+public enum ValueArg { None, Flag, Item, Actor, WorldState }
+
+/// <summary>
+/// A value of the game a rule can test or change: Link's hearts, a flag, how many of an item he holds, an actor's health,
+/// a world state. One catalog (<see cref="BlockValues"/>) says, for each, what names it, how it is compared and changed,
+/// the words and hints the editor shows, and the log hole that reads it; the conditions, the one "change" action and the
+/// log's holes all come from it, so a new value is one entry here, not a new kind of block.
+/// </summary>
+/// <param name="Id">The value's id: a condition's <c>Subject</c>, and the change action's value.</param>
+/// <param name="Words">Its words in a list: "Link's hearts".</param>
+/// <param name="Arg">What names the one thing it is of.</param>
+/// <param name="CompareOps">The comparisons a condition on it takes; empty when it cannot be read.</param>
+/// <param name="ChangeOps">The changes the change action takes (<c>set</c>, <c>add</c>, <c>sub</c>, <c>on</c>, <c>off</c>); empty when it cannot be changed.</param>
+/// <param name="Hole">The log hole that reads it now (<c>{hearts}</c>), empty for none; only values with nothing to name have one.</param>
+/// <param name="ArgHint">The name box's placeholder, and <paramref name="ArgTip"/> its tooltip.</param>
+/// <param name="NumberHint">The amount box's placeholder (empty: no amount), and <paramref name="NumberTip"/> its tooltip.</param>
+public sealed record BlockValue(string Id, string Words, ValueArg Arg, string[] CompareOps, string[] ChangeOps, string Hole,
+    string ArgHint, string ArgTip, string NumberHint, string NumberTip)
+{
+    public bool Readable => CompareOps.Length > 0;
+    public bool Changeable => ChangeOps.Length > 0;
+}
+
+/// <summary>The catalog of the values blocks test and change, and the mapping of a change to the actions the file keeps.</summary>
+public static class BlockValues
+{
+    static readonly string[] Numbers = ["eq", "ne", "gt", "ge", "lt", "le"];
+    static readonly string[] Changes = ["set", "add", "sub"];
+    const string ItemTip = "The game's own name for the item, such as Item_Bomb.";
+    const string ActorTip = "The actor's file, such as Enemy_Octorok: every one of them that is there when the rule runs changes. "
+        + "The list offers only the actors that have what is chosen (a town character has no health), with the value they start with.";
+
+    /// <summary>Every value, in the order the editor's lists show them.</summary>
+    public static readonly BlockValue[] All =
+    [
+        new("hearts", "Link's hearts", ValueArg.None, Numbers, Changes, "hearts", "", "",
+            "hearts", "In hearts, by quarters (0.5 is half a heart), never above his most. Set to 0 defeats him with the game's own deadly hit "
+            + "(player.kill: his death plays, then a fairy or the game over) on a Longshot that has it; on one without it he is left at a quarter heart. "
+            + "An increase or decrease keeps at least a quarter heart, so a block that takes hearts never kills him by surprise."),
+        new("max-hearts", "Link's most hearts", ValueArg.None, Numbers, [], "maxHearts", "", "", "", ""),
+        new("rupees", "Link's rupees", ValueArg.None, Numbers, Changes, "rupees", "", "",
+            "rupees", "A whole number. Rupees stay from 0 to what Link's wallet holds."),
+        new("magic", "Link's magic", ValueArg.None, Numbers, Changes, "magic", "", "",
+            "magic", "A whole number, in the game's own magic points: a full meter read 480. Magic stays from 0 to his most "
+            + "(PlayerStatus.MPMax, 0 before he has magic). It holds only with a Longshot that writes Link's own magic record "
+            + "(pull request MagicBeanDev/Longshot#3123): without it the game puts its own magic back on the next frame."),
+        new("map", "the map", ValueArg.None, ["eq", "ne"], [], "map", "", "", "", ""),
+        new("age", "Link's age", ValueArg.None, ["eq", "ne"], [], "age", "", "", "", ""),
+        new("flag", "a flag", ValueArg.Flag, [.. Numbers, "true", "false"], ["set"], "",
+            "flag", "The game's name for the flag, or one of your mod's own. Only a switch or a counter can be written.",
+            "value", "1 turns a switch on, 0 off; a counter takes any whole number."),
+        new("item", "how many Link holds of", ValueArg.Item, Numbers, ["add", "sub"], "", "item", ItemTip,
+            "how many", "1 to 999. An increase gives him the items (they wait until the game can take them); a decrease takes "
+            + "what he has, down to none."),
+        new("actor-health", "an actor's health", ValueArg.Actor, [], Changes, "", "actor's file", ActorTip,
+            "amount", "A whole number, in the game's own health points (an Octorok has 1, a Stalfos 18), kept up to the actor's most. "
+            + "Set to 0 defeats it (a hit from Link through the game's own damage, so its death and drops play: a trap); an increase or decrease stops at 1."),
+        new("actor-shown", "whether an actor is shown", ValueArg.Actor, [], ["on", "off"], "", "actor's file", ActorTip, "", ""),
+        new("world", "a world state", ValueArg.WorldState, [], ["on", "off"], "", "", "", "", ""),
+    ];
+
+    /// <summary>The values a condition can test, in the order the condition's choice shows them.</summary>
+    public static readonly BlockValue[] Readable =
+        [.. new[] { "flag", "map", "age", "hearts", "max-hearts", "rupees", "magic", "item" }.Select(id => All.First(value => value.Id == id))];
+
+    /// <summary>The values the change action can change.</summary>
+    public static readonly BlockValue[] Changeable = [.. All.Where(value => value.Changeable)];
+
+    public static BlockValue? Of(string id) => All.FirstOrDefault(value => value.Id == id);
+
+    /// <summary>The log holes any rule can use, whatever its trigger: <c>{hearts}</c>, <c>{map}</c>...</summary>
+    public static readonly string[] Holes = [.. All.Where(value => value.Hole.Length > 0).Select(value => value.Hole)];
+
+    /// <summary>
+    /// The code that reads a hole's value now, in the generated script's helpers (<c>stat</c>, <c>magic</c>, <c>state</c>);
+    /// hearts are shown in hearts.
+    /// </summary>
+    public static string HoleCode(string hole) => hole switch
+    {
+        "hearts" => "stat(\"life\") / 4",
+        "maxHearts" => "stat(\"maxLife\") / 4",
+        "rupees" => "stat(\"rupees\")",
+        "magic" => "magic()",
+        "map" => "state().map",
+        "age" => "state().age",
+        _ => throw new ArgumentException("No such hole: " + hole),
+    };
+
+    /// <summary>The value a hole reads (the condition subject it shares the helpers and status of).</summary>
+    public static string HoleValue(string hole) => hole == "maxHearts" ? "max-hearts" : hole;
+
+    // ---- the change action, kept in the file as the actions it always was ----
+
+    /// <summary>
+    /// The value a kept action changes: <c>link</c> is Link's hearts, rupees or magic, <c>set-flag</c> a flag, <c>give-item</c>
+    /// and <c>take-item</c> how many of an item he holds, <c>actor</c> an actor's health or whether it is shown, <c>world</c> a
+    /// world state. Null for an action that changes no value (the log, making an actor appear).
+    /// </summary>
+    public static BlockValue? ValueOf(BlockAction action) => action.Kind switch
+    {
+        "link" => Of(action.Name),
+        "set-flag" => Of("flag"),
+        "give-item" or "take-item" => Of("item"),
+        "actor" => Of(action.Text == "shown" ? "actor-shown" : "actor-health"),
+        "world" => Of("world"),
+        _ => null,
+    };
+
+    /// <summary>What names the thing a kept change is of: the flag, the item, the actor's file or the world state; empty for Link's.</summary>
+    public static string ArgOf(BlockAction action) => action.Kind is "link" ? "" : action.Name;
+
+    /// <summary>How a kept change changes its value: a flag is set, a gift adds, a take subtracts.</summary>
+    public static string OpOf(BlockAction action) => action.Kind switch
+    {
+        "set-flag" => "set",
+        "give-item" => "add",
+        "take-item" => "sub",
+        _ => action.Op,
+    };
+
+    /// <summary>
+    /// The action the file keeps for a change of <paramref name="value"/>: the same actions as before the catalog, so a
+    /// project written by an older Forge reads as it was, and one written now reads in it.
+    /// </summary>
+    public static BlockAction Change(string value, string arg, string op, string number) => value switch
+    {
+        "hearts" or "rupees" or "magic" => new BlockAction("link", Name: value, Number: number, Op: op),
+        "flag" => new BlockAction("set-flag", Name: arg, Number: number),
+        "item" => new BlockAction(op == "sub" ? "take-item" : "give-item", Name: arg, Number: number),
+        "actor-health" => new BlockAction("actor", "health", arg, number, op),
+        "actor-shown" => new BlockAction("actor", "shown", arg, "", op),
+        "world" => new BlockAction("world", Name: arg, Op: op),
+        _ => throw new ArgumentException("No such value to change: " + value),
+    };
+
+    /// <summary>A new change of <paramref name="value"/>, with the editor's first choices for it.</summary>
+    public static BlockAction NewChange(string value) => value switch
+    {
+        "hearts" => Change(value, "", "add", "1"),
+        "rupees" or "magic" => Change(value, "", "add", "10"),
+        "flag" => Change(value, "", "set", "1"),
+        "item" => Change(value, "Item_Bomb", "add", "1"),
+        "actor-health" => Change(value, "", "sub", "1"),
+        "actor-shown" => Change(value, "", "off", ""),
+        "world" => Change(value, "openForest", "on", ""),
+        _ => throw new ArgumentException("No such value to change: " + value),
+    };
+
+    /// <summary>The words of a change for a value: an actor is shown or hidden, a state turned on or off.</summary>
+    public static string ChangeWords(BlockValue value, string op) => (value.Id, op) switch
+    {
+        ("actor-shown", "on") => "to shown",
+        ("actor-shown", "off") => "to hidden",
+        (_, "on") => "on",
+        (_, "off") => "off",
+        _ => BlockProperties.OpWords(op),
+    };
+}

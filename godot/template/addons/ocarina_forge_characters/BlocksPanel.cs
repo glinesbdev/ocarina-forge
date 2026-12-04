@@ -14,7 +14,8 @@ public partial class BlocksPanel : HSplitContainer
 {
     sealed class ActionView
     {
-        public OptionButton Kind = null!, Property = null!, Op = null!;
+        /// <summary>The action (log, change, make appear), the value a change changes, a world state's choice, and how it changes.</summary>
+        public OptionButton Kind = null!, Property = null!, ArgChoice = null!, Op = null!;
         public LineEdit Text = null!, Name = null!, Number = null!;
         /// <summary>A spawn's place: its kind, side of Link and metres, the picked point, and which way it faces; null otherwise.</summary>
         public OptionButton? Place, Side, Facing;
@@ -320,27 +321,8 @@ public partial class BlocksPanel : HSplitContainer
     /// <summary>The words a field shows for a kind of action: its placeholder and tooltip.</summary>
     static (string Name, string NameTip, string Number, string NumberTip) Fields(string kind) => kind switch
     {
-        "set-flag" => ("flag to set", "The game's name for the flag, or one of your mod's own. Only a switch or a counter can be written.", "value", "1 turns a switch on, 0 off; a counter takes any whole number."),
-        "give-item" => ("item", "The game's own name for the item, such as Item_Bomb.", "how many", "1 to 999."),
-        "take-item" => ("item", "The game's own name for the item, such as Item_Bomb.", "how many", "1 to 999."),
         "spawn" => ("actor type", "The game's name for the actor, such as Enemy_Octorok: pick one from the list (enemies, characters, animals, objects, chests, items, weapons).", "", ""),
-        "actor" => ("actor's file", "The actor's file, such as Enemy_Octorok: every one of them that is there when the rule runs changes. "
-            + "The list offers only the actors that have what is chosen (a town character has no health), with the value they start with.",
-            "amount", "A whole number, in the game's own health points (an Octorok has 1, a Stalfos 18), kept up to the actor's most. "
-            + "Set to 0 defeats it (a hit from Link through the game's own damage, so its death and drops play: a trap); an increase or decrease stops at 1."),
         _ => ("", "", "", ""),
-    };
-
-    /// <summary>The number box's words for a change of Link: hearts go by quarters, rupees are whole.</summary>
-    static (string Hint, string Tip) LinkFields(string property) => property switch
-    {
-        "rupees" => ("rupees", "A whole number. Rupees stay from 0 to what Link's wallet holds."),
-        "magic" => ("magic", "A whole number, in the game's own magic points: a full meter read 480. Magic stays from 0 to his most "
-            + "(PlayerStatus.MPMax, 0 before he has magic). It holds only with a Longshot that writes Link's own magic record "
-            + "(pull request MagicBeanDev/Longshot#3123): without it the game puts its own magic back on the next frame."),
-        _ => ("hearts", "In hearts, by quarters (0.5 is half a heart), never above his most. Set to 0 defeats him with the game's own deadly hit "
-            + "(player.kill: his death plays, then a fairy or the game over) on a Longshot that has it; on one without it he is left at a quarter heart. "
-            + "An increase or decrease keeps at least a quarter heart, so a block that takes hearts never kills him by surprise."),
     };
 
     /// <summary>
@@ -530,40 +512,41 @@ public partial class BlocksPanel : HSplitContainer
         {
             var action = row.Then[k];
             var line = new ForgeRow(ForgeRole.Then, k == 0 ? "Then" : "Also") { JoinNext = k < row.Then.Count - 1 };
-            int actionAt = Math.Max(0, Array.FindIndex(Blocks.ActionKinds, item => item.Kind == action.Kind));
-            var (nameHint, nameTip, numberHint, numberTip) = Fields(action.Kind);
-            bool link = action.Kind == "link", actor = action.Kind == "actor", world = action.Kind == "world";
-            if (link) (numberHint, numberTip) = LinkFields(action.Name);
-            var live = BlockProperties.LiveProperties.FirstOrDefault(entry => entry.Id == action.Text) ?? BlockProperties.LiveProperties[0];
-            if (actor && live.Id != "health") numberHint = "";
-            string[] ops = actor ? live.Ops : world ? ["on", "off"] : Blocks.ChangeOps.Select(entry => entry.Op).ToArray();
+            // A change of a value (Link's hearts, a flag, an item, an actor, a world state) is one action over the catalog.
+            var value = BlockValues.ValueOf(action);
+            bool change = value is not null, world = value?.Arg == ValueArg.WorldState;
+            string arg = change ? BlockValues.ArgOf(action) : "", how = change ? BlockValues.OpOf(action) : "";
+            var (nameHint, nameTip, numberHint, numberTip) = value is { } of
+                ? (of.Arg is ValueArg.Flag or ValueArg.Item or ValueArg.Actor ? of.ArgHint : "", of.ArgTip, of.NumberHint, of.NumberTip)
+                : Fields(action.Kind);
+            string[] ops = value?.ChangeOps ?? [];
+            string api = Blocks.ActionKinds.FirstOrDefault(entry => entry.Kind == action.Kind).Block?.Api ?? "";
+            var offered = BlockProperties.OfferedWorldStates;
             var item = new ActionView
             {
-                Kind = Choice(Blocks.ActionKinds.Select(entry => entry.Words), actionAt, Blocks.ActionKinds[actionAt].Block.Api),
-                Property = actor
-                    ? Choice(BlockProperties.LiveProperties.Select(entry => entry.Words), Math.Max(0, Array.IndexOf(BlockProperties.LiveProperties, live)), live.Note)
-                    : world
-                        ? Choice(BlockProperties.OfferedWorldStates.Select(entry => entry.Listed),
-                            Math.Max(0, Array.FindIndex(BlockProperties.OfferedWorldStates, entry => entry.Id == action.Name)),
-                            BlockProperties.World(action.Name)?.Note ?? Blocks.ChangeWorld.Note)
-                        : Choice(Blocks.LinkProperties.Select(entry => entry.Words),
-                            Math.Max(0, Array.FindIndex(Blocks.LinkProperties, entry => entry.Id == action.Name)), "What of Link to change."),
-                Op = Choice(ops.Select(op => actor && live.Id == "shown" ? (op == "on" ? "to shown" : "to hidden") : BlockProperties.OpWords(op)),
-                    Math.Max(0, Array.IndexOf(ops, action.Op)), "Set it, or change it from what it is when the rule runs."),
+                Kind = Choice(Blocks.ActionChoices.Select(entry => entry.Words), Blocks.ChoiceOf(action), api),
+                Property = Choice(BlockValues.Changeable.Select(entry => entry.Words), Math.Max(0, Array.IndexOf(BlockValues.Changeable, value)),
+                    Blocks.StatusOf(action)?.Note ?? "What to change."),
+                // (a state that is not offered, kept by an older rule, shows none chosen and is kept as it is)
+                ArgChoice = Choice(offered.Select(entry => entry.Listed), world ? Array.FindIndex(offered, entry => entry.Id == arg) : 0,
+                    BlockProperties.World(arg)?.Note ?? Blocks.ChangeWorld.Note),
+                Op = Choice(ops.Select(op => BlockValues.ChangeWords(value!, op)), Math.Max(0, Array.IndexOf(ops, how)),
+                    "Set it, or change it from what it is when the rule runs."),
                 Code = new Label
                 {
-                    Text = Blocks.CodeLine(action), Visible = link || actor || world || action.Kind == "spawn", Name = "Code",
+                    Text = Blocks.CodeLine(action), Visible = Blocks.CodeLine(action).Length > 0, Name = "Code",
                     TooltipText = "The action as a line of code.",
                 },
                 Text = new LineEdit
                 {
                     Text = action.Text, PlaceholderText = "what the line says", SizeFlagsHorizontal = SizeFlags.ExpandFill,
-                    TooltipText = "The holes are filled in: " + string.Join(", ", Blocks.HolesOf(row.When.Kind).Select(hole => "{" + hole + "}")) + ".",
+                    TooltipText = "The holes are filled in: " + string.Join(", ", Blocks.AllHolesOf(row.When.Kind).Select(hole => "{" + hole + "}"))
+                        + ". The trigger's own come from what happened; the others are read when the line is written.",
                     Visible = action.Kind == "log",
                 },
                 Name = new LineEdit
                 {
-                    Text = action.Name, PlaceholderText = nameHint, TooltipText = nameTip, SizeFlagsHorizontal = SizeFlags.ExpandFill,
+                    Text = change ? arg : action.Name, PlaceholderText = nameHint, TooltipText = nameTip, SizeFlagsHorizontal = SizeFlags.ExpandFill,
                     Visible = nameHint.Length > 0,
                 },
                 Number = new LineEdit
@@ -573,46 +556,49 @@ public partial class BlocksPanel : HSplitContainer
                 },
                 Remove = ForgeUi.Button(ForgeButtonKind.Icon, "", "Remove", "Take this away", "RemoveAction"),
             };
-            item.Property.Visible = item.Op.Visible = link || actor || world;
+            item.Property.Visible = item.Op.Visible = change;
+            item.ArgChoice.Visible = world;
+            // "change [an actor's health] [Enemy_Octorok] [decrease by] [1]": the value, what it is of, how, how much.
             line.First.AddChild(item.Kind);
-            // "change an actor's [health] of [Enemy_Octorok] [decrease by] [1]": the property, then whose, then how.
-            if (actor) line.Second.AddChild(item.Property);
-            else
-            {
-                line.Second.AddChild(item.Property);
-                line.Second.AddChild(item.Op);
-            }
-            line.Second.AddChild(item.Text);
-            line.Second.AddChild(item.Name);
-            if (actor) line.Second.AddChild(item.Op);
-            line.Second.AddChild(item.Number);
-            line.Second.AddChild(item.Code);
-            line.Second.AddChild(item.Remove);
+            foreach (var control in new Control[] { item.Property, item.ArgChoice, item.Name, item.Op, item.Text, item.Number, item.Code, item.Remove })
+                line.Second.AddChild(control);
             view.Panel.Body.AddChild(line);
             view.Actions.Add(item);
             int index = k;
             if (action.Kind == "spawn") BuildPlace(view, item, at, index, action.At ?? new BlockPlace(), k < row.Then.Count - 1);
-            // The name box offers what the action takes: the game's flags to set, or its items to give or take.
-            if (action.Kind == "set-flag") FlagSuggest.Attach(item.Name, () => _data.Catalog, () => Try(() => Commit(at)));
-            else if (action.Kind is "give-item" or "take-item") AttachItems(item.Name, at);
-            else if (action.Kind == "spawn")
-                FlagSuggest.AttachNames(item.Name, "ActorList", () => _data.Actors.Select(actor => (actor.Name, actor.Note, false)), () => Try(() => Commit(at)));
-            else if (actor)
-                FlagSuggest.AttachNames(item.Name, "ActorList", () => _data.ActorsWith(live.Id).Select(entry => (entry.Name, entry.Note, false)), () => Try(() => Commit(at)));
+            // The name box offers what the value is of: the game's flags, its items, or the actors that have what changes.
+            switch (value?.Arg)
+            {
+                case ValueArg.Flag: FlagSuggest.Attach(item.Name, () => _data.Catalog, () => Try(() => Commit(at))); break;
+                case ValueArg.Item: AttachItems(item.Name, at); break;
+                case ValueArg.Actor:
+                    string property = action.Text;
+                    FlagSuggest.AttachNames(item.Name, "ActorList", () => _data.ActorsWith(property).Select(entry => (entry.Name, entry.Note, false)), () => Try(() => Commit(at)));
+                    break;
+                default:
+                    if (action.Kind == "spawn")
+                        FlagSuggest.AttachNames(item.Name, "ActorList", () => _data.Actors.Select(actor => (actor.Name, actor.Note, false)), () => Try(() => Commit(at)));
+                    break;
+            }
             item.Kind.ItemSelected += chosen => Try(() => ChangeRow(at, r =>
-                r with { Then = [.. r.Then.Select((entry, idx) => idx == index ? Blocks.NewAction(Blocks.ActionKinds[(int)chosen].Kind) : entry)] }));
-            // Hearts and rupees take different numbers, so the box's words change with the property: draw the card again.
+                r with { Then = [.. r.Then.Select((entry, idx) => idx == index ? Blocks.NewAction(Blocks.ActionChoices[(int)chosen].Kind) : entry)] }));
+            // Another value takes other names, changes and amounts: draw the card again. What it is of stays when it is the same kind of thing.
             item.Property.ItemSelected += chosen => Try(() => ChangeRow(at, r =>
                 r with
                 {
-                    Then = [.. Read(at).Then.Select((entry, idx) => idx != index ? entry : entry.Kind switch
+                    Then = [.. Read(at).Then.Select((entry, idx) =>
                     {
-                        // Another property takes other changes: its first one, and the amount box only for health.
-                        "actor" => entry with { Text = BlockProperties.LiveProperties[(int)chosen].Id, Op = BlockProperties.LiveProperties[(int)chosen].Ops[0] },
-                        "world" => entry with { Name = BlockProperties.OfferedWorldStates[(int)chosen].Id },
-                        _ => entry with { Name = Blocks.LinkProperties[(int)chosen].Id },
+                        if (idx != index) return entry;
+                        var next = BlockValues.Changeable[(int)chosen];
+                        var made = BlockValues.NewChange(next.Id);
+                        string had = BlockValues.ArgOf(entry);
+                        return value is { } was && was.Arg == next.Arg && next.Arg != ValueArg.None && had.Length > 0
+                            ? BlockValues.Change(next.Id, had, next.ChangeOps[0], made.Number)
+                            : made;
                     })],
                 }));
+            item.ArgChoice.ItemSelected += _ => Try(() => Commit(at));
+            item.ArgChoice.FocusEntered += () => Select(at);
             item.Op.ItemSelected += _ => Try(() => Commit(at));
             item.Op.FocusEntered += () => Select(at);
             item.Property.FocusEntered += () => Select(at);
@@ -935,23 +921,17 @@ public partial class BlocksPanel : HSplitContainer
                 }));
                 continue;
             }
-            if (old.Then[k].Kind == "actor")
+            if (BlockValues.ValueOf(old.Then[k]) is { } changed)
             {
-                var property = BlockProperties.LiveProperties.FirstOrDefault(entry => entry.Id == old.Then[k].Text) ?? BlockProperties.LiveProperties[0];
-                then.Add(new BlockAction("actor", property.Id, item.Name.Text.Trim(), item.Number.Text.Trim(),
-                    property.Ops[Math.Clamp(item.Op.Selected, 0, property.Ops.Length - 1)]));
+                var offered = BlockProperties.OfferedWorldStates;
+                string arg = changed.Arg != ValueArg.WorldState ? item.Name.Text.Trim()
+                    : item.ArgChoice.Selected < 0 ? BlockValues.ArgOf(old.Then[k]) // (a state not offered, kept as the rule had it)
+                    : offered[Math.Clamp(item.ArgChoice.Selected, 0, offered.Length - 1)].Id;
+                then.Add(BlockValues.Change(changed.Id, arg, changed.ChangeOps[Math.Clamp(item.Op.Selected, 0, changed.ChangeOps.Length - 1)],
+                    item.Number.Text.Trim()));
                 continue;
             }
-            if (old.Then[k].Kind == "world")
-            {
-                then.Add(new BlockAction("world", "", BlockProperties.OfferedWorldStates[Math.Clamp(item.Property.Selected, 0, BlockProperties.OfferedWorldStates.Length - 1)].Id,
-                    "", item.Op.Selected == 1 ? "off" : "on"));
-                continue;
-            }
-            then.Add(old.Then[k].Kind == "link"
-                ? new BlockAction("link", "", Blocks.LinkProperties[Math.Clamp(item.Property.Selected, 0, Blocks.LinkProperties.Length - 1)].Id,
-                    item.Number.Text.Trim(), Blocks.ChangeOps[Math.Clamp(item.Op.Selected, 0, Blocks.ChangeOps.Length - 1)].Op)
-                : new BlockAction(old.Then[k].Kind, item.Text.Text, item.Name.Text.Trim(), item.Number.Text.Trim()));
+            then.Add(new BlockAction(old.Then[k].Kind, item.Text.Text, item.Name.Text.Trim(), item.Number.Text.Trim()));
         }
         string name = Blocks.CleanName(view.Name.Text);
         return new BlockRow(new BlockTrigger(kind, view.Arg.Text.Trim()), new ValueCondition(op, value), ands, then, name.Length == 0 ? null : name);

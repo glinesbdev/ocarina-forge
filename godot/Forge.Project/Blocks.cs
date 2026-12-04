@@ -149,6 +149,17 @@ public static class Blocks
     ];
 
     /// <summary>
+    /// What the editor's action choice offers: write to the log, change a value (any of <see cref="BlockValues.Changeable"/>:
+    /// Link's hearts, a flag, an item, an actor's health, a world state...), or make an actor appear. The file keeps a change
+    /// as the action it always was (<see cref="BlockValues.Change"/>).
+    /// </summary>
+    public static readonly (string Kind, string Words)[] ActionChoices =
+        [("log", "write to the log"), ("change", "change"), ("spawn", "make an actor appear")];
+
+    /// <summary>Where an action is in <see cref="ActionChoices"/>: every change of a value is "change".</summary>
+    public static int ChoiceOf(BlockAction action) => action.Kind switch { "log" => 0, "spawn" => 2, _ => 1 };
+
+    /// <summary>
     /// What of Link an action can change: id, the words the choice shows, and the limits checked in the editor (the game's own
     /// limits, Link's most hearts and his wallet, are read when the change runs). Hearts are in hearts here, quarters in the game.
     /// </summary>
@@ -185,20 +196,20 @@ public static class Blocks
     /// none), and the block it is.
     /// </summary>
     public static readonly (string Id, string Words, string Arg, BlockKind Block)[] Subjects =
-    [
-        ("flag", "a flag", "flag", FlagIs), ("map", "the map", "", GameIs), ("age", "Link's age", "", GameIs),
-        ("hearts", "Link's hearts", "", LinkIs), ("max-hearts", "Link's most hearts", "", LinkIs),
-        ("rupees", "Link's rupees", "", LinkIs), ("magic", "Link's magic", "", MagicIs),
-        ("item", "how many Link holds of", "item", ItemHeld),
-    ];
+        [.. BlockValues.Readable.Select(value => (value.Id, value.Words, value.ArgHint, ReadBlock(value.Id)))];
 
-    /// <summary>The comparisons a subject takes, in the order its choice shows them.</summary>
-    public static string[] OpsFor(string subject) => subject switch
+    /// <summary>The block a reading of a value is: its API and how far it was seen to work.</summary>
+    static BlockKind ReadBlock(string value) => value switch
     {
-        "flag" => ["eq", "ne", "gt", "ge", "lt", "le", "true", "false"],
-        "map" or "age" => ["eq", "ne"],
-        _ => ["eq", "ne", "gt", "ge", "lt", "le"],
+        "flag" => FlagIs,
+        "map" or "age" => GameIs,
+        "magic" => MagicIs,
+        "item" => ItemHeld,
+        _ => LinkIs,
     };
+
+    /// <summary>The comparisons a subject takes, in the order its choice shows them (the catalog's).</summary>
+    public static string[] OpsFor(string subject) => BlockValues.Of(subject)?.CompareOps ?? [];
 
     /// <summary>The words of a comparison for a subject: a map or an age "is" or "is not" one.</summary>
     public static string OpWords(string subject, string op) => (subject, op) switch
@@ -271,9 +282,26 @@ public static class Blocks
         if (row.When.Kind == "flag" && row.If.Op != "any") yield return (NewValue.Status, NewValue.Title, NewValue.Note);
         foreach (var test in Tests(row.And))
             if (Subjects.FirstOrDefault(item => item.Id == test.Subject).Block is { } block) yield return (block.Status, block.Title, block.Note);
+        foreach (string hole in ValueHolesOf(row))
+        {
+            var read = ReadBlock(BlockValues.HoleValue(hole));
+            yield return (read.Status, $"the log's {{{hole}}}", read.Note);
+        }
         foreach (var action in row.Then)
             if (StatusOf(action) is { } status) yield return status;
     }
+
+    /// <summary>The value holes a row's log lines use (<c>{hearts}</c>, <c>{map}</c>), not the ones its trigger fills.</summary>
+    public static IEnumerable<string> ValueHolesOf(BlockRow row)
+    {
+        var own = HolesOf(row.When.Kind);
+        return row.Then.Where(action => action.Kind == "log")
+            .SelectMany(action => Regex.Matches(action.Text, @"\{(\w+)\}").Select(match => match.Groups[1].Value))
+            .Where(hole => !own.Contains(hole) && BlockValues.Holes.Contains(hole)).Distinct();
+    }
+
+    /// <summary>Every hole a log line of a rule with this trigger can use: the trigger's own, then the values any rule can read.</summary>
+    public static string[] AllHolesOf(string kind) => [.. HolesOf(kind), .. BlockValues.Holes.Where(hole => !HolesOf(kind).Contains(hole))];
 
     /// <summary>The status of one action's option, with its words and why; null for an action of no known kind.</summary>
     public static (BlockStatus Status, string What, string Note)? StatusOf(BlockAction action)
@@ -386,6 +414,7 @@ public static class Blocks
         "link" => new BlockAction(kind, Name: "hearts", Number: "1", Op: "add"),
         "actor" => new BlockAction(kind, Name: "", Text: "health", Number: "1", Op: "sub"),
         "world" => new BlockAction(kind, Name: "openForest", Op: "on"),
+        "change" => BlockValues.NewChange("hearts"),
         _ => throw new ArgumentException("No such action: " + kind),
     };
 
@@ -665,8 +694,8 @@ public static class Blocks
                 case "log":
                     if (action.Text.Trim().Length == 0) Say($"write what the log line says.");
                     foreach (Match hole in Regex.Matches(action.Text, @"\{(\w+)\}"))
-                        if (!HolesOf(row.When.Kind).Contains(hole.Groups[1].Value))
-                            problems.Add((label.Length == 0 ? "" : label + ": ") + $"{{{hole.Groups[1].Value}}} is not known here: use {string.Join(", ", HolesOf(row.When.Kind).Select(item => "{" + item + "}"))}.");
+                        if (!AllHolesOf(row.When.Kind).Contains(hole.Groups[1].Value))
+                            problems.Add((label.Length == 0 ? "" : label + ": ") + $"{{{hole.Groups[1].Value}}} is not known here: use {string.Join(", ", AllHolesOf(row.When.Kind).Select(item => "{" + item + "}"))}.");
                     break;
                 case "set-flag":
                     if (action.Name.Trim().Length == 0) Say($"name the flag to set.");
@@ -962,6 +991,13 @@ public static class Blocks
                     i += hole.Length - 1;
                     continue;
                 }
+                if (hole.Success && BlockValues.Holes.Contains(hole.Groups[1].Value))
+                {
+                    // (a value any rule can read, as it is when the line is written)
+                    sb.Append("${" + BlockValues.HoleCode(hole.Groups[1].Value) + "}");
+                    i += hole.Length - 1;
+                    continue;
+                }
             }
             sb.Append(Escape(c.ToString()));
         }
@@ -1048,7 +1084,8 @@ public static class Blocks
         var actions = done.SelectMany(row => row.Then.Select(action => action.Kind)).ToHashSet();
         bool flagRows = done.Any(row => row.When.Kind == "flag"), mapRows = done.Any(row => row.When.Kind == "map"),
             itemRows = done.Any(row => row.When.Kind == "item"), actorRows = done.Any(row => row.When.Kind == "actor");
-        var tested = done.SelectMany(row => Tests(row.And)).Select(test => test.Subject).ToHashSet();
+        var tested = done.SelectMany(row => Tests(row.And)).Select(test => test.Subject)
+            .Concat(done.SelectMany(ValueHolesOf).Select(BlockValues.HoleValue)).ToHashSet();
         bool reads = tested.Contains("flag"), readsGame = tested.Contains("map") || tested.Contains("age"),
             readsLink = tested.Overlaps(["hearts", "max-hearts", "rupees"]), readsMagic = tested.Contains("magic"),
             readsItems = tested.Contains("item");

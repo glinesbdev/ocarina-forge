@@ -1,0 +1,90 @@
+using OcarinaForge.Project;
+using Xunit;
+
+namespace OcarinaForge.Project.Tests;
+
+/// <summary>The catalog of values: conditions, the one change action and the log's holes all come from it.</summary>
+public sealed class BlockValuesTests
+{
+    static BlockRow Of(BlockTrigger when, params BlockAction[] then) => new(when, new ValueCondition("any", "0"), [], [.. then]);
+
+    [Fact]
+    public void EveryChangeIsKeptAsTheActionItAlwaysWasAndReadsBack()
+    {
+        foreach (var value in BlockValues.Changeable)
+            foreach (string op in value.ChangeOps)
+            {
+                string arg = value.Arg switch
+                {
+                    ValueArg.Flag => "Shop_Flag", ValueArg.Item => "Item_Bomb", ValueArg.Actor => "Enemy_Octorok",
+                    ValueArg.WorldState => "kakarikoGate", _ => "",
+                };
+                string number = value.NumberHint.Length > 0 ? "2" : "";
+                var kept = BlockValues.Change(value.Id, arg, op, number);
+                Assert.Equal(value, BlockValues.ValueOf(kept));
+                Assert.Equal(arg, BlockValues.ArgOf(kept));
+                Assert.Equal(op, BlockValues.OpOf(kept));
+                Assert.Equal(number, kept.Number);
+                Assert.Equal(1, Blocks.ChoiceOf(kept));
+                Assert.Empty(Blocks.ProblemsOf(Of(new BlockTrigger("map", ""), kept)));
+            }
+        // The actions an older Forge wrote are the same actions: a project reads as it was.
+        Assert.Equal(new BlockAction("give-item", Name: "Item_Bomb", Number: "2"), BlockValues.Change("item", "Item_Bomb", "add", "2"));
+        Assert.Equal(new BlockAction("take-item", Name: "Item_Bomb", Number: "2"), BlockValues.Change("item", "Item_Bomb", "sub", "2"));
+        Assert.Equal(new BlockAction("set-flag", Name: "F", Number: "1"), BlockValues.Change("flag", "F", "set", "1"));
+        Assert.Equal(new BlockAction("link", Name: "hearts", Number: "1", Op: "add"), BlockValues.Change("hearts", "", "add", "1"));
+        Assert.Equal(new BlockAction("actor", "shown", "Npc_A", "", "off"), BlockValues.Change("actor-shown", "Npc_A", "off", ""));
+        Assert.Equal(new BlockAction("world", Name: "openForest", Op: "on"), BlockValues.Change("world", "openForest", "on", ""));
+        Assert.Null(BlockValues.ValueOf(Blocks.Log("x")));
+        Assert.Equal(0, Blocks.ChoiceOf(Blocks.Log("x")));
+        Assert.Equal(2, Blocks.ChoiceOf(Blocks.NewAction("spawn")));
+        // A new change, and a new change of each value, start complete but for what the value is of.
+        Assert.Equal(BlockValues.NewChange("hearts"), Blocks.NewAction("change"));
+        foreach (var value in BlockValues.Changeable)
+            Assert.Equal(value, BlockValues.ValueOf(BlockValues.NewChange(value.Id)));
+        Assert.Equal(["Link's hearts", "Link's rupees", "Link's magic", "a flag", "how many Link holds of", "an actor's health",
+            "whether an actor is shown", "a world state"], BlockValues.Changeable.Select(value => value.Words));
+    }
+
+    [Fact]
+    public void ConditionsComeFromTheCatalog()
+    {
+        Assert.Equal(BlockValues.Readable.Select(value => value.Id), Blocks.Subjects.Select(subject => subject.Id));
+        // (in the order the condition's choice has always shown them)
+        Assert.Equal(["flag", "map", "age", "hearts", "max-hearts", "rupees", "magic", "item"], Blocks.Subjects.Select(subject => subject.Id));
+        Assert.Equal(BlockValues.All.Where(value => value.Readable).Select(value => value.Id).Order(StringComparer.Ordinal),
+            BlockValues.Readable.Select(value => value.Id).Order(StringComparer.Ordinal));
+        Assert.Equal(["eq", "ne"], Blocks.OpsFor("map"));
+        Assert.Contains("true", Blocks.OpsFor("flag"));
+        Assert.Empty(Blocks.OpsFor("actor-health"));
+        Assert.Equal("flag", Blocks.Subjects.First(subject => subject.Id == "flag").Arg);
+        Assert.Equal(Blocks.LinkIs, Blocks.Subjects.First(subject => subject.Id == "max-hearts").Block);
+    }
+
+    [Fact]
+    public void ALogLineReadsAnyValueAsItIsWhenItIsWritten()
+    {
+        // The map's own {map} is the event's; {hearts}, {maxHearts}, {rupees} and {magic} are read when the line is written.
+        var row = Of(new BlockTrigger("map", ""), Blocks.Log("{map}: {hearts} of {maxHearts} hearts, {rupees} rupees, {magic} magic, {age}"));
+        Assert.Empty(Blocks.ProblemsOf(row));
+        Assert.Equal(["hearts", "maxHearts", "rupees", "magic", "age"], Blocks.ValueHolesOf(row));
+        string code = Blocks.Compile([row]).Text;
+        Assert.Contains("log.info(`${e.map}: ${stat(\"life\") / 4} of ${stat(\"maxLife\") / 4} hearts, ${stat(\"rupees\")} rupees, ${magic()} magic, ${state().age}`);", code);
+        Assert.Contains("function stat(", code);
+        Assert.Contains("function magic(", code);
+        Assert.Contains("import player from \"longshot/player\";", code);
+        Assert.Contains("state", code[..code.IndexOf("from \"longshot/game\"", StringComparison.Ordinal)]);
+        // Reading them is not confirmed in a game: the rule says so.
+        Assert.Equal(RowBadge.Preview, Blocks.BadgeOf(row));
+        Assert.Contains(Blocks.Unconfirmed(row), said => said.StartsWith("the log's {hearts}", StringComparison.Ordinal));
+        // On a flag's rule, {map} is the map now; an unknown hole lists every one the rule can use.
+        var flag = Of(new BlockTrigger("flag", "F"), Blocks.Log("{value} in {map}"));
+        Assert.Contains("${state().map}", Blocks.Compile([flag]).Text);
+        var unknown = Blocks.ProblemsOf(Of(new BlockTrigger("flag", "F"), Blocks.Log("{nope}")));
+        Assert.Contains(unknown, problem => problem.Contains("{nope} is not known here") && problem.Contains("{hearts}") && problem.Contains("{value}"));
+        // A rule with no value holes reads nothing it does not need.
+        string plain = Blocks.Compile([Of(new BlockTrigger("map", ""), Blocks.Log("{map}"))]).Text;
+        Assert.DoesNotContain("function stat(", plain);
+        Assert.DoesNotContain("longshot/player", plain);
+    }
+}
