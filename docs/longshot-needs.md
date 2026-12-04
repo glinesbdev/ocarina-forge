@@ -54,7 +54,7 @@ fails on `main`, no game files) are in its `CONTRIBUTING.md`. A Longshot change 
   `game_core::rules::life` when the life is lowered. Its docs say "read from the game's code, not confirmed by a run yet".
 - **Evidence:** the owner's run (2026-12-04, `d6b5bd512`): a rule on `actors.damaged` for `Enemy_Tektite_Blue` logging
   `{kind} {source} {owner} {amount}` wrote `other Player Player 1` for a blow from Link: the source and owner name him,
-  the kind does not. A damage rule with `where: { sourceKind: "player" }` would then miss Link's blows too.
+  the kind does not. A second run logged the same `other Player Player` for his slingshot (1), sword (1) and charged sword (2). A damage rule with `where: { sourceKind: "player" }` would then miss Link's blows too.
 - **PR plan:** read the bit on a few hits in the game (Link's sword, his arrow, an enemy's rock, a fall) to find what it
   holds at the life apply, or whether it is set later or elsewhere (another field of the damage calculator); fix the
   read, or derive `player` from the hit's owner being Link where the game links one. Unit test on the read; game run:
@@ -81,14 +81,17 @@ fails on `main`, no game files) are in its `CONTRIBUTING.md`. A Longshot change 
   the ocarina), the game's item-use action. Unit test with the fake game's pouch; game run: a bomb, an arrow, a magic
   spell and the hookshot each reported once.
 
-### The weapon behind a blow
+### What Link hit with (the weapon or item behind a hit)
 
-- **Forge:** "damage to an enemy from an item" for melee weapons (a sword, the hammer), as a field of the hit event and
-  of the damage rules. The hit triggers ("an actor is hit", "Link is hit") are built on `actors.damaged`; their "what hit"
+- **Forge:** "damage to an enemy from an item" (a sword, a charged sword, the slingshot, the bow, bombs, the hammer), as a
+  field of the hit event and of the damage rules, and the list of things that maps "Bow" or "Slingshot" to it. The list
+  waits for this: with what Longshot gives now, every hit from Link reads the same. The hit triggers ("an actor is hit", "Link is hit") are built on `actors.damaged`; their "what hit"
   is the projectile or, for a blow, Link.
-- **Longshot now:** `actors.damaged` and `rules.damage*` `where.source` give the actor that hit: the projectile for an
-  arrow or a bomb, but Link (`Player`) for a blow. The game knows the weapon (an actor's damage rates are per weapon),
-  but the API does not give it.
+- **Longshot now:** `actors.damaged` and `rules.damage*` `where.source` give the actor that hit, documented as the
+  projectile for a shot. The game knows the weapon (an actor's damage rates are per weapon), but the API does not give it.
+- **Evidence:** the owner's run (2026-12-04): hits on a Tektite with the slingshot, the sword and a charged sword logged
+  `sourceType` and `ownerType` `Player` for all three (sizes 1, 1, 2): even the slingshot's seed is not named. Not yet
+  tried: the bow, bombs, the boomerang, the hammer.
 - **PR plan:** read the hit's attack kind where the game picks a damage rate for it, and add it to `ActorDamage` and
   `DamageWhere` (`weapon`, by the game's own names of the rates). Unit test; game run: a sword, the hammer and a Deku
   stick each named on an Octorok.

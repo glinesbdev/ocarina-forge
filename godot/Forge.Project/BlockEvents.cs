@@ -51,19 +51,19 @@ public static class BlockEvents
     [
         new("amount", "e.amount", "the hit's size", true, "number",
             "In the game's own life points, after the mods' damage rules (Link's are quarter hearts: 4 is a heart).",
-            BlockStatus.Proven, "Seen in a game run (2026-12-04): a blow from Link on a Tektite read 1."),
+            BlockStatus.Proven, "Seen in a game run (2026-12-04): Link's slingshot and sword read 1 on a Tektite, a charged sword 2."),
         new("life", "e.life", "the life it left", true, "number", "In the game's own life points: 0 when the hit was deadly."),
         new("source", "e.sourceType", "what hit", false, "type",
-            "The game's name for what hit: a projectile (an arrow, a rock) or the attacker itself for a blow (Link is Player). "
-            + "A blow from Link names him, not his weapon (Longshot does not give it yet: docs/longshot-needs.md). "
-            + "Write {source} to the log to see the names your hits have.",
-            BlockStatus.Proven, "Seen in a game run (2026-12-04): a blow from Link read Player (him, not his weapon)."),
+            "The game's name for what hit, as Longshot reads it: the attacker (Link is Player). A hit from Link names him whatever he "
+            + "used: his slingshot, sword and charged sword all read Player, so it cannot tell his weapons apart (Longshot does not "
+            + "give the weapon yet: docs/longshot-needs.md). Write {source} to the log to see the names your hits have.",
+            BlockStatus.Proven, "Seen in a game run (2026-12-04): Link's slingshot, sword and charged sword all read Player (him, not his weapon)."),
         new("owner", "e.ownerType", "who dealt it", false, "type",
             "The game's name for who threw, shot or struck it (Link is Player). To test that Link dealt a hit, test who dealt it is Player.",
-            BlockStatus.Proven, "Seen in a game run (2026-12-04): a blow from Link read Player."),
+            BlockStatus.Proven, "Seen in a game run (2026-12-04): Link's slingshot, sword and charged sword all read Player."),
         new("kind", "e.sourceKind", "whose hit", false, "player or other",
             "player: Link dealt it; other: anyone else, as Longshot reads it.",
-            BlockStatus.LeftOut, "a game run (2026-12-04) read other for a blow from Link, so it does not say who hit: "
+            BlockStatus.LeftOut, "a game run (2026-12-04) read other for Link's slingshot, sword and charged sword, so it does not say who hit: "
             + "test who dealt it is Player instead. See docs/longshot-needs.md."),
     ];
 
