@@ -359,6 +359,12 @@ public sealed class CharacterWorkspaceTests : IDisposable
         			for word in ["When", "If", "Then"]:
         				if row.find_child(word, true, false) == null:
         					fail("the card has no " + word + " row")
+        			# A flag's rule compares one thing, the new value: a word, not a list of copies of it.
+        			if row.find_child("NewValue", true, false) == null:
+        				fail("the If row does not say the new value")
+        			for node in walk(row):
+        				if node is OptionButton and node.item_count > 0 and node.get_item_text(0) == "the new value":
+        					fail("the new value is a list of %d" % node.item_count)
         			for action in ["Up", "Down", "Delete"]:
         				if row.find_child(action, true, false) == null:
         					fail("the card header has no " + action + " button")
@@ -518,13 +524,28 @@ public sealed class CharacterWorkspaceTests : IDisposable
         						more_row = node
         				var kinds = []
         				for node in walk(more_row):
-        					if node is OptionButton and node.item_count == 8 and node.get_item_text(0) == "write to the log":
+        					if node is OptionButton and node.item_count == 3 and node.get_item_text(0) == "write to the log":
         						kinds.append(node)
         				if kinds.size() != 2:
         					fail("Add an action did not add a second action: %d" % kinds.size())
         				else:
-        					kinds[1].select(2)
-        					kinds[1].item_selected.emit(2)
+        					# A change of a value: chosen, then what it changes from the catalog's list (how many Link holds of an item).
+        					kinds[1].select(1)
+        					kinds[1].item_selected.emit(1)
+        					await wait(5)
+        					more_row = null
+        					for node in walk(panel):
+        						if node is PanelContainer and node.name == "Row1":
+        							more_row = node
+        					var values = null
+        					for node in walk(more_row):
+        						if node is OptionButton and node.visible and node.item_count == 8 and node.get_item_text(0) == "Link's hearts":
+        							values = node
+        					if values == null:
+        						fail("choosing change did not show the values to change")
+        					else:
+        						values.select(4)
+        						values.item_selected.emit(4)
         					await wait(5)
         					var generated_more = FileAccess.get_file_as_string("__PROJECT__/mod/src/blocks-main.generated.ts")
         					if not generated_more.contains('giveItem("Item_Bomb", 1);'):
@@ -644,7 +665,7 @@ public sealed class CharacterWorkspaceTests : IDisposable
         								more_row = node
         					var triggers = []
         					for node in walk(more_row):
-        						if node is OptionButton and node.item_count == 4 and node.get_item_text(0).begins_with("a game flag"):
+        						if node is OptionButton and node.item_count == 7 and node.get_item_text(0).begins_with("a game flag"):
         							triggers.append(node)
         					if triggers.size() != 1:
         						fail("the trigger choice was not found")
@@ -692,20 +713,20 @@ public sealed class CharacterWorkspaceTests : IDisposable
         							link_row = node
         					var third = []
         					for node in walk(link_row):
-        						if node is OptionButton and node.item_count == 8 and node.get_item_text(0) == "write to the log":
+        						if node is OptionButton and node.item_count == 3 and node.get_item_text(0) == "write to the log":
         							third.append(node)
-        					third[2].select(5)
-        					third[2].item_selected.emit(5)
+        					third[2].select(1)
+        					third[2].item_selected.emit(1)
         					await wait(5)
         					for node in walk(panel):
         						if node is PanelContainer and node.name == "Row1":
         							link_row = node
         					var property = null
         					for node in walk(link_row):
-        						if node is OptionButton and node.visible and node.item_count == 3 and node.get_item_text(0) == "hearts":
+        						if node is OptionButton and node.visible and node.item_count == 8 and node.get_item_text(0) == "Link's hearts" and node.selected == 0:
         							property = node
         					if property == null:
-        						fail("choosing change Link's did not show what of Link to change")
+        						fail("choosing change did not show the values to change")
         					else:
         						property.select(1)
         						property.item_selected.emit(1)
@@ -749,10 +770,10 @@ public sealed class CharacterWorkspaceTests : IDisposable
         									spawn_row = node
         							var spawn_kinds = []
         							for node in walk(spawn_row):
-        								if node is OptionButton and node.item_count == 8 and node.get_item_text(0) == "write to the log":
+        								if node is OptionButton and node.item_count == 3 and node.get_item_text(0) == "write to the log":
         									spawn_kinds.append(node)
-        							spawn_kinds[3].select(4)
-        							spawn_kinds[3].item_selected.emit(4)
+        							spawn_kinds[3].select(2)
+        							spawn_kinds[3].item_selected.emit(2)
         							await wait(5)
         							for node in walk(panel):
         								if node is PanelContainer and node.name == "Row1":

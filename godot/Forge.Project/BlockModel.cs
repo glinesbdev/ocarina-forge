@@ -55,6 +55,8 @@ public sealed record BlockCondition(string Subject = "flag", string Arg = "", st
 /// set to, increased by or decreased by <c>Number</c> (<c>Op</c>: <c>set</c>, <c>add</c> or <c>sub</c>), kept within Link's limits
 /// when it runs. Format 2 had <c>set-life</c> and <c>set-rupees</c>; they are read as <c>link</c> with <c>set</c>.
 /// </summary>
+/// A spawn's <c>Number</c> is how many it makes at most (empty: as many as asked), and its <c>Op</c> how they are counted:
+/// <c>alive</c> (at most that many of this action's at a time) or <c>total</c> (at most that many in all while the mod runs).
 public sealed record BlockAction(string Kind, string Text = "", string Name = "", string Number = "", string Op = "", BlockPlace? At = null);
 
 /// <summary>

@@ -112,7 +112,31 @@ public static class Blocks
         "Run in a game by the owner: Octoroks, Tektites and the Temple of Time's door each fired it. Fires once for each actor of the file, on its first update: "
         + "one the game makes again later (an enemy back after a map change) fires again.");
 
-    public static IReadOnlyList<BlockKind> Triggers { get; } = [FlagChanges, MapLoads, ItemGranted, ActorAppears];
+    /// <summary>Link's hearts now, read when the rule runs: seen working apart from his most hearts and rupees.</summary>
+    public static readonly BlockKind HeartsIs = new("hearts-is", "Link's hearts is",
+        "player.state().life of longshot/player, read when the rule runs", "state.read", BlockStatus.Proven,
+        "Run in a game by the owner (2026-12-04): \"if Link's hearts is at least 3\" held and the rule ran. Hearts in hearts (2.5 is two and a half); no Link (the title screen) reads as 0.");
+
+    /// <summary>Link's age now, read when the rule runs: seen working apart from the map.</summary>
+    public static readonly BlockKind AgeIs = new("age-is", "Link's age is",
+        "state().age of longshot/game, read when the rule runs", "state.read", BlockStatus.Proven,
+        "Run in a game by the owner (2026-12-04): \"if Link's age is child\" held for young Link and the rule ran. child or adult.");
+
+    /// <summary>An actor is hit (Link too): once a hit, with its size, the life it left, and what and who hit.</summary>
+    public static readonly BlockKind ActorHit = new("actor-hit", "an actor is hit",
+        "actors.damaged.on(fn, { file }) of longshot/actors", "actors.read", BlockStatus.Proven,
+        "Run in a game by the owner (2026-12-04): a rule for Enemy_Tektite_Blue ran at its hits. Once a hit that lowered a life, after the mods' "
+        + "damage rules. Each thing the hit brings (what hit, who dealt it, its size) has its own status.");
+
+    public static readonly BlockKind LinkHit = new("link-hit", "Link is hit",
+        "actors.damaged.on(fn, { type: \"Player\" }) of longshot/actors", "actors.read", BlockStatus.Proven,
+        "Run in a game by the owner (2026-12-04): a hit on Link (71 -> 61) made the rule's actor appear behind him. Once a hit on Link, "
+        + "in quarter hearts, before the Insert menu's damage setting scales it.");
+    public static readonly BlockKind ActorDefeated = new("actor-defeated", "an actor is defeated",
+        "actors.died.on(fn, { file }) of longshot/actors", "actors.read", BlockStatus.Preview,
+        "In Longshot's docs (actors.md, Events), not run in a game yet. Once when an actor's life goes from above 0 to 0, until it comes back.");
+
+    public static IReadOnlyList<BlockKind> Triggers { get; } = [FlagChanges, MapLoads, ItemGranted, ActorAppears, ActorHit, LinkHit, ActorDefeated];
     public static IReadOnlyList<BlockKind> Conditions { get; } = [NewValue, FlagIs, GameIs, LinkIs, MagicIs, ItemHeld];
     /// <summary>
     /// An actor's health or whether it is shown, on every actor of one actor file that is there when the rule runs
@@ -135,9 +159,10 @@ public static class Blocks
     public static IReadOnlyList<BlockKind> Actions { get; } = [WriteLog, SetFlag, GiveItem, TakeItem, Spawn, ChangeLink, ChangeMagic, ChangeActor, ChangeWorld, TuneActor];
 
     /// <summary>The kinds a rule's trigger takes, in the order the choice shows them: kind id and the words after "When".</summary>
-    public static readonly (string Kind, string Words, BlockKind Block)[] TriggerKinds =
-        [("flag", "a game flag changes", FlagChanges), ("map", "a map has loaded", MapLoads), ("item", "Link gets an item", ItemGranted),
-         ("actor", "an actor appears", ActorAppears)];
+    /// (Read from the catalog when first asked for, not when this class is made: the catalog's events name this class's kinds.)
+    public static (string Kind, string Words, BlockKind Block)[] TriggerKinds =>
+        s_triggerKinds ??= [.. BlockEvents.All.Select(item => (item.Kind, item.Words, item.Block))];
+    static (string Kind, string Words, BlockKind Block)[]? s_triggerKinds;
 
     /// <summary>The kinds of thing a rule does: kind id, the words after "Then", and the block it is.</summary>
     public static readonly (string Kind, string Words, BlockKind Block)[] ActionKinds =
@@ -149,6 +174,17 @@ public static class Blocks
     ];
 
     /// <summary>
+    /// What the editor's action choice offers: write to the log, change a value (any of <see cref="BlockValues.Changeable"/>:
+    /// Link's hearts, a flag, an item, an actor's health, a world state...), or make an actor appear. The file keeps a change
+    /// as the action it always was (<see cref="BlockValues.Change"/>).
+    /// </summary>
+    public static readonly (string Kind, string Words)[] ActionChoices =
+        [("log", "write to the log"), ("change", "change"), ("spawn", "make an actor appear")];
+
+    /// <summary>Where an action is in <see cref="ActionChoices"/>: every change of a value is "change".</summary>
+    public static int ChoiceOf(BlockAction action) => action.Kind switch { "log" => 0, "spawn" => 2, _ => 1 };
+
+    /// <summary>
     /// What of Link an action can change: id, the words the choice shows, and the limits checked in the editor (the game's own
     /// limits, Link's most hearts and his wallet, are read when the change runs). Hearts are in hearts here, quarters in the game.
     /// </summary>
@@ -156,6 +192,13 @@ public static class Blocks
         [("hearts", "hearts", 0, 20), ("rupees", "rupees", 0, 9999), ("magic", "magic", 0, 1000)];
 
     /// <summary>How a property is changed: id, the words the choice shows, and the operator the row's line of code shows.</summary>
+    /// <summary>How many a spawn makes: as many as asked, or at most a number of them at a time or in all (id, words).</summary>
+    public static readonly (string Op, string Words)[] SpawnLimits =
+        [("", "as many as asked"), ("alive", "at most this many at a time"), ("total", "at most this many in all")];
+
+    /// <summary>The most a spawn's limit takes: a mod has at most 64 actors it made at once (Longshot's limit).</summary>
+    public const int MostSpawned = 64;
+
     /// <summary>The kinds of place: id and the words the choice shows.</summary>
     public static readonly (string Id, string Words)[] PlaceKinds =
         [("link", "near Link"), ("point", "at a point of a map"), ("placement", "at a placed actor")];
@@ -185,26 +228,40 @@ public static class Blocks
     /// none), and the block it is.
     /// </summary>
     public static readonly (string Id, string Words, string Arg, BlockKind Block)[] Subjects =
-    [
-        ("flag", "a flag", "flag", FlagIs), ("map", "the map", "", GameIs), ("age", "Link's age", "", GameIs),
-        ("hearts", "Link's hearts", "", LinkIs), ("max-hearts", "Link's most hearts", "", LinkIs),
-        ("rupees", "Link's rupees", "", LinkIs), ("magic", "Link's magic", "", MagicIs),
-        ("item", "how many Link holds of", "item", ItemHeld),
-    ];
+        [.. BlockValues.Readable.Select(value => (value.Id, value.Words, value.ArgHint, ReadBlock(value.Id)))];
 
-    /// <summary>The comparisons a subject takes, in the order its choice shows them.</summary>
-    public static string[] OpsFor(string subject) => subject switch
+    /// <summary>
+    /// What a condition of a rule with this trigger can test: every value, then what its event brings that a condition
+    /// tests (<c>event.amount</c>, <c>event.source</c>: "the hit's size", "what hit").
+    /// </summary>
+    public static (string Id, string Words, string Arg, BlockKind Block)[] SubjectsFor(string kind) =>
+        [.. Subjects, .. BlockEvents.For(kind).Fields.Where(field => field.Testable && field.Status != BlockStatus.LeftOut)
+            .Select(field => (field.Subject, field.Words, "", field.Read))];
+
+    /// <summary>The block a reading of a value is: its API and how far it was seen to work.</summary>
+    static BlockKind ReadBlock(string value) => value switch
     {
-        "flag" => ["eq", "ne", "gt", "ge", "lt", "le", "true", "false"],
-        "map" or "age" => ["eq", "ne"],
-        _ => ["eq", "ne", "gt", "ge", "lt", "le"],
+        "hearts" => HeartsIs,
+        "age" => AgeIs,
+        "flag" => FlagIs,
+        "map" or "age" => GameIs,
+        "magic" => MagicIs,
+        "item" => ItemHeld,
+        _ => LinkIs,
     };
+
+    /// <summary>The comparisons a subject takes, in the order its choice shows them (the catalog's).</summary>
+    public static string[] OpsFor(string subject) => BlockEvents.AnyField(subject) is { } field
+        ? field.Number ? ["eq", "ne", "gt", "ge", "lt", "le"] : ["eq", "ne"]
+        : BlockValues.Of(subject)?.CompareOps ?? [];
 
     /// <summary>The words of a comparison for a subject: a map or an age "is" or "is not" one.</summary>
     public static string OpWords(string subject, string op) => (subject, op) switch
     {
         ("map" or "age", "eq") => "is",
         ("map" or "age", "ne") => "is not",
+        (_, "eq") when BlockEvents.AnyField(subject) is { Number: false } => "is",
+        (_, "ne") when BlockEvents.AnyField(subject) is { Number: false } => "is not",
         _ => Ops.FirstOrDefault(item => item.Op == op).Words ?? op,
     };
 
@@ -242,13 +299,8 @@ public static class Blocks
     {
         if (CleanName(row.Name) is { Length: > 0 } name) return name;
         string arg = row.When.Arg.Trim();
-        return row.When.Kind switch
-        {
-            "map" => arg.Length > 0 ? "When " + arg + " loads" : "When a map loads",
-            "actor" => arg.Length > 0 ? "When " + arg + " appears" : "When an actor appears",
-            "item" => arg.Length > 0 ? "When Link gets " + arg : "When Link gets an item",
-            _ => arg.Length > 0 ? arg : "New rule",
-        };
+        var when = BlockEvents.For(row.When.Kind);
+        return arg.Length > 0 && when.Title.Length > 0 ? when.Title.Replace("{0}", arg, StringComparison.Ordinal) : when.AnyTitle;
     }
 
     /// <summary>The title of a damage rule's card: its name, else the side and who dealt the hits.</summary>
@@ -270,10 +322,31 @@ public static class Blocks
         yield return (trigger.Status, trigger.Title, trigger.Note);
         if (row.When.Kind == "flag" && row.If.Op != "any") yield return (NewValue.Status, NewValue.Title, NewValue.Note);
         foreach (var test in Tests(row.And))
-            if (Subjects.FirstOrDefault(item => item.Id == test.Subject).Block is { } block) yield return (block.Status, block.Title, block.Note);
+            if (SubjectsFor(row.When.Kind).FirstOrDefault(item => item.Id == test.Subject).Block is { } block) yield return (block.Status, block.Title, block.Note);
+        var fields = BlockEvents.For(row.When.Kind).Fields.Where(field => field.Testable).ToDictionary(field => field.Hole);
+        foreach (string hole in row.Then.Where(action => action.Kind == "log")
+            .SelectMany(action => Regex.Matches(action.Text, @"\{(\w+)\}").Select(match => match.Groups[1].Value)).Where(fields.ContainsKey).Distinct())
+            yield return (fields[hole].Status, $"the log's {{{hole}}}", fields[hole].Note);
+        foreach (string hole in ValueHolesOf(row))
+        {
+            var read = ReadBlock(BlockValues.HoleValue(hole));
+            yield return (read.Status, $"the log's {{{hole}}}", read.Note);
+        }
         foreach (var action in row.Then)
             if (StatusOf(action) is { } status) yield return status;
     }
+
+    /// <summary>The value holes a row's log lines use (<c>{hearts}</c>, <c>{map}</c>), not the ones its trigger fills.</summary>
+    public static IEnumerable<string> ValueHolesOf(BlockRow row)
+    {
+        var own = HolesOf(row.When.Kind);
+        return row.Then.Where(action => action.Kind == "log")
+            .SelectMany(action => Regex.Matches(action.Text, @"\{(\w+)\}").Select(match => match.Groups[1].Value))
+            .Where(hole => !own.Contains(hole) && BlockValues.Holes.Contains(hole)).Distinct();
+    }
+
+    /// <summary>Every hole a log line of a rule with this trigger can use: the trigger's own, then the values any rule can read.</summary>
+    public static string[] AllHolesOf(string kind) => [.. HolesOf(kind), .. BlockValues.Holes.Where(hole => !HolesOf(kind).Contains(hole))];
 
     /// <summary>The status of one action's option, with its words and why; null for an action of no known kind.</summary>
     public static (BlockStatus Status, string What, string Note)? StatusOf(BlockAction action)
@@ -289,6 +362,23 @@ public static class Blocks
                     + "yet: an older Longshot leaves him at a quarter heart. Not run with a release that has it.");
             case "link" when action is { Name: "hearts", Op: "set" }:
                 return (BlockStatus.Proven, "set Link's hearts", "Run in a game by the owner.");
+            case "link" when action is { Name: "hearts", Op: "add" }:
+                return (BlockStatus.Proven, "increase Link's hearts", "Run in a game by the owner (2026-12-04): Link's hearts went up at each hit on an Octorok.");
+            case "link" when action is { Name: "rupees", Op: "set" }:
+                return (BlockStatus.Proven, "set Link's rupees", "Run in a game by the owner (2026-12-04): his rupees were set to 10.");
+            case "link" when action is { Name: "hearts", Op: "sub" }:
+                return (BlockStatus.Proven, "decrease Link's hearts", "Run in a game by the owner (2026-12-04): Link's hearts went down at each hit on a Tektite.");
+            case "spawn" when action.Op == "alive":
+                return (BlockStatus.Proven, "make at most a number of actors appear at a time",
+                    "Run in a game by the owner (2026-12-04): at most 1 at a time, made again once the last was gone.");
+            case "spawn" when action.Op == "total":
+                return (BlockStatus.Proven, "make at most a number of actors appear in all",
+                    "Run in a game by the owner (2026-12-04): at most 1 in all made one cow, and a second Octorok's hit made none.");
+            case "spawn" when (action.At?.Kind ?? "link") == "link":
+                return (BlockStatus.Proven, "make an actor appear near Link",
+                    "Run in a game by the owner (2026-12-04): Npc_Hylia_Malon_Child was made 2 metres behind Link, facing him, as each Octorok appeared.");
+            case "spawn":
+                return (Spawn.Status, "make an actor appear at a point or a placed actor", Spawn.Note);
             case "link":
                 string property = LinkProperties.FirstOrDefault(item => item.Id == action.Name).Words ?? action.Name;
                 string op = ChangeOps.FirstOrDefault(item => item.Op == action.Op).Words ?? action.Op;
@@ -374,8 +464,7 @@ public static class Blocks
     /// <summary>A new rule for the kind of trigger, with a log line that suits it.</summary>
     public static BlockRow NewRow(string kind, string arg, string? name) =>
         new(new BlockTrigger(kind, arg), new ValueCondition("any", "0"), [],
-            [Log(kind switch { "map" => "{map} loaded (from {from})", "item" => "got {count} of {item}", "actor" => "{file} appeared",
-                _ => "{flag}: {previous} -> {value}" })], name);
+            [Log(BlockEvents.For(kind).Log)], name);
 
     public static BlockAction NewAction(string kind) => kind switch
     {
@@ -386,6 +475,7 @@ public static class Blocks
         "link" => new BlockAction(kind, Name: "hearts", Number: "1", Op: "add"),
         "actor" => new BlockAction(kind, Name: "", Text: "health", Number: "1", Op: "sub"),
         "world" => new BlockAction(kind, Name: "openForest", Op: "on"),
+        "change" => BlockValues.NewChange("hearts"),
         _ => throw new ArgumentException("No such action: " + kind),
     };
 
@@ -402,9 +492,16 @@ public static class Blocks
     {
         var made = NewRow(kind, "", row.Name);
         var then = row.Then.Select(action => action.Kind == "log"
-            && Regex.Matches(action.Text, @"\{(\w+)\}").Any(hole => !HolesOf(kind).Contains(hole.Groups[1].Value))
+            && Regex.Matches(action.Text, @"\{(\w+)\}").Any(hole => !AllHolesOf(kind).Contains(hole.Groups[1].Value))
                 ? made.Then[0] : action).ToList();
-        return row with { When = made.When, If = made.If, Then = then };
+        return row with { When = made.When, If = made.If, And = KeepFor(row.And, kind), Then = then };
+
+        // (a test of what the old event brought means nothing for the new one: it goes, and an emptied group with it)
+        static List<BlockCondition> KeepFor(List<BlockCondition> items, string kind) =>
+        [
+            .. items.Select(item => item.IsGroup ? item with { Items = KeepFor(item.Children, kind) } : item)
+                .Where(item => item.IsGroup ? item.Children.Count > 0 : !BlockEvents.IsField(item.Subject) || BlockEvents.Field(kind, item.Subject) is not null),
+        ];
     }
 
     // ---- the file ----
@@ -524,10 +621,7 @@ public static class Blocks
     static readonly Regex MapName = new(@"^[A-Za-z0-9_.\-]{1,63}$", RegexOptions.Compiled);
 
     /// <summary>The words that can be put in a log line for a kind of trigger.</summary>
-    public static string[] HolesOf(string kind) => kind switch
-    {
-        "map" => ["map", "from"], "item" => ["item", "count"], "actor" => ["file", "key"], _ => ["value", "previous", "flag"],
-    };
+    public static string[] HolesOf(string kind) => BlockEvents.For(kind).Holes;
 
     /// <summary>
     /// The game's name for a map, as <c>mapLoaded</c>'s <c>e.map</c> and <c>state().map</c> give it: the banc file's stem
@@ -628,6 +722,11 @@ public static class Blocks
                 // Every actor of the game would be hundreds a map: the rule names one actor file.
                 if (!TypeName.IsMatch(arg)) problems.Add("Name the actor's file, such as Enemy_Octorok (letters, digits and _).");
                 break;
+            case "hit" or "died":
+                if (arg.Length > 0 && !TypeName.IsMatch(arg)) problems.Add("An actor's file has letters, digits and _ only, such as Enemy_Octorok (or leave it empty for every actor).");
+                break;
+            case "link-hit":
+                break;
             default:
                 problems.Add("Choose what the rule waits for.");
                 break;
@@ -649,7 +748,7 @@ public static class Blocks
                 }
                 number++;
                 string label = $"Condition {number}";
-                problems.AddRange(ProblemsOf(item).Select(text => $"{label}: {text}"));
+                problems.AddRange(ProblemsOf(item, row.When.Kind).Select(text => $"{label}: {text}"));
             }
         }
         CheckAll(row.And, 1);
@@ -665,8 +764,8 @@ public static class Blocks
                 case "log":
                     if (action.Text.Trim().Length == 0) Say($"write what the log line says.");
                     foreach (Match hole in Regex.Matches(action.Text, @"\{(\w+)\}"))
-                        if (!HolesOf(row.When.Kind).Contains(hole.Groups[1].Value))
-                            problems.Add((label.Length == 0 ? "" : label + ": ") + $"{{{hole.Groups[1].Value}}} is not known here: use {string.Join(", ", HolesOf(row.When.Kind).Select(item => "{" + item + "}"))}.");
+                        if (!AllHolesOf(row.When.Kind).Contains(hole.Groups[1].Value))
+                            problems.Add((label.Length == 0 ? "" : label + ": ") + $"{{{hole.Groups[1].Value}}} is not known here: use {string.Join(", ", AllHolesOf(row.When.Kind).Select(item => "{" + item + "}"))}.");
                     break;
                 case "set-flag":
                     if (action.Name.Trim().Length == 0) Say($"name the flag to set.");
@@ -694,6 +793,11 @@ public static class Blocks
                         else if (!ValidNumber(at.X, out _) || !ValidNumber(at.Y, out _) || !ValidNumber(at.Z, out _)) Say("the point is not three numbers.");
                     }
                     else Say("choose where it appears.");
+                    if (action.Op is "alive" or "total")
+                    {
+                        if (!ValidWhole(action.Number, 1, MostSpawned, out _)) Say($"how many at most is a whole number from 1 to {MostSpawned}.");
+                    }
+                    else if (action.Op.Length > 0) Say("choose how many it makes.");
                     break;
                 case "actor":
                     if (!TypeName.IsMatch(action.Name.Trim())) Say("name the actor's file, such as Enemy_Octorok (letters, digits and _).");
@@ -747,6 +851,7 @@ public static class Blocks
     /// <summary>A new test of a subject, with a comparison and a value that suit it.</summary>
     public static BlockCondition NewTest(string subject = "flag") => subject switch
     {
+        _ when BlockEvents.AnyField(subject) is { } field => field.Number ? new(subject, "", "ge", "1") : new(subject, "", "eq", ""),
         "map" => new("map", "", "eq", "KokiriForest_Child"),
         "age" => new("age", "", "eq", "child"),
         "hearts" or "max-hearts" => new(subject, "", "ge", "3"),
@@ -779,10 +884,20 @@ public static class Blocks
         path.Count == 0 ? [.. items, item] : ChangeAt(items, path, group => group with { Items = [.. group.Children, item] });
 
     /// <summary>What is wrong with one test of a condition, in the words the row shows; empty when it is complete.</summary>
-    public static List<string> ProblemsOf(BlockCondition test)
+    public static List<string> ProblemsOf(BlockCondition test, string kind = "flag")
     {
         var problems = new List<string>();
         string arg = test.Arg.Trim(), value = test.Value.Trim();
+        if (BlockEvents.IsField(test.Subject))
+        {
+            if (BlockEvents.Field(kind, test.Subject) is not { } field)
+                problems.Add($"{BlockEvents.AnyField(test.Subject)?.Words ?? test.Subject} comes with another trigger: choose what to test.");
+            else if (field.Status == BlockStatus.LeftOut) problems.Add($"{field.Words} is left out: {field.Note}");
+            else if (!OpsFor(test.Subject).Contains(test.Op)) problems.Add("choose how it is compared.");
+            else if (field.Number && !ValidNumber(value, out _)) problems.Add("the number to compare with is not a number.");
+            else if (!field.Number && value.Length == 0) problems.Add($"name what {field.Words} is.");
+            return problems;
+        }
         if (!Subjects.Any(item => item.Id == test.Subject)) { problems.Add("choose what to test."); return problems; }
         if (!OpsFor(test.Subject).Contains(test.Op)) { problems.Add("choose how it is compared."); return problems; }
         switch (test.Subject)
@@ -818,12 +933,14 @@ public static class Blocks
             string inner = string.Join(item.Group == "any" ? " or " : " and ", item.Children.Select(child => Words(child)));
             return top || item.Children.Count < 2 ? inner : "(" + inner + ")";
         }
+        var field = BlockEvents.AnyField(item.Subject);
         string subject = item.Subject switch
         {
             "flag" => item.Arg.Trim(), "item" => "how many Link holds of " + item.Arg.Trim(),
-            _ => Subjects.FirstOrDefault(entry => entry.Id == item.Subject).Words ?? item.Subject,
+            _ => field?.Words ?? Subjects.FirstOrDefault(entry => entry.Id == item.Subject).Words ?? item.Subject,
         };
-        return $"{subject} {OpWords(item.Subject, item.Op)}{(NeedsNumber(item.Op) || item.Subject is "map" or "age" ? " " + item.Value.Trim() : "")}";
+        bool named = item.Subject is "map" or "age" || field is { Number: false };
+        return $"{subject} {OpWords(item.Subject, item.Op)}{(NeedsNumber(item.Op) || named ? " " + item.Value.Trim() : "")}";
     }
 
     /// <summary>
@@ -841,6 +958,8 @@ public static class Blocks
             return inner && item.Children.Count > 1 ? "(" + text + ")" : text;
         }
         string value = item.Value.Trim();
+        if (BlockEvents.AnyField(item.Subject) is { } field)
+            return $"{item.Subject} {OpCode(item.Op)} {(field.Number ? value : "\"" + value + "\"")}";
         string left = item.Subject switch
         {
             "flag" => $"flags[\"{item.Arg.Trim()}\"]", "map" => "game.map", "age" => "Link.age",
@@ -863,7 +982,12 @@ public static class Blocks
         "set-flag" => $"set {action.Name.Trim()} to {action.Number.Trim()}",
         "give-item" => $"give Link {action.Number.Trim()} of {action.Name.Trim()}",
         "take-item" => $"take {action.Number.Trim()} of {action.Name.Trim()} from Link",
-        "spawn" => $"make {action.Name.Trim()} appear {PlaceWords(action.At ?? new BlockPlace())}",
+        "spawn" => $"make {action.Name.Trim()} appear {PlaceWords(action.At ?? new BlockPlace())}" + action.Op switch
+        {
+            "alive" => $", at most {action.Number.Trim()} at a time",
+            "total" => $", at most {action.Number.Trim()} in all",
+            _ => "",
+        },
         "link" => action.Op switch
         {
             "add" => $"increase Link's {action.Name} by {action.Number.Trim()}",
@@ -885,7 +1009,12 @@ public static class Blocks
     public static string CodeLine(BlockAction action) => action.Kind switch
     {
         "link" => $"Link.{action.Name} {ChangeOps.FirstOrDefault(item => item.Op == action.Op).Code ?? "="} {action.Number.Trim()}",
-        "spawn" => $"spawn(\"{action.Name.Trim()}\", {PlaceLine(action.At ?? new BlockPlace())})",
+        "spawn" => $"spawn(\"{action.Name.Trim()}\", {PlaceLine(action.At ?? new BlockPlace())})" + action.Op switch
+        {
+            "alive" => $".atMost({action.Number.Trim()})",
+            "total" => $".atMostInAll({action.Number.Trim()})",
+            _ => "",
+        },
         "actor" => action.Text == "shown" ? $"{action.Name.Trim()}.shown {(action.Op == "off" ? "= false" : "= true")}"
             : $"{action.Name.Trim()}.health {ChangeOps.FirstOrDefault(item => item.Op == action.Op).Code ?? "="} {action.Number.Trim()}",
         "world" => $"world.{action.Name} = {(action.Op == "off" ? "false" : "true")}",
@@ -922,7 +1051,8 @@ public static class Blocks
             "map" => arg.Length > 0 ? $"When {arg} has loaded" : "When a map has loaded",
             "actor" => $"When {arg} appears",
             "item" => arg.Length > 0 ? $"When Link gets {arg}" : "When Link gets an item",
-            _ => $"When {arg} changes",
+            "flag" => $"When {arg} changes",
+            _ => NameOf(row with { Name = null }),
         };
         if (row.When.Kind == "flag" && row.If.Op != "any") text += $", if the new value {Ops.First(item => item.Op == row.If.Op).Words}{(NeedsNumber(row.If.Op) ? " " + row.If.Value.Trim() : "")}";
         if (row.And.Count > 0)
@@ -958,7 +1088,15 @@ public static class Blocks
                 var hole = Regex.Match(text[i..], @"^\{(\w+)\}");
                 if (hole.Success && holes.Contains(hole.Groups[1].Value))
                 {
-                    sb.Append(kind == "flag" && hole.Groups[1].Value == "flag" ? Escape(flag) : "${e." + hole.Groups[1].Value + "}");
+                    string code = BlockEvents.For(kind).Fields.First(field => field.Hole == hole.Groups[1].Value).Code;
+                    sb.Append(kind == "flag" && hole.Groups[1].Value == "flag" ? Escape(flag) : "${" + code + "}");
+                    i += hole.Length - 1;
+                    continue;
+                }
+                if (hole.Success && BlockValues.Holes.Contains(hole.Groups[1].Value))
+                {
+                    // (a value any rule can read, as it is when the line is written)
+                    sb.Append("${" + BlockValues.HoleCode(hole.Groups[1].Value) + "}");
                     i += hole.Length - 1;
                     continue;
                 }
@@ -982,13 +1120,15 @@ public static class Blocks
     };
 
     /// <summary>The code of one thing a rule does.</summary>
-    static string ActionCode(BlockAction action, string kind, string flag) => action.Kind switch
+    static string ActionCode(BlockAction action, string kind, string flag, string slot = "") => action.Kind switch
     {
         "log" => $"log.info({Template(action.Text, kind, flag)});",
         "set-flag" => $"setFlag({Quote(action.Name.Trim())}, {Number(action.Number)});",
         "give-item" => $"giveItem({Quote(action.Name.Trim())}, {Number(action.Number)});",
         "take-item" => $"takeItem({Quote(action.Name.Trim())}, {Number(action.Number)});",
-        "spawn" => $"spawnAt({Quote(action.Name.Trim())}, () => {PlaceCode(action.At ?? new BlockPlace())});",
+        "spawn" => action.Op is "alive" or "total"
+            ? $"spawnAt({Quote(action.Name.Trim())}, () => {PlaceCode(action.At ?? new BlockPlace())}, {Quote(slot)}, {Number(action.Number)}, {(action.Op == "alive" ? "true" : "false")});"
+            : $"spawnAt({Quote(action.Name.Trim())}, () => {PlaceCode(action.At ?? new BlockPlace())});",
         "link" => $"changeLink({Quote(action.Name switch { "hearts" => "life", "magic" => "magic", _ => "rupees" })}, {Quote(action.Op)}, "
             + $"{(action.Name == "hearts" ? (double.Parse(action.Number.Trim(), CultureInfo.InvariantCulture) * 4).ToString("R", CultureInfo.InvariantCulture) : Number(action.Number))});",
         "actor" => action.Text == "shown"
@@ -1007,6 +1147,8 @@ public static class Blocks
             return inner && item.Children.Count > 1 ? "(" + text + ")" : text;
         }
         string value = item.Value.Trim();
+        if (BlockEvents.AnyField(item.Subject) is { } field)
+            return field.Number ? Check(field.Code, item.Op, value) : $"{field.Code} {(item.Op == "ne" ? "!==" : "===")} {Quote(value)}";
         return item.Subject switch
         {
             "flag" => Check($"read({Quote(item.Arg.Trim())})", item.Op, value),
@@ -1047,8 +1189,10 @@ public static class Blocks
         var done = complete.Select(i => rows[i]).ToList();
         var actions = done.SelectMany(row => row.Then.Select(action => action.Kind)).ToHashSet();
         bool flagRows = done.Any(row => row.When.Kind == "flag"), mapRows = done.Any(row => row.When.Kind == "map"),
-            itemRows = done.Any(row => row.When.Kind == "item"), actorRows = done.Any(row => row.When.Kind == "actor");
-        var tested = done.SelectMany(row => Tests(row.And)).Select(test => test.Subject).ToHashSet();
+            itemRows = done.Any(row => row.When.Kind == "item"),
+            actorRows = done.Any(row => row.When.Kind is "actor" or "hit" or "link-hit" or "died");
+        var tested = done.SelectMany(row => Tests(row.And)).Select(test => test.Subject)
+            .Concat(done.SelectMany(ValueHolesOf).Select(BlockValues.HoleValue)).ToHashSet();
         bool reads = tested.Contains("flag"), readsGame = tested.Contains("map") || tested.Contains("age"),
             readsLink = tested.Overlaps(["hearts", "max-hearts", "rupees"]), readsMagic = tested.Contains("magic"),
             readsItems = tested.Contains("item");
@@ -1260,14 +1404,25 @@ public static class Blocks
                 ]);
             code.AddRange(
             [
-                "function spawnAt(type: string, where: () => Spot | null) {",
+                "// A spawn with a limit counts what its own action made (its slot: row and action): those still there for \"at a",
+                "// time\" (an actor defeated, or gone with its map, makes room), or every one asked for \"in all\" while the mod runs.",
+                "type Made = { asked: number; all: number; keys: string[] };",
+                "const made: Record<string, Made> = {};",
+                "function spawnAt(type: string, where: () => Spot | null, slot = \"\", most = 0, alive = true) {",
                 "  inPlay(() => {",
+                "    const m = made[slot] ?? (made[slot] = { asked: 0, all: 0, keys: [] });",
+                "    if (most > 0) {",
+                "      if (alive) m.keys = m.keys.filter((key) => actors.list({ key }).length > 0);",
+                "      if ((alive ? m.keys.length + m.asked : m.all) >= most) return;",
+                "    }",
                 "    const spot = where();",
                 "    if (!spot) { log.warn(`Cannot make ${type} appear: there is no place for it (no Link, or another map).`); return; }",
                 "    try {",
+                "      m.asked++;",
+                "      m.all++;",
                 "      actors.spawn(spot.yaw === null ? { type, position: spot.position } : { type, position: spot.position, rotation: { yaw: spot.yaw } })",
-                "        .then((key) => { if (key === null) log.warn(`${type} was not made.`); })",
-                "        .catch((err) => log.warn(`Cannot make ${type} appear: ${err}`));",
+                "        .then((key) => { m.asked--; if (key === null) log.warn(`${type} was not made.`); else m.keys.push(key); })",
+                "        .catch((err) => { m.asked--; log.warn(`Cannot make ${type} appear: ${err}`); });",
                 "    } catch (err) {",
                 "      log.warn(`Cannot make ${type} appear: ${err}`);",
                 "    }",
@@ -1452,22 +1607,17 @@ public static class Blocks
                 ? $"// Row {i + 1}, {name}: {Describe(row)}." : $"// Row {i + 1}: {Describe(row)}.");
             var checks = new List<string>();
             if (kind == "flag" && row.If.Op != "any") checks.Add(Check("e.value", row.If.Op, row.If.Value));
-            if (kind == "map" && arg.Length > 0) checks.Add($"e.map === {Quote(arg)}");
-            if (kind == "item" && arg.Length > 0) checks.Add($"e.item === {Quote(arg)}");
+            var when = BlockEvents.For(kind);
+            if (when.Test.Length > 0 && arg.Length > 0) checks.Add(when.Test.Replace("{0}", Quote(arg), StringComparison.Ordinal));
             bool beside = row.And.Count > 1 || checks.Count > 0;
             checks.AddRange([.. row.And.Select(item => Expression(item, beside))]);
-            code.Add(kind switch
-            {
-                "map" => "mapLoaded.on((e) => {",
-                "item" => "items.granted.on((e) => {",
-                "actor" => "actors.spawned.on((e) => {",
-                _ => $"when({Quote(arg)}, (e) => {{",
-            });
+            code.Add(when.Listen.Replace("{0}", Quote(arg), StringComparison.Ordinal));
             string indent = checks.Count > 0 ? "    " : "  ";
             if (checks.Count > 0) code.Add($"  if ({string.Join(" && ", checks)}) {{");
-            foreach (var action in row.Then) code.Add(indent + ActionCode(action, kind, arg));
+            for (int k = 0; k < row.Then.Count; k++) code.Add(indent + ActionCode(row.Then[k], kind, arg, $"{i + 1}.{k + 1}"));
             if (checks.Count > 0) code.Add("  }");
-            code.Add(kind == "actor" ? $"}}, {{ file: {Quote(arg)} }});" : "});");
+            string filter = when.Filter.Length > 0 && arg.Length > 0 ? when.Filter.Replace("{0}", Quote(arg), StringComparison.Ordinal) : when.Fixed;
+            code.Add(filter.Length > 0 ? $"}}, {filter});" : "});");
             lines[i] = (from, code.Count);
             code.Add("");
         }
