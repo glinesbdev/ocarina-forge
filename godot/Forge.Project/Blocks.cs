@@ -112,6 +112,11 @@ public static class Blocks
         "Run in a game by the owner: Octoroks, Tektites and the Temple of Time's door each fired it. Fires once for each actor of the file, on its first update: "
         + "one the game makes again later (an enemy back after a map change) fires again.");
 
+    /// <summary>Link's hearts now, read when the rule runs: seen working apart from his most hearts and rupees.</summary>
+    public static readonly BlockKind HeartsIs = new("hearts-is", "Link's hearts is",
+        "player.state().life of longshot/player, read when the rule runs", "state.read", BlockStatus.Proven,
+        "Run in a game by the owner (2026-12-04): \"if Link's hearts is at least 3\" held and the rule ran. Hearts in hearts (2.5 is two and a half); no Link (the title screen) reads as 0.");
+
     /// <summary>An actor is hit (Link too): once a hit, with its size, the life it left, and what and who hit.</summary>
     public static readonly BlockKind ActorHit = new("actor-hit", "an actor is hit",
         "actors.damaged.on(fn, { file }) of longshot/actors", "actors.read", BlockStatus.Proven,
@@ -231,6 +236,7 @@ public static class Blocks
     /// <summary>The block a reading of a value is: its API and how far it was seen to work.</summary>
     static BlockKind ReadBlock(string value) => value switch
     {
+        "hearts" => HeartsIs,
         "flag" => FlagIs,
         "map" or "age" => GameIs,
         "magic" => MagicIs,
@@ -350,11 +356,18 @@ public static class Blocks
                     + "yet: an older Longshot leaves him at a quarter heart. Not run with a release that has it.");
             case "link" when action is { Name: "hearts", Op: "set" }:
                 return (BlockStatus.Proven, "set Link's hearts", "Run in a game by the owner.");
+            case "link" when action is { Name: "hearts", Op: "add" }:
+                return (BlockStatus.Proven, "increase Link's hearts", "Run in a game by the owner (2026-12-04): Link's hearts went up at each hit on an Octorok.");
+            case "link" when action is { Name: "rupees", Op: "set" }:
+                return (BlockStatus.Proven, "set Link's rupees", "Run in a game by the owner (2026-12-04): his rupees were set to 10.");
             case "link" when action is { Name: "hearts", Op: "sub" }:
                 return (BlockStatus.Proven, "decrease Link's hearts", "Run in a game by the owner (2026-12-04): Link's hearts went down at each hit on a Tektite.");
-            case "spawn" when action.Op is "alive" or "total":
-                return (BlockStatus.Preview, "make at most a number of actors appear",
-                    "Forge counts what this action made (actors.list by key for those still there); not run in a game yet.");
+            case "spawn" when action.Op == "alive":
+                return (BlockStatus.Proven, "make at most a number of actors appear at a time",
+                    "Run in a game by the owner (2026-12-04): at most 1 at a time, made again once the last was gone.");
+            case "spawn" when action.Op == "total":
+                return (BlockStatus.Preview, "make at most a number of actors appear in all",
+                    "Forge counts every one this action asked for while the mod runs; not run in a game yet.");
             case "spawn" when (action.At?.Kind ?? "link") == "link":
                 return (BlockStatus.Proven, "make an actor appear near Link",
                     "Run in a game by the owner (2026-12-04): Npc_Hylia_Malon_Child was made 2 metres behind Link, facing him, as each Octorok appeared.");

@@ -56,6 +56,21 @@ public sealed class BlockValuesTests
     }
 
     [Fact]
+    public void WhatTheOwnersRunsShowedIsProvenAndTheRestIsNot()
+    {
+        var hit = new BlockTrigger("hit", "Enemy_Octorok");
+        BlockRow Row(BlockAction action, params BlockCondition[] and) => new(hit, new ValueCondition("any", "0"), [.. and], [action]);
+        // Run in a game (2026-12-04): Link's hearts tested, increased and decreased; his rupees set.
+        Assert.Equal(RowBadge.Proven, Blocks.BadgeOf(Row(BlockValues.Change("hearts", "", "add", "1"), new BlockCondition("hearts", "", "ge", "3"))));
+        Assert.Equal(RowBadge.Proven, Blocks.BadgeOf(Row(BlockValues.Change("rupees", "", "set", "10"))));
+        Assert.Equal(RowBadge.Proven, Blocks.BadgeOf(Row(Blocks.Log("{hearts}"))));
+        // Not run: his rupees increased, his most hearts or rupees tested.
+        Assert.Equal(RowBadge.Preview, Blocks.BadgeOf(Row(BlockValues.Change("rupees", "", "add", "10"))));
+        Assert.Equal(RowBadge.Preview, Blocks.BadgeOf(Row(Blocks.Log("x"), new BlockCondition("max-hearts", "", "ge", "3"))));
+        Assert.Equal(RowBadge.Preview, Blocks.BadgeOf(Row(Blocks.Log("x"), new BlockCondition("rupees", "", "ge", "3"))));
+    }
+
+    [Fact]
     public void ConditionsComeFromTheCatalog()
     {
         Assert.Equal(BlockValues.Readable.Select(value => value.Id), Blocks.Subjects.Select(subject => subject.Id));
@@ -68,6 +83,7 @@ public sealed class BlockValuesTests
         Assert.Empty(Blocks.OpsFor("actor-health"));
         Assert.Equal("flag", Blocks.Subjects.First(subject => subject.Id == "flag").Arg);
         Assert.Equal(Blocks.LinkIs, Blocks.Subjects.First(subject => subject.Id == "max-hearts").Block);
+        Assert.Equal(Blocks.HeartsIs, Blocks.Subjects.First(subject => subject.Id == "hearts").Block);
     }
 
     [Fact]
@@ -85,7 +101,7 @@ public sealed class BlockValuesTests
         Assert.Contains("state", code[..code.IndexOf("from \"longshot/game\"", StringComparison.Ordinal)]);
         // Reading them is not confirmed in a game: the rule says so.
         Assert.Equal(RowBadge.Preview, Blocks.BadgeOf(row));
-        Assert.Contains(Blocks.Unconfirmed(row), said => said.StartsWith("the log's {hearts}", StringComparison.Ordinal));
+        Assert.Contains(Blocks.Unconfirmed(row), said => said.StartsWith("the log's {maxHearts}", StringComparison.Ordinal));
         // On a flag's rule, {map} is the map now; an unknown hole lists every one the rule can use.
         var flag = Of(new BlockTrigger("flag", "F"), Blocks.Log("{value} in {map}"));
         Assert.Contains("${state().map}", Blocks.Compile([flag]).Text);

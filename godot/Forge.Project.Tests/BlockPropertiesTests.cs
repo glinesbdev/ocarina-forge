@@ -246,7 +246,8 @@ public sealed class BlockPropertiesTests : IDisposable
         var zero = Of(map, Link("hearts", "set", "0"));
         Assert.Equal(RowBadge.Preview, Blocks.BadgeOf(zero));
         Assert.Contains(Blocks.Unconfirmed(zero), said => said.Contains("#3143"));
-        Assert.Equal(RowBadge.Preview, Blocks.BadgeOf(Of(map, Link("hearts", "add", "1"))));
+        Assert.Equal(RowBadge.Proven, Blocks.BadgeOf(Of(map, Link("hearts", "add", "1"))));
+        Assert.Equal(RowBadge.Preview, Blocks.BadgeOf(Of(map, Link("rupees", "sub", "1"))));
 
         // An actor's health: 0 (a defeat) was run; another value, and hiding, were not.
         Assert.Equal(RowBadge.Proven, Blocks.BadgeOf(Of(map, Actor("health", "set", "0"))));

@@ -131,7 +131,9 @@ public sealed class BlockEventsTests : IDisposable
         Assert.Contains("spawnAt(\"Npc_Hylia_Malon_Child\", () => near(\"behind\", 2, \"toward\"), \"1.1\", 5, false);", Blocks.Compile([Of(map, Spawn("5", "total"))]).Text);
         Assert.Contains("at most 2 at a time", Blocks.Describe(two));
         Assert.EndsWith(".atMost(2)", Blocks.CodeLine(two.Then[0]));
-        Assert.Equal(RowBadge.Preview, Blocks.BadgeOf(two));
+        // At a time was run in a game (2026-12-04); in all was not.
+        Assert.Equal(RowBadge.Proven, Blocks.BadgeOf(two));
+        Assert.Equal(RowBadge.Preview, Blocks.BadgeOf(Of(map, Spawn("5", "total"))));
         // The count is a whole number from 1 to 64.
         Assert.Contains(Blocks.ProblemsOf(Of(map, Spawn("0", "alive"))), item => item.Contains("from 1 to 64"));
         Assert.Contains(Blocks.ProblemsOf(Of(map, Spawn("65", "total"))), item => item.Contains("from 1 to 64"));
