@@ -114,12 +114,18 @@ public static class Blocks
 
     /// <summary>An actor is hit (Link too): once a hit, with its size, the life it left, and what and who hit.</summary>
     public static readonly BlockKind ActorHit = new("actor-hit", "an actor is hit",
-        "actors.damaged.on(fn, { file }) of longshot/actors", "actors.read", BlockStatus.Preview,
-        "In Longshot's docs (actors.md, Events), not run in a game yet. Once a hit that lowered a life, after the mods' damage rules: "
-        + "what hit (a projectile, or the attacker for a blow) and who dealt it are read from the game's links at the hit.");
+        "actors.damaged.on(fn, { file }) of longshot/actors", "actors.read", BlockStatus.Proven,
+        "Run in a game by the owner (2026-12-04): a rule for Enemy_Tektite_Blue ran at its hits. Once a hit that lowered a life, after the mods' "
+        + "damage rules. What the hit brings (what hit, who dealt it, its size) has its own status: not seen in a game yet.");
+    /// <summary>Reading what an event brings (what hit, who dealt it, the hit's size): its own status, apart from the trigger's.</summary>
+    public static readonly BlockKind EventFields = new("event-fields", "what the event brings",
+        "the event's fields: e.amount, e.life, e.sourceType, e.ownerType, e.sourceKind of longshot/actors", "actors.read", BlockStatus.Preview,
+        "In Longshot's docs (actors.md, Events), not seen in a game yet: what hit is the projectile, or the attacker itself for a blow "
+        + "(a blow from Link names him, not his weapon); whose hit is read from the game's code. Write them to the log to see them.");
     public static readonly BlockKind LinkHit = new("link-hit", "Link is hit",
-        "actors.damaged.on(fn, { type: \"Player\" }) of longshot/actors", "actors.read", BlockStatus.Preview,
-        "In Longshot's docs (actors.md, Events), not run in a game yet. Once a hit on Link, in quarter hearts, before the Insert menu's damage setting scales it.");
+        "actors.damaged.on(fn, { type: \"Player\" }) of longshot/actors", "actors.read", BlockStatus.Proven,
+        "Run in a game by the owner (2026-12-04): a hit on Link (71 -> 61) made the rule's actor appear behind him. Once a hit on Link, "
+        + "in quarter hearts, before the Insert menu's damage setting scales it.");
     public static readonly BlockKind ActorDefeated = new("actor-defeated", "an actor is defeated",
         "actors.died.on(fn, { file }) of longshot/actors", "actors.read", BlockStatus.Preview,
         "In Longshot's docs (actors.md, Events), not run in a game yet. Once when an actor's life goes from above 0 to 0, until it comes back.");
@@ -180,6 +186,13 @@ public static class Blocks
         [("hearts", "hearts", 0, 20), ("rupees", "rupees", 0, 9999), ("magic", "magic", 0, 1000)];
 
     /// <summary>How a property is changed: id, the words the choice shows, and the operator the row's line of code shows.</summary>
+    /// <summary>How many a spawn makes: as many as asked, or at most a number of them at a time or in all (id, words).</summary>
+    public static readonly (string Op, string Words)[] SpawnLimits =
+        [("", "as many as asked"), ("alive", "at most this many at a time"), ("total", "at most this many in all")];
+
+    /// <summary>The most a spawn's limit takes: a mod has at most 64 actors it made at once (Longshot's limit).</summary>
+    public const int MostSpawned = 64;
+
     /// <summary>The kinds of place: id and the words the choice shows.</summary>
     public static readonly (string Id, string Words)[] PlaceKinds =
         [("link", "near Link"), ("point", "at a point of a map"), ("placement", "at a placed actor")];
@@ -216,7 +229,7 @@ public static class Blocks
     /// tests (<c>event.amount</c>, <c>event.source</c>: "the hit's size", "what hit").
     /// </summary>
     public static (string Id, string Words, string Arg, BlockKind Block)[] SubjectsFor(string kind) =>
-        [.. Subjects, .. BlockEvents.For(kind).Fields.Where(field => field.Testable).Select(field => (field.Subject, field.Words, "", BlockEvents.For(kind).Block))];
+        [.. Subjects, .. BlockEvents.For(kind).Fields.Where(field => field.Testable).Select(field => (field.Subject, field.Words, "", EventFields))];
 
     /// <summary>The block a reading of a value is: its API and how far it was seen to work.</summary>
     static BlockKind ReadBlock(string value) => value switch
@@ -301,6 +314,10 @@ public static class Blocks
         if (row.When.Kind == "flag" && row.If.Op != "any") yield return (NewValue.Status, NewValue.Title, NewValue.Note);
         foreach (var test in Tests(row.And))
             if (SubjectsFor(row.When.Kind).FirstOrDefault(item => item.Id == test.Subject).Block is { } block) yield return (block.Status, block.Title, block.Note);
+        var fields = BlockEvents.For(row.When.Kind).Fields.Where(field => field.Testable).Select(field => field.Hole).ToHashSet();
+        foreach (string hole in row.Then.Where(action => action.Kind == "log")
+            .SelectMany(action => Regex.Matches(action.Text, @"\{(\w+)\}").Select(match => match.Groups[1].Value)).Where(fields.Contains).Distinct())
+            yield return (EventFields.Status, $"the log's {{{hole}}}", EventFields.Note);
         foreach (string hole in ValueHolesOf(row))
         {
             var read = ReadBlock(BlockValues.HoleValue(hole));
@@ -336,6 +353,16 @@ public static class Blocks
                     + "yet: an older Longshot leaves him at a quarter heart. Not run with a release that has it.");
             case "link" when action is { Name: "hearts", Op: "set" }:
                 return (BlockStatus.Proven, "set Link's hearts", "Run in a game by the owner.");
+            case "link" when action is { Name: "hearts", Op: "sub" }:
+                return (BlockStatus.Proven, "decrease Link's hearts", "Run in a game by the owner (2026-12-04): Link's hearts went down at each hit on a Tektite.");
+            case "spawn" when action.Op is "alive" or "total":
+                return (BlockStatus.Preview, "make at most a number of actors appear",
+                    "Forge counts what this action made (actors.list by key for those still there); not run in a game yet.");
+            case "spawn" when (action.At?.Kind ?? "link") == "link":
+                return (BlockStatus.Proven, "make an actor appear near Link",
+                    "Run in a game by the owner (2026-12-04): Npc_Hylia_Malon_Child was made 2 metres behind Link, facing him, as each Octorok appeared.");
+            case "spawn":
+                return (Spawn.Status, "make an actor appear at a point or a placed actor", Spawn.Note);
             case "link":
                 string property = LinkProperties.FirstOrDefault(item => item.Id == action.Name).Words ?? action.Name;
                 string op = ChangeOps.FirstOrDefault(item => item.Op == action.Op).Words ?? action.Op;
@@ -750,6 +777,11 @@ public static class Blocks
                         else if (!ValidNumber(at.X, out _) || !ValidNumber(at.Y, out _) || !ValidNumber(at.Z, out _)) Say("the point is not three numbers.");
                     }
                     else Say("choose where it appears.");
+                    if (action.Op is "alive" or "total")
+                    {
+                        if (!ValidWhole(action.Number, 1, MostSpawned, out _)) Say($"how many at most is a whole number from 1 to {MostSpawned}.");
+                    }
+                    else if (action.Op.Length > 0) Say("choose how many it makes.");
                     break;
                 case "actor":
                     if (!TypeName.IsMatch(action.Name.Trim())) Say("name the actor's file, such as Enemy_Octorok (letters, digits and _).");
@@ -933,7 +965,12 @@ public static class Blocks
         "set-flag" => $"set {action.Name.Trim()} to {action.Number.Trim()}",
         "give-item" => $"give Link {action.Number.Trim()} of {action.Name.Trim()}",
         "take-item" => $"take {action.Number.Trim()} of {action.Name.Trim()} from Link",
-        "spawn" => $"make {action.Name.Trim()} appear {PlaceWords(action.At ?? new BlockPlace())}",
+        "spawn" => $"make {action.Name.Trim()} appear {PlaceWords(action.At ?? new BlockPlace())}" + action.Op switch
+        {
+            "alive" => $", at most {action.Number.Trim()} at a time",
+            "total" => $", at most {action.Number.Trim()} in all",
+            _ => "",
+        },
         "link" => action.Op switch
         {
             "add" => $"increase Link's {action.Name} by {action.Number.Trim()}",
@@ -955,7 +992,12 @@ public static class Blocks
     public static string CodeLine(BlockAction action) => action.Kind switch
     {
         "link" => $"Link.{action.Name} {ChangeOps.FirstOrDefault(item => item.Op == action.Op).Code ?? "="} {action.Number.Trim()}",
-        "spawn" => $"spawn(\"{action.Name.Trim()}\", {PlaceLine(action.At ?? new BlockPlace())})",
+        "spawn" => $"spawn(\"{action.Name.Trim()}\", {PlaceLine(action.At ?? new BlockPlace())})" + action.Op switch
+        {
+            "alive" => $".atMost({action.Number.Trim()})",
+            "total" => $".atMostInAll({action.Number.Trim()})",
+            _ => "",
+        },
         "actor" => action.Text == "shown" ? $"{action.Name.Trim()}.shown {(action.Op == "off" ? "= false" : "= true")}"
             : $"{action.Name.Trim()}.health {ChangeOps.FirstOrDefault(item => item.Op == action.Op).Code ?? "="} {action.Number.Trim()}",
         "world" => $"world.{action.Name} = {(action.Op == "off" ? "false" : "true")}",
@@ -1061,13 +1103,15 @@ public static class Blocks
     };
 
     /// <summary>The code of one thing a rule does.</summary>
-    static string ActionCode(BlockAction action, string kind, string flag) => action.Kind switch
+    static string ActionCode(BlockAction action, string kind, string flag, string slot = "") => action.Kind switch
     {
         "log" => $"log.info({Template(action.Text, kind, flag)});",
         "set-flag" => $"setFlag({Quote(action.Name.Trim())}, {Number(action.Number)});",
         "give-item" => $"giveItem({Quote(action.Name.Trim())}, {Number(action.Number)});",
         "take-item" => $"takeItem({Quote(action.Name.Trim())}, {Number(action.Number)});",
-        "spawn" => $"spawnAt({Quote(action.Name.Trim())}, () => {PlaceCode(action.At ?? new BlockPlace())});",
+        "spawn" => action.Op is "alive" or "total"
+            ? $"spawnAt({Quote(action.Name.Trim())}, () => {PlaceCode(action.At ?? new BlockPlace())}, {Quote(slot)}, {Number(action.Number)}, {(action.Op == "alive" ? "true" : "false")});"
+            : $"spawnAt({Quote(action.Name.Trim())}, () => {PlaceCode(action.At ?? new BlockPlace())});",
         "link" => $"changeLink({Quote(action.Name switch { "hearts" => "life", "magic" => "magic", _ => "rupees" })}, {Quote(action.Op)}, "
             + $"{(action.Name == "hearts" ? (double.Parse(action.Number.Trim(), CultureInfo.InvariantCulture) * 4).ToString("R", CultureInfo.InvariantCulture) : Number(action.Number))});",
         "actor" => action.Text == "shown"
@@ -1343,14 +1387,25 @@ public static class Blocks
                 ]);
             code.AddRange(
             [
-                "function spawnAt(type: string, where: () => Spot | null) {",
+                "// A spawn with a limit counts what its own action made (its slot: row and action): those still there for \"at a",
+                "// time\" (an actor defeated, or gone with its map, makes room), or every one asked for \"in all\" while the mod runs.",
+                "type Made = { asked: number; all: number; keys: string[] };",
+                "const made: Record<string, Made> = {};",
+                "function spawnAt(type: string, where: () => Spot | null, slot = \"\", most = 0, alive = true) {",
                 "  inPlay(() => {",
+                "    const m = made[slot] ?? (made[slot] = { asked: 0, all: 0, keys: [] });",
+                "    if (most > 0) {",
+                "      if (alive) m.keys = m.keys.filter((key) => actors.list({ key }).length > 0);",
+                "      if ((alive ? m.keys.length + m.asked : m.all) >= most) return;",
+                "    }",
                 "    const spot = where();",
                 "    if (!spot) { log.warn(`Cannot make ${type} appear: there is no place for it (no Link, or another map).`); return; }",
                 "    try {",
+                "      m.asked++;",
+                "      m.all++;",
                 "      actors.spawn(spot.yaw === null ? { type, position: spot.position } : { type, position: spot.position, rotation: { yaw: spot.yaw } })",
-                "        .then((key) => { if (key === null) log.warn(`${type} was not made.`); })",
-                "        .catch((err) => log.warn(`Cannot make ${type} appear: ${err}`));",
+                "        .then((key) => { m.asked--; if (key === null) log.warn(`${type} was not made.`); else m.keys.push(key); })",
+                "        .catch((err) => { m.asked--; log.warn(`Cannot make ${type} appear: ${err}`); });",
                 "    } catch (err) {",
                 "      log.warn(`Cannot make ${type} appear: ${err}`);",
                 "    }",
@@ -1542,7 +1597,7 @@ public static class Blocks
             code.Add(when.Listen.Replace("{0}", Quote(arg), StringComparison.Ordinal));
             string indent = checks.Count > 0 ? "    " : "  ";
             if (checks.Count > 0) code.Add($"  if ({string.Join(" && ", checks)}) {{");
-            foreach (var action in row.Then) code.Add(indent + ActionCode(action, kind, arg));
+            for (int k = 0; k < row.Then.Count; k++) code.Add(indent + ActionCode(row.Then[k], kind, arg, $"{i + 1}.{k + 1}"));
             if (checks.Count > 0) code.Add("  }");
             string filter = when.Filter.Length > 0 && arg.Length > 0 ? when.Filter.Replace("{0}", Quote(arg), StringComparison.Ordinal) : when.Fixed;
             code.Add(filter.Length > 0 ? $"}}, {filter});" : "});");

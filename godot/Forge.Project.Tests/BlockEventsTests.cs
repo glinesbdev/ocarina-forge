@@ -49,9 +49,13 @@ public sealed class BlockEventsTests : IDisposable
         Assert.Equal("When KokiriForest_Child loads", Blocks.NameOf(Blocks.NewRow("map", "KokiriForest_Child", null)));
         Assert.Equal("Shop_Flag", Blocks.NameOf(Blocks.NewRow("flag", "Shop_Flag", null)));
         Assert.Equal("New rule", Blocks.NameOf(Blocks.NewRow("flag", "", null)));
-        // The new ones are not confirmed in a game yet.
-        Assert.All(new[] { Blocks.ActorHit, Blocks.LinkHit, Blocks.ActorDefeated }, kind => Assert.Equal(BlockStatus.Preview, kind.Status));
-        Assert.Contains("an actor is hit", Blocks.Unconfirmed(Blocks.NewRow("hit", "", null)).Single());
+        // An actor's hit and Link's were run in a game (2026-12-04); a defeat was not, nor what a hit brings.
+        Assert.All(new[] { Blocks.ActorHit, Blocks.LinkHit }, kind => Assert.Equal(BlockStatus.Proven, kind.Status));
+        Assert.All(new[] { Blocks.ActorDefeated, Blocks.EventFields }, kind => Assert.Equal(BlockStatus.Preview, kind.Status));
+        var hit = Blocks.NewRow("hit", "Enemy_Tektite_Blue", null);
+        Assert.Equal(["the log's {source}", "the log's {amount}", "the log's {life}"], Blocks.StatusesOf(hit).Where(item => item.Status != BlockStatus.Proven).Select(item => item.What));
+        Assert.Equal(RowBadge.Proven, Blocks.BadgeOf(hit with { Then = [BlockValues.Change("hearts", "", "sub", "1")] }));
+        Assert.Equal(RowBadge.Preview, Blocks.BadgeOf(hit with { Then = [BlockValues.Change("hearts", "", "sub", "1")], And = [new BlockCondition("event.amount", "", "ge", "1")] }));
     }
 
     [Fact]
@@ -102,6 +106,32 @@ public sealed class BlockEventsTests : IDisposable
     }
 
     [Fact]
+    public void AnActorMadeToAppearCanBeLimitedAtATimeOrInAll()
+    {
+        var map = new BlockTrigger("actor", "Enemy_Octorok");
+        BlockAction Spawn(string number, string op) => new("spawn", "", "Npc_Hylia_Malon_Child", number, op, new BlockPlace(Side: "behind", Facing: "toward"));
+        // No limit: the code it always made, and Proven (a run made it near Link).
+        var free = Of(map, Spawn("", ""));
+        Assert.Empty(Blocks.ProblemsOf(free));
+        Assert.Contains("  spawnAt(\"Npc_Hylia_Malon_Child\", () => near(\"behind\", 2, \"toward\"));", Blocks.Compile([free]).Text);
+        Assert.Equal(RowBadge.Proven, Blocks.BadgeOf(free));
+        // At most 2 at a time, and 5 in all: the action's own slot (row 1, action 1) is counted.
+        var two = Of(map, Spawn("2", "alive"));
+        Assert.Empty(Blocks.ProblemsOf(two));
+        string code = Blocks.Compile([two]).Text;
+        Assert.Contains("spawnAt(\"Npc_Hylia_Malon_Child\", () => near(\"behind\", 2, \"toward\"), \"1.1\", 2, true);", code);
+        Assert.Contains("if ((alive ? m.keys.length + m.asked : m.all) >= most) return;", code);
+        Assert.Contains("spawnAt(\"Npc_Hylia_Malon_Child\", () => near(\"behind\", 2, \"toward\"), \"1.1\", 5, false);", Blocks.Compile([Of(map, Spawn("5", "total"))]).Text);
+        Assert.Contains("at most 2 at a time", Blocks.Describe(two));
+        Assert.EndsWith(".atMost(2)", Blocks.CodeLine(two.Then[0]));
+        Assert.Equal(RowBadge.Preview, Blocks.BadgeOf(two));
+        // The count is a whole number from 1 to 64.
+        Assert.Contains(Blocks.ProblemsOf(Of(map, Spawn("0", "alive"))), item => item.Contains("from 1 to 64"));
+        Assert.Contains(Blocks.ProblemsOf(Of(map, Spawn("65", "total"))), item => item.Contains("from 1 to 64"));
+        Assert.Contains(Blocks.ProblemsOf(Of(map, Spawn("2", "often"))), item => item.Contains("how many it makes"));
+    }
+
+    [Fact]
     public void TheNewTriggersPassLongshotsCheck()
     {
         if (Builder() is not { } program) return;
@@ -117,6 +147,11 @@ public sealed class BlockEventsTests : IDisposable
             Blocks.NewRow("link-hit", "", null) with { Then = [Blocks.Log("{source} {owner} {kind} {amount} {life} {hearts}")] },
             Blocks.NewRow("died", "Enemy_Keese", null),
             Blocks.NewRow("died", "", null),
+            Blocks.NewRow("actor", "Enemy_Octorok", null) with
+            {
+                Then = [new BlockAction("spawn", "", "Npc_Hylia_Malon_Child", "2", "alive", new BlockPlace(Side: "behind", Facing: "toward")),
+                    new BlockAction("spawn", "", "Enemy_Keese", "5", "total", new BlockPlace())],
+            },
         };
         Blocks.Save(_project, rows, []);
         var result = ScriptCheck.Run(program, _project, "local/test");

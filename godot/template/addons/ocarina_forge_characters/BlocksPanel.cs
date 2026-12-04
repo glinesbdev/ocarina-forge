@@ -563,6 +563,20 @@ public partial class BlocksPanel : HSplitContainer
                 Ops = ops,
             };
             item.Property.Visible = item.Op.Visible = change;
+            if (action.Kind == "spawn")
+            {
+                // How many it makes: as many as asked, or at most a number at a time or in all (the number box then shows).
+                var limits = Blocks.SpawnLimits;
+                item.Op.Clear();
+                foreach (var (_, words) in limits) item.Op.AddItem(words);
+                item.Op.Selected = Math.Max(0, Array.FindIndex(limits, entry => entry.Op == action.Op));
+                item.Op.TooltipText = "Each time the rule runs it makes one more. At a time: no more while that many this action made are "
+                    + "still there (one defeated, or gone with its map, makes room). In all: no more after that many, until the mod starts again.";
+                item.Op.Visible = true;
+                item.Number.PlaceholderText = "how many";
+                item.Number.TooltipText = $"A whole number from 1 to {Blocks.MostSpawned} (a mod has at most {Blocks.MostSpawned} actors it made at once).";
+                item.Number.Visible = action.Op.Length > 0;
+            }
             item.ArgChoice.Visible = world;
             // "change [an actor's health] [Enemy_Octorok] [decrease by] [1]": the value, what it is of, how, how much.
             line.First.AddChild(item.Kind);
@@ -605,8 +619,8 @@ public partial class BlocksPanel : HSplitContainer
                     })],
                 }));
             item.ArgChoice.ItemSelected += _ => Try(() => Commit(at));
-            // A flag's number box shows only for "to the number": draw the card again when that changes.
-            if (value?.Arg == ValueArg.Flag) item.Op.ItemSelected += _ => Try(() => ChangeRow(at, _ => Read(at)));
+            // A flag's number box shows only for "to the number", a spawn's only with a limit: draw the card again when that changes.
+            if (value?.Arg == ValueArg.Flag || action.Kind == "spawn") item.Op.ItemSelected += _ => Try(() => ChangeRow(at, _ => Read(at)));
             else item.Op.ItemSelected += _ => Try(() => Commit(at));
             item.ArgChoice.FocusEntered += () => Select(at);
             item.Op.FocusEntered += () => Select(at);
@@ -922,7 +936,9 @@ public partial class BlocksPanel : HSplitContainer
             if (old.Then[k].Kind == "spawn")
             {
                 var was = old.Then[k].At ?? new BlockPlace();
-                then.Add(new BlockAction("spawn", "", item.Name.Text.Trim(), "", "", was with
+                string limit = Blocks.SpawnLimits[Math.Clamp(item.Op.Selected, 0, Blocks.SpawnLimits.Length - 1)].Op;
+                string most = limit.Length == 0 ? "" : item.Number.Text.Trim() is { Length: > 0 } typed ? typed : "1";
+                then.Add(new BlockAction("spawn", "", item.Name.Text.Trim(), most, limit, was with
                 {
                     Side = item.Side is { } side ? Blocks.Sides[Math.Clamp(side.Selected, 0, Blocks.Sides.Length - 1)].Id : was.Side,
                     Distance = item.Distance?.Text.Trim() ?? was.Distance,
