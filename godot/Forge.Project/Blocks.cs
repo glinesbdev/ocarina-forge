@@ -117,6 +117,11 @@ public static class Blocks
         "player.state().life of longshot/player, read when the rule runs", "state.read", BlockStatus.Proven,
         "Run in a game by the owner (2026-12-04): \"if Link's hearts is at least 3\" held and the rule ran. Hearts in hearts (2.5 is two and a half); no Link (the title screen) reads as 0.");
 
+    /// <summary>Link's age now, read when the rule runs: seen working apart from the map.</summary>
+    public static readonly BlockKind AgeIs = new("age-is", "Link's age is",
+        "state().age of longshot/game, read when the rule runs", "state.read", BlockStatus.Proven,
+        "Run in a game by the owner (2026-12-04): \"if Link's age is child\" held for young Link and the rule ran. child or adult.");
+
     /// <summary>An actor is hit (Link too): once a hit, with its size, the life it left, and what and who hit.</summary>
     public static readonly BlockKind ActorHit = new("actor-hit", "an actor is hit",
         "actors.damaged.on(fn, { file }) of longshot/actors", "actors.read", BlockStatus.Proven,
@@ -237,6 +242,7 @@ public static class Blocks
     static BlockKind ReadBlock(string value) => value switch
     {
         "hearts" => HeartsIs,
+        "age" => AgeIs,
         "flag" => FlagIs,
         "map" or "age" => GameIs,
         "magic" => MagicIs,
@@ -366,8 +372,8 @@ public static class Blocks
                 return (BlockStatus.Proven, "make at most a number of actors appear at a time",
                     "Run in a game by the owner (2026-12-04): at most 1 at a time, made again once the last was gone.");
             case "spawn" when action.Op == "total":
-                return (BlockStatus.Preview, "make at most a number of actors appear in all",
-                    "Forge counts every one this action asked for while the mod runs; not run in a game yet.");
+                return (BlockStatus.Proven, "make at most a number of actors appear in all",
+                    "Run in a game by the owner (2026-12-04): at most 1 in all made one cow, and a second Octorok's hit made none.");
             case "spawn" when (action.At?.Kind ?? "link") == "link":
                 return (BlockStatus.Proven, "make an actor appear near Link",
                     "Run in a game by the owner (2026-12-04): Npc_Hylia_Malon_Child was made 2 metres behind Link, facing him, as each Octorok appeared.");

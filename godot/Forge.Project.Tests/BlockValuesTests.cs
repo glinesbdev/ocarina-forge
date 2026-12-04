@@ -68,6 +68,9 @@ public sealed class BlockValuesTests
         Assert.Equal(RowBadge.Preview, Blocks.BadgeOf(Row(BlockValues.Change("rupees", "", "add", "10"))));
         Assert.Equal(RowBadge.Preview, Blocks.BadgeOf(Row(Blocks.Log("x"), new BlockCondition("max-hearts", "", "ge", "3"))));
         Assert.Equal(RowBadge.Preview, Blocks.BadgeOf(Row(Blocks.Log("x"), new BlockCondition("rupees", "", "ge", "3"))));
+        // Link's age was tested in a run; the map was not.
+        Assert.Equal(RowBadge.Proven, Blocks.BadgeOf(Row(Blocks.Log("x"), new BlockCondition("age", "", "eq", "child"))));
+        Assert.Equal(RowBadge.Preview, Blocks.BadgeOf(Row(Blocks.Log("x"), new BlockCondition("map", "", "eq", "HyruleField_Child"))));
     }
 
     [Fact]
