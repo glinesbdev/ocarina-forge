@@ -222,10 +222,11 @@ public sealed class BlocksTests : IDisposable
             Assert.NotEmpty(kind.Api);
             Assert.NotEmpty(kind.Permission);
         });
-        // Only what a game run showed is Proven: the first three blocks and the scaled damage Link takes.
-        Assert.All(new[] { Blocks.FlagChanges, Blocks.NewValue, Blocks.WriteLog, Blocks.DamageTaken }, kind => Assert.Equal(BlockStatus.Proven, kind.Status));
-        Assert.All(new[] { Blocks.MapLoads, Blocks.ItemGranted, Blocks.FlagIs, Blocks.SetFlag, Blocks.GiveItem, Blocks.TakeItem, Blocks.Spawn,
-            Blocks.ChangeLink, Blocks.DamageDealt }, kind => Assert.Equal(BlockStatus.Documented, kind.Status));
+        // Only what a game run showed is Proven: these blocks, the scaled damage Link takes, and the two triggers the owner's runs fired.
+        Assert.All(new[] { Blocks.FlagChanges, Blocks.NewValue, Blocks.WriteLog, Blocks.DamageTaken, Blocks.MapLoads, Blocks.ActorAppears },
+            kind => Assert.Equal(BlockStatus.Proven, kind.Status));
+        Assert.All(new[] { Blocks.ItemGranted, Blocks.FlagIs, Blocks.SetFlag, Blocks.GiveItem, Blocks.TakeItem, Blocks.Spawn,
+            Blocks.ChangeLink, Blocks.DamageDealt }, kind => Assert.Equal(BlockStatus.Preview, kind.Status));
         // The declared permission is what the detector finds in the code.
         Assert.Equal([Blocks.FlagChanges.Permission], ModScripts.Detect(Blocks.Compile([Row()]).Text));
     }
@@ -346,7 +347,7 @@ public sealed class BlocksTests : IDisposable
         Assert.Contains("function held(item: string): number {", more);
         Assert.Contains("import items from \"longshot/items\";", more);
         Assert.Equal(["items.read", "state.read"], ModScripts.Detect(more));
-        Assert.Equal(RowBadge.Documented, Blocks.BadgeOf(nested));
+        Assert.Equal(RowBadge.Preview, Blocks.BadgeOf(nested));
         Assert.Equal("((Link.age == \"child\" && Link.holds(\"Item_Bomb\") >= 1) || Link.rupees != 0) && Link.maxHearts < 3.5", Blocks.ConditionLine(nested.And));
 
         // What each kind of test says is missing.
@@ -560,7 +561,7 @@ public sealed class BlocksTests : IDisposable
         Assert.Contains("changeLink(\"life\", \"sub\", 1);", text);
         Assert.Contains("changeLink(\"rupees\", \"add\", 99);", text);
         // Kept within Link's limits when the change is made: a quarter heart to his most, 0 to his wallet.
-        Assert.Contains("if (what === \"life\") range = [now.life, 1, now.maxLife ?? 80];", text);
+        Assert.Contains("if (what === \"life\") range = [now.life, op === \"set\" ? 0 : 1, now.maxLife ?? 80];", text);
         Assert.Contains("else range = [now.rupees, 0, now.maxRupees ?? 999];", text);
         Assert.Contains("const value = Math.min(Math.max(wanted, range[1]), range[2]);", text);
         // No magic asked for: no flags read for it, and the game module's flags are not imported.
@@ -576,7 +577,7 @@ public sealed class BlocksTests : IDisposable
         // Not in Longshot's docs and not run: the weakest badge.
         Assert.Equal(BlockStatus.Preview, Blocks.ChangeMagic.Status);
         Assert.Equal(RowBadge.Preview, Blocks.BadgeOf(Of(new BlockTrigger("map", ""), Link("magic", "add", "12"))));
-        Assert.Equal(RowBadge.Documented, Blocks.BadgeOf(Of(new BlockTrigger("map", ""), Link("rupees", "add", "12"))));
+        Assert.Equal(RowBadge.Preview, Blocks.BadgeOf(Of(new BlockTrigger("map", ""), Link("rupees", "add", "12"))));
         Assert.Contains("takeItem(\"Item_Bomb\", 2);", text);
         // items.remove needs the items.grant permission, which the detector has to see.
         Assert.Contains("items.grant", ModScripts.Detect(text));
@@ -631,9 +632,9 @@ public sealed class BlocksTests : IDisposable
         Assert.Contains("1 to 999", One(new BlockAction("give-item", Name: "Item_Bomb", Number: "0")));
         Assert.Contains("ame the actor's type", One(new BlockAction("spawn", Name: "", At: new BlockPlace())));
         Assert.Contains("quarters", One(Link("hearts", "add", "2.3")));
-        Assert.Contains("from 0.25 to 20", One(Link("hearts", "set", "21")));
-        // Setting Link's hearts to none is refused: he keeps at least a quarter heart.
-        Assert.Contains("from 0.25 to 20", One(Link("hearts", "set", "0")));
+        Assert.Contains("from 0 to 20", One(Link("hearts", "set", "21")));
+        // Setting Link's hearts to 0 is a trap's instant fall; a change is at least a quarter heart.
+        Assert.Empty(Blocks.ProblemsOf(Of(new BlockTrigger("map", ""), Link("hearts", "set", "0"))));
         Assert.Contains("from 0.25 to 20", One(Link("hearts", "sub", "0")));
         Assert.Contains("whole number", One(Link("rupees", "set", "1.5")));
         Assert.Contains("from 1 to 9999", One(Link("rupees", "sub", "0")));
@@ -685,15 +686,16 @@ public sealed class BlocksTests : IDisposable
     }
 
     [Fact]
-    public void OnlyTheScaledDamageLinkTakesIsProvenTheRestIsDocumented()
+    public void OnlyTheScaledDamageLinkTakesIsProvenTheRestIsPreview()
     {
         Assert.Equal(RowBadge.Proven, Blocks.BadgeOf(new DamageBlock("taken", "", "Enemy_Octorok", "4", "", "", "")));
-        Assert.Equal(RowBadge.Documented, Blocks.BadgeOf(new DamageBlock("taken", "", "", "", "2", "", "")));
-        Assert.Equal(RowBadge.Documented, Blocks.BadgeOf(new DamageBlock("dealt", "", "", "2", "", "", "")));
+        Assert.Equal(RowBadge.Preview, Blocks.BadgeOf(new DamageBlock("taken", "", "", "", "2", "", "")));
+        Assert.Equal(RowBadge.Preview, Blocks.BadgeOf(new DamageBlock("dealt", "", "", "2", "", "", "")));
         Assert.Equal(RowBadge.Error, Blocks.BadgeOf(new DamageBlock("taken", "", "", "", "", "", "")));
         Assert.Equal(RowBadge.Proven, Blocks.BadgeOf(Row()));
-        Assert.Equal(RowBadge.Documented, Blocks.BadgeOf(Of(new BlockTrigger("map", ""), Blocks.Log("x"))));
-        Assert.Equal(RowBadge.Documented, Blocks.BadgeOf(Row() with { Then = [Blocks.Log("x"), new BlockAction("give-item", Name: "Item_Bomb", Number: "1")] }));
+        Assert.Equal(RowBadge.Proven, Blocks.BadgeOf(Of(new BlockTrigger("map", ""), Blocks.Log("x"))));
+        Assert.Equal(["add", "at least"], Blocks.Unconfirmed(new DamageBlock("taken", "", "", "", "2", "1", "")));
+        Assert.Equal(RowBadge.Preview, Blocks.BadgeOf(Row() with { Then = [Blocks.Log("x"), new BlockAction("give-item", Name: "Item_Bomb", Number: "1")] }));
     }
 
     [Fact]
@@ -707,7 +709,7 @@ public sealed class BlocksTests : IDisposable
         var (backRows, backRules) = Blocks.DeserializeAll(Blocks.Serialize(rows, rules));
         Assert.Equal("Item_Bomb", backRows[0].When.Arg);
         Assert.Equal("Weak keese", backRules[0].Name);
-        Assert.Contains("\"format\": 5", File.ReadAllText(Blocks.Path(_project)));
+        Assert.Contains($"\"format\": {Blocks.Format}", File.ReadAllText(Blocks.Path(_project)));
         // Format 1 had one flag, one condition and one log line to a row.
         File.WriteAllText(Blocks.Path(_project), """
             { "format": 1, "rows": [ { "when": { "flag": "Old_Flag" }, "if": { "op": "gt", "value": "2" }, "then": { "text": "hi {value}" }, "name": "Old" } ] }

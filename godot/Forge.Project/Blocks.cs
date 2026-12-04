@@ -24,7 +24,7 @@ public static class Blocks
     /// 4 has conditions of many kinds and groups of them (3's <c>{ flag, op, value }</c> is a test of a flag); 5 makes an actor
     /// appear at a place (4's spawn, a number of metres from Link along x, is that place).
     /// </summary>
-    public const int Format = 5;
+    public const int Format = 6;
     /// <summary>The line every generated file starts with. A file that lacks it is not Forge's to overwrite.</summary>
     public const string Marker = "// Written by Ocarina Forge from mod/.blocks/main.json. Do not edit: change the blocks.";
     /// <summary>Flags one mod listens to before Forge warns (Longshot's limit is 256, all mods together).</summary>
@@ -40,48 +40,48 @@ public static class Blocks
         "flagChanged.on(fn, { flag }) of longshot/game, guarded by flags.has and tried again at mapLoaded", "state.read",
         BlockStatus.Proven, "Heard in a game run for PlayerStatus.* and the Shop_* flags of the Kokiri shop. A change and its change back within one frame are not seen.");
     public static readonly BlockKind MapLoads = new("map-loaded", "a map has loaded",
-        "mapLoaded.on(fn) of longshot/game", "state.read", BlockStatus.Documented,
-        "In Longshot's docs; not run by us. The game says a map is loading, then loaded; a map with no name given means any map.");
+        "mapLoaded.on(fn) of longshot/game", "state.read", BlockStatus.Proven,
+        "Run in a game by the owner: rows for KokiriForest_Child and Market_Child fired as each map loaded. The game says a map is loading, then loaded; a map with no name given means any map.");
     public static readonly BlockKind ItemGranted = new("item-granted", "Link gets an item",
-        "items.granted.on(fn) of longshot/items", "items.read", BlockStatus.Documented,
+        "items.granted.on(fn) of longshot/items", "items.read", BlockStatus.Preview,
         "In Longshot's docs; not run by us. It fires for the game's own gifts and for this mod's grants alike.");
     public static readonly BlockKind NewValue = new("new-value", "the new value is more than / less than / equal to",
         "e.value > N (a plain comparison of the flag's new value)", "none", BlockStatus.Proven, "No permission of its own.");
     public static readonly BlockKind FlagIs = new("flag-is", "a flag is more than / less than / equal to",
-        "flags.get(name) of longshot/game, read when the rule runs", "state.read", BlockStatus.Documented,
+        "flags.get(name) of longshot/game, read when the rule runs", "state.read", BlockStatus.Preview,
         "In Longshot's docs; not run by us. A flag the game does not have reads as 0.");
     public static readonly BlockKind GameIs = new("game-is", "the map / Link's age is",
-        "state().map and state().age of longshot/game, read when the rule runs", "state.read", BlockStatus.Documented,
+        "state().map and state().age of longshot/game, read when the rule runs", "state.read", BlockStatus.Preview,
         "In Longshot's docs; not run by us. The map by the game's own name, such as KokiriForest_Child (as the map list gives it).");
     public static readonly BlockKind LinkIs = new("link-is", "Link's hearts / most hearts / rupees is",
-        "player.state() of longshot/player, read when the rule runs", "state.read", BlockStatus.Documented,
+        "player.state() of longshot/player, read when the rule runs", "state.read", BlockStatus.Preview,
         "In Longshot's docs; not run by us. Hearts in hearts (2.5 is two and a half); no Link (the title screen) reads as 0.");
     public static readonly BlockKind MagicIs = new("magic-is", "Link's magic is",
         "flags.get(\"PlayerStatus.MP\") of longshot/game, read when the rule runs", "state.read", BlockStatus.Preview,
         "Not in Longshot's docs: the game's PlayerStatus.MP counter (a full meter read 480). Reading it was not checked in a game.");
     public static readonly BlockKind ItemHeld = new("item-held", "how many of an item Link holds",
-        "items.held(item) of longshot/items, read when the rule runs", "items.read", BlockStatus.Documented,
+        "items.held(item) of longshot/items, read when the rule runs", "items.read", BlockStatus.Preview,
         "In Longshot's docs; not run by us. An item Link does not have, or no save loaded, reads as 0.");
     public static readonly BlockKind WriteLog = new("write-log", "write to the log",
         "log.info(text) of longshot/log", "none", BlockStatus.Proven, "The line goes to the game's log (start-log.txt). {value}, {previous} and {flag} are filled in.");
     public static readonly BlockKind SetFlag = new("set-flag", "set a flag",
-        "flags.set(name, value) of longshot/game", "state.write", BlockStatus.Documented,
+        "flags.set(name, value) of longshot/game", "state.write", BlockStatus.Preview,
         "In Longshot's docs; not run by us. Only a switch or a counter can be written, only in play, and not a flag on Longshot's deny list: otherwise the log says so.");
     public static readonly BlockKind GiveItem = new("give-item", "give Link an item",
-        "items.grant(item, { count }) of longshot/items", "items.grant", BlockStatus.Documented,
+        "items.grant(item, { count }) of longshot/items", "items.grant", BlockStatus.Preview,
         "In Longshot's docs; not run by us. The item waits until the game can take it (in play, not in a cutscene). The game's own name, such as Item_Bomb.");
     public static readonly BlockKind TakeItem = new("take-item", "take an item from Link",
-        "items.remove(item, { count }) of longshot/items", "items.grant", BlockStatus.Documented,
+        "items.remove(item, { count }) of longshot/items", "items.grant", BlockStatus.Preview,
         "In Longshot's docs; not run by us. Only in play; it takes what Link has, down to none.");
     public static readonly BlockKind Spawn = new("spawn", "make an actor appear",
         "actors.spawn({ type, position, rotation }) of longshot/actors, at a place: near Link (player.state() and his facing from "
-        + "actors.list), a point of a map, or a placed actor's point", "actors.spawn", BlockStatus.Documented,
+        + "actors.list), a point of a map, or a placed actor's point", "actors.spawn", BlockStatus.Preview,
         "In Longshot's docs; not run by us. Needs play; a mod has at most 64 spawned or waiting at once and asks for at most 32 in "
         + "60 frames, and the game makes it up to a second after the ask. A spawned actor goes when its map is left (it is not a "
         + "lasting change). Link's facing comes from his actor's yaw; his left and right follow Longshot's camera docs (x is his "
         + "right); neither was checked in a game.");
     public static readonly BlockKind ChangeLink = new("change-link", "change Link's hearts or rupees",
-        "player.state() then player.set({ life } or { rupees }) of longshot/player", "state.write", BlockStatus.Documented,
+        "player.state() then player.set({ life } or { rupees }) of longshot/player", "state.write", BlockStatus.Preview,
         "In Longshot's docs; setting hearts was seen working by the owner, increase and decrease were not run. Read and changed when "
         + "play goes on: hearts stay from a quarter heart to Link's most, rupees from 0 to what his wallet holds.");
     /// <summary>
@@ -100,23 +100,52 @@ public static class Blocks
         "rules.damageTaken.add({ scale, add, min, max, where }) of longshot/rules", "state.write", BlockStatus.Proven,
         "Multiplying (scale) a hit by the type that dealt it was run in a game by the owner (the damage script). add, min and max are in the docs, not run by us.");
     public static readonly BlockKind DamageDealt = new("damage-dealt", "the damage others take",
-        "rules.damageDealt.add({ scale, add, min, max, where }) of longshot/rules", "state.write", BlockStatus.Documented,
+        "rules.damageDealt.add({ scale, add, min, max, where }) of longshot/rules", "state.write", BlockStatus.Preview,
         "In Longshot's docs; not run by us. The hits every actor but Link takes.");
 
-    public static IReadOnlyList<BlockKind> Triggers { get; } = [FlagChanges, MapLoads, ItemGranted];
+    /// <summary>
+    /// An actor of one actor file appears: the first frame the game updates it. The game makes the actors away from Link
+    /// only as he comes near, so a rule for them waits for this, not for the map to load.
+    /// </summary>
+    public static readonly BlockKind ActorAppears = new("actor-appears", "an actor appears",
+        "actors.spawned.on(fn, { file }) of longshot/actors", "actors.read", BlockStatus.Proven,
+        "Run in a game by the owner: Octoroks, Tektites and the Temple of Time's door each fired it. Fires once for each actor of the file, on its first update: "
+        + "one the game makes again later (an enemy back after a map change) fires again.");
+
+    public static IReadOnlyList<BlockKind> Triggers { get; } = [FlagChanges, MapLoads, ItemGranted, ActorAppears];
     public static IReadOnlyList<BlockKind> Conditions { get; } = [NewValue, FlagIs, GameIs, LinkIs, MagicIs, ItemHeld];
-    public static IReadOnlyList<BlockKind> Actions { get; } = [WriteLog, SetFlag, GiveItem, TakeItem, Spawn, ChangeLink, ChangeMagic];
+    /// <summary>
+    /// An actor's health or whether it is shown, on every actor of one actor file that is there when the rule runs
+    /// (<c>actors.list({ file })</c>), within what the actor has: see <see cref="BlockProperties"/>.
+    /// </summary>
+    public static readonly BlockKind ChangeActor = new("change-actor", "change an actor's",
+        "actors.list({ file }), then actors.setLife(a, n) or actors.setVisible(a, on) of longshot/actors", "actors.write", BlockStatus.Preview,
+        "In Longshot's docs (actors.md, Writing to an actor), not run by us. Health only for an actor with a life component that "
+        + "does not start invincible: town characters start invincible, so they have no health to change.");
+    /// <summary>One of the world's states (Longshot's names: <c>openForest</c>, <c>trialFire</c>...).</summary>
+    public static readonly BlockKind ChangeWorld = new("change-world", "turn a world state on or off",
+        "world.setState(name, on) of longshot/world", "state.write", BlockStatus.Preview,
+        "Each state has its own status: the Kokiri Forest's exit was seen opening in a game; the Door of Time's state is left out "
+        + "(a run showed the door stays shut); the others are in Longshot's docs, not run yet. The game's own logic may write a state back later.");
+    /// <summary>A load-time change of an actor's data (most health, attack, sight, hearing, damage from a weapon).</summary>
+    public static readonly BlockKind TuneActor = new("tune-actor", "from the game's start, an actor's",
+        "a patch of the actor's data file (patches/blocks/...), a changed copy of it for what a patch cannot say", "content.patch",
+        BlockStatus.Preview, "Longshot's typed patches (files.md); the values are the game's own files', checked per actor. Not run in a game.");
+
+    public static IReadOnlyList<BlockKind> Actions { get; } = [WriteLog, SetFlag, GiveItem, TakeItem, Spawn, ChangeLink, ChangeMagic, ChangeActor, ChangeWorld, TuneActor];
 
     /// <summary>The kinds a rule's trigger takes, in the order the choice shows them: kind id and the words after "When".</summary>
     public static readonly (string Kind, string Words, BlockKind Block)[] TriggerKinds =
-        [("flag", "a game flag changes", FlagChanges), ("map", "a map has loaded", MapLoads), ("item", "Link gets an item", ItemGranted)];
+        [("flag", "a game flag changes", FlagChanges), ("map", "a map has loaded", MapLoads), ("item", "Link gets an item", ItemGranted),
+         ("actor", "an actor appears", ActorAppears)];
 
     /// <summary>The kinds of thing a rule does: kind id, the words after "Then", and the block it is.</summary>
     public static readonly (string Kind, string Words, BlockKind Block)[] ActionKinds =
     [
         ("log", "write to the log", WriteLog), ("set-flag", "set a flag", SetFlag), ("give-item", "give Link an item", GiveItem),
         ("take-item", "take an item from Link", TakeItem), ("spawn", "make an actor appear", Spawn),
-        ("link", "change Link's", ChangeLink),
+        ("link", "change Link's", ChangeLink), ("actor", "change an actor's", ChangeActor),
+        ("world", "turn a world state", ChangeWorld),
     ];
 
     /// <summary>
@@ -124,7 +153,7 @@ public static class Blocks
     /// limits, Link's most hearts and his wallet, are read when the change runs). Hearts are in hearts here, quarters in the game.
     /// </summary>
     public static readonly (string Id, string Words, double Least, double Most)[] LinkProperties =
-        [("hearts", "hearts", 0.25, 20), ("rupees", "rupees", 0, 9999), ("magic", "magic", 0, 1000)];
+        [("hearts", "hearts", 0, 20), ("rupees", "rupees", 0, 9999), ("magic", "magic", 0, 1000)];
 
     /// <summary>How a property is changed: id, the words the choice shows, and the operator the row's line of code shows.</summary>
     /// <summary>The kinds of place: id and the words the choice shows.</summary>
@@ -216,6 +245,7 @@ public static class Blocks
         return row.When.Kind switch
         {
             "map" => arg.Length > 0 ? "When " + arg + " loads" : "When a map loads",
+            "actor" => arg.Length > 0 ? "When " + arg + " appears" : "When an actor appears",
             "item" => arg.Length > 0 ? "When Link gets " + arg : "When Link gets an item",
             _ => arg.Length > 0 ? arg : "New rule",
         };
@@ -229,38 +259,108 @@ public static class Blocks
         return (rule.Side == "dealt" ? "Damage others take" : "Damage Link takes") + from;
     }
 
-    /// <summary>The blocks a row is made of, so its badge can say how far they have been seen to work.</summary>
-    static IEnumerable<BlockKind> BlocksOf(BlockRow row)
+    /// <summary>
+    /// The options a row uses, each with its own status, its words and why: the trigger, the value test, each condition's
+    /// subject and each action. An action's status is the option's, not its kind's: setting Link's hearts was run in a
+    /// game, increasing them was not; one world state was seen working, another failed.
+    /// </summary>
+    public static IEnumerable<(BlockStatus Status, string What, string Note)> StatusesOf(BlockRow row)
     {
-        yield return TriggerKinds.FirstOrDefault(item => item.Kind == row.When.Kind).Block ?? FlagChanges;
-        if (row.When.Kind == "flag" && row.If.Op != "any") yield return NewValue;
+        var trigger = TriggerKinds.FirstOrDefault(item => item.Kind == row.When.Kind).Block ?? FlagChanges;
+        yield return (trigger.Status, trigger.Title, trigger.Note);
+        if (row.When.Kind == "flag" && row.If.Op != "any") yield return (NewValue.Status, NewValue.Title, NewValue.Note);
         foreach (var test in Tests(row.And))
-            if (Subjects.FirstOrDefault(item => item.Id == test.Subject).Block is { } block) yield return block;
+            if (Subjects.FirstOrDefault(item => item.Id == test.Subject).Block is { } block) yield return (block.Status, block.Title, block.Note);
         foreach (var action in row.Then)
-            if (action is { Kind: "link", Name: "magic" }) yield return ChangeMagic;
-            else if (ActionKinds.FirstOrDefault(item => item.Kind == action.Kind).Block is { } block) yield return block;
+            if (StatusOf(action) is { } status) yield return status;
     }
 
-    /// <summary>The badge of a row: an error when it is not complete, else the least proven of the blocks it uses.</summary>
+    /// <summary>The status of one action's option, with its words and why; null for an action of no known kind.</summary>
+    public static (BlockStatus Status, string What, string Note)? StatusOf(BlockAction action)
+    {
+        bool zero = ValidNumber(action.Number, out double number) && number == 0;
+        switch (action.Kind)
+        {
+            case "link" when action.Name == "magic":
+                return (ChangeMagic.Status, ChangeMagic.Title, ChangeMagic.Note);
+            case "link" when action is { Name: "hearts", Op: "set" } && zero:
+                return (BlockStatus.Preview, "set Link's hearts to 0",
+                    "Defeats Link with Longshot's player.kill(), which is in Longshot's main (MagicBeanDev/Longshot#3143) but in no release "
+                    + "yet: an older Longshot leaves him at a quarter heart. Not run with a release that has it.");
+            case "link" when action is { Name: "hearts", Op: "set" }:
+                return (BlockStatus.Proven, "set Link's hearts", "Run in a game by the owner.");
+            case "link":
+                string property = LinkProperties.FirstOrDefault(item => item.Id == action.Name).Words ?? action.Name;
+                string op = ChangeOps.FirstOrDefault(item => item.Op == action.Op).Words ?? action.Op;
+                return (BlockStatus.Preview, $"{op} Link's {property}", "In Longshot's docs (writes.md); not run in a game yet.");
+            case "actor" when action is { Text: "health", Op: "set" } && zero:
+                return (BlockStatus.Proven, "defeat an actor (health 0)",
+                    "Run in a game by the owner: Octoroks and Tektites fell at once, the game's death and drops played.");
+            case "actor" when BlockProperties.Property(action.Text) is { } changed:
+                return (changed.Status, $"change an actor's {changed.Words}", changed.Note);
+            case "world" when BlockProperties.World(action.Name) is { } state:
+                return (state.Status, "the world: " + state.Words, state.Note);
+        }
+        return ActionKinds.FirstOrDefault(item => item.Kind == action.Kind).Block is { } block ? (block.Status, block.Title, block.Note) : null;
+    }
+
+    /// <summary>What a row uses that no game run has confirmed yet, in words with why: the warning its badge carries.</summary>
+    public static List<string> Unconfirmed(BlockRow row) =>
+        StatusesOf(row).Where(item => item.Status != BlockStatus.Proven).Select(item => $"{item.What}: {item.Note}").Distinct().ToList();
+
+    /// <summary>What a damage rule uses that no game run has confirmed yet, in words.</summary>
+    public static List<string> Unconfirmed(DamageBlock rule)
+    {
+        var parts = new List<string>();
+        if (rule.Side == "dealt") parts.Add("the damage others take");
+        if (rule.Target.Trim().Length > 0) parts.Add("only hits to " + rule.Target.Trim());
+        if (rule.Add.Trim().Length > 0) parts.Add("add");
+        if (rule.Min.Trim().Length > 0) parts.Add("at least");
+        if (rule.Max.Trim().Length > 0) parts.Add("at most");
+        return parts;
+    }
+
+    /// <summary>The badge of a row: an error when it is not complete, else Proven only when every option it uses is.</summary>
     public static RowBadge BadgeOf(BlockRow row)
     {
         if (ProblemsOf(row).Count > 0) return RowBadge.Error;
-        return BadgeFor(BlocksOf(row).Select(kind => kind.Status));
+        return StatusesOf(row).All(item => item.Status == BlockStatus.Proven) ? RowBadge.Proven : RowBadge.Preview;
     }
 
-    /// <summary>The badge of a damage rule: scale and who dealt it are proven for the hits Link takes; the rest is in the docs only.</summary>
+    /// <summary>The badge of a damage rule: scale and who dealt it are proven for the hits Link takes; the rest is not run yet.</summary>
     public static RowBadge BadgeOf(DamageBlock rule)
     {
         if (ProblemsOf(rule).Count > 0) return RowBadge.Error;
-        bool proven = rule.Side == "taken" && rule.Target.Trim().Length == 0
-            && rule.Add.Trim().Length == 0 && rule.Min.Trim().Length == 0 && rule.Max.Trim().Length == 0;
-        return proven ? RowBadge.Proven : RowBadge.Documented;
+        return Unconfirmed(rule).Count == 0 ? RowBadge.Proven : RowBadge.Preview;
     }
 
-    static RowBadge BadgeFor(IEnumerable<BlockStatus> statuses) => statuses.DefaultIfEmpty(BlockStatus.Proven).Max() switch
+    /// <summary>
+    /// The export's lines for the blocks that use what no game run has confirmed: one line naming each such rule and what
+    /// in it, so the build output says it as the panel's badges do. Rules that are not complete are left out of the code
+    /// and are not named here.
+    /// </summary>
+    public static void ExportWarnings(string projectDir, ICollection<string> warnings)
     {
-        BlockStatus.Proven => RowBadge.Proven, BlockStatus.Documented => RowBadge.Documented, _ => RowBadge.Preview,
-    };
+        BlockFile file;
+        try { file = Read(projectDir); }
+        catch (InvalidOperationException) { return; }
+        var said = new List<string>();
+        foreach (var row in file.Rows)
+        {
+            if (ProblemsOf(row).Count > 0) continue;
+            var parts = StatusesOf(row).Where(item => item.Status != BlockStatus.Proven).Select(item => item.What).Distinct().ToList();
+            if (parts.Count > 0) said.Add($"\"{NameOf(row)}\" ({string.Join(", ", parts)})");
+        }
+        foreach (var rule in file.AllRules)
+        {
+            if (ProblemsOf(rule).Count > 0) continue;
+            var parts = Unconfirmed(rule);
+            if (parts.Count > 0) said.Add($"\"{NameOf(rule)}\" ({string.Join(", ", parts)})");
+        }
+        if (said.Count > 0)
+            warnings.Add("Blocks: these rules use what no game run has confirmed yet, so they may not work as their words say: "
+                + string.Join("; ", said) + ".");
+    }
 
     public static string Path(string projectDir) => System.IO.Path.Combine(ModOverlay.Path(projectDir), Folder, FileName);
 
@@ -274,7 +374,8 @@ public static class Blocks
     /// <summary>A new rule for the kind of trigger, with a log line that suits it.</summary>
     public static BlockRow NewRow(string kind, string arg, string? name) =>
         new(new BlockTrigger(kind, arg), new ValueCondition("any", "0"), [],
-            [Log(kind switch { "map" => "{map} loaded (from {from})", "item" => "got {count} of {item}", _ => "{flag}: {previous} -> {value}" })], name);
+            [Log(kind switch { "map" => "{map} loaded (from {from})", "item" => "got {count} of {item}", "actor" => "{file} appeared",
+                _ => "{flag}: {previous} -> {value}" })], name);
 
     public static BlockAction NewAction(string kind) => kind switch
     {
@@ -283,10 +384,15 @@ public static class Blocks
         "give-item" or "take-item" => new BlockAction(kind, Name: "Item_Bomb", Number: "1"),
         "spawn" => new BlockAction(kind, Name: "", At: new BlockPlace()),
         "link" => new BlockAction(kind, Name: "hearts", Number: "1", Op: "add"),
+        "actor" => new BlockAction(kind, Name: "", Text: "health", Number: "1", Op: "sub"),
+        "world" => new BlockAction(kind, Name: "openForest", Op: "on"),
         _ => throw new ArgumentException("No such action: " + kind),
     };
 
     public static DamageBlock NewRule(string side = "taken") => new(side, "", "", "2", "", "", "");
+
+    /// <summary>A new load-time change: an Octorok's most health set to 4.</summary>
+    public static ActorTuning NewTuning() => new("Enemy_Octorok", "max-health", "set", "4");
 
     /// <summary>
     /// The row waiting for another kind of trigger: its name cleared, its value condition dropped, and a log line that used
@@ -331,6 +437,7 @@ public static class Blocks
             Format = Format,
             Rows = [.. read.Rows.Where(row => row?.When is not null && row.If is not null).Select(Fill)],
             Rules = [.. (read.Rules ?? []).Where(rule => rule is not null)],
+            Tunings = [.. (read.Tunings ?? []).Where(tuning => tuning is not null)],
         };
     }
 
@@ -382,8 +489,13 @@ public static class Blocks
     }
 
     /// <summary>The rows and rules as text, for undo and for comparing.</summary>
-    public static string Serialize(IReadOnlyList<BlockRow> rows, IReadOnlyList<DamageBlock>? rules = null) =>
-        JsonSerializer.Serialize(new { rows, rules = rules ?? [] }, Json);
+    public static string Serialize(IReadOnlyList<BlockRow> rows, IReadOnlyList<DamageBlock>? rules = null,
+        IReadOnlyList<ActorTuning>? tunings = null) =>
+        JsonSerializer.Serialize(new { rows, rules = rules ?? [], tunings = tunings ?? [] }, Json);
+
+    /// <summary>The load-time changes of a <see cref="Serialize"/> text.</summary>
+    public static List<ActorTuning> DeserializeTunings(string text) =>
+        Normalise(Migrate(JsonNode.Parse(text) as JsonObject ?? new JsonObject()).Deserialize<BlockFile>(Json)).AllTunings;
 
     /// <summary>The rows of a <see cref="Serialize"/> text.</summary>
     public static List<BlockRow> Deserialize(string text) => DeserializeAll(text).Rows;
@@ -414,7 +526,7 @@ public static class Blocks
     /// <summary>The words that can be put in a log line for a kind of trigger.</summary>
     public static string[] HolesOf(string kind) => kind switch
     {
-        "map" => ["map", "from"], "item" => ["item", "count"], _ => ["value", "previous", "flag"],
+        "map" => ["map", "from"], "item" => ["item", "count"], "actor" => ["file", "key"], _ => ["value", "previous", "flag"],
     };
 
     /// <summary>
@@ -512,6 +624,10 @@ public static class Blocks
             case "item":
                 if (arg.Length > 0 && !TypeName.IsMatch(arg)) problems.Add("An item's name has letters, digits and _ only, such as Item_Bomb (or leave it empty for any item).");
                 break;
+            case "actor":
+                // Every actor of the game would be hundreds a map: the rule names one actor file.
+                if (!TypeName.IsMatch(arg)) problems.Add("Name the actor's file, such as Enemy_Octorok (letters, digits and _).");
+                break;
             default:
                 problems.Add("Choose what the rule waits for.");
                 break;
@@ -578,6 +694,20 @@ public static class Blocks
                         else if (!ValidNumber(at.X, out _) || !ValidNumber(at.Y, out _) || !ValidNumber(at.Z, out _)) Say("the point is not three numbers.");
                     }
                     else Say("choose where it appears.");
+                    break;
+                case "actor":
+                    if (!TypeName.IsMatch(action.Name.Trim())) Say("name the actor's file, such as Enemy_Octorok (letters, digits and _).");
+                    var changed = BlockProperties.LiveProperties.FirstOrDefault(item => item.Id == action.Text);
+                    if (changed is null) { Say("choose what of the actor to change."); break; }
+                    if (!changed.Ops.Contains(action.Op)) { Say($"choose how its {changed.Words} changes."); break; }
+                    // Set to 0 defeats the actor; a change is at least 1.
+                    if (changed.Id == "health")
+                        CheckNumber(problems, label.Length == 0 ? "Health" : $"{label} (health)", action.Number, action.Op == "set" ? 0 : 1, changed.Most, whole: true);
+                    break;
+                case "world":
+                    if (BlockProperties.World(action.Name) is not { } state) Say("choose the world's state.");
+                    else if (state.Status == BlockStatus.LeftOut) Say($"\"{state.Words}\" is left out: {state.Note}");
+                    if (action.Op is not ("on" or "off")) Say("choose on or off.");
                     break;
                 case "link":
                     var property = LinkProperties.FirstOrDefault(item => item.Id == action.Name);
@@ -740,6 +870,11 @@ public static class Blocks
             "sub" => $"decrease Link's {action.Name} by {action.Number.Trim()}",
             _ => $"set Link's {action.Name} to {action.Number.Trim()}",
         },
+        "actor" => action.Text == "shown"
+            ? $"{(action.Op == "off" ? "hide" : "show")} every {action.Name.Trim()} here"
+            : $"{BlockProperties.OpWords(action.Op).Split(' ')[0]} the health of every {action.Name.Trim()} here"
+                + (action.Op == "set" ? $" to {action.Number.Trim()}" : $" by {action.Number.Trim()}"),
+        "world" => $"turn {action.Name} {(action.Op == "off" ? "off" : "on")}",
         _ => action.Kind,
     };
 
@@ -751,6 +886,9 @@ public static class Blocks
     {
         "link" => $"Link.{action.Name} {ChangeOps.FirstOrDefault(item => item.Op == action.Op).Code ?? "="} {action.Number.Trim()}",
         "spawn" => $"spawn(\"{action.Name.Trim()}\", {PlaceLine(action.At ?? new BlockPlace())})",
+        "actor" => action.Text == "shown" ? $"{action.Name.Trim()}.shown {(action.Op == "off" ? "= false" : "= true")}"
+            : $"{action.Name.Trim()}.health {ChangeOps.FirstOrDefault(item => item.Op == action.Op).Code ?? "="} {action.Number.Trim()}",
+        "world" => $"world.{action.Name} = {(action.Op == "off" ? "false" : "true")}",
         _ => "",
     };
 
@@ -782,6 +920,7 @@ public static class Blocks
         string text = row.When.Kind switch
         {
             "map" => arg.Length > 0 ? $"When {arg} has loaded" : "When a map has loaded",
+            "actor" => $"When {arg} appears",
             "item" => arg.Length > 0 ? $"When Link gets {arg}" : "When Link gets an item",
             _ => $"When {arg} changes",
         };
@@ -852,6 +991,10 @@ public static class Blocks
         "spawn" => $"spawnAt({Quote(action.Name.Trim())}, () => {PlaceCode(action.At ?? new BlockPlace())});",
         "link" => $"changeLink({Quote(action.Name switch { "hearts" => "life", "magic" => "magic", _ => "rupees" })}, {Quote(action.Op)}, "
             + $"{(action.Name == "hearts" ? (double.Parse(action.Number.Trim(), CultureInfo.InvariantCulture) * 4).ToString("R", CultureInfo.InvariantCulture) : Number(action.Number))});",
+        "actor" => action.Text == "shown"
+            ? $"showActors({Quote(action.Name.Trim())}, {(action.Op == "off" ? "false" : "true")});"
+            : $"changeActors({Quote(action.Name.Trim())}, {Quote(action.Op)}, {Number(action.Number)});",
+        "world" => $"setWorld({Quote(action.Name)}, {(action.Op == "off" ? "false" : "true")});",
         _ => "",
     };
 
@@ -904,7 +1047,7 @@ public static class Blocks
         var done = complete.Select(i => rows[i]).ToList();
         var actions = done.SelectMany(row => row.Then.Select(action => action.Kind)).ToHashSet();
         bool flagRows = done.Any(row => row.When.Kind == "flag"), mapRows = done.Any(row => row.When.Kind == "map"),
-            itemRows = done.Any(row => row.When.Kind == "item");
+            itemRows = done.Any(row => row.When.Kind == "item"), actorRows = done.Any(row => row.When.Kind == "actor");
         var tested = done.SelectMany(row => Tests(row.And)).Select(test => test.Subject).ToHashSet();
         bool reads = tested.Contains("flag"), readsGame = tested.Contains("map") || tested.Contains("age"),
             readsLink = tested.Overlaps(["hearts", "max-hearts", "rupees"]), readsMagic = tested.Contains("magic"),
@@ -912,9 +1055,14 @@ public static class Blocks
         bool setsFlags = actions.Contains("set-flag"), spawns = actions.Contains("spawn"),
             setsLink = actions.Contains("link"),
             changesMagic = done.Any(row => row.Then.Any(action => action is { Kind: "link", Name: "magic" })),
+            killsLink = done.Any(row => row.Then.Any(action => action is { Kind: "link", Name: "hearts", Op: "set" }
+                && ValidNumber(action.Number, out double hearts) && hearts == 0)),
             gives = actions.Contains("give-item"), takes = actions.Contains("take-item");
+        var actorActions = done.SelectMany(row => row.Then).Where(action => action.Kind == "actor").ToList();
+        bool changesHealth = actorActions.Any(action => action.Text != "shown"), shows = actorActions.Any(action => action.Text == "shown"),
+            setsWorld = actions.Contains("world");
         // The game queues a given item itself; the other changes it refuses outside play.
-        bool waits = setsFlags || takes || spawns || setsLink;
+        bool waits = setsFlags || takes || spawns || setsLink || changesHealth || shows || setsWorld;
 
         var game = new List<string>();
         if (flagRows || reads || setsFlags || changesMagic || readsMagic) game.Add("flags");
@@ -926,7 +1074,8 @@ public static class Blocks
         if (done.Count > 0) code.Add("import log from \"longshot/log\";");
         if (itemRows || gives || takes || readsItems) code.Add("import items from \"longshot/items\";");
         if (spawns || setsLink || readsLink) code.Add("import player from \"longshot/player\";");
-        if (spawns) code.Add("import actors from \"longshot/actors\";");
+        if (spawns || changesHealth || shows || actorRows) code.Add("import actors from \"longshot/actors\";");
+        if (setsWorld) code.Add("import world from \"longshot/world\";");
         var sides = completeRules.Select(j => rules[j].Side).Distinct().Order(StringComparer.Ordinal).ToList();
         if (sides.Count > 0)
             code.Add($"import {{ {string.Join(", ", sides.Select(side => side == "dealt" ? "damageDealt" : "damageTaken"))} }} from \"longshot/rules\";");
@@ -1127,6 +1276,107 @@ public static class Blocks
                 "",
             ]);
         }
+        if (changesHealth)
+            code.AddRange(
+            [
+                "// The health of every actor of one actor file that is here: set to, increased by or decreased by an amount, read",
+                "// when the change is made and kept up to the actor's most. Set to 0 defeats it: a hit from Link at or above its life",
+                "// through the game's own damage path, so its death and drops play (the mods' damage rules apply to it too). An increase",
+                "// or decrease stops at 1. An actor without health (no life component, or one that starts invincible, as town",
+                "// characters do) is left as it is.",
+                "// A hit the actor does not take (one just made is not ready for it: the game drops a hit not taken in three frames) is",
+                "// given again every few frames until it falls, for about two seconds.",
+                "type Falling = { file: string; tries: number; wait: number };",
+                "const falling: Record<string, Falling> = {};",
+                "let fallingWatch = false;",
+                "function defeat(a: ReturnType<typeof actors.list>[number], file: string): boolean {",
+                "  if (falling[a.key]) return true;",
+                "  const source = actors.list({ type: \"Player\", limit: 1 })[0]?.actor ?? a.actor;",
+                "  if (!actors.damage(a.actor, 65535, source)) return false;",
+                "  falling[a.key] = { file, tries: 1, wait: 10 };",
+                "  if (!fallingWatch) {",
+                "    fallingWatch = true;",
+                "    update.on(() => {",
+                "      for (const key of Object.keys(falling)) {",
+                "        const f = falling[key];",
+                "        if (--f.wait > 0) continue;",
+                "        try {",
+                "          const [now] = actors.list({ key, limit: 1 });",
+                "          if (!now || now.life == null || now.life < 1) { delete falling[key]; continue; }",
+                "          if (f.tries >= 12) { log.warn(`A ${f.file} did not fall after ${f.tries} hits.`); delete falling[key]; continue; }",
+                "          const source = actors.list({ type: \"Player\", limit: 1 })[0]?.actor ?? now.actor;",
+                "          if (state().mode === \"play\" && actors.damage(now.actor, 65535, source)) f.tries++;",
+                "          f.wait = 10;",
+                "        } catch (err) {",
+                "          log.warn(`Cannot defeat ${f.file}: ${err}`);",
+                "          delete falling[key];",
+                "        }",
+                "      }",
+                "    });",
+                "  }",
+                "  return true;",
+                "}",
+                "",
+                "function changeActors(file: string, op: string, amount: number) {",
+                "  inPlay(() => {",
+                "    let changed = 0, defeated = 0, refused = 0, seen = 0;",
+                "    try {",
+                "      for (const a of actors.list({ file, limit: 1024 })) {",
+                "        seen++;",
+                "        if (a.life == null || a.maxLife == null || a.life < 1 || a.maxLife < 1) continue;",
+                "        const wanted = op === \"set\" ? amount : op === \"add\" ? a.life + amount : a.life - amount;",
+                "        const value = Math.min(a.maxLife, Math.max(op === \"set\" ? 0 : 1, Math.round(wanted)));",
+                "        if (value === 0) {",
+                "          if (defeat(a, file)) defeated++; else refused++;",
+                "          continue;",
+                "        }",
+                "        if (value === a.life) continue;",
+                "        if (actors.setLife(a.actor, value)) changed++; else refused++;",
+                "      }",
+                "    } catch (err) {",
+                "      log.warn(`Cannot change ${file}: ${err}`);",
+                "      return;",
+                "    }",
+                "    // (Said every time, so the log tells whether the rule ran and what the game took.)",
+                "    if (defeated > 0) log.info(`Hit ${defeated} ${file} to defeat it (the game plays its death).`);",
+                "    if (changed > 0) log.info(`Changed the health of ${changed} ${file}.`);",
+                "    if (refused > 0) log.warn(`The game did not take the change of ${refused} ${file} (not in play, or it cannot be hurt now).`);",
+                "    if (defeated + changed + refused === 0)",
+                "      log.info(seen === 0 ? `No ${file} is here.` : `None of the ${seen} ${file} here had health to change.`);",
+                "  });",
+                "}",
+                "",
+            ]);
+        if (shows)
+            code.AddRange(
+            [
+                "// Shows or hides every actor of one actor file that is here (a hidden one still collides and acts).",
+                "function showActors(file: string, shown: boolean) {",
+                "  inPlay(() => {",
+                "    try {",
+                "      for (const a of actors.list({ file, limit: 1024 })) actors.setVisible(a.actor, shown);",
+                "    } catch (err) {",
+                "      log.warn(`Cannot ${shown ? \"show\" : \"hide\"} ${file}: ${err}`);",
+                "    }",
+                "  });",
+                "}",
+                "",
+            ]);
+        if (setsWorld)
+            code.AddRange(
+            [
+                "// A state of the world (Longshot's names): the game's own logic may write it back later.",
+                "function setWorld(name: string, on: boolean) {",
+                "  inPlay(() => {",
+                "    try {",
+                "      if (!world.setState(name, on)) log.warn(`${name} was not set.`);",
+                "    } catch (err) {",
+                "      log.warn(`Cannot set ${name}: ${err}`);",
+                "    }",
+                "  });",
+                "}",
+                "",
+            ]);
         if (setsLink)
         {
             // Magic is a pair of the game's counters, read and written as flags; hearts and rupees are Link's own fields.
@@ -1134,6 +1384,7 @@ public static class Blocks
             code.AddRange(
             [
                 "// Link's hearts (life, in quarters)" + (changesMagic ? ", rupees or magic" : " or rupees") + ": set to, increased by or decreased by an amount. Read",
+                "// (Hearts set to 0 is a life of 0: a trap's instant fall; a decrease stops at a quarter heart.)",
                 "// when the change is made, so changes that waited add up. Hearts stay from a quarter heart to Link's most; rupees",
                 "// from 0 to his wallet" + (changesMagic ? "; magic from 0 to PlayerStatus.MPMax (0 before he has magic)." : "."),
                 "// The game makes a write after the frame, so a second change in the same frame starts from what the first wrote.",
@@ -1143,6 +1394,20 @@ public static class Blocks
                 "    try {",
                 "      const now = player.state();",
                 "      if (!now) { log.warn(\"Cannot change Link: there is no Link.\"); return; }",
+                .. (killsLink ?
+                new[]
+                {
+                    "      // Hearts set to 0 defeats him with the game's own deadly hit (player.kill), where this Longshot has it: his",
+                    "      // death plays, then a fairy or the game over. A life of 0 written would leave him at a quarter heart.",
+                    "      if (what === \"life\" && op === \"set\" && amount === 0) {",
+                    "        const kill = (player as unknown as { kill?: () => boolean }).kill;",
+                    "        if (typeof kill === \"function\") {",
+                    "          if (!kill.call(player)) log.warn(\"Link was not defeated: not in play, or his life is 0 already.\");",
+                    "          return;",
+                    "        }",
+                    "        log.warn(\"This Longshot has no player.kill, so Link is left at a quarter heart.\");",
+                    "      }",
+                } : []),
                 "      // A field this build of the game lacks reads null: the most falls back to 20 hearts and 999 rupees.",
                 "      let range: [number | null, number, number];",
             ]);
@@ -1152,9 +1417,9 @@ public static class Blocks
                     "      if (what === \"magic\") {",
                     "        if (!flags.has(\"PlayerStatus.MP\") || !flags.has(\"PlayerStatus.MPMax\")) { log.warn(\"Cannot change Link's magic: this game has no PlayerStatus.MP.\"); return; }",
                     "        range = [flags.get(\"PlayerStatus.MP\"), 0, flags.get(\"PlayerStatus.MPMax\")];",
-                    "      } else if (what === \"life\") range = [now.life, 1, now.maxLife ?? 80];",
+                    "      } else if (what === \"life\") range = [now.life, op === \"set\" ? 0 : 1, now.maxLife ?? 80];",
                 ]);
-            else code.Add("      if (what === \"life\") range = [now.life, 1, now.maxLife ?? 80];");
+            else code.Add("      if (what === \"life\") range = [now.life, op === \"set\" ? 0 : 1, now.maxLife ?? 80];");
             code.AddRange(
             [
                 "      else range = [now.rupees, 0, now.maxRupees ?? 999];",
@@ -1195,13 +1460,14 @@ public static class Blocks
             {
                 "map" => "mapLoaded.on((e) => {",
                 "item" => "items.granted.on((e) => {",
+                "actor" => "actors.spawned.on((e) => {",
                 _ => $"when({Quote(arg)}, (e) => {{",
             });
             string indent = checks.Count > 0 ? "    " : "  ";
             if (checks.Count > 0) code.Add($"  if ({string.Join(" && ", checks)}) {{");
             foreach (var action in row.Then) code.Add(indent + ActionCode(action, kind, arg));
             if (checks.Count > 0) code.Add("  }");
-            code.Add("});");
+            code.Add(kind == "actor" ? $"}}, {{ file: {Quote(arg)} }});" : "});");
             lines[i] = (from, code.Count);
             code.Add("");
         }
@@ -1245,7 +1511,9 @@ public static class Blocks
     /// Keeps the rows and rules and writes the script made from them, which the entry module imports. A script that was
     /// changed by hand (no marker, or not as Forge wrote it) is not overwritten: the new code goes to <c>mod/.blocks/main.new.ts</c>.
     /// </summary>
-    public static BlocksSync Save(string projectDir, IReadOnlyList<BlockRow> rows, IReadOnlyList<DamageBlock>? rules = null)
+    /// <param name="tunings">The load-time changes; null keeps the ones the file has.</param>
+    public static BlocksSync Save(string projectDir, IReadOnlyList<BlockRow> rows, IReadOnlyList<DamageBlock>? rules = null,
+        IReadOnlyList<ActorTuning>? tunings = null)
     {
         rules ??= [];
         var code = Compile(rows, rules);
@@ -1285,7 +1553,8 @@ public static class Blocks
         Directory.CreateDirectory(json);
         RunJournal.Writing(Path(projectDir));
         string hash = written ? Hash(code.Text) : previous.Written ?? "";
-        File.WriteAllText(Path(projectDir), JsonSerializer.Serialize(new BlockFile(Format, [.. rows], hash.Length == 0 ? null : hash, [.. rules]), Json));
+        File.WriteAllText(Path(projectDir), JsonSerializer.Serialize(new BlockFile(Format, [.. rows], hash.Length == 0 ? null : hash, [.. rules],
+            [.. tunings ?? previous.AllTunings]), Json));
         return new BlocksSync(code, written, message);
     }
 

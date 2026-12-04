@@ -73,6 +73,29 @@ public partial class BlocksData : Node
 
     public event Action? Changed;
 
+    static Dictionary<string, ActorFacts>? s_facts;
+    static string s_factsFor = "";
+    DumpFolder? _dump;
+
+    /// <summary>What each actor the lists offer has that a block can change (its life, attack...), read from the dump.</summary>
+    public IReadOnlyDictionary<string, ActorFacts> Facts { get; private set; } = new Dictionary<string, ActorFacts>();
+    public bool FactsReady { get; private set; }
+
+    /// <summary>The facts of one actor: from the list read, else read now from its pack. Null without a dump.</summary>
+    public ActorFacts? FactsOf(string actor)
+    {
+        if (Facts.TryGetValue(actor, out var facts)) return facts;
+        if (_dump is null || !CharacterEdits.ValidName(actor)) return null;
+        try { return ActorFacter.Read(_dump, actor); }
+        catch (Exception ex) when (ex is IOException or ImportException or InvalidOperationException) { return null; }
+    }
+
+    /// <summary>The actors of the list that have <paramref name="property"/> (with a damage rate's weapon), each with its value now.</summary>
+    public IEnumerable<(string Name, string Note)> ActorsWith(string property, string arg = "") =>
+        Actors.Where(actor => !Facts.TryGetValue(actor.Name, out var facts) || BlockProperties.Missing(facts, property, arg) is null)
+            .Select(actor => Facts.TryGetValue(actor.Name, out var facts) && BlockProperties.Now(facts, property, arg) is { } now
+                ? (actor.Name, $"{actor.Note} · {now.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture)}") : actor);
+
     string _project = "";
 
     public void Load(string project)
@@ -81,6 +104,8 @@ public partial class BlocksData : Node
         string dumpPath = "";
         try { dumpPath = ManifestStore.LoadRequest(project).Dump; }
         catch (Exception ex) when (ex is IOException or InvalidOperationException or ImportException) { }
+        try { _dump = dumpPath.Length > 0 ? DumpFolder.Open(dumpPath) : null; }
+        catch (Exception ex) when (ex is IOException or ImportException or InvalidOperationException or UnauthorizedAccessException) { _dump = null; }
         LoadMaps(dumpPath);
         if (s_catalog is not null && s_catalogFor == dumpPath && s_members is not null)
         {
@@ -141,6 +166,7 @@ public partial class BlocksData : Node
         if (s_maps is not null && s_items is not null && s_actors is not null && s_actorNames is not null && s_mapsFor == dumpPath)
         {
             UseNames(s_maps, s_items, s_actors, s_actorNames);
+            LoadFacts(dumpPath, s_actors);
             return;
         }
         var work = Task.Run(() =>
@@ -167,6 +193,35 @@ public partial class BlocksData : Node
             (s_maps, s_items, s_actors, s_actorNames) = (read.Maps, read.Items, read.Actors, read.Every);
             s_mapsFor = dumpPath;
             UseNames(read.Maps, read.Items, read.Actors, read.Every);
+            Changed?.Invoke();
+            LoadFacts(dumpPath, read.Actors);
+        }).CallDeferred());
+    }
+
+    void LoadFacts(string dumpPath, List<(string Name, string Note)> actors)
+    {
+        if (s_facts is not null && s_factsFor == dumpPath)
+        {
+            Facts = s_facts;
+            FactsReady = true;
+            return;
+        }
+        var work = Task.Run(() =>
+        {
+            try
+            {
+                var dump = DumpFolder.Open(dumpPath);
+                return actors.ToDictionary(actor => actor.Name, actor => ActorFacter.Read(dump, actor.Name), StringComparer.Ordinal);
+            }
+            catch (Exception ex) when (ex is IOException or ImportException or InvalidOperationException or UnauthorizedAccessException) { return null; }
+        });
+        work.ContinueWith(done => Callable.From(() =>
+        {
+            if (done.IsFaulted || done.Result is not { } read) return;
+            s_facts = read;
+            s_factsFor = dumpPath;
+            Facts = read;
+            FactsReady = true;
             Changed?.Invoke();
         }).CallDeferred());
     }

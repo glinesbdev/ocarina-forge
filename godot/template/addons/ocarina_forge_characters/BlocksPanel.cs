@@ -57,6 +57,16 @@ public partial class BlocksPanel : HSplitContainer
         public ForgeButton Up = null!, Down = null!;
     }
 
+    sealed class TuningView
+    {
+        public ForgeCard Panel = null!;
+        public LineEdit Actor = null!, Value = null!, Name = null!;
+        public OptionButton Property = null!, Weapon = null!, Op = null!;
+        public Label Now = null!;
+        public ForgeError Error = null!;
+        public ForgeButton Up = null!, Down = null!;
+    }
+
     readonly VBoxContainer _list = new() { SizeFlagsHorizontal = SizeFlags.ExpandFill };
     readonly CodeEdit _code = new()
     {
@@ -66,6 +76,9 @@ public partial class BlocksPanel : HSplitContainer
     readonly ForgeButton _add = ForgeUi.Button(ForgeButtonKind.Primary, "Add a row", "Add", "Add a rule: when, if, then.", "AddRow");
     readonly ForgeButton _addRule = ForgeUi.Button(ForgeButtonKind.Secondary, "Add a damage rule", "Add",
         "Add an always rule that changes the damage of a hit: more, less, or kept between two numbers.", "AddRule");
+    readonly ForgeButton _addTuning = ForgeUi.Button(ForgeButtonKind.Secondary, "Add a load-time change", "Add",
+        "Change an actor's data from the game's start: its most health, attack power, sight, hearing, or the damage a weapon "
+        + "does to it. Written as a patch of the game's data file, and only offered for what the actor has.", "AddTuning");
     readonly ForgeButton _undo = ForgeUi.Button(ForgeButtonKind.Icon, "", "UndoRedo", "Undo the last change", "Undo");
     readonly ForgeButton _redo = ForgeUi.Button(ForgeButtonKind.Icon, "", "Redo", "Redo the change that was undone", "Redo");
     readonly ForgeButton _convert = ForgeUi.Button(ForgeButtonKind.Secondary, "Convert to script", "Save",
@@ -88,8 +101,13 @@ public partial class BlocksPanel : HSplitContainer
     string _project = "";
     List<BlockRow> _rows = [];
     List<DamageBlock> _rules = [];
+    List<ActorTuning> _tunings = [];
     readonly List<RowView> _views = [];
     readonly List<RuleView> _ruleViews = [];
+    readonly List<TuningView> _tuningViews = [];
+
+    /// <summary>Every card: the rows, then the damage rules, then the load-time changes.</summary>
+    int Cards => _rows.Count + _rules.Count + _tunings.Count;
     readonly List<string> _undone = [], _done = [];
     /// <summary>The selected card: a row's index, or the rows' count plus a damage rule's index.</summary>
     int _selected = -1;
@@ -106,6 +124,7 @@ public partial class BlocksPanel : HSplitContainer
         left.Tools.AddChild(_undo);
         left.Tools.AddChild(_redo);
         left.Tools.AddChild(ForgeUi.Divider());
+        left.Tools.AddChild(_addTuning);
         left.Tools.AddChild(_addRule);
         left.Tools.AddChild(_add);
         var scroll = new ScrollContainer
@@ -132,6 +151,7 @@ public partial class BlocksPanel : HSplitContainer
 
         _add.Pressed += () => Try(() => Change((rows, _) => rows.Add(Blocks.NewRow()), _rows.Count));
         _addRule.Pressed += () => Try(() => Change((_, rules) => rules.Add(Blocks.NewRule()), _rows.Count + _rules.Count));
+        _addTuning.Pressed += () => Try(() => ChangeTunings(tunings => tunings.Add(Blocks.NewTuning()), Cards));
         _undo.Pressed += () => Try(() => Step(_done, _undone));
         _redo.Pressed += () => Try(() => Step(_undone, _done));
         _convert.Pressed += () => Try(ConvertToScript);
@@ -155,12 +175,13 @@ public partial class BlocksPanel : HSplitContainer
         var file = Blocks.Read(project);
         _rows = file.Rows;
         _rules = file.AllRules;
+        _tunings = file.AllTunings;
         _done.Clear();
         _undone.Clear();
         _selected = -1;
         Rebuild();
         ShowCode(Blocks.Compile(_rows, _rules));
-        _status.Text = _rows.Count + _rules.Count == 0 ? "" : "Edit a sentence where it is read. Every change is saved as you make it.";
+        _status.Text = Cards == 0 ? "" : "Edit a sentence where it is read. Every change is saved as you make it.";
     });
 
     /// <summary>Adds a row that listens to a flag, for the Character tab's "React with a block".</summary>
@@ -175,14 +196,27 @@ public partial class BlocksPanel : HSplitContainer
     /// <summary>Makes a change to the rows and rules, keeps it for undo, saves, and draws the list again.</summary>
     void Change(Action<List<BlockRow>, List<DamageBlock>> make, int select)
     {
-        _done.Add(Blocks.Serialize(_rows, _rules));
+        _done.Add(Blocks.Serialize(_rows, _rules, _tunings));
         _undone.Clear();
         var rows = new List<BlockRow>(_rows);
         var rules = new List<DamageBlock>(_rules);
         make(rows, rules);
         _rows = rows;
         _rules = rules;
-        _selected = Math.Min(select, _rows.Count + _rules.Count - 1);
+        _selected = Math.Min(select, Cards - 1);
+        Save();
+        Rebuild();
+    }
+
+    /// <summary>Makes a change to the load-time changes (one added, taken away or moved), as <see cref="Change"/> does.</summary>
+    void ChangeTunings(Action<List<ActorTuning>> make, int select)
+    {
+        _done.Add(Blocks.Serialize(_rows, _rules, _tunings));
+        _undone.Clear();
+        var tunings = new List<ActorTuning>(_tunings);
+        make(tunings);
+        _tunings = tunings;
+        _selected = Math.Min(select, Cards - 1);
         Save();
         Rebuild();
     }
@@ -193,24 +227,26 @@ public partial class BlocksPanel : HSplitContainer
     void Step(List<string> from, List<string> to)
     {
         if (from.Count == 0) return;
-        to.Add(Blocks.Serialize(_rows, _rules));
+        to.Add(Blocks.Serialize(_rows, _rules, _tunings));
         (_rows, _rules) = Blocks.DeserializeAll(from[^1]);
+        _tunings = Blocks.DeserializeTunings(from[^1]);
         from.RemoveAt(from.Count - 1);
-        _selected = Math.Min(_selected, _rows.Count + _rules.Count - 1);
+        _selected = Math.Min(_selected, Cards - 1);
         Save();
         Rebuild();
     }
 
     void Save()
     {
-        var sync = Blocks.Save(_project, _rows, _rules);
+        var sync = Blocks.Save(_project, _rows, _rules, _tunings);
+        for (int t = 0; t < _tuningViews.Count && t < _tunings.Count; t++) ShowTuning(t, _tunings[t]);
         ShowCode(sync.Code);
         for (int i = 0; i < _views.Count && i < _rows.Count; i++) ShowProblems(i, sync.Code.Problems[i]);
         for (int j = 0; j < _ruleViews.Count && j < _rules.Count; j++) ShowRuleProblems(j, sync.Code.Problems[_rows.Count + j]);
         for (int i = 0; i < _views.Count && i < _rows.Count; i++) Badge(i, _rows[i]);
         for (int j = 0; j < _ruleViews.Count && j < _rules.Count; j++) RuleBadge(j, _rules[j]);
         var needed = ModScripts.DetectAll(_project);
-        string permission = needed.Count > 0 && ModScripts.Permissions(_project).Intersect(needed).Any() && _rows.Count + _rules.Count > 0
+        string permission = needed.Count > 0 && ModScripts.Permissions(_project).Intersect(needed).Any() && Cards > 0
             ? "\nIt asks the player to allow: " + string.Join(", ", needed.Where(item => !item.EndsWith(".read", StringComparison.Ordinal) || item == "state.read"))
               + " (the game asks once)." : "";
         _status.Text = sync.Message + permission + (sync.Code.Warnings.Count > 0 ? "\n" + string.Join("\n", sync.Code.Warnings) : "");
@@ -226,6 +262,7 @@ public partial class BlocksPanel : HSplitContainer
         Blocks.Convert(_project, name);
         _rows = [];
         _rules = [];
+        _tunings = [];
         _done.Clear();
         _undone.Clear();
         Rebuild();
@@ -247,8 +284,9 @@ public partial class BlocksPanel : HSplitContainer
         }
         _views.Clear();
         _ruleViews.Clear();
+        _tuningViews.Clear();
         _list.AddThemeConstantOverride("separation", ForgeUi.Px(ForgeUi.CardGap));
-        if (_rows.Count + _rules.Count == 0) _list.AddChild(_empty);
+        if (Cards == 0) _list.AddChild(_empty);
         for (int i = 0; i < _rows.Count; i++)
         {
             var view = Build(i);
@@ -261,6 +299,13 @@ public partial class BlocksPanel : HSplitContainer
             _ruleViews.Add(view);
             _list.AddChild(view.Panel);
         }
+        for (int t = 0; t < _tunings.Count; t++)
+        {
+            var view = BuildTuning(t);
+            _tuningViews.Add(view);
+            _list.AddChild(view.Panel);
+        }
+        for (int t = 0; t < _tuningViews.Count; t++) ShowTuning(t, _tunings[t]);
         var problems = Blocks.Compile(_rows, _rules).Problems;
         for (int i = 0; i < _views.Count; i++) ShowProblems(i, problems[i]);
         for (int j = 0; j < _ruleViews.Count; j++) ShowRuleProblems(j, problems[_rows.Count + j]);
@@ -279,6 +324,10 @@ public partial class BlocksPanel : HSplitContainer
         "give-item" => ("item", "The game's own name for the item, such as Item_Bomb.", "how many", "1 to 999."),
         "take-item" => ("item", "The game's own name for the item, such as Item_Bomb.", "how many", "1 to 999."),
         "spawn" => ("actor type", "The game's name for the actor, such as Enemy_Octorok: pick one from the list (enemies, characters, animals, objects, chests, items, weapons).", "", ""),
+        "actor" => ("actor's file", "The actor's file, such as Enemy_Octorok: every one of them that is there when the rule runs changes. "
+            + "The list offers only the actors that have what is chosen (a town character has no health), with the value they start with.",
+            "amount", "A whole number, in the game's own health points (an Octorok has 1, a Stalfos 18), kept up to the actor's most. "
+            + "Set to 0 defeats it (a hit from Link through the game's own damage, so its death and drops play: a trap); an increase or decrease stops at 1."),
         _ => ("", "", "", ""),
     };
 
@@ -289,7 +338,9 @@ public partial class BlocksPanel : HSplitContainer
         "magic" => ("magic", "A whole number, in the game's own magic points: a full meter read 480. Magic stays from 0 to his most "
             + "(PlayerStatus.MPMax, 0 before he has magic). It holds only with a Longshot that writes Link's own magic record "
             + "(pull request MagicBeanDev/Longshot#3123): without it the game puts its own magic back on the next frame."),
-        _ => ("hearts", "In hearts, by quarters (0.5 is half a heart). Link keeps at least a quarter heart and never goes above his most."),
+        _ => ("hearts", "In hearts, by quarters (0.5 is half a heart), never above his most. Set to 0 defeats him with the game's own deadly hit "
+            + "(player.kill: his death plays, then a fairy or the game over) on a Longshot that has it; on one without it he is left at a quarter heart. "
+            + "An increase or decrease keeps at least a quarter heart, so a block that takes hearts never kills him by surprise."),
     };
 
     /// <summary>
@@ -436,11 +487,13 @@ public partial class BlocksPanel : HSplitContainer
         view.Arg = new LineEdit
         {
             Text = row.When.Arg, SizeFlagsHorizontal = SizeFlags.ExpandFill,
-            PlaceholderText = row.When.Kind switch { "map" => "any map", "item" => "any item", _ => "flag name" },
+            PlaceholderText = row.When.Kind switch { "map" => "any map", "item" => "any item", "actor" => "actor's file", _ => "flag name" },
             TooltipText = row.When.Kind switch
             {
                 "map" => "The game's name for a map, with its age, such as KokiriForest_Child: pick one from the list. Empty means every map.",
                 "item" => "The game's own name for an item, such as Item_Bomb. Empty means every item.",
+                "actor" => "The actor's file, such as Enemy_Octorok: the rule runs as each one appears (the game makes actors away from "
+                    + "Link only as he comes near, so a map-loaded rule misses them). Pick one from the list.",
                 _ => "The game's name for the flag, such as Shop_SelectItemIndex or PlayerStatus.Life.",
             },
         };
@@ -479,18 +532,27 @@ public partial class BlocksPanel : HSplitContainer
             var line = new ForgeRow(ForgeRole.Then, k == 0 ? "Then" : "Also") { JoinNext = k < row.Then.Count - 1 };
             int actionAt = Math.Max(0, Array.FindIndex(Blocks.ActionKinds, item => item.Kind == action.Kind));
             var (nameHint, nameTip, numberHint, numberTip) = Fields(action.Kind);
-            bool link = action.Kind == "link";
+            bool link = action.Kind == "link", actor = action.Kind == "actor", world = action.Kind == "world";
             if (link) (numberHint, numberTip) = LinkFields(action.Name);
+            var live = BlockProperties.LiveProperties.FirstOrDefault(entry => entry.Id == action.Text) ?? BlockProperties.LiveProperties[0];
+            if (actor && live.Id != "health") numberHint = "";
+            string[] ops = actor ? live.Ops : world ? ["on", "off"] : Blocks.ChangeOps.Select(entry => entry.Op).ToArray();
             var item = new ActionView
             {
                 Kind = Choice(Blocks.ActionKinds.Select(entry => entry.Words), actionAt, Blocks.ActionKinds[actionAt].Block.Api),
-                Property = Choice(Blocks.LinkProperties.Select(entry => entry.Words),
-                    Math.Max(0, Array.FindIndex(Blocks.LinkProperties, entry => entry.Id == action.Name)), "What of Link to change."),
-                Op = Choice(Blocks.ChangeOps.Select(entry => entry.Words),
-                    Math.Max(0, Array.FindIndex(Blocks.ChangeOps, entry => entry.Op == action.Op)), "Set it, or change it from what it is when the rule runs."),
+                Property = actor
+                    ? Choice(BlockProperties.LiveProperties.Select(entry => entry.Words), Math.Max(0, Array.IndexOf(BlockProperties.LiveProperties, live)), live.Note)
+                    : world
+                        ? Choice(BlockProperties.OfferedWorldStates.Select(entry => entry.Listed),
+                            Math.Max(0, Array.FindIndex(BlockProperties.OfferedWorldStates, entry => entry.Id == action.Name)),
+                            BlockProperties.World(action.Name)?.Note ?? Blocks.ChangeWorld.Note)
+                        : Choice(Blocks.LinkProperties.Select(entry => entry.Words),
+                            Math.Max(0, Array.FindIndex(Blocks.LinkProperties, entry => entry.Id == action.Name)), "What of Link to change."),
+                Op = Choice(ops.Select(op => actor && live.Id == "shown" ? (op == "on" ? "to shown" : "to hidden") : BlockProperties.OpWords(op)),
+                    Math.Max(0, Array.IndexOf(ops, action.Op)), "Set it, or change it from what it is when the rule runs."),
                 Code = new Label
                 {
-                    Text = Blocks.CodeLine(action), Visible = link || action.Kind == "spawn", Name = "Code",
+                    Text = Blocks.CodeLine(action), Visible = link || actor || world || action.Kind == "spawn", Name = "Code",
                     TooltipText = "The action as a line of code.",
                 },
                 Text = new LineEdit
@@ -511,12 +573,18 @@ public partial class BlocksPanel : HSplitContainer
                 },
                 Remove = ForgeUi.Button(ForgeButtonKind.Icon, "", "Remove", "Take this away", "RemoveAction"),
             };
-            item.Property.Visible = item.Op.Visible = link;
+            item.Property.Visible = item.Op.Visible = link || actor || world;
             line.First.AddChild(item.Kind);
-            line.Second.AddChild(item.Property);
-            line.Second.AddChild(item.Op);
+            // "change an actor's [health] of [Enemy_Octorok] [decrease by] [1]": the property, then whose, then how.
+            if (actor) line.Second.AddChild(item.Property);
+            else
+            {
+                line.Second.AddChild(item.Property);
+                line.Second.AddChild(item.Op);
+            }
             line.Second.AddChild(item.Text);
             line.Second.AddChild(item.Name);
+            if (actor) line.Second.AddChild(item.Op);
             line.Second.AddChild(item.Number);
             line.Second.AddChild(item.Code);
             line.Second.AddChild(item.Remove);
@@ -529,11 +597,22 @@ public partial class BlocksPanel : HSplitContainer
             else if (action.Kind is "give-item" or "take-item") AttachItems(item.Name, at);
             else if (action.Kind == "spawn")
                 FlagSuggest.AttachNames(item.Name, "ActorList", () => _data.Actors.Select(actor => (actor.Name, actor.Note, false)), () => Try(() => Commit(at)));
+            else if (actor)
+                FlagSuggest.AttachNames(item.Name, "ActorList", () => _data.ActorsWith(live.Id).Select(entry => (entry.Name, entry.Note, false)), () => Try(() => Commit(at)));
             item.Kind.ItemSelected += chosen => Try(() => ChangeRow(at, r =>
                 r with { Then = [.. r.Then.Select((entry, idx) => idx == index ? Blocks.NewAction(Blocks.ActionKinds[(int)chosen].Kind) : entry)] }));
             // Hearts and rupees take different numbers, so the box's words change with the property: draw the card again.
             item.Property.ItemSelected += chosen => Try(() => ChangeRow(at, r =>
-                r with { Then = [.. Read(at).Then.Select((entry, idx) => idx == index ? entry with { Name = Blocks.LinkProperties[(int)chosen].Id } : entry)] }));
+                r with
+                {
+                    Then = [.. Read(at).Then.Select((entry, idx) => idx != index ? entry : entry.Kind switch
+                    {
+                        // Another property takes other changes: its first one, and the amount box only for health.
+                        "actor" => entry with { Text = BlockProperties.LiveProperties[(int)chosen].Id, Op = BlockProperties.LiveProperties[(int)chosen].Ops[0] },
+                        "world" => entry with { Name = BlockProperties.OfferedWorldStates[(int)chosen].Id },
+                        _ => entry with { Name = Blocks.LinkProperties[(int)chosen].Id },
+                    })],
+                }));
             item.Op.ItemSelected += _ => Try(() => Commit(at));
             item.Op.FocusEntered += () => Select(at);
             item.Property.FocusEntered += () => Select(at);
@@ -582,6 +661,8 @@ public partial class BlocksPanel : HSplitContainer
         else if (row.When.Kind == "map")
             FlagSuggest.AttachNames(view.Arg, "MapList", () => _data.Maps.Select(map => (map.Name, map.Note, false)), () => Try(() => Commit(at)));
         else if (row.When.Kind == "item") AttachItems(view.Arg, at);
+        else if (row.When.Kind == "actor")
+            FlagSuggest.AttachNames(view.Arg, "ActorList", () => _data.Actors.Select(actor => (actor.Name, actor.Note, false)), () => Try(() => Commit(at)));
         foreach (var edit in new[] { view.Arg, view.Value, view.Name })
         {
             edit.TextSubmitted += _ => Try(() => Commit(at));
@@ -669,28 +750,147 @@ public partial class BlocksPanel : HSplitContainer
         return view;
     }
 
-    /// <summary>The badge of a row: Proven, Documented, Preview or an error, with the words of the API under its tooltip.</summary>
+    /// <summary>
+    /// A load-time change's card: "From the game's start, [actor]'s [property] ([weapon]) [set to] [value]", with the
+    /// value the game's data gives it now, and the reason when the actor has not got that property.
+    /// </summary>
+    TuningView BuildTuning(int at)
+    {
+        var tuning = _tunings[at];
+        int combined = _rows.Count + _rules.Count + at;
+        var property = BlockProperties.Property(tuning.Property) is { Live: false } found ? found : BlockProperties.LoadProperties[0];
+        var view = new TuningView { Panel = new ForgeCard(tuning.Name ?? "", true, BlockProperties.Describe(tuning)) { Name = $"Tuning{at + 1}" } };
+        view.Name = view.Panel.NameEdit!;
+        view.Up = ForgeUi.Button(ForgeButtonKind.Icon, "", "MoveUp", "Move this change up", "Up");
+        view.Up.Disabled = at == 0;
+        view.Down = ForgeUi.Button(ForgeButtonKind.Icon, "", "MoveDown", "Move this change down", "Down");
+        view.Down.Disabled = at == _tunings.Count - 1;
+        var delete = ForgeUi.Button(ForgeButtonKind.Danger, "", "Remove", "Delete this change", "Delete");
+        view.Panel.AddAction(view.Up);
+        view.Panel.AddAction(view.Down);
+        view.Panel.AddAction(delete);
+
+        var from = new ForgeRow(ForgeRole.When, "From the game's start") { JoinNext = true };
+        view.Actor = new LineEdit
+        {
+            Name = "TuningActor", Text = tuning.Actor, PlaceholderText = "actor's file", SizeFlagsHorizontal = SizeFlags.ExpandFill,
+            TooltipText = "The actor's file, such as Enemy_Octorok. The list offers only the actors that have what is chosen, with the "
+                + "value the game gives them. A file several actors share changes for all of them; the build output names them.",
+        };
+        from.Second.AddChild(view.Actor);
+        view.Panel.Body.AddChild(from);
+
+        var then = new ForgeRow(ForgeRole.Then, "Its");
+        view.Property = Choice(BlockProperties.LoadProperties.Select(entry => entry.Words),
+            Math.Max(0, Array.IndexOf(BlockProperties.LoadProperties, property)), property.Note);
+        view.Property.Name = "TuningProperty";
+        then.First.AddChild(view.Property);
+        view.Weapon = Choice(ActorFacter.Weapons, Math.Max(0, Array.IndexOf(ActorFacter.Weapons, tuning.Arg)),
+            "The weapon or attack whose damage to the actor changes (its rate: 1 is the game's usual, 0 none, 2 double).");
+        view.Weapon.Name = "TuningWeapon";
+        view.Weapon.Visible = property.Arg.Length > 0;
+        then.Second.AddChild(view.Weapon);
+        view.Op = Choice(property.Ops.Select(BlockProperties.OpWords), Math.Max(0, Array.IndexOf(property.Ops, tuning.Op)),
+            "Set it, or change it from what the game's data gives it.");
+        view.Op.Name = "TuningOp";
+        then.Second.AddChild(view.Op);
+        view.Value = new LineEdit
+        {
+            Name = "TuningValue", Text = tuning.Value, PlaceholderText = "amount", CustomMinimumSize = new Vector2(ForgeUi.Px(90), 0),
+            TooltipText = property.Whole ? "A whole number (multiply by may have a fraction)." : "A number; metres for sight and hearing.",
+        };
+        then.Second.AddChild(view.Value);
+        view.Now = new Label { Name = "TuningNow" };
+        view.Now.AddThemeColorOverride("font_color", new Color(1, 1, 1, 0.6f));
+        then.Second.AddChild(view.Now);
+        view.Panel.Body.AddChild(then);
+        view.Error = new ForgeError();
+        view.Panel.Body.AddChild(view.Error);
+
+        int index = at;
+        FlagSuggest.AttachNames(view.Actor, "ActorList", () => _data.ActorsWith(ReadTuning(index).Property, ReadTuning(index).Arg)
+            .Select(entry => (entry.Name, entry.Note, false)), () => Try(() => CommitTuning(index)));
+        view.Up.Pressed += () => Try(() => ChangeTunings(list => (list[index - 1], list[index]) = (list[index], list[index - 1]), combined - 1));
+        view.Down.Pressed += () => Try(() => ChangeTunings(list => (list[index + 1], list[index]) = (list[index], list[index + 1]), combined + 1));
+        delete.Pressed += () => Try(() => ChangeTunings(list => list.RemoveAt(index), combined));
+        // Another property takes other changes and maybe a weapon: draw the card again.
+        view.Property.ItemSelected += chosen => Try(() => ChangeTunings(list =>
+            list[index] = ReadTuning(index) with { Property = BlockProperties.LoadProperties[(int)chosen].Id, Op = BlockProperties.LoadProperties[(int)chosen].Ops[0] }, combined));
+        view.Weapon.ItemSelected += _ => Try(() => CommitTuning(index));
+        view.Op.ItemSelected += _ => Try(() => CommitTuning(index));
+        foreach (var edit in new[] { view.Actor, view.Value, view.Name })
+        {
+            edit.TextSubmitted += _ => Try(() => CommitTuning(index));
+            edit.FocusExited += () => Try(() => CommitTuning(index));
+            edit.TextChanged += _ => Try(() => { if (!_building && index < _tuningViews.Count) ShowTuning(index, ReadTuning(index)); });
+            edit.FocusEntered += () => Select(combined);
+        }
+        view.Panel.GuiInput += input =>
+        {
+            if (input is InputEventMouseButton { Pressed: true }) Select(combined);
+        };
+        return view;
+    }
+
+    ActorTuning ReadTuning(int at)
+    {
+        var view = _tuningViews[at];
+        var old = _tunings[at];
+        var property = BlockProperties.Property(old.Property) is { Live: false } found ? found : BlockProperties.LoadProperties[0];
+        string name = Blocks.CleanName(view.Name.Text);
+        return new ActorTuning(view.Actor.Text.Trim(), property.Id, property.Ops[Math.Clamp(view.Op.Selected, 0, property.Ops.Length - 1)],
+            view.Value.Text.Trim(), property.Arg.Length > 0 ? ActorFacter.Weapons[Math.Clamp(view.Weapon.Selected, 0, ActorFacter.Weapons.Length - 1)] : "",
+            name.Length == 0 ? null : name);
+    }
+
+    void CommitTuning(int at)
+    {
+        if (_building || at >= _tuningViews.Count || at >= _tunings.Count) return;
+        var now = ReadTuning(at);
+        ShowTuning(at, now);
+        if (now == _tunings[at]) return;
+        _done.Add(Blocks.Serialize(_rows, _rules, _tunings));
+        _undone.Clear();
+        _tunings[at] = now;
+        Save();
+    }
+
+    /// <summary>A load-time change's problems (the game's data checked when it is read), its value now, its title and badge.</summary>
+    void ShowTuning(int at, ActorTuning tuning)
+    {
+        if (at >= _tuningViews.Count) return;
+        var view = _tuningViews[at];
+        var facts = tuning.Actor.Trim().Length > 0 ? _data.FactsOf(tuning.Actor.Trim()) : null;
+        var problems = facts is null ? BlockProperties.ProblemsOf(tuning) : BlockProperties.ProblemsOf(tuning, facts);
+        view.Error.Say(problems);
+        double? now = facts is null ? null : BlockProperties.Now(facts, tuning.Property, tuning.Arg);
+        view.Now.Text = now is { } value ? "now " + value.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture) : "";
+        view.Name.PlaceholderText = BlockProperties.Describe(tuning);
+        if (problems.Count > 0) view.Panel.Badge.Set(ForgeStatus.Error, "Not complete", "This change is left out of the mod until its problems are fixed.");
+        else view.Panel.Badge.Set(ForgeStatus.Preview, "Preview", Blocks.TuneActor.Note);
+    }
+
+    /// <summary>The badge of a row: Proven, Preview (with what is not confirmed under its tooltip) or an error.</summary>
     void Badge(int at, BlockRow row)
     {
         if (at >= _views.Count) return;
-        ShowBadge(_views[at].Panel.Badge, Blocks.BadgeOf(row), "Seen working in a game run: the blocks of this rule were run by the owner.",
-            "In Longshot's docs, not run by us yet: at least one block of this rule is only documented.");
+        ShowBadge(_views[at].Panel.Badge, Blocks.BadgeOf(row), "Seen working in a game run: everything this rule uses was run by the owner.",
+            "Not confirmed in a game yet, so it may not work as its words say:\n- " + string.Join("\n- ", Blocks.Unconfirmed(row)));
     }
 
     void RuleBadge(int at, DamageBlock rule)
     {
         if (at >= _ruleViews.Count) return;
         ShowBadge(_ruleViews[at].Panel.Badge, Blocks.BadgeOf(rule), "The scaled damage Link takes was run in a game by the owner: " + Blocks.DamageTaken.Note,
-            "In Longshot's docs, not run by us yet: " + Blocks.DamageTaken.Note);
+            "Not confirmed in a game yet: " + string.Join(", ", Blocks.Unconfirmed(rule)) + ". " + Blocks.DamageTaken.Note);
     }
 
-    static void ShowBadge(ForgeBadge badge, RowBadge kind, string proven, string documented)
+    static void ShowBadge(ForgeBadge badge, RowBadge kind, string proven, string preview)
     {
         switch (kind)
         {
             case RowBadge.Proven: badge.Set(ForgeStatus.Proven, "Proven", proven); break;
-            case RowBadge.Documented: badge.Set(ForgeStatus.Documented, "Documented", documented); break;
-            case RowBadge.Preview: badge.Set(ForgeStatus.Preview, "Preview", "Longshot marks a block of this rule Preview, so it may change."); break;
+            case RowBadge.Preview: badge.Set(ForgeStatus.Preview, "Preview", preview); break;
             default: badge.Set(ForgeStatus.Error, "Not complete", "This rule is left out of the code until its problems are fixed."); break;
         }
     }
@@ -735,6 +935,19 @@ public partial class BlocksPanel : HSplitContainer
                 }));
                 continue;
             }
+            if (old.Then[k].Kind == "actor")
+            {
+                var property = BlockProperties.LiveProperties.FirstOrDefault(entry => entry.Id == old.Then[k].Text) ?? BlockProperties.LiveProperties[0];
+                then.Add(new BlockAction("actor", property.Id, item.Name.Text.Trim(), item.Number.Text.Trim(),
+                    property.Ops[Math.Clamp(item.Op.Selected, 0, property.Ops.Length - 1)]));
+                continue;
+            }
+            if (old.Then[k].Kind == "world")
+            {
+                then.Add(new BlockAction("world", "", BlockProperties.OfferedWorldStates[Math.Clamp(item.Property.Selected, 0, BlockProperties.OfferedWorldStates.Length - 1)].Id,
+                    "", item.Op.Selected == 1 ? "off" : "on"));
+                continue;
+            }
             then.Add(old.Then[k].Kind == "link"
                 ? new BlockAction("link", "", Blocks.LinkProperties[Math.Clamp(item.Property.Selected, 0, Blocks.LinkProperties.Length - 1)].Id,
                     item.Number.Text.Trim(), Blocks.ChangeOps[Math.Clamp(item.Op.Selected, 0, Blocks.ChangeOps.Length - 1)].Op)
@@ -761,7 +974,7 @@ public partial class BlocksPanel : HSplitContainer
         _views[at].Name.PlaceholderText = Blocks.NameOf(now with { Name = null });
         ShowCodeLines(at, now);
         if (Blocks.Serialize([now]) == Blocks.Serialize([_rows[at]])) return;
-        _done.Add(Blocks.Serialize(_rows, _rules));
+        _done.Add(Blocks.Serialize(_rows, _rules, _tunings));
         _undone.Clear();
         _rows[at] = now;
         Save();
@@ -774,7 +987,7 @@ public partial class BlocksPanel : HSplitContainer
         _ruleViews[at].Target.Visible = now.Side == "dealt";
         _ruleViews[at].Name.PlaceholderText = Blocks.NameOf(now with { Name = null });
         if (now == _rules[at]) return;
-        _done.Add(Blocks.Serialize(_rows, _rules));
+        _done.Add(Blocks.Serialize(_rows, _rules, _tunings));
         _undone.Clear();
         _rules[at] = now;
         Save();
@@ -819,6 +1032,7 @@ public partial class BlocksPanel : HSplitContainer
         if (_views[at].Arg.Text.Trim() is { Length: > 0 } flag && _rows.Count > at && _rows[at].When.Kind == "flag" && UnknownFlag(flag) is { } note) lines.Add(note);
         if (_views[at].Arg.Text.Trim() is { Length: > 0 } map && _rows.Count > at && _rows[at].When.Kind == "map" && UnknownMap(map) is { } mapNote) lines.Add(mapNote);
         if (_views[at].Arg.Text.Trim() is { Length: > 0 } got && _rows.Count > at && _rows[at].When.Kind == "item" && UnknownItem(got) is { } gotNote) lines.Add(gotNote);
+        if (_views[at].Arg.Text.Trim() is { Length: > 0 } appears && _rows.Count > at && _rows[at].When.Kind == "actor" && UnknownActor(appears) is { } appearsNote) lines.Add(appearsNote);
         for (int k = 0; k < _views[at].Actions.Count && _rows.Count > at && k < _rows[at].Then.Count; k++)
             if (_rows[at].Then[k].Kind is "give-item" or "take-item" && _views[at].Actions[k].Name.Text.Trim() is { Length: > 0 } item
                 && UnknownItem(item) is { } itemNote)
@@ -826,6 +1040,9 @@ public partial class BlocksPanel : HSplitContainer
             else if (_rows[at].Then[k].Kind == "spawn" && _views[at].Actions[k].Name.Text.Trim() is { Length: > 0 } actor
                 && UnknownActor(actor) is { } actorNote)
                 lines.Add((_views[at].Actions.Count > 1 ? $"Action {k + 1}: " : "") + actorNote);
+            else if (_rows[at].Then[k].Kind == "actor" && _views[at].Actions[k].Name.Text.Trim() is { Length: > 0 } changed
+                && _data.FactsOf(changed) is { } facts && BlockProperties.Missing(facts, _rows[at].Then[k].Text) is { } missing)
+                lines.Add((_views[at].Actions.Count > 1 ? $"Action {k + 1}: " : "") + "Note: " + missing + " This action changes nothing.");
         _views[at].Error.Say(lines);
         _views[at].Error.AddThemeColorOverride("font_color", problems.Count > 0 ? ForgeUi.ErrorColor : new Color(1f, 0.85f, 0.45f));
     }
@@ -971,6 +1188,7 @@ public partial class BlocksPanel : HSplitContainer
     void Rewarn()
     {
         for (int i = 0; i < _views.Count && i < _rows.Count; i++) ShowProblems(i, Blocks.ProblemsOf(_rows[i]));
+        for (int t = 0; t < _tuningViews.Count && t < _tunings.Count; t++) ShowTuning(t, _tunings[t]);
     }
 
     void Select(int at)
@@ -1004,5 +1222,6 @@ public partial class BlocksPanel : HSplitContainer
         _marked = [.. marked];
         for (int i = 0; i < _views.Count; i++) _views[i].Panel.Selected = i == _selected;
         for (int j = 0; j < _ruleViews.Count; j++) _ruleViews[j].Panel.Selected = _rows.Count + j == _selected;
+        for (int t = 0; t < _tuningViews.Count; t++) _tuningViews[t].Panel.Selected = _rows.Count + _rules.Count + t == _selected;
     }
 }

@@ -428,6 +428,23 @@ public static class DataEdits
     }
 
     /// <summary>A copy of a file with the values only it can hold. The mod's patches change the rest of it.</summary>
+    /// <summary>
+    /// A file's values as an edit of them is written (hash keys as <c>0x</c> text, whole numbers as <see cref="long"/>),
+    /// to change and give <see cref="Patches"/> beside the file as read.
+    /// </summary>
+    public static object? Editable(object? root)
+    {
+        using var document = JsonDocument.Parse(Write(root)?.ToJsonString() ?? "null");
+        return Read(document.RootElement);
+    }
+
+    /// <summary>
+    /// A copy of the game's file at <paramref name="path"/> (a RomFS path, or a pack's path and a file in it) with the
+    /// values no patch can say, for a mod to hold.
+    /// </summary>
+    public static GameCopy CopyWith(DumpFolder dump, string path, byte[] original, List<FileValue> values) =>
+        Copy(dump, path, original, values);
+
     static GameCopy Copy(DumpFolder dump, string path, byte[] original, List<FileValue> values)
     {
         object? root = Byml.Load(original);
