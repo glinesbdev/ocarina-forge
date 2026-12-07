@@ -576,10 +576,10 @@ public sealed class BlocksTests : IDisposable
         Assert.Contains("flags.set(\"PlayerStatus.MP\", value)", magic);
         Assert.Contains("import { flags, mapLoaded, state, update } from \"longshot/game\";", magic);
         Assert.Contains("state.write", ModScripts.Detect(magic));
-        // Not in Longshot's docs and not run: the weakest badge.
-        Assert.Equal(BlockStatus.Preview, Blocks.ChangeMagic.Status);
-        Assert.Equal(RowBadge.Preview, Blocks.BadgeOf(Of(new BlockTrigger("map", ""), Link("magic", "add", "12"))));
-        Assert.Equal(RowBadge.Preview, Blocks.BadgeOf(Of(new BlockTrigger("map", ""), Link("rupees", "add", "12"))));
+        // Not in Longshot's docs, but run in a game (2026-12-07, v4.0.0's #3123): set, decreased and increased, each held.
+        Assert.Equal(BlockStatus.Proven, Blocks.ChangeMagic.Status);
+        Assert.Equal(RowBadge.Proven, Blocks.BadgeOf(Of(new BlockTrigger("map", ""), Link("magic", "add", "12"))));
+        Assert.Equal(RowBadge.Proven, Blocks.BadgeOf(Of(new BlockTrigger("map", ""), Link("rupees", "add", "12"))));
         Assert.Contains("takeItem(\"Item_Bomb\", 2);", text);
         // items.remove needs the items.grant permission, which the detector has to see.
         Assert.Contains("items.grant", ModScripts.Detect(text));

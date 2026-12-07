@@ -51,15 +51,15 @@ public sealed class BlockEventsTests : IDisposable
         Assert.Equal("New rule", Blocks.NameOf(Blocks.NewRow("flag", "", null)));
         // An actor's hit and Link's were run in a game (2026-12-04), a defeat too (2026-12-07); not all a hit brings.
         Assert.All(new[] { Blocks.ActorHit, Blocks.LinkHit, Blocks.ActorDefeated }, kind => Assert.Equal(BlockStatus.Proven, kind.Status));
-        // What a hit brings, each on its own: its size, what hit and who dealt it were seen; the life it left, whose hit and what
-        // it was hit with were not (the last two need a Longshot with #3231).
+        // What a hit brings, each on its own: its size, what hit, who dealt it, whose hit and what it was hit with were seen (the
+        // last two with a Longshot with #3231, 2026-12-07); the life it left was not.
         var hit = Blocks.NewRow("hit", "Enemy_Tektite_Blue", null);
         Assert.Equal(["the log's {life}"], Blocks.StatusesOf(hit).Where(item => item.Status != BlockStatus.Proven).Select(item => item.What));
         Assert.Equal(RowBadge.Proven, Blocks.BadgeOf(hit with { Then = [BlockValues.Change("hearts", "", "sub", "1")] }));
         Assert.Equal(RowBadge.Proven, Blocks.BadgeOf(hit with { Then = [BlockValues.Change("hearts", "", "sub", "1")], And = [new BlockCondition("event.owner", "", "eq", "Player")] }));
         Assert.Equal(RowBadge.Preview, Blocks.BadgeOf(hit with { Then = [BlockValues.Change("hearts", "", "sub", "1")], And = [new BlockCondition("event.life", "", "eq", "0")] }));
-        var whose = hit with { And = [new BlockCondition("event.kind", "", "eq", "player")] };
-        Assert.Equal(RowBadge.Preview, Blocks.BadgeOf(whose));
+        var whose = hit with { Then = [BlockValues.Change("hearts", "", "sub", "1")], And = [new BlockCondition("event.kind", "", "eq", "player")] };
+        Assert.Equal(RowBadge.Proven, Blocks.BadgeOf(whose));
         Assert.Contains(Blocks.SubjectsFor("hit"), item => item.Id == "event.kind");
         Assert.Contains(Blocks.SubjectsFor("link-hit"), item => item.Id == "event.with");
     }
@@ -73,7 +73,7 @@ public sealed class BlockEventsTests : IDisposable
         };
         Assert.Empty(Blocks.ProblemsOf(bombed));
         Assert.Equal(RowBadge.Preview, Blocks.BadgeOf(bombed));
-        Assert.Contains(Blocks.Unconfirmed(bombed), item => item.StartsWith("what it was hit with:") && item.Contains("#3231"));
+        Assert.DoesNotContain(Blocks.Unconfirmed(bombed), item => item.StartsWith("what it was hit with:"));
         string code = Blocks.Compile([bombed]).Text;
         Assert.Contains("  if (e.sourceKind === \"player\" && e.damageType === \"bomb\") {", code);
         Assert.Contains("if whose hit is player and what it was hit with is bomb", Blocks.Describe(bombed));
@@ -84,7 +84,7 @@ public sealed class BlockEventsTests : IDisposable
         Assert.Contains(Blocks.ProblemsOf(bombed with { And = [new BlockCondition("event.kind", "", "eq", "link")] }), item => item.Contains("one of player, other"));
         var logged = Blocks.NewRow("link-hit", "", null) with { Then = [Blocks.Log("hit with {with} by {kind}")] };
         Assert.Contains("log.info(`hit with ${e.damageType} by ${e.sourceKind}`);", Blocks.Compile([logged]).Text);
-        Assert.Equal(BlockStatus.Preview, Blocks.StatusesOf(logged).First(item => item.What == "the log's {with}").Status);
+        Assert.Equal(BlockStatus.Proven, Blocks.StatusesOf(logged).First(item => item.What == "the log's {with}").Status);
         // Each kind of damage Longshot has is on the list once, with what deals it.
         Assert.Equal(18, BlockEvents.HitWith.Select(item => item.Name).Distinct().Count());
         Assert.Equal("the Bow's arrows: fire and light arrows too", BlockEvents.HitWithNote("arrow"));

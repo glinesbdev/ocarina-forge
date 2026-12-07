@@ -65,7 +65,7 @@ public sealed class BlockValuesTests
         Assert.Equal(RowBadge.Proven, Blocks.BadgeOf(Row(BlockValues.Change("rupees", "", "set", "10"))));
         Assert.Equal(RowBadge.Proven, Blocks.BadgeOf(Row(Blocks.Log("{hearts}"))));
         // Not run: his rupees increased, his most hearts or rupees tested.
-        Assert.Equal(RowBadge.Preview, Blocks.BadgeOf(Row(BlockValues.Change("rupees", "", "add", "10"))));
+        Assert.Equal(RowBadge.Proven, Blocks.BadgeOf(Row(BlockValues.Change("rupees", "", "add", "10"))));
         Assert.Equal(RowBadge.Preview, Blocks.BadgeOf(Row(Blocks.Log("x"), new BlockCondition("max-hearts", "", "ge", "3"))));
         Assert.Equal(RowBadge.Preview, Blocks.BadgeOf(Row(Blocks.Log("x"), new BlockCondition("rupees", "", "ge", "3"))));
         // Link's age was tested in a run; the map was not.
