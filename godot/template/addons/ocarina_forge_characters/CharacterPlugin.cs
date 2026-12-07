@@ -14,6 +14,8 @@ public partial class CharacterPlugin : EditorPlugin
 
     public override void _EnterTree()
     {
+        // (so a build in the editor can unload this code: OcarinaForge.Project.AssemblyUnload)
+        OcarinaForge.Project.AssemblyUnload.Register();
         if (!HasMapProject()) return;
         _workspace = new CharacterWorkspace { Visible = false };
         EditorInterface.Singleton.GetEditorMainScreen().AddChild(_workspace);

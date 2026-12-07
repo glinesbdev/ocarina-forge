@@ -14,6 +14,8 @@ public partial class ScriptsPlugin : EditorPlugin
 
     public override void _EnterTree()
     {
+        // (so a build in the editor can unload this code: OcarinaForge.Project.AssemblyUnload)
+        OcarinaForge.Project.AssemblyUnload.Register();
         if (!HasMapProject()) return;
         _workspace = new ScriptsWorkspace { Visible = false };
         EditorInterface.Singleton.GetEditorMainScreen().AddChild(_workspace);

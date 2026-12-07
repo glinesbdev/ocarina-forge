@@ -98,10 +98,11 @@ public static class Blocks
         + "pull request MagicBeanDev/Longshot#3123 writes that record too; until a Longshot with it is used, this change does not hold.");
     public static readonly BlockKind DamageTaken = new("damage-taken", "the damage Link takes",
         "rules.damageTaken.add({ scale, add, min, max, where }) of longshot/rules", "state.write", BlockStatus.Proven,
-        "Multiplying (scale) a hit by the type that dealt it was run in a game by the owner (the damage script). add, min and max are in the docs, not run by us.");
+        "Multiplying (scale) a hit by the type that dealt it was run in a game by the owner (the damage script); multiply, add, at least and "
+        + "at most for hits with one kind of damage (body) in an owner's run of blocks (2026-12-05).");
     public static readonly BlockKind DamageDealt = new("damage-dealt", "the damage others take",
-        "rules.damageDealt.add({ scale, add, min, max, where }) of longshot/rules", "state.write", BlockStatus.Preview,
-        "In Longshot's docs; not run by us. The hits every actor but Link takes.");
+        "rules.damageDealt.add({ scale, add, min, max, where }) of longshot/rules", "state.write", BlockStatus.Proven,
+        "The hits every actor but Link takes. Multiply, add, at least and at most for hits with Link's sword (smallWeapon) in an owner's run of blocks (2026-12-05).");
 
     /// <summary>
     /// An actor of one actor file appears: the first frame the game updates it. The game makes the actors away from Link
@@ -133,10 +134,25 @@ public static class Blocks
         "Run in a game by the owner (2026-12-04): a hit on Link (71 -> 61) made the rule's actor appear behind him. Once a hit on Link, "
         + "in quarter hearts, before the Insert menu's damage setting scales it.");
     public static readonly BlockKind ActorDefeated = new("actor-defeated", "an actor is defeated",
-        "actors.died.on(fn, { file }) of longshot/actors", "actors.read", BlockStatus.Preview,
-        "In Longshot's docs (actors.md, Events), not run in a game yet. Once when an actor's life goes from above 0 to 0, until it comes back.");
+        "actors.died.on(fn, { file }) of longshot/actors", "actors.read", BlockStatus.Proven,
+        "Seen in a game run (2026-12-07, Longshot main f11da3bc8, the guard-test mod driven over the control bridge): \"When Enemy_Wolfos is defeated\" ran as a rule's decrease took its health to 0. "
+        + "Once when an actor's life goes from above 0 to 0, until it comes back.");
 
-    public static IReadOnlyList<BlockKind> Triggers { get; } = [FlagChanges, MapLoads, ItemGranted, ActorAppears, ActorHit, LinkHit, ActorDefeated];
+    /// <summary>An actor blocks a hit (Link's shield or Nayru's Love, an enemy's guard): once a block, with what it did to it.</summary>
+    public static readonly BlockKind ActorBlocks = new("actor-blocks", "an actor blocks a hit",
+        "actors.guarded.on(fn, { file }) of longshot/actors", "actors.read", BlockStatus.Proven,
+        "Needs a Longshot with MagicBeanDev/Longshot#3293 (in nightlies from nightly-1226). Seen in game runs (2026-12-07, the "
+        + "blocks-test and guard-test mods): \"When Enemy_Wolfos blocks a hit\" ran at each of its blocks of Link's sword, and "
+        + "\"When an actor blocks a hit\" at Link's blocks too. A block is not a hit: an actor-hit rule does not run for it.");
+
+    public static readonly BlockKind LinkBlocks = new("link-blocks", "Link blocks a hit",
+        "actors.guarded.on(fn, { type: \"Player\" }) of longshot/actors", "actors.read", BlockStatus.Proven,
+        "Run in a game by the owner (2026-12-06, Longshot main 6c06d9810 with MagicBeanDev/Longshot#3293): \"When Link blocks a "
+        + "hit, increase Link's hearts by 1\" ran at his blocks. Needs a Longshot with #3293 (merged 2026-12-06). What the block did "
+        + "and what took it have their own status.");
+
+    public static IReadOnlyList<BlockKind> Triggers { get; } =
+        [FlagChanges, MapLoads, ItemGranted, ActorAppears, ActorHit, LinkHit, ActorBlocks, LinkBlocks, ActorDefeated];
     public static IReadOnlyList<BlockKind> Conditions { get; } = [NewValue, FlagIs, GameIs, LinkIs, MagicIs, ItemHeld];
     /// <summary>
     /// An actor's health or whether it is shown, on every actor of one actor file that is there when the rule runs
@@ -308,7 +324,8 @@ public static class Blocks
     {
         if (CleanName(rule.Name) is { Length: > 0 } name) return name;
         string from = rule.From.Trim().Length > 0 ? " from " + rule.From.Trim() : "";
-        return (rule.Side == "dealt" ? "Damage others take" : "Damage Link takes") + from;
+        string with = rule.With.Trim().Length > 0 ? " with " + rule.With.Trim() : "";
+        return (rule.Side == "dealt" ? "Damage others take" : "Damage Link takes") + from + with;
     }
 
     /// <summary>
@@ -320,6 +337,8 @@ public static class Blocks
     {
         var trigger = TriggerKinds.FirstOrDefault(item => item.Kind == row.When.Kind).Block ?? FlagChanges;
         yield return (trigger.Status, trigger.Title, trigger.Note);
+        if (row.When.Kind == "link-blocks" && row.When.Arg.Trim().Length > 0)
+            yield return (BlockStatus.Proven, "Link blocks a hit from an actor", BlockEvents.NeedsGuardSource);
         if (row.When.Kind == "flag" && row.If.Op != "any") yield return (NewValue.Status, NewValue.Title, NewValue.Note);
         foreach (var test in Tests(row.And))
             if (SubjectsFor(row.When.Kind).FirstOrDefault(item => item.Id == test.Subject).Block is { } block) yield return (block.Status, block.Title, block.Note);
@@ -386,6 +405,10 @@ public static class Blocks
             case "actor" when action is { Text: "health", Op: "set" } && zero:
                 return (BlockStatus.Proven, "defeat an actor (health 0)",
                     "Run in a game by the owner: Octoroks and Tektites fell at once, the game's death and drops played.");
+            case "actor" when action is { Text: "health", Op: "sub" }:
+                return (BlockStatus.Proven, "decrease an actor's health",
+                    "Seen in a game run (2026-12-07, Longshot main f11da3bc8, the guard-test mod driven over the control bridge): each block took 3 of a Wolfos's 9, and the third, reaching 0, "
+                    + "defeated it through the game's damage (its death played).");
             case "actor" when BlockProperties.Property(action.Text) is { } changed:
                 return (changed.Status, $"change an actor's {changed.Words}", changed.Note);
             case "world" when BlockProperties.World(action.Name) is { } state:
@@ -401,14 +424,21 @@ public static class Blocks
     /// <summary>What a damage rule uses that no game run has confirmed yet, in words.</summary>
     public static List<string> Unconfirmed(DamageBlock rule)
     {
+        // Seen in an owner's run (2026-12-05): both sides, with a kind of damage, multiply, add, at least and at most.
         var parts = new List<string>();
-        if (rule.Side == "dealt") parts.Add("the damage others take");
         if (rule.Target.Trim().Length > 0) parts.Add("only hits to " + rule.Target.Trim());
-        if (rule.Add.Trim().Length > 0) parts.Add("add");
-        if (rule.Min.Trim().Length > 0) parts.Add("at least");
-        if (rule.Max.Trim().Length > 0) parts.Add("at most");
-        return parts;
+        if (ActionsOf(rule) is { } then)
+            parts.AddRange(StatusesOf(then).Where(item => item.Status != BlockStatus.Proven).Select(item => $"{item.What}: {item.Note}"));
+        return parts.Distinct().ToList();
     }
+
+    /// <summary>
+    /// A damage rule's other actions as the hit row that does them: Link is hit (the damage Link takes) or an actor is hit (the
+    /// damage others take), so they are checked, described and made as a row's are. Null when the rule has none. The rule's
+    /// own filters (who dealt it, to whom, with what) are the listener's, made by <see cref="Compile"/>.
+    /// </summary>
+    public static BlockRow? ActionsOf(DamageBlock rule) => rule.AllThen.Count == 0 ? null
+        : new BlockRow(new BlockTrigger(rule.Side == "dealt" ? "hit" : "link-hit", ""), new ValueCondition("any", "0"), [], rule.AllThen);
 
     /// <summary>The badge of a row: an error when it is not complete, else Proven only when every option it uses is.</summary>
     public static RowBadge BadgeOf(BlockRow row)
@@ -417,7 +447,7 @@ public static class Blocks
         return StatusesOf(row).All(item => item.Status == BlockStatus.Proven) ? RowBadge.Proven : RowBadge.Preview;
     }
 
-    /// <summary>The badge of a damage rule: scale and who dealt it are proven for the hits Link takes; the rest is not run yet.</summary>
+    /// <summary>The badge of a damage rule: Proven unless it limits the hits to one type of actor or does something else not run yet.</summary>
     public static RowBadge BadgeOf(DamageBlock rule)
     {
         if (ProblemsOf(rule).Count > 0) return RowBadge.Error;
@@ -722,10 +752,8 @@ public static class Blocks
                 // Every actor of the game would be hundreds a map: the rule names one actor file.
                 if (!TypeName.IsMatch(arg)) problems.Add("Name the actor's file, such as Enemy_Octorok (letters, digits and _).");
                 break;
-            case "hit" or "died":
+            case "hit" or "link-hit" or "blocks" or "link-blocks" or "died":
                 if (arg.Length > 0 && !TypeName.IsMatch(arg)) problems.Add("An actor's file has letters, digits and _ only, such as Enemy_Octorok (or leave it empty for every actor).");
-                break;
-            case "link-hit":
                 break;
             default:
                 problems.Add("Choose what the rule waits for.");
@@ -838,6 +866,8 @@ public static class Blocks
         if (rule.Side is not ("taken" or "dealt")) problems.Add("Choose whose hits the rule changes.");
         if (rule.From.Trim().Length > 0 && !TypeName.IsMatch(rule.From.Trim())) problems.Add("Who dealt it: a type name has letters, digits and _ only (or leave it empty for every hit).");
         if (rule.Target.Trim().Length > 0 && !TypeName.IsMatch(rule.Target.Trim())) problems.Add("Who is hit: a type name has letters, digits and _ only (or leave it empty).");
+        if (rule.With.Trim().Length > 0 && BlockEvents.HitWithNote(rule.With.Trim()) is null)
+            problems.Add($"Hit with: one of {string.Join(", ", BlockEvents.HitWith.Select(item => item.Name))} (or leave it empty for every hit).");
         var used = new[] { rule.Scale, rule.Add, rule.Min, rule.Max }.Count(text => text.Trim().Length > 0);
         if (used == 0) problems.Add("Say what the rule does to a hit: multiply it, add to it, or keep it above or below a number.");
         if (rule.Scale.Trim().Length > 0) CheckNumber(problems, "Multiply by", rule.Scale, 0, 1000);
@@ -845,6 +875,7 @@ public static class Blocks
         if (rule.Min.Trim().Length > 0) CheckNumber(problems, "At least (quarter hearts)", rule.Min, 0, 1000, whole: true);
         if (rule.Max.Trim().Length > 0) CheckNumber(problems, "At most (quarter hearts)", rule.Max, 0, 1000, whole: true);
         if (ValidNumber(rule.Min, out double least) && ValidNumber(rule.Max, out double most) && least > most) problems.Add("The least a hit does cannot be more than the most.");
+        if (ActionsOf(rule) is { } then) problems.AddRange(ProblemsOf(then));
         return problems;
     }
 
@@ -896,6 +927,8 @@ public static class Blocks
             else if (!OpsFor(test.Subject).Contains(test.Op)) problems.Add("choose how it is compared.");
             else if (field.Number && !ValidNumber(value, out _)) problems.Add("the number to compare with is not a number.");
             else if (!field.Number && value.Length == 0) problems.Add($"name what {field.Words} is.");
+            else if (!field.Number && !field.Allows(value))
+                problems.Add($"{field.Words} is one of {string.Join(", ", field.Choices!.Select(choice => choice.Name))}, not {value}.");
             return problems;
         }
         if (!Subjects.Any(item => item.Id == test.Subject)) { problems.Add("choose what to test."); return problems; }
@@ -1070,7 +1103,9 @@ public static class Blocks
         string who = rule.Side == "dealt" ? "a hit others take" : "a hit Link takes";
         if (rule.From.Trim().Length > 0) who += " from " + rule.From.Trim();
         if (rule.Target.Trim().Length > 0) who += " on " + rule.Target.Trim();
-        return $"Always, for {who}: {string.Join(", ", parts)}";
+        if (rule.With.Trim().Length > 0) who += " with " + rule.With.Trim();
+        string also = rule.AllThen.Count == 0 ? "" : ", then " + string.Join(", then ", rule.AllThen.Select(Phrase));
+        return $"Always, for {who}: {string.Join(", ", parts)}{also}";
     }
 
     static string Quote(string text) => JsonSerializer.Serialize(text);
@@ -1186,11 +1221,12 @@ public static class Blocks
             code.Add("// No complete rows yet: this file does nothing until there is one.");
             return new BlocksCode(string.Join('\n', code) + "\n", lines, problems, warnings);
         }
-        var done = complete.Select(i => rows[i]).ToList();
+        var done = complete.Select(i => rows[i])
+            .Concat(completeRules.Select(j => ActionsOf(rules[j])).OfType<BlockRow>()).ToList();
         var actions = done.SelectMany(row => row.Then.Select(action => action.Kind)).ToHashSet();
         bool flagRows = done.Any(row => row.When.Kind == "flag"), mapRows = done.Any(row => row.When.Kind == "map"),
             itemRows = done.Any(row => row.When.Kind == "item"),
-            actorRows = done.Any(row => row.When.Kind is "actor" or "hit" or "link-hit" or "died");
+            actorRows = done.Any(row => row.When.Kind is "actor" or "hit" or "link-hit" or "blocks" or "link-blocks" or "died");
         var tested = done.SelectMany(row => Tests(row.And)).Select(test => test.Subject)
             .Concat(done.SelectMany(ValueHolesOf).Select(BlockValues.HoleValue)).ToHashSet();
         bool reads = tested.Contains("flag"), readsGame = tested.Contains("map") || tested.Contains("age"),
@@ -1435,9 +1471,9 @@ public static class Blocks
             code.AddRange(
             [
                 "// The health of every actor of one actor file that is here: set to, increased by or decreased by an amount, read",
-                "// when the change is made and kept up to the actor's most. Set to 0 defeats it: a hit from Link at or above its life",
-                "// through the game's own damage path, so its death and drops play (the mods' damage rules apply to it too). An increase",
-                "// or decrease stops at 1. An actor without health (no life component, or one that starts invincible, as town",
+                "// when the change is made and kept up to the actor's most. Set to 0, or a decrease that reaches 0, defeats it: a hit from",
+                "// Link at or above its life through the game's own damage path, so its death and drops play (the mods' damage rules",
+                "// apply to it too). An actor without health (no life component, or one that starts invincible, as town",
                 "// characters do) is left as it is.",
                 "// A hit the actor does not take (one just made is not ready for it: the game drops a hit not taken in three frames) is",
                 "// given again every few frames until it falls, for about two seconds.",
@@ -1480,7 +1516,7 @@ public static class Blocks
                 "        seen++;",
                 "        if (a.life == null || a.maxLife == null || a.life < 1 || a.maxLife < 1) continue;",
                 "        const wanted = op === \"set\" ? amount : op === \"add\" ? a.life + amount : a.life - amount;",
-                "        const value = Math.min(a.maxLife, Math.max(op === \"set\" ? 0 : 1, Math.round(wanted)));",
+                "        const value = Math.min(a.maxLife, Math.max(0, Math.round(wanted)));",
                 "        if (value === 0) {",
                 "          if (defeat(a, file)) defeated++; else refused++;",
                 "          continue;",
@@ -1556,11 +1592,16 @@ public static class Blocks
                     "      // death plays, then a fairy or the game over. A life of 0 written would leave him at a quarter heart.",
                     "      if (what === \"life\" && op === \"set\" && amount === 0) {",
                     "        const kill = (player as unknown as { kill?: () => boolean }).kill;",
+                    "        // (an API with kill can still run on a game build without its hook: the call then throws, and the life is written)",
+                    "        let killed: boolean | null = null;",
                     "        if (typeof kill === \"function\") {",
-                    "          if (!kill.call(player)) log.warn(\"Link was not defeated: not in play, or his life is 0 already.\");",
+                    "          try { killed = kill.call(player); } catch { killed = null; }",
+                    "        }",
+                    "        if (killed !== null) {",
+                    "          if (!killed) log.warn(\"Link was not defeated: not in play, or his life is 0 already.\");",
                     "          return;",
                     "        }",
-                    "        log.warn(\"This Longshot has no player.kill, so Link is left at a quarter heart.\");",
+                    "        log.warn(\"Cannot change Link: this game build has no player.kill, so he is left at a quarter heart.\");",
                     "      }",
                 } : []),
                 "      // A field this build of the game lacks reads null: the most falls back to 20 hearts and 999 rupees.",
@@ -1635,8 +1676,27 @@ public static class Blocks
             var where = new List<string>();
             if (rule.Target.Trim().Length > 0) where.Add($"target: {Quote(rule.Target.Trim())}");
             if (rule.From.Trim().Length > 0) where.Add($"source: {{ owner: {Quote(rule.From.Trim())} }}");
+            if (rule.With.Trim().Length > 0) where.Add($"damageType: {Quote(rule.With.Trim())}");
             if (where.Count > 0) code.Add($"  where: {{ {string.Join(", ", where)} }},");
             code.Add("});");
+            if (ActionsOf(rule) is { } then)
+            {
+                // What else it does waits for the hit to land, with the rule's filters (a hit's first kind of damage is
+                // the one the event names, where the rule's with holds for any of the hit's kinds).
+                var checks = new List<string>();
+                string filter = rule.Side == "dealt"
+                    ? rule.Target.Trim().Length > 0 ? $"{{ type: {Quote(rule.Target.Trim())} }}" : ""
+                    : "{ type: \"Player\" }";
+                if (rule.Side == "dealt" && rule.Target.Trim().Length == 0) checks.Add("e.type !== \"Player\"");
+                if (rule.From.Trim().Length > 0) checks.Add($"e.ownerType === {Quote(rule.From.Trim())}");
+                if (rule.With.Trim().Length > 0) checks.Add($"e.damageType === {Quote(rule.With.Trim())}");
+                code.Add("actors.damaged.on((e) => {");
+                string indent = checks.Count > 0 ? "    " : "  ";
+                if (checks.Count > 0) code.Add($"  if ({string.Join(" && ", checks)}) {{");
+                for (int k = 0; k < then.Then.Count; k++) code.Add(indent + ActionCode(then.Then[k], then.When.Kind, "", $"rule {j + 1}.{k + 1}"));
+                if (checks.Count > 0) code.Add("  }");
+                code.Add(filter.Length > 0 ? $"}}, {filter});" : "});");
+            }
             lines[rows.Count + j] = (from, code.Count);
             code.Add("");
         }

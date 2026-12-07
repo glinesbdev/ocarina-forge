@@ -78,10 +78,16 @@ public sealed record BlockRow(BlockTrigger When, ValueCondition If, List<BlockCo
 /// <summary>
 /// An always rule about the damage of a hit (<c>rules.damageTaken</c> / <c>damageDealt</c>): the hits Link takes (<c>taken</c>)
 /// or the hits everyone else takes (<c>dealt</c>), only from <c>From</c> (the type that dealt it, or empty for every hit) and,
-/// for <c>dealt</c>, only to <c>Target</c>. Each number is a text, empty when not used; <c>Add</c>, <c>Min</c> and <c>Max</c> are
-/// quarter hearts (4 is one heart).
+/// for <c>dealt</c>, only to <c>Target</c>, and only hits dealt <c>With</c> a kind of damage (<see cref="BlockEvents.HitWith"/>,
+/// such as <c>arrow</c>; empty for any). Each number is a text, empty when not used; <c>Add</c>, <c>Min</c> and <c>Max</c> are
+/// quarter hearts (4 is one heart). <c>Then</c> is what else to do after each such hit lands, as a row's actions (null for
+/// nothing): the rule changes the hit while the game works it out, so anything more waits for the hit, as a hit row does.
 /// </summary>
-public sealed record DamageBlock(string Side, string Target, string From, string Scale, string Add, string Min, string Max, string? Name = null);
+public sealed record DamageBlock(string Side, string Target, string From, string Scale, string Add, string Min, string Max, string? Name = null,
+    string With = "", List<BlockAction>? Then = null)
+{
+    [System.Text.Json.Serialization.JsonIgnore] public List<BlockAction> AllThen => Then ?? [];
+}
 
 /// <summary>What a row's badge says: every option it uses was seen working, one is not confirmed yet, or it is not complete.</summary>
 public enum RowBadge { Proven, Preview, Error }

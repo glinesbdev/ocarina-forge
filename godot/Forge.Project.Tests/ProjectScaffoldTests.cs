@@ -57,6 +57,36 @@ public sealed class ProjectScaffoldTests
         Assert.Equal(backedUp, Path.GetFileName(backup));
     }
 
+    /// <summary>
+    /// A refresh after the project was built: an add-on file whose contents changed must be newer than that build, or
+    /// MSBuild keeps the old assembly and Godot runs the old add-on (seen 2026-12-05: a new Blocks panel copied with its
+    /// source's date of 20:11 into a project built at 22:37 was never compiled). A file that did not change keeps its
+    /// date, so nothing is rebuilt for it.
+    /// </summary>
+    [Fact]
+    public void ARefreshDatesAChangedFileAfterTheLastBuildAndLeavesTheSameFileAlone()
+    {
+        string template = ProjectScaffold.FindTemplate(null);
+        string project = Temp();
+        ProjectScaffold.RefreshAddon(template, project);
+        string changed = Path.Combine(project, "addons", "ocarina_forge_characters", "BlocksPanel.cs");
+        string same = Path.Combine(project, "addons", "ocarina_forge", "FlagSuggest.cs");
+        var longAgo = new DateTime(2020, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+        File.WriteAllText(changed, "// an older add-on");
+        File.SetLastWriteTimeUtc(changed, longAgo);
+        File.SetLastWriteTimeUtc(same, longAgo);
+        // The project's last build, after both files were written and after the template's own files were.
+        DateTime built = DateTime.UtcNow;
+
+        ProjectScaffold.RefreshAddon(template, project);
+
+        Assert.Equal(File.ReadAllText(Path.Combine(template, "addons", "ocarina_forge_characters", "BlocksPanel.cs")),
+            File.ReadAllText(changed));
+        Assert.True(File.GetLastWriteTimeUtc(changed) >= built, "a changed file is newer than the last build");
+        Assert.Equal(longAgo, File.GetLastWriteTimeUtc(same));
+        Assert.False(ProjectScaffold.CopyIfChanged(Path.Combine(template, "addons", "ocarina_forge", "FlagSuggest.cs"), same));
+    }
+
     [Fact]
     public void ARefreshTakesAwayAFileThatMovedToAnotherAddon()
     {

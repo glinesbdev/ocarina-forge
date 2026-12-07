@@ -18,3 +18,7 @@ godot/out/
 
 # local run output
 godot/viewer/field-loop-*.json
+
+# community posts and their screenshots (shared on Discord, not part of the repo)
+docs/community/
+docs/forge_progress_single_doc.md
