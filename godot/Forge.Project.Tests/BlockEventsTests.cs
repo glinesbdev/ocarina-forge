@@ -31,7 +31,7 @@ public sealed class BlockEventsTests : IDisposable
     [Fact]
     public void EveryTriggerComesFromTheCatalogAndANewRuleOfEachIsComplete()
     {
-        Assert.Equal(["flag", "map", "item", "actor", "hit", "link-hit", "died"], Blocks.TriggerKinds.Select(item => item.Kind));
+        Assert.Equal(["flag", "map", "item", "actor", "hit", "link-hit", "blocks", "link-blocks", "died"], Blocks.TriggerKinds.Select(item => item.Kind));
         Assert.Equal(Blocks.Triggers, BlockEvents.All.Select(item => item.Block));
         foreach (var when in BlockEvents.All)
         {
@@ -49,20 +49,220 @@ public sealed class BlockEventsTests : IDisposable
         Assert.Equal("When KokiriForest_Child loads", Blocks.NameOf(Blocks.NewRow("map", "KokiriForest_Child", null)));
         Assert.Equal("Shop_Flag", Blocks.NameOf(Blocks.NewRow("flag", "Shop_Flag", null)));
         Assert.Equal("New rule", Blocks.NameOf(Blocks.NewRow("flag", "", null)));
-        // An actor's hit and Link's were run in a game (2026-12-04); a defeat was not, nor what a hit brings.
-        Assert.All(new[] { Blocks.ActorHit, Blocks.LinkHit }, kind => Assert.Equal(BlockStatus.Proven, kind.Status));
-        Assert.Equal(BlockStatus.Preview, Blocks.ActorDefeated.Status);
-        // What a hit brings, each on its own: its size, what hit and who dealt it were seen; the life it left was not; whose hit was
-        // seen wrong (other for a blow from Link) and is left out.
+        // An actor's hit and Link's were run in a game (2026-12-04), a defeat too (2026-12-07); not all a hit brings.
+        Assert.All(new[] { Blocks.ActorHit, Blocks.LinkHit, Blocks.ActorDefeated }, kind => Assert.Equal(BlockStatus.Proven, kind.Status));
+        // What a hit brings, each on its own: its size, what hit and who dealt it were seen; the life it left, whose hit and what
+        // it was hit with were not (the last two need a Longshot with #3231).
         var hit = Blocks.NewRow("hit", "Enemy_Tektite_Blue", null);
         Assert.Equal(["the log's {life}"], Blocks.StatusesOf(hit).Where(item => item.Status != BlockStatus.Proven).Select(item => item.What));
         Assert.Equal(RowBadge.Proven, Blocks.BadgeOf(hit with { Then = [BlockValues.Change("hearts", "", "sub", "1")] }));
         Assert.Equal(RowBadge.Proven, Blocks.BadgeOf(hit with { Then = [BlockValues.Change("hearts", "", "sub", "1")], And = [new BlockCondition("event.owner", "", "eq", "Player")] }));
         Assert.Equal(RowBadge.Preview, Blocks.BadgeOf(hit with { Then = [BlockValues.Change("hearts", "", "sub", "1")], And = [new BlockCondition("event.life", "", "eq", "0")] }));
         var whose = hit with { And = [new BlockCondition("event.kind", "", "eq", "player")] };
-        Assert.Equal(RowBadge.Error, Blocks.BadgeOf(whose));
-        Assert.Contains(Blocks.ProblemsOf(whose), item => item.Contains("whose hit is left out") && item.Contains("who dealt it is Player"));
-        Assert.DoesNotContain(Blocks.SubjectsFor("hit"), item => item.Id == "event.kind");
+        Assert.Equal(RowBadge.Preview, Blocks.BadgeOf(whose));
+        Assert.Contains(Blocks.SubjectsFor("hit"), item => item.Id == "event.kind");
+        Assert.Contains(Blocks.SubjectsFor("link-hit"), item => item.Id == "event.with");
+    }
+
+    [Fact]
+    public void WhoseHitAndWhatItWasHitWithArePickedFromTheirListsAndTestTheHitsNewFields()
+    {
+        var bombed = Blocks.NewRow("hit", "Enemy_Octorok", "Bombed") with
+        {
+            And = [new BlockCondition("event.kind", "", "eq", "player"), new BlockCondition("event.with", "", "eq", "bomb")],
+        };
+        Assert.Empty(Blocks.ProblemsOf(bombed));
+        Assert.Equal(RowBadge.Preview, Blocks.BadgeOf(bombed));
+        Assert.Contains(Blocks.Unconfirmed(bombed), item => item.StartsWith("what it was hit with:") && item.Contains("#3231"));
+        string code = Blocks.Compile([bombed]).Text;
+        Assert.Contains("  if (e.sourceKind === \"player\" && e.damageType === \"bomb\") {", code);
+        Assert.Contains("if whose hit is player and what it was hit with is bomb", Blocks.Describe(bombed));
+        Assert.Equal(["eq", "ne"], Blocks.OpsFor("event.with"));
+        // A name not on the list is an error that names the list; a hole in the log reads the field.
+        var sword = bombed with { And = [new BlockCondition("event.with", "", "eq", "sword")] };
+        Assert.Contains(Blocks.ProblemsOf(sword), item => item.Contains("one of smallWeapon, largeWeapon") && item.EndsWith("not sword."));
+        Assert.Contains(Blocks.ProblemsOf(bombed with { And = [new BlockCondition("event.kind", "", "eq", "link")] }), item => item.Contains("one of player, other"));
+        var logged = Blocks.NewRow("link-hit", "", null) with { Then = [Blocks.Log("hit with {with} by {kind}")] };
+        Assert.Contains("log.info(`hit with ${e.damageType} by ${e.sourceKind}`);", Blocks.Compile([logged]).Text);
+        Assert.Equal(BlockStatus.Preview, Blocks.StatusesOf(logged).First(item => item.What == "the log's {with}").Status);
+        // Each kind of damage Longshot has is on the list once, with what deals it.
+        Assert.Equal(18, BlockEvents.HitWith.Select(item => item.Name).Distinct().Count());
+        Assert.Equal("the Bow's arrows: fire and light arrows too", BlockEvents.HitWithNote("arrow"));
+        Assert.Null(BlockEvents.HitWithNote("Arrow"));
+    }
+
+    /// <summary>
+    /// A blocked hit (Longshot's actors.guarded, #3293): Link's or any actor's, with what the block did to it and whether
+    /// Nayru's Love took it, each picked from its list; Preview until a run with blocks.
+    /// </summary>
+    [Fact]
+    public void ABlockedHitIsATriggerWithItsReactionAndNayrusLoveAsFields()
+    {
+        Assert.Contains(Blocks.TriggerKinds, item => item.Kind == "blocks" && item.Words == "an actor blocks a hit");
+        Assert.Contains(Blocks.TriggerKinds, item => item.Kind == "link-blocks" && item.Words == "Link blocks a hit");
+
+        // Link's knock-backs that his Nayru's Love took: a log line with both fields.
+        var knocked = Blocks.NewRow("link-blocks", "", null) with
+        {
+            And = [new BlockCondition("event.reaction", "", "eq", "knockedBack"), new BlockCondition("event.took", "", "eq", "nayrusLove")],
+            Then = [Blocks.Log("blocked: {reaction}, {took}")],
+        };
+        Assert.Empty(Blocks.ProblemsOf(knocked));
+        // (Link's blocks, what the block did and what took it were each seen in runs)
+        Assert.Equal(RowBadge.Proven, Blocks.BadgeOf(knocked));
+        var held = Blocks.NewRow("link-blocks", "", null) with
+        {
+            And = [new BlockCondition("event.reaction", "", "eq", "held")],
+            Then = [BlockValues.Change("hearts", "", "add", "4")],
+        };
+        Assert.Equal(RowBadge.Proven, Blocks.BadgeOf(held));
+        var healed = Blocks.NewRow("link-blocks", "", null) with { Then = [BlockValues.Change("hearts", "", "add", "1")] };
+        Assert.Equal(RowBadge.Proven, Blocks.BadgeOf(healed));
+        Assert.Empty(Blocks.Unconfirmed(knocked));
+        Assert.Contains("#3293", Blocks.ActorBlocks.Note);
+        string code = Blocks.Compile([knocked]).Text;
+        Assert.Contains("actors.guarded.on((e) => {", code);
+        Assert.Contains("  if ((e.reaction ?? \"other\") === \"knockedBack\" && (e.nayrusLove ? \"nayrusLove\" : \"guard\") === \"nayrusLove\") {", code);
+        Assert.Contains("log.info(`blocked: ${(e.reaction ?? \"other\")}, ${(e.nayrusLove ? \"nayrusLove\" : \"guard\")}`);", code);
+        Assert.Contains("}, { type: \"Player\" });", code);
+        Assert.Contains("import actors from \"longshot/actors\";", code);
+        Assert.Contains("if what the block did to it is knockedBack and what took it is nayrusLove", Blocks.Describe(knocked));
+
+        // An enemy's guard, by its actor file; a name not on a list is an error naming the list.
+        var guard = Blocks.NewRow("blocks", "Enemy_Wolfos", "Guarded");
+        Assert.Empty(Blocks.ProblemsOf(guard));
+        Assert.Contains("}, { file: \"Enemy_Wolfos\" });", Blocks.Compile([guard]).Text);
+        Assert.Contains(Blocks.ProblemsOf(guard with { And = [new BlockCondition("event.reaction", "", "eq", "guard")] }),
+            item => item.Contains("one of held, staggered, knockedBack, other") && item.EndsWith("not guard."));
+        Assert.Contains(Blocks.ProblemsOf(guard with { And = [new BlockCondition("event.took", "", "eq", "shield")] }),
+            item => item.Contains("one of nayrusLove, guard"));
+        // A hit's fields are not a block's: a hit is a different event.
+        Assert.Contains(Blocks.ProblemsOf(guard with { And = [new BlockCondition("event.amount", "", "gt", "1")] }),
+            item => item.Contains("comes with another trigger"));
+    }
+
+    /// <summary>
+    /// Who dealt a blocked hit (Longshot's #3442): "When Link blocks a hit from" an actor tests who dealt it or what was
+    /// blocked, as "Link is hit by" does; "When [actor] blocks a hit" tests them as fields, the same condition a hit has.
+    /// Proven by the guard-test run of 2026-12-07 on a build with #3442.
+    /// </summary>
+    [Fact]
+    public void ABlockedHitNamesWhoDealtIt()
+    {
+        var octorok = Blocks.NewRow("link-blocks", "Enemy_Octorok", null) with { Then = [Blocks.Log("rock on the shield")] };
+        Assert.Empty(Blocks.ProblemsOf(octorok));
+        string code = Blocks.Compile([octorok]).Text;
+        Assert.Contains("actors.guarded.on((e) => {", code);
+        Assert.Contains("  if ((e.ownerType === \"Enemy_Octorok\" || e.sourceType === \"Enemy_Octorok\")) {", code);
+        Assert.Contains("}, { type: \"Player\" });", code);
+        Assert.StartsWith("When Link blocks a hit from Enemy_Octorok", Blocks.Describe(octorok));
+        Assert.Equal(RowBadge.Proven, Blocks.BadgeOf(octorok));
+        Assert.Contains(Blocks.StatusesOf(octorok), item => item.What == "Link blocks a hit from an actor" && item.Note.Contains("#3442"));
+        Assert.Contains(Blocks.ProblemsOf(octorok with { When = new BlockTrigger("link-blocks", "Enemy Octorok") }),
+            item => item.Contains("letters, digits and _"));
+        // Empty: every block, as before, still Proven.
+        var any = Blocks.NewRow("link-blocks", "", null) with { Then = [BlockValues.Change("hearts", "", "add", "1")] };
+        Assert.Equal(RowBadge.Proven, Blocks.BadgeOf(any));
+        Assert.DoesNotContain("e.ownerType", Blocks.Compile([any]).Text);
+
+        // A Wolfos blocking Link's sword: the blocker by its file, who dealt it as a field, with the hit's words and code.
+        var wolfos = Blocks.NewRow("blocks", "Enemy_Wolfos", null) with
+        {
+            And = [new BlockCondition("event.owner", "", "eq", "Player"), new BlockCondition("event.kind", "", "eq", "player")],
+            Then = [Blocks.Log("{file} blocked {source} from {owner}")],
+        };
+        Assert.Empty(Blocks.ProblemsOf(wolfos));
+        string guarded = Blocks.Compile([wolfos]).Text;
+        Assert.Contains("  if (e.ownerType === \"Player\" && e.sourceKind === \"player\") {", guarded);
+        Assert.Contains("log.info(`${e.file} blocked ${e.sourceType} from ${e.ownerType}`);", guarded);
+        Assert.Contains("}, { file: \"Enemy_Wolfos\" });", guarded);
+        Assert.Contains("who dealt it is Player and whose hit is player", Blocks.Describe(wolfos));
+        Assert.Equal(RowBadge.Proven, Blocks.BadgeOf(wolfos));
+        Assert.Contains(Blocks.ProblemsOf(wolfos with { And = [new BlockCondition("event.kind", "", "eq", "link")] }),
+            item => item.Contains("one of player, other"));
+        // Each field's status is its own event's (each event's own field, its own note): both were seen in runs.
+        Assert.Equal(BlockStatus.Proven, BlockEvents.Field("hit", "event.owner")!.Status);
+        Assert.Equal(BlockStatus.Proven, BlockEvents.Field("blocks", "event.owner")!.Status);
+        Assert.Contains("f11da3bc8", BlockEvents.Field("link-blocks", "event.source")!.Note);
+        // A decrease of an actor's health was seen too, and reaching 0 defeated (the guard-test run).
+        Assert.Equal(BlockStatus.Proven, Blocks.StatusOf(new BlockAction("actor", "health", "Enemy_Wolfos", "3", "sub"))!.Value.Status);
+    }
+
+    /// <summary>
+    /// "When Link is hit by" an actor: who dealt the hit or what hit him (an Octorok's rock is both the Octorok's and the
+    /// rock's), tested in the handler since the listen already filters to Link; empty is every hit, as before.
+    /// </summary>
+    [Fact]
+    public void LinkIsHitByAnActorTestsWhoDealtItOrWhatHitHim()
+    {
+        var octorok = Blocks.NewRow("link-hit", "Enemy_Octorok", null) with { Then = [Blocks.Log("rock")] };
+        Assert.Empty(Blocks.ProblemsOf(octorok));
+        string code = Blocks.Compile([octorok]).Text;
+        Assert.Contains("  if ((e.ownerType === \"Enemy_Octorok\" || e.sourceType === \"Enemy_Octorok\")) {", code);
+        Assert.Contains("}, { type: \"Player\" });", code);
+        Assert.StartsWith("When Link is hit by Enemy_Octorok", Blocks.Describe(octorok));
+        Assert.Contains(Blocks.ProblemsOf(octorok with { When = new BlockTrigger("link-hit", "Enemy Octorok") }),
+            item => item.Contains("letters, digits and _"));
+        // Empty: every hit on Link, with no test.
+        var any = Blocks.NewRow("link-hit", "", null) with { Then = [Blocks.Log("hit")] };
+        Assert.Empty(Blocks.ProblemsOf(any));
+        Assert.DoesNotContain("e.ownerType ===", Blocks.Compile([any]).Text);
+        Assert.StartsWith("When Link is hit", Blocks.Describe(any));
+    }
+
+    [Fact]
+    public void ADamageRulesOtherActionsRunWhenSuchAHitLandsWithTheRulesFilters()
+    {
+        // Link's hits from an Octorok with body: doubled, then a log line and a heart back.
+        var rocks = new DamageBlock("taken", "", "Enemy_Octorok", "2", "", "", "", With: "body",
+            Then: [Blocks.Log("rock for {amount}"), BlockValues.Change("hearts", "", "add", "1")]);
+        Assert.Empty(Blocks.ProblemsOf(rocks));
+        var code = Blocks.Compile([], [rocks]);
+        string text = code.Text;
+        Assert.Contains("damageTaken.add({\n  scale: 2,\n  where: { source: { owner: \"Enemy_Octorok\" }, damageType: \"body\" },\n});\n"
+            + "actors.damaged.on((e) => {\n  if (e.ownerType === \"Enemy_Octorok\" && e.damageType === \"body\") {\n"
+            + "    log.info(`rock for ${e.amount}`);", text);
+        Assert.Contains("}, { type: \"Player\" });", text);
+        // The helpers and imports its actions need come with it, as a row's would.
+        Assert.Contains("import log from \"longshot/log\";", text);
+        Assert.Contains("import actors from \"longshot/actors\";", text);
+        Assert.Contains("import player from \"longshot/player\";", text);
+        Assert.Contains(", then write to the log, then ", Blocks.Describe(rocks));
+        // Others' hits: every actor but Link, or the one type the rule names.
+        string others = Blocks.Compile([], [new DamageBlock("dealt", "", "", "2", "", "", "", Then: [Blocks.Log("hit")])]).Text;
+        Assert.Contains("actors.damaged.on((e) => {\n  if (e.type !== \"Player\") {", others);
+        string keese = Blocks.Compile([], [new DamageBlock("dealt", "Enemy_Keese", "", "2", "", "", "", Then: [Blocks.Log("{file}")])]).Text;
+        Assert.Contains("actors.damaged.on((e) => {\n  log.info(`${e.file}`);\n}, { type: \"Enemy_Keese\" });", keese);
+        // Its actions are checked as a hit row's: Link's hit has no {file}; an empty line is not complete.
+        Assert.Contains(Blocks.ProblemsOf(rocks with { Then = [Blocks.Log("{file}")] }), item => item.Contains("{file} is not known here"));
+        Assert.Contains(Blocks.ProblemsOf(rocks with { Then = [Blocks.Log("")] }), item => item == "Write what the log line says.");
+        // An action not run yet makes the rule Preview and says which.
+        Assert.Equal(RowBadge.Preview, Blocks.BadgeOf(rocks with { Then = [new BlockAction("give-item", Name: "Item_Bomb", Number: "1")] }));
+        // Kept in the file, and the rule without them has none.
+        Blocks.Save(_project, [], [rocks]);
+        Assert.Equal(2, Blocks.Read(_project).AllRules[0].AllThen.Count);
+    }
+
+    [Fact]
+    public void ADamageRuleWithAKindOfDamageOnlyChangesThoseHits()
+    {
+        var bombs = new DamageBlock("dealt", "", "", "2", "", "", "", With: "bomb");
+        Assert.Empty(Blocks.ProblemsOf(bombs));
+        var code = Blocks.Compile([], [bombs]).Text;
+        Assert.Contains("damageDealt.add({\n  scale: 2,\n  where: { damageType: \"bomb\" },\n});", code);
+        Assert.Contains("// Damage rule 1: Always, for a hit others take with bomb: multiply it by 2.", code);
+        Assert.Equal("Damage others take with bomb", Blocks.NameOf(bombs));
+        var octorokArrows = new DamageBlock("taken", "", "Enemy_Octorok", "4", "", "", "", With: "body");
+        Assert.Contains("where: { source: { owner: \"Enemy_Octorok\" }, damageType: \"body\" },", Blocks.Compile([], [octorokArrows]).Text);
+        // Seen in the owner's run (2026-12-05): Link's hits with body, others' with smallWeapon.
+        Assert.Equal(RowBadge.Proven, Blocks.BadgeOf(octorokArrows));
+        Assert.Empty(Blocks.Unconfirmed(octorokArrows));
+        Assert.Contains(Blocks.ProblemsOf(bombs with { With = "bombs" }), item => item.StartsWith("Hit with: one of smallWeapon"));
+        // A rule saved without it loads with none, and keeps it once set.
+        Blocks.Save(_project, [], [bombs]);
+        Assert.Equal("bomb", Assert.Single(Blocks.Read(_project).AllRules).With);
+        Assert.Null(Blocks.Read(_project).AllRules[0].Then);
+        Assert.Equal("", Blocks.DeserializeAll("{\"format\":2,\"rows\":[],\"rules\":[{\"side\":\"taken\",\"target\":\"\",\"from\":\"\",\"scale\":\"2\",\"add\":\"\",\"min\":\"\",\"max\":\"\"}]}").Rules[0].With);
     }
 
     [Fact]
@@ -90,7 +290,7 @@ public sealed class BlockEventsTests : IDisposable
         Assert.Equal("is not", Blocks.OpWords("event.source", "ne"));
         Assert.Contains("ge", Blocks.OpsFor("event.amount"));
         // The subjects of a hit's rule are every value and then what the hit brings.
-        Assert.Equal(["event.amount", "event.life", "event.source", "event.owner"],
+        Assert.Equal(["event.amount", "event.life", "event.source", "event.owner", "event.kind", "event.with"],
             Blocks.SubjectsFor("hit").Skip(Blocks.Subjects.Length).Select(item => item.Id));
         Assert.Equal(Blocks.Subjects.Length, Blocks.SubjectsFor("map").Length);
         Assert.Equal(new BlockCondition("event.source", "", "eq", ""), Blocks.NewTest("event.source"));

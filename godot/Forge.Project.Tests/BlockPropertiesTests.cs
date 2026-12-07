@@ -260,12 +260,12 @@ public sealed class BlockPropertiesTests : IDisposable
 
         // The export names each complete rule that uses what is unconfirmed, and leaves out the proven and the incomplete.
         var proven = Of(map, World("openForest")) with { Name = "Open" };
-        Blocks.Save(_project, [proven, mixed, door with { Name = "Door" }], [new DamageBlock("dealt", "", "", "2", "", "", "", "Hits")]);
+        Blocks.Save(_project, [proven, mixed, door with { Name = "Door" }], [new DamageBlock("dealt", "Enemy_Keese", "", "2", "", "", "", "Hits")]);
         var warnings = new List<string>();
         Blocks.ExportWarnings(_project, warnings);
         string line = Assert.Single(warnings);
         Assert.Contains("\"Mixed\" (increase by Link's rupees)", line);
-        Assert.Contains("\"Hits\" (the damage others take)", line);
+        Assert.Contains("\"Hits\" (only hits to Enemy_Keese)", line);
         Assert.DoesNotContain("Open", line);
         Assert.DoesNotContain("Door", line);
     }
@@ -318,6 +318,7 @@ public sealed class BlockPropertiesTests : IDisposable
             Of(new BlockTrigger("map", "test-field"), new BlockAction("actor", "health", "Enemy_Octorok", "2", "sub"),
                 new BlockAction("actor", "health", "Enemy_Stalfos", "50", "set"), new BlockAction("actor", "shown", "Npc_Kokiri", "", "off"),
                 new BlockAction("world", "", "openForest", "", "on"), new BlockAction("actor", "health", "Enemy_Keese", "0", "set"),
+                new BlockAction("actor", "health", "Enemy_Tektite", "5", "sub"),
                 new BlockAction("link", Name: "hearts", Number: "0", Op: "set")),
             // A rule for an actor the game makes later, as Link comes near: it waits for the actor, not the map.
             Of(new BlockTrigger("actor", "Enemy_Leever"), new BlockAction("actor", "health", "Enemy_Leever", "1", "set"), Blocks.Log("{file} {key}")),
@@ -328,7 +329,7 @@ public sealed class BlockPropertiesTests : IDisposable
         Assert.Contains("log.info(`${e.file} ${e.key}`);", text);
         Assert.Equal("When Enemy_Leever appears", Blocks.NameOf(rows[1]));
         Assert.Contains(Blocks.ProblemsOf(rows[1] with { When = new BlockTrigger("actor", "") }), item => item.Contains("Name the actor's file"));
-        Assert.Contains("if (!kill.call(player))", Blocks.Compile(rows).Text);
+        Assert.Contains("try { killed = kill.call(player); } catch { killed = null; }", Blocks.Compile(rows).Text);
         Assert.DoesNotContain("kill.call", Blocks.Compile([rows[1]]).Text);
         Blocks.Save(_project, rows, []);
         var result = ScriptCheck.Run(program, _project, "local/test");
@@ -336,7 +337,7 @@ public sealed class BlockPropertiesTests : IDisposable
         Assert.Contains("actors.write", ModScripts.Permissions(_project));
         Assert.Contains("state.write", ModScripts.Permissions(_project));
 
-        // The fake game: two Octoroks (a decrease of 2 stops at 1), a Stalfos (a set stops at its most), a character
+        // The fake game: two Octoroks (a decrease of 2: 3 to 1, 4 to 2), a Tektite (a decrease past 0 is a defeat), a Stalfos (a set stops at its most), a character
         // hidden, and an Octorok of another file left alone. (The world's state is the fake game's to refuse.)
         string mod = Path.Combine(_project, "fake");
         Directory.CreateDirectory(Path.Combine(mod, "src"));
@@ -356,6 +357,7 @@ public sealed class BlockPropertiesTests : IDisposable
                 game.setActor("s1", { type: "Enemy_Stalfos", file: "Enemy_Stalfos", life: 5, maxLife: 18, position: { x: 4, y: 0, z: 0 } });
                 game.setActor("n1", { type: "NpcCommon", file: "Npc_Kokiri", position: { x: 5, y: 0, z: 0 }, visible: true });
                 game.setActor("k1", { type: "Enemy_Keese", file: "Enemy_Keese", life: 2, maxLife: 2, position: { x: 6, y: 0, z: 0 } });
+                game.setActor("t1", { type: "Enemy_Tektite", file: "Enemy_Tektite", life: 2, maxLife: 2, position: { x: 8, y: 0, z: 0 } });
                 await game.frames(2);
                 game.enterMap("test-field");
                 await game.frames(10);
@@ -379,9 +381,13 @@ public sealed class BlockPropertiesTests : IDisposable
                 assert.equal(of("k1").length, 0, JSON.stringify(writes));
                 assert.ok(game.logs.some((l) => l.text.includes("Cannot change Enemy_Keese") && l.text.includes("actors.damage")),
                   JSON.stringify(game.logs.map((l) => l.text)));
+                // A decrease past 0 (2 - 5) is a defeat too, through the same damage path: never a write of the life.
+                assert.equal(of("t1").length, 0, JSON.stringify(writes));
+                assert.ok(game.logs.some((l) => l.text.includes("Cannot change Enemy_Tektite") && l.text.includes("actors.damage")),
+                  JSON.stringify(game.logs.map((l) => l.text)));
                 // Link's hearts set to 0: player.kill() where Longshot has it; this fake game has none, so the log says so and
                 // the life of 0 is written (the game keeps him at a quarter heart).
-                assert.ok(game.logs.some((l) => l.text.includes("no player.kill")), JSON.stringify(game.logs.map((l) => l.text)));
+                assert.ok(game.logs.some((l) => l.text.includes("Cannot change Link") && l.text.includes("player.kill")), JSON.stringify(game.logs.map((l) => l.text)));
                 assert.equal(player.state()?.life, 0);
               } },
             };

@@ -35,8 +35,8 @@ public static class BlockProperties
     [
         new("health", "health", true, ["set", "add", "sub"], 0, 10000, true, "", BlockStatus.Preview,
             "Set to 0 (a defeat) was run in a game by the owner; other values are in Longshot's docs, not run yet. "
-            + "actors.setLife on each actor of the file that is there, kept up to its most; set to 0 defeats it (actors.damage, a hit "
-            + "from Link at or above its life, so the game's death and drops play), while an increase or decrease stops at 1. "
+            + "actors.setLife on each actor of the file that is there, kept up to its most; set to 0, or a decrease that reaches 0, defeats it "
+            + "(actors.damage, a hit from Link at or above its life, so the game's death and drops play). "
             + "Only an actor with a life component that does not start invincible and has a most health: town characters "
             + "start invincible, so they have none."),
         new("shown", "shown", true, ["on", "off"], 0, 1, true, "", BlockStatus.Preview,

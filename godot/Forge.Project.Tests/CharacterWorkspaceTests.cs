@@ -87,7 +87,8 @@ public sealed class CharacterWorkspaceTests : IDisposable
         File.WriteAllText(Path.Combine(probe, "plugin.cfg"),
             "[plugin]\nname=\"Character check\"\ndescription=\"\"\nauthor=\"\"\nversion=\"1\"\nscript=\"check.gd\"\n");
         File.WriteAllText(Path.Combine(probe, "check.gd"),
-            Check.Replace("__NPC__", Npc).Replace("__PROJECT__", project.Replace('\\', '/')));
+            Check.Replace("__NPC__", Npc).Replace("__PROJECT__", project.Replace('\\', '/'))
+                .Replace("__TRIGGERS__", Blocks.TriggerKinds.Length.ToString(System.Globalization.CultureInfo.InvariantCulture)));
         string shell = Path.Combine(project, "project.godot");
         const string characters = "\"res://addons/ocarina_forge_characters/plugin.cfg\"";
         string settings = File.ReadAllText(shell);
@@ -665,7 +666,7 @@ public sealed class CharacterWorkspaceTests : IDisposable
         								more_row = node
         					var triggers = []
         					for node in walk(more_row):
-        						if node is OptionButton and node.item_count == 7 and node.get_item_text(0).begins_with("a game flag"):
+        						if node is OptionButton and node.item_count == __TRIGGERS__ and node.get_item_text(0).begins_with("a game flag"):
         							triggers.append(node)
         					if triggers.size() != 1:
         						fail("the trigger choice was not found")

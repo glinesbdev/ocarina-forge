@@ -226,7 +226,9 @@ public sealed class BlocksTests : IDisposable
         Assert.All(new[] { Blocks.FlagChanges, Blocks.NewValue, Blocks.WriteLog, Blocks.DamageTaken, Blocks.MapLoads, Blocks.ActorAppears },
             kind => Assert.Equal(BlockStatus.Proven, kind.Status));
         Assert.All(new[] { Blocks.ItemGranted, Blocks.FlagIs, Blocks.SetFlag, Blocks.GiveItem, Blocks.TakeItem, Blocks.Spawn,
-            Blocks.ChangeLink, Blocks.DamageDealt }, kind => Assert.Equal(BlockStatus.Preview, kind.Status));
+            Blocks.ChangeLink }, kind => Assert.Equal(BlockStatus.Preview, kind.Status));
+        // The damage others take was seen in an owner's run (2026-12-05).
+        Assert.Equal(BlockStatus.Proven, Blocks.DamageDealt.Status);
         // The declared permission is what the detector finds in the code.
         Assert.Equal([Blocks.FlagChanges.Permission], ModScripts.Detect(Blocks.Compile([Row()]).Text));
     }
@@ -688,15 +690,18 @@ public sealed class BlocksTests : IDisposable
     }
 
     [Fact]
-    public void OnlyTheScaledDamageLinkTakesIsProvenTheRestIsPreview()
+    public void ADamageRuleIsProvenButForHitsToOneTypeTheRestIsPreview()
     {
+        // The owner's run (2026-12-05): both sides, multiply, add, at least and at most, with a kind of damage.
         Assert.Equal(RowBadge.Proven, Blocks.BadgeOf(new DamageBlock("taken", "", "Enemy_Octorok", "4", "", "", "")));
-        Assert.Equal(RowBadge.Preview, Blocks.BadgeOf(new DamageBlock("taken", "", "", "", "2", "", "")));
-        Assert.Equal(RowBadge.Preview, Blocks.BadgeOf(new DamageBlock("dealt", "", "", "2", "", "", "")));
+        Assert.Equal(RowBadge.Proven, Blocks.BadgeOf(new DamageBlock("taken", "", "", "2", "1", "4", "6", With: "body")));
+        Assert.Equal(RowBadge.Proven, Blocks.BadgeOf(new DamageBlock("dealt", "", "", "4", "0", "4", "8", With: "smallWeapon")));
+        Assert.Equal(RowBadge.Preview, Blocks.BadgeOf(new DamageBlock("dealt", "Enemy_Keese", "", "2", "", "", "")));
+        Assert.Equal(["only hits to Enemy_Keese"], Blocks.Unconfirmed(new DamageBlock("dealt", "Enemy_Keese", "", "2", "", "", "")));
         Assert.Equal(RowBadge.Error, Blocks.BadgeOf(new DamageBlock("taken", "", "", "", "", "", "")));
         Assert.Equal(RowBadge.Proven, Blocks.BadgeOf(Row()));
         Assert.Equal(RowBadge.Proven, Blocks.BadgeOf(Of(new BlockTrigger("map", ""), Blocks.Log("x"))));
-        Assert.Equal(["add", "at least"], Blocks.Unconfirmed(new DamageBlock("taken", "", "", "", "2", "1", "")));
+        Assert.Empty(Blocks.Unconfirmed(new DamageBlock("taken", "", "", "", "2", "1", "")));
         Assert.Equal(RowBadge.Preview, Blocks.BadgeOf(Row() with { Then = [Blocks.Log("x"), new BlockAction("give-item", Name: "Item_Bomb", Number: "1")] }));
     }
 

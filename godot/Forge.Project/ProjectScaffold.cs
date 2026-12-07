@@ -108,9 +108,29 @@ public static class ProjectScaffold
             string destName = relative.Replace('\\', '/').Equals("gitignore.txt", StringComparison.Ordinal) ? ".gitignore" : relative;
             string dest = Path.Combine(projectDir, destName);
             Directory.CreateDirectory(Path.GetDirectoryName(dest)!);
-            RunJournal.Writing(dest);
-            File.Copy(source, dest, true);
+            CopyIfChanged(source, dest);
         }
+    }
+
+    /// <summary>
+    /// Copies <paramref name="source"/> over <paramref name="dest"/> when their contents differ, and dates the copy now.
+    /// File.Copy keeps the source's date, which is older than the project's last build: MSBuild and Godot would take the
+    /// new file for one they already built and keep running the old add-on. A file that is the same is left alone, so a
+    /// refresh that changes nothing makes no rebuild. True when it copied.
+    /// </summary>
+    public static bool CopyIfChanged(string source, string dest)
+    {
+        if (File.Exists(dest) && SameContents(source, dest)) return false;
+        RunJournal.Writing(dest);
+        File.Copy(source, dest, true);
+        File.SetLastWriteTimeUtc(dest, DateTime.UtcNow);
+        return true;
+    }
+
+    static bool SameContents(string a, string b)
+    {
+        if (new FileInfo(a).Length != new FileInfo(b).Length) return false;
+        return File.ReadAllBytes(a).AsSpan().SequenceEqual(File.ReadAllBytes(b));
     }
 
     public static void CopyLibraries(string projectDir)
@@ -132,9 +152,7 @@ public static class ProjectScaffold
     {
         if (string.IsNullOrEmpty(source) || !File.Exists(source))
             throw new InvalidOperationException($"library is missing: {source}");
-        string dest = Path.Combine(destDir, Path.GetFileName(source));
-        RunJournal.Writing(dest);
-        File.Copy(source, dest, true);
+        CopyIfChanged(source, Path.Combine(destDir, Path.GetFileName(source)));
     }
 
     static bool Skip(string relative)

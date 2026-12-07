@@ -57,7 +57,7 @@ public static class BlockValues
             + "what he has, down to none."),
         new("actor-health", "an actor's health", ValueArg.Actor, [], Changes, "", "actor's file", ActorTip,
             "amount", "A whole number, in the game's own health points (an Octorok has 1, a Stalfos 18), kept up to the actor's most. "
-            + "Set to 0 defeats it (a hit from Link through the game's own damage, so its death and drops play: a trap); an increase or decrease stops at 1."),
+            + "Set to 0, or a decrease that reaches 0, defeats it (a hit from Link through the game's own damage, so its death and drops play: a trap)."),
         new("actor-shown", "whether an actor is shown", ValueArg.Actor, [], ["on", "off"], "", "actor's file", ActorTip, "", ""),
         new("world", "a world state", ValueArg.WorldState, [], ["on", "off"], "", "", "", "", ""),
     ];

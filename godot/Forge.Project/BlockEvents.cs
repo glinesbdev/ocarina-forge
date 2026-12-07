@@ -10,10 +10,15 @@ namespace OcarinaForge.Project;
 /// <param name="Number">A number (compared more than / less than) rather than a name (is / is not).</param>
 /// <param name="Hint">The value box's placeholder, and <paramref name="Tip"/> its tooltip.</param>
 /// <param name="Status">How far reading it was seen to work, apart from its trigger's (what hit was seen; whose hit was seen wrong), and <paramref name="Note"/> why.</param>
+/// <param name="Choices">The names it can be, each with what it means, when it is one of a fixed list (whose hit, what it was hit
+/// with); null when any name goes (an actor's type).</param>
 public sealed record EventField(string Hole, string Code, string Words = "", bool Number = false, string Hint = "", string Tip = "",
-    BlockStatus Status = BlockStatus.Preview, string Note = "Not seen in a game yet.")
+    BlockStatus Status = BlockStatus.Preview, string Note = "Not seen in a game yet.", (string Name, string Note)[]? Choices = null)
 {
     public bool Testable => Words.Length > 0;
+
+    /// <summary>Whether a name is one this field can be: any for a field with no fixed list.</summary>
+    public bool Allows(string name) => Choices is null || Choices.Any(choice => choice.Name == name);
 
     /// <summary>Reading it as a block: its words, the API, and its own status.</summary>
     public BlockKind Read => new("event." + Hole, Words, Code + " of the event (longshot/actors)", "actors.read", Status, Note);
@@ -45,6 +50,39 @@ public sealed record BlockEvent(string Kind, string Words, BlockKind Block, stri
 /// <summary>The catalog of what rules wait for.</summary>
 public static class BlockEvents
 {
+    /// <summary>
+    /// What a hit can be dealt with: Longshot's <c>DamageType</c> names (the game's own kinds of damage), each with the things
+    /// of the game that deal it, as Longshot's runs read them (its docs/dev/reference/actors.md, 2026-12-04 and 05). One list
+    /// for a hit's field and a damage rule's "with", so a thing is picked by the same name everywhere. A hit with no blow or
+    /// shot (a fall, fire on the ground, a mod's scripted hit) has none.
+    /// </summary>
+    public static readonly (string Name, string Note)[] HitWith =
+    [
+        ("smallWeapon", "Link's sword: the Kokiri Sword, the Master Sword, a charged blow too"),
+        ("largeWeapon", "a Deku Stick or the Biggoron's Sword"),
+        ("slingshotBullet", "the Slingshot's seeds"),
+        ("arrow", "the Bow's arrows: fire and light arrows too"),
+        ("bomb", "a bomb's or a bombchu's blast"),
+        ("hammer", "the Megaton Hammer"),
+        ("boomerang", "the Boomerang, where it deals damage (most enemies it only stuns)"),
+        ("hookshot", "the Hookshot or the Longshot, where it deals damage (most enemies it only stuns)"),
+        ("fire", "Din's Fire (not a fire arrow, which is arrow)"),
+        ("body", "an enemy's blow or shot: a charge, a bite, a rock"),
+        ("durability", "a Deku Stick breaking"),
+        ("thrustWeapon", "a thrust (the game's own kind; not seen in a run)"),
+        ("shield", "a shield (the game's own kind; not seen in a run)"),
+        ("impulse", "an impulse (the game's own kind; not seen in a run)"),
+        ("shockwave", "a shockwave (the game's own kind; not seen in a run)"),
+        ("beam", "a beam (the game's own kind; not seen in a run)"),
+        ("spike", "spikes (the game's own kind; not seen in a run)"),
+        ("bottle", "a bottle (the game's own kind; not seen in a run)"),
+    ];
+
+    /// <summary>What a hit's <c>with</c> name means, or null for a name not in <see cref="HitWith"/>.</summary>
+    public static string? HitWithNote(string name) => HitWith.FirstOrDefault(item => item.Name == name).Note;
+
+    const string NeedsLongshot = "Needs a Longshot with MagicBeanDev/Longshot#3231 (nightly-1158 or later): Longshot's runs read it right; not seen with blocks yet.";
+
     const string AnyActor = "The actor's file, such as Enemy_Octorok (pick one from the list); empty means every actor.";
 
     static readonly EventField[] HitFields =
@@ -54,17 +92,78 @@ public static class BlockEvents
             BlockStatus.Proven, "Seen in a game run (2026-12-04): Link's slingshot and sword read 1 on a Tektite, a charged sword 2."),
         new("life", "e.life", "the life it left", true, "number", "In the game's own life points: 0 when the hit was deadly."),
         new("source", "e.sourceType", "what hit", false, "type",
-            "The game's name for what hit, as Longshot reads it: the attacker (Link is Player). A hit from Link names him whatever he "
-            + "used: his slingshot, sword and charged sword all read Player, so it cannot tell his weapons apart (Longshot does not "
-            + "give the weapon yet: docs/longshot-needs.md). Write {source} to the log to see the names your hits have.",
+            "The game's name for what hit, as Longshot reads it: the attacker (Link is Player), or the projectile (Item_Bomb). A blow "
+            + "or a seed from Link names him whatever he used: to tell his weapons apart, test what it was hit with. Write {source} to "
+            + "the log to see the names your hits have.",
             BlockStatus.Proven, "Seen in a game run (2026-12-04): Link's slingshot, sword and charged sword all read Player (him, not his weapon)."),
         new("owner", "e.ownerType", "who dealt it", false, "type",
             "The game's name for who threw, shot or struck it (Link is Player). To test that Link dealt a hit, test who dealt it is Player.",
             BlockStatus.Proven, "Seen in a game run (2026-12-04): Link's slingshot, sword and charged sword all read Player."),
         new("kind", "e.sourceKind", "whose hit", false, "player or other",
-            "player: Link dealt it; other: anyone else, as Longshot reads it.",
-            BlockStatus.LeftOut, "a game run (2026-12-04) read other for Link's slingshot, sword and charged sword, so it does not say who hit: "
-            + "test who dealt it is Player instead. See docs/longshot-needs.md."),
+            "player: Link dealt it (a blow, a shot, a bomb); other: anyone else, or nothing (a fall, a Deku Stick breaking).",
+            BlockStatus.Preview, NeedsLongshot, [("player", "Link dealt it"), ("other", "anyone else, or no one")]),
+        new("with", "e.damageType", "what it was hit with", false, "weapon",
+            "What the hit was dealt with, by the game's kinds of damage: smallWeapon for Link's sword, arrow for any arrow, bomb, "
+            + "and so on (pick one from the list). A hit with no blow or shot (a fall, a mod's scripted hit) has none. Write {with} "
+            + "to the log to see your hits'.",
+            BlockStatus.Preview, NeedsLongshot, HitWith),
+    ];
+
+    /// <summary>
+    /// What a block did to the actor that blocked: Longshot's <c>GuardReaction</c> names, as its runs saw them (its
+    /// docs/dev/reference/actors.md, "A blocked hit", 2026-12-05), and <c>other</c> for a reaction Longshot does not name yet
+    /// (its null).
+    /// </summary>
+    public static readonly (string Name, string Note)[] BlockReactions =
+    [
+        ("held", "the guard held: a rock on Link's shield, a hit his Nayru's Love took, a Wolfos blocking his sword"),
+        ("staggered", "it was staggered: a Skulltula turning Link's sword away"),
+        ("knockedBack", "it was knocked back: a heavy blow on Link's shield or his Nayru's Love"),
+        ("other", "a reaction Longshot does not name yet"),
+    ];
+
+    const string NeedsGuarded = "Needs a Longshot with MagicBeanDev/Longshot#3293 (merged 2026-12-06, in no nightly yet): Longshot's runs read it right; not seen with blocks yet.";
+
+    /// <summary>What a run showed of who dealt a blocked hit, and the Longshot it needs.</summary>
+    public const string NeedsGuardSource = "Needs a Longshot with MagicBeanDev/Longshot#3442 (merged 2026-12-07 as f11da3bc8). "
+        + "Seen in a game run (2026-12-07, Longshot main f11da3bc8, the guard-test mod driven over the control bridge): a Wolfos's blow on Link's shield read Enemy_Wolfos, Enemy_Wolfos, other; a Wolfos blocking his sword "
+        + "Weapon_Sword_Master, Player, player; a rule on each ran only for its own.";
+
+    /// <summary>
+    /// Who dealt a blocked hit, as a hit has it (the same holes, words and code, so one condition reads both): Longshot's
+    /// <c>ActorGuard</c> <c>sourceType</c>, <c>ownerType</c> and <c>sourceKind</c> (#3442). One difference from a hit: Link's
+    /// blocked blow names his sword (<c>Weapon_Sword_Master</c>), not him.
+    /// </summary>
+    static readonly EventField[] GuardSourceFields =
+    [
+        new("source", "e.sourceType", "what hit", false, "type",
+            "The game's name for what was blocked, as Longshot reads it: the attacker's body (Enemy_Wolfos), its shot (an Octorok's "
+            + "rock is ScrubDeku_DekuNut), or Link's sword (Weapon_Sword_Master: at a block his blow names the sword, not him). Write "
+            + "{source} to the log to see the names your blocks have.",
+            BlockStatus.Proven, NeedsGuardSource),
+        new("owner", "e.ownerType", "who dealt it", false, "type",
+            "The game's name for who threw, shot or struck what was blocked (Link is Player; an Octorok for its rock). To test that "
+            + "an enemy blocked Link, test who dealt it is Player.",
+            BlockStatus.Proven, NeedsGuardSource),
+        new("kind", "e.sourceKind", "whose hit", false, "player or other",
+            "player: Link dealt the blocked hit; other: anyone else. A blocked hit whose attacker Longshot could not read is neither.",
+            BlockStatus.Proven, NeedsGuardSource, [("player", "Link dealt it"), ("other", "anyone else")]),
+    ];
+
+    static readonly EventField[] BlockFields =
+    [
+        new("reaction", "(e.reaction ?? \"other\")", "what the block did to it", false, "reaction",
+            "What the block did to the actor that blocked: held (the guard held), staggered, knockedBack, or other for one "
+            + "Longshot does not name yet (pick one from the list). Write {reaction} to the log to see your blocks'. A hit "
+            + "Nayru's Love takes reads held too; add what took it is guard for a shield alone.",
+            BlockStatus.Proven, "Seen in a game run (2026-12-06, Longshot main 6c06d9810): held ran for a hit on Link's held "
+            + "shield and for one his Nayru's Love took.", BlockReactions),
+        new("took", "(e.nayrusLove ? \"nayrusLove\" : \"guard\")", "what took it", false, "nayrusLove or guard",
+            "nayrusLove: Link's Nayru's Love took the hit; guard: a shield or an enemy's guard did (which shield is not told).",
+            BlockStatus.Proven, "Seen in game runs (2026-12-07): nayrusLove for two of Link's blocks under Nayru's Love (the blocks-test "
+            + "mod), guard for his shield on a Wolfos and a Wolfos guarding (the guard-test mod, Longshot main f11da3bc8).",
+            [("nayrusLove", "Link's Nayru's Love took the hit"), ("guard", "a shield or an enemy's guard took it")]),
+        .. GuardSourceFields,
     ];
 
     public static readonly BlockEvent[] All =
@@ -92,10 +191,26 @@ public static class BlockEvents
             "When {0} is hit", "When an actor is hit", "any actor", AnyActor,
             "{file} was hit by {source} for {amount}, {life} left",
             [new("file", "e.file"), new("key", "e.key"), .. HitFields]),
-        new("link-hit", "Link is hit", Blocks.LinkHit, "", false, "actors.damaged.on((e) => {", "", "{ type: \"Player\" }", "",
-            "", "When Link is hit", "", "",
+        // (by an actor: who dealt the hit or what hit him, so an Octorok's rock counts as the Octorok's and as the rock's)
+        new("link-hit", "Link is hit", Blocks.LinkHit, "actor", false, "actors.damaged.on((e) => {", "", "{ type: \"Player\" }",
+            "(e.ownerType === {0} || e.sourceType === {0})",
+            "When Link is hit by {0}", "When Link is hit", "by any actor",
+            "Who dealt the hit or what hit him, by the game's name, such as Enemy_Octorok (its rock counts too) or Player for "
+            + "his own bomb (pick one from the list); empty means every hit.",
             "Link was hit by {source} for {amount}, {life} left",
             HitFields),
+        new("blocks", "an actor blocks a hit", Blocks.ActorBlocks, "actor", false, "actors.guarded.on((e) => {", "{ file: {0} }", "", "",
+            "When {0} blocks a hit", "When an actor blocks a hit", "any actor", AnyActor,
+            "{file} blocked a hit: {reaction}, taken by {took}",
+            [new("file", "e.file"), new("key", "e.key"), .. BlockFields]),
+        // (from an actor: who dealt the blocked hit or what was blocked, as Link is hit by one: an Octorok's rock counts as both)
+        new("link-blocks", "Link blocks a hit", Blocks.LinkBlocks, "actor", false, "actors.guarded.on((e) => {", "", "{ type: \"Player\" }",
+            "(e.ownerType === {0} || e.sourceType === {0})",
+            "When Link blocks a hit from {0}", "When Link blocks a hit", "from any actor",
+            "Who dealt the blocked hit or what it was, by the game's name, such as Enemy_Octorok (its rock counts too) (pick one "
+            + "from the list); empty means every block. Needs a Longshot with MagicBeanDev/Longshot#3442.",
+            "Link blocked a hit: {reaction}, taken by {took}",
+            BlockFields),
         new("died", "an actor is defeated", Blocks.ActorDefeated, "actor", false, "actors.died.on((e) => {", "{ file: {0} }", "", "",
             "When {0} is defeated", "When an actor is defeated", "any actor", AnyActor,
             "{file} was defeated",

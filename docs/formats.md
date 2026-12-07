@@ -82,6 +82,37 @@ Reading the `v3.2.0` and `modding-with-editor` dumps gave 21,138 labelled texts 
 
 Writing: a changed copy keeps every section and the other texts' bytes, replaces texts in `TXT2` by their label's index, and sets the section's size and the file's length (u32 at `+0x12`). Encoding every text of the `USen` and `JPja` archives again from what the reader returned gave all 540 message files of each byte for byte (21,138 texts).
 
+## The game's UI: layouts and their texts
+
+Read 2026-12-06 from the dump `TheLegendofZeldaOcarinao-cdfd46a54d`. Plans that use this: [research/custom-ui.md](research/custom-ui.md).
+
+- **Layouts:**
+  - `UI/Layout2Archive/<name>.Product.100.Nin_Ounce_NVN2.blarc.zs`, for `Common`, `Title`, `Boot` and `ZeldaNotes`.
+  - Each is zstd with the dump's dictionaries (`Pack/ZsDic.pack.zs`), then a SARC.
+  - `Common` holds 157 layouts, one file each, named `<Layout>.buil`. The SARC's name table lists each name four times,
+    with the same data.
+  - Each layout's textures are in the matching `.bntx.zs` (`Common`'s is 62 MB).
+- **The layout format:**
+  - A `.buil` file starts with the magic `BFFH` and names `Nintendo.Ui.ResModels.LayoutResData`. It has a `BFSI` part
+    and a `StringPool`.
+  - This is not `BFLYT`. Forge has no reader, and no public description was found (one web search, 2026-12-06).
+  - **The area card:** `Location_00.buil`, 53 KB.
+    - Panes: `N_TypeField_00..03` and `N_TypeDungeon_00..03`, sizes `N_Large_00` and `N_Small_00`, and text panes
+      `T_Location_00`, `T_Title_00` and `T_Small_00`.
+    - States: `LocationIn` and `ForceOut`.
+    - Font: `ZeldaGlyphDeco`.
+- **UI pictures:**
+  - `UI/Tex/` (257 files) and `UI/CustomTex/` (731).
+  - `UI/CtrlGuideSetTable`.
+  - `UI/Pouch/PouchTable` and `BottleTable`.
+- **Area names:** in `Mals/<lang>/LocationMsg/Location.msbt`, one label an area: `KokiriForest`, `HyruleField`,
+  `LostWood`, `InsideTheDekuTree` and so on (`HountedWasteland` is the game's own spelling). In `USen` they are UTF-8
+  texts, and `KokiriForest` is "Kokiri Forest".
+- **Seen in a game** (owner, 2026-12-07, Longshot `6c06d9810`, Windows 10): a `texts` patch on `USen`, setting
+  `KokiriForest` to "Forge Test Woods", changed the card shown on entering Kokiri Forest.
+- **Each layout's fixed texts:** `Mals/<lang>/LayoutMsg/<Layout>.msbt`, 40 files such as `PlayerStatus_00`,
+  `GameOver_00` and `ShopBuy_00`. These have not been changed in a run yet.
+
 ## Longshot text patches
 
 Read from Longshot's `mod-api` branch at `5c1cd9f5b` (2026-11-28): [files.md](https://git.magicbean.dev/MagicBeanDev/Longshot/src/branch/mod-api/docs/modding/files.md), `game/crates/content/src/patch/parse.rs`, and `text/tags.rs`.
