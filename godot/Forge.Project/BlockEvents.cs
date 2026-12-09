@@ -81,7 +81,7 @@ public static class BlockEvents
     /// <summary>What a hit's <c>with</c> name means, or null for a name not in <see cref="HitWith"/>.</summary>
     public static string? HitWithNote(string name) => HitWith.FirstOrDefault(item => item.Name == name).Note;
 
-    const string NeedsLongshot = "Needs a Longshot with MagicBeanDev/Longshot#3231 (nightly-1158 or later): Longshot's runs read it right; not seen with blocks yet.";
+    const string SeenWithBlocks = "Seen in game runs (2026-12-07, Longshot v4.0.0 and later): Link's sword on a Wolfos read player and smallWeapon, a Wolfos's claw on Link other and body, and rules tested on each ran only for theirs. Needs a Longshot with MagicBeanDev/Longshot#3231 (v4.0.0).";
 
     const string AnyActor = "The actor's file, such as Enemy_Octorok (pick one from the list); empty means every actor.";
 
@@ -101,12 +101,12 @@ public static class BlockEvents
             BlockStatus.Proven, "Seen in a game run (2026-12-04): Link's slingshot, sword and charged sword all read Player."),
         new("kind", "e.sourceKind", "whose hit", false, "player or other",
             "player: Link dealt it (a blow, a shot, a bomb); other: anyone else, or nothing (a fall, a Deku Stick breaking).",
-            BlockStatus.Preview, NeedsLongshot, [("player", "Link dealt it"), ("other", "anyone else, or no one")]),
+            BlockStatus.Proven, SeenWithBlocks, [("player", "Link dealt it"), ("other", "anyone else, or no one")]),
         new("with", "e.damageType", "what it was hit with", false, "weapon",
             "What the hit was dealt with, by the game's kinds of damage: smallWeapon for Link's sword, arrow for any arrow, bomb, "
             + "and so on (pick one from the list). A hit with no blow or shot (a fall, a mod's scripted hit) has none. Write {with} "
             + "to the log to see your hits'.",
-            BlockStatus.Preview, NeedsLongshot, HitWith),
+            BlockStatus.Proven, SeenWithBlocks, HitWith),
     ];
 
     /// <summary>

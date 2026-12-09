@@ -91,11 +91,12 @@ public static class Blocks
     /// </summary>
     public static readonly BlockKind ChangeMagic = new("change-magic", "change Link's magic",
         "flags.get(\"PlayerStatus.MP\") and flags.get(\"PlayerStatus.MPMax\"), then flags.set(\"PlayerStatus.MP\", n) of longshot/game",
-        "state.write", BlockStatus.Preview,
-        "Not in Longshot's docs. The game's flag list has PlayerStatus.MP and PlayerStatus.MPMax, which a mod may write like any "
+        "state.write", BlockStatus.Proven,
+        "Run in game runs (2026-12-07, Longshot v4.0.0 and later): set to 120, decreased by 10 at each sword hit, increased by 50 "
+        + "at each defeat up to the full meter (480), and each held. Not in Longshot's docs. The game's flag list has PlayerStatus.MP and PlayerStatus.MPMax, which a mod may write like any "
         + "counter; a full meter read 480. The flag is only a mirror: the game keeps Link's magic in a record among his "
         + "components and sets the flag back to it on the next frame, so a write of the flag alone does not hold. Longshot's "
-        + "pull request MagicBeanDev/Longshot#3123 writes that record too; until a Longshot with it is used, this change does not hold.");
+        + "pull request MagicBeanDev/Longshot#3123 (in v4.0.0) writes that record too; an older Longshot does not hold the change.");
     public static readonly BlockKind DamageTaken = new("damage-taken", "the damage Link takes",
         "rules.damageTaken.add({ scale, add, min, max, where }) of longshot/rules", "state.write", BlockStatus.Proven,
         "Multiplying (scale) a hit by the type that dealt it was run in a game by the owner (the damage script); multiply, add, at least and "
@@ -150,6 +151,40 @@ public static class Blocks
         "Run in a game by the owner (2026-12-06, Longshot main 6c06d9810 with MagicBeanDev/Longshot#3293): \"When Link blocks a "
         + "hit, increase Link's hearts by 1\" ran at his blocks. Needs a Longshot with #3293 (merged 2026-12-06). What the block did "
         + "and what took it have their own status.");
+
+    /// <summary>
+    /// Which actors an actor change changes (<see cref="BlockAction.Which"/>): every actor of a file (as before), the event's own
+    /// actor, who dealt the hit, the one of a file nearest Link, or each of a file within some metres of him. Each was seen in a
+    /// game run (2026-12-07), so each is Proven: Longshot's <c>actors.list</c> takes a key and a distance (its <c>ActorQuery</c>).
+    /// </summary>
+    public static readonly (string Id, string Words)[] ActorTargets =
+    [
+        ("every", "every"), ("event", "the event's actor"), ("dealer", "who dealt the hit"),
+        ("nearest", "the nearest to Link of"), ("near", "each near Link of"),
+    ];
+
+    /// <summary>The targets a rule with this trigger can use: the event's actor where the event is about an actor other than Link,
+    /// who dealt it where it is a hit or a block.</summary>
+    public static string[] TargetsFor(string kind) =>
+    [
+        "every",
+        .. kind is "actor" or "hit" or "blocks" or "died" ? new[] { "event" } : [],
+        .. kind is "hit" or "link-hit" or "blocks" or "link-blocks" ? new[] { "dealer" } : [],
+        "nearest", "near",
+    ];
+
+    /// <summary>The farthest "each near Link" reaches, in metres (Longshot takes up to 100,000; a map is far smaller).</summary>
+    public const double FarthestNear = 1000;
+
+    static string TargetOf(BlockAction action) => action.Which is { Length: > 0 } which ? which : "every";
+
+    /// <summary>The status of an actor change's target, apart from the change's own; null for every actor of a file.</summary>
+    public static (BlockStatus Status, string What, string Note)? TargetStatus(BlockAction action) =>
+        action.Kind != "actor" || TargetOf(action) == "every" ? null
+        : (BlockStatus.Proven, "change " + ActorTargets.First(item => item.Id == TargetOf(action)).Words.Replace(" of", "", StringComparison.Ordinal),
+            "actors.list({ key }) or actors.list({ file, near, nearest }) of longshot/actors. Seen in game runs (2026-12-07, Longshot "
+            + "main f11da3bc8, the agent driving the game over the control bridge, two Wolfoses at a time): the event's actor, who "
+            + "dealt the hit, the nearest still standing and each within 30 metres each changed only their own.");
 
     public static IReadOnlyList<BlockKind> Triggers { get; } =
         [FlagChanges, MapLoads, ItemGranted, ActorAppears, ActorHit, LinkHit, ActorBlocks, LinkBlocks, ActorDefeated];
@@ -352,7 +387,10 @@ public static class Blocks
             yield return (read.Status, $"the log's {{{hole}}}", read.Note);
         }
         foreach (var action in row.Then)
+        {
             if (StatusOf(action) is { } status) yield return status;
+            if (TargetStatus(action) is { } target) yield return target;
+        }
     }
 
     /// <summary>The value holes a row's log lines use (<c>{hearts}</c>, <c>{map}</c>), not the ones its trigger fills.</summary>
@@ -376,15 +414,18 @@ public static class Blocks
             case "link" when action.Name == "magic":
                 return (ChangeMagic.Status, ChangeMagic.Title, ChangeMagic.Note);
             case "link" when action is { Name: "hearts", Op: "set" } && zero:
-                return (BlockStatus.Preview, "set Link's hearts to 0",
-                    "Defeats Link with Longshot's player.kill(), which is in Longshot's main (MagicBeanDev/Longshot#3143) but in no release "
-                    + "yet: an older Longshot leaves him at a quarter heart. Not run with a release that has it.");
+                return (BlockStatus.Proven, "set Link's hearts to 0",
+                    "Defeats Link with Longshot's player.kill() (MagicBeanDev/Longshot#3143, in v4.0.0; an older Longshot leaves him at a "
+                    + "quarter heart). Run in game runs (2026-12-07): Link fell at once, twice. The defeat reads as Link's own hit (whose hit player).");
             case "link" when action is { Name: "hearts", Op: "set" }:
                 return (BlockStatus.Proven, "set Link's hearts", "Run in a game by the owner.");
             case "link" when action is { Name: "hearts", Op: "add" }:
                 return (BlockStatus.Proven, "increase Link's hearts", "Run in a game by the owner (2026-12-04): Link's hearts went up at each hit on an Octorok.");
             case "link" when action is { Name: "rupees", Op: "set" }:
                 return (BlockStatus.Proven, "set Link's rupees", "Run in a game by the owner (2026-12-04): his rupees were set to 10.");
+            case "link" when action is { Name: "rupees", Op: "add" or "sub" }:
+                return (BlockStatus.Proven, action.Op == "add" ? "increase Link's rupees" : "decrease Link's rupees",
+                    "Run in games by the owner (said 2026-12-07): his rupees went up and down.");
             case "link" when action is { Name: "hearts", Op: "sub" }:
                 return (BlockStatus.Proven, "decrease Link's hearts", "Run in a game by the owner (2026-12-04): Link's hearts went down at each hit on a Tektite.");
             case "spawn" when action.Op == "alive":
@@ -828,7 +869,16 @@ public static class Blocks
                     else if (action.Op.Length > 0) Say("choose how many it makes.");
                     break;
                 case "actor":
-                    if (!TypeName.IsMatch(action.Name.Trim())) Say("name the actor's file, such as Enemy_Octorok (letters, digits and _).");
+                    string target = TargetOf(action);
+                    if (!ActorTargets.Any(item => item.Id == target)) Say("choose which actors it changes.");
+                    else if (!TargetsFor(row.When.Kind).Contains(target))
+                        Say($"\"{ActorTargets.First(item => item.Id == target).Words.Replace(" of", "", StringComparison.Ordinal)}\" comes with another trigger: choose which actors it changes.");
+                    if (target is "event" or "dealer")
+                    {
+                        if (action.Name.Trim().Length > 0 && !TypeName.IsMatch(action.Name.Trim())) Say("an actor's file has letters, digits and _ only (or leave it empty for any).");
+                    }
+                    else if (!TypeName.IsMatch(action.Name.Trim())) Say("name the actor's file, such as Enemy_Octorok (letters, digits and _).");
+                    if (target == "near") CheckNumber(problems, label.Length == 0 ? "Metres" : $"{label} (metres)", action.Within ?? "", 0.5, FarthestNear, whole: false);
                     var changed = BlockProperties.LiveProperties.FirstOrDefault(item => item.Id == action.Text);
                     if (changed is null) { Say("choose what of the actor to change."); break; }
                     if (!changed.Ops.Contains(action.Op)) { Say($"choose how its {changed.Words} changes."); break; }
@@ -1028,8 +1078,8 @@ public static class Blocks
             _ => $"set Link's {action.Name} to {action.Number.Trim()}",
         },
         "actor" => action.Text == "shown"
-            ? $"{(action.Op == "off" ? "hide" : "show")} every {action.Name.Trim()} here"
-            : $"{BlockProperties.OpWords(action.Op).Split(' ')[0]} the health of every {action.Name.Trim()} here"
+            ? $"{(action.Op == "off" ? "hide" : "show")} {TargetWords(action)}"
+            : $"{BlockProperties.OpWords(action.Op).Split(' ')[0]} the health of {TargetWords(action)}"
                 + (action.Op == "set" ? $" to {action.Number.Trim()}" : $" by {action.Number.Trim()}"),
         "world" => $"turn {action.Name} {(action.Op == "off" ? "off" : "on")}",
         _ => action.Kind,
@@ -1048,11 +1098,52 @@ public static class Blocks
             "total" => $".atMostInAll({action.Number.Trim()})",
             _ => "",
         },
-        "actor" => action.Text == "shown" ? $"{action.Name.Trim()}.shown {(action.Op == "off" ? "= false" : "= true")}"
-            : $"{action.Name.Trim()}.health {ChangeOps.FirstOrDefault(item => item.Op == action.Op).Code ?? "="} {action.Number.Trim()}",
+        "actor" => action.Text == "shown" ? $"{TargetLine(action)}.shown {(action.Op == "off" ? "= false" : "= true")}"
+            : $"{TargetLine(action)}.health {ChangeOps.FirstOrDefault(item => item.Op == action.Op).Code ?? "="} {action.Number.Trim()}",
         "world" => $"world.{action.Name} = {(action.Op == "off" ? "false" : "true")}",
         _ => "",
     };
+
+    /// <summary>Which actors an actor change changes, in words: "every Enemy_Wolfos here", "the event's actor", "the Enemy_Wolfos
+    /// nearest Link", "each Enemy_Wolfos within 10 metres of Link".</summary>
+    public static string TargetWords(BlockAction action)
+    {
+        string file = action.Name.Trim();
+        string only = file.Length > 0 ? $" (only {file})" : "";
+        return TargetOf(action) switch
+        {
+            "event" => "the event's actor" + only,
+            "dealer" => "who dealt the hit" + only,
+            "nearest" => $"the {file} nearest Link",
+            "near" => $"each {file} within {(action.Within ?? "").Trim()} metres of Link",
+            _ => $"every {file} here",
+        };
+    }
+
+    /// <summary>Which actors, as the start of the action's line of code: <c>Enemy_Wolfos</c>, <c>event.actor</c>, <c>event.dealer</c>,
+    /// <c>nearest(Enemy_Wolfos)</c>, <c>near(Enemy_Wolfos, 10)</c>.</summary>
+    static string TargetLine(BlockAction action) => TargetOf(action) switch
+    {
+        "event" => "event.actor",
+        "dealer" => "event.dealer",
+        "nearest" => $"nearest({action.Name.Trim()})",
+        "near" => $"near({action.Name.Trim()}, {(action.Within ?? "").Trim()})",
+        _ => action.Name.Trim(),
+    };
+
+    /// <summary>The code that lists the actors an actor change changes, when it runs (a function: the change waits for play).</summary>
+    static string TargetCode(BlockAction action)
+    {
+        string file = Quote(action.Name.Trim());
+        return TargetOf(action) switch
+        {
+            "event" => $"() => actorsByKey(e.key, {file})",
+            "dealer" => $"() => actorsByKey(e.ownerKey ?? e.sourceKey, {file})",
+            "nearest" => $"() => actorsNear({file}, {FarthestNear.ToString(CultureInfo.InvariantCulture)}, true)",
+            "near" => $"() => actorsNear({file}, {Number(action.Within ?? "")}, false)",
+            _ => $"() => actors.list({{ file: {file}, limit: 1024 }})",
+        };
+    }
 
     /// <summary>A place in words: "2 metres in front of Link, facing Link", "at Obj_GossipStone_A_01 in KokiriForest_Child".</summary>
     public static string PlaceWords(BlockPlace at)
@@ -1167,8 +1258,8 @@ public static class Blocks
         "link" => $"changeLink({Quote(action.Name switch { "hearts" => "life", "magic" => "magic", _ => "rupees" })}, {Quote(action.Op)}, "
             + $"{(action.Name == "hearts" ? (double.Parse(action.Number.Trim(), CultureInfo.InvariantCulture) * 4).ToString("R", CultureInfo.InvariantCulture) : Number(action.Number))});",
         "actor" => action.Text == "shown"
-            ? $"showActors({Quote(action.Name.Trim())}, {(action.Op == "off" ? "false" : "true")});"
-            : $"changeActors({Quote(action.Name.Trim())}, {Quote(action.Op)}, {Number(action.Number)});",
+            ? $"showActors({Quote(TargetWords(action))}, {TargetCode(action)}, {(action.Op == "off" ? "false" : "true")});"
+            : $"changeActors({Quote(TargetWords(action))}, {TargetCode(action)}, {Quote(action.Op)}, {Number(action.Number)});",
         "world" => $"setWorld({Quote(action.Name)}, {(action.Op == "off" ? "false" : "true")});",
         _ => "",
     };
@@ -1240,7 +1331,9 @@ public static class Blocks
             gives = actions.Contains("give-item"), takes = actions.Contains("take-item");
         var actorActions = done.SelectMany(row => row.Then).Where(action => action.Kind == "actor").ToList();
         bool changesHealth = actorActions.Any(action => action.Text != "shown"), shows = actorActions.Any(action => action.Text == "shown"),
-            setsWorld = actions.Contains("world");
+            setsWorld = actions.Contains("world"),
+            byKey = actorActions.Any(action => TargetOf(action) is "event" or "dealer"),
+            byNear = actorActions.Any(action => TargetOf(action) is "nearest" or "near");
         // The game queues a given item itself; the other changes it refuses outside play.
         bool waits = setsFlags || takes || spawns || setsLink || changesHealth || shows || setsWorld;
 
@@ -1253,7 +1346,7 @@ public static class Blocks
         if (game.Count > 0) code.Add($"import {{ {string.Join(", ", game)} }} from \"longshot/game\";");
         if (done.Count > 0) code.Add("import log from \"longshot/log\";");
         if (itemRows || gives || takes || readsItems) code.Add("import items from \"longshot/items\";");
-        if (spawns || setsLink || readsLink) code.Add("import player from \"longshot/player\";");
+        if (spawns || setsLink || readsLink || byNear) code.Add("import player from \"longshot/player\";");
         if (spawns || changesHealth || shows || actorRows) code.Add("import actors from \"longshot/actors\";");
         if (setsWorld) code.Add("import world from \"longshot/world\";");
         var sides = completeRules.Select(j => rules[j].Side).Distinct().Order(StringComparer.Ordinal).ToList();
@@ -1467,6 +1560,31 @@ public static class Blocks
                 "",
             ]);
         }
+        if (changesHealth || shows)
+            code.AddRange(
+            [
+                "// The actors an actor change changes, listed when it runs: every one of a file, one by its key (the event's own",
+                "// actor, or who dealt a hit: never Link), or those of a file near Link (the nearest, or each within some metres).",
+                "type Actors = ReturnType<typeof actors.list>;",
+                .. byKey ? new[]
+                {
+                    "function actorsByKey(key: string | null | undefined, file: string): Actors {",
+                    "  if (!key) return [];",
+                    "  return actors.list({ key, limit: 1 }).filter((a) => a.type !== \"Player\" && (file === \"\" || a.file === file));",
+                    "}",
+                } : [],
+                .. byNear ? new[]
+                {
+                    "function actorsNear(file: string, within: number, nearest: boolean): Actors {",
+                    "  const at = player.state()?.position;",
+                    "  if (!at) return [];",
+                    "  // (the nearest still standing: one just defeated is near for a moment with no health left)",
+                    "  if (nearest) return actors.list({ file, near: { position: at, within }, nearest: true, limit: 16 }).filter((a) => a.life == null || a.life > 0).slice(0, 1);",
+                    "  return actors.list({ file, near: { position: at, within }, limit: 1024 });",
+                    "}",
+                } : [],
+                "",
+            ]);
         if (changesHealth)
             code.AddRange(
             [
@@ -1508,11 +1626,11 @@ public static class Blocks
                 "  return true;",
                 "}",
                 "",
-                "function changeActors(file: string, op: string, amount: number) {",
+                "function changeActors(file: string, list: () => Actors, op: string, amount: number) {",
                 "  inPlay(() => {",
                 "    let changed = 0, defeated = 0, refused = 0, seen = 0;",
                 "    try {",
-                "      for (const a of actors.list({ file, limit: 1024 })) {",
+                "      for (const a of list()) {",
                 "        seen++;",
                 "        if (a.life == null || a.maxLife == null || a.life < 1 || a.maxLife < 1) continue;",
                 "        const wanted = op === \"set\" ? amount : op === \"add\" ? a.life + amount : a.life - amount;",
@@ -1529,11 +1647,11 @@ public static class Blocks
                 "      return;",
                 "    }",
                 "    // (Said every time, so the log tells whether the rule ran and what the game took.)",
-                "    if (defeated > 0) log.info(`Hit ${defeated} ${file} to defeat it (the game plays its death).`);",
-                "    if (changed > 0) log.info(`Changed the health of ${changed} ${file}.`);",
-                "    if (refused > 0) log.warn(`The game did not take the change of ${refused} ${file} (not in play, or it cannot be hurt now).`);",
+                "    if (defeated > 0) log.info(`Hit ${defeated} to defeat it: ${file} (the game plays its death).`);",
+                "    if (changed > 0) log.info(`Changed the health of ${changed}: ${file}.`);",
+                "    if (refused > 0) log.warn(`The game did not take the change of ${refused}: ${file} (not in play, or it cannot be hurt now).`);",
                 "    if (defeated + changed + refused === 0)",
-                "      log.info(seen === 0 ? `No ${file} is here.` : `None of the ${seen} ${file} here had health to change.`);",
+                "      log.info(seen === 0 ? `Found none for ${file}.` : `None of ${seen} found for ${file} had health to change.`);",
                 "  });",
                 "}",
                 "",
@@ -1542,10 +1660,10 @@ public static class Blocks
             code.AddRange(
             [
                 "// Shows or hides every actor of one actor file that is here (a hidden one still collides and acts).",
-                "function showActors(file: string, shown: boolean) {",
+                "function showActors(file: string, list: () => Actors, shown: boolean) {",
                 "  inPlay(() => {",
                 "    try {",
-                "      for (const a of actors.list({ file, limit: 1024 })) actors.setVisible(a.actor, shown);",
+                "      for (const a of list()) actors.setVisible(a.actor, shown);",
                 "    } catch (err) {",
                 "      log.warn(`Cannot ${shown ? \"show\" : \"hide\"} ${file}: ${err}`);",
                 "    }",

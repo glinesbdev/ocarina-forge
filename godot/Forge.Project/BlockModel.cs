@@ -57,7 +57,12 @@ public sealed record BlockCondition(string Subject = "flag", string Arg = "", st
 /// </summary>
 /// A spawn's <c>Number</c> is how many it makes at most (empty: as many as asked), and its <c>Op</c> how they are counted:
 /// <c>alive</c> (at most that many of this action's at a time) or <c>total</c> (at most that many in all while the mod runs).
-public sealed record BlockAction(string Kind, string Text = "", string Name = "", string Number = "", string Op = "", BlockPlace? At = null);
+/// An actor change's <c>Which</c> says which actors it changes (<see cref="Blocks.ActorTargets"/>): null or <c>every</c> (every
+/// actor of the file <c>Name</c> that is there), <c>event</c> (the event's own actor), <c>dealer</c> (who dealt the hit or the
+/// blocked hit), <c>nearest</c> (the one of the file nearest Link) or <c>near</c> (each of the file within <c>Within</c> metres of
+/// Link). For <c>event</c> and <c>dealer</c> the file is optional: given, only an actor of that file is changed.
+public sealed record BlockAction(string Kind, string Text = "", string Name = "", string Number = "", string Op = "", BlockPlace? At = null,
+    string? Which = null, string? Within = null);
 
 /// <summary>
 /// Where something happens. <c>Kind</c> <c>link</c>: <c>Distance</c> metres to Link's <c>Side</c> (<c>front</c>, <c>behind</c>,

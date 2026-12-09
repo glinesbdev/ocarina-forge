@@ -241,22 +241,22 @@ public sealed class BlockPropertiesTests : IDisposable
         Assert.EndsWith("(not run in a game yet)", BlockProperties.World("kakarikoGate")!.Listed);
         Assert.Equal("the Kokiri Forest's exit is open", BlockProperties.World("openForest")!.Listed);
 
-        // Link's hearts: a set was run; a set to 0 needs a Longshot release with player.kill; an increase was not run.
+        // Link's hearts: a set was run, a set to 0 too (with v4.0.0's player.kill), and an increase.
         Assert.Equal(RowBadge.Proven, Blocks.BadgeOf(Of(map, Link("hearts", "set", "3"))));
         var zero = Of(map, Link("hearts", "set", "0"));
-        Assert.Equal(RowBadge.Preview, Blocks.BadgeOf(zero));
-        Assert.Contains(Blocks.Unconfirmed(zero), said => said.Contains("#3143"));
+        Assert.Equal(RowBadge.Proven, Blocks.BadgeOf(zero));
+        Assert.Contains("#3143", Blocks.StatusesOf(zero).First(item => item.What == "set Link's hearts to 0").Note);
         Assert.Equal(RowBadge.Proven, Blocks.BadgeOf(Of(map, Link("hearts", "add", "1"))));
-        Assert.Equal(RowBadge.Preview, Blocks.BadgeOf(Of(map, Link("rupees", "sub", "1"))));
+        Assert.Equal(RowBadge.Proven, Blocks.BadgeOf(Of(map, Link("rupees", "sub", "1"))));
 
         // An actor's health: 0 (a defeat) was run; another value, and hiding, were not.
         Assert.Equal(RowBadge.Proven, Blocks.BadgeOf(Of(map, Actor("health", "set", "0"))));
         Assert.Equal(RowBadge.Preview, Blocks.BadgeOf(Of(map, Actor("health", "set", "2"))));
         Assert.Equal(RowBadge.Preview, Blocks.BadgeOf(Of(map, Actor("shown", "off", ""))));
         // The least proven option decides: a proven row with one unconfirmed action is Preview, and says which.
-        var mixed = Of(map, World("openForest"), Link("rupees", "add", "5")) with { Name = "Mixed" };
+        var mixed = Of(map, World("openForest"), Actor("shown", "off", "")) with { Name = "Mixed" };
         Assert.Equal(RowBadge.Preview, Blocks.BadgeOf(mixed));
-        Assert.Equal(["increase by Link's rupees: In Longshot's docs (writes.md); not run in a game yet."], Blocks.Unconfirmed(mixed));
+        Assert.Equal("change an actor's shown", Assert.Single(Blocks.Unconfirmed(mixed)).Split(':')[0]);
 
         // The export names each complete rule that uses what is unconfirmed, and leaves out the proven and the incomplete.
         var proven = Of(map, World("openForest")) with { Name = "Open" };
@@ -264,7 +264,7 @@ public sealed class BlockPropertiesTests : IDisposable
         var warnings = new List<string>();
         Blocks.ExportWarnings(_project, warnings);
         string line = Assert.Single(warnings);
-        Assert.Contains("\"Mixed\" (increase by Link's rupees)", line);
+        Assert.Contains("\"Mixed\" (change an actor's shown)", line);
         Assert.Contains("\"Hits\" (only hits to Enemy_Keese)", line);
         Assert.DoesNotContain("Open", line);
         Assert.DoesNotContain("Door", line);
@@ -279,12 +279,16 @@ public sealed class BlockPropertiesTests : IDisposable
         var rows = new List<BlockRow> { Of(new BlockTrigger("map", "KokiriForest_Child"), hurt, hide, open) };
         var code = Blocks.Compile(rows);
         Assert.All(code.Problems, list => Assert.Empty(list));
-        Assert.Contains("changeActors(\"Enemy_Test\", \"sub\", 2);", code.Text);
-        Assert.Contains("showActors(\"Npc_Town\", false);", code.Text);
+        Assert.Contains("changeActors(\"every Enemy_Test here\", () => actors.list({ file: \"Enemy_Test\", limit: 1024 }), \"sub\", 2);", code.Text);
+        Assert.Contains("showActors(\"every Npc_Town here\", () => actors.list({ file: \"Npc_Town\", limit: 1024 }), false);", code.Text);
         Assert.Contains("setWorld(\"openForest\", true);", code.Text);
         Assert.Contains("import actors from \"longshot/actors\";", code.Text);
         Assert.Contains("import world from \"longshot/world\";", code.Text);
-        Assert.Contains("actors.list({ file, limit: 1024 })", code.Text);
+        Assert.Contains("for (const a of list())", code.Text);
+        Assert.Contains("type Actors = ReturnType<typeof actors.list>;", code.Text);
+        // Every actor of a file needs no helper to find them: neither the key nor the near one is written.
+        Assert.DoesNotContain("function actorsByKey", code.Text);
+        Assert.DoesNotContain("function actorsNear", code.Text);
         // A lethal hit not taken (an actor just made is not ready for it) is given again until it falls.
         Assert.Contains("function defeat(", code.Text);
         Assert.Contains("if (defeat(a, file)) defeated++; else refused++;", code.Text);
@@ -301,6 +305,131 @@ public sealed class BlockPropertiesTests : IDisposable
         Assert.Contains(Blocks.ProblemsOf(Of(new BlockTrigger("map", ""), hurt with { Text = "speed" })), item => item.Contains("what of the actor"));
         Assert.Contains(Blocks.ProblemsOf(Of(new BlockTrigger("map", ""), hide with { Op = "add" })), item => item.Contains("how its shown changes"));
         Assert.Contains(Blocks.ProblemsOf(Of(new BlockTrigger("map", ""), open with { Name = "openSky" })), item => item.Contains("world's state"));
+    }
+
+    /// <summary>
+    /// Which actors an actor change changes: every one of a file (as before), the event's own actor, who dealt the hit, the
+    /// one of a file nearest Link, or each within some metres of him. A target fits only the triggers that have it; each
+    /// was seen in a game run (Proven).
+    /// </summary>
+    [Fact]
+    public void AnActorChangeCanTakeTheEventsActorWhoDealtItTheNearestOrThoseNearLink()
+    {
+        Assert.Equal(["every", "event", "nearest", "near"], Blocks.TargetsFor("died"));
+        Assert.Equal(["every", "event", "dealer", "nearest", "near"], Blocks.TargetsFor("blocks"));
+        Assert.Equal(["every", "dealer", "nearest", "near"], Blocks.TargetsFor("link-hit"));
+        Assert.Equal(["every", "nearest", "near"], Blocks.TargetsFor("map"));
+
+        // When a Wolfos blocks a hit: take 5 of its own health, and 3 of who dealt it (never Link: the helper leaves him out).
+        var own = new BlockAction("actor", "health", "", "5", "sub", Which: "event");
+        var dealer = new BlockAction("actor", "health", "", "3", "sub", Which: "dealer");
+        var blocks = Of(new BlockTrigger("blocks", "Enemy_Wolfos"), own, dealer);
+        Assert.Empty(Blocks.ProblemsOf(blocks));
+        Assert.Contains("decrease the health of the event's actor by 5", Blocks.Describe(blocks));
+        Assert.Contains("decrease the health of who dealt the hit by 3", Blocks.Describe(blocks));
+        Assert.Equal("event.actor.health -= 5", Blocks.CodeLine(own));
+        string code = Blocks.Compile([blocks]).Text;
+        Assert.Contains(", () => actorsByKey(e.key, \"\"), \"sub\", 5);", code);
+        Assert.Contains("changeActors(\"who dealt the hit\", () => actorsByKey(e.ownerKey ?? e.sourceKey, \"\"), \"sub\", 3);", code);
+        // (the label is a JSON string, its apostrophe written as an escape: the same text at run time)
+        Assert.Contains("changeActors(\"the event", code);
+        Assert.Contains("function actorsByKey(", code);
+        Assert.Contains("a.type !== \"Player\"", code);
+        Assert.DoesNotContain("function actorsNear", code);
+        Assert.DoesNotContain("import player", code);
+        Assert.Equal(RowBadge.Proven, Blocks.BadgeOf(blocks));
+        Assert.Contains(Blocks.StatusesOf(blocks), item => item.What == "change the event's actor" && item.Status == BlockStatus.Proven);
+        // A file given to the event's actor only lets that file be changed; a bad one is a problem.
+        Assert.Contains("the event's actor (only Enemy_Wolfos)", Blocks.TargetWords(own with { Name = "Enemy_Wolfos" }));
+        Assert.Contains(Blocks.ProblemsOf(Of(new BlockTrigger("blocks", ""), own with { Name = "Enemy Wolfos" })), item => item.Contains("letters, digits and _"));
+        // The event's actor comes with an actor event, not with a map or Link's own hit.
+        Assert.Contains(Blocks.ProblemsOf(Of(new BlockTrigger("map", ""), own)), item => item.Contains("comes with another trigger"));
+        Assert.Contains(Blocks.ProblemsOf(Of(new BlockTrigger("link-hit", ""), own)), item => item.Contains("comes with another trigger"));
+        Assert.Empty(Blocks.ProblemsOf(Of(new BlockTrigger("link-hit", ""), dealer)));
+
+        // The nearest Octorok to Link, and each Keese within 3 metres: a file is needed, and a distance for "near".
+        var nearest = new BlockAction("actor", "health", "Enemy_Octorok", "1", "sub", Which: "nearest");
+        var near = new BlockAction("actor", "shown", "Enemy_Keese", "", "off", Which: "near", Within: "3");
+        var map = Of(new BlockTrigger("map", ""), nearest, near);
+        Assert.Empty(Blocks.ProblemsOf(map));
+        Assert.Contains("decrease the health of the Enemy_Octorok nearest Link by 1", Blocks.Describe(map));
+        Assert.Contains("hide each Enemy_Keese within 3 metres of Link", Blocks.Describe(map));
+        Assert.Equal("near(Enemy_Keese, 3).shown = false", Blocks.CodeLine(near));
+        string nearCode = Blocks.Compile([map]).Text;
+        Assert.Contains("() => actorsNear(\"Enemy_Octorok\", 1000, true)", nearCode);
+        Assert.Contains("() => actorsNear(\"Enemy_Keese\", 3, false)", nearCode);
+        Assert.Contains("function actorsNear(", nearCode);
+        Assert.Contains("import player from \"longshot/player\";", nearCode);
+        Assert.Contains(Blocks.ProblemsOf(Of(new BlockTrigger("map", ""), nearest with { Name = "" })), item => item.Contains("the actor's file"));
+        Assert.Contains(Blocks.ProblemsOf(Of(new BlockTrigger("map", ""), near with { Within = "" })), item => item.Contains("Metres"));
+        Assert.Contains(Blocks.ProblemsOf(Of(new BlockTrigger("map", ""), near with { Within = "5000" })), item => item.Contains("from 0.5 to 1000"));
+
+        // Every actor of a file reads and compiles as it always did, and an older file (no Which) is every.
+        var every = new BlockAction("actor", "health", "Enemy_Octorok", "1", "sub");
+        Assert.Equal("every Enemy_Octorok here", Blocks.TargetWords(every));
+        Assert.Null(Blocks.TargetStatus(every));
+        Assert.Equal(RowBadge.Proven, Blocks.BadgeOf(Of(new BlockTrigger("map", ""), every)));
+    }
+
+    /// <summary>The targets in Longshot's fake game: only the nearest Octorok, only the Keese within 3 metres, and the event's
+    /// own Leever (not the one already there) change; the code passes Longshot's check.</summary>
+    [Fact]
+    public void TheTargetsChangeOnlyTheirActorsInTheFakeGame()
+    {
+        if (Builder() is not { } program) return;
+        var rows = new List<BlockRow>
+        {
+            Of(new BlockTrigger("map", "test-field"),
+                new BlockAction("actor", "health", "Enemy_Octorok", "1", "sub", Which: "nearest"),
+                new BlockAction("actor", "health", "Enemy_Keese", "1", "sub", Which: "near", Within: "3")),
+            Of(new BlockTrigger("actor", "Enemy_Leever"), new BlockAction("actor", "health", "", "1", "sub", Which: "event")),
+        };
+        Blocks.Save(_project, rows, []);
+        var result = ScriptCheck.Run(program, _project, "local/test");
+        Assert.True(result.Ran && result.Ok, string.Join("; ", result.Problems.Select(item => $"{item.File}:{item.Line} {item.Text}")));
+
+        string mod = Path.Combine(_project, "fake-targets");
+        Directory.CreateDirectory(Path.Combine(mod, "src"));
+        Directory.CreateDirectory(Path.Combine(mod, "test"));
+        foreach (string file in Directory.EnumerateFiles(ModScripts.Path(_project)))
+            File.Copy(file, Path.Combine(mod, "src", Path.GetFileName(file)));
+        File.WriteAllBytes(Path.Combine(mod, LongshotManifest.Toml), LongshotManifest.New(LongshotManifest.Toml, "local/test", "Test",
+            new ModManifest(Entry: ModScripts.Entry, ScriptPermissions: ModScripts.Permissions(_project))));
+        File.WriteAllText(Path.Combine(mod, "test", "targets.test.ts"), """
+            export default {
+              "targets": { fake: true, run: async (game, assert) => {
+                game.setPlayer({ life: 12, maxLife: 12, position: { x: 0, y: 0, z: 0 } });
+                game.setActor("o1", { type: "Enemy_Octorok", file: "Enemy_Octorok", life: 4, maxLife: 4, position: { x: 1, y: 0, z: 0 } });
+                game.setActor("o2", { type: "Enemy_Octorok", file: "Enemy_Octorok", life: 4, maxLife: 4, position: { x: 5, y: 0, z: 0 } });
+                game.setActor("k1", { type: "Enemy_Keese", file: "Enemy_Keese", life: 3, maxLife: 3, position: { x: 2, y: 0, z: 0 } });
+                game.setActor("k2", { type: "Enemy_Keese", file: "Enemy_Keese", life: 3, maxLife: 3, position: { x: 10, y: 0, z: 0 } });
+                game.setActor("l1", { type: "Enemy_Leever", file: "Enemy_Leever", life: 5, maxLife: 5, position: { x: 20, y: 0, z: 0 } });
+                await game.frames(2);
+                game.enterMap("test-field");
+                await game.frames(10);
+                const of = (key) => game.actorWrites.filter((w) => w.key === key);
+                const all = () => JSON.stringify(game.actorWrites);
+                assert.equal(of("o1").at(-1)?.life, 3, all());
+                assert.equal(of("o2").length, 0, all());
+                assert.equal(of("k1").at(-1)?.life, 2, all());
+                assert.equal(of("k2").length, 0, all());
+                // A second Leever appears: the rule changes it, and not the first one.
+                const before = of("l1").length;
+                game.setActor("l2", { type: "Enemy_Leever", file: "Enemy_Leever", life: 5, maxLife: 5, position: { x: 21, y: 0, z: 0 } });
+                await game.frames(10);
+                assert.equal(of("l2").at(-1)?.life, 4, all());
+                assert.equal(of("l1").length, before, all());
+              } },
+            };
+            """);
+        var start = new System.Diagnostics.ProcessStartInfo(program) { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false };
+        foreach (string argument in new[] { "mod", "test", mod }) start.ArgumentList.Add(argument);
+        start.Environment["LONGSHOT_CACHE"] = Path.Combine(_project, "fake-cache");
+        using var process = System.Diagnostics.Process.Start(start)!;
+        var errors = process.StandardError.ReadToEndAsync();
+        string output = process.StandardOutput.ReadToEnd();
+        process.WaitForExit();
+        Assert.True(process.ExitCode == 0, output + errors.Result);
     }
 
     static string? Builder() => new[]
@@ -374,16 +503,16 @@ public sealed class BlockPropertiesTests : IDisposable
                 assert.equal(game.actorWrites.filter((w) => w.key === "l1").at(-1)?.life, 1, JSON.stringify(game.actorWrites));
                 // Every run of the change says what it did.
                 const said = game.logs.map((l) => l.text);
-                assert.ok(said.includes("Changed the health of 2 Enemy_Octorok."), JSON.stringify(said));
-                assert.ok(said.includes("Changed the health of 1 Enemy_Leever."), JSON.stringify(said));
+                assert.ok(said.includes("Changed the health of 2: every Enemy_Octorok here."), JSON.stringify(said));
+                assert.ok(said.includes("Changed the health of 1: every Enemy_Leever here."), JSON.stringify(said));
                 // Set to 0 is a lethal hit through the game's damage path (actors.damage), never a write of the life. The fake
                 // game has no damage path (has("actors.damage") is false), so the log says so and nothing is written.
                 assert.equal(of("k1").length, 0, JSON.stringify(writes));
-                assert.ok(game.logs.some((l) => l.text.includes("Cannot change Enemy_Keese") && l.text.includes("actors.damage")),
+                assert.ok(game.logs.some((l) => l.text.includes("Cannot change every Enemy_Keese here") && l.text.includes("actors.damage")),
                   JSON.stringify(game.logs.map((l) => l.text)));
                 // A decrease past 0 (2 - 5) is a defeat too, through the same damage path: never a write of the life.
                 assert.equal(of("t1").length, 0, JSON.stringify(writes));
-                assert.ok(game.logs.some((l) => l.text.includes("Cannot change Enemy_Tektite") && l.text.includes("actors.damage")),
+                assert.ok(game.logs.some((l) => l.text.includes("Cannot change every Enemy_Tektite here") && l.text.includes("actors.damage")),
                   JSON.stringify(game.logs.map((l) => l.text)));
                 // Link's hearts set to 0: player.kill() where Longshot has it; this fake game has none, so the log says so and
                 // the life of 0 is written (the game keeps him at a quarter heart).

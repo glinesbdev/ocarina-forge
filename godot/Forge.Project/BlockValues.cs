@@ -45,8 +45,8 @@ public static class BlockValues
             "rupees", "A whole number. Rupees stay from 0 to what Link's wallet holds."),
         new("magic", "Link's magic", ValueArg.None, Numbers, Changes, "magic", "", "",
             "magic", "A whole number, in the game's own magic points: a full meter read 480. Magic stays from 0 to his most "
-            + "(PlayerStatus.MPMax, 0 before he has magic). It holds only with a Longshot that writes Link's own magic record "
-            + "(pull request MagicBeanDev/Longshot#3123): without it the game puts its own magic back on the next frame."),
+            + "(PlayerStatus.MPMax, 0 before he has magic). It holds with Longshot v4.0.0 or later, which writes Link's own magic "
+            + "record (pull request MagicBeanDev/Longshot#3123): an older one puts the game's own magic back on the next frame."),
         new("map", "the map", ValueArg.None, ["eq", "ne"], [], "map", "", "", "", ""),
         new("age", "Link's age", ValueArg.None, ["eq", "ne"], [], "age", "", "", "", ""),
         new("flag", "a flag", ValueArg.Flag, [.. Numbers, "true", "false"], ["true", "false", "set"], "",

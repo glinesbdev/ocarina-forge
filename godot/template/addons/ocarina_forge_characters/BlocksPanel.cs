@@ -21,6 +21,10 @@ public partial class BlocksPanel : HSplitContainer
         public LineEdit Text = null!, Name = null!, Number = null!;
         /// <summary>A spawn's place: its kind, side of Link and metres, the picked point, and which way it faces; null otherwise.</summary>
         public OptionButton? Place, Side, Facing;
+        /// <summary>An actor change's target (which actors it changes, in <see cref="Targets"/>' order) and its metres for "near"; null otherwise.</summary>
+        public OptionButton? Which;
+        public LineEdit? Within;
+        public string[] Targets = [];
         public LineEdit? Distance;
         public Label Code = null!;
         public ForgeButton Remove = null!;
@@ -651,10 +655,32 @@ public partial class BlocksPanel : HSplitContainer
                 item.Number.Visible = action.Op.Length > 0;
             }
             item.ArgChoice.Visible = world;
-            // "change [an actor's health] [Enemy_Octorok] [decrease by] [1]": the value, what it is of, how, how much.
+            if (value?.Arg == ValueArg.Actor)
+            {
+                // Which actors: every one of a file, the event's own, who dealt the hit, the nearest to Link, or those near him.
+                // Only what this trigger has is offered (one a rule kept from another trigger is shown, and says why it is not complete).
+                string target = action.Which is { Length: > 0 } which ? which : "every";
+                item.Targets = [.. Blocks.TargetsFor(host.Kind).Union([target])];
+                item.Which = Choice(item.Targets.Select(id => Blocks.ActorTargets.FirstOrDefault(entry => entry.Id == id).Words ?? id),
+                    Math.Max(0, Array.IndexOf(item.Targets, target)),
+                    "Which actors it changes: every one of the file that is there, the actor the event is about, who dealt the hit "
+                    + "(never Link), the one of the file nearest Link, or each of the file within some metres of him.");
+                item.Within = new LineEdit
+                {
+                    Text = action.Within ?? "10", PlaceholderText = "metres", CustomMinimumSize = new Vector2(ForgeUi.Px(80), 0),
+                    TooltipText = $"How far from Link, in metres (0.5 to {Blocks.FarthestNear.ToString(System.Globalization.CultureInfo.InvariantCulture)}).",
+                    Visible = target == "near",
+                };
+                if (target is "event" or "dealer")
+                {
+                    item.Name.PlaceholderText = "any actor's file";
+                    item.Name.TooltipText = "Empty: whichever it is. A file, such as Enemy_Wolfos: only when it is one of those.";
+                }
+            }
+            // "change [an actor's health] [of every] [Enemy_Octorok] [decrease by] [1]": the value, which, what it is of, how, how much.
             line.First.AddChild(item.Kind);
-            foreach (var control in new Control[] { item.Property, item.ArgChoice, item.Name, item.Op, item.Text, item.Number, item.Code, item.Remove })
-                line.Second.AddChild(control);
+            foreach (var control in new Control?[] { item.Property, item.ArgChoice, item.Which, item.Name, item.Within, item.Op, item.Text, item.Number, item.Code, item.Remove })
+                if (control is not null) line.Second.AddChild(control);
             card.Body.AddChild(line);
             views.Add(item);
             int index = k;
@@ -684,11 +710,14 @@ public partial class BlocksPanel : HSplitContainer
                         var next = BlockValues.Changeable[(int)chosen];
                         var made = BlockValues.NewChange(next.Id);
                         string had = BlockValues.ArgOf(entry);
-                        return value is { } was && was.Arg == next.Arg && next.Arg != ValueArg.None && had.Length > 0
+                        var kept = value is { } was && was.Arg == next.Arg && next.Arg != ValueArg.None && had.Length > 0
                             ? BlockValues.Change(next.Id, had, next.ChangeOps[0], made.Number)
                             : made;
+                        return next.Arg == ValueArg.Actor && value?.Arg == ValueArg.Actor ? kept with { Which = entry.Which, Within = entry.Within } : kept;
                     })]));
             item.ArgChoice.ItemSelected += _ => Try(host.Commit);
+            // (another target shows or hides the metres and makes the file optional: the card is drawn again)
+            if (item.Which is { } whichChoice) { whichChoice.ItemSelected += _ => Try(() => host.Change(list => list)); whichChoice.FocusEntered += () => host.Focus(); }
             // A flag's number box shows only for "to the number", a spawn's only with a limit: draw the card again when that changes.
             if (value?.Arg == ValueArg.Flag || action.Kind == "spawn") item.Op.ItemSelected += _ => Try(() => host.Change(list => list));
             else item.Op.ItemSelected += _ => Try(host.Commit);
@@ -696,7 +725,7 @@ public partial class BlocksPanel : HSplitContainer
             item.Op.FocusEntered += () => host.Focus();
             item.Property.FocusEntered += () => host.Focus();
             item.Remove.Pressed += () => Try(() => host.Change(list => [.. list.Where((_, idx) => idx != index)]));
-            foreach (var edit in new[] { item.Text, item.Name, item.Number })
+            foreach (var edit in new[] { item.Text, item.Name, item.Number, item.Within }.OfType<LineEdit>())
             {
                 edit.TextSubmitted += _ => Try(host.Commit);
                 edit.FocusExited += () => Try(host.Commit);
@@ -1017,8 +1046,20 @@ public partial class BlocksPanel : HSplitContainer
                 string arg = changed.Arg != ValueArg.WorldState ? item.Name.Text.Trim()
                     : item.ArgChoice.Selected < 0 ? BlockValues.ArgOf(old[k]) // (a state not offered, kept as the rule had it)
                     : offered[Math.Clamp(item.ArgChoice.Selected, 0, offered.Length - 1)].Id;
-                then.Add(BlockValues.Change(changed.Id, arg, item.Ops[Math.Clamp(item.Op.Selected, 0, item.Ops.Length - 1)],
-                    item.Number.Text.Trim()));
+                var made = BlockValues.Change(changed.Id, arg, item.Ops[Math.Clamp(item.Op.Selected, 0, item.Ops.Length - 1)],
+                    item.Number.Text.Trim());
+                if (changed.Arg == ValueArg.Actor)
+                {
+                    // (every actor of a file is kept as no target, so a rule that never chose one is the same file it was)
+                    string target = item.Which is { } which && item.Targets.Length > 0
+                        ? item.Targets[Math.Clamp(which.Selected, 0, item.Targets.Length - 1)] : old[k].Which ?? "every";
+                    made = made with
+                    {
+                        Which = target == "every" ? null : target,
+                        Within = target == "near" ? item.Within?.Text.Trim() ?? old[k].Within : null,
+                    };
+                }
+                then.Add(made);
                 continue;
             }
             then.Add(new BlockAction(old[k].Kind, item.Text.Text, item.Name.Text.Trim(), item.Number.Text.Trim()));
