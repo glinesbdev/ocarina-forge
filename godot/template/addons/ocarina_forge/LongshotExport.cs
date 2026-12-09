@@ -95,6 +95,8 @@ internal static class LongshotExport
         var text = GameTextEdits.Collect(dump, manifest!, projectDir, request.RomFsFiles,
             tags: format == LongshotManifest.Toml);
         warnings.AddRange(text.Warnings);
+        // Changed lines of the .po files are texts patches too: the game shows them after its next start.
+        if (text.Files.Count > 0) warnings.Add(TextEdits.RestartNote);
         if (text.Tagged > 0)
             warnings.Add($"{text.Tagged} changed lines hold control tags or braces. A Longshot build from before "
                 + "text tag support shows them as written.");

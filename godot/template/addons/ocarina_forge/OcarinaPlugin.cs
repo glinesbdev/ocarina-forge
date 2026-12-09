@@ -16,6 +16,9 @@ public partial class OcarinaPlugin : EditorPlugin
     MapOpenDock? _maps;
     MapAddDock? _add;
     DialogWorkspace? _dialog;
+    /// <summary>The Dialog tab's Game texts page, shown in the Dialog page's place.</summary>
+    TextsWorkspace? _texts;
+    bool _onTexts;
 
     public override void _EnterTree()
     {
@@ -232,6 +235,11 @@ public partial class OcarinaPlugin : EditorPlugin
             // The Dialog tab beside 2D, 3D and Script.
             _dialog = new DialogWorkspace { Visible = false };
             EditorInterface.Singleton.GetEditorMainScreen().AddChild(_dialog);
+            // Its Game texts page is a second control of the same tab: another tab button would not fit a small window.
+            _texts = new TextsWorkspace { Name = "TextsWorkspace", Visible = false };
+            EditorInterface.Singleton.GetEditorMainScreen().AddChild(_texts);
+            _dialog.ToTexts += () => ShowPage(texts: true);
+            _texts.Back += () => ShowPage(texts: false);
             // The Scripts tab is a plugin of its own. A project made before it has the files after a refresh but not the
             // switch, which project.godot keeps and a refresh does not replace.
             Callable.From(EnableScriptsTab).CallDeferred();
@@ -276,9 +284,30 @@ public partial class OcarinaPlugin : EditorPlugin
     public override void _MakeVisible(bool visible)
     {
         if (_dialog is null) return;
-        _dialog.Visible = visible;
-        if (visible) _dialog.Shown();
+        if (!visible)
+        {
+            _texts?.Flush();
+            _dialog.Visible = false;
+            if (_texts is not null) _texts.Visible = false;
+            return;
+        }
+        ShowPage(_onTexts);
     }
+
+    /// <summary>Shows the Dialog tab's conversations or its Game texts page.</summary>
+    void ShowPage(bool texts)
+    {
+        if (_dialog is null) return;
+        _onTexts = texts && _texts is not null;
+        if (!_onTexts) _texts?.Flush();
+        _dialog.Visible = !_onTexts;
+        if (_texts is not null) _texts.Visible = _onTexts;
+        if (_onTexts) _texts!.Shown();
+        else _dialog.Shown();
+    }
+
+    /// <summary>Called as the editor saves: what is typed on the Game texts page and not yet written goes to disk.</summary>
+    public override void _SaveExternalData() => _texts?.Flush();
 
     /// <summary>The project's own mod files: the folder of them, and copies of the game's data files to edit.</summary>
     static void AddModFiles(VBoxContainer root, Label status, string projectDir)
@@ -349,6 +378,9 @@ public partial class OcarinaPlugin : EditorPlugin
         _flags = null;
         _talk?.QueueFree();
         _talk = null;
+        _texts?.Flush();
+        _texts?.QueueFree();
+        _texts = null;
         _dialog?.QueueFree();
         _dialog = null;
     }

@@ -8,7 +8,7 @@ public static class GameText
     const string OutputVersion = "game-text-1";
 
     /// <summary>The <c>Mals</c> archive prefix (region then language) and the Godot locale it becomes.</summary>
-    static readonly Dictionary<string, string> Locales = new(StringComparer.Ordinal)
+    public static readonly IReadOnlyDictionary<string, string> Locales = new Dictionary<string, string>(StringComparer.Ordinal)
     {
         ["CNzh"] = "zh_CN", ["EUde"] = "de_DE", ["EUen"] = "en_GB", ["EUes"] = "es_ES", ["EUfr"] = "fr_FR",
         ["EUit"] = "it_IT", ["EUnl"] = "nl_NL", ["EUpl"] = "pl_PL", ["EUru"] = "ru_RU", ["JPja"] = "ja_JP",

@@ -110,8 +110,15 @@ Read 2026-12-06 from the dump `TheLegendofZeldaOcarinao-cdfd46a54d`. Plans that 
   texts, and `KokiriForest` is "Kokiri Forest".
 - **Seen in a game** (owner, 2026-12-07, Longshot `6c06d9810`, Windows 10): a `texts` patch on `USen`, setting
   `KokiriForest` to "Forge Test Woods", changed the card shown on entering Kokiri Forest.
-- **Each layout's fixed texts:** `Mals/<lang>/LayoutMsg/<Layout>.msbt`, 40 files such as `PlayerStatus_00`,
-  `GameOver_00` and `ShopBuy_00`. These have not been changed in a run yet.
+- **Each layout's fixed texts:** `Mals/<lang>/LayoutMsg/<Layout>.msbt`, 39 files (715 labels in `USen`) such as
+  `PlayerStatus_00`, `GameOver_00`, `DoCommand_00` (the action prompts: `Talk`, `Open`, `Check`), `MenuOverlay_00`
+  (the pause menu's tabs: `ItemMenu` is "Items") and `Title_00` (`0000` "New Game", `0001` "Continue").
+- **Seen in a game** (2026-12-09, Longshot `6c06d9810`, Windows 10): a `texts` patch on `USen` setting
+  `MenuOverlay_00:ItemMenu` to "Forge Items" renamed the pause menu's Items tab. The area card's name also shows on the
+  save list's slots.
+- **A running game keeps its screen texts:** an export into a mod the game had open changed `DoCommand_00:Open` and
+  `Check`; Longshot hot-reloaded the mod ("1 paths served anew from their next load"), but the prompts kept the game's
+  words until the game was started again (owner, 2026-12-09). The game reads these texts once, at its start.
 
 ## Longshot text patches
 
