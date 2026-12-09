@@ -114,7 +114,7 @@ public static class ModOverlay
             // Written as patches below.
             if (parts.Length == 2 && parts[0] == CharacterEdits.Folder && path.EndsWith(CharacterEdits.Suffix, StringComparison.Ordinal)
                 && CharacterEdits.ValidName(parts[1][..^CharacterEdits.Suffix.Length])) continue;
-            if (path == ProjectFlags.FileName || (parts.Length == 2 && parts[0] == Conversations.Folder
+            if (path == ProjectFlags.FileName || path == TextEdits.FileName || (parts.Length == 2 && parts[0] == Conversations.Folder
                     && path.EndsWith(Conversations.Suffix, StringComparison.Ordinal)
                     && Conversations.ValidName(parts[1][..^Conversations.Suffix.Length]))) continue;
             if (path is LongshotManifest.Toml or LongshotManifest.Json)
@@ -194,6 +194,9 @@ public static class ModOverlay
             files.Add(added);
             foreach (var (hash, kind) in PatchCheck.AddedFlags(added.Data)) flags.TryAdd(hash, kind);
         }
+
+        // The Game texts page's words over the game's own texts (an area's name, a screen's text).
+        files.AddRange(TextEdits.Collect(dump, projectDir, tags: current, warnings));
 
         if (current)
         {

@@ -54,6 +54,9 @@ public partial class DialogWorkspace : HSplitContainer
     readonly Dictionary<Control, (Godot.Button Toggle, string Title)> _folds = [];
     readonly ScrollContainer _scroll = new() { SizeFlagsVertical = SizeFlags.ExpandFill, CustomMinimumSize = new Vector2(200, 200) };
 
+    /// <summary>Game texts was pressed: the plugin shows the Texts page in this one's place.</summary>
+    public event Action? ToTexts;
+
     public override void _Ready()
     {
         if (GetChildCount() > 0) return;
@@ -65,6 +68,11 @@ public partial class DialogWorkspace : HSplitContainer
         // The lists are cards of the design language (see DialogWorkspace.Look.cs).
         var left = new VBoxContainer { CustomMinimumSize = new Vector2(ForgeUi.Px(ListWidth), 0) };
         left.AddThemeConstantOverride("separation", ForgeUi.Px(ForgeUi.CardGap));
+        // The Dialog tab's other page: the game's own texts (an area's name, a screen's text), TextsWorkspace.
+        var texts = ForgeUi.Button(ForgeButtonKind.Secondary, "Game texts", "Translation",
+            "Rename areas and write over the game's screen texts and other texts", "GameTexts");
+        texts.Pressed += () => ToTexts?.Invoke();
+        left.AddChild(texts);
         var characters = new ForgeCard("Characters in the open map", editable: false) { Name = "Characters" };
         characters.Body.AddChild(_actors);
         characters.Body.AddChild(_refresh);

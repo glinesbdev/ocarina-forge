@@ -282,13 +282,25 @@ public sealed class GameLines
     readonly Dictionary<string, Dictionary<string, string>> _files = new(StringComparer.Ordinal);
     readonly SarcArchive? _archive;
 
-    /// <summary>US English where the dump has it, else its first language.</summary>
-    public GameLines(DumpFolder dump)
+    /// <summary>The locale's language (<c>en_US</c>), else US English where the dump has it, else its first language.</summary>
+    public GameLines(DumpFolder dump, string? locale = null)
     {
         var archives = GameText.Discover(dump);
-        var chosen = archives.FirstOrDefault(item => item.Locale == "en_US") ?? archives.FirstOrDefault();
-        if (chosen is not null) _archive = new SarcArchive(dump.Read(chosen.Source));
+        var chosen = archives.FirstOrDefault(item => item.Locale == locale)
+            ?? archives.FirstOrDefault(item => item.Locale == "en_US") ?? archives.FirstOrDefault();
+        if (chosen is null) return;
+        _archive = new SarcArchive(dump.Read(chosen.Source));
+        Locale = chosen.Locale;
     }
+
+    /// <summary>The locale read, or null when the dump has no text.</summary>
+    public string? Locale { get; }
+
+    /// <summary>The message files of the language (without <c>.msbt</c>), sorted; under a folder when one is given.</summary>
+    public List<string> Files(string? folder = null) => _archive is null ? []
+        : _archive.Names.Where(name => name.EndsWith(".msbt", StringComparison.Ordinal)
+                && (folder is null || name.StartsWith(folder + "/", StringComparison.Ordinal)))
+            .Select(name => name[..^5]).Distinct().Order(StringComparer.Ordinal).ToList();
 
     /// <summary>A <c>file:label</c> key's text with Forge's tag markers, or null.</summary>
     public string? Text(string key)
