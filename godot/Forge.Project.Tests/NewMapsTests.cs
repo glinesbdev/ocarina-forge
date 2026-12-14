@@ -1,0 +1,356 @@
+using System.Diagnostics;
+using System.Text.Json.Nodes;
+using OcarinaForge.Cli;
+using OcarinaForge.Import;
+using Xunit;
+
+namespace OcarinaForge.Project.Tests;
+
+[Collection("Headless editor")]
+public sealed class NewMapsTests : IDisposable
+{
+    const string Bank = "Banc/KokiriForest/KokiriForest_Child_Static.bcett.byml";
+    const string Table = "RSDB/GameBancInfo.Product.111.rstbl.byml";
+    const string StartPos = "Banc/BancBasedResource/StartPos.byml";
+
+    readonly string _root = Path.Combine(Path.GetTempPath(), "forge-newmaps-" + Guid.NewGuid().ToString("N"));
+    readonly string _dump;
+
+    public NewMapsTests()
+    {
+        _dump = SyntheticDump.Write(Path.Combine(_root, "dump"));
+        Game(Table, BymlWriter.Dump(new List<object?>
+        {
+            Row("HyruleField_Child", "HyruleField"), Row("KokiriForest_Child", "KokiriForest"), Row("Market_Child", "Market"),
+        }));
+        // Hundreds of pieces, none of which the export is to speak of one by one.
+        Game(Bank, BymlWriter.Dump(new Dictionary<string, object?>
+        {
+            ["Actors"] = Enumerable.Range(1, 300).Select(i => (object?)new Dictionary<string, object?>
+            {
+                ["Gyaml"] = i == 1 ? "StartPos" : "Obj_Tree", ["Hash"] = new BymlU64(0xa00 + (ulong)i),
+                ["Translate"] = new List<object?> { (float)(i % 17), 0f, (float)(i / 17) },
+                ["Name"] = i == 1 ? "Forest" : "",
+            }).Concat(
+            [
+                // An exit, which has no model: the map shows it as a marker, with the anchors it links to under it.
+                new Dictionary<string, object?>
+                {
+                    ["Gyaml"] = "FieldAndDungeonEntranceEventRequestActor", ["Hash"] = new BymlU64(0xe01), ["Name"] = "Gate",
+                    ["Translate"] = new List<object?> { 30f, 0f, 30f },
+                    ["Dynamic"] = new Dictionary<string, object?>
+                    {
+                        ["NextBancParamNameChild"] = "HyruleField_Child", ["NextStartPosName"] = "A",
+                    },
+                    ["Links"] = new List<object?>
+                    {
+                        new Dictionary<string, object?> { ["Dst"] = new BymlU64(0xe02), ["Gyaml"] = "Reference", ["Src"] = new BymlU64(0xe01) },
+                        new Dictionary<string, object?> { ["Dst"] = new BymlU64(0xe03), ["Gyaml"] = "Reference", ["Src"] = new BymlU64(0xe01) },
+                    },
+                },
+                new Dictionary<string, object?>
+                {
+                    ["Gyaml"] = "DestinationAnchor", ["Hash"] = new BymlU64(0xe02), ["Name"] = "FieldDungeonEntranceGo",
+                    ["Translate"] = new List<object?> { 32f, 0f, 30f },
+                },
+                new Dictionary<string, object?>
+                {
+                    ["Gyaml"] = "DestinationAnchor", ["Hash"] = new BymlU64(0xe03), ["Name"] = "HorsePos",
+                    ["Translate"] = new List<object?> { 30f, 0f, 33f },
+                },
+            ]).ToList(),
+            ["FilePath"] = "Work/Banc/Scene/KokiriForest/KokiriForest_Child.bcett.json",
+        }));
+        Game("Banc/GameBancParam/KokiriForest_Child.game__banc__GameBancParam.bgyml", BymlWriter.Dump(
+            new Dictionary<string, object?>
+            {
+                ["Banc"] = new Dictionary<string, object?>
+                    { ["Main"] = "Work/Banc/Scene/KokiriForest/KokiriForest_Child.bcett.json" },
+            }));
+        Game("Banc/Market/Market_Child_Static.bcett.byml", BymlWriter.Dump(new Dictionary<string, object?>
+        {
+            ["Actors"] = new List<object?>(),
+        }));
+        Game(StartPos, BymlWriter.Dump(new Dictionary<string, object?>
+        {
+            ["HyruleField_Child"] = new Dictionary<string, object?> { ["A"] = Spot(5, 0, 5) },
+            // The map's default start and its named one stand in the same place, as the game's often do.
+            ["KokiriForest_Child"] = new Dictionary<string, object?> { [""] = Spot(1, 0, 0), ["Forest"] = Spot(1, 0, 0) },
+        }));
+    }
+
+    public void Dispose()
+    {
+        try { Directory.Delete(_root, true); }
+        catch (IOException) { }
+        catch (UnauthorizedAccessException) { }
+    }
+
+    [Fact]
+    public void ANewMapIsNumberedAfterTheLastAndKeepsItsSourcesAge()
+    {
+        Assert.Equal("Zz01_ForgeWoods_Child", NewMaps.NameFor("Forge woods!", "LostWood_Child", []));
+        Assert.Equal("Zz03_Dungeon", NewMaps.NameFor("Dungeon (adult)", "ForestTemple",
+            [new NewMapEntry { Name = "Zz01_A_Child" }, new NewMapEntry { Name = "Zz02_B" }]));
+        Assert.Throws<InvalidOperationException>(() => NewMaps.NameFor(" - ", "ForestTemple", []));
+        // Every new name sorts after the game's last map, and after the new maps made before it.
+        Assert.True(string.CompareOrdinal("Zz01_A_Child", "ZoraRiver_Child") > 0);
+        Assert.True(string.CompareOrdinal("Zz10_A", "Zz09_Zzzz") > 0);
+    }
+
+    [Fact]
+    public void AddingAMapRefusesWhatCannotBeMade()
+    {
+        string project = Project();
+        Assert.Throws<InvalidOperationException>(() => NewMaps.Add(project, "Woods", "NoSuchMap", blank: false));
+        // A blank map needs a map with no terrain.
+        Assert.Throws<InvalidOperationException>(() => NewMaps.Add(project, "Woods", "KokiriForest_Child", blank: true));
+        Assert.Throws<InvalidOperationException>(() => NewMaps.Add(project, "Woods", "DarkLinkStage", blank: false));
+        Assert.Empty(ManifestStore.LoadRequest(project).NewMaps);
+
+        var (entry, bank) = NewMaps.Add(project, "Forge Woods", "KokiriForest_Child", blank: false);
+
+        Assert.Equal("Zz01_ForgeWoods_Child", entry.Name);
+        Assert.Equal("Banc/KokiriForest/Zz01_ForgeWoods_Child_Static.bcett.byml", bank);
+        var saved = Assert.Single(ManifestStore.LoadRequest(project).NewMaps);
+        Assert.Equal(("Forge Woods", "KokiriForest_Child", "copy"), (saved.Label, saved.From, saved.Kind));
+        Assert.Equal("Zz02_Square_Child", NewMaps.Add(project, "Square", "Market_Child", blank: true).Entry.Name);
+    }
+
+    [Fact]
+    public void TheExportSaysOnceForEachMapThatItIsTheGamesFiles()
+    {
+        var request = new ProjectRequest
+        {
+            Dump = _dump,
+            NewMaps = [new NewMapEntry { Name = "Zz01_ForgeWoods_Child", Label = "Forge Woods", From = "KokiriForest_Child" }],
+        };
+        var dump = NewMaps.Open(request);
+        var warnings = new List<string>();
+
+        var result = NewMapExport.Collect(dump, request, allowed: true, [], warnings);
+
+        string warning = Assert.Single(warnings);
+        Assert.Contains("Zz01_ForgeWoods_Child", warning);
+        Assert.Contains("do not share", warning);
+        var paths = result.Files.Select(file => file.Path).ToList();
+        Assert.Contains("romfs/Banc/KokiriForest/Zz01_ForgeWoods_Child_Static.bcett.byml", paths);
+        Assert.Contains("romfs/Banc/GameBancParam/Zz01_ForgeWoods_Child.game__banc__GameBancParam.bgyml", paths);
+        Assert.Empty(result.Left);
+        // The row goes after the game's, made from its source's, with the new map's own placements.
+        var patch = JsonNode.Parse(result.Files.Single(file => file.Path == NewMapExport.TablePatch).Data)!;
+        Assert.Equal(Table, (string?)patch["target"]);
+        var row = patch["rows"]![0]!;
+        Assert.Equal(("add", "Zz01_ForgeWoods_Child", "KokiriForest_Child"),
+            ((string?)row["op"], (string?)row["key"], (string?)row["from"]));
+        Assert.Equal("Work/Banc/Scene/KokiriForest/Zz01_ForgeWoods_Child.bcett.json", (string?)row["set"]!["BancMain"]);
+        // The start points of its source, under its own name, beside every map's.
+        var table = (Dictionary<string, object?>)Byml.Load(result.Files.Single(file => file.Path == "romfs/" + StartPos).Data)!;
+        Assert.Equal(["HyruleField_Child", "KokiriForest_Child", "Zz01_ForgeWoods_Child"], table.Keys);
+        Assert.Equal(["", "Forest"], ((Dictionary<string, object?>)table["Zz01_ForgeWoods_Child"]!).Keys);
+
+        // Without game files, the map is left out with one warning, and its changes with it.
+        warnings.Clear();
+        var left = NewMapExport.Collect(dump, request, allowed: false, [], warnings);
+        Assert.Empty(left.Files);
+        Assert.Contains("Banc/KokiriForest/Zz01_ForgeWoods_Child_Static.bcett.byml", left.Left);
+        Assert.Contains("Use game files where patches cannot", Assert.Single(warnings));
+    }
+
+    [Fact]
+    public void ANewStaticPlacementWithNoCollisionRowGoesToTheDynamicLayer()
+    {
+        const string market = "Banc/Market/Market_Child_Static.bcett.byml";
+        string dynamic = Bank.Replace("_Static.", "_Dynamic.");
+        Game(dynamic, BymlWriter.Dump(new Dictionary<string, object?> { ["Actors"] = new List<object?>() }));
+        static LongshotPackage.PlacementAddition Placed(ulong hash, uint? srt = null) =>
+            new(hash, "Land_Wall_A_01", [0, 0, 0], [0, 0, 0], [1, 1, 1], SrtHash: srt);
+        var additions = new Dictionary<string, List<LongshotPackage.PlacementAddition>>
+        {
+            // Bare, with a collision row, and linked to the map's own placement.
+            [Bank] = [Placed(0x4000000000000001), Placed(0x4000000000000002, 2), Placed(0x4000000000000003)],
+            // A map with no dynamic file keeps it, with a warning.
+            [market] = [Placed(0x4000000000000004)],
+        };
+        var changes = new Dictionary<string, LongshotPackage.BankChanges> { [Bank] = new() };
+        changes[Bank].Links.Add(new LongshotPackage.PlacementLink(0x4000000000000003, 0xa02, Rail: false));
+        var warnings = new List<string>();
+
+        NewPlacements.ToDynamicLayer(DumpFolder.Open(_dump), additions, changes, warnings);
+
+        Assert.Equal([0x4000000000000001ul], additions[dynamic].Select(placed => placed.Hash));
+        Assert.Equal([0x4000000000000002ul, 0x4000000000000003], additions[Bank].Select(placed => placed.Hash));
+        Assert.Equal([0x4000000000000004ul], additions[market].Select(placed => placed.Hash));
+        Assert.Equal(2, warnings.Count);
+        Assert.Contains(warnings, warning => warning.StartsWith(Bank) && warning.Contains("linked or grouped"));
+        Assert.Contains(warnings, warning => warning.StartsWith(market) && warning.Contains("no dynamic file"));
+    }
+
+    [Fact]
+    public async Task HeadlessANewMapIsImportedEditedAndExported()
+    {
+        string? godot = Environment.GetEnvironmentVariable("GODOT") ?? Environment.GetEnvironmentVariable("GODOT_BIN");
+        if (string.IsNullOrEmpty(godot) || !File.Exists(godot))
+        {
+            if (Environment.GetEnvironmentVariable("REQUIRE_GODOT") == "1") Assert.Fail("Set GODOT to Godot .NET.");
+            return;
+        }
+        string project = Path.Combine(_root, "project");
+        Assert.Equal(0, Generator.Run(["new", _dump, project, "--godot", godot,
+            "--template", ProjectScaffold.FindTemplate(null), "--map", Bank]));
+        var (entry, bank) = NewMaps.Add(project, "Forge Woods", "KokiriForest_Child", blank: false);
+        MapAdding.Apply(project, NewMaps.Open(ManifestStore.LoadRequest(project)), [bank], replaceExisting: false);
+        Assert.Equal(0, Generator.Run(["reimport", project, "--godot", godot]));
+        var paths = MapPaths.ForBanc(bank);
+        Assert.True(File.Exists(ProjectPaths.Disk(project, paths.Scene)), paths.Scene);
+
+        // A tree of the new map moved, and the game map's exit pointed at the new map.
+        File.WriteAllText(Path.Combine(project, "edit.gd"), $$"""
+            extends SceneTree
+
+            func _init():
+            	var path = "{{paths.Actors}}"
+            	var root = load(path).instantiate(PackedScene.GEN_EDIT_STATE_MAIN)
+            	var tree = find(root, "Obj_Tree_a05")
+            	if tree == null:
+            		printerr("no tree")
+            		quit(1)
+            		return
+            	print("tree under ", tree.get_parent().name)
+            	tree.position = Vector3(40, 0, 2)
+            	# The start point moved, a new one made by duplicating it, and the exit moved with its anchors.
+            	var start = find(root, "Start_Forest")
+            	var gate_here = find(root, "Exit_Gate")
+            	if start == null or gate_here == null or find(gate_here, "Anchor_HorsePos") == null:
+            		printerr("no start point, exit or anchor")
+            		quit(1)
+            		return
+            	print("start under ", start.get_parent().name)
+            	start.position = Vector3(20, 0, 20)
+            	var arrive = start.duplicate()
+            	arrive.name = "Start_Arrive"
+            	start.get_parent().add_child(arrive)
+            	arrive.owner = root
+            	arrive.position = Vector3(22, 0, 20)
+            	gate_here.position = Vector3(35, 0, 30)
+            	save(root, path)
+            	var forest_path = "{{MapPaths.ForBanc(Bank).Actors}}"
+            	var forest = load(forest_path).instantiate(PackedScene.GEN_EDIT_STATE_MAIN)
+            	var gate = find(forest, "Exit_Gate")
+            	if gate == null:
+            		printerr("no exit")
+            		quit(1)
+            		return
+            	print("exit under ", gate.get_parent().name, " leads to ", gate.get_meta("ocarina_params")["NextBancParamNameChild"])
+            	var settings = gate.get_meta("ocarina_params")
+            	settings["NextBancParamNameChild"] = "{{entry.Name}}"
+            	gate.set_meta("ocarina_params", settings)
+            	save(forest, forest_path)
+            	quit()
+
+            func save(root, path):
+            	var scene = PackedScene.new()
+            	scene.pack(root)
+            	ResourceSaver.save(scene, path)
+
+            func find(node, name):
+            	if String(node.name) == name:
+            		return node
+            	for child in node.get_children():
+            		var found = find(child, name)
+            		if found != null:
+            			return found
+            	return null
+            """);
+        string edit = await Run(godot, project, "--script", "res://edit.gd", userArguments: false);
+        // Actors are grouped by kind under their area, and exits are markers in a group of their own.
+        Assert.Contains("tree under Obj", edit);
+        Assert.Contains("exit under Exits leads to HyruleField_Child", edit);
+        Assert.Contains("start under StartPoints", edit);
+        string mods = Path.Combine(_root, "mods");
+        string log = await Run(godot, project, "--export-longshot", mods, "--mod-id", "local/new-map");
+
+        string mod = Path.Combine(mods, "new-map");
+        // The map's own files, as copies of its source's, under its name.
+        Assert.True(File.Exists(Path.Combine(mod, "romfs", bank)), log);
+        Assert.True(File.Exists(Path.Combine(mod, "romfs", "Banc", "GameBancParam",
+            "Zz01_ForgeWoods_Child.game__banc__GameBancParam.bgyml")));
+        Assert.True(File.Exists(Path.Combine(mod, NewMapExport.TablePatch)));
+        // The move is a patch of the new map's own file, not of the game's; the exit, a patch of the game's map.
+        var patches = Directory.EnumerateFiles(Path.Combine(mod, "patches"), "*.json", SearchOption.AllDirectories)
+            .Select(File.ReadAllText).ToList();
+        string moved = Assert.Single(patches, text => text.Contains("a05\""));
+        Assert.Contains("Zz01_ForgeWoods_Child_Static", moved);
+        // The start point, the exit and its anchors moved in the new map's file.
+        foreach (string hash in new[] { "a01\"", "e01\"", "e02\"", "e03\"" }) Assert.Contains(hash, moved);
+        string added = Assert.Single(patches, text => text.Contains("\"Arrive\""));
+        Assert.Contains("Zz01_ForgeWoods_Child", added);
+        // Where the player arrives: the new map's moved start, under every name that stood there, and the new one.
+        var table = (Dictionary<string, object?>)Byml.Load(File.ReadAllBytes(Path.Combine(mod, "romfs", StartPos)))!;
+        float[] Trans(string map, string name) => [.. ((List<object?>)((Dictionary<string, object?>)
+            ((Dictionary<string, object?>)table[map]!)[name]!)["Trans"]!).Select(Convert.ToSingle)];
+        Assert.Equal([20f, 0, 20], Trans("Zz01_ForgeWoods_Child", ""));
+        Assert.Equal([20f, 0, 20], Trans("Zz01_ForgeWoods_Child", "Forest"));
+        Assert.Equal([22f, 0, 20], Trans("Zz01_ForgeWoods_Child", "Arrive"));
+        Assert.Equal([1f, 0, 0], Trans("KokiriForest_Child", "Forest"));
+        string exit = Assert.Single(patches, text => text.Contains("NextBancParamNameChild"));
+        Assert.Contains("KokiriForest_Child_Static", exit);
+        Assert.Contains("e01\"", exit);
+        Assert.Contains("\"Zz01_ForgeWoods_Child\"", exit);
+        Assert.DoesNotContain("NextStartPosName", exit);
+        // One line about the new map, however many pieces it has.
+        Assert.Single(log.Split('\n'), line => line.Contains("Zz01_ForgeWoods_Child (") && line.Contains("do not share"));
+        Assert.DoesNotContain("duplicate exported", log);
+    }
+
+    string Project()
+    {
+        string project = Path.Combine(_root, "plain");
+        Directory.CreateDirectory(project);
+        ManifestStore.SaveRequest(project, new ProjectRequest { Dump = _dump, SelectedBancs = [Bank] });
+        return project;
+    }
+
+    static Dictionary<string, object?> Spot(float x, float y, float z) => new()
+    {
+        ["Rot"] = new List<object?> { 0f, 0f, 0f },
+        ["Trans"] = new List<object?> { x, y, z },
+    };
+
+    static Dictionary<string, object?> Row(string name, string folder) => new()
+    {
+        ["__RowId"] = name,
+        ["BancMain"] = $"Work/Banc/Scene/{folder}/{name}.bcett.json",
+    };
+
+    void Game(string path, byte[] data)
+    {
+        string file = Path.Combine(_dump, "romfs", path.Replace('/', Path.DirectorySeparatorChar));
+        Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+        File.WriteAllBytes(file, data);
+    }
+
+    static async Task<string> Run(string godot, string project, string first, string second, string? third = null,
+        string? fourth = null, bool userArguments = true)
+    {
+        var start = new ProcessStartInfo(godot)
+            { UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true };
+        var arguments = new List<string> { "--headless", "--path", project };
+        if (userArguments) arguments.Add("--");
+        arguments.AddRange(new[] { first, second, third, fourth }.OfType<string>());
+        foreach (string argument in arguments) start.ArgumentList.Add(argument);
+        using var process = Process.Start(start)!;
+        var reading = Task.WhenAll(process.StandardOutput.ReadToEndAsync(), process.StandardError.ReadToEndAsync());
+        // A script that fails before it quits leaves Godot running.
+        using var limit = new CancellationTokenSource(TimeSpan.FromMinutes(10));
+        try { await process.WaitForExitAsync(limit.Token); }
+        catch (OperationCanceledException)
+        {
+            process.Kill(entireProcessTree: true);
+            Assert.Fail($"Godot did not finish: {string.Join(' ', arguments)}");
+        }
+        var streams = await reading;
+        Assert.True(process.ExitCode == 0, string.Concat(streams));
+        return string.Concat(streams);
+    }
+}

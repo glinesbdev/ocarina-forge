@@ -181,7 +181,8 @@ public sealed class AssetLibraryTests
         Assert.Equal(2, posts.Distinct().Count());
         Assert.Single(posts, hash => hash.EndsWith("4000000000000abc", StringComparison.OrdinalIgnoreCase));
         Assert.Contains("_Dynamic", added["Obj_Lamp"].Bank);
-        Assert.Contains("_Static", added["Obj_Post"].Bank);
+        // Its map places it in the static file, but with no row in the baked collision it goes in the dynamic one.
+        Assert.Contains("_Dynamic", added["Obj_Post"].Bank);
         Assert.Equal(6, added["Obj_Lamp"].Value.GetProperty("Translate")[1].GetDouble());
         Assert.Equal(Math.PI / 2, Math.Abs(added["Obj_Lamp"].Value.GetProperty("Rotate")[1].GetDouble()), 5);
     }

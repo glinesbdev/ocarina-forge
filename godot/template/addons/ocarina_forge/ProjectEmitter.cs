@@ -19,7 +19,7 @@ public static partial class ProjectEmitter
         try
         {
             var request = ManifestStore.LoadRequest(projectDir);
-            var dump = DumpFolder.Open(request.Dump);
+            var dump = NewMaps.Open(request);
             if (request.ModelsOnly) return GenerateCatalog(projectDir, request, dump);
             foreach (var _ in Steps(full, projectDir, request, dump)) { }
             GD.Print("generate done");
@@ -46,7 +46,7 @@ public static partial class ProjectEmitter
         string projectDir = ProjectSettings.GlobalizePath("res://");
         var request = ManifestStore.LoadRequest(projectDir);
         if (request.ModelsOnly) throw new InvalidOperationException("A model catalog has no maps to add.");
-        return Steps(full, projectDir, request, DumpFolder.Open(request.Dump));
+        return Steps(full, projectDir, request, NewMaps.Open(request));
     }
 
     static IEnumerable<GenerateStep> Steps(bool full, string projectDir, ProjectRequest request, DumpFolder dump)
@@ -161,7 +161,7 @@ public static partial class ProjectEmitter
         string projectDir = ProjectSettings.GlobalizePath("res://");
         try
         {
-            var dump = DumpFolder.Open(ManifestStore.LoadRequest(projectDir).Dump);
+            var dump = NewMaps.Open(ManifestStore.LoadRequest(projectDir));
             var manifest = ManifestStore.Load(projectDir)
                 ?? throw new InvalidOperationException("Generate the project before importing into it.");
             foreach (var (path, entry) in write(dump, manifest, projectDir).ToList()) manifest.Files[path] = entry;
@@ -573,10 +573,13 @@ public static partial class ProjectEmitter
                 WritePlacementScene(paths.SharedActors(area), "Shared", (add, _) =>
                 {
                     foreach (var pair in shared)
-                        add(".", pair.Child, pair, ProjectPaths.ModelScene(pair.Child.Gyaml));
+                        add(MapGroups.Of(pair.Child.Gyaml), pair.Child, pair, ProjectPaths.ModelScene(pair.Child.Gyaml));
                 });
             }
         }
+        // Exits and start points have no model, so they are markers.
+        var markers = MapGroups.Markers([.. job.Field.Actors.Select(actor => actor.Placement)],
+            placement => areas.Area(job.Banc, placement));
         WritePlacementScene(paths.Actors, "Actors", (add, defineArea) =>
         {
             foreach (string area in placements.Keys.Union(areas.SharedNames).Order(StringComparer.Ordinal))
@@ -584,15 +587,18 @@ public static partial class ProjectEmitter
                 defineArea(area);
                 foreach (var actor in placements.GetValueOrDefault(area) ?? [])
                     if (areas.Shared(job.Banc, actor.Placement) is null)
-                        add(area, actor.Placement, null, ProjectPaths.ModelScene(actor.Placement.Gyaml));
+                        add($"{area}/{MapGroups.Of(actor.Placement.Gyaml)}", actor.Placement, null,
+                            ProjectPaths.ModelScene(actor.Placement.Gyaml));
                 if (areas.SharedNames.Contains(area))
                     add(area, null, null, paths.SharedActors(area));
             }
-        });
+        }, markers);
     }
 
+    /// <param name="markers">Placements with no model shown as markers, such as exits, in the order they are written.</param>
     static void WritePlacementScene(string destination, string root,
-        Action<Action<string, ActorPlacement?, MapAreas.SharedActor?, string>, Action<string>> write)
+        Action<Action<string, ActorPlacement?, MapAreas.SharedActor?, string>, Action<string>> write,
+        IEnumerable<MapMarker>? markers = null)
     {
         string stage = $"res://.ocarina/forge-actors-{Guid.NewGuid():N}";
         string draftPath = stage + ".tscn";
@@ -602,8 +608,19 @@ public static partial class ProjectEmitter
         var instances = new StringBuilder();
         var names = new HashSet<(string Parent, string Name)>();
         var ids = new Dictionary<string, string>(StringComparer.Ordinal);
+        // The group nodes, each written before the first node under it.
+        var groups = new HashSet<string>(StringComparer.Ordinal) { "." };
+        void Group(string path)
+        {
+            if (!groups.Add(path)) return;
+            int cut = path.LastIndexOf('/');
+            string above = cut < 0 ? "." : path[..cut];
+            Group(above);
+            instances.AppendLine().AppendLine($"[node name=\"{path[(cut + 1)..]}\" type=\"Node3D\" parent=\"{above}\"]");
+        }
         write((parent, actor, shared, path) =>
         {
+            Group(parent);
             if (!ids.TryGetValue(path, out var id))
             {
                 id = $"forge_actor_{ids.Count + 1}";
@@ -624,7 +641,22 @@ public static partial class ProjectEmitter
                 WritePlacementIdentity(instances, "child", shared.Child);
                 WritePlacementIdentity(instances, "adult", shared.Adult);
             }
-        }, area => instances.AppendLine().AppendLine($"[node name=\"{area}\" type=\"Node3D\" parent=\".\"]"));
+        }, Group);
+        foreach (var marker in markers ?? [])
+        {
+            // An anchor's parent is its exit's marker, written just before it.
+            if (marker.Kind != MapGroups.Anchor) Group(marker.Parent);
+            instances.AppendLine().AppendLine(
+                $"[node name=\"{marker.Name}\" type=\"Marker3D\" parent=\"{marker.Parent}\"]");
+            instances.AppendLine($"transform = {GD.VarToStr(ToTransform(marker.Matrix))}");
+            instances.AppendLine($"gizmo_extents = {(marker.Kind == MapGroups.Anchor ? "1.0" : "2.0")}");
+            instances.AppendLine($"metadata/ocarina_hash = \"{marker.Actor.Hash:x16}\"");
+            instances.AppendLine($"metadata/{MapGroups.MarkerMeta} = \"{marker.Kind}\"");
+            if (marker.Kind == MapGroups.Exit)
+                instances.AppendLine($"metadata/{MapEdits.ParametersMeta} = "
+                    + GD.VarToStr(MapEdits.ToVariant(PlacementParameters.Of(marker.Actor)
+                        ?? (IReadOnlyDictionary<string, object?>)new Dictionary<string, object?>())));
+        }
         resources.AppendLine().AppendLine($"[node name=\"{root}\" type=\"Node3D\"]").Append(instances);
         try
         {

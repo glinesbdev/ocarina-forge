@@ -398,6 +398,75 @@ internal sealed partial class CompoundFile
         }
     }
 
+    // ---- Sinking ----
+
+    /// <summary>
+    /// Moves every body in the file <paramref name="depth"/> metres down, out of the player's reach, so that none of
+    /// the file's collision is left where it was. Every box of the search tree moves by the same distance, so the tree
+    /// still holds each instance where it now is. Bodies added afterwards stand where they are put.
+    /// </summary>
+    /// <param name="keep">Placements whose bodies stay where they are, such as the trigger of an exit.</param>
+    public void Sink(float depth, IReadOnlySet<ulong>? keep = null)
+    {
+        if (!float.IsFinite(depth) || depth <= 0) throw new ArgumentOutOfRangeException(nameof(depth));
+        if (keep is { Count: > 0 })
+        {
+            SinkExcept(depth, keep);
+            return;
+        }
+        foreach (var compound in _compounds)
+        {
+            foreach (var instance in compound.Instances)
+            {
+                BinaryPrimitives.WriteSingleLittleEndian(instance.AsSpan(0x14), Bin.F32(instance, 0x14) - depth);
+                instance[0x1C] |= HasTranslation;
+            }
+            foreach (var node in compound.Nodes)
+            {
+                for (int slot = 0; slot < Used(node); slot++)
+                {
+                    foreach (int at in new[] { 0x20 + 4 * slot, 0x30 + 4 * slot })
+                        BinaryPrimitives.WriteSingleLittleEndian(node.AsSpan(at), Bin.F32(node, at) - depth);
+                }
+            }
+            compound.Grown = true;
+        }
+    }
+
+    /// <summary>
+    /// Sinks every body but those of <paramref name="keep"/>: each sunk instance and its box in its leaf move down,
+    /// then every inner node's boxes are made again from the nodes under it, from the deepest up (a node's number is
+    /// always above its parent's).
+    /// </summary>
+    void SinkExcept(float depth, IReadOnlySet<ulong> keep)
+    {
+        var kept = new HashSet<(int Compound, int Instance)>();
+        foreach (var row in _rows)
+        {
+            uint first = U32(row, 0), last = U32(row, 4);
+            if (first == NoIndex || !keep.Contains(Bin.U64(row, 8))) continue;
+            for (uint body = first; body <= last; body++) kept.Add(_placed[(int)body]);
+        }
+        for (int c = 0; c < _compounds.Count; c++)
+        {
+            var compound = _compounds[c];
+            for (int i = 0; i < compound.Instances.Count; i++)
+            {
+                if (kept.Contains((c, i))) continue;
+                var instance = compound.Instances[i];
+                BinaryPrimitives.WriteSingleLittleEndian(instance.AsSpan(0x14), Bin.F32(instance, 0x14) - depth);
+                instance[0x1C] |= HasTranslation;
+                var leaf = compound.Nodes[LeafOf(instance)];
+                int slot = Enumerable.Range(0, Used(leaf)).First(slot => U32(leaf, 0x60 + 4 * slot) == i);
+                foreach (int at in new[] { 0x20 + 4 * slot, 0x30 + 4 * slot })
+                    BinaryPrimitives.WriteSingleLittleEndian(leaf.AsSpan(at), Bin.F32(leaf, at) - depth);
+            }
+            for (int node = compound.Nodes.Count - 1; node >= 1; node--)
+                if (!IsLeaf(compound.Nodes[node]) && Used(compound.Nodes[node]) > 0) Refresh(compound, node);
+            compound.Grown = true;
+        }
+    }
+
     /// <summary>How many shape keys a hit on this shape can be named by.</summary>
     uint KeyCount(Compound compound, long shape)
     {

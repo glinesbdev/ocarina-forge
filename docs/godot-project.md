@@ -105,6 +105,100 @@ Undo is the builder's `RunJournal`, started with `inEditor: true`. Everything th
 - **Godot's cache is not rebuilt for you.** New files are scanned (so the FileSystem dock and the map list show them), but nothing is moved in `.godot/`. A file something else holds open is not undone, and the dock says how many.
 - **No game run.** Nothing here starts the game. This was checked in a headless Godot editor with a synthetic dump (see `MapAddDockTests`); it was not played, and a large real map was not added from the dock.
 
+## New maps
+
+Under **Add maps from the dump**, **New map** makes a map of your own from one of the game's and imports it like any
+map. It exports only as copies of the game's files, so **a mod with a new map works on your PC alone: never share it.**
+
+1. Give it a name, such as Forge Woods.
+2. Choose **Copy of a map** (every piece of a game map, to change as you like) or **Blank map (no terrain)** (only the
+   start points, sky, light, fog and sound of a map built of pieces, for you to build from the game's pieces). A blank
+   map is made from one of the maps that have no terrain: the Market as a child or as an adult, or one of the temples.
+   Dream World stages cannot be copied: they are black when entered through a door.
+3. **Make new map**. The map is imported as **Add maps** imports one, with the same bar, **Cancel** and undo, and
+   opened. The map list shows it by its name in the game, such as `Zz01 Forge Woods`.
+4. Edit it like any map: move, remove, copy, place prefabs and the asset library's actors. Pieces the game bakes
+   collision for need **Copy baked collision** to be solid.
+5. Lead an exit to it ([Exits and start points](#exits-and-start-points)): in another map's `Actors/<area>/Exits`, set an exit's
+   `NextBancParamNameChild` or `NextBancParamNameAdult` to the new map's name in the game (`.ocarina/project.json`,
+   `newMaps`). For a copy, leave its start point as it is. For a blank map, set `NextStartPosName` to one of the
+   shell's start points, such as `Market_Entrance` or `EntrancePos`, and `NextEventName` to `Dm_SY_BancChangeArrive`.
+   Move that start point (`Actors/<area>/StartPoints`) onto what you built, or add one. A blank map keeps its shell's
+   exits, so there is a way out: move one into what you built and point it where you like.
+6. **Export Longshot Mod…** to a profile's `mods` folder, with **Use game files where patches cannot** on. The Output
+   panel says once for each new map that it was written as copies of the game's files.
+
+**Names.** The game's map table is sorted, and a save records its map by the row's place in it, so a map put among the
+game's makes saves load as another map ([why](formats.md#new-maps)). Forge names each new map `Zz`, a number one past
+the project's last new map, your name in letters and digits, and the source's age: `Zz01_ForgeWoods_Adult`. Every one
+sorts after the game's maps and after the new maps made before it. A name is never used again.
+
+**In the project.** `newMaps` in `.ocarina/project.json` lists each map: `name`, `label`, `from`, and `kind` (`copy` or
+`blank`). Forge serves the map's files from its source's in the dump under the new name (`DumpFolder.WithNewMaps`,
+`NewMapLayer`): the placement and parameter files with their own paths renamed, and for a blank map with only the start
+points, exits and whole-map actors (sound, music, location, light) left and every other collision body moved 10 km below the map. The kept placements keep their bodies: an area such as an exit takes its trigger shape from them.
+A blank map also leaves out its source's volume stats (`Phive/VolumeStats`) and plant placements
+(`Foliage/Placement`), and its parameter file loses `HeightMapParam`: these describe the source's pieces where they
+stood, and with the volume stats the game took Link standing where one of the Market's buildings had been for stuck
+in it and returned him to the arrival point over and over ([why](formats.md#new-maps)). **Water you place in a blank
+map draws but cannot be swum in**: the game takes swimmable water from the map's volume stats, which Forge does not
+write yet. A start point must be above the floor it stands on: one inside or under the pieces leaves Link stuck.
+The import, the editor and the export then treat it like any of the game's maps.
+
+**In the mod.** `NewMapExport` writes:
+
+- every file of the map, under `romfs/` (the export's own changed collision tile, when it gave a piece collision, in
+  place of the plain copy);
+- `patches/forge-new-maps.json`, a `rows` patch of the map table adding each map's row, made from its source's;
+- the tables of `Banc/BancBasedResource/` that have an entry for the source (`StartPos`, `MapParam`, `LocationArea`,
+  `GmdReset`), each with that entry under the new map's name. They are whole files: another mod with one of them
+  replaces this one's or is replaced, and the export says so;
+- your changes to the map as ordinary placement patches of its own files, which Longshot applies to the mod's copies.
+
+The files are not named one by one in the Output panel. Without game files, for a package, or for a build that reads
+`mod.json`, the new maps and their changes are left out, with one warning.
+
+**What is not known yet:** saving inside a new map, entering one by a warp or a song, and two ages of one new map. A
+blank map has been entered from an exit and played on a copied piece (2026-12-14; see
+[formats.md](formats.md#new-maps)). The navigation mesh is the
+source's: in a blank map, enemies may not find their way. Sharing such a mod needs Longshot to make the copies on the
+player's PC (`docs/research/new-map-plan.md`, last section).
+
+
+## Exits and start points
+
+Exits and start points have no model, so a map shows them as markers (`Marker3D`), with `ocarina_marker` metadata
+saying which they are.
+
+**Exits** are under `Actors/<area>/Exits`, named for the exit (`Exit_KokiriForest_FrontOfLostWood`). An exit is a
+placement whose settings name the map it leads to, such as `FieldAndDungeonEntranceEventRequestActor`. Under it are the
+anchors it links to (`Anchor_FieldDungeonEntranceGo`, where the player walks on leaving; `Anchor_HorsePos`). Its
+`ocarina_params` metadata holds all its settings, as the game has them:
+
+| Setting | What it is |
+| --- | --- |
+| `NextBancParamNameChild`, `NextBancParamNameAdult` | The map it leads to, for each age |
+| `NextStartPosName` | The start point there, by name |
+| `NextEventName` | What plays on arrival. A map's own arrival event may not suit another map; `Dm_SY_BancChangeArrive` is the plain one |
+
+Change a value in the Inspector (Metadata, `ocarina_params`) and export: the mod gets a patch of those settings. Move
+the marker to move the exit; its anchors move with it, or move one of them on its own. An exit cannot be copied yet (the
+export warns); move one the map has. A deleted marker leaves the exit as the game has it.
+
+**Start points** are under `Actors/<area>/StartPoints`, named `Start_` and their name (`Start_Market_Entrance`), or their
+hash when they have none. An exit names one in its `NextStartPosName`. Where the player arrives is in the game's start
+point table (`Banc/BancBasedResource/StartPos.byml.zs`, each map's start points by name, `''` the map's default), so:
+
+- **Move** the marker: the placement moves, and every entry of the table that stood where it stood (often both its
+  name and `''`) moves with it.
+- **Add** one: duplicate a start point's marker (Ctrl+D) and name the copy `Start_<name>`, with a name of letters, digits
+  and underscores the map does not have yet. The export adds a placement of that name and a table entry. Point an exit
+  at it with `NextStartPosName`.
+
+The table is one whole file, so a moved or added start point puts a copy of the game's file in the mod's `romfs/`
+(**Use game files where patches cannot** on, a folder for a current build): do not share the mod. Another mod with the
+same file replaces it or is replaced. The export says so once.
+
 ## Model catalog
 
 The `models` command writes an editable Godot library from a dump, independently of map placements. It discovers loose BFRES containers under `romfs/Model` and BFRES members of actor packs, then reads the mesh entries inside each container. Standalone animation, skeleton and texture companion files are excluded from the model list. When actor ModelInfo names the model, the importer can follow that actor's animation component. The catalog uses the same mesh, material, skin and animation writers as the map generator.
@@ -243,7 +337,7 @@ Each part is exported as a new placement, read from the dump at export. Its meta
 | `SimultaneousGroups`, `FarDeleteGroups` | The lists naming what was placed, or what an added group holds ([how](formats.md#sub-modules-and-what-runs-a-boss-room)) |
 | `Rails`, `Bakeable` | Not copied |
 
-Parts go in the map's static or dynamic file, as their placements do. Logic groups are added only to a mod for a current Longshot build; Longshot has no patch for them, so Forge appends them to the file's `AiGroups` list ([how](formats.md#adding-a-logic-group)). In the game, a bed's group and a boss room's two groups have worked in another map: the bed could be slept in, and the room's warp pad took the player out. No other kind of group has been tried.
+Parts go in the map's static or dynamic file, as their placements do, but a part bound for the static file that gets no row in the map's baked collision goes in the dynamic one, as a copy does. Logic groups are added only to a mod for a current Longshot build; Longshot has no patch for them, so Forge appends them to the file's `AiGroups` list ([how](formats.md#adding-a-logic-group)). In the game, a bed's group and a boss room's two groups have worked in another map: the bed could be slept in, and the room's warp pad took the player out. No other kind of group has been tried.
 
 **A boss room is the hardest case.** Its logic may wait on a quest step or a flag, ride rails that are not copied, or start an event that expects its own map, and it can change your save: try it with a save you can lose. A room can be in more than one map, run differently in each. The Phantom Ganon room under `ForestTemple` follows the Sage of Forest quest; the copy under `DreamWorld/PhantomGanonStage` is the boss challenge's, and waits on flags of that challenge. The temple's room, placed in Hyrule Field with both its groups, was tried on a save past the boss: the warp pad worked as in the base game and no boss appeared. Its boss door came too, and stayed locked without the key until the door was moved aside in the editor, which took its lock and lattice with it. A boss may also need what its room links it to: a new Phantom Ganon from the asset library, with no links, did nothing in the game, where a Ganondorf placed the same way worked ([why](formats.md#sub-modules-and-what-runs-a-boss-room)).
 
@@ -338,7 +432,7 @@ The folder you choose decides the manifest. A game folder's `mods` (one beside `
 
 Export saves open scenes and compares the generated maps with the original dump. It reads each map with an empty node standing in for every model, and loads a model only when the map adds or changes something inside an instance of it, so meshes and textures are not read. Longshot addresses each changed placement by its original bank and 64-bit hash. The mod folder holds the manifest, the patch files, an empty `romfs/`, and `.ocarina-forge.json`, which lists the patches Forge wrote. A later export replaces those patches and removes the ones no longer needed. It keeps an existing manifest and other files you added. Where an earlier export left a `mod.json` and the folder now takes `mod.toml`, the export writes the same fields as `mod.toml` and renames the old file to `mod.json.bak`. Forge refuses a non-empty mod folder that has no `.ocarina-forge.json`; move or delete it first. When there is no change to put in a mod, Forge writes nothing and leaves an earlier export as it is. Export reports ambiguous identities, deleted actors, and transforms it cannot represent. To add a copy of an imported actor, duplicate its instance, keep the original name, and use a distinct name for the copy. The copy gets a separate placement ID and the original's [parameters](#actor-parameters). A new instance of a generated or [asset library](#asset-library) model, one with no placement identity, is added the same way.
 
-To bring an actor from another map, copy its instance from that map and paste it into the destination map, either under **Actors** or at the map root. Keep its placement metadata. Forge finds the original in the banks of the project's generated maps and adds it to the destination's static or dynamic bank, matching the original's kind. The same applies to a copy between the child and adult versions of a map. The copy keeps the original's parameters (`Dynamic`). The game's links and rails are not copied, and baked collision only with **Copy baked collision** on; the export warns about what an addition goes without. Both maps must be part of the same project. A model scene dragged straight from `models/` has no placement identity, so it is added as a new actor of that name, in the bank where the project's maps or the dump place it. Whether a given actor works in its new map depends on the actor; one added enemy has been seen to (see [Asset library](#asset-library)).
+To bring an actor from another map, copy its instance from that map and paste it into the destination map, either under **Actors** or at the map root. Keep its placement metadata. Forge finds the original in the banks of the project's generated maps and adds it to the destination's static or dynamic bank, matching the original's kind. A copy bound for a static bank goes to the dynamic one when it gets no row in the map's baked collision, that is, when **Copy baked collision** is off or cannot copy it: the game hides a whole static layer that has a placement without one (KeroJester's map notes, §86; see [formats](formats.md#new-maps)). One linked or grouped with the static bank's placements stays, since both ends of a link are in one file, and the export warns. The same applies to a copy between the child and adult versions of a map. The copy keeps the original's parameters (`Dynamic`). The game's links and rails are not copied, and baked collision only with **Copy baked collision** on; the export warns about what an addition goes without. Both maps must be part of the same project. A model scene dragged straight from `models/` has no placement identity, so it is added as a new actor of that name, in the bank where the project's maps or the dump place it. Whether a given actor works in its new map depends on the actor; one added enemy has been seen to (see [Asset library](#asset-library)).
 
 **New actors that lack what the game's have.** Whatever way a new placement was added, a prefab's parts among them, the export names two things. Neither stops the export, and neither shows that the actor will fail ([the counts](formats.md#sub-modules-and-what-runs-a-boss-room)).
 
@@ -692,7 +786,7 @@ scenes/benchmark.tscn          the fly camera, instancing main.tscn
 
 Earlier versions of Forge wrote `OcarinaForge.csproj`, which the editor's Build button did not find. The next build or reimport renames it and keeps its contents. If both files are there, Forge keeps the one that references its libraries and moves the other to `.ocarina/backups/`.
 
-An actor is an instance of its model scene, with the banc translate / rotate / scale. Open `Actors.scn` to edit individual placements or enable **Editable Children** on the Actors instance to make overrides in the map. Helpers, bounds boxes, and the other omitted shapes are not written. LOD 0 ends at 72 m and LOD 1 begins there, the same ranges as the viewer. The viewer batches repeats with MultiMesh.
+An actor is an instance of its model scene, with the banc translate / rotate / scale. In `Actors.scn`, actors are grouped under their area (`Actors/KokiriForest`), then by kind: a node for each first part of their names, such as `Land`, `Obj`, `Enemy` or `Npc` (`Actors/KokiriForest/Land/Land_Kokiri_Rock_B_01_...`). A shared area scene groups its actors the same way. Exits and start points, which have no model, are markers under `Exits` and `StartPoints` (see [Exits and start points](#exits-and-start-points)). The groups are only for finding things: the export reads every actor wherever it is in the map, and an actor moved to another group stays the same placement. Open `Actors.scn` to edit individual placements or enable **Editable Children** on the Actors instance to make overrides in the map. Helpers, bounds boxes, and the other omitted shapes are not written. LOD 0 ends at 72 m and LOD 1 begins there, the same ranges as the viewer. The viewer batches repeats with MultiMesh.
 
 `.ocarina/manifest.json` is version 1. `files` maps a `res://` path to `kind`, `sources` (romfs paths; a pack member is `archive#member`), and `hash`. The hash is SHA-256 of the importer id `godot-project-6` plus the raw bytes of those files. It is not a hash of the Godot file, so a hand edit of an unchanged output is left in place. `map` and `model` entries also hold `version`, the writer version that went into their hash. A source change, or a project whose manifest has an earlier importer version, rewrites that output. A map scene, actor scene, model scene, or material that is about to be written again is first copied to `.ocarina/backups/<date-time>/`. A later exporter can generate a second, untouched project and diff the two. Orphan files from a removed actor are not deleted. The viewer's import cache is a separate id, `godot-spike-7`.
 

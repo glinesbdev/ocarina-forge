@@ -38,7 +38,7 @@ internal static class PrefabPlacer
     internal static Prepared Prepare(string projectDir, Node map, PrefabRecipe recipe, bool indoorAreas,
         string chosen = "")
     {
-        var dump = DumpFolder.Open(ManifestStore.LoadRequest(projectDir).Dump);
+        var dump = NewMaps.Open(ManifestStore.LoadRequest(projectDir));
         // A map both ages share has no age of its own.
         string age = chosen.Length > 0 ? chosen : map.GetMeta("ocarina_age", "").AsString();
         var variant = PrefabStamps.Variant(recipe, age);

@@ -305,7 +305,7 @@ internal sealed class ActorMaps
 
     public static ActorMaps Open(string projectDir)
     {
-        var dump = DumpFolder.Open(ManifestStore.LoadRequest(projectDir).Dump);
+        var dump = NewMaps.Open(ManifestStore.LoadRequest(projectDir));
         var banks = Bancs(projectDir).SelectMany(banc => FieldLoader.PlacementSources(dump, banc))
             .Select(source => source.Path);
         return new ActorMaps(dump, [.. banks.Distinct()], projectDir);
@@ -380,7 +380,7 @@ internal sealed class ActorMaps
     /// <summary>A node for each rail of a map's files that the map does not show yet.</summary>
     public static List<Path3D> NewRails(string projectDir, Node map, string banc)
     {
-        var dump = DumpFolder.Open(ManifestStore.LoadRequest(projectDir).Dump);
+        var dump = NewMaps.Open(ManifestStore.LoadRequest(projectDir));
         var shown = new HashSet<string>(StringComparer.Ordinal);
         Walk(map);
         var found = new List<Path3D>();

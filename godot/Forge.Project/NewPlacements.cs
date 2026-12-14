@@ -50,6 +50,50 @@ public static class NewPlacements
     }
 
     /// <summary>
+    /// Moves the new placements a map's static file would get without a row in its baked collision (no
+    /// <c>SRTHash</c>) to the map's dynamic file. The game draws a static placement only through its row, and one
+    /// static placement without <c>SRTHash</c> hides the whole static layer (KeroJester's map notes, §86); the dynamic
+    /// layer takes anything. A placement linked or grouped with the static file's placements stays, since both ends of
+    /// a link are in one file, and the warning names how many.
+    /// </summary>
+    /// <param name="additions">The new placements, by file, after baked collision gave some of them rows.</param>
+    public static void ToDynamicLayer(DumpFolder dump, Dictionary<string, List<PlacementAddition>> additions,
+        IReadOnlyDictionary<string, BankChanges> changes, ICollection<string> warnings)
+    {
+        foreach (string bank in additions.Keys.Where(bank => bank.Contains("_Static.bcett", StringComparison.Ordinal))
+            .Order(StringComparer.Ordinal).ToList())
+        {
+            var list = additions[bank];
+            var bare = list.Where(placed => placed.SrtHash is null).ToList();
+            if (bare.Count == 0) continue;
+            string dynamic = bank.Replace("_Static.bcett", "_Dynamic.bcett", StringComparison.Ordinal);
+            var change = changes.GetValueOrDefault(bank);
+            var tied = (change?.Links ?? []).SelectMany(link => new[] { link.Hash, link.To })
+                .Concat((change?.Groups ?? []).SelectMany(group => Entries(group.Group.GetValueOrDefault("References")))
+                    .Select(reference => PlacementMap.Hash(reference.GetValueOrDefault("Reference"))))
+                .Concat((change?.Lists ?? []).SelectMany(item => item.Members)).ToHashSet();
+            var moving = dump.Exists(dynamic)
+                ? bare.Where(placed => !tied.Contains(placed.Hash) && !Entries(placed.Extra?.GetValueOrDefault("Links")).Any()
+                    && placed.Extra?.ContainsKey("Rails") != true).ToList()
+                : [];
+            if (moving.Count > 0)
+            {
+                list.RemoveAll(moving.Contains);
+                if (list.Count == 0) additions.Remove(bank);
+                if (!additions.TryGetValue(dynamic, out var target)) additions.Add(dynamic, target = []);
+                target.AddRange(moving);
+            }
+            int staying = bare.Count - moving.Count;
+            if (staying > 0)
+                warnings.Add($"{bank}: {staying} new placement{(staying == 1 ? " stays" : "s stay")} in the map's static "
+                    + "layer with no row in its baked collision, because "
+                    + (dump.Exists(dynamic) ? "they are linked or grouped with its placements" : "the map has no dynamic file")
+                    + ". The game hides a static layer that has such a placement: turn on \"Copy baked collision\", or "
+                    + "unlink them.");
+        }
+    }
+
+    /// <summary>
     /// Which of the actors the game places more than once, and never without a link. One placement says too little.
     /// </summary>
     static HashSet<string> AlwaysLinked(DumpFolder dump, HashSet<string> actors)

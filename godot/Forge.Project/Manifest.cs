@@ -127,6 +127,10 @@ public sealed class ProjectRequest
     [JsonPropertyName("romfsFiles")]
     public bool RomFsFiles { get; set; } = true;
 
+    /// <summary>The user's new maps, each made from one of the game's (see <see cref="NewMaps"/>).</summary>
+    [JsonPropertyName("newMaps")]
+    public List<NewMapEntry> NewMaps { get; set; } = [];
+
     /// <summary>The Longshot mods folder last exported to.</summary>
     [JsonPropertyName("modsFolder")]
     public string ModsFolder { get; set; } = "";

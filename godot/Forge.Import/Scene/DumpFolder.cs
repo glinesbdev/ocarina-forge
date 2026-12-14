@@ -7,12 +7,35 @@ public sealed class DumpFolder
     public string Romfs { get; }
     public ZstdDictionaries? Dictionaries { get; }
 
-    DumpFolder(string root, string romfs, ZstdDictionaries? dictionaries)
+    /// <summary>The user's new maps, served from the game's maps they are made from, or null.</summary>
+    readonly NewMapLayer? _newMaps;
+
+    DumpFolder(string root, string romfs, ZstdDictionaries? dictionaries, IEnumerable<NewMapSource>? newMaps = null)
     {
         Root = root;
         Romfs = romfs;
         Dictionaries = dictionaries;
+        if (newMaps?.Any() == true) _newMaps = new NewMapLayer(new DumpFolder(root, romfs, dictionaries), newMaps);
     }
+
+    /// <summary>
+    /// The same dump, also serving the files of the user's new maps under their own names (see
+    /// <see cref="NewMapSource"/>).
+    /// </summary>
+    public DumpFolder WithNewMaps(IEnumerable<NewMapSource> maps) => new(Root, Romfs, Dictionaries, maps);
+
+    /// <summary>The new maps this dump serves.</summary>
+    public IReadOnlyList<NewMapSource> NewMaps => _newMaps?.Maps ?? [];
+
+    /// <summary>Every file of a new map this dump serves, by its path in the RomFS.</summary>
+    public IEnumerable<string> NewMapFiles(NewMapSource map) => _newMaps?.All(map) ?? [];
+
+    /// <summary>A new map's placement files, its static and dynamic ones, by their path in the RomFS.</summary>
+    public IEnumerable<string> NewMapBanks(NewMapSource map) => _newMaps?.Banks(map) ?? [];
+
+    /// <summary>The new map a path is a file of, or null for the game's own files.</summary>
+    public NewMapSource? NewMapOf(string relative) =>
+        !OnDisk(relative) && _newMaps?.Source(relative) is { } found ? found.Map : null;
 
     public static DumpFolder Open(string path)
     {
@@ -29,16 +52,31 @@ public sealed class DumpFolder
         return new DumpFolder(full, romfs, dictionaries);
     }
 
-    public bool Exists(string relative) => File.Exists(Path.Combine(Romfs, relative.Replace('/', Path.DirectorySeparatorChar)));
+    public bool Exists(string relative) => OnDisk(relative) || _newMaps?.Source(relative) is not null;
+
+    bool OnDisk(string relative) => File.Exists(Path.Combine(Romfs, relative.Replace('/', Path.DirectorySeparatorChar)));
 
     public byte[] Read(string relative)
     {
         string path = Path.Combine(Romfs, relative.Replace('/', Path.DirectorySeparatorChar));
-        if (!File.Exists(path)) throw new ImportException($"missing {relative}");
+        if (!File.Exists(path))
+        {
+            if (_newMaps?.Source(relative) is { } found) return _newMaps.Read(relative, found.Source, found.Map);
+            throw new ImportException($"missing {relative}");
+        }
         return ZstdFrames.Decompress(File.ReadAllBytes(path), Dictionaries);
     }
 
     public object? ReadByml(string relative) => Byml.Load(Read(relative));
+
+    /// <summary>The file's bytes as the dump stores them, compressed or not; a new map's as it would store them.</summary>
+    public byte[] Stored(string relative)
+    {
+        string path = Path.Combine(Romfs, relative.Replace('/', Path.DirectorySeparatorChar));
+        if (File.Exists(path)) return File.ReadAllBytes(path);
+        if (_newMaps?.Source(relative) is { } found) return _newMaps.Stored(relative, found.Source, found.Map);
+        throw new ImportException($"missing {relative}");
+    }
 
     /// <summary>
     /// A changed copy of a file as the game stores it: compressed, with the dictionary the original used, when the
@@ -46,7 +84,9 @@ public sealed class DumpFolder
     /// </summary>
     public byte[] Pack(string relative, byte[] data)
     {
-        byte[] original = File.ReadAllBytes(Path.Combine(Romfs, relative.Replace('/', Path.DirectorySeparatorChar)));
+        string path = Path.Combine(Romfs, relative.Replace('/', Path.DirectorySeparatorChar));
+        if (!File.Exists(path) && _newMaps?.Source(relative) is { } found) return Pack(found.Source, data);
+        byte[] original = File.ReadAllBytes(path);
         if (!ZstdFrames.IsZstd(original)) return data;
         uint id = ZstdFrames.FrameDictionaryId(original);
         if (id != 0 && Dictionaries is null) throw new ImportException($"{relative} needs a dictionary this dump lacks");
@@ -56,9 +96,13 @@ public sealed class DumpFolder
     public IEnumerable<string> Files(string relativeDirectory, string search)
     {
         string dir = Path.Combine(Romfs, relativeDirectory.Replace('/', Path.DirectorySeparatorChar));
-        if (!Directory.Exists(dir)) yield break;
-        foreach (string path in Directory.EnumerateFiles(dir, search))
-            yield return relativeDirectory.TrimEnd('/') + "/" + Path.GetFileName(path);
+        if (Directory.Exists(dir))
+        {
+            foreach (string path in Directory.EnumerateFiles(dir, search))
+                yield return relativeDirectory.TrimEnd('/') + "/" + Path.GetFileName(path);
+        }
+        if (_newMaps is null) yield break;
+        foreach (string path in _newMaps.Files(relativeDirectory, search)) yield return path;
     }
 }
 

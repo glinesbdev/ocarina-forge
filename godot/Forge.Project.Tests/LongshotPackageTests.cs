@@ -344,15 +344,23 @@ public sealed class LongshotPackageTests
         Assert.Equal(2, log.Split("added inside an actor").Length - 1);
         Assert.DoesNotContain("SCRIPT ERROR", log);
         Assert.DoesNotContain("ERROR:", log);
-        foreach (string bank in new[] { destination, destination.Replace("_Static", "_Dynamic", StringComparison.Ordinal) })
+        // Both copies are in the dynamic file, the one from a static file too: with no row in the map's baked
+        // collision, a static placement would hide the whole static layer.
+        string dynamicBank = destination.Replace("_Static", "_Dynamic", StringComparison.Ordinal);
+        using (var patch = JsonDocument.Parse(File.ReadAllBytes(Path.Combine(folder, "patches", dynamicBank + ".json"))))
         {
-            using var patch = JsonDocument.Parse(File.ReadAllBytes(Path.Combine(folder, "patches", bank + ".json")));
-            var added = Assert.Single(patch.RootElement.GetProperty("placements").EnumerateArray().ToArray());
-            Assert.Equal("add", added.GetProperty("op").GetString());
-            Assert.Equal("Obj_Tree", added.GetProperty("value").GetProperty("Gyaml").GetString());
-            Assert.Equal(6, added.GetProperty("value").GetProperty("Translate")[1].GetDouble());
+            var added = patch.RootElement.GetProperty("placements").EnumerateArray().ToArray();
+            Assert.Equal(2, added.Length);
+            Assert.All(added, item =>
+            {
+                Assert.Equal("add", item.GetProperty("op").GetString());
+                Assert.Equal("Obj_Tree", item.GetProperty("value").GetProperty("Gyaml").GetString());
+                Assert.Equal(6, item.GetProperty("value").GetProperty("Translate")[1].GetDouble());
+                Assert.False(item.GetProperty("value").TryGetProperty("SRTHash", out _));
+            });
         }
-        Assert.Equal(2, Directory.GetFiles(Path.Combine(folder, "patches", "Banc"), "*", SearchOption.AllDirectories).Length);
+        Assert.False(File.Exists(Path.Combine(folder, "patches", destination + ".json")));
+        Assert.Single(Directory.GetFiles(Path.Combine(folder, "patches", "Banc"), "*", SearchOption.AllDirectories));
         Assert.Contains("loud", File.ReadAllText(Path.Combine(folder, "patches", "text", "USen", "ActorMsg.Tree.json")));
         void WriteBank(string bank, ulong hash)
         {

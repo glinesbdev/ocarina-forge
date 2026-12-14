@@ -13,6 +13,8 @@ public static class MapSelection
         if (!Directory.Exists(root)) return [];
         var candidates = Directory.EnumerateFiles(root, "*.bcett.byml*", SearchOption.AllDirectories)
             .Select(path => Path.GetRelativePath(dump.Romfs, path).Replace('\\', '/'))
+            // A new map of the user's is served from the game's map it is made from.
+            .Concat(dump.NewMaps.SelectMany(dump.NewMapBanks))
             .Where(path => path.EndsWith(".bcett.byml.zs", StringComparison.Ordinal)
                 || path.EndsWith(".bcett.byml", StringComparison.Ordinal))
             .Select(path => (Path: path, Map: MapPaths.ForBanc(path)))

@@ -1,0 +1,283 @@
+using System.IO.Enumeration;
+
+namespace OcarinaForge.Import;
+
+/// <summary>A map of the user's, made from one of the game's and known by a name of its own.</summary>
+/// <param name="Name">
+/// The map's name in the game's map table, such as <c>Zz01_ForgeWoods_Adult</c>. Every file of it is named for it.
+/// </param>
+/// <param name="From">The game's map it is made from, such as <c>LostWood_Adult</c>.</param>
+/// <param name="Blank">
+/// The map keeps none of its source's pieces: only its start points and the actors that run the whole map, and none
+/// of its baked collision.
+/// </param>
+public sealed record NewMapSource(string Name, string From, bool Blank)
+{
+    /// <summary>How far below its map, in metres, a blank map's collision goes, where nothing can reach it.</summary>
+    public const float Depth = 10000;
+}
+
+/// <summary>
+/// Serves the files of new maps from the dump: each file named for the source map, under the new map's name, with
+/// the placement files and the parameter file naming the new map as their own. A blank map's placement files are
+/// served with only what it keeps, its collision files with every body moved far below the map, and its parameter
+/// file without its source's ground height; it has none of its source's volume stats or plant placements.
+/// <c>docs/formats.md</c>, "New maps", says which files a map is made of.
+/// </summary>
+internal sealed class NewMapLayer
+{
+    /// <summary>
+    /// Actors a blank map keeps: its start points, which exits name, and those that run the whole map. Its exits stay
+    /// too. Everything else, pieces, objects, characters, areas, anchors and rails, is taken out.
+    /// </summary>
+    internal static readonly string[] Kept =
+    [
+        "StartPos", "SoundSettingActor", "AutoPlaceLayerSoundSettingActor", "LocationArea", "GroundControlActor",
+        "SupplyItemResetSystemActor", "LocationalLight", "AreaOverwriteEnvParam",
+    ];
+
+    /// <summary>
+    /// Folders of files a blank map does not have, since they describe its source's pieces where they stood:
+    /// <c>Phive/VolumeStats</c> holds the source's solid volume, so the game takes the player standing where one of
+    /// its buildings was for stuck in it and keeps sending him back to where he came in (seen on 2026-12-14), and
+    /// <c>Foliage/Placement</c> puts its plants where its planters and gardens were, so they float in the air.
+    /// </summary>
+    internal static readonly string[] BlankLeavesOut = ["Phive/VolumeStats/", "Foliage/Placement/"];
+
+    /// <summary>
+    /// Keys a blank map's parameter file does not keep: <c>HeightMapParam</c> is the source's ground height, which
+    /// brings its haze and its ground where the new map has none.
+    /// </summary>
+    internal static readonly string[] BlankParamLeavesOut = ["HeightMapParam"];
+
+    readonly DumpFolder _game;
+    readonly List<(NewMapSource Map, string[] Longer)> _maps = [];
+    readonly Dictionary<string, byte[]?> _served = new(StringComparer.Ordinal);
+    string[]? _all;
+
+    public NewMapLayer(DumpFolder game, IEnumerable<NewMapSource> maps)
+    {
+        _game = game;
+        var names = GameMapTable.Names(game);
+        foreach (var map in maps)
+        {
+            // A map whose name begins with the source's, such as KakarikoVillage_Adult_Alternative for
+            // KakarikoVillage_Adult, is another map: its files are not this one's.
+            string[] longer = [.. names.Where(name => name.Length > map.From.Length
+                && name.StartsWith(map.From + "_", StringComparison.Ordinal))];
+            _maps.Add((map, longer));
+        }
+    }
+
+    public IReadOnlyList<NewMapSource> Maps => [.. _maps.Select(item => item.Map)];
+
+    /// <summary>The new map a path is a file of, and the game's file it is made from, or null.</summary>
+    public (NewMapSource Map, string Source)? Source(string relative)
+    {
+        relative = relative.Replace('\\', '/');
+        foreach (var (map, longer) in _maps)
+        {
+            if (!relative.Contains(map.Name, StringComparison.Ordinal)) continue;
+            // Logic modules are named by path from inside the placements, never by the map.
+            if (relative.StartsWith("Logic/", StringComparison.Ordinal)) return null;
+            if (map.Blank && BlankLeavesOut.Any(folder => relative.StartsWith(folder, StringComparison.Ordinal)))
+                return null;
+            string source = relative.Replace(map.Name, map.From, StringComparison.Ordinal);
+            if (longer.Any(name => source.Contains(name, StringComparison.Ordinal))) return null;
+            return _game.Exists(source) ? (map, source) : null;
+        }
+        return null;
+    }
+
+    /// <summary>The file as the new map has it, decompressed.</summary>
+    public byte[] Read(string relative, string source, NewMapSource map)
+    {
+        byte[]? changed = Changed(relative, source, map);
+        return changed ?? _game.Read(source);
+    }
+
+    /// <summary>The file as it would be stored: compressed as the game's file it is made from.</summary>
+    public byte[] Stored(string relative, string source, NewMapSource map)
+    {
+        byte[]? changed = Changed(relative, source, map);
+        return changed is null ? _game.Stored(source) : _game.Pack(source, changed);
+    }
+
+    /// <summary>The files of a folder that new maps add to it, matching a file name pattern.</summary>
+    public IEnumerable<string> Files(string relativeDirectory, string search)
+    {
+        string dir = relativeDirectory.Replace('\\', '/').TrimEnd('/');
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var (map, _) in _maps)
+        {
+            // A folder named for the new map lists its source's folder; any other folder, its files named for the source.
+            bool named = dir.Contains(map.Name, StringComparison.Ordinal);
+            string from = named ? dir.Replace(map.Name, map.From, StringComparison.Ordinal) : dir;
+            foreach (string file in _game.Files(from, "*"))
+            {
+                string name = file[(file.LastIndexOf('/') + 1)..];
+                if (!named && !name.Contains(map.From, StringComparison.Ordinal)) continue;
+                string served = name.Replace(map.From, map.Name, StringComparison.Ordinal);
+                string path = dir + "/" + served;
+                if (!FileSystemName.MatchesSimpleExpression(search, served, ignoreCase: true)) continue;
+                if (Source(path) is null || _game.Exists(path) || !seen.Add(path)) continue;
+                yield return path;
+            }
+        }
+    }
+
+    /// <summary>A new map's placement files, by their path in the RomFS.</summary>
+    public IEnumerable<string> Banks(NewMapSource map)
+    {
+        string banc = Path.Combine(_game.Romfs, "Banc");
+        if (!Directory.Exists(banc)) yield break;
+        foreach (string folder in Directory.EnumerateDirectories(banc).Order(StringComparer.Ordinal))
+        {
+            string name = Path.GetFileName(folder);
+            foreach (string file in _game.Files($"Banc/{name}", map.From + "_*.bcett.byml*"))
+            {
+                string served = file.Replace(map.From, map.Name, StringComparison.Ordinal);
+                if (Source(served) is { } found && found.Map == map) yield return served;
+            }
+        }
+    }
+
+    /// <summary>Every file of a new map, by its path in the RomFS.</summary>
+    public IEnumerable<string> All(NewMapSource map)
+    {
+        _all ??= [.. Directory.EnumerateFiles(_game.Romfs, "*", SearchOption.AllDirectories)
+            .Select(path => Path.GetRelativePath(_game.Romfs, path).Replace('\\', '/'))
+            .Order(StringComparer.Ordinal)];
+        foreach (string path in _all)
+        {
+            if (!path.Contains(map.From, StringComparison.Ordinal)) continue;
+            string served = path.Replace(map.From, map.Name, StringComparison.Ordinal);
+            if (Source(served) is { } found && found.Map == map && found.Source == path) yield return served;
+        }
+    }
+
+    /// <summary>A file the new map changes from its source's, or null when it is served as the game has it.</summary>
+    byte[]? Changed(string relative, string source, NewMapSource map)
+    {
+        if (_served.TryGetValue(relative, out var cached)) return cached;
+        byte[]? changed = null;
+        string name = relative[(relative.LastIndexOf('/') + 1)..];
+        if (name.Contains(".bcett.byml", StringComparison.Ordinal) || relative.StartsWith("Banc/GameBancParam/",
+                StringComparison.Ordinal))
+        {
+            byte[] plain = _game.Read(source);
+            object? root = Rename(Byml.Load(plain), map);
+            if (map.Blank && name.Contains(".bcett.byml", StringComparison.Ordinal)
+                && root is Dictionary<string, object?> placements)
+                Clear(placements);
+            else if (map.Blank && root is Dictionary<string, object?> param)
+                foreach (string key in BlankParamLeavesOut) param.Remove(key);
+            changed = BymlWriter.Dump(root, BymlWriter.Version(plain), BymlWriter.IsBigEndian(plain));
+        }
+        else if (map.Blank && relative.StartsWith("Phive/StaticCompoundBody/", StringComparison.Ordinal))
+        {
+            var file = CompoundFile.Parse(_game.Read(source));
+            // What the map keeps keeps its collision: an area such as an exit takes its trigger from it.
+            file.Sink(NewMapSource.Depth, KeptHashes(map));
+            changed = file.Write();
+        }
+        _served[relative] = changed;
+        return changed;
+    }
+
+    /// <summary>The placements a blank map keeps, from its placement files as they are served.</summary>
+    HashSet<ulong> KeptHashes(NewMapSource map)
+    {
+        var kept = new HashSet<ulong>();
+        foreach (string bank in Banks(map))
+        {
+            if (Source(bank) is not { } found
+                || Byml.Load(Read(bank, found.Source, map)) is not Dictionary<string, object?> root
+                || root.GetValueOrDefault("Actors") is not List<object?> actors) continue;
+            foreach (var actor in actors.OfType<Dictionary<string, object?>>())
+                if (Hash(actor.GetValueOrDefault("Hash")) is { } hash) kept.Add(hash);
+        }
+        return kept;
+    }
+
+    /// <summary>The paths by which a map's files name themselves, set to the new map's.</summary>
+    static object? Rename(object? value, NewMapSource map)
+    {
+        string from = $"/{map.From}.bcett.json", to = $"/{map.Name}.bcett.json";
+        return value switch
+        {
+            string text when text.StartsWith("Work/Banc/Scene/", StringComparison.Ordinal)
+                && text.EndsWith(from, StringComparison.Ordinal) => text[..^from.Length] + to,
+            Dictionary<string, object?> dictionary => dictionary.ToDictionary(pair => pair.Key,
+                pair => Rename(pair.Value, map), StringComparer.Ordinal),
+            List<object?> list => list.Select(item => Rename(item, map)).ToList(),
+            _ => value,
+        };
+    }
+
+    /// <summary>
+    /// A blank map's placement file: the actors it keeps (see <see cref="Kept"/>), with their links to what is gone
+    /// taken out, no rails and no logic groups, and the lists of placements holding only kept ones.
+    /// </summary>
+    internal static void Clear(Dictionary<string, object?> root)
+    {
+        var kept = new HashSet<ulong>();
+        if (root.GetValueOrDefault("Actors") is List<object?> actors)
+        {
+            // Exits stay too, so there is a way out: they lead where the shell's led until the user points them on.
+            actors.RemoveAll(item => item is not Dictionary<string, object?> actor
+                || actor.GetValueOrDefault("Gyaml") is not string gyaml
+                || !(Keeps(gyaml) || actor.GetValueOrDefault("Dynamic") is Dictionary<string, object?> settings
+                    && (settings.ContainsKey("NextBancParamNameChild") || settings.ContainsKey("NextBancParamNameAdult"))));
+            foreach (var actor in actors.OfType<Dictionary<string, object?>>())
+                if (Hash(actor.GetValueOrDefault("Hash")) is { } hash) kept.Add(hash);
+            foreach (var actor in actors.OfType<Dictionary<string, object?>>())
+            {
+                actor.Remove("Rails");
+                if (actor.GetValueOrDefault("Links") is List<object?> links)
+                {
+                    links.RemoveAll(link => link is not Dictionary<string, object?> named
+                        || Hash(named.GetValueOrDefault("Dst")) is not { } to || !kept.Contains(to));
+                    if (links.Count == 0) actor.Remove("Links");
+                }
+            }
+        }
+        root.Remove("Rails");
+        root.Remove("AiGroups");
+        foreach (string key in new[] { "SimultaneousGroups", "FarDeleteGroups" })
+        {
+            if (root.GetValueOrDefault(key) is not List<object?> groups) continue;
+            foreach (var group in groups.OfType<List<object?>>())
+                group.RemoveAll(member => Hash(member) is not { } hash || !kept.Contains(hash));
+            groups.RemoveAll(group => group is not List<object?> { Count: > 0 });
+            if (groups.Count == 0) root.Remove(key);
+        }
+    }
+
+    internal static bool Keeps(string gyaml) => Kept.Contains(gyaml, StringComparer.Ordinal)
+        || gyaml.StartsWith("BGM", StringComparison.Ordinal);
+
+    static ulong? Hash(object? value) => value switch
+    {
+        BymlU64 hash => hash.Value,
+        ulong hash => hash,
+        long hash => unchecked((ulong)hash),
+        _ => null,
+    };
+}
+
+/// <summary>The game's map table, <c>RSDB/GameBancInfo</c>: one row a map, sorted by the map's name.</summary>
+public static class GameMapTable
+{
+    /// <summary>The table's file in the dump, or null.</summary>
+    public static string? Path(DumpFolder dump) => dump.Files("RSDB", "GameBancInfo.Product.*.rstbl.byml*")
+        .OrderBy(path => path, StringComparer.Ordinal).LastOrDefault();
+
+    /// <summary>The names of the maps in the table, in its order.</summary>
+    public static IReadOnlyList<string> Names(DumpFolder dump)
+    {
+        if (Path(dump) is not { } table || dump.ReadByml(table) is not List<object?> rows) return [];
+        return [.. rows.OfType<Dictionary<string, object?>>().Select(row => row.GetValueOrDefault("__RowId"))
+            .OfType<string>()];
+    }
+}

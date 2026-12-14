@@ -1,0 +1,216 @@
+using OcarinaForge.Import;
+using Xunit;
+using static OcarinaForge.Import.Tests.CompoundFixture;
+
+namespace OcarinaForge.Import.Tests;
+
+public sealed class NewMapLayerTests : IDisposable
+{
+    const string Static = "Banc/Town/Town_Child_Static.bcett.byml.zs";
+    const string Dynamic = "Banc/Town/Town_Child_Dynamic.bcett.byml.zs";
+    const string Param = "Banc/GameBancParam/Town_Child.game__banc__GameBancParam.bgyml";
+    const string Tile = "Phive/StaticCompoundBody/Town/Town_Child_X0_Z0.Nin_Ounce_NVN2.bphsc.zs";
+    const string Volume = "Phive/VolumeStats/Town/Town_Child_X0_Z0.bpvsts.zs";
+    const string Plants = "Foliage/Placement/Scene/Town/Town_Child.LowTree.flnt.zs";
+    const string NewName = "Zz01_Square_Child";
+
+    readonly string _root = Path.Combine(Path.GetTempPath(), "forge-newmap-" + Guid.NewGuid().ToString("N"));
+    readonly string _dump;
+
+    public NewMapLayerTests()
+    {
+        _dump = SyntheticDump.Write(_root);
+        Write("RSDB/GameBancInfo.Product.111.rstbl.byml.zs", ZstdFrames.Compress(BymlWriter.Dump(new List<object?>
+        {
+            Row("Town_Child"), Row("Town_Child_Alternative"),
+        })));
+        Write(Static, ZstdFrames.Compress(BymlWriter.Dump(new Dictionary<string, object?>
+        {
+            ["Actors"] = new List<object?>
+            {
+                Actor(0x11, "StartPos"),
+                Actor(0x12, "Land_Wall_A_01", links: [0x11]),
+                Actor(0x13, "BGM_Town", links: [0x11, 0x12]),
+                Actor(0x14, "Npc_Guard"),
+                Exit(0x15),
+            },
+            ["AiGroups"] = new List<object?> { new Dictionary<string, object?> { ["Hash"] = new BymlU64(0x99) } },
+            ["Rails"] = new List<object?> { new Dictionary<string, object?> { ["Hash"] = new BymlU64(0x98) } },
+            ["SimultaneousGroups"] = new List<object?>
+            {
+                new List<object?> { new BymlU64(0x11), new BymlU64(0x12) },
+                new List<object?> { new BymlU64(0x14) },
+            },
+            ["FilePath"] = "Work/Banc/Scene/Town/Town_Child.bcett.json",
+        })));
+        Write(Dynamic, ZstdFrames.Compress(BymlWriter.Dump(new Dictionary<string, object?>
+        {
+            ["Actors"] = new List<object?> { Actor(0x21, "Obj_Pot") },
+            ["FilePath"] = "Work/Banc/Scene/Town/Town_Child.bcett.json",
+        })));
+        Write(Param, BymlWriter.Dump(new Dictionary<string, object?>
+        {
+            ["Banc"] = new Dictionary<string, object?> { ["Main"] = "Work/Banc/Scene/Town/Town_Child.bcett.json" },
+            ["Other"] = "Work/Banc/Scene/Town/Town_Child_Alternative.bcett.json",
+            ["HeightMapParam"] = new Dictionary<string, object?> { ["FtxbName"] = "Town_Child" },
+            ["EnvSetName"] = "Master_Field",
+        }));
+        Write(Volume, ZstdFrames.Compress([6]));
+        Write(Plants, ZstdFrames.Compress([7]));
+        Write(Tile, ZstdFrames.Compress(File(new Actor(0x12, [0f, 0, 0]), new Actor(0x15, [30f, 2, -4]),
+            new Actor(0x21, [5f, 0, 5]))));
+        Write("PreComputedCulling/Town_Child/Boxes.bbox.zs", ZstdFrames.Compress([1, 2, 3]));
+        Write("Banc/Town/Town_Child_Alternative_Static.bcett.byml.zs", ZstdFrames.Compress([4]));
+        Write("Logic/Module/Town_Child_Prefab/Town_Child_Prefab_1.logic.module.ain", [5]);
+    }
+
+    public void Dispose() => Directory.Delete(_root, true);
+
+    [Fact]
+    public void ServesACopyUnderItsOwnName()
+    {
+        var dump = DumpFolder.Open(_dump).WithNewMaps([new NewMapSource(NewName, "Town_Child", Blank: false)]);
+        string newStatic = Static.Replace("Town_Child", NewName);
+
+        Assert.True(dump.Exists(newStatic));
+        Assert.Equal(NewName, dump.NewMapOf(newStatic)?.Name);
+        Assert.Null(dump.NewMapOf(Static));
+        var root = (Dictionary<string, object?>)dump.ReadByml(newStatic)!;
+        Assert.Equal($"Work/Banc/Scene/Town/{NewName}.bcett.json", root["FilePath"]);
+        Assert.Equal(5, ((List<object?>)root["Actors"]!).Count);
+        var param = (Dictionary<string, object?>)dump.ReadByml(Param.Replace("Town_Child", NewName))!;
+        Assert.Equal($"Work/Banc/Scene/Town/{NewName}.bcett.json", ((Dictionary<string, object?>)param["Banc"]!)["Main"]);
+        // A path to another map is not the map's own.
+        Assert.Equal("Work/Banc/Scene/Town/Town_Child_Alternative.bcett.json", param["Other"]);
+        // A file served unchanged is the game's, byte for byte, and one that is changed is packed as the game's is.
+        string tile = Tile.Replace("Town_Child", NewName);
+        Assert.Equal(System.IO.File.ReadAllBytes(Path.Combine(_dump, "romfs", Tile)), dump.Stored(tile));
+        Assert.True(ZstdFrames.IsZstd(dump.Stored(newStatic)));
+        Assert.Equal(dump.Read(newStatic), ZstdFrames.Decompress(dump.Stored(newStatic), null));
+        // The game's own files are as they were.
+        Assert.Equal("Work/Banc/Scene/Town/Town_Child.bcett.json",
+            ((Dictionary<string, object?>)DumpFolder.Open(_dump).ReadByml(Static)!)["FilePath"]);
+
+        Assert.Equal([tile], dump.Files("Phive/StaticCompoundBody/Town", "*.bphsc*")
+            .Where(path => path.Contains(NewName)).ToArray());
+        Assert.Contains(newStatic, dump.Files("Banc/Town", "*.bcett.byml*"));
+        Assert.Equal(["PreComputedCulling/Zz01_Square_Child/Boxes.bbox.zs"],
+            dump.Files($"PreComputedCulling/{NewName}", "*").ToArray());
+        Assert.Equal(
+        [
+            Param.Replace("Town_Child", NewName), Dynamic.Replace("Town_Child", NewName), newStatic,
+            Plants.Replace("Town_Child", NewName),
+            "Phive/StaticCompoundBody/Town/Zz01_Square_Child_X0_Z0.Nin_Ounce_NVN2.bphsc.zs",
+            Volume.Replace("Town_Child", NewName),
+            "PreComputedCulling/Zz01_Square_Child/Boxes.bbox.zs",
+        ], dump.NewMapFiles(dump.NewMaps[0]).ToArray());
+        // A copy keeps its source's ground height.
+        Assert.True(param.ContainsKey("HeightMapParam"));
+        // Another map whose name starts with the source's, and logic modules, are not the new map's.
+        Assert.False(dump.Exists("Banc/Town/Zz01_Square_Child_Alternative_Static.bcett.byml.zs"));
+        Assert.False(dump.Exists("Logic/Module/Zz01_Square_Child_Prefab/Zz01_Square_Child_Prefab_1.logic.module.ain"));
+    }
+
+    [Fact]
+    public void ABlankMapKeepsOnlyItsStartAndWholeMapActors()
+    {
+        var dump = DumpFolder.Open(_dump).WithNewMaps([new NewMapSource(NewName, "Town_Child", Blank: true)]);
+
+        var root = (Dictionary<string, object?>)dump.ReadByml(Static.Replace("Town_Child", NewName))!;
+        var actors = ((List<object?>)root["Actors"]!).Cast<Dictionary<string, object?>>().ToList();
+        Assert.Equal(["StartPos", "BGM_Town", "FieldAndDungeonEntranceEventRequestActor"], actors.Select(actor => actor["Gyaml"]));
+        // A link to an actor that is gone is gone with it.
+        var links = ((List<object?>)actors[1]["Links"]!).Cast<Dictionary<string, object?>>();
+        Assert.Equal([0x11ul], links.Select(link => ((BymlU64)link["Dst"]!).Value));
+        Assert.False(root.ContainsKey("AiGroups"));
+        Assert.False(root.ContainsKey("Rails"));
+        var groups = (List<object?>)root["SimultaneousGroups"]!;
+        Assert.Equal([0x11ul], ((List<object?>)Assert.Single(groups)!).Select(member => ((BymlU64)member!).Value));
+        Assert.Equal($"Work/Banc/Scene/Town/{NewName}.bcett.json", root["FilePath"]);
+        Assert.Empty((List<object?>)((Dictionary<string, object?>)dump.ReadByml(
+            Dynamic.Replace("Town_Child", NewName))!)["Actors"]!);
+
+        // None of the source's volume stats or plant placements, and no ground height in its parameters: the game
+        // took the player standing where a building of the source was for stuck in it.
+        string volume = Volume.Replace("Town_Child", NewName), plants = Plants.Replace("Town_Child", NewName);
+        Assert.False(dump.Exists(volume));
+        Assert.False(dump.Exists(plants));
+        Assert.DoesNotContain(dump.Files("Phive/VolumeStats/Town", "*"), path => path.Contains(NewName));
+        Assert.DoesNotContain(volume, dump.NewMapFiles(dump.NewMaps[0]));
+        Assert.DoesNotContain(plants, dump.NewMapFiles(dump.NewMaps[0]));
+        var param = (Dictionary<string, object?>)dump.ReadByml(Param.Replace("Town_Child", NewName))!;
+        Assert.False(param.ContainsKey("HeightMapParam"));
+        Assert.Equal("Master_Field", param["EnvSetName"]);
+        Assert.Equal($"Work/Banc/Scene/Town/{NewName}.bcett.json", ((Dictionary<string, object?>)param["Banc"]!)["Main"]);
+
+        // Every body is far below where it was, but the exit's, its trigger; the file still reads as a whole.
+        var before = Read(ZstdFrames.Decompress(System.IO.File.ReadAllBytes(Path.Combine(_dump, "romfs", Tile)), null));
+        var after = Read(dump.Read(Tile.Replace("Town_Child", NewName)));
+        Assert.Equal(before.Bodies[0x15].Select(body => body.Position), after.Bodies[0x15].Select(body => body.Position));
+        Assert.Equal(before.Bodies[0x15].Select(body => body.Max), after.Bodies[0x15].Select(body => body.Max));
+        foreach (var (hash, bodies) in before.Bodies.Where(pair => pair.Key != 0x15))
+        {
+            Assert.Equal(bodies.Select(body => body.Position[1] - NewMapSource.Depth),
+                after.Bodies[hash].Select(body => body.Position[1]));
+            Assert.Equal(bodies.Select(body => body.Min[1] - NewMapSource.Depth),
+                after.Bodies[hash].Select(body => body.Min[1]));
+            Assert.Equal(bodies.Select(body => body.Position[0]), after.Bodies[hash].Select(body => body.Position[0]));
+        }
+    }
+
+    [Fact]
+    public void ABlankMapGivesANewPieceItsCollisionWhereItStands()
+    {
+        var dump = DumpFolder.Open(_dump).WithNewMaps([new NewMapSource(NewName, "Town_Child", Blank: true)]);
+        string bank = Static.Replace("Town_Child", NewName);
+
+        // A wall placed anew takes its shape from where the game places it, the game's own Town.
+        var result = BakedCollisionCopy.Build(dump, [],
+            [new CollisionCopy(bank, 0x4000000000000001, "Land_Wall_A_01", 1, new CollisionPose([20, 0, 0], [0, 0, 0], [1, 1, 1]), null)]);
+
+        Assert.Empty(result.CopyFailed);
+        var file = Assert.Single(result.Files);
+        Assert.Equal(Tile.Replace("Town_Child", NewName), file.Path);
+        var read = Read(ZstdFrames.Decompress(file.Data, null));
+        Assert.Equal([[20f, 0, 0]], read.Bodies[0x4000000000000001].Select(body => body.Position));
+        Assert.All(read.Bodies[0x12], body => Assert.True(body.Position[1] < -9000));
+    }
+
+    static Dictionary<string, object?> Row(string name) => new()
+    {
+        ["__RowId"] = name,
+        ["BancMain"] = $"Work/Banc/Scene/Town/{name}.bcett.json",
+    };
+
+    static Dictionary<string, object?> Exit(ulong hash)
+    {
+        var exit = Actor(hash, "FieldAndDungeonEntranceEventRequestActor");
+        exit["Dynamic"] = new Dictionary<string, object?> { ["NextBancParamNameChild"] = "Field_Child" };
+        return exit;
+    }
+
+    static Dictionary<string, object?> Actor(ulong hash, string name, ulong[]? links = null)
+    {
+        var actor = new Dictionary<string, object?>
+        {
+            ["Gyaml"] = name,
+            ["Hash"] = new BymlU64(hash),
+            ["Translate"] = new List<object?> { 0f, 0f, 0f },
+        };
+        if (links is not null)
+            actor["Links"] = links.Select(to => (object?)new Dictionary<string, object?>
+            {
+                ["Dst"] = new BymlU64(to),
+                ["Gyaml"] = "Reference",
+                ["Src"] = new BymlU64(hash),
+            }).ToList();
+        return actor;
+    }
+
+    void Write(string path, byte[] data)
+    {
+        string file = Path.Combine(_dump, "romfs", path.Replace('/', Path.DirectorySeparatorChar));
+        Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+        System.IO.File.WriteAllBytes(file, data);
+    }
+}
