@@ -140,9 +140,18 @@ points, exits and whole-map actors (sound, music, location, light) left and ever
 A blank map also leaves out its source's volume stats (`Phive/VolumeStats`) and plant placements
 (`Foliage/Placement`), and its parameter file loses `HeightMapParam`: these describe the source's pieces where they
 stood, and with the volume stats the game took Link standing where one of the Market's buildings had been for stuck
-in it and returned him to the arrival point over and over ([why](formats.md#new-maps)). **Water you place in a blank
-map draws but cannot be swum in**: the game takes swimmable water from the map's volume stats, which Forge does not
-write yet. A start point must be above the floor it stands on: one inside or under the pieces leaves Link stuck.
+in it and returned him to the arrival point over and over ([why](formats.md#new-maps)). **Water comes with
+prefabs.** Water planes only draw. Where the player swims is a list of water boxes in the map's collision file, and
+the map's volume stats describe the space near walls ([how](formats.md#new-maps)). A blank map loses its source's
+boxes (the Market's moat), and a prefab placed in it brings both from the map it comes from (`PrefabWaters`): the
+water boxes around it, moved exactly as far as the prefab, at the level they have before any story change; and the
+volume stats around it, in the new map's own `<map>.bpvsts.zs` beside the source's, with source settings that name no
+variants, a `VolumeStatsAABB` box around them, and a parameter file without `VolumeStatsMode` (which would make the
+game look for tiles). The stats are made of 3.9 m blocks, so they move in steps of 3.90625 m from where the prefab
+stood in its source; a prefab that stands between steps gets a warning with how far to move it. A turned prefab, one
+in a copy of a map, or one in a blank map whose collision is in tiles keeps no water. Files in the mod folder that
+Forge did not write are left as they are, so an older hand-made volume stats file there wins over the export's. Water planes placed alone
+draw but cannot be swum in. Seen in the game (2026-12-14): the Well room in a blank map swims in every pool. A start point must be above the floor it stands on: one inside or under the pieces leaves Link stuck.
 The import, the editor and the export then treat it like any of the game's maps.
 
 **In the mod.** `NewMapExport` writes:

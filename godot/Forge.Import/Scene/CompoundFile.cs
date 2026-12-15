@@ -705,6 +705,7 @@ internal sealed partial class CompoundFile
             sections[compound.Section] = Rebuild(compound);
 
         var head = (byte[])_head.Clone();
+        WriteWater(sections, head);
         long at = head.Length;
         for (int i = 0; i < sections.Count; i++)
         {

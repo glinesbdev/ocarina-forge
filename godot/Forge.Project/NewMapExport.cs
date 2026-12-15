@@ -28,8 +28,9 @@ public static class NewMapExport
     /// <param name="allowed">The mod can hold game files: a folder for a current Longshot, with game files allowed.</param>
     /// <param name="taken">The mod's other files. One already there wins, such as a collision file the export grew.</param>
     /// <param name="starts">Start points moved or added, which change the start point table.</param>
+    /// <param name="waters">The prefabs placed in new maps, whose water a blank map takes (<see cref="PrefabWaters"/>).</param>
     public static NewMapFiles Collect(DumpFolder dump, ProjectRequest request, bool allowed, IEnumerable<string> taken,
-        List<string> warnings, StartTable? starts = null)
+        List<string> warnings, StartTable? starts = null, IReadOnlyList<PrefabWater>? waters = null)
     {
         var entries = request.NewMaps;
         bool moved = starts?.Any == true;
@@ -59,6 +60,17 @@ public static class NewMapExport
         {
             var map = entry.Source();
             int count = 0;
+            // First, so that they replace the plain copies of the box and the parameters they change.
+            foreach (var (path, data) in PrefabWaters.Files(dump, map, waters ?? [], warnings))
+            {
+                if (!own.Add("romfs/" + path))
+                {
+                    warnings.Add($"romfs/{path}: your mod folder has this file, so the water of {entry.Name}'s "
+                        + "prefabs is not exported.");
+                    continue;
+                }
+                files.Add(("romfs/" + path, data));
+            }
             foreach (string path in dump.NewMapFiles(map))
             {
                 count++;

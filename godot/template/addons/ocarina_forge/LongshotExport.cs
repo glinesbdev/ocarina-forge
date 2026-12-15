@@ -91,7 +91,7 @@ internal static class LongshotExport
         }
         // A copy can come from a map that is read later, so match these after every bank is known.
         AddForeignCopies(dump, request, id, known, used, foreign, additions, changes, collision, warnings);
-        AddPrefabs(dump, id, prefabs, used, additions, changes, collision, warnings);
+        var placed = AddPrefabs(dump, id, prefabs, used, additions, changes, collision, warnings);
         changes.Finish();
         if (!newMaps)
         {
@@ -138,8 +138,12 @@ internal static class LongshotExport
             files.AddRange(Held(copies, files.Select(file => file.Path), folder, warnings));
         }
         // Last, so that a collision file grown for a new map replaces its plain copy.
-        var mapFiles = NewMapExport.Collect(dump, request, newMaps, files.Select(file => file.Path), warnings, starts);
+        var waters = newMaps ? PrefabWaters.Of(dump, placed, warnings) : [];
+        var mapFiles = NewMapExport.Collect(dump, request, newMaps, files.Select(file => file.Path), warnings, starts,
+            waters);
         files.AddRange(mapFiles.Files);
+        // Once the new maps' collision files are among the mod's, grown or plain.
+        PrefabWaters.AddBoxes(dump, waters, files, warnings);
         if (folder is not null)
             foreach (var (path, _) in mapFiles.Files.Where(file => file.Path.StartsWith("romfs/Banc/BancBasedResource/",
                 StringComparison.Ordinal)))
@@ -389,11 +393,12 @@ internal static class LongshotExport
     /// Adds the parts of the prefabs placed in the maps, read from the dump, then ties them together as what they are
     /// made from is tied: their links, and the logic groups their prefabs ask for.
     /// </summary>
-    static void AddPrefabs(DumpFolder dump, string modId, PrefabNodes prefabs, HashSet<ulong> used,
+    /// <returns>The parts added.</returns>
+    static List<StampedPart> AddPrefabs(DumpFolder dump, string modId, PrefabNodes prefabs, HashSet<ulong> used,
         Dictionary<string, List<PlacementAddition>> additions, MapEdits changes, Collision collision,
         List<string> warnings)
     {
-        if (prefabs.Parts.Count == 0) return;
+        if (prefabs.Parts.Count == 0) return [];
         var placements = new PrefabPlacements(dump);
         var placed = new List<StampedPart>();
         var conditions = new Dictionary<ulong, PlacementCondition>();
@@ -453,7 +458,7 @@ internal static class LongshotExport
         if (roots.Count > 0)
             warnings.Add($"{string.Join(", ", roots)} is the main logic of the map it comes from. Whether it works in "
                 + "another map is not known.");
-        if (placed.Count == 0) return;
+        if (placed.Count == 0) return placed;
         string banks = string.Join(", ", placed.Select(part => part.Target).Distinct().Order(StringComparer.Ordinal));
         string modules = string.Join(", ", groups.Select(item => item.Group.Module).Distinct());
         string flags = string.Join(", ", conditions.Values.Select(item => item.Flag).Distinct());
@@ -461,6 +466,7 @@ internal static class LongshotExport
             + (modules.Length == 0 ? "." : $" and the logic groups {modules}.")
             + (flags.Length == 0 ? "" : $" Parts that depend on story flags: {conditions.Count} ({flags}).")
             + " Whether they work in this map is not checked.");
+        return placed;
     }
 
     static void Collect(DumpFolder dump, string banc, Node3D map, ManifestDocument manifest, string modId,

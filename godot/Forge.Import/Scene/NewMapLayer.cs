@@ -179,6 +179,8 @@ internal sealed class NewMapLayer
             var file = CompoundFile.Parse(_game.Read(source));
             // What the map keeps keeps its collision: an area such as an exit takes its trigger from it.
             file.Sink(NewMapSource.Depth, KeptHashes(map));
+            // Its water is the source's, where the source's pieces were: a prefab's export brings its own.
+            file.ReplaceWater([]);
             changed = file.Write();
         }
         _served[relative] = changed;
