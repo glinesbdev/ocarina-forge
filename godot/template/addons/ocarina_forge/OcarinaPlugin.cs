@@ -337,7 +337,7 @@ public partial class OcarinaPlugin : EditorPlugin
         try
         {
             if (path.Length == 0) return "Enter a game file's path, or an actor's name to see its files.";
-            var dump = DumpFolder.Open(ManifestStore.LoadRequest(projectDir).Dump);
+            var dump = NewMaps.Open(ManifestStore.LoadRequest(projectDir));
             var inside = DataEdits.ActorFiles(dump, path);
             if (inside.Count > 0)
             {

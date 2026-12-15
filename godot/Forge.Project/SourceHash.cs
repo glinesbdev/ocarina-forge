@@ -18,7 +18,14 @@ public static class SourceHash
             string path = Path.Combine(dump.Romfs, file.Replace('/', Path.DirectorySeparatorChar));
             if (!File.Exists(path))
             {
-                Add(sha, "missing");
+                // A new map's file is served from the game's file it is made from.
+                if (dump.Exists(file))
+                {
+                    byte[] served = dump.Stored(file);
+                    Add(sha, served.Length.ToString());
+                    sha.AppendData(served);
+                }
+                else Add(sha, "missing");
                 continue;
             }
             Add(sha, new FileInfo(path).Length.ToString());

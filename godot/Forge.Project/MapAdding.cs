@@ -30,7 +30,7 @@ public static class MapAdding
                 $"The dump this project was made from is not there: {request.Dump}. Put it back, or point the "
                 + "dump field at it, to add maps.");
         }
-        dump = DumpFolder.Open(request.Dump);
+        dump = NewMaps.Open(request);
         var held = ProjectUpdate.Detect(projectDir, dump)!.Banks;
         var heldSet = held.ToHashSet(StringComparer.Ordinal);
         // A bank of the dump is the same map as a held one when both name the same scene.

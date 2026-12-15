@@ -155,6 +155,41 @@ internal static class CompoundFixture
         return [.. head, .. sections.SelectMany(part => part)];
     }
 
+    /// <summary>
+    /// A fixture file laid out as the game lays out its own: the seven tables, three empty sections, the compound,
+    /// then the water boxes, counted in the head, with one water body whose level can change.
+    /// </summary>
+    public static byte[] WithWater(byte[] file, params WaterBox[] boxes)
+    {
+        var starts = new List<int>();
+        for (int i = 0; BinaryPrimitives.ReadUInt32LittleEndian(file.AsSpan(0x10 + 4 * i)) != 0; i++)
+            starts.Add((int)BinaryPrimitives.ReadUInt32LittleEndian(file.AsSpan(0x10 + 4 * i)));
+        var sections = new List<byte[]>();
+        for (int i = 0; i + 1 < starts.Count; i++) sections.Add(file[starts[i]..starts[i + 1]]);
+        sections.InsertRange(7, [[], [], []]);
+        var water = boxes.SelectMany(box => box.Write()).ToList();
+        while (water.Count % 16 != 0) water.Add(0);
+        sections.Add([.. water]);
+        var head = file[..starts[0]];
+        Array.Clear(head, 0x10, 0x28C - 0x10);
+        Array.Clear(head, 0x290, 0x510 - 0x290);
+        int next = head.Length;
+        for (int i = 0; i < sections.Count; i++)
+        {
+            BinaryPrimitives.WriteUInt32LittleEndian(head.AsSpan(0x10 + 4 * i), (uint)next);
+            next += sections[i].Length;
+            BinaryPrimitives.WriteUInt32LittleEndian(head.AsSpan(0x28C + 4 * (i + 1)), (uint)sections[i].Length);
+        }
+        BinaryPrimitives.WriteUInt32LittleEndian(head.AsSpan(0x10 + 4 * sections.Count), (uint)next);
+        BinaryPrimitives.WriteUInt32LittleEndian(head.AsSpan(0xCFB0), (uint)boxes.Length);
+        BinaryPrimitives.WriteUInt16LittleEndian(head.AsSpan(0xC54A), (ushort)boxes.Count(box => box.Group == 0));
+        // The water body 0x22e4 with its box count, then the end of the list.
+        BinaryPrimitives.WriteUInt16LittleEndian(head.AsSpan(0xC558 + 0x18), 0x22e4);
+        BinaryPrimitives.WriteUInt16LittleEndian(head.AsSpan(0xC558 + 0x1A), (ushort)boxes.Count(box => box.Group == 0x22e4));
+        BinaryPrimitives.WriteUInt16LittleEndian(head.AsSpan(0xC558 + 0x28 + 0x18), 0xFFFF);
+        return [.. head, .. sections.SelectMany(section => section)];
+    }
+
     /// <summary>The same file with its shape's bytes changed, to tell it from another file's.</summary>
     public static byte[] Shaped(byte[] file, byte fill)
     {

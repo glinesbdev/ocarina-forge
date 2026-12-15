@@ -446,6 +446,9 @@ public static class Generator
         string? godot, string? template, Action<string> report, CancellationToken cancel = default)
     {
         var dump = DumpFolder.Open(dumpPath);
+        // A project's new maps are served from the game's maps they are made from.
+        if (File.Exists(ProjectPaths.Disk(projectPath, ProjectPaths.Request)))
+            dump = dump.WithNewMaps(ManifestStore.LoadRequest(projectPath).NewMaps.Select(entry => entry.Source()));
         var selected = MapSelection.Resolve(dump, banks);
         string project = Path.GetFullPath(projectPath);
         if (IsInside(dump.Root, project) || IsInside(dump.Romfs, project) || IsInside(project, dump.Root))

@@ -14,6 +14,9 @@ namespace OcarinaForge.Generated;
 /// scenes. The editor is therefore busy while a map is being written, and Cancel takes effect between maps. The
 /// builder alone can compile the addon and take a <c>.nup</c> apart: see docs/godot-project.md.
 /// </para>
+/// <para>
+/// Its "New map" makes a map of the user's from one of the game's (<see cref="NewMaps"/>) and imports it the same way.
+/// </para>
 /// </summary>
 [Tool]
 public partial class MapAddDock : VBoxContainer
@@ -41,6 +44,11 @@ public partial class MapAddDock : VBoxContainer
     /// <summary>Waiting for the editor to scan the new files before it opens one.</summary>
     string? _opening;
     IReadOnlyList<string> _replaced = [];
+    LineEdit? _newName;
+    OptionButton? _newKind;
+    OptionButton? _newFrom;
+    Button? _make;
+    Label? _newNote;
 
     public bool Busy => _steps is not null || _opening is not null;
 
@@ -110,7 +118,126 @@ public partial class MapAddDock : VBoxContainer
             CustomMinimumSize = new Vector2(200, 0), Visible = false,
         };
         AddChild(_status);
+        AddNewMap();
         SetProcess(false);
+    }
+
+    /// <summary>The controls that make a new map: its name, whether it is a copy or blank, and what it is made from.</summary>
+    void AddNewMap()
+    {
+        AddChild(new HSeparator());
+        AddChild(new Label { Text = "New map" });
+        _newName = new LineEdit { Name = "NewName", PlaceholderText = "Its name, such as Forge Woods" };
+        _newName.TextChanged += _ => NewMapReady();
+        AddChild(_newName);
+        _newKind = new OptionButton
+        {
+            Name = "NewKind",
+            TooltipText = "A copy keeps every piece of the map, to change as you like. A blank map keeps only its start "
+                + "points, sky, light and sound, for you to build from the game's pieces.",
+        };
+        _newKind.AddItem("Copy of a map");
+        _newKind.AddItem("Blank map (no terrain)");
+        _newKind.ItemSelected += _ => ListSources();
+        AddChild(_newKind);
+        _newFrom = new OptionButton { Name = "NewFrom", FitToLongestItem = false, ClipText = true };
+        _newFrom.ItemSelected += _ => NewMapReady();
+        AddChild(_newFrom);
+        _make = new Button
+        {
+            Name = "Make", Text = "Make new map", Disabled = true,
+            TooltipText = "Adds the new map to this project and imports it. It exports only as copies of the game's "
+                + "files, so a mod with it works on your PC alone.",
+        };
+        _make.Pressed += MakeNewMap;
+        AddChild(_make);
+        _newNote = new Label
+        {
+            Name = "NewNote", AutowrapMode = TextServer.AutowrapMode.WordSmart, CustomMinimumSize = new Vector2(200, 0),
+            Text = "A new map exports as copies of the game's files: do not share a mod that has one.",
+        };
+        AddChild(_newNote);
+        _newFrom.Pressed += () => { if (_newFrom.ItemCount == 0) ListSources(); };
+        ListSources();
+    }
+
+    /// <summary>The maps a new map of the chosen kind can be made from.</summary>
+    void ListSources()
+    {
+        if (_newFrom is null || _newKind is null) return;
+        string chosen = _newFrom.Selected >= 0 ? _newFrom.GetItemMetadata(_newFrom.Selected).AsString() : "";
+        _newFrom.Clear();
+        try
+        {
+            var request = ManifestStore.LoadRequest(ProjectDir);
+            if (request.ModelsOnly || !Directory.Exists(request.Dump)) { NewMapReady(); return; }
+            var game = DumpFolder.Open(request.Dump);
+            if (_newKind.Selected == 1)
+            {
+                foreach (var shell in NewMaps.ShellsIn(game))
+                {
+                    _newFrom.AddItem(shell.Look);
+                    _newFrom.SetItemMetadata(_newFrom.ItemCount - 1, shell.From);
+                }
+            }
+            else
+            {
+                var names = GameMapTable.Names(game).ToHashSet(StringComparer.Ordinal);
+                foreach (var map in MapSelection.Discover(game))
+                {
+                    string from = Path.GetFileName(map.Banc).Split('.')[0];
+                    foreach (string suffix in new[] { "_Static", "_Dynamic" })
+                        if (from.EndsWith(suffix, StringComparison.Ordinal)) from = from[..^suffix.Length];
+                    if (!names.Contains(from) || !NewMaps.Copyable(from)) continue;
+                    _newFrom.AddItem($"{map.Name} ({(map.Age.Length > 0 ? map.Age : "shared")})");
+                    _newFrom.SetItemMetadata(_newFrom.ItemCount - 1, from);
+                }
+            }
+            for (int i = 0; i < _newFrom.ItemCount; i++)
+                if (_newFrom.GetItemMetadata(i).AsString() == chosen) _newFrom.Select(i);
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or ImportException or System.Text.Json.JsonException
+            or IOException)
+        {
+            Say(ex.Message);
+        }
+        NewMapReady();
+    }
+
+    void NewMapReady()
+    {
+        if (_make is null || _newName is null || _newFrom is null) return;
+        _make.Disabled = Busy || _newName.Text.Trim().Length == 0 || _newFrom.Selected < 0;
+    }
+
+    /// <summary>Adds the new map to the project and imports it, as Add maps imports one of the game's.</summary>
+    void MakeNewMap()
+    {
+        if (Busy || _newName is null || _newKind is null || _newFrom is null || _newFrom.Selected < 0) return;
+        if (Maps?.Busy == true) { Say(MapOpenDock.Wait); return; }
+        string from = _newFrom.GetItemMetadata(_newFrom.Selected).AsString();
+        try
+        {
+            _journal = RunJournal.Start(ProjectDir, inEditor: true);
+            var (entry, bank) = NewMaps.Add(ProjectDir, _newName.Text, from, _newKind.Selected == 1);
+            var dump = NewMaps.Open(ManifestStore.LoadRequest(ProjectDir));
+            var applied = MapAdding.Apply(ProjectDir, dump, [bank], replaceExisting: false);
+            _replaced = [];
+            _added = applied.Added.Select(item => MapPaths.ForBanc(item).Scene).ToArray();
+            _steps = ProjectEmitter.GenerateSteps().GetEnumerator();
+            _cancelling = false;
+            Running(true);
+            Say($"Making {entry.Name} from {from}. The editor waits while it is written.");
+            SetProcess(true);
+        }
+        catch (Exception ex)
+        {
+            _steps = null;
+            _journal?.Rollback();
+            _journal = null;
+            Say(ex.Message);
+        }
+        NewMapReady();
     }
 
     /// <summary>
@@ -253,6 +380,7 @@ public partial class MapAddDock : VBoxContainer
         _progress.Indeterminate = running;
         _find.Disabled = running;
         if (_add is not null) _add.Disabled = true;
+        NewMapReady();
     }
 
     void Cancel()

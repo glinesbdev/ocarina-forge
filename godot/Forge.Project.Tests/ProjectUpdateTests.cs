@@ -148,6 +148,15 @@ public sealed class ProjectUpdateTests
         Assert.Contains(Unchanged(Child), log);
         Assert.Equal(older.Files.Keys.Order(), ManifestStore.Load(project)!.Files.Keys.Order());
 
+        // A map written by an older map writer is written again, though its game files are the same.
+        var outdated = ManifestStore.Load(project)!;
+        outdated.Files[MapPaths.ForBanc(Kokiri).Scene].Version = "area-placements-1";
+        ManifestStore.Save(project, outdated);
+        Build(Child, Kokiri);
+        Assert.DoesNotContain(Unchanged(Kokiri), log);
+        Assert.Contains(Unchanged(Child), log);
+        Assert.Equal(ProjectPlan.MapVersions[0], ManifestStore.Load(project)!.Files[MapPaths.ForBanc(Kokiri).Scene].Version);
+
         // A deleted output is written again by importing one map that uses it; the other then has all it needs.
         File.Delete(ProjectPaths.Disk(project, tree));
         Build(Child, Kokiri);

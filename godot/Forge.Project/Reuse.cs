@@ -64,13 +64,15 @@ public sealed class Reuse
             || !_existing.Files.TryGetValue(paths.Actors, out var actors) || actors.Hash != scene.Hash)
             return null;
         // A bank the map was not made from, such as its other age joining it, means it is written again.
-        var recorded = scene.Sources.ToHashSet(StringComparer.Ordinal);
+        var sourced = scene.Sources.ToHashSet(StringComparer.Ordinal);
         var needed = areas.Sources.Concat(BakedFieldHeightMap.Sources(_dump, banc).Where(source => source.Length > 0))
             .Concat(HyruleFieldNavigation.Sources(_dump, banc).Select(tile => tile.Path));
-        if (!needed.All(recorded.Contains)) return null;
+        if (!needed.All(sourced.Contains)) return null;
         if (areas.Bancs[0] == banc && areas.SharedNames.Any(area =>
                 !_existing.Files.TryGetValue(paths.SharedActors(area), out var shared) || shared.Hash != scene.Hash))
             return null;
+        // A map written by an older writer is written again: that is what a new version in MapVersions is for.
+        if (scene.Version is { } recorded && !ProjectPlan.MapVersions.Contains(recorded)) return null;
         string[] versions = scene.Version is { } version ? [version] : ProjectPlan.MapVersions;
         if (!versions.Any(item => SourceHash.Of(_dump, scene.Sources, item) == scene.Hash)) return null;
 

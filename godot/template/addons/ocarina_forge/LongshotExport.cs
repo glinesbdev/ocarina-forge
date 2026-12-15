@@ -50,7 +50,10 @@ internal static class LongshotExport
         if (request.ModelsOnly || maps.Length == 0)
             throw new InvalidOperationException("Generate a map before exporting a placement mod.");
 
-        var dump = DumpFolder.Open(request.Dump);
+        // The project's new maps are served under their own names, so their scenes export like any map's.
+        var dump = NewMaps.Open(request);
+        // A new map is copies of the game's files: only a mod folder for a current build that may hold them takes it.
+        bool newMaps = request.RomFsFiles && !package && format == LongshotManifest.Toml;
         var edits = new Dictionary<string, List<PlacementEdit>>(StringComparer.Ordinal);
         var additions = new Dictionary<string, List<PlacementAddition>>(StringComparer.Ordinal);
         var warnings = new List<string>();
@@ -64,6 +67,7 @@ internal static class LongshotExport
         // A build from before profiles is not known to make room for a file larger than the game's own.
         var collision = new Collision(dump, request.MoveCollision, request.CopyCollision,
             format == LongshotManifest.Toml, warnings);
+        var starts = new StartTable();
         foreach (string path in maps)
         {
             // Read the just-saved shared and age-specific scenes even when the editor has older instances open.
@@ -78,7 +82,7 @@ internal static class LongshotExport
                     || !dump.Exists(banc))
                     throw new InvalidOperationException($"Could not find the original placement bank for {path}.");
                 Collect(dump, banc, map, manifest!, id, edits, additions, known, used, foreign, prefabs, parts,
-                    changes, collision, warnings);
+                    changes, collision, starts, warnings);
             }
             finally
             {
@@ -87,8 +91,18 @@ internal static class LongshotExport
         }
         // A copy can come from a map that is read later, so match these after every bank is known.
         AddForeignCopies(dump, request, id, known, used, foreign, additions, changes, collision, warnings);
-        AddPrefabs(dump, id, prefabs, used, additions, changes, collision, warnings);
+        var placed = AddPrefabs(dump, id, prefabs, used, additions, changes, collision, warnings);
         changes.Finish();
+        if (!newMaps)
+        {
+            // A new map left out of the mod leaves its changes out too: their file would not be there.
+            foreach (var bank in request.NewMaps.SelectMany(entry => dump.NewMapBanks(entry.Source())))
+            {
+                edits.Remove(bank);
+                additions.Remove(bank);
+                changes.Banks.Remove(bank);
+            }
+        }
         // Once every new placement has the links it is going to have.
         NewPlacements.Check(dump, additions, changes.Banks, warnings);
         warnings.AddRange(ModelEdits.Check(projectDir, manifest!));
@@ -112,7 +126,10 @@ internal static class LongshotExport
         if (request.RomFsFiles && format == LongshotManifest.Json) collision.Sink(changes);
         var files = text.Files.Concat(overlay.Files).ToList();
         string? folder = package ? null : ModFolder(output, id);
-        files.AddRange(collision.Files(files.Select(file => file.Path), folder, changes, additions));
+        files.AddRange(collision.Files(files.Select(file => file.Path), folder, changes, additions)
+            .Where(file => newMaps || dump.NewMapOf(file.Path["romfs/".Length..]) is null));
+        // Once baked collision has given rows to what it could: the rest cannot be in a static layer.
+        NewPlacements.ToDynamicLayer(dump, additions, changes.Banks, warnings);
         if (request.RomFsFiles)
         {
             var copies = MapCopies.Take(dump, format, changes.Banks, additions, edits);
@@ -120,12 +137,23 @@ internal static class LongshotExport
             copies.AddRange(overlay.Copies);
             files.AddRange(Held(copies, files.Select(file => file.Path), folder, warnings));
         }
+        // Last, so that a collision file grown for a new map replaces its plain copy.
+        var waters = newMaps ? PrefabWaters.Of(dump, placed, warnings) : [];
+        var mapFiles = NewMapExport.Collect(dump, request, newMaps, files.Select(file => file.Path), warnings, starts,
+            waters);
+        files.AddRange(mapFiles.Files);
+        // Once the new maps' collision files are among the mod's, grown or plain.
+        PrefabWaters.AddBoxes(dump, waters, files, warnings);
+        if (folder is not null)
+            foreach (var (path, _) in mapFiles.Files.Where(file => file.Path.StartsWith("romfs/Banc/BancBasedResource/",
+                StringComparison.Ordinal)))
+                Others(folder, path, warnings);
         string name = id.Split('/')[1].Replace('-', ' ');
         if (package) Write(output, id, name, edits, additions, files, warnings, changes.Banks, overlay.Manifest);
         else WriteFolder(output, id, name, edits, additions, files, warnings, changes.Banks, overlay.Manifest);
         // A shared actor scene is read once for each map that holds it.
         return new Result(count, banks, text.Lines, text.Languages,
-            overlay.Files.Count + overlay.Copies.Count + (overlay.Manifest.Own is null ? 0 : 1),
+            overlay.Files.Count + overlay.Copies.Count + (overlay.Manifest.Own is null ? 0 : 1) + mapFiles.Files.Count,
             [.. warnings.Distinct()],
             package ? Path.GetFullPath(output) : ModFolder(output, id));
     }
@@ -365,11 +393,12 @@ internal static class LongshotExport
     /// Adds the parts of the prefabs placed in the maps, read from the dump, then ties them together as what they are
     /// made from is tied: their links, and the logic groups their prefabs ask for.
     /// </summary>
-    static void AddPrefabs(DumpFolder dump, string modId, PrefabNodes prefabs, HashSet<ulong> used,
+    /// <returns>The parts added.</returns>
+    static List<StampedPart> AddPrefabs(DumpFolder dump, string modId, PrefabNodes prefabs, HashSet<ulong> used,
         Dictionary<string, List<PlacementAddition>> additions, MapEdits changes, Collision collision,
         List<string> warnings)
     {
-        if (prefabs.Parts.Count == 0) return;
+        if (prefabs.Parts.Count == 0) return [];
         var placements = new PrefabPlacements(dump);
         var placed = new List<StampedPart>();
         var conditions = new Dictionary<ulong, PlacementCondition>();
@@ -429,7 +458,7 @@ internal static class LongshotExport
         if (roots.Count > 0)
             warnings.Add($"{string.Join(", ", roots)} is the main logic of the map it comes from. Whether it works in "
                 + "another map is not known.");
-        if (placed.Count == 0) return;
+        if (placed.Count == 0) return placed;
         string banks = string.Join(", ", placed.Select(part => part.Target).Distinct().Order(StringComparer.Ordinal));
         string modules = string.Join(", ", groups.Select(item => item.Group.Module).Distinct());
         string flags = string.Join(", ", conditions.Values.Select(item => item.Flag).Distinct());
@@ -437,12 +466,13 @@ internal static class LongshotExport
             + (modules.Length == 0 ? "." : $" and the logic groups {modules}.")
             + (flags.Length == 0 ? "" : $" Parts that depend on story flags: {conditions.Count} ({flags}).")
             + " Whether they work in this map is not checked.");
+        return placed;
     }
 
     static void Collect(DumpFolder dump, string banc, Node3D map, ManifestDocument manifest, string modId,
         Dictionary<string, List<PlacementEdit>> edits, Dictionary<string, List<PlacementAddition>> additions,
         List<Original> known, HashSet<ulong> used, List<ForeignCopy> foreign, PrefabNodes prefabs, PartCheck parts,
-        MapEdits changes, Collision collision, List<string> warnings)
+        MapEdits changes, Collision collision, StartTable starts, List<string> warnings)
     {
         if (map.GetNodeOrNull<Node3D>("Actors") is null)
             throw new InvalidOperationException($"{map.SceneFilePath} has no Actors node.");
@@ -452,6 +482,12 @@ internal static class LongshotExport
             .SelectMany(source => ActorList.Read(dump.ReadByml(source.Path), source.Kind)
                 .Where(actor => actor.Draw && actor.Hash != 0).Select(actor => (actor, source.Path)))
             .ToLookup(item => item.actor.Hash);
+        // Exits, their anchors and start points have no model: the map shows them as markers.
+        var placements = sources
+            .SelectMany(source => ActorList.Read(dump.ReadByml(source.Path), source.Kind)
+                .Where(actor => actor.Hash != 0).Select(actor => (actor, source.Path)))
+            .ToLookup(item => item.actor.Hash);
+        var markers = new List<Marker>();
         foreach (var (actor, bank) in originals.SelectMany(group => group))
         {
             known.Add(new Original(actor, bank, age));
@@ -512,6 +548,7 @@ internal static class LongshotExport
             changes.ChangeParameters(original.Node, actor, target, age, original.Path);
             changes.ChangeCondition(original.Node, actor, target, original.Path);
         }
+        Markers(dump, modId, age, placements, markers, edits, additions, used, changes, collision, starts, warnings);
         // Only an actor the map shows can have been deleted from it.
         foreach (var group in originals)
         {
@@ -573,6 +610,14 @@ internal static class LongshotExport
                 parts.Check(actorNode, path, warnings);
                 return;
             }
+            if (node is Node3D marker && node.HasMeta(MapGroups.MarkerMeta))
+            {
+                markers.Add(new Marker(marker.GetMeta(MapGroups.MarkerMeta).AsString(), marker, transform, path,
+                    MapEdits.Key(map, node), PlacementHash(marker, age)));
+                // An exit's anchors are under it, and move with it.
+                foreach (var child in node.GetChildren()) Visit(child, transform, $"{path}/{child.Name}", prefab);
+                return;
+            }
             // A placed actor keeps its metadata after Make Local, but no longer says which model it is.
             if (node.HasMeta("ocarina_source") || node.HasMeta("ocarina_hash"))
             {
@@ -589,6 +634,96 @@ internal static class LongshotExport
             if (node is Path3D line) changes.Path(map, line, transform, path, sources);
             foreach (var child in node.GetChildren()) Visit(child, transform, $"{path}/{child.Name}", prefab);
         }
+    }
+
+    /// <summary>A marker of a placement with no model: an exit, one of its anchors, or a start point.</summary>
+    sealed record Marker(string Kind, Node3D Node, Transform3D Transform, string Path, string Key, ulong Hash);
+
+    /// <summary>
+    /// Exports the markers of a map: a moved one moves its placement; an exit's changed settings change it; a start
+    /// point moved or copied changes the start point table too, where the player arrives. A copy of a start point is a
+    /// new one named for its node (<c>Start_Name</c>). An exit cannot be copied yet.
+    /// </summary>
+    static void Markers(DumpFolder dump, string modId, string age,
+        ILookup<ulong, (ActorPlacement actor, string Path)> placements, List<Marker> markers,
+        Dictionary<string, List<PlacementEdit>> edits, Dictionary<string, List<PlacementAddition>> additions,
+        HashSet<ulong> used, MapEdits changes, Collision collision, StartTable starts, List<string> warnings)
+    {
+        foreach (var group in markers.GroupBy(marker => marker.Hash).OrderBy(group => group.Key))
+        {
+            var found = placements[group.Key].ToList();
+            if (group.Key == 0 || found.Count != 1)
+            {
+                foreach (var marker in group)
+                    warnings.Add($"{marker.Path}: not a placement of this map, so it is not exported.");
+                continue;
+            }
+            var (actor, target) = found[0];
+            var instances = group.ToList();
+            string kind = instances[0].Kind;
+            // The one the import wrote keeps its name; a duplicate gets another.
+            string expected = kind == MapGroups.Start ? MapGroups.StartName(actor)
+                : kind == MapGroups.Exit ? MapGroups.ExitName(actor) : "";
+            var original = instances.Count == 1 ? instances[0]
+                : kind == MapGroups.Anchor
+                    // The anchor under the exit the import wrote.
+                    ? instances.FirstOrDefault(item => item.Node.GetParent() is Node3D exit
+                        && placements[PlacementHash(exit, age)].ToList() is [var owner]
+                        && exit.Name == MapGroups.ExitName(owner.actor))
+                    : instances.FirstOrDefault(item => item.Node.Name == expected);
+            if (original is null)
+            {
+                warnings.Add($"{instances[0].Path}: keep the original name ({expected}) on one of its copies, so it "
+                    + "is known which one is the game's.");
+                continue;
+            }
+            if (!edits.TryGetValue(target, out var list)) edits.Add(target, list = []);
+            int before = list.Count;
+            AddPoseChanges(original.Node.Name.ToString(), actor, original.Transform, list, warnings);
+            bool moved = list.Count > before;
+            if (kind == MapGroups.Exit) changes.ChangeParameters(original.Node, actor, target, age, original.Path);
+            string map = StartTable.MapOf(target);
+            if (kind == MapGroups.Start && moved && Entry(original.Transform, actor) is { } entry)
+                starts.Moved(map, [actor.X, actor.Y, actor.Z], entry);
+            foreach (var copy in instances.Where(item => item != original))
+            {
+                if (kind != MapGroups.Start)
+                {
+                    if (kind == MapGroups.Exit)
+                        warnings.Add($"{copy.Path}: copying an exit is not exported yet. Move one of the map's exits "
+                            + "instead.");
+                    continue;
+                }
+                string name = copy.Node.Name.ToString();
+                if (name.StartsWith(MapGroups.StartPrefix, StringComparison.Ordinal))
+                    name = name[MapGroups.StartPrefix.Length..];
+                string source = dump.NewMapOf(target)?.From ?? map;
+                if (!System.Text.RegularExpressions.Regex.IsMatch(name, @"\A[A-Za-z][A-Za-z0-9_]{0,63}\z")
+                    || StartTable.Names(dump, source).Contains(name) || starts.Adds(map, name))
+                {
+                    warnings.Add($"{copy.Path}: name the new start point's node {MapGroups.StartPrefix}<name>, with a "
+                        + "name of letters, digits and underscores that the map has no start point by. It is not "
+                        + "exported.");
+                    continue;
+                }
+                if (Entry(copy.Transform, actor) is not { } added) continue;
+                ulong hash = AddCopy(modId, target, actor, copy.Transform, copy.Path, copy.Key, null, used, additions,
+                    changes, collision, null, warnings);
+                if (hash == 0) continue;
+                var placed = additions[target];
+                int at = placed.FindIndex(item => item.Hash == hash);
+                var extra = new Dictionary<string, object?>(placed[at].Extra ?? new Dictionary<string, object?>())
+                    { ["Name"] = name };
+                placed[at] = placed[at] with { Extra = extra };
+                starts.Added(map, name, added);
+            }
+        }
+
+        static StartTable.Entry? Entry(Transform3D transform, ActorPlacement actor) =>
+            TryPose(transform, actor, out var angles, out _)
+                ? new StartTable.Entry([angles.X, angles.Y, angles.Z],
+                    [transform.Origin.X, transform.Origin.Y, transform.Origin.Z])
+                : null;
     }
 
     /// <summary>

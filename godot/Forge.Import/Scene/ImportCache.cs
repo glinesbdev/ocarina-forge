@@ -39,7 +39,7 @@ public static class ImportCache
         })
         {
             if (!dump.Exists(relative)) continue;
-            builder.Append('\n').Append(relative).Append(' ').Append(Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(Path.Combine(dump.Romfs, relative.Replace('/', Path.DirectorySeparatorChar))))));
+            builder.Append('\n').Append(relative).Append(' ').Append(Convert.ToHexString(SHA256.HashData(dump.Stored(relative))));
         }
         return Convert.ToHexString(sha.ComputeHash(Encoding.UTF8.GetBytes(builder.ToString())))[..32];
     }
