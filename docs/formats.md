@@ -1160,6 +1160,19 @@ marked corrupted; renamed to sort after every row (`Zz...`), the same save loade
 `set`) leads to it, with the start point named as before. Dream World stages (`DarkLinkStage`, `EnemyMuseum`) are
 black through a door, the game's own as much as a copy: they are entered by sleeping in a bed (`LinkSleepInBed`).
 
+**Left by an exit: what fires it.** An exit (`FieldAndDungeonEntranceEventRequestActor`) has no shape of its own: its
+pack holds an AI (`BancChangeEventRequest`) and blackboard settings, no Phive shape, and the map's compound has no body
+for it. The player sets it off by walking into an `Area` (a box: its `Scale`), which an `AiGroups` entry ties to it
+(`Logic/Module/Common_FieldDungeonEntranceSet/Common_FieldDungeonEntranceSet_bad1.logic.module.ain`, `References`: the
+area and the exit, nothing else). Market's exit to Hyrule Castle (`0xf49d9a2b2f5510eb`) stands at y 112, its area
+(`0x905d7331a7f1f607`, scale 5.5 × 5 × 11) at y 99.7 on the road below. The exit also links to two `DestinationAnchor`s
+(`FieldDungeonEntranceGo`, where the player walks on leaving; `HorsePos`), and a `ChangeBancBeforehandAnchor` links to
+it (`LoadRadius` 50: the next map loads beforehand). A blank map that kept the exit but none of these: walking where the
+exit was moved to did nothing (owner, 2026-12-15). So a blank map keeps, for each exit, its anchors, that anchor and the
+group with its area, and Forge shows the area under the exit so it moves with it. With them kept, and the exit and its
+area moved into a Well room in a blank Market, walking into the area led to Hyrule Castle (owner, 2026-12-15, Longshot
+`main` 4c0213675 test build).
+
 **Changed like any map.** In the copy: added `Obj_Pot_A_01` placements drew and broke; unbaked mushrooms removed were
 gone; a removed baked piece (`Land_LostWood_WoodTunnel_A_01`) **stopped being drawn**, the cliff behind it showing (so
 the lighting bake does not draw pieces of itself), its collision staying in the tile; an added copy of a baked piece

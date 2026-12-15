@@ -32,9 +32,20 @@ public sealed class NewMapLayerTests : IDisposable
                 Actor(0x12, "Land_Wall_A_01", links: [0x11]),
                 Actor(0x13, "BGM_Town", links: [0x11, 0x12]),
                 Actor(0x14, "Npc_Guard"),
-                Exit(0x15),
+                Exit(0x15, links: [0x16, 0x14]),
+                // What fires the exit: where the player walks to on leaving, the next map's loading, its trigger.
+                Actor(0x16, "DestinationAnchor"),
+                Actor(0x17, "ChangeBancBeforehandAnchor", links: [0x15]),
+                Actor(0x18, "Area"),
+                // An area in a group with something else: not the exit's alone, so it goes.
+                Actor(0x19, "Area"),
             },
-            ["AiGroups"] = new List<object?> { new Dictionary<string, object?> { ["Hash"] = new BymlU64(0x99) } },
+            ["AiGroups"] = new List<object?>
+            {
+                new Dictionary<string, object?> { ["Hash"] = new BymlU64(0x99) },
+                Group(0x9a, 0x18, 0x15),
+                Group(0x9b, 0x19, 0x15, 0x14),
+            },
             ["Rails"] = new List<object?> { new Dictionary<string, object?> { ["Hash"] = new BymlU64(0x98) } },
             ["SimultaneousGroups"] = new List<object?>
             {
@@ -77,7 +88,7 @@ public sealed class NewMapLayerTests : IDisposable
         Assert.Null(dump.NewMapOf(Static));
         var root = (Dictionary<string, object?>)dump.ReadByml(newStatic)!;
         Assert.Equal($"Work/Banc/Scene/Town/{NewName}.bcett.json", root["FilePath"]);
-        Assert.Equal(5, ((List<object?>)root["Actors"]!).Count);
+        Assert.Equal(9, ((List<object?>)root["Actors"]!).Count);
         var param = (Dictionary<string, object?>)dump.ReadByml(Param.Replace("Town_Child", NewName))!;
         Assert.Equal($"Work/Banc/Scene/Town/{NewName}.bcett.json", ((Dictionary<string, object?>)param["Banc"]!)["Main"]);
         // A path to another map is not the map's own.
@@ -118,11 +129,17 @@ public sealed class NewMapLayerTests : IDisposable
 
         var root = (Dictionary<string, object?>)dump.ReadByml(Static.Replace("Town_Child", NewName))!;
         var actors = ((List<object?>)root["Actors"]!).Cast<Dictionary<string, object?>>().ToList();
-        Assert.Equal(["StartPos", "BGM_Town", "FieldAndDungeonEntranceEventRequestActor"], actors.Select(actor => actor["Gyaml"]));
+        Assert.Equal(["StartPos", "BGM_Town", "FieldAndDungeonEntranceEventRequestActor", "DestinationAnchor",
+            "ChangeBancBeforehandAnchor", "Area"], actors.Select(actor => actor["Gyaml"]));
         // A link to an actor that is gone is gone with it.
         var links = ((List<object?>)actors[1]["Links"]!).Cast<Dictionary<string, object?>>();
         Assert.Equal([0x11ul], links.Select(link => ((BymlU64)link["Dst"]!).Value));
-        Assert.False(root.ContainsKey("AiGroups"));
+        var exitLinks = ((List<object?>)actors[2]["Links"]!).Cast<Dictionary<string, object?>>();
+        Assert.Equal([0x16ul], exitLinks.Select(link => ((BymlU64)link["Dst"]!).Value));
+        // Of the logic groups, only the one that fires the exit through its trigger stays: without it, walking into
+        // the exit does nothing (seen on 2026-12-15).
+        var kept = Assert.Single((List<object?>)root["AiGroups"]!);
+        Assert.Equal(0x9aul, ((BymlU64)((Dictionary<string, object?>)kept!)["Hash"]!).Value);
         Assert.False(root.ContainsKey("Rails"));
         var groups = (List<object?>)root["SimultaneousGroups"]!;
         Assert.Equal([0x11ul], ((List<object?>)Assert.Single(groups)!).Select(member => ((BymlU64)member!).Value));
@@ -182,9 +199,19 @@ public sealed class NewMapLayerTests : IDisposable
         ["BancMain"] = $"Work/Banc/Scene/Town/{name}.bcett.json",
     };
 
-    static Dictionary<string, object?> Exit(ulong hash)
+    static Dictionary<string, object?> Group(ulong hash, params ulong[] members) => new()
     {
-        var exit = Actor(hash, "FieldAndDungeonEntranceEventRequestActor");
+        ["Hash"] = new BymlU64(hash),
+        ["Logic"] = "Logic/Module/Common_FieldDungeonEntranceSet/Common_FieldDungeonEntranceSet_1.logic.module.ain",
+        ["References"] = members.Select(member => (object?)new Dictionary<string, object?>
+        {
+            ["Id"] = $"Member_{member:x}", ["Path"] = $"Member_{member:x}", ["Reference"] = new BymlU64(member),
+        }).ToList(),
+    };
+
+    static Dictionary<string, object?> Exit(ulong hash, ulong[]? links = null)
+    {
+        var exit = Actor(hash, "FieldAndDungeonEntranceEventRequestActor", links);
         exit["Dynamic"] = new Dictionary<string, object?> { ["NextBancParamNameChild"] = "Field_Child" };
         return exit;
     }

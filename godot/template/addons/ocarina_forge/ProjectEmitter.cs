@@ -488,7 +488,7 @@ public static partial class ProjectEmitter
         using var scene = new PackedScene();
         try
         {
-            WriteActorPlacements(job);
+            WriteActorPlacements(job, dump);
             if (hasNavigation) WriteNavigation(dump, job.Map.NavigationSources, paths);
             if (scene.Pack(map) != Error.Ok) throw new InvalidOperationException($"could not pack {paths.Scene}");
             WriteMapScene(scene, hasNavigation, paths);
@@ -556,7 +556,7 @@ public static partial class ProjectEmitter
 
     static Vector3 NavigationPoint(Vec3 point) => new((float)point.X, (float)point.Y, (float)point.Z);
 
-    static void WriteActorPlacements(ProjectJob job)
+    static void WriteActorPlacements(ProjectJob job, DumpFolder dump)
     {
         var areas = job.Map.Areas!;
         var paths = job.Map.Paths;
@@ -579,7 +579,7 @@ public static partial class ProjectEmitter
         }
         // Exits and start points have no model, so they are markers.
         var markers = MapGroups.Markers([.. job.Field.Actors.Select(actor => actor.Placement)],
-            placement => areas.Area(job.Banc, placement));
+            placement => areas.Area(job.Banc, placement), PlacementMap.GroupsOf(dump, job.Banc));
         WritePlacementScene(paths.Actors, "Actors", (add, defineArea) =>
         {
             foreach (string area in placements.Keys.Union(areas.SharedNames).Order(StringComparer.Ordinal))
@@ -644,12 +644,14 @@ public static partial class ProjectEmitter
         }, Group);
         foreach (var marker in markers ?? [])
         {
-            // An anchor's parent is its exit's marker, written just before it.
-            if (marker.Kind != MapGroups.Anchor) Group(marker.Parent);
+            // An anchor's or a trigger's parent is its exit's marker, written just before it.
+            if (!MapGroups.UnderExit(marker.Kind)) Group(marker.Parent);
             instances.AppendLine().AppendLine(
                 $"[node name=\"{marker.Name}\" type=\"Marker3D\" parent=\"{marker.Parent}\"]");
             instances.AppendLine($"transform = {GD.VarToStr(ToTransform(marker.Matrix))}");
-            instances.AppendLine($"gizmo_extents = {(marker.Kind == MapGroups.Anchor ? "1.0" : "2.0")}");
+            // A trigger's marker is scaled to its box, which the marker's cross spans (the area's scale is its size).
+            instances.AppendLine($"gizmo_extents = {(marker.Kind == MapGroups.Trigger ? "0.5"
+                : marker.Kind == MapGroups.Anchor ? "1.0" : "2.0")}");
             instances.AppendLine($"metadata/ocarina_hash = \"{marker.Actor.Hash:x16}\"");
             instances.AppendLine($"metadata/{MapGroups.MarkerMeta} = \"{marker.Kind}\"");
             if (marker.Kind == MapGroups.Exit)

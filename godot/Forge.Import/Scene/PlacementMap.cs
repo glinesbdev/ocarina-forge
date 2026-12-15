@@ -69,6 +69,13 @@ public sealed record PlacementMap(string Name, IReadOnlyList<MapPlacement> Place
         return new PlacementMap(name, placements, groups, baked);
     }
 
+    /// <summary>The logic groups of a map's static and dynamic files, without reading its placements.</summary>
+    public static IReadOnlyList<LogicGroup> GroupsOf(DumpFolder dump, string map)
+    {
+        string name = NameOf(map);
+        return [.. Files(dump, name).SelectMany(bank => ReadGroups(dump.ReadByml(bank), bank))];
+    }
+
     static IEnumerable<string> Files(DumpFolder dump, string name) => Kinds
         .Select(kind => new[] { $"{name}{kind}.bcett.byml.zs", $"{name}{kind}.bcett.byml" }.FirstOrDefault(dump.Exists))
         .OfType<string>();

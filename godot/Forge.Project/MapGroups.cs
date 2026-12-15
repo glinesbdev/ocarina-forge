@@ -2,7 +2,10 @@ namespace OcarinaForge.Project;
 
 /// <summary>A placement with no model, shown in a map as a marker.</summary>
 /// <param name="Parent">The node it goes under, from the Actors scene's root.</param>
-/// <param name="Kind"><see cref="MapGroups.Exit"/>, <see cref="MapGroups.Start"/> or <see cref="MapGroups.Anchor"/>.</param>
+/// <param name="Kind">
+/// <see cref="MapGroups.Exit"/>, <see cref="MapGroups.Start"/>, <see cref="MapGroups.Anchor"/> or
+/// <see cref="MapGroups.Trigger"/>.
+/// </param>
 /// <param name="Matrix">Its transform under its parent: an anchor's is from its exit.</param>
 public sealed record MapMarker(string Parent, string Name, string Kind, ActorPlacement Actor, double[] Matrix);
 
@@ -22,7 +25,10 @@ public static class MapGroups
     /// <summary>Metadata a marker carries: what kind of placement it shows.</summary>
     public const string MarkerMeta = "ocarina_marker";
 
-    public const string Exit = "exit", Start = "start", Anchor = "anchor";
+    public const string Exit = "exit", Start = "start", Anchor = "anchor", Trigger = "trigger";
+
+    /// <summary>Whether a marker's kind goes under its exit's marker: an anchor or a trigger.</summary>
+    public static bool UnderExit(string kind) => kind is Anchor or Trigger;
 
     /// <summary>The prefix of a start point's node; the rest of the name is the start point's.</summary>
     public const string StartPrefix = "Start_";
@@ -58,10 +64,14 @@ public static class MapGroups
 
     /// <summary>
     /// The markers of a map's placements: its exits, each with the anchors it links to (where the player walks to on
-    /// leaving, where the horse waits) under it, and its start points.
+    /// leaving, where the horse waits) and its triggers under it, and its start points. An exit's trigger is an
+    /// <c>Area</c> the player walks into, tied to the exit by a logic group (<c>Common_FieldDungeonEntranceSet</c>)
+    /// that holds the two alone: the exit fires there, not where the exit itself stands.
     /// </summary>
     /// <param name="area">The area a placement belongs to.</param>
-    public static List<MapMarker> Markers(IReadOnlyList<ActorPlacement> placements, Func<ActorPlacement, string> area)
+    /// <param name="groups">The map's logic groups.</param>
+    public static List<MapMarker> Markers(IReadOnlyList<ActorPlacement> placements, Func<ActorPlacement, string> area,
+        IReadOnlyList<LogicGroup>? groups = null)
     {
         var byHash = placements.Where(placement => placement.Hash != 0).GroupBy(placement => placement.Hash)
             .ToDictionary(group => group.Key, group => group.First());
@@ -88,6 +98,13 @@ public static class MapGroups
                     "Anchor_" + (anchor.Name.Length > 0 ? anchor.Name : $"{anchor.Hash:x}"))), Anchor, anchor,
                     BindPose.Multiply(inverse, anchor.Matrix())));
             }
+            foreach (var trigger in Triggers(exit, byHash, groups ?? []))
+            {
+                string under = $"{parent}/{name}";
+                markers.Add(new MapMarker(under, Unique(under, ProjectPaths.Safe(
+                    "Trigger_" + (trigger.Name.Length > 0 ? trigger.Name : $"{trigger.Hash:x}"))), Trigger, trigger,
+                    BindPose.Multiply(inverse, trigger.Matrix())));
+            }
         }
         foreach (var start in placements.Where(IsStart).OrderBy(start => start.Hash))
         {
@@ -96,6 +113,24 @@ public static class MapGroups
         }
         return markers;
     }
+
+    /// <summary>An exit's triggers: the areas of the logic groups that hold the exit and areas alone.</summary>
+    static IEnumerable<ActorPlacement> Triggers(ActorPlacement exit, IReadOnlyDictionary<ulong, ActorPlacement> byHash,
+        IReadOnlyList<LogicGroup> groups)
+    {
+        var seen = new HashSet<ulong>();
+        foreach (var group in groups)
+        {
+            if (group.Modules.Count > 0 || !group.Members.Contains(exit.Hash)) continue;
+            var areas = group.Members.Where(member => member != exit.Hash).ToList();
+            if (areas.Count == 0 || !areas.All(member => byHash.TryGetValue(member, out var actor)
+                && actor.Gyaml == TriggerActor)) continue;
+            foreach (ulong member in areas.Where(seen.Add)) yield return byHash[member];
+        }
+    }
+
+    /// <summary>The actor of an exit's trigger: a box the player walks into.</summary>
+    public const string TriggerActor = "Area";
 
     /// <summary>The placements a placement links to.</summary>
     static IEnumerable<ulong> Links(ActorPlacement placement)

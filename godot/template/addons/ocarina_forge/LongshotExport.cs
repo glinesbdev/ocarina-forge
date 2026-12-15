@@ -622,7 +622,7 @@ internal static class LongshotExport
             {
                 markers.Add(new Marker(marker.GetMeta(MapGroups.MarkerMeta).AsString(), marker, transform, path,
                     MapEdits.Key(map, node), PlacementHash(marker, age)));
-                // An exit's anchors are under it, and move with it.
+                // An exit's anchors and triggers are under it, and move with it.
                 foreach (var child in node.GetChildren()) Visit(child, transform, $"{path}/{child.Name}", prefab);
                 return;
             }
@@ -644,7 +644,7 @@ internal static class LongshotExport
         }
     }
 
-    /// <summary>A marker of a placement with no model: an exit, one of its anchors, or a start point.</summary>
+    /// <summary>A marker of a placement with no model: an exit, one of its anchors or triggers, or a start point.</summary>
     sealed record Marker(string Kind, Node3D Node, Transform3D Transform, string Path, string Key, ulong Hash);
 
     /// <summary>
@@ -673,8 +673,8 @@ internal static class LongshotExport
             string expected = kind == MapGroups.Start ? MapGroups.StartName(actor)
                 : kind == MapGroups.Exit ? MapGroups.ExitName(actor) : "";
             var original = instances.Count == 1 ? instances[0]
-                : kind == MapGroups.Anchor
-                    // The anchor under the exit the import wrote.
+                : MapGroups.UnderExit(kind)
+                    // The anchor or trigger under the exit the import wrote.
                     ? instances.FirstOrDefault(item => item.Node.GetParent() is Node3D exit
                         && placements[PlacementHash(exit, age)].ToList() is [var owner]
                         && exit.Name == MapGroups.ExitName(owner.actor))
