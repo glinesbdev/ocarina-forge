@@ -196,6 +196,22 @@ public partial class OcarinaPlugin : EditorPlugin
             request.RomFsFiles = on;
             ManifestStore.SaveRequest(projectDir, request);
         };
+        var share = new CheckBox
+        {
+            Text = "Share new maps",
+            TooltipText = "New maps hold none of the game's files they can do without: Longshot copies them from each "
+                + "player's own game. Needs Longshot nightly-1427 (2026-12-10) or later. The export names what is still "
+                + "a copy of a game file.",
+            ButtonPressed = request.ShareNewMaps,
+            Disabled = request.ModelsOnly,
+        };
+        share.Toggled += on =>
+        {
+            // The asset library writes the same file, so read it again before changing it.
+            request = ManifestStore.LoadRequest(projectDir);
+            request.ShareNewMaps = on;
+            ManifestStore.SaveRequest(projectDir, request);
+        };
         var mapTools = new MapEditDock { UndoRedo = GetUndoRedo() };
         if (!request.ModelsOnly) root.AddChild(mapTools);
         else mapTools.QueueFree();
@@ -203,6 +219,7 @@ public partial class OcarinaPlugin : EditorPlugin
         root.AddChild(collision);
         root.AddChild(copies);
         root.AddChild(gameFiles);
+        root.AddChild(share);
         if (!request.ModelsOnly) AddModFiles(root, status, projectDir);
         root.AddChild(new Label { Text = "Longshot mod ID" });
         root.AddChild(modId);

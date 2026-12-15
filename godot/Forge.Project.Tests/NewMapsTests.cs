@@ -311,6 +311,138 @@ public sealed class NewMapsTests : IDisposable
         return project;
     }
 
+    [Fact]
+    public void ASharedNewMapNamesTheGamesFilesAndPatchesWhatItChanges()
+    {
+        string dynamic = Bank.Replace("_Static.", "_Dynamic.");
+        Game(dynamic, BymlWriter.Dump(new Dictionary<string, object?> { ["Actors"] = new List<object?>() }));
+        Game("Sound/Scenery/KokiriForest_Child.bgyml", [1, 2, 3]);
+        var request = new ProjectRequest
+        {
+            Dump = _dump,
+            NewMaps =
+            [
+                new NewMapEntry { Name = "Zz01_ForgeWoods_Child", Label = "Forge Woods", From = "KokiriForest_Child" },
+                new NewMapEntry { Name = "Zz02_Empty_Child", Label = "Empty", From = "KokiriForest_Child", Kind = "blank" },
+            ],
+        };
+        var dump = NewMaps.Open(request);
+        var warnings = new List<string>();
+
+        var result = NewMapExport.Collect(dump, request, allowed: true, [], warnings, share: true);
+
+        // None of the game's files is in the mod: Longshot copies each, from the player's own game.
+        Assert.DoesNotContain(result.Files, file => file.Path.StartsWith("romfs/", StringComparison.Ordinal));
+        Assert.Contains(("Sound/Scenery/KokiriForest_Child.bgyml", "Sound/Scenery/Zz01_ForgeWoods_Child.bgyml"), result.Aliases);
+        Assert.Contains((Bank, "Banc/KokiriForest/Zz02_Empty_Child_Static.bcett.byml"), result.Aliases);
+        Assert.Contains(NewMapExport.RestartNote, warnings);
+        Assert.All(warnings.Where(warning => warning.Contains("Zz0", StringComparison.Ordinal)),
+            warning => Assert.Contains("holds none of the game's files", warning));
+
+        // Each changed file's patch makes of the game's file exactly the file the new map serves.
+        foreach (var (from, to) in result.Aliases)
+        {
+            var patch = result.Files.SingleOrDefault(file => file.Path == $"{NewMapExport.Patches}/{to}.json");
+            if (to.StartsWith("Sound/", StringComparison.Ordinal))
+            {
+                Assert.Null(patch.Data);
+                continue;
+            }
+            object? made = Byml.Load(dump.Read(from));
+            if (patch.Data is not null)
+            {
+                var json = JsonNode.Parse(patch.Data)!;
+                Assert.Equal(to, (string?)json["target"]);
+                made = Apply(made, json["ops"]!.AsArray());
+            }
+            Assert.True(PatchValues.Same(Byml.Load(dump.Read(to)), made), to);
+        }
+        // The blank map keeps its start point and its exit, and the exit only its links to what is kept.
+        var blank = JsonNode.Parse(result.Files.Single(file =>
+            file.Path == $"{NewMapExport.Patches}/Banc/KokiriForest/Zz02_Empty_Child_Static.bcett.byml.json").Data)!;
+        Assert.True(blank["ops"]!.AsArray().Count(op => (string?)op!["op"] == "remove") >= 300);
+
+        // The tables gain each map's entry by a patch, made from its source's, not a whole copy of the game's file.
+        var table = JsonNode.Parse(result.Files.Single(file =>
+            file.Path == $"{NewMapExport.Patches}/Banc/BancBasedResource/StartPos.byml.json").Data)!;
+        Assert.Equal(StartPos, (string?)table["target"]);
+        var added = table["ops"]!.AsArray().Where(op => (string?)op!["op"] == "add").Select(op => (string?)op!["path"]);
+        Assert.Equal(["/Zz01_ForgeWoods_Child", "/Zz02_Empty_Child"], added);
+        // Longshot applies a mod's patch files in the byte order of their names, folder by folder: these first, since
+        // the user's edits of the map (patches/Banc/..., patches/user/...) are made against what they give.
+        string first = NewMapExport.Patches["patches/".Length..];
+        Assert.All(new[] { "Banc", "blocks", "flows", "forge-new-maps.json", "user", "texts" },
+            other => Assert.True(string.CompareOrdinal(first, other) < 0, other));
+
+        // Forge's content module names them, after what it had.
+        var files = new List<(string Path, byte[] Data)> { (ModOverlay.ContentModule, "sound({});\n"u8.ToArray()) };
+        var manifest = ModOverlay.AddAliases(files, new ModManifest(), result.Aliases);
+        Assert.Equal(ModOverlay.ContentModule, manifest.Content);
+        Assert.Contains("content.add", manifest.Permissions);
+        string module = System.Text.Encoding.UTF8.GetString(Assert.Single(files).Data);
+        Assert.StartsWith("sound({});", module);
+        Assert.Contains("import { alias } from \"longshot/content\";", module);
+        Assert.Contains($"[\"{Bank}\", \"Banc/KokiriForest/Zz02_Empty_Child_Static.bcett.byml\"],", module);
+    }
+
+    [Fact]
+    public void APatchKeepsTheTypesOfWhatItAdds()
+    {
+        var before = new Dictionary<string, object?> { ["A"] = 1 };
+        var after = new Dictionary<string, object?>
+        {
+            ["A"] = 1,
+            ["B"] = new Dictionary<string, object?> { ["Hash"] = new BymlU64(5), ["Size"] = 2f, ["Count"] = 3 },
+        };
+
+        var ops = PatchDiff.Ops(before, after);
+
+        Assert.Equal("add", (string?)ops[0]!["op"]);
+        Assert.Equal("/B", (string?)ops[0]!["path"]);
+        Assert.Equal("2.0", ops[0]!["value"]!["Size"]!.ToJsonString());
+        // A JSON whole number is an int to Longshot, so the 64-bit hash is set again with its type.
+        var retyped = Assert.Single(ops.Skip(1));
+        Assert.Equal(("set", "/B/Hash", "uint64"), ((string?)retyped!["op"], (string?)retyped["path"], (string?)retyped["type"]));
+        Assert.Empty(PatchDiff.Ops(after, after));
+    }
+
+    /// <summary>Longshot's ops, as its files.md says: a path from the root, a dictionary's key or a list's index.</summary>
+    static object? Apply(object? root, JsonArray ops)
+    {
+        foreach (var op in ops)
+        {
+            string[] parts = ((string)op!["path"]!).TrimStart('/').Split('/')
+                .Select(part => part.Replace("~1", "/").Replace("~0", "~")).ToArray();
+            object? parent = root;
+            foreach (string part in parts[..^1])
+                parent = parent is Dictionary<string, object?> map ? map[part] : ((List<object?>)parent!)[int.Parse(part)];
+            string last = parts[^1];
+            object? value = op["value"] is { } json ? FromJson(json, (string?)op["type"]) : null;
+            switch ((string)op["op"]!, parent)
+            {
+                case ("remove", Dictionary<string, object?> map): map.Remove(last); break;
+                case ("remove", List<object?> list): list.RemoveAt(int.Parse(last)); break;
+                case (_, Dictionary<string, object?> map): map[last] = value; break;
+                case ("set", List<object?> list): list[int.Parse(last)] = value; break;
+                default: throw new InvalidOperationException($"no such op: {op.ToJsonString()}");
+            }
+        }
+        return root;
+    }
+
+    static object? FromJson(JsonNode node, string? type) => node switch
+    {
+        JsonObject map => map.ToDictionary(pair => pair.Key, pair => FromJson(pair.Value!, null), StringComparer.Ordinal),
+        JsonArray list => list.Select(item => FromJson(item!, null)).ToList(),
+        _ when type == "uint64" => new BymlU64(node.GetValue<ulong>()),
+        _ when type == "uint" => new BymlU32(node.GetValue<uint>()),
+        _ when type == "int64" => new BymlS64(node.GetValue<long>()),
+        _ when node.GetValueKind() == System.Text.Json.JsonValueKind.String => node.GetValue<string>(),
+        _ when node.GetValueKind() is System.Text.Json.JsonValueKind.True or System.Text.Json.JsonValueKind.False => node.GetValue<bool>(),
+        _ when node.ToJsonString().IndexOfAny(['.', 'E', 'e']) >= 0 => node.GetValue<float>(),
+        _ => node.GetValue<long>() is var whole && whole is >= int.MinValue and <= int.MaxValue ? (object)(int)whole : whole,
+    };
+
     static Dictionary<string, object?> Spot(float x, float y, float z) => new()
     {
         ["Rot"] = new List<object?> { 0f, 0f, 0f },
