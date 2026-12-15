@@ -167,11 +167,39 @@ The import, the editor and the export then treat it like any of the game's maps.
 The files are not named one by one in the Output panel. Without game files, for a package, or for a build that reads
 `mod.json`, the new maps and their changes are left out, with one warning.
 
+**Sharing a new map.** With **Share new maps** on in the OcarinaForge dock (`shareNewMaps` in `.ocarina/project.json`,
+off unless turned on), the mod holds none of the game's files that Longshot can make itself. It needs Longshot
+nightly-1427 (2026-12-10) or later, which has `alias`; no stable release has it yet. The export then writes:
+
+- each file of the map that the new map does not change as an **alias**: a line of Forge's content module
+  (`src/forge-content.ts`, `import { alias } from "longshot/content"`), which Longshot copies from the player's own
+  game at its start. The manifest names the module and asks for `content.add`;
+- each changed data file (the placement files, a copy of a map's parameter file) as an alias with an `ops` patch in
+  `patches/00-new-maps/` that turns the game's file into the new map's (`PatchDiff`: placements taken out by their
+  place in the list, the last first, then what changed in the rest). Longshot applies a mod's patch files in the order
+  of their paths, so this folder's name sorts before every other: your edits of the map are patches made against the
+  file it gives;
+- the tables of `Banc/BancBasedResource/` as `ops` patches adding each map's entry, copied from its source's, and the
+  start points moved or added: they merge with other mods' patches of the same tables;
+- the map table's row as before.
+
+What a patch cannot say stays a copy in `romfs/`, named in the one warning a map: the collision file of a blank map
+(or one the export grew for new pieces), a prefab's water files, and a parameter file the water changed. Longshot
+patches binary files only where the game has them, which a new map's paths never are. The tables' patches still hold
+the source map's entries, which is game data. With your own `mod.toml` or content module, or textures in the mod
+(Longshot takes a content module or textures, not both), the maps are written as copies, with a warning.
+
+The first start after the export asks the player for `content.add`. That start makes none of the copies: a new map
+entered then has no placements and its loading never ends. Start the game again once it is granted (the export says
+so). Seen in the game (owner, 2026-12-15, Longshot nightly-1542): the blank map with the Well room, from 87 aliases,
+2 placement patches and 5 table patches, played as it did from copies.
+
 **What is not known yet:** saving inside a new map, entering one by a warp or a song, and two ages of one new map. A
 blank map has been entered from an exit and played on a copied piece (2026-12-14; see
 [formats.md](formats.md#new-maps)). The navigation mesh is the
-source's: in a blank map, enemies may not find their way. Sharing such a mod needs Longshot to make the copies on the
-player's PC (`docs/research/new-map-plan.md`, last section).
+source's: in a blank map, enemies may not find their way. A shared map still holds the copies listed above; Longshot
+would need to patch a binary file at a new path, and to copy a table's entry on the player's PC
+(`docs/research/new-maps-in-longshot.md`, G1 and G2).
 
 
 ## Exits and start points

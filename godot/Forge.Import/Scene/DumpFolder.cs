@@ -37,6 +37,14 @@ public sealed class DumpFolder
     public NewMapSource? NewMapOf(string relative) =>
         !OnDisk(relative) && _newMaps?.Source(relative) is { } found ? found.Map : null;
 
+    /// <summary>
+    /// The game's file a new map's file is made from, and whether the new map changes it (a file it does not change is
+    /// the game's own bytes under another name). Null for the game's own files.
+    /// </summary>
+    public (string Source, bool Changed)? NewMapSourceOf(string relative) =>
+        !OnDisk(relative) && _newMaps?.Source(relative) is { } found
+            ? (found.Source, _newMaps.Changes(relative, found.Source, found.Map)) : null;
+
     public static DumpFolder Open(string path)
     {
         string full = Path.GetFullPath(path);

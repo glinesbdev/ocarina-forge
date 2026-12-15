@@ -139,9 +139,17 @@ internal static class LongshotExport
         }
         // Last, so that a collision file grown for a new map replaces its plain copy.
         var waters = newMaps ? PrefabWaters.Of(dump, placed, warnings) : [];
+        // New maps to be shared name the game's files for Longshot to copy, in Forge's content module.
+        bool share = newMaps && request.ShareNewMaps && request.NewMaps.Count > 0;
+        if (share && ModOverlay.WhyNoAliases(overlay) is { } why)
+        {
+            warnings.Add($"New maps are written as copies of the game's files, not to be shared: {why}.");
+            share = false;
+        }
         var mapFiles = NewMapExport.Collect(dump, request, newMaps, files.Select(file => file.Path), warnings, starts,
-            waters);
+            waters, share);
         files.AddRange(mapFiles.Files);
+        var modManifest = ModOverlay.AddAliases(files, overlay.Manifest, mapFiles.Aliases);
         // Once the new maps' collision files are among the mod's, grown or plain.
         PrefabWaters.AddBoxes(dump, waters, files, warnings);
         if (folder is not null)
@@ -149,8 +157,8 @@ internal static class LongshotExport
                 StringComparison.Ordinal)))
                 Others(folder, path, warnings);
         string name = id.Split('/')[1].Replace('-', ' ');
-        if (package) Write(output, id, name, edits, additions, files, warnings, changes.Banks, overlay.Manifest);
-        else WriteFolder(output, id, name, edits, additions, files, warnings, changes.Banks, overlay.Manifest);
+        if (package) Write(output, id, name, edits, additions, files, warnings, changes.Banks, modManifest);
+        else WriteFolder(output, id, name, edits, additions, files, warnings, changes.Banks, modManifest);
         // A shared actor scene is read once for each map that holds it.
         return new Result(count, banks, text.Lines, text.Languages,
             overlay.Files.Count + overlay.Copies.Count + (overlay.Manifest.Own is null ? 0 : 1) + mapFiles.Files.Count,

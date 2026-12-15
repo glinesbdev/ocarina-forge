@@ -1247,6 +1247,21 @@ moved exactly by the prefab's offset, out of their water body (group 0), with th
 one collision file (not tiles). **Seen in the game** (owner, 2026-12-14): the Well room prefab in a blank map, after an
 export with these boxes and the volume stats, swam in every pool.
 
+**A new map made on the player's PC** (Longshot nightly-1542 `8517336a`, 2026-12-15; owner's run, Forge's
+**Share new maps**). Longshot's `alias({ from, to })` in a content module serves one of the player's own game files at
+another path: at the start the content stage copies it into `modcache` (log: `content: 87 alias (its module run, made
+now)`), and it is then one of the mod's RomFS files. **Typed patches apply to such a copy** as to a file the mod ships:
+the blank map's placement file was served "made of the mods' copies", with no op left out. Facts that matter:
+- A start where the mod still waits for a permission (`content.add`) runs no content module, so it makes no copy: every
+  patch of those paths is dropped ("is in no file, and no pack carries it"), and the map, missing its placements, never
+  finishes loading. The grant is saved in `profile.json` (`"granted": ["content.add"]`), and the next start makes them.
+- A mod's patch files apply in the byte order of their paths, folder by folder (`add_patches`,
+  `game/crates/api/src/loader/mod.rs`: each folder's entries sorted by name, depth first), so `patches/00-...` comes
+  before `patches/Banc/...`. A `set` of a whole list applied after another patch's `add` to that list (`.../-`)
+  replaces what it added.
+- An asset patch (`.lspatch`) applies only to the game's own file at the same path, so the changed collision file of a
+  new map still ships whole.
+
 **Static layers** (KeroJester's map notes, §80j, §86; not yet checked here): a static placement is drawn only through
 its row in the compound file, and **one static placement without `SRTHash` hides the whole static layer**; the dynamic
 layer takes anything. Forge's export puts a new placement bound for a static file in the dynamic one when it gets no

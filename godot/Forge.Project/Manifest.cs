@@ -127,6 +127,13 @@ public sealed class ProjectRequest
     [JsonPropertyName("romfsFiles")]
     public bool RomFsFiles { get; set; } = true;
 
+    /// <summary>
+    /// Whether an export writes new maps to be shared: the game's files as names Longshot copies on the player's PC
+    /// (Longshot nightly-1427, 2026-12-10, or later), not as copies in the mod. Off unless turned on.
+    /// </summary>
+    [JsonPropertyName("shareNewMaps")]
+    public bool ShareNewMaps { get; set; }
+
     /// <summary>The user's new maps, each made from one of the game's (see <see cref="NewMaps"/>).</summary>
     [JsonPropertyName("newMaps")]
     public List<NewMapEntry> NewMaps { get; set; } = [];

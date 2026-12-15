@@ -103,6 +103,9 @@ internal sealed class NewMapLayer
         return changed is null ? _game.Stored(source) : _game.Pack(source, changed);
     }
 
+    /// <summary>Whether the new map changes the file it is made from, rather than serving its bytes as they are.</summary>
+    public bool Changes(string relative, string source, NewMapSource map) => Changed(relative, source, map) is not null;
+
     /// <summary>The files of a folder that new maps add to it, matching a file name pattern.</summary>
     public IEnumerable<string> Files(string relativeDirectory, string search)
     {

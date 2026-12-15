@@ -266,6 +266,43 @@ public static class ModOverlay
         return new Result(files, manifest, warnings) { Copies = copies, Flags = flags };
     }
 
+    /// <summary>
+    /// Why the mod cannot also name game files for Longshot to copy (<c>alias</c>), which needs Forge's content module,
+    /// or null when it can.
+    /// </summary>
+    public static string? WhyNoAliases(Result overlay)
+    {
+        if (overlay.Manifest.Own is not null)
+            return $"your own {Folder}/{LongshotManifest.Toml} would have to name Forge's content module";
+        if (overlay.Manifest.Textures)
+            return "Longshot does not let one mod hold both textures and a content module";
+        if (overlay.Manifest.Content is null && overlay.Files.Any(file => file.Path == ContentModule))
+            return $"{Folder}/{ContentModule} is your own content module, which Forge does not write into";
+        return null;
+    }
+
+    /// <summary>
+    /// Names game files that Longshot copies on the player's PC to other paths (<c>alias</c>), in Forge's content
+    /// module, made or added to. Returns the manifest naming the module.
+    /// </summary>
+    public static ModManifest AddAliases(List<(string Path, byte[] Data)> files, ModManifest manifest,
+        IReadOnlyList<(string From, string To)> aliases)
+    {
+        if (aliases.Count == 0) return manifest;
+        int at = files.FindIndex(file => file.Path == ContentModule);
+        var module = new StringBuilder(at < 0 ? "// Written by Ocarina Forge.\n" : Encoding.UTF8.GetString(files[at].Data));
+        module.Append("\n// The game's files of the new maps, under their names: Longshot copies each from the player's own\n")
+            .Append("// game, so the mod holds none of them.\n")
+            .Append("import { alias } from \"longshot/content\";\n\n")
+            .Append("const newMapFiles: [string, string][] = [\n");
+        foreach (var (from, to) in aliases) module.Append($"  [\"{from}\", \"{to}\"],\n");
+        module.Append("];\nfor (const [from, to] of newMapFiles) alias({ from, to });\n");
+        var data = new UTF8Encoding(false).GetBytes(module.ToString());
+        if (at < 0) files.Add((ContentModule, data));
+        else files[at] = (ContentModule, data);
+        return manifest with { Content = ContentModule };
+    }
+
     /// <summary>Whether a replacement file is the game's own, which a mod must not hold.</summary>
     static bool IsGames(DumpFolder dump, string path, byte[] data, string shown, List<string> warnings)
     {
