@@ -11,8 +11,15 @@ namespace OcarinaForge.Project;
 /// <param name="Min">The corner of the space its parts fill in its source, lowest on each axis.</param>
 /// <param name="Max">The opposite corner.</param>
 /// <param name="Hashes">The new placement of each of its parts, by the hash of the placement it was made from.</param>
+/// <param name="Planes">
+/// Its water planes where they stand in its source: the water it brings is theirs. Null when not known, and then all
+/// the water in its space is taken.
+/// </param>
 public sealed record PrefabWater(string Map, string Prefab, string Source, double[] Offset, double[] Min, double[] Max,
-    IReadOnlyDictionary<ulong, ulong>? Hashes = null);
+    IReadOnlyDictionary<ulong, ulong>? Hashes = null, IReadOnlyList<WaterPlaneArea>? Planes = null);
+
+/// <summary>A water plane of a prefab: its placement's hash in the source, and the corners of its model box there.</summary>
+public sealed record WaterPlaneArea(ulong Hash, double[] Min, double[] Max);
 
 /// <summary>
 /// Gives prefabs placed in a blank map the water of the map they come from. Water planes only draw a surface: where
@@ -20,6 +27,11 @@ public sealed record PrefabWater(string Map, string Prefab, string Source, doubl
 /// have. The volume stats are made of 3.9 m blocks that each hold everything inside them, so the blocks around a
 /// prefab in its source are copied whole into the new map's own file, moved by the prefab's offset rounded to whole
 /// blocks. A prefab that is turned keeps no water: a turned block is not known.
+/// <para>
+/// A prefab brings only the water of its own water planes, as a room's box may reach over its neighbours' pools (the
+/// Well's big room takes in most of the Well): a water box that names a plane comes with that plane, and one that names
+/// none with the plane it lies under. A prefab without water planes brings no water.
+/// </para>
 /// </summary>
 public static class PrefabWaters
 {
@@ -55,20 +67,80 @@ public static class PrefabWaters
                 continue;
             }
             boxes ??= Boxes(dump);
-            double[] min = [double.MaxValue, double.MaxValue, double.MaxValue];
-            double[] max = [double.MinValue, double.MinValue, double.MinValue];
-            foreach (var part in parts)
-                foreach (var corner in Corners(part.Source, boxes.GetValueOrDefault(part.Source.Gyaml)))
-                    for (int axis = 0; axis < 3; axis++)
-                    {
-                        min[axis] = Math.Min(min[axis], corner[axis]);
-                        max[axis] = Math.Max(max[axis], corner[axis]);
-                    }
+            var (min, max) = Space(parts.Select(part => part.Source), boxes);
             var hashes = new Dictionary<ulong, ulong>();
             foreach (var part in parts) hashes.TryAdd(part.Source.Hash, part.Hash);
-            found.Add(new PrefabWater(map.Name, prefab.Key.Scope, sourceMap, common.First(), min, max, hashes));
+            var planes = parts.Where(part => IsWaterPlane(part.Source.Gyaml)).Select(part =>
+            {
+                var (low, high) = Space([part.Source], boxes);
+                return new WaterPlaneArea(part.Source.Hash, low, high);
+            }).ToList();
+            found.Add(new PrefabWater(map.Name, prefab.Key.Scope, sourceMap, common.First(), min, max, hashes, planes));
         }
         return found;
+    }
+
+    /// <summary>
+    /// Whether an actor draws a water surface (<c>Obj_WaterPlane_A_01</c>, <c>Obj_Well_WaterPlane_A_02</c>,
+    /// <c>Obj_WaterPlaneDirty_A_04</c>, <c>Obj_WaterPlaneDynamic_A_01</c>).
+    /// </summary>
+    public static bool IsWaterPlane(string gyaml) => gyaml.Contains("WaterPlane", StringComparison.Ordinal);
+
+    /// <summary>The corners of the space placements fill, lowest and highest on each axis.</summary>
+    static (double[] Min, double[] Max) Space(IEnumerable<ActorPlacement> placements,
+        IReadOnlyDictionary<string, ModelBox> boxes)
+    {
+        double[] min = [double.MaxValue, double.MaxValue, double.MaxValue];
+        double[] max = [double.MinValue, double.MinValue, double.MinValue];
+        foreach (var placement in placements)
+            foreach (var corner in Corners(placement, boxes.GetValueOrDefault(placement.Gyaml)))
+                for (int axis = 0; axis < 3; axis++)
+                {
+                    min[axis] = Math.Min(min[axis], corner[axis]);
+                    max[axis] = Math.Max(max[axis], corner[axis]);
+                }
+        return (min, max);
+    }
+
+    /// <summary>
+    /// Whether a water box of a prefab's source is the prefab's: the box names one of its water planes, or names none
+    /// and lies under one. Without the prefab's planes known, any box in its space.
+    /// </summary>
+    static bool Owns(PrefabWater water, WaterBox box)
+    {
+        if (water.Planes is null) return Inside(box, water.Min, water.Max);
+        if (box.Hash != 0) return water.Planes.Any(plane => plane.Hash == box.Hash);
+        return water.Planes.Any(plane => Inside(box, plane.Min, plane.Max));
+    }
+
+    /// <summary>
+    /// The blocks of a prefab's volume stats without the water that is not its own: a block with water is kept when it
+    /// meets the space under one of its water boxes (from the bottom of the prefab to a block above the surface) or
+    /// one of its planes.
+    /// </summary>
+    static List<KeyValuePair<(int X, int Y, int Z), VolumeStatsFile.Block>> OwnWater(
+        List<KeyValuePair<(int X, int Y, int Z), VolumeStatsFile.Block>> blocks, PrefabWater water,
+        IEnumerable<WaterBox> boxes, int width)
+    {
+        if (water.Planes is null) return blocks;
+        var spaces = boxes.Where(box => Owns(water, box)).Select(box =>
+        {
+            // A turned box: as wide as its diagonal both ways.
+            bool turned = box.Rotation.Any(value => Math.Abs(value) > 1e-4);
+            double half = Math.Sqrt(box.Size[0] * box.Size[0] + box.Size[2] * box.Size[2]) / 2;
+            double hx = turned ? half : Math.Abs(box.Size[0]) / 2, hz = turned ? half : Math.Abs(box.Size[2]) / 2;
+            float[] at = box.Position;
+            return (Min: new[] { at[0] - hx, water.Min[1], at[2] - hz },
+                Max: new[] { at[0] + hx, at[1] + VolumeStatsFile.BlockSize, at[2] + hz });
+        }).Concat(water.Planes.Select(plane => (plane.Min, plane.Max))).ToList();
+        double size = VolumeStatsFile.BlockSize;
+        return blocks.Where(pair =>
+        {
+            if ((VolumeStatsFile.Flags(pair.Value.Record, width) & VolumeStatsFile.Water) == 0) return true;
+            double[] low = [pair.Key.X * size, pair.Key.Y * size, pair.Key.Z * size];
+            return spaces.Any(space => Enumerable.Range(0, 3)
+                .All(axis => low[axis] <= space.Max[axis] && low[axis] + size >= space.Min[axis]));
+        }).ToList();
     }
 
     /// <summary>
@@ -111,6 +183,7 @@ public static class PrefabWaters
         var outputs = new VolumeStatsFile?[ways];
         string? firstSource = null;
         var sources = new Dictionary<(string, int), VolumeStatsFile?>();
+        var waterBoxes = new Dictionary<string, List<WaterBox>>(StringComparer.Ordinal);
         var told = new List<string>();
         // The prefabs that bring water before the story changes it: each way takes their blocks, with water or not.
         var bringing = new List<PrefabWater>();
@@ -125,7 +198,9 @@ public static class PrefabWaters
                 if (!sources.TryGetValue((water.Source, way), out var source))
                     sources[(water.Source, way)] = source = Load(dump, water.Source, states);
                 if (source is null) continue;
-                var blocks = Around(source, water.Min, water.Max);
+                if (!waterBoxes.TryGetValue(water.Source, out var ownBoxes))
+                    waterBoxes[water.Source] = ownBoxes = SourceBoxes(dump, water.Source);
+                var blocks = OwnWater(Around(source, water.Min, water.Max), water, ownBoxes, source.Widths.Block);
                 if (speak && !blocks.Any(pair => (VolumeStatsFile.Flags(pair.Value.Record, source.Widths.Block)
                                                   & VolumeStatsFile.Water) != 0))
                     continue;
@@ -250,7 +325,7 @@ public static class PrefabWaters
     }
 
     /// <summary>
-    /// Puts the water boxes of each prefab's source around it into its blank map's collision file, which is in
+    /// Puts each prefab's own water boxes of its source (<see cref="Owns"/>) into its blank map's collision file, which is in
     /// <paramref name="files"/> already: the boxes are where the player swims. Each is moved exactly as far as its
     /// prefab. One of a water body whose level its source changes (a placement group that moves it, such as the Well's
     /// water that the ocarina lowers) stays in it when that group was carried into the map by as much
@@ -277,7 +352,7 @@ public static class PrefabWaters
                 if (!sources.TryGetValue(water.Source, out var boxes))
                     sources[water.Source] = boxes = SourceBoxes(dump, water.Source);
                 int before = added.Count;
-                foreach (var box in boxes.Where(box => Inside(box, water.Min, water.Max)))
+                foreach (var box in boxes.Where(box => Owns(water, box)))
                 {
                     ulong hash = box.Hash != 0 && water.Hashes?.TryGetValue(box.Hash, out ulong copy) == true ? copy : 0;
                     float[] position = [.. box.Position.Select((value, axis) => (float)(value + water.Offset[axis]))];

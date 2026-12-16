@@ -1262,7 +1262,11 @@ group 0xFFFF and zeros. The Well has 21 boxes: two dirty-water boxes, a water bo
 basin, six `Obj_WaterPlane_A_01`. Market_Child has 3 (a 330 x 100 x 50 m box at the moat and two strips). Every one of
 the 116 files with a known water section reads and writes back byte-identical. Forge: a blank map's collision loses its
 source's boxes (`NewMapLayer`), and the export copies the boxes of a prefab's source around it (`PrefabWaters.AddBoxes`),
-moved exactly by the prefab's offset, out of their water body (group 0), with the copied plane's hash. Only maps with
+moved exactly by the prefab's offset, out of their water body (group 0), with the copied plane's hash. **Whose a box
+is** (the Well's 21, read 2026-12-16): 7 name their water plane; the other 14 (the 8 of the upper pool's body, the 3
+of Room A_01's waterfall pool, the one of `_A_04`'s body, the 2 dirty-water ones) name none, and each lies under one plane
+(`Obj_Well_WaterPlane_A_02`, `_A_03`, `_A_04`, `Obj_WaterPlaneDirty_A_04`). So Forge gives a prefab the boxes that name
+one of its planes and those under one of its planes, not every box in its space. Only maps with
 one collision file (not tiles). **Seen in the game** (owner, 2026-12-14): the Well room prefab in a blank map, after an
 export with these boxes and the volume stats, swam in every pool.
 
