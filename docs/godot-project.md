@@ -145,14 +145,17 @@ in it and returned him to the arrival point over and over ([why](formats.md#new-
 prefabs.** Water planes only draw. Where the player swims is a list of water boxes in the map's collision file, and
 the map's volume stats describe the space near walls ([how](formats.md#new-maps)). A blank map loses its source's
 boxes (the Market's moat), and a prefab placed in it brings both from the map it comes from (`PrefabWaters`): the
-water boxes around it, moved exactly as far as the prefab, at the level they have before any story change; and the
-volume stats around it, in the new map's own `<map>.bpvsts.zs` beside the source's, with source settings that name no
+water boxes of its own water planes, moved exactly as far as the prefab, at the level they have before any story
+change; and the volume stats around it, without water that is not its own, in the new map's own `<map>.bpvsts.zs` beside the source's, with source settings that name no
 variants, a `VolumeStatsAABB` box around them, and a parameter file without `VolumeStatsMode` (which would make the
 game look for tiles). The stats are made of 3.9 m blocks, so they move in steps of 3.90625 m from where the prefab
 stood in its source; a prefab that stands between steps gets a warning with how far to move it. A turned prefab, one
 in a copy of a map, or one in a blank map whose collision is in tiles keeps no water. Files in the mod folder that
 Forge did not write are left as they are, so an older hand-made volume stats file there wins over the export's. Water planes placed alone
-draw but cannot be swum in. Seen in the game (2026-12-14): the Well room in a blank map swims in every pool.
+draw but cannot be swum in. **A prefab brings only its own water:** a room's box can reach over its neighbours' pools
+(the Well's big room, `Well_Room_A_13`, takes in most of the Well, Room A_01's pool among them), so a water box comes
+with the prefab that has the water plane it names, or, naming none, the plane it lies under; a volume stats block with
+water comes only where it meets that water. A prefab whose water planes are all left out brings no water. Seen in the game (2026-12-14): the Well room in a blank map swims in every pool.
 **Water that moves with the story** comes with its prefab too, when every member is in it. The Well's lowered water
 is a placement group (`PhiveHeader/PlacementGroups`, type `ResidentMoveTo`): each water plane with a
 `GroundControlActor_ResidentMoveTo` that moves it between two poses, driven by a flag through the file's `PlgGdTable`

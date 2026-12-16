@@ -12,6 +12,8 @@ public sealed class PrefabWaterTests : IDisposable
     const string PoolBank = "Banc/Market/Zz01_Pool_Child_Static.bcett.byml";
     const string Stats = "Phive/VolumeStats/Market/Zz01_Pool_Child.bpvsts.zs";
     static readonly byte[] Tail = [5, 1, 2, 44];
+    /// <summary>A neighbour's pool, inside the room's box and under none of its water planes.</summary>
+    static readonly float[] Neighbour = [5.5f, 99.5f, 14.5f];
 
     readonly string _root = Path.Combine(Path.GetTempPath(), "forge-water-" + Guid.NewGuid().ToString("N"));
     readonly string _dump;
@@ -69,15 +71,18 @@ public sealed class PrefabWaterTests : IDisposable
             },
         }));
         // The Market's collision has water of its own; the Well's has a pool by the room, of a water body, and a
-        // box far away.
+        // box far away; and a neighbour's pool inside the room's box, one box under no plane of the room's and one
+        // naming another plane.
         Game("Phive/StaticCompoundBody/Market/Market_Child.Nin_Ounce_NVN2.bphsc", CompoundFixture.WithWater(
             CompoundFixture.File(new CompoundFixture.Actor(0x51, [1, 2, 3])),
             new WaterBox(0, [330, 100, 50], [0, 0, 0], [45, 97, 46], 0x1c, 0x4fcf, 0)));
         Game("Phive/StaticCompoundBody/Well/Well.Nin_Ounce_NVN2.bphsc", CompoundFixture.WithWater(
             CompoundFixture.File(new CompoundFixture.Actor(0x61, [1, 2, 3])),
-            new WaterBox(0x22e4, [10, 2.8f, 10], [0, 0, 0], [10, 99.9f, 10], 0x1c, 0, 0xee15, Index: 0),
+            new WaterBox(0x22e4, [4, 2.8f, 4], [0, 0, 0], [10, 99.9f, 10], 0x1c, 0, 0xee15, Index: 0),
             new WaterBox(0, [4, 3, 4], [0, 0.5f, 0], [11, 99f, 9], 0x1c, 0x12, 0),
-            new WaterBox(0, [10, 10, 10], [0, 0, 0], [200, 99.9f, 200], 0x1c, 0x99, 0)));
+            new WaterBox(0, [10, 10, 10], [0, 0, 0], [200, 99.9f, 200], 0x1c, 0x99, 0),
+            new WaterBox(0, [2, 3, 2], [0, 0, 0], Neighbour, 0x1c, 0, 0),
+            new WaterBox(0, [2, 3, 2], [0, 0, 0], [7, 99.5f, 7], 0x1c, 0x13, 0)));
         // The plain file has no water; the variant before the story flag is set has it, the other not.
         Game("Phive/VolumeStats/Well/Well.bpvsts.zs", Source(water: false));
         Game("Phive/VolumeStats/Well/Well_presence_Drain_True.bpvsts.zs", Source(water: false));
@@ -97,13 +102,16 @@ public sealed class PrefabWaterTests : IDisposable
         catch (UnauthorizedAccessException) { }
     }
 
-    /// <summary>The source's stats: a block with the water flag at the room's pool, and one far away.</summary>
+    /// <summary>
+    /// The source's stats: a block with the water flag at the room's pool, one at a neighbour's pool, and one far away.
+    /// </summary>
     static byte[] Source(bool water)
     {
         var file = VolumeStatsFile.Create((-250, -250, -250), (2, 2, 2), (48, 6, 7), Tail);
         file.Blocks[VolumeStatsFile.BlockAt(10, 99.5, 10)] = Block(water ? VolumeStatsFile.Water : 0);
         file.Blocks[VolumeStatsFile.BlockAt(10, 104, 10)] = Block(1);
         file.Blocks[VolumeStatsFile.BlockAt(200, 99.5, 200)] = Block(VolumeStatsFile.Water);
+        file.Blocks[VolumeStatsFile.BlockAt(Neighbour[0], Neighbour[1], Neighbour[2])] = Block(VolumeStatsFile.Water);
         return file.Write();
     }
 
@@ -116,10 +124,11 @@ public sealed class PrefabWaterTests : IDisposable
     DumpFolder Open(bool blank = true) =>
         DumpFolder.Open(_dump).WithNewMaps([new NewMapSource(Pool, "Market_Child", blank)]);
 
-    static List<StampedPart> Placed(DumpFolder dump, double dx, double dy, double dz, string target = PoolBank)
+    static List<StampedPart> Placed(DumpFolder dump, double dx, double dy, double dz, string target = PoolBank,
+        bool plane = true)
     {
         var placements = new PrefabPlacements(dump);
-        return new[] { (0x11ul, "Land_Room"), (0x12ul, "Obj_WaterPlane") }.Select(item =>
+        return new[] { (0x11ul, "Land_Room"), (0x12ul, "Obj_WaterPlane") }.Take(plane ? 2 : 1).Select(item =>
         {
             var source = placements.Find(Well, item.Item1, item.Item2, out _)!;
             return new StampedPart("res://maps/pool.tscn", "Room", item.Item2, Well, source, target, item.Item1 + 0x100,
@@ -274,6 +283,45 @@ public sealed class PrefabWaterTests : IDisposable
         Assert.Equal([$"Work/Phive/VolumeStatsPresenceSettingParam/{Pool}.phive__VolumeStatsPresenceSettingParam.gyml"],
             (List<object?>)param["PresenceSetting"]!);
         Assert.Contains(warnings, warning => warning.Contains("one for each way Well_Drained can be set"));
+    }
+
+    [Fact]
+    public void APrefabBringsOnlyTheWaterOfItsOwnPlanes()
+    {
+        // The room's box takes in a neighbour's pool, which it has no water plane of: the pool stays behind.
+        var dump = Open();
+        var warnings = new List<string>();
+        var waters = PrefabWaters.Of(dump, Placed(dump, 0, 0, 0), warnings);
+        Assert.Equal([0x12ul], Assert.Single(waters).Planes!.Select(plane => plane.Hash));
+        string compound = "Phive/StaticCompoundBody/Market/Zz01_Pool_Child.Nin_Ounce_NVN2.bphsc";
+        var files = new List<(string Path, byte[] Data)> { ("romfs/" + compound, dump.Stored(compound)) };
+
+        PrefabWaters.AddBoxes(dump, waters, files, warnings);
+        var stats = PrefabWaters.Files(dump, dump.NewMaps[0], waters, warnings)
+            .ToDictionary(file => file.Path, file => file.Data)[Stats];
+
+        var boxes = CompoundWater.Read(files[0].Data)!;
+        Assert.Equal([0ul, 0x112ul], boxes.Select(box => box.Hash));
+        Assert.DoesNotContain(boxes, box => box.Position.SequenceEqual(Neighbour));
+        var blocks = VolumeStatsFile.Read(ZstdFrames.Decompress(stats, null)).Blocks;
+        Assert.Contains(VolumeStatsFile.BlockAt(10, 99.5, 10), blocks.Keys);
+        Assert.DoesNotContain(VolumeStatsFile.BlockAt(Neighbour[0], Neighbour[1], Neighbour[2]), blocks.Keys);
+    }
+
+    [Fact]
+    public void APrefabWithoutAWaterPlaneBringsNoWater()
+    {
+        var dump = Open();
+        var warnings = new List<string>();
+        var waters = PrefabWaters.Of(dump, Placed(dump, 0, 0, 0, plane: false), warnings);
+        Assert.Empty(Assert.Single(waters).Planes!);
+        string compound = "Phive/StaticCompoundBody/Market/Zz01_Pool_Child.Nin_Ounce_NVN2.bphsc";
+        var files = new List<(string Path, byte[] Data)> { ("romfs/" + compound, dump.Stored(compound)) };
+
+        PrefabWaters.AddBoxes(dump, waters, files, warnings);
+
+        Assert.Empty(CompoundWater.Read(files[0].Data)!);
+        Assert.Empty(PrefabWaters.Files(dump, dump.NewMaps[0], waters, warnings));
     }
 
     [Fact]
