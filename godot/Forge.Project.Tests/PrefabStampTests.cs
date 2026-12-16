@@ -417,6 +417,194 @@ public sealed class PrefabStampTests : IDisposable
     }
 
     [Fact]
+    public void CarriesAPlacementGroupThatAFlagMovesWithItsMembers()
+    {
+        // The Well's water: a plane and the actor that moves it, one group that the ocarina's flag drives. A second
+        // group has a member no copy placed.
+        string dumpPath = SyntheticDump.Write(Path.Combine(_root, "moving"));
+        static Dictionary<string, object?> Member(string actor, ulong hash, ulong guid, int id) => new()
+        {
+            ["Gyaml"] = actor, ["Hash"] = new BymlU64(hash), ["Translate"] = new List<object?> { 0f, 0f, 0f },
+            ["Phive"] = new Dictionary<string, object?>
+            {
+                ["Placement"] = new Dictionary<string, object?>
+                {
+                    ["GroupGUID"] = new BymlU64(guid), ["GroupID"] = id, ["ID"] = new BymlU64(hash),
+                },
+            },
+        };
+        static List<object?> Trans(float x, float y, float z) => [x, y, z];
+        static Dictionary<string, object?> Group(ulong guid, int id, float y) => new()
+        {
+            ["GroupGUID"] = new BymlU64(guid), ["GroupID"] = id, ["ParentGroupGUID"] = new BymlU64(0),
+            ["ParentLocalID"] = -1, ["Rot"] = Trans(0, 0, 1.5707964f), ["Trans"] = Trans(1, y, 3),
+            ["Type"] = "ResidentMoveTo",
+            ["TypeData"] = new Dictionary<string, object?>
+            {
+                ["MoveSpeed"] = 0.7f, ["RotateBasedMoving"] = false,
+                ["Transforms"] = new List<object?>
+                {
+                    new Dictionary<string, object?> { ["Rot"] = Trans(0, 0, 1.5707964f), ["Trans"] = Trans(1, y, 3) },
+                    new Dictionary<string, object?> { ["Rot"] = Trans(0, 0, 1.5707964f), ["Trans"] = Trans(1, y - 2, 3) },
+                },
+            },
+        };
+        static Dictionary<string, object?> Row(ulong guid) => new()
+        {
+            ["GameDataPath"] = "Work/GameData/Entity/Well_Lowered.gmdentity.json?Well_Lowered",
+            ["GameDataType"] = "Bool", ["PlgGuid"] = new BymlU64(guid),
+        };
+        Write(dumpPath, Static, new Dictionary<string, object?>
+        {
+            ["Actors"] = new List<object?>
+            {
+                Member("Obj_WaterPlane", 0x31, 0x900, 8929), Member("GroundControlActor_ResidentMoveTo", 0x32, 0x900, 8929),
+                Member("Obj_WaterPlane", 0x33, 0x901, 8930), Member("GroundControlActor_ResidentMoveTo", 0x34, 0x901, 8930),
+            },
+            ["PhiveHeader"] = new Dictionary<string, object?>
+            {
+                ["PlacementGroups"] = new List<object?> { Group(0x900, 8929, 100), Group(0x901, 8930, 90) },
+            },
+            ["PlgGdTable"] = new List<object?> { Row(0x900), Row(0x901) },
+        });
+        // The map it goes into has a group of the same number already, and no table of flags.
+        Write(dumpPath, Into, new Dictionary<string, object?>
+        {
+            ["Actors"] = new List<object?>(),
+            ["PhiveHeader"] = new Dictionary<string, object?>
+            {
+                ["PlacementGroups"] = new List<object?> { Group(0x777, 8929, 0) },
+            },
+        });
+        var dump = DumpFolder.Open(dumpPath);
+        StampedPart Placed(string actor, ulong hash, double x, double y, double z, ulong to) =>
+            new("map", "well", $"well/{actor}_{hash:x}", Static,
+                new ActorPlacement { Gyaml = actor, Hash = hash, X = x, Y = y, Z = z }, Into,
+                PrefabStamps.HighBits | to, [(float)(x + 10), (float)y, (float)z]);
+        StampedPart[] parts =
+        [
+            Placed("Obj_WaterPlane", 0x31, 1, 100, 3, 1), Placed("GroundControlActor_ResidentMoveTo", 0x32, 4, 120, 6, 2),
+            Placed("GroundControlActor_ResidentMoveTo", 0x34, 7, 110, 9, 4),
+        ];
+        var warnings = new List<string>();
+
+        var placed = PrefabExport.PlacementGroups(dump, "local/test", parts, warnings);
+
+        var (bank, group) = Assert.Single(placed.Groups);
+        Assert.Equal(Into, bank);
+        // After the map's own group, under a number it has free, and moved as far as the prefab.
+        Assert.Equal((1, GroupHeader.List, 0, true), (group.Index, group.Header, group.RowIndex, group.CreatesRows));
+        Assert.Equal(8930, group.Group["GroupID"]);
+        Assert.Equal(group.Guid, ((BymlU64)group.Group["GroupGUID"]!).Value);
+        Assert.Equal(PrefabStamps.HighBits, group.Guid & PrefabStamps.HighBits);
+        Assert.Equal([11f, 100f, 3f], (List<object?>)group.Group["Trans"]!);
+        var moves = ((List<object?>)((Dictionary<string, object?>)group.Group["TypeData"]!)["Transforms"]!)
+            .Cast<Dictionary<string, object?>>().Select(move => (List<object?>)move["Trans"]!).ToList();
+        Assert.Equal([[11f, 100f, 3f], [11f, 98f, 3f]], moves);
+        var row = Assert.Single(group.Rows);
+        Assert.Equal(group.Guid, ((BymlU64)row["PlgGuid"]!).Value);
+        Assert.Equal("Bool", row["GameDataType"]);
+        // Its members name it; the other group's plane was not placed, so that group is left out and said.
+        Assert.Equal([parts[0].Hash, parts[1].Hash], group.Members);
+        Assert.Equal(group.Guid, ((BymlU64)placed.Members[parts[0].Hash]["GroupGUID"]!).Value);
+        Assert.Equal(8930, placed.Members[parts[1].Hash]["GroupID"]);
+        Assert.False(placed.Members.ContainsKey(parts[2].Hash));
+        Assert.Contains("is left out, because not every member is placed (Obj_WaterPlane)",
+            Assert.Single(warnings));
+
+        // Written at its place in the list, its uint64 of 0 named, and the table made with its row.
+        var changes = new BankChanges();
+        changes.PlacementGroups.Add(group);
+        float[] zero = [0, 0, 0], one = [1, 1, 1];
+        var additions = new Dictionary<string, List<PlacementAddition>>
+        {
+            [Into] = [new(parts[0].Hash, "Obj_WaterPlane", zero, zero, one)],
+        };
+        string mods = Path.Combine(_root, "mods");
+        Assert.True(WriteFolder(mods, "local/test", "test", new Dictionary<string, List<PlacementEdit>>(),
+            additions, changes: new Dictionary<string, BankChanges> { [Into] = changes }));
+        using var grouped = JsonDocument.Parse(File.ReadAllBytes(
+            Path.Combine(mods, "test", "patches", Into) + ".groups.json"));
+        var ops = grouped.RootElement.GetProperty("ops").EnumerateArray()
+            .Select(op => (op.GetProperty("op").GetString(), op.GetProperty("path").GetString(),
+                op.TryGetProperty("type", out var type) ? type.GetString() : null)).ToList();
+        Assert.Equal(("add", "PhiveHeader/PlacementGroups/1", null), ops[0]);
+        Assert.Contains(("set", "PhiveHeader/PlacementGroups/1/ParentGroupGUID", "uint64"), ops);
+        Assert.Contains(("add", "PlgGdTable", null), ops);
+    }
+
+    [Theory]
+    [InlineData(10, true)]
+    [InlineData(14, false)]
+    public void CarriesAPlacementGroupWhoseMembersTwoPrefabsPlacedAsTheyLie(float apart, bool carried)
+    {
+        // Two rooms of the Well: the water plane in one prefab, the actor that moves it in the other. Placed as they
+        // lie in the Well (both moved 10 in x), the group goes once; moved apart, it is left out and said why.
+        string dumpPath = SyntheticDump.Write(Path.Combine(_root, $"rooms{apart}"));
+        static Dictionary<string, object?> Member(string actor, ulong hash) => new()
+        {
+            ["Gyaml"] = actor, ["Hash"] = new BymlU64(hash), ["Translate"] = new List<object?> { 0f, 0f, 0f },
+            ["Phive"] = new Dictionary<string, object?>
+            {
+                ["Placement"] = new Dictionary<string, object?>
+                {
+                    ["GroupGUID"] = new BymlU64(0x900), ["GroupID"] = 8931, ["ID"] = new BymlU64(hash),
+                },
+            },
+        };
+        Write(dumpPath, Static, new Dictionary<string, object?>
+        {
+            ["Actors"] = new List<object?>
+            {
+                Member("Obj_WaterPlane", 0x31), Member("GroundControlActor_ResidentMoveTo", 0x32),
+            },
+            ["PhiveHeader"] = new Dictionary<string, object?>
+            {
+                ["PlacementGroups"] = new List<object?>
+                {
+                    new Dictionary<string, object?>
+                    {
+                        ["GroupGUID"] = new BymlU64(0x900), ["GroupID"] = 8931, ["ParentGroupGUID"] = new BymlU64(0),
+                        ["Trans"] = new List<object?> { 1f, 100f, 3f }, ["Type"] = "ResidentMoveTo",
+                    },
+                },
+            },
+        });
+        Write(dumpPath, Into, new Dictionary<string, object?> { ["Actors"] = new List<object?>() });
+        var dump = DumpFolder.Open(dumpPath);
+        StampedPart Placed(string scope, string actor, ulong hash, double x, float by, ulong to) =>
+            new("map", scope, $"{scope}/{actor}", Static,
+                new ActorPlacement { Gyaml = actor, Hash = hash, X = x, Y = 100, Z = 3 }, Into,
+                PrefabStamps.HighBits | to, [(float)x + by, 100f, 3f]);
+        StampedPart[] parts =
+        [
+            Placed("room13", "Obj_WaterPlane", 0x31, 1, apart, 1),
+            Placed("room01", "GroundControlActor_ResidentMoveTo", 0x32, 5, 10, 2),
+            Placed("room01", "Obj_Pot", 0x40, 8, 10, 3),
+        ];
+        var warnings = new List<string>();
+
+        var placed = PrefabExport.PlacementGroups(dump, "local/test", parts, warnings);
+
+        if (carried)
+        {
+            var (_, group) = Assert.Single(placed.Groups);
+            Assert.Equal([parts[0].Hash, parts[1].Hash], group.Members);
+            Assert.Equal([11f, 100f, 3f], (List<object?>)group.Group["Trans"]!);
+            Assert.Equal(2, placed.Members.Count);
+            Assert.Empty(warnings);
+        }
+        else
+        {
+            Assert.Empty(placed.Groups);
+            Assert.Empty(placed.Members);
+            Assert.All(warnings, warning => Assert.Contains("not moved as far as this prefab", warning));
+            Assert.Contains(warnings, warning => warning.StartsWith("room01:")
+                && warning.Contains("Obj_WaterPlane of it is placed by room13"));
+        }
+    }
+
+    [Fact]
     public void KnowsWhichValuesAnAddedItemKeepsTheTypeOf()
     {
         foreach (object? kept in new object?[] { null, true, "a", 1, 1.5f, 1L << 40, new BymlU64(1UL << 63),

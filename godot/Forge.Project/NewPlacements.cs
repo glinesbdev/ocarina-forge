@@ -75,6 +75,8 @@ public static class NewPlacements
                 .Concat((change?.Groups ?? []).SelectMany(group => Entries(group.Group.GetValueOrDefault("References")))
                     .Select(reference => PlacementMap.Hash(reference.GetValueOrDefault("Reference"))))
                 .Concat((change?.Lists ?? []).SelectMany(item => item.Members))
+                // (a placement group's members, named by the file's own header)
+                .Concat((change?.PlacementGroups ?? []).SelectMany(item => item.Members))
                 // (what the file's new placements link to themselves)
                 .Concat(list.SelectMany(placed => Entries(placed.Extra?.GetValueOrDefault("Links")))
                     .Select(link => PlacementMap.Hash(link.GetValueOrDefault("Dst"))))

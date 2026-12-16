@@ -202,12 +202,15 @@ public sealed class NewMapsTests : IDisposable
         {
             // Bare, with a collision row, linked to the map's own placement, and a link's two ends among the new ones.
             [Bank] = [Placed(0x4000000000000001), Placed(0x4000000000000002, 2), Placed(0x4000000000000003),
-                Placed(0x4000000000000005, extra: links), Placed(0x4000000000000006)],
+                Placed(0x4000000000000005, extra: links), Placed(0x4000000000000006), Placed(0x4000000000000007)],
             // A map with no dynamic file keeps it, with a warning.
             [market] = [Placed(0x4000000000000004)],
         };
         var changes = new Dictionary<string, LongshotPackage.BankChanges> { [Bank] = new() };
         changes[Bank].Links.Add(new LongshotPackage.PlacementLink(0x4000000000000003, 0xa02, Rail: false));
+        // A member of a placement group stays with its group, which the static file's header names.
+        changes[Bank].PlacementGroups.Add(new LongshotPackage.PlacementGroupAddition(0x900,
+            new Dictionary<string, object?>(), [], [0x4000000000000007], 0, LongshotPackage.GroupHeader.List, 0, false));
         var warnings = new List<string>();
 
         NewPlacements.ToDynamicLayer(DumpFolder.Open(_dump), additions, changes, warnings);
@@ -215,7 +218,8 @@ public sealed class NewMapsTests : IDisposable
         Assert.Equal([0x4000000000000001ul], additions[dynamic].Select(placed => placed.Hash));
         // (the anchor stays with the placement that links to it: a link from the static file to the dynamic one finds
         // nothing, and an event that follows it crashes the game)
-        Assert.Equal([0x4000000000000002ul, 0x4000000000000003, 0x4000000000000005, 0x4000000000000006],
+        Assert.Equal([0x4000000000000002ul, 0x4000000000000003, 0x4000000000000005, 0x4000000000000006,
+                0x4000000000000007],
             additions[Bank].Select(placed => placed.Hash));
         Assert.Equal([0x4000000000000004ul], additions[market].Select(placed => placed.Hash));
         Assert.Equal(2, warnings.Count);
