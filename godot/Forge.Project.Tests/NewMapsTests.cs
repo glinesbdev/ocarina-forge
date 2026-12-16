@@ -58,7 +58,27 @@ public sealed class NewMapsTests : IDisposable
                     ["Gyaml"] = "DestinationAnchor", ["Hash"] = new BymlU64(0xe03), ["Name"] = "HorsePos",
                     ["Translate"] = new List<object?> { 30f, 0f, 33f },
                 },
+                // Its trigger, the box the player walks into, tied to it by a logic group.
+                new Dictionary<string, object?>
+                {
+                    ["Gyaml"] = "Area", ["Hash"] = new BymlU64(0xe04),
+                    ["Translate"] = new List<object?> { 30f, 0f, 28f },
+                    ["Scale"] = new List<object?> { 5.5f, 5f, 11f },
+                },
             ]).ToList(),
+            ["AiGroups"] = new List<object?>
+            {
+                new Dictionary<string, object?>
+                {
+                    ["Hash"] = new BymlU64(0x6a5),
+                    ["Logic"] = "Logic/Module/Common_FieldDungeonEntranceSet/Common_FieldDungeonEntranceSet_1.logic.module.ain",
+                    ["References"] = new List<object?>
+                    {
+                        new Dictionary<string, object?> { ["Id"] = "Area_1", ["Path"] = "Area_1", ["Reference"] = new BymlU64(0xe04) },
+                        new Dictionary<string, object?> { ["Id"] = "Exit_1", ["Path"] = "Exit_1", ["Reference"] = new BymlU64(0xe01) },
+                    },
+                },
+            },
             ["FilePath"] = "Work/Banc/Scene/KokiriForest/KokiriForest_Child.bcett.json",
         }));
         Game("Banc/GameBancParam/KokiriForest_Child.game__banc__GameBancParam.bgyml", BymlWriter.Dump(
@@ -163,12 +183,26 @@ public sealed class NewMapsTests : IDisposable
         const string market = "Banc/Market/Market_Child_Static.bcett.byml";
         string dynamic = Bank.Replace("_Static.", "_Dynamic.");
         Game(dynamic, BymlWriter.Dump(new Dictionary<string, object?> { ["Actors"] = new List<object?>() }));
-        static LongshotPackage.PlacementAddition Placed(ulong hash, uint? srt = null) =>
-            new(hash, "Land_Wall_A_01", [0, 0, 0], [0, 0, 0], [1, 1, 1], SrtHash: srt);
+        static LongshotPackage.PlacementAddition Placed(ulong hash, uint? srt = null,
+            IReadOnlyDictionary<string, object?>? extra = null) =>
+            new(hash, "Land_Wall_A_01", [0, 0, 0], [0, 0, 0], [1, 1, 1], SrtHash: srt, Extra: extra);
+        // A shopkeeper that links to its anchor, as a prefab brings them: the anchor has no link of its own.
+        var links = new Dictionary<string, object?>
+        {
+            ["Links"] = new List<object?>
+            {
+                new Dictionary<string, object?>
+                {
+                    ["Dst"] = new BymlU64(0x4000000000000006), ["Gyaml"] = "Reference", ["Name"] = "Reference",
+                    ["Src"] = new BymlU64(0x4000000000000005),
+                },
+            },
+        };
         var additions = new Dictionary<string, List<LongshotPackage.PlacementAddition>>
         {
-            // Bare, with a collision row, and linked to the map's own placement.
-            [Bank] = [Placed(0x4000000000000001), Placed(0x4000000000000002, 2), Placed(0x4000000000000003)],
+            // Bare, with a collision row, linked to the map's own placement, and a link's two ends among the new ones.
+            [Bank] = [Placed(0x4000000000000001), Placed(0x4000000000000002, 2), Placed(0x4000000000000003),
+                Placed(0x4000000000000005, extra: links), Placed(0x4000000000000006)],
             // A map with no dynamic file keeps it, with a warning.
             [market] = [Placed(0x4000000000000004)],
         };
@@ -179,7 +213,10 @@ public sealed class NewMapsTests : IDisposable
         NewPlacements.ToDynamicLayer(DumpFolder.Open(_dump), additions, changes, warnings);
 
         Assert.Equal([0x4000000000000001ul], additions[dynamic].Select(placed => placed.Hash));
-        Assert.Equal([0x4000000000000002ul, 0x4000000000000003], additions[Bank].Select(placed => placed.Hash));
+        // (the anchor stays with the placement that links to it: a link from the static file to the dynamic one finds
+        // nothing, and an event that follows it crashes the game)
+        Assert.Equal([0x4000000000000002ul, 0x4000000000000003, 0x4000000000000005, 0x4000000000000006],
+            additions[Bank].Select(placed => placed.Hash));
         Assert.Equal([0x4000000000000004ul], additions[market].Select(placed => placed.Hash));
         Assert.Equal(2, warnings.Count);
         Assert.Contains(warnings, warning => warning.StartsWith(Bank) && warning.Contains("linked or grouped"));
@@ -218,11 +255,11 @@ public sealed class NewMapsTests : IDisposable
             		return
             	print("tree under ", tree.get_parent().name)
             	tree.position = Vector3(40, 0, 2)
-            	# The start point moved, a new one made by duplicating it, and the exit moved with its anchors.
+            	# The start point moved, a new one made by duplicating it, and the exit moved with its anchors and trigger.
             	var start = find(root, "Start_Forest")
             	var gate_here = find(root, "Exit_Gate")
-            	if start == null or gate_here == null or find(gate_here, "Anchor_HorsePos") == null:
-            		printerr("no start point, exit or anchor")
+            	if start == null or gate_here == null or find(gate_here, "Anchor_HorsePos") == null or find(gate_here, "Trigger_e04") == null:
+            		printerr("no start point, exit, anchor or trigger")
             		quit(1)
             		return
             	print("start under ", start.get_parent().name)
@@ -281,8 +318,8 @@ public sealed class NewMapsTests : IDisposable
             .Select(File.ReadAllText).ToList();
         string moved = Assert.Single(patches, text => text.Contains("a05\""));
         Assert.Contains("Zz01_ForgeWoods_Child_Static", moved);
-        // The start point, the exit and its anchors moved in the new map's file.
-        foreach (string hash in new[] { "a01\"", "e01\"", "e02\"", "e03\"" }) Assert.Contains(hash, moved);
+        // The start point, the exit, its anchors and its trigger moved in the new map's file.
+        foreach (string hash in new[] { "a01\"", "e01\"", "e02\"", "e03\"", "e04\"" }) Assert.Contains(hash, moved);
         string added = Assert.Single(patches, text => text.Contains("\"Arrive\""));
         Assert.Contains("Zz01_ForgeWoods_Child", added);
         // Where the player arrives: the new map's moved start, under every name that stood there, and the new one.
@@ -357,10 +394,10 @@ public sealed class NewMapsTests : IDisposable
             }
             Assert.True(PatchValues.Same(Byml.Load(dump.Read(to)), made), to);
         }
-        // The blank map keeps its start point and its exit, and the exit only its links to what is kept.
+        // The blank map keeps its start point and its exit with the anchors it links to: the 299 trees go.
         var blank = JsonNode.Parse(result.Files.Single(file =>
             file.Path == $"{NewMapExport.Patches}/Banc/KokiriForest/Zz02_Empty_Child_Static.bcett.byml.json").Data)!;
-        Assert.True(blank["ops"]!.AsArray().Count(op => (string?)op!["op"] == "remove") >= 300);
+        Assert.True(blank["ops"]!.AsArray().Count(op => (string?)op!["op"] == "remove") == 299);
 
         // The tables gain each map's entry by a patch, made from its source's, not a whole copy of the game's file.
         var table = JsonNode.Parse(result.Files.Single(file =>

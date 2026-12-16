@@ -78,7 +78,8 @@ public static class BakedCollisionCopy
                 path = Covering(BakedCollision.Files(dump, copy.Bank).ToList(), copy.To.Translate);
                 if (!originals.TryGetValue(path, out var original))
                     originals.Add(path, original = CompoundFile.Parse(dump.Read(path)));
-                var bodies = Copied(original, actors, copy);
+                var bodies = Copied(original, actors, copy,
+                    copy.Source is { } from ? maps.Actors(from.Bank) : null);
                 if (!growing.TryGetValue(path, out var target))
                     growing.Add(path, target = (CompoundFile.Parse(files.GetValueOrDefault(path) ?? dump.Read(path)), []));
                 bool taken = bodies is null;
@@ -119,8 +120,9 @@ public static class BakedCollisionCopy
     /// The bodies a new placement gets from a placement like it in the file, at its own place. Null when the file has
     /// none to copy.
     /// </summary>
+    /// <param name="sources">The placements of the copied placement's own file, when it names one.</param>
     static List<CompoundFile.NewBody>? Copied(CompoundFile file, IReadOnlyDictionary<ulong, ActorPlacement> actors,
-        CollisionCopy copy)
+        CollisionCopy copy, IReadOnlyDictionary<ulong, ActorPlacement>? sources = null)
     {
         ActorPlacement like;
         // The placement copied, when this file holds its collision.
@@ -128,6 +130,24 @@ public static class BakedCollisionCopy
             && file.BodiesOf(source.Hash).Count > 0)
         {
             like = own;
+        }
+        else if (copy.Source is { } gone && !actors.ContainsKey(gone.Hash)
+            && sources?.GetValueOrDefault(gone.Hash) is { } game && game.Gyaml == copy.Name
+            && file.BodiesOf(gone.Hash) is { Count: > 0 } held)
+        {
+            // A blank map's file is its source's, with the bodies of the placements it took out sunk below the map
+            // (NewMapSource.Depth): a piece of that source map placed in it again takes those bodies, from where they
+            // were sunk. A shape another map's file shares with others cannot be brought (docs/formats.md).
+            var at = CollisionPose.Of(game);
+            var sunk = at with { Translate = [at.Translate[0], at.Translate[1] - NewMapSource.Depth, at.Translate[2]] };
+            var pose = AtPose(held, at) ? at : AtPose(held, sunk) ? sunk : null;
+            if (pose is null)
+                throw new ImportException($"the collision of 0x{gone.Hash.ToString("x16", CultureInfo.InvariantCulture)} "
+                    + "in this file is not where its placement is, so it cannot be copied");
+            if (file.Grouped(gone.Hash))
+                throw new ImportException($"the collision to copy, of 0x{gone.Hash.ToString("x16", CultureInfo.InvariantCulture)}, "
+                    + "belongs to a group of placements");
+            return Placed(held, pose, copy.To);
         }
         else
         {

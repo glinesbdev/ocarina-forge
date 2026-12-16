@@ -1160,6 +1160,19 @@ marked corrupted; renamed to sort after every row (`Zz...`), the same save loade
 `set`) leads to it, with the start point named as before. Dream World stages (`DarkLinkStage`, `EnemyMuseum`) are
 black through a door, the game's own as much as a copy: they are entered by sleeping in a bed (`LinkSleepInBed`).
 
+**Left by an exit: what fires it.** An exit (`FieldAndDungeonEntranceEventRequestActor`) has no shape of its own: its
+pack holds an AI (`BancChangeEventRequest`) and blackboard settings, no Phive shape, and the map's compound has no body
+for it. The player sets it off by walking into an `Area` (a box: its `Scale`), which an `AiGroups` entry ties to it
+(`Logic/Module/Common_FieldDungeonEntranceSet/Common_FieldDungeonEntranceSet_bad1.logic.module.ain`, `References`: the
+area and the exit, nothing else). Market's exit to Hyrule Castle (`0xf49d9a2b2f5510eb`) stands at y 112, its area
+(`0x905d7331a7f1f607`, scale 5.5 × 5 × 11) at y 99.7 on the road below. The exit also links to two `DestinationAnchor`s
+(`FieldDungeonEntranceGo`, where the player walks on leaving; `HorsePos`), and a `ChangeBancBeforehandAnchor` links to
+it (`LoadRadius` 50: the next map loads beforehand). A blank map that kept the exit but none of these: walking where the
+exit was moved to did nothing (owner, 2026-12-15). So a blank map keeps, for each exit, its anchors, that anchor and the
+group with its area, and Forge shows the area under the exit so it moves with it. With them kept, and the exit and its
+area moved into a Well room in a blank Market, walking into the area led to Hyrule Castle (owner, 2026-12-15, Longshot
+`main` 4c0213675 test build).
+
 **Changed like any map.** In the copy: added `Obj_Pot_A_01` placements drew and broke; unbaked mushrooms removed were
 gone; a removed baked piece (`Land_LostWood_WoodTunnel_A_01`) **stopped being drawn**, the cliff behind it showing (so
 the lighting bake does not draw pieces of itself), its collision staying in the tile; an added copy of a baked piece
@@ -1176,7 +1189,10 @@ the same keeps the file valid: no box changes size, so no node needs another. Fo
 a blank map (10 km down), but for the bodies of the placements the map keeps: an area such as an exit takes its trigger
 from its body (KeroJester's map notes: music zones' areas did not play on new maps for this reason). With some bodies
 kept, the sunk instances' leaf boxes move and every inner node is made again from its children. Played on 2026-12-14
-(below): a blank Market with its bodies 10 km down, outside the ±1000 m world box, plays.
+(below): a blank Market with its bodies 10 km down, outside the ±1000 m world box, plays. A piece of the source map
+placed in its blank map again (a prefab of Market in a blank Market) takes its own sunk bodies, moved to where it now
+stands: bringing them from the game's file instead failed for `Land_HrlCity_Shop_Inside_C`, whose `hknpConvexShape`
+shares its data with others, and the shop had no floor (owner, 2026-12-15).
 
 **The source's volume stats return the player** (owner's tests over the bridge, 2026-12-14). `Phive/VolumeStats/<area>/<map>_X<i>_Z<j>.bpvsts.zs`
 (about 200 KB each, a `Phive` header, origin (-500, -500, -500); 16 tiles for the Market) with a

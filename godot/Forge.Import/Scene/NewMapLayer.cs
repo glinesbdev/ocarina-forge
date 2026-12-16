@@ -28,7 +28,8 @@ internal sealed class NewMapLayer
 {
     /// <summary>
     /// Actors a blank map keeps: its start points, which exits name, and those that run the whole map. Its exits stay
-    /// too. Everything else, pieces, objects, characters, areas, anchors and rails, is taken out.
+    /// too, with what fires them (see ExitParts). Everything else, pieces, objects, characters, areas, anchors and
+    /// rails, is taken out.
     /// </summary>
     internal static readonly string[] Kept =
     [
@@ -222,18 +223,21 @@ internal sealed class NewMapLayer
 
     /// <summary>
     /// A blank map's placement file: the actors it keeps (see <see cref="Kept"/>), with their links to what is gone
-    /// taken out, no rails and no logic groups, and the lists of placements holding only kept ones.
+    /// taken out, no rails, no logic groups but its exits' triggers, and the lists of placements holding only kept ones.
     /// </summary>
     internal static void Clear(Dictionary<string, object?> root)
     {
         var kept = new HashSet<ulong>();
+        var exitGroups = new List<object?>();
         if (root.GetValueOrDefault("Actors") is List<object?> actors)
         {
             // Exits stay too, so there is a way out: they lead where the shell's led until the user points them on.
+            // An exit fires through what it comes with, so that stays as well: its trigger (see ExitParts).
+            var parts = ExitParts(root, actors, exitGroups);
             actors.RemoveAll(item => item is not Dictionary<string, object?> actor
                 || actor.GetValueOrDefault("Gyaml") is not string gyaml
-                || !(Keeps(gyaml) || actor.GetValueOrDefault("Dynamic") is Dictionary<string, object?> settings
-                    && (settings.ContainsKey("NextBancParamNameChild") || settings.ContainsKey("NextBancParamNameAdult"))));
+                || !(Keeps(gyaml) || IsExit(actor)
+                    || Hash(actor.GetValueOrDefault("Hash")) is { } hash && parts.Contains(hash)));
             foreach (var actor in actors.OfType<Dictionary<string, object?>>())
                 if (Hash(actor.GetValueOrDefault("Hash")) is { } hash) kept.Add(hash);
             foreach (var actor in actors.OfType<Dictionary<string, object?>>())
@@ -248,7 +252,8 @@ internal sealed class NewMapLayer
             }
         }
         root.Remove("Rails");
-        root.Remove("AiGroups");
+        if (exitGroups.Count > 0) root["AiGroups"] = exitGroups;
+        else root.Remove("AiGroups");
         foreach (string key in new[] { "SimultaneousGroups", "FarDeleteGroups" })
         {
             if (root.GetValueOrDefault(key) is not List<object?> groups) continue;
@@ -261,6 +266,60 @@ internal sealed class NewMapLayer
 
     internal static bool Keeps(string gyaml) => Kept.Contains(gyaml, StringComparer.Ordinal)
         || gyaml.StartsWith("BGM", StringComparison.Ordinal);
+
+    /// <summary>Whether a placement leads to another map, as an exit does.</summary>
+    static bool IsExit(Dictionary<string, object?> actor) =>
+        actor.GetValueOrDefault("Dynamic") is Dictionary<string, object?> settings
+        && (settings.ContainsKey("NextBancParamNameChild") || settings.ContainsKey("NextBancParamNameAdult"));
+
+    /// <summary>
+    /// What a file's exits need to work, which a blank map keeps with them: the anchors an exit links to (where the
+    /// player walks on leaving, where the horse waits), the anchor linking to it that loads the next map beforehand,
+    /// and the logic group that fires it (<c>Common_FieldDungeonEntranceSet</c>: an exit and its trigger, an
+    /// <c>Area</c> the player walks into; without it the exit never fires, seen on 2026-12-15). A group is kept only
+    /// when it holds nothing else, so nothing it names is gone; the kept groups are added to <paramref name="groups"/>.
+    /// </summary>
+    static HashSet<ulong> ExitParts(Dictionary<string, object?> root, List<object?> actors, List<object?> groups)
+    {
+        var byHash = new Dictionary<ulong, Dictionary<string, object?>>();
+        foreach (var actor in actors.OfType<Dictionary<string, object?>>())
+            if (Hash(actor.GetValueOrDefault("Hash")) is { } hash) byHash.TryAdd(hash, actor);
+        var exits = byHash.Where(pair => IsExit(pair.Value)).Select(pair => pair.Key).ToHashSet();
+        string GyamlOf(ulong hash) =>
+            byHash.TryGetValue(hash, out var actor) ? actor.GetValueOrDefault("Gyaml") as string ?? "" : "";
+        var parts = new HashSet<ulong>();
+        foreach (var (hash, actor) in byHash)
+            foreach (ulong to in LinksOf(actor))
+            {
+                if (exits.Contains(hash) && GyamlOf(to) == "DestinationAnchor") parts.Add(to);
+                if (exits.Contains(to) && GyamlOf(hash) == "ChangeBancBeforehandAnchor") parts.Add(hash);
+            }
+        if (root.GetValueOrDefault("AiGroups") is List<object?> all)
+            foreach (var group in all.OfType<Dictionary<string, object?>>())
+            {
+                var references = (group.GetValueOrDefault("References") as List<object?> ?? [])
+                    .OfType<Dictionary<string, object?>>().ToList();
+                var members = references.Select(reference => Hash(reference.GetValueOrDefault("Reference")))
+                    .ToList();
+                if (references.Count == 0 || references.Any(PlacementMap.IsModule)
+                    || members.Any(member => member is null) || !members.Any(member => exits.Contains(member!.Value))
+                    || !members.All(member => exits.Contains(member!.Value) || IsTrigger(GyamlOf(member.Value))))
+                    continue;
+                groups.Add(group);
+                foreach (var member in members) parts.Add(member!.Value);
+            }
+        return parts;
+    }
+
+    /// <summary>Whether an actor is an area the player walks into, such as an exit's trigger.</summary>
+    internal static bool IsTrigger(string gyaml) => gyaml == "Area";
+
+    static IEnumerable<ulong> LinksOf(Dictionary<string, object?> actor)
+    {
+        if (actor.GetValueOrDefault("Links") is not List<object?> links) yield break;
+        foreach (var link in links.OfType<Dictionary<string, object?>>())
+            if (Hash(link.GetValueOrDefault("Dst")) is { } to) yield return to;
+    }
 
     static ulong? Hash(object? value) => value switch
     {

@@ -124,7 +124,8 @@ map. It exports only as copies of the game's files, so **a mod with a new map wo
    `newMaps`). For a copy, leave its start point as it is. For a blank map, set `NextStartPosName` to one of the
    shell's start points, such as `Market_Entrance` or `EntrancePos`, and `NextEventName` to `Dm_SY_BancChangeArrive`.
    Move that start point (`Actors/<area>/StartPoints`) onto what you built, or add one. A blank map keeps its shell's
-   exits, so there is a way out: move one into what you built and point it where you like.
+   exits, so there is a way out: move one into what you built and point it where you like. Its trigger (the box the
+   player walks into, `Trigger_...` under the exit) moves with it; check that the box reaches the floor there.
 6. **Export Longshot Mod…** to a profile's `mods` folder, with **Use game files where patches cannot** on. The Output
    panel says once for each new map that it was written as copies of the game's files.
 
@@ -136,7 +137,7 @@ sorts after the game's maps and after the new maps made before it. A name is nev
 **In the project.** `newMaps` in `.ocarina/project.json` lists each map: `name`, `label`, `from`, and `kind` (`copy` or
 `blank`). Forge serves the map's files from its source's in the dump under the new name (`DumpFolder.WithNewMaps`,
 `NewMapLayer`): the placement and parameter files with their own paths renamed, and for a blank map with only the start
-points, exits and whole-map actors (sound, music, location, light) left and every other collision body moved 10 km below the map. The kept placements keep their bodies: an area such as an exit takes its trigger shape from them.
+points, exits and whole-map actors (sound, music, location, light) left and every other collision body moved 10 km below the map. The kept placements keep their bodies. Each exit keeps what makes it work: the anchors it links to, the anchor that loads the next map beforehand, and its trigger, an `Area` with the logic group that ties the two (see [Exits and start points](#exits-and-start-points)).
 A blank map also leaves out its source's volume stats (`Phive/VolumeStats`) and plant placements
 (`Foliage/Placement`), and its parameter file loses `HeightMapParam`: these describe the source's pieces where they
 stood, and with the volume stats the game took Link standing where one of the Market's buildings had been for stuck
@@ -221,6 +222,13 @@ anchors it links to (`Anchor_FieldDungeonEntranceGo`, where the player walks on 
 Change a value in the Inspector (Metadata, `ocarina_params`) and export: the mod gets a patch of those settings. Move
 the marker to move the exit; its anchors move with it, or move one of them on its own. An exit cannot be copied yet (the
 export warns); move one the map has. A deleted marker leaves the exit as the game has it.
+
+**An exit fires where its trigger is, not where the exit stands.** The exit is a request for the map change; the player
+sets it off by walking into a box, an `Area` placement, which a logic group (`Common_FieldDungeonEntranceSet`) ties to
+the exit (Market's exit to Hyrule Castle stands 12 m above its box). Forge shows that box as `Trigger_<hash>` under the
+exit, beside its anchors: it moves with the exit, and it can be moved or scaled on its own (scaling the marker
+scales the box) to fit where you put the exit. A map made by a Forge from before 2026-12-15 has no trigger markers until it is built
+again; its exits still fire from their triggers where the game has them.
 
 **Start points** are under `Actors/<area>/StartPoints`, named `Start_` and their name (`Start_Market_Entrance`), or their
 hash when they have none. An exit names one in its `NextStartPosName`. Where the player arrives is in the game's start
