@@ -263,6 +263,55 @@ public sealed class PrefabStampTests : IDisposable
     }
 
     [Fact]
+    public void SaysWhichGroupsAreOffThoughEveryMemberIsPlaced()
+    {
+        var dump = Grouped();
+        ActorPlacement bed = Actor("Obj_Bed", 2), request = Actor("Request", 1);
+        // "a" has every member and leaves the group off, and "b" lacks the request. A part moved out of every prefab
+        // node belongs to none, and a node of another map asking for the group says nothing of this one.
+        StampedPart[] parts = [Part("a", bed, 11), Part("a", request, 10), Part("b", bed, 21), Part("", bed, 41),
+            Part("", request, 40)];
+        var warnings = new List<string>();
+
+        PrefabExport.GroupsLeftOff(dump, [new("other", "c", Static, 7)], parts, warnings);
+
+        // Another node of the same map that adds the group, as a second Well room does, leaves nothing to say.
+        var none = new List<string>();
+        PrefabExport.GroupsLeftOff(dump, [new("map", "c", Static, 7)],
+            [.. parts, Part("c", bed, 31), Part("c", request, 30)], none);
+        Assert.Empty(none);
+        Assert.Equal("a: a logic group is off though every member is placed, so the game runs none of that logic (a "
+            + "door such a group opens stays shut): Common_Bed_1a (Obj_Bed, Request). Turn on those the parts need in "
+            + "the prefab's settings.", Assert.Single(warnings));
+    }
+
+    [Fact]
+    public void NamesGroupsOfOneNameOnceWithHowMany()
+    {
+        string root = SyntheticDump.Write(Path.Combine(_root, "gimmicks"));
+        static Dictionary<string, object?> Group(ulong hash, ulong member) => new()
+        {
+            ["Hash"] = new BymlU64(hash), ["Logic"] = "Logic/Module/Gimmick/Gimmick_Web_1a.logic.module.ain",
+            ["References"] = new List<object?>
+            {
+                new Dictionary<string, object?> { ["Id"] = "Web", ["Path"] = "Web", ["Reference"] = new BymlU64(member) },
+            },
+        };
+        Write(root, Static, new Dictionary<string, object?>
+        {
+            ["Actors"] = new List<object?> { Placement("Web", 1), Placement("Web", 2) },
+            ["AiGroups"] = new List<object?> { Group(7, 1), Group(8, 2) },
+        });
+        var warnings = new List<string>();
+
+        PrefabExport.GroupsLeftOff(DumpFolder.Open(root), [],
+            [Part("a", Actor("Web", 1), 11), Part("a", Actor("Web", 2), 12)], warnings);
+
+        Assert.Contains("2 logic groups are off", Assert.Single(warnings));
+        Assert.Contains("): Gimmick_Web_1a (Web) x2. Turn on", warnings[0]);
+    }
+
+    [Fact]
     public void SaysWhenACopyHasPartsButNoneOfItsGroups()
     {
         var dump = Grouped();

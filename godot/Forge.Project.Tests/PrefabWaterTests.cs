@@ -185,6 +185,24 @@ public sealed class PrefabWaterTests : IDisposable
     }
 
     [Fact]
+    public void APrefabBringingWaterTwiceIsNamedOnce()
+    {
+        var dump = Open();
+        var warnings = new List<string>();
+        var water = Assert.Single(PrefabWaters.Of(dump, Placed(dump, 0.5, -1, 2), warnings));
+        string compound = "Phive/StaticCompoundBody/Market/Zz01_Pool_Child.Nin_Ounce_NVN2.bphsc";
+        var files = new List<(string Path, byte[] Data)> { ("romfs/" + compound, dump.Stored(compound)) };
+        // The same prefab's water from a second of its parts' files, elsewhere so that none of it is the first's.
+        var waters = new[] { water, water with { Offset = [water.Offset[0], water.Offset[1], water.Offset[2] + 100] } };
+
+        PrefabWaters.AddBoxes(dump, waters, files, warnings);
+
+        Assert.Equal(4, CompoundWater.Read(files[0].Data)!.Count);
+        string told = Assert.Single(warnings, warning => warning.Contains("water boxes of"));
+        Assert.Contains("water boxes of Room (4) are", told);
+    }
+
+    [Fact]
     public void WaterThatACarriedGroupMovesStaysInItsBody()
     {
         // The pool's box is of the water body 0xee15, the placement group that lowers it, which came with the prefab.

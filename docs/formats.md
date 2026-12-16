@@ -1281,10 +1281,12 @@ the blank map's placement file was served "made of the mods' copies", with no op
 - An asset patch (`.lspatch`) applies only to the game's own file at the same path, so the changed collision file of a
   new map still ships whole.
 
-**Static layers** (KeroJester's map notes, §80j, §86; not yet checked here): a static placement is drawn only through
-its row in the compound file, and **one static placement without `SRTHash` hides the whole static layer**; the dynamic
-layer takes anything. Forge's export puts a new placement bound for a static file in the dynamic one when it gets no
-row in the baked collision.
+**Static layers** (KeroJester's map notes, §80j, §86): a static placement is drawn only through its row in the
+compound file (not checked here), and one static placement without `SRTHash` hides the whole static layer. **The game
+did not show the second (2026-12-16):** a blank Market's static file held 186 new placements without `SRTHash` (areas,
+anchors, shutters, water planes, enemies) beside the Well room's, which had a row; the room drew, was solid and its
+water lowered. The dynamic layer takes anything. Forge's export puts a new placement bound for a static file in the
+dynamic one when it gets no row in the baked collision, unless it is linked or grouped with the static file's.
 
 
 ## Longshot mod permissions

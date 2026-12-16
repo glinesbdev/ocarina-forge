@@ -104,8 +104,8 @@ public static class NewMapExport
                 count++;
                 if (!own.Add("romfs/" + path))
                 {
-                    // A file the export has already written, such as collision grown for new pieces.
-                    held.Add(path);
+                    // A file the export has already written, such as collision grown for new pieces, or the water's.
+                    if (!held.Contains(path)) held.Add(path);
                     continue;
                 }
                 if (share && dump.NewMapSourceOf(path) is { } found)

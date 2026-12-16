@@ -344,8 +344,8 @@ public sealed class LongshotPackageTests
         Assert.Equal(2, log.Split("added inside an actor").Length - 1);
         Assert.DoesNotContain("SCRIPT ERROR", log);
         Assert.DoesNotContain("ERROR:", log);
-        // Both copies are in the dynamic file, the one from a static file too: with no row in the map's baked
-        // collision, a static placement would hide the whole static layer.
+        // Both copies are in the dynamic file, the one from a static file too: it has no row in the map's baked
+        // collision, which a static piece is drawn through.
         string dynamicBank = destination.Replace("_Static", "_Dynamic", StringComparison.Ordinal);
         using (var patch = JsonDocument.Parse(File.ReadAllBytes(Path.Combine(folder, "patches", dynamicBank + ".json"))))
         {
