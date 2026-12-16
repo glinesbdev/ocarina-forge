@@ -183,12 +183,26 @@ public sealed class NewMapsTests : IDisposable
         const string market = "Banc/Market/Market_Child_Static.bcett.byml";
         string dynamic = Bank.Replace("_Static.", "_Dynamic.");
         Game(dynamic, BymlWriter.Dump(new Dictionary<string, object?> { ["Actors"] = new List<object?>() }));
-        static LongshotPackage.PlacementAddition Placed(ulong hash, uint? srt = null) =>
-            new(hash, "Land_Wall_A_01", [0, 0, 0], [0, 0, 0], [1, 1, 1], SrtHash: srt);
+        static LongshotPackage.PlacementAddition Placed(ulong hash, uint? srt = null,
+            IReadOnlyDictionary<string, object?>? extra = null) =>
+            new(hash, "Land_Wall_A_01", [0, 0, 0], [0, 0, 0], [1, 1, 1], SrtHash: srt, Extra: extra);
+        // A shopkeeper that links to its anchor, as a prefab brings them: the anchor has no link of its own.
+        var links = new Dictionary<string, object?>
+        {
+            ["Links"] = new List<object?>
+            {
+                new Dictionary<string, object?>
+                {
+                    ["Dst"] = new BymlU64(0x4000000000000006), ["Gyaml"] = "Reference", ["Name"] = "Reference",
+                    ["Src"] = new BymlU64(0x4000000000000005),
+                },
+            },
+        };
         var additions = new Dictionary<string, List<LongshotPackage.PlacementAddition>>
         {
-            // Bare, with a collision row, and linked to the map's own placement.
-            [Bank] = [Placed(0x4000000000000001), Placed(0x4000000000000002, 2), Placed(0x4000000000000003)],
+            // Bare, with a collision row, linked to the map's own placement, and a link's two ends among the new ones.
+            [Bank] = [Placed(0x4000000000000001), Placed(0x4000000000000002, 2), Placed(0x4000000000000003),
+                Placed(0x4000000000000005, extra: links), Placed(0x4000000000000006)],
             // A map with no dynamic file keeps it, with a warning.
             [market] = [Placed(0x4000000000000004)],
         };
@@ -199,7 +213,10 @@ public sealed class NewMapsTests : IDisposable
         NewPlacements.ToDynamicLayer(DumpFolder.Open(_dump), additions, changes, warnings);
 
         Assert.Equal([0x4000000000000001ul], additions[dynamic].Select(placed => placed.Hash));
-        Assert.Equal([0x4000000000000002ul, 0x4000000000000003], additions[Bank].Select(placed => placed.Hash));
+        // (the anchor stays with the placement that links to it: a link from the static file to the dynamic one finds
+        // nothing, and an event that follows it crashes the game)
+        Assert.Equal([0x4000000000000002ul, 0x4000000000000003, 0x4000000000000005, 0x4000000000000006],
+            additions[Bank].Select(placed => placed.Hash));
         Assert.Equal([0x4000000000000004ul], additions[market].Select(placed => placed.Hash));
         Assert.Equal(2, warnings.Count);
         Assert.Contains(warnings, warning => warning.StartsWith(Bank) && warning.Contains("linked or grouped"));

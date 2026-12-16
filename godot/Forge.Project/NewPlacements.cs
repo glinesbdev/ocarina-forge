@@ -54,7 +54,10 @@ public static class NewPlacements
     /// <c>SRTHash</c>) to the map's dynamic file. The game draws a static placement only through its row, and one
     /// static placement without <c>SRTHash</c> hides the whole static layer (KeroJester's map notes, §86); the dynamic
     /// layer takes anything. A placement linked or grouped with the static file's placements stays, since both ends of
-    /// a link are in one file, and the warning names how many.
+    /// a link are in one file, and the warning names how many. That holds for a link either way: one a placement holds
+    /// keeps it, and so does one that another new placement of the file holds to it (an anchor a shopkeeper or a door
+    /// links to). A link from the static file to the dynamic one finds nothing, and the game crashed when an event
+    /// followed one (the Market shop's talk and door, 2026-12-16).
     /// </summary>
     /// <param name="additions">The new placements, by file, after baked collision gave some of them rows.</param>
     public static void ToDynamicLayer(DumpFolder dump, Dictionary<string, List<PlacementAddition>> additions,
@@ -71,7 +74,11 @@ public static class NewPlacements
             var tied = (change?.Links ?? []).SelectMany(link => new[] { link.Hash, link.To })
                 .Concat((change?.Groups ?? []).SelectMany(group => Entries(group.Group.GetValueOrDefault("References")))
                     .Select(reference => PlacementMap.Hash(reference.GetValueOrDefault("Reference"))))
-                .Concat((change?.Lists ?? []).SelectMany(item => item.Members)).ToHashSet();
+                .Concat((change?.Lists ?? []).SelectMany(item => item.Members))
+                // (what the file's new placements link to themselves)
+                .Concat(list.SelectMany(placed => Entries(placed.Extra?.GetValueOrDefault("Links")))
+                    .Select(link => PlacementMap.Hash(link.GetValueOrDefault("Dst"))))
+                .ToHashSet();
             var moving = dump.Exists(dynamic)
                 ? bare.Where(placed => !tied.Contains(placed.Hash) && !Entries(placed.Extra?.GetValueOrDefault("Links")).Any()
                     && placed.Extra?.ContainsKey("Rails") != true).ToList()
