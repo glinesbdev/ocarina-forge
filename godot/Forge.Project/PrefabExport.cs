@@ -190,6 +190,55 @@ public static class PrefabExport
     }
 
     /// <summary>
+    /// Names, for each prefab node, the logic groups of its map left off though every member was placed under it. The
+    /// game runs a group's logic only when the map has the group, so what it drives does nothing: a door that one
+    /// opens stays shut (the Well's Room 02 door, whose group was off in a Well room prefab, 2026-12-16). A map's main
+    /// logic is not named, nor a group another prefab node of the map adds (two Well rooms each placed Room 01's areas,
+    /// and the one that added its group had them all).
+    /// </summary>
+    /// <param name="wanted">The groups the prefab nodes ask for.</param>
+    public static void GroupsLeftOff(DumpFolder dump, IEnumerable<StampedGroup> wanted,
+        IReadOnlyList<StampedPart> parts, ICollection<string> warnings)
+    {
+        var asked = wanted.Select(group => (group.Map, group.Bank, group.Hash)).ToHashSet();
+        var files = new Dictionary<string, List<LogicGroup>>(StringComparer.Ordinal);
+        foreach (var node in parts.Where(part => part.Scope.Length > 0).GroupBy(part => (part.Map, part.Scope))
+            .OrderBy(node => node.Key.Map, StringComparer.Ordinal).ThenBy(node => node.Key.Scope, StringComparer.Ordinal))
+        {
+            var placed = node.GroupBy(part => (part.Bank, part.Source.Hash))
+                .ToDictionary(same => same.Key, same => same.First().Source.Gyaml);
+            var off = new List<string>();
+            foreach (string bank in node.Select(part => part.Bank).Distinct().Order(StringComparer.Ordinal))
+            {
+                if (!files.TryGetValue(bank, out var groups))
+                    files.Add(bank, groups = PrefabRecipes.IsPlacementFile(dump, bank) && dump.Exists(bank)
+                        ? PlacementMap.ReadGroups(dump.ReadByml(bank), bank).ToList() : []);
+                foreach (var group in groups)
+                {
+                    if (group.Members.Count == 0 || group.Logic.Contains(".logic.root.", StringComparison.Ordinal)
+                        || asked.Contains((node.Key.Map, bank, group.Hash))
+                        || !group.Members.All(member => placed.ContainsKey((bank, member)))) continue;
+                    var kinds = group.Members.Select(member => placed[(bank, member)]).GroupBy(name => name)
+                        .Select(same => same.Count() == 1 ? same.Key : $"{same.Key} x{same.Count()}").ToList();
+                    off.Add($"{BuildingGroup.ModuleOf(group.Logic)} ({string.Join(", ", kinds.Take(Shown))}"
+                        + (kinds.Count > Shown ? $" and {kinds.Count - Shown} more" : "") + ")");
+                }
+            }
+            // A map has one group of a name for each copy of a gimmick (each gold Skulltula's): named once, counted.
+            if (off.Count == 0) continue;
+            var named = off.GroupBy(text => text)
+                .Select(same => same.Count() == 1 ? same.Key : $"{same.Key} x{same.Count()}");
+            warnings.Add($"{node.Key.Scope}: {(off.Count == 1 ? "a logic group is" : $"{off.Count} logic groups are")} "
+                + "off though every member is placed, so the game runs none of that logic (a door such a group "
+                + $"opens stays shut): {string.Join("; ", named)}. Turn on those the parts need in the prefab's "
+                + "settings.");
+        }
+    }
+
+    /// <summary>How many kinds of members a warning names of one group.</summary>
+    const int Shown = 6;
+
+    /// <summary>
     /// The lists of placements made and removed together that go with what was placed: each of the game's whose every
     /// member was placed, and, of one that holds an added group's members, the members that were.
     /// </summary>

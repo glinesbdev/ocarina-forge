@@ -51,10 +51,12 @@ public static class NewPlacements
 
     /// <summary>
     /// Moves the new placements a map's static file would get without a row in its baked collision (no
-    /// <c>SRTHash</c>) to the map's dynamic file. The game draws a static placement only through its row, and one
-    /// static placement without <c>SRTHash</c> hides the whole static layer (KeroJester's map notes, §86); the dynamic
-    /// layer takes anything. A placement linked or grouped with the static file's placements stays, since both ends of
-    /// a link are in one file, and the warning names how many. That holds for a link either way: one a placement holds
+    /// <c>SRTHash</c>) to the map's dynamic file, which takes anything. A map author's notes (KeroJester's, §86) say
+    /// the game draws a static piece only through its row and that one static placement without <c>SRTHash</c> hides
+    /// the whole static layer. The second was not seen in the game: a blank Market drew its static Well room, solid,
+    /// beside 186 such placements (2026-12-16). Whether a piece with a model and no row shows was not checked. A
+    /// placement linked or grouped with the static file's placements stays, since both ends of a link are in one
+    /// file, and the warning names how many. That holds for a link either way: one a placement holds
     /// keeps it, and so does one that another new placement of the file holds to it (an anchor a shopkeeper or a door
     /// links to). A link from the static file to the dynamic one finds nothing, and the game crashed when an event
     /// followed one (the Market shop's talk and door, 2026-12-16).
@@ -97,8 +99,8 @@ public static class NewPlacements
                 warnings.Add($"{bank}: {staying} new placement{(staying == 1 ? " stays" : "s stay")} in the map's static "
                     + "layer with no row in its baked collision, because "
                     + (dump.Exists(dynamic) ? "they are linked or grouped with its placements" : "the map has no dynamic file")
-                    + ". The game hides a static layer that has such a placement: turn on \"Copy baked collision\", or "
-                    + "unlink them.");
+                    + ". The rest of the layer is not affected, but a piece with a model may not show or be solid "
+                    + "there without a row: if one does not, turn on \"Copy baked collision\".");
         }
     }
 

@@ -160,7 +160,8 @@ public static class PrefabWaters
                 if (overlaps > 0)
                     warnings.Add($"{water.Prefab}: {overlaps} blocks of its water overlap another prefab's, which keeps "
                         + "them.");
-                told.Add($"{water.Prefab} (from {water.Source})");
+                // (a prefab may bring water from more than one of its parts' files: named once)
+                if (!told.Contains($"{water.Prefab} (from {water.Source})")) told.Add($"{water.Prefab} (from {water.Source})");
             }
         }
         if (outputs[0] is null) return [];
@@ -269,7 +270,7 @@ public static class PrefabWaters
             var sources = new Dictionary<string, List<WaterBox>>(StringComparer.Ordinal);
             var added = new List<WaterBox>();
             var bodies = new List<WaterBody>();
-            var told = new List<string>();
+            var counts = new List<(string Prefab, int Count)>();
             var seen = new HashSet<string>(StringComparer.Ordinal);
             foreach (var water in map)
             {
@@ -300,8 +301,13 @@ public static class PrefabWaters
                         bodies.Add(new WaterBody(placed.Group, group.Guid, Floats(group.Group.GetValueOrDefault("Trans")),
                             Floats(group.Group.GetValueOrDefault("Rot"))));
                 }
-                if (added.Count > before) told.Add($"{water.Prefab} ({added.Count - before})");
+                // A prefab may bring water from more than one of its parts' files: named once, its boxes added up.
+                if (added.Count == before) continue;
+                int had = counts.FindIndex(item => item.Prefab == water.Prefab);
+                if (had < 0) counts.Add((water.Prefab, added.Count - before));
+                else counts[had] = (water.Prefab, counts[had].Count + added.Count - before);
             }
+            var told = counts.Select(item => $"{item.Prefab} ({item.Count})").ToList();
             if (added.Count == 0) continue;
             var compounds = dump.NewMapFiles(newMap)
                 .Where(path => path.StartsWith("Phive/StaticCompoundBody/", StringComparison.Ordinal)).ToList();

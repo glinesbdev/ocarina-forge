@@ -309,9 +309,9 @@ internal static class LongshotExport
             var result = BakedCollisionCopy.Build(dump, _moves.Values, _copies.Values.Select(item => item.Copy));
             foreach (var (item, why) in result.MoveFailed)
                 warnings.Add($"{item.Name}: its collision stays where it was, because Forge cannot move it ({why}).");
-            foreach (var (item, why) in result.CopyFailed)
-                warnings.Add($"{_copies[item.Hash].Path}: it gets no baked collision, because Forge cannot copy it "
-                    + $"({why}).");
+            foreach (string warning in CollisionWarnings.CopyFailed(result.CopyFailed
+                .Select(failed => (_copies[failed.Copy.Hash].Path, failed.Copy.Name, failed.Why))))
+                warnings.Add(warning);
             foreach (var item in result.Copied)
             {
                 var list = additions[item.Bank];
@@ -460,6 +460,7 @@ internal static class LongshotExport
             list[at] = list[at] with { Extra = extra };
         }
         var groups = PrefabExport.Groups(dump, modId, prefabs.Groups.Distinct(), placed, warnings);
+        PrefabExport.GroupsLeftOff(dump, prefabs.Groups, placed, warnings);
         foreach (var (bank, group) in groups) changes.Bank(bank).Groups.Add(group);
         foreach (var (bank, list) in PrefabExport.Lists(dump, placed, groups)) changes.Bank(bank).Lists.Add(list);
         // Placement groups (the Well's water that lowers): each member's Phive/Placement names its new group.
@@ -570,7 +571,7 @@ internal static class LongshotExport
             }
             if (!edits.TryGetValue(target, out var list)) edits.Add(target, list = []);
             int before = list.Count;
-            AddPoseChanges(original.Node.Name.ToString(), actor, original.Transform, list, warnings);
+            AddPoseChanges(original.Path, actor, original.Transform, list, warnings, original.Node);
             collision.Moved(target, original.Node.Name.ToString(), actor, list.Skip(before).ToArray());
             changes.Place(original.Key, target, actor.Hash, actor);
             changes.ChangeParameters(original.Node, actor, target, age, original.Path);
@@ -707,7 +708,7 @@ internal static class LongshotExport
             }
             if (!edits.TryGetValue(target, out var list)) edits.Add(target, list = []);
             int before = list.Count;
-            AddPoseChanges(original.Node.Name.ToString(), actor, original.Transform, list, warnings);
+            AddPoseChanges(original.Path, actor, original.Transform, list, warnings, original.Node);
             bool moved = list.Count > before;
             if (kind == MapGroups.Exit) changes.ChangeParameters(original.Node, actor, target, age, original.Path);
             string map = StartTable.MapOf(target);
@@ -944,7 +945,8 @@ internal static class LongshotExport
         return ulong.TryParse(text, NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out var hash) ? hash : 0;
     }
 
-    static void AddPoseChanges(string name, ActorPlacement actor, Transform3D edited, List<PlacementEdit> edits, List<string> warnings)
+    static void AddPoseChanges(string name, ActorPlacement actor, Transform3D edited, List<PlacementEdit> edits,
+        List<string> warnings, Node3D? node = null)
     {
         var original = ProjectEmitter.ToTransform(actor.Matrix());
         if (!edited.IsFinite())
@@ -958,7 +960,14 @@ internal static class LongshotExport
         {
             if (!TryPose(edited, actor, out var angles, out var scale))
             {
-                warnings.Add($"{name}: the edited basis cannot be represented as a placement rotation and scale.");
+                // Its own scale is usually even: the skew comes from a parent, which the user has to be shown.
+                string cause = UnevenParent(node) is { } parent
+                    ? $"{parent.Name}, above it, is scaled unevenly ({Rounded(parent.Scale)}) and it is turned inside it, "
+                        + $"which skews it. Set {parent.Name}'s scale to (1, 1, 1), or scale only what needs it (an "
+                        + "exit's trigger, not the exit)"
+                    : "it is skewed. Scale it evenly, or turn and scale it on its own rather than through its parent";
+                warnings.Add($"{name}: its turn and scale cannot be written as a placement's, so none of its changes, the "
+                    + $"move included, are exported: {cause}.");
                 edits.RemoveRange(start, edits.Count - start);
                 return;
             }
@@ -980,6 +989,23 @@ internal static class LongshotExport
     }
 
     static float[] Vector(Vector3 value) => [value.X, value.Y, value.Z];
+
+    /// <summary>The nearest node above <paramref name="node"/> whose scale is not the same on every axis.</summary>
+    static Node3D? UnevenParent(Node3D? node)
+    {
+        for (var parent = node?.GetParent(); parent is not null; parent = parent.GetParent())
+        {
+            if (parent is not Node3D spatial) continue;
+            var scale = spatial.Scale.Abs();
+            if (Math.Max(scale.X, Math.Max(scale.Y, scale.Z)) - Math.Min(scale.X, Math.Min(scale.Y, scale.Z)) > 1e-4f)
+                return spatial;
+            if (spatial.TopLevel) break;
+        }
+        return null;
+    }
+
+    static string Rounded(Vector3 value) => string.Join(", ", new[] { value.X, value.Y, value.Z }
+        .Select(item => item.ToString("0.###", CultureInfo.InvariantCulture)));
 
     static bool TryPose(Transform3D transform, ActorPlacement actor, out Vector3 angles, out Vector3 scale)
     {
