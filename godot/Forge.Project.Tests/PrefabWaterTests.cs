@@ -185,6 +185,80 @@ public sealed class PrefabWaterTests : IDisposable
     }
 
     [Fact]
+    public void WaterThatACarriedGroupMovesStaysInItsBody()
+    {
+        // The pool's box is of the water body 0xee15, the placement group that lowers it, which came with the prefab.
+        var dump = Open();
+        var warnings = new List<string>();
+        var waters = PrefabWaters.Of(dump, Placed(dump, 0.5, -1, 2), warnings);
+        string compound = "Phive/StaticCompoundBody/Market/Zz01_Pool_Child.Nin_Ounce_NVN2.bphsc";
+        var files = new List<(string Path, byte[] Data)> { ("romfs/" + compound, dump.Stored(compound)) };
+        var group = new LongshotPackage.PlacementGroupAddition(0xf00d, new Dictionary<string, object?>
+            {
+                ["GroupID"] = 8935, ["Trans"] = new List<object?> { 1.5f, 99f, 12f },
+                ["Rot"] = new List<object?> { 0f, -0f, 1.5707964f },
+            }, [], [0x112], 0, LongshotPackage.GroupHeader.List, 0, false, "Well", 0xee15, [0.5, -1, 2]);
+        // One moved by another amount is another copy, and not this one's.
+        var other = group with { Guid = 0xbeef, Offset = [9, 0, 0] };
+
+        PrefabWaters.AddBoxes(dump, waters, files, warnings, [(PoolBank, other), (PoolBank, group)]);
+
+        var boxes = CompoundWater.Read(files[0].Data)!;
+        Assert.Equal(((ushort)8935, 0xf00dul), (boxes[0].Group, boxes[0].GroupHash));
+        Assert.Equal([10.5f, 98.9f, 12f], boxes[0].Position);
+        Assert.Equal(0, boxes[1].Group);
+        var body = Assert.Single(CompoundWater.Bodies(files[0].Data), item => item.Hash == 0xf00d);
+        Assert.Equal((ushort)8935, body.Group);
+        Assert.Equal([1.5f, 99f, 12f], body.Position);
+        Assert.DoesNotContain(CompoundWater.Bodies(files[0].Data), item => item.Hash == 0xbeef);
+        Assert.Contains(warnings, warning => warning.Contains("1 of their water bodies move"));
+    }
+
+    [Fact]
+    public void ABlankMapTakesTheSwimmingSpaceOfEachWayItsSourcesFlagsCanBeSet()
+    {
+        // The Well's volume stats name a story switch: Drain, the flag Well_Drained.
+        byte[] setting = BymlWriter.Dump(new Dictionary<string, object?>
+        {
+            ["Abbreviation"] = "Drain", ["GameData"] = "Well_Drained", ["IsCreatebpvsts"] = true,
+        });
+        Game("Phive/VolumeStatsPresenceSettingParam/Well.phive__VolumeStatsPresenceSettingParam.bgyml", setting);
+        Game("Phive/VolumeStats/Well/Well.phive__VolumeStatsSourceParam.bgyml", BymlWriter.Dump(
+            new Dictionary<string, object?>
+            {
+                ["IsUseMutableLayer"] = true,
+                ["PresenceSetting"] = new List<object?>
+                {
+                    "Work/Phive/VolumeStatsPresenceSettingParam/Well.phive__VolumeStatsPresenceSettingParam.gyml",
+                },
+            }));
+        var dump = Open();
+        var warnings = new List<string>();
+        var waters = PrefabWaters.Of(dump, Placed(dump, 0, 0, 0), warnings);
+
+        var files = PrefabWaters.Files(dump, dump.NewMaps[0], waters, warnings)
+            .ToDictionary(file => file.Path, file => file.Data);
+
+        VolumeStatsFile Stats(string name) => VolumeStatsFile.Read(ZstdFrames.Decompress(
+            files[$"Phive/VolumeStats/Market/{name}.bpvsts.zs"], null));
+        var pool = VolumeStatsFile.BlockAt(10, 99.5, 10);
+        // Before the flag, water at the pool; after it, the same blocks without.
+        Assert.Equal(VolumeStatsFile.Water, VolumeStatsFile.Flags(Stats(Pool).Blocks[pool].Record, 48));
+        Assert.Equal(VolumeStatsFile.Water,
+            VolumeStatsFile.Flags(Stats($"{Pool}_presence_Drain_False").Blocks[pool].Record, 48));
+        var drained = Stats($"{Pool}_presence_Drain_True");
+        Assert.Equal(0, VolumeStatsFile.Flags(drained.Blocks[pool].Record, 48));
+        Assert.Equal(Stats(Pool).Origin, drained.Origin);
+        // The map's own switch, the Well's, named by its source settings.
+        Assert.Equal(setting, files[$"Phive/VolumeStatsPresenceSettingParam/{Pool}.phive__VolumeStatsPresenceSettingParam.bgyml"]);
+        var param = (Dictionary<string, object?>)Byml.Load(
+            files[$"Phive/VolumeStats/Market/{Pool}.phive__VolumeStatsSourceParam.bgyml"])!;
+        Assert.Equal([$"Work/Phive/VolumeStatsPresenceSettingParam/{Pool}.phive__VolumeStatsPresenceSettingParam.gyml"],
+            (List<object?>)param["PresenceSetting"]!);
+        Assert.Contains(warnings, warning => warning.Contains("one for each way Well_Drained can be set"));
+    }
+
+    [Fact]
     public void APrefabOffTheGridIsToldHowFarToMove()
     {
         var dump = Open();

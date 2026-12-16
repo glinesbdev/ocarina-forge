@@ -1254,7 +1254,10 @@ rotation x3 (radians; -0.785 seen), f32 position x3 (the middle of the top: the 
 in the Well's dirty water, 0x1f seen), u32 0, u64 the water plane's placement hash or 0, u64 the water body's hash or
 0. In the head: u32 at 0xCFB0 = all boxes, u16 at 0xC54A = boxes in no group, and from 0xC558 a list of water bodies
 (0x28 each: position, rotation, u16 group at +0x18, u16 box count at +0x1A, u32 0, u64 hash at +0x20; ends with group
-0xFFFF). The Well has 21 boxes: two dirty-water boxes, a water body of 8 boxes 2.8 m deep for the big upper pool
+0xFFFF). A water body is a placement group (`PhiveHeader/PlacementGroups`) that moves water: its group is the
+group's `GroupID`, its hash the `GroupGUID`, its position and rotation the group's `Trans` and `Rot` (the Well's four,
+0x22e1 to 0x22e4, are its `ResidentMoveTo` groups 8929 to 8932, read 2026-12-16). Every free place of the list has
+group 0xFFFF and zeros. The Well has 21 boxes: two dirty-water boxes, a water body of 8 boxes 2.8 m deep for the big upper pool
 (`ee15f477c0cb5f39`), one each for `Obj_Well_WaterPlane_A_04` and `Obj_WaterPlaneDynamic_A_01`, three for the waterfall
 basin, six `Obj_WaterPlane_A_01`. Market_Child has 3 (a 330 x 100 x 50 m box at the moat and two strips). Every one of
 the 116 files with a known water section reads and writes back byte-identical. Forge: a blank map's collision loses its

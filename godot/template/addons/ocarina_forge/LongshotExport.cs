@@ -151,7 +151,9 @@ internal static class LongshotExport
         files.AddRange(mapFiles.Files);
         var modManifest = ModOverlay.AddAliases(files, overlay.Manifest, mapFiles.Aliases);
         // Once the new maps' collision files are among the mod's, grown or plain.
-        PrefabWaters.AddBoxes(dump, waters, files, warnings);
+        // The water the placement groups carried with the prefabs move stays in its moving body.
+        PrefabWaters.AddBoxes(dump, waters, files, warnings, changes.Banks.SelectMany(pair =>
+            pair.Value.PlacementGroups.Select(group => (pair.Key, group))));
         if (folder is not null)
             foreach (var (path, _) in mapFiles.Files.Where(file => file.Path.StartsWith("romfs/Banc/BancBasedResource/",
                 StringComparison.Ordinal)))
@@ -460,6 +462,24 @@ internal static class LongshotExport
         var groups = PrefabExport.Groups(dump, modId, prefabs.Groups.Distinct(), placed, warnings);
         foreach (var (bank, group) in groups) changes.Bank(bank).Groups.Add(group);
         foreach (var (bank, list) in PrefabExport.Lists(dump, placed, groups)) changes.Bank(bank).Lists.Add(list);
+        // Placement groups (the Well's water that lowers): each member's Phive/Placement names its new group.
+        var moving = PrefabExport.PlacementGroups(dump, modId, placed, warnings);
+        foreach (var (bank, group) in moving.Groups) changes.Bank(bank).PlacementGroups.Add(group);
+        foreach (var part in placed)
+        {
+            if (!moving.Members.TryGetValue(part.Hash, out var placement)) continue;
+            var list = additions[part.Target];
+            int at = list.FindIndex(item => item.Hash == part.Hash);
+            var extra = new Dictionary<string, object?>(list[at].Extra ?? new Dictionary<string, object?>(),
+                StringComparer.Ordinal)
+            {
+                ["Phive"] = new Dictionary<string, object?>(StringComparer.Ordinal)
+                {
+                    ["Placement"] = new Dictionary<string, object?>(placement, StringComparer.Ordinal),
+                },
+            };
+            list[at] = list[at] with { Extra = extra };
+        }
         var roots = groups.Where(item => item.Group.Group.GetValueOrDefault("Logic") is string logic
             && logic.Contains(".logic.root.", StringComparison.Ordinal)).Select(item => item.Group.Module)
             .Distinct().ToList();

@@ -24,6 +24,11 @@ public sealed record StampedGroup(string Map, string Scope, string Bank, ulong H
 /// <param name="Links">How many links were pointed at new placements.</param>
 public sealed record PrefabLinks(IReadOnlyDictionary<ulong, IReadOnlyDictionary<string, object?>> Extra, int Links);
 
+/// <param name="Groups">The placement groups to add, by file.</param>
+/// <param name="Members">What each member's <c>Phive/Placement</c> names besides its own ID, by its hash.</param>
+public sealed record PlacedGroups(IReadOnlyList<(string Bank, LongshotPackage.PlacementGroupAddition Group)> Groups,
+    IReadOnlyDictionary<ulong, IReadOnlyDictionary<string, object?>> Members);
+
 /// <summary>Ties the placed parts of a prefab to each other as the game ties what they were made from.</summary>
 public static class PrefabExport
 {
@@ -238,6 +243,180 @@ public static class PrefabExport
         }
     }
 
+    /// <summary>
+    /// The placement groups (<c>PhiveHeader/PlacementGroups</c>) that go with what was placed, and what each of their
+    /// members' <c>Phive/Placement</c> then names. A group of the game's goes when every member of it was placed in one
+    /// file, moved as far as the rest of its prefab, or by another prefab of the same map moved as far: under a new GUID and a number the file has free, its pose and the
+    /// poses it moves between carried as far, with its rows of <c>PlgGdTable</c>, the flags that move it (the Well's
+    /// water, lowered by the ocarina). One some of whose members were placed is left out, and named in
+    /// <paramref name="warnings"/>, as is one inside another, or one whose prefab was turned.
+    /// </summary>
+    public static PlacedGroups PlacementGroups(DumpFolder dump, string modId, IReadOnlyList<StampedPart> parts,
+        ICollection<string> warnings)
+    {
+        var found = new Stand(parts);
+        var files = new Dictionary<string, Dictionary<string, object?>?>(StringComparer.Ordinal);
+        var result = new List<(string Bank, PlacementGroupAddition Group)>();
+        var members = new Dictionary<ulong, IReadOnlyDictionary<string, object?>>();
+        var used = new HashSet<ulong>();
+        // What each file has, and what this export added to it before.
+        var ids = new Dictionary<string, HashSet<long>>(StringComparer.Ordinal);
+        var counts = new Dictionary<string, (int Groups, int Rows, GroupHeader Header, bool Table)>(StringComparer.Ordinal);
+        foreach (var prefab in parts.GroupBy(part => (part.Map, part.Scope, part.Bank)))
+        {
+            var root = Read(files, prefab.Key.Bank);
+            var header = root?.GetValueOrDefault("PhiveHeader") as Dictionary<string, object?>;
+            var groups = Entries(header?.GetValueOrDefault("PlacementGroups")).ToList();
+            if (groups.Count == 0) continue;
+            var own = prefab.GroupBy(part => part.Source.Hash).ToDictionary(same => same.Key, same => same.First());
+            // The prefab's parts were all moved by one offset, unless it was turned.
+            var offsets = prefab.Select(part => new[]
+            {
+                part.Position[0] - part.Source.X, part.Position[1] - part.Source.Y, part.Position[2] - part.Source.Z,
+            }).ToList();
+            var common = offsets.GroupBy(offset => (Math.Round(offset[0], 2), Math.Round(offset[1], 2),
+                Math.Round(offset[2], 2))).OrderByDescending(same => same.Count()).First();
+            double[] offset = common.First();
+            // The members of each group of the file, as their Phive/Placement names it.
+            var byGuid = Entries(root?.GetValueOrDefault("Actors"))
+                .Select(actor => (Hash: PlacementMap.Hash(actor.GetValueOrDefault("Hash")), Guid: GuidOf(actor)))
+                .Where(item => item.Guid != 0).ToLookup(item => item.Guid, item => item.Hash);
+            foreach (var group in groups)
+            {
+                ulong guid = PlacementMap.Hash(group.GetValueOrDefault("GroupGUID"));
+                var held = byGuid[guid].ToList();
+                var placed = held.Where(own.ContainsKey).ToList();
+                if (placed.Count == 0) continue;
+                string kind = group.GetValueOrDefault("Type") as string ?? "placement";
+                string why = "";
+                // A member another prefab of the same map placed counts when that prefab was moved as far, as two
+                // rooms of the Well placed as they lie there (the water in one, what moves it in the other).
+                var stands = held.Select(member => found.For(own[placed[0]], prefab.Key.Bank, member)
+                    ?? found.Elsewhere(own[placed[0]], prefab.Key.Bank, member, part => Moved(part, offset))).ToList();
+                // Carried already, from the other prefab.
+                if (stands.All(part => part is not null) && members.ContainsKey(stands[0]!.Hash)) continue;
+                var apart = held.Where((_, i) => stands[i] is null)
+                    .Select(member => found.Elsewhere(own[placed[0]], prefab.Key.Bank, member, _ => true))
+                    .OfType<StampedPart>().ToList();
+                if (apart.Count > 0)
+                    why = $"{Counted(apart.Select(part => part.Source.Gyaml))} of it "
+                        + $"{(apart.Count == 1 ? "is" : "are")} placed by {Counted(apart.Select(part => part.Scope.Length > 0 ? part.Scope : "no prefab"))}, "
+                        + "not moved as far as this prefab: place the two as they lie in the source map";
+                else if (stands.Any(part => part is null))
+                    why = $"not every member is placed ({Counted(held.Where((_, i) => stands[i] is null).Select(member => Named(root, member)))})";
+                else if (PlacementMap.Hash(group.GetValueOrDefault("ParentGroupGUID")) != 0)
+                    why = "it is inside another group";
+                else if (stands.Select(part => part!.Target).Distinct().Count() != 1)
+                    why = "its members are in different files of the map";
+                else if (common.Count() * 2 <= prefab.Count() && prefab.Count() > 1
+                    || stands.Any(part => !Moved(part!, offset)))
+                    why = "the prefab is turned, or one of its members moved alone, and only a group moved as a whole "
+                        + "keeps its place";
+                if (why.Length > 0)
+                {
+                    warnings.Add($"{prefab.Key.Scope}: the {kind} group of {Counted(held.Select(member => Named(root, member)))} "
+                        + $"is left out, because {why}.");
+                    continue;
+                }
+                string target = stands[0]!.Target;
+                if (!counts.TryGetValue(target, out var count))
+                {
+                    var into = Read(files, target);
+                    var head = into?.GetValueOrDefault("PhiveHeader") as Dictionary<string, object?>;
+                    var list = head?.GetValueOrDefault("PlacementGroups") as List<object?>;
+                    var table = into?.GetValueOrDefault("PlgGdTable") as List<object?>;
+                    count = (list?.Count ?? 0, table?.Count ?? 0,
+                        head is null ? GroupHeader.None : list is null ? GroupHeader.NoList : GroupHeader.List,
+                        table is not null);
+                    ids[target] = Entries(list).Select(item => Number(item.GetValueOrDefault("GroupID")))
+                        .OfType<long>().ToHashSet();
+                }
+                ulong newGuid = Hash($"{modId}\n{prefab.Key.Map}\n{prefab.Key.Scope}\n{prefab.Key.Bank}\nplacement group "
+                    + $"{guid:x16}", used);
+                // Its own number when the file has it free, else the next one free.
+                long id = Number(group.GetValueOrDefault("GroupID")) ?? 0;
+                if (!ids[target].Add(id))
+                {
+                    id = ids[target].Max() + 1;
+                    ids[target].Add(id);
+                }
+                var entry = Shifted(group, offset);
+                entry["GroupGUID"] = new BymlU64(newGuid);
+                entry["GroupID"] = Like(group.GetValueOrDefault("GroupID"), id);
+                var rows = Entries(root?.GetValueOrDefault("PlgGdTable"))
+                    .Where(row => PlacementMap.Hash(row.GetValueOrDefault("PlgGuid")) == guid)
+                    .Select(row => (IReadOnlyDictionary<string, object?>)new Dictionary<string, object?>(row,
+                        StringComparer.Ordinal) { ["PlgGuid"] = new BymlU64(newGuid) }).ToList();
+                result.Add((target, new PlacementGroupAddition(newGuid, entry, rows,
+                    stands.Select(part => part!.Hash).ToList(), count.Groups, count.Header, count.Rows,
+                    !count.Table && rows.Count > 0, PrefabWaters.MapOf(prefab.Key.Bank), guid, offset)));
+                counts[target] = (count.Groups + 1, count.Rows + rows.Count, GroupHeader.List,
+                    count.Table || rows.Count > 0);
+                foreach (var part in stands)
+                    members[part!.Hash] = new Dictionary<string, object?>(StringComparer.Ordinal)
+                    {
+                        ["GroupGUID"] = new BymlU64(newGuid),
+                        ["GroupID"] = Like(group.GetValueOrDefault("GroupID"), id),
+                    };
+            }
+        }
+        return new PlacedGroups(result, members);
+
+        bool Moved(StampedPart part, double[] by) =>
+            Math.Abs(part.Position[0] - part.Source.X - by[0]) < 0.01
+            && Math.Abs(part.Position[1] - part.Source.Y - by[1]) < 0.01
+            && Math.Abs(part.Position[2] - part.Source.Z - by[2]) < 0.01;
+
+        Dictionary<string, object?>? Read(Dictionary<string, Dictionary<string, object?>?> held, string bank)
+        {
+            if (!held.TryGetValue(bank, out var root))
+                held.Add(bank, root = PrefabRecipes.IsPlacementFile(dump, bank) && dump.Exists(bank)
+                    ? dump.ReadByml(bank) as Dictionary<string, object?> : null);
+            return root;
+        }
+    }
+
+    /// <summary>The group a placement's <c>Phive/Placement</c> puts it in, 0 for none.</summary>
+    static ulong GuidOf(Dictionary<string, object?> actor) =>
+        ((actor.GetValueOrDefault("Phive") as Dictionary<string, object?>)?.GetValueOrDefault("Placement")
+            as Dictionary<string, object?>)?.GetValueOrDefault("GroupGUID") is { } guid ? PlacementMap.Hash(guid) : 0;
+
+    /// <summary>A copy of a placement group, its pose and the poses it moves between carried by an offset.</summary>
+    static Dictionary<string, object?> Shifted(Dictionary<string, object?> group, double[] offset)
+    {
+        object? Carry(object? value, string key) => value switch
+        {
+            Dictionary<string, object?> map => map.ToDictionary(pair => pair.Key,
+                pair => Carry(pair.Value, pair.Key), StringComparer.Ordinal),
+            List<object?> list when key == "Trans" && list.Count == 3 => list.Select((item, axis) =>
+                item is float single ? (object?)(float)(single + offset[axis])
+                : item is double wide ? wide + offset[axis] : item).ToList(),
+            List<object?> list => list.Select(item => Carry(item, "")).ToList(),
+            _ => value,
+        };
+        return (Dictionary<string, object?>)Carry(group, "")!;
+    }
+
+    static long? Number(object? value) => value switch
+    {
+        int number => number,
+        uint number => number,
+        long number => number,
+        BymlU32 number => number.Value,
+        BymlS64 number => number.Value,
+        _ => null,
+    };
+
+    /// <summary>A number in the type another has.</summary>
+    static object Like(object? like, long value) => like switch
+    {
+        uint => (uint)value,
+        long => value,
+        BymlU32 => new BymlU32((uint)value),
+        BymlS64 => new BymlS64(value),
+        _ => (int)value,
+    };
+
     /// <summary>The actor a placement of a game file is of, whether or not it was placed in a map.</summary>
     static string Named(Dictionary<string, object?>? file, ulong hash) =>
         Entries(file?.GetValueOrDefault("Actors"))
@@ -275,6 +454,12 @@ public static class PrefabExport
             return near.OrderBy(part => Distance(from.Position, part.Position))
                 .ThenBy(part => part.Path, StringComparer.Ordinal).FirstOrDefault();
         }
+
+        /// <summary>The nearest one under another prefab node that <paramref name="fits"/>, when none is under its own.</summary>
+        public StampedPart? Elsewhere(StampedPart from, string bank, ulong hash, Func<StampedPart, bool> fits) =>
+            _parts[(from.Map, bank, hash)].Where(part => part.Scope != from.Scope && fits(part))
+                .OrderBy(part => Distance(from.Position, part.Position))
+                .ThenBy(part => part.Path, StringComparer.Ordinal).FirstOrDefault();
     }
 
     /// <summary>A hash for a group, the same at every export.</summary>

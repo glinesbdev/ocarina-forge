@@ -42,6 +42,29 @@ public static class LongshotPackage
     /// <param name="Creates">The file has no such list of lists yet.</param>
     public sealed record ListAddition(string Key, IReadOnlyList<ulong> Members, bool Creates = false);
 
+    /// <summary>What a map's file has of <c>PhiveHeader/PlacementGroups</c> before a group is added to it.</summary>
+    public enum GroupHeader { List, NoList, None }
+
+    /// <summary>
+    /// A placement group a mod adds to a map's file, to <c>PhiveHeader/PlacementGroups</c>: placements the game moves or
+    /// keeps together, such as the Well's water that lowers when its flag is set. Its rows of <c>PlgGdTable</c> are the
+    /// game flags that drive it.
+    /// </summary>
+    /// <param name="Guid">Its <c>GroupGUID</c>, which its members' <c>Phive/Placement</c> and its rows name.</param>
+    /// <param name="Group">The whole entry.</param>
+    /// <param name="Index">Its place in the file's list once added. A list item is added at its place, not at the end,
+    /// so that the values whose type JSON cannot say (a <c>ParentGroupGUID</c> of 0) can be set by their path.</param>
+    /// <param name="Header">What the file has of the list before it.</param>
+    /// <param name="RowIndex">The place of its first row in the file's <c>PlgGdTable</c> once added.</param>
+    /// <param name="CreatesRows">The file has no <c>PlgGdTable</c> before its rows.</param>
+    /// <param name="Source">The map it was copied from, such as <c>BottomOfTheWell</c>, or empty.</param>
+    /// <param name="SourceGuid">Its <c>GroupGUID</c> there, which the map's water boxes name for the water it moves.</param>
+    /// <param name="Offset">How far it was moved from there, in metres.</param>
+    public sealed record PlacementGroupAddition(ulong Guid, IReadOnlyDictionary<string, object?> Group,
+        IReadOnlyList<IReadOnlyDictionary<string, object?>> Rows, IReadOnlyList<ulong> Members, int Index,
+        GroupHeader Header, int RowIndex, bool CreatesRows, string Source = "", ulong SourceGuid = 0,
+        double[]? Offset = null);
+
     public enum ValueChange { Set, Add, Remove }
 
     /// <summary>A value inside a placement, by its path below it, such as <c>Dynamic/IconType</c>.</summary>
@@ -74,8 +97,9 @@ public static class LongshotPackage
         public List<RailEdit> Rails { get; } = [];
         public List<GroupAddition> Groups { get; } = [];
         public List<ListAddition> Lists { get; } = [];
+        public List<PlacementGroupAddition> PlacementGroups { get; } = [];
         public int Count => Removals.Count + Hidden.Count + Values.Count + Links.Count + Rails.Count + Groups.Count
-            + Lists.Count;
+            + Lists.Count + PlacementGroups.Count;
         public bool Any => Count > 0;
     }
 
@@ -519,7 +543,7 @@ public static class LongshotPackage
             {
                 links += other.Links.Count;
                 rails += other.Rails.Count;
-                groups += other.Groups.Count;
+                groups += other.Groups.Count + other.PlacementGroups.Count;
             }
             else
             {
@@ -552,6 +576,38 @@ public static class LongshotPackage
                     grouped.Add(list.Creates
                         ? Operation(("op", "add"), ("path", list.Key), ("value", new JsonArray(members)))
                         : Operation(("op", "add"), ("path", $"{list.Key}/-"), ("value", members)));
+                }
+                // In the order they were made: the first in a file makes the lists it lacks.
+                foreach (var group in other.PlacementGroups)
+                {
+                    string at = $"PhiveHeader/PlacementGroups/{group.Index}";
+                    grouped.Add(group.Header switch
+                    {
+                        GroupHeader.None => Operation(("op", "add"), ("path", "PhiveHeader"), ("value", new JsonObject
+                        {
+                            ["PlacementGroups"] = new JsonArray(PatchValues.Json(group.Group)),
+                        })),
+                        GroupHeader.NoList => Operation(("op", "add"), ("path", "PhiveHeader/PlacementGroups"),
+                            ("value", new JsonArray(PatchValues.Json(group.Group)))),
+                        _ => Operation(("op", "add"), ("path", at), ("value", PatchValues.Json(group.Group))),
+                    });
+                    Typed(at, group.Group);
+                    for (int row = 0; row < group.Rows.Count; row++)
+                    {
+                        string place = $"PlgGdTable/{group.RowIndex + row}";
+                        grouped.Add(group.CreatesRows && row == 0
+                            ? Operation(("op", "add"), ("path", "PlgGdTable"),
+                                ("value", new JsonArray(PatchValues.Json(group.Rows[row]))))
+                            : Operation(("op", "add"), ("path", place), ("value", PatchValues.Json(group.Rows[row]))));
+                        Typed(place, group.Rows[row]);
+                    }
+                }
+
+                void Typed(string path, object? value)
+                {
+                    foreach (var found in PatchValues.Retypes(path, value))
+                        grouped.Add(Operation(("op", "set"), ("path", found.Path),
+                            ("value", PatchValues.Json(found.Value)), ("type", found.Type)));
                 }
             }
 

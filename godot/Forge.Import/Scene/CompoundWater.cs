@@ -52,6 +52,16 @@ public sealed record WaterBox(ushort Group, float[] Size, float[] Rotation, floa
     }
 }
 
+/// <summary>
+/// A body of water whose level can change, in a static compound file's head: the placement group that moves it (the
+/// Well's water, lowered by the ocarina). Its boxes name its group and hash.
+/// </summary>
+/// <param name="Group">The group's <c>GroupID</c>, such as <c>0x22e1</c>.</param>
+/// <param name="Hash">The group's <c>GroupGUID</c>.</param>
+/// <param name="Position">The group's <c>Trans</c>.</param>
+/// <param name="Rotation">The group's <c>Rot</c>.</param>
+public sealed record WaterBody(ushort Group, ulong Hash, float[] Position, float[] Rotation);
+
 /// <summary>Reads and replaces the water boxes of a static compound file.</summary>
 public static class CompoundWater
 {
@@ -59,11 +69,20 @@ public static class CompoundWater
     public static IReadOnlyList<WaterBox>? Read(byte[] raw) => CompoundFile.Parse(raw).Water();
 
     /// <summary>The file with these water boxes in place of its own, or null when it has no place for them.</summary>
-    public static byte[]? Replace(byte[] raw, IEnumerable<WaterBox> boxes)
+    public static byte[]? Replace(byte[] raw, IEnumerable<WaterBox> boxes) => Replace(raw, boxes, []);
+
+    /// <summary>
+    /// The file with these water boxes in place of its own and these bodies added to its own, or null when it has no
+    /// place for them, or no room for the bodies.
+    /// </summary>
+    public static byte[]? Replace(byte[] raw, IEnumerable<WaterBox> boxes, IReadOnlyCollection<WaterBody> bodies)
     {
         var file = CompoundFile.Parse(raw);
-        return file.ReplaceWater(boxes) ? file.Write() : null;
+        return file.ReplaceWater(boxes) && file.AddBodies(bodies) ? file.Write() : null;
     }
+
+    /// <summary>The file's bodies of water whose level can change.</summary>
+    public static IReadOnlyList<WaterBody> Bodies(byte[] raw) => CompoundFile.Parse(raw).Bodies();
 }
 
 internal sealed partial class CompoundFile
@@ -78,6 +97,7 @@ internal sealed partial class CompoundFile
     int WaterSection => 10 + _compounds.Count;
 
     List<byte[]>? _water;
+    readonly List<WaterBody> _addedBodies = [];
 
     /// <summary>The water boxes, or null when the file has none and the section after the compounds holds something else.</summary>
     public IReadOnlyList<WaterBox>? Water()
@@ -108,10 +128,51 @@ internal sealed partial class CompoundFile
         return true;
     }
 
+    /// <summary>The bodies of the head's list, up to the first free place.</summary>
+    public IReadOnlyList<WaterBody> Bodies()
+    {
+        var found = new List<WaterBody>();
+        for (int at = GroupsAt; at + GroupLength <= GroupEnd; at += GroupLength)
+        {
+            ushort group = BinaryPrimitives.ReadUInt16LittleEndian(_head.AsSpan(at + 0x18));
+            if (group == 0xFFFF) break;
+            float F(int offset) => BinaryPrimitives.ReadSingleLittleEndian(_head.AsSpan(at + offset));
+            found.Add(new WaterBody(group, BinaryPrimitives.ReadUInt64LittleEndian(_head.AsSpan(at + 0x20)),
+                [F(0), F(4), F(8)], [F(0x0C), F(0x10), F(0x14)]));
+        }
+        return found;
+    }
+
+    /// <summary>Adds bodies to the head's list when it has room for them all, after those it has.</summary>
+    public bool AddBodies(IReadOnlyCollection<WaterBody> bodies)
+    {
+        int free = (GroupEnd - GroupsAt) / GroupLength - Bodies().Count - _addedBodies.Count;
+        if (bodies.Count > free) return false;
+        _addedBodies.AddRange(bodies);
+        return true;
+    }
+
     /// <summary>Writes the water boxes and their counts, when they were replaced.</summary>
     void WriteWater(List<byte[]> sections, byte[] head)
     {
         if (_water is null) return;
+        // The added bodies in the first free places, each 0x28 bytes: position, rotation, group, count, 0, hash.
+        int place = GroupsAt + GroupLength * Bodies().Count;
+        foreach (var body in _addedBodies)
+        {
+            head.AsSpan(place, GroupLength).Clear();
+            for (int i = 0; i < 3; i++)
+            {
+                BinaryPrimitives.WriteSingleLittleEndian(head.AsSpan(place + 4 * i), body.Position[i]);
+                BinaryPrimitives.WriteSingleLittleEndian(head.AsSpan(place + 0x0C + 4 * i), body.Rotation[i]);
+            }
+            BinaryPrimitives.WriteUInt16LittleEndian(head.AsSpan(place + 0x18), body.Group);
+            BinaryPrimitives.WriteUInt64LittleEndian(head.AsSpan(place + 0x20), body.Hash);
+            place += GroupLength;
+        }
+        // The list ends at a free place, as the game's files mark every one.
+        if (_addedBodies.Count > 0 && place + GroupLength <= GroupEnd)
+            BinaryPrimitives.WriteUInt16LittleEndian(head.AsSpan(place + 0x18), 0xFFFF);
         sections[WaterSection] = Join(_water, Aligned((long)WaterBox.Length * _water.Count));
         Put(head, WaterCountAt, (uint)_water.Count);
         var groups = _water.Select(record => BinaryPrimitives.ReadUInt16LittleEndian(record)).ToList();

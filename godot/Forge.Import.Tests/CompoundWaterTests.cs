@@ -48,6 +48,29 @@ public class CompoundWaterTests
     }
 
     [Fact]
+    public void AddsAWaterBodyAfterTheFilesOwn()
+    {
+        // A placement group that moves water, carried into the map: its body goes after the file's, its boxes counted.
+        byte[] file = GameLayout(Box(0x22e4, 1));
+        var body = new WaterBody(0x22e7, 0xf00d, [1, 2, 3], [0, -0f, 1.5707964f]);
+        var moving = Box(0x22e4, 4) with { Group = 0x22e7, GroupHash = 0xf00d };
+        byte[] changed = CompoundWater.Replace(file, [Box(0x22e4, 1), moving, moving with { Position = [5, 99.9f, -4] }],
+            [body])!;
+
+        var bodies = CompoundWater.Bodies(changed);
+        Assert.Equal([(ushort)0x22e4, (ushort)0x22e7], bodies.Select(item => item.Group));
+        Assert.Equal(body.Hash, bodies[1].Hash);
+        Assert.Equal(body.Position, bodies[1].Position);
+        Assert.Equal(body.Rotation, bodies[1].Rotation);
+        Assert.Equal(1, BinaryPrimitives.ReadUInt16LittleEndian(changed.AsSpan(0xC558 + 0x1A)));
+        Assert.Equal(2, BinaryPrimitives.ReadUInt16LittleEndian(changed.AsSpan(0xC558 + 0x28 + 0x1A)));
+        Assert.Equal(0xFFFF, BinaryPrimitives.ReadUInt16LittleEndian(changed.AsSpan(0xC558 + 0x50 + 0x18)));
+        Assert.Equal(3, CompoundWater.Read(changed)!.Count);
+        // Written back as it is.
+        Assert.Equal(changed, CompoundWater.Replace(changed, CompoundWater.Read(changed)!));
+    }
+
+    [Fact]
     public void AFileWithNoPlaceForWaterIsLeftAlone()
     {
         // The fixture's own layout has no sections after its compound.

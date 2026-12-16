@@ -152,7 +152,23 @@ game look for tiles). The stats are made of 3.9 m blocks, so they move in steps 
 stood in its source; a prefab that stands between steps gets a warning with how far to move it. A turned prefab, one
 in a copy of a map, or one in a blank map whose collision is in tiles keeps no water. Files in the mod folder that
 Forge did not write are left as they are, so an older hand-made volume stats file there wins over the export's. Water planes placed alone
-draw but cannot be swum in. Seen in the game (2026-12-14): the Well room in a blank map swims in every pool. A start point must be above the floor it stands on: one inside or under the pieces leaves Link stuck.
+draw but cannot be swum in. Seen in the game (2026-12-14): the Well room in a blank map swims in every pool.
+**Water that moves with the story** comes with its prefab too, when every member is in it. The Well's lowered water
+is a placement group (`PhiveHeader/PlacementGroups`, type `ResidentMoveTo`): each water plane with a
+`GroundControlActor_ResidentMoveTo` that moves it between two poses, driven by a flag through the file's `PlgGdTable`
+(`BottomOfTheWell_Room_01_Blow_Ocarina`, set by Zelda's Lullaby). A group whose every member was placed in one file,
+moved as far as the rest of its prefab (or by another prefab of the same map moved as far, as two rooms placed as they
+lie in the source: the Well's corridor water is in one room, what moves it in the other), is added to the new map under a new GUID and a number the file has free, its
+poses carried as far, with its rows of `PlgGdTable`; its members' `Phive/Placement` name it, and they stay in the
+static layer together. A group some of whose members were left out of the prefab, one inside another, or one whose
+prefab was turned is left out with a warning. The flag is the game's own, so the same song lowers the water in the
+game's map too. Where the player swims follows it: a copied water box of a water body that such a group moves (the
+body's number and hash are the group's `GroupID` and `GroupGUID`) stays in its body, which is added to the new map's
+collision under the group's new number and hash; and a source whose volume stats have story switches
+(`phive__VolumeStatsPresenceSettingParam`, such as the Well's `Blow_Ocarina`) gives the new map a file for each way they
+can be set, `<map>_presence_<Abbreviation>_<True|False>`, with its own copy of each switch and source settings that name
+them. Seen in the game (2026-12-16, the Well's rooms A_01 and A_13 in a blank map): the lullaby lowered all four
+waters, and the player swam only where the water was. A start point must be above the floor it stands on: one inside or under the pieces leaves Link stuck.
 The import, the editor and the export then treat it like any of the game's maps.
 
 **In the mod.** `NewMapExport` writes:
