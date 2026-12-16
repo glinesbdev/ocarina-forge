@@ -193,6 +193,25 @@ public sealed class NewMapLayerTests : IDisposable
         Assert.All(read.Bodies[0x12], body => Assert.True(body.Position[1] < -9000));
     }
 
+    [Fact]
+    public void APieceOfTheSourceMapPlacedInItsBlankMapTakesTheBodiesSunkThere()
+    {
+        var dump = DumpFolder.Open(_dump).WithNewMaps([new NewMapSource(NewName, "Town_Child", Blank: true)]);
+        string bank = Static.Replace("Town_Child", NewName);
+
+        // The wall the blank map took out, placed again from a prefab of the source map: its own bodies, sunk below the
+        // map, are copied to where it stands, not brought from the game's file (which fails for shared shapes).
+        var result = BakedCollisionCopy.Build(dump, [],
+            [new CollisionCopy(bank, 0x4000000000000002, "Land_Wall_A_01", 1,
+                new CollisionPose([20, 0, 0], [0, 0, 0], [1, 1, 1]), new CollisionSource(Static, 0x12))]);
+
+        Assert.Empty(result.CopyFailed);
+        Assert.Empty(result.Brought);
+        var read = Read(ZstdFrames.Decompress(Assert.Single(result.Files).Data, null));
+        Assert.Equal([[20f, 0, 0]], read.Bodies[0x4000000000000002].Select(body => body.Position));
+        Assert.All(read.Bodies[0x12], body => Assert.True(body.Position[1] < -9000));
+    }
+
     static Dictionary<string, object?> Row(string name) => new()
     {
         ["__RowId"] = name,

@@ -1189,7 +1189,10 @@ the same keeps the file valid: no box changes size, so no node needs another. Fo
 a blank map (10 km down), but for the bodies of the placements the map keeps: an area such as an exit takes its trigger
 from its body (KeroJester's map notes: music zones' areas did not play on new maps for this reason). With some bodies
 kept, the sunk instances' leaf boxes move and every inner node is made again from its children. Played on 2026-12-14
-(below): a blank Market with its bodies 10 km down, outside the ±1000 m world box, plays.
+(below): a blank Market with its bodies 10 km down, outside the ±1000 m world box, plays. A piece of the source map
+placed in its blank map again (a prefab of Market in a blank Market) takes its own sunk bodies, moved to where it now
+stands: bringing them from the game's file instead failed for `Land_HrlCity_Shop_Inside_C`, whose `hknpConvexShape`
+shares its data with others, and the shop had no floor (owner, 2026-12-15).
 
 **The source's volume stats return the player** (owner's tests over the bridge, 2026-12-14). `Phive/VolumeStats/<area>/<map>_X<i>_Z<j>.bpvsts.zs`
 (about 200 KB each, a `Phive` header, origin (-500, -500, -500); 16 tiles for the Market) with a
