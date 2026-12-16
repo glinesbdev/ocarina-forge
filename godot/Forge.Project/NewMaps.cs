@@ -86,9 +86,12 @@ public static class NewMaps
     /// The name a new map gets: <c>Zz</c>, a number one more than the project's last new map's, the label in letters
     /// and digits, and the source's age (<c>_Child</c> or <c>_Adult</c>) when it has one, as map names do.
     /// </summary>
-    public static string NameFor(string label, string from, IEnumerable<NewMapEntry> existing)
+    /// <param name="deleted">The names of new maps deleted from the project, whose numbers stay used.</param>
+    public static string NameFor(string label, string from, IEnumerable<NewMapEntry> existing,
+        IEnumerable<string>? deleted = null)
     {
-        int number = existing.Select(entry => Regex.Match(entry.Name, @"\AZz(\d+)_"))
+        int number = existing.Select(entry => entry.Name).Concat(deleted ?? [])
+            .Select(name => Regex.Match(name, @"\AZz(\d+)_"))
             .Where(match => match.Success).Select(match => int.Parse(match.Groups[1].Value, CultureInfo.InvariantCulture))
             .DefaultIfEmpty(0).Max() + 1;
         // Child and Adult are left out of the label: the age is the map name's last part alone.
@@ -121,7 +124,7 @@ public static class NewMaps
 
         var entry = new NewMapEntry
         {
-            Name = NameFor(label, from, request.NewMaps), Label = label.Trim(), From = from,
+            Name = NameFor(label, from, request.NewMaps, request.DeletedNewMaps), Label = label.Trim(), From = from,
             Kind = blank ? BlankKind : Copy,
         };
         // The table is sorted and saves count its rows: a new map's row has to be the last.
@@ -137,5 +140,126 @@ public static class NewMaps
         request.NewMaps.Add(entry);
         ManifestStore.SaveRequest(projectDir, request);
         return (entry, bank);
+    }
+
+    /// <summary>
+    /// The new map that can be deleted: the newest, whose row is the map table's last. Deleting another would move the
+    /// rows after it, and saves made in those maps would load as the map before them. Null when there is none.
+    /// </summary>
+    public static NewMapEntry? Deletable(ProjectRequest request) =>
+        request.NewMaps.OrderBy(entry => entry.Name, StringComparer.Ordinal).LastOrDefault();
+
+    /// <summary>What deleting a new map removes, and what of the project still names it.</summary>
+    /// <param name="Files">The project files that are the map's: its scenes and event scripts, by <c>res://</c> path.</param>
+    /// <param name="Banks">Its placement files in the project's chosen maps.</param>
+    /// <param name="Mentions">Other files of the project that still name it, such as a map with an exit to it.</param>
+    public sealed record Deletion(NewMapEntry Entry, IReadOnlyList<string> Files, IReadOnlyList<string> Banks,
+        IReadOnlyList<string> Mentions);
+
+    /// <summary>What deleting the map would do, before anything is changed. Throws when it cannot be deleted.</summary>
+    public static Deletion PlanDelete(string projectDir, string name)
+    {
+        var request = ManifestStore.LoadRequest(projectDir);
+        var entry = request.NewMaps.FirstOrDefault(item => item.Name == name)
+            ?? throw new InvalidOperationException($"The project has no new map named {name}.");
+        if (Deletable(request) is { } last && last.Name != name)
+            throw new InvalidOperationException($"Only the newest new map, {last.Name}, can be deleted. Deleting "
+                + $"{name} would move the maps after it in the game's map table, so saves made in them would load as "
+                + "another map.");
+        var manifest = ManifestStore.Load(projectDir);
+        var files = (manifest?.Files ?? []).Where(pair => pair.Value.Sources.Any(source => Names(source, name)))
+            .Select(pair => pair.Key).Order(StringComparer.Ordinal).ToList();
+        var banks = request.SelectedBancs.Where(bank => Names(bank, name)).ToList();
+        var own = files.Select(path => Path.GetFullPath(ProjectPaths.Disk(projectDir, path)))
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        return new Deletion(entry, files, banks, Mentions(projectDir, name, own));
+    }
+
+    /// <summary>
+    /// Deletes the newest new map from the project: its scenes and event scripts (copied first to
+    /// <c>.ocarina/backups/delete-&lt;name&gt;-&lt;time&gt;/</c>, with the project's settings and manifest as they
+    /// were), its placement files from the chosen maps, and its entry. Its number is kept, so that no later map is
+    /// named as it was. The next export leaves it out, and takes out of the mod folder the files an earlier export wrote
+    /// for it. Returns what was done, and the backup folder.
+    /// </summary>
+    public static (Deletion Done, string Backup) Delete(string projectDir, string name)
+    {
+        var plan = PlanDelete(projectDir, name);
+        string run = $"delete-{name}-{DateTime.Now.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture)}";
+        string backup = Path.Combine(projectDir, Backups.Folder, run);
+        var disk = plan.Files.Select(path => ProjectPaths.Disk(projectDir, path))
+            .Concat([Path.Combine(projectDir, ProjectPaths.Request), Path.Combine(projectDir, ProjectPaths.Manifest)])
+            .Where(File.Exists).ToList();
+        foreach (string source in disk)
+        {
+            string target = Path.Combine(backup, Path.GetRelativePath(Path.GetFullPath(projectDir), Path.GetFullPath(source)));
+            Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+            File.Copy(source, target, overwrite: true);
+        }
+
+        var request = ManifestStore.LoadRequest(projectDir);
+        request.NewMaps.RemoveAll(item => item.Name == name);
+        if (!request.DeletedNewMaps.Contains(name)) request.DeletedNewMaps.Add(name);
+        request.SelectedBancs.RemoveAll(bank => Names(bank, name));
+        if (Names(request.Banc, name)) request.Banc = request.SelectedBancs.FirstOrDefault() ?? FieldLoader.DefaultBanc;
+        ManifestStore.SaveRequest(projectDir, request);
+        if (ManifestStore.Load(projectDir) is { } manifest)
+        {
+            foreach (string path in plan.Files) manifest.Files.Remove(path);
+            if (Names(manifest.Banc, name)) manifest.Banc = request.Banc;
+            ManifestStore.Save(projectDir, manifest);
+        }
+
+        foreach (string path in plan.Files)
+        {
+            string file = ProjectPaths.Disk(projectDir, path);
+            // Godot's own files beside it: its id, and how it is imported.
+            foreach (string each in new[] { file, file + ".uid", file + ".import" })
+                if (File.Exists(each)) File.Delete(each);
+        }
+        // The folder of the map's scenes, maps/<age>/<map>/, once empty.
+        foreach (string folder in plan.Files.Where(path => path.StartsWith("res://maps/", StringComparison.Ordinal)
+                     && path.Count(c => c == '/') == 5)
+                     .Select(path => Path.GetDirectoryName(ProjectPaths.Disk(projectDir, path))!).Distinct())
+            if (Directory.Exists(folder) && !Directory.EnumerateFileSystemEntries(folder).Any()) Directory.Delete(folder);
+        return (plan, backup);
+    }
+
+    /// <summary>Whether a dump path is one of the new map's files: its name, then <c>_</c> or <c>.</c>.</summary>
+    static bool Names(string path, string name)
+    {
+        string file = path[(path.LastIndexOf('/') + 1)..];
+        return file.StartsWith(name + "_", StringComparison.Ordinal) || file.StartsWith(name + ".", StringComparison.Ordinal);
+    }
+
+    /// <summary>Folders of the project that hold no file the user writes a map's name into.</summary>
+    static readonly string[] Skipped = [".godot", ".ocarina", "addons", "models", "textures", "materials"];
+
+    static readonly HashSet<string> Searched = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ".tscn", ".scn", ".tres", ".ts", ".js", ".cs", ".gd", ".json",
+    };
+
+    /// <summary>The project's files, other than the map's own, that hold its name.</summary>
+    static List<string> Mentions(string projectDir, string name, HashSet<string> own)
+    {
+        var found = new List<string>();
+        byte[] needle = System.Text.Encoding.UTF8.GetBytes(name);
+        string root = Path.GetFullPath(projectDir);
+        var folders = new Stack<string>([root]);
+        while (folders.TryPop(out string? folder))
+        {
+            foreach (string sub in Directory.EnumerateDirectories(folder))
+                if (folder != root || !Skipped.Contains(Path.GetFileName(sub), StringComparer.OrdinalIgnoreCase))
+                    folders.Push(sub);
+            foreach (string file in Directory.EnumerateFiles(folder))
+            {
+                if (!Searched.Contains(Path.GetExtension(file)) || own.Contains(Path.GetFullPath(file))) continue;
+                if (File.ReadAllBytes(file).AsSpan().IndexOf(needle) >= 0)
+                    found.Add("res://" + Path.GetRelativePath(root, file).Replace('\\', '/'));
+            }
+        }
+        found.Sort(StringComparer.Ordinal);
+        return found;
     }
 }

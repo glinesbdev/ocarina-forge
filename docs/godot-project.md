@@ -101,7 +101,8 @@ Undo is the builder's `RunJournal`, started with `inEditor: true`. Everything th
 - **It cannot update the addon.** The importer that runs is the one compiled into the open project (`addons/ocarina_forge/lib/*.dll`, built by `dotnet build`). A project made by a Forge from before this feature has no **Add maps** control and has to be refreshed once by a builder (**Rebuild project**, or the CLI `reimport`). Newer importer code, a new importer version, or a changed template cannot be loaded into a running editor either: Godot holds the assembly, and compiling it is the builder's `dotnet build`. If an older importer made the project (importer version differs), every map is written again, which the dock treats like the other age: it asks for **Replace existing scenes**.
 - **A refresh is built again, and a build in the editor can unload Forge.** A refresh copies only the add-on files and libraries whose contents changed, and dates them now (`ProjectScaffold.CopyIfChanged`): a copy that kept its source's older date was taken by MSBuild for one it had built, so Godot kept running the old add-on. Godot's **Build** unloads the project's code (Forge's libraries with it) before it loads the new build; System.Text.Json's cache of the types it serialized held them, the unload failed and the editor was half working until restarted. Each plugin registers `AssemblyUnload` as it starts, which clears that cache when the unload begins (`AssemblyUnloadTests` checks a collectible load context is collected with it and kept without it). Not yet checked in a running editor.
 - **It cannot make the project or take a `.nup` apart.** Creating a project (scaffolding, the first build), and Longshot's `extract-romfs` of a `.nup` to a `romfs` folder, stay in the builder. The dump the project was made from has to be there; a missing dump is said in the dock.
-- **It cannot add maps from another dump**, or take a map out. As in the builder, maps cannot be removed.
+- **It cannot add maps from another dump**, or take a game map out. As in the builder, the game's maps cannot be
+  removed; a new map can ([Deleting a new map](#new-maps)).
 - **Godot's cache is not rebuilt for you.** New files are scanned (so the FileSystem dock and the map list show them), but nothing is moved in `.godot/`. A file something else holds open is not undone, and the dock says how many.
 - **No game run.** Nothing here starts the game. This was checked in a headless Godot editor with a synthetic dump (see `MapAddDockTests`); it was not played, and a large real map was not added from the dock.
 
@@ -134,8 +135,20 @@ game's makes saves load as another map ([why](formats.md#new-maps)). Forge names
 the project's last new map, your name in letters and digits, and the source's age: `Zz01_ForgeWoods_Adult`. Every one
 sorts after the game's maps and after the new maps made before it. A name is never used again.
 
+**Deleting a new map.** Under **New map**, **Delete <label> (<name>)** deletes the project's newest new map, after a
+confirmation that says what goes. Only the newest can be deleted: its row is the map table's last, and deleting an
+earlier map would move the rows after it, so saves made in those maps would load as another map. It removes the map's
+scenes and event scripts (the manifest's files whose sources are the map's own) with Godot's `.uid` files beside them,
+and their folder once empty, after copying them, `.ocarina/project.json` and the manifest to
+`.ocarina/backups/delete-<name>-<time>/`. It takes the map out of `newMaps` and `selectedBancs` and records its name in
+`deletedNewMaps`, so its number is not given out again (`NewMaps.Delete`). An open scene of the map is closed first,
+unsaved changes in it lost. The confirmation and the dock name the project's other files that still hold the map's
+name, such as a map whose exit leads there: point that exit elsewhere. The next export leaves the map out and removes
+from the mod folder the files an earlier export wrote for it. A save made inside a deleted map loads into the next new
+map made (its row), which has not been tried in the game.
+
 **In the project.** `newMaps` in `.ocarina/project.json` lists each map: `name`, `label`, `from`, and `kind` (`copy` or
-`blank`). Forge serves the map's files from its source's in the dump under the new name (`DumpFolder.WithNewMaps`,
+`blank`); `deletedNewMaps` lists the names of those deleted. Forge serves the map's files from its source's in the dump under the new name (`DumpFolder.WithNewMaps`,
 `NewMapLayer`): the placement and parameter files with their own paths renamed, and for a blank map with only the start
 points, exits and whole-map actors (sound, music, location, light) left and every other collision body moved 10 km below the map. The kept placements keep their bodies. Each exit keeps what makes it work: the anchors it links to, the anchor that loads the next map beforehand, and its trigger, an `Area` with the logic group that ties the two (see [Exits and start points](#exits-and-start-points)).
 A blank map also leaves out its source's volume stats (`Phive/VolumeStats`) and plant placements
