@@ -157,8 +157,95 @@ public partial class MapAddDock : VBoxContainer
             Text = "A new map exports as copies of the game's files: do not share a mod that has one.",
         };
         AddChild(_newNote);
+        _delete = new Button
+        {
+            Name = "DeleteNewMap", Text = "Delete new map", Disabled = true,
+            TooltipText = "Deletes the newest new map from this project, after asking. Only the newest can be: "
+                + "deleting another would make saves made in the maps after it load as another map.",
+        };
+        _delete.Pressed += AskDelete;
+        AddChild(_delete);
+        _confirmDelete = new ConfirmationDialog { Name = "ConfirmDelete", Title = "Delete new map", OkButtonText = "Delete" };
+        _confirmDelete.DialogAutowrap = true;
+        _confirmDelete.Confirmed += () => { if (_deleting is not null) DeleteNewMap(_deleting); };
+        AddChild(_confirmDelete);
         _newFrom.Pressed += () => { if (_newFrom.ItemCount == 0) ListSources(); };
         ListSources();
+    }
+
+    Button? _delete;
+    ConfirmationDialog? _confirmDelete;
+    /// <summary>The new map the open confirmation is for.</summary>
+    string? _deleting;
+
+    /// <summary>Names the new map that can be deleted on the button, or turns the button off when there is none.</summary>
+    void ShowDeletable()
+    {
+        if (_delete is null) return;
+        NewMapEntry? last = null;
+        try { last = NewMaps.Deletable(ManifestStore.LoadRequest(ProjectDir)); }
+        catch (Exception ex) when (ex is InvalidOperationException or System.Text.Json.JsonException or IOException) { }
+        _delete.Text = last is null ? "Delete new map" : $"Delete {last.Label} ({last.Name})";
+        _delete.Disabled = Busy || last is null;
+        _delete.SetMeta("map", last?.Name ?? "");
+    }
+
+    /// <summary>Says what deleting the newest new map removes, and asks.</summary>
+    void AskDelete()
+    {
+        if (Busy || _delete is null || _confirmDelete is null) return;
+        string name = _delete.GetMeta("map", "").AsString();
+        if (name.Length == 0) return;
+        try
+        {
+            var plan = NewMaps.PlanDelete(ProjectDir, name);
+            string text = $"Delete {plan.Entry.Label} ({name}) from this project?\n\n"
+                + $"Its {plan.Files.Count} scenes and event scripts are removed, with your edits in them; copies go "
+                + $"to {Backups.Folder}. The next export leaves it out of the mod and takes out the files an earlier "
+                + "export wrote for it. Its number is not used again.\n\n"
+                + "A save made inside it loads into the next new map you make.";
+            if (plan.Mentions.Count > 0)
+                text += $"\n\nStill naming it (an exit leading there would lead nowhere; point it elsewhere): "
+                    + string.Join(", ", plan.Mentions.Take(8)) + (plan.Mentions.Count > 8 ? $", and {plan.Mentions.Count - 8} more" : "") + ".";
+            _deleting = name;
+            _confirmDelete.DialogText = text;
+            _confirmDelete.PopupCentered(new Vector2I(560, 0));
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or System.Text.Json.JsonException or IOException)
+        {
+            Say(ex.Message);
+        }
+    }
+
+    /// <summary>Deletes the newest new map: its open scenes are closed first, unsaved changes in them lost.</summary>
+    public void DeleteNewMap(string name)
+    {
+        _deleting = null;
+        if (Busy) { Say(Wait); return; }
+        if (Maps?.Busy == true) { Say(MapOpenDock.Wait); return; }
+        try
+        {
+            var plan = NewMaps.PlanDelete(ProjectDir, name);
+            var editor = EditorInterface.Singleton;
+            var open = editor.GetOpenScenes();
+            foreach (string scene in plan.Files.Where(path => open.Contains(path)))
+            {
+                editor.OpenSceneFromPath(scene);
+                editor.CloseScene();
+            }
+            var (done, backup) = NewMaps.Delete(ProjectDir, name);
+            editor.GetResourceFilesystem().Scan();
+            Maps?.Reload();
+            Say($"Deleted {done.Entry.Name}: {done.Files.Count} files, copies in "
+                + $"{Path.GetRelativePath(ProjectDir, backup).Replace('\\', '/')}. Export again to take it out of the mod."
+                + (done.Mentions.Count > 0 ? $" Still naming it: {string.Join(", ", done.Mentions)}." : ""));
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or System.Text.Json.JsonException or IOException
+            or UnauthorizedAccessException)
+        {
+            Say(ex.Message);
+        }
+        ShowDeletable();
     }
 
     /// <summary>The maps a new map of the chosen kind can be made from.</summary>
@@ -208,6 +295,7 @@ public partial class MapAddDock : VBoxContainer
     {
         if (_make is null || _newName is null || _newFrom is null) return;
         _make.Disabled = Busy || _newName.Text.Trim().Length == 0 || _newFrom.Selected < 0;
+        ShowDeletable();
     }
 
     /// <summary>Adds the new map to the project and imports it, as Add maps imports one of the game's.</summary>

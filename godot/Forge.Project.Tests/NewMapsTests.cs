@@ -352,6 +352,97 @@ public sealed class NewMapsTests : IDisposable
         return project;
     }
 
+    /// <summary>A project with two new maps imported: each its scene, actors and an event script, and Godot's ids.</summary>
+    (string Project, NewMapEntry First, NewMapEntry Second) TwoNewMaps()
+    {
+        string project = Project();
+        var (first, firstBank) = NewMaps.Add(project, "Forge Woods", "KokiriForest_Child", blank: false);
+        var (second, secondBank) = NewMaps.Add(project, "Square", "Market_Child", blank: true);
+        var request = ManifestStore.LoadRequest(project);
+        request.SelectedBancs.AddRange([firstBank, secondBank]);
+        request.Banc = secondBank;
+        ManifestStore.SaveRequest(project, request);
+        var manifest = new ManifestDocument { Banc = secondBank };
+        foreach (var (entry, bank) in new[] { (first, firstBank), (second, secondBank) })
+        {
+            var paths = MapPaths.ForBanc(bank);
+            string events = $"res://events/{entry.Name}_Field_ChildToAdult.cs";
+            foreach (var (path, kind) in new[] { (paths.Scene, "map"), (paths.Actors, "map-actors"), (events, "event-script") })
+            {
+                // The sources of a map are its own files and the game's models it places.
+                manifest.Files[path] = new ManifestEntry { Kind = kind, Sources = [bank, "Model/Obj_Tree.bfres.zs"] };
+                Write(project, path, entry.Name);
+                Write(project, path + ".uid", "uid://x");
+            }
+        }
+        manifest.Files["res://models/Obj_Tree/Obj_Tree.tscn"] = new ManifestEntry
+        {
+            Kind = "model", Sources = ["Model/Obj_Tree.bfres.zs"],
+        };
+        Write(project, "res://models/Obj_Tree/Obj_Tree.tscn", "tree");
+        ManifestStore.Save(project, manifest);
+        // A game map with an exit to the second new map.
+        Write(project, MapPaths.ForBanc(Bank).Actors, $"NextBancParamNameChild = \"{second.Name}\"");
+        return (project, first, second);
+    }
+
+    static void Write(string project, string resPath, string text)
+    {
+        string file = ProjectPaths.Disk(project, resPath);
+        Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+        File.WriteAllText(file, text);
+    }
+
+    [Fact]
+    public void OnlyTheNewestNewMapCanBeDeleted()
+    {
+        var (project, first, second) = TwoNewMaps();
+        string before = File.ReadAllText(Path.Combine(project, ProjectPaths.Request));
+
+        Assert.Equal(second.Name, NewMaps.Deletable(ManifestStore.LoadRequest(project))?.Name);
+        var refused = Assert.Throws<InvalidOperationException>(() => NewMaps.Delete(project, first.Name));
+        Assert.Contains($"Only the newest new map, {second.Name}", refused.Message);
+        Assert.Throws<InvalidOperationException>(() => NewMaps.Delete(project, "Zz09_None"));
+        Assert.Equal(before, File.ReadAllText(Path.Combine(project, ProjectPaths.Request)));
+    }
+
+    [Fact]
+    public void DeletingTheNewestNewMapRemovesItsFilesAndKeepsItsNumber()
+    {
+        var (project, first, second) = TwoNewMaps();
+        var paths = MapPaths.ForBanc(ManifestStore.LoadRequest(project).SelectedBancs[^1]);
+
+        var plan = NewMaps.PlanDelete(project, second.Name);
+        Assert.Equal(3, plan.Files.Count);
+        // The exit that leads to it is named; the map's own files and the shared model are not.
+        Assert.Equal([MapPaths.ForBanc(Bank).Actors], plan.Mentions);
+
+        var (done, backup) = NewMaps.Delete(project, second.Name);
+
+        foreach (string path in done.Files)
+        {
+            Assert.False(File.Exists(ProjectPaths.Disk(project, path)), path);
+            Assert.False(File.Exists(ProjectPaths.Disk(project, path) + ".uid"), path);
+            Assert.True(File.Exists(Path.Combine(backup, ProjectPaths.Disk(project, path)[(project.Length + 1)..])), path);
+        }
+        Assert.False(Directory.Exists(Path.GetDirectoryName(ProjectPaths.Disk(project, paths.Actors))));
+        Assert.True(File.Exists(Path.Combine(backup, ".ocarina", "project.json")));
+        // The first new map, the game's map and the shared model stay.
+        Assert.True(File.Exists(ProjectPaths.Disk(project, "res://models/Obj_Tree/Obj_Tree.tscn")));
+        var request = ManifestStore.LoadRequest(project);
+        Assert.Equal([first.Name], request.NewMaps.Select(entry => entry.Name));
+        Assert.Equal([second.Name], request.DeletedNewMaps);
+        Assert.DoesNotContain(request.SelectedBancs, bank => bank.Contains(second.Name, StringComparison.Ordinal));
+        Assert.DoesNotContain(second.Name, request.Banc, StringComparison.Ordinal);
+        var manifest = ManifestStore.Load(project)!;
+        Assert.Equal(4, manifest.Files.Count);
+        Assert.DoesNotContain(second.Name, manifest.Banc, StringComparison.Ordinal);
+        // Its number is not given out again, and the first map is now the one that can be deleted.
+        Assert.Equal("Zz03_Again_Child", NewMaps.Add(project, "Again", "Market_Child", blank: true).Entry.Name);
+        NewMaps.Delete(project, "Zz03_Again_Child");
+        Assert.Equal(first.Name, NewMaps.Deletable(ManifestStore.LoadRequest(project))?.Name);
+    }
+
     [Fact]
     public void ASharedNewMapNamesTheGamesFilesAndPatchesWhatItChanges()
     {

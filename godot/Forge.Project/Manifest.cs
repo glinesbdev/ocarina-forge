@@ -138,6 +138,10 @@ public sealed class ProjectRequest
     [JsonPropertyName("newMaps")]
     public List<NewMapEntry> NewMaps { get; set; } = [];
 
+    /// <summary>The names of the new maps deleted from the project, whose numbers are not given out again.</summary>
+    [JsonPropertyName("deletedNewMaps")]
+    public List<string> DeletedNewMaps { get; set; } = [];
+
     /// <summary>The Longshot mods folder last exported to.</summary>
     [JsonPropertyName("modsFolder")]
     public string ModsFolder { get; set; } = "";
