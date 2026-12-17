@@ -1211,6 +1211,60 @@ owner's run of 2026-12-17, the pieces came back, the chest's small key counted t
 and opened a locked door in the map. Which of the entry's file and its table row the game reads is not known; Forge
 writes both.
 
+**A new map's place** (read on the dump and seen in the game, 2026-12-17; research notes
+`docs/research/new-map-identity.md`, untracked). Where the game says Link is comes from three things, none of them
+`AreaIndex`:
+
+- **Places** are the 36 rows of `RSDB/Location.Product.111.rstbl.byml.zs`, keyed
+  `Work/Location/<place>.game__location__Location.gyml`; no pack holds such a file, the row is all there is. A row has
+  at most `Category` and `DisplayType` (the hash of `Dungeon` on 13), `IsShowLocationUIFirstTimeInDemo` (33 rows; not
+  Mirage Desert, Inside Ganondorf's Castle, the Hall of Fallen Foes) and `HasDisplayTypeForAdult` (the Market). A
+  place's name is the label `<place>` of `LocationMsg/Location.msbt` ("Market" is "Hyrule Castle Town").
+- **Area zones** are `LocationArea` placements in a map, each with `Dynamic/Location` (the place's name, `Market`), a
+  box (`Scale`; no body in the collision file: the sensor comes from the actor's own pack) and sometimes a `Presence`
+  (the Market's appears only once `HavePlayedEvent.Dm_HrlCastle_0005` is set). The map's entry of
+  `Banc/BancBasedResource/LocationArea.byml.zs` lists them again (`LocationName` the row path, `PointDataList` their
+  ids). A map's parameter file names its default place, `BaseLocation`, on base maps only (an `_Adult` map has its
+  parent's; boss rooms have none).
+- **What the player sees.** The save list's caption is `CaptionData.LocationName` (a `String64` in the save, not an
+  enum): the zone the player stands in, else the map's `BaseLocation`. Seen: a blank Market copy with a zone named
+  `ZzForgeTown`, a new row and a new label "Forge Town" saved as "Forge Town"; with the zone set to `LonLonRanch` and
+  then `DesertColossus` (with `BaseLocation` still `ZzForgeTown`) it saved as those. The zone's logic
+  (`AI/LocationArea.root.ainb` in `Pack/Actor/LocationArea.pack.zs`, read with `AinbFile`) calls
+  `OneShotRequestOpenLocationUI` with `IsSmallSize` and `IsRequestedByArea` while the player's body touches its sensor
+  (layer 2), with `IsNeedOpenUI` = not (`QueryIsShowLocationUIFirstTimeInDemo(Location)` combined, by a
+  `QueryGenericMultiBool` of mode 1, with not `IsVisitLocation.<Location>`), and `OneShotRequestUnregisterLocation` on
+  leaving; it sets no flag. The big card of a first visit is in each place's first-arrival scene (`Dm_<place>_0000`
+  flows call the location UI), which sets `IsVisitLocation.<place>`, a struct of exactly the 36 places, so a new
+  place has no visit flag. In those runs no card showed, in a zone around the start point or crossed on foot, and
+  `IsVisitLocation.DesertColossus` was never set. Hence a new place's row is given no settings, so the zone does not
+  wait for a first-visit scene. **Seen (owner, 2026-12-17, run 6, bridge watching):** with a row of no settings
+  (`{ "__RowId": ... }`, a `rows` `add` with `value`), the zone `ZzForgeTown` (centre (-34.9, 100, 40), `Scale`
+  200 x 200 x 20) showed the card "Forge Town" when the player walked from the start point at z 61 to z 57: so a
+  zone's `Scale` looks like half its size, as Phive boxes are. And with Forge's export (run 9): the zone, without its
+  `Presence`, at the start point (scale 1176 x 8 x 402) showed the card on arriving, the player standing still: a
+  card shows on arriving inside a zone too. The runs without a card were a row with `IsShowLocationUIFirstTimeInDemo`
+  (runs 1 to 5) and the Market zone's `Presence` on a save that had not played `Dm_HrlCastle_0005` (run 8).
+- **`AreaIndex`** (0 to 30 in the parameter file; shared by both ages of a place except the Market, 23 child and 22
+  adult; 1 for all of Hyrule Castle and Ganon's Castle; 0 for boss rooms, Dream World stages and `SageRoom`) is what the
+  game stores as `System_CurrentBancIndex` on arriving (watched: 23 in a Market copy; an unnamed int `0x37c3f735` took
+  the previous map's, 20). No data file reads it and no save array has 31 entries; what uses it is in the code. A new
+  map keeps its source's.
+- `IsRaffleRichardAppearPos` (on `Market_Child` and one more) makes the game draw where Richard, the Market's dog,
+  appears: a Market copy set `SubEvent_FindRichard_RandomAppear_03` on arrival. No new map keeps it.
+- Also per place, not changed by Forge yet: `WorldMapLocationType` (the hash of a world-map spot's name, `Market`,
+  `Field`, `Village`; one drawn into the map screen's layout), the pause map's entry in
+  `Game/MapMenuInfo/MapMenuInfo.game__ui__MapMenuInfo.bgyml` (maps by `BancName`, their pictures, the warp-song
+  markers; a new map is in none), `MapParam`'s collectible markers, `SoundSceneryName`, `SariaSongPlaceMessageChild` /
+  `Adult` (Saria's line about where Link is). A copy also keeps its source's placement ids, so its chests and Gold
+  Skulltulas (`IsTreasureBoxOpen.<id>`, `IsGoldSkullDead_<id>`) are its source's.
+
+Forge's new map with a place of its own (`NewMapSource.Place`): `BaseLocation` and the zones (and table entries) that
+named its source's place name `<map without its age>`, without the source's `Presence`; the export adds that row with no settings
+(`patches/forge-new-maps-places.json`) and its name in every language archive that has `LocationMsg/Location`
+(`patches/forge-texts/<archive>/LocationMsg.Location.places.json`). Every map shows its zones as markers
+(`Actors/<area>/Places/Zone_<place>_<hash>`), moved and scaled like any placement.
+
 **Maps with no terrain** (their parameter file and parents name no `TerrainSceneName`): `Market_Child`,
 `Market_Adult`, `ForestTemple`, `WaterTemple`, `ShadowTemple`, `InsideTheDekuTree`, `InsideJabuJabuBelly`,
 `GanonCastle`, `InsideGanonCastle`, `SageRoom`, `CrumblingGanonCastle`, and Dream World stages. Such a map is all placed

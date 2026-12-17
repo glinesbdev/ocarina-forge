@@ -31,10 +31,22 @@ public sealed class NewMapEntry
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? Dungeon { get; set; }
 
+    /// <summary>
+    /// The map is a place of its own, named on the Game texts page (<see cref="NewMapSource.Place"/>), rather than its
+    /// source's. Left out when false.
+    /// </summary>
+    [JsonPropertyName("place")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool Place { get; set; }
+
     [JsonIgnore]
     public bool Blank => Kind == NewMaps.BlankKind;
 
-    public NewMapSource Source() => new(Name, From, Blank, Dungeon);
+    /// <summary>Its own place's name, <see cref="NewMapSource.PlaceName"/>, used whether or not it is on.</summary>
+    [JsonIgnore]
+    public string PlaceName => NewMapSource.PlaceOfName(Name);
+
+    public NewMapSource Source() => new(Name, From, Blank, Dungeon, Place);
 }
 
 /// <summary>A game map with no terrain, which a blank map can be made from.</summary>
@@ -195,6 +207,28 @@ public static class NewMaps
         ManifestStore.SaveRequest(projectDir, request);
         return entry;
     }
+
+    /// <summary>
+    /// Makes the new maps of a place (both ages of one, which share it) a place of their own, or their source's again.
+    /// Returns the maps changed. The Game texts page calls it when the place's name is given or taken back.
+    /// </summary>
+    public static List<NewMapEntry> SetPlace(string projectDir, string place, bool own)
+    {
+        var request = ManifestStore.LoadRequest(projectDir);
+        var changed = request.NewMaps.Where(entry => entry.PlaceName == place && entry.Place != own).ToList();
+        if (changed.Count == 0) return changed;
+        foreach (var entry in changed) entry.Place = own;
+        ManifestStore.SaveRequest(projectDir, request);
+        return changed;
+    }
+
+    /// <summary>The new maps' places, each with the place of the map it is made from (null when that has none).</summary>
+    public static IReadOnlyList<(string Place, string? From, IReadOnlyList<NewMapEntry> Maps)> Places(DumpFolder dump,
+        ProjectRequest request) =>
+        [.. request.NewMaps.GroupBy(entry => entry.PlaceName, StringComparer.Ordinal)
+            .OrderBy(group => group.Key, StringComparer.Ordinal)
+            .Select(group => (group.Key, NewMapSource.PlaceOf(dump, group.First().From),
+                (IReadOnlyList<NewMapEntry>)[.. group]))];
 
     /// <summary>
     /// The new map that can be deleted: the newest, whose row is the map table's last. Deleting another would move the

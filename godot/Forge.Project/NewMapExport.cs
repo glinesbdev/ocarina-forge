@@ -55,8 +55,11 @@ public static class NewMapExport
     /// Write each new map so that it can be shared: the game's files it serves unchanged as aliases, copied on the
     /// player's PC, and its changed data files as aliases with patches. Only what neither can say stays a copy.
     /// </param>
+    /// <param name="projectDir">
+    /// The project, whose Game texts page names the new maps that are places of their own; null leaves their names out.
+    /// </param>
     public static NewMapFiles Collect(DumpFolder dump, ProjectRequest request, bool allowed, IEnumerable<string> taken,
-        List<string> warnings, StartTable? starts = null, bool share = false)
+        List<string> warnings, StartTable? starts = null, bool share = false, string? projectDir = null)
     {
         var entries = request.NewMaps;
         bool moved = starts?.Any == true;
@@ -151,6 +154,7 @@ public static class NewMapExport
                 new JsonSerializerOptions { WriteIndented = true })));
         }
         if (DungeonRows(dump, entries) is { } dungeons) files.Add((DungeonTablePatch, dungeons));
+        files.AddRange(Places(dump, entries, projectDir, warnings));
         int before = files.Count;
         if (share)
         {
@@ -192,7 +196,7 @@ public static class NewMapExport
             {
                 if (!root.TryGetValue(entry.From, out var value) || root.ContainsKey(entry.Name)) continue;
                 // A copy of its own: a start point moved in the new map stays where it was in the source.
-                root[entry.Name] = Copy(value);
+                root[entry.Name] = OwnPlace(dump, path, entry, Copy(value));
                 changed = true;
             }
             if (starts is not null && path == StartTable.File(dump) && starts.Apply(root)) changed = true;
@@ -255,7 +259,7 @@ public static class NewMapExport
             if (Byml.Load(dump.Read(path)) is not Dictionary<string, object?> root) continue;
             foreach (var entry in entries)
                 if (root.TryGetValue(entry.From, out var value) && !root.ContainsKey(entry.Name))
-                    root[entry.Name] = Copy(value);
+                    root[entry.Name] = OwnPlace(dump, path, entry, Copy(value));
             if (starts is not null && path == StartTable.File(dump)) starts.Apply(root);
             var ops = PatchDiff.Ops(original, root);
             if (ops.Count == 0) continue;
@@ -322,6 +326,60 @@ public static class NewMapExport
         foreach (var (name, count) in counts)
             warnings.Add($"{name}: {count} added pieces lose their dungeon room numbers ({NewMapSource.RoomKey}), since "
                 + "the map belongs to a dungeon and has no rooms: they show wherever the player is.");
+    }
+
+    /// <summary>The patch that adds the rows of new maps' own places to the game's place table.</summary>
+    public const string PlaceTablePatch = "patches/forge-new-maps-places.json";
+
+    /// <summary>The game's place table, <c>RSDB/Location.Product.&lt;version&gt;.rstbl.byml.zs</c>, or null.</summary>
+    public static string? PlaceTable(DumpFolder dump) =>
+        dump.Files("RSDB", "Location.Product.*.rstbl.byml*").Order(StringComparer.Ordinal).LastOrDefault();
+
+    /// <summary>
+    /// A new map's entry of a per-map table as its own place has it: in the area zones' table
+    /// (<c>LocationArea</c>), the zones that named its source's place name its own, as its placements do.
+    /// </summary>
+    static object? OwnPlace(DumpFolder dump, string path, NewMapEntry entry, object? value)
+    {
+        if (!entry.Place || !path.Contains("/LocationArea.", StringComparison.Ordinal)
+            || NewMapSource.PlaceOf(dump, entry.From) is not { } from || value is not Dictionary<string, object?> zones)
+            return value;
+        string was = NewMapSource.LocationPath(from), now = NewMapSource.LocationPath(entry.PlaceName);
+        foreach (var list in zones.Values.OfType<List<object?>>())
+            foreach (var zone in list.OfType<Dictionary<string, object?>>())
+                if (zone.GetValueOrDefault("LocationName") as string == was) zone["LocationName"] = now;
+        return value;
+    }
+
+    /// <summary>
+    /// What a new map that is a place of its own needs beside its files (docs/formats.md, "A new map's place"): a row
+    /// in the game's place table, with no settings, so its area zones show its name on the small card when the player
+    /// walks into them (a row with <c>IsShowLocationUIFirstTimeInDemo</c>, as the Market's, waits for a first-visit
+    /// cutscene a new place does not have); and its name in every language, from the Game texts page, else its source's.
+    /// </summary>
+    static IEnumerable<(string Path, byte[] Data)> Places(DumpFolder dump, List<NewMapEntry> entries, string? projectDir,
+        List<string> warnings)
+    {
+        var places = entries.Where(entry => entry.Place).GroupBy(entry => entry.PlaceName, StringComparer.Ordinal)
+            .ToDictionary(group => group.Key, group => NewMapSource.PlaceOf(dump, group.First().From),
+                StringComparer.Ordinal);
+        if (places.Count == 0) yield break;
+        if (PlaceTable(dump) is { } table)
+        {
+            var rows = new JsonArray();
+            foreach (string place in places.Keys.Order(StringComparer.Ordinal))
+            {
+                string key = NewMapSource.LocationPath(place);
+                rows.Add(new JsonObject
+                {
+                    ["op"] = "add", ["key"] = key, ["value"] = new JsonObject { ["__RowId"] = key },
+                });
+            }
+            yield return (PlaceTablePatch, JsonSerializer.SerializeToUtf8Bytes(
+                new JsonObject { ["target"] = table, ["rows"] = rows }, new JsonSerializerOptions { WriteIndented = true }));
+        }
+        else warnings.Add("New maps' own places are left out: the game files have no place table (RSDB/Location).");
+        foreach (var file in TextEdits.PlaceTexts(dump, projectDir, places, warnings)) yield return file;
     }
 
     static object? Copy(object? value) => value switch

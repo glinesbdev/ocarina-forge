@@ -46,6 +46,31 @@ public sealed class MapGroupsTests
         Assert.Equal(2, MapGroups.Markers([exit, anchor, trigger], _ => "T").Count);
     }
 
+    [Fact]
+    public void APlaceZoneIsAMarkerOfItsOwnNamedForItsPlace()
+    {
+        var zone = Placement(0x38e2, MapGroups.ZoneActor, "", [-10, 96.7, -0.9], scale: [60, 8, 67]);
+        zone = new ActorPlacement
+        {
+            Gyaml = zone.Gyaml, Hash = zone.Hash, X = zone.X, Y = zone.Y, Z = zone.Z, Sx = 60, Sy = 8, Sz = 67,
+            SourceRecord = new Dictionary<string, object?>(zone.SourceRecord!)
+            {
+                ["Dynamic"] = new Dictionary<string, object?> { ["Location"] = "Market" },
+            },
+        };
+        var bare = Placement(0x77, MapGroups.ZoneActor, "", [0, 0, 0]);
+
+        var markers = MapGroups.Markers([zone, bare], _ => "T");
+
+        Assert.Equal(["Zone_77", "Zone_Market_38e2"], markers.Select(m => m.Name));
+        var market = markers.Single(m => m.Name == "Zone_Market_38e2");
+        Assert.Equal((MapGroups.Zone, "T/Places"), (market.Kind, market.Parent));
+        // Its own transform, its box's size in its scale: moving and scaling the marker moves and sizes the zone.
+        for (int i = 0; i < 16; i++) Assert.Equal(zone.Matrix()[i], market.Matrix[i], 4);
+        Assert.False(MapGroups.UnderExit(MapGroups.Zone));
+        Assert.Equal("Other", MapGroups.Of(MapGroups.Places));
+    }
+
     static ActorPlacement Placement(ulong hash, string gyaml, string name, double[] at, ulong[]? links = null,
         double[]? scale = null)
     {

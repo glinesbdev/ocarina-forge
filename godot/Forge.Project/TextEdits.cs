@@ -218,8 +218,79 @@ public static class TextEdits
                     })));
             }
         }
-        foreach (var edit in edits.Where(edit => !found.Contains(edit.Key)))
+        // A new map's place is not the game's: its name goes with the map (PlaceTexts).
+        foreach (var edit in edits.Where(edit => !found.Contains(edit.Key) && !IsPlace(edit.Key)))
             warnings.Add($"{Shown}: {edit.Key} is not exported. No language of the game has that text.");
+        if (files.Count > 0) warnings.Add(RestartNote);
+        return files;
+    }
+
+    /// <summary>The message file of the places' names, the card shown on entering an area and a save's caption.</summary>
+    public const string PlaceFile = "LocationMsg/Location";
+
+    /// <summary>The key of a place's name: <c>LocationMsg/Location:&lt;place&gt;</c>.</summary>
+    public static string PlaceKey(string place) => $"{PlaceFile}:{place}";
+
+    /// <summary>Whether a key is a new map's place's name, which no language of the game has.</summary>
+    public static bool IsPlace(string key) =>
+        key.StartsWith(PlaceFile + ":" + NewMaps.Prefix, StringComparison.Ordinal);
+
+    /// <summary>
+    /// The names of new maps' own places, added to <see cref="PlaceFile"/> in every language that has it: the text the
+    /// Game texts page gives it, else the name of the place the map is made from, so the place is never nameless.
+    /// </summary>
+    /// <param name="places">Each place, with the game's place its maps are made from (null when they have none).</param>
+    public static List<(string Path, byte[] Data)> PlaceTexts(DumpFolder dump, string? projectDir,
+        IReadOnlyDictionary<string, string?> places, List<string> warnings)
+    {
+        var files = new List<(string Path, byte[] Data)>();
+        if (places.Count == 0) return files;
+        List<OwnText> edits = projectDir is null ? [] : Read(projectDir).Edits;
+        var refused = new HashSet<string>(StringComparer.Ordinal);
+        var nameless = new SortedSet<string>(StringComparer.Ordinal);
+        foreach (var archive in GameText.Discover(dump))
+        {
+            var pack = new SarcArchive(dump.Read(archive.Source));
+            string member = PlaceFile + ".msbt";
+            if (!pack.TryRead(member, out var data)) continue;
+            Dictionary<string, string> game;
+            try
+            {
+                game = MsbtReader.Read(data).GroupBy(message => message.Label, StringComparer.Ordinal)
+                    .ToDictionary(group => group.Key, group => group.First().Text, StringComparer.Ordinal);
+            }
+            catch (ImportException ex)
+            {
+                warnings.Add($"{archive.Source}#{member}: {ex.Message}");
+                continue;
+            }
+            var ops = new JsonArray();
+            foreach (var (place, from) in places.OrderBy(pair => pair.Key, StringComparer.Ordinal))
+            {
+                var own = edits.FirstOrDefault(edit => edit.Key == PlaceKey(place));
+                string? text = own?.For(archive.Locale)
+                    ?? (from is not null && game.TryGetValue(from, out var source) ? source : null);
+                if (text is null)
+                {
+                    nameless.Add(place);
+                    continue;
+                }
+                var edit = new OwnText(PlaceFile, place, text);
+                if (Patched(edit, archive.Locale, text, tags: true, refused, warnings) is not { } patched) continue;
+                ops.Add(new JsonObject { ["op"] = "set", ["label"] = place, ["text"] = patched });
+            }
+            if (ops.Count == 0) continue;
+            string code = System.IO.Path.GetFileName(archive.Source).Split('.')[0];
+            var patch = new JsonObject { ["target"] = archive.Source, ["file"] = member, ["texts"] = ops };
+            files.Add(($"{PatchFolder}/{code}/{PlaceFile.Replace('/', '.')}.places.json",
+                JsonSerializer.SerializeToUtf8Bytes(patch, new JsonSerializerOptions
+                {
+                    WriteIndented = true, Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
+                })));
+        }
+        foreach (string place in nameless)
+            warnings.Add($"{place}: the new map's place has no name. Give it one on the Dialog tab's Game texts page "
+                + "(Area names).");
         if (files.Count > 0) warnings.Add(RestartNote);
         return files;
     }

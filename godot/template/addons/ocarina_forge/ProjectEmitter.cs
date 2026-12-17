@@ -608,7 +608,7 @@ public static partial class ProjectEmitter
                 });
             }
         }
-        // Exits and start points have no model, so they are markers.
+        // Exits, start points and place zones have no model, so they are markers.
         var markers = MapGroups.Markers([.. job.Field.Actors.Select(actor => actor.Placement)],
             placement => areas.Area(job.Banc, placement), PlacementMap.GroupsOf(dump, job.Banc));
         WritePlacementScene(paths.Actors, "Actors", (add, defineArea) =>
@@ -682,10 +682,11 @@ public static partial class ProjectEmitter
             instances.AppendLine($"transform = {GD.VarToStr(ToTransform(marker.Matrix))}");
             // A trigger's marker is scaled to its box, which the marker's cross spans (the area's scale is its size).
             instances.AppendLine($"gizmo_extents = {(marker.Kind == MapGroups.Trigger ? "0.5"
-                : marker.Kind == MapGroups.Anchor ? "1.0" : "2.0")}");
+                : marker.Kind is MapGroups.Anchor or MapGroups.Zone ? "1.0" : "2.0")}");
             instances.AppendLine($"metadata/ocarina_hash = \"{marker.Actor.Hash:x16}\"");
             instances.AppendLine($"metadata/{MapGroups.MarkerMeta} = \"{marker.Kind}\"");
-            if (marker.Kind == MapGroups.Exit)
+            // An exit's settings (where it leads) and a zone's (the place it names) are edited on the marker.
+            if (marker.Kind is MapGroups.Exit or MapGroups.Zone)
                 instances.AppendLine($"metadata/{MapEdits.ParametersMeta} = "
                     + GD.VarToStr(MapEdits.ToVariant(PlacementParameters.Of(marker.Actor)
                         ?? (IReadOnlyDictionary<string, object?>)new Dictionary<string, object?>())));

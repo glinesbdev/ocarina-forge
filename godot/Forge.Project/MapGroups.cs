@@ -25,7 +25,23 @@ public static class MapGroups
     /// <summary>Metadata a marker carries: what kind of placement it shows.</summary>
     public const string MarkerMeta = "ocarina_marker";
 
-    public const string Exit = "exit", Start = "start", Anchor = "anchor", Trigger = "trigger";
+    public const string Exit = "exit", Start = "start", Anchor = "anchor", Trigger = "trigger", Zone = "zone";
+
+    /// <summary>The node that holds an area's place zones.</summary>
+    public const string Places = "Places";
+
+    /// <summary>
+    /// The actor of a place zone: a box that shows its place's name on a small card when the player walks into it and
+    /// names the place a save is made in (<c>docs/formats.md</c>, "A new map's place"). Its <c>Scale</c> is half the box.
+    /// </summary>
+    public const string ZoneActor = "LocationArea";
+
+    /// <summary>Whether a placement is a place zone.</summary>
+    public static bool IsZone(ActorPlacement placement) => placement.Hash != 0 && placement.Gyaml == ZoneActor;
+
+    /// <summary>A zone's node name: <c>Zone_</c>, the place it names and its hash.</summary>
+    public static string ZoneName(ActorPlacement zone) => ProjectPaths.Safe(
+        $"Zone_{(PlacementParameters.Of(zone)?.GetValueOrDefault("Location") as string is { Length: > 0 } place ? place + "_" : "")}{zone.Hash:x}");
 
     /// <summary>Whether a marker's kind goes under its exit's marker: an anchor or a trigger.</summary>
     public static bool UnderExit(string kind) => kind is Anchor or Trigger;
@@ -40,7 +56,7 @@ public static class MapGroups
         string kind = cut > 0 ? gyaml[..cut] : "Other";
         // A node name cannot hold some characters, and one must not be the name of a group of markers.
         kind = ProjectPaths.Safe(kind);
-        return kind is Exits or StartPoints ? "Other" : kind;
+        return kind is Exits or StartPoints or Places ? "Other" : kind;
     }
 
     /// <summary>
@@ -110,6 +126,11 @@ public static class MapGroups
         {
             string parent = $"{area(start)}/{StartPoints}";
             markers.Add(new MapMarker(parent, Unique(parent, StartName(start)), Start, start, start.Matrix()));
+        }
+        foreach (var zone in placements.Where(IsZone).OrderBy(zone => zone.Hash))
+        {
+            string parent = $"{area(zone)}/{Places}";
+            markers.Add(new MapMarker(parent, Unique(parent, ZoneName(zone)), Zone, zone, zone.Matrix()));
         }
         return markers;
     }

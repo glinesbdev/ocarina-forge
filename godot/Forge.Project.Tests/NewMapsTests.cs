@@ -663,6 +663,144 @@ public sealed class NewMapsTests : IDisposable
     }
 
     const string DungeonTableFile = "RSDB/DungeonParam.Product.111.rstbl.byml";
+    const string PlaceTableFile = "RSDB/Location.Product.111.rstbl.byml";
+
+    [Fact]
+    public void ANewMapNamedOnTheGameTextsPageIsAPlaceOfItsOwn()
+    {
+        // The Market: its place, a zone of it and one of the Temple of Time's door, its dog's draw, its name.
+        Game("Banc/GameBancParam/Market_Child.game__banc__GameBancParam.bgyml", BymlWriter.Dump(
+            new Dictionary<string, object?>
+            {
+                ["BaseLocation"] = NewMapSource.LocationPath("Market"), ["IsRaffleRichardAppearPos"] = true,
+            }));
+        Game("Banc/Market/Market_Child_Static.bcett.byml", BymlWriter.Dump(new Dictionary<string, object?>
+        {
+            ["Actors"] = new List<object?>
+            {
+                // The Market's zone shows only after a story scene, as the game's does.
+                Zone(0x1, "Market", "HavePlayedEvent.Dm_HrlCastle_0005"), Zone(0x2, "TimeTemple"),
+            },
+        }));
+        Game("Banc/BancBasedResource/LocationArea.byml", BymlWriter.Dump(new Dictionary<string, object?>
+        {
+            ["Market_Child"] = new Dictionary<string, object?>
+            {
+                ["Dungeon"] = new List<object?>(), ["LargeZone"] = new List<object?>(),
+                ["Zone"] = new List<object?>
+                {
+                    new Dictionary<string, object?> { ["LocationName"] = NewMapSource.LocationPath("Market") },
+                    new Dictionary<string, object?> { ["LocationName"] = NewMapSource.LocationPath("TimeTemple") },
+                },
+            },
+        }));
+        Game(PlaceTableFile, BymlWriter.Dump(new List<object?>
+        {
+            new Dictionary<string, object?> { ["IsShowLocationUIFirstTimeInDemo"] = true, ["__RowId"] = NewMapSource.LocationPath("Market") },
+        }));
+        Game("Mals/USen.Product.110.sarc", SarcArchive.Pack(new Dictionary<string, byte[]>
+        {
+            ["LocationMsg/Location.msbt"] = SyntheticMsbt.Write([("Market", "Hyrule Castle Town"u8.ToArray())]),
+        }));
+        Game("Mals/EUde.Product.110.sarc", SarcArchive.Pack(new Dictionary<string, byte[]>
+        {
+            ["LocationMsg/Location.msbt"] = SyntheticMsbt.Write([("Market", "Marktplatz"u8.ToArray())]),
+        }));
+        var game = DumpFolder.Open(_dump);
+        Assert.Equal("Market", NewMapSource.PlaceOf(game, "Market_Child"));
+        Assert.Null(NewMapSource.PlaceOf(game, "KokiriForest_Child"));
+
+        string project = Project();
+        var (entry, _) = NewMaps.Add(project, "Forge Town", "Market_Child", blank: false);
+        Assert.Equal("Zz01_ForgeTown", entry.PlaceName);
+        string param = $"Banc/GameBancParam/{entry.Name}.game__banc__GameBancParam.bgyml";
+        string bank = $"Banc/Market/{entry.Name}_Static.bcett.byml";
+
+        // Until it is named it is the Market: only the dog's draw is gone, from every new map.
+        var request = ManifestStore.LoadRequest(project);
+        var dump = NewMaps.Open(request);
+        var served = (Dictionary<string, object?>)dump.ReadByml(param)!;
+        Assert.Equal(NewMapSource.LocationPath("Market"), served["BaseLocation"]);
+        Assert.DoesNotContain("IsRaffleRichardAppearPos", served.Keys);
+        Assert.Equal(["Market", "TimeTemple"], Zones(dump, bank));
+        Assert.True(Conditioned(dump, bank, 0x1));
+        Assert.Equal(("Zz01_ForgeTown", "Market"), NewMaps.Places(dump, request).Select(place => (place.Place, place.From)).Single());
+        Assert.DoesNotContain(NewMapExport.Collect(dump, request, allowed: true, [], [], share: true, projectDir: project).Files,
+            file => file.Path == NewMapExport.PlaceTablePatch);
+
+        // Named: its own place, in its parameters, its Market zone (not the temple's door) and its zones' table.
+        TextEdits.Put(project, new OwnText(TextEdits.PlaceFile, entry.PlaceName, "Forge Town",
+            new Dictionary<string, string> { ["de_DE"] = "Schmiedestadt" }));
+        Assert.Single(NewMaps.SetPlace(project, entry.PlaceName, own: true));
+        Assert.Contains("\"place\": true", File.ReadAllText(Path.Combine(project, ProjectPaths.Request)));
+        request = ManifestStore.LoadRequest(project);
+        dump = NewMaps.Open(request);
+        served = (Dictionary<string, object?>)dump.ReadByml(param)!;
+        Assert.Equal(NewMapSource.LocationPath("Zz01_ForgeTown"), served["BaseLocation"]);
+        Assert.Equal(["Zz01_ForgeTown", "TimeTemple"], Zones(dump, bank));
+        // The Market's story no longer decides whether its zone is there.
+        Assert.False(Conditioned(dump, bank, 0x1));
+
+        var warnings = new List<string>();
+        var result = NewMapExport.Collect(dump, request, allowed: true, [], warnings, share: true, projectDir: project);
+        // A row of no settings: one with IsShowLocationUIFirstTimeInDemo, as the Market's, waits for a first-visit scene.
+        var rows = JsonNode.Parse(result.Files.Single(file => file.Path == NewMapExport.PlaceTablePatch).Data)!;
+        Assert.Equal(PlaceTableFile, (string?)rows["target"]);
+        var row = Assert.Single(rows["rows"]!.AsArray())!;
+        Assert.Equal(("add", NewMapSource.LocationPath("Zz01_ForgeTown")), ((string?)row["op"], (string?)row["key"]));
+        Assert.Equal(["__RowId"], row["value"]!.AsObject().Select(pair => pair.Key));
+        var zones = JsonNode.Parse(result.Files.Single(file =>
+            file.Path == $"{NewMapExport.Patches}/Banc/BancBasedResource/LocationArea.byml.json").Data)!.ToJsonString();
+        Assert.Contains(NewMapSource.LocationPath("Zz01_ForgeTown"), zones);
+        Assert.Contains(NewMapSource.LocationPath("TimeTemple"), zones);
+        // Its name in every language, a language's own where it has one.
+        Assert.Equal("Forge Town", PlaceText(result, "USen"));
+        Assert.Equal("Schmiedestadt", PlaceText(result, "EUde"));
+        // The Game texts' own export leaves the place to the map, and says nothing of it.
+        var said = new List<string>();
+        Assert.Empty(TextEdits.Collect(DumpFolder.Open(_dump), project, tags: true, said));
+        Assert.DoesNotContain(said, line => line.Contains("Zz01_ForgeTown", StringComparison.Ordinal));
+
+        // With no name of its own on the page, it is called as its source.
+        TextEdits.Write(project, []);
+        result = NewMapExport.Collect(dump, request, allowed: true, [], [], share: true, projectDir: project);
+        Assert.Equal("Hyrule Castle Town", PlaceText(result, "USen"));
+        Assert.Equal("Marktplatz", PlaceText(result, "EUde"));
+
+        // Taken back: the Market again.
+        Assert.Single(NewMaps.SetPlace(project, entry.PlaceName, own: false));
+        Assert.DoesNotContain("\"place\"", File.ReadAllText(Path.Combine(project, ProjectPaths.Request)));
+        Assert.Equal(["Market", "TimeTemple"], Zones(NewMaps.Open(ManifestStore.LoadRequest(project)), bank));
+    }
+
+    static Dictionary<string, object?> Zone(ulong hash, string place, string? flag = null)
+    {
+        var zone = new Dictionary<string, object?>
+        {
+            ["Gyaml"] = "LocationArea", ["Hash"] = new BymlU64(hash), ["Translate"] = new List<object?> { 0f, 0f, 0f },
+            ["Dynamic"] = new Dictionary<string, object?> { ["Location"] = place },
+        };
+        if (flag is not null) zone["Presence"] = new Dictionary<string, object?> { ["FlagName"] = flag, ["IsNegation"] = false };
+        return zone;
+    }
+
+    static bool Conditioned(DumpFolder dump, string bank, ulong hash) =>
+        ((List<object?>)((Dictionary<string, object?>)dump.ReadByml(bank)!)["Actors"]!).Cast<Dictionary<string, object?>>()
+            .Single(actor => actor["Hash"] is BymlU64 own && own.Value == hash).ContainsKey("Presence");
+
+    static List<string?> Zones(DumpFolder dump, string bank) =>
+        [.. ((List<object?>)((Dictionary<string, object?>)dump.ReadByml(bank)!)["Actors"]!)
+            .Cast<Dictionary<string, object?>>().Where(actor => (string?)actor["Gyaml"] == "LocationArea")
+            .Select(actor => ((Dictionary<string, object?>)actor["Dynamic"]!)["Location"] as string)];
+
+    static string? PlaceText(NewMapFiles result, string code)
+    {
+        var patch = JsonNode.Parse(result.Files.Single(file =>
+            file.Path == $"{TextEdits.PatchFolder}/{code}/LocationMsg.Location.places.json").Data)!;
+        var op = Assert.Single(patch["texts"]!.AsArray())!;
+        Assert.Equal("Zz01_ForgeTown", (string?)op["label"]);
+        return (string?)op["text"];
+    }
 
     static LongshotPackage.PlacementAddition Added(ulong hash, Dictionary<string, object?>? parameters) =>
         new(hash, "Obj_Pot", [0, 0, 0], [0, 0, 0], [1, 1, 1], parameters);
