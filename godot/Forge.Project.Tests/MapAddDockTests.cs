@@ -59,7 +59,8 @@ public sealed class MapAddDockTests : IDisposable
         File.WriteAllText(Path.Combine(probe, "check.gd"), Check
             .Replace("__FIRST__", First).Replace("__SECOND__", Second)
             .Replace("__FIRST_SCENE__", MapPaths.ForBanc(First).Scene)
-            .Replace("__SECOND_SCENE__", MapPaths.ForBanc(Second).Scene));
+            .Replace("__SECOND_SCENE__", MapPaths.ForBanc(Second).Scene)
+            .Replace("__HELD_SCENE__", MapPaths.ForBanc(Held).Scene));
         string shell = Path.Combine(project, "project.godot");
         const string forge = "\"res://addons/ocarina_forge/plugin.cfg\"";
         string settings = File.ReadAllText(shell);
@@ -116,6 +117,7 @@ public sealed class MapAddDockTests : IDisposable
         const SECOND = "__SECOND__"
         const FIRST_SCENE = "__FIRST_SCENE__"
         const SECOND_SCENE = "__SECOND_SCENE__"
+        const HELD_SCENE = "__HELD_SCENE__"
 
         func _enter_tree():
         	run.call_deferred()
@@ -219,7 +221,74 @@ public sealed class MapAddDockTests : IDisposable
         	if not await until(func(): return EditorInterface.get_open_scenes().has(FIRST_SCENE), 1500):
         		fail("the first added map was not opened")
         	print("ADDMAPS status ", status.text)
+        	await double_click_opens_with_the_dock(base)
         	finish()
+
+        # A double-click on a map in the FileSystem dock goes to Open map, which says so in its status; the editor's own
+        # opening would leave that status as it was.
+        func double_click_opens_with_the_dock(base):
+        	var open_status = find(find(base, "OpenMap"), "Status")
+        	var before = open_status.text
+        	# The dock makes the rows of a folder's files as it is opened.
+        	EditorInterface.get_file_system_dock().navigate_to_path(HELD_SCENE)
+        	await wait(5)
+        	var tree = null
+        	var item = null
+        	var pending = [EditorInterface.get_file_system_dock()]
+        	while item == null and not pending.is_empty():
+        		var next = pending.pop_front()
+        		if next is Tree and next.is_visible_in_tree():
+        			tree = next
+        			item = find_item(tree.get_root(), HELD_SCENE)
+        		pending.append_array(next.get_children(true))
+        	if item == null:
+        		fail("the FileSystem dock does not list " + HELD_SCENE)
+        		return
+        	var parent = item.get_parent()
+        	while parent != null:
+        		parent.collapsed = false
+        		parent = parent.get_parent()
+        	tree.scroll_to_item(item)
+        	item.select(0)
+        	await wait(5)
+        	var rect = tree.get_item_area_rect(item, 0)
+        	var at = tree.get_global_transform_with_canvas() * (rect.position + rect.size / 2)
+        	# A modal dialog takes all input; the editor of this test shows one ("Restart the editor?").
+        	var stack = [get_tree().root]
+        	while not stack.is_empty():
+        		var next = stack.pop_back()
+        		if next is Window and next != get_tree().root and next.visible and next.exclusive:
+        			next.hide()
+        		stack.append_array(next.get_children(true))
+        	await wait(2)
+        	for twice in [false, true]:
+        		var down = InputEventMouseButton.new()
+        		down.button_index = MOUSE_BUTTON_LEFT
+        		down.pressed = true
+        		down.double_click = twice
+        		down.position = at
+        		down.global_position = at
+        		Input.parse_input_event(down)
+        		var up = down.duplicate()
+        		up.pressed = false
+        		up.double_click = false
+        		Input.parse_input_event(up)
+        		await wait(3)
+        	if not await until(func(): return EditorInterface.get_open_scenes().has(HELD_SCENE), 1500):
+        		fail("a double-click on a map in the FileSystem dock did not open it")
+        	elif open_status.text == before or not open_status.text.begins_with("Opened Kokiri Forest"):
+        		fail("the map was opened by the editor, not Open map: " + open_status.text)
+        	print("ADDMAPS double-click ", open_status.text)
+
+        func find_item(item, path):
+        	while item != null:
+        		if str(item.get_metadata(0)) == path:
+        			return item
+        		var found = find_item(item.get_first_child(), path)
+        		if found != null:
+        			return found
+        		item = item.get_next()
+        	return null
 
         func finish():
         	print("ADDMAPS done")

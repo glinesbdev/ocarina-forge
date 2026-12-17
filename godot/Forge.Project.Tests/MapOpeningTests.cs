@@ -20,6 +20,31 @@ public sealed class MapOpeningTests : IDisposable
     }
 
     [Fact]
+    public void TellsAMapSceneFromTheProjectsOtherScenes()
+    {
+        Assert.True(ProjectMap.IsScene("res://maps/child/HyruleField.tscn"));
+        Assert.True(ProjectMap.IsScene("res://maps/shared/ForestTemple.tscn"));
+        Assert.True(ProjectMap.IsScene(ProjectPaths.LegacyMapScene));
+        // What belongs to a map, a model, a prefab and a scene of the user's are not maps.
+        Assert.False(ProjectMap.IsScene("res://maps/child/HyruleField/Actors.scn"));
+        Assert.False(ProjectMap.IsScene("res://maps/child/HyruleField/Part.tscn"));
+        Assert.False(ProjectMap.IsScene("res://maps/other/HyruleField.tscn"));
+        Assert.False(ProjectMap.IsScene("res://models/Obj_Tree/Obj_Tree.tscn"));
+        Assert.False(ProjectMap.IsScene("res://main.tscn"));
+        Assert.False(ProjectMap.IsScene("res://maps/child/.tscn"));
+    }
+
+    [Fact]
+    public void SplitsTheEditorsOpenScenesIntoMapsAndTheRest()
+    {
+        var (others, maps) = ProjectMap.SplitOpen(
+            ["res://main.tscn", "res://maps/child/HyruleField.tscn", "", "res://prefabs/House.tscn",
+                "res://maps/shared/ForestTemple.tscn"]);
+        Assert.Equal(["res://main.tscn", "res://prefabs/House.tscn"], others);
+        Assert.Equal(["res://maps/child/HyruleField.tscn", "res://maps/shared/ForestTemple.tscn"], maps);
+    }
+
+    [Fact]
     public void ListsTheMapScenesByAgeAndName()
     {
         Assert.Empty(ProjectMap.List(_root));
