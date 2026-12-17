@@ -41,15 +41,19 @@ internal sealed class NewMapLayer
     /// Folders of files a blank map does not have, since they describe its source's pieces where they stood:
     /// <c>Phive/VolumeStats</c> holds the source's solid volume, so the game takes the player standing where one of
     /// its buildings was for stuck in it and keeps sending him back to where he came in (seen on 2026-12-14), and
-    /// <c>Foliage/Placement</c> puts its plants where its planters and gardens were, so they float in the air.
+    /// <c>Foliage/Placement</c> puts its plants where its planters and gardens were, so they float in the air. Nor
+    /// <c>Game/VolumeStatsAABB</c>, the box the volume stats fill: with it the game takes the player outside it for
+    /// fallen out of the world, though the map has no volume stats, and sends him back a heart short (seen on
+    /// 2026-12-17, the Market's box ending at z 85 beside the owner's Forest Temple room).
     /// </summary>
-    internal static readonly string[] BlankLeavesOut = ["Phive/VolumeStats/", "Foliage/Placement/"];
+    internal static readonly string[] BlankLeavesOut = ["Phive/VolumeStats/", "Foliage/Placement/", "Game/VolumeStatsAABB/"];
 
     /// <summary>
     /// Keys a blank map's parameter file does not keep: <c>HeightMapParam</c> is the source's ground height, which
-    /// brings its haze and its ground where the new map has none.
+    /// brings its haze and its ground where the new map has none, and <c>VolumeStatsMode</c> makes the game look for
+    /// volume stats in tiles, which a blank map never has.
     /// </summary>
-    internal static readonly string[] BlankParamLeavesOut = ["HeightMapParam"];
+    internal static readonly string[] BlankParamLeavesOut = ["HeightMapParam", "VolumeStatsMode"];
 
     readonly DumpFolder _game;
     readonly List<(NewMapSource Map, string[] Longer)> _maps = [];

@@ -1,8 +1,8 @@
 namespace OcarinaForge.Project;
 
 /// <summary>
-/// The water of a prefab placed in a new map: the blocks of its source map's volume stats around it, moved by as much
-/// as the prefab was.
+/// The water of a prefab placed in a new map: the water boxes of its source map's collision that are its own, moved by
+/// as much as the prefab was.
 /// </summary>
 /// <param name="Map">The new map it is placed in.</param>
 /// <param name="Prefab">The prefab's node, to speak of it by.</param>
@@ -23,10 +23,16 @@ public sealed record WaterPlaneArea(ulong Hash, double[] Min, double[] Max);
 
 /// <summary>
 /// Gives prefabs placed in a blank map the water of the map they come from. Water planes only draw a surface: where
-/// the player swims is in the map's volume stats (<c>docs/formats.md</c>, "Volume stats"), which a blank map does not
-/// have. The volume stats are made of 3.9 m blocks that each hold everything inside them, so the blocks around a
-/// prefab in its source are copied whole into the new map's own file, moved by the prefab's offset rounded to whole
-/// blocks. A prefab that is turned keeps no water: a turned block is not known.
+/// the player swims is the list of water boxes in the map's collision file (<c>docs/formats.md</c>, "Water boxes"),
+/// which a blank map loses with its source's bodies. Each prefab's boxes are moved exactly as far as the prefab. A
+/// prefab that is turned keeps no water: a turned box is not written.
+/// <para>
+/// A blank map has no volume stats, and Forge writes it none. Once a map has them, the game takes every place without
+/// a block of them for outside the world, and a player who walks there falls as if into the void; with blocks copied
+/// from a prefab's source, a piece placed where its source's rock was holds the player for stuck. Both were seen in
+/// the game on 2026-12-17 (the Forest Temple's boss room beside a Well room), and without volume stats the player
+/// walked everywhere and swam in the Well's pools.
+/// </para>
 /// <para>
 /// A prefab brings only the water of its own water planes, as a room's box may reach over its neighbours' pools (the
 /// Well's big room takes in most of the Well): a water box that names a plane comes with that plane, and one that names
@@ -37,9 +43,6 @@ public static class PrefabWaters
 {
     const string Folder = "Phive/VolumeStats";
     const string Presence = "_presence_";
-
-    /// <summary>How far off the block grid a prefab may stand before its water is said to be out of place, in metres.</summary>
-    public const double Tolerance = 0.05;
 
     /// <summary>One for each prefab placed in a new map, from where its parts stand and where they come from.</summary>
     public static List<PrefabWater> Of(DumpFolder dump, IEnumerable<StampedPart> placed, List<string> warnings)
@@ -114,217 +117,6 @@ public static class PrefabWaters
     }
 
     /// <summary>
-    /// The blocks of a prefab's volume stats without the water that is not its own: a block with water is kept when it
-    /// meets the space under one of its water boxes (from the bottom of the prefab to a block above the surface) or
-    /// one of its planes.
-    /// </summary>
-    static List<KeyValuePair<(int X, int Y, int Z), VolumeStatsFile.Block>> OwnWater(
-        List<KeyValuePair<(int X, int Y, int Z), VolumeStatsFile.Block>> blocks, PrefabWater water,
-        IEnumerable<WaterBox> boxes, int width)
-    {
-        if (water.Planes is null) return blocks;
-        var spaces = boxes.Where(box => Owns(water, box)).Select(box =>
-        {
-            // A turned box: as wide as its diagonal both ways.
-            bool turned = box.Rotation.Any(value => Math.Abs(value) > 1e-4);
-            double half = Math.Sqrt(box.Size[0] * box.Size[0] + box.Size[2] * box.Size[2]) / 2;
-            double hx = turned ? half : Math.Abs(box.Size[0]) / 2, hz = turned ? half : Math.Abs(box.Size[2]) / 2;
-            float[] at = box.Position;
-            return (Min: new[] { at[0] - hx, water.Min[1], at[2] - hz },
-                Max: new[] { at[0] + hx, at[1] + VolumeStatsFile.BlockSize, at[2] + hz });
-        }).Concat(water.Planes.Select(plane => (plane.Min, plane.Max))).ToList();
-        double size = VolumeStatsFile.BlockSize;
-        return blocks.Where(pair =>
-        {
-            if ((VolumeStatsFile.Flags(pair.Value.Record, width) & VolumeStatsFile.Water) == 0) return true;
-            double[] low = [pair.Key.X * size, pair.Key.Y * size, pair.Key.Z * size];
-            return spaces.Any(space => Enumerable.Range(0, 3)
-                .All(axis => low[axis] <= space.Max[axis] && low[axis] + size >= space.Min[axis]));
-        }).ToList();
-    }
-
-    /// <summary>
-    /// The new map's volume stats files with its prefabs' water: the stats, their source settings, and their box. An
-    /// empty list when none of its prefabs brings water.
-    /// </summary>
-    public static List<(string Path, byte[] Data)> Files(DumpFolder dump, NewMapSource map,
-        IEnumerable<PrefabWater> waters, List<string> warnings)
-    {
-        var mine = waters.Where(water => water.Map == map.Name).ToList();
-        if (mine.Count == 0) return [];
-        if (!map.Blank)
-        {
-            foreach (var water in mine.Where(water => HasWater(dump, water.Source)))
-                warnings.Add($"{water.Prefab}: its water from {water.Source} is not swimmable in {map.Name}: only a "
-                    + "blank map takes a prefab's water, a copy keeps its source's.");
-            return [];
-        }
-        // The story switches of the sources' water (the Well's ocarina): a file is written for each way they can be
-        // set, as the sources have, so that the water the player swims in follows them.
-        var switches = new List<Switch>();
-        string? clash = null;
-        foreach (string source in mine.Select(water => water.Source).Distinct(StringComparer.Ordinal))
-            foreach (var item in Switches(dump, source))
-            {
-                var had = switches.FirstOrDefault(other => other.Abbreviation == item.Abbreviation);
-                if (had is null) switches.Add(item);
-                else if (had.GameData != item.GameData)
-                    clash = $"{had.Source} and {item.Source} both name a switch {item.Abbreviation}, for other flags";
-            }
-        if (clash is null && switches.Count > MostSwitches)
-            clash = $"they have {switches.Count} story switches, and Forge writes at most {MostSwitches}";
-        if (clash is not null)
-        {
-            warnings.Add($"{map.Name}: the water the player swims in stays as it is before any story change, because "
-                + $"{clash}.");
-            switches.Clear();
-        }
-        int ways = 1 << switches.Count;
-        var outputs = new VolumeStatsFile?[ways];
-        string? firstSource = null;
-        var sources = new Dictionary<(string, int), VolumeStatsFile?>();
-        var waterBoxes = new Dictionary<string, List<WaterBox>>(StringComparer.Ordinal);
-        var told = new List<string>();
-        // The prefabs that bring water before the story changes it: each way takes their blocks, with water or not.
-        var bringing = new List<PrefabWater>();
-        for (int way = 0; way < ways; way++)
-        {
-            // The first way, every switch off, is the one the warnings speak of.
-            bool speak = way == 0;
-            var states = switches.Select((item, at) => (item.Abbreviation, On: (way & (1 << at)) != 0))
-                .ToDictionary(item => item.Abbreviation, item => item.On, StringComparer.Ordinal);
-            foreach (var water in speak ? mine : bringing)
-            {
-                if (!sources.TryGetValue((water.Source, way), out var source))
-                    sources[(water.Source, way)] = source = Load(dump, water.Source, states);
-                if (source is null) continue;
-                if (!waterBoxes.TryGetValue(water.Source, out var ownBoxes))
-                    waterBoxes[water.Source] = ownBoxes = SourceBoxes(dump, water.Source);
-                var blocks = OwnWater(Around(source, water.Min, water.Max), water, ownBoxes, source.Widths.Block);
-                if (speak && !blocks.Any(pair => (VolumeStatsFile.Flags(pair.Value.Record, source.Widths.Block)
-                                                  & VolumeStatsFile.Water) != 0))
-                    continue;
-                if (outputs[way] is null)
-                {
-                    outputs[way] = VolumeStatsFile.Like(source);
-                    firstSource ??= water.Source;
-                }
-                else if (outputs[way]!.Widths != source.Widths)
-                {
-                    if (speak)
-                        warnings.Add($"{water.Prefab}: its water from {water.Source} is not swimmable in {map.Name}: "
-                            + $"{firstSource}'s water is there already, and the two maps keep it in different layouts.");
-                    continue;
-                }
-                var output = outputs[way]!;
-                int[] step = water.Offset.Select(value => (int)Math.Round(value / VolumeStatsFile.BlockSize)).ToArray();
-                double[] off = water.Offset.Select((value, axis) => value - step[axis] * VolumeStatsFile.BlockSize)
-                    .ToArray();
-                int overlaps = 0;
-                foreach (var ((x, y, z), block) in blocks)
-                    if (!output.Blocks.TryAdd((x + step[0], y + step[1], z + step[2]), block)
-                        && !output.Blocks[(x + step[0], y + step[1], z + step[2])].Equals(block))
-                        overlaps++;
-                if (!speak) continue;
-                bringing.Add(water);
-                if (off.Any(value => Math.Abs(value) > Tolerance))
-                    warnings.Add($"{water.Prefab}: its water is {Metres(off)} away from its drawn water, because water "
-                        + $"moves in steps of {VolumeStatsFile.BlockSize} m from where the prefab stands in "
-                        + $"{water.Source}. Move the prefab by {Metres(off.Select(value => 0.0 - value))} to line them "
-                        + "up.");
-                if (overlaps > 0)
-                    warnings.Add($"{water.Prefab}: {overlaps} blocks of its water overlap another prefab's, which keeps "
-                        + "them.");
-                // (a prefab may bring water from more than one of its parts' files: named once)
-                if (!told.Contains($"{water.Prefab} (from {water.Source})")) told.Add($"{water.Prefab} (from {water.Source})");
-            }
-        }
-        if (outputs[0] is null) return [];
-        // A way that found no water has none.
-        for (int way = 1; way < ways; way++) outputs[way] ??= VolumeStatsFile.Like(outputs[0]!);
-
-        // A grid of whole cells around the blocks of every way, the same for all.
-        var keys = outputs.SelectMany(output => output!.Blocks.Keys).Distinct().ToList();
-        int Low(Func<(int X, int Y, int Z), int> axis) =>
-            (int)Math.Floor(keys.Min(axis) / (double)VolumeStatsFile.BlocksPerCell);
-        int High(Func<(int X, int Y, int Z), int> axis) =>
-            (int)Math.Floor(keys.Max(axis) / (double)VolumeStatsFile.BlocksPerCell);
-        var low = (X: Low(key => key.X), Y: Low(key => key.Y), Z: Low(key => key.Z));
-        var high = (X: High(key => key.X), Y: High(key => key.Y), Z: High(key => key.Z));
-        foreach (var output in outputs)
-        {
-            output!.Origin = (low.X * VolumeStatsFile.CellSize, low.Y * VolumeStatsFile.CellSize,
-                low.Z * VolumeStatsFile.CellSize);
-            output.Cells = (high.X - low.X + 1, high.Y - low.Y + 1, high.Z - low.Z + 1);
-        }
-
-        string folder = FolderOf(dump, map.From) ?? FolderOf(dump, firstSource!) ?? Folder + "/" + map.Name;
-        string stats = $"{folder}/{map.Name}.bpvsts.zs";
-        var dictionary = Dictionary(dump, firstSource!);
-        var files = new List<(string Path, byte[] Data)>
-        {
-            (stats, ZstdFrames.Compress(outputs[0]!.Write(), dictionary)),
-        };
-        // Each way under the name the game looks for, as the source's: <map>_presence_Blow_Ocarina_True.
-        var settings = new List<string>();
-        for (int at = 0; at < switches.Count; at++)
-        {
-            string name = switches.Count == 1 ? map.Name : $"{map.Name}_{switches[at].Abbreviation}";
-            files.Add(($"{SettingFolder}/{name}.phive__VolumeStatsPresenceSettingParam.bgyml", switches[at].Data));
-            settings.Add($"Work/{SettingFolder}/{name}.phive__VolumeStatsPresenceSettingParam.gyml");
-        }
-        for (int way = 0; way < ways && switches.Count > 0; way++)
-        {
-            string variant = string.Join("_", switches.Select((item, at) =>
-                $"{item.Abbreviation}_{((way & (1 << at)) != 0 ? "True" : "False")}"));
-            files.Add(($"{folder}/{map.Name}{Presence}{variant}.bpvsts.zs",
-                ZstdFrames.Compress(outputs[way]!.Write(), dictionary)));
-        }
-        files.Add(($"{folder}/{map.Name}.phive__VolumeStatsSourceParam.bgyml", SourceParam(dump, firstSource!, settings)));
-        if (Box(dump, map, keys) is { } box) files.Add(box);
-        if (Parameters(dump, map) is { } parameters) files.Add(parameters);
-        warnings.Add($"{map.Name}: the volume stats around {string.Join(", ", told)} are copied from the game's into "
-            + $"romfs/{stats}"
-            + (switches.Count == 0 ? "." : $", one for each way {string.Join(", ", switches.Select(item => item.GameData))} "
-                + "can be set, so the water the player swims in follows the story as in the source. Whether the game "
-                + "switches them in the new map is not checked."));
-        return files;
-    }
-
-    /// <summary>The most story switches whose ways Forge writes: 2^3 files.</summary>
-    const int MostSwitches = 3;
-
-    const string SettingFolder = "Phive/VolumeStatsPresenceSettingParam";
-
-    /// <summary>
-    /// A story switch of a map's volume stats (<c>phive__VolumeStatsPresenceSettingParam</c>): the flag that chooses
-    /// its <c>_presence_&lt;Abbreviation&gt;_True</c> or <c>_False</c> files.
-    /// </summary>
-    sealed record Switch(string Source, string Abbreviation, string GameData, byte[] Data);
-
-    /// <summary>The story switches a map's volume stats name in their source settings, in their order.</summary>
-    static List<Switch> Switches(DumpFolder dump, string map)
-    {
-        var found = new List<Switch>();
-        if (FolderOf(dump, map) is not { } folder) return found;
-        string path = $"{folder}/{map}.phive__VolumeStatsSourceParam.bgyml";
-        if (!dump.Exists(path)) return found;
-        var root = Byml.Load(dump.Read(path)) as Dictionary<string, object?>;
-        foreach (string setting in (root?.GetValueOrDefault("PresenceSetting") as List<object?> ?? []).OfType<string>())
-        {
-            // Work/Phive/X/Name.gyml is the file Phive/X/Name.bgyml.
-            string file = setting.StartsWith("Work/", StringComparison.Ordinal) ? setting["Work/".Length..] : setting;
-            if (file.EndsWith(".gyml", StringComparison.Ordinal)) file = file[..^".gyml".Length] + ".bgyml";
-            if (!dump.Exists(file)) continue;
-            byte[] data = dump.Read(file);
-            if (Byml.Load(data) is not Dictionary<string, object?> param
-                || param.GetValueOrDefault("Abbreviation") is not string abbreviation) continue;
-            found.Add(new Switch(map, abbreviation, param.GetValueOrDefault("GameData") as string ?? "", data));
-        }
-        return found;
-    }
-
-    /// <summary>
     /// Puts each prefab's own water boxes of its source (<see cref="Owns"/>) into its blank map's collision file, which is in
     /// <paramref name="files"/> already: the boxes are where the player swims. Each is moved exactly as far as its
     /// prefab. One of a water body whose level its source changes (a placement group that moves it, such as the Well's
@@ -341,7 +133,13 @@ public static class PrefabWaters
         var carried = (moving ?? []).Where(item => item.Group.Offset is not null && item.Group.SourceGuid != 0).ToList();
         foreach (var map in waters.GroupBy(water => water.Map))
         {
-            if (dump.NewMaps.FirstOrDefault(item => item.Name == map.Key) is not { Blank: true } newMap) continue;
+            if (dump.NewMaps.FirstOrDefault(item => item.Name == map.Key) is not { Blank: true } newMap)
+            {
+                foreach (var water in map.Where(water => HasWater(dump, water.Source)))
+                    warnings.Add($"{water.Prefab}: its water from {water.Source} is not swimmable in {map.Key}: only a "
+                        + "blank map takes a prefab's water, a copy keeps its source's.");
+                continue;
+            }
             var sources = new Dictionary<string, List<WaterBox>>(StringComparer.Ordinal);
             var added = new List<WaterBox>();
             var bodies = new List<WaterBody>();
@@ -469,77 +267,6 @@ public static class PrefabWaters
         return name;
     }
 
-    /// <summary>The blocks of a map's volume stats whose space meets a box, by their place.</summary>
-    public static List<KeyValuePair<(int X, int Y, int Z), VolumeStatsFile.Block>> Around(VolumeStatsFile source,
-        double[] min, double[] max)
-    {
-        // One block more on each side, for water that reaches a little past the models' boxes.
-        var low = VolumeStatsFile.BlockAt(min[0], min[1], min[2]);
-        var high = VolumeStatsFile.BlockAt(max[0], max[1], max[2]);
-        low = (low.X - 1, low.Y - 1, low.Z - 1);
-        high = (high.X + 1, high.Y + 1, high.Z + 1);
-        return source.Blocks.Where(pair => pair.Key.X >= low.X && pair.Key.X <= high.X && pair.Key.Y >= low.Y
-            && pair.Key.Y <= high.Y && pair.Key.Z >= low.Z && pair.Key.Z <= high.Z).ToList();
-    }
-
-    /// <summary>
-    /// A map's volume stats as the game first has them: every tile, or its one file, each as it is before any of its
-    /// story flags is set (a variant whose flags all read false, else the plain file).
-    /// </summary>
-    public static VolumeStatsFile? Load(DumpFolder dump, string map) => Load(dump, map, null);
-
-    /// <summary>
-    /// A map's volume stats with its story switches set so (by abbreviation; one not named is off): each tile the
-    /// variant for those, else its plain file. Without <paramref name="states"/>, as the game first has them.
-    /// </summary>
-    public static VolumeStatsFile? Load(DumpFolder dump, string map, IReadOnlyDictionary<string, bool>? states)
-    {
-        var own = states is null ? [] : Switches(dump, map);
-        if (own.Count > 0)
-        {
-            string wanted = Presence + string.Join("_", own.Select(item =>
-                $"{item.Abbreviation}_{(states!.GetValueOrDefault(item.Abbreviation) ? "True" : "False")}"));
-            var picked = new Dictionary<string, string>(StringComparer.Ordinal);
-            foreach (string path in StatsFiles(dump, map))
-            {
-                string name = Path.GetFileName(path)[..^".bpvsts.zs".Length];
-                int at = name.IndexOf(Presence, StringComparison.Ordinal);
-                if (at < 0) picked.TryAdd(name, path);
-                else if (name[at..] == wanted) picked[name[..at]] = path;
-            }
-            VolumeStatsFile? joined = null;
-            foreach (string path in picked.Values.Order(StringComparer.Ordinal))
-            {
-                var file = VolumeStatsFile.Read(dump.Read(path));
-                if (joined is null) joined = file;
-                else if (file.Widths == joined.Widths)
-                    foreach (var (place, block) in file.Blocks) joined.Blocks.TryAdd(place, block);
-            }
-            return joined;
-        }
-        var chosen = new Dictionary<string, string>(StringComparer.Ordinal);
-        foreach (string path in StatsFiles(dump, map))
-        {
-            string name = Path.GetFileName(path)[..^".bpvsts.zs".Length];
-            int at = name.IndexOf(Presence, StringComparison.Ordinal);
-            string key = at < 0 ? name : name[..at];
-            bool unset = at >= 0 && !name[(at + Presence.Length)..].Split('_').Contains("True");
-            if (at >= 0 && !unset) continue;
-            // A variant with its flags unset wins over the plain file, and the first such variant over the others.
-            if (!chosen.TryGetValue(key, out string? had) || (unset && !had.Contains(Presence, StringComparison.Ordinal)))
-                chosen[key] = path;
-        }
-        VolumeStatsFile? all = null;
-        foreach (string path in chosen.Values.Order(StringComparer.Ordinal))
-        {
-            var file = VolumeStatsFile.Read(dump.Read(path));
-            if (all is null) all = file;
-            else if (file.Widths == all.Widths)
-                foreach (var (place, block) in file.Blocks) all.Blocks.TryAdd(place, block);
-        }
-        return all;
-    }
-
     /// <summary>The actors' model boxes, or none in a dump without the actor table: each part is then its place.</summary>
     static Dictionary<string, ModelBox> Boxes(DumpFolder dump)
     {
@@ -585,71 +312,6 @@ public static class PrefabWaters
         return null;
     }
 
-    /// <summary>The dictionary the source's volume stats are compressed with.</summary>
-    static byte[]? Dictionary(DumpFolder dump, string source)
-    {
-        string? first = StatsFiles(dump, source).FirstOrDefault();
-        if (first is null) return null;
-        uint id = ZstdFrames.FrameDictionaryId(dump.Stored(first));
-        return id == 0 || dump.Dictionaries is null ? null : dump.Dictionaries.Require(id);
-    }
-
-    /// <summary>The source settings of the new map's file, made from the source map's own, naming its story switches.</summary>
-    static byte[] SourceParam(DumpFolder dump, string source, IReadOnlyList<string> settings)
-    {
-        string folder = FolderOf(dump, source)!;
-        string path = dump.Files(folder, "*.phive__VolumeStatsSourceParam.bgyml").Order(StringComparer.Ordinal).First();
-        byte[] plain = dump.Read(path);
-        var root = Byml.Load(plain) as Dictionary<string, object?> ?? new Dictionary<string, object?>();
-        root["IsUseMutableLayer"] = true;
-        root["PresenceSetting"] = settings.Cast<object?>().ToList();
-        return BymlWriter.Dump(Sorted(root), BymlWriter.Version(plain), BymlWriter.IsBigEndian(plain));
-    }
-
-    /// <summary>The new map's volume stats box, around the blocks: the one it has from its source, made to fit.</summary>
-    static (string Path, byte[] Data)? Box(DumpFolder dump, NewMapSource map, List<(int X, int Y, int Z)> keys)
-    {
-        string path = $"Game/VolumeStatsAABB/{map.Name}.game__VolumeStatsAABB.bgyml";
-        string from = $"Game/VolumeStatsAABB/{map.From}.game__VolumeStatsAABB.bgyml";
-        string template = dump.Exists(path) ? path : from;
-        if (!dump.Exists(template)) return null;
-        byte[] plain = dump.Read(template);
-        if (Byml.Load(plain) is not Dictionary<string, object?> root) return null;
-        double size = VolumeStatsFile.BlockSize;
-        root["Min"] = Corner(root.GetValueOrDefault("Min"), Math.Floor(keys.Min(key => key.X) * size),
-            Math.Floor(keys.Min(key => key.Y) * size), Math.Floor(keys.Min(key => key.Z) * size));
-        root["Max"] = Corner(root.GetValueOrDefault("Max"), Math.Ceiling((keys.Max(key => key.X) + 1) * size),
-            Math.Ceiling((keys.Max(key => key.Y) + 1) * size), Math.Ceiling((keys.Max(key => key.Z) + 1) * size));
-        return (path, dump.Pack(template, BymlWriter.Dump(Sorted(root), BymlWriter.Version(plain),
-            BymlWriter.IsBigEndian(plain))));
-    }
-
-    /// <summary>The new map's parameters without the setting that makes the game read volume stats as tiles.</summary>
-    static (string Path, byte[] Data)? Parameters(DumpFolder dump, NewMapSource map)
-    {
-        string path = $"Banc/GameBancParam/{map.Name}.game__banc__GameBancParam.bgyml";
-        if (!dump.Exists(path)) return null;
-        byte[] plain = dump.Read(path);
-        if (Byml.Load(plain) is not Dictionary<string, object?> root || !root.Remove("VolumeStatsMode")) return null;
-        return (path, dump.Pack(path, BymlWriter.Dump(Sorted(root), BymlWriter.Version(plain),
-            BymlWriter.IsBigEndian(plain))));
-    }
-
-    static Dictionary<string, object?> Corner(object? old, double x, double y, double z)
-    {
-        // The game's boxes hold 32-bit floats; whole metres may have been read as integers.
-        bool wide = old is Dictionary<string, object?> had && had.Values.Any(value => value is BymlF64);
-        object Number(double value) => wide ? new BymlF64(value) : (float)value;
-        return new Dictionary<string, object?>(StringComparer.Ordinal)
-        {
-            ["X"] = Number(x), ["Y"] = Number(y), ["Z"] = Number(z),
-        };
-    }
-
-    static Dictionary<string, object?> Sorted(Dictionary<string, object?> root) =>
-        root.OrderBy(pair => pair.Key, StringComparer.Ordinal)
-            .ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.Ordinal);
-
     /// <summary>The corners of a placement's model box where it stands, or its place alone without a box.</summary>
     static IEnumerable<double[]> Corners(ActorPlacement placement, ModelBox? box)
     {
@@ -671,8 +333,4 @@ public static class PrefabWaters
         m[4] * x + m[5] * y + m[6] * z + m[7],
         m[8] * x + m[9] * y + m[10] * z + m[11],
     ];
-
-    static string Metres(IEnumerable<double> values) =>
-        "(" + string.Join(", ", values.Select(value => value.ToString("0.##",
-            System.Globalization.CultureInfo.InvariantCulture))) + ") m";
 }

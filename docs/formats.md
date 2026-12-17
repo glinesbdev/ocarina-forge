@@ -1221,7 +1221,17 @@ prefab's 0.34 m) and nowhere else; the game loaded the `_True` variant although 
 needed the `_False` data. Maps choose tiles or one file: `VolumeStatsMode` (1277310799 on 17 child field maps and
 GanonCastle; 2165085917 on ZoraDomain_Child) goes with the 5x5 tiles. Tile format: `Phive` header, origin int32 x3 at
 0x14, then 2x4x2 cells of `u32 0x20` + 512 bits. **So water placed in a blank map draws but is not swimmable**
-unless the map has water boxes for it (below); Forge copies them, and the volume stats, from a prefab's source map.
+unless the map has water boxes for it (below); Forge copies those from a prefab's source map. **The water boxes alone
+are enough, and a blank map must have no volume stats** (owner's runs, 2026-12-17, bridge watching): once a map has
+volume stats, a place without a block of them is outside the world. Link stepping from a block onto the Forest Temple's
+boss room (`Land_ForestTemple_Room_A_22`, whose own map's stats Forge did not bring) fell as into the void at once
+(`event` true, back at the last safe spot, a heart lost: `damage: Link's life 8 -> 4 at player.lifeHit`, no map
+load); with the Well's blocks without water kept around a Well room, he walked 7 m into the room on them and was sent
+back on its stairs, where they also held the Well's rock. With the map's volume stats files gone, he walked the whole
+room and swam in the Well's pools. **The box alone is a boundary too:** with no volume stats but the source's
+`Game/VolumeStatsAABB/Market_Child` served under the new name (a content alias), Link was sent back about a second
+after passing its z 85 edge, on the room's stairs at z 90.7 and, with the room moved, at its start point (z 99.5); with
+the alias gone he climbed to the top. So a blank map takes no `Game/VolumeStatsAABB` (`NewMapLayer.BlankLeavesOut`).
 
 **Volume stats layout** (`VolumeStatsFile`; read 2026-12-14, all 1,065 files of the dump read and written back
 byte-identical). Decompressed, little-endian: a 0x40 header (`Phive `, u16 1, u32 0, u32 0x14, u32 0, grid origin

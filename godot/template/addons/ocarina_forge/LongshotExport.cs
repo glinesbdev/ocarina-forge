@@ -147,7 +147,7 @@ internal static class LongshotExport
             share = false;
         }
         var mapFiles = NewMapExport.Collect(dump, request, newMaps, files.Select(file => file.Path), warnings, starts,
-            waters, share);
+            share);
         files.AddRange(mapFiles.Files);
         var modManifest = ModOverlay.AddAliases(files, overlay.Manifest, mapFiles.Aliases);
         // Once the new maps' collision files are among the mod's, grown or plain.
