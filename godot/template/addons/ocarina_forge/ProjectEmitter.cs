@@ -218,7 +218,7 @@ public static partial class ProjectEmitter
         else
         {
             KeepCopy(projectDir, run, job.Map.Outputs);
-            WriteMap(job, dump);
+            WriteMapKeepingPrefabs(job, dump, run);
             GD.Print($"generate map written {job.Map.Paths.Scene}");
         }
         var manifest = ProjectPlan.ToManifest(job);
@@ -280,6 +280,37 @@ public static partial class ProjectEmitter
         foreach (string path in failedTextures) manifest.Files.Remove(path);
         foreach (var model in job.Models.Where(item => item.TexturePaths.Values.Any(failedTextures.Contains)))
             foreach (var output in model.Outputs) manifest.Files.Remove(output.ResPath);
+    }
+
+    /// <summary>
+    /// Writes a map's scenes again and puts back the prefabs placed in the old ones, saying which were kept and where
+    /// the copies of the old scenes are.
+    /// </summary>
+    static void WriteMapKeepingPrefabs(ProjectJob job, DumpFolder dump, string run)
+    {
+        var paths = job.Map.Paths;
+        var problems = new List<string>();
+        var held = PlacedPrefabs.Take(paths, problems);
+        PlacedPrefabs.Outcome outcome;
+        try
+        {
+            WriteMap(job, dump);
+        }
+        catch
+        {
+            foreach (var file in held) PlacedPrefabs.Free(file);
+            throw;
+        }
+        outcome = PlacedPrefabs.Restore(held, Save);
+        problems.AddRange(outcome.Problems);
+        string copies = $"{Backups.Folder}/{run}";
+        if (outcome.Kept.Count > 0)
+            GD.Print($"generate map {paths.Scene} kept {outcome.Kept.Count} placed prefabs: "
+                + $"{string.Join(", ", outcome.Kept)} (copies of the old scenes are in {copies})");
+        if (outcome.Lost.Count > 0 || problems.Count > 0)
+            GD.PushError($"generate map {paths.Scene} did not keep "
+                + (outcome.Lost.Count > 0 ? $"placed prefabs {string.Join(", ", outcome.Lost)}" : "every placed prefab")
+                + $": {string.Join("; ", problems)}. The old scenes are in {copies}; copy the prefabs back from there.");
     }
 
     static void KeepCopy(string projectDir, string run, IEnumerable<PlannedOutput> outputs)
@@ -1187,7 +1218,7 @@ public static partial class ProjectEmitter
         return null;
     }
 
-    static void Save(Resource resource, string resPath, ResourceSaver.SaverFlags flags = ResourceSaver.SaverFlags.None)
+    internal static void Save(Resource resource, string resPath, ResourceSaver.SaverFlags flags = ResourceSaver.SaverFlags.None)
     {
         string disk = ProjectSettings.GlobalizePath(resPath);
         Directory.CreateDirectory(Path.GetDirectoryName(disk)!);

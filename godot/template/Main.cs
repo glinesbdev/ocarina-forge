@@ -85,6 +85,25 @@ public partial class Main : Node3D
             }
             return;
         }
+        if (args.TryGetValue("prefabs-in", out string? holder))
+        {
+            // Lists the prefabs placed in a scene: name, recipe, position, and parts.
+            var scene = ResourceLoader.Load<PackedScene>(holder, cacheMode: ResourceLoader.CacheMode.Ignore);
+            if (scene is null)
+            {
+                GD.PushError($"{holder} could not be loaded.");
+                GetTree().Quit(1);
+                return;
+            }
+            var root = scene.Instantiate(PackedScene.GenEditState.Main);
+            foreach (var node in PlacedPrefabs.In(root))
+                GD.Print($"prefabs-in {node.Name} {node.GetMeta(PrefabPlacer.NameMeta)} "
+                    + $"{(node as Node3D)?.Position.ToString() ?? "-"} parts "
+                    + node.GetChildren().Sum(branch => branch.GetChildCount()));
+            root.Free();
+            GetTree().Quit(0);
+            return;
+        }
         if (args.TryGetValue("play-event", out string? play))
         {
             var parts = play.Split(':', 2);

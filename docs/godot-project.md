@@ -88,7 +88,7 @@ On 2026-12-01, Godot 4.7.2 .NET on Windows (Ryzen 9 5900X, 31.9 GB, Radeon RX 78
 Under the map list, the **Ocarina Forge** dock has **Add maps from the dump**: add maps to the project you have open, without the Forge Builder.
 
 1. **Find maps to add** reads the dump the project was made from (`dump` in `.ocarina/project.json`; for a game taken from a `.nup`, the folder it was extracted into) and lists the maps the project does not hold, by name and age. A filter box narrows the list. Select one or more.
-2. Under the list, a note says what adding them would do. Adding the other age of a map the project holds writes that map again, because the two ages share actor scenes. The note names those maps and **Replace existing scenes** must be ticked before **Add maps** works, as in the builder. The editor saves its open scenes first, copies of every scene that is replaced go to `.ocarina/backups/<date-time>/`, and a replaced scene that is open is reloaded. Your edits in it are not merged: copy them across from the backup.
+2. Under the list, a note says what adding them would do. Adding the other age of a map the project holds writes that map again, because the two ages share actor scenes. The note names those maps and **Replace existing scenes** must be ticked before **Add maps** works, as in the builder. The editor saves its open scenes first, copies of every scene that is replaced go to `.ocarina/backups/<date-time>/`, and a replaced scene that is open is reloaded. Placed prefabs are carried over (see [Prefabs](#prefabs)); your other edits in it are not merged: copy them across from the backup.
 3. **Add maps** imports them. A bar and the text under it show which map is being written. **Cancel** stops after the map being written and puts the project back as it was.
 4. When it ends, the new files are scanned, the maps leave the list, the map list above shows them, and the first one is opened the way **Open map** opens one.
 
@@ -331,7 +331,7 @@ The project records the actors in `libraryActors` in `.ocarina/project.json`, an
 
 Export adds each new instance as a new placement (see [Export a Longshot mod](#export-a-longshot-placement-mod) below). The actor goes in the Static or Dynamic bank according to how the maps place it. It has default settings: no parameters or links, and baked collision only as [Copy baked collision](#export-a-longshot-placement-mod) gives it. The owner reported on 2026-11-30 that an enemy added to Hyrule Castle, where the game never places it (`Enemy_Peahat_Larva`), had its animations and collision, could hurt the player, behaved normally, and could be killed. That is one actor: another may need parameters, or something its usual map provides. A model scene you made yourself, or one from a model catalog, is not an actor and is not exported.
 
-Instances placed by hand live in the map scene. A build that writes that map again keeps a copy under `.ocarina/backups/` but does not carry the instances over.
+Instances placed by hand live in the map scene. A build that writes that map again keeps a copy under `.ocarina/backups/` but does not carry the instances over. [Placed prefabs](#prefabs) are the exception: a build keeps them.
 
 ### Prefabs
 
@@ -394,13 +394,15 @@ Select a recipe under **Saved**. Its parts appear below, by layer and then by ac
 6. Choose **Add to open map**. Forge reads the ticked parts from the dump and imports the models they need, a few at a time with a progress bar. **Cancel** stops between two steps: nothing is added to the map, and the models imported by then stay in the project. Then it adds one node, `Prefab_<name>`, in front of the camera. Under it is a branch for each layer, with a model for each part, or a marker for a part that has none: anchors, areas, event requests, and plants. Undo removes it.
 7. Move or turn the `Prefab_<name>` node to place the building. It stands at the middle of the building, at the height of the actor the recipe was made around. Delete, move, or duplicate parts as you like; a duplicate of the whole node is a second prefab. Save the map.
 
-From a terminal, for a project created by this version, with the map closed in the editor. The map as it was is copied to `.ocarina/backups/`. `--at` is the position beside the `Actors` node; `--age child|adult`, `--indoor-areas`, and `--drop-conditions` are the options above.
+From a terminal, for a project created by this version, with the map closed in the editor. `--map` is the map's scene or its `maps/<age>/<map>/Actors.scn`. The scene as it was is copied to `.ocarina/backups/`. `--at` is the position beside the `Actors` node; `--age child|adult`, `--indoor-areas`, and `--drop-conditions` are the options above.
 
 ```powershell
 & $godot --headless --path $project -- --place-prefab lonlon-house --map res://maps/shared/HyruleCastle.tscn --at 40,105,-12
 ```
 
-**A build that writes the map again does not keep placed prefabs**, as with any instance added by hand. The copy under `.ocarina/backups/` has them.
+**A build that writes the map again keeps placed prefabs.** When a build, a reimport, an update of Forge, or **Add maps** writes a map's scene and `Actors.scn` again (an older Forge made them, or the other age is added), it first takes out every `Prefab_<name>` node, that is every node with `ocarina_prefab` metadata, from both files, with its position, its turn, and everything under it, parts you moved, deleted, or added included. After the map is written it puts each one back in the file it came from, under the same parent (the `Actors` node in the map scene, or the root of `Actors.scn`); a name the new scene already uses gets a number. The build log says so for each map: `generate map res://maps/<age>/<map>.tscn kept 3 placed prefabs: Prefab_A, Prefab_B, Prefab_C (copies of the old scenes are in .ocarina/backups/<date-time>)`. If a prefab cannot be put back, the build reports an error naming the map, the prefabs, and that backup folder; copy them across from there. Nothing else added by hand is carried over: instances from the actor library, moved game actors, and other edits come back as the dump has them, and stay only in the backup. A map whose files are current is not written, so its scenes are left as they are.
+
+To list the prefabs in a scene from a terminal: `& $godot --headless --path $project -- --prefabs-in res://maps/child/<map>/Actors.scn` prints the name, recipe, position, and number of parts of each.
 
 #### Pictures
 
@@ -926,7 +928,7 @@ dotnet run --project godot/Forge.Cli -- new /path/to/dump /path/to/hyrule-field-
 "$GODOT" --path /path/to/hyrule-field-godot -- --benchmark --benchmark-out field-loop-160m.json
 ```
 
-Windows PowerShell, from the repo. `reimport` writes into the project folder that already exists. The importer id `godot-project-6` makes the first reimport rewrite every generated output. Replaced scenes and materials are copied to `.ocarina/backups/`, but edits are not merged into the new files. Use `new` with a fresh directory to leave an edited project as it is. The viewer ignores caches from earlier importer versions. `skin-check` reads the dump and does not write the project. It exits 0 even when a model is flagged, so the report is the output.
+Windows PowerShell, from the repo. `reimport` writes into the project folder that already exists. The importer id `godot-project-6` makes the first reimport rewrite every generated output. Replaced scenes and materials are copied to `.ocarina/backups/`, but edits other than placed prefabs are not merged into the new files. Use `new` with a fresh directory to leave an edited project as it is. The viewer ignores caches from earlier importer versions. `skin-check` reads the dump and does not write the project. It exits 0 even when a model is flagged, so the report is the output.
 
 ```powershell
 $env:GODOT = "C:\Godot\Godot_v4.7.2-stable_mono_win64.exe"
