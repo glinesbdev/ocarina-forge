@@ -497,7 +497,7 @@ public static class Generator
                 foreach (string banc in plan.Replaced)
                     Record($"{ProjectUpdate.Describe(banc)} is written again "
                         + (plan.Outdated ? "because an older Forge made it. " : "to share actors with its other age. ")
-                        + $"Copies of replaced scenes go to {Backups.Folder}");
+                        + $"Placed prefabs are kept; copies of replaced scenes go to {Backups.Folder}");
                 ProjectScaffold.RefreshAddon(source, project);
                 if (plan.Kind == BuildKind.AddMaps)
                 {

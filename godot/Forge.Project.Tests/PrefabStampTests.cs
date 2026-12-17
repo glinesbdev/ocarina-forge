@@ -931,4 +931,74 @@ public sealed class PrefabStampTests : IDisposable
         Assert.All(Of("AnchorSleep"), hash =>
             Assert.Equal("center", added[hash].Value.GetProperty("Name").GetString()));
     }
+
+    [Fact]
+    public async Task ABuildThatWritesAMapAgainKeepsItsPlacedPrefabs()
+    {
+        string dump = HomeDump(Path.Combine(_root, "dump"));
+        string? godot = Environment.GetEnvironmentVariable("GODOT") ?? Environment.GetEnvironmentVariable("GODOT_BIN");
+        if (string.IsNullOrEmpty(godot) || !File.Exists(godot))
+        {
+            if (Environment.GetEnvironmentVariable("REQUIRE_GODOT") == "1") Assert.Fail("Set GODOT to Godot .NET.");
+            return;
+        }
+        string project = Path.Combine(_root, "project");
+        string map = FieldLoader.DefaultBanc[..^3];
+        var log = new System.Collections.Concurrent.ConcurrentQueue<string>();
+        Assert.True(Generator.BuildSelected(dump, project, [map], godot, ProjectScaffold.FindTemplate(null),
+            log.Enqueue) == 0, string.Join(Environment.NewLine, log));
+        PrefabRecipes.Save(project, HomeRecipe());
+
+        async Task<string> Godot(params string[] arguments)
+        {
+            var start = new ProcessStartInfo(godot) { UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true };
+            foreach (string argument in new[] { "--headless", "--path", project, "--" }.Concat(arguments))
+                start.ArgumentList.Add(argument);
+            using var process = Process.Start(start)!;
+            var streams = await Task.WhenAll(process.StandardOutput.ReadToEndAsync(), process.StandardError.ReadToEndAsync());
+            await process.WaitForExitAsync();
+            string output = string.Concat(streams);
+            Assert.True(process.ExitCode == 0, output);
+            return output;
+        }
+
+        // One in the map's scene, under its actors, and one in the actors' own scene, as the dock places them.
+        var paths = MapPaths.ForBanc(map);
+        await Godot("--place-prefab", "Shed", "--map", paths.Scene, "--at", "5,6,7");
+        await Godot("--place-prefab", "Shed", "--map", paths.Actors, "--at", "-20,6,7", "--age", "child");
+        string scene = ProjectPaths.Disk(project, paths.Scene);
+        string actors = ProjectPaths.Disk(project, paths.Actors);
+        Assert.Contains("metadata/ocarina_prefab = \"Shed\"", File.ReadAllText(scene));
+        byte[] placedActors = File.ReadAllBytes(actors);
+
+        // An older Forge made the project, so the map is written again.
+        var manifest = ManifestStore.Load(project)!;
+        manifest.Importer = "older";
+        ManifestStore.Save(project, manifest);
+        string generate = await Godot("--generate");
+
+        Assert.Contains($"generate map written {paths.Scene}", generate);
+        Assert.Contains($"generate map {paths.Scene} kept 2 placed prefabs: Prefab_Shed, Prefab_Shed", generate);
+        Assert.DoesNotContain("did not keep", generate);
+        string after = File.ReadAllText(scene);
+        Assert.Contains("metadata/ocarina_prefab = \"Shed\"", after);
+        Assert.Contains("parent=\"Actors/Prefab_Shed\"", after);
+        Assert.Contains("transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 5, 6, 7)", after);
+        Assert.Contains(paths.Actors, after);
+        Assert.NotEqual(placedActors, File.ReadAllBytes(actors));
+
+        // The prefab in the actors' scene is there, where it was put, with its parts.
+        string check = await Godot("--prefabs-in", paths.Actors);
+        Assert.Contains("prefabs-in Prefab_Shed Shed (-20, 6, 7) parts 4", check);
+        // A copy of each scene as it was before.
+        string copies = Path.Combine(project, Backups.Folder);
+        Assert.Contains(Directory.GetFiles(copies, "Actors.scn", SearchOption.AllDirectories),
+            file => File.ReadAllBytes(file).SequenceEqual(placedActors));
+
+        // Another build keeps them again, once each: whether it writes the map or leaves it alone.
+        await Godot("--generate");
+        string twice = File.ReadAllText(scene);
+        Assert.Single(System.Text.RegularExpressions.Regex.Matches(twice, "metadata/ocarina_prefab = "));
+        Assert.Contains("prefabs-in Prefab_Shed Shed (-20, 6, 7) parts 4", await Godot("--prefabs-in", paths.Actors));
+    }
 }

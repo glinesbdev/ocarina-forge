@@ -148,7 +148,7 @@ internal static class PrefabPlacer
             .Concat(prefab.GetChildren().SelectMany(branch => branch.GetChildren()));
 
     /// <summary>
-    /// Places a recipe in a saved map scene, outside the editor. The scene as it was is kept under
+    /// Places a recipe in a saved map scene, or a map's <c>Actors.scn</c>, outside the editor. The scene as it was is kept under
     /// <c>.ocarina/backups/</c>. Close the scene in an open editor first, or the editor saves over the change.
     /// </summary>
     /// <param name="recipe">A recipe's name in the project, or its file.</param>
@@ -163,7 +163,10 @@ internal static class PrefabPlacer
         var map = packed.Instantiate<Node3D>(PackedScene.GenEditState.Main);
         try
         {
-            if (!map.HasMeta("ocarina_banc"))
+            // A map's own scene, or the scene of its actors, which the prefab dock places in when it is open.
+            bool actors = scene.StartsWith("res://maps/", StringComparison.Ordinal)
+                && scene.EndsWith("/Actors.scn", StringComparison.Ordinal);
+            if (!map.HasMeta("ocarina_banc") && !actors)
                 throw new InvalidOperationException($"{scene} is not a map scene under maps/.");
             var built = Build(projectDir, map, file, conditions, indoorAreas, age);
             var parent = map.GetNodeOrNull("Actors") ?? map;

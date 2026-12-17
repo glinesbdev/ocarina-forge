@@ -399,7 +399,7 @@ public partial class BuilderWindow : Window
         {
             text += $" {Names(_plan.Replaced)} will be written again "
                 + (_plan.Outdated ? "because an older Forge made this project." : "because both ages share actors.")
-                + $" Your edits there are replaced; copies are kept in {Backups.Folder}.";
+                + $" Placed prefabs are kept; your other edits there are replaced. Copies are kept in {Backups.Folder}.";
         }
         return text + " Close the project in Godot first.";
 

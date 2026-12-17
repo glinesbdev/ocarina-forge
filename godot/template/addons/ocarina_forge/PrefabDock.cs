@@ -784,6 +784,6 @@ public partial class PrefabDock : VBoxContainer
         selection.AddNode(node);
         GD.Print(built.Report);
         Status.Text = $"{built.Report}\nIt is in front of the camera: move it into place, save the map, then export. "
-            + "A build that writes this map again leaves it out (a copy stays in .ocarina/backups).";
+            + "A build that writes this map again keeps it (and a copy in .ocarina/backups).";
     }
 }

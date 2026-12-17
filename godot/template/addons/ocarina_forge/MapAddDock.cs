@@ -86,7 +86,7 @@ public partial class MapAddDock : VBoxContainer
         {
             Name = "Replace", Text = "Replace existing scenes", Visible = false,
             TooltipText = "Adding the other age of a map writes that map again, since the two ages share actor "
-                + "scenes. Copies of the scenes it replaces go to .ocarina/backups. Your edits are not merged.",
+                + "scenes. Copies of the scenes it replaces go to .ocarina/backups. Placed prefabs are kept; other edits are not merged.",
         };
         _replace.Toggled += _ => Plan();
         AddChild(_replace);
@@ -407,7 +407,7 @@ public partial class MapAddDock : VBoxContainer
                     BuildKind.AddMaps => _plan.Replaced.Count > 0
                         ? $"{string.Join(", ", _plan.Replaced.Select(ProjectUpdate.Describe))} will be written again "
                             + (_plan.Outdated ? "because an older Forge made this project. " : "to share actors with the other age. ")
-                            + $"Your edits there are replaced; copies are kept in {Backups.Folder}."
+                            + $"Placed prefabs are kept; your other edits there are replaced. Copies are kept in {Backups.Folder}."
                         : "",
                     _ => "",
                 };
