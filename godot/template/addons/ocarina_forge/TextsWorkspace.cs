@@ -78,6 +78,8 @@ public partial class TextsWorkspace : HSplitContainer
     string? _allLocale;
     string? _open;
     bool _loading, _dirty;
+    /// <summary>The project's new maps' places, each with the game's place its maps are made from.</summary>
+    Dictionary<string, string?> _places = new(StringComparer.Ordinal);
     TextEdit? _typing;
 
     /// <summary>Conversations was pressed: the plugin shows the Dialog page in this one's place.</summary>
@@ -168,7 +170,9 @@ public partial class TextsWorkspace : HSplitContainer
 
     void Refresh()
     {
-        Dump();
+        var dump = Dump();
+        _places = NewMaps.Places(dump, ManifestStore.LoadRequest(_project))
+            .ToDictionary(place => place.Place, place => place.From, StringComparer.Ordinal);
         var (edits, problems) = TextEdits.Read(_project);
         _edits = edits.ToDictionary(edit => edit.Key, StringComparer.Ordinal);
         _status.Text = string.Join("\n", problems);
@@ -225,7 +229,7 @@ public partial class TextsWorkspace : HSplitContainer
         var lines = Lines();
         IEnumerable<(string Key, string Text)> texts = view switch
         {
-            View.Areas => Of(lines, AreaFile),
+            View.Areas => Of(lines, AreaFile).Concat(Places(lines)),
             View.Screens when _screen.Selected >= 0 => Of(lines, $"{ScreenFolder}/{_screen.GetItemText(_screen.Selected)}"),
             View.All => All(lines),
             View.Changed => _edits.Keys.Order(StringComparer.Ordinal).Select(key => (key, lines.Plain(key) ?? "")),
@@ -256,6 +260,19 @@ public partial class TextsWorkspace : HSplitContainer
 
     static IEnumerable<(string Key, string Text)> Of(GameLines lines, string file) =>
         lines.Labels(file).Select(item => ($"{file}:{item.Label}", item.Text));
+
+    /// <summary>
+    /// The new maps' places, after the game's: each shows the name of the place it is made from until it is given its
+    /// own. Naming one makes its maps a place of their own (<see cref="NewMaps.SetPlace"/>).
+    /// </summary>
+    IEnumerable<(string Key, string Text)> Places(GameLines lines) =>
+        _places.OrderBy(pair => pair.Key, StringComparer.Ordinal).Select(pair => (TextEdits.PlaceKey(pair.Key),
+            $"(new map) {SourceName(lines, pair.Value)}"));
+
+    static string SourceName(GameLines lines, string? from) =>
+        from is not null && lines.Text(TextEdits.PlaceKey(from)) is { } name ? $"as {name}" : "no place of its own";
+
+    bool IsNewPlace(string key) => TextEdits.IsPlace(key) && _places.ContainsKey(key[(key.IndexOf(':') + 1)..]);
 
     /// <summary>Every text of the shown language, read once a language.</summary>
     List<(string Key, string Text)> All(GameLines lines)
@@ -291,8 +308,19 @@ public partial class TextsWorkspace : HSplitContainer
         }
         _loading = true;
         _key.Text = _open;
-        _game.Text = Lines().Text(_open) is { } text ? $"{Drawn(text)}\n({Language(ShownLocale)})"
-            : $"{Language(ShownLocale)} has no text with this label.";
+        if (IsNewPlace(_open))
+        {
+            string place = _open[(_open.IndexOf(':') + 1)..];
+            string? from = _places[place];
+            string source = from is not null && Lines().Text(TextEdits.PlaceKey(from)) is { } name
+                ? $"{Drawn(name)} ({from}), the place it is made from" : "no name: its source map is no place";
+            _game.Text = $"A new map's place. Until you name it here, the map is {source}. Your name makes it a place "
+                + "of its own: its name shows on the save list and on the small card of its areas. "
+                + "\"Use the game's text again\" makes it its source's place again.";
+        }
+        else
+            _game.Text = Lines().Text(_open) is { } text ? $"{Drawn(text)}\n({Language(ShownLocale)})"
+                : $"{Language(ShownLocale)} has no text with this label.";
         var edit = _edits.GetValueOrDefault(_open);
         _every.Text = edit?.Text ?? "";
         _loading = false;
@@ -316,7 +344,7 @@ public partial class TextsWorkspace : HSplitContainer
     static string Drawn(string text) => string.Join("\n\n", MessageMarkup.Pages(TextEdits.Markers(text.Replace("\r\n", "\n"))));
 
     /// <summary>The words a text shows, without its tags.</summary>
-    static string Visible(string text) =>
+    static string VisibleWords(string text) =>
         System.Text.RegularExpressions.Regex.Replace(Drawn(text), @"\[/?color[^\]]*\]", "").Replace("[lb]", "[");
 
     /// <summary>The game's text, with its colours and other tags, in the box last typed in, to change its words.</summary>
@@ -365,7 +393,7 @@ public partial class TextsWorkspace : HSplitContainer
         _preview.Visible = yours is not null && yours.Contains('{');
         string file = _open[.._open.IndexOf(':')];
         int longest = Lines().Labels(file).Select(item => item.Text.Length).DefaultIfEmpty(0).Max();
-        if (yours is { } shown && longest > 0 && Visible(shown).Length > longest)
+        if (yours is { } shown && longest > 0 && VisibleWords(shown).Length > longest)
             notes.Add($"Longer than any of the game's own texts in this file ({longest} characters in "
                 + $"{Language(ShownLocale)}): it may not fit where the game shows it.");
         _note.Text = string.Join("\n", notes);
@@ -414,6 +442,9 @@ public partial class TextsWorkspace : HSplitContainer
         try
         {
             TextEdits.Write(_project, _edits.Values);
+            // A new map's place is its own while it has a name here.
+            foreach (string place in _places.Keys)
+                NewMaps.SetPlace(_project, place, _edits.TryGetValue(TextEdits.PlaceKey(place), out var named) && !named.Empty);
             _footer.Saved(tip: "Written to mod/texts.json");
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)

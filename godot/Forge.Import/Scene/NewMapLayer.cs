@@ -17,8 +17,80 @@ namespace OcarinaForge.Import;
 /// Gerudo Fortress has: that dungeon's <c>TargetGameData</c>, marked as a field map's, with one room and none of the
 /// dungeon's rooms, so nothing in it waits for the player to enter a room. Null keeps its source's, or none.
 /// </param>
-public sealed record NewMapSource(string Name, string From, bool Blank, string? Dungeon = null)
+/// <param name="Place">
+/// The map is a place of its own (<see cref="PlaceName"/>), not its source's: its parameter file's <c>BaseLocation</c>
+/// and the area zones that named its source's place name its own, whose row in the game's place table and whose name
+/// in <c>LocationMsg/Location</c> the export adds. False keeps its source's place.
+/// </param>
+public sealed record NewMapSource(string Name, string From, bool Blank, string? Dungeon = null, bool Place = false)
 {
+    /// <summary>
+    /// The new map's own place: its name without the age, such as <c>Zz01_ForgeTownTest</c>, so that both ages of a
+    /// place share it as the game's maps do. It is the place's row key in <c>RSDB/Location</c> and its label in
+    /// <c>LocationMsg/Location</c>.
+    /// </summary>
+    public string PlaceName => PlaceOfName(Name);
+
+    /// <summary>A map name without its age (<c>_Child</c> or <c>_Adult</c>).</summary>
+    public static string PlaceOfName(string map) =>
+        map.EndsWith("_Child", StringComparison.Ordinal) || map.EndsWith("_Adult", StringComparison.Ordinal)
+            ? map[..^6] : map;
+
+    /// <summary>How the game names a place: its row in the place table, and a map's <c>BaseLocation</c>.</summary>
+    public static string LocationPath(string place) => $"Work/Location/{place}.game__location__Location.gyml";
+
+    /// <summary>The place a path such as <see cref="LocationPath"/> names, or null.</summary>
+    public static string? PlaceOfPath(string? path) =>
+        path is not null && path.StartsWith("Work/Location/", StringComparison.Ordinal)
+            ? path["Work/Location/".Length..].Split('.')[0] : null;
+
+    /// <summary>
+    /// The place a game map is: its parameter file's <c>BaseLocation</c>, looked up through its parents as the game
+    /// does (<c>Market_Adult</c> has its parent's, <c>Market</c>), or null when it names none (boss rooms).
+    /// </summary>
+    public static string? PlaceOf(DumpFolder dump, string map)
+    {
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        string? current = map;
+        while (current is not null && seen.Add(current))
+        {
+            string path = $"Banc/GameBancParam/{current}.game__banc__GameBancParam.bgyml";
+            if (!dump.Exists(path) || dump.ReadByml(path) is not Dictionary<string, object?> param) return null;
+            if (PlaceOfPath(param.GetValueOrDefault("BaseLocation") as string) is { } place) return place;
+            current = param.GetValueOrDefault("$parent") is string parent
+                ? parent[(parent.LastIndexOf('/') + 1)..].Split('.')[0] : null;
+        }
+        return null;
+    }
+
+    /// <summary>
+    /// Keys a new map's parameter file does not keep, whatever it is made from: <c>IsRaffleRichardAppearPos</c> makes
+    /// the game draw where Richard, the Market's dog, shows up (seen 2026-12-17: a copy of the Market set
+    /// <c>SubEvent_FindRichard_RandomAppear_03</c> on arrival).
+    /// </summary>
+    public static readonly string[] ParamLeavesOut = ["IsRaffleRichardAppearPos"];
+
+    /// <summary>
+    /// Points the area zones (<c>LocationArea</c>) that name the place <paramref name="from"/> at
+    /// <paramref name="to"/>, and returns how many it changed. Zones of other places, such as the Temple of Time's door
+    /// in the Market, stay. A moved zone loses the story condition its source gave it (<c>Presence</c>: the Market's
+    /// shows only once <c>Dm_HrlCastle_0005</c> has played), which is about the source's place, not the new one.
+    /// </summary>
+    public static int MovePlace(IEnumerable<Dictionary<string, object?>> actors, string from, string to)
+    {
+        int moved = 0;
+        foreach (var actor in actors)
+        {
+            if (actor.GetValueOrDefault("Gyaml") as string != "LocationArea"
+                || actor.GetValueOrDefault("Dynamic") is not Dictionary<string, object?> settings
+                || settings.GetValueOrDefault("Location") as string != from) continue;
+            settings["Location"] = to;
+            actor.Remove("Presence");
+            moved++;
+        }
+        return moved;
+    }
+
     /// <summary>How far below its map, in metres, a blank map's collision goes, where nothing can reach it.</summary>
     public const float Depth = 10000;
 
@@ -244,10 +316,18 @@ internal sealed class NewMapLayer
             if (map.Dungeon is { Length: > 0 } && name.Contains(".bcett.byml", StringComparison.Ordinal)
                 && root is Dictionary<string, object?> rooms && rooms.GetValueOrDefault("Actors") is List<object?> all)
                 NewMapSource.DropRooms(all.OfType<Dictionary<string, object?>>());
+            // A place of its own: the zones that named its source's place name its own (docs/formats.md, "A new map's
+            // place").
+            if (map.Place && name.Contains(".bcett.byml", StringComparison.Ordinal)
+                && root is Dictionary<string, object?> zones && zones.GetValueOrDefault("Actors") is List<object?> listed
+                && SourcePlace(map) is { } from)
+                NewMapSource.MovePlace(listed.OfType<Dictionary<string, object?>>(), from, map.PlaceName);
             if (!name.Contains(".bcett.byml", StringComparison.Ordinal) && root is Dictionary<string, object?> param)
             {
                 if (map.Blank)
                     foreach (string key in BlankParamLeavesOut) param.Remove(key);
+                foreach (string key in NewMapSource.ParamLeavesOut) param.Remove(key);
+                if (map.Place) param["BaseLocation"] = NewMapSource.LocationPath(map.PlaceName);
                 // The dungeon the map's keys and items count toward: DungeonParam names the map's own dungeon entry,
                 // whose TargetGameData is its dungeon's (docs/formats.md, "New maps", "A map's dungeon").
                 if (map.Dungeon is { Length: > 0 }) param["DungeonParam"] = NewMapSource.DungeonParamPath(map.Name);
@@ -276,6 +356,15 @@ internal sealed class NewMapLayer
         }
         _served[relative] = changed;
         return changed;
+    }
+
+    readonly Dictionary<string, string?> _places = new(StringComparer.Ordinal);
+
+    /// <summary>The source map's place, read once.</summary>
+    string? SourcePlace(NewMapSource map)
+    {
+        if (!_places.TryGetValue(map.From, out var place)) _places[map.From] = place = NewMapSource.PlaceOf(_game, map.From);
+        return place;
     }
 
     /// <summary>The placements a blank map keeps, from its placement files as they are served.</summary>

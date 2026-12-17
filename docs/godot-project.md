@@ -166,6 +166,25 @@ dungeon's with a patch) and as a row of `RSDB/DungeonParam` (`patches/forge-new-
 `DungeonParam` names that entry. Its placements, its source's and those added to it (a prefab of a dungeon room
 brings them), lose their room number `DefaultDungeonRoomIndex`, and the export says how many (`NewMapExport.DropRooms`).
 
+**Its place.** A new map starts as its source's place: a copy of `Market_Child` saves as "Hyrule Castle Town", and its
+area zones are the Market's. To make it a place of its own, open the Dialog tab's **Game texts** page, choose **Area
+names**, and pick the new map's line at the end of the list (`Zz01_ForgeTownTest: (new map) as Hyrule Castle Town`).
+Its name is the map's name without its age, so both ages of one place share it. The name you type there, in every
+language or one, is the place's name, and naming it makes the map a place of its own (`place: true` on its entry in
+`newMaps`; `NewMaps.SetPlace`); **Use the game's text again** makes it its source's place again. The next export
+points the map's `BaseLocation` and the area zones that named its source's place (not others, such as the Temple of
+Time's door in the Market) at the new place, adds its row to the game's place table
+(`patches/forge-new-maps-places.json`, a row with no settings) and its name to `LocationMsg/Location` in every
+language (`patches/forge-texts/<archive>/LocationMsg.Location.places.json`; a language with no name of its own gets
+the source's). Seen in the game with hand-made patches of the same shape (owner, 2026-12-17): the save list shows the new
+name, and walking into one of its zones shows its card ([formats](formats.md#new-maps), "A new map's place"). A blank
+map keeps its source's zones where they stood, which may not be where its rooms are: move and scale them ([Place
+zones](#exits-and-start-points)). The zones taken over lose the source's story condition (the Market's shows only once
+`Dm_HrlCastle_0005` has played, so on an early save it was not there at all). **Seen with this build** (owner,
+2026-12-17): Zz01's Market zone, now `Zz01_ForgeTownTest`, scaled over the start point in Godot: the card "Dope Forge
+Zone" showed on arriving, and the save list showed the name. Before the zones lost the source's condition (owner, 2026-12-17): the save list showed the name, and no card showed, as this early save had not played `Dm_HrlCastle_0005`. Every new map also leaves out its
+source's `IsRaffleRichardAppearPos`, the draw of where the Market's dog shows up.
+
 Why not the dungeon's own entry: in a dungeon the game makes a placement with a room number only while the player is in
 that room or one next to it, which the dungeon's room areas (`DungeonRoomArea`) and `Game/AdjacentRoomsInfo` file tell.
 A new map has neither, so with the Well's own entry the Well room prefab's chest and enemies never came (owner's run,
@@ -312,6 +331,15 @@ point table (`Banc/BancBasedResource/StartPos.byml.zs`, each map's start points 
 The table is one whole file, so a moved or added start point puts a copy of the game's file in the mod's `romfs/`
 (**Use game files where patches cannot** on, a folder for a current build): do not share the mod. Another mod with the
 same file replaces it or is replaced. The export says so once.
+
+**Place zones** are under `Actors/<area>/Places`, named `Zone_`, the place they name and their hash
+(`Zone_Market_38e29f7bb4867cbf`). A zone is a `LocationArea` placement: a box that, when the player walks into it,
+shows its place's name on a small card, and that names the place a save made inside it is listed as. The marker's
+cross spans the box (its scale is half the box's size, seen in the game on 2026-12-17). Move or scale the marker and the export
+moves or sizes the zone; its place is `Location` in the marker's `ocarina_params` (Inspector, Metadata), a row of the
+game's place table such as `KokiriForest` or a new map's own place (see [New maps](#new-maps), "Its place"). The card
+shows on arriving inside a zone as well as on walking into one. Copying a zone is not exported yet. A map made by a Forge from before this has no zone markers until it is
+built again.
 
 ## Model catalog
 
@@ -801,7 +829,7 @@ Code: `Forge.Project/ModScripts.cs` (files, templates, permissions), `ScriptChec
 
 **Game texts**, at the top of the Dialog tab's left column, opens a page that writes over the game's own texts: the areas' names (the card shown on entering an area, `LocationMsg/Location`), the screens' fixed texts (`LayoutMsg/<screen>`, such as `GameOver_00`), or any other text of the game. **Conversations** goes back. It is a page of the Dialog tab rather than a tab of its own because a fifth Forge tab button made the editor too wide for a 1280-pixel window (the right docks were cut off). It reads the game's text from the dump, so it does not need **Import game text**.
 
-- **The list:** choose **Area names**, **Screen texts** (then a screen), **All texts** (every message file of the language; at most 1,000 are listed, so search to narrow them) or **Changed** (yours). The search matches the label, the game's text and yours. **Shown in** picks the language the game's texts are shown in. A changed text shows yours after an arrow.
+- **The list:** choose **Area names** (the game's, then the project's new maps' places: naming one makes the map a place of its own, see [New maps](#new-maps), "Its place"), **Screen texts** (then a screen), **All texts** (every message file of the language; at most 1,000 are listed, so search to narrow them) or **Changed** (yours). The search matches the label, the game's text and yours. **Shown in** picks the language the game's texts are shown in. A changed text shows yours after an arrow.
 - **A text:** the game's text, then **Your text, in every language**: what every language shows instead. **A language's own text** gives one language a text of its own, which wins over the one for every language; the line under it lists the languages that have one. A note says when a text has something Longshot would not take (a `}` that ends no tag, an unknown tag) or is longer than any of the game's texts in that file, so it may not fit. **Use the game's text again** takes the label's text out in every language. Typing is kept 0.6 seconds after you stop, when you leave the page or the tab, and when the editor saves.
 - **Kept in** `mod/texts.json`: the message file, the label, your text and the languages' own texts, nothing of the game's text, so it can be shared and committed. Importing the game text again does not touch it.
 - **Export:** each language archive of the game that has the message file gets a `texts` patch, `patches/forge-texts/<archive code>/<file>.json`, that sets the label to the language's own text or else the text for every language. A label a language's file lacks is left out of that language. A text Longshot would refuse is left out with a warning, and so is a label no language has. For a `mod.json` build, which shows tags as written, a text with a tag or brace is left out with a warning. A text with a line break keeps it; Forge does not split boxes here.

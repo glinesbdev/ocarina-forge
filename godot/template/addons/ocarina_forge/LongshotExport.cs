@@ -149,7 +149,7 @@ internal static class LongshotExport
             share = false;
         }
         var mapFiles = NewMapExport.Collect(dump, request, newMaps, files.Select(file => file.Path), warnings, starts,
-            share);
+            share, projectDir);
         files.AddRange(mapFiles.Files);
         var modManifest = ModOverlay.AddAliases(files, overlay.Manifest, mapFiles.Aliases);
         // Once the new maps' collision files are among the mod's, grown or plain.
@@ -671,7 +671,9 @@ internal static class LongshotExport
         }
     }
 
-    /// <summary>A marker of a placement with no model: an exit, one of its anchors or triggers, or a start point.</summary>
+    /// <summary>
+    /// A marker of a placement with no model: an exit, one of its anchors or triggers, a start point, or a place zone.
+    /// </summary>
     sealed record Marker(string Kind, Node3D Node, Transform3D Transform, string Path, string Key, ulong Hash);
 
     /// <summary>
@@ -698,7 +700,8 @@ internal static class LongshotExport
             string kind = instances[0].Kind;
             // The one the import wrote keeps its name; a duplicate gets another.
             string expected = kind == MapGroups.Start ? MapGroups.StartName(actor)
-                : kind == MapGroups.Exit ? MapGroups.ExitName(actor) : "";
+                : kind == MapGroups.Exit ? MapGroups.ExitName(actor)
+                : kind == MapGroups.Zone ? MapGroups.ZoneName(actor) : "";
             var original = instances.Count == 1 ? instances[0]
                 : MapGroups.UnderExit(kind)
                     // The anchor or trigger under the exit the import wrote.
@@ -716,7 +719,7 @@ internal static class LongshotExport
             int before = list.Count;
             AddPoseChanges(original.Path, actor, original.Transform, list, warnings, original.Node);
             bool moved = list.Count > before;
-            if (kind == MapGroups.Exit) changes.ChangeParameters(original.Node, actor, target, age, original.Path);
+            if (kind is MapGroups.Exit or MapGroups.Zone) changes.ChangeParameters(original.Node, actor, target, age, original.Path);
             string map = StartTable.MapOf(target);
             if (kind == MapGroups.Start && moved && Entry(original.Transform, actor) is { } entry)
                 starts.Moved(map, [actor.X, actor.Y, actor.Z], entry);
@@ -727,6 +730,9 @@ internal static class LongshotExport
                     if (kind == MapGroups.Exit)
                         warnings.Add($"{copy.Path}: copying an exit is not exported yet. Move one of the map's exits "
                             + "instead.");
+                    else if (kind == MapGroups.Zone)
+                        warnings.Add($"{copy.Path}: copying a place zone is not exported yet. Move and scale one of "
+                            + "the map's zones instead.");
                     continue;
                 }
                 string name = copy.Node.Name.ToString();
