@@ -85,9 +85,46 @@ public partial class MapOpenDock : VBoxContainer, IMapEditor, IFileLoader, ISeri
 
     public override void _Process(double delta)
     {
-        if (!Busy) return;
+        if (!Busy)
+        {
+            NextInTurn();
+            return;
+        }
         Opening.Step();
         Tell();
+    }
+
+    /// <summary>Maps to open one after another, as the editor starts, and the scene to show when they are open.</summary>
+    readonly Queue<string> _inTurn = new();
+    string _thenShow = "";
+
+    /// <summary>The maps still waiting to be opened by <see cref="OpenInTurn"/>.</summary>
+    public IReadOnlyCollection<string> Waiting => _inTurn;
+
+    /// <summary>
+    /// Opens these maps one after another, reading ahead as Open map does, then shows <paramref name="then"/> (a map
+    /// or another open scene), the editor's current scene when it last closed.
+    /// </summary>
+    public void OpenInTurn(IEnumerable<string> scenes, string then)
+    {
+        foreach (string scene in scenes)
+            if (!_inTurn.Contains(scene)) _inTurn.Enqueue(scene);
+        _thenShow = then;
+    }
+
+    void NextInTurn()
+    {
+        if (_inTurn.Count == 0 && _thenShow.Length == 0) return;
+        if (!Engine.IsEditorHint() || EditorInterface.Singleton.GetResourceFilesystem().IsScanning()) return;
+        if (_inTurn.TryDequeue(out string? scene))
+        {
+            OpenScene(scene);
+            return;
+        }
+        string then = _thenShow;
+        _thenShow = "";
+        if (ProjectMap.IsScene(then)) OpenScene(then);
+        else if (EditorInterface.Singleton.GetOpenScenes().Contains(then)) EditorInterface.Singleton.OpenSceneFromPath(then);
     }
 
     /// <summary>

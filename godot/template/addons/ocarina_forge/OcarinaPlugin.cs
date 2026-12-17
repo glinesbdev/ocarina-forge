@@ -326,6 +326,106 @@ public partial class OcarinaPlugin : EditorPlugin
     /// <summary>Called as the editor saves: what is typed on the Game texts page and not yet written goes to disk.</summary>
     public override void _SaveExternalData() => _texts?.Flush();
 
+    /// <summary>The layout section that keeps the maps the editor had open, for Forge to reopen.</summary>
+    const string LayoutSection = "OcarinaForge", OpenMaps = "open_maps", CurrentScene = "current_scene";
+
+    static bool Headless => DisplayServer.GetName() == "headless";
+
+    /// <summary>
+    /// A double-click or Enter on a map in the FileSystem dock opens it as Open map does, reading ahead, instead of
+    /// the editor's own reading one file after another. The editor has no hook before it loads a scene (Godot 4.7.2),
+    /// but a plugin sees input before the dock: the event is taken here and the dock never gets it.
+    /// </summary>
+    public override void _Input(InputEvent @event)
+    {
+        if (_maps is null) return;
+        string? scene = @event switch
+        {
+            InputEventMouseButton { ButtonIndex: MouseButton.Left, Pressed: true, DoubleClick: true } mouse =>
+                FileUnder(mouse.Position),
+            _ when @event.IsActionPressed("ui_accept", allowEcho: false) => FileFocused(),
+            _ => null,
+        };
+        if (scene is null || !ProjectMap.IsScene(scene) || !Godot.FileAccess.FileExists(scene)) return;
+        GetViewport().SetInputAsHandled();
+        _maps.OpenScene(scene);
+    }
+
+    /// <summary>The file of the FileSystem dock's tree or list under a point of the editor's window.</summary>
+    static string? FileUnder(Vector2 at)
+    {
+        var dock = EditorInterface.Singleton.GetFileSystemDock();
+        if (dock is null || !dock.IsVisibleInTree()) return null;
+        foreach (var control in Lists(dock))
+        {
+            if (!control.IsVisibleInTree() || !control.GetGlobalRect().HasPoint(at)) continue;
+            var local = control.GetGlobalTransformWithCanvas().AffineInverse() * at;
+            if (control is Tree tree) return tree.GetItemAtPosition(local)?.GetMetadata(0).AsString();
+            if (control is ItemList list && list.GetItemAtPosition(local, exact: true) is var index and >= 0)
+                return list.GetItemMetadata(index).AsString();
+        }
+        return null;
+    }
+
+    /// <summary>The one file chosen in the FileSystem dock's tree or list, when it has the keyboard.</summary>
+    string? FileFocused()
+    {
+        var dock = EditorInterface.Singleton.GetFileSystemDock();
+        var focus = GetViewport().GuiGetFocusOwner();
+        if (dock is null || focus is null || !dock.IsAncestorOf(focus)) return null;
+        return focus switch
+        {
+            Tree tree => tree.GetSelected()?.GetMetadata(0).AsString(),
+            ItemList list when list.GetSelectedItems() is { Length: 1 } chosen =>
+                list.GetItemMetadata(chosen[0]).AsString(),
+            _ => null,
+        };
+    }
+
+    static IEnumerable<Control> Lists(Node node)
+    {
+        foreach (var child in node.GetChildren(includeInternal: true))
+        {
+            if (child is Tree or ItemList) yield return (Control)child;
+            foreach (var inner in Lists(child)) yield return inner;
+        }
+    }
+
+    /// <summary>
+    /// As the editor saves its layout, which it does after writing its open scenes into it, the maps are taken out of
+    /// its list and kept in Forge's own, so that the next start opens them by reading ahead and not one file at a
+    /// time. A headless editor is left alone: it reads the usual way, and it has no one waiting.
+    /// </summary>
+    public override void _GetWindowLayout(ConfigFile configuration)
+    {
+        if (Headless || _maps is null) return;
+        var open = configuration.GetValue("EditorNode", "open_scenes", new string[0]).AsStringArray();
+        string current = configuration.GetValue("EditorNode", "current_scene", "").AsString();
+        var (others, maps) = ProjectMap.SplitOpen(open);
+        // Maps still waiting to be reopened at this start stay listed.
+        maps = [.. maps.Concat(_maps.Waiting.Where(scene => !maps.Contains(scene)))];
+        if (maps.Length == 0)
+        {
+            // None open: an earlier list would bring back maps since closed.
+            if (configuration.HasSection(LayoutSection)) configuration.EraseSection(LayoutSection);
+            return;
+        }
+        configuration.SetValue("EditorNode", "open_scenes", others);
+        if (ProjectMap.IsScene(current)) configuration.SetValue("EditorNode", "current_scene", others.FirstOrDefault() ?? "");
+        configuration.SetValue(LayoutSection, OpenMaps, maps);
+        configuration.SetValue(LayoutSection, CurrentScene, current);
+    }
+
+    /// <summary>At the editor's start, after it reopened its own scenes: the maps it had open, read ahead one by one.</summary>
+    public override void _SetWindowLayout(ConfigFile configuration)
+    {
+        if (Headless || _maps is null || !configuration.HasSectionKey(LayoutSection, OpenMaps)) return;
+        var maps = configuration.GetValue(LayoutSection, OpenMaps).AsStringArray()
+            .Where(scene => ProjectMap.IsScene(scene) && Godot.FileAccess.FileExists(scene)).ToArray();
+        string current = configuration.GetValue(LayoutSection, CurrentScene, "").AsString();
+        _maps.OpenInTurn(maps, current);
+    }
+
     /// <summary>The project's own mod files: the folder of them, and copies of the game's data files to edit.</summary>
     static void AddModFiles(VBoxContainer root, Label status, string projectDir)
     {

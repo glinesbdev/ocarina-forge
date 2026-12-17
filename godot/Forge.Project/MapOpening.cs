@@ -30,6 +30,27 @@ public sealed record ProjectMap(string Name, string Age, string Scene)
             maps.Add(new ProjectMap("Hyrule Field", "", ProjectPaths.LegacyMapScene));
         return maps;
     }
+
+    /// <summary>Whether a <c>res://</c> path is where <see cref="List"/> finds a map: <c>res://maps/&lt;age&gt;/&lt;map&gt;.tscn</c>.</summary>
+    public static bool IsScene(string resPath)
+    {
+        if (resPath == ProjectPaths.LegacyMapScene) return true;
+        const string root = "res://maps/";
+        if (!resPath.StartsWith(root, StringComparison.Ordinal) || !resPath.EndsWith(".tscn", StringComparison.Ordinal))
+            return false;
+        string[] parts = resPath[root.Length..].Split('/');
+        return parts.Length == 2 && Ages.Contains(parts[0]) && parts[1].Length > ".tscn".Length;
+    }
+
+    /// <summary>
+    /// The editor's open scenes, split into the maps, which Forge reopens by reading ahead, and the rest, which the
+    /// editor reopens itself, each in their order.
+    /// </summary>
+    public static (string[] Others, string[] Maps) SplitOpen(IEnumerable<string> open)
+    {
+        var list = open.Where(scene => scene.Length > 0).ToList();
+        return ([.. list.Where(scene => !IsScene(scene))], [.. list.Where(IsScene)]);
+    }
 }
 
 public enum MapRead { Running, Done, Failed }
