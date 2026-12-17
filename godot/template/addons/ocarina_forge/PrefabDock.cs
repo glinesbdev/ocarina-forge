@@ -524,7 +524,7 @@ public partial class PrefabDock : VBoxContainer
             notes.Add($"{(presence.GetValueOrDefault("IsNegation") is true ? "until" : "once")} "
                 + $"{presence.GetValueOrDefault("FlagName")}");
         if (part.Actor.SourceRecord?.ContainsKey("Dynamic") == true) notes.Add("settings");
-        if (part.Actor.SourceRecord?.ContainsKey("Rails") == true) notes.Add("rail not copied");
+        if (part.Actor.SourceRecord?.ContainsKey("Rails") == true) notes.Add("follows a rail, copied with it");
         return notes.Count == 0 ? "" : $"({string.Join(", ", notes)})";
     }
 

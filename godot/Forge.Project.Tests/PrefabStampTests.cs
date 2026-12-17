@@ -163,6 +163,95 @@ public sealed class PrefabStampTests : IDisposable
         Assert.Equal(8f, far.Extra[PrefabStamps.HighBits | 10]["MoveRadius"]);
     }
 
+    /// <summary>
+    /// The Phantom Ganon room's painting riders follow rails of their own map. Placed elsewhere, each prefab node gets
+    /// a copy of the rail, moved and turned as the riders were, and its riders share it.
+    /// </summary>
+    [Fact]
+    public void APrefabsRidersGetACopyOfTheirRailMovedWithThem()
+    {
+        var file = new Dictionary<string, object?>
+        {
+            ["Rails"] = new List<object?>
+            {
+                new Dictionary<string, object?>
+                {
+                    ["Gyaml"] = "Guide", ["Hash"] = new BymlU64(0x77), ["IsClosed"] = false, ["Name"] = "Guide",
+                    ["Points"] = new List<object?>
+                    {
+                        new Dictionary<string, object?>
+                        {
+                            ["Gyaml"] = "Guide", ["Hash"] = new BymlU64(0x701), ["NextDistance"] = 10f,
+                            ["Translate"] = new List<object?> { 1f, 0f, 0f },
+                        },
+                        new Dictionary<string, object?>
+                        {
+                            ["Gyaml"] = "Guide", ["Hash"] = new BymlU64(0x702), ["PrevDistance"] = 10f,
+                            ["Translate"] = new List<object?> { 1f, 0f, 10f },
+                        },
+                    },
+                },
+            },
+        };
+        ActorPlacement Rider(string gyaml, ulong hash) => new()
+        {
+            Gyaml = gyaml, Hash = hash, X = 1, Y = 0, Z = 0,
+            SourceRecord = new Dictionary<string, object?>
+            {
+                ["Rails"] = new List<object?>
+                {
+                    new Dictionary<string, object?> { ["Dst"] = new BymlU64(0x77), ["Gyaml"] = "Reference",
+                        ["Name"] = "Reference" },
+                },
+            },
+        };
+        // Each node moves its parts 100 m along x and turns them half a turn about y, as the owner's room was.
+        double[] Pose(ActorPlacement source, double x) => BindPose.Matrix(x, source.Y, source.Z, 0, Math.PI, 0, 1, 1, 1);
+        ActorPlacement horse = Rider("Horse", 1), ganon = Rider("Ganon", 2), lost = Rider("Lost", 3);
+        ((List<object?>)((Dictionary<string, object?>)lost.SourceRecord!)["Rails"]!)[0] =
+            new Dictionary<string, object?> { ["Dst"] = new BymlU64(0x99) };
+        StampedPart[] parts =
+        [
+            Part("a", horse, 10) with { Pose = Pose(horse, 100) },
+            Part("a", ganon, 11) with { Pose = Pose(ganon, 100) },
+            Part("b", horse, 20) with { Pose = Pose(horse, 200) },
+            Part("a", lost, 12) with { Pose = Pose(lost, 100) },
+            Part("a", ganon, 13),
+            Part("a", ganon, 14) with { Pose = Pose(ganon, 100), Target = Into.Replace("_Static", "_Dynamic") },
+        ];
+        var warnings = new List<string>();
+
+        var result = PrefabExport.Rails(bank => bank == Static ? file : null, "mod", parts, warnings);
+
+        Assert.Equal(2, result.Rails.Count);
+        Assert.All(result.Rails, item => Assert.Equal(Into, item.Bank));
+        ulong Dst(StampedPart part) =>
+            ((BymlU64)((Dictionary<string, object?>)result.References[part.Hash].Single()!)["Dst"]!).Value;
+        Assert.Equal(Dst(parts[0]), Dst(parts[1]));
+        Assert.NotEqual(Dst(parts[0]), Dst(parts[2]));
+        var first = result.Rails.Single(item => item.Rail.Hash == Dst(parts[0])).Rail;
+        Assert.False(first.Replaces);
+        Assert.Equal(PrefabStamps.HighBits, first.Hash & PrefabStamps.HighBits);
+        Assert.Equal("Guide", first.Rail["Gyaml"]);
+        var points = MapRails.Points(first.Rail);
+        // The riders stood at the rail's start; turned half about y and moved to x 100, the rail runs back along -z.
+        Assert.Equal([100f, 0f, 0f], points[0].Position.Select(v => MathF.Round(v, 3)).ToArray());
+        Assert.Equal([100f, 0f, -10f], points[1].Position.Select(v => MathF.Round(v, 3)).ToArray());
+        Assert.Equal("Guide", points[0].Extra!["Gyaml"]);
+        Assert.Equal(10f, (float)((Dictionary<string, object?>)((List<object?>)first.Rail["Points"]!)[0]!)["NextDistance"]!,
+            3);
+        Assert.NotEqual(0x701UL, points[0].Hash);
+        Assert.Equal("Reference", ((Dictionary<string, object?>)result.References[parts[0].Hash][0]!)["Name"]);
+        // A rail the file lacks, a part whose rail was set in the editor, and one bound for a dynamic file get none.
+        Assert.False(result.References.ContainsKey(parts[3].Hash));
+        Assert.False(result.References.ContainsKey(parts[4].Hash));
+        Assert.False(result.References.ContainsKey(parts[5].Hash));
+        string warning = Assert.Single(warnings);
+        Assert.Contains("Lost (Banc/Home/Home_Child_Static.bcett.byml has no rail 0x0000000000000099)", warning);
+        Assert.Contains("Ganon (its rail is set in the editor)", warning);
+        Assert.Contains("Ganon (only a map's static file holds rails)", warning);
+    }
+
     /// <summary>A number below 2^63, which a patch would add with the wrong type.</summary>
     const ulong Module = 0x4c41aba686208b63;
 
