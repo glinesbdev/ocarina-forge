@@ -25,6 +25,9 @@ public static class NewMapExport
     /// <summary>The patch that adds the new maps' rows to the map table.</summary>
     public const string TablePatch = "patches/forge-new-maps.json";
 
+    /// <summary>The patch that adds the dungeon entries of new maps that belong to a dungeon to the dungeon table.</summary>
+    public const string DungeonTablePatch = "patches/forge-new-maps-dungeons.json";
+
     /// <summary>
     /// The folder of the patches that change the game's files a shared new map serves as its own. Longshot applies a
     /// mod's patch files in the order of their paths, folders first by name, and the user's edits of a new map are
@@ -147,6 +150,7 @@ public static class NewMapExport
             files.Add((TablePatch, JsonSerializer.SerializeToUtf8Bytes(patch,
                 new JsonSerializerOptions { WriteIndented = true })));
         }
+        if (DungeonRows(dump, entries) is { } dungeons) files.Add((DungeonTablePatch, dungeons));
         int before = files.Count;
         if (share)
         {
@@ -263,6 +267,61 @@ public static class NewMapExport
                 ["ops"] = ops,
             }, new JsonSerializerOptions { WriteIndented = true }));
         }
+    }
+
+    /// <summary>
+    /// The patch that adds to the game's dungeon table a row for each new map that belongs to a dungeon: a copy of the
+    /// dungeon's row, so its <c>TargetGameData</c> keeps its type, as a field map's entry with one room (see
+    /// <see cref="NewMapSource.Dungeon"/>). The same entry is in the map's own file, which its parameter file names.
+    /// Null when no new map belongs to a dungeon.
+    /// </summary>
+    static byte[]? DungeonRows(DumpFolder dump, List<NewMapEntry> entries)
+    {
+        if (DungeonTable.Path(dump) is not { } table) return null;
+        var rows = new JsonArray();
+        foreach (var entry in entries.Where(entry => entry.Dungeon is { Length: > 0 }))
+            rows.Add(new JsonObject
+            {
+                ["op"] = "add",
+                ["key"] = entry.Name,
+                ["from"] = entry.Dungeon,
+                ["set"] = new JsonObject
+                {
+                    ["IsFieldData"] = true,
+                    ["RoomParam"] = new JsonArray(PatchValues.Json(NewMapSource.FieldRoom())),
+                },
+            });
+        if (rows.Count == 0) return null;
+        return JsonSerializer.SerializeToUtf8Bytes(new JsonObject { ["target"] = table, ["rows"] = rows },
+            new JsonSerializerOptions { WriteIndented = true });
+    }
+
+    /// <summary>
+    /// Takes the dungeon room numbers out of what is added to a new map that belongs to a dungeon, such as a dungeon
+    /// room's prefab: the map has no rooms, and the game would make none of them (seen 2026-12-17, the Well's chest and
+    /// enemies gone from a map set to the Well). Says once for each map how many it took out.
+    /// </summary>
+    public static void DropRooms(DumpFolder dump, Dictionary<string, List<LongshotPackage.PlacementAddition>> additions,
+        List<string> warnings)
+    {
+        var counts = new SortedDictionary<string, int>(StringComparer.Ordinal);
+        foreach (var (target, list) in additions)
+        {
+            if (dump.NewMapOf(target) is not { Dungeon.Length: > 0 } map) continue;
+            for (int i = 0; i < list.Count; i++)
+            {
+                if (list[i].Parameters is not { } own || !own.ContainsKey(NewMapSource.RoomKey)) continue;
+                list[i] = list[i] with
+                {
+                    Parameters = own.Where(pair => pair.Key != NewMapSource.RoomKey)
+                        .ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.Ordinal),
+                };
+                counts[map.Name] = counts.GetValueOrDefault(map.Name) + 1;
+            }
+        }
+        foreach (var (name, count) in counts)
+            warnings.Add($"{name}: {count} added pieces lose their dungeon room numbers ({NewMapSource.RoomKey}), since "
+                + "the map belongs to a dungeon and has no rooms: they show wherever the player is.");
     }
 
     static object? Copy(object? value) => value switch

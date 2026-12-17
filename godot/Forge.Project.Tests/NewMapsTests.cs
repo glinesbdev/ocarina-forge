@@ -308,14 +308,64 @@ public sealed class NewMapsTests : IDisposable
         Assert.Contains("tree under Obj", edit);
         Assert.Contains("exit under Exits leads to HyruleField_Child", edit);
         Assert.Contains("start under StartPoints", edit);
+        // The Add maps dock sets the dungeon the new map belongs to.
+        Game($"{NewMapSource.DungeonFolder}/BottomOfTheWell.game__scene__DungeonParam.bgyml", BymlWriter.Dump(
+            new Dictionary<string, object?> { ["TargetGameData"] = new BymlU32(996379930) }));
+        Game(DungeonTableFile, BymlWriter.Dump(new List<object?>
+        {
+            new Dictionary<string, object?> { ["__RowId"] = "BottomOfTheWell", ["TargetGameData"] = new BymlU32(996379930) },
+        }));
+        File.WriteAllText(Path.Combine(project, "dungeon.gd"), """
+            extends SceneTree
+
+            func _initialize():
+            	create_timer(60).timeout.connect(func(): quit(2))
+            	var dock = load("res://addons/ocarina_forge/MapAddDock.cs").new()
+            	dock.name = "AddMaps"
+            	root.add_child(dock)
+            	check.call_deferred(dock)
+
+            func check(dock):
+            	await process_frame
+            	var maps = dock.find_child("DungeonMap", true, false)
+            	var dungeon = dock.find_child("Dungeon", true, false)
+            	if maps == null or dungeon == null:
+            		var children = []
+            		for child in dock.get_children(true):
+            			children.append(String(child.name))
+            		print("dungeon controls missing, children: ", ", ".join(children), " script ", dock.get_script())
+            		quit(3)
+            		return
+            	print("dungeon maps ", maps.item_count, " ", maps.get_item_metadata(maps.selected))
+            	var names = []
+            	for i in dungeon.item_count:
+            		names.append(dungeon.get_item_text(i))
+            	print("dungeons ", ", ".join(names), " chosen ", dungeon.selected)
+            	dungeon.select(1)
+            	dungeon.item_selected.emit(1)
+            	print("said ", dock.find_child("Status", true, false).text)
+            	quit()
+            """);
+        string chose = await Run(godot, project, "--script", "res://dungeon.gd", userArguments: false);
+        Assert.Contains($"dungeon maps 1 {entry.Name}", chose);
+        Assert.Contains("dungeons As KokiriForest_Child: none, BottomOfTheWell chosen 0", chose);
+        Assert.Contains($"said {entry.Name} belongs to BottomOfTheWell", chose);
+        Assert.Equal("BottomOfTheWell", Assert.Single(ManifestStore.LoadRequest(project).NewMaps).Dungeon);
         string mods = Path.Combine(_root, "mods");
         string log = await Run(godot, project, "--export-longshot", mods, "--mod-id", "local/new-map");
 
         string mod = Path.Combine(mods, "new-map");
         // The map's own files, as copies of its source's, under its name.
         Assert.True(File.Exists(Path.Combine(mod, "romfs", bank)), log);
-        Assert.True(File.Exists(Path.Combine(mod, "romfs", "Banc", "GameBancParam",
-            "Zz01_ForgeWoods_Child.game__banc__GameBancParam.bgyml")));
+        string param = Path.Combine(mod, "romfs", "Banc", "GameBancParam",
+            "Zz01_ForgeWoods_Child.game__banc__GameBancParam.bgyml");
+        Assert.True(File.Exists(param));
+        Assert.Equal(NewMapSource.DungeonParamPath("Zz01_ForgeWoods_Child"),
+            ((Dictionary<string, object?>)Byml.Load(File.ReadAllBytes(param))!)["DungeonParam"]);
+        var own = (Dictionary<string, object?>)Byml.Load(File.ReadAllBytes(Path.Combine(mod, "romfs",
+            NewMapSource.DungeonFile("Zz01_ForgeWoods_Child"))))!;
+        Assert.Equal((true, new BymlU32(996379930)), (own["IsFieldData"], own["TargetGameData"]));
+        Assert.True(File.Exists(Path.Combine(mod, NewMapExport.DungeonTablePatch)));
         Assert.True(File.Exists(Path.Combine(mod, NewMapExport.TablePatch)));
         // The move is a patch of the new map's own file, not of the game's; the exit, a patch of the game's map.
         var patches = Directory.EnumerateFiles(Path.Combine(mod, "patches"), "*.json", SearchOption.AllDirectories)
@@ -516,6 +566,106 @@ public sealed class NewMapsTests : IDisposable
         Assert.Contains("import { alias } from \"longshot/content\";", module);
         Assert.Contains($"[\"{Bank}\", \"Banc/KokiriForest/Zz02_Empty_Child_Static.bcett.byml\"],", module);
     }
+
+    [Fact]
+    public void ANewMapsDungeonIsSavedWithItAndExportedAsItsDungeonParam()
+    {
+        const string Well = "BottomOfTheWell";
+        Game($"{NewMapSource.DungeonFolder}/{Well}.game__scene__DungeonParam.bgyml", BymlWriter.Dump(
+            new Dictionary<string, object?> { ["TargetGameData"] = new BymlU32(996379930) }));
+        // The dungeon table: only a row whose keys count toward a dungeon can be chosen.
+        Game(DungeonTableFile, BymlWriter.Dump(new List<object?>
+        {
+            new Dictionary<string, object?> { ["__RowId"] = Well, ["TargetGameData"] = new BymlU32(996379930) },
+            new Dictionary<string, object?> { ["__RowId"] = "KokiriForest_Child", ["IsFieldData"] = true },
+        }));
+        Game($"{NewMapSource.DungeonFolder}/KokiriForest_Child.game__scene__DungeonParam.bgyml", BymlWriter.Dump(
+            new Dictionary<string, object?> { ["IsFieldData"] = true }));
+        // A map that names its dungeon through its parent, as the game's adult maps do.
+        Game($"Banc/GameBancParam/{Well}.game__banc__GameBancParam.bgyml", BymlWriter.Dump(
+            new Dictionary<string, object?> { ["DungeonParam"] = NewMapSource.DungeonParamPath(Well) }));
+        Game("Banc/GameBancParam/Well_Adult.game__banc__GameBancParam.bgyml", BymlWriter.Dump(
+            new Dictionary<string, object?> { ["$parent"] = $"Work/Banc/GameBancParam/{Well}.game__banc__GameBancParam.gyml" }));
+        var game = DumpFolder.Open(_dump);
+        Assert.Equal([Well], NewMaps.Dungeons(game));
+        Assert.Equal(Well, NewMaps.DungeonOf(game, "Well_Adult"));
+        Assert.Null(NewMaps.DungeonOf(game, "KokiriForest_Child"));
+        Assert.Null(NewMaps.DungeonOf(game, "NoSuchMap"));
+
+        string project = Project();
+        var (entry, _) = NewMaps.Add(project, "Forge Woods", "KokiriForest_Child", blank: false);
+        Assert.DoesNotContain("\"dungeon\"", File.ReadAllText(Path.Combine(project, ProjectPaths.Request)));
+        Assert.Throws<InvalidOperationException>(() => NewMaps.SetDungeon(project, entry.Name, "NoSuchDungeon"));
+        Assert.Throws<InvalidOperationException>(() => NewMaps.SetDungeon(project, entry.Name, "KokiriForest_Child"));
+        Assert.Throws<InvalidOperationException>(() => NewMaps.SetDungeon(project, "Zz09_None", Well));
+
+        NewMaps.SetDungeon(project, entry.Name, Well);
+
+        var request = ManifestStore.LoadRequest(project);
+        Assert.Equal(Well, Assert.Single(request.NewMaps).Dungeon);
+        Assert.Contains("\"dungeon\": \"BottomOfTheWell\"", File.ReadAllText(Path.Combine(project, ProjectPaths.Request)));
+        var dump = NewMaps.Open(request);
+        string param = $"Banc/GameBancParam/{entry.Name}.game__banc__GameBancParam.bgyml";
+        var served = (Dictionary<string, object?>)dump.ReadByml(param)!;
+        Assert.Equal(NewMapSource.DungeonParamPath(entry.Name), served["DungeonParam"]);
+        // Only the parameter file names it: the placement files are as the source's.
+        Assert.DoesNotContain("DungeonParam", ((Dictionary<string, object?>)dump.ReadByml(
+            "Banc/KokiriForest/Zz01_ForgeWoods_Child_Static.bcett.byml")!).Keys);
+
+        // A shared export patches it into the game's parameter file of the source, and makes the map's own dungeon
+        // entry of the dungeon's, as a file and as a row of the dungeon table.
+        var result = NewMapExport.Collect(dump, request, allowed: true, [], [], share: true);
+        var patch = JsonNode.Parse(result.Files.Single(file => file.Path == $"{NewMapExport.Patches}/{param}.json").Data)!;
+        Assert.Contains(patch["ops"]!.AsArray(), op => (string?)op!["path"] == "/DungeonParam"
+            && (string?)op["value"] == NewMapSource.DungeonParamPath(entry.Name));
+        string own = NewMapSource.DungeonFile(entry.Name);
+        Assert.Contains((NewMapSource.DungeonFile(Well), own), result.Aliases);
+        var entryPatch = JsonNode.Parse(result.Files.Single(file => file.Path == $"{NewMapExport.Patches}/{own}.json").Data)!;
+        Assert.Contains(entryPatch["ops"]!.AsArray(), op => (string?)op!["path"] == "/IsFieldData");
+        var rows = JsonNode.Parse(result.Files.Single(file => file.Path == NewMapExport.DungeonTablePatch).Data)!;
+        Assert.Equal(DungeonTableFile, (string?)rows["target"]);
+        var row = Assert.Single(rows["rows"]!.AsArray())!;
+        Assert.Equal(("add", entry.Name, Well), ((string?)row["op"], (string?)row["key"], (string?)row["from"]));
+        Assert.True((bool)row["set"]!["IsFieldData"]!);
+        Assert.Single(row["set"]!["RoomParam"]!.AsArray());
+        // Copies, when not shared: the entry's file is in the mod.
+        var copies = NewMapExport.Collect(dump, request, allowed: true, [], [], share: false);
+        Assert.Contains(copies.Files, file => file.Path == "romfs/" + own);
+        Assert.Contains(copies.Files, file => file.Path == NewMapExport.DungeonTablePatch);
+
+        // What is added to it loses its room; to a game map, it keeps it.
+        var additions = new Dictionary<string, List<LongshotPackage.PlacementAddition>>(StringComparer.Ordinal)
+        {
+            [$"Banc/KokiriForest/{entry.Name}_Static.bcett.byml"] =
+                [Added(0x1, new Dictionary<string, object?> { ["DefaultDungeonRoomIndex"] = 4, ["Depth"] = 2 }), Added(0x2, null)],
+            [Bank] = [Added(0x3, new Dictionary<string, object?> { ["DefaultDungeonRoomIndex"] = 4 })],
+        };
+        var said = new List<string>();
+        NewMapExport.DropRooms(dump, additions, said);
+        Assert.Equal(new Dictionary<string, object?> { ["Depth"] = 2 },
+            additions[$"Banc/KokiriForest/{entry.Name}_Static.bcett.byml"][0].Parameters);
+        Assert.True(additions[Bank][0].Parameters!.ContainsKey("DefaultDungeonRoomIndex"));
+        Assert.Contains(said, line => line.StartsWith($"{entry.Name}: 1 added pieces", StringComparison.Ordinal));
+        // With no dungeon, the table is left alone.
+        var none = new ProjectRequest
+        {
+            Dump = _dump, NewMaps = [new NewMapEntry { Name = entry.Name, Label = "x", From = "KokiriForest_Child" }],
+        };
+        Assert.DoesNotContain(NewMapExport.Collect(NewMaps.Open(none), none, allowed: true, [], [], share: false).Files,
+            file => file.Path == NewMapExport.DungeonTablePatch);
+
+        // Back to its source's: none, and the setting leaves the project's file.
+        NewMaps.SetDungeon(project, entry.Name, null);
+        request = ManifestStore.LoadRequest(project);
+        Assert.Null(Assert.Single(request.NewMaps).Dungeon);
+        Assert.DoesNotContain("DungeonParam", ((Dictionary<string, object?>)NewMaps.Open(request).ReadByml(param)!).Keys);
+        Assert.DoesNotContain("\"dungeon\"", File.ReadAllText(Path.Combine(project, ProjectPaths.Request)));
+    }
+
+    const string DungeonTableFile = "RSDB/DungeonParam.Product.111.rstbl.byml";
+
+    static LongshotPackage.PlacementAddition Added(ulong hash, Dictionary<string, object?>? parameters) =>
+        new(hash, "Obj_Pot", [0, 0, 0], [0, 0, 0], [1, 1, 1], parameters);
 
     [Fact]
     public void APatchKeepsTheTypesOfWhatItAdds()

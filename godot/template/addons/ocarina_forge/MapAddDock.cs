@@ -169,8 +169,123 @@ public partial class MapAddDock : VBoxContainer
         _confirmDelete.DialogAutowrap = true;
         _confirmDelete.Confirmed += () => { if (_deleting is not null) DeleteNewMap(_deleting); };
         AddChild(_confirmDelete);
+        AddDungeonChoice();
         _newFrom.Pressed += () => { if (_newFrom.ItemCount == 0) ListSources(); };
         ListSources();
+    }
+
+    OptionButton? _dungeonMap;
+    OptionButton? _dungeon;
+    /// <summary>The new maps and their dungeons as last listed, so the lists are made again only when they change.</summary>
+    string _dungeonsShown = "";
+    /// <summary>The game's dungeons and each game map's own, read once a dump.</summary>
+    (string Dump, IReadOnlyList<string> Dungeons, Dictionary<string, string?> Own)? _dungeonInfo;
+
+    /// <summary>The controls that set the dungeon a new map belongs to (<see cref="NewMaps.SetDungeon"/>).</summary>
+    void AddDungeonChoice()
+    {
+        AddChild(new HSeparator());
+        AddChild(new Label { Text = "Dungeon of a new map" });
+        _dungeonMap = new OptionButton
+        {
+            Name = "DungeonMap", FitToLongestItem = false, ClipText = true,
+            TooltipText = "The new map whose dungeon to set.",
+        };
+        _dungeonMap.ItemSelected += _ => ShowDungeonChoice();
+        AddChild(_dungeonMap);
+        _dungeon = new OptionButton
+        {
+            Name = "Dungeon", FitToLongestItem = false, ClipText = true,
+            TooltipText = "The dungeon the map belongs to: the small keys, map, compass and boss key found in it count "
+                + "toward that dungeon, and its locked doors take that dungeon's keys. The next export writes it.",
+        };
+        _dungeon.ItemSelected += SetDungeon;
+        AddChild(_dungeon);
+    }
+
+    /// <summary>Lists the project's new maps for the dungeon choice, when they or their dungeons have changed.</summary>
+    void ShowDungeons(ProjectRequest? request)
+    {
+        if (_dungeonMap is null || _dungeon is null) return;
+        var maps = request?.NewMaps ?? [];
+        string shown = string.Join("|", maps.Select(entry => $"{entry.Name}:{entry.Dungeon}"));
+        if (shown == _dungeonsShown && _dungeonMap.ItemCount == maps.Count) return;
+        _dungeonsShown = shown;
+        string chosen = _dungeonMap.Selected >= 0 ? _dungeonMap.GetItemMetadata(_dungeonMap.Selected).AsString() : "";
+        _dungeonMap.Clear();
+        foreach (var entry in maps.OrderBy(entry => entry.Name, StringComparer.Ordinal))
+        {
+            _dungeonMap.AddItem($"{entry.Label} ({entry.Name})");
+            _dungeonMap.SetItemMetadata(_dungeonMap.ItemCount - 1, entry.Name);
+        }
+        for (int i = 0; i < _dungeonMap.ItemCount; i++)
+            if (_dungeonMap.GetItemMetadata(i).AsString() == chosen) _dungeonMap.Select(i);
+        if (_dungeonMap.Selected < 0 && _dungeonMap.ItemCount > 0) _dungeonMap.Select(_dungeonMap.ItemCount - 1);
+        ShowDungeonChoice();
+    }
+
+    /// <summary>Lists the dungeons for the chosen new map, with its own chosen.</summary>
+    void ShowDungeonChoice()
+    {
+        if (_dungeonMap is null || _dungeon is null) return;
+        _dungeon.Clear();
+        _dungeon.Disabled = true;
+        if (_dungeonMap.Selected < 0) return;
+        string name = _dungeonMap.GetItemMetadata(_dungeonMap.Selected).AsString();
+        try
+        {
+            var request = ManifestStore.LoadRequest(ProjectDir);
+            var entry = request.NewMaps.FirstOrDefault(item => item.Name == name);
+            if (entry is null || request.ModelsOnly || !Directory.Exists(request.Dump)) return;
+            if (_dungeonInfo?.Dump != request.Dump)
+            {
+                var game = DumpFolder.Open(request.Dump);
+                _dungeonInfo = (request.Dump, NewMaps.Dungeons(game), new Dictionary<string, string?>(StringComparer.Ordinal));
+                foreach (var each in request.NewMaps) _dungeonInfo.Value.Own[each.From] = NewMaps.DungeonOf(game, each.From);
+            }
+            var info = _dungeonInfo.Value;
+            if (!info.Own.TryGetValue(entry.From, out string? own))
+                info.Own[entry.From] = own = NewMaps.DungeonOf(DumpFolder.Open(request.Dump), entry.From);
+            _dungeon.AddItem($"As {entry.From}: {own ?? "none"}");
+            _dungeon.SetItemMetadata(0, "");
+            foreach (string dungeon in info.Dungeons)
+            {
+                _dungeon.AddItem(dungeon);
+                _dungeon.SetItemMetadata(_dungeon.ItemCount - 1, dungeon);
+            }
+            _dungeon.Select(0);
+            for (int i = 1; i < _dungeon.ItemCount; i++)
+                if (_dungeon.GetItemMetadata(i).AsString() == entry.Dungeon) _dungeon.Select(i);
+            _dungeon.Disabled = Busy;
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or ImportException or System.Text.Json.JsonException
+            or IOException)
+        {
+            Say(ex.Message);
+        }
+    }
+
+    /// <summary>Saves the chosen dungeon for the chosen new map.</summary>
+    void SetDungeon(long index)
+    {
+        if (_dungeonMap is null || _dungeon is null || _dungeonMap.Selected < 0) return;
+        string name = _dungeonMap.GetItemMetadata(_dungeonMap.Selected).AsString();
+        string dungeon = _dungeon.GetItemMetadata((int)index).AsString();
+        try
+        {
+            var entry = NewMaps.SetDungeon(ProjectDir, name, dungeon.Length > 0 ? dungeon : null);
+            _dungeonsShown = "";
+            Say(entry.Dungeon is null
+                ? $"{name} keeps {entry.From}'s dungeon. Export again to put it in the mod."
+                : $"{name} belongs to {entry.Dungeon}: its keys and dungeon items count there. Export again to put it in "
+                    + "the mod.");
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or ImportException or System.Text.Json.JsonException
+            or IOException)
+        {
+            Say(ex.Message);
+        }
+        ShowDeletable();
     }
 
     Button? _delete;
@@ -183,8 +298,14 @@ public partial class MapAddDock : VBoxContainer
     {
         if (_delete is null) return;
         NewMapEntry? last = null;
-        try { last = NewMaps.Deletable(ManifestStore.LoadRequest(ProjectDir)); }
+        ProjectRequest? request = null;
+        try
+        {
+            request = ManifestStore.LoadRequest(ProjectDir);
+            last = NewMaps.Deletable(request);
+        }
         catch (Exception ex) when (ex is InvalidOperationException or System.Text.Json.JsonException or IOException) { }
+        ShowDungeons(request);
         _delete.Text = last is null ? "Delete new map" : $"Delete {last.Label} ({last.Name})";
         _delete.Disabled = Busy || last is null;
         _delete.SetMeta("map", last?.Name ?? "");

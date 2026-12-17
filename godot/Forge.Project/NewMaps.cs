@@ -23,10 +23,18 @@ public sealed class NewMapEntry
     [JsonPropertyName("kind")]
     public string Kind { get; set; } = NewMaps.Copy;
 
+    /// <summary>
+    /// The dungeon it belongs to, by the name of one of the game's dungeon files (see <see cref="NewMaps.Dungeons"/>),
+    /// or null to keep its source map's. Its small keys, map, compass and boss key count toward that dungeon.
+    /// </summary>
+    [JsonPropertyName("dungeon")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Dungeon { get; set; }
+
     [JsonIgnore]
     public bool Blank => Kind == NewMaps.BlankKind;
 
-    public NewMapSource Source() => new(Name, From, Blank);
+    public NewMapSource Source() => new(Name, From, Blank, Dungeon);
 }
 
 /// <summary>A game map with no terrain, which a blank map can be made from.</summary>
@@ -140,6 +148,52 @@ public static class NewMaps
         request.NewMaps.Add(entry);
         ManifestStore.SaveRequest(projectDir, request);
         return (entry, bank);
+    }
+
+    /// <summary>
+    /// The dungeons a new map can belong to: the rows of the game's dungeon table whose keys count toward a dungeon
+    /// (those with a <c>TargetGameData</c>), with their files, by name, such as <c>BottomOfTheWell</c>. Gerudo Fortress's
+    /// is <c>GerudoFortress_Adult</c>.
+    /// </summary>
+    public static IReadOnlyList<string> Dungeons(DumpFolder dump) =>
+        [.. DungeonTable.WithKeys(dump).Where(name => dump.Exists(NewMapSource.DungeonFile(name)))];
+
+    /// <summary>
+    /// The dungeon a game map belongs to: the name of the dungeon file its parameter file names, looked up through
+    /// its parents (<c>$parent</c>) as the game does, or null when it belongs to none.
+    /// </summary>
+    public static string? DungeonOf(DumpFolder dump, string map)
+    {
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        string? current = map;
+        while (current is not null && seen.Add(current))
+        {
+            string path = $"Banc/GameBancParam/{current}.game__banc__GameBancParam.bgyml";
+            if (!dump.Exists(path) || dump.ReadByml(path) is not Dictionary<string, object?> param) return null;
+            if (param.GetValueOrDefault("DungeonParam") is string named)
+                return named[(named.LastIndexOf('/') + 1)..].Split('.')[0];
+            // A parent is named as Work/Banc/GameBancParam/<map>.game__banc__GameBancParam.gyml.
+            current = param.GetValueOrDefault("$parent") is string parent
+                ? parent[(parent.LastIndexOf('/') + 1)..].Split('.')[0] : null;
+        }
+        return null;
+    }
+
+    /// <summary>
+    /// Sets the dungeon a new map belongs to (null: its source's), in the project's settings. The next export writes
+    /// it into the map's parameter file. Throws when the project has no such new map or the game no such dungeon.
+    /// </summary>
+    public static NewMapEntry SetDungeon(string projectDir, string name, string? dungeon)
+    {
+        var request = ManifestStore.LoadRequest(projectDir);
+        var entry = request.NewMaps.FirstOrDefault(item => item.Name == name)
+            ?? throw new InvalidOperationException($"The project has no new map named {name}.");
+        if (dungeon is { Length: 0 }) dungeon = null;
+        if (dungeon is not null && !Dungeons(DumpFolder.Open(request.Dump)).Contains(dungeon, StringComparer.Ordinal))
+            throw new InvalidOperationException($"The game has no dungeon named {dungeon}.");
+        entry.Dungeon = dungeon;
+        ManifestStore.SaveRequest(projectDir, request);
+        return entry;
     }
 
     /// <summary>

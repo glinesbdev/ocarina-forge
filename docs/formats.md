@@ -1179,6 +1179,38 @@ the lighting bake does not draw pieces of itself), its collision staying in the 
 (`Land_Kokiri_Rock_B_01`) drew only without `Bakeable` (with it, nothing showed), had no collision, and was solid once
 `BakedCollisionCopy` gave it the original's body in the copied tile.
 
+**A map's dungeon** (read on the dump, 2026-12-17). Small keys, and the map, compass and boss key, are counted per
+dungeon. The game finds a map's dungeon through its parameter file (`Banc/GameBancParam/<map>.game__banc__GameBancParam.bgyml`),
+whose `DungeonParam` names a file of `Scene/Component/DungeonParam/` (24 files) as
+`Work/Scene/Component/DungeonParam/<name>.game__scene__DungeonParam.gyml`. A parameter file may leave it to its parent
+(`$parent`, as `DeathMountainCrater_Adult` does to `_Child`). A dungeon file holds `TargetGameData`, the murmur3 hash of
+the dungeon's name (`BottomOfTheWell` 996379930, `GerudoFortress` 3425387737), `RoomParam`, one entry per room
+(`Label`, `RoomStep` with Navi's hints, `IsHintEmpty`, `IsBossRoom`, `EnvParamFile` naming a
+`DungeonRoomEnvParam` for the room's lighting, `EnvConditionParam`, `LoopEvent`), and `IsFieldData: true` for a field
+map's (`GerudoFortress_Adult`, whose keys count; `KokiriForest_Child`, `ZoraDomain_Adult` and others, with no
+`TargetGameData`, for the room lighting alone; `DreamWorld`, the boss-rematch stages'). Placements name their room by
+`Dynamic/DefaultDungeonRoomIndex` (532 kinds of placement carry it) and by `DungeonRoomArea`; the pause map's rooms are
+`DungeonRoomCenterAnchor`, `DungeonRoomIdAnchor` and `DungeonAreaCenterAnchor` placements. The maps with a
+`DungeonParam`: the nine dungeons, `BottomOfTheWell`, `IceCavern`, `GerudoTrainingGround`, `InsideGanonCastle`,
+`FinalBattleField`, `GerudoFortress_Adult`, the field maps above, and every Dream World stage (`DreamWorld`).
+`Market_Child` has none. Beside it, the game's dungeons set in the parameter file `AreaIndex` (a number per area, 2 for
+the Well), `BaseLocation` (a row of `RSDB/Location`, whose `Category` and `DisplayType` are the hash of `Dungeon` for a
+dungeon; it is the location the map shows), `WorldMapLocationType`, `AgonyStoneReactType` and `EnvSetName` (`Dungeon`
+for every indoor dungeon). `LocationArea` placements hold only `Dynamic/Location` (the dungeon's name in the Well); no
+placement names a dungeon for its keys. The same entries are rows of `RSDB/DungeonParam.Product.111.rstbl.byml.zs`
+(`__RowId` the file's name; 14 have a `TargetGameData`). `Game/AdjacentRoomsInfo/<dungeon>.game__AdjacentRoomsInfo.bgyml`
+lists, for 14 dungeons, which rooms touch (`From`, `To`). Gerudo Fortress, a field map whose keys count, has no
+placement with a room number and no room areas. Seen in the game (owner, 2026-12-17): in a copy of `Market_Child`, a
+chest holding `Item_Dungeon_SmallKey` played its get scene and the log said it granted the key, but no key count rose.
+With the map's `DungeonParam` set to the Well's own entry, the pieces of the Well room prefabs placed in it (room
+numbers 1 and 3 to 12; the Forest Temple room's 29) did not appear, chest and enemies with them, and the light changed:
+the game makes a placement with a room number only in its room's reach, which a map without the dungeon's room areas
+never is. A `DungeonRoomArea` placement has no `Dynamic` settings, so where its room number comes from is not known.
+Forge's new maps get a field entry of their own instead (`docs/godot-project.md`, "Its dungeon"): with it, in the
+owner's run of 2026-12-17, the pieces came back, the chest's small key counted toward the Well (the count showed it)
+and opened a locked door in the map. Which of the entry's file and its table row the game reads is not known; Forge
+writes both.
+
 **Maps with no terrain** (their parameter file and parents name no `TerrainSceneName`): `Market_Child`,
 `Market_Adult`, `ForestTemple`, `WaterTemple`, `ShadowTemple`, `InsideTheDekuTree`, `InsideJabuJabuBelly`,
 `GanonCastle`, `InsideGanonCastle`, `SageRoom`, `CrumblingGanonCastle`, and Dream World stages. Such a map is all placed
