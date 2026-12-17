@@ -1,4 +1,3 @@
-using System.Numerics;
 using OcarinaForge.Import;
 using OcarinaForge.Import.Tests;
 using Xunit;
@@ -10,7 +9,6 @@ public sealed class PrefabWaterTests : IDisposable
     const string Well = "Banc/Well/Well_Static.bcett.byml";
     const string Pool = "Zz01_Pool_Child";
     const string PoolBank = "Banc/Market/Zz01_Pool_Child_Static.bcett.byml";
-    const string Stats = "Phive/VolumeStats/Market/Zz01_Pool_Child.bpvsts.zs";
     static readonly byte[] Tail = [5, 1, 2, 44];
     /// <summary>A neighbour's pool, inside the room's box and under none of its water planes.</summary>
     static readonly float[] Neighbour = [5.5f, 99.5f, 14.5f];
@@ -46,14 +44,6 @@ public sealed class PrefabWaterTests : IDisposable
                 ["EnvSetName"] = "Master_Field",
                 ["VolumeStatsMode"] = 1277310799,
             }));
-        Game("Game/VolumeStatsAABB/Market_Child.game__VolumeStatsAABB.bgyml", BymlWriter.Dump(
-            new Dictionary<string, object?>
-            {
-                ["Max"] = new Dictionary<string, object?> { ["X"] = 190.00002f, ["Y"] = 154f, ["Z"] = 85f },
-                ["Min"] = new Dictionary<string, object?> { ["X"] = -136f, ["Y"] = 95f, ["Z"] = -56f },
-            }));
-        Game("Phive/VolumeStats/Market/Market_Child_X0_Z0.bpvsts.zs",
-            VolumeStatsFile.Create((-250, -250, -250), (2, 4, 2), (48, 6, 7), Tail).Write());
         Game(Well, BymlWriter.Dump(new Dictionary<string, object?>
         {
             ["Actors"] = new List<object?>
@@ -83,16 +73,9 @@ public sealed class PrefabWaterTests : IDisposable
             new WaterBox(0, [10, 10, 10], [0, 0, 0], [200, 99.9f, 200], 0x1c, 0x99, 0),
             new WaterBox(0, [2, 3, 2], [0, 0, 0], Neighbour, 0x1c, 0, 0),
             new WaterBox(0, [2, 3, 2], [0, 0, 0], [7, 99.5f, 7], 0x1c, 0x13, 0)));
-        // The plain file has no water; the variant before the story flag is set has it, the other not.
-        Game("Phive/VolumeStats/Well/Well.bpvsts.zs", Source(water: false));
-        Game("Phive/VolumeStats/Well/Well_presence_Drain_True.bpvsts.zs", Source(water: false));
-        Game("Phive/VolumeStats/Well/Well_presence_Drain_False.bpvsts.zs", Source(water: true));
-        Game("Phive/VolumeStats/Well/Well.phive__VolumeStatsSourceParam.bgyml", BymlWriter.Dump(
-            new Dictionary<string, object?>
-            {
-                ["IsUseMutableLayer"] = true,
-                ["PresenceSetting"] = new List<object?> { "Work/Phive/VolumeStatsPresenceSettingParam/Well.gyml" },
-            }));
+        // The Well has volume stats, as a map with water does; a blank map takes none of them.
+        Game("Phive/VolumeStats/Well/Well.bpvsts.zs",
+            VolumeStatsFile.Create((-250, -250, -250), (2, 2, 2), (48, 6, 7), Tail).Write());
     }
 
     public void Dispose()
@@ -100,25 +83,6 @@ public sealed class PrefabWaterTests : IDisposable
         try { Directory.Delete(_root, true); }
         catch (IOException) { }
         catch (UnauthorizedAccessException) { }
-    }
-
-    /// <summary>
-    /// The source's stats: a block with the water flag at the room's pool, one at a neighbour's pool, and one far away.
-    /// </summary>
-    static byte[] Source(bool water)
-    {
-        var file = VolumeStatsFile.Create((-250, -250, -250), (2, 2, 2), (48, 6, 7), Tail);
-        file.Blocks[VolumeStatsFile.BlockAt(10, 99.5, 10)] = Block(water ? VolumeStatsFile.Water : 0);
-        file.Blocks[VolumeStatsFile.BlockAt(10, 104, 10)] = Block(1);
-        file.Blocks[VolumeStatsFile.BlockAt(200, 99.5, 200)] = Block(VolumeStatsFile.Water);
-        file.Blocks[VolumeStatsFile.BlockAt(Neighbour[0], Neighbour[1], Neighbour[2])] = Block(VolumeStatsFile.Water);
-        return file.Write();
-    }
-
-    static VolumeStatsFile.Block Block(int flags)
-    {
-        var part = new VolumeStatsFile.Part(flags, new SortedDictionary<int, BigInteger> { [2] = flags | 64 });
-        return new VolumeStatsFile.Block(flags, new SortedDictionary<int, VolumeStatsFile.Part> { [5] = part });
     }
 
     DumpFolder Open(bool blank = true) =>
@@ -141,33 +105,13 @@ public sealed class PrefabWaterTests : IDisposable
     {
         var dump = Open();
         var warnings = new List<string>();
-        double step = VolumeStatsFile.BlockSize;
-        var waters = PrefabWaters.Of(dump, Placed(dump, 2 * step, -step, 0), warnings);
 
-        var water = Assert.Single(waters);
+        var water = Assert.Single(PrefabWaters.Of(dump, Placed(dump, 2.5, -1, 0.25), warnings));
+
         Assert.Equal(("Room", "Well", Pool), (water.Prefab, water.Source, water.Map));
-        var files = PrefabWaters.Files(dump, dump.NewMaps[0], waters, warnings).ToDictionary(file => file.Path, file => file.Data);
-
-        var stats = VolumeStatsFile.Read(ZstdFrames.Decompress(files[Stats], null));
-        var (x, y, z) = VolumeStatsFile.BlockAt(10, 99.5, 10);
-        // The pool's block and the one above it moved by two blocks across and one down; the far one stayed behind.
-        Assert.Equal([(x + 2, y - 1, z), (x + 2, y, z)], stats.Blocks.Keys.OrderBy(key => key.Y).ToList());
-        Assert.Equal(VolumeStatsFile.Water, VolumeStatsFile.Flags(stats.Blocks[(x + 2, y - 1, z)].Record, 48));
-        Assert.Equal((48, 6, 7), stats.Widths);
-
-        var param = (Dictionary<string, object?>)Byml.Load(
-            files["Phive/VolumeStats/Market/Zz01_Pool_Child.phive__VolumeStatsSourceParam.bgyml"])!;
-        Assert.Empty((List<object?>)param["PresenceSetting"]!);
-        var box = (Dictionary<string, object?>)Byml.Load(
-            files["Game/VolumeStatsAABB/Zz01_Pool_Child.game__VolumeStatsAABB.bgyml"])!;
-        var min = (Dictionary<string, object?>)box["Min"]!;
-        Assert.IsType<float>(min["X"]);
-        Assert.True((float)min["Y"]! <= (y - 1) * step);
-        var parameters = (Dictionary<string, object?>)Byml.Load(
-            files["Banc/GameBancParam/Zz01_Pool_Child.game__banc__GameBancParam.bgyml"])!;
-        Assert.False(parameters.ContainsKey("VolumeStatsMode"));
-        Assert.Equal("Master_Field", parameters["EnvSetName"]);
-        Assert.DoesNotContain(warnings, warning => warning.Contains("away from its drawn water"));
+        Assert.Equal([2.5, -1, 0.25], water.Offset.Select(value => Math.Round(value, 3)));
+        Assert.Equal([0x12ul], water.Planes!.Select(plane => plane.Hash));
+        Assert.Empty(warnings);
     }
 
     [Fact]
@@ -242,50 +186,6 @@ public sealed class PrefabWaterTests : IDisposable
     }
 
     [Fact]
-    public void ABlankMapTakesTheSwimmingSpaceOfEachWayItsSourcesFlagsCanBeSet()
-    {
-        // The Well's volume stats name a story switch: Drain, the flag Well_Drained.
-        byte[] setting = BymlWriter.Dump(new Dictionary<string, object?>
-        {
-            ["Abbreviation"] = "Drain", ["GameData"] = "Well_Drained", ["IsCreatebpvsts"] = true,
-        });
-        Game("Phive/VolumeStatsPresenceSettingParam/Well.phive__VolumeStatsPresenceSettingParam.bgyml", setting);
-        Game("Phive/VolumeStats/Well/Well.phive__VolumeStatsSourceParam.bgyml", BymlWriter.Dump(
-            new Dictionary<string, object?>
-            {
-                ["IsUseMutableLayer"] = true,
-                ["PresenceSetting"] = new List<object?>
-                {
-                    "Work/Phive/VolumeStatsPresenceSettingParam/Well.phive__VolumeStatsPresenceSettingParam.gyml",
-                },
-            }));
-        var dump = Open();
-        var warnings = new List<string>();
-        var waters = PrefabWaters.Of(dump, Placed(dump, 0, 0, 0), warnings);
-
-        var files = PrefabWaters.Files(dump, dump.NewMaps[0], waters, warnings)
-            .ToDictionary(file => file.Path, file => file.Data);
-
-        VolumeStatsFile Stats(string name) => VolumeStatsFile.Read(ZstdFrames.Decompress(
-            files[$"Phive/VolumeStats/Market/{name}.bpvsts.zs"], null));
-        var pool = VolumeStatsFile.BlockAt(10, 99.5, 10);
-        // Before the flag, water at the pool; after it, the same blocks without.
-        Assert.Equal(VolumeStatsFile.Water, VolumeStatsFile.Flags(Stats(Pool).Blocks[pool].Record, 48));
-        Assert.Equal(VolumeStatsFile.Water,
-            VolumeStatsFile.Flags(Stats($"{Pool}_presence_Drain_False").Blocks[pool].Record, 48));
-        var drained = Stats($"{Pool}_presence_Drain_True");
-        Assert.Equal(0, VolumeStatsFile.Flags(drained.Blocks[pool].Record, 48));
-        Assert.Equal(Stats(Pool).Origin, drained.Origin);
-        // The map's own switch, the Well's, named by its source settings.
-        Assert.Equal(setting, files[$"Phive/VolumeStatsPresenceSettingParam/{Pool}.phive__VolumeStatsPresenceSettingParam.bgyml"]);
-        var param = (Dictionary<string, object?>)Byml.Load(
-            files[$"Phive/VolumeStats/Market/{Pool}.phive__VolumeStatsSourceParam.bgyml"])!;
-        Assert.Equal([$"Work/Phive/VolumeStatsPresenceSettingParam/{Pool}.phive__VolumeStatsPresenceSettingParam.gyml"],
-            (List<object?>)param["PresenceSetting"]!);
-        Assert.Contains(warnings, warning => warning.Contains("one for each way Well_Drained can be set"));
-    }
-
-    [Fact]
     public void APrefabBringsOnlyTheWaterOfItsOwnPlanes()
     {
         // The room's box takes in a neighbour's pool, which it has no water plane of: the pool stays behind.
@@ -297,15 +197,10 @@ public sealed class PrefabWaterTests : IDisposable
         var files = new List<(string Path, byte[] Data)> { ("romfs/" + compound, dump.Stored(compound)) };
 
         PrefabWaters.AddBoxes(dump, waters, files, warnings);
-        var stats = PrefabWaters.Files(dump, dump.NewMaps[0], waters, warnings)
-            .ToDictionary(file => file.Path, file => file.Data)[Stats];
 
         var boxes = CompoundWater.Read(files[0].Data)!;
         Assert.Equal([0ul, 0x112ul], boxes.Select(box => box.Hash));
         Assert.DoesNotContain(boxes, box => box.Position.SequenceEqual(Neighbour));
-        var blocks = VolumeStatsFile.Read(ZstdFrames.Decompress(stats, null)).Blocks;
-        Assert.Contains(VolumeStatsFile.BlockAt(10, 99.5, 10), blocks.Keys);
-        Assert.DoesNotContain(VolumeStatsFile.BlockAt(Neighbour[0], Neighbour[1], Neighbour[2]), blocks.Keys);
     }
 
     [Fact]
@@ -321,17 +216,6 @@ public sealed class PrefabWaterTests : IDisposable
         PrefabWaters.AddBoxes(dump, waters, files, warnings);
 
         Assert.Empty(CompoundWater.Read(files[0].Data)!);
-        Assert.Empty(PrefabWaters.Files(dump, dump.NewMaps[0], waters, warnings));
-    }
-
-    [Fact]
-    public void APrefabOffTheGridIsToldHowFarToMove()
-    {
-        var dump = Open();
-        var warnings = new List<string>();
-        var waters = PrefabWaters.Of(dump, Placed(dump, 0.5, 0, -0.25), warnings);
-        PrefabWaters.Files(dump, dump.NewMaps[0], waters, warnings);
-        Assert.Contains(warnings, warning => warning.Contains("Move the prefab by (-0.5, 0, 0.25) m"));
     }
 
     [Fact]
@@ -347,7 +231,10 @@ public sealed class PrefabWaterTests : IDisposable
 
         var copy = Open(blank: false);
         var waters = PrefabWaters.Of(copy, Placed(copy, 0, 0, 0), warnings);
-        Assert.Empty(PrefabWaters.Files(copy, copy.NewMaps[0], waters, warnings));
+        string compound = "Phive/StaticCompoundBody/Market/Zz01_Pool_Child.Nin_Ounce_NVN2.bphsc";
+        var files = new List<(string Path, byte[] Data)> { ("romfs/" + compound, copy.Stored(compound)) };
+        PrefabWaters.AddBoxes(copy, waters, files, warnings);
+        Assert.Equal(copy.Stored(compound), files[0].Data);
         Assert.Contains(warnings, warning => warning.Contains("only a blank map takes a prefab's water"));
     }
 

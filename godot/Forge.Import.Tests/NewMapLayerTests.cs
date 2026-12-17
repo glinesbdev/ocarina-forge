@@ -12,6 +12,7 @@ public sealed class NewMapLayerTests : IDisposable
     const string Tile = "Phive/StaticCompoundBody/Town/Town_Child_X0_Z0.Nin_Ounce_NVN2.bphsc.zs";
     const string Volume = "Phive/VolumeStats/Town/Town_Child_X0_Z0.bpvsts.zs";
     const string Plants = "Foliage/Placement/Scene/Town/Town_Child.LowTree.flnt.zs";
+    const string Box = "Game/VolumeStatsAABB/Town_Child.game__VolumeStatsAABB.bgyml";
     const string NewName = "Zz01_Square_Child";
 
     readonly string _root = Path.Combine(Path.GetTempPath(), "forge-newmap-" + Guid.NewGuid().ToString("N"));
@@ -64,10 +65,12 @@ public sealed class NewMapLayerTests : IDisposable
             ["Banc"] = new Dictionary<string, object?> { ["Main"] = "Work/Banc/Scene/Town/Town_Child.bcett.json" },
             ["Other"] = "Work/Banc/Scene/Town/Town_Child_Alternative.bcett.json",
             ["HeightMapParam"] = new Dictionary<string, object?> { ["FtxbName"] = "Town_Child" },
+            ["VolumeStatsMode"] = 1277310799u,
             ["EnvSetName"] = "Master_Field",
         }));
         Write(Volume, ZstdFrames.Compress([6]));
         Write(Plants, ZstdFrames.Compress([7]));
+        Write(Box, [8]);
         Write(Tile, ZstdFrames.Compress(File(new Actor(0x12, [0f, 0, 0]), new Actor(0x15, [30f, 2, -4]),
             new Actor(0x21, [5f, 0, 5]))));
         Write("PreComputedCulling/Town_Child/Boxes.bbox.zs", ZstdFrames.Compress([1, 2, 3]));
@@ -111,12 +114,14 @@ public sealed class NewMapLayerTests : IDisposable
         [
             Param.Replace("Town_Child", NewName), Dynamic.Replace("Town_Child", NewName), newStatic,
             Plants.Replace("Town_Child", NewName),
+            Box.Replace("Town_Child", NewName),
             "Phive/StaticCompoundBody/Town/Zz01_Square_Child_X0_Z0.Nin_Ounce_NVN2.bphsc.zs",
             Volume.Replace("Town_Child", NewName),
             "PreComputedCulling/Zz01_Square_Child/Boxes.bbox.zs",
         ], dump.NewMapFiles(dump.NewMaps[0]).ToArray());
-        // A copy keeps its source's ground height.
+        // A copy keeps its source's ground height and volume stats.
         Assert.True(param.ContainsKey("HeightMapParam"));
+        Assert.True(param.ContainsKey("VolumeStatsMode"));
         // Another map whose name starts with the source's, and logic modules, are not the new map's.
         Assert.False(dump.Exists("Banc/Town/Zz01_Square_Child_Alternative_Static.bcett.byml.zs"));
         Assert.False(dump.Exists("Logic/Module/Zz01_Square_Child_Prefab/Zz01_Square_Child_Prefab_1.logic.module.ain"));
@@ -147,16 +152,21 @@ public sealed class NewMapLayerTests : IDisposable
         Assert.Empty((List<object?>)((Dictionary<string, object?>)dump.ReadByml(
             Dynamic.Replace("Town_Child", NewName))!)["Actors"]!);
 
-        // None of the source's volume stats or plant placements, and no ground height in its parameters: the game
-        // took the player standing where a building of the source was for stuck in it.
+        // None of the source's volume stats or plant placements, and no ground height or volume stats mode in its
+        // parameters: the game took the player standing where a building of the source was for stuck in it.
         string volume = Volume.Replace("Town_Child", NewName), plants = Plants.Replace("Town_Child", NewName);
         Assert.False(dump.Exists(volume));
         Assert.False(dump.Exists(plants));
         Assert.DoesNotContain(dump.Files("Phive/VolumeStats/Town", "*"), path => path.Contains(NewName));
         Assert.DoesNotContain(volume, dump.NewMapFiles(dump.NewMaps[0]));
         Assert.DoesNotContain(plants, dump.NewMapFiles(dump.NewMaps[0]));
+        // Nor the box of its volume stats: outside it, the game took the player for fallen out of the world.
+        string box = Box.Replace("Town_Child", NewName);
+        Assert.False(dump.Exists(box));
+        Assert.DoesNotContain(box, dump.NewMapFiles(dump.NewMaps[0]));
         var param = (Dictionary<string, object?>)dump.ReadByml(Param.Replace("Town_Child", NewName))!;
         Assert.False(param.ContainsKey("HeightMapParam"));
+        Assert.False(param.ContainsKey("VolumeStatsMode"));
         Assert.Equal("Master_Field", param["EnvSetName"]);
         Assert.Equal($"Work/Banc/Scene/Town/{NewName}.bcett.json", ((Dictionary<string, object?>)param["Banc"]!)["Main"]);
 

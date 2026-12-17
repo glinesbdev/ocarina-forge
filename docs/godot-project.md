@@ -160,20 +160,25 @@ A blank map also leaves out its source's volume stats (`Phive/VolumeStats`) and 
 (`Foliage/Placement`), and its parameter file loses `HeightMapParam`: these describe the source's pieces where they
 stood, and with the volume stats the game took Link standing where one of the Market's buildings had been for stuck
 in it and returned him to the arrival point over and over ([why](formats.md#new-maps)). **Water comes with
-prefabs.** Water planes only draw. Where the player swims is a list of water boxes in the map's collision file, and
-the map's volume stats describe the space near walls ([how](formats.md#new-maps)). A blank map loses its source's
-boxes (the Market's moat), and a prefab placed in it brings both from the map it comes from (`PrefabWaters`): the
-water boxes of its own water planes, moved exactly as far as the prefab, at the level they have before any story
-change; and the volume stats around it, without water that is not its own, in the new map's own `<map>.bpvsts.zs` beside the source's, with source settings that name no
-variants, a `VolumeStatsAABB` box around them, and a parameter file without `VolumeStatsMode` (which would make the
-game look for tiles). The stats are made of 3.9 m blocks, so they move in steps of 3.90625 m from where the prefab
-stood in its source; a prefab that stands between steps gets a warning with how far to move it. A turned prefab, one
-in a copy of a map, or one in a blank map whose collision is in tiles keeps no water. Files in the mod folder that
-Forge did not write are left as they are, so an older hand-made volume stats file there wins over the export's. Water planes placed alone
-draw but cannot be swum in. **A prefab brings only its own water:** a room's box can reach over its neighbours' pools
-(the Well's big room, `Well_Room_A_13`, takes in most of the Well, Room A_01's pool among them), so a water box comes
-with the prefab that has the water plane it names, or, naming none, the plane it lies under; a volume stats block with
-water comes only where it meets that water. A prefab whose water planes are all left out brings no water. Seen in the game (2026-12-14): the Well room in a blank map swims in every pool.
+prefabs.** Water planes only draw. Where the player swims is a list of water boxes in the map's collision file
+([how](formats.md#new-maps)). A blank map loses its source's boxes (the Market's moat), and a prefab placed in it
+brings them from the map it comes from (`PrefabWaters`): the water boxes of its own water planes, moved exactly as far
+as the prefab, at the level they have before any story change. A turned prefab, one in a copy of a map, or one in a
+blank map whose collision is in tiles keeps no water. Water planes placed alone draw but cannot be swum in. **A
+prefab brings only its own water:** a room's box can reach over its neighbours' pools (the Well's big room,
+`Well_Room_A_13`, takes in most of the Well, Room A_01's pool among them), so a water box comes with the prefab that
+has the water plane it names, or, naming none, the plane it lies under. A prefab whose water planes are all left out
+brings no water. **A blank map has no volume stats.** Forge writes it none, it does not take its source's
+`Game/VolumeStatsAABB` box, and its parameter file loses `VolumeStatsMode`. Once a map has volume stats, the game
+takes every place without a block of them for outside the world: the player who walks there falls as if into the void
+and comes back at the last safe spot, a heart short. The box alone does the same to a player outside it: the
+Market's, ending at z 85, sent Link back from the Forest Temple's boss room beyond it, until it was gone.
+Copied from a prefab's source, they also put the source's rock where other pieces now stand, and the player there is
+held for stuck. Seen in the game (2026-12-17): with the Well's stats copied around a Well room, the Forest Temple's
+boss room (`Land_ForestTemple_Room_A_22`) beside it sent Link back on its stairs, and with only the water blocks kept,
+the moment he stepped into it. With no volume stats, Link walked the whole room and swam in the Well's pools,
+the water boxes alone holding the water. Forge copied volume stats with a prefab's water from 2026-12-14 to 2026-12-17;
+an export now takes the files it wrote away.
 **Water that moves with the story** comes with its prefab too, when every member is in it. The Well's lowered water
 is a placement group (`PhiveHeader/PlacementGroups`, type `ResidentMoveTo`): each water plane with a
 `GroundControlActor_ResidentMoveTo` that moves it between two poses, driven by a flag through the file's `PlgGdTable`
