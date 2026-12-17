@@ -439,19 +439,23 @@ internal static class LongshotExport
                 additions, changes, collision, new CollisionSource(bank, source.Hash), warnings, node.Chosen,
                 PrefabStamps.HighBits);
             if (hash == 0) continue;
+            // A part set to follow a rail in the editor keeps that one, and gets no copy of its game's.
             placed.Add(new StampedPart(node.Map, node.Prefab, node.Path, bank, source, target, hash,
-                Vector(node.Transform.Origin)));
+                Vector(node.Transform.Origin), node.Follows ? null : Matrix(node.Transform)));
             if (node.Condition is not { } condition) continue;
             conditions[hash] = condition;
             changes.Conditions.Add((node.Path, condition.Flag));
         }
 
         var links = PrefabExport.Links(placed, warnings);
+        var rails = PrefabExport.Rails(dump.ReadByml, modId, placed, warnings);
+        foreach (var (bank, rail) in rails.Rails) changes.Bank(bank).Rails.Add(rail);
         foreach (var part in placed)
         {
             var extra = links.Extra.TryGetValue(part.Hash, out var found)
                 ? new Dictionary<string, object?>(found, StringComparer.Ordinal)
                 : new Dictionary<string, object?>(StringComparer.Ordinal);
+            if (rails.References.TryGetValue(part.Hash, out var followed)) extra["Rails"] = followed;
             if (conditions.TryGetValue(part.Hash, out var condition))
                 extra[PlacementCondition.Key] = condition.Value;
             if (extra.Count == 0) continue;
@@ -989,6 +993,15 @@ internal static class LongshotExport
     }
 
     static float[] Vector(Vector3 value) => [value.X, value.Y, value.Z];
+
+    /// <summary>A transform as the row-major matrix <see cref="ActorPlacement.Matrix"/> gives, the inverse of
+    /// <see cref="ProjectEmitter.ToTransform"/>.</summary>
+    static double[] Matrix(Transform3D transform)
+    {
+        var b = transform.Basis;
+        var o = transform.Origin;
+        return [b.X.X, b.Y.X, b.Z.X, o.X, b.X.Y, b.Y.Y, b.Z.Y, o.Y, b.X.Z, b.Y.Z, b.Z.Z, o.Z, 0, 0, 0, 1];
+    }
 
     /// <summary>The nearest node above <paramref name="node"/> whose scale is not the same on every axis.</summary>
     static Node3D? UnevenParent(Node3D? node)

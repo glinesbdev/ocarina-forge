@@ -14,8 +14,12 @@ namespace OcarinaForge.Project;
 /// <param name="Source">That placement.</param>
 /// <param name="Target">The file it is added to.</param>
 /// <param name="Position">Where it stands.</param>
+/// <param name="Pose">
+/// Where and how it stands in the map, a row-major 4 by 4 matrix as <see cref="ActorPlacement.Matrix"/> gives, or none
+/// when its rails are not to be copied.
+/// </param>
 public sealed record StampedPart(string Map, string Scope, string Path, string Bank, ActorPlacement Source,
-    string Target, ulong Hash, float[] Position);
+    string Target, ulong Hash, float[] Position, double[]? Pose = null);
 
 /// <summary>A logic group a prefab node asks for.</summary>
 public sealed record StampedGroup(string Map, string Scope, string Bank, ulong Hash);
@@ -23,6 +27,11 @@ public sealed record StampedGroup(string Map, string Scope, string Bank, ulong H
 /// <param name="Extra">What each new placement holds besides its actor, pose, and settings, by its hash.</param>
 /// <param name="Links">How many links were pointed at new placements.</param>
 public sealed record PrefabLinks(IReadOnlyDictionary<ulong, IReadOnlyDictionary<string, object?>> Extra, int Links);
+
+/// <param name="References">Each part's <c>Rails</c>, pointed at the copies of what it follows, by its hash.</param>
+/// <param name="Rails">The copied rails, by the file they are added to.</param>
+public sealed record PrefabRails(IReadOnlyDictionary<ulong, List<object?>> References,
+    IReadOnlyList<(string Bank, LongshotPackage.RailEdit Rail)> Rails);
 
 /// <param name="Groups">The placement groups to add, by file.</param>
 /// <param name="Members">What each member's <c>Phive/Placement</c> names besides its own ID, by its hash.</param>
@@ -50,7 +59,6 @@ public static class PrefabExport
         var found = new Stand(parts);
         var result = new Dictionary<ulong, IReadOnlyDictionary<string, object?>>();
         var dropped = new SortedDictionary<string, int>(StringComparer.Ordinal);
-        var rails = new SortedSet<string>(StringComparer.Ordinal);
         int written = 0;
         foreach (var part in parts)
         {
@@ -83,16 +91,133 @@ public static class PrefabExport
             // A walker moves no farther than this, and a part may have been moved apart from what it walks to.
             if (record?.GetValueOrDefault("MoveRadius") is float radius)
                 extra["MoveRadius"] = (float)Math.Max(radius, reach);
-            if (Entries(record?.GetValueOrDefault("Rails")).Any()) rails.Add(part.Source.Gyaml);
             if (extra.Count > 0) result[part.Hash] = extra;
         }
         if (dropped.Count > 0)
             warnings.Add("Prefab links left out, because what they lead to was not placed with them: "
                 + $"{string.Join(", ", dropped.Select(pair => pair.Value == 1 ? pair.Key : $"{pair.Key} x{pair.Value}"))}.");
-        if (rails.Count > 0)
-            warnings.Add($"Prefab parts that follow a rail in their own map are placed without it: "
-                + $"{string.Join(", ", rails)}.");
         return new PrefabLinks(result, written);
+    }
+
+    /// <summary>
+    /// Copies the rails the parts follow in their own map, moved and turned as each part was from where the game
+    /// places it, under new hashes, into the file the part is added to, and points the part at its copy. The parts of
+    /// one prefab node that follow the same rail share one copy, made where the first of them by path stands; two
+    /// nodes of the same prefab each get their own. The painting riders of the Phantom Ganon room ride out along two
+    /// such rails (2026-12-17). A rail that cannot be copied is named in <paramref name="warnings"/>, and the part is
+    /// placed without it.
+    /// </summary>
+    /// <param name="read">Reads a placement file of the dump.</param>
+    public static PrefabRails Rails(Func<string, object?> read, string modId, IReadOnlyList<StampedPart> parts,
+        ICollection<string> warnings)
+    {
+        var files = new Dictionary<string, Dictionary<ulong, IReadOnlyDictionary<string, object?>>>(
+            StringComparer.Ordinal);
+        var copies = new Dictionary<(string Map, string Scope, string Bank, ulong Rail, string Target), ulong>();
+        var references = new Dictionary<ulong, List<object?>>();
+        var rails = new List<(string Bank, LongshotPackage.RailEdit Rail)>();
+        var used = new HashSet<ulong>();
+        var left = new SortedDictionary<string, int>(StringComparer.Ordinal);
+        foreach (var part in parts.OrderBy(part => part.Path, StringComparer.Ordinal))
+        {
+            var followed = Entries(part.Source.SourceRecord?.GetValueOrDefault("Rails")).ToList();
+            if (followed.Count == 0) continue;
+            string? why = part.Pose is null ? "its rail is set in the editor"
+                : !part.Target.Contains("_Static.bcett", StringComparison.Ordinal) ? "only a map's static file holds rails"
+                : null;
+            if (why is not null)
+            {
+                Leave(left, $"{part.Source.Gyaml} ({why})");
+                continue;
+            }
+            if (!files.TryGetValue(part.Bank, out var game))
+            {
+                game = [];
+                foreach (var (id, rail) in MapRails.Read(read(part.Bank))) game.TryAdd(id, rail);
+                files.Add(part.Bank, game);
+            }
+            var move = Multiply(part.Pose!, Invert(part.Source.Matrix()));
+            var list = new List<object?>();
+            foreach (var reference in followed)
+            {
+                ulong to = PlacementMap.Hash(reference.GetValueOrDefault("Dst"));
+                var key = (part.Map, part.Scope, part.Bank, to, part.Target);
+                if (!copies.TryGetValue(key, out ulong hash))
+                {
+                    if (!game.TryGetValue(to, out var rail))
+                    {
+                        Leave(left, $"{part.Source.Gyaml} ({part.Bank} has no rail 0x{to:x16})");
+                        continue;
+                    }
+                    string of = $"{modId}\n{part.Map}\n{part.Scope}\n{part.Bank}\n{part.Target}\nrail {to:x16}";
+                    hash = Hash(of, used);
+                    var points = MapRails.Points(rail).Select((point, index) => point with
+                    {
+                        Hash = Hash($"{of}\npoint {index}", used),
+                        Position = Apply(move, point.Position),
+                        In = point.In is null ? null : Apply(move, point.In),
+                        Out = point.Out is null ? null : Apply(move, point.Out),
+                    }).ToList();
+                    if (points.Count < 2 || points.Count > MapRails.MaxPoints)
+                    {
+                        Leave(left, $"{part.Source.Gyaml} (its rail has {points.Count} points; a patch takes 2 to "
+                            + $"{MapRails.MaxPoints})");
+                        continue;
+                    }
+                    rails.Add((part.Target, new LongshotPackage.RailEdit(hash,
+                        MapRails.Build("", rail.GetValueOrDefault("IsClosed") is true, points, rail), false)));
+                    copies.Add(key, hash);
+                }
+                list.Add(new Dictionary<string, object?>(reference, StringComparer.Ordinal)
+                {
+                    ["Dst"] = new BymlU64(hash),
+                });
+            }
+            if (list.Count > 0) references[part.Hash] = list;
+        }
+        if (left.Count > 0)
+            warnings.Add("Prefab parts placed without the rail they follow in their own map: "
+                + $"{string.Join(", ", left.Select(pair => pair.Value == 1 ? pair.Key : $"{pair.Key} x{pair.Value}"))}.");
+        return new PrefabRails(references, rails);
+
+        static void Leave(SortedDictionary<string, int> left, string what) =>
+            left[what] = left.GetValueOrDefault(what) + 1;
+    }
+
+    /// <summary>A point moved by a row-major 4 by 4 matrix.</summary>
+    static float[] Apply(double[] m, float[] p) =>
+    [
+        (float)(m[0] * p[0] + m[1] * p[1] + m[2] * p[2] + m[3]),
+        (float)(m[4] * p[0] + m[5] * p[1] + m[6] * p[2] + m[7]),
+        (float)(m[8] * p[0] + m[9] * p[1] + m[10] * p[2] + m[11]),
+    ];
+
+    static double[] Multiply(double[] a, double[] b)
+    {
+        var m = new double[16];
+        for (int row = 0; row < 4; row++)
+            for (int column = 0; column < 4; column++)
+                for (int k = 0; k < 4; k++)
+                    m[row * 4 + column] += a[row * 4 + k] * b[k * 4 + column];
+        return m;
+    }
+
+    /// <summary>The inverse of a placement's matrix: a turn and scale, then a move.</summary>
+    static double[] Invert(double[] m)
+    {
+        double a = m[0], b = m[1], c = m[2], d = m[4], e = m[5], f = m[6], g = m[8], h = m[9], i = m[10];
+        double det = a * (e * i - f * h) - b * (d * i - f * g) + c * (d * h - e * g);
+        if (Math.Abs(det) < 1e-12) throw new InvalidOperationException("A placement with no size cannot be undone.");
+        double[] r =
+        [
+            (e * i - f * h) / det, (c * h - b * i) / det, (b * f - c * e) / det, 0,
+            (f * g - d * i) / det, (a * i - c * g) / det, (c * d - a * f) / det, 0,
+            (d * h - e * g) / det, (b * g - a * h) / det, (a * e - b * d) / det, 0,
+            0, 0, 0, 1,
+        ];
+        for (int row = 0; row < 3; row++)
+            r[row * 4 + 3] = -(r[row * 4] * m[3] + r[row * 4 + 1] * m[7] + r[row * 4 + 2] * m[11]);
+        return r;
     }
 
     /// <summary>
