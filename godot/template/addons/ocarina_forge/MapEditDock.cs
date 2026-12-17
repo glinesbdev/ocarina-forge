@@ -31,6 +31,7 @@ public partial class MapEditDock : VBoxContainer
         _walk = Button(Preview, "Walks a stand-in along the rail of every actor linked to one, and of the game's "
             + "walkers. Select actors or rails to see only theirs. Nothing is saved.", TogglePreview);
         AddSpeed();
+        AddChild(new DropPicker { UndoRedo = UndoRedo });
         AddChild(_status);
     }
 

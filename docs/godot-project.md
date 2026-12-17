@@ -674,6 +674,14 @@ None of the copies have been tried in the game.
 
 Select one or more actors in a map's `Actors` scene and press **Edit actor parameters**. Forge copies the placement's `Dynamic` values onto the node as the metadata `ocarina_params`, to edit in the Inspector under **Metadata**. An actor shared by both ages gets `ocarina_child_params` and `ocarina_adult_params`. The export writes only what differs from the game: changed values, added keys, and removed keys. A value keeps the type the game has (an integer stays an integer), and one that does not fit is left as it was, with a warning. For a new actor from the asset library, the button adds an empty dictionary and lists the keys other placements of that actor use.
 
+**What an actor holds.** Select one chest, pot, plant, rock, enemy or any actor whose kind holds or drops something in the game, and the dock shows **Contents of the selected actor**:
+
+- **Holds** sets `Drop__DropActor`, the one thing a chest holds or a pot drops. The list starts with what that kind of actor holds in the game, the most used first, then what other actors hold. Only chests are offered the game's items (`Item_…`) and chest rupees (`TBox_…`): a chest hands them over with its get scene, and dropped by a pot or an enemy they lie on the ground and cannot be picked up (a bow dropped by an enemy, tried 2026-12-17). The dock warns when an actor that drops things already holds one.
+- **Drops from** sets `Drop__DropTable`, the table a pot, plant or enemy picks a random drop from.
+- **Opening scene**, for a chest, sets `GetEventName`, the scene it plays as it opens. The game has one for some items, such as a temple's compass or bow, and it may set that item's story flags. Changing what a chest holds takes out a scene made for the old item; choose one of the new item's, or leave it at None.
+
+The lists are read from every map of the dump. A choice writes the actor's `ocarina_params` as **Edit actor parameters** does, copying the game's other values first, and can be undone.
+
 Adding or removing a key goes by the actor's position in the map's list, because Longshot has no patch for it by the actor's ID; the export says so. Changing a value goes by ID.
 
 ### Links and rails
