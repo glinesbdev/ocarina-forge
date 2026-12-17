@@ -128,6 +128,67 @@ public sealed class NewMapLayerTests : IDisposable
     }
 
     [Fact]
+    public void ANewMapInADungeonHasAFieldEntryOfItsOwnAndNoRooms()
+    {
+        const string Well = "BottomOfTheWell";
+        Write(NewMapSource.DungeonFile(Well), BymlWriter.Dump(new Dictionary<string, object?>
+        {
+            ["TargetGameData"] = new BymlU32(996379930),
+            ["RoomParam"] = new List<object?>
+            {
+                new Dictionary<string, object?> { ["Label"] = "Room00", ["IsBossRoom"] = false },
+                new Dictionary<string, object?> { ["Label"] = "Room01", ["EnvParamFile"] = "Work/Dark.gyml" },
+            },
+        }));
+        // A piece of a dungeon room, whose room the game would wait for the player to enter.
+        var pot = Actor(0x21, "Obj_Pot");
+        pot["Dynamic"] = new Dictionary<string, object?> { ["DefaultDungeonRoomIndex"] = 4 };
+        var pit = Actor(0x22, "Obj_Pit");
+        pit["Dynamic"] = new Dictionary<string, object?> { ["DefaultDungeonRoomIndex"] = 1, ["Depth"] = 3 };
+        Write(Dynamic, ZstdFrames.Compress(BymlWriter.Dump(new Dictionary<string, object?>
+        {
+            ["Actors"] = new List<object?> { pot, pit },
+            ["FilePath"] = "Work/Banc/Scene/Town/Town_Child.bcett.json",
+        })));
+        string param = Param.Replace("Town_Child", NewName), entry = NewMapSource.DungeonFile(NewName);
+        foreach (bool blank in new[] { false, true })
+        {
+            var dump = DumpFolder.Open(_dump).WithNewMaps([new NewMapSource(NewName, "Town_Child", blank, Well)]);
+
+            var root = (Dictionary<string, object?>)dump.ReadByml(param)!;
+            Assert.Equal($"Work/Scene/Component/DungeonParam/{NewName}.game__scene__DungeonParam.gyml", root["DungeonParam"]);
+            Assert.Equal("Master_Field", root["EnvSetName"]);
+            Assert.Equal(blank, !root.ContainsKey("HeightMapParam"));
+            Assert.False(((Dictionary<string, object?>)dump.ReadByml(Static.Replace("Town_Child", NewName))!)
+                .ContainsKey("DungeonParam"));
+            // Its own entry: the dungeon's keys, as a field map's, with one plain room.
+            Assert.Equal((NewName, Well), (dump.NewMapOf(entry)?.Name, dump.NewMapOf(entry)?.Dungeon));
+            Assert.Equal(NewMapSource.DungeonFile(Well), dump.NewMapSourceOf(entry)?.Source);
+            Assert.Contains(entry, dump.NewMapFiles(dump.NewMaps[0]));
+            Assert.Equal([entry], dump.Files(NewMapSource.DungeonFolder, "*").Where(path => path.Contains(NewName)));
+            var own = (Dictionary<string, object?>)dump.ReadByml(entry)!;
+            Assert.Equal(new BymlU32(996379930), own["TargetGameData"]);
+            Assert.Equal(true, own["IsFieldData"]);
+            var room = (Dictionary<string, object?>)Assert.Single((List<object?>)own["RoomParam"]!)!;
+            Assert.Equal(("", true), (room["EnvParamFile"], room["IsHintEmpty"]));
+            // The game's own entry is as it was.
+            Assert.False(((Dictionary<string, object?>)dump.ReadByml(NewMapSource.DungeonFile(Well))!).ContainsKey("IsFieldData"));
+            if (blank) continue;
+            // Its pieces have no rooms.
+            var actors = ((List<object?>)((Dictionary<string, object?>)dump.ReadByml(Dynamic.Replace("Town_Child", NewName))!)
+                ["Actors"]!).Cast<Dictionary<string, object?>>().ToList();
+            Assert.False(actors[0].ContainsKey("Dynamic"));
+            Assert.Equal(new Dictionary<string, object?> { ["Depth"] = 3 }, actors[1]["Dynamic"]);
+        }
+        // Without one, the map has its source's, here none, and no entry of its own; the source's pieces keep their rooms.
+        var plain = DumpFolder.Open(_dump).WithNewMaps([new NewMapSource(NewName, "Town_Child", Blank: false)]);
+        Assert.False(((Dictionary<string, object?>)plain.ReadByml(param)!).ContainsKey("DungeonParam"));
+        Assert.False(plain.Exists(entry));
+        Assert.True(((Dictionary<string, object?>)((List<object?>)((Dictionary<string, object?>)plain.ReadByml(
+            Dynamic.Replace("Town_Child", NewName))!)["Actors"]!)[0]!).ContainsKey("Dynamic"));
+    }
+
+    [Fact]
     public void ABlankMapKeepsOnlyItsStartAndWholeMapActors()
     {
         var dump = DumpFolder.Open(_dump).WithNewMaps([new NewMapSource(NewName, "Town_Child", Blank: true)]);

@@ -11,10 +11,57 @@ namespace OcarinaForge.Import;
 /// The map keeps none of its source's pieces: only its start points and the actors that run the whole map, and none
 /// of its baked collision.
 /// </param>
-public sealed record NewMapSource(string Name, string From, bool Blank)
+/// <param name="Dungeon">
+/// The dungeon whose small keys, map, compass and boss key the map's count toward, by its row in the game's dungeon
+/// table (see <see cref="DungeonTable"/>), such as <c>BottomOfTheWell</c>. The map gets a dungeon entry of its own, as
+/// Gerudo Fortress has: that dungeon's <c>TargetGameData</c>, marked as a field map's, with one room and none of the
+/// dungeon's rooms, so nothing in it waits for the player to enter a room. Null keeps its source's, or none.
+/// </param>
+public sealed record NewMapSource(string Name, string From, bool Blank, string? Dungeon = null)
 {
     /// <summary>How far below its map, in metres, a blank map's collision goes, where nothing can reach it.</summary>
     public const float Depth = 10000;
+
+    /// <summary>The folder of the game's dungeon files, one a dungeon.</summary>
+    public const string DungeonFolder = "Scene/Component/DungeonParam";
+
+    /// <summary>
+    /// The path by which a map's parameter file names a dungeon's file, its <c>DungeonParam</c>, as the game's maps do.
+    /// </summary>
+    public static string DungeonParamPath(string dungeon) =>
+        $"Work/{DungeonFolder}/{dungeon}.game__scene__DungeonParam.gyml";
+
+    /// <summary>A dungeon's file in the RomFS.</summary>
+    public static string DungeonFile(string dungeon) => $"{DungeonFolder}/{dungeon}.game__scene__DungeonParam.bgyml";
+
+    /// <summary>
+    /// The setting by which a placement names its dungeon room. In a dungeon the game makes a placement only while the
+    /// player is in its room or one next to it, which the dungeon's room areas tell; a new map has none of them.
+    /// </summary>
+    public const string RoomKey = "DefaultDungeonRoomIndex";
+
+    /// <summary>
+    /// The one room a new map's dungeon entry has, as Gerudo Fortress's: no hints, no lighting of its own, not a boss's.
+    /// </summary>
+    public static Dictionary<string, object?> FieldRoom() => new(StringComparer.Ordinal)
+    {
+        ["EnvConditionParam"] = "", ["EnvParamFile"] = "", ["IsBossRoom"] = false, ["IsHintEmpty"] = true,
+        ["Label"] = "", ["LoopEvent"] = "", ["RoomStep"] = new List<object?>(),
+    };
+
+    /// <summary>Takes the room numbers out of placements' settings, and returns how many it took out.</summary>
+    public static int DropRooms(IEnumerable<Dictionary<string, object?>> actors)
+    {
+        int dropped = 0;
+        foreach (var actor in actors)
+        {
+            if (actor.GetValueOrDefault("Dynamic") is not Dictionary<string, object?> settings
+                || !settings.Remove(RoomKey)) continue;
+            dropped++;
+            if (settings.Count == 0) actor.Remove("Dynamic");
+        }
+        return dropped;
+    }
 }
 
 /// <summary>
@@ -83,6 +130,11 @@ internal sealed class NewMapLayer
         foreach (var (map, longer) in _maps)
         {
             if (!relative.Contains(map.Name, StringComparison.Ordinal)) continue;
+            // Its dungeon entry is made from its dungeon's.
+            if (relative.StartsWith(NewMapSource.DungeonFolder + "/", StringComparison.Ordinal))
+                return map.Dungeon is { Length: > 0 } dungeon && relative == NewMapSource.DungeonFile(map.Name)
+                    && _game.Exists(NewMapSource.DungeonFile(dungeon))
+                    ? (map, NewMapSource.DungeonFile(dungeon)) : null;
             // Logic modules are named by path from inside the placements, never by the map.
             if (relative.StartsWith("Logic/", StringComparison.Ordinal)) return null;
             if (map.Blank && BlankLeavesOut.Any(folder => relative.StartsWith(folder, StringComparison.Ordinal)))
@@ -118,6 +170,14 @@ internal sealed class NewMapLayer
         var seen = new HashSet<string>(StringComparer.Ordinal);
         foreach (var (map, _) in _maps)
         {
+            if (dir == NewMapSource.DungeonFolder)
+            {
+                string own = NewMapSource.DungeonFile(map.Name);
+                if (Source(own) is not null && !_game.Exists(own) && seen.Add(own)
+                    && FileSystemName.MatchesSimpleExpression(search, own[(own.LastIndexOf('/') + 1)..], ignoreCase: true))
+                    yield return own;
+                continue;
+            }
             // A folder named for the new map lists its source's folder; any other folder, its files named for the source.
             bool named = dir.Contains(map.Name, StringComparison.Ordinal);
             string from = named ? dir.Replace(map.Name, map.From, StringComparison.Ordinal) : dir;
@@ -158,10 +218,13 @@ internal sealed class NewMapLayer
             .Order(StringComparer.Ordinal)];
         foreach (string path in _all)
         {
-            if (!path.Contains(map.From, StringComparison.Ordinal)) continue;
+            if (!path.Contains(map.From, StringComparison.Ordinal)
+                || path.StartsWith(NewMapSource.DungeonFolder + "/", StringComparison.Ordinal)) continue;
             string served = path.Replace(map.From, map.Name, StringComparison.Ordinal);
             if (Source(served) is { } found && found.Map == map && found.Source == path) yield return served;
         }
+        string dungeon = NewMapSource.DungeonFile(map.Name);
+        if (Source(dungeon) is { } own && own.Map == map) yield return dungeon;
     }
 
     /// <summary>A file the new map changes from its source's, or null when it is served as the game has it.</summary>
@@ -178,9 +241,29 @@ internal sealed class NewMapLayer
             if (map.Blank && name.Contains(".bcett.byml", StringComparison.Ordinal)
                 && root is Dictionary<string, object?> placements)
                 Clear(placements);
-            else if (map.Blank && root is Dictionary<string, object?> param)
-                foreach (string key in BlankParamLeavesOut) param.Remove(key);
+            if (map.Dungeon is { Length: > 0 } && name.Contains(".bcett.byml", StringComparison.Ordinal)
+                && root is Dictionary<string, object?> rooms && rooms.GetValueOrDefault("Actors") is List<object?> all)
+                NewMapSource.DropRooms(all.OfType<Dictionary<string, object?>>());
+            if (!name.Contains(".bcett.byml", StringComparison.Ordinal) && root is Dictionary<string, object?> param)
+            {
+                if (map.Blank)
+                    foreach (string key in BlankParamLeavesOut) param.Remove(key);
+                // The dungeon the map's keys and items count toward: DungeonParam names the map's own dungeon entry,
+                // whose TargetGameData is its dungeon's (docs/formats.md, "New maps", "A map's dungeon").
+                if (map.Dungeon is { Length: > 0 }) param["DungeonParam"] = NewMapSource.DungeonParamPath(map.Name);
+            }
             changed = BymlWriter.Dump(root, BymlWriter.Version(plain), BymlWriter.IsBigEndian(plain));
+        }
+        else if (relative.StartsWith(NewMapSource.DungeonFolder + "/", StringComparison.Ordinal))
+        {
+            byte[] plain = _game.Read(source);
+            if (Byml.Load(plain) is Dictionary<string, object?> entry)
+            {
+                // A field map's entry, as Gerudo Fortress's: its keys count, and it has no rooms to enter.
+                entry["IsFieldData"] = true;
+                entry["RoomParam"] = new List<object?> { NewMapSource.FieldRoom() };
+                changed = BymlWriter.Dump(entry, BymlWriter.Version(plain), BymlWriter.IsBigEndian(plain));
+            }
         }
         else if (map.Blank && relative.StartsWith("Phive/StaticCompoundBody/", StringComparison.Ordinal))
         {
@@ -332,6 +415,25 @@ internal sealed class NewMapLayer
         long hash => unchecked((ulong)hash),
         _ => null,
     };
+}
+
+/// <summary>
+/// The game's dungeon table, <c>RSDB/DungeonParam</c>: one row a dungeon entry, named as its file in
+/// <c>Scene/Component/DungeonParam</c>, with the same values.
+/// </summary>
+public static class DungeonTable
+{
+    /// <summary>The table's file in the dump, or null.</summary>
+    public static string? Path(DumpFolder dump) => dump.Files("RSDB", "DungeonParam.Product.*.rstbl.byml*")
+        .OrderBy(path => path, StringComparer.Ordinal).LastOrDefault();
+
+    /// <summary>The entries whose keys count toward a dungeon: those with a <c>TargetGameData</c>, by name.</summary>
+    public static IReadOnlyList<string> WithKeys(DumpFolder dump)
+    {
+        if (Path(dump) is not { } table || dump.ReadByml(table) is not List<object?> rows) return [];
+        return [.. rows.OfType<Dictionary<string, object?>>().Where(row => row.ContainsKey("TargetGameData"))
+            .Select(row => row.GetValueOrDefault("__RowId")).OfType<string>().Order(StringComparer.Ordinal)];
+    }
 }
 
 /// <summary>The game's map table, <c>RSDB/GameBancInfo</c>: one row a map, sorted by the map's name.</summary>

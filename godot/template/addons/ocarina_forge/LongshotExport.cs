@@ -105,6 +105,8 @@ internal static class LongshotExport
         }
         // Once every new placement has the links it is going to have.
         NewPlacements.Check(dump, additions, changes.Banks, warnings);
+        // A new map that belongs to a dungeon has no rooms, so what it is given waits for none.
+        NewMapExport.DropRooms(dump, additions, warnings);
         warnings.AddRange(ModelEdits.Check(projectDir, manifest!));
         var text = GameTextEdits.Collect(dump, manifest!, projectDir, request.RomFsFiles,
             tags: format == LongshotManifest.Toml);
