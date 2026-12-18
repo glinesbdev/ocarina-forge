@@ -51,6 +51,10 @@ public static class LongshotManifest
             values["multiplayer"] = "all";
         }
         if (needs?.Entry is { } entry) values["entry"] = entry;
+        // Switches kept with the save, which Forge's scripts read and write (save.flags of longshot/storage).
+        if (needs?.SaveFlags is { Count: > 0 } saveFlags)
+            values["saveFlags"] = saveFlags.Select(flag => new Dictionary<string, string> { ["id"] = flag, ["kind"] = "switch" })
+                .ToList();
         if (needs is { Permissions.Count: > 0 })
         {
             values["permissions"] = needs.Permissions;
