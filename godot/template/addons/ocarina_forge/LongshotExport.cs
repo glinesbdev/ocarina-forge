@@ -119,6 +119,11 @@ internal static class LongshotExport
         var overlay = ModOverlay.Collect(dump, projectDir, format, id, request.RomFsFiles);
         warnings.AddRange(overlay.Warnings);
         ProjectFlags.CheckConditions(dump, overlay.Flags, changes.Conditions, warnings);
+        // What only chests hold in the game, dropped by another actor, is dropped as a pickup of it.
+        string? noContent = format != LongshotManifest.Toml
+            ? "the Longshot that reads this mods folder takes no content module" : ModOverlay.WhyNoAliases(overlay);
+        var pickups = GroundPickups.Replace(dump, id, additions, changes.Banks, noContent is null, noContent ?? "",
+            warnings);
         // Counted before any of them moves into a copy of a map's file.
         int count = edits.Values.Sum(list => list.Count) + additions.Values.Sum(list => list.Count)
             + changes.Banks.Values.Sum(bank => bank.Count);
@@ -152,6 +157,10 @@ internal static class LongshotExport
             share, projectDir);
         files.AddRange(mapFiles.Files);
         var modManifest = ModOverlay.AddAliases(files, overlay.Manifest, mapFiles.Aliases);
+        modManifest = ModOverlay.AddContent(files, modManifest, GroundPickups.Module(pickups));
+        // Each copy, once picked up, is not dropped again.
+        modManifest = ModOverlay.AddScript(files, modManifest, GroundPickups.ScriptPath, GroundPickups.Script(pickups),
+            GroundPickups.ScriptPermissions, [.. pickups.Where(pickup => pickup.Id is not null).Select(GroundPickups.Flag)]);
         // Once the new maps' collision files are among the mod's, grown or plain.
         // The water the placement groups carried with the prefabs move stays in its moving body.
         PrefabWaters.AddBoxes(dump, waters, files, warnings, changes.Banks.SelectMany(pair =>

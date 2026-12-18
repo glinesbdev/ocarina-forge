@@ -51,20 +51,30 @@ public sealed class DropContentsTests
         Assert.Equal(["Compass", "Rupee_Red", "Bow"], own);
         Assert.Equal(["Rupee_Green"], others);
 
-        // Only chests hold the game's items: a pot is not offered them, since nothing picks them up dropped.
-        Assert.True(Game.ChestOnly("Bow"));
-        Assert.False(Game.ChestOnly("Rupee_Green"));
-        Assert.False(Game.ChestOnly("Unknown"));
+        // What only chests hold is offered to a pot too: the export drops a pickup of it (GroundPickups).
         (own, others) = Game.Choices("Pot", DropContents.Actor);
         Assert.Equal(["Rupee_Green"], own);
-        Assert.Empty(others);
+        Assert.Equal(["Compass", "Rupee_Red", "Bow"], others);
         (own, others) = Game.Choices("Enemy", DropContents.Actor);
         Assert.Empty(own);
-        Assert.Equal(["Rupee_Green"], others);
+        Assert.Equal(["Compass", "Rupee_Red", "Bow", "Rupee_Green"], others);
 
         (own, others) = Game.Choices("Door", DropContents.Table);
         Assert.Empty(own);
         Assert.Equal(["Table_Heart", "None", "Table_Bomb"], others);
+    }
+
+    [Fact]
+    public void TheGamesPickupsNoPlacementDropsAreOfferedToDroppers()
+    {
+        // A Gold Skulltula gives its token through its behaviour, so no placement drops Obj_Token_Gold.
+        var game = DropContents.Of([
+            Placed("Pot", (DropContents.Actor, "Obj_Rupee_Green")),
+        ]).WithPickups(["Obj_Token_Gold", "Obj_Rupee_Green", "Obj_Heart"]);
+        Assert.Equal(["Obj_Heart", "Obj_Token_Gold"], game.Pickups("Enemy_Octorok", DropContents.Actor));
+        // A chest hands over items, and a table is no actor.
+        Assert.Empty(game.Pickups("Obj_TBox", DropContents.Actor));
+        Assert.Empty(game.Pickups("Enemy_Octorok", DropContents.Table));
     }
 
     [Fact]

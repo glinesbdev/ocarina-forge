@@ -84,14 +84,16 @@ public partial class DropPicker : VBoxContainer
                     : "The table it picks a drop from. The list starts with the tables this kind of actor uses in "
                         + "the game.",
                 current, own, others, "Other actors use",
-                value => Write(node, target, parameters => contents.Choose(parameters, key, value), "Change contents"));
-            if (key == DropContents.Actor && !DropContents.IsChest(target.Gyaml) && contents.ChestOnly(current))
+                value => Write(node, target, parameters => contents.Choose(parameters, key, value), "Change contents"),
+                contents.Pickups(target.Gyaml, key), "The game's pickups");
+            if (key == DropContents.Actor && !DropContents.IsChest(target.Gyaml) && GroundPickups.ChestOnly(current))
                 AddChild(new Label
                 {
-                    Text = $"Only chests hold {current} in the game. Dropped, it lies on the ground and cannot be "
-                        + "picked up: put it in a chest.",
+                    Text = $"Only chests hold {current} in the game. The export drops a pickup of it instead: the "
+                        + "game's own where it has one (Obj_Rupee_Red for TBox_Rupee_Red), else a copy of the fire "
+                        + "arrow's pickup that gives it, which Longshot makes as the game starts.",
                     AutowrapMode = TextServer.AutowrapMode.WordSmart,
-                    Modulate = new Color(1, 0.8f, 0.4f),
+                    Modulate = new Color(1, 1, 1, 0.7f),
                 });
             if (key != DropContents.Actor || !contents.PlaysScenes(target.Gyaml)) continue;
             string scene = target.Parameters?.GetValueOrDefault(DropContents.Scene) as string ?? "";
@@ -114,19 +116,26 @@ public partial class DropPicker : VBoxContainer
     const string None = "None";
 
     void Row(string text, string tip, string current, IReadOnlyList<string> first, IReadOnlyList<string> rest,
-        string restTitle, Action<string> chosen)
+        string restTitle, Action<string> chosen, IReadOnlyList<string>? last = null, string lastTitle = "")
     {
+        last ??= [];
         var row = new HBoxContainer { TooltipText = tip };
         row.AddChild(new Label { Text = text, TooltipText = tip });
         var options = new OptionButton { SizeFlagsHorizontal = SizeFlags.ExpandFill, TooltipText = tip };
         options.GetPopup().MaxSize = new Vector2I(0, 600);
         // A value the game never uses here, typed in by hand, still shows as the one chosen.
-        if (current.Length > 0 && !first.Contains(current) && !rest.Contains(current)) options.AddItem(current);
+        if (current.Length > 0 && !first.Contains(current) && !rest.Contains(current) && !last.Contains(current))
+            options.AddItem(current);
         foreach (string value in first) options.AddItem(value);
         if (rest.Count > 0)
         {
             options.AddSeparator(restTitle);
             foreach (string value in rest) options.AddItem(value);
+        }
+        if (last.Count > 0)
+        {
+            options.AddSeparator(lastTitle);
+            foreach (string value in last) options.AddItem(value);
         }
         options.Selected = -1;
         for (int i = 0; i < options.ItemCount; i++)

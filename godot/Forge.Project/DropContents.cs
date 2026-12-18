@@ -25,6 +25,8 @@ public sealed class DropContents
     // How often each scene is played for each item.
     readonly Dictionary<string, Dictionary<string, int>> _scenes = new(StringComparer.Ordinal);
     readonly HashSet<string> _withScenes = new(StringComparer.Ordinal);
+    // The game's pickups: actors with a row of their own in the pouch's table.
+    List<string> _pickups = [];
 
     /// <summary>Reads every placement file of the game's maps under <c>Banc/</c>.</summary>
     public static DropContents Read(DumpFolder dump)
@@ -35,7 +37,33 @@ public sealed class DropContents
                 .Select(path => Path.GetRelativePath(dump.Romfs, path).Replace('\\', '/'))
                 .Order(StringComparer.Ordinal)
             : Enumerable.Empty<string>();
-        return Of(files.SelectMany(file => ActorList.Read(dump.ReadByml(file), file)));
+        var found = Of(files.SelectMany(file => ActorList.Read(dump.ReadByml(file), file)));
+        found._pickups = [.. GroundPickups.PouchRows(dump).Keys
+            // (Obj_Item_Base: the base every pickup copies, with no model and nothing to give)
+            .Where(actor => actor.StartsWith("Obj_", StringComparison.Ordinal) && actor != "Obj_Item_Base"
+                && (dump.Exists($"Pack/Actor/{actor}.pack.zs") || dump.Exists($"Pack/Actor/{actor}.pack")))
+            .Order(StringComparer.Ordinal)];
+        return found;
+    }
+
+    /// <summary>The same, with these actors as the game's pickups (<see cref="Pickups"/>).</summary>
+    public DropContents WithPickups(IEnumerable<string> pickups)
+    {
+        _pickups = [.. pickups.Order(StringComparer.Ordinal)];
+        return this;
+    }
+
+    /// <summary>
+    /// The game's pickups no placement drops, for an actor that is no chest to drop: each actor with a row of its own in
+    /// the pouch's table (<c>Obj_Token_Gold</c>, which a Gold Skulltula gives through its own behaviour, never a
+    /// placement's <c>Drop__DropActor</c>). Empty for a chest, which hands over items, and for other keys.
+    /// </summary>
+    public IReadOnlyList<string> Pickups(string gyaml, string key)
+    {
+        if (key != Actor || IsChest(gyaml)) return [];
+        var shown = (_uses.GetValueOrDefault(key) ?? []).Values.SelectMany(values => values.Keys)
+            .ToHashSet(StringComparer.Ordinal);
+        return [.. _pickups.Where(pickup => !shown.Contains(pickup))];
     }
 
     public static DropContents Of(IEnumerable<ActorPlacement> placements)
@@ -88,11 +116,8 @@ public sealed class DropContents
         foreach (var values in kinds.Values)
             foreach (var (value, count) in values) all[value] = all.GetValueOrDefault(value) + count;
         var mine = own.ToHashSet(StringComparer.Ordinal);
-        // What only a chest holds is handed over by the chest's get scene; dropped on the ground, it cannot be
-        // picked up. So an actor that drops things is offered only what other droppers drop.
-        bool chest = IsChest(gyaml);
-        return (own, [.. Ranked(all).Where(value => !mine.Contains(value)
-            && (chest || key != Actor || !ChestOnly(value)))]);
+        // What only chests hold is offered to droppers too: the export drops a pickup of it (GroundPickups).
+        return (own, [.. Ranked(all).Where(value => !mine.Contains(value))]);
 
         static List<string> Ranked(Dictionary<string, int> counts) => [.. counts
             .OrderByDescending(pair => pair.Value).ThenBy(pair => pair.Key, StringComparer.Ordinal)
@@ -101,14 +126,6 @@ public sealed class DropContents
 
     /// <summary>Whether actors of this kind are chests, which hand over what they hold with a get scene.</summary>
     public static bool IsChest(string gyaml) => gyaml.Contains("TBox", StringComparison.OrdinalIgnoreCase);
-
-    /// <summary>
-    /// Whether the game has only chests hold a value, as with its items (<c>Item_Range_Bow</c>) and chest rupees
-    /// (<c>TBox_Rupee_Red</c>): there is no actor that picks them up from the ground.
-    /// </summary>
-    public bool ChestOnly(string value) => _uses.GetValueOrDefault(Actor) is { } kinds
-        && kinds.Any(pair => pair.Value.ContainsKey(value))
-        && kinds.Where(pair => pair.Value.ContainsKey(value)).All(pair => IsChest(pair.Key));
 
     /// <summary>Whether actors of this kind play a scene for what they hold, as the game's chests do.</summary>
     public bool PlaysScenes(string gyaml) => _withScenes.Contains(gyaml);

@@ -11,12 +11,16 @@ namespace OcarinaForge.Project;
 /// <param name="Content">The content module Forge wrote, or null.</param>
 /// <param name="Entry">The module of the user's own script the game starts from, or null.</param>
 /// <param name="ScriptPermissions">What the user's scripts ask the player for.</param>
+/// <param name="ForgePermissions">What the scripts Forge writes ask the player for (<see cref="ModOverlay.AddScript"/>).</param>
+/// <param name="SaveFlags">The switches Forge's scripts keep with the save (mod.toml's <c>saveFlags</c>).</param>
 public sealed record ModManifest(byte[]? Own = null, bool Textures = false, string? Content = null,
-    string? Entry = null, IReadOnlyList<string>? ScriptPermissions = null)
+    string? Entry = null, IReadOnlyList<string>? ScriptPermissions = null,
+    IReadOnlyList<string>? ForgePermissions = null, IReadOnlyList<string>? SaveFlags = null)
 {
     public IReadOnlyList<string> Permissions =>
         [.. (Textures ? ["gfx.textures"] : Content is null ? Array.Empty<string>() : ["content.add"])
             .Concat(Entry is null ? [] : ScriptPermissions ?? [])
+            .Concat(ForgePermissions ?? [])
             .Distinct().Order(StringComparer.Ordinal)];
 }
 
@@ -289,18 +293,57 @@ public static class ModOverlay
         IReadOnlyList<(string From, string To)> aliases)
     {
         if (aliases.Count == 0) return manifest;
-        int at = files.FindIndex(file => file.Path == ContentModule);
-        var module = new StringBuilder(at < 0 ? "// Written by Ocarina Forge.\n" : Encoding.UTF8.GetString(files[at].Data));
+        var module = new StringBuilder();
         module.Append("\n// The game's files of the new maps, under their names: Longshot copies each from the player's own\n")
             .Append("// game, so the mod holds none of them.\n")
             .Append("import { alias } from \"longshot/content\";\n\n")
             .Append("const newMapFiles: [string, string][] = [\n");
         foreach (var (from, to) in aliases) module.Append($"  [\"{from}\", \"{to}\"],\n");
         module.Append("];\nfor (const [from, to] of newMapFiles) alias({ from, to });\n");
-        var data = new UTF8Encoding(false).GetBytes(module.ToString());
+        return AddContent(files, manifest, module.ToString());
+    }
+
+    /// <summary>
+    /// Adds declarations to Forge's content module, made or added to. Returns the manifest naming the module, or the
+    /// one given when there is nothing to add.
+    /// </summary>
+    public static ModManifest AddContent(List<(string Path, byte[] Data)> files, ModManifest manifest, string text)
+    {
+        if (text.Length == 0) return manifest;
+        int at = files.FindIndex(file => file.Path == ContentModule);
+        var data = new UTF8Encoding(false).GetBytes(
+            (at < 0 ? "// Written by Ocarina Forge.\n" : Encoding.UTF8.GetString(files[at].Data)) + text);
         if (at < 0) files.Add((ContentModule, data));
         else files[at] = (ContentModule, data);
         return manifest with { Content = ContentModule };
+    }
+
+    /// <summary>
+    /// Adds a script Forge writes (<c>src/forge-pickups.ts</c>) to the mod: the entry the game starts from when the
+    /// user has no script of their own, else imported by theirs (in the mod's copy of it, as the Scripts tab imports a
+    /// script beside the entry). Returns the manifest with its permissions and save flags, or the one given when there
+    /// is no script.
+    /// </summary>
+    public static ModManifest AddScript(List<(string Path, byte[] Data)> files, ModManifest manifest, string path,
+        string text, IReadOnlyList<string> permissions, IReadOnlyList<string> saveFlags)
+    {
+        if (text.Length == 0) return manifest;
+        files.RemoveAll(file => file.Path == path);
+        files.Add((path, new UTF8Encoding(false).GetBytes(text)));
+        int entry = manifest.Entry is null ? -1 : files.FindIndex(file => file.Path == manifest.Entry);
+        if (entry >= 0)
+        {
+            string line = $"import \"./{System.IO.Path.GetFileName(path)}\";";
+            string own = Encoding.UTF8.GetString(files[entry].Data);
+            if (!own.Contains(line, StringComparison.Ordinal))
+                files[entry] = (files[entry].Path, new UTF8Encoding(false).GetBytes(line + "\n" + own));
+        }
+        return manifest with
+        {
+            Entry = entry >= 0 ? manifest.Entry : path,
+            ForgePermissions = [.. (manifest.ForgePermissions ?? []).Concat(permissions).Distinct()],
+            SaveFlags = [.. (manifest.SaveFlags ?? []).Concat(saveFlags).Distinct()],
+        };
     }
 
     /// <summary>Whether a replacement file is the game's own, which a mod must not hold.</summary>
