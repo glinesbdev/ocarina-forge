@@ -888,20 +888,19 @@ public static partial class ProjectEmitter
         return environment;
     }
 
-    static List<(string Original, string Unique)> AddSkeleton(Node3D root, List<ImportedBone> bones)
+    /// <param name="gameNames">Names the bones as the game does, for a glTF of clips (<see cref="AnimationExport"/>).</param>
+    internal static List<(string Original, string Unique)> AddSkeleton(Node3D root, List<ImportedBone> bones,
+        bool gameNames = false)
     {
         var skeleton = new Skeleton3D { Name = "Skeleton" };
-        var used = new HashSet<string>(StringComparer.Ordinal);
         var names = new List<(string, string)>();
-        foreach (var bone in bones)
+        // An export maps a clip's bones back to the game's by their place, so both name them in this one way.
+        var godot = ActorAnimations.GodotBoneNames(bones.Select(bone => bone.Name));
+        for (int i = 0; i < bones.Count; i++)
         {
-            string unique = ProjectPaths.Safe(bone.Name);
-            if (unique.Length == 0) unique = "bone";
-            string candidate = unique;
-            int n = 2;
-            while (!used.Add(candidate)) candidate = unique + "_" + n++;
-            names.Add((bone.Name, candidate));
-            skeleton.AddBone(candidate);
+            string name = gameNames ? bones[i].Name : godot[i];
+            names.Add((bones[i].Name, name));
+            skeleton.AddBone(name);
         }
         for (int i = 0; i < bones.Count; i++)
         {

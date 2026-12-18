@@ -158,6 +158,21 @@ internal static class LongshotExport
         files.AddRange(mapFiles.Files);
         var modManifest = ModOverlay.AddAliases(files, overlay.Manifest, mapFiles.Aliases);
         modManifest = ModOverlay.AddContent(files, modManifest, GroundPickups.Module(pickups));
+        // The clips made in Godot's animation editor, as the game's animation files, each given to its actor.
+        if (ActorAnimations.Actors(projectDir).Count > 0)
+        {
+            if (noContent is not null)
+                warnings.Add($"Your clips ({ActorAnimations.Folder}) are left out: {noContent}.");
+            else
+            {
+                string builder = ModScripts.Program(projectDir);
+                if (builder.Length == 0 || !LongshotBuilder.Has(builder, ActorAnimations.Command))
+                    builder = LongshotBuilder.Find(accept: found => LongshotBuilder.Has(found, ActorAnimations.Command))?.Program ?? "";
+                var clips = AnimationExport.Collect(dump, projectDir, builder, warnings);
+                files.AddRange(clips.Files);
+                modManifest = ModOverlay.AddContent(files, modManifest, clips.Module);
+            }
+        }
         // Each copy, once picked up, is not dropped again.
         modManifest = ModOverlay.AddScript(files, modManifest, GroundPickups.ScriptPath, GroundPickups.Script(pickups),
             GroundPickups.ScriptPermissions, [.. pickups.Where(pickup => pickup.Id is not null).Select(GroundPickups.Flag)]);
