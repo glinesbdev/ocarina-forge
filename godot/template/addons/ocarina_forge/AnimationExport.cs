@@ -207,7 +207,7 @@ internal static class AnimationExport
             var groups = new Dictionary<bool, List<(string Name, Animation Clip, HashSet<string> Bones)>> { [false] = [], [true] = [] };
             foreach (var name in library.GetAnimationList().Select(item => item.ToString()).Order(StringComparer.Ordinal))
             {
-                var clip = Prepare(library.GetAnimation(name), toGame, out var moved, out var leftOut);
+                var clip = Prepare(library.GetAnimation(name), toGame, out var moved, out var leftOut, out var off);
                 string at = $"{shown}: {name}";
                 if (!gameClips.Contains(name))
                 {
@@ -215,6 +215,9 @@ internal static class AnimationExport
                         + $"{name}. Name it as one of the game's (the Character tab lists them).");
                     continue;
                 }
+                if (off.Count > 0)
+                    warnings.Add($"{at}: its tracks of {string.Join(", ", off.Take(6))}{(off.Count > 6 ? ", ..." : "")} are turned off "
+                        + "(each track's checkbox in the Animation panel), so the game file leaves them out.");
                 if (leftOut.Count > 0)
                     warnings.Add($"{at}: {string.Join("; ", leftOut)}. A game animation file holds the bones' position, rotation "
                         + "and scale only.");
@@ -266,20 +269,28 @@ internal static class AnimationExport
 
     /// <summary>
     /// A copy of the clip with only its bone tracks, each named by the game's bone. Null when none is left. What is left
-    /// out is said in <paramref name="leftOut"/>.
+    /// out is said in <paramref name="leftOut"/>, and the bones of tracks turned off in <paramref name="off"/>.
     /// </summary>
     static Animation? Prepare(Animation source, Dictionary<string, string> toGame, out HashSet<string> moved,
-        out List<string> leftOut)
+        out List<string> leftOut, out List<string> off)
     {
         var clip = (Animation)source.Duplicate(true);
         moved = new HashSet<string>(StringComparer.Ordinal);
         leftOut = [];
+        var turnedOff = new SortedSet<string>(StringComparer.Ordinal);
         var kinds = new SortedSet<string>(StringComparer.Ordinal);
         var unknown = new SortedSet<string>(StringComparer.Ordinal);
         for (int t = clip.GetTrackCount() - 1; t >= 0; t--)
         {
             var type = clip.TrackGetType(t);
             string bone = clip.TrackGetPath(t).GetConcatenatedSubNames();
+            // (Godot's glTF exporter leaves out a track turned off: said here, not found missing after)
+            if (!clip.TrackIsEnabled(t))
+            {
+                turnedOff.Add(bone.Length > 0 ? bone : clip.TrackGetPath(t).ToString());
+                clip.RemoveTrack(t);
+                continue;
+            }
             if (BoneTracks.Contains(type) && toGame.TryGetValue(bone, out var game))
             {
                 clip.TrackSetPath(t, new NodePath("Skeleton:" + game));
@@ -290,6 +301,7 @@ internal static class AnimationExport
             else kinds.Add(type.ToString());
             clip.RemoveTrack(t);
         }
+        off = [.. turnedOff];
         if (kinds.Count > 0) leftOut.Add($"its {string.Join(", ", kinds)} tracks are left out");
         if (unknown.Count > 0) leftOut.Add($"its tracks of {string.Join(", ", unknown.Take(6))} are left out: no bones of the skeleton");
         return clip.GetTrackCount() == 0 ? null : clip;
