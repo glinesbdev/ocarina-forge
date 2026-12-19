@@ -295,6 +295,15 @@ internal static class AnimationExport
         return clip.GetTrackCount() == 0 ? null : clip;
     }
 
+    static void Own(Node root, Node node)
+    {
+        foreach (var child in node.GetChildren())
+        {
+            child.Owner = root;
+            Own(root, child);
+        }
+    }
+
     /// <summary>One file of clips: the skeleton in the game's bone names and rest pose, as Godot's glTF, then the builder's.</summary>
     static byte[]? Write(List<ImportedBone> bones, List<(string Name, Animation Clip, HashSet<string> Bones)> clips,
         string builder, bool loop, out string said)
@@ -310,6 +319,8 @@ internal static class AnimationExport
             var player = new AnimationPlayer { Name = "AnimationPlayer" };
             player.AddAnimationLibrary("", library);
             root.AddChild(player);
+            // (in the editor Godot's glTF exporter leaves out every node the root does not own)
+            Own(root, root);
             var document = new GltfDocument();
             var state = new GltfState();
             string file = System.IO.Path.Combine(folder, loop ? "loop.glb" : "clips.glb");
