@@ -38,8 +38,9 @@ public sealed class ActorAnimationsTests : IDisposable
             ("Enemy_None", []),
         ]);
         Assert.Contains("import { changeActor } from \"longshot/content\";", module);
-        Assert.Contains("changeActor({ actor: \"Animal_Cucco\", animations: [\"anims/Animal_Cucco.anim.bfres\", "
-            + "\"anims/Animal_Cucco.loop.anim.bfres\"] });", module);
+        // After the game's files: the game plays the last clip of a name.
+        Assert.Contains("changeActor({ actor: \"Animal_Cucco\", animations: [{ file: \"anims/Animal_Cucco.anim.bfres\", "
+            + "order: \"last\" }, { file: \"anims/Animal_Cucco.loop.anim.bfres\", order: \"last\" }] });", module);
         Assert.DoesNotContain("Enemy_None", module);
         // In the order of the actors' names, the same at every export.
         Assert.True(module.IndexOf("Animal_Cucco", StringComparison.Ordinal) < module.IndexOf("Npc_Zz", StringComparison.Ordinal));

@@ -67,17 +67,21 @@ public static class ActorAnimations
         return names;
     }
 
-    /// <summary>The content module's declarations: each actor given its files, before the game's.</summary>
+    /// <summary>The content module's declarations: each actor given its files, after the game's.</summary>
     public static string Module(IEnumerable<(string Actor, IReadOnlyList<string> Files)> actors)
     {
         var given = actors.Where(actor => actor.Files.Count > 0).OrderBy(actor => actor.Actor, StringComparer.Ordinal).ToList();
         if (given.Count == 0) return "";
         var module = new StringBuilder()
             .Append("\n// Clips made in Godot's animation editor (Forge's Character tab), each played in place of the game's\n")
-            .Append("// clip of its name: the files come first in the actor's animation list.\n")
+            .Append("// clip of its name: the files come last in the actor's animation list, as the game plays the last clip of a\n")
+            .Append("// name (a game run, 2026-12-19: put first, the game's own clip played).\n")
             .Append("import { changeActor } from \"longshot/content\";\n\n");
         foreach (var (actor, files) in given)
-            module.Append($"changeActor({{ actor: \"{actor}\", animations: [{string.Join(", ", files.Select(file => $"\"{file}\""))}] }});\n");
+        {
+            var list = string.Join(", ", files.Select(file => $"{{ file: \"{file}\", order: \"last\" }}"));
+            module.Append($"changeActor({{ actor: \"{actor}\", animations: [{list}] }});\n");
+        }
         return module.ToString();
     }
 

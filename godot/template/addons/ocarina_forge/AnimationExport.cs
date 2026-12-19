@@ -259,8 +259,7 @@ internal static class AnimationExport
         }
         if (given.Count > 0)
             warnings.Add($"Your clips for {string.Join(", ", given.Select(item => item.Actor))} play in place of the game's of their "
-                + "names on every one of those actors, after the game's next start. No game run has shown a mod's clip yet "
-                + "(Longshot calls this Preview).");
+                + "names on every one of those actors, after the game's next start.");
         if (fromGame.Count > 0)
             warnings.Add($"{string.Join(", ", fromGame)} began as copies of the game's clips and hold the game's curves: do not "
                 + "share this mod.");
