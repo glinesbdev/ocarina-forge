@@ -301,8 +301,11 @@ public static class ActorLooks
         if (paths.Count > 0) components["ModelInfo"] = paths;
         int ownCount = Variations(own).Count, fromCount = Variations(from).Count;
         if (fromCount > ownCount)
-            notes.Add($"{source}'s model has {fromCount} colour variations and {actor} names {ownCount}: only the first "
-                + $"{ownCount} are carried");
+            notes.Add(ownCount == 0
+                ? $"{actor} names no colour variation, so {source}'s colours do not come with its model: it is drawn in the "
+                    + "model's first colours, which may not be the ones you saw on it"
+                : $"{source}'s model has {fromCount} colour variations and {actor} names {ownCount}: only the first "
+                    + $"{ownCount} are carried");
         else if (fromCount < ownCount)
             notes.Add($"{actor} keeps {ownCount - fromCount} colour variations of its own model, which {source}'s does not name: "
                 + "look at it in the game");
