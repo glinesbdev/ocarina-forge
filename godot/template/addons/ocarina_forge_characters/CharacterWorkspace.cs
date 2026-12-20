@@ -500,7 +500,7 @@ public partial class CharacterWorkspace : HSplitContainer
             foreach (var clip in profile.Clips.Where(clip =>
                 filter.Text.Trim().Length == 0 || clip.Name.Contains(filter.Text.Trim(), StringComparison.OrdinalIgnoreCase)))
             {
-                clips.AddItem($"{clip.Name}   {clip.Frames} frames, {clip.Frames / 30.0:0.#} s{(clip.Loop ? ", loops" : "")}");
+                clips.AddItem($"{clip.Name}   {clip.Frames} frames, {clip.Frames / (double)ActorAnimations.Fps:0.#} s{(clip.Loop ? ", loops" : "")}");
                 clips.SetItemMetadata(clips.ItemCount - 1, clip.Name);
             }
         }
@@ -522,7 +522,7 @@ public partial class CharacterWorkspace : HSplitContainer
             Into.AddChild(Wrapped("The project has no model of this actor yet (a map that places it makes one), so there is nothing to play."));
         Into.AddChild(filter);
         Into.AddChild(clips);
-        Into.AddChild(Wrapped("Lengths assume the game's 30 frames a second."));
+        Into.AddChild(Wrapped($"Lengths at the game's {ActorAnimations.Fps} frames a second."));
         if (Godot.FileAccess.FileExists(scene)) DrawOwnClips(profile, scene, clips);
     }
 
@@ -585,6 +585,12 @@ public partial class CharacterWorkspace : HSplitContainer
             Access = EditorFileDialog.AccessEnum.Resources, FileMode = EditorFileDialog.FileModeEnum.OpenFile,
             Filters = ["*.glb, *.gltf, *.fbx, *.blend ; Scenes", "*.tres, *.res ; Animations and animation libraries"],
         };
+        var travel = new CheckBox
+        {
+            Text = "Keep a humanoid clip's travel",
+            TooltipText = "A humanoid's clip moves the character's hips up and down only, so it stays where the game puts it. "
+                + "Ticked, its movement across the ground is kept too.",
+        };
         open.FileSelected += file => Try(() =>
         {
             var root = ResourceLoader.Load<PackedScene>(scene).Instantiate();
@@ -592,7 +598,10 @@ public partial class CharacterWorkspace : HSplitContainer
             {
                 var skeleton = root.FindChildren("*", "Skeleton3D", true, false).OfType<Skeleton3D>().FirstOrDefault()
                     ?? throw new InvalidOperationException($"{scene} has no skeleton.");
-                _status.Text = AnimationExport.AddFromFile(skeleton, actor, file);
+                string chosen = Chosen(gameClips);
+                bool? loops = profile.Clips.FirstOrDefault(clip => clip.Name == chosen) is { } game ? game.Loop : null;
+                _status.Text = AnimationExport.AddFromFile(skeleton, actor, file, chosen.Length > 0 ? chosen : null, loops,
+                    travel.ButtonPressed);
             }
             finally { root.Free(); }
             Refill();
@@ -601,7 +610,9 @@ public partial class CharacterWorkspace : HSplitContainer
         {
             Text = "Add clips from a file…",
             TooltipText = "Clips made in another program: put the file in the project, so Godot imports it, then choose it. "
-                + "Each clip's tracks are kept by bone name; a clip of a name you have replaces yours.",
+                + "A humanoid's clips (Mixamo's, or a rig Godot's import maps to its humanoid profile with a BoneMap) are moved "
+                + "onto this character's skeleton; a single one takes the name of the game clip chosen above, and loops as it "
+                + "does. Other files' tracks are kept by bone name. A clip of a name you have replaces yours.",
         };
         add.Pressed += () => open.PopupCenteredRatio(0.6f);
 
@@ -629,7 +640,7 @@ public partial class CharacterWorkspace : HSplitContainer
         };
 
         var buttons = new HFlowContainer();
-        foreach (var button in new Control[] { edit, copy, add, blender }) buttons.AddChild(button);
+        foreach (var button in new Control[] { edit, copy, add, travel, blender }) buttons.AddChild(button);
         Into.AddChild(buttons);
         Into.AddChild(own);
         Into.AddChild(open);

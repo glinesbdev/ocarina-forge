@@ -22,16 +22,56 @@ public static class ActorAnimations
     /// <summary>Set on a clip copied from the game's: it holds the game's curves.</summary>
     public const string FromGameMeta = "forge_from_game";
 
+    /// <summary>
+    /// Set on a model's library of the game's clips, and on a clip copied from it: the frames a second it was read at.
+    /// One without it was read at 30, before the game's rate was known, and plays at half speed once written at <see cref="Fps"/>.
+    /// </summary>
+    public const string FpsMeta = "forge_fps";
+
     /// <summary>The mod's folder of the animation files.</summary>
     public const string ModFolder = "anims";
 
-    /// <summary>The longest clip Longshot's <c>mod anim</c> writes, in frames, and its rate.</summary>
-    public const int MostFrames = 1023, Fps = 30;
+    /// <summary>
+    /// The longest clip Longshot's <c>mod anim</c> writes, in frames (17 s), and the rate the game plays a clip's frames at:
+    /// 60 a second, as the game runs. A clip of real seconds written at 30 a second played twice as fast in the game
+    /// (a game run, 2026-12-19), so the game's clips are read into Godot and Forge's written at this rate.
+    /// </summary>
+    public const int MostFrames = 1023, Fps = 60;
 
     /// <summary>The command that writes animation files, looked for in the builder before it is run.</summary>
     public const string Command = "mod anim";
 
     public static string LibraryPath(string actor) => $"{Folder}/{actor}.tres";
+
+    /// <summary>A bone animation's flag: its rotation is a quaternion. Without it the game reads the rotation as Euler angles.</summary>
+    public const uint QuaternionFlag = 1u << 20;
+
+    /// <summary>
+    /// The animation file with each bone whose rotation is a quaternion marked so (<see cref="QuaternionFlag"/>), as the
+    /// game's own files mark theirs. Longshot's <c>mod anim</c> writes every rotation as a quaternion (the bone's byte at
+    /// 0x2D is 4) without the mark until MagicBeanDev/Longshot#4344, so the game turned the bones as Euler angles and a
+    /// character tipped over (a game run, 2026-12-19). A file already marked is returned as it is.
+    /// </summary>
+    public static byte[] MarkQuaternions(byte[] file)
+    {
+        const int Clip = 0x50, Bone = 0x38;
+        if (file.Length < 0x68 || !file.AsSpan(0, 8).SequenceEqual("FRES    "u8)) return file;
+        long array = BitConverter.ToInt64(file, 0x58);
+        for (long at = array; at > 0 && at + Clip <= file.Length && file.AsSpan((int)at, 4).SequenceEqual("FSKA"u8); at += Clip)
+        {
+            long bones = BitConverter.ToInt64(file, (int)at + 0x28);
+            int count = BitConverter.ToUInt16(file, (int)at + 0x4C);
+            for (int i = 0; i < count; i++)
+            {
+                long bone = bones + (long)i * Bone;
+                if (bone <= 0 || bone + Bone > file.Length) break;
+                uint flags = BitConverter.ToUInt32(file, (int)bone + 0x28);
+                if ((flags & 0x10) != 0 && file[bone + 0x2D] == 4)
+                    BitConverter.TryWriteBytes(file.AsSpan((int)bone + 0x28, 4), flags | QuaternionFlag);
+            }
+        }
+        return file;
+    }
 
     /// <summary>The actors whose libraries the project has, by the files in <see cref="Folder"/>.</summary>
     public static List<string> Actors(string projectDir)
@@ -114,7 +154,7 @@ public static class ActorAnimations
             }
             said = (stdout.Result + "\n" + stderr.Result).Trim();
             if (process.ExitCode != 0 || !File.Exists(output)) return null;
-            return File.ReadAllBytes(output);
+            return MarkQuaternions(File.ReadAllBytes(output));
         }
         catch (Exception ex) when (ex is IOException or InvalidOperationException or System.ComponentModel.Win32Exception)
         {
