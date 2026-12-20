@@ -1051,6 +1051,18 @@ Version 9 FMDL keeps an 8-byte reserved slot between the material array (`+0x38`
 
 Reading `+0x48` as the dictionary returns one material, because that pointer is not the name list. The u16 at `+0x6C` is a second copy of the material count. When it is larger than the dictionary and that many `FMAT` blocks are present, the array length wins.
 
+### Writing geometry into a shape (seen in the game, 2026-12-20)
+
+Forge's `BfresGeometryWriter` writes new vertices and triangles into a classic shape (an FVTX, not the packed meshlets of FSHP flag `0x10`) **in place**: the shape's buffers keep their size and place, so no offset, size or relocation entry changes. The offsets it uses, in a version 10 file:
+
+- **FSHP** (0x60 bytes): `+0x10` the FVTX, `+0x18` the LOD meshes (0x38 bytes each), `+0x52` the material, `+0x58` the skin-bone count, `+0x5A` the skin count, `+0x5B` the mesh (LOD) count.
+- **FVTX**: `+0x08` the attributes (16 bytes each: name, a big-endian format, offset, buffer), `+0x30` the buffer sizes and `+0x38` the strides (16 bytes apart), `+0x48` the offset of its first buffer from the GPU buffer block, `+0x4C` the attribute count, `+0x4D` the buffer count, `+0x50` the vertex count, `+0x56` the alignment. Its buffers follow one another from that offset, each aligned.
+- **A LOD mesh**: `+0x00` the sub-mesh ranges (byte offset and count, 8 bytes each), `+0x18` a pointer to the index buffer's size, `+0x20` the index buffer's offset from the GPU buffer block, `+0x24` the primitive (3: triangles), `+0x28` the index format (0 u8, 1 u16, 2 u32), `+0x2C` the index count, `+0x30` the first vertex, `+0x34` the sub-mesh count.
+
+A new vertex starts as a copy of one of the shape's own (so a colour or a second UV set keeps a value the shader expects), then its `_p0`, `_n0`, `_t0` and `_u0` are written in the shape's formats. **The game draws it:** every `Obj_Pot_A_01` to `_08` given a 0.67 m cube in its `Body` shape (24 vertices, 36 indices, in all three LODs) was drawn as a cube in the game, lit and shaded, with the pot's own material and texture (nightly-1542, as `.lspatch` files of the pots' models, 397 to 404 bytes each). The pots' `Body` holds `_p0` as four half floats, `_n0` and `_t0` as packed 10-bit signed (`0x020E`), `_u0` as two unsigned 16-bit normalized (`0x0112`). So the vertex and index buffers in the file are what the game draws for such a shape: the "per-shape GPU data" Longshot's docs list as an open question did not have to change for geometry of a shape's own size or smaller.
+
+Not yet known: a shape added to a model (its buffers, the relocation table and the file's sizes laid out again), geometry larger than the shape it replaces, and skinned shapes.
+
 ## BFRES materials (version 10)
 
 Version 9 FMAT blocks are `0xA8` bytes and keep the Wexos field order (texture names at `+0x30`, sampler dictionary at `+0x48`, counts at `+0x9C` / `+0x9D`). Version 10, which is what the Switch 2 dump reports, is `0xB0` bytes:
