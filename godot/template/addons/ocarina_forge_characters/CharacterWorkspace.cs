@@ -38,6 +38,8 @@ public partial class CharacterWorkspace : HSplitContainer
     /// <summary>The characters the list shows, in its order.</summary>
     List<string> _shown = [];
     string? _current;
+    /// <summary>The Look section's search for models that fit, stopped when another character is shown.</summary>
+    CancellationTokenSource? _fitSearch;
 
     static readonly (string Title, string Category)[] Kinds =
         [("All characters", ""), ("People", "npc"), ("Enemies", "enemy"), ("Animals", "animal")];
@@ -182,6 +184,8 @@ public partial class CharacterWorkspace : HSplitContainer
 
     void ClearPage()
     {
+        _fitSearch?.Cancel();
+        _fitSearch = null;
         _section = null;
         _page.AddThemeConstantOverride("separation", ForgeUi.Px(ForgeUi.CardGap));
         foreach (var child in _page.GetChildren())
@@ -234,6 +238,7 @@ public partial class CharacterWorkspace : HSplitContainer
         }
 
         DrawBehaviour(profile);
+        DrawLook(profile);
         DrawAnimations(profile);
         foreach (string note in profile.Notes) Into.AddChild(Wrapped("Note: " + note));
     }
@@ -478,6 +483,264 @@ public partial class CharacterWorkspace : HSplitContainer
         Refill();
         return box;
     }
+
+    /// <summary>
+    /// The Look section (<see cref="ActorLooks"/>): another game model on every one of the actor, or the mod's PNGs in
+    /// place of textures of its own model. Longshot's <c>changeActor</c> takes one or the other.
+    /// </summary>
+    void DrawLook(CharacterProfile profile)
+    {
+        string actor = profile.Gyaml;
+        Section("Look");
+        if (!profile.ModelFound)
+        {
+            Into.AddChild(Wrapped("The dump holds no model for this actor, so its look cannot be changed here."));
+            return;
+        }
+        Into.AddChild(Wrapped($"How every {actor} looks, once the mod is exported and the game started again: another "
+            + "character's model, or your own pictures in place of its model's textures. Longshot takes one or the other."));
+        var state = Wrapped("");
+        Into.AddChild(state);
+
+        Into.AddChild(new Label { Text = "Another character's model" });
+        var name = new LineEdit
+        {
+            PlaceholderText = "A character's or model's name, such as Enemy_Octorok", ClearButtonEnabled = true,
+            SizeFlagsHorizontal = SizeFlags.ExpandFill,
+        };
+        var found = new ItemList { CustomMinimumSize = new Vector2(0, 100), SizeFlagsHorizontal = SizeFlags.ExpandFill };
+        name.TextChanged += _ =>
+        {
+            found.Clear();
+            string part = name.Text.Trim();
+            if (part.Length < 2 || _index is null) return;
+            foreach (string other in _index.Characters.Where(other => other != actor
+                && other.Contains(part, StringComparison.OrdinalIgnoreCase)).Take(50))
+                found.AddItem(other);
+        };
+        found.ItemSelected += at => name.Text = found.GetItemMetadata((int)at).VariantType == Variant.Type.String
+            ? found.GetItemMetadata((int)at).AsString() : found.GetItemText((int)at);
+        var use = new Godot.Button
+        {
+            Text = "Use this model",
+            TooltipText = $"Every {actor} the game places wears this model, with its own clips and behaviour. The model's "
+                + $"skeleton must have every bone {actor}'s animations move and its components name: Longshot leaves out "
+                + "a model that lacks one, and the actor's other changes with it.",
+        };
+        var back = new Godot.Button
+        {
+            Text = "Back to the game's look",
+            TooltipText = $"Your pictures' files stay in {ActorLooks.Folder}/{actor}/.",
+        };
+
+        Into.AddChild(new Label { Text = "Your pictures on its own model" });
+        var textures = new ItemList { CustomMinimumSize = new Vector2(0, 140), SizeFlagsHorizontal = SizeFlags.ExpandFill };
+        string Chosen() => textures.GetSelectedItems() is { Length: > 0 } at ? textures.GetItemMetadata(at[0]).AsString() : "";
+
+        void Refill()
+        {
+            if (!IsInstanceValid(state)) return;
+            var look = ActorLooks.Read(_project, actor);
+            state.Text = look.Model is { } model ? $"Now: {model}'s model."
+                : look.Skin.Count > 0 ? $"Now: your pictures in place of {look.Skin.Count} of its textures."
+                : "Now: the game's own look.";
+            string chosen = Chosen();
+            textures.Clear();
+            foreach (string texture in profile.Textures)
+            {
+                string note = look.Model is null && look.Skin.TryGetValue(texture, out var file)
+                    ? $"   yours: {ActorLooks.Folder}/{actor}/{file}{(look.FromGame.ContainsKey(texture) ? ", began as the game's" : "")}"
+                    : "";
+                textures.AddItem(texture + note);
+                textures.SetItemMetadata(textures.ItemCount - 1, texture);
+                if (texture == chosen) textures.Select(textures.ItemCount - 1);
+            }
+        }
+
+        use.Pressed += () => Try(() =>
+        {
+            string model = name.Text.Trim();
+            if (model.Length == 0) { _status.Text = "Write a character's name, or choose one below the box."; return; }
+            var dump = Dump();
+            _status.Text = $"Reading {model}'s model...";
+            Task.Run(() => (Fit: ActorLooks.Fit(dump, actor, model), Variation: ActorLooks.Variation(dump, actor, model),
+                Same: ActorLooks.SameModel(dump, actor, model))).ContinueWith(done => Callable.From(() => Try(() =>
+            {
+                if (done.IsFaulted)
+                {
+                    _status.Text = $"{model}'s model could not be read. {done.Exception?.GetBaseException().Message}";
+                    return;
+                }
+                if (!done.Result.Fit.Fits)
+                {
+                    _status.Text = done.Result.Fit.Why(actor) + " Find models that fit lists the ones that have them.";
+                    return;
+                }
+                bool pictures = ActorLooks.Read(_project, actor).Skin.Count > 0;
+                ActorLooks.SetModel(_project, actor, model);
+                _status.Text = $"{actor} wears {model}'s model in your mod."
+                    + (done.Result.Same
+                        ? done.Result.Variation.Components.Count + done.Result.Variation.Rows.Count > 0
+                            ? $" It is the model {actor} already wears: only its colour variation changes, which may be hard to see."
+                            : $" It is the model {actor} already wears, in the same colours: nothing will look different."
+                        : done.Result.Variation.Components.Count + done.Result.Variation.Rows.Count > 0
+                            ? $" Its colour variation comes with it, as {model}'s differs from {actor}'s." : "")
+                    + string.Concat(done.Result.Variation.Notes.Select(note => $" {Capital(note)}."))
+                    + (pictures ? " Your pictures are no longer used; their files stay." : "");
+                Refill();
+            })).CallDeferred());
+        });
+        var search = new Godot.Button
+        {
+            Text = "Find models that fit",
+            TooltipText = $"Reads the model of every character the maps place and lists those whose skeleton has every bone {actor}'s "
+                + "animations move and its components name, which Longshot asks of a model. It takes a while.",
+        };
+        search.Pressed += () => Try(() =>
+        {
+            if (_index is null) { _status.Text = "The characters are still being read."; return; }
+            _fitSearch?.Cancel();
+            var cancel = _fitSearch = new CancellationTokenSource();
+            var dump = Dump();
+            var candidates = _index.Characters.ToList();
+            search.Disabled = true;
+            _status.Text = $"Looking at {candidates.Count} characters' models...";
+            Task.Run(() => ActorLooks.Fitting(dump, actor, candidates, looked =>
+            {
+                if (looked % 20 == 0)
+                    Callable.From(() => { if (!cancel.IsCancellationRequested) _status.Text = $"Looked at {looked} of {candidates.Count} models..."; })
+                        .CallDeferred();
+            }, cancel.Token).Select(fit => (fit, ActorLooks.SameModel(dump, actor, fit))).ToList()).ContinueWith(done => Callable.From(() =>
+            {
+                if (cancel.IsCancellationRequested || !IsInstanceValid(found)) return;
+                search.Disabled = false;
+                if (done.IsFaulted)
+                {
+                    _status.Text = "The models could not be read. " + done.Exception?.GetBaseException().Message;
+                    return;
+                }
+                found.Clear();
+                foreach (var (fit, same) in done.Result)
+                {
+                    found.AddItem(same ? $"{fit}   (the same model: colours only)" : fit);
+                    found.SetItemMetadata(found.ItemCount - 1, fit);
+                }
+                _status.Text = done.Result.Count == 0
+                    ? $"No other character's model has every bone {actor} uses."
+                    : $"{done.Result.Count} characters' models fit {actor}, {done.Result.Count(fit => !fit.Item2)} of them another model "
+                        + "than its own (the others differ only in colour): choose one in the list, then Use this model.";
+            }).CallDeferred());
+        });
+        back.Pressed += () => Try(() =>
+        {
+            ActorLooks.SetModel(_project, actor, null);
+            _status.Text = $"{actor} has the game's own look again.";
+            Refill();
+        });
+
+        var open = new EditorFileDialog
+        {
+            Title = "Choose a PNG image for the texture",
+            Access = EditorFileDialog.AccessEnum.Filesystem, FileMode = EditorFileDialog.FileModeEnum.OpenFile,
+            Filters = ["*.png ; PNG images"],
+        };
+        open.FileSelected += file => Try(() =>
+        {
+            string texture = Chosen();
+            if (texture.Length == 0) return;
+            bool hadModel = ActorLooks.Read(_project, actor).Model is not null;
+            string saved = ActorLooks.SetSkin(_project, actor, texture, file);
+            _status.Text = $"{texture} is your picture, copied to {ProjectRelative(saved)}."
+                + (hadModel ? " The other model is no longer used: Longshot takes a model or pictures, not both." : "");
+            Refill();
+        });
+        var pick = new Godot.Button
+        {
+            Text = "Use a PNG for the chosen texture…",
+            TooltipText = "Any size: the game's own is the one its model's UVs were painted for. The textures ending in _Alb "
+                + "are the colours; _Nrm, _Rgh, _AO and _Emm are the normals, roughness, shading and glow.",
+        };
+        pick.Pressed += () =>
+        {
+            if (Chosen().Length == 0) { _status.Text = "Choose one of its textures first."; return; }
+            open.PopupCenteredRatio(0.6f);
+        };
+        var start = new Godot.Button
+        {
+            Text = "Start from the game's picture",
+            TooltipText = "Saves the game's texture as a PNG in your project to paint over, and uses it. It is your game's "
+                + "picture: a mod with it, even painted over, is not to share, and left unchanged it is left out.",
+        };
+        start.Pressed += () => Try(() =>
+        {
+            string texture = Chosen();
+            if (texture.Length == 0) { _status.Text = "Choose one of its textures first."; return; }
+            string res = ProjectPaths.Texture(texture);
+            // (a name two sources share is the second's with its source's hash after it: ProjectPlan.ClaimTexture)
+            if (!ResourceLoader.Exists(res) && DirAccess.GetFilesAt("res://textures") is { } names
+                && names.FirstOrDefault(file => System.Text.RegularExpressions.Regex.IsMatch(file,
+                    $@"\A{System.Text.RegularExpressions.Regex.Escape(ProjectPaths.Safe(texture))}_[0-9A-Za-z]{{8}}\.res\z")) is { } other)
+                res = "res://textures/" + other;
+            if (!ResourceLoader.Exists(res) || ResourceLoader.Load<Texture2D>(res)?.GetImage() is not { } image)
+            {
+                _status.Text = $"The project has no picture of {texture} yet: a map that places {actor} makes one.";
+                return;
+            }
+            image = (Image)image.Duplicate();
+            if (image.IsCompressed() && image.Decompress() != Error.Ok)
+            {
+                _status.Text = $"{texture}'s picture could not be decompressed.";
+                return;
+            }
+            string temp = Path.Combine(Path.GetTempPath(), $"forge-look-{Guid.NewGuid():N}.png");
+            try
+            {
+                if (image.SavePng(temp) != Error.Ok) throw new IOException($"{texture} could not be saved as a PNG.");
+                bool hadModel = ActorLooks.Read(_project, actor).Model is not null;
+                string saved = ActorLooks.SetSkin(_project, actor, texture, temp, fromGame: true);
+                _status.Text = $"Saved {ProjectRelative(saved)}: paint over it, then export."
+                    + (hadModel ? " The other model is no longer used." : "");
+            }
+            finally { if (File.Exists(temp)) File.Delete(temp); }
+            Refill();
+        });
+        var remove = new Godot.Button { Text = "Give the chosen texture back the game's picture" };
+        remove.Pressed += () => Try(() =>
+        {
+            string texture = Chosen();
+            if (texture.Length == 0) { _status.Text = "Choose one of its textures first."; return; }
+            ActorLooks.RemoveSkin(_project, actor, texture);
+            _status.Text = $"{texture} is the game's picture again; your file stays in {ActorLooks.Folder}/{actor}/.";
+            Refill();
+        });
+        var folder = new Godot.Button { Text = "Show the pictures' folder" };
+        folder.Pressed += () =>
+        {
+            string path = ActorLooks.Images(_project, actor);
+            Directory.CreateDirectory(path);
+            OS.ShellShowInFileManager(path);
+        };
+        textures.ItemActivated += _ => pick.EmitSignal(BaseButton.SignalName.Pressed);
+
+        var modelRow = new HFlowContainer();
+        modelRow.AddChild(use);
+        modelRow.AddChild(search);
+        modelRow.AddChild(back);
+        Into.AddChild(name);
+        Into.AddChild(found);
+        Into.AddChild(modelRow);
+        var pictureRow = new HFlowContainer();
+        foreach (var button in new Control[] { pick, start, remove, folder }) pictureRow.AddChild(button);
+        if (profile.Textures.Count == 0) Into.AddChild(Wrapped("Its model names no textures."));
+        Into.AddChild(textures);
+        Into.AddChild(pictureRow);
+        Into.AddChild(open);
+        Refill();
+    }
+
+    static string Capital(string text) => text.Length == 0 ? text : char.ToUpperInvariant(text[0]) + text[1..];
+
+    string ProjectRelative(string path) => Path.GetRelativePath(_project, path).Replace('\\', '/');
 
     void DrawAnimations(CharacterProfile profile)
     {

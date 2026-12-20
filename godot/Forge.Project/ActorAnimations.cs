@@ -1,5 +1,4 @@
 using System.Diagnostics;
-using System.Text;
 using OcarinaForge.Import;
 
 namespace OcarinaForge.Project;
@@ -107,23 +106,9 @@ public static class ActorAnimations
         return names;
     }
 
-    /// <summary>The content module's declarations: each actor given its files, after the game's.</summary>
-    public static string Module(IEnumerable<(string Actor, IReadOnlyList<string> Files)> actors)
-    {
-        var given = actors.Where(actor => actor.Files.Count > 0).OrderBy(actor => actor.Actor, StringComparer.Ordinal).ToList();
-        if (given.Count == 0) return "";
-        var module = new StringBuilder()
-            .Append("\n// Clips made in Godot's animation editor (Forge's Character tab), each played in place of the game's\n")
-            .Append("// clip of its name: the files come last in the actor's animation list, as the game plays the last clip of a\n")
-            .Append("// name (a game run, 2026-12-19: put first, the game's own clip played).\n")
-            .Append("import { changeActor } from \"longshot/content\";\n\n");
-        foreach (var (actor, files) in given)
-        {
-            var list = string.Join(", ", files.Select(file => $"{{ file: \"{file}\", order: \"last\" }}"));
-            module.Append($"changeActor({{ actor: \"{actor}\", animations: [{list}] }});\n");
-        }
-        return module.ToString();
-    }
+    /// <summary>The content module's declarations: each actor given its files, after the game's (<see cref="ActorChanges"/>).</summary>
+    public static string Module(IEnumerable<(string Actor, IReadOnlyList<string> Files)> actors) =>
+        ActorChanges.Module(actors.Where(actor => actor.Files.Count > 0).Select(actor => new ActorChange(actor.Actor, Clips: actor.Files)));
 
     /// <summary>
     /// Runs the builder's <c>mod anim</c> on a glTF. Returns the file it wrote, or null with what it said.

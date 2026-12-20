@@ -36,6 +36,9 @@ public sealed record CharacterProfile(string Gyaml, string Category, RailWalking
 {
     /// <summary>The behaviour trees the dump gives the actor, with an outline of each.</summary>
     public IReadOnlyList<BehaviourTree> Behaviour { get; init; } = Behaviour ?? [];
+
+    /// <summary>The texture names the actor's model's materials give, which the Look section's pictures replace.</summary>
+    public IReadOnlyList<string> Textures { get; init; } = [];
 }
 
 /// <summary>Where each character of the game is placed, read once from every map.</summary>
@@ -97,12 +100,14 @@ public static class CharacterProfiles
         var schedule = ActorSchedule.Read(dump, gyaml);
 
         var clips = new List<CharacterClip>();
+        var textures = new List<string>();
         bool found = false;
         try
         {
             if (ModelLocator.Find(dump, gyaml, notes) is { } model)
             {
                 found = true;
+                textures = ActorLooks.Textures(model.Model);
                 new AnimationLocator(dump).Attach(gyaml, model, notes);
                 clips.AddRange(model.Model.Clips.Select(clip => new CharacterClip(clip.Name, clip.FrameCount, clip.Loop))
                     .DistinctBy(clip => clip.Name).OrderBy(clip => clip.Name, StringComparer.Ordinal));
@@ -127,7 +132,7 @@ public static class CharacterProfiles
 
         var names = new[] { gyaml }.Concat(talks.Select(talk => talk.Flow)).Distinct(StringComparer.Ordinal).ToArray();
         return new CharacterProfile(gyaml, ActorList.Category(gyaml), schedule.Walking, schedule.Gait, found, clips,
-            conversations, Mentions(projectDir, names), index.MapsOf(gyaml), notes) { Behaviour = behaviour };
+            conversations, Mentions(projectDir, names), index.MapsOf(gyaml), notes) { Behaviour = behaviour, Textures = textures };
     }
 
     static CharacterConversation Conversation(DumpFolder dump, CharacterTalk talk,
