@@ -22,11 +22,21 @@ public static class ActorAnimations
     /// <summary>Set on a clip copied from the game's: it holds the game's curves.</summary>
     public const string FromGameMeta = "forge_from_game";
 
+    /// <summary>
+    /// Set on a model's library of the game's clips, and on a clip copied from it: the frames a second it was read at.
+    /// One without it was read at 30, before the game's rate was known, and plays at half speed once written at <see cref="Fps"/>.
+    /// </summary>
+    public const string FpsMeta = "forge_fps";
+
     /// <summary>The mod's folder of the animation files.</summary>
     public const string ModFolder = "anims";
 
-    /// <summary>The longest clip Longshot's <c>mod anim</c> writes, in frames, and its rate.</summary>
-    public const int MostFrames = 1023, Fps = 30;
+    /// <summary>
+    /// The longest clip Longshot's <c>mod anim</c> writes, in frames (17 s), and the rate the game plays a clip's frames at:
+    /// 60 a second, as the game runs. A clip of real seconds written at 30 a second played twice as fast in the game
+    /// (a game run, 2026-12-19), so the game's clips are read into Godot and Forge's written at this rate.
+    /// </summary>
+    public const int MostFrames = 1023, Fps = 60;
 
     /// <summary>The command that writes animation files, looked for in the builder before it is run.</summary>
     public const string Command = "mod anim";

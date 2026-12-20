@@ -500,7 +500,7 @@ public partial class CharacterWorkspace : HSplitContainer
             foreach (var clip in profile.Clips.Where(clip =>
                 filter.Text.Trim().Length == 0 || clip.Name.Contains(filter.Text.Trim(), StringComparison.OrdinalIgnoreCase)))
             {
-                clips.AddItem($"{clip.Name}   {clip.Frames} frames, {clip.Frames / 30.0:0.#} s{(clip.Loop ? ", loops" : "")}");
+                clips.AddItem($"{clip.Name}   {clip.Frames} frames, {clip.Frames / (double)ActorAnimations.Fps:0.#} s{(clip.Loop ? ", loops" : "")}");
                 clips.SetItemMetadata(clips.ItemCount - 1, clip.Name);
             }
         }
@@ -522,7 +522,7 @@ public partial class CharacterWorkspace : HSplitContainer
             Into.AddChild(Wrapped("The project has no model of this actor yet (a map that places it makes one), so there is nothing to play."));
         Into.AddChild(filter);
         Into.AddChild(clips);
-        Into.AddChild(Wrapped("Lengths assume the game's 30 frames a second."));
+        Into.AddChild(Wrapped($"Lengths at the game's {ActorAnimations.Fps} frames a second."));
         if (Godot.FileAccess.FileExists(scene)) DrawOwnClips(profile, scene, clips);
     }
 

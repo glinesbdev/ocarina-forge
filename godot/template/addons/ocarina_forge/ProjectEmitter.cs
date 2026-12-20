@@ -380,7 +380,7 @@ public static partial class ProjectEmitter
         root.SetMeta("ocarina_source", job.ModelPath);
         root.SetMeta("ocarina_animation", job.Model.Clips.Count == 0
             ? "FSKA curves are not imported. Skeleton3D is the bind pose. AnimationPlayer has an empty library."
-            : $"{job.Model.Clips.Count} FSKA clips. Playback is 30 frames per second, which was not measured on a retail file. Cubic curves are sampled as Hermite.");
+            : $"{job.Model.Clips.Count} FSKA clips at {ActorAnimations.Fps} frames a second, as the game plays them (a game run, 2026-12-19). Cubic curves are sampled as Hermite.");
         var names = AddSkeleton(root, job.Model.Skeleton);
         var skeleton = root.GetNode<Skeleton3D>("Skeleton");
         Skin? skin = skeleton.GetBoneCount() > 0 && job.Model.Parts.Any(part => part.Weights is { Count: > 0 })
@@ -930,7 +930,7 @@ public static partial class ProjectEmitter
         foreach (var (original, unique) in bones) boneNames.TryAdd(original, unique);
         foreach (var clip in clips)
         {
-            var animation = new Animation { Length = Math.Max(clip.FrameCount / 30f, 1f / 30f) };
+            var animation = new Animation { Length = Math.Max(clip.FrameCount / (float)ActorAnimations.Fps, 1f / ActorAnimations.Fps) };
             animation.LoopMode = clip.Loop ? Animation.LoopModeEnum.Linear : Animation.LoopModeEnum.None;
             foreach (var track in clip.Bones)
             {
@@ -945,7 +945,7 @@ public static partial class ProjectEmitter
                 float end = 0;
                 foreach (var key in track.Keys)
                 {
-                    float time = key.Frame / 30f;
+                    float time = key.Frame / (float)ActorAnimations.Fps;
                     end = Math.Max(end, time);
                     animation.PositionTrackInsertKey(pos, time, new Vector3(key.Px, key.Py, key.Pz));
                     var quat = new Quaternion(key.Rx, key.Ry, key.Rz, key.Rw);
@@ -964,6 +964,7 @@ public static partial class ProjectEmitter
             while (!used.Add(uniqueName)) uniqueName = name + "_" + n++;
             library.AddAnimation(uniqueName, animation);
         }
+        library.SetMeta(ActorAnimations.FpsMeta, ActorAnimations.Fps);
         return library;
     }
 

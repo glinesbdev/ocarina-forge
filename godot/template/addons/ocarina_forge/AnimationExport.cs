@@ -101,10 +101,15 @@ internal static class AnimationExport
         var game = ResourceLoader.Exists(gamePath) ? ResourceLoader.Load<AnimationLibrary>(gamePath) : null;
         string inGodot = ProjectPaths.Safe(clip);
         if (game is null || !game.HasAnimation(inGodot)) return $"The project's model of {actor} has no game clip {clip}.";
+        if ((int)game.GetMeta(ActorAnimations.FpsMeta, 30) != ActorAnimations.Fps)
+            return $"The project's model of {actor} has the game's clips at 30 frames a second, read before the game's rate of "
+                + $"{ActorAnimations.Fps} was known: a copy would play at half speed. Build the project again (its models are read "
+                + "again), then copy the clip.";
         var library = Library(actor);
         bool had = library.HasAnimation(clip);
         var copy = (Animation)game.GetAnimation(inGodot).Duplicate(true);
         copy.SetMeta(ActorAnimations.FromGameMeta, clip);
+        copy.SetMeta(ActorAnimations.FpsMeta, ActorAnimations.Fps);
         if (had) library.RemoveAnimation(clip);
         library.AddAnimation(clip, copy);
         Save(library, ActorAnimations.LibraryPath(actor));
@@ -287,6 +292,10 @@ internal static class AnimationExport
                 if (clip.LoopMode == Animation.LoopModeEnum.Pingpong)
                     warnings.Add($"{at} loops back and forth in Godot. The game has no such loop: it plays it from the start again.");
                 if (library.GetAnimation(name).HasMeta(ActorAnimations.FromGameMeta)) fromGame.Add($"{actor}/{name}");
+                if (library.GetAnimation(name).HasMeta(ActorAnimations.FromGameMeta)
+                    && (int)library.GetAnimation(name).GetMeta(ActorAnimations.FpsMeta, 30) != ActorAnimations.Fps)
+                    warnings.Add($"{at} was copied from the game's clips when Forge read them at 30 frames a second: it plays at "
+                        + $"half speed in the game. Build the project again, then copy the game's clip again.");
                 groups[clip.LoopMode != Animation.LoopModeEnum.None].Add((name, clip, moved));
             }
 
@@ -297,8 +306,13 @@ internal static class AnimationExport
                 string path = ActorAnimations.ModFile(actor, loop);
                 if (Write(bones, clips, builder, loop, out var said) is not { } data)
                 {
+                    // (mod anim before MagicBeanDev/Longshot#4341 refuses a file past 64 KiB: a few seconds of a body's clips)
+                    string hint = said.Contains("too large", StringComparison.Ordinal)
+                        ? " Longshot's builders before MagicBeanDev/Longshot#4341 (merged 2026-12-20) write no animation file "
+                            + "past 64 KiB: use a newer one (the Scripts tab's builder), or make the clips shorter."
+                        : "";
                     warnings.Add($"{shown}: Longshot's builder did not write {path}, so {string.Join(", ", clips.Select(c => c.Name))} "
-                        + $"are left out. It said: {said}");
+                        + $"{(clips.Count == 1 ? "is" : "are")} left out. It said: {said}{hint}");
                     continue;
                 }
                 var problems = ActorAnimations.Check(data, clips.ToDictionary(c => c.Name,
