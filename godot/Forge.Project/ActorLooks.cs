@@ -392,17 +392,28 @@ public static class ActorLooks
         return rows.GetValueOrDefault(actor);
     }
 
-    static readonly Dictionary<(string Dump, string Model), HashSet<string>?> Skeletons = [];
+    static readonly Dictionary<(string Dump, string Model), (string Path, HashSet<string> Bones)?> Skeletons = [];
 
-    /// <summary>The bone names of a game model's skeleton, null when the dump has no such model; kept for the session.</summary>
-    static HashSet<string>? SkeletonOf(DumpFolder dump, string model)
+    /// <summary>A game model's file and the bone names of its skeleton, null when the dump has none; kept for the session.</summary>
+    static (string Path, HashSet<string> Bones)? Resolved(DumpFolder dump, string model)
     {
         lock (Skeletons)
             if (Skeletons.TryGetValue((dump.Root, model), out var known)) return known;
-        var found = ModelLocator.Find(dump, model, [])?.Model.Skeleton.Select(bone => bone.Name).ToHashSet(StringComparer.Ordinal);
+        var found = ModelLocator.Find(dump, model, []) is { } resolved
+            ? (resolved.Path, resolved.Model.Skeleton.Select(bone => bone.Name).ToHashSet(StringComparer.Ordinal))
+            : ((string, HashSet<string>)?)null;
         lock (Skeletons) Skeletons[(dump.Root, model)] = found;
         return found;
     }
+
+    static HashSet<string>? SkeletonOf(DumpFolder dump, string model) => Resolved(dump, model)?.Bones;
+
+    /// <summary>
+    /// Whether <paramref name="model"/> names the model <paramref name="actor"/> already wears (Kokiri 007's and 008's
+    /// are one): given it, the actor looks different only by the colour variation it brings, if any.
+    /// </summary>
+    public static bool SameModel(DumpFolder dump, string actor, string model) =>
+        Resolved(dump, actor)?.Path is { } own && string.Equals(own, Resolved(dump, model)?.Path, StringComparison.OrdinalIgnoreCase);
 
     /// <summary>The models of <paramref name="candidates"/> that fit <paramref name="actor"/>, in their order.</summary>
     /// <param name="progress">Called with how many were looked at.</param>

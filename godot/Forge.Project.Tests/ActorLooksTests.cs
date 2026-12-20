@@ -139,6 +139,9 @@ public sealed class ActorLooksTests : IDisposable
         // (the tree has no skeleton: nothing to check, as Longshot lets a model through when the actor's own is not known)
         Assert.Null(ActorLooks.UsedBones(_dump, "Obj_Tree"));
         Assert.Equal(["Obj_Tree"], ActorLooks.Fitting(_dump, "Npc_Tree", ["Obj_Tree", "Enemy_Missing", "Npc_Tree"]));
+        // (two names of one model file, as Kokiri 007's and 008's: only a colour can differ)
+        Assert.True(ActorLooks.SameModel(_dump, "Obj_Tree", "Obj_Tree"));
+        Assert.False(ActorLooks.SameModel(_dump, "Obj_Tree", "Enemy_Missing"));
     }
 
     [Fact]

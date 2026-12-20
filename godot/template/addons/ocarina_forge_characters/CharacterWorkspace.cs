@@ -518,7 +518,8 @@ public partial class CharacterWorkspace : HSplitContainer
                 && other.Contains(part, StringComparison.OrdinalIgnoreCase)).Take(50))
                 found.AddItem(other);
         };
-        found.ItemSelected += at => name.Text = found.GetItemText((int)at);
+        found.ItemSelected += at => name.Text = found.GetItemMetadata((int)at).VariantType == Variant.Type.String
+            ? found.GetItemMetadata((int)at).AsString() : found.GetItemText((int)at);
         var use = new Godot.Button
         {
             Text = "Use this model",
@@ -562,7 +563,8 @@ public partial class CharacterWorkspace : HSplitContainer
             if (model.Length == 0) { _status.Text = "Write a character's name, or choose one below the box."; return; }
             var dump = Dump();
             _status.Text = $"Reading {model}'s model...";
-            Task.Run(() => (Fit: ActorLooks.Fit(dump, actor, model), Variation: ActorLooks.Variation(dump, actor, model))).ContinueWith(done => Callable.From(() => Try(() =>
+            Task.Run(() => (Fit: ActorLooks.Fit(dump, actor, model), Variation: ActorLooks.Variation(dump, actor, model),
+                Same: ActorLooks.SameModel(dump, actor, model))).ContinueWith(done => Callable.From(() => Try(() =>
             {
                 if (done.IsFaulted)
                 {
@@ -577,8 +579,12 @@ public partial class CharacterWorkspace : HSplitContainer
                 bool pictures = ActorLooks.Read(_project, actor).Skin.Count > 0;
                 ActorLooks.SetModel(_project, actor, model);
                 _status.Text = $"{actor} wears {model}'s model in your mod."
-                    + (done.Result.Variation.Components.Count + done.Result.Variation.Rows.Count > 0
-                        ? $" Its colour variation comes with it, as {model}'s differs from {actor}'s." : "")
+                    + (done.Result.Same
+                        ? done.Result.Variation.Components.Count + done.Result.Variation.Rows.Count > 0
+                            ? $" It is the model {actor} already wears: only its colour variation changes, which may be hard to see."
+                            : $" It is the model {actor} already wears, in the same colours: nothing will look different."
+                        : done.Result.Variation.Components.Count + done.Result.Variation.Rows.Count > 0
+                            ? $" Its colour variation comes with it, as {model}'s differs from {actor}'s." : "")
                     + string.Concat(done.Result.Variation.Notes.Select(note => $" {Capital(note)}."))
                     + (pictures ? " Your pictures are no longer used; their files stay." : "");
                 Refill();
@@ -604,7 +610,7 @@ public partial class CharacterWorkspace : HSplitContainer
                 if (looked % 20 == 0)
                     Callable.From(() => { if (!cancel.IsCancellationRequested) _status.Text = $"Looked at {looked} of {candidates.Count} models..."; })
                         .CallDeferred();
-            }, cancel.Token)).ContinueWith(done => Callable.From(() =>
+            }, cancel.Token).Select(fit => (fit, ActorLooks.SameModel(dump, actor, fit))).ToList()).ContinueWith(done => Callable.From(() =>
             {
                 if (cancel.IsCancellationRequested || !IsInstanceValid(found)) return;
                 search.Disabled = false;
@@ -614,10 +620,15 @@ public partial class CharacterWorkspace : HSplitContainer
                     return;
                 }
                 found.Clear();
-                foreach (string fit in done.Result) found.AddItem(fit);
+                foreach (var (fit, same) in done.Result)
+                {
+                    found.AddItem(same ? $"{fit}   (the same model: colours only)" : fit);
+                    found.SetItemMetadata(found.ItemCount - 1, fit);
+                }
                 _status.Text = done.Result.Count == 0
                     ? $"No other character's model has every bone {actor} uses."
-                    : $"{done.Result.Count} characters' models fit {actor}: choose one in the list, then Use this model.";
+                    : $"{done.Result.Count} characters' models fit {actor}, {done.Result.Count(fit => !fit.Item2)} of them another model "
+                        + "than its own (the others differ only in colour): choose one in the list, then Use this model.";
             }).CallDeferred());
         });
         back.Pressed += () => Try(() =>
