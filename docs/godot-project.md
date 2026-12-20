@@ -880,6 +880,21 @@ Command line: `ocarina-forge-godot character <dump>` lists the characters and th
 
 Code: `Forge.Project/CharacterProfile.cs` (`CharacterIndex`, `CharacterProfiles`), reusing `CharacterTalks.cs`, `GameFlow.cs`, `ModScripts.cs` and the importer's `ModelLocator` and `AnimationLocator`; addon `ocarina_forge_characters/CharacterPlugin.cs` and `CharacterWorkspace.cs`; `DialogWorkspace.OpenFlow` and `ScriptsWorkspace.OpenScript` are what its links call. Tests: `CharacterProfileTests.cs`, `ActorBehaviourTests.cs`, `CharacterEditsTests.cs`, `AinbTests.cs` (in the importer's tests, on a synthetic tree, `SyntheticAinb`) and `CharacterWorkspaceTests.cs` (one headless editor start that opens the tab, chooses a character and follows both links).
 
+### A character's look
+
+The Character tab's **Look** section changes how every one of a game actor looks, through Longshot's `changeActor` (the game's own actor, wherever the game places it; after the game's next start):
+
+- **Another character's model:** type a character's name (the box suggests the characters the maps place) or a model's (`Octorok`, or `<project>.<fmdb>`), then **Use this model**. Forge reads the model from the dump first: a name the dump has no model of is refused, and the bones of the actor's skeleton the model lacks are named. Longshot leaves the model out when one of those is a bone the actor's animations or parts use (its log says which), so a model of another body (a Goron's on a Kokiri) is likely to be left out. Exported as `model: modelOf("<name>")` (imported as `gameModel`, since the ground pickups' lines import `modelOf` too). Nothing of the game ships.
+- **Your pictures on its own model:** the list is the texture names its model's materials give (`_Alb` the colours, `_Nrm` normals, `_Rgh` roughness, `_AO` shading, `_Emm` glow). Choose one, then **Use a PNG for the chosen texture…** (any size; the game's own is the one its UVs were painted for), or **Start from the game's picture**, which saves the project's copy of that texture as a PNG to paint over. **Give the chosen texture back the game's picture** drops it. Exported as `skin: { "<texture>": "skins/<actor>/<texture>.png" }`; Longshot makes the game's textures of the PNGs on the player's PC, BC7 in the texture's own colour space.
+- **One or the other:** Longshot refuses a `changeActor` with both `model` and `skin`, so choosing one drops the other (the PNG files stay). **Back to the game's look** drops both.
+- Kept in `res://looks/<actor>.json` (names and your choices) and the PNGs in `res://looks/<actor>/`, outside `mod/`, so the export writes them rather than copying the folder.
+- **A picture that began as the game's** is marked with the PNG's hash when it is saved. Exported unchanged, it is left out (it would be the game's picture, shipped); painted over, it is exported with a warning not to share the mod.
+- **Longshot's limits, checked before an export:** PNG only (a JPEG named `.png` is refused), not interlaced, at most 4096 pixels a side, at most 32 pictures an actor. A texture name the actor's model does not have is left out with a warning.
+- **One `changeActor` an actor a mod** (Longshot's rule): the look and your clips of one actor go out in one call (`ActorChanges.Module`). With another model, your clips must still move bones that model has.
+- **Not yet seen in the game**, either way: Longshot's own runs drew `changeActor` models (adult Link with Dark Link's), and no skin of a game actor has been run. Godot does not show the look: the model scene keeps the game's.
+
+Code: `Forge.Project/ActorLooks.cs` (the store, the checks, the export), `Forge.Project/ActorChanges.cs` (the content module's `changeActor` lines), `CharacterProfile.Textures`; addon `CharacterWorkspace.DrawLook`, `LongshotExport` (looks and clips into one module). Tests: `ActorLooksTests`.
+
 ### Your own clips
 
 A character's **Animations** section on the Character tab holds **your clips** under the game's. Each one plays in place of the game's clip of its name (`Wait`, `Walk`...) on every one of that actor in the game, once the mod is exported and the game started again. They are made with Godot's own animation tools; Forge adds only what Godot lacks.

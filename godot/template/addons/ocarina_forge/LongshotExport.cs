@@ -158,7 +158,19 @@ internal static class LongshotExport
         files.AddRange(mapFiles.Files);
         var modManifest = ModOverlay.AddAliases(files, overlay.Manifest, mapFiles.Aliases);
         modManifest = ModOverlay.AddContent(files, modManifest, GroundPickups.Module(pickups));
-        // The clips made in Godot's animation editor, as the game's animation files, each given to its actor.
+        // The game's actors changed on the Character tab: their look (another game model, or the mod's pictures) and the
+        // clips made in Godot's animation editor, as the game's animation files. One changeActor an actor.
+        var actorChanges = new List<ActorChange>();
+        if (ActorLooks.Actors(projectDir).Count > 0)
+        {
+            if (noContent is not null) warnings.Add($"Your looks ({ActorLooks.Folder}) are left out: {noContent}.");
+            else
+            {
+                var looks = ActorLooks.Collect(dump, projectDir, warnings);
+                files.AddRange(looks.Files);
+                actorChanges.AddRange(looks.Changes);
+            }
+        }
         if (ActorAnimations.Actors(projectDir).Count > 0)
         {
             if (noContent is not null)
@@ -170,9 +182,10 @@ internal static class LongshotExport
                     builder = LongshotBuilder.Find(accept: found => LongshotBuilder.Has(found, ActorAnimations.Command))?.Program ?? "";
                 var clips = AnimationExport.Collect(dump, projectDir, builder, warnings);
                 files.AddRange(clips.Files);
-                modManifest = ModOverlay.AddContent(files, modManifest, clips.Module);
+                actorChanges.AddRange(clips.Changes);
             }
         }
+        if (actorChanges.Count > 0) modManifest = ModOverlay.AddContent(files, modManifest, ActorChanges.Module(actorChanges));
         // Each copy, once picked up, is not dropped again.
         modManifest = ModOverlay.AddScript(files, modManifest, GroundPickups.ScriptPath, GroundPickups.Script(pickups),
             GroundPickups.ScriptPermissions, [.. pickups.Where(pickup => pickup.Id is not null).Select(GroundPickups.Flag)]);

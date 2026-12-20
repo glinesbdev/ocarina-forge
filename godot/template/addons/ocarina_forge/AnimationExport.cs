@@ -227,10 +227,11 @@ internal static class AnimationExport
     // ---------------------------------------------------------------- in an export
 
     /// <summary>
-    /// The game's animation files of the project's clips, by their path in the mod, and the content module's lines that
-    /// give them to their actors. A clip that cannot be in the game is left out, with the reason as a warning.
+    /// The game's animation files of the project's clips, by their path in the mod, and each actor's files for its
+    /// <c>changeActor</c> (<see cref="ActorChanges"/>). A clip that cannot be in the game is left out, with the reason as
+    /// a warning.
     /// </summary>
-    public static (List<(string Path, byte[] Data)> Files, string Module) Collect(DumpFolder dump, string projectDir,
+    public static (List<(string Path, byte[] Data)> Files, List<ActorChange> Changes) Collect(DumpFolder dump, string projectDir,
         string builder, List<string> warnings)
     {
         var files = new List<(string Path, byte[] Data)>();
@@ -329,7 +330,7 @@ internal static class AnimationExport
         if (fromGame.Count > 0)
             warnings.Add($"{string.Join(", ", fromGame)} began as copies of the game's clips and hold the game's curves: do not "
                 + "share this mod.");
-        return (files, ActorAnimations.Module(given));
+        return (files, [.. given.Select(item => new ActorChange(item.Actor, Clips: item.Files))]);
     }
 
     /// <summary>
