@@ -523,6 +523,152 @@ public partial class CharacterWorkspace : HSplitContainer
         Into.AddChild(filter);
         Into.AddChild(clips);
         Into.AddChild(Wrapped("Lengths assume the game's 30 frames a second."));
+        if (Godot.FileAccess.FileExists(scene)) DrawOwnClips(profile, scene, clips);
+    }
+
+    /// <summary>
+    /// The project's own clips of the actor (<see cref="ActorAnimations"/>). They are made, changed and played in Godot's
+    /// own Animation panel, as the library <c>mod</c> of the model scene's AnimationPlayer; Forge adds only what Godot
+    /// lacks: a game clip copied to change, clips of another program's file moved onto this skeleton by bone name, and
+    /// the export to the game's files.
+    /// </summary>
+    void DrawOwnClips(CharacterProfile profile, string scene, ItemList gameClips)
+    {
+        string actor = profile.Gyaml;
+        var names = profile.Clips.Select(clip => clip.Name).ToHashSet(StringComparer.Ordinal);
+        Into.AddChild(new HSeparator());
+        Into.AddChild(Wrapped($"Your clips. Each plays in place of the game's clip of its name, on every {actor}, once the mod is "
+            + "exported and the game started again. Make and change them in Godot's Animation panel, in its library \"mod\": the "
+            + "library \"\" is the game's, and a reimport writes it again. Only the bones' position, rotation and scale reach the game. "
+            + "Save the scene (Ctrl+S) to keep them."));
+        var own = new ItemList { CustomMinimumSize = new Vector2(0, 120), SizeFlagsHorizontal = SizeFlags.ExpandFill };
+        void Refill()
+        {
+            own.Clear();
+            string path = ActorAnimations.LibraryPath(actor);
+            if (!ResourceLoader.Exists(path) || ResourceLoader.Load<AnimationLibrary>(path) is not { } library) return;
+            foreach (var name in library.GetAnimationList().Select(item => item.ToString()).Order(StringComparer.Ordinal))
+            {
+                var clip = library.GetAnimation(name);
+                string note = !names.Contains(name) ? "   not a clip the game plays: left out of the mod"
+                    : clip.HasMeta(ActorAnimations.FromGameMeta) ? "   from the game's: not to share" : "";
+                own.AddItem($"{name}   {clip.Length:0.##} s{(clip.LoopMode == Animation.LoopModeEnum.None ? "" : ", loops")}{note}");
+                own.SetItemMetadata(own.ItemCount - 1, name);
+            }
+        }
+        string Chosen(ItemList list) => list.GetSelectedItems() is { Length: > 0 } at ? list.GetItemMetadata(at[0]).AsString() : "";
+
+        var edit = new Godot.Button
+        {
+            Text = "Edit your clips in Godot's animation editor",
+            TooltipText = $"Opens {scene}, puts your library \"mod\" on its AnimationPlayer and selects it. New clips: the Animation "
+                + "panel's Animation menu, New, in the library \"mod\"; key a bone by selecting it on the skeleton.",
+        };
+        edit.Pressed += () => Try(() => EditOwn(scene, actor, Chosen(own)));
+        own.ItemActivated += at => Try(() => EditOwn(scene, actor, own.GetItemMetadata((int)at).AsString()));
+        var copy = new Godot.Button
+        {
+            Text = "Copy the chosen game clip to yours",
+            TooltipText = "A copy of the game's clip chosen above, under its name, to change. It holds the game's curves: a mod with it is not to share.",
+        };
+        copy.Pressed += () => Try(() =>
+        {
+            string clip = Chosen(gameClips);
+            if (clip.Length == 0) { _status.Text = "Choose one of the game's clips above first."; return; }
+            _status.Text = AnimationExport.CopyGameClip(actor, clip);
+            Refill();
+        });
+
+        var open = new EditorFileDialog
+        {
+            Title = "Choose a file Godot imported: a glTF, FBX or Blender scene, or an animation library",
+            Access = EditorFileDialog.AccessEnum.Resources, FileMode = EditorFileDialog.FileModeEnum.OpenFile,
+            Filters = ["*.glb, *.gltf, *.fbx, *.blend ; Scenes", "*.tres, *.res ; Animations and animation libraries"],
+        };
+        open.FileSelected += file => Try(() =>
+        {
+            var root = ResourceLoader.Load<PackedScene>(scene).Instantiate();
+            try
+            {
+                var skeleton = root.FindChildren("*", "Skeleton3D", true, false).OfType<Skeleton3D>().FirstOrDefault()
+                    ?? throw new InvalidOperationException($"{scene} has no skeleton.");
+                _status.Text = AnimationExport.AddFromFile(skeleton, actor, file);
+            }
+            finally { root.Free(); }
+            Refill();
+        });
+        var add = new Godot.Button
+        {
+            Text = "Add clips from a file…",
+            TooltipText = "Clips made in another program: put the file in the project, so Godot imports it, then choose it. "
+                + "Each clip's tracks are kept by bone name; a clip of a name you have replaces yours.",
+        };
+        add.Pressed += () => open.PopupCenteredRatio(0.6f);
+
+        var save = new EditorFileDialog
+        {
+            Title = "Save the model for another program (a glTF)",
+            Access = EditorFileDialog.AccessEnum.Resources, FileMode = EditorFileDialog.FileModeEnum.SaveFile,
+            Filters = ["*.glb ; glTF binary"], CurrentFile = actor + ".glb", CurrentDir = ActorAnimations.Folder,
+        };
+        save.FileSelected += file => Try(() =>
+        {
+            var root = ResourceLoader.Load<PackedScene>(scene).Instantiate();
+            try { _status.Text = AnimationExport.ExportForBlender(root, file); }
+            finally { root.Free(); }
+        });
+        var blender = new Godot.Button
+        {
+            Text = "Save the model for Blender…",
+            TooltipText = "Godot's glTF exporter: the model on its skeleton, in the bone names your clips use. It is your game's model: keep it on this PC.",
+        };
+        blender.Pressed += () =>
+        {
+            DirAccess.MakeDirRecursiveAbsolute(ProjectSettings.GlobalizePath(ActorAnimations.Folder));
+            save.PopupCenteredRatio(0.6f);
+        };
+
+        var buttons = new HFlowContainer();
+        foreach (var button in new Control[] { edit, copy, add, blender }) buttons.AddChild(button);
+        Into.AddChild(buttons);
+        Into.AddChild(own);
+        Into.AddChild(open);
+        Into.AddChild(save);
+        Refill();
+    }
+
+    /// <summary>
+    /// Opens the model scene with the actor's library on its AnimationPlayer and selects the player, so Godot's own
+    /// Animation panel edits the clips. The scene is marked changed, so saving it keeps the library's place and its clips.
+    /// </summary>
+    void EditOwn(string scene, string actor, string clip)
+    {
+        var editor = EditorInterface.Singleton;
+        if (editor.GetEditedSceneRoot()?.SceneFilePath != scene) editor.OpenSceneFromPath(scene);
+        Callable.From(() =>
+        {
+            var root = editor.GetEditedSceneRoot();
+            var player = root?.FindChildren("*", "AnimationPlayer", true, false).OfType<AnimationPlayer>().FirstOrDefault();
+            if (player is null)
+            {
+                _status.Text = "The model scene has no AnimationPlayer.";
+                return;
+            }
+            if (!AnimationExport.Attach(player, actor))
+            {
+                _status.Text = $"The AnimationPlayer has another library named \"{ActorAnimations.Library}\". Remove it in the "
+                    + "Animation panel's Manage Animations, then try again.";
+                return;
+            }
+            editor.MarkSceneAsUnsaved();
+            editor.SetMainScreenEditor("3D");
+            string name = $"{ActorAnimations.Library}/{clip}";
+            if (clip.Length > 0 && player.HasAnimation(name)) player.AssignedAnimation = name;
+            editor.GetSelection().Clear();
+            editor.GetSelection().AddNode(player);
+            editor.EditNode(player);
+            _status.Text = $"Your clips are the library \"{ActorAnimations.Library}\" in the Animation panel. Save the scene to keep them.";
+        }).CallDeferred();
     }
 
     /// <summary>
