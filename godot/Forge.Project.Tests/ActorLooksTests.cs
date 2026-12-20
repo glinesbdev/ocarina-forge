@@ -142,6 +142,25 @@ public sealed class ActorLooksTests : IDisposable
     }
 
     [Fact]
+    public void AModelComesWithItsColourVariation()
+    {
+        // Npc_Kokiri_007_Child and _008 share one model and differ by a variation frame: modelOf alone changed nothing in
+        // a game run (2026-12-19), so the frame goes with it, in the component and the row.
+        var frame = new Dictionary<string, object> { ["ModelVariationAnims/0/Frame"] = 1.0 };
+        string module = ActorChanges.Module([new ActorChange("Npc_Kokiri_008_Child", Model: "Npc_Kokiri_007_Child",
+            Components: new Dictionary<string, IReadOnlyDictionary<string, object>> { ["ModelInfo"] = frame },
+            Rows: new Dictionary<string, IReadOnlyDictionary<string, object>> { ["GameActorInfo"] = frame })]);
+        Assert.Contains("changeActor({ actor: \"Npc_Kokiri_008_Child\", model: gameModel(\"Npc_Kokiri_007_Child\"), "
+            + "components: { ModelInfo: { \"ModelVariationAnims/0/Frame\": 1 } }, "
+            + "rows: { GameActorInfo: { \"ModelVariationAnims/0/Frame\": 1 } } });", module);
+        // (an actor without a pack in the dump, as the synthetic tree: nothing to carry)
+        var (components, rows, notes) = ActorLooks.Variation(_dump, "Npc_Tree", "Obj_Tree");
+        Assert.Empty(components);
+        Assert.Empty(rows);
+        Assert.Empty(notes);
+    }
+
+    [Fact]
     public void OneChangeActorAnActorHoldsItsLookAndItsClips()
     {
         // Longshot takes one changeActor an actor a mod, so the Look section's and the clips' go into one call.

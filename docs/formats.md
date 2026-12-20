@@ -688,6 +688,16 @@ Longshot's 24. Longshot nightly-1542's `mod test` accepted these declarations an
   (`Bool64bitKey`, `ResetTypeValue` 24); Forge does not place pickups yet.
 - `Obj_Dungeon_SmallKey` counts only in a map with a dungeon (`DungeonParam`).
 
+### A model's colour variation
+
+Several characters share one model and differ only by a **colour variation**: a material animation (`.fmab`) drawn at a frame. `Npc_Kokiri_007_Child` and `Npc_Kokiri_008_Child` both use `Npc_Kokiri_MC_003` (the same ModelInfo project and FMDB) and look different because of the frame (read from the v3.2.0 dump, 2026-12-20). The variation is kept in three places, which agree for each actor:
+
+- the **ModelInfo component**: `ModelVariationAnims: [{ Fmab: "Work/Model/CmnTex/.../CmnTex_Chara_Npc_Kokiri_MC_003_Color.fmab", Frame: 1 }]` (007), `Frame: 0` (008);
+- the **RSDB/ActorInfo row**: `ModelVariationFmabName: CmnTex_Chara_Npc_Kokiri_MC_003_Color`, and `ModelVariationFmabFrame: 1` on 007 (008's row has no `ModelVariationFmabFrame`: frame 0 is left out);
+- the **RSDB/GameActorInfo row**: `ModelVariationAnims: [{ Fmab, Frame, IsPlay: true }]`, as the component.
+
+Which one the game reads has not been seen. Longshot's `modelOf` sets only the model's project and FMDB, so an actor given another character's model keeps its own variation: a game run (2026-12-19) gave 008 007's model and nothing changed. Forge's Look section carries the chosen character's variation into the component and the rows (`ActorLooks.Variation`), only at paths the actor's own files have, since Longshot sets a row's fields only where the row has them. Longshot's own test vectors set `ModelVariationAnims/0/Frame` in ModelInfo and `ModelVariationFmabFrame` in ActorInfo on an item.
+
 ## Actor placement
 
 Fields the editor treats as the actor header:

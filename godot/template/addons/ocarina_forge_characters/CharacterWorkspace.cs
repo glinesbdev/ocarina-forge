@@ -562,21 +562,24 @@ public partial class CharacterWorkspace : HSplitContainer
             if (model.Length == 0) { _status.Text = "Write a character's name, or choose one below the box."; return; }
             var dump = Dump();
             _status.Text = $"Reading {model}'s model...";
-            Task.Run(() => ActorLooks.Fit(dump, actor, model)).ContinueWith(done => Callable.From(() => Try(() =>
+            Task.Run(() => (Fit: ActorLooks.Fit(dump, actor, model), Variation: ActorLooks.Variation(dump, actor, model))).ContinueWith(done => Callable.From(() => Try(() =>
             {
                 if (done.IsFaulted)
                 {
                     _status.Text = $"{model}'s model could not be read. {done.Exception?.GetBaseException().Message}";
                     return;
                 }
-                if (!done.Result.Fits)
+                if (!done.Result.Fit.Fits)
                 {
-                    _status.Text = done.Result.Why(actor) + " Find models that fit lists the ones that have them.";
+                    _status.Text = done.Result.Fit.Why(actor) + " Find models that fit lists the ones that have them.";
                     return;
                 }
                 bool pictures = ActorLooks.Read(_project, actor).Skin.Count > 0;
                 ActorLooks.SetModel(_project, actor, model);
                 _status.Text = $"{actor} wears {model}'s model in your mod."
+                    + (done.Result.Variation.Components.Count + done.Result.Variation.Rows.Count > 0
+                        ? $" Its colour variation comes with it, as {model}'s differs from {actor}'s." : "")
+                    + string.Concat(done.Result.Variation.Notes.Select(note => $" {Capital(note)}."))
                     + (pictures ? " Your pictures are no longer used; their files stay." : "");
                 Refill();
             })).CallDeferred());

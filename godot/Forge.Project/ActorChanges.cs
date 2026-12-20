@@ -10,8 +10,11 @@ namespace OcarinaForge.Project;
 /// <param name="Model">A game model by an actor's or model's name (<c>modelOf</c>), or null.</param>
 /// <param name="Skin">Texture names of the actor's own model and the mod's PNG in their place, or null.</param>
 /// <param name="Clips">The mod's animation files, played after the game's, or null.</param>
+/// <param name="Components">Paths in the actor's component files and their values (<c>components</c>), by component.</param>
+/// <param name="Rows">Paths in the actor's rows and their values (<c>rows</c>), by table (<c>ActorInfo</c>, <c>GameActorInfo</c>).</param>
 public sealed record ActorChange(string Actor, string? Model = null, IReadOnlyList<(string Texture, string File)>? Skin = null,
-    IReadOnlyList<string>? Clips = null);
+    IReadOnlyList<string>? Clips = null, IReadOnlyDictionary<string, IReadOnlyDictionary<string, object>>? Components = null,
+    IReadOnlyDictionary<string, IReadOnlyDictionary<string, object>>? Rows = null);
 
 /// <summary>
 /// The content module's <c>changeActor</c> lines. Longshot takes one <c>changeActor</c> an actor a mod, so what the Look
@@ -26,7 +29,8 @@ public static class ActorChanges
         {
             merged.TryGetValue(change.Actor, out var had);
             merged[change.Actor] = new ActorChange(change.Actor, change.Model ?? had?.Model,
-                Join(had?.Skin, change.Skin), Join(had?.Clips, change.Clips));
+                Join(had?.Skin, change.Skin), Join(had?.Clips, change.Clips),
+                Merge(had?.Components, change.Components), Merge(had?.Rows, change.Rows));
         }
         var lines = merged.Values.Select(Line).Where(line => line.Length > 0).ToList();
         if (lines.Count == 0) return "";
@@ -46,6 +50,17 @@ public static class ActorChanges
         return module.ToString();
     }
 
+    static IReadOnlyDictionary<string, IReadOnlyDictionary<string, object>>? Merge(
+        IReadOnlyDictionary<string, IReadOnlyDictionary<string, object>>? a, IReadOnlyDictionary<string, IReadOnlyDictionary<string, object>>? b)
+    {
+        if (a is null || b is null) return a ?? b;
+        var merged = a.ToDictionary(pair => pair.Key, pair => (IReadOnlyDictionary<string, object>)pair.Value.ToDictionary());
+        foreach (var (key, paths) in b)
+            merged[key] = merged.TryGetValue(key, out var had) ? had.Concat(paths).GroupBy(pair => pair.Key)
+                .ToDictionary(group => group.Key, group => group.Last().Value) : paths;
+        return merged;
+    }
+
     static IReadOnlyList<T>? Join<T>(IReadOnlyList<T>? a, IReadOnlyList<T>? b) =>
         a is null ? b : b is null ? a : [.. a, .. b];
 
@@ -55,10 +70,22 @@ public static class ActorChanges
         if (change.Model is not null) fields.Add($"model: gameModel({Quote(change.Model)})");
         else if (change.Skin is { Count: > 0 } skin)
             fields.Add("skin: { " + string.Join(", ", skin.Select(item => $"{Quote(item.Texture)}: {Quote(item.File)}")) + " }");
+        if (Fields(change.Components) is { } components) fields.Add($"components: {components}");
+        if (Fields(change.Rows) is { } rows) fields.Add($"rows: {rows}");
         if (change.Clips is { Count: > 0 } clips)
             fields.Add("animations: [" + string.Join(", ", clips.Select(file => $"{{ file: {Quote(file)}, order: \"last\" }}")) + "]");
         return fields.Count == 0 ? "" : $"changeActor({{ actor: {Quote(change.Actor)}, {string.Join(", ", fields)} }});";
     }
 
     static string Quote(string text) => JsonSerializer.Serialize(text);
+
+    /// <summary><c>{ ModelInfo: { "ModelVariationAnims/0/Frame": 1 } }</c>, in the names' order, or null when empty.</summary>
+    static string? Fields(IReadOnlyDictionary<string, IReadOnlyDictionary<string, object>>? groups)
+    {
+        var parts = (groups ?? new Dictionary<string, IReadOnlyDictionary<string, object>>())
+            .Where(group => group.Value.Count > 0).OrderBy(group => group.Key, StringComparer.Ordinal)
+            .Select(group => $"{group.Key}: {{ " + string.Join(", ", group.Value.OrderBy(pair => pair.Key, StringComparer.Ordinal)
+                .Select(pair => $"{Quote(pair.Key)}: {JsonSerializer.Serialize(pair.Value)}")) + " }").ToList();
+        return parts.Count == 0 ? null : "{ " + string.Join(", ", parts) + " }";
+    }
 }

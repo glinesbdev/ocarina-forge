@@ -274,6 +274,124 @@ public static class ActorLooks
             [.. bones.Named.Where(bone => !has.Contains(bone) && !bones.Moved.Contains(bone)).Order(StringComparer.Ordinal)]);
     }
 
+    /// <summary>
+    /// The colour variation of <paramref name="source"/>'s model, for <paramref name="actor"/> given that model. A model
+    /// is drawn with a material animation at a frame (its <c>ModelVariationAnims</c>: Npc_Kokiri_007_Child and _008 share
+    /// one model, at frames 1 and 0), kept in three places: the ModelInfo component, the ActorInfo row
+    /// (<c>ModelVariationFmabName</c>, <c>ModelVariationFmabFrame</c>) and the GameActorInfo row. Which one the game reads has
+    /// not been seen, so each that differs is set; only at paths the actor already has, as Longshot sets a row's fields
+    /// where the row has them (and a change it refuses takes the actor's whole change with it).
+    /// </summary>
+    /// <returns>The components' and rows' paths and values, and what could not be carried.</returns>
+    public static (Dictionary<string, IReadOnlyDictionary<string, object>> Components,
+        Dictionary<string, IReadOnlyDictionary<string, object>> Rows, List<string> Notes) Variation(DumpFolder dump, string actor,
+        string source)
+    {
+        var components = new Dictionary<string, IReadOnlyDictionary<string, object>>(StringComparer.Ordinal);
+        var rows = new Dictionary<string, IReadOnlyDictionary<string, object>>(StringComparer.Ordinal);
+        var notes = new List<string>();
+        if (ModelInfo(dump, source) is not { } from)
+        {
+            // (a model's name, not an actor's: its first frame, as the game draws a model without a variation)
+            return (components, rows, notes);
+        }
+        var own = ModelInfo(dump, actor) ?? [];
+        var paths = new Dictionary<string, object>(StringComparer.Ordinal);
+        Anims(Variations(own), Variations(from), paths);
+        if (paths.Count > 0) components["ModelInfo"] = paths;
+        int ownCount = Variations(own).Count, fromCount = Variations(from).Count;
+        if (fromCount > ownCount)
+            notes.Add($"{source}'s model has {fromCount} colour variations and {actor} names {ownCount}: only the first "
+                + $"{ownCount} are carried");
+        else if (fromCount < ownCount)
+            notes.Add($"{actor} keeps {ownCount - fromCount} colour variations of its own model, which {source}'s does not name: "
+                + "look at it in the game");
+
+        if (Row(dump, "GameActorInfo", actor) is { } gameOwn && Row(dump, "GameActorInfo", source) is { } gameFrom)
+        {
+            var row = new Dictionary<string, object>(StringComparer.Ordinal);
+            Anims(Variations(gameOwn), Variations(gameFrom), row);
+            if (row.Count > 0) rows["GameActorInfo"] = row;
+        }
+        if (Row(dump, "ActorInfo", actor) is { } infoOwn && Row(dump, "ActorInfo", source) is { } infoFrom)
+        {
+            var row = new Dictionary<string, object>(StringComparer.Ordinal);
+            foreach (string key in new[] { "ModelVariationFmabName", "ModelVariationFmabFrame" })
+            {
+                object? want = Plain(infoFrom.GetValueOrDefault(key)), have = Plain(infoOwn.GetValueOrDefault(key));
+                if (Equals(want, have) || want is null) continue;
+                if (have is null)
+                    notes.Add($"{actor}'s row of RSDB/ActorInfo has no {key} for {source}'s {want}, and Longshot sets only the "
+                        + "fields a row has: if the game reads the colour from there, it stays as it was");
+                else row[key] = want;
+            }
+            if (row.Count > 0) rows["ActorInfo"] = row;
+        }
+        return (components, rows, notes);
+    }
+
+    static List<Dictionary<string, object?>> Variations(Dictionary<string, object?> holder) =>
+        (holder.GetValueOrDefault("ModelVariationAnims") as List<object?> ?? []).OfType<Dictionary<string, object?>>().ToList();
+
+    /// <summary>The paths of <c>ModelVariationAnims</c> where <paramref name="from"/> differs, at the indices both have.</summary>
+    static void Anims(List<Dictionary<string, object?>> own, List<Dictionary<string, object?>> from, Dictionary<string, object> paths)
+    {
+        for (int i = 0; i < Math.Min(own.Count, from.Count); i++)
+            foreach (string key in new[] { "Fmab", "Frame" })
+            {
+                object? want = Plain(from[i].GetValueOrDefault(key)), have = Plain(own[i].GetValueOrDefault(key));
+                if (want is not null && have is not null && !Equals(want, have)) paths[$"ModelVariationAnims/{i}/{key}"] = want;
+            }
+    }
+
+    /// <summary>A BYML value as a JSON one: a text, or a number (a float as a double, so 1 and 1.0 compare equal).</summary>
+    static object? Plain(object? value) => value switch
+    {
+        string text => text,
+        float f => (double)f,
+        double d => d,
+        int i => (double)i,
+        long l => (double)l,
+        uint u => (double)u,
+        BymlU32 u => (double)u.Value,
+        _ => null,
+    };
+
+    /// <summary>The actor's ModelInfo component, through its <c>$parent</c> chain, or null.</summary>
+    static Dictionary<string, object?>? ModelInfo(DumpFolder dump, string actor)
+    {
+        if (!ValidName(actor)) return null;
+        string pack = $"Pack/Actor/{actor}.pack.zs";
+        if (!dump.Exists(pack)) pack = pack[..^3];
+        if (!dump.Exists(pack)) return null;
+        try
+        {
+            var files = new SarcArchive(dump.Read(pack));
+            return ActorBehaviour.Components(files, actor).TryGetValue("ModelInfoRef", out var reference)
+                ? ActorFacter.Load(files, dump, reference) : null;
+        }
+        catch (ImportException) { return null; }
+    }
+
+    static readonly Dictionary<(string Dump, string Table), Dictionary<string, Dictionary<string, object?>>> Tables = [];
+
+    /// <summary>The actor's row of an RSDB table (<c>ActorInfo</c>, <c>GameActorInfo</c>), or null; tables kept for the session.</summary>
+    static Dictionary<string, object?>? Row(DumpFolder dump, string table, string actor)
+    {
+        Dictionary<string, Dictionary<string, object?>>? rows;
+        lock (Tables) Tables.TryGetValue((dump.Root, table), out rows);
+        if (rows is null)
+        {
+            rows = new Dictionary<string, Dictionary<string, object?>>(StringComparer.Ordinal);
+            string? file = dump.Files("RSDB", table + ".*").Order(StringComparer.Ordinal).FirstOrDefault();
+            if (file is not null && DataEdits.Find(dump, file) is { } found && Byml.Load(found.Data) is List<object?> list)
+                foreach (var row in list.OfType<Dictionary<string, object?>>())
+                    if (row.GetValueOrDefault("__RowId") is string id) rows[id] = row;
+            lock (Tables) Tables[(dump.Root, table)] = rows;
+        }
+        return rows.GetValueOrDefault(actor);
+    }
+
     static readonly Dictionary<(string Dump, string Model), HashSet<string>?> Skeletons = [];
 
     /// <summary>The bone names of a game model's skeleton, null when the dump has no such model; kept for the session.</summary>
@@ -337,7 +455,12 @@ public static class ActorLooks
                     warnings.Add($"{shown}: {fit.Why(actor)} So the model is left out of the export.");
                     continue;
                 }
-                changes.Add(new ActorChange(actor, Model: model));
+                // (with the colour variation of the actor the model was chosen by: modelOf alone keeps the actor's own, and
+                // two characters of one model then look the same: a game run, 2026-12-19, Kokiri 007's model on 008)
+                var (components, rows, notes) = Variation(dump, actor, model);
+                foreach (string note in notes) warnings.Add($"{shown}: {note}.");
+                changes.Add(new ActorChange(actor, Model: model, Components: components.Count > 0 ? components : null,
+                    Rows: rows.Count > 0 ? rows : null));
                 given.Add(actor);
                 continue;
             }
