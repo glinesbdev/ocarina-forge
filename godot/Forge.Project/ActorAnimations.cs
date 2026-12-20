@@ -33,6 +33,36 @@ public static class ActorAnimations
 
     public static string LibraryPath(string actor) => $"{Folder}/{actor}.tres";
 
+    /// <summary>A bone animation's flag: its rotation is a quaternion. Without it the game reads the rotation as Euler angles.</summary>
+    public const uint QuaternionFlag = 1u << 20;
+
+    /// <summary>
+    /// The animation file with each bone whose rotation is a quaternion marked so (<see cref="QuaternionFlag"/>), as the
+    /// game's own files mark theirs. Longshot's <c>mod anim</c> writes every rotation as a quaternion (the bone's byte at
+    /// 0x2D is 4) without the mark until MagicBeanDev/Longshot#4344, so the game turned the bones as Euler angles and a
+    /// character tipped over (a game run, 2026-12-19). A file already marked is returned as it is.
+    /// </summary>
+    public static byte[] MarkQuaternions(byte[] file)
+    {
+        const int Clip = 0x50, Bone = 0x38;
+        if (file.Length < 0x68 || !file.AsSpan(0, 8).SequenceEqual("FRES    "u8)) return file;
+        long array = BitConverter.ToInt64(file, 0x58);
+        for (long at = array; at > 0 && at + Clip <= file.Length && file.AsSpan((int)at, 4).SequenceEqual("FSKA"u8); at += Clip)
+        {
+            long bones = BitConverter.ToInt64(file, (int)at + 0x28);
+            int count = BitConverter.ToUInt16(file, (int)at + 0x4C);
+            for (int i = 0; i < count; i++)
+            {
+                long bone = bones + (long)i * Bone;
+                if (bone <= 0 || bone + Bone > file.Length) break;
+                uint flags = BitConverter.ToUInt32(file, (int)bone + 0x28);
+                if ((flags & 0x10) != 0 && file[bone + 0x2D] == 4)
+                    BitConverter.TryWriteBytes(file.AsSpan((int)bone + 0x28, 4), flags | QuaternionFlag);
+            }
+        }
+        return file;
+    }
+
     /// <summary>The actors whose libraries the project has, by the files in <see cref="Folder"/>.</summary>
     public static List<string> Actors(string projectDir)
     {
@@ -114,7 +144,7 @@ public static class ActorAnimations
             }
             said = (stdout.Result + "\n" + stderr.Result).Trim();
             if (process.ExitCode != 0 || !File.Exists(output)) return null;
-            return File.ReadAllBytes(output);
+            return MarkQuaternions(File.ReadAllBytes(output));
         }
         catch (Exception ex) when (ex is IOException or InvalidOperationException or System.ComponentModel.Win32Exception)
         {

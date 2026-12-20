@@ -49,6 +49,50 @@ internal static class AnimationExport
         return true;
     }
 
+    /// <summary>
+    /// A humanoid rig's clips moved onto the character's skeleton (<see cref="HumanoidRetarget"/>), into the actor's
+    /// library. A file of one clip takes the name <paramref name="asClip"/> when one is given; otherwise a clip keeps its
+    /// name, or takes the file's when its name is Mixamo's every-clip name (<c>mixamo_com</c>).
+    /// </summary>
+    static string AddHumanoid(Skeleton3D rig, Node scene, Skeleton3D skeleton, string actor, string file, string? asClip,
+        bool? loop, bool travel)
+    {
+        var missing = HumanoidClips.MissingBody(game => HumanoidRetarget.Find(skeleton, game) >= 0);
+        if (missing.Count > 0)
+            return $"{file} is a humanoid's, but {actor} is not shaped as one: it has no {string.Join(", ", missing.Take(6))}"
+                + $"{(missing.Count > 6 ? ", ..." : "")}. Its clips can only be kept by bone name, so none was added.";
+        var clips = new List<(string Name, Animation Clip)>();
+        foreach (var player in scene.FindChildren("*", "AnimationPlayer", true, false).OfType<AnimationPlayer>())
+            foreach (var library in player.GetAnimationLibraryList())
+                clips.AddRange(Clips(player.GetAnimationLibrary(library)));
+        if (clips.Count == 0) return $"{file} has no animations.";
+        string stem = System.IO.Path.GetFileNameWithoutExtension(file);
+        var target = Library(actor);
+        var added = new List<string>();
+        var notes = new List<string>();
+        foreach (var (name, clip) in clips)
+        {
+            string named = clips.Count == 1 && !string.IsNullOrEmpty(asClip) ? asClip
+                : name.StartsWith("mixamo", StringComparison.OrdinalIgnoreCase) ? stem : name;
+            var made = HumanoidRetarget.Run(rig, clip, skeleton, ActorAnimations.Fps, travel, out var said);
+            if (made is null)
+            {
+                notes.Add($"{name} was left out: {said}");
+                continue;
+            }
+            if (loop is { } loops) made.LoopMode = loops ? Animation.LoopModeEnum.Linear : Animation.LoopModeEnum.None;
+            if (target.HasAnimation(named)) target.RemoveAnimation(named);
+            target.AddAnimation(named, made);
+            added.Add(named);
+            notes.Add(said);
+        }
+        if (added.Count == 0) return $"None of the clips of {file} could be put on {actor}: {string.Join("; ", notes)}.";
+        Save(target, ActorAnimations.LibraryPath(actor));
+        return $"Added {string.Join(", ", added)} to your clips, moved from a humanoid's rig onto {actor}'s skeleton "
+            + $"({string.Join("; ", notes.Distinct())}{(travel ? "" : "; kept in place")}). It plays only under the name of one "
+            + "of the game's clips.";
+    }
+
     /// <summary>A copy of one of the game's clips (the model's library, <see cref="ProjectPaths.Animations"/>), in the actor's library under the same name, to change.</summary>
     /// <param name="clip">The game's name of the clip; the model's library has it as <see cref="ProjectPaths.Safe"/> made it.</param>
     public static string CopyGameClip(string actor, string clip)
@@ -70,11 +114,15 @@ internal static class AnimationExport
 
     /// <summary>
     /// Adds the clips of a file Godot imported (a glTF, FBX or Blender scene, or an animation library) to the actor's.
-    /// Godot's own retargeting (a BoneMap to a SkeletonProfile) is made for humanoid rigs, and the game's skeletons are not
-    /// one profile, so a track is kept by its bone's name: the name Godot gives it here, or the game's (as Longshot's
-    /// <c>mod skeleton</c> names them), made Godot's.
+    /// A humanoid's rig (Mixamo's names, or Godot's humanoid profile's, as a BoneMap gives them) is moved onto the
+    /// character's skeleton bone by bone (<see cref="HumanoidRetarget"/>). Any other file's tracks are kept by their bone's
+    /// name: the name Godot gives it here, or the game's (as Longshot's <c>mod skeleton</c> names them), made Godot's.
     /// </summary>
-    public static string AddFromFile(Skeleton3D skeleton, string actor, string file)
+    /// <param name="asClip">For a humanoid's file of one clip: the game clip it is to play in place of (its name).</param>
+    /// <param name="loop">For a humanoid's clips: loop them (as the game clip they replace does), or leave them as they are.</param>
+    /// <param name="travel">For a humanoid's clips: keep the hips' movement across the ground, not only up and down.</param>
+    public static string AddFromFile(Skeleton3D skeleton, string actor, string file, string? asClip = null, bool? loop = null,
+        bool travel = false)
     {
         var resource = ResourceLoader.Load(file);
         var found = new List<(string Name, Animation Clip)>();
@@ -86,6 +134,10 @@ internal static class AnimationExport
                 var root = scene.Instantiate();
                 try
                 {
+                    // (a humanoid's rig: its clips are moved onto the character's skeleton by bone, not kept by name)
+                    if (root.FindChildren("*", "Skeleton3D", true, false).OfType<Skeleton3D>()
+                            .FirstOrDefault(rig => HumanoidClips.IsHumanoid(HumanoidRetarget.Bones(rig))) is { } rig)
+                        return AddHumanoid(rig, root, skeleton, actor, file, asClip, loop, travel);
                     foreach (var player in root.FindChildren("*", "AnimationPlayer", true, false).OfType<AnimationPlayer>())
                         foreach (var name in player.GetAnimationLibraryList())
                             found.AddRange(Clips(player.GetAnimationLibrary(name)));
