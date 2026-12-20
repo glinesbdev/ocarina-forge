@@ -22,6 +22,29 @@ public sealed record ActorLook(string? Model, IReadOnlyDictionary<string, string
     public bool IsEmpty => Model is null && Skin.Count == 0;
 }
 
+/// <summary>Whether a game model can be given to an actor (<see cref="ActorLooks.Fit"/>).</summary>
+/// <param name="Found">The dump has a model of that name.</param>
+/// <param name="Moved">Bones the actor's animations move that the model's skeleton lacks.</param>
+/// <param name="Named">Bones the actor's components name that the model's skeleton lacks.</param>
+public sealed record ModelFit(string Model, bool Found, IReadOnlyList<string> Moved, IReadOnlyList<string> Named)
+{
+    public bool Fits => Found && Moved.Count == 0 && Named.Count == 0;
+
+    /// <summary>Why it does not fit, as a sentence, or empty.</summary>
+    public string Why(string actor)
+    {
+        if (!Found) return $"The dump has no model for {Model}: give an actor's name (Enemy_Octorok) or a model's (Octorok).";
+        if (Fits) return "";
+        var parts = new List<string>();
+        if (Moved.Count > 0) parts.Add($"{Moved.Count} that {actor}'s animations move ({List(Moved)})");
+        if (Named.Count > 0) parts.Add($"{Named.Count} that its components name ({List(Named)})");
+        return $"{Model}'s skeleton lacks bones {actor} uses: {string.Join(", and ", parts)}. Longshot leaves such a model out, "
+            + $"and {actor}'s other changes (your clips) with it.";
+    }
+
+    static string List(IReadOnlyList<string> bones) => string.Join(", ", bones.Take(5)) + (bones.Count > 5 ? ", ..." : "");
+}
+
 /// <summary>
 /// The project's looks, <c>res://looks/&lt;actor&gt;.json</c> (names and the user's choices, nothing of the game's) with
 /// the actor's PNGs in <c>res://looks/&lt;actor&gt;/</c>. An export gives each actor its look with <c>changeActor</c>
@@ -168,29 +191,120 @@ public static class ActorLooks
     static string Hash(string file) => Convert.ToHexString(SHA256.HashData(System.IO.File.ReadAllBytes(file)));
 
     /// <summary>
-    /// What the user should know of giving <paramref name="actor"/> the game model <paramref name="model"/>: that the
-    /// dump has it, and the actor's bones its skeleton lacks (Longshot leaves the change out when a bone the actor uses is
-    /// missing). Empty when nothing is in the way.
+    /// The bones <paramref name="actor"/> uses that Longshot checks a model's skeleton for, from the dump: the bones its
+    /// animations move (each clip's tracks) and the bones its components name (any value under a key with <c>Bone</c> in
+    /// it, through each component file's <c>$parent</c> chain), each only when the actor's own model has it (Longshot
+    /// does not count a bone the game already does without). Null when the actor's own model is not known, as Longshot
+    /// then lets any model through.
     /// </summary>
-    public static List<string> CheckModel(DumpFolder dump, string actor, string model)
+    public static (IReadOnlySet<string> Moved, IReadOnlySet<string> Named)? UsedBones(DumpFolder dump, string actor)
     {
-        var said = new List<string>();
         var notes = new List<string>();
-        var other = ModelLocator.Find(dump, model, notes);
-        if (other is null)
-        {
-            said.Add($"the dump has no model for {model}: give an actor's name (Enemy_Octorok) or a model's (Octorok)");
-            return said;
-        }
         var own = ModelLocator.Find(dump, actor, notes);
-        if (own is null || own.Model.Skeleton.Count == 0) return said;
-        var has = other.Model.Skeleton.Select(bone => bone.Name).ToHashSet(StringComparer.Ordinal);
-        var lacks = own.Model.Skeleton.Select(bone => bone.Name).Where(bone => !has.Contains(bone)).ToList();
-        if (lacks.Count > 0)
-            said.Add($"{model}'s skeleton lacks {lacks.Count} of {actor}'s {own.Model.Skeleton.Count} bones "
-                + $"({string.Join(", ", lacks.Take(6))}{(lacks.Count > 6 ? ", ..." : "")}). Longshot leaves the model out when "
-                + $"one of them is a bone {actor}'s animations or parts use, and its log says which");
-        return said;
+        if (own is null || own.Model.Skeleton.Count == 0) return null;
+        new AnimationLocator(dump).Attach(actor, own, notes);
+        var has = own.Model.Skeleton.Select(bone => bone.Name).ToHashSet(StringComparer.Ordinal);
+        var moved = own.Model.Clips.SelectMany(clip => clip.Bones).Select(track => track.Bone)
+            .Where(has.Contains).ToHashSet(StringComparer.Ordinal);
+        var named = new HashSet<string>(StringComparer.Ordinal);
+        string pack = $"Pack/Actor/{actor}.pack.zs";
+        if (!dump.Exists(pack)) pack = pack[..^3];
+        if (CharacterEdits.ValidName(actor) && dump.Exists(pack))
+        {
+            try
+            {
+                var files = new SarcArchive(dump.Read(pack));
+                var seen = new HashSet<string>(StringComparer.Ordinal);
+                foreach (string reference in ActorBehaviour.Components(files, actor).Values)
+                    Bones(files, dump, reference, seen, named, 0);
+            }
+            catch (ImportException) { }
+        }
+        named.IntersectWith(has);
+        return (moved, named);
+    }
+
+    /// <summary>
+    /// The bones a component file names, and those of the parameter files it refers to (a physics component's helper
+    /// bones are in <c>Phive/HelperBoneParam/...</c>: Malon's <c>Ph_Skirt</c>, which Longshot named in a game run).
+    /// </summary>
+    static void Bones(SarcArchive files, DumpFolder dump, string reference, HashSet<string> seen, HashSet<string> found, int depth)
+    {
+        if (depth > 4 || !seen.Add(ActorBehaviour.Member(reference))) return;
+        Dictionary<string, object?>? parameters;
+        try { parameters = ActorFacter.Load(files, dump, reference); }
+        catch (Exception e) when (e is ImportException or IOException or InvalidDataException) { return; }
+        Walk(parameters, false);
+
+        void Walk(object? node, bool under)
+        {
+            switch (node)
+            {
+                case Dictionary<string, object?> map:
+                    foreach (var (key, value) in map)
+                        if (key != "$parent") Walk(value, under || key.Contains("Bone", StringComparison.Ordinal));
+                    break;
+                case List<object?> list:
+                    foreach (var value in list) Walk(value, under);
+                    break;
+                case string { Length: > 0 } text when text.EndsWith("gyml", StringComparison.Ordinal):
+                    Bones(files, dump, text, seen, found, depth + 1);
+                    break;
+                case string { Length: > 0 } text when under:
+                    found.Add(text);
+                    break;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Whether <paramref name="model"/> can be given to <paramref name="actor"/>: Longshot leaves the actor's change out
+    /// (its look and its clips with it) when the model's skeleton lacks a bone the actor uses (<see cref="UsedBones"/>).
+    /// </summary>
+    /// <param name="used">The actor's <see cref="UsedBones"/>, when already read (a search over many models).</param>
+    public static ModelFit Fit(DumpFolder dump, string actor, string model,
+        (IReadOnlySet<string> Moved, IReadOnlySet<string> Named)? used = null)
+    {
+        if (SkeletonOf(dump, model) is not { } has) return new ModelFit(model, false, [], []);
+        used ??= UsedBones(dump, actor);
+        if (used is not { } bones) return new ModelFit(model, true, [], []);
+        return new ModelFit(model, true,
+            [.. bones.Moved.Where(bone => !has.Contains(bone)).Order(StringComparer.Ordinal)],
+            // (a bone both move and name is said once, with the animations, as Longshot's log says it)
+            [.. bones.Named.Where(bone => !has.Contains(bone) && !bones.Moved.Contains(bone)).Order(StringComparer.Ordinal)]);
+    }
+
+    static readonly Dictionary<(string Dump, string Model), HashSet<string>?> Skeletons = [];
+
+    /// <summary>The bone names of a game model's skeleton, null when the dump has no such model; kept for the session.</summary>
+    static HashSet<string>? SkeletonOf(DumpFolder dump, string model)
+    {
+        lock (Skeletons)
+            if (Skeletons.TryGetValue((dump.Root, model), out var known)) return known;
+        var found = ModelLocator.Find(dump, model, [])?.Model.Skeleton.Select(bone => bone.Name).ToHashSet(StringComparer.Ordinal);
+        lock (Skeletons) Skeletons[(dump.Root, model)] = found;
+        return found;
+    }
+
+    /// <summary>The models of <paramref name="candidates"/> that fit <paramref name="actor"/>, in their order.</summary>
+    /// <param name="progress">Called with how many were looked at.</param>
+    public static List<string> Fitting(DumpFolder dump, string actor, IEnumerable<string> candidates, Action<int>? progress = null,
+        CancellationToken cancel = default)
+    {
+        var used = UsedBones(dump, actor);
+        var fits = new List<string>();
+        int looked = 0;
+        foreach (string candidate in candidates)
+        {
+            cancel.ThrowIfCancellationRequested();
+            if (candidate != actor)
+            {
+                try { if (Fit(dump, actor, candidate, used) is { Fits: true }) fits.Add(candidate); }
+                catch (Exception e) when (e is ImportException or IOException or InvalidDataException) { }
+            }
+            progress?.Invoke(++looked);
+        }
+        return fits;
     }
 
     /// <summary>
@@ -216,13 +330,13 @@ public static class ActorLooks
             }
             if (look.Model is { } model)
             {
-                var problems = CheckModel(dump, actor, model);
-                if (problems.Count > 0 && problems[0].StartsWith("the dump has no model", StringComparison.Ordinal))
+                // (a model Longshot would refuse takes the actor's whole change with it, clips too: a game run, 2026-12-19)
+                var fit = Fit(dump, actor, model);
+                if (!fit.Fits)
                 {
-                    warnings.Add($"{shown}: {problems[0]}. It is left out.");
+                    warnings.Add($"{shown}: {fit.Why(actor)} So the model is left out of the export.");
                     continue;
                 }
-                foreach (string problem in problems) warnings.Add($"{shown}: {problem}.");
                 changes.Add(new ActorChange(actor, Model: model));
                 given.Add(actor);
                 continue;

@@ -38,6 +38,8 @@ public partial class CharacterWorkspace : HSplitContainer
     /// <summary>The characters the list shows, in its order.</summary>
     List<string> _shown = [];
     string? _current;
+    /// <summary>The Look section's search for models that fit, stopped when another character is shown.</summary>
+    CancellationTokenSource? _fitSearch;
 
     static readonly (string Title, string Category)[] Kinds =
         [("All characters", ""), ("People", "npc"), ("Enemies", "enemy"), ("Animals", "animal")];
@@ -182,6 +184,8 @@ public partial class CharacterWorkspace : HSplitContainer
 
     void ClearPage()
     {
+        _fitSearch?.Cancel();
+        _fitSearch = null;
         _section = null;
         _page.AddThemeConstantOverride("separation", ForgeUi.Px(ForgeUi.CardGap));
         foreach (var child in _page.GetChildren())
@@ -518,8 +522,9 @@ public partial class CharacterWorkspace : HSplitContainer
         var use = new Godot.Button
         {
             Text = "Use this model",
-            TooltipText = $"Every {actor} the game places wears this model, with its own clips and behaviour. A model whose "
-                + $"skeleton lacks a bone {actor} uses is left out by Longshot, and its log says which.",
+            TooltipText = $"Every {actor} the game places wears this model, with its own clips and behaviour. The model's "
+                + $"skeleton must have every bone {actor}'s animations move and its components name: Longshot leaves out "
+                + "a model that lacks one, and the actor's other changes with it.",
         };
         var back = new Godot.Button
         {
@@ -557,26 +562,60 @@ public partial class CharacterWorkspace : HSplitContainer
             if (model.Length == 0) { _status.Text = "Write a character's name, or choose one below the box."; return; }
             var dump = Dump();
             _status.Text = $"Reading {model}'s model...";
-            Task.Run(() => ActorLooks.CheckModel(dump, actor, model)).ContinueWith(done => Callable.From(() => Try(() =>
+            Task.Run(() => ActorLooks.Fit(dump, actor, model)).ContinueWith(done => Callable.From(() => Try(() =>
             {
                 if (done.IsFaulted)
                 {
                     _status.Text = $"{model}'s model could not be read. {done.Exception?.GetBaseException().Message}";
                     return;
                 }
-                var said = done.Result;
-                if (said.Count > 0 && said[0].StartsWith("the dump has no model", StringComparison.Ordinal))
+                if (!done.Result.Fits)
                 {
-                    _status.Text = $"{Capital(said[0])}.";
+                    _status.Text = done.Result.Why(actor) + " Find models that fit lists the ones that have them.";
                     return;
                 }
                 bool pictures = ActorLooks.Read(_project, actor).Skin.Count > 0;
                 ActorLooks.SetModel(_project, actor, model);
                 _status.Text = $"{actor} wears {model}'s model in your mod."
-                    + (pictures ? " Your pictures are no longer used; their files stay." : "")
-                    + string.Concat(said.Select(line => $" {Capital(line)}."));
+                    + (pictures ? " Your pictures are no longer used; their files stay." : "");
                 Refill();
             })).CallDeferred());
+        });
+        var search = new Godot.Button
+        {
+            Text = "Find models that fit",
+            TooltipText = $"Reads the model of every character the maps place and lists those whose skeleton has every bone {actor}'s "
+                + "animations move and its components name, which Longshot asks of a model. It takes a while.",
+        };
+        search.Pressed += () => Try(() =>
+        {
+            if (_index is null) { _status.Text = "The characters are still being read."; return; }
+            _fitSearch?.Cancel();
+            var cancel = _fitSearch = new CancellationTokenSource();
+            var dump = Dump();
+            var candidates = _index.Characters.ToList();
+            search.Disabled = true;
+            _status.Text = $"Looking at {candidates.Count} characters' models...";
+            Task.Run(() => ActorLooks.Fitting(dump, actor, candidates, looked =>
+            {
+                if (looked % 20 == 0)
+                    Callable.From(() => { if (!cancel.IsCancellationRequested) _status.Text = $"Looked at {looked} of {candidates.Count} models..."; })
+                        .CallDeferred();
+            }, cancel.Token)).ContinueWith(done => Callable.From(() =>
+            {
+                if (cancel.IsCancellationRequested || !IsInstanceValid(found)) return;
+                search.Disabled = false;
+                if (done.IsFaulted)
+                {
+                    _status.Text = "The models could not be read. " + done.Exception?.GetBaseException().Message;
+                    return;
+                }
+                found.Clear();
+                foreach (string fit in done.Result) found.AddItem(fit);
+                _status.Text = done.Result.Count == 0
+                    ? $"No other character's model has every bone {actor} uses."
+                    : $"{done.Result.Count} characters' models fit {actor}: choose one in the list, then Use this model.";
+            }).CallDeferred());
         });
         back.Pressed += () => Try(() =>
         {
@@ -671,6 +710,7 @@ public partial class CharacterWorkspace : HSplitContainer
 
         var modelRow = new HFlowContainer();
         modelRow.AddChild(use);
+        modelRow.AddChild(search);
         modelRow.AddChild(back);
         Into.AddChild(name);
         Into.AddChild(found);

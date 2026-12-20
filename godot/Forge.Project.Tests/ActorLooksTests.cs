@@ -113,14 +113,32 @@ public sealed class ActorLooksTests : IDisposable
     [Fact]
     public void AModelTheDumpHasNotIsLeftOut()
     {
-        Assert.Empty(ActorLooks.CheckModel(_dump, "Obj_Tree", "Obj_Tree"));
-        Assert.StartsWith("the dump has no model", ActorLooks.CheckModel(_dump, "Obj_Tree", "Enemy_Missing")[0]);
+        Assert.True(ActorLooks.Fit(_dump, "Obj_Tree", "Obj_Tree").Fits);
+        var missing = ActorLooks.Fit(_dump, "Obj_Tree", "Enemy_Missing");
+        Assert.False(missing.Found);
+        Assert.StartsWith("The dump has no model", missing.Why("Obj_Tree"));
         ActorLooks.SetModel(_project, "Obj_Tree", "Enemy_Missing");
         var warnings = new List<string>();
         Assert.Empty(ActorLooks.Collect(_dump, _project, warnings).Changes);
-        Assert.Contains(warnings, warning => warning.Contains("It is left out", StringComparison.Ordinal));
+        Assert.Contains(warnings, warning => warning.Contains("the model is left out of the export", StringComparison.Ordinal));
         ActorLooks.SetModel(_project, "Npc_Tree", "Obj_Tree");
         Assert.Equal("Obj_Tree", Assert.Single(ActorLooks.Collect(_dump, _project, []).Changes).Model);
+    }
+
+    [Fact]
+    public void AModelThatLacksABoneTheActorUsesDoesNotFit()
+    {
+        // Longshot refused Talon's model on Malon for the hair and skirt bones her clips move and her components name, and
+        // with it the whole changeActor, her clips too (a game run, 2026-12-19).
+        var fit = new ModelFit("Npc_Hylia_Talon_Child", true, ["Ph_HairBack_1", "Ph_Pred_Ankle_L"], ["Ph_Skirt"]);
+        Assert.False(fit.Fits);
+        string why = fit.Why("Npc_Hylia_Malon_Child");
+        Assert.Contains("2 that Npc_Hylia_Malon_Child's animations move (Ph_HairBack_1, Ph_Pred_Ankle_L)", why);
+        Assert.Contains("1 that its components name (Ph_Skirt)", why);
+        Assert.True(new ModelFit("Npc_Hylia_Malon_Adult", true, [], []).Fits);
+        // (the tree has no skeleton: nothing to check, as Longshot lets a model through when the actor's own is not known)
+        Assert.Null(ActorLooks.UsedBones(_dump, "Obj_Tree"));
+        Assert.Equal(["Obj_Tree"], ActorLooks.Fitting(_dump, "Npc_Tree", ["Obj_Tree", "Enemy_Missing", "Npc_Tree"]));
     }
 
     [Fact]
