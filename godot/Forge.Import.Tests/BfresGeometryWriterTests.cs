@@ -32,4 +32,50 @@ public sealed class BfresGeometryWriterTests
         Assert.Throws<ImportException>(() => BfresGeometryWriter.Replace(tree, shape, many, [0, 1, 2]));
         Assert.Throws<ImportException>(() => BfresGeometryWriter.Replace(tree, shape, many.Take(3).ToList(), [0, 1, 5]));
     }
+
+    /// <summary>A grid of quads, <paramref name="side"/> squared vertices, one metre across, raised by <paramref name="up"/>.</summary>
+    static (List<WriteVertex> Vertices, List<int> Indices) Grid(int side, double up)
+    {
+        var vertices = new List<WriteVertex>();
+        var indices = new List<int>();
+        for (int z = 0; z < side; z++)
+            for (int x = 0; x < side; x++)
+                vertices.Add(new WriteVertex(new Vec3(x / (side - 1.0), up, z / (side - 1.0)), new Vec3(0, 1, 0), new Vec3(1, 0, 0),
+                    new Vec2(x / (side - 1.0), z / (side - 1.0))));
+        for (int z = 0; z + 1 < side; z++)
+            for (int x = 0; x + 1 < side; x++)
+            {
+                int a = z * side + x;
+                indices.AddRange([a, a + side, a + 1, a + 1, a + side, a + side + 1]);
+            }
+        return (vertices, indices);
+    }
+
+    [Fact]
+    public void GeometryBiggerThanTheShapeGrowsTheFile()
+    {
+        byte[] tree = SyntheticDump.TreeBytes();
+        var shape = BfresGeometryWriter.Shapes(tree)[0];
+        int side = (int)Math.Ceiling(Math.Sqrt(shape.VertexCount * 4.0)) + 2;
+        var (vertices, indices) = Grid(side, 5);
+        byte[] written = BfresGeometryWriter.Write(tree, shape, vertices, indices);
+
+        // (grown, by whole 4 KiB pages; the header says its new length and its relocation table's new place)
+        Assert.True(written.Length > tree.Length);
+        Assert.Equal(0, (written.Length - tree.Length) % 0x1000);
+        Assert.Equal((uint)written.Length, BitConverter.ToUInt32(written, 0x1C));
+        // (the tree has no relocation table, so it grows at its end; a game file's table moves on: the harness on the pots)
+        Assert.Equal(0u, BitConverter.ToUInt32(written, 0x18));
+
+        // (the reader, which knows nothing of the writer, finds every vertex and triangle in the new buffers)
+        var part = BfresReader.Read(written)[0].Parts.First(item => item.Lod == 0 && item.Indices.Count == indices.Count);
+        Assert.Equal(vertices.Count, part.Positions.Count);
+        Assert.Equal(indices, part.Indices);
+        Assert.Equal(5.0, part.Positions[^1].Y, 2);
+        Assert.Equal(1.0, part.Positions[^1].X, 2);
+        // (the tree's two shapes share one FVTX, so the other one reads the new vertices too: Sharing says so)
+        Assert.Equal(2, shape.Sharing);
+        Assert.All(BfresReader.Read(written)[0].Parts.Where(item => item.Lod == 0),
+            item => Assert.Equal(vertices.Count, item.Positions.Count));
+    }
 }

@@ -19,8 +19,9 @@ public static class BfresGeometryWriter
     const int S8_4 = 0x020B, U8_4 = 0x010B, S16_2 = 0x0212, U16_2 = 0x0112, SN10 = 0x020E;
 
     /// <summary>A shape's place in the file and what it can hold.</summary>
+    /// <param name="Sharing">How many shapes use its FVTX, itself among them: new vertices are theirs too.</param>
     public sealed record ShapeInfo(int At, int Fvtx, int Meshes, int MeshCount, int VertexCount, IReadOnlyList<int> IndexCapacity,
-        IReadOnlyList<(string Name, int Format, int Offset, int Buffer)> Attributes);
+        IReadOnlyList<(string Name, int Format, int Offset, int Buffer)> Attributes, int Sharing = 1);
 
     /// <summary>The classic shapes of the file's first model, in their order.</summary>
     public static List<ShapeInfo> Shapes(byte[] file)
@@ -45,7 +46,7 @@ public static class BfresGeometryWriter
             }
             shapes.Add(new ShapeInfo(at, fvtx, meshes, meshCount, count, capacity, attributes));
         }
-        return shapes;
+        return shapes.Select(shape => shape with { Sharing = shapes.Count(other => other.Fvtx == shape.Fvtx) }).ToList();
     }
 
     /// <summary>
@@ -122,6 +123,180 @@ public static class BfresGeometryWriter
             }
         }
         return output;
+    }
+
+    /// <summary>
+    /// The file with <paramref name="shape"/>'s geometry replaced: in place when it fits (<see cref="Replace"/>), else in
+    /// new buffers the file is grown for (<see cref="Grow"/>).
+    /// </summary>
+    public static byte[] Write(byte[] file, ShapeInfo shape, IReadOnlyList<WriteVertex> vertices, IReadOnlyList<int> indices) =>
+        vertices.Count <= shape.VertexCount && shape.IndexCapacity.All(room => indices.Count <= room)
+        && (vertices.Count <= 256 || shape.IndexCapacity.Count == 0 || Width((int)Bin.U32(file, shape.Meshes + 40)) > 1)
+            ? Replace(file, shape, vertices, indices) : Grow(file, shape, vertices, indices);
+
+    /// <summary>
+    /// The file with <paramref name="shape"/>'s geometry in new buffers, of any size: room is made at the end of the GPU
+    /// block (the file's memory pool), and everything after it moves on. What moves is found through the relocation table:
+    /// every pointer it lists at or past the insertion is moved too (the LOD meshes' and the FVTX's pointers to the area
+    /// after the GPU block), and so are the table's sections after it, its own place, the header's table offset and file
+    /// size, and the GPU block's size. The shape's FVTX and LOD meshes then name the new buffers (every LOD the same
+    /// indices), and its bounding boxes and sphere are made of the new vertices, as the game culls a shape by them.
+    /// </summary>
+    public static byte[] Grow(byte[] file, ShapeInfo shape, IReadOnlyList<WriteVertex> vertices, IReadOnlyList<int> indices)
+    {
+        Check(file);
+        if (vertices.Count == 0 || indices.Count == 0 || indices.Count % 3 != 0 || indices.Any(index => index < 0 || index >= vertices.Count))
+            throw new ImportException("the indices are not triangles of the vertices");
+        long bufferBase = BufferBase(file);
+        int info = (int)Bin.U64(file, 0x58 + 88);
+        uint gpuSize = Bin.U32(file, info + 4);
+        int rlt = (int)Bin.U32(file, 0x18);
+        // (a file without a relocation table, as the tests' hand-made tree, has nothing after its buffers to move: it grows
+        // at its end, its GPU block to the end with it)
+        bool table = rlt != 0;
+        int gpuEnd = table ? checked((int)(bufferBase + gpuSize)) : file.Length;
+        if (table && (rlt < gpuEnd || rlt + 0x10 > file.Length || file[rlt] != '_' || file[rlt + 1] != 'R' || file[rlt + 2] != 'L' || file[rlt + 3] != 'T'))
+            throw new ImportException("the relocation table is not after the GPU block");
+
+        var (attributes, strides, _, _, oldCount) = Vertices(file, shape.Fvtx);
+        int align = Bin.U16(file, shape.Fvtx + 0x56) is var a && a > 0 ? a : 1;
+        int width = vertices.Count > 65535 ? 4 : 2;
+        // (the new buffers, from the GPU block's old end: the vertex buffers, each aligned, then the indices)
+        var vertexAt = new int[strides.Length];
+        int cursor = 0;
+        for (int b = 0; b < strides.Length; b++)
+        {
+            cursor = (cursor + align - 1) / align * align;
+            vertexAt[b] = cursor;
+            cursor += strides[b] * vertices.Count;
+        }
+        cursor = (cursor + 0xFF) & ~0xFF;
+        int indexAt = cursor;
+        cursor += indices.Count * width;
+        int delta = (cursor + 0xFFF) & ~0xFFF;
+
+        var output = new byte[file.Length + delta];
+        Array.Copy(file, output, gpuEnd);
+        Array.Copy(file, gpuEnd, output, gpuEnd + delta, file.Length - gpuEnd);
+        int Moved(int at) => at >= gpuEnd ? at + delta : at;
+
+        // (the pointers the relocation table lists: where each is, and what it names, moved past the insertion)
+        int sections = table ? Bin.I32(file, rlt + 8) : 0;
+        int entriesAt = rlt + 0x10 + sections * 0x18, entries = 0;
+        for (int s = 0; s < sections; s++)
+        {
+            int at = rlt + 0x10 + s * 0x18, newAt = at + delta;
+            uint position = Bin.U32(file, at + 8), size = Bin.U32(file, at + 12);
+            if (position >= gpuEnd) BitConverter.TryWriteBytes(output.AsSpan(newAt + 8, 4), position + (uint)delta);
+            else if (position + size == gpuEnd && size > 0) BitConverter.TryWriteBytes(output.AsSpan(newAt + 12, 4), size + (uint)delta);
+            entries += Bin.I32(file, at + 20);
+        }
+        for (int e = 0; e < entries; e++)
+        {
+            int at = entriesAt + e * 8;
+            int position = (int)Bin.U32(file, at), structs = Bin.U16(file, at + 4), pointers = file[at + 6], padding = file[at + 7];
+            if (position >= gpuEnd) BitConverter.TryWriteBytes(output.AsSpan(at + delta, 4), (uint)(position + delta));
+            for (int s = 0; s < structs; s++)
+                for (int p = 0; p < pointers; p++)
+                {
+                    int slot = Moved(position + (s * (pointers + padding) + p) * 8);
+                    long value = Bin.I64(output, slot);
+                    if (value >= gpuEnd) BitConverter.TryWriteBytes(output.AsSpan(slot, 8), value + delta);
+                }
+        }
+        if (table)
+        {
+            BitConverter.TryWriteBytes(output.AsSpan(rlt + delta + 4, 4), (uint)(rlt + delta));
+            BitConverter.TryWriteBytes(output.AsSpan(0x18, 4), (uint)(rlt + delta));
+        }
+        BitConverter.TryWriteBytes(output.AsSpan(0x1C, 4), (uint)output.Length);
+        BitConverter.TryWriteBytes(output.AsSpan(info + 4, 4), table ? gpuSize + (uint)delta : (uint)(output.Length - bufferBase));
+
+        // (the vertices: each a copy of one of the shape's own, then its own position, normal, tangent and UV)
+        var (_, _, oldSizes, oldOffset, _) = Vertices(file, shape.Fvtx);
+        var oldStarts = new long[strides.Length];
+        long dataAt = bufferBase + oldOffset;
+        for (int b = 0; b < strides.Length; b++)
+        {
+            dataAt = (dataAt + align - 1) & ~(align - 1L);
+            oldStarts[b] = dataAt;
+            dataAt += oldSizes[b];
+        }
+        for (int v = 0; v < vertices.Count; v++)
+        {
+            for (int b = 0; b < strides.Length; b++)
+                Array.Copy(file, oldStarts[b] + (long)(v % oldCount) * strides[b], output, gpuEnd + vertexAt[b] + (long)v * strides[b], strides[b]);
+            WriteAttributes(output, attributes, b => gpuEnd + vertexAt[b] + v * strides[b], vertices[v]);
+        }
+        for (int i = 0; i < indices.Count; i++)
+        {
+            int at = gpuEnd + indexAt + i * width;
+            if (width == 2) BitConverter.TryWriteBytes(output.AsSpan(at, 2), (ushort)indices[i]);
+            else BitConverter.TryWriteBytes(output.AsSpan(at, 4), (uint)indices[i]);
+        }
+
+        // (the FVTX: its first buffer's offset in the GPU block, each buffer's size, the vertex count)
+        int relative = gpuEnd - (int)bufferBase;
+        BitConverter.TryWriteBytes(output.AsSpan(shape.Fvtx + 0x48, 4), relative + vertexAt[0]);
+        int sizeAt = (int)Bin.U64(file, shape.Fvtx + 0x30);
+        for (int b = 0; b < strides.Length; b++)
+            BitConverter.TryWriteBytes(output.AsSpan(sizeAt + b * 16, 4), (uint)(strides[b] * vertices.Count));
+        BitConverter.TryWriteBytes(output.AsSpan(shape.Fvtx + 0x50, 4), (uint)vertices.Count);
+
+        // (each LOD mesh: the one index buffer, its size, one sub-mesh of all of it)
+        int boxes = 0;
+        for (int level = 0; level < shape.MeshCount; level++)
+        {
+            int mesh = shape.Meshes + level * 0x38;
+            BitConverter.TryWriteBytes(output.AsSpan(mesh + 32, 4), (uint)(relative + indexAt));
+            BitConverter.TryWriteBytes(output.AsSpan(mesh + 36, 4), 3u);
+            BitConverter.TryWriteBytes(output.AsSpan(mesh + 40, 4), width == 2 ? 1u : 2u);
+            BitConverter.TryWriteBytes(output.AsSpan(mesh + 44, 4), (uint)indices.Count);
+            BitConverter.TryWriteBytes(output.AsSpan(mesh + 48, 4), 0u);
+            int indexSizeAt = (int)Bin.U64(file, mesh + 24);
+            if (indexSizeAt != 0) BitConverter.TryWriteBytes(output.AsSpan(indexSizeAt, 4), (uint)(indices.Count * width));
+            int subAt = (int)Bin.U64(file, mesh), subCount = Bin.U16(file, mesh + 52);
+            for (int s = 0; s < subCount && subAt != 0; s++)
+            {
+                BitConverter.TryWriteBytes(output.AsSpan(subAt + s * 8, 4), 0u);
+                BitConverter.TryWriteBytes(output.AsSpan(subAt + s * 8 + 4, 4), (uint)(s == 0 ? indices.Count : 0));
+            }
+            boxes += subCount + 1;
+        }
+
+        // (the bounding boxes, a centre and a half size each, and the bounding sphere: the new vertices')
+        double minX = vertices.Min(v => v.Position.X), maxX = vertices.Max(v => v.Position.X);
+        double minY = vertices.Min(v => v.Position.Y), maxY = vertices.Max(v => v.Position.Y);
+        double minZ = vertices.Min(v => v.Position.Z), maxZ = vertices.Max(v => v.Position.Z);
+        float[] box = [(float)((minX + maxX) / 2), (float)((minY + maxY) / 2), (float)((minZ + maxZ) / 2),
+            (float)((maxX - minX) / 2), (float)((maxY - minY) / 2), (float)((maxZ - minZ) / 2)];
+        int boxesAt = (int)Bin.U64(file, shape.At + 0x38), sphereAt = (int)Bin.U64(file, shape.At + 0x40);
+        for (int i = 0; i < boxes && boxesAt != 0; i++)
+            for (int k = 0; k < 6; k++) BitConverter.TryWriteBytes(output.AsSpan(boxesAt + i * 24 + k * 4, 4), box[k]);
+        if (sphereAt != 0)
+        {
+            double radius = vertices.Max(v => Math.Sqrt(Math.Pow(v.Position.X - box[0], 2) + Math.Pow(v.Position.Y - box[1], 2)
+                + Math.Pow(v.Position.Z - box[2], 2)));
+            float[] sphere = [box[0], box[1], box[2], (float)radius];
+            for (int k = 0; k < 4; k++) BitConverter.TryWriteBytes(output.AsSpan(sphereAt + k * 4, 4), sphere[k]);
+        }
+        return output;
+    }
+
+    static void WriteAttributes(byte[] output, IEnumerable<(string Name, int Format, int Offset, int Buffer)> attributes,
+        Func<int, long> vertexStart, WriteVertex vertex)
+    {
+        foreach (var (name, format, at, buffer) in attributes)
+        {
+            int place = (int)(vertexStart(buffer) + at);
+            switch (name)
+            {
+                case "_p0": Encode(output, place, format, [vertex.Position.X, vertex.Position.Y, vertex.Position.Z, 1]); break;
+                case "_n0": Encode(output, place, format, [vertex.Normal.X, vertex.Normal.Y, vertex.Normal.Z, 1]); break;
+                case "_t0": Encode(output, place, format, [vertex.Tangent.X, vertex.Tangent.Y, vertex.Tangent.Z, 1]); break;
+                case "_u0": Encode(output, place, format, [vertex.Uv.U, vertex.Uv.V]); break;
+            }
+        }
     }
 
     static void Check(byte[] file)
