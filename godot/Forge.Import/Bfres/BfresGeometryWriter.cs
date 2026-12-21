@@ -1,7 +1,10 @@
 namespace OcarinaForge.Import;
 
 /// <summary>A vertex to write: position (metres), normal and tangent (unit), and the first UV set.</summary>
-public readonly record struct WriteVertex(Vec3 Position, Vec3 Normal, Vec3 Tangent, Vec2 Uv);
+/// <param name="Skin">The bones it moves with, as the vertex stores them (each bone's smooth-matrix slot), and their weights;
+/// null keeps those of the vertex it is copied from.</param>
+public readonly record struct WriteVertex(Vec3 Position, Vec3 Normal, Vec3 Tangent, Vec2 Uv,
+    IReadOnlyList<(int Slot, double Weight)>? Skin = null);
 
 /// <summary>
 /// Writes new geometry into a shape of a BFRES 10 model, in place: the shape's vertex and index buffers keep their size
@@ -82,18 +85,7 @@ public static class BfresGeometryWriter
             // (a copy of one of the shape's own vertices first: the attributes not written below keep usable values)
             for (int b = 0; b < strides.Length; b++)
                 Array.Copy(file, starts[b] + (long)(template ?? v % shape.VertexCount) * strides[b], output, starts[b] + (long)v * strides[b], strides[b]);
-            var vertex = vertices[v];
-            foreach (var (name, format, at, buffer) in attributes)
-            {
-                int place = (int)(starts[buffer] + (long)v * strides[buffer] + at);
-                switch (name)
-                {
-                    case "_p0": Encode(output, place, format, [vertex.Position.X, vertex.Position.Y, vertex.Position.Z, 1]); break;
-                    case "_n0": Encode(output, place, format, [vertex.Normal.X, vertex.Normal.Y, vertex.Normal.Z, 1]); break;
-                    case "_t0": Encode(output, place, format, [vertex.Tangent.X, vertex.Tangent.Y, vertex.Tangent.Z, 1]); break;
-                    case "_u0": Encode(output, place, format, [vertex.Uv.U, vertex.Uv.V]); break;
-                }
-            }
+            WriteAttributes(output, attributes, b => starts[b] + (long)v * strides[b], vertices[v], shape.SkinCount);
         }
         for (int level = 0; level < shape.MeshCount; level++)
         {
@@ -236,7 +228,7 @@ public static class BfresGeometryWriter
         {
             for (int b = 0; b < strides.Length; b++)
                 Array.Copy(file, oldStarts[b] + (long)(template ?? v % oldCount) * strides[b], output, gpuEnd + vertexAt[b] + (long)v * strides[b], strides[b]);
-            WriteAttributes(output, attributes, b => gpuEnd + vertexAt[b] + v * strides[b], vertices[v]);
+            WriteAttributes(output, attributes, b => gpuEnd + vertexAt[b] + v * strides[b], vertices[v], shape.SkinCount);
         }
         for (int i = 0; i < indices.Count; i++)
         {
@@ -381,8 +373,8 @@ public static class BfresGeometryWriter
         return byBone.Select(pair => (pair.Key, pair.Value.Count, pair.Value.First)).OrderBy(item => item.First).ToList();
     }
 
-    static void WriteAttributes(byte[] output, IEnumerable<(string Name, int Format, int Offset, int Buffer)> attributes,
-        Func<int, long> vertexStart, WriteVertex vertex)
+    static void WriteAttributes(byte[] output, IReadOnlyList<(string Name, int Format, int Offset, int Buffer)> attributes,
+        Func<int, long> vertexStart, WriteVertex vertex, int skinCount)
     {
         foreach (var (name, format, at, buffer) in attributes)
         {
@@ -395,7 +387,70 @@ public static class BfresGeometryWriter
                 case "_u0": Encode(output, place, format, [vertex.Uv.U, vertex.Uv.V]); break;
             }
         }
+        if (vertex.Skin is { } skin) WriteSkin(output, attributes, vertexStart, skin, skinCount);
     }
+
+    /// <summary>
+    /// A vertex's bones and weights in <c>_i0</c>/<c>_w0</c> (the first four) and <c>_i1</c>/<c>_w1</c> (the next four):
+    /// the heaviest <paramref name="skinCount"/>, their weights made to sum to the format's whole exactly, the lanes left
+    /// over bone 0 with no weight.
+    /// </summary>
+    static void WriteSkin(byte[] output, IReadOnlyList<(string Name, int Format, int Offset, int Buffer)> attributes,
+        Func<int, long> vertexStart, IReadOnlyList<(int Slot, double Weight)> skin, int skinCount)
+    {
+        (string Name, int Format, int Offset, int Buffer)? Find(string name) =>
+            attributes.Any(item => item.Name == name) ? attributes.First(item => item.Name == name) : null;
+        var index0 = Find("_i0");
+        var weight0 = Find("_w0");
+        if (skinCount < 2 || index0 is null || weight0 is null)
+            throw new ImportException("the shape stores no bone weights: a skinned mesh needs a part of two or more influences");
+        var chosen = skin.Where(item => item.Weight > 0).OrderByDescending(item => item.Weight).Take(Math.Min(skinCount, 8)).ToList();
+        if (chosen.Count == 0) throw new ImportException("a vertex has no bone weight");
+        var sets = new[] { (index0.Value, weight0.Value), (Find("_i1"), Find("_w1")) is ({ } i1, { } w1) ? (i1, w1) : default };
+        if (chosen.Count > 4 && sets[1].Item1.Name is null) chosen = chosen.Take(4).ToList();
+        int weightWidth = Lanes(weight0.Value.Format).Width;
+        int whole = weightWidth == 1 ? 0xFF : 0xFFFF;
+        // (whole parts by largest remainder: the stored weights sum to exactly the whole)
+        double total = chosen.Sum(item => item.Weight);
+        var exact = chosen.Select(item => item.Weight / total * whole).ToArray();
+        var stored = exact.Select(value => (int)Math.Floor(value)).ToArray();
+        foreach (int i in Enumerable.Range(0, stored.Length).OrderByDescending(i => exact[i] - stored[i]).Take(whole - stored.Sum()))
+            stored[i]++;
+        for (int set = 0; set < 2; set++)
+        {
+            var (index, weight) = sets[set];
+            if (index.Name is null || weight.Name is null) continue;
+            var (indexLanes, indexWidth) = Lanes(index.Format);
+            var (weightLanes, width) = Lanes(weight.Format);
+            long indexAt = vertexStart(index.Buffer) + index.Offset, weightAt = vertexStart(weight.Buffer) + weight.Offset;
+            for (int lane = 0; lane < Math.Max(indexLanes, weightLanes); lane++)
+            {
+                int k = set * 4 + lane;
+                int slot = k < chosen.Count ? chosen[k].Slot : 0, value = k < chosen.Count ? stored[k] : 0;
+                if (k < chosen.Count && (lane >= indexLanes || lane >= weightLanes))
+                    throw new ImportException($"the shape stores {indexLanes} bones a set, not {chosen.Count}");
+                if (slot < 0 || slot > (indexWidth == 1 ? 0xFF : 0xFFFF)) throw new ImportException($"bone slot {slot} does not fit the shape's format");
+                if (lane < indexLanes)
+                {
+                    if (indexWidth == 1) output[indexAt + lane] = (byte)slot;
+                    else BitConverter.TryWriteBytes(output.AsSpan((int)(indexAt + lane * 2), 2), (ushort)slot);
+                }
+                if (lane < weightLanes)
+                {
+                    if (width == 1) output[weightAt + lane] = (byte)value;
+                    else BitConverter.TryWriteBytes(output.AsSpan((int)(weightAt + lane * 2), 2), (ushort)value);
+                }
+            }
+        }
+    }
+
+    /// <summary>An integer attribute's lanes and their width in bytes: 8 bits (1, 2 or 4 lanes) or 16 bits (1, 2 or 4).</summary>
+    static (int Lanes, int Width) Lanes(int format) => (format & 0xFF) switch
+    {
+        0x02 => (1, 1), 0x09 => (2, 1), 0x0B => (4, 1),
+        0x0A => (1, 2), 0x12 => (2, 2), 0x15 => (4, 2),
+        _ => throw new ImportException($"bone format 0x{format:X4} is not one this writes"),
+    };
 
     static void Check(byte[] file)
     {

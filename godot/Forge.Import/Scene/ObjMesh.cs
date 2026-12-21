@@ -4,7 +4,9 @@ using System.Text;
 namespace OcarinaForge.Import;
 
 /// <summary>A mesh to write into a game model: its vertices, its triangles (counter-clockwise from the front) and its bounds.</summary>
-public sealed record MeshGeometry(IReadOnlyList<WriteVertex> Vertices, IReadOnlyList<int> Indices, Vec3 Min, Vec3 Max)
+/// <param name="Bones">Each vertex's bones by name with their weights, when the mesh is skinned; else null.</param>
+public sealed record MeshGeometry(IReadOnlyList<WriteVertex> Vertices, IReadOnlyList<int> Indices, Vec3 Min, Vec3 Max,
+    IReadOnlyList<IReadOnlyList<(string Bone, double Weight)>>? Bones = null)
 {
     public int Triangles => Indices.Count / 3;
 }
@@ -15,6 +17,8 @@ public sealed record MeshGeometry(IReadOnlyList<WriteVertex> Vertices, IReadOnly
 /// from their first corner; groups, objects and materials are read as one mesh. The texture coordinates are OBJ's (V up)
 /// and are turned to the game's (V down). Normals a file lacks are made smooth from its faces, and tangents from its
 /// texture coordinates.
+/// A skinned mesh has a line <c>vw Spine_1 0.75 Waist 0.25</c> for each <c>v</c>, in the same order: the bones (by
+/// name) the position moves with and their weights. OBJ has no such statement; other programs pass over it.
 /// </summary>
 public static class ObjMesh
 {
@@ -29,6 +33,7 @@ public static class ObjMesh
         var corners = new Dictionary<(int P, int T, int N), int>();
         var keys = new List<(int P, int T, int N)>();
         var indices = new List<int>();
+        var bones = new List<IReadOnlyList<(string Bone, double Weight)>>();
         int lineNumber = 0;
         foreach (string raw in text.Split('\n'))
         {
@@ -46,6 +51,19 @@ public static class ObjMesh
                 case "vt":
                     uvs.Add(new Vec2(Number(parts, 1, lineNumber), parts.Length > 2 ? Number(parts, 2, lineNumber) : 0));
                     break;
+                case "vw":
+                {
+                    if (parts.Length % 2 == 0) throw new ImportException($"line {lineNumber}: a bone weight is a name and a number");
+                    var weights = new List<(string, double)>();
+                    for (int i = 1; i + 1 < parts.Length; i += 2)
+                    {
+                        double weight = Number(parts, i + 1, lineNumber);
+                        if (weight < 0) throw new ImportException($"line {lineNumber}: a weight is less than 0");
+                        if (weight > 0) weights.Add((parts[i], weight));
+                    }
+                    bones.Add(weights);
+                    break;
+                }
                 case "vn":
                     normals.Add(new Vec3(Number(parts, 1, lineNumber), Number(parts, 2, lineNumber), Number(parts, 3, lineNumber)));
                     break;
@@ -75,6 +93,8 @@ public static class ObjMesh
             }
         }
         if (indices.Count == 0) throw new ImportException("the file has no faces");
+        if (bones.Count > 0 && bones.Count != positions.Count)
+            throw new ImportException($"the file has {bones.Count} lines of bone weights (vw) for its {positions.Count} positions");
 
         var position = keys.Select(key => positions[key.P]).ToArray();
         var uv = keys.Select(key => key.T >= 0 ? new Vec2(uvs[key.T].U, 1 - uvs[key.T].V) : new Vec2(0, 0)).ToArray();
@@ -84,21 +104,32 @@ public static class ObjMesh
         for (int i = 0; i < vertices.Length; i++) vertices[i] = new WriteVertex(position[i], normal[i], tangent[i], uv[i]);
         var min = new Vec3(position.Min(p => p.X), position.Min(p => p.Y), position.Min(p => p.Z));
         var max = new Vec3(position.Max(p => p.X), position.Max(p => p.Y), position.Max(p => p.Z));
-        return new MeshGeometry(vertices, indices, min, max);
+        return new MeshGeometry(vertices, indices, min, max, bones.Count > 0 ? keys.Select(key => bones[key.P]).ToArray() : null);
     }
 
     /// <summary>
     /// An OBJ of a mesh: positions, normals when given, texture coordinates when given (with V down, as glTF and Godot
-    /// have them: written V up), and triangles counter-clockwise from the front.
+    /// have them: written V up), each position's bones and weights when given (a <c>vw</c> line), and triangles
+    /// counter-clockwise from the front.
     /// </summary>
     public static string Write(IReadOnlyList<Vec3> positions, IReadOnlyList<Vec3>? normals, IReadOnlyList<Vec2>? uvsVDown,
-        IReadOnlyList<int> triangles, string? comment = null)
+        IReadOnlyList<int> triangles, string? comment = null, IReadOnlyList<IReadOnlyList<(string Bone, double Weight)>>? bones = null)
     {
         var text = new StringBuilder();
         if (comment is not null)
             foreach (string line in comment.Split('\n')) text.Append("# ").Append(line).Append('\n');
         string F(double value) => value.ToString("0.######", CultureInfo.InvariantCulture);
-        foreach (var p in positions) text.Append($"v {F(p.X)} {F(p.Y)} {F(p.Z)}\n");
+        bool hasBones = bones is not null && bones.Count == positions.Count;
+        for (int i = 0; i < positions.Count; i++)
+        {
+            var p = positions[i];
+            text.Append($"v {F(p.X)} {F(p.Y)} {F(p.Z)}\n");
+            if (!hasBones) continue;
+            text.Append("vw");
+            foreach (var (bone, weight) in bones![i])
+                if (weight > 0 && bone.Length > 0 && !bone.Any(char.IsWhiteSpace)) text.Append(' ').Append(bone).Append(' ').Append(F(weight));
+            text.Append('\n');
+        }
         bool hasUv = uvsVDown is not null && uvsVDown.Count == positions.Count;
         bool hasNormal = normals is not null && normals.Count == positions.Count;
         if (hasUv) foreach (var t in uvsVDown!) text.Append($"vt {F(t.U)} {F(1 - t.V)}\n");

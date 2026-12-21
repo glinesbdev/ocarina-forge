@@ -51,6 +51,18 @@ public sealed class ActorMeshesTests : IDisposable
     }
 
     [Fact]
+    public void AMeshWithBoneWeightsIsSkinned()
+    {
+        ActorMeshes.Set(_project, "Npc_Zz", Obj());
+        Assert.False(ActorMeshes.Skinned(_project, "Npc_Zz", ActorLooks.Read(_project, "Npc_Zz").Mesh!));
+        string rigged = Path.Combine(_root, "rigged.obj");
+        File.WriteAllText(rigged, "v 0 0 0\nvw Waist 1\nv 1 0 0\nvw Waist 1\nv 0 1 0\nvw Spine_1 1\nf 1 2 3\n");
+        var (_, geometry) = ActorMeshes.Set(_project, "Npc_Zz", rigged);
+        Assert.NotNull(geometry.Bones);
+        Assert.True(ActorMeshes.Skinned(_project, "Npc_Zz", ActorLooks.Read(_project, "Npc_Zz").Mesh!));
+    }
+
+    [Fact]
     public void AMeshNeedsAPartOnASingleBoneAndIsLeftOutWithoutOne()
     {
         // (the synthetic tree's one part has one bone index a vertex and no weights, which is not offered)

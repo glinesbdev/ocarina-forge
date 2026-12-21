@@ -103,6 +103,9 @@ public sealed class BfresGeometryWriterTests
         // (in place, the shape's bounds are the new vertices' too: the sphere's centre is the triangle's box's)
         WriteVertex V(double x, double y) => new(new Vec3(x, y, 0), new Vec3(0, 0, 1), new Vec3(1, 0, 0), default);
         byte[] written = BfresGeometryWriter.Replace(tree, shape, [V(0, 0), V(4, 0), V(0, 6)], [0, 1, 2], template: 0);
+        // (nor can it take bone weights: a skinned mesh needs a part of two influences or more)
+        var skinned = new WriteVertex(default, new Vec3(0, 0, 1), new Vec3(1, 0, 0), default, [(0, 1.0)]);
+        Assert.Throws<ImportException>(() => BfresGeometryWriter.Replace(tree, shape, [skinned, skinned, skinned], [0, 1, 2]));
         int sphere = (int)BitConverter.ToInt64(written, shape.At + 0x40);
         if (sphere != 0)
         {

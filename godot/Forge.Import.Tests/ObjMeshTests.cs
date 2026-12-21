@@ -48,6 +48,39 @@ public sealed class ObjMeshTests
     }
 
     [Fact]
+    public void BoneWeightsFollowTheirPositionsIntoEveryVertex()
+    {
+        // (vw lines, one a position: a position used by two corners of different UVs gives both vertices its weights)
+        var mesh = ObjMesh.Read("""
+            v 0 0 0
+            vw Waist 1
+            v 1 0 0
+            vw Waist 0.25 Spine_1 0.75
+            v 0 1 0
+            vw
+            vt 0 0
+            vt 1 1
+            f 1/1 2/1 3/1
+            f 2/2 1/1 3/1
+            """);
+        Assert.NotNull(mesh.Bones);
+        Assert.Equal(mesh.Vertices.Count, mesh.Bones!.Count);
+        Assert.Equal(4, mesh.Vertices.Count);
+        Assert.Equal([("Waist", 0.25), ("Spine_1", 0.75)], mesh.Bones[1]);
+        Assert.Equal(mesh.Bones[1], mesh.Bones[3]);
+        Assert.Empty(mesh.Bones[2]);
+        // (written and read again, the weights stay; a mesh without them has none)
+        var positions = new List<Vec3> { new(0, 0, 0), new(1, 0, 0), new(0, 1, 0) };
+        var again = ObjMesh.Read(ObjMesh.Write(positions, null, null, [0, 1, 2], null,
+            [[("Head", 1.0)], [("Head", 0.5), ("Neck", 0.5)], []]));
+        Assert.Equal([("Head", 0.5), ("Neck", 0.5)], again.Bones![1]);
+        Assert.Null(ObjMesh.Read(ObjMesh.Write(positions, null, null, [0, 1, 2])).Bones);
+        // (weights for some positions only are refused)
+        Assert.Throws<ImportException>(() => ObjMesh.Read("v 0 0 0\nvw Waist 1\nv 1 0 0\nv 0 1 0\nf 1 2 3\n"));
+        Assert.Throws<ImportException>(() => ObjMesh.Read("v 0 0 0\nvw Waist\nf 1 1 1\n"));
+    }
+
+    [Fact]
     public void AFileThatIsNotAMeshIsRefused()
     {
         Assert.Throws<ImportException>(() => ObjMesh.Read("v 0 0 0\n"));
