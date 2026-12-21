@@ -20,8 +20,10 @@ public static class BfresGeometryWriter
 
     /// <summary>A shape's place in the file and what it can hold.</summary>
     /// <param name="Sharing">How many shapes use its FVTX, itself among them: new vertices are theirs too.</param>
+    /// <param name="SkinCount">The bone influences a vertex has (FSHP <c>+0x5A</c>): 0 for a shape drawn whole with one bone.</param>
+    /// <param name="Name">The shape's name, as the model's parts are named.</param>
     public sealed record ShapeInfo(int At, int Fvtx, int Meshes, int MeshCount, int VertexCount, IReadOnlyList<int> IndexCapacity,
-        IReadOnlyList<(string Name, int Format, int Offset, int Buffer)> Attributes, int Sharing = 1);
+        IReadOnlyList<(string Name, int Format, int Offset, int Buffer)> Attributes, int Sharing = 1, int SkinCount = 0, string Name = "");
 
     /// <summary>The classic shapes of the file's first model, in their order.</summary>
     public static List<ShapeInfo> Shapes(byte[] file)
@@ -44,7 +46,9 @@ public static class BfresGeometryWriter
                 int width = Width((int)Bin.U32(file, mesh + 40));
                 capacity.Add(sizeAt == 0 || width == 0 ? 0 : (int)Bin.U32(file, sizeAt) / width);
             }
-            shapes.Add(new ShapeInfo(at, fvtx, meshes, meshCount, count, capacity, attributes));
+            int nameAt = (int)Bin.U64(file, at + 0x08);
+            string name = nameAt > 0 && nameAt + 2 < file.Length ? Bin.LengthString(file, nameAt) : "";
+            shapes.Add(new ShapeInfo(at, fvtx, meshes, meshCount, count, capacity, attributes, 1, file[at + 0x5A], name));
         }
         return shapes.Select(shape => shape with { Sharing = shapes.Count(other => other.Fvtx == shape.Fvtx) }).ToList();
     }
@@ -53,7 +57,8 @@ public static class BfresGeometryWriter
     /// The file with <paramref name="shape"/>'s geometry replaced by <paramref name="vertices"/> and the triangles of
     /// <paramref name="indices"/>. Throws when they do not fit, or a format of the shape is not one this writes.
     /// </summary>
-    public static byte[] Replace(byte[] file, ShapeInfo shape, IReadOnlyList<WriteVertex> vertices, IReadOnlyList<int> indices)
+    public static byte[] Replace(byte[] file, ShapeInfo shape, IReadOnlyList<WriteVertex> vertices, IReadOnlyList<int> indices,
+        int? template = null)
     {
         if (vertices.Count > shape.VertexCount)
             throw new ImportException($"{vertices.Count} vertices do not fit in the shape's {shape.VertexCount}");
@@ -76,7 +81,7 @@ public static class BfresGeometryWriter
         {
             // (a copy of one of the shape's own vertices first: the attributes not written below keep usable values)
             for (int b = 0; b < strides.Length; b++)
-                Array.Copy(file, starts[b] + (long)(v % shape.VertexCount) * strides[b], output, starts[b] + (long)v * strides[b], strides[b]);
+                Array.Copy(file, starts[b] + (long)(template ?? v % shape.VertexCount) * strides[b], output, starts[b] + (long)v * strides[b], strides[b]);
             var vertex = vertices[v];
             foreach (var (name, format, at, buffer) in attributes)
             {
@@ -122,6 +127,7 @@ public static class BfresGeometryWriter
                 }
             }
         }
+        Bounds(file, output, shape, vertices);
         return output;
     }
 
@@ -129,10 +135,13 @@ public static class BfresGeometryWriter
     /// The file with <paramref name="shape"/>'s geometry replaced: in place when it fits (<see cref="Replace"/>), else in
     /// new buffers the file is grown for (<see cref="Grow"/>).
     /// </summary>
-    public static byte[] Write(byte[] file, ShapeInfo shape, IReadOnlyList<WriteVertex> vertices, IReadOnlyList<int> indices) =>
+    /// <param name="template">The shape's vertex each new one starts as a copy of (its bone indices and weights among
+    /// what is kept), or null for the shape's own vertices in turn.</param>
+    public static byte[] Write(byte[] file, ShapeInfo shape, IReadOnlyList<WriteVertex> vertices, IReadOnlyList<int> indices,
+        int? template = null) =>
         vertices.Count <= shape.VertexCount && shape.IndexCapacity.All(room => indices.Count <= room)
         && (vertices.Count <= 256 || shape.IndexCapacity.Count == 0 || Width((int)Bin.U32(file, shape.Meshes + 40)) > 1)
-            ? Replace(file, shape, vertices, indices) : Grow(file, shape, vertices, indices);
+            ? Replace(file, shape, vertices, indices, template) : Grow(file, shape, vertices, indices, template);
 
     /// <summary>
     /// The file with <paramref name="shape"/>'s geometry in new buffers, of any size: room is made at the end of the GPU
@@ -142,7 +151,8 @@ public static class BfresGeometryWriter
     /// size, and the GPU block's size. The shape's FVTX and LOD meshes then name the new buffers (every LOD the same
     /// indices), and its bounding boxes and sphere are made of the new vertices, as the game culls a shape by them.
     /// </summary>
-    public static byte[] Grow(byte[] file, ShapeInfo shape, IReadOnlyList<WriteVertex> vertices, IReadOnlyList<int> indices)
+    public static byte[] Grow(byte[] file, ShapeInfo shape, IReadOnlyList<WriteVertex> vertices, IReadOnlyList<int> indices,
+        int? template = null)
     {
         Check(file);
         if (vertices.Count == 0 || indices.Count == 0 || indices.Count % 3 != 0 || indices.Any(index => index < 0 || index >= vertices.Count))
@@ -225,7 +235,7 @@ public static class BfresGeometryWriter
         for (int v = 0; v < vertices.Count; v++)
         {
             for (int b = 0; b < strides.Length; b++)
-                Array.Copy(file, oldStarts[b] + (long)(v % oldCount) * strides[b], output, gpuEnd + vertexAt[b] + (long)v * strides[b], strides[b]);
+                Array.Copy(file, oldStarts[b] + (long)(template ?? v % oldCount) * strides[b], output, gpuEnd + vertexAt[b] + (long)v * strides[b], strides[b]);
             WriteAttributes(output, attributes, b => gpuEnd + vertexAt[b] + v * strides[b], vertices[v]);
         }
         for (int i = 0; i < indices.Count; i++)
@@ -244,7 +254,6 @@ public static class BfresGeometryWriter
         BitConverter.TryWriteBytes(output.AsSpan(shape.Fvtx + 0x50, 4), (uint)vertices.Count);
 
         // (each LOD mesh: the one index buffer, its size, one sub-mesh of all of it)
-        int boxes = 0;
         for (int level = 0; level < shape.MeshCount; level++)
         {
             int mesh = shape.Meshes + level * 0x38;
@@ -261,10 +270,20 @@ public static class BfresGeometryWriter
                 BitConverter.TryWriteBytes(output.AsSpan(subAt + s * 8, 4), 0u);
                 BitConverter.TryWriteBytes(output.AsSpan(subAt + s * 8 + 4, 4), (uint)(s == 0 ? indices.Count : 0));
             }
-            boxes += subCount + 1;
         }
+        Bounds(file, output, shape, vertices);
+        return output;
+    }
 
-        // (the bounding boxes, a centre and a half size each, and the bounding sphere: the new vertices')
+    /// <summary>
+    /// The shape's bounding boxes (a centre and a half size each, one a sub-mesh and one a LOD) and its bounding sphere,
+    /// made of <paramref name="vertices"/>: the game culls a shape by them.
+    /// </summary>
+    static void Bounds(byte[] file, byte[] output, ShapeInfo shape, IReadOnlyList<WriteVertex> vertices)
+    {
+        int boxes = 0;
+        for (int level = 0; level < shape.MeshCount; level++)
+            boxes += Bin.U16(file, shape.Meshes + level * 0x38 + 52) + 1;
         double minX = vertices.Min(v => v.Position.X), maxX = vertices.Max(v => v.Position.X);
         double minY = vertices.Min(v => v.Position.Y), maxY = vertices.Max(v => v.Position.Y);
         double minZ = vertices.Min(v => v.Position.Z), maxZ = vertices.Max(v => v.Position.Z);
@@ -280,7 +299,86 @@ public static class BfresGeometryWriter
             float[] sphere = [box[0], box[1], box[2], (float)radius];
             for (int k = 0; k < 4; k++) BitConverter.TryWriteBytes(output.AsSpan(sphereAt + k * 4, 4), sphere[k]);
         }
+    }
+
+    /// <summary>
+    /// The file with <paramref name="shape"/> drawn empty: each LOD one triangle of its first vertex three times, which
+    /// covers no pixel. Its vertices are not changed, so a shape sharing them, or the game's cloth reading them, is not either.
+    /// </summary>
+    public static byte[] Empty(byte[] file, ShapeInfo shape)
+    {
+        Check(file);
+        var output = (byte[])file.Clone();
+        long bufferBase = BufferBase(file);
+        for (int level = 0; level < shape.MeshCount; level++)
+        {
+            int mesh = shape.Meshes + level * 0x38;
+            int width = Width((int)Bin.U32(file, mesh + 40));
+            if (width == 0 || shape.IndexCapacity[level] < 3) throw new ImportException($"LOD {level} has no room for a triangle");
+            long start = bufferBase + Bin.U32(file, mesh + 32);
+            Array.Clear(output, (int)start, 3 * width);
+            BitConverter.TryWriteBytes(output.AsSpan(mesh + 36, 4), 3u);
+            BitConverter.TryWriteBytes(output.AsSpan(mesh + 44, 4), 3u);
+            int subAt = (int)Bin.U64(file, mesh), subCount = Bin.U16(file, mesh + 52);
+            for (int s = 0; s < subCount && subAt != 0; s++)
+            {
+                BitConverter.TryWriteBytes(output.AsSpan(subAt + s * 8, 4), 0u);
+                BitConverter.TryWriteBytes(output.AsSpan(subAt + s * 8 + 4, 4), (uint)(s == 0 ? 3 : 0));
+            }
+        }
         return output;
+    }
+
+    /// <summary>
+    /// The vertices of <paramref name="shape"/> that ride wholly on one bone (the first weight full, the others none):
+    /// for each bone index stored, how many and the first. New vertices copied from one keep its bone index and weights
+    /// as the game stores them, so they move with that bone however the game maps an index to a bone. A shape with no
+    /// influences (<see cref="ShapeInfo.SkinCount"/> 0) is drawn whole with its own bone: one entry, index -1, its first vertex.
+    /// </summary>
+    public static List<(int Index, int Count, int First)> OneBoneVertices(byte[] file, ShapeInfo shape)
+    {
+        if (shape.SkinCount == 0) return shape.VertexCount > 0 ? [(-1, shape.VertexCount, 0)] : [];
+        var (attributes, strides, sizes, offset, count) = Vertices(file, shape.Fvtx);
+        var index = attributes.FirstOrDefault(item => item.Name == "_i0");
+        var weight = attributes.FirstOrDefault(item => item.Name == "_w0");
+        var moreWeight = attributes.FirstOrDefault(item => item.Name == "_w1");
+        if (index.Name is null || weight.Name is null || shape.SkinCount < 2) return [];
+        int align = Bin.U16(file, shape.Fvtx + 0x56) is var a && a > 0 ? a : 1;
+        var starts = new long[strides.Length];
+        long dataAt = BufferBase(file) + offset;
+        for (int i = 0; i < strides.Length; i++)
+        {
+            dataAt = (dataAt + align - 1) & ~(align - 1L);
+            starts[i] = dataAt;
+            dataAt += sizes[i];
+        }
+        int indexWidth = (index.Format & 0xFF) is 0x0A or 0x12 or 0x15 ? 2 : 1;
+        bool Full(int format, long at, bool first)
+        {
+            // (unsigned normalized weights: 8 bits, U8_4, or 16, U16_4)
+            int width = (format & 0xFF) is 0x12 or 0x15 or 0x0A ? 2 : 1;
+            int lanes = (format & 0xFF) switch { 0x02 or 0x0A => 1, 0x09 or 0x12 => 2, _ => 4 };
+            int max = width == 1 ? 0xFF : 0xFFFF;
+            for (int lane = 0; lane < lanes; lane++)
+            {
+                int value = width == 1 ? file[at + lane] : Bin.U16(file, (int)(at + lane * 2));
+                if (value != (first && lane == 0 ? max : 0)) return false;
+            }
+            return true;
+        }
+        var byBone = new Dictionary<int, (int Count, int First)>();
+        for (int v = 0; v < count; v++)
+        {
+            long w = starts[weight.Buffer] + (long)v * strides[weight.Buffer] + weight.Offset;
+            if (!Full(weight.Format, w, true)) continue;
+            if (moreWeight.Name is not null
+                && !Full(moreWeight.Format, starts[moreWeight.Buffer] + (long)v * strides[moreWeight.Buffer] + moreWeight.Offset, false))
+                continue;
+            long i = starts[index.Buffer] + (long)v * strides[index.Buffer] + index.Offset;
+            int bone = indexWidth == 1 ? file[i] : Bin.U16(file, (int)i);
+            byBone[bone] = byBone.TryGetValue(bone, out var had) ? (had.Count + 1, had.First) : (1, v);
+        }
+        return byBone.Select(pair => (pair.Key, pair.Value.Count, pair.Value.First)).OrderBy(item => item.First).ToList();
     }
 
     static void WriteAttributes(byte[] output, IEnumerable<(string Name, int Format, int Offset, int Buffer)> attributes,

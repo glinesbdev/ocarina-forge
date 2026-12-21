@@ -9,17 +9,20 @@ namespace OcarinaForge.Project;
 
 /// <summary>
 /// The look a project gives one of the game's actors (the Character tab's Look section): another game model
-/// (<see cref="Model"/>, Longshot's <c>modelOf</c>), or the mod's PNGs in place of textures of its own model
-/// (<see cref="Skin"/>, Longshot's <c>skin</c>). Longshot takes one or the other, so setting one clears the other.
+/// (<see cref="Model"/>, Longshot's <c>modelOf</c>), the mod's PNGs in place of textures of its own model
+/// (<see cref="Skin"/>, Longshot's <c>skin</c>), or the author's own mesh in place of its model (<see cref="Mesh"/>). One of
+/// the three: setting one clears the others.
 /// </summary>
 /// <param name="Skin">Texture name to the PNG's file name in the actor's image folder.</param>
 /// <param name="FromGame">Texture name to the SHA-256 of the PNG as it was saved from the game's texture: a picture that
 /// began as the game's. Unchanged, it is the game's own and is left out; changed, it is still not to share.</param>
-public sealed record ActorLook(string? Model, IReadOnlyDictionary<string, string> Skin, IReadOnlyDictionary<string, string> FromGame)
+/// <param name="Mesh">The author's own mesh in place of the actor's model (<see cref="ActorMeshes"/>), or null.</param>
+public sealed record ActorLook(string? Model, IReadOnlyDictionary<string, string> Skin, IReadOnlyDictionary<string, string> FromGame,
+    ActorMesh? Mesh = null)
 {
     public static readonly ActorLook None = new(null, new Dictionary<string, string>(), new Dictionary<string, string>());
 
-    public bool IsEmpty => Model is null && Skin.Count == 0;
+    public bool IsEmpty => Model is null && Skin.Count == 0 && Mesh is null;
 }
 
 /// <summary>Whether a game model can be given to an actor (<see cref="ActorLooks.Fit"/>).</summary>
@@ -95,7 +98,10 @@ public static class ActorLooks
                     .ToDictionary(pair => pair.Key, pair => pair.Value!.GetValue<string>(), StringComparer.Ordinal)
                 : new Dictionary<string, string>(StringComparer.Ordinal);
         string? model = root?["model"] is JsonValue m && m.TryGetValue<string>(out var name) && name.Length > 0 ? name : null;
-        return new ActorLook(model, Map(root?["skin"]), Map(root?["fromGame"]));
+        static string? Text(JsonNode? node) => node is JsonValue value && value.TryGetValue<string>(out var text) && text.Length > 0 ? text : null;
+        var mesh = root?["mesh"] is JsonObject meshNode && Text(meshNode["file"]) is { } meshFile
+            ? new ActorMesh(meshFile, Text(meshNode["part"]), Text(meshNode["bone"])) : null;
+        return new ActorLook(model, Map(root?["skin"]), Map(root?["fromGame"]), model is null ? mesh : null);
     }
 
     public static void Write(string projectDir, string actor, ActorLook look)
@@ -109,6 +115,13 @@ public static class ActorLooks
         }
         var root = new JsonObject();
         if (look.Model is not null) root["model"] = look.Model;
+        else if (look.Mesh is { } mesh)
+        {
+            var node = new JsonObject { ["file"] = mesh.File };
+            if (mesh.Part is not null) node["part"] = mesh.Part;
+            if (mesh.Bone is not null) node["bone"] = mesh.Bone;
+            root["mesh"] = node;
+        }
         else
         {
             root["skin"] = Object(look.Skin);
@@ -187,6 +200,8 @@ public static class ActorLooks
         if (head[28] != 0) return "it is interlaced, which Longshot does not read: save it again without interlacing";
         return null;
     }
+
+    static string Capital(string text) => text.Length == 0 ? text : char.ToUpperInvariant(text[0]) + text[1..];
 
     static string Hash(string file) => Convert.ToHexString(SHA256.HashData(System.IO.File.ReadAllBytes(file)));
 
@@ -361,7 +376,7 @@ public static class ActorLooks
     };
 
     /// <summary>The actor's ModelInfo component, through its <c>$parent</c> chain, or null.</summary>
-    static Dictionary<string, object?>? ModelInfo(DumpFolder dump, string actor)
+    internal static Dictionary<string, object?>? ModelInfo(DumpFolder dump, string actor)
     {
         if (!ValidName(actor)) return null;
         string pack = $"Pack/Actor/{actor}.pack.zs";
@@ -379,7 +394,7 @@ public static class ActorLooks
     static readonly Dictionary<(string Dump, string Table), Dictionary<string, Dictionary<string, object?>>> Tables = [];
 
     /// <summary>The actor's row of an RSDB table (<c>ActorInfo</c>, <c>GameActorInfo</c>), or null; tables kept for the session.</summary>
-    static Dictionary<string, object?>? Row(DumpFolder dump, string table, string actor)
+    internal static Dictionary<string, object?>? Row(DumpFolder dump, string table, string actor)
     {
         Dictionary<string, Dictionary<string, object?>>? rows;
         lock (Tables) Tables.TryGetValue((dump.Root, table), out rows);
@@ -450,6 +465,7 @@ public static class ActorLooks
         var changes = new List<ActorChange>();
         var given = new List<string>();
         var fromGame = new List<string>();
+        var meshes = new List<string>();
         foreach (string actor in Actors(projectDir))
         {
             string shown = $"{Folder}/{actor}.json";
@@ -458,6 +474,24 @@ public static class ActorLooks
             catch (InvalidDataException e)
             {
                 warnings.Add($"{e.Message} It is left out.");
+                continue;
+            }
+            if (look.Mesh is { } mesh)
+            {
+                try
+                {
+                    var built = ActorMeshes.Build(dump, projectDir, actor, mesh);
+                    foreach (string note in built.Notes) warnings.Add($"{shown}: {Capital(note)}.");
+                    files.Add((built.PatchPath, built.Patch));
+                    changes.Add(new ActorChange(actor, Components: built.Components, Rows: built.Rows.Count > 0 ? built.Rows : null,
+                        Alias: (built.From, built.To)));
+                    given.Add(actor);
+                    meshes.Add(actor);
+                }
+                catch (Exception e) when (e is ImportException or IOException or InvalidDataException)
+                {
+                    warnings.Add($"{shown}: your mesh is left out: {e.Message}.");
+                }
                 continue;
             }
             if (look.Model is { } model)
@@ -516,6 +550,10 @@ public static class ActorLooks
         if (given.Count > 0)
             warnings.Add($"The look of {string.Join(", ", given)} is on every one of those actors the game places, after the "
                 + "game's next start.");
+        if (meshes.Count > 0)
+            warnings.Add($"{string.Join(", ", meshes)} wear your own mesh. It needs a Longshot from 2026-12-18 on (nightly-1759, or "
+                + "v4.2.0 and later), which applies an asset patch to the copy of a model Longshot makes. The mesh moves with one "
+                + "bone of the actor, and its animations do not bend it.");
         if (fromGame.Count > 0)
             warnings.Add($"{string.Join(", ", fromGame)} began as the game's pictures painted over: do not share this mod.");
         return (files, changes);

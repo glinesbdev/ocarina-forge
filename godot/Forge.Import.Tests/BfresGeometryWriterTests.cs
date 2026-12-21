@@ -78,4 +78,36 @@ public sealed class BfresGeometryWriterTests
         Assert.All(BfresReader.Read(written)[0].Parts.Where(item => item.Lod == 0),
             item => Assert.Equal(vertices.Count, item.Positions.Count));
     }
+
+    [Fact]
+    public void AnEmptiedShapeDrawsOneEmptyTriangleAndKeepsItsVertices()
+    {
+        byte[] tree = SyntheticDump.TreeBytes();
+        var shape = BfresGeometryWriter.Shapes(tree)[0];
+        byte[] written = BfresGeometryWriter.Empty(tree, shape);
+        Assert.Equal(tree.Length, written.Length);
+        var before = BfresReader.Read(tree)[0].Parts.First(item => item.Lod == 0);
+        var part = BfresReader.Read(written)[0].Parts.First(item => item.Lod == 0 && item.Name == before.Name);
+        Assert.Equal([0, 0, 0], part.Indices);
+        Assert.Equal(before.Positions.Count, part.Positions.Count);
+    }
+
+    [Fact]
+    public void AShapeOfOneInfluenceOffersNoVertexAndInPlaceWritesSetTheBounds()
+    {
+        byte[] tree = SyntheticDump.TreeBytes();
+        var shape = BfresGeometryWriter.Shapes(tree)[0];
+        // (one bone index a vertex, no weights: where such a shape keeps its places is not known, so it offers none)
+        Assert.Equal(1, shape.SkinCount);
+        Assert.Empty(BfresGeometryWriter.OneBoneVertices(tree, shape));
+        // (in place, the shape's bounds are the new vertices' too: the sphere's centre is the triangle's box's)
+        WriteVertex V(double x, double y) => new(new Vec3(x, y, 0), new Vec3(0, 0, 1), new Vec3(1, 0, 0), default);
+        byte[] written = BfresGeometryWriter.Replace(tree, shape, [V(0, 0), V(4, 0), V(0, 6)], [0, 1, 2], template: 0);
+        int sphere = (int)BitConverter.ToInt64(written, shape.At + 0x40);
+        if (sphere != 0)
+        {
+            Assert.Equal(2f, BitConverter.ToSingle(written, sphere));
+            Assert.Equal(3f, BitConverter.ToSingle(written, sphere + 4));
+        }
+    }
 }

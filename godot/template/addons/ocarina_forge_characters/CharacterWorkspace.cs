@@ -542,6 +542,8 @@ public partial class CharacterWorkspace : HSplitContainer
             if (!IsInstanceValid(state)) return;
             var look = ActorLooks.Read(_project, actor);
             state.Text = look.Model is { } model ? $"Now: {model}'s model."
+                : look.Mesh is { } mesh ? $"Now: your own mesh ({ActorLooks.Folder}/{actor}/{mesh.File})"
+                    + (mesh.Bone is null ? ", on the bone nearest the root." : $", moving with {mesh.Bone} ({mesh.Part}).")
                 : look.Skin.Count > 0 ? $"Now: your pictures in place of {look.Skin.Count} of its textures."
                 : "Now: the game's own look.";
             string chosen = Chosen();
@@ -722,6 +724,89 @@ public partial class CharacterWorkspace : HSplitContainer
         };
         textures.ItemActivated += _ => pick.EmitSignal(BaseButton.SignalName.Pressed);
 
+        // (your own mesh: written into the actor's model, moving with one of its bones: ActorMeshes)
+        var anchors = new OptionButton { SizeFlagsHorizontal = SizeFlags.ExpandFill, Disabled = true,
+            TooltipText = "The bone your mesh moves with, and the part of the model it is written into: it takes that part's "
+                + "material and textures, through your mesh's UVs." };
+        anchors.AddItem("Reading the model's bones...");
+        List<MeshAnchor> anchorList = [];
+        void FillAnchors()
+        {
+            var dump = Dump();
+            Task.Run(() => ActorMeshes.Anchors(dump, actor)).ContinueWith(done => Callable.From(() =>
+            {
+                if (!IsInstanceValid(anchors)) return;
+                anchors.Clear();
+                anchorList = done.IsCompletedSuccessfully && done.Result is { } found ? found.Anchors : [];
+                if (anchorList.Count == 0)
+                {
+                    anchors.AddItem(done.IsFaulted ? "The model could not be read." : "No part of its model rides on a single bone.");
+                    anchors.Disabled = true;
+                    return;
+                }
+                var chosen = ActorLooks.Read(_project, actor).Mesh;
+                var pickAnchor = ActorMeshes.Choose(anchorList, chosen?.Part, chosen?.Bone);
+                foreach (var item in anchorList)
+                {
+                    anchors.AddItem($"{item.Bone}   in {item.Part} ({item.Riders} of its {item.PartVertices} vertices ride on it)");
+                    if (item == pickAnchor) anchors.Select(anchors.ItemCount - 1);
+                }
+                anchors.Disabled = false;
+            }).CallDeferred());
+        }
+        anchors.ItemSelected += at => Try(() =>
+        {
+            if (at < 0 || at >= anchorList.Count) return;
+            var item = anchorList[(int)at];
+            if (ActorLooks.Read(_project, actor).Mesh is null)
+            {
+                _status.Text = $"Your mesh will move with {item.Bone} once you choose one.";
+                return;
+            }
+            ActorMeshes.SetAnchor(_project, actor, item.Part, item.Bone);
+            _status.Text = $"Your mesh moves with {item.Bone}, written into {item.Part}.";
+            Refill();
+        });
+        var openMesh = new EditorFileDialog
+        {
+            Title = "Choose your mesh",
+            Access = EditorFileDialog.AccessEnum.Filesystem, FileMode = EditorFileDialog.FileModeEnum.OpenFile,
+            Filters = ["*.obj, *.glb, *.gltf ; Meshes (OBJ, glTF)"],
+        };
+        openMesh.FileSelected += file => Try(() =>
+        {
+            string obj = file;
+            string? temp = null;
+            try
+            {
+                if (!file.EndsWith(".obj", StringComparison.OrdinalIgnoreCase))
+                {
+                    temp = Path.Combine(Path.GetTempPath(), $"forge-mesh-{Guid.NewGuid():N}.obj");
+                    File.WriteAllText(temp, GltfToObj(file));
+                    obj = temp;
+                }
+                var had = ActorLooks.Read(_project, actor);
+                var (saved, geometry) = ActorMeshes.Set(_project, actor, obj);
+                if (anchors.Selected >= 0 && anchors.Selected < anchorList.Count && had.Mesh is null)
+                    ActorMeshes.SetAnchor(_project, actor, anchorList[anchors.Selected].Part, anchorList[anchors.Selected].Bone);
+                var size = new Vec3(geometry.Max.X - geometry.Min.X, geometry.Max.Y - geometry.Min.Y, geometry.Max.Z - geometry.Min.Z);
+                _status.Text = $"{actor} wears your mesh in your mod: {geometry.Vertices.Count:N0} vertices, {geometry.Triangles:N0} "
+                    + $"triangles, {size.X:0.##} by {size.Y:0.##} by {size.Z:0.##} m (copied to {ProjectRelative(saved)})."
+                    + (size.Y > 20 || size.Y < 0.05 ? " Its size looks wrong for metres: check the file's units." : "")
+                    + (had.Model is not null || had.Skin.Count > 0 ? " The other model or pictures are no longer used; their files stay." : "");
+            }
+            finally { if (temp is not null && File.Exists(temp)) File.Delete(temp); }
+            Refill();
+        });
+        var useMesh = new Godot.Button
+        {
+            Text = "Use your own mesh (OBJ, glTF)…",
+            TooltipText = "Replaces the actor's model with your mesh: in metres, Y up, its feet at 0 and facing +Z, as the "
+                + "game's models are. It moves with the bone chosen beside, and the actor's animations do not bend it. It needs a "
+                + "Longshot from 2026-12-18 on.",
+        };
+        useMesh.Pressed += () => openMesh.PopupCenteredRatio(0.6f);
+
         var modelRow = new HFlowContainer();
         modelRow.AddChild(use);
         modelRow.AddChild(search);
@@ -735,7 +820,71 @@ public partial class CharacterWorkspace : HSplitContainer
         Into.AddChild(textures);
         Into.AddChild(pictureRow);
         Into.AddChild(open);
+        Into.AddChild(new Label { Text = "Your own mesh" });
+        Into.AddChild(Wrapped("A rigid mesh: it moves and turns with one bone of the actor, and its animations do not bend it. "
+            + "Its other parts are not drawn."));
+        Into.AddChild(anchors);
+        var meshRow = new HFlowContainer();
+        meshRow.AddChild(useMesh);
+        Into.AddChild(meshRow);
+        Into.AddChild(openMesh);
+        FillAnchors();
         Refill();
+    }
+
+    /// <summary>
+    /// A glTF's meshes as one OBJ (<see cref="ObjMesh"/>): each mesh placed by its nodes, in its rest pose, its triangles
+    /// turned to OBJ's counter-clockwise (Godot's are clockwise from the front).
+    /// </summary>
+    static string GltfToObj(string path)
+    {
+        var document = new GltfDocument();
+        var state = new GltfState();
+        if (document.AppendFromFile(path, state) != Error.Ok) throw new InvalidOperationException($"{Path.GetFileName(path)} could not be read as glTF.");
+        var root = document.GenerateScene(state);
+        var positions = new List<Vec3>();
+        var normals = new List<Vec3>();
+        var uvs = new List<Vec2>();
+        var triangles = new List<int>();
+        try
+        {
+            void Walk(Node node, Transform3D parent)
+            {
+                var transform = node is Node3D spatial ? parent * spatial.Transform : parent;
+                if (node is MeshInstance3D { Mesh: { } mesh })
+                    for (int surface = 0; surface < mesh.GetSurfaceCount(); surface++)
+                    {
+                        var arrays = mesh.SurfaceGetArrays(surface);
+                        if (mesh is ArrayMesh array && array.SurfaceGetPrimitiveType(surface) != Mesh.PrimitiveType.Triangles) continue;
+                        var vertices = arrays[(int)Mesh.ArrayType.Vertex].AsVector3Array();
+                        var normal = arrays[(int)Mesh.ArrayType.Normal].AsVector3Array();
+                        var uv = arrays[(int)Mesh.ArrayType.TexUV].AsVector2Array();
+                        var index = arrays[(int)Mesh.ArrayType.Index].AsInt32Array();
+                        int start = positions.Count;
+                        var basis = transform.Basis.Inverse().Transposed();
+                        for (int i = 0; i < vertices.Length; i++)
+                        {
+                            var p = transform * vertices[i];
+                            positions.Add(new Vec3(p.X, p.Y, p.Z));
+                            var n = i < normal.Length ? (basis * normal[i]).Normalized() : Vector3.Up;
+                            normals.Add(new Vec3(n.X, n.Y, n.Z));
+                            uvs.Add(i < uv.Length ? new Vec2(uv[i].X, uv[i].Y) : new Vec2(0, 0));
+                        }
+                        int count = index.Length > 0 ? index.Length : vertices.Length;
+                        for (int i = 0; i + 2 < count; i += 3)
+                        {
+                            int a = index.Length > 0 ? index[i] : i, b = index.Length > 0 ? index[i + 1] : i + 1,
+                                c = index.Length > 0 ? index[i + 2] : i + 2;
+                            triangles.AddRange([start + a, start + c, start + b]);
+                        }
+                    }
+                foreach (var child in node.GetChildren()) Walk(child, transform);
+            }
+            Walk(root, Transform3D.Identity);
+        }
+        finally { root.Free(); }
+        if (triangles.Count == 0) throw new InvalidOperationException($"{Path.GetFileName(path)} has no triangle meshes.");
+        return ObjMesh.Write(positions, normals, uvs, triangles, $"Made by Ocarina Forge from {Path.GetFileName(path)}.");
     }
 
     static string Capital(string text) => text.Length == 0 ? text : char.ToUpperInvariant(text[0]) + text[1..];
