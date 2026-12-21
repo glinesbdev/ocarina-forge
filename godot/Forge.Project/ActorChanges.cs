@@ -12,10 +12,11 @@ namespace OcarinaForge.Project;
 /// <param name="Clips">The mod's animation files, played after the game's, or null.</param>
 /// <param name="Components">Paths in the actor's component files and their values (<c>components</c>), by component.</param>
 /// <param name="Rows">Paths in the actor's rows and their values (<c>rows</c>), by table (<c>ActorInfo</c>, <c>GameActorInfo</c>).</param>
-/// <param name="Alias">A game file Longshot copies to another path for the actor (<c>alias</c>): its own mesh's model.</param>
+/// <param name="Aliases">Game files Longshot copies to other paths for the actor (<c>alias</c>): its own mesh's model, and the
+/// files the game finds by that model's name.</param>
 public sealed record ActorChange(string Actor, string? Model = null, IReadOnlyList<(string Texture, string File)>? Skin = null,
     IReadOnlyList<string>? Clips = null, IReadOnlyDictionary<string, IReadOnlyDictionary<string, object>>? Components = null,
-    IReadOnlyDictionary<string, IReadOnlyDictionary<string, object>>? Rows = null, (string From, string To)? Alias = null);
+    IReadOnlyDictionary<string, IReadOnlyDictionary<string, object>>? Rows = null, IReadOnlyList<(string From, string To)>? Aliases = null);
 
 /// <summary>
 /// The content module's <c>changeActor</c> lines. Longshot takes one <c>changeActor</c> an actor a mod, so what the Look
@@ -31,19 +32,19 @@ public static class ActorChanges
             merged.TryGetValue(change.Actor, out var had);
             merged[change.Actor] = new ActorChange(change.Actor, change.Model ?? had?.Model,
                 Join(had?.Skin, change.Skin), Join(had?.Clips, change.Clips),
-                Merge(had?.Components, change.Components), Merge(had?.Rows, change.Rows), change.Alias ?? had?.Alias);
+                Merge(had?.Components, change.Components), Merge(had?.Rows, change.Rows), change.Aliases ?? had?.Aliases);
         }
         var lines = merged.Values.Select(Line).Where(line => line.Length > 0).ToList();
         if (lines.Count == 0) return "";
         bool model = merged.Values.Any(change => change.Model is not null);
         bool clips = merged.Values.Any(change => change.Clips is { Count: > 0 });
-        bool aliases = merged.Values.Any(change => change.Alias is not null);
+        bool aliases = merged.Values.Any(change => change.Aliases is { Count: > 0 });
         var module = new StringBuilder();
         if (clips)
             module.Append("\n// Clips made in Godot's animation editor (Forge's Character tab), each played in place of the game's\n")
                 .Append("// clip of its name: the files come last in the actor's animation list, as the game plays the last clip of a\n")
                 .Append("// name (a game run, 2026-12-19: put first, the game's own clip played).\n");
-        if (merged.Values.Any(change => change.Model is not null || change.Skin is { Count: > 0 } || change.Alias is not null))
+        if (merged.Values.Any(change => change.Model is not null || change.Skin is { Count: > 0 } || change.Aliases is { Count: > 0 }))
             module.Append("\n// The Look section of Forge's Character tab: another game model, the mod's pictures on the actor's own\n")
                 .Append("// model, or the author's own mesh (one of the three), on every one of the actor the game places.\n");
         if (aliases)
@@ -53,7 +54,7 @@ public static class ActorChanges
         module.Append($"import {{ changeActor{(model ? ", modelOf as gameModel" : "")}{(aliases ? ", alias as modelCopy" : "")} }} "
             + "from \"longshot/content\";\n\n");
         foreach (var change in merged.Values)
-            if (change.Alias is { } copy) module.Append($"modelCopy({{ from: {Quote(copy.From)}, to: {Quote(copy.To)} }});\n");
+            foreach (var copy in change.Aliases ?? []) module.Append($"modelCopy({{ from: {Quote(copy.From)}, to: {Quote(copy.To)} }});\n");
         foreach (string line in lines) module.Append(line).Append('\n');
         return module.ToString();
     }

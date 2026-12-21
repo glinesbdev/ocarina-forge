@@ -27,9 +27,11 @@ public sealed record MeshAnchor(string Part, int Shape, string Bone, int Depth, 
 /// (<c>changeActor</c>: its ModelInfo and its ActorInfo row). Nothing of the game ships, and the game's own model is
 /// unchanged, so every other actor that wears it looks as it did (seen in the game, 2026-12-20: pots made spheres).
 /// </summary>
+/// <param name="Companions">Other game files copied to the mod's model name: the ones the game finds by the model's name
+/// (<see cref="ActorMeshes.Companions"/>).</param>
 public sealed record BuiltMesh(string From, string To, string PatchPath, byte[] Patch, MeshAnchor Anchor, MeshGeometry Geometry,
     Dictionary<string, IReadOnlyDictionary<string, object>> Components, Dictionary<string, IReadOnlyDictionary<string, object>> Rows,
-    List<string> Notes);
+    List<string> Notes, IReadOnlyList<(string From, string To)> Companions);
 
 /// <summary>
 /// An actor's own mesh, written into its game model (<see cref="BfresGeometryWriter"/>). A mesh without bone weights is
@@ -200,6 +202,48 @@ public static class ActorMeshes
         return geometry with { Vertices = vertices };
     }
 
+    /// <summary>
+    /// The ActorInfo row's model box for the mesh: the game's box grown to hold the mesh, never made smaller. The game
+    /// reads the box for more than drawing: Fado's talk check (<c>Attention/ClientParam/Npc_Kokiri_Fado_Child_Talk</c>, a
+    /// fan from Link with the model's own area, <c>ForceEditModeArea</c> false) found nothing to talk to with his box made
+    /// a stick figure's (bottom 21 cm above the ground, 15 cm deep: a game run, 2026-12-21). Only the corners and axes the
+    /// row has are set, and only those the mesh moves out; none when the row has no box.
+    /// </summary>
+    public static Dictionary<string, object> Bounds(IReadOnlyDictionary<string, object?> row, MeshGeometry geometry)
+    {
+        var fields = new Dictionary<string, object>(StringComparer.Ordinal);
+        foreach (var (key, corner, outward) in new[] { ("ModelAabbMin", geometry.Min, -1), ("ModelAabbMax", geometry.Max, 1) })
+        {
+            if (row.GetValueOrDefault(key) is not IReadOnlyDictionary<string, object?> box) continue;
+            foreach (var (axis, mesh) in new[] { ("X", corner.X), ("Y", corner.Y), ("Z", corner.Z) })
+            {
+                if (!box.TryGetValue(axis, out object? had)) continue;
+                double game = had is IConvertible number ? number.ToDouble(System.Globalization.CultureInfo.InvariantCulture) : double.NaN;
+                double value = double.IsFinite(game) ? (outward > 0 ? Math.Max(game, mesh) : Math.Min(game, mesh)) : mesh;
+                if (double.IsFinite(game) && value == game) continue;
+                fields[$"{key}/{axis}"] = Math.Round(value, 4);
+            }
+        }
+        return fields;
+    }
+
+    /// <summary>
+    /// The game files named after a model project that the copy needs under its own name: the model's own animation file
+    /// (<c>Model/&lt;project&gt;.anim.bfres.zs</c>, Fado's holds his first pose), which the game finds by the model's name
+    /// and not through a file the actor's pack names. Each is copied as it is, when the dump has it.
+    /// </summary>
+    public static List<(string From, string To)> Companions(DumpFolder dump, string modelPath, string project, string copy)
+    {
+        string folder = Path.GetDirectoryName(modelPath)!.Replace('\\', '/');
+        var found = new List<(string From, string To)>();
+        foreach (string suffix in new[] { ".anim.bfres.zs" })
+        {
+            string from = $"{folder}/{project}{suffix}";
+            if (dump.Exists(from)) found.Add((from, $"{folder}/{copy}{suffix}"));
+        }
+        return found;
+    }
+
     /// <summary>The actor's mesh in its model, as the export ships it. Throws when it cannot be.</summary>
     public static BuiltMesh Build(DumpFolder dump, string projectDir, string actor, ActorMesh mesh)
     {
@@ -249,13 +293,10 @@ public static class ActorMeshes
             // (only the fields the row has: Longshot sets a row's fields where it has them)
             var fields = new Dictionary<string, object>(StringComparer.Ordinal);
             if (row.ContainsKey("ModelProjectName")) fields["ModelProjectName"] = copy;
-            foreach (var (key, corner) in new[] { ("ModelAabbMin", geometry.Min), ("ModelAabbMax", geometry.Max) })
-                if (row.GetValueOrDefault(key) is Dictionary<string, object?> box)
-                    foreach (var (axis, value) in new[] { ("X", corner.X), ("Y", corner.Y), ("Z", corner.Z) })
-                        if (box.ContainsKey(axis)) fields[$"{key}/{axis}"] = Math.Round(value, 4);
+            foreach (var (key, value) in Bounds(row, geometry)) fields[key] = value;
             if (fields.Count > 0) rows["ActorInfo"] = fields;
         }
         return new BuiltMesh(path, to, $"romfs/{to}.lspatch", LsPatch.Make(original, written), anchor, geometry,
-            components, rows, notes);
+            components, rows, notes, Companions(dump, path, project, copy));
     }
 }

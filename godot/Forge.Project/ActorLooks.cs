@@ -484,7 +484,7 @@ public static class ActorLooks
                     foreach (string note in built.Notes) warnings.Add($"{shown}: {Capital(note)}.");
                     files.Add((built.PatchPath, built.Patch));
                     changes.Add(new ActorChange(actor, Components: built.Components, Rows: built.Rows.Count > 0 ? built.Rows : null,
-                        Alias: (built.From, built.To)));
+                        Aliases: [(built.From, built.To), .. built.Companions]));
                     given.Add(actor);
                     meshes.Add(actor);
                 }
