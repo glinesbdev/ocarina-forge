@@ -244,6 +244,7 @@ public static class TerrainMesh
             if (job.Keep.Count == 0) continue;
             double skirt = Math.Max(SkirtM, Math.Abs(job.Tile.Edge * scale) * 0.02);
             int last = job.Samples.Count - 2;
+            var painters = Painters(job.Tile, tiles);
             var used = new Dictionary<(int, int), int>();
             int Vert(int row, int col, double down)
             {
@@ -260,19 +261,8 @@ public static class TerrainMesh
                 int index = positions.Count;
                 positions.Add(position);
                 uvs.Add(new Vec2(position.X / 8.0, position.Z / 8.0));
-                int layer = -1;
-                int sample = sz * Size + sx;
-                if (job.Tile.Layers is { Length: > 0 } grid && (uint)sample < (uint)grid.Length)
-                    layer = grid[sample];
+                var (layer, partner, mix) = Paint(painters, unitX, unitZ);
                 layers.Add(layer);
-                int partner = -1;
-                float mix = 0;
-                if (job.Tile.LayerB is { Length: > 0 } partners && (uint)sample < (uint)partners.Length)
-                {
-                    partner = partners[sample];
-                    if (job.Tile.Blend is { Length: > 0 } weights && (uint)sample < (uint)weights.Length)
-                        mix = weights[sample];
-                }
                 layerB.Add(partner);
                 blends.Add(mix);
                 if (down == 0) used[(row, col)] = index;
@@ -333,6 +323,32 @@ public static class TerrainMesh
             Alpha = "opaque",
             DoubleSided = true,
         };
+    }
+
+    /// <summary>
+    /// The tiles whose material grids paint one tile, first choice first: its own, then the larger ones around it,
+    /// smallest first. A small tile often has heights and no <c>.mate</c>; the ground there is the larger tile's.
+    /// </summary>
+    static List<Tile> Painters(Tile tile, IReadOnlyList<Tile> tiles) =>
+        tiles.Where(other => other.Layers is { Length: Size * Size } && (ReferenceEquals(other, tile)
+                || other.Edge > tile.Edge
+                && Math.Abs(tile.CenterX - other.CenterX) < other.Edge / 2
+                && Math.Abs(tile.CenterZ - other.CenterZ) < other.Edge / 2))
+            .OrderBy(other => other.Edge).ToList();
+
+    static (int Layer, int Partner, float Mix) Paint(List<Tile> painters, double unitX, double unitZ)
+    {
+        foreach (var tile in painters)
+        {
+            int Sample(double unit, double centre) =>
+                Math.Clamp((int)Math.Round((unit - (centre - tile.Edge / 2)) / tile.Edge * (Size - 1)), 0, Size - 1);
+            int sample = Sample(unitZ, tile.CenterZ) * Size + Sample(unitX, tile.CenterX);
+            if (tile.Layers![sample] < 0) continue;
+            int partner = tile.LayerB is { Length: Size * Size } partners ? partners[sample] : -1;
+            float mix = tile.LayerB is { Length: Size * Size } && tile.Blend is { Length: Size * Size } weights ? weights[sample] : 0f;
+            return (tile.Layers[sample], partner, mix);
+        }
+        return (-1, -1, 0f);
     }
 
     public static Dictionary<string, int> SampleSteps(

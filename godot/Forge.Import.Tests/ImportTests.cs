@@ -321,6 +321,49 @@ public class ImportTests
     }
 
     [Fact]
+    public void ATerrainTileWithNoMaterialsIsPaintedByTheLargerTileUnderIt()
+    {
+        const int size = TerrainMesh.Size;
+        static T[] Fill<T>(Func<int, int, T> at)
+        {
+            var values = new T[size * size];
+            for (int z = 0; z < size; z++)
+            for (int x = 0; x < size; x++)
+                values[z * size + x] = at(x, z);
+            return values;
+        }
+        var heights = Fill((_, _) => 0.25f);
+        // The larger tile: 3 west of x = 0 and 5 from there, blending toward 7. The largest: 9, never seen here.
+        var large = new TerrainMesh.Tile
+        {
+            Name = "large", Edge = 512, Heights = heights,
+            Layers = Fill((x, _) => x < 128 ? 3 : 5), LayerB = Fill((_, _) => 7), Blend = Fill((_, _) => 0.25f),
+        };
+        var largest = new TerrainMesh.Tile { Name = "largest", Edge = 1024, Heights = heights, Layers = Fill((_, _) => 9) };
+        var bare = new TerrainMesh.Tile { Name = "bare", Edge = 128, Heights = heights };
+        var own = new TerrainMesh.Tile { Name = "own", CenterX = 128, Edge = 128, Heights = heights, Layers = Fill((_, _) => 1) };
+
+        var part = TerrainMesh.Build([largest, bare, large, own], 1, 100, (0, 0, 0), (-60, -60, 190, 60));
+
+        for (int i = 0; i < part.Positions.Count; i++)
+        {
+            var at = part.Positions[i];
+            if (Math.Abs(at.X) < 64 && Math.Abs(at.Z) < 64)
+            {
+                Assert.Equal(at.X < 0 ? 3 : 5, part.MaterialLayers![i]);
+                Assert.Equal(7, part.MaterialLayerB![i]);
+                Assert.Equal(0.25f, part.MaterialBlend![i]);
+            }
+            // (a point of the tile with its own materials, between the larger tile's points)
+            else if (at.X == 96 && at.Z == 32)
+                Assert.Equal(1, part.MaterialLayers![i]);
+        }
+        Assert.Contains(part.Positions, at => at.X == 32 && at.Z == 32);
+        Assert.Contains(part.Positions, at => at.X == 96 && at.Z == 32);
+        Assert.DoesNotContain(-1, part.MaterialLayers!);
+    }
+
+    [Fact]
     public void VolumesAreQuietAndPlantsAreNot()
     {
         Assert.Contains("volume", ActorList.SkipReason("ForbidAutoPlacementAreaBox"));
