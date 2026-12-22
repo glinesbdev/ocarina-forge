@@ -1154,7 +1154,7 @@ The [ResMeshlet header](https://epd.zeldamods.org/wiki/Bfres#ResMeshlet) points 
 
 Read on the 1.1.1 dump on 2026-12-22 (checked against the files, not in the game). Longshot's docs and mod API have nothing on it. No model holds a tree's leaves: a map's placement file puts **branches** at its crowns, a branch grows twigs that hold **leaf clumps**, and a clump grows stalks that hold **leaves**. Everything is little-endian, and the `.flnt` files are zstd with dictionary 1.
 
-**Placement.** `Foliage/Placement/Scene/<map>/<banc>.<kind>.flnt.zs`, with `<banc>` such as `HyruleField_Child`. `LowTree` holds tree branches, hanging branches and bushes (all name a `ResShootBranch`), and is what Forge reads. `Ornament` holds single plants, and its size fits the same layout (its records were not read). `Moss`, `Stone`, `Turf`, `Forest`, `Undergrowth4` and `Undergrowth8` have another header and a different naming (`<banc>.<terrain>.<kind>`), and were not worked out.
+**Placement.** `Foliage/Placement/Scene/<map>/<banc>.<kind>.flnt.zs`, with `<banc>` such as `HyruleField_Child`. `LowTree` holds tree branches, hanging branches and bushes (all name a `ResShootBranch`), and is what Forge reads. `Ornament` holds single plants in the same layout, naming a `ResShootLeaf` instead, with no leaf clumps: in all 37 files the kinds are in range and the axes are unit vectors at right angles. Forge does not draw it yet. `Moss`, `Stone`, `Turf`, `Forest`, `Undergrowth4` and `Undergrowth8` have another header and a different naming (`<banc>.<terrain>.<kind>`), and were not worked out.
 
 | Offset | `LowTree` |
 | --- | --- |
@@ -1200,6 +1200,8 @@ What is left over is mostly `BoneBendScale`: a negative one lifts a branch's out
 **Textures.** `ResTexArray/ShootLeaf` has a `TexList` of 88 names, in the order of the 88 layers of `Tex/Foliage_ShootLeaf_Alb` (BC3 sRGB, 128 × 128; checked by looking at five). A leaf stands upright in its layer with its stem at the bottom. `LeafAspect` is 0.5 for most tree leaves, whose picture is square, so half the card's width is taken as `LeafAspect` × its length (inferred). `ResTexName` has a trimming polygon, and `LeafModColor` and `LeafWitherColor` tints; neither is used.
 
 **Checked on the dump:** all 35 `LowTree` files read, with 383 kinds and 47,676 clumps and none left out. In Hyrule Field, each of the 39 (Child) and 38 (Adult) `Land_Tree_GenericBroadleaf_A_*` trees has 16 to 47 clumps within 5 m of its trunk and 3 to 10 m above its foot. In a generated Hyrule Field, leaves sit around the branches the right way up; this was compared with the trunk models, not with the game.
+
+**Wheat.** Hyrule Field's wheat is the `Ornament` kind `Land_Hyrule_Plant_A_03`: 1,955 plants at scale 1 in each age, from x -88 to 29 and z 86 to 201. Its `ResShootLeaf` names the stem picture `Foliage_Plant_Hyrule_WheatStem_A`, and the `ResFlower` of the same name the ear `Foliage_Flower_Hyrule_Wheat_A_01`, which is in `ResTexArray/Flower`. Both have `IsWheatField`, whose effect is not known. Drawing it needs the flowers of a shoot tree, which Forge reads past.
 
 ## TerrainArc
 
