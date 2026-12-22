@@ -55,12 +55,17 @@ public sealed class MaterialTintTests
         return data;
     }
 
-    [Fact]
-    public void ReadsTheColourOfTheLowerPictureOfTwo()
+    [Theory]
+    [InlineData("4260383445")]
+    [InlineData("1967602002")]
+    [InlineData("2819834584")]
+    [InlineData("2930859018")]
+    [InlineData("241563724")]
+    public void ReadsTheColourOfTheLowerPictureOfTwo(string graph)
     {
-        var data = Material([(AlbedoSelect, "200"), (Graph, "4260383445")], 0.5f, 0.25f, 0.125f);
+        var data = Material([(AlbedoSelect, "200"), (Graph, graph)], 0.5f, 0.25f, 0.125f);
         Assert.Equal((new Vec3(0.5, 0.25, 0.125), false), MaterialTint.Read(data, 0x100));
-        var white = Material([(AlbedoSelect, "200"), (Graph, "4260383445")], 1, 1, 1);
+        var white = Material([(AlbedoSelect, "200"), (Graph, graph)], 1, 1, 1);
         Assert.Equal((null, false), MaterialTint.Read(white, 0x100));
     }
 
@@ -69,12 +74,14 @@ public sealed class MaterialTintTests
     {
         var data = Material([(AlbedoSelect, "200"), (Graph, "4056943199"), (OperandB, "300")], 0.5f, 0.25f, 0.125f);
         Assert.Equal((null, true), MaterialTint.Read(data, 0x100));
+        var painted = Material([(AlbedoSelect, "200"), (Graph, "3861358452")], 1, 1, 1);
+        Assert.Equal((null, true), MaterialTint.Read(painted, 0x100));
     }
 
     [Fact]
     public void LeavesAFormulaItDoesNotKnow()
     {
-        Assert.Equal(default, MaterialTint.Read(Material([(AlbedoSelect, "200"), (Graph, "1967602002")], 0.5f, 0.2f, 0.1f), 0x100));
+        Assert.Equal(default, MaterialTint.Read(Material([(AlbedoSelect, "200"), (Graph, "1953008850")], 0.5f, 0.2f, 0.1f), 0x100));
         Assert.Equal(default, MaterialTint.Read(Material([(Graph, "4260383445")], 0.5f, 0.2f, 0.1f), 0x100));
         // Too short for what it points to.
         Assert.Equal(default, MaterialTint.Read(Material([(AlbedoSelect, "200"), (Graph, "4260383445")], 0.5f, 0.2f, 0.1f)[..0x910], 0x100));

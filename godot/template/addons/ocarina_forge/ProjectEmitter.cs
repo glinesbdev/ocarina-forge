@@ -109,7 +109,7 @@ public static partial class ProjectEmitter
             // Only those models are imported again; the maps that place them stay as they are. A few at a time,
             // since a character with all its clips is large.
             if (outdated.Count > 0)
-                GD.Print($"generate {outdated.Count} models have an older rig and are imported again");
+                GD.Print($"generate {outdated.Count} models were written by an older Forge and are imported again");
             foreach (var batch in outdated.Chunk(4))
             {
                 var updated = WriteLibrary(dump, batch, existing, projectDir, textureOwners, run);

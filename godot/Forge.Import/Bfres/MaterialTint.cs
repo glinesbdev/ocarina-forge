@@ -14,14 +14,21 @@ public static class MaterialTint
 
     /// <summary>One picture times the first vertex colour.</summary>
     const string PictureTimesVertexColour = "4056943199";
-    /// <summary>Two pictures, blended. <c>ns_param_color1</c> multiplies the lower one, <c>_a0</c>.</summary>
-    const string TwoPictures = "4260383445";
+    /// <summary>
+    /// The same where a mask picture is white, which is nearly all of it: hinges and worn edges are left out. The
+    /// mask is not applied here, so those are tinted too.
+    /// </summary>
+    const string PaintedPicture = "3861358452";
+    /// <summary>
+    /// Two pictures, blended, some with dirt over them. <c>ns_param_color1</c> multiplies the lower one, <c>_a0</c>.
+    /// </summary>
+    static readonly HashSet<string> TwoPictures = ["4260383445", "1967602002", "2819834584", "2930859018", "241563724"];
     const string FirstResult = "200", VertexColour = "300";
     const int Float4 = 15;
 
     /// <summary>
     /// A version-10 material's tint: one colour for all of it, or whether its vertices hold it. Both are linear.
-    /// Neither for a material whose formula is not one of the two that are understood.
+    /// Neither for a material whose formula is not one of those that are understood.
     /// </summary>
     public static (Vec3? Colour, bool FromVertices) Read(byte[] data, int material)
     {
@@ -36,7 +43,8 @@ public static class MaterialTint
             string graph = options.GetValueOrDefault(Graph) ?? "";
             if (graph == PictureTimesVertexColour)
                 return (null, options.GetValueOrDefault(OperandB) == VertexColour);
-            if (graph != TwoPictures) return default;
+            if (graph == PaintedPicture) return (null, true);
+            if (!TwoPictures.Contains(graph)) return default;
             return (Parameter(data, material, shader, Color1), false);
         }
         catch (Exception error) when (error is ArgumentException or IndexOutOfRangeException)
