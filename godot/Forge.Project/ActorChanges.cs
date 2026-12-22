@@ -30,7 +30,8 @@ public sealed record ActorChange(string Actor, string? Model = null, IReadOnlyLi
 /// </summary>
 public static class ActorChanges
 {
-    public static string Module(IEnumerable<ActorChange> changes)
+    /// <summary>One change an actor: what several say of it put together, by the actors' names.</summary>
+    public static SortedDictionary<string, ActorChange> Merged(IEnumerable<ActorChange> changes)
     {
         var merged = new SortedDictionary<string, ActorChange>(StringComparer.Ordinal);
         foreach (var change in changes)
@@ -41,11 +42,18 @@ public static class ActorChanges
                 Merge(had?.Components, change.Components), Merge(had?.Rows, change.Rows), change.Aliases ?? had?.Aliases,
                 Merge(had?.Copied, change.Copied), change.Sources ?? had?.Sources);
         }
+        return merged;
+    }
+
+    public static string Module(IEnumerable<ActorChange> changes)
+    {
+        var merged = Merged(changes);
         var lines = merged.Values.Select(Line).Where(line => line.Length > 0).ToList();
-        if (lines.Count == 0) return "";
         bool model = merged.Values.Any(change => change.Model is not null);
         bool clips = merged.Values.Any(change => change.Clips is { Count: > 0 });
         bool aliases = merged.Values.Any(change => change.Aliases is { Count: > 0 });
+        // (an actor changed by typed patches alone still has its model copied)
+        if (lines.Count == 0 && !aliases) return "";
         var module = new StringBuilder();
         if (clips)
             module.Append("\n// Clips made in Godot's animation editor (Forge's Character tab), each played in place of the game's\n")
@@ -55,8 +63,9 @@ public static class ActorChanges
             module.Append("\n// The Look section of Forge's Character tab: another game model, the mod's pictures on the actor's own\n")
                 .Append("// model, or the author's own mesh (one of the three), on every one of the actor the game places.\n");
         if (aliases)
-            module.Append("// An own mesh: Longshot copies the actor's model from the player's game to the mod's model name, the\n")
-                .Append("// mod's asset patch beside it in romfs/ makes the copy the mesh, and the actor names the copy.\n");
+            module.Append("// An own mesh, or pictures on an actor other actors' packs hold: Longshot copies the actor's model from the\n")
+                .Append("// player's game to the mod's model name, the mod's asset patch beside it in romfs/ changes the copy, and the\n")
+                .Append("// actor names the copy.\n");
         // (under other names: the ground pickups' lines import modelOf, and the new maps' lines alias, in the same module)
         module.Append($"import {{ changeActor{(model ? ", modelOf as gameModel" : "")}{(aliases ? ", alias as modelCopy" : "")} }} "
             + "from \"longshot/content\";\n\n");

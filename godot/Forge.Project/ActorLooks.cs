@@ -427,6 +427,17 @@ public static class ActorLooks
         return found;
     }
 
+    /// <summary>The names a ModelInfo gives a game model, by an actor's or model's name as <c>modelOf</c> takes it; null when the dump has none.</summary>
+    internal static (string Project, string Fmdb)? ModelNames(DumpFolder dump, string model)
+    {
+        if (ModelInfo(dump, model) is { } info && info.GetValueOrDefault("ModelProjectName") is string named
+            && info.GetValueOrDefault("FmdbName") is string fmdb) return (named, fmdb);
+        const string end = ".bfres";
+        string name = Path.GetFileName(Resolved(dump, model)?.Path ?? "");
+        int dot = name.IndexOf('.'), stop = name.LastIndexOf(end, StringComparison.Ordinal);
+        return dot > 0 && stop > dot ? (name[..dot], name[(dot + 1)..stop]) : null;
+    }
+
     static HashSet<string>? SkeletonOf(DumpFolder dump, string model) => Resolved(dump, model)?.Bones;
 
     /// <summary>

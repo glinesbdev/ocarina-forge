@@ -29,11 +29,26 @@ public sealed class ActorFamilyTests : IDisposable
         // (its ModelInfo is made from Sole's, and names no model of its own)
         Pack(dump, "Obj_Sole_B", [("Obj_Sole_B", Actor("Obj_Sole", ("ModelInfoRef", Info("Obj_Sole_B")), ("PhysicsRef", Body("Zz")))), ("Obj_Sole", sole)],
             [(Member(Info("Obj_Sole")), Named("Sole")), (Member(Info("Obj_Sole_B")), BymlWriter.Dump(new Dictionary<string, object?> { ["$parent"] = "Work/" + Info("Obj_Sole")[1..^".bgyml".Length] + ".gyml" })), files[1]]);
+        // (a family with clips, checks and a colour: Npc_B is made from Npc_A and shares its files; Npc_C's checks are made from theirs;
+        // Npc_Lone is of no family, but its own Animation file is in Npc_Lone_B's pack)
+        var cast = Actor(null, ("ModelInfoRef", Info("Npc_A")), ("AnimationRef", Anim("Npc_A")), ("AttentionSenderRef", Checks("Npc_A")));
+        (string, byte[])[] theirs = [(Member(Info("Npc_A")), BymlWriter.Dump(new Dictionary<string, object?>
+        {
+            ["ModelProjectName"] = "A", ["FmdbName"] = "A", ["ModelVariationAnims"] = new List<object?> { new Dictionary<string, object?> { ["Fmab"] = "Col", ["Frame"] = 1f } },
+        })), (Member(Anim("Npc_A")), Played("A_Animation")), (Member(Checks("Npc_A")), BymlWriter.Dump(new Dictionary<string, object?> { ["ClientList"] = new List<object?> { "Talk", "Aim" } }))];
+        var made = (Member(Checks("Npc_C")), BymlWriter.Dump(new Dictionary<string, object?> { ["$parent"] = "Work/" + Checks("Npc_A")[1..^".bgyml".Length] + ".gyml" }));
+        Pack(dump, "Npc_A", [("Npc_A", cast)], theirs);
+        Pack(dump, "Npc_B", [("Npc_B", Actor("Npc_A")), ("Npc_A", cast)], theirs);
+        Pack(dump, "Npc_C", [("Npc_C", Actor("Npc_A", ("AttentionSenderRef", Checks("Npc_C")))), ("Npc_A", cast)], [.. theirs, made]);
+        Pack(dump, "Npc_Lone", [("Npc_Lone", Actor(null, ("AnimationRef", Anim("Npc_Lone"))))], [(Member(Anim("Npc_Lone")), Played("Lone_Animation"))]);
+        Pack(dump, "Npc_Lone_B", [("Npc_Lone_B", Actor(null, ("AnimationRef", Anim("Npc_Lone"))))], [(Member(Anim("Npc_Lone")), Played("Lone_Animation"))]);
+        Pack(dump, "Npc_Free", [("Npc_Free", Actor(null, ("AnimationRef", Anim("Npc_Free"))))], [(Member(Anim("Npc_Free")), Played("Free_Animation"))]);
         string table = Path.Combine(dump, "romfs", "RSDB", "ActorInfo.Product.111.rstbl.byml.zs");
         Directory.CreateDirectory(Path.GetDirectoryName(table)!);
         File.WriteAllBytes(table, ZstdFrames.Compress(BymlWriter.Dump(new List<object?>
         {
             new Dictionary<string, object?> { ["__RowId"] = "Obj_Zz_NoBake", ["ModelProjectName"] = "Zz" },
+            new Dictionary<string, object?> { ["__RowId"] = "Npc_A", ["ModelProjectName"] = "A", ["FmdbName"] = "A", ["AnimationResources"] = Entries("A_Animation") },
         })));
         _dump = DumpFolder.Open(dump);
     }
@@ -48,6 +63,21 @@ public sealed class ActorFamilyTests : IDisposable
     static string Info(string name) => $"?Component/ModelInfo/{name}.engine__component__ModelInfo.bgyml";
 
     static string Body(string name) => $"?Component/Physics/{name}.engine__component__PhysicsParam.bgyml";
+
+    static string Anim(string name) => $"?Component/AnimationParam/{name}.engine__component__AnimationParam.bgyml";
+
+    static string Checks(string name) => $"?Component/AttentionSenderParam/{name}.game__component__AttentionSenderParam.bgyml";
+
+    static List<object?> Entries(string name) => [new Dictionary<string, object?> { ["ModelProjectName"] = name, ["IsRetarget"] = false }];
+
+    static byte[] Played(string name) => BymlWriter.Dump(new Dictionary<string, object?> { ["AnimationResources"] = Entries(name) });
+
+    static List<(string Path, byte[] Data)> Clip(string actor) => [($"anims/{actor}.anim.bfres", [1, 2, 3])];
+
+    static ActorChange Clips(string actor) => new(actor, Clips: [$"anims/{actor}.anim.bfres"]);
+
+    static ActorChange Flag(string actor) => new(actor, Components: new Dictionary<string, IReadOnlyDictionary<string, object>>
+        { ["AttentionSender"] = new Dictionary<string, object> { ["ClientList/0"] = "Standard" } });
 
     static string Member(string reference) => ActorBehaviour.Member(reference);
 
@@ -77,20 +107,24 @@ public sealed class ActorFamilyTests : IDisposable
     }
 
     /// <summary>The patches as <c>file: op path value</c> lines, the module, and the warnings.</summary>
-    (List<string> Patches, string Module, List<string> Warnings) Settle(params ActorChange[] changes)
+    (List<string> Patches, string Module, List<string> Warnings) Settle(params ActorChange[] changes) => Settle([], changes);
+
+    (List<string> Patches, string Module, List<string> Warnings) Settle(List<(string Path, byte[] Data)> mod, params ActorChange[] changes)
     {
         var warnings = new List<string>();
-        var (settled, files) = ActorFamily.Settle(_dump, changes, warnings);
+        var (settled, files) = ActorFamily.Settle(_dump, changes, warnings, mod, "me/mod");
         var lines = new List<string>();
         foreach (var (path, data) in files)
         {
             using var patch = JsonDocument.Parse(data);
             if (!patch.RootElement.TryGetProperty("ops", out _)) continue;
             foreach (var op in patch.RootElement.GetProperty("ops").EnumerateArray())
-                lines.Add($"{Path.GetFileNameWithoutExtension(path)}: {op.GetProperty("op").GetString()} {op.GetProperty("path").GetString()} {op.GetProperty("value")}");
+                lines.Add($"{Path.GetFileNameWithoutExtension(path)}: {op.GetProperty("op").GetString()} {op.GetProperty("path").GetString()} {JsonText(op.GetProperty("value"))}");
         }
         return (lines, ActorChanges.Module(settled), warnings);
     }
+
+    static string JsonText(JsonElement value) => value.ValueKind is JsonValueKind.Array ? JsonSerializer.Serialize(value) : value.ToString();
 
     [Fact]
     public void EveryCopyOfTheChangedActorsFileIsPatchedAndItsRelativesKeepTheGames()
@@ -124,14 +158,14 @@ public sealed class ActorFamilyTests : IDisposable
     }
 
     [Fact]
-    public void AnActorWithClipsTooKeepsThemAndSharesItsModel()
+    public void AnActorWithClipsLeftToChangeActorKeepsThemAndSharesItsModel()
     {
         var (patches, module, warnings) = Settle(Mesh("Obj_Zz"), new ActorChange("Obj_Zz", Clips: ["Model/x.anim.bfres"]));
-        // (a patch of its own file would undo the clips' change of it)
+        // (its clips' file is not among the mod's, so they are left as they are: a patch of its own file would undo their change of it)
         Assert.Equal(["Obj_Zz.model: set ModelProjectName Forge_Obj_Zz"], patches);
         Assert.Contains("animations:", module);
         Assert.DoesNotContain("add:", module);
-        Assert.StartsWith("Obj_Zz_NoBake, Obj_Zz_Small wear Obj_Zz's mesh too", Assert.Single(warnings));
+        Assert.StartsWith("Obj_Zz_NoBake, Obj_Zz_Small get Obj_Zz's look too", Assert.Single(warnings));
     }
 
     [Fact]
@@ -152,7 +186,7 @@ public sealed class ActorFamilyTests : IDisposable
         ActorChange clips(string actor) => new(actor, Clips: ["Model/x.anim.bfres"]);
         var (patches, module, warnings) = Settle(Mesh("Obj_Zz", collision: true), clips("Obj_Zz"), Mesh("Obj_Zz_NoBake", collision: true), clips("Obj_Zz_NoBake"));
         Assert.Equal(["Obj_Zz.model: set ModelProjectName Forge_Obj_Zz"], patches);
-        Assert.Contains(warnings, line => line.StartsWith("Obj_Zz_NoBake's own mesh is left out", StringComparison.Ordinal));
+        Assert.Contains(warnings, line => line.StartsWith("Obj_Zz_NoBake's own look is left out", StringComparison.Ordinal));
         Assert.Contains("changeActor({ actor: \"Obj_Zz_NoBake\", animations:", module);
     }
 
@@ -172,5 +206,109 @@ public sealed class ActorFamilyTests : IDisposable
         Assert.Empty(patches);
         Assert.Empty(warnings);
         Assert.Contains("from: \"Obj_Zz_Alone\"", module);
+    }
+
+    [Fact]
+    public void ClipsAndAFlagHoldInEveryPackAndTheirRelativesKeepTheGames()
+    {
+        var mod = Clip("Npc_A");
+        var (patches, module, warnings) = Settle(mod, Clips("Npc_A"), Flag("Npc_A"));
+        Assert.Empty(warnings);
+        Assert.Contains($"Npc_A: set Components/AnimationRef {Anim("Npc_A_Animation")}", patches);
+        Assert.Contains($"Npc_A: set Components/AttentionSenderRef {Checks("Npc_A_AttentionSender")}", patches);
+        string kin = Assert.Single(patches, line => line.StartsWith("Npc_B: add Components {", StringComparison.Ordinal));
+        Assert.Contains(Anim("Npc_A"), kin);
+        Assert.Contains(Checks("Npc_A"), kin);
+        // (its own checks are named in its own file already)
+        Assert.Equal($"Npc_C: add Components/AnimationRef {Anim("Npc_A")}", Assert.Single(patches, line => line.StartsWith("Npc_C", StringComparison.Ordinal)));
+        // (the game's clips, then the mod's: the game plays the last of a name)
+        Assert.Contains("{ ref: \"AnimationRef\", from: \"Npc_B\", set: { \"AnimationResources\": [{\"IsRetarget\":false,\"ModelProjectName\":\"A_Animation\"},"
+            + "{\"ModelProjectName\":\"Forge_Npc_A_Clips0\"}] } }", module);
+        Assert.Contains("{ ref: \"AttentionSenderRef\", from: \"Npc_B\", set: { \"ClientList/0\": \"Standard\" } }", module);
+        Assert.DoesNotContain("animations:", module);
+        Assert.DoesNotContain("components:", module);
+        Assert.Contains("rows: { ActorInfo: { \"AnimationResources\": [", module);
+        Assert.Equal("romfs/Model/Forge_Npc_A_Clips0.anim.bfres.zs", Assert.Single(mod).Path);
+    }
+
+    [Fact]
+    public void AGameModelHoldsInEveryPackWithItsColour()
+    {
+        var colour = new Dictionary<string, IReadOnlyDictionary<string, object>> { ["ModelInfo"] = new Dictionary<string, object> { ["ModelVariationAnims/0/Frame"] = 2.0 } };
+        var (patches, module, warnings) = Settle(new ActorChange("Obj_Zz_NoBake", Model: "Npc_A"), new ActorChange("Npc_A", Model: "Npc_A", Components: colour));
+        Assert.Empty(warnings);
+        Assert.Contains($"Npc_A: set Components/ModelInfoRef {Info("Npc_A_ModelInfo")}", patches);
+        Assert.Contains("add: [{ ref: \"ModelInfoRef\", from: \"Npc_B\", set: { \"FmdbName\": \"A\", \"ModelProjectName\": \"A\", \"ModelVariationAnims/0/Frame\": 2 } }]", module);
+        Assert.DoesNotContain("model:", module);
+        Assert.DoesNotContain("modelOf", module);
+    }
+
+    [Fact]
+    public void TheSharedFileChangedItselfLeavesTheFilesMadeFromItTheGames()
+    {
+        // (both actors with Npc_A's checks are changed, so none is left to copy the game's from; Npc_B, in no other pack, has a copy)
+        var (patches, module, warnings) = Settle(Flag("Npc_A"), Flag("Npc_B"));
+        Assert.Empty(warnings);
+        Assert.Equal(["Npc_A.attention: set ClientList/0 Standard", "Npc_C.attention: add ClientList [\"Talk\",\"Aim\"]"], patches);
+        Assert.Contains("changeActor({ actor: \"Npc_B\", add: [{ ref: \"AttentionSenderRef\", from: \"Npc_B\"", module);
+        Assert.DoesNotContain("actor: \"Npc_A\"", module);
+    }
+
+    [Fact]
+    public void AFlagOnAFileThatInheritsItsListKeepsTheRestOfIt()
+    {
+        // (Npc_C's own file is in no other pack, but Npc_A's clips patch it to keep the game's, so its flag is settled with them)
+        var (patches, _, _) = Settle(Clip("Npc_A"), Flag("Npc_C"), Clips("Npc_A"));
+        Assert.Contains("Npc_C.attention: add ClientList [\"Standard\",\"Aim\"]", patches);
+    }
+
+    [Fact]
+    public void ARelativeNoOtherPackHoldsHasACopyWhereItsParentsChangeIsInTheFile()
+    {
+        // (all three wear one file, so none is left to copy the game's from: Npc_A's clips go in it, and the others copy it)
+        var mod = Clip("Npc_A").Concat(Clip("Npc_B")).Concat(Clip("Npc_C")).ToList();
+        var (patches, module, warnings) = Settle(mod, Clips("Npc_A"), Clips("Npc_B"), Clips("Npc_C"));
+        Assert.Empty(warnings);
+        Assert.StartsWith("Npc_A.clips: set AnimationResources", Assert.Single(patches));
+        foreach (string actor in new[] { "Npc_B", "Npc_C" })
+        {
+            string line = module.Split('\n').Single(text => text.StartsWith($"changeActor({{ actor: \"{actor}\"", StringComparison.Ordinal));
+            Assert.Contains($"from: \"{actor}\"", line);
+            Assert.Contains("A_Animation", line);
+            Assert.Contains($"Forge_{actor}_Clips0", line);
+            Assert.DoesNotContain("Forge_Npc_A", line);
+        }
+    }
+
+    [Fact]
+    public void ACopyOfAFileAnotherChangedKeepsTheGamesOfWhatItDoesNotChange()
+    {
+        ActorChange colour(string actor, string path, object value) => new(actor, Components: new Dictionary<string, IReadOnlyDictionary<string, object>>
+            { ["ModelInfo"] = new Dictionary<string, object> { [path] = value } });
+        var (patches, module, _) = Settle(colour("Npc_A", "ModelVariationAnims/0/Frame", 2.0), colour("Npc_B", "ModelVariationAnims/0/Fmab", "Own"),
+            colour("Npc_C", "FmdbName", "C"));
+        Assert.Equal(["Npc_A.model: set ModelVariationAnims/0/Frame 2"], patches);
+        // (a whole number written with its point: a new value without one is read as an integer)
+        Assert.Contains("\"ModelVariationAnims\": [{\"Fmab\":\"Own\",\"Frame\":1.0}]", module);
+        Assert.Contains("\"ModelVariationAnims\": [{\"Fmab\":\"Col\",\"Frame\":1.0}]", module);
+    }
+
+    [Fact]
+    public void AComponentFileOfItsNameInAnotherPackIsCopiedNotChangedWhereItIs()
+    {
+        var (patches, module, warnings) = Settle(Clip("Npc_Lone"), Clips("Npc_Lone"));
+        Assert.Empty(patches);
+        Assert.Empty(warnings);
+        Assert.Contains("add: [{ ref: \"AnimationRef\", from: \"Npc_Lone\"", module);
+    }
+
+    [Fact]
+    public void AnActorNoOtherPackHasAnythingOfIsChangedAsBefore()
+    {
+        var mod = Clip("Npc_Free");
+        var (patches, module, _) = Settle(mod, Clips("Npc_Free"));
+        Assert.Empty(patches);
+        Assert.Equal("anims/Npc_Free.anim.bfres", Assert.Single(mod).Path);
+        Assert.Contains("animations: [{ file: \"anims/Npc_Free.anim.bfres\", order: \"last\" }]", module);
     }
 }

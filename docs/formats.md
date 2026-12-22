@@ -1091,16 +1091,27 @@ A typed patch (`patches/`) whose target is a pack member goes into every pack th
 - The patches are applied first. An `add` from the actor itself then looks for the component the patch already names a copy of, and the whole pack is not made. The component has to come from an actor that still names the game's file.
 - The patched members are put over the pack `changeActor` made. A patched ActorParam therefore loses every other reference `changeActor` set in it (clips, another component).
 
-Forge (`ActorFamily.Settle`, once every actor change of the export is known) does one of these for each component of an own mesh:
+Forge (`ActorFamily.Settle`, once every actor change of the export is known) does one of these for each component of an actor change. Where other packs hold the actor's ActorParam, or the changed component's file under the actor's own name, or the actor is made from such a changed one, everything it is given is first put as components changed in copies, and nothing is left to `changeActor`'s own `model`, `skin`, `animations` and `components`:
+
+| Given | Put as |
+|---|---|
+| Another game model | `ModelProjectName` and `FmdbName` in ModelInfo, and in the `ActorInfo` row |
+| Pictures | A copy of the model as an own mesh's (`alias` and an asset patch that renames the textures in place), named in ModelInfo and the row; each picture under its new name in `Tex/` |
+| Clips | `Model/Forge_<actor>_Clips<n>.anim.bfres.zs`, and the whole `AnimationResources` list (the game's, then the mod's) in the Animation component and the row |
+| A flag's checks | The changed `ClientList` entries in AttentionSender |
+
+A list only the file it is made from (`$parent`) has is written whole, its floats with a point: Longshot reads a whole number in a new value as an integer. A component whose file is not in the actor's pack (a shared one, `ResidentCommon`) stays with `changeActor`. Then, for each component:
 
 | When | How |
 |---|---|
 | No other pack has the actor's file | `add` from the actor itself, as before |
 | Others have it, and an unchanged actor uses the same component file | Every copy of the ActorParam is patched to name `<actor>_<component>`, the `add` is from that other actor, and each actor that took the component from this one is patched to name the game's file, so it stays as it was |
-| No such actor, or the actor (or one that inherits from it) also has clips, a flag or a look | The ModelInfo file itself is patched in every pack. Actors that use the same file wear the mesh too, and the export names them. ModelInfo files made from it that name no model of their own are given the game's name |
+| No such actor, or something of the actor (or of one that inherits from it) had to be left to `changeActor` | The component's file itself is patched in every pack. Files made from it that lack a changed key are given the game's value. Actors that use the same file unchanged get the change too, and the export names them. A changed actor no other pack holds has a copy of its own, with the game's values where only the other changed them. Two held actors changed differently through one file: the second is left out, with a warning |
 | The same, for collision | Changed in place when only that actor's pack has its files, else left the game's, with a warning |
 
-Checked with that merge over every actor other packs hold: 285 single meshes (22 more take no mesh), 221 pairs of an actor and one that holds it, and 185 characters with clips. In each, no two packs hold different bytes under one path, the actor names its own model, and every other actor keeps the game's model unless the export said otherwise. Of the 285, 16 keep the game's collision. The same gap is still open for `model`, `skin`, clips and flags given to an actor other packs hold.
+Checked with that merge over every actor other packs hold: 285 single meshes (22 more take no mesh), 221 pairs of an actor and one that holds it, and 185 characters with clips. In each, no two packs hold different bytes under one path, the actor names its own model, and every other actor keeps the game's model unless the export said otherwise. Of the 285, 16 keep the game's collision.
+
+Checked the same way for a game model, clips and a flag given together (2026-12-22): all 408 actors that need it, each alone, and each with up to two actors that hold it changed too. Every pack held the same bytes under one path, each changed actor had its model, clips and checks, and every other actor kept the game's; in the second run 18 changes were left out with the warning. Pictures: of 307 held actors 293 were repainted and read back with only the chosen texture renamed, 12 have no colour texture of a long enough name, and 2 (`Obj_BrokenRock_A_01`, `Enemy_Tektite_Blue_Dictionary`) stay with `changeActor`, with a warning. nightly-1759's `mod check` takes the module. **Not seen in the game yet.** For a shared mod, `mod check` warns that the clips' and pictures' `.zs` files are whole files in `romfs/`; they are the mod's own.
 
 **A model's own name.** A BFRES keeps its file's name in itself, `<project>.<fmdb>`: the header's string pointer at `+0x20`, and at `+0x10` the offset of its characters (the pointer + 2). In all 6,253 models that `ActorInfo` rows name it is exactly the file's name, and no other pointer of the file's structures names that string. Longshot gives its skins' copies a new one. Forge's copy of a model first kept the game's: pots and Fado were drawn with it, in maps where nothing loads the game's own model, but chests `Obj_TBox_A_01` stayed the game's in Kokiri Forest, where `Obj_TBox_A_01_NoBake` loads the original. That was not why they did (see "An actor's files in other actors' packs"). Forge makes the project's part of the copy's name its own all the same, of the same length, in place, as Longshot does.
 
