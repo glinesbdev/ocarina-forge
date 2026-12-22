@@ -17,11 +17,12 @@ namespace OcarinaForge.Project;
 /// <param name="Copied">As <paramref name="Components"/>, but changed in copies under names no other actor's pack has
 /// (<c>add</c> from the actor itself). The game loads a file by its path once, from whichever pack it reads first, and
 /// <c>components</c> changes a file that has the actor's name already where it is: the chest <c>Obj_TBox_A_01</c>, whose
-/// ModelInfo is in four other chests' packs, kept the game's model (a game run, 2026-12-22).</param>
+/// own file is in ten other chests' packs, kept the game's model (game runs, 2026-12-22; <see cref="ActorFamily"/>).</param>
+/// <param name="Sources">The actor each <paramref name="Copied"/> component is copied from where that is not the actor itself, by component.</param>
 public sealed record ActorChange(string Actor, string? Model = null, IReadOnlyList<(string Texture, string File)>? Skin = null,
     IReadOnlyList<string>? Clips = null, IReadOnlyDictionary<string, IReadOnlyDictionary<string, object>>? Components = null,
     IReadOnlyDictionary<string, IReadOnlyDictionary<string, object>>? Rows = null, IReadOnlyList<(string From, string To)>? Aliases = null,
-    IReadOnlyDictionary<string, IReadOnlyDictionary<string, object>>? Copied = null);
+    IReadOnlyDictionary<string, IReadOnlyDictionary<string, object>>? Copied = null, IReadOnlyDictionary<string, string>? Sources = null);
 
 /// <summary>
 /// The content module's <c>changeActor</c> lines. Longshot takes one <c>changeActor</c> an actor a mod, so what the Look
@@ -38,7 +39,7 @@ public static class ActorChanges
             merged[change.Actor] = new ActorChange(change.Actor, change.Model ?? had?.Model,
                 Join(had?.Skin, change.Skin), Join(had?.Clips, change.Clips),
                 Merge(had?.Components, change.Components), Merge(had?.Rows, change.Rows), change.Aliases ?? had?.Aliases,
-                Merge(had?.Copied, change.Copied));
+                Merge(had?.Copied, change.Copied), change.Sources ?? had?.Sources);
         }
         var lines = merged.Values.Select(Line).Where(line => line.Length > 0).ToList();
         if (lines.Count == 0) return "";
@@ -88,7 +89,7 @@ public static class ActorChanges
         if (Fields(change.Components) is { } components) fields.Add($"components: {components}");
         var copied = (change.Copied ?? new Dictionary<string, IReadOnlyDictionary<string, object>>())
             .Where(group => group.Value.Count > 0).OrderBy(group => group.Key, StringComparer.Ordinal)
-            .Select(group => $"{{ ref: {Quote(group.Key + "Ref")}, from: {Quote(change.Actor)}, set: {Paths(group.Value)} }}").ToList();
+            .Select(group => $"{{ ref: {Quote(group.Key + "Ref")}, from: {Quote(change.Sources?.GetValueOrDefault(group.Key) ?? change.Actor)}, set: {Paths(group.Value)} }}").ToList();
         if (copied.Count > 0) fields.Add($"add: [{string.Join(", ", copied)}]");
         if (Fields(change.Rows) is { } rows) fields.Add($"rows: {rows}");
         if (change.Clips is { Count: > 0 } clips)
