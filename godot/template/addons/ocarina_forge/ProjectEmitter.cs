@@ -893,6 +893,8 @@ public static partial class ProjectEmitter
                     writer.WriteLine($"[node name=\"{name}\" parent=\".\" instance=ExtResource(\"forge_{name}\")]");
                 }
             }
+            File.WriteAllText(stagedPath, HiddenNodes.Keep(File.Exists(mapPath) ? File.ReadAllText(mapPath) : null,
+                File.ReadAllText(stagedPath)));
             RunJournal.Writing(mapPath);
             File.Move(stagedPath, mapPath, overwrite: true);
         }

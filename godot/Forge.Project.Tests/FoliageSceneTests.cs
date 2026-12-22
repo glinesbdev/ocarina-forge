@@ -54,6 +54,23 @@ public sealed class FoliageSceneTests
             await process.WaitForExitAsync();
             string output = string.Concat(streams).Replace("-0.00", "0.00");
 
+            // The map hides its occluder at first. What a person hides or shows is kept when it is written again.
+            string scene = ProjectPaths.Disk(project, MapPaths.ForBanc(map).Scene), text = File.ReadAllText(scene);
+            Assert.Matches("name=\"TerrainOccluder\"[^\n]*\nvisible = false", text);
+            text = text.Replace("visible = false", "").Replace("instance=ExtResource(\"forge_Foliage\")]",
+                "instance=ExtResource(\"forge_Foliage\")]\nvisible = false");
+            File.WriteAllText(scene, text);
+            var manifest = ManifestStore.Load(project)!;
+            var entry = manifest.Files[MapPaths.ForBanc(map).Scene];
+            (entry.Version, entry.Hash) = ("older", "");
+            ManifestStore.Save(project, manifest);
+            Assert.True(Generator.BuildSelected(dump, project, [map], godot, ProjectScaffold.FindTemplate(null),
+                log.Enqueue) == 0, string.Join(Environment.NewLine, log));
+            string again = File.ReadAllText(scene);
+            Assert.NotEqual(text, again);
+            Assert.Matches("name=\"Foliage\"[^\n]*\nvisible = false", again);
+            Assert.Single(System.Text.RegularExpressions.Regex.Matches(again, "visible = false"));
+
             Assert.True(process.ExitCode == 0, output);
             Assert.Contains("PART leaves_0_-1 X(1.00 0.00 0.00) Y(0.00 1.00 0.00) Z(0.00 0.00 1.00) at 1.50 14.00 -3.00", output);
             // The second is half the size and turned a quarter: its X axis runs along the map's Z.

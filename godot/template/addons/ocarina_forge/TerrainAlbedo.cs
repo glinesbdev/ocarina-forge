@@ -13,6 +13,15 @@ public partial class TerrainAlbedo : MeshInstance3D
 {
     public override void _EnterTree() => Bind();
 
+    /// <summary>
+    /// A hidden occluder hides nothing behind it. The editor hides it for its lines, which are not drawn at play.
+    /// </summary>
+    public override void _Ready()
+    {
+        if (!Engine.IsEditorHint() && GetNodeOrNull<OccluderInstance3D>("../TerrainOccluder") is { } occluder)
+            occluder.Visible = true;
+    }
+
     public void Bind()
     {
         if (MaterialOverride is not ShaderMaterial material || Mesh is not { } mesh) return;
