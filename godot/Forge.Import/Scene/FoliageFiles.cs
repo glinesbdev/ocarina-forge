@@ -78,24 +78,25 @@ public sealed class FoliagePlacementFile
 /// <param name="Start">Where a root twig starts. Any other starts at its parent's end.</param>
 public readonly record struct ShootBone(int Parent, Vec3 Start, Vec3 Direction, double Length);
 
-/// <summary>A leaf, or a leaf clump, on a twig.</summary>
+/// <summary>A leaf, a leaf clump, or a flower, on a twig.</summary>
 /// <param name="Along">Where on the twig: 0 its start, 1 its end.</param>
 public readonly record struct ShootLeaf(int Bone, double Along, Vec3 Direction, Vec3 Normal, double Size);
 
 /// <summary>A <c>Foliage/NodeTreeShootLeaf</c> or <c>NodeTreeShootBranch</c> file: twigs, and what grows on them.</summary>
 public sealed class ShootTree
 {
-    const int BoneAt = 0x10, LeafAt = 0x190, Most = 32, FileSize = 0x490;
+    const int BoneAt = 0x10, LeafAt = 0x190, FlowerAt = 0x310, Most = 32, FileSize = 0x490;
 
     public List<ShootBone> Bones { get; } = [];
     public List<ShootLeaf> Leaves { get; } = [];
+    public List<ShootLeaf> Flowers { get; } = [];
 
     public static ShootTree Read(ReadOnlySpan<byte> data)
     {
-        if (data.Length < FileSize || data[0] > Most || data[1] > Most || data[3] != 1)
+        if (data.Length < FileSize || data[0] > Most || data[1] > Most || data[2] > Most || data[3] != 1)
             throw new ImportException("foliage shoot: not a layout this reads");
         var tree = new ShootTree();
-        double longest = Bin.F32(data, 4), largest = Bin.F32(data, 8);
+        double longest = Bin.F32(data, 4);
         for (int i = 0; i < data[0]; i++)
         {
             int at = BoneAt + i * 12;
@@ -107,16 +108,22 @@ public sealed class ShootTree
             tree.Bones.Add(new ShootBone(parent, root ? Direction(data, at) : default, Direction(data, at + 4),
                 data[at + 7] / 255.0 * longest));
         }
-        for (int i = 0; i < data[1]; i++)
+        tree.Hold(tree.Leaves, data, LeafAt, data[1], Bin.F32(data, 8));
+        tree.Hold(tree.Flowers, data, FlowerAt, data[2], Bin.F32(data, 12));
+        return tree;
+    }
+
+    void Hold(List<ShootLeaf> held, ReadOnlySpan<byte> data, int from, int count, double largest)
+    {
+        for (int i = 0; i < count; i++)
         {
-            int at = LeafAt + i * 12;
+            int at = from + i * 12;
             // A slot with no twig grows nothing: the placement files' shade bytes, one for each leaf, leave it out.
             if (data[at] == 0xFF) continue;
-            if (data[at] >= tree.Bones.Count) throw new ImportException($"foliage shoot: leaf {i} is on twig {data[at]}");
-            tree.Leaves.Add(new ShootLeaf(data[at], data[at + 1] / 255.0, Direction(data, at + 4), Direction(data, at + 8),
+            if (data[at] >= Bones.Count) throw new ImportException($"foliage shoot: leaf {i} is on twig {data[at]}");
+            held.Add(new ShootLeaf(data[at], data[at + 1] / 255.0, Direction(data, at + 4), Direction(data, at + 8),
                 data[at + 7] / 255.0 * largest));
         }
-        return tree;
     }
 
     static Vec3 Direction(ReadOnlySpan<byte> data, int at) =>

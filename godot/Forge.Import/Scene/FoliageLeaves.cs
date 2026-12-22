@@ -25,59 +25,67 @@ public sealed class ImportedFoliage
 }
 
 /// <summary>
-/// The leaves of a map's trees, bushes and hanging branches. Models have only trunks and branches: the game grows the
+/// The leaves of a map's trees, bushes and hanging branches, and its small plants, wheat and flowers. Models have only trunks and branches: the game grows the
 /// leaves from <c>Foliage/</c>. A map's <c>LowTree</c> file places branches, a branch's shoot tree carries leaf clumps,
 /// and a clump's shoot tree carries leaves, each a card painted with one layer of <c>Foliage_ShootLeaf_Alb</c>.
+/// Its <c>Ornament</c> file places plants, each one such clump with its stalks and flowers.
 /// </summary>
 public static class FoliageLeaves
 {
-    const string Textures = "Tex/Foliage_ShootLeaf_Alb.bntx.zs";
-    const string TextureList = "Foliage/ResTexArray/ShootLeaf.game__foliage__ResTexArray.bgyml";
+    /// <summary>How much light comes through a leaf in the previews, 0 to 1. Chosen by eye, not read from the game.</summary>
+    public const float Backlight = 0.5f;
+
+    /// <summary>The <c>ShapeType</c> of a flower that stands along its stem: the MurmurHash3 of its name, <c>Long</c>.</summary>
+    public const uint LongFlower = 0x6D6DEE79;
 
     /// <summary>The placement file for a banc, or null for a path that is not a banc's.</summary>
-    public static string? PlacementPath(string banc)
+    /// <param name="kind"><c>LowTree</c> or <c>Ornament</c>.</param>
+    public static string? PlacementPath(string banc, string kind = "LowTree")
     {
         var parts = banc.Replace('\\', '/').Split('/');
         if (parts.Length < 3 || parts[0] != "Banc") return null;
         string stem = parts[^1].Split('.')[0];
         foreach (string suffix in new[] { "_Static", "_Dynamic" })
             if (stem.EndsWith(suffix, StringComparison.Ordinal)) stem = stem[..^suffix.Length];
-        return $"Foliage/Placement/Scene/{parts[^2]}/{stem}.LowTree.flnt.zs";
+        return $"Foliage/Placement/Scene/{parts[^2]}/{stem}.{kind}.flnt.zs";
     }
 
     /// <summary>Null when the map has no leaves. A kind that cannot be read is left out, with a note.</summary>
     public static ImportedFoliage? Load(DumpFolder dump, string banc, List<string> notes)
     {
-        if (PlacementPath(banc) is not { } path || Existing(dump, path) is not { } placed) return null;
         var foliage = new ImportedFoliage();
         void Used(string source) { if (!foliage.Sources.Contains(source)) foliage.Sources.Add(source); }
-        Used(placed);
-        FoliagePlacementFile file;
-        var layers = new List<CompressedTexture?>();
-        var order = new Dictionary<string, int>(StringComparer.Ordinal);
-        try
+        var arrays = new Dictionary<string, (List<CompressedTexture?> Layers, Dictionary<string, int> Order)>();
+
+        // The pictures of an array, ShootLeaf or Flower, and which layer has which name. Empty when they cannot be read.
+        (List<CompressedTexture?> Layers, Dictionary<string, int> Order) Pictures(string array)
         {
-            file = FoliagePlacementFile.Read(dump.Read(placed));
-            if (Existing(dump, Textures) is { } images && dump.Exists(TextureList))
-            {
-                Used(images);
-                Used(TextureList);
-                layers = BntxReader.ReadLayers(dump.Read(images));
-                if ((dump.ReadByml(TextureList) as Dictionary<string, object?>)?.GetValueOrDefault("TexList") is List<object?> list)
-                    for (int i = 0; i < list.Count; i++) order.TryAdd(Stem(list[i] as string ?? ""), i);
-            }
-        }
-        catch (ImportException exc)
-        {
-            notes.Add($"{placed}: {exc.Message}");
-            return null;
+            if (arrays.TryGetValue(array, out var known)) return known;
+            var order = new Dictionary<string, int>(StringComparer.Ordinal);
+            var layers = new List<CompressedTexture?>();
+            string names = $"Foliage/ResTexArray/{array}.game__foliage__ResTexArray.bgyml";
+            if (Existing(dump, $"Tex/Foliage_{array}_Alb.bntx.zs") is { } images && dump.Exists(names))
+                try
+                {
+                    Used(images);
+                    Used(names);
+                    layers = BntxReader.ReadLayers(dump.Read(images));
+                    if ((dump.ReadByml(names) as Dictionary<string, object?>)?.GetValueOrDefault("TexList") is List<object?> list)
+                        for (int i = 0; i < list.Count; i++) order.TryAdd(Stem(list[i] as string ?? ""), i);
+                }
+                catch (ImportException exc)
+                {
+                    notes.Add($"{images}: {exc.Message}");
+                }
+            return arrays[array] = (layers, order);
         }
 
         // The name of the layer a parameter file names, once it is among the textures.
-        string Layer(string name)
+        string Layer(string name, string array = "ShootLeaf")
         {
             string stem = Stem(name);
             if (stem.Length == 0 || foliage.Textures.ContainsKey(stem)) return stem;
+            var (layers, order) = Pictures(array);
             if (!order.TryGetValue(stem, out int index) || index >= layers.Count || layers[index] is not { } image) return "";
             foliage.Textures[stem] = new CompressedTexture
             {
@@ -101,25 +109,56 @@ public static class FoliageLeaves
             return (values, ShootTree.Read(dump.Read(tree)));
         }
 
-        for (int i = 0; i < file.Species.Count; i++)
+        List<ImportedPart> Branch(string kind)
         {
-            var instances = file.Instances.Where(one => one.Species == i).ToList();
-            if (instances.Count == 0) continue;
-            string name = Stem(file.Species[i]);
-            try
+            var branch = Shoot(kind, "ShootBranch");
+            string leafName = (branch.Values.GetValueOrDefault("ShootLeafList") as List<object?>)?.FirstOrDefault() as string
+                ?? throw new ImportException("no leaf clump is named");
+            var leaf = Shoot(leafName, "ShootLeaf");
+            return Build(branch.Values, branch.Tree, leaf.Values, leaf.Tree,
+                Layer(Text(leaf.Values, "LeafTexName")), Layer(Text(branch.Values, "BoneTexName")));
+        }
+
+        List<ImportedPart> Plant(string kind)
+        {
+            var (values, tree) = Shoot(kind, "ShootLeaf");
+            Dictionary<string, object?>? flower = null;
+            if (tree.Flowers.Count > 0 && Text(values, "Flower") is { Length: > 0 } named)
             {
-                var branch = Shoot(file.Species[i], "ShootBranch");
-                string leafName = (branch.Values.GetValueOrDefault("ShootLeafList") as List<object?>)?.FirstOrDefault() as string
-                    ?? throw new ImportException("no leaf clump is named");
-                var leaf = Shoot(leafName, "ShootLeaf");
-                var parts = Build(branch.Values, branch.Tree, leaf.Values, leaf.Tree,
-                    Layer(leaf.Values.GetValueOrDefault("LeafTexName") as string ?? ""),
-                    Layer(branch.Values.GetValueOrDefault("BoneTexName") as string ?? ""));
-                foliage.Species.Add(new FoliageSpecies { Name = name, Parts = parts, Instances = instances });
+                string source = GamePath(named);
+                flower = FieldLoader.ReadParam(dump, source, notes, new HashSet<string>(), 0)
+                    ?? throw new ImportException($"{source} is not in this dump");
+                Used(source);
             }
+            return BuildPlant(values, tree, flower, Layer(Text(values, "LeafTexName")), Layer(Text(values, "BoneTexName")),
+                flower is null ? "" : Layer(Text(flower, "FlowerTexName"), "Flower"));
+        }
+
+        foreach (var (kind, build) in new (string, Func<string, List<ImportedPart>>)[] { ("LowTree", Branch), ("Ornament", Plant) })
+        {
+            if (PlacementPath(banc, kind) is not { } path || Existing(dump, path) is not { } placed) continue;
+            Used(placed);
+            FoliagePlacementFile file;
+            try { file = FoliagePlacementFile.Read(dump.Read(placed)); }
             catch (ImportException exc)
             {
-                notes.Add($"leaves of {name}: {exc.Message}");
+                notes.Add($"{placed}: {exc.Message}");
+                continue;
+            }
+            foreach (var instances in file.Instances.GroupBy(one => one.Species).OrderBy(group => group.Key))
+            {
+                string name = Stem(file.Species[instances.Key]);
+                try
+                {
+                    var parts = build(file.Species[instances.Key]);
+                    // A branch and a plant may share a name.
+                    if (foliage.Species.Any(other => other.Name == name)) name += "_" + kind;
+                    foliage.Species.Add(new FoliageSpecies { Name = name, Parts = parts, Instances = instances.ToList() });
+                }
+                catch (ImportException exc)
+                {
+                    notes.Add($"leaves of {name}: {exc.Message}");
+                }
             }
         }
         return foliage.Species.Count == 0 ? null : foliage;
@@ -146,28 +185,57 @@ public static class FoliageLeaves
             Vec3 Turn(Vec3 v) => Sum(Times(x, v.X), Sum(Times(y, v.Y), Times(z, v.Z)));
             var at = At(twigs, held);
             foreach (var one in leafTree.Leaves)
-            {
-                var (side, up, face) = Frame(one.Direction, one.Normal);
-                double length = one.Size * blade * held.Size * clump;
-                var foot = Sum(at, Times(Turn(At(stalks, one)), held.Size * clump));
-                var tip = Sum(foot, Times(Turn(up), length));
-                // The pictures are square with the leaf upright in them, so an aspect of a half is a square card.
-                var half = Times(Turn(side), length * aspect);
-                cards.Card(Sum(foot, Times(half, -1)), Sum(foot, half), Sum(tip, half), Sum(tip, Times(half, -1)), Turn(face));
-            }
+                cards.Leaf(Sum(at, Times(Turn(At(stalks, one)), held.Size * clump)), Turn(one.Direction), Turn(one.Normal),
+                    one.Size * blade * held.Size * clump, aspect);
         }
+        return Parts((cards, "leaves", leafTexture),
+            (Wood(branchTree, twigs, Number(branch, "BoneWidthScale", 0.03) * branchRoot / 2), "twigs", barkTexture));
+    }
+
+    /// <summary>
+    /// The meshes of a plant that stands on its own: leaves, stalks, and flowers. What <see cref="Build"/> leaves out
+    /// is left out here too.
+    /// </summary>
+    internal static List<ImportedPart> BuildPlant(Dictionary<string, object?> plant, ShootTree tree,
+        Dictionary<string, object?>? flower, string leafTexture, string stalkTexture, string flowerTexture)
+    {
+        double root = Number(plant, "RootSizeScale");
+        var stalks = Grow(tree, root * Number(plant, "BoneLengthScale"));
+        var cards = new Shape();
+        foreach (var one in tree.Leaves)
+            cards.Leaf(At(stalks, one), one.Direction, one.Normal, one.Size * root * Number(plant, "LeafSizeScale"),
+                Number(plant, "LeafAspect", 0.5));
+        var flowers = new Shape();
+        if (flower is not null)
+            foreach (var one in tree.Flowers)
+            {
+                var (x, y, z) = Frame(one.Direction, one.Normal);
+                double size = one.Size * root * Number(plant, "FlowerScale");
+                var foot = Sum(At(stalks, one), Sum(Times(x, Number(flower, "RootOfsX", 0) * size),
+                    Times(y, Number(flower, "RootOfsY", 0) * size)));
+                double width = Number(flower, "FlowerWidth") * size, height = Number(flower, "FlowerHeight") * size;
+                if (flower.GetValueOrDefault("ShapeType") is BymlU32 { Value: LongFlower }) flowers.Ear(foot, x, y, z, width, height);
+                else flowers.Bloom(foot, x, y, z, width, height);
+            }
+        return Parts((cards, "leaves", leafTexture),
+            (Wood(tree, stalks, Number(plant, "BoneWidthScale", 0.03) * root / 2), "twigs", stalkTexture),
+            (flowers, "flowers", flowerTexture));
+    }
+
+    static List<ImportedPart> Parts(params (Shape Shape, string Name, string Texture)[] shapes) => shapes
+        .Where(one => one.Shape.Indices.Count > 0)
+        .Select(one => one.Shape.Part(one.Name, one.Texture, one.Name == "twigs" ? "opaque" : "mask")).ToList();
+
+    static Shape Wood(ShootTree tree, List<(Vec3 Start, Vec3 End)> twigs, double width)
+    {
         var wood = new Shape();
-        double width = Number(branch, "BoneWidthScale", 0.03) * branchRoot / 2;
         for (int i = 0; i < twigs.Count; i++)
         {
             int depth = 0;
-            for (int up = branchTree.Bones[i].Parent; up >= 0; up = branchTree.Bones[up].Parent) depth++;
+            for (int up = tree.Bones[i].Parent; up >= 0; up = tree.Bones[up].Parent) depth++;
             wood.Twig(twigs[i].Start, twigs[i].End, width / (1 + depth * 0.35), width / (1 + (depth + 1) * 0.35));
         }
-        var parts = new List<ImportedPart>();
-        if (cards.Indices.Count > 0) parts.Add(cards.Part("leaves", leafTexture, "mask"));
-        if (wood.Indices.Count > 0) parts.Add(wood.Part("twigs", barkTexture, "opaque"));
-        return parts;
+        return wood;
     }
 
     static List<(Vec3 Start, Vec3 End)> Grow(ShootTree tree, double scale)
@@ -221,6 +289,38 @@ public static class FoliageLeaves
             Indices.AddRange([first, first + 1, first + 2, first, first + 2, first + 3]);
         }
 
+        /// <summary>A leaf's card from its foot along its direction, facing its normal.</summary>
+        public void Leaf(Vec3 foot, Vec3 direction, Vec3 normal, double length, double aspect)
+        {
+            var (side, up, face) = Frame(direction, normal);
+            var tip = Sum(foot, Times(up, length));
+            // The pictures are square with the leaf upright in them, so an aspect of a half is a square card.
+            var half = Times(side, length * aspect);
+            Card(Sum(foot, Times(half, -1)), Sum(foot, half), Sum(tip, half), Sum(tip, Times(half, -1)), face);
+        }
+
+        /// <summary>A flower that stands along its stem, such as an ear of wheat: two crossed cards.</summary>
+        public void Ear(Vec3 foot, Vec3 x, Vec3 y, Vec3 z, double width, double height)
+        {
+            var tip = Sum(foot, Times(y, height));
+            foreach (var (side, face) in new[] { (x, z), (z, Times(x, -1)) })
+            {
+                var half = Times(side, width / 2);
+                Card(Sum(foot, Times(half, -1)), Sum(foot, half), Sum(tip, half), Sum(tip, Times(half, -1)), face);
+            }
+        }
+
+        /// <summary>An open flower that looks along its stem: a shallow cup, its picture seen from the front.</summary>
+        public void Bloom(Vec3 foot, Vec3 x, Vec3 y, Vec3 z, double width, double height)
+        {
+            int first = Positions.Count;
+            Add(foot, y, 0.5, 0.5);
+            var rim = Sum(foot, Times(y, height));
+            foreach (var (u, v) in new[] { (0, 1), (1, 1), (1, 0), (0, 0) })
+                Add(Sum(rim, Sum(Times(x, (u - 0.5) * width), Times(z, (v - 0.5) * width))), y, u, v);
+            for (int i = 0; i < 4; i++) Indices.AddRange([first, first + 1 + i, first + 1 + (i + 1) % 4]);
+        }
+
         /// <summary>A three-sided tube.</summary>
         public void Twig(Vec3 start, Vec3 end, double wide, double narrow)
         {
@@ -257,6 +357,8 @@ public static class FoliageLeaves
         int number => number,
         _ => missing,
     };
+
+    static string Text(Dictionary<string, object?> values, string key) => values.GetValueOrDefault(key) as string ?? "";
 
     static string Stem(string path) => path.Split('/')[^1].Split('.')[0];
 

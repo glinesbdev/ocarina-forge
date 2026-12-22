@@ -95,10 +95,74 @@ public class FoliageTests
         static Vec3 Middle(Vec3 a, Vec3 b) => new((a.X + b.X) / 2, (a.Y + b.Y) / 2, (a.Z + b.Z) / 2);
     });
 
+    /// <summary>Puts one plant beside the dump's branches: a stalk 2 m up with a flower at its end that looks up.</summary>
+    static void AddPlant(string root, uint? shape)
+    {
+        void Put(string path, byte[] data)
+        {
+            string disk = Path.Combine(root, "romfs", "Foliage", path);
+            Directory.CreateDirectory(Path.GetDirectoryName(disk)!);
+            File.WriteAllBytes(disk, data);
+        }
+        var placed = new FoliagePlacementFile { Species = { "Work/Foliage/ResShootLeaf/Test_Plant.game__foliage__ResShootLeaf.gyml" } };
+        placed.Instances.Add(new FoliageInstance(0, new Vec3(5, 6, 7), 1, new Vec3(1, 0, 0), new Vec3(0, 1, 0)));
+        Put("Placement/Scene/HyruleField/HyruleField_Child.Ornament.flnt", placed.Write());
+        Put("ResShootLeaf/Test_Plant.game__foliage__ResShootLeaf.bgyml", BymlWriter.Dump(new Dictionary<string, object?>
+        {
+            ["BoneLengthScale"] = 1f, ["RootSizeScale"] = 2f, ["FlowerScale"] = 0.5f,
+            ["Flower"] = "Work/Foliage/ResFlower/Test_Plant.game__foliage__ResFlower.gyml",
+            ["ResNodeTree"] = "Work/Foliage/ResNodeTreeShootLeaf/Test_Plant.foliage.game__foliage__ResNodeTreeShootLeaf.gyml",
+        }));
+        var flower = new Dictionary<string, object?> { ["FlowerWidth"] = 0.5f, ["FlowerHeight"] = 0.25f, ["RootOfsY"] = -0.1f };
+        if (shape is { } type) flower["ShapeType"] = new BymlU32(type);
+        Put("ResFlower/Test_Plant.game__foliage__ResFlower.bgyml", BymlWriter.Dump(flower));
+        Put("NodeTreeShootLeaf/Test_Plant.foliage.flnt", SyntheticDump.ShootTreeBytes(1, 1,
+            [(Root, 127, 254, 127, 255)], [], (0, 127, 254, 127, 255, 127, 127, 254)));
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData(FoliageLeaves.LongFlower)]
+    public void AMapsPlantsHaveTheirStalksAndFlowers(uint? shape) => WithDump((dump, root) =>
+    {
+        Assert.Equal(FoliageLeaves.LongFlower, Murmur3.Hash32("Long"));
+        AddPlant(root, shape);
+        var notes = new List<string>();
+        var foliage = FoliageLeaves.Load(dump, FieldLoader.FindBanc(dump)!, notes)!;
+        Assert.Empty(notes);
+        Assert.Equal(["Test_Branch", "Test_Plant"], foliage.Species.Select(kind => kind.Name));
+        var plant = foliage.Species[1];
+        Assert.Equal(new Vec3(5, 6, 7), Assert.Single(plant.Instances).Position);
+        Assert.Equal(["twigs", "flowers"], plant.Parts.Select(part => part.Name));
+        // The flower is 1 x 2 x 0.5 = 1 m in size: 0.5 m wide and 0.25 m along its stem, 0.1 m below the stalk's end.
+        var flower = plant.Parts[1];
+        Assert.Equal("mask", flower.Alpha);
+        Assert.Equal((1.9, 2.15), (Math.Round(flower.Positions.Min(at => at.Y), 3), Math.Round(flower.Positions.Max(at => at.Y), 3)));
+        Assert.Equal(0.5, flower.Positions.Max(at => at.X) - flower.Positions.Min(at => at.X), 3);
+        Assert.Equal(0.5, flower.Positions.Max(at => at.Z) - flower.Positions.Min(at => at.Z), 3);
+        // A long one has its picture upright on two cards. An open one has it across, its middle at the stem.
+        Assert.Equal(shape is null ? 5 : 8, flower.Positions.Count);
+        if (shape is null) Assert.Equal((0.5, 0.5), (flower.Uvs![0].U, flower.Uvs[0].V));
+        else Assert.All(flower.Positions.Zip(flower.Uvs!), at => Assert.Equal(at.First.Y > 2, at.Second.V == 0));
+        Faces(plant.Parts);
+        Assert.Contains("Foliage/ResFlower/Test_Plant.game__foliage__ResFlower.bgyml", foliage.Sources);
+    });
+
+    [Fact]
+    public void AMapWithPlantsAndNoTreesHasFoliage() => WithDump((dump, root) =>
+    {
+        AddPlant(root, null);
+        File.Delete(Path.Combine(root, "romfs", "Foliage", "Placement", "Scene", "HyruleField", "HyruleField_Child.LowTree.flnt"));
+        Assert.Equal("Test_Plant", Assert.Single(FoliageLeaves.Load(dump, FieldLoader.FindBanc(dump)!, [])!.Species).Name);
+    });
+
     [Fact]
     public void FacesAndNormalsAgree() => WithDump((dump, _) =>
+        Faces(FoliageLeaves.Load(dump, FieldLoader.FindBanc(dump)!, [])!.Species[0].Parts));
+
+    static void Faces(List<ImportedPart> parts)
     {
-        foreach (var part in FoliageLeaves.Load(dump, FieldLoader.FindBanc(dump)!, [])!.Species[0].Parts)
+        foreach (var part in parts)
             for (int i = 0; i < part.Indices.Count; i += 3)
             {
                 Vec3 a = part.Positions[part.Indices[i]], b = part.Positions[part.Indices[i + 1]], c = part.Positions[part.Indices[i + 2]];
@@ -107,7 +171,7 @@ public class FoliageTests
                 var n = part.Normals![part.Indices[i]];
                 Assert.True((u.Y * v.Z - u.Z * v.Y) * n.X + (u.Z * v.X - u.X * v.Z) * n.Y + (u.X * v.Y - u.Y * v.X) * n.Z > 0, part.Name);
             }
-    });
+    }
 
     [Fact]
     public void AKindThatCannotBeReadIsNotedAndAMapWithNoneHasNoLeaves() => WithDump((dump, root) =>

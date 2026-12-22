@@ -43,6 +43,11 @@ public static class FieldScene
         {
             var mesh = MakeMesh(part);
             var material = MakeMaterial(part, field.Foliage!.Textures, textures, materials, field.Report);
+            if (part.Alpha == "mask" && material is StandardMaterial3D leaf)
+            {
+                leaf.BacklightEnabled = true;
+                leaf.Backlight = new Color(FoliageLeaves.Backlight, FoliageLeaves.Backlight, FoliageLeaves.Backlight);
+            }
             foreach (var (cell, clumps) in kind.Cells())
             {
                 root.AddChild(Spawn($"{kind.Name}_{part.Name}_{cell.X}_{cell.Z}", mesh, material,

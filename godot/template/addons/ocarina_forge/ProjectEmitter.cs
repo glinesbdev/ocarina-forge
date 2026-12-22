@@ -534,7 +534,7 @@ public static partial class ProjectEmitter
     }
 
     /// <summary>
-    /// The leaves of the map's trees in a scene of their own: one <see cref="MultiMesh"/> for each kind of clump in
+    /// The leaves of the map's trees, its small plants and its wheat in a scene of their own: one <see cref="MultiMesh"/> for each kind of clump in
     /// each square of the map. They are drawn only, and an export does not read them.
     /// </summary>
     static void WriteFoliage(ImportedFoliage foliage, LoadReport report, MapPaths paths)
@@ -610,13 +610,16 @@ public static partial class ProjectEmitter
             {
                 material.Transparency = BaseMaterial3D.TransparencyEnum.AlphaScissor;
                 material.AlphaScissorThreshold = (float)part.Cutoff;
+                // Light comes through a leaf. Without it, one that faces away from the sun is black.
+                material.BacklightEnabled = true;
+                material.Backlight = new Color(FoliageLeaves.Backlight, FoliageLeaves.Backlight, FoliageLeaves.Backlight);
             }
             materials.Add((part.Texture, part.Alpha), material);
             return material;
         }
     }
 
-    /// <summary>A leaf's picture with smaller levels, which its layer does not come with. It is 128 pixels a side.</summary>
+    /// <summary>A leaf's or flower's picture with smaller levels, which its layer does not come with. It is at most 256 pixels a side.</summary>
     static ImageTexture? FoliageTexture(CompressedTexture image, LoadReport report)
     {
         using var picture = Picture(image, report);

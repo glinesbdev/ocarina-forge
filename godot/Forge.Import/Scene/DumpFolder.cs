@@ -210,8 +210,8 @@ public static class ActorList
     static bool IsCubemapModel(string gyaml) => gyaml.Contains("_CubemapModel_", StringComparison.Ordinal);
 
     /// <summary>
-    /// A dark one-sided card in a wheat field. The wheat itself is foliage, which Forge does not read: alone, the card
-    /// is a brown streak on the grass that is gone from its other side.
+    /// A dark one-sided card among the wheat, which is foliage (<see cref="FoliageLeaves"/>). By its name it is for the
+    /// far view: from near, it is a brown streak on the grass that is gone from its other side.
     /// </summary>
     static bool IsWheatCard(string gyaml) => gyaml == "Land_HrlField_FarWheat";
 

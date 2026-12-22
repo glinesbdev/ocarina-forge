@@ -87,27 +87,31 @@ public static class SyntheticDump
         Put("Tex/Foliage_ShootLeaf_Alb.bntx", BntxReader.WriteLinear("Foliage_ShootLeaf_Alb", 8, 8, 0x2006, new byte[64]));
     }
 
-    /// <summary>A shoot tree file. A twig is its first word, its direction, and its length; a leaf also has a normal.</summary>
+    /// <summary>A shoot tree file. A twig is its first word, its direction, and its length; a leaf or flower also has a normal.</summary>
     public static byte[] ShootTreeBytes(float longest, float largest, (uint Below, byte X, byte Y, byte Z, byte Length)[] bones,
-        (byte Bone, byte X, byte Y, byte Z, byte Size, byte Nx, byte Ny, byte Nz)[] leaves)
+        (byte Bone, byte X, byte Y, byte Z, byte Size, byte Nx, byte Ny, byte Nz)[] leaves,
+        params (byte Bone, byte X, byte Y, byte Z, byte Size, byte Nx, byte Ny, byte Nz)[] flowers)
     {
         var data = new byte[0x490];
         data[0] = (byte)bones.Length;
         data[1] = (byte)leaves.Length;
+        data[2] = (byte)flowers.Length;
         data[3] = 1;
         WriteF(data, 4, longest);
         WriteF(data, 8, largest);
+        WriteF(data, 12, largest);
         for (int i = 0; i < bones.Length; i++)
         {
             WriteU(data, 0x10 + i * 12, bones[i].Below);
             new[] { bones[i].X, bones[i].Y, bones[i].Z, bones[i].Length }.CopyTo(data, 0x14 + i * 12);
         }
-        for (int i = 0; i < leaves.Length; i++)
-        {
-            var leaf = leaves[i];
-            new byte[] { leaf.Bone, 255, 0, 0, leaf.X, leaf.Y, leaf.Z, leaf.Size, leaf.Nx, leaf.Ny, leaf.Nz }
-                .CopyTo(data, 0x190 + i * 12);
-        }
+        foreach (var (held, from) in new[] { (leaves, 0x190), (flowers, 0x310) })
+            for (int i = 0; i < held.Length; i++)
+            {
+                var leaf = held[i];
+                new byte[] { leaf.Bone, 255, 0, 0, leaf.X, leaf.Y, leaf.Z, leaf.Size, leaf.Nx, leaf.Ny, leaf.Nz }
+                    .CopyTo(data, from + i * 12);
+            }
         return data;
     }
 
