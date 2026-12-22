@@ -154,6 +154,33 @@ public class ImportTests
     }
 
     [Fact]
+    public void ASmallerLevelHasItsOwnBlockHeight()
+    {
+        // 32 by 32 blocks in blocks of 4 GOBs, then 16 by 16 blocks in blocks of 2, each block holding its own number.
+        static (byte[] Linear, byte[] Tiled) Level(int side, int gobs)
+        {
+            var linear = new byte[side * side * 8];
+            var tiled = new byte[side * side * 8];
+            for (int y = 0; y < side; y++)
+            for (int x = 0; x < side; x++)
+            {
+                int gob = y / (8 * gobs) * gobs * (side / 8) + x / 8 * gobs + y % (8 * gobs) / 8;
+                var number = BitConverter.GetBytes((ushort)(y * side + x));
+                number.CopyTo(linear, (y * side + x) * 8);
+                number.CopyTo(tiled, gob * 512 + InGob(x % 8 * 8, y % 8));
+            }
+            return (linear, tiled);
+        }
+        var (large, largeTiled) = Level(32, 4);
+        var (small, smallTiled) = Level(16, 2);
+        var file = BntxReader.WriteLinearMips("Levels", 128, 128, 0x1D01, [largeTiled, smallTiled]);
+        int header = (int)BitConverter.ToUInt64(file, (int)BitConverter.ToUInt64(file, 0x28));
+        file[header + 0x12] = 0; // tile mode: block-linear
+        file[header + 0x34] = 2; // block height: 4 GOBs
+        Assert.Equal(large.Concat(small), Assert.Single(BntxReader.Read(file)).Blocks);
+    }
+
+    [Fact]
     public void ABlockLinearHeightTileReadsInTheSwitch2OrderToItsLastColumn()
     {
         const int size = TerrainMesh.Size, surface = 417792, gobsAcross = 17;

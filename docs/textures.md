@@ -72,6 +72,25 @@ BC5 was read in Switch 2 already, so it does not change: `2dVolume_Texture_01_Di
 
 For five BC1 and BC4 textures (`Mt_Leaf_Enemy_Scrub_Mad_Leaf_Alb`, `CmnTex_Map_IceCave_Snow_C_RAH`, `Etc_ShadowTemple_Frog_A_Rgh`, `Angin_Tile_A_AO`, `Bomb_Leaf_Alb`), all 720 orders of the six address bits inside a GOB were scored, and this one was the smoothest on each. So 8-byte blocks need no third order.
 
+## Smaller levels
+
+`textureLayout` is mip 0's block height. A smaller level's is the level above's, halved while the level still fits in one block (`BlockLinear.LevelLog2`). Forge read every level after mip 0 with a height of one GOB until 2026-12-22, which scrambled the smaller levels of textures stored with more. Measured on every sixth `Tex` file with a taller block:
+
+| Level | Textures | Mean, one GOB | Mean, halved | Smoother halved | Smoother at one GOB |
+| --- | --- | --- | --- | --- | --- |
+| BC1 mip 1 | 61 | 10.21 | 8.31 | 61 | 0 |
+| BC1 mip 2 | 58 | 10.76 | 9.05 | 58 | 0 |
+| BC4 mip 1 | 614 | 10.59 | 7.54 | 613 | 0 |
+| BC4 mip 2 | 563 | 11.76 | 9.05 | 558 | 3 |
+| BC5 mip 1 | 51 | 16.05 | 10.46 | 50 | 1 |
+| BC5 mip 2 | 38 | 16.11 | 11.12 | 37 | 1 |
+| ASTC mip 1 (every 40th file) | 44 | 9.35 | 5.01 | 44 | 0 |
+| BC7, BC3, BC6 | not scored | | | | |
+
+The levels' stored sizes are the same either way, so they do not tell the two apart.
+
+## The header
+
 The header does not select the order. The castle albedos share this BRTI prefix at `+0x10`:
 
 ```text

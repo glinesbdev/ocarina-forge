@@ -63,7 +63,7 @@ public sealed class ProjectJob
 
 public static class ProjectPlan
 {
-    public const string ImporterVersion = "godot-project-6";
+    public const string ImporterVersion = "godot-project-7";
 
     /// <summary>
     /// Writer versions in a map's hash. A map whose files are unchanged is not imported again, so a change to what a

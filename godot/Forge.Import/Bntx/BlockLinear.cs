@@ -33,6 +33,13 @@ public static class BlockLinear
         return -1;
     }
 
+    /// <summary>A smaller level's block height: the level above's, halved while the level still fits in one block.</summary>
+    public static int LevelLog2(int log2, int blocksY)
+    {
+        while (log2 > 0 && blocksY <= 8 << (log2 - 1)) log2--;
+        return log2;
+    }
+
     public static byte[] Deswizzle(int width, int height, int blockW, int blockH, int bytesPer, int tileMode, int log2, ReadOnlySpan<byte> swizzled, string order = Switch2)
     {
         return Move(width, height, blockW, blockH, bytesPer, tileMode, log2, swizzled, toSwizzle: false, order);
