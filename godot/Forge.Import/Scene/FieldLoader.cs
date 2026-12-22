@@ -335,6 +335,7 @@ public static class FieldLoader
                     Layers = mate?.Chosen,
                     LayerB = mate?.Other,
                     Blend = mate?.Weight,
+                    Holes = mate?.Holes,
                 });
             }
             catch (ImportException exc)

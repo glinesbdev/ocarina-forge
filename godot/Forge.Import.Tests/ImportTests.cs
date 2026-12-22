@@ -183,13 +183,14 @@ public class ImportTests
     [Fact]
     public void ABlockLinearHeightTileReadsInTheSwitch2OrderToItsLastColumn()
     {
-        const int size = TerrainMesh.Size, surface = 417792, gobsAcross = 17;
+        // The picture has two samples more than the tile on every side.
+        const int size = TerrainMesh.Size, stored = 260, border = 2, surface = 417792, gobsAcross = 17;
         var payload = new byte[0x40 + surface];
         BitConverter.GetBytes(0x14).CopyTo(payload, 0x2C);
         BitConverter.GetBytes(surface).CopyTo(payload, 0x30);
         static float Height(int x, int y) => 0.01f + y * 0.0002f + x * 0.0001f;
-        for (int y = 0; y < size; y++)
-        for (int x = 0; x < size; x++)
+        for (int y = 0; y < stored; y++)
+        for (int x = 0; x < stored; x++)
         {
             // Blocks of 16 GOBs, one above the other.
             int gob = y / 128 * 16 * gobsAcross + x / 16 * 16 + y % 128 / 8;
@@ -198,7 +199,7 @@ public class ImportTests
         var heights = TerrainMesh.DecodeHeights(payload);
         for (int y = 0; y < size; y++)
         for (int x = 0; x < size; x++)
-            Assert.Equal(Height(x, y), heights[y * size + x]);
+            Assert.Equal(Height(x + border, y + border), heights[y * size + x]);
     }
 
     [Fact]

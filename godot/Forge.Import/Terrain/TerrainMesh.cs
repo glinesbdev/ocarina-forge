@@ -2,18 +2,23 @@ namespace OcarinaForge.Import;
 
 /// <summary>
 /// TerrainArc height meshes:
-/// TSCB scale, tile table, TARB/zstd <c>.hght</c>, 257×257 float samples.
+/// TSCB scale, tile table, TARB/zstd <c>.hght</c>, 257×257 float samples and two more on every side.
 /// Material atlases are not decoded.
 /// </summary>
 public static class TerrainMesh
 {
     public const int Size = 257;
     const int HeightLog2 = 4;
+    /// <summary>A stored grid goes this many samples past its tile on every side, over the tiles around it.</summary>
+    const int Border = 2;
+    const int Stored = Size + 2 * Border - 1;
     const double ClipPad = 200;
     const double NearM = 70;
     const double MidM = 180;
     const double SkirtM = 4;
     const double BakedVertexSpacing = 2;
+    /// <summary>A square beside a hole that falls more than this many times its width has a corner whose height means nothing.</summary>
+    const double RimFall = 10;
     static readonly int[] Steps = { 8, 16, 32, 64 };
 
     public sealed class Tile
@@ -29,6 +34,11 @@ public static class TerrainMesh
         public int[]? LayerB { get; init; }
         /// <summary>Blend toward <see cref="LayerB"/>. 0 stays on <see cref="Layers"/>.</summary>
         public float[]? Blend { get; init; }
+        /// <summary>
+        /// Where the game leaves the ground out, such as in a doorway or over a pit: the square from a sample to the
+        /// next along x and z. Null when it does nowhere.
+        /// </summary>
+        public bool[]? Holes { get; init; }
     }
 
     public static (double Scale, double HeightScale, List<(double X, double Z, double Edge, string Name)> Tiles) ReadTscb(byte[] data)
@@ -84,19 +94,23 @@ public static class TerrainMesh
     }
 
     public const int MateLayerMax = 89;
+    const int NoGround = 0x80;
 
     public sealed class MateGrid
     {
         public int[] Chosen { get; init; } = Array.Empty<int>();
         public int[] Other { get; init; } = Array.Empty<int>();
         public float[] Weight { get; init; } = Array.Empty<float>();
+        /// <summary>The samples with no ground from them to the next along x and z, or null when there are none.</summary>
+        public bool[]? Holes { get; init; }
     }
 
     /// <summary>
     /// One MaterialAlb index per sample, plus the other index and the blend toward it.
     /// Retail <c>.mate</c> is the same TARB + zstd wrapper as <c>.hght</c>. A texel is
-    /// material A, material B, then two blend bytes. (0, 0, 0, 0) is empty. An index above 89
-    /// is not a layer (255 and 127 fall in that). A blend byte other than 0 or 0x7f is that
+    /// material A, material B, then two blend bytes. (0, 0, 0, 0) is empty. The top bit of either
+    /// index says that there is no ground from the sample to the next; the other seven are the index. An index
+    /// above 89 is not a layer (127 falls in that, and 255 is 127 where there is no ground). A blend byte other than 0 or 0x7f is that
     /// byte over 255. 0x7f with no other weight is a halfway mix, and the chosen index stays
     /// on A. A weight of 128 or more chooses B, which is the older diagnostic. Returns null
     /// when the block is not that grid.
@@ -114,6 +128,7 @@ public static class TerrainMesh
         var chosen = new int[Size * Size];
         var other = new int[Size * Size];
         var weight = new float[Size * Size];
+        bool[]? holes = null;
         int usable = 0;
         for (int i = 0; i < chosen.Length; i++)
         {
@@ -126,6 +141,10 @@ public static class TerrainMesh
                 chosen[i] = other[i] = -1;
                 continue;
             }
+            bool hole = ((b0 | b1) & NoGround) != 0;
+            if (hole) (holes ??= new bool[chosen.Length])[i] = true;
+            b0 &= ~NoGround;
+            b1 &= ~NoGround;
             int first = b0 <= MateLayerMax ? b0 : -1;
             int second = b1 <= MateLayerMax ? b1 : -1;
             float mix = PairWeight(b2, b3);
@@ -137,10 +156,10 @@ public static class TerrainMesh
             chosen[i] = pick;
             other[i] = first >= 0 && second >= 0 ? (pick == first ? second : first) : -1;
             weight[i] = first >= 0 && second >= 0 ? (pick == second ? 1f - mix : mix) : 0f;
-            if (pick >= 0) usable++;
+            if (pick >= 0 || hole) usable++;
         }
         if (usable * 2 < chosen.Length) return null;
-        return new MateGrid { Chosen = chosen, Other = other, Weight = weight };
+        return new MateGrid { Chosen = chosen, Other = other, Weight = weight, Holes = holes };
     }
 
     public static int[]? ReadMate(byte[] file, ZstdDictionaries? dictionaries) => ReadMateGrid(file, dictionaries)?.Chosen;
@@ -165,11 +184,20 @@ public static class TerrainMesh
     {
         int tight = Size * Size * 4;
         if (block.Length == tight) return block;
-        int swizzled = BlockLinear.SurfaceBytes(Size, Size, 1, 1, 4, HeightLog2);
+        return OfTile(block, HeightLog2);
+    }
+
+    /// <summary>The tile's own samples, edge to edge, of a block-linear grid that has a border.</summary>
+    static byte[]? OfTile(byte[] block, int log2)
+    {
+        int swizzled = BlockLinear.SurfaceBytes(Stored, Stored, 1, 1, 4, log2);
         if (swizzled <= 0 || block.Length < swizzled) return null;
-        var linear = BlockLinear.Deswizzle(Size, Size, 1, 1, 4, 0, HeightLog2, block.AsSpan(0, swizzled));
-        if (linear.Length < tight) return null;
-        return linear.AsSpan(0, tight).ToArray();
+        var linear = BlockLinear.Deswizzle(Stored, Stored, 1, 1, 4, 0, log2, block.AsSpan(0, swizzled));
+        if (linear.Length < Stored * Stored * 4) return null;
+        var own = new byte[Size * Size * 4];
+        for (int row = 0; row < Size; row++)
+            linear.AsSpan(((row + Border) * Stored + Border) * 4, Size * 4).CopyTo(own.AsSpan(row * Size * 4));
+        return own;
     }
 
     public static ImportedPart Build(
@@ -200,11 +228,15 @@ public static class TerrainMesh
                     grid[row][col] = float.IsFinite(value) ? value : null;
                 }
             }
+            var holes = HolesOf(tile, tiles);
             var cells = new List<(int Row, int Col, double X0, double Z0, double X1, double Z1)>();
             for (int row = 0; row < samples.Count - 1; row++)
             for (int col = 0; col < samples.Count - 1; col++)
             {
-                if (grid[row][col] is null || grid[row][col + 1] is null || grid[row + 1][col] is null || grid[row + 1][col + 1] is null)
+                // One with a hole in it is drawn sample by sample. It belongs to its tile even where that leaves nothing,
+                // so the larger tile under it is not drawn there.
+                if (!Open(holes, samples, row, col)
+                    && (grid[row][col] is null || grid[row][col + 1] is null || grid[row + 1][col] is null || grid[row + 1][col + 1] is null))
                     continue;
                 double x0 = (tile.CenterX - tile.Edge / 2) + tile.Edge * samples[col] / (Size - 1);
                 double x1 = (tile.CenterX - tile.Edge / 2) + tile.Edge * samples[col + 1] / (Size - 1);
@@ -212,7 +244,7 @@ public static class TerrainMesh
                 double z1 = (tile.CenterZ - tile.Edge / 2) + tile.Edge * samples[row + 1] / (Size - 1);
                 cells.Add((row, col, x0, z0, x1, z1));
             }
-            jobs.Add(new Job(tile, samples, grid, cells));
+            jobs.Add(new Job(tile, samples, grid, cells) { Holes = holes });
         }
         var meshes = new List<Cover>();
         foreach (var job in jobs.OrderBy(item => item.Tile.Edge).ThenBy(item => item.Tile.Name, StringComparer.Ordinal))
@@ -241,6 +273,7 @@ public static class TerrainMesh
         var blends = new List<float>();
         var corners = new List<int>();
         var surface = new List<int>();
+        var straight = new List<(int Point, int From, int To, double Part)>();
         foreach (var job in jobs)
         {
             if (job.Keep.Count == 0) continue;
@@ -248,18 +281,23 @@ public static class TerrainMesh
             int last = job.Samples.Count - 2;
             var painters = Painters(job.Tile, tiles);
             var used = new Dictionary<(int, int), int>();
-            int Vert(int row, int col, double down)
+            double UnitX(int sample) => (job.Tile.CenterX - job.Tile.Edge / 2) + job.Tile.Edge * sample / (Size - 1);
+            double UnitZ(int sample) => (job.Tile.CenterZ - job.Tile.Edge / 2) + job.Tile.Edge * sample / (Size - 1);
+            int Vert(int row, int col)
             {
-                if (down == 0 && used.TryGetValue((row, col), out int existing)) return existing;
-                int sx = job.Samples[col];
-                int sz = job.Samples[row];
-                double unitX = (job.Tile.CenterX - job.Tile.Edge / 2) + job.Tile.Edge * sx / (Size - 1);
-                double unitZ = (job.Tile.CenterZ - job.Tile.Edge / 2) + job.Tile.Edge * sz / (Size - 1);
-                float height = job.Grid[row][col] ?? 0;
+                if (used.TryGetValue((row, col), out int existing)) return existing;
+                // The three corners of every triangle below differ in the last number.
+                return used[(row, col)] = Add(job.Samples[col], job.Samples[row], job.Grid[row][col] ?? 0, (row + 2 * col) % 3);
+            }
+            int Ground(int sx, int sz) => Add(sx, sz, job.Tile.Heights[sz * Size + sx], 0);
+            int Add(int sx, int sz, float height, int corner)
+            {
+                double unitX = UnitX(sx);
+                double unitZ = UnitZ(sz);
                 double x = unitX * scale + origin.X;
                 double z = unitZ * scale + origin.Z;
                 double y = bakedHeight?.Invoke(x, z) ?? (height * heightScale + origin.Y);
-                var position = new Vec3(x, y - down, z);
+                var position = new Vec3(x, y, z);
                 int index = positions.Count;
                 positions.Add(position);
                 uvs.Add(new Vec2(position.X / 8.0, position.Z / 8.0));
@@ -267,27 +305,40 @@ public static class TerrainMesh
                 layers.Add(layer);
                 layerB.Add(partner);
                 blends.Add(mix);
-                // The three corners of every triangle below differ in this.
-                corners.Add((row + 2 * col) % 3);
-                if (down == 0) used[(row, col)] = index;
+                corners.Add(corner);
                 return index;
             }
-            void FaceUp(int i0, int i1, int i2)
+            int[] Facing(int i0, int i1, int i2)
             {
                 var p0 = positions[i0];
                 var p1 = positions[i1];
                 var p2 = positions[i2];
                 double facing = (p1.Z - p0.Z) * (p2.X - p0.X) - (p1.X - p0.X) * (p2.Z - p0.Z);
-                int[] face = facing < 0 ? [i0, i2, i1] : [i0, i1, i2];
+                return facing < 0 ? [i0, i2, i1] : [i0, i1, i2];
+            }
+            void FaceUp(int i0, int i1, int i2)
+            {
+                int[] face = Facing(i0, i1, i2);
                 indices.AddRange(face);
                 surface.AddRange(face);
             }
-            void SkirtEdge(int r0, int c0, int r1, int c1, string outward)
+            int Below(int top) => Copy(top, skirt, corners[top]);
+            int Corner(int point, int corner) => Copy(point, 0, corner);
+            int Copy(int top, double down, int corner)
             {
-                int top0 = Vert(r0, c0, 0);
-                int top1 = Vert(r1, c1, 0);
-                int bot0 = Vert(r0, c0, skirt);
-                int bot1 = Vert(r1, c1, skirt);
+                var at = positions[top];
+                positions.Add(new Vec3(at.X, at.Y - down, at.Z));
+                uvs.Add(uvs[top]);
+                layers.Add(layers[top]);
+                layerB.Add(layerB[top]);
+                blends.Add(blends[top]);
+                corners.Add(corner);
+                return positions.Count - 1;
+            }
+            void SkirtEdge(int top0, int top1, string outward)
+            {
+                int bot0 = Below(top0);
+                int bot1 = Below(top1);
                 if (outward is "-z" or "+x")
                 {
                     indices.Add(top0); indices.Add(top1); indices.Add(bot0);
@@ -299,20 +350,83 @@ public static class TerrainMesh
                     indices.Add(bot0); indices.Add(bot1); indices.Add(top1);
                 }
             }
+            // What is left of a cell with a hole in it, sample by sample. The heights in a hole mean nothing, so the
+            // cell's own corners cannot be drawn between.
+            void Cut(int row, int col)
+            {
+                int left = job.Samples[col], top = job.Samples[row], right = job.Samples[col + 1], bottom = job.Samples[row + 1];
+                var points = new Dictionary<(int, int), int>();
+                bool Whole(int r, int c) => job.Keep.Contains((r, c)) && !Open(job, r, c);
+                bool west = Whole(row, col - 1), east = Whole(row, col + 1), north = Whole(row - 1, col), south = Whole(row + 1, col);
+                int Point(int sx, int sz)
+                {
+                    if (points.TryGetValue((sx, sz), out int existing)) return existing;
+                    // Along a whole cell it keeps to that cell's straight edge.
+                    if (sx == left && west || sx == right && east)
+                    {
+                        int edge = sx == left ? col : col + 1;
+                        if (sz == top) return points[(sx, sz)] = Vert(row, edge);
+                        if (sz == bottom) return points[(sx, sz)] = Vert(row + 1, edge);
+                        return points[(sx, sz)] = Along(Vert(row, edge), Vert(row + 1, edge), (sz - top) / (double)(bottom - top), sx, sz);
+                    }
+                    if (sz == top && north || sz == bottom && south)
+                    {
+                        int edge = sz == top ? row : row + 1;
+                        if (sx == left) return points[(sx, sz)] = Vert(edge, col);
+                        if (sx == right) return points[(sx, sz)] = Vert(edge, col + 1);
+                        return points[(sx, sz)] = Along(Vert(edge, col), Vert(edge, col + 1), (sx - left) / (double)(right - left), sx, sz);
+                    }
+                    return points[(sx, sz)] = Ground(sx, sz);
+                }
+                int Along(int from, int to, double part, int sx, int sz)
+                {
+                    int index = Ground(sx, sz);
+                    var at = positions[index];
+                    positions[index] = new Vec3(at.X, positions[from].Y * (1 - part) + positions[to].Y * part, at.Z);
+                    straight.Add((index, from, to, part));
+                    return index;
+                }
+                bool Known(int sx, int sz) => float.IsFinite(job.Tile.Heights[sz * Size + sx]);
+                double Fall(int sx, int sz)
+                {
+                    double[] at = [positions[Point(sx, sz)].Y, positions[Point(sx + 1, sz)].Y, positions[Point(sx, sz + 1)].Y, positions[Point(sx + 1, sz + 1)].Y];
+                    return at.Max() - at.Min();
+                }
+                for (int z = top; z < bottom; z++)
+                for (int x = left; x < right; x++)
+                {
+                    if (job.Holes![z * Size + x] || !Known(x, z) || !Known(x + 1, z) || !Known(x, z + 1) || !Known(x + 1, z + 1)) continue;
+                    if (CountHoles(job.Holes, x - 1, z - 1, x + 2, z + 2) > 0 && Fall(x, z) > RimFall * Math.Abs(job.Tile.Edge * scale) / (Size - 1)) continue;
+                    // A corner of a whole cell keeps that cell's place among the three, so a square has its own points.
+                    int p = Corner(Point(x, z), 0), q = Corner(Point(x + 1, z), 2), r = Corner(Point(x, z + 1), 1), s = Corner(Point(x + 1, z + 1), 0);
+                    FaceUp(p, r, q);
+                    FaceUp(q, r, s);
+                    if (z == 0) SkirtEdge(p, q, "-z");
+                    if (z == Size - 2) SkirtEdge(r, s, "+z");
+                    if (x == 0) SkirtEdge(p, r, "-x");
+                    if (x == Size - 2) SkirtEdge(q, s, "+x");
+                }
+            }
             foreach (var (row, col) in job.Keep)
             {
-                int a = Vert(row, col, 0);
-                int b = Vert(row, col + 1, 0);
-                int c = Vert(row + 1, col, 0);
-                int d = Vert(row + 1, col + 1, 0);
+                if (Open(job, row, col))
+                {
+                    Cut(row, col);
+                    continue;
+                }
+                int a = Vert(row, col);
+                int b = Vert(row, col + 1);
+                int c = Vert(row + 1, col);
+                int d = Vert(row + 1, col + 1);
                 FaceUp(a, c, b);
                 FaceUp(b, c, d);
-                if (row == 0) SkirtEdge(row, col, row, col + 1, "-z");
-                if (row == last) SkirtEdge(row + 1, col, row + 1, col + 1, "+z");
-                if (col == 0) SkirtEdge(row, col, row + 1, col, "-x");
-                if (col == last) SkirtEdge(row, col + 1, row + 1, col + 1, "+x");
+                if (row == 0) SkirtEdge(a, b, "-z");
+                if (row == last) SkirtEdge(c, d, "+z");
+                if (col == 0) SkirtEdge(a, c, "-x");
+                if (col == last) SkirtEdge(b, d, "+x");
             }
         }
+        var normals = GroundNormals(positions, surface, straight);
         bool painted = layers.Any(layer => layer >= 0);
         return new ImportedPart
         {
@@ -320,7 +434,7 @@ public static class TerrainMesh
             Positions = positions,
             Indices = indices,
             Uvs = uvs,
-            Normals = GroundNormals(positions, surface),
+            Normals = normals,
             MaterialLayers = painted ? layers : null,
             MaterialLayerB = painted ? layerB : null,
             MaterialBlend = painted ? blends : null,
@@ -335,7 +449,7 @@ public static class TerrainMesh
     /// Normals of the ground alone. The skirts under a tile's edge would turn that edge's normals sideways, and two
     /// tiles that meet have a vertex each there: every vertex at one place takes the one normal of the ground there.
     /// </summary>
-    static List<Vec3> GroundNormals(List<Vec3> positions, List<int> surface)
+    static List<Vec3> GroundNormals(List<Vec3> positions, List<int> surface, List<(int Point, int From, int To, double Part)> straight)
     {
         var places = new Dictionary<(long, long), int>();
         var place = new int[positions.Count];
@@ -360,14 +474,26 @@ public static class TerrainMesh
                 sum = (sum.X + uy * vz - uz * vy, sum.Y + uz * vx - ux * vz, sum.Z + ux * vy - uy * vx);
             }
         }
+        // A point on a whole cell's edge is lit as that cell is there.
+        foreach (var (point, from, to, part) in straight)
+        {
+            var (ax, ay, az) = Unit(sums[place[from]]);
+            var (bx, by, bz) = Unit(sums[place[to]]);
+            sums[place[point]] = (ax + (bx - ax) * part, ay + (by - ay) * part, az + (bz - az) * part);
+        }
         var normals = new List<Vec3>(positions.Count);
         foreach (int first in place)
         {
-            var (x, y, z) = sums[first];
-            double length = Math.Sqrt(x * x + y * y + z * z);
-            normals.Add(length < 1e-12 ? new Vec3(0, 1, 0) : new Vec3(x / length, y / length, z / length));
+            var (x, y, z) = Unit(sums[first]);
+            normals.Add(new Vec3(x, y, z));
         }
         return normals;
+    }
+
+    static (double X, double Y, double Z) Unit((double X, double Y, double Z) sum)
+    {
+        double length = Math.Sqrt(sum.X * sum.X + sum.Y * sum.Y + sum.Z * sum.Z);
+        return length < 1e-12 ? (0, 1, 0) : (sum.X / length, sum.Y / length, sum.Z / length);
     }
 
     /// <summary>
@@ -381,13 +507,61 @@ public static class TerrainMesh
                 && Math.Abs(tile.CenterZ - other.CenterZ) < other.Edge / 2))
             .OrderBy(other => other.Edge).ToList();
 
+    /// <summary>
+    /// Where a tile has no ground, by its own material grid or, where that says nothing, the larger tile's around it.
+    /// </summary>
+    static bool[]? HolesOf(Tile tile, IReadOnlyList<Tile> tiles)
+    {
+        var painters = Painters(tile, tiles);
+        if (painters.All(painter => painter.Holes is null)) return null;
+        var holes = new bool[Size * Size];
+        bool any = false;
+        for (int row = 0; row < Size - 1; row++)
+        for (int col = 0; col < Size - 1; col++)
+        {
+            double unitX = (tile.CenterX - tile.Edge / 2) + tile.Edge * (col + 0.5) / (Size - 1);
+            double unitZ = (tile.CenterZ - tile.Edge / 2) + tile.Edge * (row + 0.5) / (Size - 1);
+            foreach (var painter in painters)
+            {
+                // The sample whose square the middle of this one is in.
+                double half = painter.Edge / (Size - 1) / 2;
+                int sample = SampleAt(painter, unitX - half, unitZ - half);
+                bool hole = painter.Holes is { } mask && mask[sample];
+                if (!hole && painter.Layers![sample] < 0) continue;
+                any |= holes[row * Size + col] = hole;
+                break;
+            }
+        }
+        return any ? holes : null;
+    }
+
+    /// <summary>Whether a drawn cell has a hole in it, or touches one.</summary>
+    static bool Open(Job job, int row, int col) => Open(job.Holes, job.Samples, row, col);
+
+    static bool Open(bool[]? holes, List<int> samples, int row, int col) =>
+        holes is not null && CountHoles(holes, samples[col] - 1, samples[row] - 1, samples[col + 1] + 1, samples[row + 1] + 1) > 0;
+
+    static int CountHoles(bool[] holes, int x0, int z0, int x1, int z1)
+    {
+        int count = 0;
+        for (int z = Math.Max(z0, 0); z < Math.Min(z1, Size - 1); z++)
+        for (int x = Math.Max(x0, 0); x < Math.Min(x1, Size - 1); x++)
+            if (holes[z * Size + x]) count++;
+        return count;
+    }
+
+    static int SampleAt(Tile tile, double unitX, double unitZ)
+    {
+        int Sample(double unit, double centre) =>
+            Math.Clamp((int)Math.Round((unit - (centre - tile.Edge / 2)) / tile.Edge * (Size - 1)), 0, Size - 1);
+        return Sample(unitZ, tile.CenterZ) * Size + Sample(unitX, tile.CenterX);
+    }
+
     static (int Layer, int Partner, float Mix) Paint(List<Tile> painters, double unitX, double unitZ)
     {
         foreach (var tile in painters)
         {
-            int Sample(double unit, double centre) =>
-                Math.Clamp((int)Math.Round((unit - (centre - tile.Edge / 2)) / tile.Edge * (Size - 1)), 0, Size - 1);
-            int sample = Sample(unitZ, tile.CenterZ) * Size + Sample(unitX, tile.CenterX);
+            int sample = SampleAt(tile, unitX, unitZ);
             if (tile.Layers![sample] < 0) continue;
             int partner = tile.LayerB is { Length: Size * Size } partners ? partners[sample] : -1;
             float mix = tile.LayerB is { Length: Size * Size } && tile.Blend is { Length: Size * Size } weights ? weights[sample] : 0f;
@@ -556,10 +730,7 @@ public static class TerrainMesh
 
     static float[]? DecodeBlock(byte[] block, int log2)
     {
-        int need = BlockLinear.SurfaceBytes(Size, Size, 1, 1, 4, log2);
-        if (block.Length < need) return null;
-        var linear = BlockLinear.Deswizzle(Size, Size, 1, 1, 4, 0, log2, block);
-        if (linear.Length < Size * Size * 4) return null;
+        if (OfTile(block, log2) is not { } linear) return null;
         var values = new float[Size * Size];
         for (int i = 0; i < values.Length; i++) values[i] = Bin.F32(linear, i * 4);
         return values;
@@ -619,6 +790,7 @@ public static class TerrainMesh
         public float?[][] Grid { get; }
         public List<(int Row, int Col, double X0, double Z0, double X1, double Z1)> Cells { get; }
         public HashSet<(int, int)> Keep { get; set; } = new();
+        public bool[]? Holes { get; init; }
         public Job(Tile tile, List<int> samples, float?[][] grid, List<(int, int, double, double, double, double)> cells)
         {
             Tile = tile;
