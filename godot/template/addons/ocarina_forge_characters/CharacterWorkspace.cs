@@ -947,7 +947,8 @@ public partial class CharacterWorkspace : HSplitContainer
             Walk(root, Transform3D.Identity);
         }
         finally { root.Free(); }
-        if (triangles.Count == 0) throw new InvalidOperationException($"{Path.GetFileName(path)} has no triangle meshes.");
+        if (triangles.Count == 0) throw new InvalidOperationException($"{Path.GetFileName(path)} has no triangle meshes, so the mesh you had is kept. "
+            + "Exporting from Blender with \"Selected Objects\", select the mesh as well as the armature.");
         return ObjMesh.Write(positions, normals, uvs, triangles, $"Made by Ocarina Forge from {Path.GetFileName(path)}.",
             skinned ? bones : null);
     }

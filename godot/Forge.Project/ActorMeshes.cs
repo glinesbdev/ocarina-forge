@@ -103,6 +103,25 @@ public static class ActorMeshes
         ?? anchors.FirstOrDefault();
 
     /// <summary>
+    /// The part and bone the actor's mesh goes in. A skinned mesh goes, unless a part that bends is chosen, in the part
+    /// that moves with the most bones: its weights are kept to those. A chosen part whose vertices move with one bone each
+    /// (as one picked for a rigid mesh) cannot hold its weights, so it is passed over, with a note.
+    /// </summary>
+    public static MeshAnchor? ChooseFor(IReadOnlyList<MeshAnchor> anchors, ActorMesh mesh, bool skinned, List<string> notes)
+    {
+        if (!skinned) return Choose(anchors, mesh.Part, mesh.Bone);
+        var bending = anchors.OrderByDescending(item => item.Influences >= 2 ? item.PartBones : -1).ToList();
+        string? part = mesh.Part;
+        if (part is not null && !anchors.Any(item => item.Part == part && item.Influences >= 2))
+        {
+            var chosen = Choose(bending, null, null);
+            if (chosen is not null) notes.Add($"{part} cannot bend (each of its vertices moves with one bone), so the skinned mesh goes in {chosen.Part}");
+            part = null;
+        }
+        return Choose(bending, part, part is null ? null : mesh.Bone);
+    }
+
+    /// <summary>
     /// Gives the actor the OBJ as its own model, copied into its look folder: read first, so a file that is not a mesh is
     /// refused. Another model or pictures it had are no longer used.
     /// </summary>
@@ -254,10 +273,9 @@ public static class ActorMeshes
         string path = resolved.Path;
         // (a skinned mesh goes, unless chosen, in the part that moves with the most bones: its weights are kept to those)
         bool skinned = geometry.Bones is not null;
-        if (skinned) anchors = anchors.OrderByDescending(item => item.Influences >= 2 ? item.PartBones : -1).ToList();
-        if (Choose(anchors, mesh.Part, skinned && mesh.Part is null ? null : mesh.Bone) is not { } anchor)
-            throw new ImportException($"{actor}'s model has no part with vertices on a single bone to copy the mesh's from");
         var notes = new List<string>();
+        if (ChooseFor(anchors, mesh, skinned, notes) is not { } anchor)
+            throw new ImportException($"{actor}'s model has no part with vertices on a single bone to copy the mesh's from");
         if (skinned) geometry = Skin(resolved.Model, anchor, mesh.Bone ?? anchor.Bone, geometry, notes);
         if (!skinned && mesh.Part is not null && mesh.Bone is not null && (anchor.Part != mesh.Part || anchor.Bone != mesh.Bone))
             notes.Add($"its model has no {mesh.Part} on {mesh.Bone} any more, so the mesh goes in {anchor.Part} on {anchor.Bone}");

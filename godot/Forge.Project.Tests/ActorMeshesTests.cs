@@ -63,6 +63,27 @@ public sealed class ActorMeshesTests : IDisposable
     }
 
     [Fact]
+    public void ASkinnedMeshPassesOverAChosenPartThatCannotBend()
+    {
+        // (Fado's beads ride on the waist, one bone a vertex; his body's skin moves with 71 bones, four a vertex)
+        MeshAnchor beads = new("Beads__Mt_Cloth", 0, "Waist", 2, 0, 40, 40, 1, 1);
+        MeshAnchor body = new("Body__Mt_Skin", 1, "Spine_1", 3, 0, 10, 900, 4, 71);
+        MeshAnchor hands = new("Hand__Mt_Skin", 2, "Wrist_L", 6, 0, 10, 300, 4, 20);
+        var anchors = new[] { beads, hands, body };
+
+        var notes = new List<string>();
+        Assert.Equal(body, ActorMeshes.ChooseFor(anchors, new ActorMesh("mesh.obj", "Beads__Mt_Cloth", "Waist"), true, notes));
+        Assert.Contains(notes, note => note.StartsWith("Beads__Mt_Cloth cannot bend") && note.EndsWith("Body__Mt_Skin"));
+
+        // (a part that bends, chosen, is kept; with none chosen, the one with the most bones; a rigid mesh keeps its choice)
+        notes.Clear();
+        Assert.Equal(hands, ActorMeshes.ChooseFor(anchors, new ActorMesh("mesh.obj", "Hand__Mt_Skin", "Wrist_L"), true, notes));
+        Assert.Equal(body, ActorMeshes.ChooseFor(anchors, new ActorMesh("mesh.obj", null, null), true, notes));
+        Assert.Empty(notes);
+        Assert.Equal(beads, ActorMeshes.ChooseFor(anchors, new ActorMesh("mesh.obj", "Beads__Mt_Cloth", "Waist"), false, notes));
+    }
+
+    [Fact]
     public void AMeshNeedsAPartOnASingleBoneAndIsLeftOutWithoutOne()
     {
         // (the synthetic tree's one part has one bone index a vertex and no weights, which is not offered)
