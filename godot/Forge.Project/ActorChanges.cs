@@ -17,7 +17,7 @@ namespace OcarinaForge.Project;
 /// <param name="Copied">As <paramref name="Components"/>, but changed in copies under names no other actor's pack has
 /// (<c>add</c> from the actor itself). The game loads a file by its path once, from whichever pack it reads first, and
 /// <c>components</c> changes a file that has the actor's name already where it is: the chest <c>Obj_TBox_A_01</c>, whose
-/// own file is in ten other chests' packs, kept the game's model (game runs, 2026-12-22; <see cref="ActorFamily"/>).</param>
+/// own file is in eleven other chests' packs, kept the game's model (game runs, 2026-12-22; <see cref="ActorFamily"/>).</param>
 /// <param name="Sources">The actor each <paramref name="Copied"/> component is copied from where that is not the actor itself, by component.</param>
 public sealed record ActorChange(string Actor, string? Model = null, IReadOnlyList<(string Texture, string File)>? Skin = null,
     IReadOnlyList<string>? Clips = null, IReadOnlyDictionary<string, IReadOnlyDictionary<string, object>>? Components = null,
