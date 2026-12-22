@@ -102,4 +102,26 @@ public sealed class ProjectScaffoldTests
         Assert.False(File.Exists(stale + ".uid"));
         Assert.True(File.Exists(Path.Combine(project, "addons", "ocarina_forge", "FlagSuggest.cs")));
     }
+
+    /// <summary>The project file is the user's: one line is added to an earlier Forge's, once, and the rest stays.</summary>
+    [Theory]
+    [InlineData("\n")]
+    [InlineData("\r\n")]
+    public void ARefreshAddsTheAddonsBuildRulesToAnEarlierProjectFile(string line)
+    {
+        string template = ProjectScaffold.FindTemplate(null);
+        string project = Temp();
+        string file = Path.Combine(project, ProjectScaffold.ProjectFile);
+        string before = $"<Project Sdk=\"Godot.NET.Sdk/4.7.2\">{line}  <!-- mine -->{line}";
+        File.WriteAllText(file, before + "</Project>" + line);
+
+        ProjectScaffold.RefreshAddon(template, project);
+        string after = File.ReadAllText(file);
+        const string import = "<Import Project=\"addons/ocarina_forge/compile/OcarinaForge.targets\" />";
+        Assert.Equal($"{before}  {import}{line}</Project>{line}", after);
+        Assert.Contains(import, File.ReadAllText(Path.Combine(template, ProjectScaffold.ProjectFile)));
+
+        ProjectScaffold.RefreshAddon(template, project);
+        Assert.Equal(after, File.ReadAllText(file));
+    }
 }

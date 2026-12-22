@@ -47,7 +47,7 @@ public static class TranscriptPlayer
             GD.PrintErr($"play: no event flow {flowName}. Import the event flows and build the project.");
             return 1;
         }
-        TranslationServer.SetLocale(locale);
+        GameLanguages.Use(locale);
         var host = new DialogueEventHost(new View(new Queue<int>(answers)), _ => Task.CompletedTask, seed: 0);
         host.Noted += line => GD.Print($"play note {line}");
         var run = ((EventFlow)Activator.CreateInstance(type)!).Run(host, entry);

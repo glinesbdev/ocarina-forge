@@ -48,6 +48,23 @@ public static class GameText
             .Select(pair => new Archive(pair.Value.Source, Locales[pair.Key])).ToList();
     }
 
+    /// <summary>The setting that says a project was changed to list one language: see <see cref="Listed"/>.</summary>
+    public const string OneLanguageSetting = "ocarina_forge/text/one_language_at_start";
+
+    /// <summary>
+    /// The translations a project's settings should list. Godot reads each one at every start, the hidden starts of a
+    /// build too, so only one of the game's languages is listed: English when there is one. Projects made before
+    /// (<paramref name="before"/>) listed them all; one that lists only some was set up by its user and stays as it is.
+    /// </summary>
+    public static string[] Listed(IReadOnlyCollection<string> listed, IEnumerable<string> written, bool before)
+    {
+        string[] texts = written.Order(StringComparer.Ordinal).ToArray();
+        if (texts.Length == 0) return listed.ToArray();
+        var kept = before && texts.All(listed.Contains) ? listed.Except(texts).ToArray() : listed.ToArray();
+        const string english = "res://locale/en_US.po";
+        return kept.Any(texts.Contains) ? kept : [.. kept, texts.Contains(english) ? english : texts[0]];
+    }
+
     /// <summary>What a locale file's manifest entry holds: it changes with the archive and with the converter.</summary>
     public static string Hash(DumpFolder dump, string source) => SourceHash.Of(dump, [source], OutputVersion);
 

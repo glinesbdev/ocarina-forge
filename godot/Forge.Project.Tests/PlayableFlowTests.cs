@@ -76,6 +76,16 @@ public sealed class PlayableFlowTests
         Assert.Equal(0, Generator.Run(["reimport", project, "--godot", godot,
             "--template", ProjectScaffold.FindTemplate(null)]));
 
+        // The scripts are an assembly of their own, which a change to the addon does not compile again.
+        string built = Path.Combine(project, ".godot", "mono", "temp", "forge-events", "bin", "Debug", "net8.0",
+            "OcarinaForge.Events.dll");
+        Assert.True(File.Exists(built), built);
+        var compiled = File.GetLastWriteTimeUtc(built);
+        File.AppendAllText(Path.Combine(project, "addons", "ocarina_forge", "DockScroll.cs"), "\n// changed\n");
+        Assert.Equal(0, Generator.Run(["reimport", project, "--godot", godot,
+            "--template", ProjectScaffold.FindTemplate(null)]));
+        Assert.Equal(compiled, File.GetLastWriteTimeUtc(built));
+
         // "No" (answer 1, label 0000) leaves, "Yes" (answer 0, label 0001) hears the news and sets the flag.
         string yes = await Play("0");
         Assert.Contains("play say Teller: Heard the news?", yes);

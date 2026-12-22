@@ -43,13 +43,29 @@ public sealed record ProjectMap(string Name, string Age, string Scene)
     }
 
     /// <summary>
-    /// The editor's open scenes, split into the maps, which Forge reopens by reading ahead, and the rest, which the
-    /// editor reopens itself, each in their order.
+    /// What to read ahead for a scene: a map, or a scene that is part of one and needs most of what the map does, as
+    /// <c>res://maps/&lt;age&gt;/&lt;map&gt;/Actors.scn</c>. Null for any other scene.
+    /// </summary>
+    public static ProjectMap? Of(string resPath)
+    {
+        if (resPath == ProjectPaths.LegacyMapScene) return new ProjectMap("Hyrule Field", "", resPath);
+        const string root = "res://maps/";
+        if (!resPath.StartsWith(root, StringComparison.Ordinal)) return null;
+        string[] parts = resPath[root.Length..].Split('/');
+        if (IsScene(resPath)) return new ProjectMap(MapSelection.DisplayName(parts[1][..^".tscn".Length]), parts[0], resPath);
+        if (parts.Length != 3 || !Ages.Contains(parts[0]) || Path.GetExtension(parts[2]) is not (".scn" or ".tscn")) return null;
+        string part = Path.GetFileNameWithoutExtension(parts[2]);
+        return part.Length == 0 ? null : new ProjectMap($"{MapSelection.DisplayName(parts[1])}, {part}", parts[0], resPath);
+    }
+
+    /// <summary>
+    /// The editor's open scenes, split into the maps and their parts, which Forge reopens by reading ahead, and the
+    /// rest, which the editor reopens itself, each in their order.
     /// </summary>
     public static (string[] Others, string[] Maps) SplitOpen(IEnumerable<string> open)
     {
         var list = open.Where(scene => scene.Length > 0).ToList();
-        return ([.. list.Where(scene => !IsScene(scene))], [.. list.Where(IsScene)]);
+        return ([.. list.Where(scene => Of(scene) is null)], [.. list.Where(scene => Of(scene) is not null)]);
     }
 }
 

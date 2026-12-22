@@ -1,0 +1,31 @@
+<Project>
+  <!-- The converted event scripts in res://events and the runtime they stand on. See OcarinaForge.targets. -->
+  <PropertyGroup>
+    <ForgeProjectDir>$([MSBuild]::NormalizeDirectory('$(MSBuildThisFileDirectory)', '..', '..', '..'))</ForgeProjectDir>
+    <!-- Beside Godot's own build files. A folder here would be compiled into the project. -->
+    <BaseIntermediateOutputPath>$(ForgeProjectDir).godot/mono/temp/forge-events/obj/</BaseIntermediateOutputPath>
+    <BaseOutputPath>$(ForgeProjectDir).godot/mono/temp/forge-events/bin/</BaseOutputPath>
+  </PropertyGroup>
+  <Import Project="Sdk.props" Sdk="Microsoft.NET.Sdk" />
+  <PropertyGroup>
+    <Configurations>Debug;ExportDebug;ExportRelease</Configurations>
+    <TargetFramework>net8.0</TargetFramework>
+    <AssemblyName>OcarinaForge.Events</AssemblyName>
+    <RootNamespace>OcarinaForge.Events</RootNamespace>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <EnableDefaultItems>false</EnableDefaultItems>
+    <!-- Generated code: checking its style takes as long as compiling it. -->
+    <RunAnalyzers>false</RunAnalyzers>
+    <!-- The Godot version of the project, which the editor changes in its .csproj when it is updated. -->
+    <ForgeShell>$(ForgeProjectDir)OcarinaForge.Generated.csproj</ForgeShell>
+    <GodotVersion Condition="Exists('$(ForgeShell)')">$([System.Text.RegularExpressions.Regex]::Match($([System.IO.File]::ReadAllText('$(ForgeShell)')), '(?&lt;=Godot\.NET\.Sdk/)[0-9A-Za-z.-]+'))</GodotVersion>
+    <GodotVersion Condition="'$(GodotVersion)' == ''">4.7.2</GodotVersion>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="$(MSBuildThisFileDirectory)../events/EventRuntime.cs" />
+    <Compile Include="$(ForgeProjectDir)events/**/*.cs" />
+    <PackageReference Include="GodotSharp" Version="$(GodotVersion)" />
+  </ItemGroup>
+  <Import Project="Sdk.targets" Sdk="Microsoft.NET.Sdk" />
+</Project>
