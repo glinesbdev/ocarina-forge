@@ -507,6 +507,10 @@ public static class ActorMeshes
             written = Paint(dump, resolved.Model, anchor, Path.Combine(ActorLooks.Images(projectDir, actor), mesh.Texture),
                 $"{Path.GetFileName(Path.GetFullPath(projectDir).TrimEnd('\\', '/'))}/{actor}", written, textures, notes);
 
+        // (the name the copy keeps in itself too: with the game's, it is taken for the game's model where that is loaded)
+        if (BfresStrings.OwnFileName(written, copy) is { } own) written = own;
+        else notes.Add("its model's own name could not be changed, so where the game's model is loaded too the game's may be drawn");
+
         var components = new Dictionary<string, IReadOnlyDictionary<string, object>>(StringComparer.Ordinal)
         {
             ["ModelInfo"] = new Dictionary<string, object>(StringComparer.Ordinal) { ["ModelProjectName"] = copy },

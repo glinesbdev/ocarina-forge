@@ -34,6 +34,39 @@ public static class BfresStrings
         return (copy, renamed);
     }
 
+    /// <summary>The model's own name, kept in it (<c>&lt;project&gt;.&lt;fmdb&gt;</c>, as its file is named); null when it has none.</summary>
+    public static string? FileName(byte[] model) => NameAt(model) is var (at, length) ? Encoding.ASCII.GetString(model, at, length) : null;
+
+    /// <summary>
+    /// The model with its own name made one no file of the game's has: the project's part of it (before the dot) letters
+    /// and digits made of <paramref name="seed"/>, as many as it had, so nothing moves. A copy that keeps the game's
+    /// name is a second model of that name beside the game's own. Null when the model has no name to change so.
+    /// </summary>
+    public static byte[]? OwnFileName(byte[] model, string seed)
+    {
+        if (NameAt(model) is not var (at, length)) return null;
+        string name = Encoding.ASCII.GetString(model, at, length);
+        int dot = name.IndexOf('.');
+        // (fewer than four characters could meet another name)
+        if (dot < 4) return null;
+        var hash = System.Security.Cryptography.SHA256.HashData(Encoding.UTF8.GetBytes(seed + "\n" + name));
+        string made = Convert.ToHexString(hash);
+        while (made.Length < dot) made += made;
+        var copy = (byte[])model.Clone();
+        Encoding.ASCII.GetBytes("F" + made[..(dot - 1)]).CopyTo(copy, at);
+        return copy;
+    }
+
+    /// <summary>Where the header's pointer to the model's name (<c>+0x20</c>) finds its characters, and how many they are.</summary>
+    static (int At, int Length)? NameAt(byte[] model)
+    {
+        if (model.Length < 0x28 || Encoding.ASCII.GetString(model, 0, 4) != "FRES") return null;
+        ulong pointer = BinaryPrimitives.ReadUInt64LittleEndian(model.AsSpan(0x20));
+        if (pointer == 0 || pointer + 2 > (ulong)model.Length) return null;
+        int at = (int)pointer + 2, length = BinaryPrimitives.ReadUInt16LittleEndian(model.AsSpan((int)pointer));
+        return length > 0 && at + length <= model.Length ? (at, length) : null;
+    }
+
     /// <summary>A string as the table keeps it: its length (16 bits), its bytes and a zero.</summary>
     static byte[] Entry(string text)
     {

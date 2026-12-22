@@ -81,6 +81,28 @@ public sealed class MeshTextureTests
         Assert.Throws<ImportException>(() => BfresStrings.Rename(tree, new Dictionary<string, string> { ["Bark_Alb"] = "Longer_Alb" }));
     }
 
+    [Fact]
+    public void AModelsCopyIsGivenANameOfItsOwnInPlace()
+    {
+        var model = new byte[0x60];
+        "FRES"u8.CopyTo(model);
+        model[0x20] = 0x40;
+        model[0x40] = 13;
+        "Obj_Zz.Obj_Zz"u8.CopyTo(model.AsSpan(0x42));
+        Assert.Equal("Obj_Zz.Obj_Zz", BfresStrings.FileName(model));
+        byte[] first = BfresStrings.OwnFileName(model, "Forge_Obj_Zz")!, second = BfresStrings.OwnFileName(model, "Forge_Obj_Yy")!;
+        Assert.Matches(@"\AF[0-9A-F]{5}\.Obj_Zz\z", BfresStrings.FileName(first)!);
+        Assert.NotEqual(BfresStrings.FileName(first), BfresStrings.FileName(second));
+        Assert.Equal(first, BfresStrings.OwnFileName(model, "Forge_Obj_Zz"));
+        Assert.Equal(model.Length, first.Length);
+        Assert.Equal(model[0x48..], first[0x48..]);
+        // (too short a project's name, and no name)
+        model[0x40] = 6;
+        "Zz.Zzz"u8.CopyTo(model.AsSpan(0x42));
+        Assert.Null(BfresStrings.OwnFileName(model, "Forge_Zz"));
+        Assert.Null(BfresStrings.OwnFileName(new byte[0x60], "Forge_Zz"));
+    }
+
     /// <summary>A PNG of rows (each colour type's samples), each row filtered with its filter.</summary>
     static byte[] Png(int width, int height, byte type, byte[][] rows, byte[] filters, byte[]? plte = null, byte[]? trns = null)
     {
