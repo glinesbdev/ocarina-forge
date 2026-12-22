@@ -69,7 +69,7 @@ public static class ProjectPlan
     /// Writer versions in a map's hash. A map whose files are unchanged is not imported again, so a change to what a
     /// map or its models are written as needs a new one here or a new importer version.
     /// </summary>
-    public static readonly string[] MapVersions = ["area-placements-5", "area-placements-5|baked-terrain-mesh-1"];
+    public static readonly string[] MapVersions = ["area-placements-6", "area-placements-6|baked-terrain-mesh-2"];
     internal const string WaterVersion = "bfres-water-surface-1";
     /// <summary>
     /// How a rigged model's skeleton, skin, and clips are written. A model a project holds from before this version

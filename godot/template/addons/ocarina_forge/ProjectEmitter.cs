@@ -794,7 +794,8 @@ public static partial class ProjectEmitter
         Directory.CreateDirectory(Path.GetDirectoryName(disk)!);
         RunJournal.Writing(disk);
         File.WriteAllText(disk, TerrainShaderText.Code);
-        var mesh = MakeMesh(terrain, flipV: true);
+        // Seen from its back, the ground would be lit as if the sun were under it.
+        var mesh = MakeMesh(terrain, reverseWinding: true, flipV: true);
         Save(mesh, paths.TerrainMesh);
         mesh.SetPathCache(paths.TerrainMesh);
         var (material, shader) = TerrainMaterial(field, paths);
@@ -1109,14 +1110,14 @@ public static partial class ProjectEmitter
                 float other = part.MaterialLayerB is { Count: > 0 } && i < part.MaterialLayerB.Count ? part.MaterialLayerB[i] : -1;
                 float mix = part.MaterialBlend is { Count: > 0 } && i < part.MaterialBlend.Count ? part.MaterialBlend[i] : 0;
                 uv2[i] = new Vector2(part.MaterialLayers[i], other);
-                colors[i] = new Color(mix, 0, 0, 1);
+                colors[i] = new Color(mix, (part.MaterialCorner?[i] ?? 0) / 2f, 0, 1);
             }
         }
         var arrays = new Godot.Collections.Array();
         arrays.Resize((int)Mesh.ArrayType.Max);
         arrays[(int)Mesh.ArrayType.Vertex] = vertices;
         var indices = part.Indices.ToArray();
-        // BFRES actor meshes face counterclockwise. Godot culls the opposite side.
+        // BFRES actor meshes and the terrain face counterclockwise. Godot culls the opposite side.
         if (reverseWinding)
             for (int i = 0; i + 2 < indices.Length; i += 3)
                 (indices[i + 1], indices[i + 2]) = (indices[i + 2], indices[i + 1]);

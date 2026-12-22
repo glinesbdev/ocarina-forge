@@ -27,6 +27,8 @@ public sealed class ImportedPart
     public List<int>? MaterialLayerB { get; set; }
     /// <summary>Blend toward <see cref="MaterialLayerB"/>, 0 on material A.</summary>
     public List<float>? MaterialBlend { get; set; }
+    /// <summary>0, 1 or 2 per vertex, all different in a ground triangle: how the shader tells its corners apart.</summary>
+    public List<int>? MaterialCorner { get; init; }
     public string Helper { get; init; } = "";
     public bool Water { get; init; }
     /// <summary>Bone indices and weights per vertex, in skeleton order. Null when the shape is not skinned.</summary>

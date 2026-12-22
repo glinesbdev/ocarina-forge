@@ -19,8 +19,40 @@ public sealed class ImportedField
     public string Scene { get; set; } = "";
     public List<FieldActor> Actors { get; init; } = new();
     public ImportedPart? Terrain { get; set; }
-    internal Func<BakedFieldHeightMap, ImportedPart>? RebuildTerrain { get; set; }
-    public ImportedPart? TerrainWithBakedGround(BakedFieldHeightMap ground) => RebuildTerrain?.Invoke(ground) ?? Terrain;
+    public Func<BakedFieldHeightMap, ImportedPart>? RebuildTerrain { get; set; }
+    /// <summary>Where each MaterialAlb index the ground can use is in <see cref="TerrainAlbedo"/>, -1 when it is not.</summary>
+    Dictionary<int, int> TerrainLayers { get; set; } = new();
+
+    /// <summary>The terrain on a finer ground, its materials numbered as in <see cref="TerrainAlbedo"/>.</summary>
+    public ImportedPart? TerrainWithBakedGround(BakedFieldHeightMap ground)
+    {
+        if (RebuildTerrain?.Invoke(ground) is not { } part) return Terrain;
+        Renumber(part, layer => TerrainLayers.GetValueOrDefault(layer, -1));
+        return part;
+    }
+
+    /// <summary>Sets where each MaterialAlb index of the ground is, for the terrain here and any built from it later.</summary>
+    public void NumberTerrainLayers(Dictionary<int, int> places)
+    {
+        TerrainLayers = places;
+        Renumber(Terrain, layer => places.GetValueOrDefault(layer, -1));
+    }
+
+    /// <summary>Follows a change to <see cref="TerrainAlbedo"/>: the new place of each old one, -1 when it is gone.</summary>
+    public void MoveTerrainLayers(int[] next)
+    {
+        int Move(int layer) => layer >= 0 && layer < next.Length ? next[layer] : -1;
+        TerrainLayers = TerrainLayers.ToDictionary(pair => pair.Key, pair => Move(pair.Value));
+        Renumber(Terrain, Move);
+    }
+
+    static void Renumber(ImportedPart? part, Func<int, int> next)
+    {
+        foreach (var layers in new[] { part?.MaterialLayers, part?.MaterialLayerB })
+            for (int i = 0; i < layers?.Count; i++)
+                layers[i] = next(layers[i]);
+    }
+
     public List<string> Notes { get; init; } = new();
     public long GeometryBytes { get; set; }
     public long Bc7Bytes { get; set; }
@@ -303,12 +335,17 @@ public static class FieldLoader
         if (mateTiles == 0)
             field.Report.AddReason("terrain has no material grid; albedo stays the flat colour");
         else
-            AttachTerrainAlbedo(dump, field, mateTiles, built.Count);
+        {
+            // The finer ground has more points, and some have materials the coarse one never meets.
+            var finer = rebakeTerrain && BakedFieldHeightMap.Sources(dump, banc).Length > 0
+                ? TerrainMesh.Build(built, scale, heightScale, origin, clip, steps, (_, _) => null) : null;
+            AttachTerrainAlbedo(dump, field, finer, mateTiles, built.Count);
+        }
     }
 
     static int mateTiles;
 
-    static void AttachTerrainAlbedo(DumpFolder dump, ImportedField field, int withGrid, int tiles)
+    static void AttachTerrainAlbedo(DumpFolder dump, ImportedField field, ImportedPart? finer, int withGrid, int tiles)
     {
         var part = field.Terrain;
         if (part?.MaterialLayers is null)
@@ -316,15 +353,8 @@ public static class FieldLoader
             field.Report.AddReason($"terrain mate: {withGrid} of {tiles} tiles decoded, none of the drawn samples had a layer");
             return;
         }
-        var used = new List<int>();
-        void Collect(List<int>? source)
-        {
-            if (source is null) return;
-            foreach (int layer in source)
-                if (layer >= 0 && !used.Contains(layer)) used.Add(layer);
-        }
-        Collect(part.MaterialLayers);
-        Collect(part.MaterialLayerB);
+        var used = new[] { part.MaterialLayers, part.MaterialLayerB, finer?.MaterialLayers, finer?.MaterialLayerB }
+            .SelectMany(source => source ?? []).Where(layer => layer >= 0).Distinct().ToList();
         string path = dump.Exists("Tex/MaterialAlb.bntx.zs") ? "Tex/MaterialAlb.bntx.zs"
             : dump.Exists("Tex/MaterialAlb.bntx") ? "Tex/MaterialAlb.bntx" : "";
         if (path.Length > 0) field.TerrainSources.Add(path);
@@ -353,17 +383,7 @@ public static class FieldLoader
             map[index] = chosen.Count;
             chosen.Add(image);
         }
-        void Remap(List<int>? source)
-        {
-            if (source is null) return;
-            for (int i = 0; i < source.Count; i++)
-            {
-                int layer = source[i];
-                source[i] = layer >= 0 && map.TryGetValue(layer, out int compact) ? compact : -1;
-            }
-        }
-        Remap(part.MaterialLayers);
-        Remap(part.MaterialLayerB);
+        field.NumberTerrainLayers(map);
         field.TerrainAlbedo = chosen;
         if (chosen.Count == 0)
             field.Report.AddReason("MaterialAlb had none of the layers the material grid asked for");

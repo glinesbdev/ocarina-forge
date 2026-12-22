@@ -12,7 +12,7 @@ public static class ImportCache
 {
     public const string Magic = "OFM1";
     public const int Version = 1;
-    public const string ImporterVersion = "godot-spike-10";
+    public const string ImporterVersion = "godot-spike-11";
 
     public static string DefaultDirectory()
     {
@@ -200,6 +200,8 @@ public static class ImportCache
         writer.Write(part.MaterialBlend?.Count ?? 0);
         if (part.MaterialBlend is not null)
             foreach (float weight in part.MaterialBlend) writer.Write(weight);
+        writer.Write(part.MaterialCorner?.Count ?? 0);
+        foreach (int corner in part.MaterialCorner ?? []) writer.Write((byte)corner);
         int id = blobs.Count;
         blobs.Add(stream.ToArray());
         return new CachePart
@@ -256,10 +258,12 @@ public static class ImportCache
             blend = new List<float>(blendCount);
             for (int i = 0; i < blendCount; i++) blend.Add(reader.ReadSingle());
         }
+        int cornerCount = reader.ReadInt32();
+        var corners = cornerCount > 0 ? reader.ReadBytes(cornerCount).Select(corner => (int)corner).ToList() : null;
         return new ImportedPart
         {
             Name = part.Name, Lod = part.Lod, Positions = positions, Indices = indices, Uvs = uvs,
-            Normals = normals, MaterialLayers = layers, MaterialLayerB = layerB, MaterialBlend = blend,
+            Normals = normals, MaterialLayers = layers, MaterialLayerB = layerB, MaterialBlend = blend, MaterialCorner = corners,
             Material = part.Material, Texture = part.Texture, AlbedoSampler = part.Sampler,
             Alpha = part.Alpha, DoubleSided = part.DoubleSided, OmitReason = part.Omit, Water = part.Water,
         };

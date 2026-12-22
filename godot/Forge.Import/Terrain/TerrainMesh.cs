@@ -239,6 +239,8 @@ public static class TerrainMesh
         var layers = new List<int>();
         var layerB = new List<int>();
         var blends = new List<float>();
+        var corners = new List<int>();
+        var surface = new List<int>();
         foreach (var job in jobs)
         {
             if (job.Keep.Count == 0) continue;
@@ -265,6 +267,8 @@ public static class TerrainMesh
                 layers.Add(layer);
                 layerB.Add(partner);
                 blends.Add(mix);
+                // The three corners of every triangle below differ in this.
+                corners.Add((row + 2 * col) % 3);
                 if (down == 0) used[(row, col)] = index;
                 return index;
             }
@@ -274,8 +278,9 @@ public static class TerrainMesh
                 var p1 = positions[i1];
                 var p2 = positions[i2];
                 double facing = (p1.Z - p0.Z) * (p2.X - p0.X) - (p1.X - p0.X) * (p2.Z - p0.Z);
-                if (facing < 0) { indices.Add(i0); indices.Add(i2); indices.Add(i1); }
-                else { indices.Add(i0); indices.Add(i1); indices.Add(i2); }
+                int[] face = facing < 0 ? [i0, i2, i1] : [i0, i1, i2];
+                indices.AddRange(face);
+                surface.AddRange(face);
             }
             void SkirtEdge(int r0, int c0, int r1, int c1, string outward)
             {
@@ -315,14 +320,54 @@ public static class TerrainMesh
             Positions = positions,
             Indices = indices,
             Uvs = uvs,
-            Normals = MeshNormals.Generate(positions, indices),
+            Normals = GroundNormals(positions, surface),
             MaterialLayers = painted ? layers : null,
             MaterialLayerB = painted ? layerB : null,
             MaterialBlend = painted ? blends : null,
+            MaterialCorner = painted ? corners : null,
             Material = "terrain",
             Alpha = "opaque",
             DoubleSided = true,
         };
+    }
+
+    /// <summary>
+    /// Normals of the ground alone. The skirts under a tile's edge would turn that edge's normals sideways, and two
+    /// tiles that meet have a vertex each there: every vertex at one place takes the one normal of the ground there.
+    /// </summary>
+    static List<Vec3> GroundNormals(List<Vec3> positions, List<int> surface)
+    {
+        var places = new Dictionary<(long, long), int>();
+        var place = new int[positions.Count];
+        for (int i = 0; i < place.Length; i++)
+        {
+            var key = ((long)Math.Round(positions[i].X * 1000), (long)Math.Round(positions[i].Z * 1000));
+            if (!places.TryGetValue(key, out int first)) places[key] = first = i;
+            place[i] = first;
+        }
+        // Each face keeps its own heights; only the sums are shared.
+        var sums = new (double X, double Y, double Z)[positions.Count];
+        for (int i = 0; i < surface.Count; i += 3)
+        {
+            var a = positions[surface[i]];
+            var b = positions[surface[i + 1]];
+            var c = positions[surface[i + 2]];
+            double ux = b.X - a.X, uy = b.Y - a.Y, uz = b.Z - a.Z;
+            double vx = c.X - a.X, vy = c.Y - a.Y, vz = c.Z - a.Z;
+            for (int k = 0; k < 3; k++)
+            {
+                ref var sum = ref sums[place[surface[i + k]]];
+                sum = (sum.X + uy * vz - uz * vy, sum.Y + uz * vx - ux * vz, sum.Z + ux * vy - uy * vx);
+            }
+        }
+        var normals = new List<Vec3>(positions.Count);
+        foreach (int first in place)
+        {
+            var (x, y, z) = sums[first];
+            double length = Math.Sqrt(x * x + y * y + z * z);
+            normals.Add(length < 1e-12 ? new Vec3(0, 1, 0) : new Vec3(x / length, y / length, z / length));
+        }
+        return normals;
     }
 
     /// <summary>

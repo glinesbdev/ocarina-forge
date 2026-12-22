@@ -430,6 +430,54 @@ public class ImportTests
     }
 
     [Fact]
+    public void GroundThatMeetsAtATileEdgeIsLitAlikeAndEveryTriangleHasThreeCorners()
+    {
+        const int size = TerrainMesh.Size;
+        // One slope, 1 up for 4 along x, over two tiles that meet at x = 0.
+        TerrainMesh.Tile Slope(string name, double centre) => new()
+        {
+            Name = name, CenterX = centre, Edge = 256, Layers = new int[size * size],
+            Heights = Enumerable.Range(0, size * size).Select(i => (float)((centre - 128 + i % size + 256) / 4)).ToArray(),
+        };
+        var part = TerrainMesh.Build([Slope("west", -128), Slope("east", 128)], 1, 1, (0, 0, 0), null);
+
+        Assert.True(part.Positions.Count(at => at.X == 0 && at.Z == 0) >= 2);
+        double up = 1 / Math.Sqrt(1 + 1 / 16d);
+        Assert.All(part.Normals!, normal =>
+        {
+            Assert.Equal(up, normal.Y, 6);
+            Assert.Equal(-up / 4, normal.X, 6);
+        });
+        int ground = 0;
+        for (int i = 0; i < part.Indices.Count; i += 3)
+        {
+            var face = part.Indices.Skip(i).Take(3).ToArray();
+            // (a skirt has two vertices at one place)
+            if (face.Select(v => (part.Positions[v].X, part.Positions[v].Z)).Distinct().Count() < 3) continue;
+            ground++;
+            Assert.Equal([0, 1, 2], face.Select(v => part.MaterialCorner![v]).Order());
+        }
+        Assert.True(ground > 0);
+    }
+
+    [Fact]
+    public void AGroundBuiltLaterUsesTheProjectsNumbersForItsMaterials()
+    {
+        static ImportedPart Ground() => new() { MaterialLayers = [0, 56, 9], MaterialLayerB = [-1, 9, 40] };
+        var field = new ImportedField { Terrain = Ground(), RebuildTerrain = _ => Ground() };
+
+        field.NumberTerrainLayers(new() { [0] = 0, [56] = 1, [9] = 2 });
+        // The second picture could not be unpacked, so the third moves up.
+        field.MoveTerrainLayers([0, -1, 1]);
+
+        foreach (var part in new[] { field.Terrain, field.TerrainWithBakedGround(new BakedFieldHeightMap()) })
+        {
+            Assert.Equal([0, -1, 1], part!.MaterialLayers!);
+            Assert.Equal([-1, 1, -1], part.MaterialLayerB!);
+        }
+    }
+
+    [Fact]
     public void TerrainRebakeUsesWorldHeightsAndKeepsMaterialAndSkirt()
     {
         int sampleCount = TerrainMesh.Size * TerrainMesh.Size;

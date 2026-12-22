@@ -44,17 +44,7 @@ public static class AstcTranscode
                 remap[i] = next.Count;
                 next.Add(done);
             }
-            void Remap(List<int>? layers)
-            {
-                if (layers is null) return;
-                for (int v = 0; v < layers.Count; v++)
-                {
-                    int layer = layers[v];
-                    layers[v] = layer >= 0 && layer < remap.Length ? remap[layer] : -1;
-                }
-            }
-            Remap(field.Terrain?.MaterialLayers);
-            Remap(field.Terrain?.MaterialLayerB);
+            field.MoveTerrainLayers(remap);
             field.TerrainAlbedo = next;
             if (next.Count == 0)
                 field.Report.AddReason("MaterialAlb ASTC did not transcode; terrain stays the flat colour");

@@ -40,7 +40,7 @@ public static class FieldScene
         }
         if (field.Terrain is { Positions.Count: > 0, Indices.Count: >= 3 })
         {
-            var mesh = MakeMesh(field.Terrain, flipV: true);
+            var mesh = MakeMesh(field.Terrain, flipV: true, reverseWinding: true);
             var material = TerrainMaterial(field);
             var body = Spawn("terrain", mesh, material, new[] { Transform3D.Identity });
             root.AddChild(body);
@@ -110,7 +110,7 @@ public static class FieldScene
         return (float)Math.Sqrt(max);
     }
 
-    static ArrayMesh MakeMesh(ImportedPart part, bool flipV = false)
+    static ArrayMesh MakeMesh(ImportedPart part, bool flipV = false, bool reverseWinding = false)
     {
         var vertices = new Vector3[part.Positions.Count];
         for (int i = 0; i < vertices.Length; i++)
@@ -138,7 +138,11 @@ public static class FieldScene
                 normals[i] = new Vector3((float)normal.X, (float)normal.Y, (float)normal.Z);
             }
         }
-        var indices = part.Indices.Select(index => index).ToArray();
+        var indices = part.Indices.ToArray();
+        // Godot's front faces are clockwise. The terrain seen from its back is lit as if the sun were under it.
+        if (reverseWinding)
+            for (int i = 0; i + 2 < indices.Length; i += 3)
+                (indices[i + 1], indices[i + 2]) = (indices[i + 2], indices[i + 1]);
         Vector2[]? uv2 = null;
         Color[]? colors = null;
         if (part.MaterialLayers is { Count: > 0 } && part.MaterialLayers.Count == part.Positions.Count)
@@ -150,7 +154,7 @@ public static class FieldScene
                 float other = part.MaterialLayerB is { Count: > 0 } && i < part.MaterialLayerB.Count ? part.MaterialLayerB[i] : -1;
                 float mix = part.MaterialBlend is { Count: > 0 } && i < part.MaterialBlend.Count ? part.MaterialBlend[i] : 0;
                 uv2[i] = new Vector2(part.MaterialLayers[i], other);
-                colors[i] = new Color(mix, 0, 0, 1);
+                colors[i] = new Color(mix, (part.MaterialCorner?[i] ?? 0) / 2f, 0, 1);
             }
         }
         var arrays = new Godot.Collections.Array();
