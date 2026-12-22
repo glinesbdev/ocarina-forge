@@ -181,7 +181,7 @@ public static class ActorFamily
         var from = new Dictionary<string, SarcArchive>(StringComparer.Ordinal);
         var sources = new Dictionary<string, Dictionary<string, string>>(StringComparer.Ordinal);
         var settled = new Dictionary<string, ActorChange>(StringComparer.Ordinal);
-        var rows = new List<ActorChange>();
+        var rows = new List<object>();
         foreach (var ((actor, component), route) in routes)
         {
             var change = settled.GetValueOrDefault(actor) ?? copied[actor];
@@ -219,7 +219,7 @@ public static class ActorFamily
                     foreach (string other in with)
                         if (change.Rows?.GetValueOrDefault("ActorInfo") is { } info && ActorLooks.Row(dump, "ActorInfo", other) is { } row
                             && info.Where(pair => row.ContainsKey(pair.Key)).ToDictionary() is { Count: > 0 } fields)
-                            rows.Add(new ActorChange(other, Rows: new Dictionary<string, IReadOnlyDictionary<string, object>> { ["ActorInfo"] = fields }));
+                            rows.AddRange(fields.Select(field => new { op = "set", key = other, path = field.Key, value = field.Value }));
                     if (with.Count > 0)
                         warnings.Add($"{string.Join(", ", with)} wear{(with.Count == 1 ? "s" : "")} {actor}'s mesh too: the game gives them one model file, and "
                             + (more.Contains(actor) ? $"{actor}'s other changes (its clips, say) would be lost if it had one of its own." : "it cannot be parted here."));
@@ -234,8 +234,12 @@ public static class ActorFamily
             }
         }
         var made = all.Select(change => change.Copied is null ? change : (settled.GetValueOrDefault(change.Actor) ?? change) with { Sources = sources.GetValueOrDefault(change.Actor) })
-            .Where(change => change != new ActorChange(change.Actor)).Concat(rows).ToList();
-        return (made, [.. patches.Select(patch => Patch(patch.Key, patch.Value, from.GetValueOrDefault(patch.Key)))]);
+            .Where(change => change != new ActorChange(change.Actor)).ToList();
+        var files = patches.Select(patch => Patch(patch.Key, patch.Value, from.GetValueOrDefault(patch.Key))).ToList();
+        // (not by changeActor: with rows alone Longshot has no pack to make, and says so as a failure; a game run, 2026-12-22)
+        if (rows.Count > 0 && dump.Files("RSDB", "ActorInfo.*").Order(StringComparer.Ordinal).FirstOrDefault() is { } table && DataEdits.Find(dump, table) is { } found)
+            files.Add(($"{PatchFolder}/rows-ActorInfo.json", JsonSerializer.SerializeToUtf8Bytes(new { target = found.Target, rows }, Json)));
+        return (made, files);
     }
 
     /// <summary>A typed patch of a pack member: <c>set</c> where the game's file has the key, <c>add</c> where it has not.</summary>

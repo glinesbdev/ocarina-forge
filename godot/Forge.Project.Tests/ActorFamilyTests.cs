@@ -29,6 +29,12 @@ public sealed class ActorFamilyTests : IDisposable
         // (its ModelInfo is made from Sole's, and names no model of its own)
         Pack(dump, "Obj_Sole_B", [("Obj_Sole_B", Actor("Obj_Sole", ("ModelInfoRef", Info("Obj_Sole_B")), ("PhysicsRef", Body("Zz")))), ("Obj_Sole", sole)],
             [(Member(Info("Obj_Sole")), Named("Sole")), (Member(Info("Obj_Sole_B")), BymlWriter.Dump(new Dictionary<string, object?> { ["$parent"] = "Work/" + Info("Obj_Sole")[1..^".bgyml".Length] + ".gyml" })), files[1]]);
+        string table = Path.Combine(dump, "romfs", "RSDB", "ActorInfo.Product.111.rstbl.byml.zs");
+        Directory.CreateDirectory(Path.GetDirectoryName(table)!);
+        File.WriteAllBytes(table, ZstdFrames.Compress(BymlWriter.Dump(new List<object?>
+        {
+            new Dictionary<string, object?> { ["__RowId"] = "Obj_Zz_NoBake", ["ModelProjectName"] = "Zz" },
+        })));
         _dump = DumpFolder.Open(dump);
     }
 
@@ -79,6 +85,7 @@ public sealed class ActorFamilyTests : IDisposable
         foreach (var (path, data) in files)
         {
             using var patch = JsonDocument.Parse(data);
+            if (!patch.RootElement.TryGetProperty("ops", out _)) continue;
             foreach (var op in patch.RootElement.GetProperty("ops").EnumerateArray())
                 lines.Add($"{Path.GetFileNameWithoutExtension(path)}: {op.GetProperty("op").GetString()} {op.GetProperty("path").GetString()} {op.GetProperty("value")}");
         }
@@ -125,6 +132,18 @@ public sealed class ActorFamilyTests : IDisposable
         Assert.Contains("animations:", module);
         Assert.DoesNotContain("add:", module);
         Assert.StartsWith("Obj_Zz_NoBake, Obj_Zz_Small wear Obj_Zz's mesh too", Assert.Single(warnings));
+    }
+
+    [Fact]
+    public void ASharersRowIsATablePatchNotAChangeOfItsOwn()
+    {
+        var rows = new Dictionary<string, IReadOnlyDictionary<string, object>> { ["ActorInfo"] = new Dictionary<string, object> { ["ModelProjectName"] = "Forge_Obj_Zz", ["ModelAabbMax/X"] = 1.5 } };
+        var (settled, files) = ActorFamily.Settle(_dump, [Mesh("Obj_Zz") with { Rows = rows }, new ActorChange("Obj_Zz", Clips: ["Model/x.anim.bfres"])], []);
+        Assert.All(settled, change => Assert.Equal("Obj_Zz", change.Actor));
+        using var patch = JsonDocument.Parse(files.Single(file => file.Path.EndsWith("/rows-ActorInfo.json", StringComparison.Ordinal)).Data);
+        Assert.Equal("RSDB/ActorInfo.Product.111.rstbl.byml.zs", patch.RootElement.GetProperty("target").GetString());
+        var row = Assert.Single(patch.RootElement.GetProperty("rows").EnumerateArray());
+        Assert.Equal("Obj_Zz_NoBake ModelProjectName Forge_Obj_Zz", $"{row.GetProperty("key")} {row.GetProperty("path")} {row.GetProperty("value")}");
     }
 
     [Fact]
