@@ -486,7 +486,8 @@ public static class SkinBinder
         return Math.Sqrt(x * x + y * y + z * z);
     }
 
-    static List<double[]> RestWorlds(ImportedModel model) => BindPose.Worlds(model.Skeleton.Select(AsBone).ToList());
+    /// <summary>Where each bone of the skeleton is at rest, in the model's space.</summary>
+    public static List<double[]> RestWorlds(ImportedModel model) => BindPose.Worlds(model.Skeleton.Select(AsBone).ToList());
 
     static List<double[]> PoseWorlds(ImportedModel model, ImportedClip clip, float frame)
     {
