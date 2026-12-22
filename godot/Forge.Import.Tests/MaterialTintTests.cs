@@ -12,9 +12,10 @@ public sealed class MaterialTintTests
 
     /// <summary>
     /// A made-up material at 0x100 with one on/off setting, these text settings, and two parameters: some other one,
-    /// and <c>ns_param_color1</c>.
+    /// and <c>ns_param_color1</c>. With <paramref name="inOrder"/> its settings are in the order of the names, so it
+    /// has no list of which one each value is for.
     /// </summary>
-    static byte[] Material((ulong Name, string Value)[] settings, float r, float g, float b)
+    static byte[] Material((ulong Name, string Value)[] settings, float r, float g, float b, bool inOrder = false)
     {
         const int material = 0x100, info = 0x200, shader = 0x300, names = 0x400, bits = 0x600, strings = 0x700,
             parameters = 0x800, values = 0x900, text = 0xA00;
@@ -28,7 +29,8 @@ public sealed class MaterialTintTests
         Pointer(info + 0x28, bits);
         Pointer(info + 0x30, strings);
         int indices = strings + settings.Length * 8;
-        Pointer(info + 0x38, indices);
+        if (!inOrder) Pointer(info + 0x38, indices);
+        Short(info + 0x46, 1);
         Short(info + 0x48, settings.Length + 1);
         Pointer(shader + 0x20, parameters);
         Pointer(shader + 0x40, names);
@@ -38,9 +40,9 @@ public sealed class MaterialTintTests
         Key(names + 8 + 16 + 8, 1);
         for (int i = 0; i < settings.Length; i++)
         {
-            int slot = settings.Length - i;
+            int slot = inOrder ? i + 1 : settings.Length - i;
             Key(names + 8 + 16 * (slot + 1) + 8, settings[i].Name);
-            Short(indices + 2 * (i + 1), slot);
+            if (!inOrder) Short(indices + 2 * (i + 1), slot);
             int at = text + i * 0x20;
             Pointer(strings + i * 8, at);
             Short(at, settings[i].Value.Length);
@@ -80,6 +82,16 @@ public sealed class MaterialTintTests
         Assert.Equal((null, true), MaterialTint.Read(painted, 0x100));
         var plaster = Material([(AlbedoSelect, "200"), (SurfaceGraph, "1408049530"), (OperandB, "300")], 1, 1, 1);
         Assert.Equal((null, true), MaterialTint.Read(plaster, 0x100));
+    }
+
+    [Fact]
+    public void ReadsAMaterialWithoutAnIndexList()
+    {
+        var data = Material([(AlbedoSelect, "200"), (Graph, "4056943199"), (OperandB, "300")], 1, 1, 1, inOrder: true);
+        Assert.Equal((null, true), MaterialTint.Read(data, 0x100));
+        // Fewer settings than names and no list: which ones they are is not known.
+        BinaryPrimitives.WriteUInt16LittleEndian(data.AsSpan(0x200 + 0x48), 3);
+        Assert.Equal(default, MaterialTint.Read(data, 0x100));
     }
 
     [Fact]

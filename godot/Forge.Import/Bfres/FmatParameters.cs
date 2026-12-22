@@ -49,14 +49,15 @@ sealed class FmatParameters
         var options = new Dictionary<ulong, string>();
         int names = Pointer(data, shader + 0x40), values = Pointer(data, info + 0x30), indices = Pointer(data, info + 0x38);
         int count = Bin.U16(data, info + 0x48);
-        if (names == 0 || values == 0 || indices < values) return options;
-        // On/off settings come first and are bits elsewhere. The rest are strings, stored right before the index list.
-        int switches = count - (indices - values) / 8;
-        if (switches < 0) return options;
+        if (names == 0 || values == 0) return options;
+        // On/off settings come first and are bits elsewhere. The rest are strings.
+        int switches = Bin.U16(data, info + 0x46);
         int known = (int)Bin.U32(data, names + 4);
+        // A material that sets every option there is, in order, has no index list.
+        if (indices == 0 && count != known) return options;
         for (int i = switches; i < count; i++)
         {
-            int option = Bin.U16(data, indices + i * 2);
+            int option = indices == 0 ? i : Bin.U16(data, indices + i * 2);
             if (option >= known) continue;
             options[Key(data, names, option)] = Bin.LengthString(data, Pointer(data, values + (i - switches) * 8));
         }

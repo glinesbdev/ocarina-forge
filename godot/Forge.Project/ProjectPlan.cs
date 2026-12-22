@@ -81,7 +81,7 @@ public static class ProjectPlan
     /// How a model's colours and pictures are written. A model from before this version is imported again, whatever it is: its
     /// project files do not say whether the game's own file has a tint.
     /// </summary>
-    public const string TintVersion = "bfres-tint-5";
+    public const string TintVersion = "bfres-tint-6";
 
     /// <summary>
     /// The texture paths a project has already given out, by source. Maps added later must not take them: a model
