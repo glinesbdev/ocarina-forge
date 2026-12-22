@@ -1451,6 +1451,7 @@ public static partial class ProjectEmitter
 
     static Image? Picture(CompressedTexture image, LoadReport report)
     {
+        image = SeeThrough.ForGodot(image);
         var format = image.Codec switch
         {
             GpuCodec.Bc7 => Image.Format.BptcRgba,

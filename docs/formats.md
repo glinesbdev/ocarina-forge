@@ -1360,6 +1360,8 @@ A compressed mip chain keeps going to 1×1. A level whose width and height both 
 
 ## New maps
 
+Godot 4.7.2 draws BC1 without that alpha: a leaf's whole card shows, black around the leaf. Forge writes a BC1 picture that has such pixels as BC3 instead (`SeeThrough`, 2026-12-22), block by block; only a pixel half way between a block's two colours changes, to a third of the way. Of the 138 BC1 colour pictures that Hyrule Field, Kokiri Forest and the Market (all child) use, 102 have some, and materials with a cut-out use 92 of those.
+
 Found on 2026-12-09 with a local test mod on Longshot's `mod-api` build `6c06d9810` (Windows 10), the owner playing.
 A copy of `LostWood_Adult` named `ZzForgeWoods_Adult`, entered from Kokiri Forest (adult), loaded and was changed.
 The research and every step are in `docs/research/custom-maps-and-models.md`; Forge's feature is in

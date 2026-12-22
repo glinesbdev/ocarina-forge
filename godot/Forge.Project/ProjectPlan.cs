@@ -78,10 +78,10 @@ public static class ProjectPlan
     public const string RigVersion = "bfres-rig-binding-2";
 
     /// <summary>
-    /// How a model's colours are written. A model from before this version is imported again, whatever it is: its
+    /// How a model's colours and pictures are written. A model from before this version is imported again, whatever it is: its
     /// project files do not say whether the game's own file has a tint.
     /// </summary>
-    public const string TintVersion = "bfres-tint-4";
+    public const string TintVersion = "bfres-tint-5";
 
     /// <summary>
     /// The texture paths a project has already given out, by source. Maps added later must not take them: a model
@@ -148,7 +148,7 @@ public static class ProjectPlan
                 texturePaths[name] = path;
                 if (!textures.ContainsKey(path))
                 {
-                    string textureHash = SourceHash.Of(dump, new[] { source });
+                    string textureHash = SourceHash.Of(dump, new[] { source }, SeeThrough.Has(image) ? SeeThrough.Version : null);
                     textures[path] = new TextureJob
                     {
                         Name = name,

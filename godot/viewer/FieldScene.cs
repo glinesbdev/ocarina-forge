@@ -245,6 +245,7 @@ public static class FieldScene
 
     public static Image? ImageOf(CompressedTexture image, LoadReport? report)
     {
+        image = SeeThrough.ForGodot(image);
         var format = FormatOf(image);
         if (format is null || image.Blocks.Length == 0)
         {
