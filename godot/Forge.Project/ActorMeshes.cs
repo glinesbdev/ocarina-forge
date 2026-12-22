@@ -37,6 +37,11 @@ public sealed record BuiltMesh(string From, string To, string PatchPath, byte[] 
     Dictionary<string, IReadOnlyDictionary<string, object>> Components, Dictionary<string, IReadOnlyDictionary<string, object>> Rows,
     List<string> Notes, IReadOnlyList<(string From, string To)> Companions, IReadOnlyList<(string Path, byte[] Data)> Textures);
 
+/// <summary>The mod's pictures on a copy of an actor's model (<see cref="ActorMeshes.Repaint"/>): the copy's name, the asset patch
+/// that makes it, the game files Longshot copies for it, and the pictures.</summary>
+public sealed record RepaintedModel(string Project, string PatchPath, byte[] Patch, IReadOnlyList<(string From, string To)> Aliases,
+    IReadOnlyList<(string Path, byte[] Data)> Textures);
+
 /// <summary>
 /// An actor's own mesh, written into its game model (<see cref="BfresGeometryWriter"/>). A mesh without bone weights is
 /// rigid: the whole mesh moves with one bone, and the animations do not bend it. A mesh with them (<see cref="MeshGeometry.Bones"/>,
@@ -221,6 +226,48 @@ public static class ActorMeshes
             + $"and {string.Join(", ", made.Where(item => item.Flat.Length > 0 && renamed.Contains(item.Name)).Select(item => item.Name[stem.Length..].TrimStart('_')))} are made flat; "
             + "the textures are uncompressed RGBA, larger than the game's");
         return painted;
+    }
+
+    /// <summary>
+    /// The mod's pictures on a copy of the actor's own model, as an own mesh is shipped: what Longshot's <c>skin</c>
+    /// makes, under names known here, so every pack that has the actor's files can be made to name it
+    /// (<see cref="ActorFamily"/>). Throws when it cannot be.
+    /// </summary>
+    public static RepaintedModel Repaint(DumpFolder dump, string actor, IReadOnlyList<(string Texture, byte[] Png)> pictures, string seed)
+    {
+        if (ModelLocator.Find(dump, actor, []) is not { } resolved) throw new ImportException($"the dump has no model for {actor}");
+        var (project, to) = CopyNames(dump, actor, resolved.Path);
+        var renames = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var (texture, _) in pictures)
+            renames[texture] = NewName(texture, $"{seed}/{actor}")
+                ?? throw new ImportException($"{texture} is too short a name to give your picture one of its length");
+        byte[] original = dump.Read(resolved.Path);
+        var (written, renamed) = BfresStrings.Rename(original, renames);
+        if (renames.Keys.FirstOrDefault(name => !renamed.Contains(name)) is { } missing)
+            throw new ImportException($"{missing} is not in its model's string table");
+        written = BfresStrings.OwnFileName(written, Project(actor)) ?? throw new ImportException("its model's own name cannot be changed");
+        var textures = new List<(string Path, byte[] Data)>();
+        foreach (var (texture, png) in pictures)
+        {
+            var picture = PngImage.Decode(png, BntxWriter.MostSide);
+            var (channels, srgb) = GameChannels(dump, texture, texture.EndsWith("_Alb", StringComparison.Ordinal));
+            textures.Add(($"romfs/Tex/{renames[texture]}.bntx.zs",
+                ZstdFrames.Compress(BntxWriter.Write(renames[texture], srgb, channels, picture.Rgba, picture.Width, picture.Height))));
+        }
+        return new RepaintedModel(Project(actor), $"romfs/{to}.lspatch", LsPatch.Make(original, written),
+            [(resolved.Path, to), .. Companions(dump, resolved.Path, project, Project(actor))], textures);
+    }
+
+    /// <summary>The model project the actor finds its model by, and the path of the copy: another project, the same file name in it.</summary>
+    static (string Project, string To) CopyNames(DumpFolder dump, string actor, string path)
+    {
+        string name = Path.GetFileName(path);
+        int dot = name.IndexOf('.');
+        if (dot <= 0) throw new ImportException($"{path} is not named as the game's models are");
+        string project = name[..dot];
+        if (ActorLooks.ModelInfo(dump, actor)?.GetValueOrDefault("ModelProjectName") is not string named || named != project)
+            throw new ImportException($"{actor}'s ModelInfo does not name {project}, the model Forge found for it");
+        return (project, $"{Path.GetDirectoryName(path)!.Replace('\\', '/')}/{Project(actor)}{name[dot..]}");
     }
 
     /// <summary>A name for a texture of the same length as the game's (so it changes in place), the mod's own; null when too short.</summary>
@@ -480,15 +527,8 @@ public static class ActorMeshes
             notes.Add($"its model has no {mesh.Part} on {mesh.Bone} any more, so the mesh goes in {anchor.Part} on {anchor.Bone}");
 
         // (the names the actor finds its model by, and the copy's: another model name, the same file name in it)
-        string name = Path.GetFileName(path);
-        int dot = name.IndexOf('.');
-        if (dot <= 0) throw new ImportException($"{path} is not named as the game's models are");
-        string project = name[..dot];
-        var info = ActorLooks.ModelInfo(dump, actor);
-        if (info?.GetValueOrDefault("ModelProjectName") is not string named || named != project)
-            throw new ImportException($"{actor}'s ModelInfo does not name {project}, the model Forge found for it");
         string copy = Project(actor);
-        string to = $"{Path.GetDirectoryName(path)!.Replace('\\', '/')}/{copy}{name[dot..]}";
+        var (project, to) = CopyNames(dump, actor, path);
 
         byte[] original = dump.Read(path);
         var shape = BfresGeometryWriter.Shapes(original)[anchor.Shape];

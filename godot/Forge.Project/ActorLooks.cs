@@ -180,10 +180,32 @@ public static class ActorLooks
         Write(projectDir, actor, look with { Skin = skin });
     }
 
-    /// <summary>The texture names a model's materials give, which a skin names (Longshot's <c>skin</c> keys).</summary>
+    /// <summary>What a texture holds, by the ending of its name.</summary>
+    static readonly Dictionary<string, string> Kinds = new(StringComparer.Ordinal)
+    {
+        ["Alb"] = "colour", ["Nrm"] = "bumps", ["Rgh"] = "roughness", ["AO"] = "shading", ["Emm"] = "glow",
+        ["Thc"] = "skin thickness", ["Mtl"] = "metal",
+    };
+
+    /// <summary>
+    /// What a texture holds, in a word or two (<c>Mt_Body_Alb</c> is a colour), or null for an ending Forge has no word for.
+    /// A number after it is one of a set (<c>Mt_Face_Alb.3</c>).
+    /// </summary>
+    public static string? Kind(string texture)
+    {
+        int dot = texture.LastIndexOf('.');
+        string name = dot > 0 && dot + 1 < texture.Length && texture.AsSpan(dot + 1).IndexOfAnyExceptInRange('0', '9') < 0 ? texture[..dot] : texture;
+        return Kinds.GetValueOrDefault(name[(name.LastIndexOf('_') + 1)..]);
+    }
+
+    /// <summary>
+    /// The texture names a model's materials give, which a skin names (Longshot's <c>skin</c> keys): the colours first, as a
+    /// picture on any other shows little or nothing of itself.
+    /// </summary>
     public static List<string> Textures(ImportedModel model) =>
         model.Parts.SelectMany(part => part.Binds.Select(bind => bind.Texture).Append(part.Texture).Append(part.OverlayTexture))
-            .Where(name => name.Length > 0).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToList();
+            .Where(name => name.Length > 0).Distinct(StringComparer.Ordinal)
+            .OrderBy(name => Kind(name) != "colour").ThenBy(name => name, StringComparer.Ordinal).ToList();
 
     /// <summary>
     /// What is wrong with a PNG for Longshot's skin, or null: it reads PNGs of any colour type and depth, not interlaced,
@@ -425,6 +447,17 @@ public static class ActorLooks
             : ((string, HashSet<string>)?)null;
         lock (Skeletons) Skeletons[(dump.Root, model)] = found;
         return found;
+    }
+
+    /// <summary>The names a ModelInfo gives a game model, by an actor's or model's name as <c>modelOf</c> takes it; null when the dump has none.</summary>
+    internal static (string Project, string Fmdb)? ModelNames(DumpFolder dump, string model)
+    {
+        if (ModelInfo(dump, model) is { } info && info.GetValueOrDefault("ModelProjectName") is string named
+            && info.GetValueOrDefault("FmdbName") is string fmdb) return (named, fmdb);
+        const string end = ".bfres";
+        string name = Path.GetFileName(Resolved(dump, model)?.Path ?? "");
+        int dot = name.IndexOf('.'), stop = name.LastIndexOf(end, StringComparison.Ordinal);
+        return dot > 0 && stop > dot ? (name[..dot], name[(dot + 1)..stop]) : null;
     }
 
     static HashSet<string>? SkeletonOf(DumpFolder dump, string model) => Resolved(dump, model)?.Bones;

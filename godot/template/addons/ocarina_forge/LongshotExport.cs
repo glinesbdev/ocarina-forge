@@ -192,7 +192,7 @@ internal static class LongshotExport
         if (actorChanges.Count > 0)
         {
             // (once every change is known: an actor's files are in other actors' packs too, and every copy has to agree)
-            var family = ActorFamily.Settle(dump, actorChanges, warnings);
+            var family = ActorFamily.Settle(dump, actorChanges, warnings, files, id);
             files.AddRange(family.Files);
             modManifest = ModOverlay.AddContent(files, modManifest, ActorChanges.Module(family.Changes));
         }

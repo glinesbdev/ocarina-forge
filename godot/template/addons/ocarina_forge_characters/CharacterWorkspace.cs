@@ -559,7 +559,7 @@ public partial class CharacterWorkspace : HSplitContainer
                 string note = look.Model is null && look.Skin.TryGetValue(texture, out var file)
                     ? $"   yours: {ActorLooks.Folder}/{actor}/{file}{(look.FromGame.ContainsKey(texture) ? ", began as the game's" : "")}"
                     : "";
-                textures.AddItem(texture + note);
+                textures.AddItem((ActorLooks.Kind(texture) is { } kind ? $"{texture}   ({kind})" : texture) + note);
                 textures.SetItemMetadata(textures.ItemCount - 1, texture);
                 if (texture == chosen) textures.Select(textures.ItemCount - 1);
             }
@@ -659,14 +659,16 @@ public partial class CharacterWorkspace : HSplitContainer
             bool hadModel = ActorLooks.Read(_project, actor).Model is not null;
             string saved = ActorLooks.SetSkin(_project, actor, texture, file);
             _status.Text = $"{texture} is your picture, copied to {ProjectRelative(saved)}."
+                + (ActorLooks.Kind(texture) is { } kind and not "colour"
+                    ? $" That texture holds the {kind}, not the colour, so you may not see the picture itself: the colours are first in the list." : "")
                 + (hadModel ? " The other model is no longer used: Longshot takes a model or pictures, not both." : "");
             Refill();
         });
         var pick = new Godot.Button
         {
             Text = "Use a PNG for the chosen texture…",
-            TooltipText = "Any size: the game's own is the one its model's UVs were painted for. The textures ending in _Alb "
-                + "are the colours; _Nrm, _Rgh, _AO and _Emm are the normals, roughness, shading and glow.",
+            TooltipText = "Any size: the game's own is the one its model's UVs were painted for. The textures marked "
+                + "(colour) are the ones a picture shows on; the others change how the light falls on it.",
         };
         pick.Pressed += () =>
         {
