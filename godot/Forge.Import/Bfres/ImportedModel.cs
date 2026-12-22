@@ -139,6 +139,7 @@ public static class ShapeFilter
             ("collision", "collision mesh is not drawn"),
             ("collider", "collision mesh is not drawn"),
             ("impostor", "impostor is not drawn"),
+            ("cubemaponly", "cubemap mesh is not drawn"),
         })
         {
             if (compact.Contains(word, StringComparison.Ordinal)) return reason;

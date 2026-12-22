@@ -197,10 +197,16 @@ public static class ActorList
     {
         string category = Category(gyaml);
         if (category is "system" or "area" or "effect") return $"{category} actor is not drawn";
+        if (IsCubemapModel(gyaml)) return "cubemap model is not drawn";
         if (IsMarker(gyaml)) return "marker is not drawn";
         if (IsVolume(gyaml)) return "volume is not drawn";
         return "";
     }
+
+    /// <summary>
+    /// A map's stand-in for its reflection pictures: one crude mesh of the whole map, trees and all, over the real one.
+    /// </summary>
+    public static bool IsCubemapModel(string gyaml) => gyaml.Contains("_CubemapModel_", StringComparison.Ordinal);
 
     static bool IsMarker(string gyaml)
     {

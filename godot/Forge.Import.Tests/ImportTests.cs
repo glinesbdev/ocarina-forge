@@ -368,6 +368,9 @@ public class ImportTests
     {
         Assert.Contains("volume", ActorList.SkipReason("ForbidAutoPlacementAreaBox"));
         Assert.Contains("volume", ActorList.SkipReason("VolumeFogArea"));
+        Assert.Contains("cubemap", ActorList.SkipReason("Land_HyruleField_CubemapModel_A_01"));
+        Assert.Contains("cubemap", ShapeFilter.OmitReason("CubemapOnly5", "Mt_CubemapOnly"));
+        Assert.Equal("", ActorList.SkipReason("Land_Tree_GenericBroadleaf_A_01"));
         Assert.Contains("marker", ActorList.SkipReason("Land_HrlField_Airwall_Outer_Boundary"));
         Assert.Contains("marker", ActorList.SkipReason("Obj_Gimmick_AnswerPosAnchor"));
         Assert.Equal("", ActorList.SkipReason("Land_Graveyard_Plants_A_08"));
