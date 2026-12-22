@@ -80,6 +80,10 @@ public sealed class CharacterProfileTests : IDisposable
         Assert.Equal([Enemy, Npc], index.Characters);
         Assert.True(CharacterIndex.IsCharacter("Animal_Cow"));
         Assert.False(CharacterIndex.IsCharacter("Obj_Tree"));
+        // (a thing of the world is a prop only when its row names a model: this dump has no rows)
+        Assert.True(CharacterIndex.IsProp("Obj_Tree"));
+        Assert.False(CharacterIndex.IsProp("Land_House"));
+        Assert.Empty(index.Props);
         Assert.Contains(index.MapsOf(Enemy), map => map.Banc == Kokiri && map.Count == 1);
         var maps = index.MapsOf(Npc);
         Assert.Equal(2, maps.Count);

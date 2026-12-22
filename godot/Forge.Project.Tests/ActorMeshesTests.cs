@@ -84,6 +84,18 @@ public sealed class ActorMeshesTests : IDisposable
     }
 
     [Fact]
+    public void APropKeepsItsChoiceOfCollisionThroughANewMesh()
+    {
+        ActorMeshes.Set(_project, "Obj_Zz", Obj());
+        Assert.False(ActorLooks.Read(_project, "Obj_Zz").Mesh!.GameCollision);
+        ActorMeshes.SetCollision(_project, "Obj_Zz", game: true);
+        ActorMeshes.Set(_project, "Obj_Zz", Obj());
+        Assert.True(ActorLooks.Read(_project, "Obj_Zz").Mesh!.GameCollision);
+        ActorMeshes.SetCollision(_project, "Obj_Zz", game: false);
+        Assert.False(ActorLooks.Read(_project, "Obj_Zz").Mesh!.GameCollision);
+    }
+
+    [Fact]
     public void AMeshIsOneOfTheThreeLooks()
     {
         var (saved, geometry) = ActorMeshes.Set(_project, "Npc_Zz", Obj());
