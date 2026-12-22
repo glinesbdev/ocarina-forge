@@ -2,8 +2,8 @@ namespace OcarinaForge.Import;
 
 /// <summary>
 /// TerrainArc height meshes:
-/// TSCB scale, tile table, TARB/zstd <c>.hght</c>, 257×257 float samples, and the
-/// column-256 dashed-zero repair. Material atlases are not decoded.
+/// TSCB scale, tile table, TARB/zstd <c>.hght</c>, 257×257 float samples.
+/// Material atlases are not decoded.
 /// </summary>
 public static class TerrainMesh
 {
@@ -501,17 +501,6 @@ public static class TerrainMesh
         if (linear.Length < Size * Size * 4) return null;
         var values = new float[Size * Size];
         for (int i = 0; i < values.Length; i++) values[i] = Bin.F32(linear, i * 4);
-        int blockHeight = 1 << Math.Max(0, log2);
-        int column = Size - 1;
-        for (int y = 1; y < Size; y += 2)
-        {
-            int index = y * Size + column;
-            if (values[index] != 0f) continue;
-            int pos = BlockLinear.GobAddress(column, y - 1, Size, 4, blockHeight) + 4;
-            if (pos < 0 || pos + 4 > block.Length) continue;
-            float packed = Bin.F32(block, pos);
-            if (float.IsFinite(packed) && packed != 0f) values[index] = packed;
-        }
         return values;
     }
 

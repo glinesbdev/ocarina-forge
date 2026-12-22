@@ -116,6 +116,64 @@ public class ImportTests
         Assert.NotEqual(linear, swizzled);
     }
 
+    /// <summary>The byte of a sample in a 512-byte GOB, by the game's order: bit 4 y0, 5 y1, 6 x0, 7 y2, 8 x1.</summary>
+    static int InGob(int xBytes, int y) =>
+        xBytes & 15 | (y & 1) << 4 | (y >> 1 & 1) << 5 | (xBytes >> 4 & 1) << 6 | (y >> 2 & 1) << 7 | (xBytes >> 5 & 1) << 8;
+
+    [Theory]
+    [InlineData(4)]
+    [InlineData(8)]
+    [InlineData(16)]
+    public void EveryElementSizeUsesTheSwitch2GobOrder(int bytesPer)
+    {
+        int across = 64 / bytesPer;
+        for (int y = 0; y < 8; y++)
+        for (int x = 0; x < across; x++)
+            Assert.Equal(InGob(x * bytesPer, y), BlockLinear.GobAddress(x, y, across, bytesPer, 1));
+    }
+
+    [Theory]
+    [InlineData(0x1A01)]
+    [InlineData(0x1D01)]
+    public void ABlockLinearEightByteTextureReadsInTheSwitch2Order(int format)
+    {
+        // 16 by 8 blocks of 8 bytes: two GOBs side by side, each block holding its own number.
+        var tiled = new byte[1024];
+        var linear = new byte[1024];
+        for (int y = 0; y < 8; y++)
+        for (int x = 0; x < 16; x++)
+        {
+            int number = y * 16 + x;
+            linear[number * 8] = (byte)number;
+            tiled[x / 8 * 512 + InGob(x % 8 * 8, y)] = (byte)number;
+        }
+        var file = BntxReader.WriteLinear("Tiled", 64, 32, format, tiled);
+        int header = (int)BitConverter.ToUInt64(file, (int)BitConverter.ToUInt64(file, 0x28));
+        file[header + 0x12] = 0; // tile mode: block-linear
+        Assert.Equal(linear, Assert.Single(BntxReader.Read(file)).Blocks);
+    }
+
+    [Fact]
+    public void ABlockLinearHeightTileReadsInTheSwitch2OrderToItsLastColumn()
+    {
+        const int size = TerrainMesh.Size, surface = 417792, gobsAcross = 17;
+        var payload = new byte[0x40 + surface];
+        BitConverter.GetBytes(0x14).CopyTo(payload, 0x2C);
+        BitConverter.GetBytes(surface).CopyTo(payload, 0x30);
+        static float Height(int x, int y) => 0.01f + y * 0.0002f + x * 0.0001f;
+        for (int y = 0; y < size; y++)
+        for (int x = 0; x < size; x++)
+        {
+            // Blocks of 16 GOBs, one above the other.
+            int gob = y / 128 * 16 * gobsAcross + x / 16 * 16 + y % 128 / 8;
+            BitConverter.GetBytes(Height(x, y)).CopyTo(payload, 0x40 + gob * 512 + InGob(x % 16 * 4, y % 8));
+        }
+        var heights = TerrainMesh.DecodeHeights(payload);
+        for (int y = 0; y < size; y++)
+        for (int x = 0; x < size; x++)
+            Assert.Equal(Height(x, y), heights[y * size + x]);
+    }
+
     [Fact]
     public void SarcRoundTrip()
     {
