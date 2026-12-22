@@ -1,0 +1,116 @@
+using System.Buffers.Binary;
+using System.IO.Compression;
+
+namespace OcarinaForge.Import;
+
+/// <summary>
+/// A PNG's pixels as RGBA8, rows top first: 8-bit grey, grey and alpha, RGB, RGBA and palette images (with their
+/// transparency), not interlaced. 16-bit images keep each sample's high byte.
+/// </summary>
+public static class PngImage
+{
+    static readonly byte[] Signature = [0x89, (byte)'P', (byte)'N', (byte)'G', 0x0D, 0x0A, 0x1A, 0x0A];
+
+    public static (byte[] Rgba, int Width, int Height) Decode(byte[] png, int mostSide = 8192)
+    {
+        if (png.Length < 33 || !png.AsSpan(0, 8).SequenceEqual(Signature)) throw new ImportException("the file is not a PNG");
+        int width = 0, height = 0, depth = 0, type = 0, interlace = 0;
+        byte[]? palette = null, alphas = null;
+        var packed = new MemoryStream();
+        for (int at = 8; at + 12 <= png.Length;)
+        {
+            int length = BinaryPrimitives.ReadInt32BigEndian(png.AsSpan(at));
+            if (length < 0 || at + 12 + length > png.Length) throw new ImportException("the PNG is cut short");
+            string kind = System.Text.Encoding.ASCII.GetString(png, at + 4, 4);
+            var body = png.AsSpan(at + 8, length);
+            switch (kind)
+            {
+                case "IHDR":
+                    width = BinaryPrimitives.ReadInt32BigEndian(body);
+                    height = BinaryPrimitives.ReadInt32BigEndian(body[4..]);
+                    depth = body[8];
+                    type = body[9];
+                    interlace = body[12];
+                    break;
+                case "PLTE": palette = body.ToArray(); break;
+                case "tRNS": alphas = body.ToArray(); break;
+                case "IDAT": packed.Write(body); break;
+            }
+            at += 12 + length;
+            if (kind == "IEND") break;
+        }
+        if (width < 1 || height < 1 || width > mostSide || height > mostSide)
+            throw new ImportException($"the PNG is {width} by {height}: 1 to {mostSide} pixels a side");
+        if (interlace != 0) throw new ImportException("the PNG is interlaced: save it without interlacing");
+        int samples = type switch { 0 => 1, 2 => 3, 3 => 1, 4 => 2, 6 => 4, _ => 0 };
+        if (samples == 0 || !(depth == 8 || (depth == 16 && type != 3)))
+            throw new ImportException($"the PNG's colour type {type} at {depth} bits is not one Forge reads (8-bit RGB, RGBA, grey or palette)");
+        if (type == 3 && palette is null) throw new ImportException("the PNG has no palette");
+
+        int bytesPer = samples * depth / 8;
+        int stride = width * bytesPer;
+        var raw = new byte[(stride + 1) * height];
+        packed.Position = 0;
+        using (var inflate = new ZLibStream(packed, CompressionMode.Decompress))
+        {
+            int read = 0;
+            while (read < raw.Length)
+            {
+                int got = inflate.Read(raw, read, raw.Length - read);
+                if (got == 0) throw new ImportException("the PNG's image data is cut short");
+                read += got;
+            }
+        }
+        var rows = new byte[stride * height];
+        for (int y = 0; y < height; y++)
+        {
+            byte filter = raw[y * (stride + 1)];
+            var line = raw.AsSpan(y * (stride + 1) + 1, stride);
+            var row = rows.AsSpan(y * stride, stride);
+            var up = y > 0 ? rows.AsSpan((y - 1) * stride, stride) : new byte[stride];
+            for (int i = 0; i < stride; i++)
+            {
+                int left = i >= bytesPer ? row[i - bytesPer] : 0, above = up[i], corner = i >= bytesPer ? up[i - bytesPer] : 0;
+                row[i] = (byte)(line[i] + filter switch
+                {
+                    0 => 0,
+                    1 => left,
+                    2 => above,
+                    3 => (left + above) / 2,
+                    4 => Paeth(left, above, corner),
+                    _ => throw new ImportException($"the PNG has an unknown row filter {filter}"),
+                });
+            }
+        }
+
+        var rgba = new byte[width * height * 4];
+        int step = depth / 8;
+        for (int p = 0; p < width * height; p++)
+        {
+            int s = p * bytesPer;
+            byte Sample(int k) => rows[s + k * step];
+            byte r, g, b, a = 255;
+            switch (type)
+            {
+                case 0: r = g = b = Sample(0); break;
+                case 4: r = g = b = Sample(0); a = Sample(1); break;
+                case 2: r = Sample(0); g = Sample(1); b = Sample(2); break;
+                case 6: r = Sample(0); g = Sample(1); b = Sample(2); a = Sample(3); break;
+                default:
+                    int index = rows[s];
+                    if (index * 3 + 2 >= palette!.Length) throw new ImportException("the PNG names a colour its palette lacks");
+                    r = palette[index * 3]; g = palette[index * 3 + 1]; b = palette[index * 3 + 2];
+                    if (alphas is not null && index < alphas.Length) a = alphas[index];
+                    break;
+            }
+            rgba[p * 4] = r; rgba[p * 4 + 1] = g; rgba[p * 4 + 2] = b; rgba[p * 4 + 3] = a;
+        }
+        return (rgba, width, height);
+    }
+
+    static int Paeth(int a, int b, int c)
+    {
+        int p = a + b - c, pa = Math.Abs(p - a), pb = Math.Abs(p - b), pc = Math.Abs(p - c);
+        return pa <= pb && pa <= pc ? a : pb <= pc ? b : c;
+    }
+}

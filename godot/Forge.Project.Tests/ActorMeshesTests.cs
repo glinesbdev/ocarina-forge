@@ -28,6 +28,61 @@ public sealed class ActorMeshesTests : IDisposable
         return file;
     }
 
+    /// <summary>A one-pixel RGBA PNG.</summary>
+    string Png(string name)
+    {
+        var raw = new byte[] { 0, 200, 100, 50, 255 };
+        var packed = new MemoryStream();
+        using (var z = new System.IO.Compression.ZLibStream(packed, System.IO.Compression.CompressionLevel.Optimal, leaveOpen: true)) z.Write(raw);
+        var png = new MemoryStream();
+        png.Write([0x89, (byte)'P', (byte)'N', (byte)'G', 0x0D, 0x0A, 0x1A, 0x0A]);
+        void Chunk(string kind, byte[] body)
+        {
+            png.Write([(byte)(body.Length >> 24), (byte)(body.Length >> 16), (byte)(body.Length >> 8), (byte)body.Length]);
+            png.Write(System.Text.Encoding.ASCII.GetBytes(kind));
+            png.Write(body);
+            png.Write(new byte[4]);
+        }
+        Chunk("IHDR", [0, 0, 0, 1, 0, 0, 0, 1, 8, 6, 0, 0, 0]);
+        Chunk("IDAT", packed.ToArray());
+        Chunk("IEND", []);
+        string file = Path.Combine(_root, name);
+        File.WriteAllBytes(file, png.ToArray());
+        return file;
+    }
+
+    [Fact]
+    public void AMeshKeepsItsPictureThroughANewMeshAndGivesItBack()
+    {
+        ActorMeshes.Set(_project, "Npc_Zz", Obj());
+        Assert.Throws<ImportException>(() => ActorMeshes.SetTexture(_project, "Npc_Zz", Obj()));
+        Assert.Equal((1, 1), ActorMeshes.SetTexture(_project, "Npc_Zz", Png("paint.png")));
+        Assert.Equal(ActorMeshes.TextureName, ActorLooks.Read(_project, "Npc_Zz").Mesh!.Texture);
+        Assert.True(File.Exists(Path.Combine(ActorLooks.Images(_project, "Npc_Zz"), ActorMeshes.TextureName)));
+
+        // (a new mesh keeps the picture; a glTF's picture takes its place; none gives the part's own textures back)
+        ActorMeshes.Set(_project, "Npc_Zz", Obj());
+        Assert.Equal(ActorMeshes.TextureName, ActorLooks.Read(_project, "Npc_Zz").Mesh!.Texture);
+        ActorMeshes.Set(_project, "Npc_Zz", Obj(), Png("from-gltf.png"));
+        Assert.Equal(ActorMeshes.TextureName, ActorLooks.Read(_project, "Npc_Zz").Mesh!.Texture);
+        ActorMeshes.SetTexture(_project, "Npc_Zz", null);
+        Assert.Null(ActorLooks.Read(_project, "Npc_Zz").Mesh!.Texture);
+        Assert.Throws<InvalidOperationException>(() => ActorMeshes.SetTexture(_project, "Npc_Nobody", Png("x.png")));
+    }
+
+    [Fact]
+    public void AMeshsTextureNamesAreTheGamesLengthAndTheModsOwn()
+    {
+        string name = ActorMeshes.NewName("Mt_Skin_Npc_Kokiri_WC_Fado_Alb", "new-maps-test/Npc_Kokiri_Fado_Child")!;
+        Assert.Equal("Mt_Skin_Npc_Kokiri_WC_Fado_Alb".Length, name.Length);
+        Assert.StartsWith("Forge_", name);
+        Assert.Equal(name, ActorMeshes.NewName("Mt_Skin_Npc_Kokiri_WC_Fado_Alb", "new-maps-test/Npc_Kokiri_Fado_Child"));
+        Assert.NotEqual(name, ActorMeshes.NewName("Mt_Skin_Npc_Kokiri_WC_Fado_Alb", "another/Npc_Kokiri_Fado_Child"));
+        Assert.NotEqual(name, ActorMeshes.NewName("Mt_Skin_Npc_Kokiri_WC_Fado_Nrm", "new-maps-test/Npc_Kokiri_Fado_Child"));
+        Assert.Null(ActorMeshes.NewName("Bark_Alb", "x"));
+        Assert.Equal(200, ActorMeshes.NewName(new string('a', 200), "x")!.Length);
+    }
+
     [Fact]
     public void AMeshIsOneOfTheThreeLooks()
     {
