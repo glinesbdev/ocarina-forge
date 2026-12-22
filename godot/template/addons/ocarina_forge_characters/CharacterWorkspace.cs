@@ -542,6 +542,10 @@ public partial class CharacterWorkspace : HSplitContainer
             if (!IsInstanceValid(state)) return;
             var look = ActorLooks.Read(_project, actor);
             state.Text = look.Model is { } model ? $"Now: {model}'s model."
+                : look.Mesh is { } mesh ? $"Now: your own mesh ({ActorLooks.Folder}/{actor}/{mesh.File})"
+                    + (ActorMeshes.Skinned(_project, actor, mesh)
+                        ? $", skinned to the actor's bones, in {mesh.Part ?? "the part that moves with the most bones"}."
+                        : mesh.Bone is null ? ", on the bone nearest the root." : $", moving with {mesh.Bone} ({mesh.Part}).")
                 : look.Skin.Count > 0 ? $"Now: your pictures in place of {look.Skin.Count} of its textures."
                 : "Now: the game's own look.";
             string chosen = Chosen();
@@ -722,6 +726,91 @@ public partial class CharacterWorkspace : HSplitContainer
         };
         textures.ItemActivated += _ => pick.EmitSignal(BaseButton.SignalName.Pressed);
 
+        // (your own mesh: written into the actor's model, moving with one of its bones: ActorMeshes)
+        var anchors = new OptionButton { SizeFlagsHorizontal = SizeFlags.ExpandFill, Disabled = true,
+            TooltipText = "The bone a rigid mesh moves with (and a skinned mesh's vertices with no bone of the skeleton), and the "
+                + "part of the model it is written into: it takes that part's material and textures, through your mesh's UVs. "
+                + "A skinned mesh, unless you choose, goes in the part that moves with the most bones, and its weights are kept to "
+                + "those." };
+        anchors.AddItem("Reading the model's bones...");
+        List<MeshAnchor> anchorList = [];
+        void FillAnchors()
+        {
+            var dump = Dump();
+            Task.Run(() => ActorMeshes.Anchors(dump, actor)).ContinueWith(done => Callable.From(() =>
+            {
+                if (!IsInstanceValid(anchors)) return;
+                anchors.Clear();
+                anchorList = done.IsCompletedSuccessfully && done.Result is { } found ? found.Anchors : [];
+                if (anchorList.Count == 0)
+                {
+                    anchors.AddItem(done.IsFaulted ? "The model could not be read." : "No part of its model rides on a single bone.");
+                    anchors.Disabled = true;
+                    return;
+                }
+                var chosen = ActorLooks.Read(_project, actor).Mesh;
+                var pickAnchor = ActorMeshes.Choose(anchorList, chosen?.Part, chosen?.Bone);
+                foreach (var item in anchorList)
+                {
+                    anchors.AddItem($"{item.Bone}   in {item.Part} ({item.Riders} of its {item.PartVertices} vertices ride on it)");
+                    if (item == pickAnchor) anchors.Select(anchors.ItemCount - 1);
+                }
+                anchors.Disabled = false;
+            }).CallDeferred());
+        }
+        anchors.ItemSelected += at => Try(() =>
+        {
+            if (at < 0 || at >= anchorList.Count) return;
+            var item = anchorList[(int)at];
+            if (ActorLooks.Read(_project, actor).Mesh is null)
+            {
+                _status.Text = $"Your mesh will move with {item.Bone} once you choose one.";
+                return;
+            }
+            ActorMeshes.SetAnchor(_project, actor, item.Part, item.Bone);
+            _status.Text = $"Your mesh moves with {item.Bone}, written into {item.Part}.";
+            Refill();
+        });
+        var openMesh = new EditorFileDialog
+        {
+            Title = "Choose your mesh",
+            Access = EditorFileDialog.AccessEnum.Filesystem, FileMode = EditorFileDialog.FileModeEnum.OpenFile,
+            Filters = ["*.obj, *.glb, *.gltf ; Meshes (OBJ, glTF)"],
+        };
+        openMesh.FileSelected += file => Try(() =>
+        {
+            string obj = file;
+            string? temp = null;
+            try
+            {
+                if (!file.EndsWith(".obj", StringComparison.OrdinalIgnoreCase))
+                {
+                    temp = Path.Combine(Path.GetTempPath(), $"forge-mesh-{Guid.NewGuid():N}.obj");
+                    File.WriteAllText(temp, GltfToObj(file));
+                    obj = temp;
+                }
+                var had = ActorLooks.Read(_project, actor);
+                var (saved, geometry) = ActorMeshes.Set(_project, actor, obj);
+                if (anchors.Selected >= 0 && anchors.Selected < anchorList.Count && had.Mesh is null)
+                    ActorMeshes.SetAnchor(_project, actor, anchorList[anchors.Selected].Part, anchorList[anchors.Selected].Bone);
+                var size = new Vec3(geometry.Max.X - geometry.Min.X, geometry.Max.Y - geometry.Min.Y, geometry.Max.Z - geometry.Min.Z);
+                _status.Text = $"{actor} wears your mesh in your mod: {geometry.Vertices.Count:N0} vertices, {geometry.Triangles:N0} "
+                    + $"triangles, {size.X:0.##} by {size.Y:0.##} by {size.Z:0.##} m (copied to {ProjectRelative(saved)})."
+                    + (size.Y > 20 || size.Y < 0.05 ? " Its size looks wrong for metres: check the file's units." : "")
+                    + (had.Model is not null || had.Skin.Count > 0 ? " The other model or pictures are no longer used; their files stay." : "");
+            }
+            finally { if (temp is not null && File.Exists(temp)) File.Delete(temp); }
+            Refill();
+        });
+        var useMesh = new Godot.Button
+        {
+            Text = "Use your own mesh (OBJ, glTF)…",
+            TooltipText = "Replaces the actor's model with your mesh: in metres, Y up, its feet at 0 and facing +Z, as the "
+                + "game's models are. A glTF rigged to the actor's skeleton bends with its animations; any other mesh moves with "
+                + "the bone chosen beside. It needs a Longshot from 2026-12-18 on.",
+        };
+        useMesh.Pressed += () => openMesh.PopupCenteredRatio(0.6f);
+
         var modelRow = new HFlowContainer();
         modelRow.AddChild(use);
         modelRow.AddChild(search);
@@ -735,7 +824,132 @@ public partial class CharacterWorkspace : HSplitContainer
         Into.AddChild(textures);
         Into.AddChild(pictureRow);
         Into.AddChild(open);
+        Into.AddChild(new Label { Text = "Your own mesh" });
+        Into.AddChild(Wrapped("A glTF rigged to this actor's skeleton bends with its animations: save the skeleton with \"Save "
+            + "the model for Blender…\" under Animations, bind your mesh to its bones in your program (keep their names and rest "
+            + "pose), and choose the glTF here. Any other mesh is rigid: it moves and turns with the bone chosen below. The "
+            + "model's other parts are not drawn."));
+        Into.AddChild(anchors);
+        var meshRow = new HFlowContainer();
+        meshRow.AddChild(useMesh);
+        Into.AddChild(meshRow);
+        Into.AddChild(openMesh);
+        FillAnchors();
         Refill();
+    }
+
+    /// <summary>
+    /// A glTF's meshes as one OBJ (<see cref="ObjMesh"/>): each mesh placed by its nodes, in its rest pose, its triangles
+    /// turned to OBJ's counter-clockwise (Godot's are clockwise from the front). A skinned mesh is placed as Godot draws it
+    /// at its skeleton's rest (each vertex by its bones' rest and bind matrices, weighed), and keeps its bones by name and
+    /// weights (<c>vw</c> lines) for the export to find in the actor's skeleton. A mesh with no skin, in a file with one,
+    /// has no bones: it moves with the bone chosen for the mesh.
+    /// </summary>
+    static string GltfToObj(string path)
+    {
+        var document = new GltfDocument();
+        var state = new GltfState();
+        if (document.AppendFromFile(path, state) != Error.Ok) throw new InvalidOperationException($"{Path.GetFileName(path)} could not be read as glTF.");
+        var root = document.GenerateScene(state);
+        var positions = new List<Vec3>();
+        var normals = new List<Vec3>();
+        var uvs = new List<Vec2>();
+        var triangles = new List<int>();
+        var bones = new List<IReadOnlyList<(string Bone, double Weight)>>();
+        bool skinned = false;
+        static Transform3D Placed(Node node)
+        {
+            var transform = Transform3D.Identity;
+            for (var at = node; at is not null; at = at.GetParent())
+                if (at is Node3D spatial) transform = spatial.Transform * transform;
+            return transform;
+        }
+        try
+        {
+            void Walk(Node node, Transform3D parent)
+            {
+                var transform = node is Node3D spatial ? parent * spatial.Transform : parent;
+                if (node is MeshInstance3D { Mesh: { } mesh })
+                    for (int surface = 0; surface < mesh.GetSurfaceCount(); surface++)
+                    {
+                        var arrays = mesh.SurfaceGetArrays(surface);
+                        if (mesh is ArrayMesh array && array.SurfaceGetPrimitiveType(surface) != Mesh.PrimitiveType.Triangles) continue;
+                        var vertices = arrays[(int)Mesh.ArrayType.Vertex].AsVector3Array();
+                        var normal = arrays[(int)Mesh.ArrayType.Normal].AsVector3Array();
+                        var uv = arrays[(int)Mesh.ArrayType.TexUV].AsVector2Array();
+                        var index = arrays[(int)Mesh.ArrayType.Index].AsInt32Array();
+                        int start = positions.Count;
+                        var basis = transform.Basis.Inverse().Transposed();
+                        // (a skin: each bind's bone name and its matrix at rest, from the skeleton's place in the file)
+                        var instance = (MeshInstance3D)node;
+                        var skeleton = instance.Skin is not null && !instance.Skeleton.IsEmpty
+                            ? instance.GetNodeOrNull<Skeleton3D>(instance.Skeleton) : null;
+                        var boneIds = skeleton is not null ? arrays[(int)Mesh.ArrayType.Bones].AsInt32Array() : [];
+                        var boneWeights = skeleton is not null ? arrays[(int)Mesh.ArrayType.Weights].AsFloat32Array() : [];
+                        int per = vertices.Length > 0 && boneIds.Length == boneWeights.Length ? boneIds.Length / vertices.Length : 0;
+                        var bindNames = new List<string>();
+                        var bindMatrices = new List<Transform3D>();
+                        if (skeleton is not null && per > 0)
+                        {
+                            var skin = instance.Skin!;
+                            var at = Placed(skeleton);
+                            for (int bind = 0; bind < skin.GetBindCount(); bind++)
+                            {
+                                string bindName = skin.GetBindName(bind);
+                                int bone = bindName.Length > 0 ? skeleton.FindBone(bindName) : skin.GetBindBone(bind);
+                                bindNames.Add(bone >= 0 && bone < skeleton.GetBoneCount() ? skeleton.GetBoneName(bone) : bindName);
+                                bindMatrices.Add(bone >= 0 && bone < skeleton.GetBoneCount()
+                                    ? at * skeleton.GetBoneGlobalRest(bone) * skin.GetBindPose(bind) : transform);
+                            }
+                            skinned = true;
+                        }
+                        for (int i = 0; i < vertices.Length; i++)
+                        {
+                            var place = transform;
+                            var weights = new List<(string, double)>();
+                            if (bindNames.Count > 0)
+                            {
+                                // (the rest place, as Godot draws it: each bone's matrix, weighed)
+                                var sum = new Transform3D(new Basis(Vector3.Zero, Vector3.Zero, Vector3.Zero), Vector3.Zero);
+                                float total = 0;
+                                for (int k = 0; k < per; k++)
+                                {
+                                    int bind = boneIds[i * per + k];
+                                    float weight = boneWeights[i * per + k];
+                                    if (weight <= 0 || bind < 0 || bind >= bindNames.Count) continue;
+                                    var m = bindMatrices[bind];
+                                    sum = new Transform3D(sum.Basis.X + m.Basis.X * weight, sum.Basis.Y + m.Basis.Y * weight,
+                                        sum.Basis.Z + m.Basis.Z * weight, sum.Origin + m.Origin * weight);
+                                    total += weight;
+                                    weights.Add((bindNames[bind], weight));
+                                }
+                                if (total > 0)
+                                    place = new Transform3D(sum.Basis.X / total, sum.Basis.Y / total, sum.Basis.Z / total, sum.Origin / total);
+                            }
+                            var p = place * vertices[i];
+                            positions.Add(new Vec3(p.X, p.Y, p.Z));
+                            var normalBasis = bindNames.Count > 0 ? place.Basis.Inverse().Transposed() : basis;
+                            var n = i < normal.Length ? (normalBasis * normal[i]).Normalized() : Vector3.Up;
+                            normals.Add(new Vec3(n.X, n.Y, n.Z));
+                            uvs.Add(i < uv.Length ? new Vec2(uv[i].X, uv[i].Y) : new Vec2(0, 0));
+                            bones.Add(weights);
+                        }
+                        int count = index.Length > 0 ? index.Length : vertices.Length;
+                        for (int i = 0; i + 2 < count; i += 3)
+                        {
+                            int a = index.Length > 0 ? index[i] : i, b = index.Length > 0 ? index[i + 1] : i + 1,
+                                c = index.Length > 0 ? index[i + 2] : i + 2;
+                            triangles.AddRange([start + a, start + c, start + b]);
+                        }
+                    }
+                foreach (var child in node.GetChildren()) Walk(child, transform);
+            }
+            Walk(root, Transform3D.Identity);
+        }
+        finally { root.Free(); }
+        if (triangles.Count == 0) throw new InvalidOperationException($"{Path.GetFileName(path)} has no triangle meshes.");
+        return ObjMesh.Write(positions, normals, uvs, triangles, $"Made by Ocarina Forge from {Path.GetFileName(path)}.",
+            skinned ? bones : null);
     }
 
     static string Capital(string text) => text.Length == 0 ? text : char.ToUpperInvariant(text[0]) + text[1..];
