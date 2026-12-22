@@ -897,7 +897,7 @@ public partial class CharacterWorkspace : HSplitContainer
     {
         var document = new GltfDocument();
         // (its pictures kept in memory: extracted, Godot would write them beside the file)
-        var state = new GltfState { HandleBinaryImage = (int)GltfState.HandleBinaryEmbedAsUncompressed };
+        var state = new GltfState { HandleBinaryImageMode = GltfState.HandleBinaryImageModeEnum.EmbedAsUncompressed };
         if (document.AppendFromFile(path, state) != Error.Ok) throw new InvalidOperationException($"{Path.GetFileName(path)} could not be read as glTF.");
         var root = document.GenerateScene(state);
         var positions = new List<Vec3>();
