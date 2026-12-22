@@ -472,8 +472,9 @@ public static class BfresReader
             }
             var view = Finish(name, binds, states);
             (view.Tint, view.VertexTint) = MaterialTint.Read(_data, at);
-            view.Mix = MaterialMix.Read(_data, at,
-                sampler => binds.FirstOrDefault(bind => bind.Item1 == sampler).Item2 ?? "");
+            string Picture(string sampler) => binds.FirstOrDefault(bind => bind.Item1 == sampler).Item2 ?? "";
+            view.Mix = MaterialMix.Read(_data, at, Picture);
+            (view.Metalness, view.Roughness) = MaterialMetal.Read(_data, at, Picture);
             return view;
         }
 
@@ -1083,6 +1084,8 @@ public static class BfresReader
             {
                 Tint = tinted ? material!.Tint : null,
                 VertexTint = tinted && material!.VertexTint ? colours?.Select(colour => new Vec3(colour.X, colour.Y, colour.Z)).ToList() : null,
+                Metalness = tinted ? material!.Metalness : "",
+                Roughness = tinted ? material!.Roughness : "",
                 Mix = mix,
                 MixColours = mix is null ? null : colours,
                 Name = name,
@@ -1143,6 +1146,8 @@ public static class BfresReader
         public Vec3? Tint { get; set; }
         public bool VertexTint { get; set; }
         public MaterialMix? Mix { get; set; }
+        public string Metalness { get; set; } = "";
+        public string Roughness { get; set; } = "";
 
         public MaterialView(string name)
             : this(name, new List<(string, string)>(), new List<(string, string)>(), "opaque", true) { }

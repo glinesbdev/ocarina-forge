@@ -1037,7 +1037,7 @@ When Forge changes how skeletons, skin, or clips are written, a build also impor
 - Actor behaviour, exported properties, AI, and events.
 - Audio.
 - Gameplay collision bodies and Phive collision for placed objects. The height map is saved as data for terrain tools and queries.
-- Normals, roughness, metal, emission, and wetness. Tints, blended pictures, and dirt are drawn for the shader formulas that are understood ([Tints](formats.md#bfres-materials-version-10)), and not for the others.
+- Normals, emission, and wetness, and the roughness of what is not metal. Metal on blended materials. Tints, blended pictures, and dirt are drawn for the shader formulas that are understood ([Tints](formats.md#bfres-materials-version-10)), and not for the others.
 - FSHP flag `0x10`, external GPU buffers, `.bfres.mc`.
 - Mod export of edited meshes, materials, or terrain. A mod's `romfs/` gets the files put in `mod/romfs/` and Forge's [copies of data, message, map, and collision files](#changes-a-patch-cannot-say); Forge writes no model, texture, event flow, or terrain files.
 

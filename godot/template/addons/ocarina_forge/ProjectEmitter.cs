@@ -475,6 +475,14 @@ public static partial class ProjectEmitter
             // Godot takes a material's colour as sRGB and a vertex's as linear. The game's are both linear.
             if (part.Tint is { } tint) material.AlbedoColor = new Color((float)tint.X, (float)tint.Y, (float)tint.Z).LinearToSrgb();
             material.VertexColorUseAsAlbedo = part.VertexTint is not null;
+            if (PictureOf(job, part.Metalness, textures, failedTextures) is { } metalness
+                && PictureOf(job, part.Roughness, textures, failedTextures) is { } roughness)
+            {
+                material.Metallic = 1;
+                material.MetallicTexture = metalness;
+                material.Roughness = 1;
+                material.RoughnessTexture = roughness;
+            }
         }
         if (material.AlbedoTexture is null)
         {

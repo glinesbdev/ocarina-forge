@@ -29,6 +29,12 @@ public sealed class ImportedPart
     /// <summary>The same, per vertex, from 0 to 1.</summary>
     public List<Vec3>? VertexTint { get; set; }
     /// <summary>
+    /// Where the material is bare metal, and how rough it is, both in red. Empty for one with no metal on it. The base
+    /// picture of a metal is nearly white, since what it reflects gives it its look.
+    /// </summary>
+    public string Metalness { get; set; } = "";
+    public string Roughness { get; set; } = "";
+    /// <summary>
     /// The material's other pictures and what it does with them. Null for a plain or tinted picture. The tint above is
     /// for drawing the part without them.
     /// </summary>

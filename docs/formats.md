@@ -1133,6 +1133,8 @@ A material's colour is a small formula. `ns_albedo_select` 200 takes the result 
 
 The shaders multiply the sampled picture by the colours as they are, so both are linear. Forge's Godot project draws all of these and the ground's `1953008850` with a shader of its own that does the same math (`MaterialMix`, `LayeredShaderText`). The viewer only tints the base picture. Other graphs keep their pictures as they are.
 
+**Metal** (read on the dump, 2026-12-22). `ns_metalness_select` and `ns_roughness_select` say where a material's metalness and roughness come from. One digit is a picture of the material: of 560 with `ns_enable_metalness` in the models of Hyrule Castle Town and some others, 428 take the metalness from `_mt0` that way (`..._Mtl`, BC4), and 482 the roughness from `_rgh0` (`..._Rgh`). Numbers from 100 are formulas and constants, not worked out. The base picture of bare metal is nearly white: `CmnTex_Map_CityPartsMetal_A_Alb`, on the chimney tops of Hyrule Castle Town, is about 0.83 grey. Many materials of wood or cloth carry a metalness picture that is black. Forge reads the two pictures (`MaterialMetal`) and leaves them out where there is no metal.
+
 **Model shaders** (read on the dump, 2026-12-22). `Shader/Model.Product.110.product.Nin_Ounce_NVN2.bfsha.zs` is an `FSHA` file, version 9.1.1, with two shading models. Nothing in Forge reads it. For the first, `model`, with absolute offsets:
 
 - `0x2B8`: 243 static options of 40 bytes, names in the dictionary at `0xDE99D0`. An option has the dictionary of its choices at `+0x08`, the default choice at `+0x1A` (16 bits), a mask at `+0x20`, and the key word and shift at `+0x24` and `+0x25`. Five dynamic options follow at `0x28B0` in the same form.

@@ -92,6 +92,33 @@ public sealed class MaterialMixTests
             Math.Abs(a.Item1 - b.Item1) + Math.Abs(a.Item2 - b.Item2) + Math.Abs(a.Item3 - b.Item3) < 1e-9;
     }
 
+    [Fact]
+    public void ReadsThePicturesOfAMetal()
+    {
+        const ulong metalness = 0x404FC0CACA257D65, roughness = 0x5B8EDF6ADDD11E41;
+        static string Picture(string sampler) => sampler switch { "_mt0" => "Metal", "_rgh0" => "Rough", _ => "" };
+        var metal = Material([(metalness, "3"), (roughness, "2")], []);
+        Assert.Equal(("Metal", "Rough"), MaterialMetal.Read(metal, 0x100, Picture));
+        Assert.Equal(("", ""), MaterialMetal.Read(metal, 0x100, _ => ""));
+        // A formula, which is not worked out.
+        Assert.Equal(("", ""), MaterialMetal.Read(Material([(metalness, "203"), (roughness, "2")], []), 0x100, Picture));
+        Assert.Equal(("", ""), MaterialMetal.Read(Material([(roughness, "2")], []), 0x100, Picture));
+    }
+
+    [Fact]
+    public void ABlackMetalnessPictureHasNoMetal()
+    {
+        static CompressedTexture Map(byte high, GpuCodec codec = GpuCodec.Bc4) => new()
+        {
+            // Two blocks of the picture, then a smaller copy that does not count.
+            Width = 8, Height = 4, Codec = codec,
+            Blocks = [0, 0, 255, 255, 255, 255, 255, 255, 3, high, 0, 0, 0, 0, 0, 0, 255, 255, 0, 0, 0, 0, 0, 0],
+        };
+        Assert.False(MaterialMetal.HasMetal(Map(8)));
+        Assert.True(MaterialMetal.HasMetal(Map(230)));
+        Assert.False(MaterialMetal.HasMetal(Map(230, GpuCodec.Bc7)));
+    }
+
     /// <summary>A made-up material at 0x100 with these text settings and parameters.</summary>
     static byte[] Material((ulong Name, string Value)[] settings, (ulong Name, int Type, float[] Values)[] parameters)
     {

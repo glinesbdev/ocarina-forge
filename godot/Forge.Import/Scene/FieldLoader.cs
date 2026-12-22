@@ -227,6 +227,7 @@ public static class FieldLoader
         var textures = new Dictionary<string, CompressedTexture>(StringComparer.OrdinalIgnoreCase);
         var sources = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         var hints = TextureLibrary.Hints(actor, path, model.Name);
+        var metal = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
         foreach (var part in model.Parts)
         {
             if (part.OmitReason.Length > 0 || part.Helper.Length > 0 || part.Lod != 0 && part.Lod != 1) continue;
@@ -235,7 +236,14 @@ public static class FieldLoader
                 report.MaterialsUnbound++;
                 continue;
             }
-            foreach (string texture in (part.Mix?.Pictures ?? []).Prepend(part.Texture))
+            if (part.Metalness.Length > 0)
+            {
+                if (!metal.TryGetValue(part.Metalness, out bool found))
+                    metal[part.Metalness] = found = library.Find(model, part.Metalness, hints) is { } map && MaterialMetal.HasMetal(map);
+                if (!found || part.Mix is not null) part.Metalness = part.Roughness = "";
+            }
+            string[] pictures = [part.Texture, .. part.Mix?.Pictures ?? [], part.Metalness, part.Roughness];
+            foreach (string texture in pictures.Where(name => name.Length > 0))
             {
                 if (textures.ContainsKey(texture)) continue;
                 var image = library.Find(model, texture, hints);
