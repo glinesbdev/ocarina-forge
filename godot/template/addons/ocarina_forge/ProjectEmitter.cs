@@ -195,10 +195,12 @@ public static partial class ProjectEmitter
         if (result.Files.Count == 0) return result;
         const string setting = "internationalization/locale/translations";
         var listed = ProjectSettings.GetSetting(setting, Array.Empty<string>()).AsStringArray();
-        var all = listed.Union(result.Files.Keys.Order(StringComparer.Ordinal)).ToArray();
-        if (all.Length != listed.Length)
+        bool before = !ProjectSettings.HasSetting(GameText.OneLanguageSetting);
+        var all = GameText.Listed(listed, result.Files.Keys, before);
+        if (before || !all.SequenceEqual(listed))
         {
             ProjectSettings.SetSetting(setting, all);
+            ProjectSettings.SetSetting(GameText.OneLanguageSetting, true);
             RunJournal.Writing(ProjectSettings.GlobalizePath("res://project.godot"));
             if (ProjectSettings.Save() != Error.Ok)
                 throw new InvalidOperationException("could not add the translations to project.godot");

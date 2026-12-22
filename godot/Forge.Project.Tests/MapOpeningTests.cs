@@ -34,14 +34,32 @@ public sealed class MapOpeningTests : IDisposable
         Assert.False(ProjectMap.IsScene("res://maps/child/.tscn"));
     }
 
+    /// <summary>A map's own scenes need most of its files, so they are read ahead as the map is.</summary>
+    [Fact]
+    public void ReadsThePartsOfAMapAheadToo()
+    {
+        Assert.Equal(new ProjectMap("Hyrule Field, Actors", "child", "res://maps/child/HyruleField/Actors.scn"),
+            ProjectMap.Of("res://maps/child/HyruleField/Actors.scn"));
+        Assert.Equal(Field, ProjectMap.Of(Field.Scene));
+        Assert.Equal(ProjectPaths.LegacyMapScene, ProjectMap.Of(ProjectPaths.LegacyMapScene)?.Scene);
+        foreach (string other in new[]
+        {
+            "res://main.tscn", "res://maps/child/HyruleField/terrain.res", "res://maps/other/HyruleField/Actors.scn",
+            "res://maps/child/HyruleField/deeper/Actors.scn", "res://maps/child/HyruleField/.scn",
+            "res://models/Obj_Tree/Obj_Tree.tscn", "res://prefabs/House.tscn", "",
+        })
+            Assert.Null(ProjectMap.Of(other));
+    }
+
     [Fact]
     public void SplitsTheEditorsOpenScenesIntoMapsAndTheRest()
     {
         var (others, maps) = ProjectMap.SplitOpen(
             ["res://main.tscn", "res://maps/child/HyruleField.tscn", "", "res://prefabs/House.tscn",
-                "res://maps/shared/ForestTemple.tscn"]);
+                "res://maps/child/HyruleField/Actors.scn", "res://maps/shared/ForestTemple.tscn"]);
         Assert.Equal(["res://main.tscn", "res://prefabs/House.tscn"], others);
-        Assert.Equal(["res://maps/child/HyruleField.tscn", "res://maps/shared/ForestTemple.tscn"], maps);
+        Assert.Equal(["res://maps/child/HyruleField.tscn", "res://maps/child/HyruleField/Actors.scn",
+            "res://maps/shared/ForestTemple.tscn"], maps);
     }
 
     [Fact]

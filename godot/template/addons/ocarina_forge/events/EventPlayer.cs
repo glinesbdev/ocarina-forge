@@ -83,7 +83,7 @@ public partial class EventPlayer : Control, IDialogueView
         inside.AddChild(_answers);
         inside.AddChild(_hint);
 
-        foreach (string locale in TranslationServer.GetLoadedLocales().Distinct().OrderBy(item => item, StringComparer.Ordinal))
+        foreach (string locale in GameLanguages.All())
             _languages.AddItem(locale);
         for (int i = 0; i < _languages.ItemCount; i++)
             if (_languages.GetItemText(i) == "en_US") _languages.Select(i);
@@ -185,7 +185,7 @@ public partial class EventPlayer : Control, IDialogueView
         var flow = Create(_flow.Text.Trim());
         if (flow is null || _entries.Selected < 0) return;
         string entry = _entries.GetItemText(_entries.Selected);
-        if (_languages.Selected >= 0) TranslationServer.SetLocale(_languages.GetItemText(_languages.Selected));
+        if (_languages.Selected >= 0) GameLanguages.Use(_languages.GetItemText(_languages.Selected));
         if (_host is null)
         {
             _host = new DialogueEventHost(this, Wait);

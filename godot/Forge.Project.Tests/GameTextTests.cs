@@ -47,4 +47,20 @@ public sealed class GameTextTests
             Directory.Delete(basePath, true);
         }
     }
+
+    [Fact]
+    public void AProjectListsOneLanguageAndKeepsWhatItsUserChose()
+    {
+        const string english = "res://locale/en_US.po", french = "res://locale/fr_FR.po", mine = "res://mine.po";
+        string[] both = [french, english];
+        // A new project, one that listed every language, and one whose user has a translation too.
+        Assert.Equal([english], GameText.Listed([], both, before: true));
+        Assert.Equal([english], GameText.Listed(both, both, before: true));
+        Assert.Equal([mine, english], GameText.Listed([french, mine, english], both, before: true));
+        Assert.Equal([french], GameText.Listed([], [french], before: true));
+        // Chosen by the user: before the change by listing only some, after it by listing any.
+        Assert.Equal([french], GameText.Listed([french], both, before: true));
+        Assert.Equal(both, GameText.Listed(both, both, before: false));
+        Assert.Equal([mine], GameText.Listed([mine], [], before: true));
+    }
 }

@@ -25,4 +25,5 @@
       <Private>true</Private>
     </Reference>
   </ItemGroup>
+  <Import Project="addons/ocarina_forge/compile/OcarinaForge.targets" />
 </Project>

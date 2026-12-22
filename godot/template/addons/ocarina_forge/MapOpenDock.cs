@@ -24,6 +24,12 @@ public partial class MapOpenDock : VBoxContainer, IMapEditor, IFileLoader, ISeri
     /// <summary>What was read, kept only until the editor shows the map.</summary>
     Godot.Collections.Array? _held;
     GodotObject? _loader;
+    /// <summary>Makes what the 3D view needs of each mesh read, so that showing the map does not stop the editor.</summary>
+    GodotObject? _triangles;
+    readonly HashSet<string> _inUse = new(StringComparer.Ordinal);
+
+    GodotObject Triangles => _triangles ??=
+        GD.Load<GDScript>("res://addons/ocarina_forge/mesh_triangles.gd").New().AsGodotObject();
 
     public bool Busy => _opening?.Busy == true;
 
@@ -97,9 +103,11 @@ public partial class MapOpenDock : VBoxContainer, IMapEditor, IFileLoader, ISeri
     /// <summary>Maps to open one after another, as the editor starts, and the scene to show when they are open.</summary>
     readonly Queue<string> _inTurn = new();
     string _thenShow = "";
+    /// <summary>The one of them being opened now.</summary>
+    string _turn = "";
 
-    /// <summary>The maps still waiting to be opened by <see cref="OpenInTurn"/>.</summary>
-    public IReadOnlyCollection<string> Waiting => _inTurn;
+    /// <summary>The maps <see cref="OpenInTurn"/> has not opened yet, the one being read included.</summary>
+    public IReadOnlyCollection<string> Waiting => _turn.Length > 0 ? [_turn, .. _inTurn] : [.. _inTurn];
 
     /// <summary>
     /// Opens these maps one after another, reading ahead as Open map does, then shows <paramref name="then"/> (a map
@@ -114,16 +122,17 @@ public partial class MapOpenDock : VBoxContainer, IMapEditor, IFileLoader, ISeri
 
     void NextInTurn()
     {
+        _turn = "";
         if (_inTurn.Count == 0 && _thenShow.Length == 0) return;
         if (!Engine.IsEditorHint() || EditorInterface.Singleton.GetResourceFilesystem().IsScanning()) return;
         if (_inTurn.TryDequeue(out string? scene))
         {
-            OpenScene(scene);
+            OpenScene(_turn = scene);
             return;
         }
         string then = _thenShow;
         _thenShow = "";
-        if (ProjectMap.IsScene(then)) OpenScene(then);
+        if (ProjectMap.Of(then) is not null) OpenScene(then);
         else if (EditorInterface.Singleton.GetOpenScenes().Contains(then)) EditorInterface.Singleton.OpenSceneFromPath(then);
     }
 
@@ -143,7 +152,10 @@ public partial class MapOpenDock : VBoxContainer, IMapEditor, IFileLoader, ISeri
     /// <summary>Lists the project's maps again, for after maps were added.</summary>
     public void Reload() => Refresh();
 
-    /// <summary>Chooses this map in the list and opens it, the way Open map does.</summary>
+    /// <summary>
+    /// Chooses this map in the list and opens it, the way Open map does. A part of a map is not in the list, and is
+    /// opened the same way.
+    /// </summary>
     public void OpenScene(string scene)
     {
         Refresh();
@@ -155,6 +167,9 @@ public partial class MapOpenDock : VBoxContainer, IMapEditor, IFileLoader, ISeri
             OpenChosen();
             return;
         }
+        if (ProjectMap.Of(scene) is not { } part || !Godot.FileAccess.FileExists(scene)) return;
+        Opening.Request(part);
+        Tell();
     }
 
     void Refresh()
@@ -249,10 +264,17 @@ public partial class MapOpenDock : VBoxContainer, IMapEditor, IFileLoader, ISeri
     {
         var state = Reader.Poll(out progress);
         files = Reader.Count;
-        return state;
+        bool done = _triangles?.Call("step").AsBool() != false;
+        return state == MapRead.Done && !done ? MapRead.Running : state;
     }
 
-    bool IMapEditor.Hold(string scene) => Reader.Hold();
+    bool IMapEditor.Hold(string scene)
+    {
+        bool held = Reader.Hold();
+        // The editor asks the same meshes for the same triangles once it opens the scene.
+        _triangles?.Call("finish");
+        return held;
+    }
 
     void IMapEditor.Release() => Reader.Release();
 
@@ -271,8 +293,13 @@ public partial class MapOpenDock : VBoxContainer, IMapEditor, IFileLoader, ISeri
     }
 
     // A file asked for with sub-threads, which would read what it needs too, is never freed: see ReadAhead.
-    bool IFileLoader.Request(string file) =>
-        ResourceLoader.Exists(file) && ResourceLoader.LoadThreadedRequest(file) == Error.Ok;
+    bool IFileLoader.Request(string file)
+    {
+        if (!ResourceLoader.Exists(file)) return false;
+        // A mesh another open scene shows may be asked for its triangles by the editor meanwhile, and has them anyway.
+        if (ResourceLoader.HasCached(file)) _inUse.Add(file);
+        return ResourceLoader.LoadThreadedRequest(file) == Error.Ok;
+    }
 
     MapRead IFileLoader.Poll(string file) => ResourceLoader.LoadThreadedGetStatus(file) switch
     {
@@ -289,11 +316,14 @@ public partial class MapOpenDock : VBoxContainer, IMapEditor, IFileLoader, ISeri
         using var read = _loader.Call("load_threaded_get", file);
         if (read.VariantType == Variant.Type.Nil) return false;
         (_held ??= []).Add(read);
+        if (!_inUse.Remove(file)) Triangles.Call("add", read);
         return true;
     }
 
     void IFileLoader.Release()
     {
+        _triangles?.Call("finish");
+        _inUse.Clear();
         _held?.Clear();
         _held = null;
     }
