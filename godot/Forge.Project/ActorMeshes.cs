@@ -7,7 +7,9 @@ namespace OcarinaForge.Project;
 /// <param name="Part">The part of the actor's model the mesh is written into (its material is the mesh's), or null for
 /// the one <see cref="ActorMeshes.Choose"/> picks.</param>
 /// <param name="Bone">The bone the mesh moves with, or null for the one picked.</param>
-public sealed record ActorMesh(string File, string? Part = null, string? Bone = null);
+/// <param name="Texture">The PNG (in the actor's look folder) that paints the mesh, by its texture coordinates, or null
+/// for the part's own textures.</param>
+public sealed record ActorMesh(string File, string? Part = null, string? Bone = null, string? Texture = null);
 
 /// <summary>
 /// Where in an actor's model a mesh can go: a part (one of its shapes, with its material) and a bone that some of that
@@ -31,7 +33,7 @@ public sealed record MeshAnchor(string Part, int Shape, string Bone, int Depth, 
 /// (<see cref="ActorMeshes.Companions"/>).</param>
 public sealed record BuiltMesh(string From, string To, string PatchPath, byte[] Patch, MeshAnchor Anchor, MeshGeometry Geometry,
     Dictionary<string, IReadOnlyDictionary<string, object>> Components, Dictionary<string, IReadOnlyDictionary<string, object>> Rows,
-    List<string> Notes, IReadOnlyList<(string From, string To)> Companions);
+    List<string> Notes, IReadOnlyList<(string From, string To)> Companions, IReadOnlyList<(string Path, byte[] Data)> Textures);
 
 /// <summary>
 /// An actor's own mesh, written into its game model (<see cref="BfresGeometryWriter"/>). A mesh without bone weights is
@@ -103,10 +105,30 @@ public static class ActorMeshes
         ?? anchors.FirstOrDefault();
 
     /// <summary>
-    /// Gives the actor the OBJ as its own model, copied into its look folder: read first, so a file that is not a mesh is
-    /// refused. Another model or pictures it had are no longer used.
+    /// The part and bone the actor's mesh goes in. A skinned mesh goes, unless a part that bends is chosen, in the part
+    /// that moves with the most bones: its weights are kept to those. A chosen part whose vertices move with one bone each
+    /// (as one picked for a rigid mesh) cannot hold its weights, so it is passed over, with a note.
     /// </summary>
-    public static (string Saved, MeshGeometry Geometry) Set(string projectDir, string actor, string obj)
+    public static MeshAnchor? ChooseFor(IReadOnlyList<MeshAnchor> anchors, ActorMesh mesh, bool skinned, List<string> notes)
+    {
+        if (!skinned) return Choose(anchors, mesh.Part, mesh.Bone);
+        var bending = anchors.OrderByDescending(item => item.Influences >= 2 ? item.PartBones : -1).ToList();
+        string? part = mesh.Part;
+        if (part is not null && !anchors.Any(item => item.Part == part && item.Influences >= 2))
+        {
+            var chosen = Choose(bending, null, null);
+            if (chosen is not null) notes.Add($"{part} cannot bend (each of its vertices moves with one bone), so the skinned mesh goes in {chosen.Part}");
+            part = null;
+        }
+        return Choose(bending, part, part is null ? null : mesh.Bone);
+    }
+
+    /// <summary>
+    /// Gives the actor the OBJ as its own model, copied into its look folder: read first, so a file that is not a mesh is
+    /// refused. Another model or pictures it had are no longer used. <paramref name="png"/>, when given (a glTF's
+    /// picture), becomes the mesh's picture; else the mesh keeps the one it had.
+    /// </summary>
+    public static (string Saved, MeshGeometry Geometry) Set(string projectDir, string actor, string obj, string? png = null)
     {
         if (!ActorLooks.ValidName(actor)) throw new InvalidOperationException($"{actor} is not an actor's name.");
         var geometry = ObjMesh.Read(File.ReadAllText(obj));
@@ -115,8 +137,133 @@ public static class ActorMeshes
         if (!string.Equals(Path.GetFullPath(obj), Path.GetFullPath(target), StringComparison.OrdinalIgnoreCase))
             File.Copy(obj, target, overwrite: true);
         var had = ActorLooks.Read(projectDir, actor).Mesh;
-        ActorLooks.Write(projectDir, actor, ActorLook.None with { Mesh = new ActorMesh(FileName, had?.Part, had?.Bone) });
+        ActorLooks.Write(projectDir, actor, ActorLook.None with { Mesh = new ActorMesh(FileName, had?.Part, had?.Bone, had?.Texture) });
+        if (png is not null) SetTexture(projectDir, actor, png);
         return (target, geometry);
+    }
+
+    /// <summary>
+    /// The maps of a material besides its picture, and what each is made when the mesh is painted: flat, as the game's
+    /// maps of that use are read (a normal map from red and alpha, the others from red), so the part's own bumps,
+    /// shading and gloss, laid out for its own texture coordinates, do not show through on the mesh.
+    /// </summary>
+    static readonly (string Suffix, byte[]? Flat)[] Maps =
+    [
+        ("_Alb", null), ("_Nrm", [128, 128, 255, 128]), ("_Rgh", [200, 200, 200, 255]), ("_AO", [255, 255, 255, 255]),
+        ("_Thc", [128, 128, 128, 255]), ("_Mtl", [0, 0, 0, 255]), ("_Emm", [0, 0, 0, 255]),
+    ];
+
+    /// <summary>
+    /// The model with the part's own textures named anew (in place, each name its length: <see cref="BfresStrings"/>),
+    /// and the textures of those names (<c>romfs/Tex/&lt;name&gt;.bntx.zs</c>, <see cref="BntxWriter"/>): the picture as
+    /// its albedo, its other maps flat. Each texture keeps the channels and colour space the game's of its name has.
+    /// What cannot be painted is said in <paramref name="notes"/> and leaves the model as it was.
+    /// </summary>
+    static byte[] Paint(DumpFolder dump, ImportedModel model, MeshAnchor anchor, string png, string seed, byte[] written,
+        List<(string Path, byte[] Data)> textures, List<string> notes)
+    {
+        var part = model.Parts.FirstOrDefault(item => item.Name == anchor.Part && item.Lod == 0)
+            ?? model.Parts.FirstOrDefault(item => item.Name == anchor.Part);
+        string? albedo = part?.Binds.Select(bind => bind.Texture).FirstOrDefault(texture => texture.EndsWith("_Alb", StringComparison.Ordinal));
+        if (part is null || albedo is null)
+        {
+            notes.Add($"{anchor.Part} names no _Alb texture, so your picture is left out");
+            return written;
+        }
+        (byte[] Rgba, int Width, int Height) picture;
+        try { picture = PngImage.Decode(File.ReadAllBytes(png), BntxWriter.MostSide); }
+        catch (Exception e) when (e is ImportException or IOException)
+        {
+            notes.Add($"your picture is left out: {Path.GetFileName(png)}: {e.Message}");
+            return written;
+        }
+        string stem = albedo[..^"_Alb".Length];
+        var renames = new Dictionary<string, string>(StringComparer.Ordinal);
+        var made = new List<(string Name, byte[] Flat)>();
+        foreach (string texture in part.Binds.Select(bind => bind.Texture).Distinct())
+        {
+            if (!texture.StartsWith(stem, StringComparison.Ordinal)) continue;
+            var map = Maps.FirstOrDefault(item => texture[stem.Length..] == item.Suffix);
+            if (map.Suffix is null) continue;
+            if (NewName(texture, seed) is not { } name)
+            {
+                if (map.Flat is null)
+                {
+                    notes.Add($"{texture} is too short a name to give your picture one of its length, so your picture is left out");
+                    return written;
+                }
+                continue;
+            }
+            renames[texture] = name;
+            made.Add((texture, map.Flat ?? []));
+        }
+        var (painted, renamed) = BfresStrings.Rename(written, renames);
+        if (!renamed.Contains(albedo))
+        {
+            notes.Add($"{albedo} is not in its model's string table, so your picture is left out");
+            return written;
+        }
+        foreach (var (texture, flat) in made.Where(item => renamed.Contains(item.Name)))
+        {
+            var (channels, srgb) = GameChannels(dump, texture, flat.Length == 0);
+            byte[] bntx = flat.Length == 0
+                ? BntxWriter.Write(renames[texture], srgb, channels, picture.Rgba, picture.Width, picture.Height)
+                : BntxWriter.Write(renames[texture], srgb, channels, Enumerable.Repeat(flat, 16).SelectMany(pixel => pixel).ToArray(), 4, 4);
+            textures.Add(($"romfs/Tex/{renames[texture]}.bntx.zs", ZstdFrames.Compress(bntx)));
+        }
+        int side = Math.Max(picture.Width, picture.Height);
+        notes.Add($"your picture paints it ({picture.Width} by {picture.Height}{(side > BntxWriter.MostStored ? $", halved to at most {BntxWriter.MostStored} a side" : "")}), "
+            + $"and {string.Join(", ", made.Where(item => item.Flat.Length > 0 && renamed.Contains(item.Name)).Select(item => item.Name[stem.Length..].TrimStart('_')))} are made flat; "
+            + "the textures are uncompressed RGBA, larger than the game's");
+        return painted;
+    }
+
+    /// <summary>A name for a texture of the same length as the game's (so it changes in place), the mod's own; null when too short.</summary>
+    public static string? NewName(string texture, string seed)
+    {
+        const string prefix = "Forge_";
+        if (texture.Length < prefix.Length + 8) return null;
+        string hash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(seed + "\n" + texture)));
+        while (prefix.Length + hash.Length < texture.Length) hash += hash;
+        return (prefix + hash)[..texture.Length];
+    }
+
+    /// <summary>The channels a game texture is read from and whether its colour is sRGB, from the game's file of its name.</summary>
+    static (byte[] Channels, bool Srgb) GameChannels(DumpFolder dump, string texture, bool picture)
+    {
+        try
+        {
+            byte[] file = dump.Read($"Tex/{texture}.bntx.zs");
+            int brti = (int)BitConverter.ToUInt64(file, (int)BitConverter.ToUInt64(file, 0x28));
+            byte[] channels = file.AsSpan(brti + 0x58, 4).ToArray();
+            if (channels.All(c => c <= 5)) return (channels, (BitConverter.ToUInt32(file, brti + 0x1C) & 0xFF) == 0x06);
+        }
+        catch (Exception e) when (e is ImportException or IOException or ArgumentException or IndexOutOfRangeException) { }
+        return (BntxWriter.AsItIs, picture);
+    }
+
+    /// <summary>The file name the mesh's picture is kept under in the actor's look folder.</summary>
+    public const string TextureName = "mesh.png";
+
+    /// <summary>
+    /// Paints the actor's mesh with the PNG (read first: a file that is not one Forge reads is refused), copied into its
+    /// look folder; null gives it back its part's own textures. Returns the picture's size.
+    /// </summary>
+    public static (int Width, int Height) SetTexture(string projectDir, string actor, string? png)
+    {
+        var look = ActorLooks.Read(projectDir, actor);
+        if (look.Mesh is not { } mesh) throw new InvalidOperationException($"{actor} wears no mesh of yours to paint.");
+        if (png is null)
+        {
+            ActorLooks.Write(projectDir, actor, look with { Mesh = mesh with { Texture = null } });
+            return (0, 0);
+        }
+        var (_, width, height) = PngImage.Decode(File.ReadAllBytes(png), BntxWriter.MostSide);
+        string target = Path.Combine(ActorLooks.Images(projectDir, actor), TextureName);
+        if (!string.Equals(Path.GetFullPath(png), Path.GetFullPath(target), StringComparison.OrdinalIgnoreCase))
+            File.Copy(png, target, overwrite: true);
+        ActorLooks.Write(projectDir, actor, look with { Mesh = mesh with { Texture = TextureName } });
+        return (width, height);
     }
 
     /// <summary>Whether the actor's mesh file has bone weights (a <c>vw</c> line): it bends with the actor's animations.</summary>
@@ -254,11 +401,13 @@ public static class ActorMeshes
         string path = resolved.Path;
         // (a skinned mesh goes, unless chosen, in the part that moves with the most bones: its weights are kept to those)
         bool skinned = geometry.Bones is not null;
-        if (skinned) anchors = anchors.OrderByDescending(item => item.Influences >= 2 ? item.PartBones : -1).ToList();
-        if (Choose(anchors, mesh.Part, skinned && mesh.Part is null ? null : mesh.Bone) is not { } anchor)
-            throw new ImportException($"{actor}'s model has no part with vertices on a single bone to copy the mesh's from");
         var notes = new List<string>();
-        if (skinned) geometry = Skin(resolved.Model, anchor, mesh.Bone ?? anchor.Bone, geometry, notes);
+        if (ChooseFor(anchors, mesh, skinned, notes) is not { } anchor)
+            throw new ImportException($"{actor}'s model has no part with vertices on a single bone to copy the mesh's from");
+        // (a skinned mesh's vertices with no bone of the skeleton move with the bone chosen in its part, else the part's
+        // first, nearest the root: the part's first bone with vertices on it alone was a wrist on Fado's body, 2026-12-22)
+        string home = mesh.Part == anchor.Part && mesh.Bone is not null ? mesh.Bone : "";
+        if (skinned) geometry = Skin(resolved.Model, anchor, home, geometry, notes);
         if (!skinned && mesh.Part is not null && mesh.Bone is not null && (anchor.Part != mesh.Part || anchor.Bone != mesh.Bone))
             notes.Add($"its model has no {mesh.Part} on {mesh.Bone} any more, so the mesh goes in {anchor.Part} on {anchor.Bone}");
 
@@ -282,6 +431,10 @@ public static class ActorMeshes
         for (int s = 0; s < shapes.Count; s++)
             if (s != anchor.Shape) written = BfresGeometryWriter.Empty(written, shapes[s]);
         if (shapes.Count > 1) notes.Add($"its model's other {shapes.Count - 1} parts are not drawn");
+        var textures = new List<(string Path, byte[] Data)>();
+        if (mesh.Texture is not null)
+            written = Paint(dump, resolved.Model, anchor, Path.Combine(ActorLooks.Images(projectDir, actor), mesh.Texture),
+                $"{Path.GetFileName(Path.GetFullPath(projectDir).TrimEnd('\\', '/'))}/{actor}", written, textures, notes);
 
         var components = new Dictionary<string, IReadOnlyDictionary<string, object>>(StringComparer.Ordinal)
         {
@@ -297,6 +450,6 @@ public static class ActorMeshes
             if (fields.Count > 0) rows["ActorInfo"] = fields;
         }
         return new BuiltMesh(path, to, $"romfs/{to}.lspatch", LsPatch.Make(original, written), anchor, geometry,
-            components, rows, notes, Companions(dump, path, project, copy));
+            components, rows, notes, Companions(dump, path, project, copy), textures);
     }
 }

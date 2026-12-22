@@ -544,8 +544,8 @@ public partial class CharacterWorkspace : HSplitContainer
             state.Text = look.Model is { } model ? $"Now: {model}'s model."
                 : look.Mesh is { } mesh ? $"Now: your own mesh ({ActorLooks.Folder}/{actor}/{mesh.File})"
                     + (ActorMeshes.Skinned(_project, actor, mesh)
-                        ? $", skinned to the actor's bones, in {mesh.Part ?? "the part that moves with the most bones"}."
-                        : mesh.Bone is null ? ", on the bone nearest the root." : $", moving with {mesh.Bone} ({mesh.Part}).")
+                        ? ", skinned to the actor's bones" : mesh.Bone is null ? ", on the bone nearest the root" : $", moving with {mesh.Bone} ({mesh.Part})")
+                    + (mesh.Texture is { } painted ? $", painted with {ActorLooks.Folder}/{actor}/{painted}." : ", in its part's own textures.")
                 : look.Skin.Count > 0 ? $"Now: your pictures in place of {look.Skin.Count} of its textures."
                 : "Now: the game's own look.";
             string chosen = Chosen();
@@ -780,26 +780,34 @@ public partial class CharacterWorkspace : HSplitContainer
         openMesh.FileSelected += file => Try(() =>
         {
             string obj = file;
-            string? temp = null;
+            string? temp = null, picture = null, pictureNote = null;
             try
             {
                 if (!file.EndsWith(".obj", StringComparison.OrdinalIgnoreCase))
                 {
                     temp = Path.Combine(Path.GetTempPath(), $"forge-mesh-{Guid.NewGuid():N}.obj");
-                    File.WriteAllText(temp, GltfToObj(file));
+                    var made = GltfToObj(file);
+                    File.WriteAllText(temp, made.Obj);
+                    (picture, pictureNote) = (made.Picture, made.Note);
                     obj = temp;
                 }
                 var had = ActorLooks.Read(_project, actor);
-                var (saved, geometry) = ActorMeshes.Set(_project, actor, obj);
+                var (saved, geometry) = ActorMeshes.Set(_project, actor, obj, picture);
                 if (anchors.Selected >= 0 && anchors.Selected < anchorList.Count && had.Mesh is null)
                     ActorMeshes.SetAnchor(_project, actor, anchorList[anchors.Selected].Part, anchorList[anchors.Selected].Bone);
                 var size = new Vec3(geometry.Max.X - geometry.Min.X, geometry.Max.Y - geometry.Min.Y, geometry.Max.Z - geometry.Min.Z);
                 _status.Text = $"{actor} wears your mesh in your mod: {geometry.Vertices.Count:N0} vertices, {geometry.Triangles:N0} "
                     + $"triangles, {size.X:0.##} by {size.Y:0.##} by {size.Z:0.##} m (copied to {ProjectRelative(saved)})."
                     + (size.Y > 20 || size.Y < 0.05 ? " Its size looks wrong for metres: check the file's units." : "")
-                    + (had.Model is not null || had.Skin.Count > 0 ? " The other model or pictures are no longer used; their files stay." : "");
+                    + (had.Model is not null || had.Skin.Count > 0 ? " The other model or pictures are no longer used; their files stay." : "")
+                    + (picture is not null ? $" Its picture paints it ({ActorLooks.Folder}/{actor}/{ActorMeshes.TextureName})." + pictureNote
+                        : ActorLooks.Read(_project, actor).Mesh?.Texture is { } kept ? $" It keeps your picture {kept}." : "");
             }
-            finally { if (temp is not null && File.Exists(temp)) File.Delete(temp); }
+            finally
+            {
+                if (temp is not null && File.Exists(temp)) File.Delete(temp);
+                if (picture is not null && File.Exists(picture)) File.Delete(picture);
+            }
             Refill();
         });
         var useMesh = new Godot.Button
@@ -810,6 +818,42 @@ public partial class CharacterWorkspace : HSplitContainer
                 + "the bone chosen beside. It needs a Longshot from 2026-12-18 on.",
         };
         useMesh.Pressed += () => openMesh.PopupCenteredRatio(0.6f);
+        var openPaint = new EditorFileDialog
+        {
+            Title = "Choose your mesh's picture",
+            Access = EditorFileDialog.AccessEnum.Filesystem, FileMode = EditorFileDialog.FileModeEnum.OpenFile,
+            Filters = ["*.png ; PNG pictures"],
+        };
+        openPaint.FileSelected += file => Try(() =>
+        {
+            var (width, height) = ActorMeshes.SetTexture(_project, actor, file);
+            _status.Text = $"Your mesh is painted with {Path.GetFileName(file)} ({width} by {height}, copied to "
+                + $"{ActorLooks.Folder}/{actor}/{ActorMeshes.TextureName}), by its texture coordinates.";
+            Refill();
+        });
+        var paint = new Godot.Button
+        {
+            Text = "Paint your mesh with a PNG…",
+            TooltipText = "Your picture as the mesh's colours, laid on by its texture coordinates (a glTF's own picture is "
+                + "taken when you choose the glTF). The part's other maps (normals, roughness, shading) are made flat.",
+        };
+        paint.Pressed += () => Try(() =>
+        {
+            if (ActorLooks.Read(_project, actor).Mesh is null) throw new InvalidOperationException("Choose your mesh first.");
+            openPaint.PopupCenteredRatio(0.6f);
+        });
+        var unpaint = new Godot.Button
+        {
+            Text = "Your mesh in its part's own textures",
+            TooltipText = "Drops your picture: the mesh is drawn with the textures of the part it is written into.",
+        };
+        unpaint.Pressed += () => Try(() =>
+        {
+            if (ActorLooks.Read(_project, actor).Mesh is null) return;
+            ActorMeshes.SetTexture(_project, actor, null);
+            _status.Text = "Your mesh is drawn with its part's own textures; the picture's file stays.";
+            Refill();
+        });
 
         var modelRow = new HFlowContainer();
         modelRow.AddChild(use);
@@ -828,12 +872,16 @@ public partial class CharacterWorkspace : HSplitContainer
         Into.AddChild(Wrapped("A glTF rigged to this actor's skeleton bends with its animations: save the skeleton with \"Save "
             + "the model for Blender…\" under Animations, bind your mesh to its bones in your program (keep their names and rest "
             + "pose), and choose the glTF here. Any other mesh is rigid: it moves and turns with the bone chosen below. The "
-            + "model's other parts are not drawn."));
+            + "model's other parts are not drawn. A glTF's picture (its first material's) paints the mesh, or choose a PNG: "
+            + "it is laid on by the mesh's texture coordinates."));
         Into.AddChild(anchors);
         var meshRow = new HFlowContainer();
         meshRow.AddChild(useMesh);
+        meshRow.AddChild(paint);
+        meshRow.AddChild(unpaint);
         Into.AddChild(meshRow);
         Into.AddChild(openMesh);
+        Into.AddChild(openPaint);
         FillAnchors();
         Refill();
     }
@@ -845,10 +893,11 @@ public partial class CharacterWorkspace : HSplitContainer
     /// weights (<c>vw</c> lines) for the export to find in the actor's skeleton. A mesh with no skin, in a file with one,
     /// has no bones: it moves with the bone chosen for the mesh.
     /// </summary>
-    static string GltfToObj(string path)
+    static (string Obj, string? Picture, string? Note) GltfToObj(string path)
     {
         var document = new GltfDocument();
-        var state = new GltfState();
+        // (its pictures kept in memory: extracted, Godot would write them beside the file)
+        var state = new GltfState { HandleBinaryImage = (int)GltfState.HandleBinaryEmbedAsUncompressed };
         if (document.AppendFromFile(path, state) != Error.Ok) throw new InvalidOperationException($"{Path.GetFileName(path)} could not be read as glTF.");
         var root = document.GenerateScene(state);
         var positions = new List<Vec3>();
@@ -857,6 +906,10 @@ public partial class CharacterWorkspace : HSplitContainer
         var triangles = new List<int>();
         var bones = new List<IReadOnlyList<(string Bone, double Weight)>>();
         bool skinned = false;
+        // (the picture: the first material's albedo texture, else its colour; how many materials there were)
+        Image? picture = null;
+        Color? colour = null;
+        var materials = new HashSet<Material>();
         static Transform3D Placed(Node node)
         {
             var transform = Transform3D.Identity;
@@ -866,6 +919,25 @@ public partial class CharacterWorkspace : HSplitContainer
         }
         try
         {
+            // (in the editor, a glTF's meshes come as importer meshes: each made the mesh it stands for, in its place)
+            void Convert(Node node)
+            {
+                foreach (var child in node.GetChildren()) Convert(child);
+                if (node is not ImporterMeshInstance3D { Mesh: { } importer } from || node.GetParent() is not { } parent) return;
+                var made = new MeshInstance3D
+                {
+                    Name = from.Name, Transform = from.Transform, Mesh = importer.GetMesh(), Skin = from.Skin,
+                    Skeleton = from.SkeletonPath,
+                };
+                foreach (var child in from.GetChildren()) child.Reparent(made, keepGlobalTransform: false);
+                int at = from.GetIndex();
+                parent.RemoveChild(from);
+                parent.AddChild(made);
+                parent.MoveChild(made, at);
+                from.Free();
+            }
+            Convert(root);
+
             void Walk(Node node, Transform3D parent)
             {
                 var transform = node is Node3D spatial ? parent * spatial.Transform : parent;
@@ -873,6 +945,16 @@ public partial class CharacterWorkspace : HSplitContainer
                     for (int surface = 0; surface < mesh.GetSurfaceCount(); surface++)
                     {
                         var arrays = mesh.SurfaceGetArrays(surface);
+                        if (((MeshInstance3D)node).GetActiveMaterial(surface) is BaseMaterial3D material && materials.Add(material))
+                        {
+                            if (picture is null && material.AlbedoTexture?.GetImage() is { } image)
+                            {
+                                picture = (Image)image.Duplicate();
+                                if (picture.IsCompressed()) picture.Decompress();
+                                picture.Convert(Image.Format.Rgba8);
+                            }
+                            colour ??= material.AlbedoColor;
+                        }
                         if (mesh is ArrayMesh array && array.SurfaceGetPrimitiveType(surface) != Mesh.PrimitiveType.Triangles) continue;
                         var vertices = arrays[(int)Mesh.ArrayType.Vertex].AsVector3Array();
                         var normal = arrays[(int)Mesh.ArrayType.Normal].AsVector3Array();
@@ -947,9 +1029,24 @@ public partial class CharacterWorkspace : HSplitContainer
             Walk(root, Transform3D.Identity);
         }
         finally { root.Free(); }
-        if (triangles.Count == 0) throw new InvalidOperationException($"{Path.GetFileName(path)} has no triangle meshes.");
-        return ObjMesh.Write(positions, normals, uvs, triangles, $"Made by Ocarina Forge from {Path.GetFileName(path)}.",
-            skinned ? bones : null);
+        if (triangles.Count == 0) throw new InvalidOperationException($"{Path.GetFileName(path)} has no triangle meshes, so the mesh you had is kept. "
+            + "Exporting from Blender with \"Selected Objects\", select the mesh as well as the armature.");
+        string? png = null, note = null;
+        if (picture is null && colour is { } plain && plain != Colors.White)
+        {
+            // (a material with a colour and no texture: a picture of that colour)
+            picture = Image.CreateEmpty(4, 4, false, Image.Format.Rgba8);
+            picture.Fill(plain);
+        }
+        if (picture is not null)
+        {
+            png = Path.Combine(Path.GetTempPath(), $"forge-picture-{Guid.NewGuid():N}.png");
+            if (picture.SavePng(png) != Error.Ok) png = null;
+            else if (materials.Count > 1)
+                note = $" It has {materials.Count} materials: the mesh is painted with the first's picture, by its texture coordinates.";
+        }
+        return (ObjMesh.Write(positions, normals, uvs, triangles, $"Made by Ocarina Forge from {Path.GetFileName(path)}.",
+            skinned ? bones : null), png, note);
     }
 
     static string Capital(string text) => text.Length == 0 ? text : char.ToUpperInvariant(text[0]) + text[1..];
