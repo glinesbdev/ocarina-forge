@@ -104,7 +104,8 @@ public sealed class Reuse
     }
 
     /// <summary>
-    /// The actors among these files whose models are to be imported again for <see cref="ProjectPlan.RigVersion"/>.
+    /// The actors among these files whose models are to be imported again for
+    /// <see cref="ProjectPlan.TintVersion"/> or <see cref="ProjectPlan.RigVersion"/>.
     /// </summary>
     public IEnumerable<string> Outdated(IReadOnlyDictionary<string, ManifestEntry> files) => files
         .Where(pair => pair.Value.Kind == "model" && ModelFolder(pair.Key) is not null && Outdated(pair.Key, pair.Value, files))
@@ -112,12 +113,13 @@ public sealed class Reuse
         .ToList();
 
     /// <summary>
-    /// Whether a model was written before the current way of writing rigs, and is one that way changes. Told from
-    /// what the project holds, since a manifest from before versions were recorded says nothing.
+    /// Whether a model was written before the current way of writing colours, or before that of writing rigs and is
+    /// one that way changes. The second is told from what the project holds, since a manifest from before versions were recorded says nothing.
     /// </summary>
     bool Outdated(string scene, ManifestEntry model, IReadOnlyDictionary<string, ManifestEntry> files)
     {
-        if (model.Version?.Contains(ProjectPlan.RigVersion, StringComparison.Ordinal) == true) return false;
+        if (model.Version?.Contains(ProjectPlan.TintVersion, StringComparison.Ordinal) != true) return true;
+        if (model.Version.Contains(ProjectPlan.RigVersion, StringComparison.Ordinal)) return false;
         string folder = ModelFolder(scene)!;
         if (files.ContainsKey(ProjectPaths.Animations(folder.Split('/')[^1]))) return true;
         string disk = ProjectPaths.Disk(_project, scene);

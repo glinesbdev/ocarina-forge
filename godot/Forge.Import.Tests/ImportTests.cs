@@ -248,10 +248,15 @@ public class ImportTests
             Assert.NotNull(field.Terrain);
             Assert.InRange(field.Terrain!.Positions.Max(point => point.Y), 49.9, 50.1);
             string cache = Path.Combine(root, "cache", "field.ofm");
+            model.Parts[0].Tint = new Vec3(0.5, 0.25, 2);
+            model.Parts[1].VertexTint = [new Vec3(1, 0.5, 0), new Vec3(0, 0, 1)];
             ImportCache.Save(cache, field);
             var loaded = ImportCache.TryLoad(cache);
             Assert.NotNull(loaded);
             Assert.Equal(field.Actors.Count, loaded!.Actors.Count);
+            Assert.Equal(model.Parts[0].Tint, loaded.Actors[0].Model!.Parts[0].Tint);
+            Assert.Equal(model.Parts[1].VertexTint, loaded.Actors[0].Model!.Parts[1].VertexTint);
+            Assert.Null(loaded.Actors[0].Model!.Parts[1].Tint);
             Assert.Equal(field.Terrain.Positions.Count, loaded.Terrain!.Positions.Count);
         }
         finally

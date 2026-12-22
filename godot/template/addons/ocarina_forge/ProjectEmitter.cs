@@ -469,6 +469,9 @@ public static partial class ProjectEmitter
             }
             // Godot reads an albedo picture as sRGB by itself. AlbedoTextureForceSrgb would convert it a second time.
             material.AlbedoTexture = texture;
+            // Godot takes a material's colour as sRGB and a vertex's as linear. The game's are both linear.
+            if (part.Tint is { } tint) material.AlbedoColor = new Color((float)tint.X, (float)tint.Y, (float)tint.Z).LinearToSrgb();
+            material.VertexColorUseAsAlbedo = part.VertexTint is not null;
         }
         if (material.AlbedoTexture is null)
         {
@@ -1247,6 +1250,8 @@ public static partial class ProjectEmitter
                 colors[i] = new Color(mix, (part.MaterialCorner?[i] ?? 0) / 2f, 0, 1);
             }
         }
+        else if (part.VertexTint is { } tint && tint.Count == part.Positions.Count)
+            colors = tint.Select(colour => new Color((float)colour.X, (float)colour.Y, (float)colour.Z)).ToArray();
         var arrays = new Godot.Collections.Array();
         arrays.Resize((int)Mesh.ArrayType.Max);
         arrays[(int)Mesh.ArrayType.Vertex] = vertices;

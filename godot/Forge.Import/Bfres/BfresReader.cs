@@ -256,6 +256,7 @@ public static class BfresReader
             else if (undecoded > 0) notes.Add($"{undecoded} shapes use FSHP flag 0x10 and were not decoded");
             else if (parts.Count == 0) notes.Add($"{(name.Length == 0 ? fallback : name)}: no drawable shape");
             ShapeFilter.Hide(parts);
+            MaterialTint.Settle(parts);
             notes.AddRange(_skinNotes);
             return (new ImportedModel
             {
@@ -470,7 +471,9 @@ public static class BfresReader
                 if (texture.Length == 0 && sampler.Length == 0) continue;
                 binds.Add((sampler, texture));
             }
-            return Finish(name, binds, states);
+            var view = Finish(name, binds, states);
+            (view.Tint, view.VertexTint) = MaterialTint.Read(_data, at);
+            return view;
         }
 
         MaterialView Finish(string name, List<(string, string)> binds, List<string> states)
@@ -597,7 +600,8 @@ public static class BfresReader
                                 weights = RigidSkin(boneIndex, bones.Count, positions.Count);
                             var uvs = level.UvSets.Count == 0 ? null : level.UvSets[0].Select(item => new Vec2(item.U, item.V)).ToList();
                             var normals = level.Normals.Count == 0 ? null : level.Normals.Select(item => new Vec3(item.X, item.Y, item.Z)).ToList();
-                            var meshlet = PartFrom(name, positions, level.Indices, uvs, normals, material, materialIndex, level.Number, weights);
+                            var meshlet = PartFrom(name, positions, level.Indices, uvs, normals, material, materialIndex, level.Number, weights,
+                                level.Colors?.Select(item => new Vec3(item.R, item.G, item.B)).ToList());
                             meshlet.SkinCount = skinCount;
                             meshlet.ShapeBones = shapeBones;
                             made.Add(meshlet);
@@ -618,12 +622,13 @@ public static class BfresReader
             if (positions2.Count == 0 || lod.Indices.Count == 0)
                 return (new List<ImportedPart>(), end, (flags & 0x10) != 0);
             var normals2 = ReadNormals(fvtx, positions2.Count);
+            var colours2 = material?.VertexTint == true ? ReadColours(fvtx, positions2.Count) : null;
             var weights2 = SkinOf(fvtx, positions2.Count, skinCount, boneIndex, bones, out string unskinned);
             if (unskinned.Length > 0)
                 _skinNotes.Add($"{name}: its bone weights could not be read ({unskinned}), so it does not follow the skeleton");
             var made2 = new List<ImportedPart>
             {
-                Tag(PartFrom(name, positions2, lod.Indices, uvs2, normals2, material, materialIndex, 0, weights2), skinCount, shapeBones),
+                Tag(PartFrom(name, positions2, lod.Indices, uvs2, normals2, material, materialIndex, 0, weights2, colours2), skinCount, shapeBones),
             };
             if (meshCount > 1)
             {
@@ -647,7 +652,7 @@ public static class BfresReader
                     catch (ImportException) { continue; }
                 }
                 if (best is not null)
-                    made2.Add(Tag(PartFrom(name, best.Value.Pos, best.Value.Idx, best.Value.Uv, best.Value.Normal, material, materialIndex, bestLevel, best.Value.Weights), skinCount, shapeBones));
+                    made2.Add(Tag(PartFrom(name, best.Value.Pos, best.Value.Idx, best.Value.Uv, best.Value.Normal, material, materialIndex, bestLevel, best.Value.Weights, colours2), skinCount, shapeBones));
             }
             return (made2, end, false);
         }
@@ -859,6 +864,25 @@ public static class BfresReader
             return normals;
         }
 
+        /// <summary>The first vertex colour, as stored (linear).</summary>
+        static List<Vec3>? ReadColours(FvtxBuffer fvtx, int count)
+        {
+            var attribute = Attr(fvtx, "_c0", "c0");
+            if (attribute is null) return null;
+            var colours = new List<Vec3>(count);
+            try
+            {
+                for (int index = 0; index < count; index++)
+                {
+                    var raw = Decode(fvtx, attribute, index);
+                    if (raw.Length < 3) return null;
+                    colours.Add(new Vec3(raw[0], raw[1], raw[2]));
+                }
+            }
+            catch (ImportException) { return null; }
+            return colours;
+        }
+
         static double[] Decode(FvtxBuffer fvtx, Attribute attribute, int index)
         {
             if (attribute.Buffer >= fvtx.Buffers.Length)
@@ -1026,7 +1050,7 @@ public static class BfresReader
 
         static ImportedPart PartFrom(
             string name, List<Vec3> positions, List<int> indices, List<Vec2>? uvs, List<Vec3>? normals,
-            MaterialView? material, int materialIndex, int lod, List<VertexSkin>? weights = null)
+            MaterialView? material, int materialIndex, int lod, List<VertexSkin>? weights = null, List<Vec3>? colours = null)
         {
             string sampler = "", texture = "", overlay = "";
             if (material is not null && material.Albedo.Count > 0)
@@ -1038,8 +1062,12 @@ public static class BfresReader
             string materialName = material?.Name ?? "";
             string omit = ShapeFilter.OmitReason(name, materialName);
             normals ??= positions.Count > 0 ? MeshNormals.Generate(positions, indices) : null;
+            // The formulas that are understood tint the lower picture. A part drawn with another one keeps its own colour.
+            bool tinted = material is not null && sampler == "_a0";
             return new ImportedPart
             {
+                Tint = tinted ? material!.Tint : null,
+                VertexTint = tinted && material!.VertexTint && colours?.Count == positions.Count ? colours : null,
                 Name = name,
                 Lod = lod,
                 Positions = positions,
@@ -1095,6 +1123,8 @@ public static class BfresReader
         public List<(string Sampler, string Texture)> Albedo { get; }
         public string Alpha { get; }
         public bool DoubleSided { get; }
+        public Vec3? Tint { get; set; }
+        public bool VertexTint { get; set; }
 
         public MaterialView(string name)
             : this(name, new List<(string, string)>(), new List<(string, string)>(), "opaque", true) { }

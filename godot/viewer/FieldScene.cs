@@ -184,6 +184,8 @@ public static class FieldScene
                 colors[i] = new Color(mix, (part.MaterialCorner?[i] ?? 0) / 2f, 0, 1);
             }
         }
+        else if (part.VertexTint is { } tint && tint.Count == part.Positions.Count)
+            colors = tint.Select(colour => new Color((float)colour.X, (float)colour.Y, (float)colour.Z)).ToArray();
         var arrays = new Godot.Collections.Array();
         arrays.Resize((int)Mesh.ArrayType.Max);
         arrays[(int)Mesh.ArrayType.Vertex] = vertices;
@@ -199,7 +201,7 @@ public static class FieldScene
 
     static Material MakeMaterial(ImportedPart part, Dictionary<string, CompressedTexture> textures, Dictionary<string, Texture2D> uploaded, Dictionary<string, Material> cache, LoadReport report)
     {
-        string key = part.Water ? "water" : $"{part.Alpha}|{part.DoubleSided}|{part.Texture}";
+        string key = part.Water ? "water" : $"{part.Alpha}|{part.DoubleSided}|{part.Texture}|{part.Tint}|{part.VertexTint is not null}";
         if (cache.TryGetValue(key, out var existing)) return existing;
         var material = new StandardMaterial3D { Roughness = 0.85f };
         if (part.Water)
@@ -225,7 +227,11 @@ public static class FieldScene
             {
                 var texture = Upload(image, uploaded, report);
                 if (texture is not null)
+                {
                     material.AlbedoTexture = texture;
+                    if (part.Tint is { } tint) material.AlbedoColor = new Color((float)tint.X, (float)tint.Y, (float)tint.Z).LinearToSrgb();
+                    material.VertexColorUseAsAlbedo = part.VertexTint is not null;
+                }
             }
             if (material.AlbedoTexture is null)
             {

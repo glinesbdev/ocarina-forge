@@ -23,6 +23,10 @@ public sealed class ImportedPart
     public bool DoubleSided { get; init; } = true;
     public List<(string Sampler, string Texture)> Binds { get; init; } = new();
     public string OmitReason { get; set; } = "";
+    /// <summary>Linear colour the base picture is multiplied by. Null when the material has none.</summary>
+    public Vec3? Tint { get; set; }
+    /// <summary>The same, per vertex, from 0 to 1. It multiplies <see cref="Tint"/>.</summary>
+    public List<Vec3>? VertexTint { get; set; }
     /// <summary>Second MaterialAlb index. -1 means there is no blend partner.</summary>
     public List<int>? MaterialLayerB { get; set; }
     /// <summary>Blend toward <see cref="MaterialLayerB"/>, 0 on material A.</summary>

@@ -32,7 +32,7 @@ Packed meshlets (FSHP flag `0x10`) are decoded for skin count 0. Any other skin 
 
 ## Materials and textures
 
-Each material becomes a `StandardMaterial3D` (opaque, alpha, or scissor). Water is one shared unshaded material. A missing albedo uses the same flat colour as the viewer. Godot reads every albedo picture as sRGB by itself, so nothing else is set: `albedo_texture_force_srgb`, which Forge set until 2026-12-22, converts it a second time (measured in Godot 4.7.2: 0.50 showed as 0.21 and 0.30 as 0.07, with RGBA8, BC1, and BC7), and dark colours came out black. The block is still uploaded as BPTC. `_a1`, roughness, metal, emission, and const-colour tints are not written.
+Each material becomes a `StandardMaterial3D` (opaque, alpha, or scissor). Water is one shared unshaded material. A missing albedo uses the same flat colour as the viewer. Godot reads every albedo picture as sRGB by itself, so nothing else is set: `albedo_texture_force_srgb`, which Forge set until 2026-12-22, converts it a second time (measured in Godot 4.7.2: 0.50 showed as 0.21 and 0.30 as 0.07, with RGBA8, BC1, and BC7), and dark colours came out black. The block is still uploaded as BPTC. A material's tint becomes its `albedo_color`, or vertex colours, where its shader formula is understood ([formats.md](formats.md#bfres-materials-version-10)). `_a1`, roughness, metal, and emission are not written.
 
 `TextureLibrary` looks up a name in this order: an exact `Tex/<name>` file, a pack member, a `Model/*.Tex.bfres` companion, then a stem of at least 6 characters that sits inside the other name. At most eight files are opened for that last step. A gyaml ending in `_DropFixed_<digits>`, `_<digits>`, or a single trailing letter (the remainder at least 8 characters) is also looked up without that suffix.
 
@@ -74,7 +74,7 @@ The map plan also tracks Hyrule Field's stitched navigation bakes and their Godo
 
 - A file whose shape tables do not confirm the palette has its skin index chosen by a score. A reading that does not move the sampled bones can win while the mesh still sits on the wrong bone. No model in the dump is in that case. `skin-check` passing is not a look at the mesh.
 - `.bfres.mc` models are not read.
-- Importer ids are `godot-project-7` (manifest) and `godot-spike-15` (viewer cache). A skin or mesh change that forgets to bump the id, or an output version in `ProjectPlan`, leaves the previous Godot files in place. Rigged models carry `ProjectPlan.RigVersion`, and a build imports the ones from before it again without rewriting their maps.
+- Importer ids are `godot-project-7` (manifest) and `godot-spike-16` (viewer cache). A skin or mesh change that forgets to bump the id, or an output version in `ProjectPlan`, leaves the previous Godot files in place. Every model carries `ProjectPlan.TintVersion` and rigged ones `ProjectPlan.RigVersion`, and a build imports the ones from before it again without rewriting their maps.
 - Playback at 30 fps, linear samples of cubic curves, and the dropped retarget scale will drift from the game on a long clip.
 - The stem search opens at most eight files. A shared albedo whose name shares no 6-character stem still misses.
 - Terrain size is capped at a long edge of 1024. The in-game textures are larger.

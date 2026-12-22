@@ -78,6 +78,12 @@ public static class ProjectPlan
     public const string RigVersion = "bfres-rig-binding-2";
 
     /// <summary>
+    /// How a model's colours are written. A model from before this version is imported again, whatever it is: its
+    /// project files do not say whether the game's own file has a tint.
+    /// </summary>
+    public const string TintVersion = "bfres-tint-1";
+
+    /// <summary>
     /// The texture paths a project has already given out, by source. Maps added later must not take them: a model
     /// that is not written again keeps pointing at its texture's path.
     /// </summary>
@@ -124,7 +130,7 @@ public static class ProjectPlan
                 if (source.Length > 0) sources.Add(source);
             var drawnParts = model.Parts.Where(ProjectPaths.Drawn).ToArray();
             bool hasUvs = drawnParts.Any(part => part.Uvs is { Count: > 0 } && part.Uvs.Count == part.Positions.Count);
-            string? outputVersion = hasUvs ? "bfres-uv-origin-1" : null;
+            string outputVersion = (hasUvs ? "bfres-uv-origin-1|" : "") + TintVersion;
             if (Rigged(model)) outputVersion += "|" + RigVersion;
             if (model.Parts.Any(part => part.Water || LegacyWaterName(part.Name) || LegacyWaterName(part.Material))) outputVersion += "|" + WaterVersion;
             string hash = SourceHash.Of(dump, sources, outputVersion);
@@ -177,7 +183,7 @@ public static class ProjectPlan
                 Hash = hash,
                 Sources = sources.Distinct(StringComparer.Ordinal).OrderBy(item => item, StringComparer.Ordinal).ToList(),
                 Outputs = outputs,
-                Version = outputVersion ?? "",
+                Version = outputVersion,
                 TexturePaths = texturePaths,
                 MaterialPaths = materialPaths,
                 Current = current,
