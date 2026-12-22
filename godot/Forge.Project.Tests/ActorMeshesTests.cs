@@ -220,6 +220,23 @@ public sealed class ActorMeshesTests : IDisposable
     }
 
     [Fact]
+    public void AMeshsChangesAreMadeInFilesOfItsOwn()
+    {
+        // (a file of the actor's own name may be in other actors' packs too, and the game loads it once, from any of them)
+        string module = ActorChanges.Module([
+            new ActorChange("Obj_Zz", Copied: new Dictionary<string, IReadOnlyDictionary<string, object>>
+            {
+                ["Physics"] = new Dictionary<string, object> { ["ControllerSetPath/A"] = 1.5 },
+                ["ModelInfo"] = new Dictionary<string, object> { ["ModelProjectName"] = "Forge_Obj_Zz" },
+            }),
+            new ActorChange("Obj_Zz", Components: new Dictionary<string, IReadOnlyDictionary<string, object>>
+                { ["AttentionSender"] = new Dictionary<string, object> { ["ClientList/0"] = "Zz" } })]);
+        Assert.Contains("changeActor({ actor: \"Obj_Zz\", components: { AttentionSender: { \"ClientList/0\": \"Zz\" } }, "
+            + "add: [{ ref: \"ModelInfoRef\", from: \"Obj_Zz\", set: { \"ModelProjectName\": \"Forge_Obj_Zz\" } }, "
+            + "{ ref: \"PhysicsRef\", from: \"Obj_Zz\", set: { \"ControllerSetPath/A\": 1.5 } }] });", module);
+    }
+
+    [Fact]
     public void TheModuleCopiesTheModelThenChangesTheActor()
     {
         string module = ActorChanges.Module([new ActorChange("Npc_Zz",
