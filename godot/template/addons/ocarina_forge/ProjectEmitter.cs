@@ -64,12 +64,14 @@ public static partial class ProjectEmitter
             var existing = ManifestStore.Load(projectDir) ?? new ManifestDocument();
             if (MaterialColours.Correct(projectDir, existing) is > 0 and int corrected)
                 GD.Print($"generate corrected the colours of {corrected} materials");
+            if (MapSky.Add(projectDir, existing) is > 0 and int skies) GD.Print($"generate gave {skies} maps a sky");
             var textureOwners = ProjectPlan.TextureOwners(existing);
             string run = DateTime.Now.ToString("yyyyMMdd-HHmmss", System.Globalization.CultureInfo.InvariantCulture);
             string selectedBanc = FieldLoader.FindBanc(dump, request.Banc)!;
             var manifest = new ManifestDocument
             {
                 Dump = dump.Root, Banc = selectedBanc, Summary = existing.Summary, ColoursCorrected = existing.ColoursCorrected,
+                SkiesAdded = existing.SkiesAdded,
             };
             // What was there before this run, for saving progress as it goes.
             var held = existing.Importer == ProjectPlan.ImporterVersion
@@ -147,6 +149,7 @@ public static partial class ProjectEmitter
             Banc = manifest.Banc,
             Summary = manifest.Summary,
             ColoursCorrected = manifest.ColoursCorrected,
+            SkiesAdded = manifest.SkiesAdded,
             Files = new Dictionary<string, ManifestEntry>(held),
         };
         foreach (var (path, entry) in manifest.Files) progress.Files[path] = entry;
@@ -1111,9 +1114,25 @@ public static partial class ProjectEmitter
 
     static Godot.Environment AddRig(Node3D root)
     {
+        static Color Colour(string text)
+        {
+            var parts = text.Split(',').Select(part => float.Parse(part, System.Globalization.CultureInfo.InvariantCulture)).ToArray();
+            return new Color(parts[0], parts[1], parts[2]);
+        }
         var environment = new Godot.Environment
         {
-            BackgroundMode = Godot.Environment.BGMode.Color,
+            BackgroundMode = Godot.Environment.BGMode.Sky,
+            Sky = new Sky
+            {
+                RadianceSize = Sky.RadianceSizeEnum.Size128,
+                SkyMaterial = new ProceduralSkyMaterial
+                {
+                    SkyTopColor = Colour(MapSky.Top), SkyHorizonColor = Colour(MapSky.Horizon),
+                    GroundBottomColor = Colour(MapSky.Ground), GroundHorizonColor = Colour(MapSky.Horizon),
+                    // The sun of the editor stands where it lights the map well, not where one would look for it.
+                    SunAngleMax = 0,
+                },
+            },
             BackgroundColor = new Color(EditorRig.BackgroundR, EditorRig.BackgroundG, EditorRig.BackgroundB),
             AmbientLightSource = Godot.Environment.AmbientSource.Color,
             AmbientLightColor = new Color(EditorRig.AmbientR, EditorRig.AmbientG, EditorRig.AmbientB),

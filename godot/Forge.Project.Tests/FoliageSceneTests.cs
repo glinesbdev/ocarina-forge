@@ -29,6 +29,8 @@ public sealed class FoliageSceneTests
             Assert.True(Generator.BuildSelected(dump, project, [map], godot, ProjectScaffold.FindTemplate(null),
                 log.Enqueue) == 0, string.Join(Environment.NewLine, log));
             Assert.True(ManifestStore.Load(project)!.ColoursCorrected);
+            Assert.True(ManifestStore.Load(project)!.SkiesAdded);
+            Assert.Contains("type=\"ProceduralSkyMaterial\"", File.ReadAllText(ProjectPaths.Disk(project, MapPaths.ForBanc(map).Scene)));
             var materials = Directory.GetFiles(Path.Combine(project, "models"), "*.tres", SearchOption.AllDirectories);
             Assert.NotEmpty(materials);
             Assert.All(materials, file => Assert.DoesNotContain("force_srgb", File.ReadAllText(file)));
