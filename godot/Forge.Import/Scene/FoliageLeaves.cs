@@ -35,6 +35,10 @@ public static class FoliageLeaves
     /// <summary>How much light comes through a leaf in the previews, 0 to 1. Chosen by eye, not read from the game.</summary>
     public const float Backlight = 0.5f;
 
+    /// <summary>Whether light comes through a part: a leaf, a flower, or a green stem, but not bark.</summary>
+    public static bool LetsLightThrough(ImportedPart part) =>
+        part.Alpha == "mask" || part.Texture.Contains("Stem", StringComparison.Ordinal);
+
     /// <summary>The <c>ShapeType</c> of a flower that stands along its stem: the MurmurHash3 of its name, <c>Long</c>.</summary>
     public const uint LongFlower = 0x6D6DEE79;
 
@@ -189,14 +193,14 @@ public static class FoliageLeaves
                     one.Size * blade * held.Size * clump, aspect);
         }
         return Parts((cards, "leaves", leafTexture),
-            (Wood(branchTree, twigs, Number(branch, "BoneWidthScale", 0.03) * branchRoot / 2), "twigs", barkTexture));
+            (Wood(branchTree, twigs, branch, branchRoot), "twigs", barkTexture));
     }
 
     /// <summary>
     /// The meshes of a plant that stands on its own: leaves, stalks, and flowers. What <see cref="Build"/> leaves out
     /// is left out here too.
     /// </summary>
-    internal static List<ImportedPart> BuildPlant(Dictionary<string, object?> plant, ShootTree tree,
+    public static List<ImportedPart> BuildPlant(Dictionary<string, object?> plant, ShootTree tree,
         Dictionary<string, object?>? flower, string leafTexture, string stalkTexture, string flowerTexture)
     {
         double root = Number(plant, "RootSizeScale");
@@ -218,7 +222,7 @@ public static class FoliageLeaves
                 else flowers.Bloom(foot, x, y, z, width, height);
             }
         return Parts((cards, "leaves", leafTexture),
-            (Wood(tree, stalks, Number(plant, "BoneWidthScale", 0.03) * root / 2), "twigs", stalkTexture),
+            (Wood(tree, stalks, plant, root), "twigs", stalkTexture),
             (flowers, "flowers", flowerTexture));
     }
 
@@ -226,16 +230,29 @@ public static class FoliageLeaves
         .Where(one => one.Shape.Indices.Count > 0)
         .Select(one => one.Shape.Part(one.Name, one.Texture, one.Name == "twigs" ? "opaque" : "mask")).ToList();
 
-    static Shape Wood(ShootTree tree, List<(Vec3 Start, Vec3 End)> twigs, double width)
+    static Shape Wood(ShootTree tree, List<(Vec3 Start, Vec3 End)> twigs, Dictionary<string, object?> values, double root)
     {
+        double width = Number(values, "BoneWidthScale", 0.03) * root / 2;
+        double rate = Number(values, "BoneThinningRate"), from = Number(values, "BoneThinningLen"),
+            over = Math.Max(Number(values, "BoneThinningRange"), 1e-6);
+        // How far along the shoot a twig ends, in the tree's own lengths.
+        var ends = new double[twigs.Count];
         var wood = new Shape();
         for (int i = 0; i < twigs.Count; i++)
         {
-            int depth = 0;
-            for (int up = tree.Bones[i].Parent; up >= 0; up = tree.Bones[up].Parent) depth++;
-            wood.Twig(twigs[i].Start, twigs[i].End, width / (1 + depth * 0.35), width / (1 + (depth + 1) * 0.35));
+            int depth = 0, parent = tree.Bones[i].Parent;
+            for (int up = parent; up >= 0; up = tree.Bones[up].Parent) depth++;
+            double start = parent < 0 ? 0 : ends[parent];
+            ends[i] = start + tree.Bones[i].Length;
+            // A first twig that is thin before it ends is thin from its foot. The violets ask for a stem 18 cm wide
+            // that is a twentieth of it 10 cm on, and one cone between the twig's ends would be a black lump.
+            if (parent < 0 && ends[i] > from + over + 1e-6) start = ends[i];
+            wood.Twig(twigs[i].Start, twigs[i].End, Width(depth, start), Width(depth + 1, ends[i]));
         }
         return wood;
+
+        double Width(int depth, double along) =>
+            width * Math.Min(1 / (1 + depth * 0.35), 1 + (rate - 1) * Math.Clamp((along - from) / over, 0, 1));
     }
 
     static List<(Vec3 Start, Vec3 End)> Grow(ShootTree tree, double scale)

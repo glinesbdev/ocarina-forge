@@ -615,7 +615,10 @@ public static partial class ProjectEmitter
             {
                 material.Transparency = BaseMaterial3D.TransparencyEnum.AlphaScissor;
                 material.AlphaScissorThreshold = (float)part.Cutoff;
-                // Light comes through a leaf. Without it, one that faces away from the sun is black.
+            }
+            if (FoliageLeaves.LetsLightThrough(part))
+            {
+                // Without it, one that faces away from the sun is black.
                 material.BacklightEnabled = true;
                 material.Backlight = new Color(FoliageLeaves.Backlight, FoliageLeaves.Backlight, FoliageLeaves.Backlight);
             }

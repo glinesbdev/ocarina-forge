@@ -148,6 +148,27 @@ public class FoliageTests
         Assert.Contains("Foliage/ResFlower/Test_Plant.game__foliage__ResFlower.bgyml", foliage.Sources);
     });
 
+    /// <summary>The widest a plant's one stalk is, at its foot and at its end. It is 1 long, before a scale of 2.</summary>
+    static (double Foot, double End) Stalk(params (string Key, float Value)[] thinning)
+    {
+        var plant = new Dictionary<string, object?> { ["BoneWidthScale"] = 0.2f, ["BoneLengthScale"] = 1f, ["RootSizeScale"] = 2f };
+        foreach (var (key, value) in thinning) plant[key] = value;
+        var tree = ShootTree.Read(SyntheticDump.ShootTreeBytes(1, 1, [(Root, 127, 254, 127, 255)], []));
+        var stalk = Assert.Single(FoliageLeaves.BuildPlant(plant, tree, null, "", "", ""));
+        double Radius(bool foot) => Math.Round(stalk.Positions.Where(at => at.Y < 1 == foot)
+            .Max(at => Math.Sqrt(at.X * at.X + at.Z * at.Z)), 3);
+        return (Radius(true), Radius(false));
+    }
+
+    [Fact]
+    public void AStalkThinsAsItsPlantSays()
+    {
+        Assert.Equal((0.2, 0.148), Stalk());
+        Assert.Equal((0.2, 0.05), Stalk(("BoneThinningRate", 0.25f), ("BoneThinningLen", 0.5f), ("BoneThinningRange", 0.5f)));
+        // Thin long before its end, so from its foot, as a violet's.
+        Assert.Equal((0.01, 0.01), Stalk(("BoneThinningRate", 0.05f), ("BoneThinningLen", 0.1f), ("BoneThinningRange", 0.1f)));
+    }
+
     [Fact]
     public void AMapWithPlantsAndNoTreesHasFoliage() => WithDump((dump, root) =>
     {
