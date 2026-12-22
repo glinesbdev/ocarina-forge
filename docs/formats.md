@@ -1124,14 +1124,33 @@ When the shape index misses, Forge still uses the materials in the file. One mat
 
 **Tints** (read on the dump, 2026-12-22). Many pictures are pale because the material colours them: `CmnTex_Map_CityPartsRoofA_Alb`, a light grey slate, is on the red, brown, blue, and black roofs of Hyrule Castle Town. In a version-10 FMAT, `+0x10` points to the shader block. Its first pointer is a layout, with the parameter list at `+0x20` (24-byte entries: a name hash at `+0x08`, the value's offset at `+0x10` and type at `+0x12`, 15 being four floats), the dictionary of option names at `+0x40`, and the parameter count at `+0x4A`. The shader block's `+0x30` points to the option values as strings, `+0x38` to the 16-bit index of the option each value is for, and `+0x48` holds the count of values. The on/off options come first in that count and are bits at `+0x28`. FMAT `+0x58` points to the parameter values. Names are 64-bit hashes; `Shader/ExternalBinaryString.bfres` has the hashes and the names in the same order. The hash itself was not identified.
 
-A material's colour is a small formula. `ns_albedo_select` 200 takes the result of operation 0, and `ns_expression_evaluate_graph` says which formula that is. These are understood, from what their materials hold:
+A material's colour is a small formula. `ns_albedo_select` 200 takes the result of operation 0, and `ns_expression_evaluate_graph` says which formula that is. These were first worked out from what their materials hold, then all seven were confirmed in the game's compiled shaders (see **Model shaders** below):
 
 - `4056943199`: `_a0` times the vertex colour `_c0` (`ns_operation0_operand_b` 300). All 407 landscape shapes with it have a `_c0`, and none of the other graphs sets that operand to 300. `_c0` is linear and can be above 1 (up to 5.36).
 - `4260383445`: `_a0` and `_a1` blended, with `ns_param_color1` multiplying `_a0` and `ns_param_color0` multiplying `_a1`. On the mossy roofs the first is a dark red (0.39, 0.14, 0.09) and the second a green (0.37, 0.71, 0.37). Here `_c0` is a mask and not a tint.
 - `1967602002`, `2819834584`, `2930859018`, and `241563724`: two pictures again, some with a noise picture (`_gn0`) and colours for dirt and edges after the first two. `ns_param_color0` and `ns_param_color1` go with the same pictures as above: on the shared slate `color1` is a roof colour in every material (one repeats 0.39, 0.14, 0.09), on `CmnTex_Map_CityPartsWoodA_White_Alb` a wood colour, while `color0` is greenish where `_a1` is moss and tan where it is a broken edge.
 - `3861358452`: `_a0` times `_c0` where `_gn0` is white, as on the painted shutters (`CmnTex_Map_CityParts_PropsA_White_Alb`). Its mask is black on hinges and worn edges. Forge leaves the mask out and tints those too.
 
-Forge applies those to the base picture. Other graphs (`1953008850`, `184473173`, `2486371964`, and more) also have colours, but which one goes with which picture was not worked out, so their pictures stay as they are. That the colours are multiplied as linear values is inferred from the results, not compared with the game.
+Forge applies those to the base picture. The shaders multiply the sampled picture by the colours as they are, so both are linear. Other graphs keep their pictures as they are.
+
+**Model shaders** (read on the dump, 2026-12-22). `Shader/Model.Product.110.product.Nin_Ounce_NVN2.bfsha.zs` is an `FSHA` file, version 9.1.1, with two shading models. Nothing in Forge reads it. For the first, `model`, with absolute offsets:
+
+- `0x2B8`: 243 static options of 40 bytes, names in the dictionary at `0xDE99D0`. An option has the dictionary of its choices at `+0x08`, the default choice at `+0x1A` (16 bits), a mask at `+0x20`, and the key word and shift at `+0x24` and `+0x25`. Five dynamic options follow at `0x28B0` in the same form.
+- `0x1714C8`: 23,346 keys of 22 32-bit words, one for each program. `(word & mask) >> shift` is the choice. A material's options, with defaults for those it leaves out, pick its program. Each of the materials looked at had one best match, differing only in the alpha test, the display face, and the skinning weight that the material does not give.
+- `0x4848`: programs of 64 bytes. `+0x00` points to the sampler slots (vertex and pixel, 32 bits each), `+0x10` to the uniform block slots, and `+0x20` to the variation in the `BNSH` at `0xF7D000`, whose offsets are from its own start.
+- `0x3DB8`: the members of `gsys_material`, 16 bytes each, names at `0xDEBDB8`. The value at `+0x0C`, less one, is the offset in the block: `ns_param_color0` to `color5` are at `0x80` to `0xD0`.
+- Code is NVIDIA machine code of 16 bytes an instruction, after a header of 0x80 bytes. In pixel code, a picture's handle is `8 + 2 * slot`, the slots being in the order of the material's own samplers, and `gsys_material` is constant buffer 5.
+
+What the pixel shaders do, before wetness and light, where `overlay(base, x)` is `2 * base * x` for a base under 0.5 and `1 - 2 * (1 - base) * (1 - x)` above:
+
+- The blend of two pictures is `mix(_a1 * color0, _a0 * color1, t)`. `t` comes from the heights in the blue of `_rah0` and `_rah1` and from `_c0` red, with `ns_param_scalar0` to `scalar3`. In `241563724` the height of `_a0` is 0.5.
+- `1967602002`, `2819834584`, and `2930859018` then overlay a dirt colour. It starts as `mix(color2, color3, _gn0)` and is drawn towards 0.5, which changes nothing, by `ns_param_vector0` red and by `_c0` green. In `2930859018` the blue of `_c0` also moves it to `color4` or `color5`. Forge leaves the dirt out, so these surfaces are cleaner and usually lighter than in the game.
+- `3861358452` is `mix(_a0, _a0 * _c0, _gn0)`.
+- `2486371964` is `overlay(_a0, dirt)` with no tint. A material with no graph, operand 300, and `ns_overwrite_surface_graph` `1408049530` (`CmnTex_Map_CityPartsPlasterB`) is `overlay(_a0 * _c0, dirt)`. Only its red channel was followed.
+- `1953008850`, on the ground, blends `_a0 * color1` and `_a1 * color0`, then multiplies by `color2` and by `color3` in patches.
+- `184473173` has no tint: its picture is used as it is.
+
+The slots of the vertex colour were matched by what the formulas do with them, not read from the vertex shader. No result was compared with the running game.
 
 Rock materials can combine albedo with a constant color or vertex color. A varying `_c0` alpha may be the mask. A low-variation vertex color can instead be ambient occlusion. A second albedo can represent moss.
 
