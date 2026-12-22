@@ -1134,7 +1134,7 @@ These stay a flat colour on purpose: a terrain proxy (no textures and no UVs), a
 
 Use `_a0`, then `_a1` or `_a2` for color. Untextured visible water sheets use the shared Godot water material.
 
-**Cubemap models** (read on the dump, 2026-12-22): Hyrule Field, Kakariko, Kokiri Forest, Lost Woods and the child Market each place one `Land_<map>_CubemapModel_A_01` near the origin. It is one mesh (`Cubemap_Model.*.bfres`; Hyrule Field's is 18,258 triangles, painted from `Land_Cubemap_Alb`) that repeats the whole map crudely, with blobs for tree crowns, and has no collision. By its name it is what the game's reflection pictures are taken of; that it is not drawn in play is inferred, not checked. Forge does not draw it, nor `Mt_CubemapOnly` shapes. The broadleaf trees under its blobs (`Land_Tree_GenericBroadleaf_A_*`) have only trunk and branches in their models: no other drawn model has leaves at their crowns, so the leaves probably come from the game's foliage files (`Foliage/`, such as `ResShootLeaf`), which Forge does not read.
+**Cubemap models** (read on the dump, 2026-12-22): Hyrule Field, Kakariko, Kokiri Forest, Lost Woods and the child Market each place one `Land_<map>_CubemapModel_A_01` near the origin. It is one mesh (`Cubemap_Model.*.bfres`; Hyrule Field's is 18,258 triangles, painted from `Land_Cubemap_Alb`) that repeats the whole map crudely, with blobs for tree crowns, and has no collision. By its name it is what the game's reflection pictures are taken of; that it is not drawn in play is inferred, not checked. Forge does not draw it, nor `Mt_CubemapOnly` shapes. The broadleaf trees under its blobs (`Land_Tree_GenericBroadleaf_A_*`) have only trunk and branches in their models: their leaves come from the [foliage files](#foliage).
 
 Black boards, dark planes, shadow boards, and black fades are helper meshes, not the tree's albedo. The names in the Lake Hyrule retest are `BlackBoard` / `Mt_BlackBorad_Room` (the file spells it Borad), `pPlane1` / `Mt_DarkPlane`, `ShadowBoard` / `Mt_ShadowBoard`, and `VFX_BlackFade` / `Mt_Etc_LakeHrl_VFXBlackFade`. Longshot's `has()` list still has `content.model` and does not name these materials, a blend equation, or a multiply slot. The render-state strings this file already reads are index 10 (cull), index 11 (opaque / mask / translucent / custom), and index 15 (alpha test). No other slot has been identified as the blend equation, so these planes are not given a guessed multiply. They stay in the glTF (`extras.helper` is `fade`, `board`, `dark`, or `shadow`) and the view hides them until **Helpers** is on. The old omit looked for `fadeblack`. That is not a substring of `BlackFade`, so the planes were drawn. They have no `TEXCOORD`, the batch drops the map, and the flat material is an opaque sheet. That sheet is the black blotch over the tree and the ground next to it. `Land_LakeHrl_Tree_A_01` is not in this checkout, so its albedo was not opened. The slot rule is unchanged.
 
@@ -1149,6 +1149,57 @@ BC7 colour space follows the NVN channel nibble, the same rule already used for 
 Public Switch 1 notes give FSHP `+0x04` two bits that matter here: `0x02` means the shape has a vertex buffer. Kokiri and Deku files also set `0x10`, so the flags word is `0x12` (`Obj_Kokiri_Door_A_*`, `Fence_A_03`, `RoofFence_A_01`, `StoneGate_A_01`, `Stone_A_06`, `Land_Deku_CaveProp_A_*`, `ProceduralIvy_*`, `House_Outside_C_00`, and the rest of that set: 69 of 526 models in those two areas). On those shapes the FVTX pointer lands in zeroed memory and the mesh-count byte is 0. Bytes after the GPU buffer base (`0x7000` on the files that were inspected) include the u32s `0x40` and `0x7c`, which is the sort of header a meshlet or mesh-codec block would have.
 
 The [ResMeshlet header](https://epd.zeldamods.org/wiki/Bfres#ResMeshlet) points to the GPU buffer. Forge uses the layout documented by [NUP Explorer](https://github.com/lunixxx37/NupExplorer) to read the packed vertices and triangle indices, together with normals, UV sets, and the first vertex colour. Rigid single-buffer BFRES 10.4 shapes supply authored geometry for the near and far LODs. Unsupported shapes still use their bounding record, and `model-debug` reports the reason. `.bfres.mc` is a separate stream (`MCPK` / `FMSH`). The TerrainArc heightmap below handles the field.
+
+## Foliage
+
+Read on the 1.1.1 dump on 2026-12-22 (checked against the files, not in the game). Longshot's docs and mod API have nothing on it. No model holds a tree's leaves: a map's placement file puts **branches** at its crowns, a branch grows twigs that hold **leaf clumps**, and a clump grows stalks that hold **leaves**. Everything is little-endian, and the `.flnt` files are zstd with dictionary 1.
+
+**Placement.** `Foliage/Placement/Scene/<map>/<banc>.<kind>.flnt.zs`, with `<banc>` such as `HyruleField_Child`. `LowTree` holds tree branches, hanging branches and bushes (all name a `ResShootBranch`), and is what Forge reads. `Ornament` holds single plants, and its size fits the same layout (its records were not read). `Moss`, `Stone`, `Turf`, `Forest`, `Undergrowth4` and `Undergrowth8` have another header and a different naming (`<banc>.<terrain>.<kind>`), and were not worked out.
+
+| Offset | `LowTree` |
+| --- | --- |
+| `+0x00` | u32 number of kinds, u32 number of clumps, u32 2, u32 0 |
+| `+0x10` | u32 number of shade bytes, u32 number of leaf clumps over every branch, two u32 0 |
+| `+0x20` | the kinds, 0x100 bytes each: u8 length, then a path such as `Work/Foliage/ResShootBranch/<name>.game__foliage__ResShootBranch.gyml` |
+| then | the clumps, 0x40 bytes each |
+| then | u32 for each clump: its first leaf clump. u32 for each leaf clump: its first shade byte. Then the shade bytes |
+
+A clump is in world space and names no tree or actor; it is only where the tree is, so moving a tree's actor does not move its leaves.
+
+| Offset | Clump |
+| --- | --- |
+| `+0x00` | f32 x, y, z, and f32 scale (0.6 to 1.2 in Hyrule Field) |
+| `+0x10` | f32 X axis, a unit vector, then four bytes not worked out |
+| `+0x20` | f32 Y axis, a unit vector at a right angle to X, then a u32 not worked out (it looks like a bit mask) |
+| `+0x30` | u16 kind. The six bytes after it look random (inferred: a seed). Then 8 zero bytes |
+
+The third axis is X × Y. This is inferred from `Land_Tree_GenericBroadleafBranch_A_02`, whose clump leans to its own +Z: of 806 placed near broadleaf trunks, that axis points away from the trunk (mean cosine 0.43), and the X axis has no lean (0.02).
+
+There is one shade byte per leaf (inferred to be baked light or occlusion). Counting the leaves the files below grow gives exactly the number of shade bytes in all 35 files (Hyrule Field (Child) 814,546; Kokiri Forest 851,894), which confirms the nesting. Forge does not use the shade.
+
+**Parameters.** `ResShootBranch/*.bgyml` and `ResShootLeaf/*.bgyml` are BYML; one may have a `$parent`. `ResNodeTree` names the shoot tree, by stem, in `NodeTreeShootBranch` or `NodeTreeShootLeaf`. A branch's `ShootLeafList` names its leaf clump (one entry in all 75), `BoneTexName` its bark and `LeafTexName` its leaf.
+
+**Shoot trees.** `NodeTree*/<name>.foliage.flnt.zs`, always 0x490 bytes. All 146 in the dump read.
+
+| Offset | Value |
+| --- | --- |
+| `+0x00` | u8 twigs, u8 leaves (or leaf clumps, in a branch's), u8 flowers, u8 1. At most 32 of each |
+| `+0x04` | f32 length of the longest twig, f32 size of the largest leaf, f32 size of the largest flower |
+| `+0x10` | 32 twigs of 12 bytes |
+| `+0x190` | 32 leaves of 12 bytes |
+| `+0x310` | 32 flowers of 12 bytes, laid out as leaves |
+
+A twig is a u32, then u8 x, y, z of its direction (127 is 0, 254 is 1), a u8 length (255 is the longest), a u8 not worked out (it grows toward the tip), a u8 that is 1 for a twig nothing grows from, and a u16 0. The u32 has a bit for each twig below it, so the highest bit set is its parent, and the twig starts at its parent's end. A root instead has 0x80 in the top byte, and where it starts in the lower three (x lowest, 127 is 0; in the same units as a length of 1).
+
+A leaf is a u8 twig (255 for an unused slot, which grows nothing: ten in the branch `Land_HrlCastle_Plant_D_01`), a u8 that is 255 for the twig's end (0 throughout that same file, inferred to be its start), a u16 0, u8 x, y, z of its direction, a u8 size (255 is the largest), u8 x, y, z of its normal, and a u8 0.
+
+**Scale.** A stalk's length is times `BoneLengthScale` × `RootSizeScale`, and a leaf's times `LeafSizeScale` × `RootSizeScale`. In a branch, twigs are times `BoneLengthScale` × `RootSizeScale`, and a leaf clump, with its Y along the direction and its Z along the normal, is times its size × `SizeScale` × `RootSizeScale`. This is inferred from the game's own figures: over the leaf clumps in `ImpostorInfo/LowTreeShootLeaf.flnt.zs`, leaving out the long drooping grasses, the box measures 1.02 and 1.01 of the built one across and up (median, with about 10% spread). For branches the medians are 1.00 and 0.98, with more spread (about 33% and 20%), and the radius in `ResShapeParamExtra_ShootBranch` is 1.05 of the built one. A missing scale is taken as 1.
+
+What is left over is mostly `BoneBendScale`: a negative one lifts a branch's outer twigs and a positive one lets them droop. A plain tilt by it closed little of the gap, so the rule is not known and Forge does not bend twigs. The centre of a clump is out by about 0.3 of its radius (median).
+
+**Textures.** `ResTexArray/ShootLeaf` has a `TexList` of 88 names, in the order of the 88 layers of `Tex/Foliage_ShootLeaf_Alb` (BC3 sRGB, 128 × 128; checked by looking at five). A leaf stands upright in its layer with its stem at the bottom. `LeafAspect` is 0.5 for most tree leaves, whose picture is square, so half the card's width is taken as `LeafAspect` × its length (inferred). `ResTexName` has a trimming polygon, and `LeafModColor` and `LeafWitherColor` tints; neither is used.
+
+**Checked on the dump:** all 35 `LowTree` files read, with 383 kinds and 47,676 clumps and none left out. In Hyrule Field, each of the 39 (Child) and 38 (Adult) `Land_Tree_GenericBroadleaf_A_*` trees has 16 to 47 clumps within 5 m of its trunk and 3 to 10 m above its foot. In a generated Hyrule Field, leaves sit around the branches the right way up; this was compared with the trunk models, not with the game.
 
 ## TerrainArc
 

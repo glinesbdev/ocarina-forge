@@ -28,6 +28,8 @@ public sealed class ImportedField
     public LoadReport Report { get; set; } = new();
     /// <summary>MaterialAlb layers in shader-index order, still ASTC until the viewer transcodes them.</summary>
     public List<CompressedTexture> TerrainAlbedo { get; set; } = new();
+    /// <summary>The leaves the game grows on the map's trees, which no model holds.</summary>
+    public ImportedFoliage? Foliage { get; set; }
     /// <summary>Romfs paths the terrain mesh was built from: param, TSCB, height, mate, MaterialAlb.</summary>
     public List<string> TerrainSources { get; } = new();
 }
@@ -73,6 +75,7 @@ public static class FieldLoader
         var placements = ReadPlacements(dump, relative);
         LoadModels(dump, placements, field, includeAnimations, inProject);
         TryTerrain(dump, relative, placements, field, rebakeTerrain);
+        field.Foliage = FoliageLeaves.Load(dump, relative, field.Notes);
         long geom = 0;
         long bc7 = 0;
         int drawables = 0;
@@ -386,7 +389,7 @@ public static class FieldLoader
         return "";
     }
 
-    static Dictionary<string, object?>? ReadParam(DumpFolder dump, string relative, List<string> notes, HashSet<string> seen, int depth)
+    internal static Dictionary<string, object?>? ReadParam(DumpFolder dump, string relative, List<string> notes, HashSet<string> seen, int depth)
     {
         if (depth > 8 || !seen.Add(relative) || !dump.Exists(relative)) return null;
         if (dump.ReadByml(relative) is not Dictionary<string, object?> document) return null;

@@ -58,6 +58,7 @@ public sealed record MapPaths(string Name, string Age)
     public string Directory => $"res://maps/{Age}/{Name}";
     public string Actors => $"{Directory}/Actors.scn";
     public string Navigation => $"{Directory}/Navigation.scn";
+    public string Foliage => $"{Directory}/Foliage.scn";
     public string TerrainShader => $"{Directory}/terrain.gdshader";
     public string TerrainMesh => $"{Directory}/terrain.res";
     public string TerrainMaterial => $"{Directory}/terrain.tres";

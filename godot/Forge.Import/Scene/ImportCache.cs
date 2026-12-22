@@ -12,7 +12,7 @@ public static class ImportCache
 {
     public const string Magic = "OFM1";
     public const int Version = 1;
-    public const string ImporterVersion = "godot-spike-10";
+    public const string ImporterVersion = "godot-spike-11";
 
     public static string DefaultDirectory()
     {
@@ -127,6 +127,18 @@ public static class ImportCache
             doc.Actors.Add(stored);
         }
         if (field.Terrain is not null) doc.Terrain = PackPart(field.Terrain, blobs);
+        if (field.Foliage is { } foliage)
+        {
+            doc.Foliage = new CacheFoliage();
+            foreach (var (name, image) in foliage.Textures) doc.Foliage.Textures.Add(PackTexture(name, image, blobs));
+            foreach (var kind in foliage.Species)
+                doc.Foliage.Species.Add(new CacheSpecies
+                {
+                    Name = kind.Name,
+                    Parts = kind.Parts.Select(part => PackPart(part, blobs)).ToList(),
+                    Instances = kind.Instances,
+                });
+        }
         return doc;
     }
 
@@ -144,6 +156,19 @@ public static class ImportCache
         };
         foreach (var texture in doc.TerrainAlbedo)
             field.TerrainAlbedo.Add(UnpackTexture(texture, blobs));
+        if (doc.Foliage is { } foliage)
+        {
+            field.Foliage = new ImportedFoliage
+            {
+                Species = foliage.Species.Select(kind => new FoliageSpecies
+                {
+                    Name = kind.Name,
+                    Parts = kind.Parts.Select(part => UnpackPart(part, blobs)).ToList(),
+                    Instances = kind.Instances,
+                }).ToList(),
+            };
+            foreach (var texture in foliage.Textures) field.Foliage.Textures[texture.Name] = UnpackTexture(texture, blobs);
+        }
         var grouped = new Dictionary<string, ImportedModel>(StringComparer.Ordinal);
         foreach (var actor in doc.Actors)
         {
@@ -313,6 +338,20 @@ public static class ImportCache
         public List<CacheActor> Actors { get; set; } = new();
         public CachePart? Terrain { get; set; }
         public List<CacheTexture> TerrainAlbedo { get; set; } = new();
+        public CacheFoliage? Foliage { get; set; }
+    }
+
+    sealed class CacheFoliage
+    {
+        public List<CacheTexture> Textures { get; set; } = new();
+        public List<CacheSpecies> Species { get; set; } = new();
+    }
+
+    sealed class CacheSpecies
+    {
+        public string Name { get; set; } = "";
+        public List<CachePart> Parts { get; set; } = new();
+        public List<FoliageInstance> Instances { get; set; } = new();
     }
 
     sealed class CacheActor
