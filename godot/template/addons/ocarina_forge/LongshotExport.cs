@@ -581,7 +581,7 @@ internal static class LongshotExport
             if (!matched.Any())
             {
                 // A map written before Forge hid these still holds the game's own: not an addition.
-                if (placements[hash].Any(item => ActorList.IsCubemapModel(item.actor.Gyaml))) continue;
+                if (placements[hash].Any(item => ActorList.IsHiddenScenery(item.actor.Gyaml))) continue;
                 foreign.AddRange(instances.Select(instance => Foreign(hash, instance.Node, instance.Transform,
                     instance.Path, age, sources, instance.Key, warnings)));
                 continue;
