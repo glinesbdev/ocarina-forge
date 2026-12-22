@@ -32,6 +32,7 @@ public static partial class ProjectEmitter
         manifest.Summary = new ManifestSummary();
         var textures = new TextureLibrary(dump);
         var animations = new AnimationLocator(dump);
+        WriteLayeredShaders();
         bool waterWritten = false;
         for (int index = 0; index < sources.Count; index++)
         {

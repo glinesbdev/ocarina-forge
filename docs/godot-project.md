@@ -983,6 +983,8 @@ addons/ocarina_forge/          plugin, writer, and the Forge DLLs
 .ocarina/manifest.json         each output, its romfs sources, and a source hash
 textures/<name>.res            shared compressed textures
 materials/water.tres
+materials/layered.gdshader
+materials/layered_double_sided.gdshader
 locale/<locale>.po             the game's text, one file per language
 events/<Flow>.cs               converted event flows and timelines, resources.json, and gamedata.json
 models/<Model>/<Model>.tscn    Skeleton3D, AnimationPlayer, one mesh node per part
@@ -1035,7 +1037,7 @@ When Forge changes how skeletons, skin, or clips are written, a build also impor
 - Actor behaviour, exported properties, AI, and events.
 - Audio.
 - Gameplay collision bodies and Phive collision for placed objects. The height map is saved as data for terrain tools and queries.
-- `_a1` overlay, normals, roughness, metal, emission. A material's tint is applied for the shader formulas that are understood ([Tints](formats.md#bfres-materials-version-10)), and not for the others.
+- Normals, roughness, metal, emission, and wetness. Tints, blended pictures, and dirt are drawn for the shader formulas that are understood ([Tints](formats.md#bfres-materials-version-10)), and not for the others.
 - FSHP flag `0x10`, external GPU buffers, `.bfres.mc`.
 - Mod export of edited meshes, materials, or terrain. A mod's `romfs/` gets the files put in `mod/romfs/` and Forge's [copies of data, message, map, and collision files](#changes-a-patch-cannot-say); Forge writes no model, texture, event flow, or terrain files.
 

@@ -13,6 +13,8 @@ public sealed class MeshletLevel
     public List<int> Indices { get; } = new();
     public List<List<(double U, double V)>> UvSets { get; } = new();
     public List<(double R, double G, double B, double A)>? Colors { get; init; }
+    /// <summary>The second vertex colour, when the shape has one.</summary>
+    public List<(double R, double G, double B, double A)>? SecondColors { get; init; }
 }
 
 /// <summary>
@@ -107,6 +109,7 @@ public static class MeshletDecoder
             {
                 Number = number,
                 Colors = uvCount < attributeCount ? new List<(double, double, double, double)>() : null,
+                SecondColors = uvCount + 1 < attributeCount ? new List<(double, double, double, double)>() : null,
             };
             for (int i = 0; i < uvCount; i++) level.UvSets.Add(new List<(double, double)>());
             int low = number == 0 ? 0 : limits[number - 1];
@@ -183,14 +186,6 @@ public static class MeshletDecoder
             sets.Add((cursor, u, v, eu, ev, wu, wv));
             cursor += wu + wv;
         }
-        uint colorFlags = 0, colorConstants = 0;
-        int colorWidth = 0;
-        if (level.Colors is not null && colorDescriptors.Count > 0)
-        {
-            colorFlags = colorDescriptors[0].First;
-            colorConstants = colorDescriptors[0].Second;
-            colorWidth = ColorWidth(colorFlags);
-        }
         double normalScale = 2.0 / ((1 << record.NormalWidth) - 1);
         for (int vertex = 0; vertex < record.Vertices; vertex++)
         {
@@ -221,10 +216,16 @@ public static class MeshletDecoder
                 double v = Math.ScaleB(set.V + (double)ReadBits(payload, bit + set.Offset + set.Wu, set.Wv), set.Ev);
                 level.UvSets[channel].Add((u, v));
             }
-            if (level.Colors is not null)
+            int colorCursor = record.AttributeStart;
+            ReadColor(payload, level.Colors, 0);
+            ReadColor(payload, level.SecondColors, 1);
+
+            void ReadColor(ReadOnlySpan<byte> payload, List<(double, double, double, double)>? colors, int set)
             {
+                if (colors is null) return;
+                var (colorFlags, colorConstants) = set < colorDescriptors.Count ? colorDescriptors[set] : default;
+                int colorWidth = ColorWidth(colorFlags);
                 var channels = new double[4];
-                int colorCursor = record.AttributeStart;
                 for (int channel = 0; channel < 4; channel++)
                 {
                     double value;
@@ -238,7 +239,7 @@ public static class MeshletDecoder
                     }
                     channels[channel] = Math.Clamp(value, 0, 1);
                 }
-                level.Colors.Add((channels[0], channels[1], channels[2], channels[3]));
+                colors.Add((channels[0], channels[1], channels[2], channels[3]));
             }
         }
     }

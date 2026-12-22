@@ -235,13 +235,16 @@ public static class FieldLoader
                 report.MaterialsUnbound++;
                 continue;
             }
-            if (textures.ContainsKey(part.Texture)) continue;
-            var image = library.Find(model, part.Texture, hints);
-            if (image is null) report.MissTexture(part.Texture);
-            else
+            foreach (string texture in (part.Mix?.Pictures ?? []).Prepend(part.Texture))
             {
-                textures[part.Texture] = image;
-                sources[part.Texture] = library.LastSource;
+                if (textures.ContainsKey(texture)) continue;
+                var image = library.Find(model, texture, hints);
+                if (image is null) report.MissTexture(texture);
+                else
+                {
+                    textures[texture] = image;
+                    sources[texture] = library.LastSource;
+                }
             }
         }
         return (textures, sources);

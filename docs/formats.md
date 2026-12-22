@@ -1126,12 +1126,12 @@ When the shape index misses, Forge still uses the materials in the file. One mat
 
 A material's colour is a small formula. `ns_albedo_select` 200 takes the result of operation 0, and `ns_expression_evaluate_graph` says which formula that is. These were first worked out from what their materials hold, then all seven were confirmed in the game's compiled shaders (see **Model shaders** below):
 
-- `4056943199`: `_a0` times the vertex colour `_c0` (`ns_operation0_operand_b` 300). All 407 landscape shapes with it have a `_c0`, and none of the other graphs sets that operand to 300. `_c0` is linear and can be above 1 (up to 5.36).
+- `4056943199`: `_a0` times the vertex colour `_c0` (`ns_operation0_operand_b` 300). All 407 landscape shapes with it have a `_c0`, and none of the other graphs sets that operand to 300. `_c0` is linear. Some are stored above 1 (up to 5.36), and the pixel shaders hold them to 0 to 1 as they read them.
 - `4260383445`: `_a0` and `_a1` blended, with `ns_param_color1` multiplying `_a0` and `ns_param_color0` multiplying `_a1`. On the mossy roofs the first is a dark red (0.39, 0.14, 0.09) and the second a green (0.37, 0.71, 0.37). Here `_c0` is a mask and not a tint.
 - `1967602002`, `2819834584`, `2930859018`, and `241563724`: two pictures again, some with a noise picture (`_gn0`) and colours for dirt and edges after the first two. `ns_param_color0` and `ns_param_color1` go with the same pictures as above: on the shared slate `color1` is a roof colour in every material (one repeats 0.39, 0.14, 0.09), on `CmnTex_Map_CityPartsWoodA_White_Alb` a wood colour, while `color0` is greenish where `_a1` is moss and tan where it is a broken edge.
-- `3861358452`: `_a0` times `_c0` where `_gn0` is white, as on the painted shutters (`CmnTex_Map_CityParts_PropsA_White_Alb`). Its mask is black on hinges and worn edges. Forge leaves the mask out and tints those too.
+- `3861358452`: `_a0` times `_c0` where `_gn0` is white, as on the painted shutters (`CmnTex_Map_CityParts_PropsA_White_Alb`). Its mask is black on hinges and worn edges.
 
-Forge applies those to the base picture. The shaders multiply the sampled picture by the colours as they are, so both are linear. Other graphs keep their pictures as they are.
+The shaders multiply the sampled picture by the colours as they are, so both are linear. Forge's Godot project draws all of these and the ground's `1953008850` with a shader of its own that does the same math (`MaterialMix`, `LayeredShaderText`). The viewer only tints the base picture. Other graphs keep their pictures as they are.
 
 **Model shaders** (read on the dump, 2026-12-22). `Shader/Model.Product.110.product.Nin_Ounce_NVN2.bfsha.zs` is an `FSHA` file, version 9.1.1, with two shading models. Nothing in Forge reads it. For the first, `model`, with absolute offsets:
 
@@ -1143,12 +1143,15 @@ Forge applies those to the base picture. The shaders multiply the sampled pictur
 
 What the pixel shaders do, before wetness and light, where `overlay(base, x)` is `2 * base * x` for a base under 0.5 and `1 - 2 * (1 - base) * (1 - x)` above:
 
-- The blend of two pictures is `mix(_a1 * color0, _a0 * color1, t)`. `t` comes from the heights in the blue of `_rah0` and `_rah1` and from `_c0` red, with `ns_param_scalar0` to `scalar3`. In `241563724` the height of `_a0` is 0.5.
-- `1967602002`, `2819834584`, and `2930859018` then overlay a dirt colour. It starts as `mix(color2, color3, _gn0)` and is drawn towards 0.5, which changes nothing, by `ns_param_vector0` red and by `_c0` green. In `2930859018` the blue of `_c0` also moves it to `color4` or `color5`. Forge leaves the dirt out, so these surfaces are cleaner and usually lighter than in the game.
+- The blend of two pictures is `mix(_a1 * color0, _a0 * color1, t)`. With `h0` and `h1` the blue of `_rah0` and `_rah1` (or `_rmh0` and `_rmh1`), `h = scalar0 + (h1 - 0.5) * scalar2 + (_c0.r - 0.5) * scalar3` and `w = clamp(scalar1, 0.01, 1)`, `t` is `clamp((h0 - h) / w, 0, 1)`. In `241563724` `h0` is 0.5.
+- `1967602002`, `2819834584`, and `2930859018` then overlay a dirt colour. It starts as `mix(color2, color3, n)` and is drawn towards 0.5, which changes nothing, by `ns_param_vector0` red and by `_c0` green. `n` is the red of `_gn0`, stretched from `x..y` to `z..w` and held there: by `color4` in `1967602002`, by `ns_param_vector1` in `2930859018`, and not at all in `2819834584`. In `2930859018`, with `s = _c0.b * 2 - 1`, the dirt then goes to `mix(0.5, color4, n)` by `s` above 0, and to `mix(color5, 0.5, n)` by `-s` below.
 - `3861358452` is `mix(_a0, _a0 * _c0, _gn0)`.
-- `2486371964` is `overlay(_a0, dirt)` with no tint. A material with no graph, operand 300, and `ns_overwrite_surface_graph` `1408049530` (`CmnTex_Map_CityPartsPlasterB`) is `overlay(_a0 * _c0, dirt)`. Only its red channel was followed.
-- `1953008850`, on the ground, blends `_a0 * color1` and `_a1 * color0`, then multiplies by `color2` and by `color3` in patches.
+- `2486371964` is `overlay(_a0, dirt)` with no tint, the noise stretched by `color4`. A material with no graph, operand 300, and `ns_overwrite_surface_graph` `1408049530` (`CmnTex_Map_CityPartsPlasterB`) is `overlay(_a0 * _c0, dirt)`, with the green of the second vertex colour `_c1` for the dirt's strength. Forge draws it without the dirt.
+- `1953008850`, on the ground, blends `_a0 * color1` and `_a1 * color0`, then darkens patches. With `H = max(h0, h)`, `w = clamp(vector0.y, 0.01, 1)`, and `a = vector0.x + (_c1.r - 0.5) * vector0.z`, it multiplies by `mix(color2, 1, clamp((H - a - max(0, vector1.x)) / w, 0, 1))` and by `mix(color3, 1, clamp((H - a) / w, 0, 1))`.
 - `184473173` has no tint: its picture is used as it is.
+- A shape's constant (`0xF0` of buffer 4) also scales some of these. It was taken as 1, which leaves them as written here.
+
+`_a0`, `_n0`, and `_rah0` are looked up at `ns_tex_mtx0` times the first UVs, `_a1` and `_rah1` at `ns_tex_mtx1`, and `_gn0` at `ns_tex_mtx2` (in `3861358452` at `ns_tex_mtx0`). `ns_texcoord0_mapping` to `2` choose the UVs, 0 being the first set. A few materials choose others, and Forge leaves out the layer that needs them. An `ns_tex_mtx` is parameter type 30: a mode (0 in all that were read), then five floats for scale u and v, rotation, and shift u and v. Most are the identity. Forge puts the others together the way Maya does, which is not confirmed.
 
 The slots of the vertex colour were matched by what the formulas do with them, not read from the vertex shader. No result was compared with the running game.
 

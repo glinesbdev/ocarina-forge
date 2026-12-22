@@ -13,7 +13,7 @@ The dump root is the folder that contains `romfs/`, or `romfs` itself. Nothing f
 | `models/<Model>/<Model>.tscn` | One BFRES model: meshes, materials, skeleton, skin, animation player |
 | `models/<Model>/animations.res` | FSKA clips bound to that skeleton |
 | `models/<Model>/meshes/<part>_lodN.res` | LOD 0 and LOD 1 |
-| `models/<Model>/materials/<Material>.tres` | One `StandardMaterial3D` per material |
+| `models/<Model>/materials/<Material>.tres` | One `StandardMaterial3D` per material, or a `ShaderMaterial` for one that blends pictures |
 | `textures/<name>.res` | A compressed image, shared by name |
 | `maps/<age>/HyruleField.tscn` | Age-specific terrain, actor and navigation scenes |
 | `maps/shared/HyruleField/actors/<area>.scn` | Common actor placements grouped by area |
@@ -32,7 +32,9 @@ Packed meshlets (FSHP flag `0x10`) are decoded for skin count 0. Any other skin 
 
 ## Materials and textures
 
-Each material becomes a `StandardMaterial3D` (opaque, alpha, or scissor). Water is one shared unshaded material. A missing albedo uses the same flat colour as the viewer. Godot reads every albedo picture as sRGB by itself, so nothing else is set: `albedo_texture_force_srgb`, which Forge set until 2026-12-22, converts it a second time (measured in Godot 4.7.2: 0.50 showed as 0.21 and 0.30 as 0.07, with RGBA8, BC1, and BC7), and dark colours came out black. The block is still uploaded as BPTC. A material's tint becomes its `albedo_color`, or vertex colours, where its shader formula is understood ([formats.md](formats.md#bfres-materials-version-10)). `_a1`, roughness, metal, and emission are not written.
+Each material becomes a `StandardMaterial3D` (opaque, alpha, or scissor). Water is one shared unshaded material. A missing albedo uses the same flat colour as the viewer. Godot reads every albedo picture as sRGB by itself, so nothing else is set: `albedo_texture_force_srgb`, which Forge set until 2026-12-22, converts it a second time (measured in Godot 4.7.2: 0.50 showed as 0.21 and 0.30 as 0.07, with RGBA8, BC1, and BC7), and dark colours came out black. The block is still uploaded as BPTC. A material's tint becomes its `albedo_color`, or vertex colours, where its shader formula is understood ([formats.md](formats.md#bfres-materials-version-10)). Roughness, metal, and emission are not written.
+
+An opaque material that blends pictures (moss over slate, dirt, painted wood, the ground) becomes a `ShaderMaterial` on `materials/layered.gdshader`, or `layered_double_sided.gdshader` for faces seen from both sides. The shader is Forge's own (`LayeredShaderText`), and every build writes it again when it is missing or different. The material holds the pictures and numbers (`MaterialMix`), and the mesh's vertex colours hold the painted masks. When one of its pictures is missing, the material falls back to the base picture with its tint. The viewer and the model previews always draw it that way. In Hyrule Castle Town as a child, 261 of 2,074 materials are layered. The added pictures take 35 MB on disk, and the time per frame was the same within 0.05 ms.
 
 `TextureLibrary` looks up a name in this order: an exact `Tex/<name>` file, a pack member, a `Model/*.Tex.bfres` companion, then a stem of at least 6 characters that sits inside the other name. At most eight files are opened for that last step. A gyaml ending in `_DropFixed_<digits>`, `_<digits>`, or a single trailing letter (the remainder at least 8 characters) is also looked up without that suffix.
 

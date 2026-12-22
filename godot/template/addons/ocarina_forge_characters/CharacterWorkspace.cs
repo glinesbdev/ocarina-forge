@@ -955,6 +955,19 @@ public partial class CharacterWorkspace : HSplitContainer
                             }
                             colour ??= material.AlbedoColor;
                         }
+                        // Forge's own material of several pictures: its base picture stands for it.
+                        else if (((MeshInstance3D)node).GetActiveMaterial(surface) is ShaderMaterial layered && materials.Add(layered)
+                            && layered.GetShaderParameter("base_picture").As<Texture2D>()?.GetImage() is { } basePicture)
+                        {
+                            if (picture is null)
+                            {
+                                picture = (Image)basePicture.Duplicate();
+                                if (picture.IsCompressed()) picture.Decompress();
+                                picture.Convert(Image.Format.Rgba8);
+                            }
+                            var tint = layered.GetShaderParameter("base_tint").AsVector3();
+                            colour ??= new Color(tint.X, tint.Y, tint.Z).LinearToSrgb();
+                        }
                         if (mesh is ArrayMesh array && array.SurfaceGetPrimitiveType(surface) != Mesh.PrimitiveType.Triangles) continue;
                         var vertices = arrays[(int)Mesh.ArrayType.Vertex].AsVector3Array();
                         var normal = arrays[(int)Mesh.ArrayType.Normal].AsVector3Array();

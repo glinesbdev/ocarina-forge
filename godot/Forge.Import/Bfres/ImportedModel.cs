@@ -2,6 +2,7 @@ namespace OcarinaForge.Import;
 
 public readonly record struct Vec2(double U, double V);
 public readonly record struct Vec3(double X, double Y, double Z);
+public readonly record struct Vec4(double X, double Y, double Z, double W);
 
 public sealed class ImportedPart
 {
@@ -25,8 +26,18 @@ public sealed class ImportedPart
     public string OmitReason { get; set; } = "";
     /// <summary>Linear colour the base picture is multiplied by. Null when the material has none.</summary>
     public Vec3? Tint { get; set; }
-    /// <summary>The same, per vertex, from 0 to 1. It multiplies <see cref="Tint"/>.</summary>
+    /// <summary>The same, per vertex, from 0 to 1.</summary>
     public List<Vec3>? VertexTint { get; set; }
+    /// <summary>
+    /// The material's other pictures and what it does with them. Null for a plain or tinted picture. The tint above is
+    /// for drawing the part without them.
+    /// </summary>
+    public MaterialMix? Mix { get; set; }
+    /// <summary>
+    /// What <see cref="Mix"/> reads per vertex, from 0 to 1: the first vertex colour's red, green and blue, and the
+    /// second one's red.
+    /// </summary>
+    public List<Vec4>? MixColours { get; set; }
     /// <summary>Second MaterialAlb index. -1 means there is no blend partner.</summary>
     public List<int>? MaterialLayerB { get; set; }
     /// <summary>Blend toward <see cref="MaterialLayerB"/>, 0 on material A.</summary>

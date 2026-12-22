@@ -7,7 +7,8 @@ namespace OcarinaForge.Import.Tests;
 public sealed class MaterialTintTests
 {
     const ulong AlbedoSelect = 0x904FFCDCAE9E4A32, Graph = 0x0D8A1BD2BF2C9D42, OperandB = 0x462AA54FB388EA9E,
-        Color1 = 0xE647277D46E8C1D8;
+        Color1 = 0xE647277D46E8C1D8,
+        SurfaceGraph = 0x7F4CB29D66246452;
 
     /// <summary>
     /// A made-up material at 0x100 with one on/off setting, these text settings, and two parameters: some other one,
@@ -61,6 +62,7 @@ public sealed class MaterialTintTests
     [InlineData("2819834584")]
     [InlineData("2930859018")]
     [InlineData("241563724")]
+    [InlineData("1953008850")]
     public void ReadsTheColourOfTheLowerPictureOfTwo(string graph)
     {
         var data = Material([(AlbedoSelect, "200"), (Graph, graph)], 0.5f, 0.25f, 0.125f);
@@ -76,37 +78,16 @@ public sealed class MaterialTintTests
         Assert.Equal((null, true), MaterialTint.Read(data, 0x100));
         var painted = Material([(AlbedoSelect, "200"), (Graph, "3861358452")], 1, 1, 1);
         Assert.Equal((null, true), MaterialTint.Read(painted, 0x100));
+        var plaster = Material([(AlbedoSelect, "200"), (SurfaceGraph, "1408049530"), (OperandB, "300")], 1, 1, 1);
+        Assert.Equal((null, true), MaterialTint.Read(plaster, 0x100));
     }
 
     [Fact]
     public void LeavesAFormulaItDoesNotKnow()
     {
-        Assert.Equal(default, MaterialTint.Read(Material([(AlbedoSelect, "200"), (Graph, "1953008850")], 0.5f, 0.2f, 0.1f), 0x100));
+        Assert.Equal(default, MaterialTint.Read(Material([(AlbedoSelect, "200"), (Graph, "2486371964")], 0.5f, 0.2f, 0.1f), 0x100));
         Assert.Equal(default, MaterialTint.Read(Material([(Graph, "4260383445")], 0.5f, 0.2f, 0.1f), 0x100));
         // Too short for what it points to.
         Assert.Equal(default, MaterialTint.Read(Material([(AlbedoSelect, "200"), (Graph, "4260383445")], 0.5f, 0.2f, 0.1f)[..0x910], 0x100));
-    }
-
-    [Fact]
-    public void ATintOverOneGoesToTheMaterial()
-    {
-        ImportedPart Part(string material, params Vec3[] tint) => new()
-        {
-            Material = material, Positions = [default, default], VertexTint = tint.Length > 0 ? [.. tint] : null,
-        };
-        var bright = Part("Stone", new Vec3(2, 1, 0.5), new Vec3(0, 0, 0));
-        var plain = Part("Stone");
-        var dim = Part("Roof", new Vec3(0.4, 0.2, 0.1), new Vec3(0.2, 0.2, 0.2));
-        var other = Part("Wall");
-        MaterialTint.Settle([bright, plain, dim, other]);
-
-        Assert.Equal(new Vec3(2, 2, 2), bright.Tint);
-        Assert.Equal([new Vec3(1, 0.5, 0.25), new Vec3(0, 0, 0)], bright.VertexTint);
-        // It shares the material, so it has to undo what the material now does.
-        Assert.Equal(new Vec3(2, 2, 2), plain.Tint);
-        Assert.Equal([new Vec3(0.5, 0.5, 0.5), new Vec3(0.5, 0.5, 0.5)], plain.VertexTint);
-        Assert.Null(dim.Tint);
-        Assert.Equal(new Vec3(0.4, 0.2, 0.1), dim.VertexTint![0]);
-        Assert.Null(other.VertexTint);
     }
 }
