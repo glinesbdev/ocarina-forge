@@ -24,6 +24,7 @@ public static partial class ProjectEmitter
         var textureOwners = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         var manifest = ManifestStore.Load(projectDir);
         if (manifest?.Importer != ProjectPlan.ImporterVersion) manifest = new ManifestDocument();
+        MaterialColours.Correct(projectDir, manifest);
         if (manifest.Dump.Length > 0 && !manifest.Dump.Equals(dump.Root, StringComparison.OrdinalIgnoreCase))
             throw new InvalidOperationException("This catalog belongs to a different dump. Choose a new output folder.");
         manifest.Dump = dump.Root;

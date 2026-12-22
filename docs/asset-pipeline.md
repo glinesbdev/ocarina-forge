@@ -32,7 +32,7 @@ Packed meshlets (FSHP flag `0x10`) are decoded for skin count 0. Any other skin 
 
 ## Materials and textures
 
-Each material becomes a `StandardMaterial3D` (opaque, alpha, or scissor). Water is one shared unshaded material. A missing albedo uses the same flat colour as the viewer. sRGB BC7 sets `albedo_texture_force_srgb`. The block is still uploaded as BPTC. `_a1`, roughness, metal, emission, and const-colour tints are not written.
+Each material becomes a `StandardMaterial3D` (opaque, alpha, or scissor). Water is one shared unshaded material. A missing albedo uses the same flat colour as the viewer. Godot reads every albedo picture as sRGB by itself, so nothing else is set: `albedo_texture_force_srgb`, which Forge set until 2026-12-22, converts it a second time (measured in Godot 4.7.2: 0.50 showed as 0.21 and 0.30 as 0.07, with RGBA8, BC1, and BC7), and dark colours came out black. The block is still uploaded as BPTC. `_a1`, roughness, metal, emission, and const-colour tints are not written.
 
 `TextureLibrary` looks up a name in this order: an exact `Tex/<name>` file, a pack member, a `Model/*.Tex.bfres` companion, then a stem of at least 6 characters that sits inside the other name. At most eight files are opened for that last step. A gyaml ending in `_DropFixed_<digits>`, `_<digits>`, or a single trailing letter (the remainder at least 8 characters) is also looked up without that suffix.
 

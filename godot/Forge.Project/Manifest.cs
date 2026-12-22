@@ -77,6 +77,10 @@ public sealed class ManifestDocument
     [JsonPropertyName("summary")]
     public ManifestSummary Summary { get; set; } = new();
 
+    /// <summary>Whether <see cref="MaterialColours.Correct"/> has been through the project's materials.</summary>
+    [JsonPropertyName("coloursCorrected")]
+    public bool ColoursCorrected { get; set; }
+
     [JsonPropertyName("files")]
     public Dictionary<string, ManifestEntry> Files { get; set; } = new();
 }

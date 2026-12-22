@@ -40,9 +40,12 @@ public partial class Thumbnails : Node
 
     static string ProjectDir => ProjectSettings.GlobalizePath("res://");
 
+    /// <summary>Raise it when the pictures would look different: they are then drawn anew.</summary>
+    const string Look = "look-2";
+
     /// <summary>The picture's file. A newer importer draws them anew.</summary>
     public static string FileOf(string projectDir, string key) => Path.Combine(projectDir, ".ocarina", "thumbnails",
-        ProjectPlan.ImporterVersion,
+        $"{ProjectPlan.ImporterVersion}-{Look}",
         string.Join('/', key.Split('/').Select(ProjectPaths.Safe)) + ".png");
 
     public static string ActorKey(string actor) => $"actors/{actor}";
@@ -229,14 +232,12 @@ public partial class Thumbnails : Node
             Environment = new Godot.Environment
             {
                 AmbientLightSource = Godot.Environment.AmbientSource.Color,
-                AmbientLightColor = Colors.White, AmbientLightEnergy = 1.3f,
-                // The game's textures are dark when small.
-                TonemapExposure = 1.5f,
+                AmbientLightColor = Colors.White, AmbientLightEnergy = 0.5f,
             },
         });
         // A light from over the camera's shoulder, and a weaker one for the sides it leaves dark.
-        _view.AddChild(new DirectionalLight3D { RotationDegrees = new Vector3(-40, 20, 0), LightEnergy = 2.4f });
-        _view.AddChild(new DirectionalLight3D { RotationDegrees = new Vector3(-20, -100, 0), LightEnergy = 1.1f });
+        _view.AddChild(new DirectionalLight3D { RotationDegrees = new Vector3(-40, 20, 0), LightEnergy = 1.2f });
+        _view.AddChild(new DirectionalLight3D { RotationDegrees = new Vector3(-20, -100, 0), LightEnergy = 0.5f });
         _camera = new Camera3D { Fov = 30 };
         _view.AddChild(_camera);
     }

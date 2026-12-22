@@ -225,10 +225,7 @@ public static class FieldScene
             {
                 var texture = Upload(image, uploaded, report);
                 if (texture is not null)
-                {
                     material.AlbedoTexture = texture;
-                    material.AlbedoTextureForceSrgb = image.Srgb;
-                }
             }
             if (material.AlbedoTexture is null)
             {

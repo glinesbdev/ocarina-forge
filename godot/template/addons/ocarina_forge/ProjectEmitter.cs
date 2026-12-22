@@ -61,10 +61,15 @@ public static partial class ProjectEmitter
                     .GroupBy(banc => MapPaths.ForBanc(banc).Name)
                     .Select(group => MapAreas.ReadSelected(dump, group));
             var existing = ManifestStore.Load(projectDir) ?? new ManifestDocument();
+            if (MaterialColours.Correct(projectDir, existing) is > 0 and int corrected)
+                GD.Print($"generate corrected the colours of {corrected} materials");
             var textureOwners = ProjectPlan.TextureOwners(existing);
             string run = DateTime.Now.ToString("yyyyMMdd-HHmmss", System.Globalization.CultureInfo.InvariantCulture);
             string selectedBanc = FieldLoader.FindBanc(dump, request.Banc)!;
-            var manifest = new ManifestDocument { Dump = dump.Root, Banc = selectedBanc, Summary = existing.Summary };
+            var manifest = new ManifestDocument
+            {
+                Dump = dump.Root, Banc = selectedBanc, Summary = existing.Summary, ColoursCorrected = existing.ColoursCorrected,
+            };
             // What was there before this run, for saving progress as it goes.
             var held = existing.Importer == ProjectPlan.ImporterVersion
                 ? new Dictionary<string, ManifestEntry>(existing.Files) : [];
@@ -140,6 +145,7 @@ public static partial class ProjectEmitter
             Dump = manifest.Dump,
             Banc = manifest.Banc,
             Summary = manifest.Summary,
+            ColoursCorrected = manifest.ColoursCorrected,
             Files = new Dictionary<string, ManifestEntry>(held),
         };
         foreach (var (path, entry) in manifest.Files) progress.Files[path] = entry;
@@ -461,9 +467,8 @@ public static partial class ProjectEmitter
                 texture = LoadUncached<Texture2D>(texturePath);
                 textures.Add(texturePath, texture);
             }
+            // Godot reads an albedo picture as sRGB by itself. AlbedoTextureForceSrgb would convert it a second time.
             material.AlbedoTexture = texture;
-            if (job.Textures.TryGetValue(part.Texture, out var image))
-                material.AlbedoTextureForceSrgb = image.Srgb;
         }
         if (material.AlbedoTexture is null)
         {

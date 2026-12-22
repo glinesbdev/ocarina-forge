@@ -28,6 +28,10 @@ public sealed class FoliageSceneTests
             var log = new System.Collections.Concurrent.ConcurrentQueue<string>();
             Assert.True(Generator.BuildSelected(dump, project, [map], godot, ProjectScaffold.FindTemplate(null),
                 log.Enqueue) == 0, string.Join(Environment.NewLine, log));
+            Assert.True(ManifestStore.Load(project)!.ColoursCorrected);
+            var materials = Directory.GetFiles(Path.Combine(project, "models"), "*.tres", SearchOption.AllDirectories);
+            Assert.NotEmpty(materials);
+            Assert.All(materials, file => Assert.DoesNotContain("force_srgb", File.ReadAllText(file)));
             File.WriteAllText(Path.Combine(project, "read.gd"), $$"""
                 extends SceneTree
 
