@@ -552,8 +552,7 @@ public static class ActorLooks
                 + "game's next start.");
         if (meshes.Count > 0)
             warnings.Add($"{string.Join(", ", meshes)} wear your own mesh. It needs a Longshot from 2026-12-18 on (nightly-1759, or "
-                + "v4.2.0 and later), which applies an asset patch to the copy of a model Longshot makes. The mesh moves with one "
-                + "bone of the actor, and its animations do not bend it.");
+                + "v4.2.0 and later), which applies an asset patch to the copy of a model Longshot makes.");
         if (fromGame.Count > 0)
             warnings.Add($"{string.Join(", ", fromGame)} began as the game's pictures painted over: do not share this mod.");
         return (files, changes);

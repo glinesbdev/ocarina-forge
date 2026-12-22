@@ -866,6 +866,25 @@ public partial class CharacterWorkspace : HSplitContainer
         }
         try
         {
+            // (in the editor, a glTF's meshes come as importer meshes: each made the mesh it stands for, in its place)
+            void Convert(Node node)
+            {
+                foreach (var child in node.GetChildren()) Convert(child);
+                if (node is not ImporterMeshInstance3D { Mesh: { } importer } from || node.GetParent() is not { } parent) return;
+                var made = new MeshInstance3D
+                {
+                    Name = from.Name, Transform = from.Transform, Mesh = importer.GetMesh(), Skin = from.Skin,
+                    Skeleton = from.SkeletonPath,
+                };
+                foreach (var child in from.GetChildren()) child.Reparent(made, keepGlobalTransform: false);
+                int at = from.GetIndex();
+                parent.RemoveChild(from);
+                parent.AddChild(made);
+                parent.MoveChild(made, at);
+                from.Free();
+            }
+            Convert(root);
+
             void Walk(Node node, Transform3D parent)
             {
                 var transform = node is Node3D spatial ? parent * spatial.Transform : parent;
