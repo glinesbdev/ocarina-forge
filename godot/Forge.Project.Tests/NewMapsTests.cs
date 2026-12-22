@@ -228,6 +228,53 @@ public sealed class NewMapsTests : IDisposable
     }
 
     [Fact]
+    public void ABarePlacementGetsTheNamedAnchorsItsGamePlacementLinksTo()
+    {
+        string dynamic = Bank.Replace("_Static.", "_Dynamic.");
+        const string gate = "FieldAndDungeonEntranceEventRequestActor";
+        // (the game's gate stands unturned at 30, 0, 30 with its anchors 2 m along X and 3 m along Z; this one is a
+        // quarter turn about the up axis at 100, 5, 100)
+        var additions = new Dictionary<string, List<LongshotPackage.PlacementAddition>>
+        {
+            [dynamic] =
+            [
+                new(0x4000000000000001, gate, [100, 5, 100], [0, (float)(Math.PI / 2), 0], [1, 1, 1]),
+                new(0x4000000000000002, "Obj_Tree", [0, 0, 0], [0, 0, 0], [1, 1, 1]),
+                new(0x4000000000000003, gate, [0, 0, 0], [0, 0, 0], [1, 1, 1]),
+            ],
+        };
+        var changes = new Dictionary<string, LongshotPackage.BankChanges> { [dynamic] = new() };
+        // (one linked in the map already is left as it is)
+        changes[dynamic].Links.Add(new LongshotPackage.PlacementLink(0x4000000000000003, 0xa02, Rail: false));
+        var warnings = new List<string>();
+
+        Assert.Equal(2, NewPlacements.NamedAnchors(DumpFolder.Open(_dump), additions, changes, warnings));
+
+        var list = additions[dynamic];
+        Assert.Equal(5, list.Count);
+        var anchors = list.Skip(3).ToList();
+        Assert.All(anchors, anchor => Assert.Equal("DestinationAnchor", anchor.Gyaml));
+        Assert.Equal(["FieldDungeonEntranceGo", "HorsePos"], anchors.Select(anchor => (string?)anchor.Extra!["Name"]));
+        Assert.Equal([100f, 5f, 98f], anchors[0].Translate.Select(value => MathF.Round(value, 3)));
+        Assert.Equal([103f, 5f, 100f], anchors[1].Translate.Select(value => MathF.Round(value, 3)));
+        Assert.Equal((float)(Math.PI / 2), anchors[0].Rotate[1], 4);
+        var links = ((List<object?>)list[0].Extra!["Links"]!).Cast<Dictionary<string, object?>>().ToList();
+        Assert.Equal(anchors.Select(anchor => anchor.Hash), links.Select(link => PlacementMap.Hash(link["Dst"])));
+        Assert.All(links, link => Assert.Equal(0x4000000000000001ul, PlacementMap.Hash(link["Src"])));
+        Assert.Null(list[1].Extra);
+        Assert.Null(list[2].Extra);
+        Assert.Contains($"{gate} (2)", Assert.Single(warnings));
+
+        // (the same export makes the same anchors)
+        var again = new Dictionary<string, List<LongshotPackage.PlacementAddition>>
+        {
+            [dynamic] = [new(0x4000000000000001, gate, [100, 5, 100], [0, (float)(Math.PI / 2), 0], [1, 1, 1])],
+        };
+        NewPlacements.NamedAnchors(DumpFolder.Open(_dump), again, changes, []);
+        Assert.Equal(anchors.Select(anchor => anchor.Hash), again[dynamic].Skip(1).Select(anchor => anchor.Hash));
+    }
+
+    [Fact]
     public async Task HeadlessANewMapIsImportedEditedAndExported()
     {
         string? godot = Environment.GetEnvironmentVariable("GODOT") ?? Environment.GetEnvironmentVariable("GODOT_BIN");

@@ -137,6 +137,8 @@ internal static class LongshotExport
             .Where(file => newMaps || dump.NewMapOf(file.Path["romfs/".Length..]) is null));
         // Once baked collision has given rows to what it could: the rest cannot be in a static layer.
         NewPlacements.ToDynamicLayer(dump, additions, changes.Banks, warnings);
+        // Then the named anchors a bare character's events find by name, in the file it ended up in.
+        NewPlacements.NamedAnchors(dump, additions, changes.Banks, warnings);
         if (request.RomFsFiles)
         {
             var copies = MapCopies.Take(dump, format, changes.Banks, additions, edits);
