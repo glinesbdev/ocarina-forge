@@ -521,8 +521,9 @@ public static partial class ProjectEmitter
         {
             WriteActorPlacements(job, dump);
             if (hasNavigation) WriteNavigation(dump, job.Map.NavigationSources, paths);
+            if (job.Field.Foliage is { } foliage) WriteFoliage(foliage, job.Field.Report, paths);
             if (scene.Pack(map) != Error.Ok) throw new InvalidOperationException($"could not pack {paths.Scene}");
-            WriteMapScene(scene, hasNavigation, paths);
+            WriteMapScene(scene, hasNavigation, job.Field.Foliage is not null, paths);
         }
         finally
         {
@@ -530,6 +531,125 @@ public static partial class ProjectEmitter
             GC.KeepAlive(terrainResources);
             GC.KeepAlive(environment);
         }
+    }
+
+    /// <summary>
+    /// The leaves of the map's trees in a scene of their own: one <see cref="MultiMesh"/> for each kind of clump in
+    /// each square of the map. They are drawn only, and an export does not read them.
+    /// </summary>
+    static void WriteFoliage(ImportedFoliage foliage, LoadReport report, MapPaths paths)
+    {
+        var root = new Node3D { Name = "Foliage" };
+        var textures = new Dictionary<string, Texture2D?>(StringComparer.OrdinalIgnoreCase);
+        var materials = new Dictionary<(string Texture, string Alpha), StandardMaterial3D>();
+        int clumps = 0;
+        foreach (var kind in foliage.Species)
+        {
+            var holder = new Node3D { Name = ProjectPaths.Safe(kind.Name) };
+            root.AddChild(holder);
+            clumps += kind.Instances.Count;
+            var meshes = kind.Parts.Select(part =>
+            {
+                var mesh = MakeMesh(part, reverseWinding: true);
+                mesh.SurfaceSetMaterial(0, FoliageMaterial(part));
+                return (part.Name, Mesh: mesh);
+            }).ToList();
+            foreach (var (cell, instances) in kind.Cells())
+            foreach (var (part, mesh) in meshes)
+            {
+                var multi = new MultiMesh
+                {
+                    TransformFormat = MultiMesh.TransformFormatEnum.Transform3D,
+                    Mesh = mesh,
+                    InstanceCount = instances.Count,
+                };
+                // Headless Godot has no renderer and forgets SetInstanceTransform; it does keep a whole buffer.
+                var buffer = InstanceBuffer(instances);
+                multi.Buffer = buffer;
+                if (!multi.Buffer.AsSpan().SequenceEqual(buffer))
+                    throw new InvalidOperationException($"Godot did not keep the places of the {kind.Name} leaves");
+                holder.AddChild(new MultiMeshInstance3D
+                {
+                    Name = $"{part}_{cell.X}_{cell.Z}",
+                    Multimesh = multi,
+                    CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+                });
+            }
+        }
+        Own(root);
+        using var scene = new PackedScene();
+        try
+        {
+            if (scene.Pack(root) != Error.Ok) throw new InvalidOperationException($"could not pack {paths.Foliage}");
+            Save(scene, paths.Foliage, ResourceSaver.SaverFlags.Compress);
+        }
+        finally
+        {
+            root.Free();
+        }
+        GD.Print($"generate foliage {foliage.Species.Count} kinds {clumps} clumps");
+
+        StandardMaterial3D FoliageMaterial(ImportedPart part)
+        {
+            if (materials.TryGetValue((part.Texture, part.Alpha), out var made)) return made;
+            var material = new StandardMaterial3D
+            {
+                Roughness = 0.85f,
+                CullMode = part.DoubleSided ? BaseMaterial3D.CullModeEnum.Disabled : BaseMaterial3D.CullModeEnum.Back,
+            };
+            if (!textures.TryGetValue(part.Texture, out var texture))
+                textures[part.Texture] = texture = foliage.Textures.TryGetValue(part.Texture, out var image)
+                    ? FoliageTexture(image, report) : null;
+            material.AlbedoTexture = texture;
+            if (texture is null)
+            {
+                var (r, g, b) = FlatColour.For(part.Material, part.Texture);
+                material.AlbedoColor = new Color(r, g, b);
+            }
+            else if (part.Alpha == "mask")
+            {
+                material.Transparency = BaseMaterial3D.TransparencyEnum.AlphaScissor;
+                material.AlphaScissorThreshold = (float)part.Cutoff;
+            }
+            materials.Add((part.Texture, part.Alpha), material);
+            return material;
+        }
+    }
+
+    /// <summary>A leaf's picture with smaller levels, which its layer does not come with. It is 128 pixels a side.</summary>
+    static ImageTexture? FoliageTexture(CompressedTexture image, LoadReport report)
+    {
+        using var picture = Picture(image, report);
+        if (picture is null || picture.IsCompressed() && picture.Decompress() != Error.Ok) return null;
+        picture.Convert(Image.Format.Rgba8);
+        picture.GenerateMipmaps();
+        return ImageTexture.CreateFromImage(picture);
+    }
+
+    /// <summary>The instances as a <see cref="MultiMesh"/> buffer: three rows of the basis, each ending in the origin.</summary>
+    static float[] InstanceBuffer(IReadOnlyList<FoliageInstance> instances)
+    {
+        var buffer = new float[instances.Count * 12];
+        for (int i = 0; i < instances.Count; i++)
+        {
+            var place = ToTransform(instances[i]);
+            for (int row = 0; row < 3; row++)
+            {
+                for (int column = 0; column < 3; column++)
+                    buffer[i * 12 + row * 4 + column] = place.Basis[column][row];
+                buffer[i * 12 + row * 4 + 3] = place.Origin[row];
+            }
+        }
+        return buffer;
+    }
+
+    static Transform3D ToTransform(FoliageInstance one)
+    {
+        var x = new Vector3((float)one.X.X, (float)one.X.Y, (float)one.X.Z);
+        var y = new Vector3((float)one.Y.X, (float)one.Y.Y, (float)one.Y.Z);
+        float scale = (float)one.Scale;
+        return new Transform3D(new Basis(x * scale, y * scale, x.Cross(y) * scale),
+            new Vector3((float)one.Position.X, (float)one.Position.Y, (float)one.Position.Z));
     }
 
     static void WriteNavigation(DumpFolder dump, List<NavigationTileSource> sources, MapPaths paths)
@@ -735,11 +855,12 @@ public static partial class ProjectEmitter
         }
     }
 
-    static void WriteMapScene(PackedScene scene, bool hasNavigation, MapPaths paths)
+    static void WriteMapScene(PackedScene scene, bool hasNavigation, bool hasFoliage, MapPaths paths)
     {
-        var children = new List<(string Name, string Path)>(2);
+        var children = new List<(string Name, string Path)>(3);
         if (hasNavigation) children.Add(("Navigation", paths.Navigation));
         children.Add(("Actors", paths.Actors));
+        if (hasFoliage) children.Add(("Foliage", paths.Foliage));
         string mapPath = ProjectSettings.GlobalizePath(paths.Scene);
         string stagedPath = $"{mapPath[..^5]}.forge-{Guid.NewGuid():N}.tscn";
         try

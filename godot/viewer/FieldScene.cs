@@ -38,6 +38,19 @@ public static class FieldScene
                 drawableCount++;
             }
         }
+        foreach (var kind in field.Foliage?.Species ?? [])
+        foreach (var part in kind.Parts)
+        {
+            var mesh = MakeMesh(part);
+            var material = MakeMaterial(part, field.Foliage!.Textures, textures, materials, field.Report);
+            foreach (var (cell, clumps) in kind.Cells())
+            {
+                root.AddChild(Spawn($"{kind.Name}_{part.Name}_{cell.X}_{cell.Z}", mesh, material,
+                    clumps.Select(ToTransform).ToArray()));
+                instanceCount += clumps.Count;
+                drawableCount++;
+            }
+        }
         if (field.Terrain is { Positions.Count: > 0, Indices.Count: >= 3 })
         {
             var mesh = MakeMesh(field.Terrain, flipV: true, reverseWinding: true);
@@ -74,6 +87,15 @@ public static class FieldScene
             Transform = transforms.Length == 1 ? transforms[0] : Transform3D.Identity,
             CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
         };
+    }
+
+    static Transform3D ToTransform(FoliageInstance one)
+    {
+        var x = new Vector3((float)one.X.X, (float)one.X.Y, (float)one.X.Z);
+        var y = new Vector3((float)one.Y.X, (float)one.Y.Y, (float)one.Y.Z);
+        float scale = (float)one.Scale;
+        return new Transform3D(new Basis(x * scale, y * scale, x.Cross(y) * scale),
+            new Vector3((float)one.Position.X, (float)one.Position.Y, (float)one.Position.Z));
     }
 
     static void ApplyRange(GeometryInstance3D body, ImportedPart part, bool hasFar)

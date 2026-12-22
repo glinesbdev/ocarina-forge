@@ -993,6 +993,7 @@ maps/child/HyruleField.tscn
 maps/adult/HyruleField.tscn
 maps/<age>/HyruleField/Actors.scn
 maps/<age>/HyruleField/Navigation.scn
+maps/<age>/HyruleField/Foliage.scn
 maps/<age>/HyruleField/terrain.res
 maps/<age>/HyruleField/terrain.tres
 maps/<age>/HyruleField/terrain.gdshader

@@ -40,7 +40,75 @@ public static class SyntheticDump
             ["ActorMsg/Tree.msbt"] = SyntheticMsbt.Write([("Name", "A \"quiet\" tree"u8.ToArray())]),
         }));
         File.WriteAllBytes(Path.Combine(romfs, "TerrainArc", "Field", "ground.hght"), Height());
+        WriteFoliage(romfs);
         return root;
+    }
+
+    /// <summary>
+    /// Two leaf clumps for the child Hyrule Field: a branch of a 2 m trunk with a twig, holding one clump of one leaf.
+    /// </summary>
+    static void WriteFoliage(string romfs)
+    {
+        void Put(string path, byte[] data)
+        {
+            string disk = Path.Combine(romfs, path);
+            Directory.CreateDirectory(Path.GetDirectoryName(disk)!);
+            File.WriteAllBytes(disk, data);
+        }
+        const string branch = "Work/Foliage/ResShootBranch/Test_Branch.game__foliage__ResShootBranch.gyml";
+        var placed = new FoliagePlacementFile { Species = { branch } };
+        placed.Instances.Add(new FoliageInstance(0, new Vec3(1.5, 14, -3), 1, new Vec3(1, 0, 0), new Vec3(0, 1, 0)));
+        placed.Instances.Add(new FoliageInstance(0, new Vec3(200, 14, 4), 0.5, new Vec3(0, 0, 1), new Vec3(0, 1, 0)));
+        Put("Foliage/Placement/Scene/HyruleField/HyruleField_Child.LowTree.flnt", placed.Write());
+        Put("Foliage/ResShootBranch/Test_Branch.game__foliage__ResShootBranch.bgyml", BymlWriter.Dump(new Dictionary<string, object?>
+        {
+            ["BoneLengthScale"] = 0.5f, ["RootSizeScale"] = 2f, ["SizeScale"] = 0.5f, ["BoneWidthScale"] = 0.03f,
+            ["BoneTexName"] = "Work/Foliage/ResTexName/Missing.game__foliage__ResTexName.gyml",
+            ["ResNodeTree"] = "Work/Foliage/ResNodeTreeShootBranch/Test_Branch.foliage.game__foliage__ResNodeTreeShootBranch.gyml",
+            ["ShootLeafList"] = new List<object?> { "Work/Foliage/ResShootLeaf/Test_Leaf.game__foliage__ResShootLeaf.gyml" },
+        }));
+        Put("Foliage/ResShootLeaf/Test_Leaf.game__foliage__ResShootLeaf.bgyml", BymlWriter.Dump(new Dictionary<string, object?>
+        {
+            ["LeafSizeScale"] = 0.5f, ["LeafAspect"] = 0.5f, ["RootSizeScale"] = 3f,
+            ["LeafTexName"] = "Work/Foliage/ResTexName/Test_Leaf.game__foliage__ResTexName.gyml",
+            ["ResNodeTree"] = "Work/Foliage/ResNodeTreeShootLeaf/Test_Leaf.foliage.game__foliage__ResNodeTreeShootLeaf.gyml",
+        }));
+        // A trunk straight up, and a twig from its end along +X that holds a clump standing straight up.
+        Put("Foliage/NodeTreeShootBranch/Test_Branch.foliage.flnt", ShootTreeBytes(2, 1,
+            [(0x807F7F7F, 127, 254, 127, 255), (1, 254, 127, 127, 127)],
+            [(1, 127, 254, 127, 255, 127, 127, 254)]));
+        // A clump of one leaf along +X on a stalk of no length.
+        Put("Foliage/NodeTreeShootLeaf/Test_Leaf.foliage.flnt", ShootTreeBytes(1, 1,
+            [(0x807F7F7F, 127, 254, 127, 0)], [(0, 254, 127, 127, 255, 127, 254, 127)]));
+        Put("Foliage/ResTexArray/ShootLeaf.game__foliage__ResTexArray.bgyml", BymlWriter.Dump(new Dictionary<string, object?>
+        {
+            ["TexList"] = new List<object?> { "Work/Foliage/ResTexName/Test_Leaf.game__foliage__ResTexName.gyml" },
+        }));
+        Put("Tex/Foliage_ShootLeaf_Alb.bntx", BntxReader.WriteLinear("Foliage_ShootLeaf_Alb", 8, 8, 0x2006, new byte[64]));
+    }
+
+    /// <summary>A shoot tree file. A twig is its first word, its direction, and its length; a leaf also has a normal.</summary>
+    public static byte[] ShootTreeBytes(float longest, float largest, (uint Below, byte X, byte Y, byte Z, byte Length)[] bones,
+        (byte Bone, byte X, byte Y, byte Z, byte Size, byte Nx, byte Ny, byte Nz)[] leaves)
+    {
+        var data = new byte[0x490];
+        data[0] = (byte)bones.Length;
+        data[1] = (byte)leaves.Length;
+        data[3] = 1;
+        WriteF(data, 4, longest);
+        WriteF(data, 8, largest);
+        for (int i = 0; i < bones.Length; i++)
+        {
+            WriteU(data, 0x10 + i * 12, bones[i].Below);
+            new[] { bones[i].X, bones[i].Y, bones[i].Z, bones[i].Length }.CopyTo(data, 0x14 + i * 12);
+        }
+        for (int i = 0; i < leaves.Length; i++)
+        {
+            var leaf = leaves[i];
+            new byte[] { leaf.Bone, 255, 0, 0, leaf.X, leaf.Y, leaf.Z, leaf.Size, leaf.Nx, leaf.Ny, leaf.Nz }
+                .CopyTo(data, 0x190 + i * 12);
+        }
+        return data;
     }
 
     public static byte[] TreeBytes()
