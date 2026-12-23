@@ -68,6 +68,11 @@ internal static class LongshotExport
         var collision = new Collision(dump, request.MoveCollision, request.CopyCollision,
             format == LongshotManifest.Toml, warnings);
         var starts = new StartTable();
+        // Whether the mod can declare anything has to be known before the maps' own props are placed.
+        var overlay = ModOverlay.Collect(dump, projectDir, format, id, request.RomFsFiles);
+        string? noContent = format != LongshotManifest.Toml
+            ? "the Longshot that reads this mods folder takes no content module" : ModOverlay.WhyNoAliases(overlay);
+        var props = noContent is null ? OwnProps.Collect(projectDir, warnings) : ([], []);
         foreach (string path in maps)
         {
             // Read the just-saved shared and age-specific scenes even when the editor has older instances open.
@@ -90,7 +95,8 @@ internal static class LongshotExport
             }
         }
         // A copy can come from a map that is read later, so match these after every bank is known.
-        AddForeignCopies(dump, request, id, known, used, foreign, additions, changes, collision, warnings);
+        AddForeignCopies(dump, request, id, known, used, foreign, additions, changes, collision, warnings,
+            props.Props.ToDictionary(prop => OwnProps.Scene(prop.Id), prop => OwnProps.GameName(id, prop.Id)), noContent);
         var placed = AddPrefabs(dump, id, prefabs, used, additions, changes, collision, warnings);
         changes.Finish();
         if (!newMaps)
@@ -116,14 +122,14 @@ internal static class LongshotExport
         if (text.Tagged > 0)
             warnings.Add($"{text.Tagged} changed lines hold control tags or braces. A Longshot build from before "
                 + "text tag support shows them as written.");
-        var overlay = ModOverlay.Collect(dump, projectDir, format, id, request.RomFsFiles);
         warnings.AddRange(overlay.Warnings);
         ProjectFlags.CheckConditions(dump, overlay.Flags, changes.Conditions, warnings);
         // What only chests hold in the game, dropped by another actor, is dropped as a pickup of it.
-        string? noContent = format != LongshotManifest.Toml
-            ? "the Longshot that reads this mods folder takes no content module" : ModOverlay.WhyNoAliases(overlay);
         var pickups = GroundPickups.Replace(dump, id, additions, changes.Banks, noContent is null, noContent ?? "",
             warnings);
+        // The author's own objects, those the maps hold: the rest would only make the mod larger.
+        var standing = additions.Values.SelectMany(list => list).Select(added => added.Gyaml).ToHashSet(StringComparer.Ordinal);
+        var placedProps = props.Props.Where(prop => standing.Contains(OwnProps.GameName(id, prop.Id))).ToList();
         // Counted before any of them moves into a copy of a map's file.
         int count = edits.Values.Sum(list => list.Count) + additions.Values.Sum(list => list.Count)
             + changes.Banks.Values.Sum(bank => bank.Count);
@@ -160,6 +166,8 @@ internal static class LongshotExport
         files.AddRange(mapFiles.Files);
         var modManifest = ModOverlay.AddAliases(files, overlay.Manifest, mapFiles.Aliases);
         modManifest = ModOverlay.AddContent(files, modManifest, GroundPickups.Module(pickups));
+        files.AddRange(props.Files.Where(file => placedProps.Any(prop => file.Path.StartsWith($"{OwnProps.Folder}/{prop.Id}/", StringComparison.Ordinal))));
+        modManifest = ModOverlay.AddContent(files, modManifest, OwnProps.Module(placedProps));
         // The game's actors changed on the Character tab: their look (another game model, or the mod's pictures) and the
         // clips made in Godot's animation editor, as the game's animation files. One changeActor an actor.
         var actorChanges = new List<ActorChange>();
@@ -678,7 +686,7 @@ internal static class LongshotExport
                     parts.Check(part, path, warnings);
                 return;
             }
-            if (node is Node3D actorNode && node.SceneFilePath.StartsWith("res://models/", StringComparison.Ordinal))
+            if (node is Node3D actorNode && MapEditDock.IsActor(node))
             {
                 ulong hash = PlacementHash(actorNode, age);
                 if (hash == 0 && HasRecordedHash(actorNode))
@@ -878,10 +886,12 @@ internal static class LongshotExport
     /// </summary>
     static void AddForeignCopies(DumpFolder dump, ProjectRequest request, string modId, List<Original> known,
         HashSet<ulong> used, List<ForeignCopy> copies, Dictionary<string, List<PlacementAddition>> additions,
-        MapEdits changes, Collision collision, List<string> warnings)
+        MapEdits changes, Collision collision, List<string> warnings, IReadOnlyDictionary<string, string> props,
+        string? noContent)
     {
         var byHash = known.ToLookup(original => original.Actor.Hash);
         var created = new List<(ForeignCopy Instance, string Gyaml)>();
+        var ownProps = new List<(ForeignCopy Instance, string Name)>();
         var actors = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (string gyaml in known.Select(original => original.Actor.Gyaml).Concat(request.LibraryActors))
             actors[ProjectPaths.ModelScene(gyaml)] = gyaml;
@@ -890,7 +900,11 @@ internal static class LongshotExport
             var matched = byHash[copy.Hash].ToArray();
             if (matched.Length == 0 && !copy.Recorded)
             {
-                if (actors.TryGetValue(copy.Scene, out var gyaml)) created.Add((copy, gyaml));
+                if (props.TryGetValue(copy.Scene, out var own)) ownProps.Add((copy, own));
+                else if (OwnProps.IdOf(copy.Scene) is { } left)
+                    warnings.Add($"{copy.Path}: your prop {left} is not in the mod"
+                        + (noContent is null ? ", so it is not placed." : $": {noContent}."));
+                else if (actors.TryGetValue(copy.Scene, out var gyaml)) created.Add((copy, gyaml));
                 else warnings.Add($"{copy.Path}: not an actor from the asset library or a generated map, "
                     + "so it is not exported.");
                 continue;
@@ -941,6 +955,23 @@ internal static class LongshotExport
                 + (!kinds.ContainsKey(gyaml)
                     ? "No map in the dump places this actor, so it may not work."
                     : "Whether it works in this map is not checked."));
+        }
+
+        foreach (var (instance, name) in ownProps.OrderBy(item => item.Instance.Named ? 0 : 1)) AddProp(instance, name);
+
+        // One of the author's own objects: Longshot makes its actor, which the game loads with the dynamic ones.
+        void AddProp(ForeignCopy instance, string name)
+        {
+            var scale = instance.Transform.Basis.Scale.Abs();
+            if (Math.Max(scale.X, Math.Max(scale.Y, scale.Z)) - Math.Min(scale.X, Math.Min(scale.Y, scale.Z)) > 1e-3f)
+                warnings.Add($"{instance.Path}: it is scaled unevenly ({Rounded(scale)}). Its box may not fit it in the "
+                    + "game: scale the mesh itself, or every axis the same.");
+            if (instance.Follows)
+                warnings.Add($"{instance.Path}: your own props do not follow rails.");
+            string target = instance.Targets.OrderBy(item => item.Kind == "dynamic" ? 0 : 1).First().Path;
+            AddCopy(modId, target, new ActorPlacement { Gyaml = name }, instance.Transform, instance.Path, instance.Key,
+                instance.Parameters, used, additions, changes, collision, null, warnings, instance.Chosen,
+                condition: instance.Condition);
         }
     }
 

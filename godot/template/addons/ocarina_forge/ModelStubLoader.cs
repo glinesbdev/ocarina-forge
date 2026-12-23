@@ -1,4 +1,5 @@
 using Godot;
+using OcarinaForge.Project;
 
 namespace OcarinaForge.Generated;
 
@@ -10,7 +11,8 @@ namespace OcarinaForge.Generated;
 [Tool]
 public partial class ModelStubLoader : ResourceFormatLoader
 {
-    const string Models = "res://models/";
+    /// <summary>A scene that maps place as one thing: a model, or a prop of the author's.</summary>
+    static bool Placed(string path) => path.StartsWith("res://models/", StringComparison.Ordinal) || OwnProps.IdOf(path) is not null;
 
     [ThreadStatic] static ModelStubLoader? _loading;
 
@@ -20,7 +22,7 @@ public partial class ModelStubLoader : ResourceFormatLoader
     public override string[] _GetRecognizedExtensions() => ["tscn"];
 
     public override bool _RecognizePath(string path, StringName type) => _loading == this
-        && path.StartsWith(Models, StringComparison.Ordinal) && path.EndsWith(".tscn", StringComparison.Ordinal)
+        && Placed(path) && path.EndsWith(".tscn", StringComparison.Ordinal)
         && !_real.Contains(path);
 
     public override Variant _Load(string path, string originalPath, bool useSubThreads, int cacheMode)
@@ -89,7 +91,7 @@ public partial class ModelStubLoader : ResourceFormatLoader
                 else if (prefix.Length > 0) path = $"{prefix}/{path}";
                 nodes.Add(path);
                 if (scene.GetNodeInstance(i) is not { } instance) continue;
-                if (instance.ResourcePath.StartsWith(Models, StringComparison.Ordinal)) actors[path] = instance.ResourcePath;
+                if (Placed(instance.ResourcePath)) actors[path] = instance.ResourcePath;
                 else Walk(instance.GetState(), path);
             }
         }

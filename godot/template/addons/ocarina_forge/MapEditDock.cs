@@ -112,7 +112,8 @@ public partial class MapEditDock : VBoxContainer
     }
 
     internal static bool IsActor(Node node) =>
-        node is Node3D && node.SceneFilePath.StartsWith("res://models/", StringComparison.Ordinal);
+        node is Node3D && (node.SceneFilePath.StartsWith("res://models/", StringComparison.Ordinal)
+            || OwnProps.IdOf(node.SceneFilePath) is not null);
 
     void EditParameters(Node[] selected)
     {

@@ -245,7 +245,9 @@ public partial class OcarinaPlugin : EditorPlugin
         AddControlToDock(DockSlot.RightUl, _dock);
         if (!request.ModelsOnly)
         {
-            _library = DockScroll.Around(new AssetLibraryDock { UndoRedo = GetUndoRedo() });
+            var assets = new AssetLibraryDock { UndoRedo = GetUndoRedo() };
+            assets.Props.UndoRedo = GetUndoRedo();
+            _library = DockScroll.Around(assets);
             AddControlToDock(DockSlot.RightUl, _library);
             _prefabs = DockScroll.Around(new PrefabDock { UndoRedo = GetUndoRedo() });
             AddControlToDock(DockSlot.RightUl, _prefabs);

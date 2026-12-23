@@ -34,6 +34,9 @@ public partial class AssetLibraryDock : VBoxContainer
         AutowrapMode = TextServer.AutowrapMode.WordSmart, Visible = false, Modulate = new Color(1f, 0.82f, 0.35f),
     };
 
+    /// <summary>The author's own objects, below the game's.</summary>
+    public OwnPropsPanel Props { get; } = new();
+
     List<string>? _actors;
     Dictionary<string, string> _placed = [];
     string _listedDump = "";
@@ -50,6 +53,7 @@ public partial class AssetLibraryDock : VBoxContainer
         AddChild(buttons);
         AddChild(Warning);
         AddChild(Status);
+        AddChild(Props);
         AddChild(_pictures);
         Count.Text = "Click the search box to list the dump's actors.";
         Search.FocusEntered += () => ListActors(Search.Text);
@@ -177,41 +181,50 @@ public partial class AssetLibraryDock : VBoxContainer
     void PlaceSelected()
     {
         if (Selected is not { } actor || !Engine.IsEditorHint()) return;
-        var map = EditorInterface.Singleton.GetEditedSceneRoot();
-        if (map is null || !map.HasMeta("ocarina_banc"))
+        if (OpenMap() is null)
         {
             Status.Text = "Open a map scene under maps/, then add the actor.";
             return;
         }
         // Importing again is quick and leaves a current model as it is.
         if (ImportChosen() is not { } scene) return;
+        Status.Text = Place(scene, actor, UndoRedo);
+    }
+
+    /// <summary>The map scene open in the editor, or null.</summary>
+    internal static Node? OpenMap() =>
+        EditorInterface.Singleton.GetEditedSceneRoot() is { } map && map.HasMeta("ocarina_banc") ? map : null;
+
+    /// <summary>Adds a scene to the open map in front of the camera, as one step to undo. Returns what to tell the user.</summary>
+    internal static string Place(string scene, string name, EditorUndoRedoManager? undo)
+    {
+        if (OpenMap() is not { } map) return "Open a map scene under maps/ first.";
         var packed = ResourceLoader.Load<PackedScene>(scene);
         var node = packed?.Instantiate<Node3D>(PackedScene.GenEditState.Instance);
-        if (node is null || UndoRedo is null)
+        if (node is null || undo is null)
         {
             node?.Free();
-            Status.Text = $"{scene} could not be opened.";
-            return;
+            return $"{scene} could not be opened.";
         }
         var parent = map.GetNodeOrNull("Actors") ?? map;
         // Named as a map names its actors, by the hash the exported placement will have.
         ulong hash = NewHash();
-        node.Name = $"{ProjectPaths.Safe(actor)}_{hash:x}";
+        node.Name = $"{ProjectPaths.Safe(name)}_{hash:x}";
         node.SetMeta(LongshotExport.NewHashMeta, $"{hash:x16}");
         // In front of the editor camera, so it is on screen.
         var camera = EditorInterface.Singleton.GetEditorViewport3D(0).GetCamera3D();
         if (camera is not null && parent is Node3D spatial)
             node.Position = spatial.GlobalTransform.AffineInverse() * (camera.GlobalPosition - camera.GlobalBasis.Z * 6);
-        UndoRedo.CreateAction($"Add {actor}");
-        UndoRedo.AddDoMethod(parent, Node.MethodName.AddChild, node, true);
-        UndoRedo.AddDoProperty(node, Node.PropertyName.Owner, map);
-        UndoRedo.AddDoReference(node);
-        UndoRedo.AddUndoMethod(parent, Node.MethodName.RemoveChild, node);
-        UndoRedo.CommitAction();
+        undo.CreateAction($"Add {name}");
+        undo.AddDoMethod(parent, Node.MethodName.AddChild, node, true);
+        undo.AddDoProperty(node, Node.PropertyName.Owner, map);
+        undo.AddDoReference(node);
+        undo.AddUndoMethod(parent, Node.MethodName.RemoveChild, node);
+        undo.CommitAction();
         var selection = EditorInterface.Singleton.GetSelection();
         selection.Clear();
         selection.AddNode(node);
-        Status.Text = $"Added {actor} in front of the camera. Save the map, then export the mod.";
+        return $"Added {name} in front of the camera. Save the map, then export the mod.";
     }
 
     /// <summary>A random placement hash in the range Forge uses for new placements: bit 62 set, bit 63 clear.</summary>

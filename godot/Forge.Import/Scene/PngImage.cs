@@ -108,6 +108,43 @@ public static class PngImage
         return (rgba, width, height);
     }
 
+    /// <summary>A small PNG of one colour, for what has to have a picture and was given none.</summary>
+    public static byte[] Plain(byte r, byte g, byte b)
+    {
+        const int side = 4;
+        var rows = new MemoryStream();
+        for (int y = 0; y < side; y++)
+        {
+            rows.WriteByte(0);
+            for (int x = 0; x < side; x++) rows.Write([r, g, b]);
+        }
+        var packed = new MemoryStream();
+        using (var zlib = new ZLibStream(packed, CompressionLevel.Optimal, leaveOpen: true)) zlib.Write(rows.ToArray());
+        var png = new MemoryStream();
+        png.Write(Signature);
+        Chunk("IHDR", [0, 0, 0, side, 0, 0, 0, side, 8, 2, 0, 0, 0]);
+        Chunk("IDAT", packed.ToArray());
+        Chunk("IEND", []);
+        return png.ToArray();
+
+        void Chunk(string kind, byte[] data)
+        {
+            byte[] body = [.. System.Text.Encoding.ASCII.GetBytes(kind), .. data];
+            uint crc = uint.MaxValue;
+            foreach (byte value in body)
+            {
+                crc ^= value;
+                for (int bit = 0; bit < 8; bit++) crc = (crc & 1) != 0 ? (crc >> 1) ^ 0xEDB88320 : crc >> 1;
+            }
+            byte[] word = new byte[4];
+            BinaryPrimitives.WriteInt32BigEndian(word, data.Length);
+            png.Write(word);
+            png.Write(body);
+            BinaryPrimitives.WriteUInt32BigEndian(word, ~crc);
+            png.Write(word);
+        }
+    }
+
     static int Paeth(int a, int b, int c)
     {
         int p = a + b - c, pa = Math.Abs(p - a), pb = Math.Abs(p - b), pc = Math.Abs(p - c);
