@@ -368,7 +368,9 @@ public static class Generator
         if (built != 0) return built;
         (report ?? Console.WriteLine)($"godot {godot}");
         string[] arguments = ["--headless", "--path", project, "--", "--generate"];
-        return RunProcess(godot, project, full ? [.. arguments, "--full"] : arguments, report, cancel: cancel);
+        int written = RunProcess(godot, project, full ? [.. arguments, "--full"] : arguments, report, cancel: cancel);
+        if (written == 0) EditorScanCache.Note(project, report ?? Console.WriteLine);
+        return written;
     }
 
     static int RunProcess(string file, string workingDirectory, string[] arguments, Action<string>? report = null,

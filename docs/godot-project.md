@@ -111,8 +111,24 @@ Undo is the builder's `RunJournal`, started with `inEditor: true`. Everything th
 - **It cannot make the project or take a `.nup` apart.** Creating a project (scaffolding, the first build), and Longshot's `extract-romfs` of a `.nup` to a `romfs` folder, stay in the builder. The dump the project was made from has to be there; a missing dump is said in the dock.
 - **It cannot add maps from another dump**, or take a game map out. As in the builder, the game's maps cannot be
   removed; a new map can ([Deleting a new map](#new-maps)).
-- **Godot's cache is not rebuilt for you.** New files are scanned (so the FileSystem dock and the map list show them), but nothing is moved in `.godot/`. A file something else holds open is not undone, and the dock says how many.
+- **Godot's cache is not rebuilt for you.** New files are scanned (so the FileSystem dock and the map list show them). Under `.godot/` Forge only adds lines to the editor's list of files ([Scanning files](#scanning-files)). A file something else holds open is not undone, and the dock says how many.
 - **No game run.** Nothing here starts the game. This was checked in a headless Godot editor with a synthetic dump (see `MapAddDockTests`); it was not played, and a large real map was not added from the dock.
+
+## Scanning files
+
+The editor keeps a line for each file in `.godot/editor/filesystem_cache10`: type, uid, time, and the files it needs. On opening (**Scanning Files** in the FileSystem dock) it trusts a line whose time is the file's, and otherwise opens the file four times over, on one low-priority thread. It then reads every new scene once more for its groups. After a build every generated file is new to it.
+
+`EditorScanCache` (`Forge.Project`) writes those lines when the builder, `new`, `reimport`, **Add maps**, or **Reimport from dump** finishes. It reads each file on disk, in parallel, and describes only what is as Forge writes it: `.tscn`, `.tres`, and `.res` files in the manifest. Anything else, such as a file the editor has saved, a scene with groups, or a binary scene, gets no line and the editor reads it as before. Lines for other files are kept. The format is that of Godot 4.7.2's `EditorFileSystem`; a version whose cache has another name ignores it. A project without a list also gets an empty `.godot/scene_groups_cache.cfg`, without which the editor reads every scene.
+
+Measured on 2026-12-22 with Godot 4.7.2 .NET on Windows, on a copy of a project of about 20,300 files, as a whole headless editor run (`--headless --import`):
+
+| Editor's list | Seconds |
+| --- | --- |
+| None, as a build used to leave it | 240, 122 |
+| Written by Forge (2 s more in the build) | 25, 23 |
+| Written by the editor's last run | 21, 17, 18 |
+
+The runs differ in how warm the file cache was. The list the editor saved after reading Forge's was byte for byte the one it saves after reading every file. The dock in an open editor window was not timed. A file changed after the build, by hand or by another program, is read by the editor as always.
 
 ## New maps
 
