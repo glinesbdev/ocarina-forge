@@ -388,10 +388,6 @@ public static class Blocks
             if (SubjectsFor(row.When.Kind).FirstOrDefault(item => item.Id == test.Subject).Block is { } block)
                 yield return test.Subject == "shield" ? (BlockStatus.Proven, "Link's shield is",
                         "Run in a game by the owner (2026-12-23, Longshot nightly 1759): a rule for the Hylian Shield ran at his blocks with it.")
-                    : test.Subject == "event.blocker"
-                        ? (BlockStatus.Proven, block.Title, "Run in a game by the owner (2026-12-23, Longshot nightly 1759): a rule for the "
-                            + "Deku Shield or Nayru's Love ran at his blocks with each, one for the Hylian Shield at his with that, "
-                            + "and one for not Nayru's Love at his Deku Shield's.")
                     : (block.Status, block.Title, block.Note);
         var fields = BlockEvents.For(row.When.Kind).Fields.Where(field => field.Testable).ToDictionary(field => field.Hole);
         foreach (string hole in row.Then.Where(action => action.Kind == "log")
