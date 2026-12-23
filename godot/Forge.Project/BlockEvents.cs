@@ -12,8 +12,10 @@ namespace OcarinaForge.Project;
 /// <param name="Status">How far reading it was seen to work, apart from its trigger's (what hit was seen; whose hit was seen wrong), and <paramref name="Note"/> why.</param>
 /// <param name="Choices">The names it can be, each with what it means, when it is one of a fixed list (whose hit, what it was hit
 /// with); null when any name goes (an actor's type).</param>
+/// <param name="Module">The API's module the event is of, whose <c>.read</c> permission reading it needs.</param>
 public sealed record EventField(string Hole, string Code, string Words = "", bool Number = false, string Hint = "", string Tip = "",
-    BlockStatus Status = BlockStatus.Preview, string Note = "Not seen in a game yet.", (string Name, string Note)[]? Choices = null)
+    BlockStatus Status = BlockStatus.Preview, string Note = "Not seen in a game yet.", (string Name, string Note)[]? Choices = null,
+    string Module = "actors")
 {
     public bool Testable => Words.Length > 0;
 
@@ -21,7 +23,7 @@ public sealed record EventField(string Hole, string Code, string Words = "", boo
     public bool Allows(string name) => Choices is null || Choices.Any(choice => choice.Name == name);
 
     /// <summary>Reading it as a block: its words, the API, and its own status.</summary>
-    public BlockKind Read => new("event." + Hole, Words, Code + " of the event (longshot/actors)", "actors.read", Status, Note);
+    public BlockKind Read => new("event." + Hole, Words, Code + $" of the event (longshot/{Module})", Module + ".read", Status, Note);
 
     /// <summary>The id of a condition on this field: <c>event.amount</c>.</summary>
     public string Subject => "event." + Hole;
@@ -33,7 +35,7 @@ public sealed record EventField(string Hole, string Code, string Words = "", boo
 /// its log holes and the conditions on it. One catalog (<see cref="BlockEvents"/>) for every trigger, so a new event is one
 /// entry, and a field of an event ("what hit it") is tested by the same condition rows as any value.
 /// </summary>
-/// <param name="Arg">What the name box names: <c>flag</c>, <c>map</c>, <c>item</c> or <c>actor</c> (an actor's file); empty for none.</param>
+/// <param name="Arg">What the name box names: <c>flag</c>, <c>map</c>, <c>item</c>, <c>equipment</c> or <c>actor</c> (an actor's file); empty for none.</param>
 /// <param name="ArgNeeded">The rule needs a name (a flag, an actor's file); otherwise empty means any.</param>
 /// <param name="Listen">The code that starts listening, up to the handler's <c>(e) =&gt; {</c>.</param>
 /// <param name="Filter">The listen's filter for the name, with <c>{0}</c> for it (<c>{ file: {0} }</c>); empty when the name is tested in the handler.</param>
@@ -159,11 +161,37 @@ public static class BlockEvents
             BlockStatus.Proven, "Seen in a game run (2026-12-06, Longshot main 6c06d9810): held ran for a hit on Link's held "
             + "shield and for one his Nayru's Love took.", BlockReactions),
         new("took", "(e.nayrusLove ? \"nayrusLove\" : \"guard\")", "what took it", false, "nayrusLove or guard",
-            "nayrusLove: Link's Nayru's Love took the hit; guard: a shield or an enemy's guard did (which shield is not told).",
+            "nayrusLove: Link's Nayru's Love took the hit; guard: a shield or an enemy's guard did (for which shield Link blocked with, test what he blocked with).",
             BlockStatus.Proven, "Seen in game runs (2026-12-07): nayrusLove for two of Link's blocks under Nayru's Love (the blocks-test "
             + "mod), guard for his shield on a Wolfos and a Wolfos guarding (the guard-test mod, Longshot main f11da3bc8).",
             [("nayrusLove", "Link's Nayru's Love took the hit"), ("guard", "a shield or an enemy's guard took it")]),
         .. GuardSourceFields,
+    ];
+
+    /// <summary>
+    /// What Link blocked with, in one: Nayru's Love when it took the hit, else the shield he wears then (the game's block does
+    /// not name it). Only for Link's own blocks; an enemy's guard has no shield to name.
+    /// </summary>
+    static readonly EventField Blocker = new("blocker", "(e.nayrusLove ? \"nayrusLove\" : worn(\"Shield\"))", "what he blocked with", false,
+        "shield or nayrusLove",
+        "The game's name for the shield he wears, such as Weapon_Shield_Hylian, or nayrusLove when Nayru's Love took the hit: pick one "
+        + "from the list. A hit guarded with a two-handed sword may read as the shield he wears.",
+        BlockStatus.Proven, "Seen in game runs (2026-12-23, Longshot nightly 1759): is a shield, is Nayru's Love, is not Nayru's Love, and the "
+        + "log's {blocker}.");
+
+    /// <summary>What a change of Link's equipment brings: Longshot's <c>EquipmentChangedEvent</c>, its null as "none".</summary>
+    static readonly EventField[] EquipmentFields =
+    [
+        new("slot", "e.slot", "what changed", false, "weapon, shield ...",
+            "Which of the things Link wears changed (pick one from the list).", Choices:
+            [
+                ("weapon", "his sword"), ("shield", "his shield"), ("tunic", "his tunic"),
+                ("accessory", "the mask or the Lens of Truth (put on or taken off)"), ("boots", "the Iron or Hover Boots (put on or taken off)"),
+            ], Module: "items"),
+        new("now", "(e.item ?? \"none\")", "what he wears there now", false, "name",
+            "The game's name for it, such as Weapon_Shield_Hylian (pick one from the list), or none.", Module: "items"),
+        new("was", "(e.was ?? \"none\")", "what he wore there before", false, "name",
+            "The game's name for it, such as Weapon_Shield_Deku (pick one from the list), or none.", Module: "items"),
     ];
 
     public static readonly BlockEvent[] All =
@@ -181,6 +209,13 @@ public static class BlockEvents
             "When Link gets {0}", "When Link gets an item", "any item", "The game's own name for an item, such as Item_Bomb. Empty means every item.",
             "got {count} of {item}",
             [new("item", "e.item"), new("count", "e.count")]),
+        new("equipment", "Link's equipment changes", Blocks.EquipmentChanges, "equipment", false, "items.equipmentChanged.on((e) => {", "", "",
+            "(e.item ?? \"none\") === {0}",
+            "When Link's equipment changes to {0}", "When Link's equipment changes", "to anything",
+            "What he puts on, by the game's name, such as Weapon_Shield_Hylian: pick one from the list. Empty means every change. "
+            + "What he wears as a save loads is not a change.",
+            "{slot}: {was} -> {now}",
+            EquipmentFields),
         new("actor", "an actor appears", Blocks.ActorAppears, "actor", true, "actors.spawned.on((e) => {", "{ file: {0} }", "", "",
             "When {0} appears", "When an actor appears", "actor's file",
             "The actor's file, such as Enemy_Octorok: the rule runs as each one appears (the game makes actors away from "
@@ -210,7 +245,7 @@ public static class BlockEvents
             "Who dealt the blocked hit or what it was, by the game's name, such as Enemy_Octorok (its rock counts too) (pick one "
             + "from the list); empty means every block. Needs a Longshot with MagicBeanDev/Longshot#3442.",
             "Link blocked a hit: {reaction}, taken by {took}",
-            BlockFields),
+            [Blocker, .. BlockFields]),
         new("died", "an actor is defeated", Blocks.ActorDefeated, "actor", false, "actors.died.on((e) => {", "{ file: {0} }", "", "",
             "When {0} is defeated", "When an actor is defeated", "any actor", AnyActor,
             "{file} was defeated",

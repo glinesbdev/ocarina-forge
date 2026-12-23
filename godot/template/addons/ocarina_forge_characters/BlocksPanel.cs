@@ -26,7 +26,6 @@ public partial class BlocksPanel : HSplitContainer
         public LineEdit? Within;
         public string[] Targets = [];
         public LineEdit? Distance;
-        public Label Code = null!;
         public ForgeButton Remove = null!;
     }
 
@@ -62,7 +61,6 @@ public partial class BlocksPanel : HSplitContainer
         public ForgeError Error = null!;
         public ForgeButton Up = null!, Down = null!;
         public ForgeButton AddCondition = null!, AddGroup = null!, AddAction = null!;
-        public Label ConditionCode = null!;
         public bool HasIf;
     }
 
@@ -191,6 +189,8 @@ public partial class BlocksPanel : HSplitContainer
     {
         _project = project;
         _data.Load(project);
+        // (another version of Forge may have written the script: it is brought up to date with the blocks shown)
+        bool refreshed = Blocks.Refresh(project);
         var file = Blocks.Read(project);
         _rows = file.Rows;
         _rules = file.AllRules;
@@ -200,7 +200,8 @@ public partial class BlocksPanel : HSplitContainer
         _selected = -1;
         Rebuild();
         ShowCode(Blocks.Compile(_rows, _rules));
-        _status.Text = Cards == 0 ? "" : "Edit a sentence where it is read. Every change is saved as you make it.";
+        _status.Text = Cards == 0 ? "" : "Edit a sentence where it is read. Every change is saved as you make it."
+            + (refreshed ? "\nThe script was made by another version of Forge, so it was written again from these blocks. Export the mod to play it." : "");
     });
 
     /// <summary>Adds a row that listens to a flag, for the Character tab's "React with a block".</summary>
@@ -390,9 +391,11 @@ public partial class BlocksPanel : HSplitContainer
                 continue;
             }
 
-            // What a condition tests: every value, then what this rule's event brings ("what hit", "the hit's size").
+            // What a condition tests: what this rule's event brings ("what hit", "the hit's size"), then every value.
             var subjects = Blocks.SubjectsFor(_rows[at].When.Kind);
-            int subjectAt = Math.Max(0, Array.FindIndex(subjects, entry => entry.Id == item.Subject));
+            // (one another trigger brings is not in the list, and shows as a flag)
+            int subjectAt = Array.FindIndex(subjects, entry => entry.Id == item.Subject);
+            if (subjectAt < 0) subjectAt = Array.FindIndex(subjects, entry => entry.Id == "flag");
             var subject = subjects[subjectAt];
             var field = BlockEvents.Field(_rows[at].When.Kind, subject.Id) ?? BlockEvents.AnyField(subject.Id);
             string[] ops = Blocks.OpsFor(subject.Id);
@@ -410,16 +413,18 @@ public partial class BlocksPanel : HSplitContainer
                 {
                     Text = item.Value, SizeFlagsHorizontal = subject.Arg.Length > 0 ? SizeFlags.Fill : SizeFlags.ExpandFill,
                     CustomMinimumSize = new Vector2(ForgeUi.Px(90), 0),
-                    PlaceholderText = field?.Hint ?? subject.Id switch { "map" => "map", "age" => "child or adult", "hearts" or "max-hearts" => "hearts", _ => "number" },
+                    PlaceholderText = field?.Hint ?? subject.Id switch { "map" => "map", "age" => "child or adult", "hearts" or "max-hearts" => "hearts", "sword" or "shield" or "tunic" => "name, or none", _ => "number" },
                     TooltipText = field?.Tip ?? subject.Id switch
                     {
                         "map" => "The game's name for a map, such as KokiriForest_Child: pick one from the list.",
                         "age" => "child or adult.",
                         "hearts" or "max-hearts" => "In hearts, by quarters (2.5 is two and a half).",
                         "magic" => "In the game's magic points: a full meter read 480.",
+                        "tunic" => "The game's name for his tunic, such as Armor_Adult_Goron: pick one from the list. none is his own, the Kokiri Tunic.",
+                        "sword" or "shield" => $"The game's name for his {subject.Id}, such as {BlockValues.EquipmentFor(subject.Id)![0].Name}: pick one from the list. none is no {subject.Id}.",
                         _ => "A number.",
                     },
-                    Visible = Blocks.NeedsNumber(item.Op) || subject.Id is "map" or "age" || field is { Number: false },
+                    Visible = Blocks.NeedsNumber(item.Op) || BlockValues.Named(subject.Id) || field is { Number: false },
                 },
                 Remove = remove,
             };
@@ -435,6 +440,7 @@ public partial class BlocksPanel : HSplitContainer
                 FlagSuggest.AttachNames(condition.Value, "MapList", () => _data.Maps.Select(map => (map.Name, map.Note, false)), () => Try(() => Commit(at)));
             else if (subject.Id == "age")
                 FlagSuggest.AttachNames(condition.Value, "AgeList", () => [("child", "young Link", false), ("adult", "Link seven years later", false)], () => Try(() => Commit(at)));
+            else if (BlockValues.EquipmentFor(subject.Id) is not null) AttachEquipment(condition.Value, subject.Id, () => Commit(at));
             else if (field?.Choices is { } choices)
                 FlagSuggest.AttachNames(condition.Value, "ChoiceList", () => choices.Select(choice => (choice.Name, choice.Note, false)), () => Try(() => Commit(at)));
             // A new subject takes other comparisons and values, and a comparison may or may not take a number: draw again.
@@ -516,14 +522,6 @@ public partial class BlocksPanel : HSplitContainer
         }
 
         BuildConditions(view, at, row.And, [], 0);
-        view.ConditionCode = new Label
-        {
-            Name = "ConditionCode", Text = Blocks.ConditionLine(row.And), Visible = row.And.Count > 0,
-            TooltipText = "The conditions as a line of code: || is or, && is and.", AutowrapMode = TextServer.AutowrapMode.WordSmart,
-        };
-        view.ConditionCode.AddThemeColorOverride("font_color", new Color(1, 1, 1, 0.6f));
-        view.Panel.Body.AddChild(view.ConditionCode);
-
         BuildActions(view.Panel, view.Actions, row.Then, RowHost(at), "Then");
 
         var more = new HBoxContainer { Name = "More" };
@@ -561,6 +559,7 @@ public partial class BlocksPanel : HSplitContainer
         else if (row.When.Kind == "map")
             FlagSuggest.AttachNames(view.Arg, "MapList", () => _data.Maps.Select(map => (map.Name, map.Note, false)), () => Try(() => Commit(at)));
         else if (row.When.Kind == "item") AttachItems(view.Arg, () => Commit(at));
+        else if (trigger.Arg == "equipment") AttachEquipment(view.Arg, trigger.Arg, () => Commit(at));
         else if (trigger.Arg == "actor")
             FlagSuggest.AttachNames(view.Arg, "ActorList", () => _data.Actors.Select(actor => (actor.Name, actor.Note, false)), () => Try(() => Commit(at)));
         foreach (var edit in new[] { view.Arg, view.Value, view.Name })
@@ -602,6 +601,9 @@ public partial class BlocksPanel : HSplitContainer
                 if (!ops.Contains(how)) how = ops[0] == "set" ? "set" : how == "set" ? ops[0] : how;
                 if (how != "set") numberHint = "";
             }
+            // Link's equipment: put on what is named, or take off, which names nothing.
+            bool equips = value is not null && BlockValues.SlotOf(value.Id) is not null;
+            if (equips) (nameHint, nameTip) = how == "off" ? ("", "") : (value!.ArgHint, value.ArgTip);
             string api = Blocks.ActionKinds.FirstOrDefault(entry => entry.Kind == action.Kind).Block?.Api ?? "";
             var offered = BlockProperties.OfferedWorldStates;
             var item = new ActionView
@@ -613,12 +615,8 @@ public partial class BlocksPanel : HSplitContainer
                 ArgChoice = Choice(offered.Select(entry => entry.Listed), world ? Array.FindIndex(offered, entry => entry.Id == arg) : 0,
                     BlockProperties.World(arg)?.Note ?? Blocks.ChangeWorld.Note),
                 Op = Choice(ops.Select(op => BlockValues.ChangeWords(value!, op)), Math.Max(0, Array.IndexOf(ops, how)),
-                    "Set it, or change it from what it is when the rule runs."),
-                Code = new Label
-                {
-                    Text = Blocks.CodeLine(action), Visible = Blocks.CodeLine(action).Length > 0, Name = "Code",
-                    TooltipText = "The action as a line of code.",
-                },
+                    equips ? "Put it on only if Link has it, give it to him first if he does not, or take off what he wears there."
+                        : "Set it, or change it from what it is when the rule runs."),
                 Text = new LineEdit
                 {
                     Text = action.Text, PlaceholderText = "what the line says", SizeFlagsHorizontal = SizeFlags.ExpandFill,
@@ -679,8 +677,13 @@ public partial class BlocksPanel : HSplitContainer
             }
             // "change [an actor's health] [of every] [Enemy_Octorok] [decrease by] [1]": the value, which, what it is of, how, how much.
             line.First.AddChild(item.Kind);
-            foreach (var control in new Control?[] { item.Property, item.ArgChoice, item.Which, item.Name, item.Within, item.Op, item.Text, item.Number, item.Code, item.Remove })
+            // ("change [Link's shield] [put on, if he has it] [Weapon_Shield_Hylian]": how comes before what.)
+            foreach (var control in equips ? new Control?[] { item.Property, item.ArgChoice, item.Op, item.Name, item.Text, item.Number }
+                : [item.Property, item.ArgChoice, item.Which, item.Name, item.Within, item.Op, item.Text, item.Number])
                 if (control is not null) line.Second.AddChild(control);
+            // (with no wide box in the row, the bin still stands at its right edge)
+            if (!item.Name.Visible && !item.Text.Visible) line.Second.AddChild(new Control { SizeFlagsHorizontal = SizeFlags.ExpandFill });
+            line.Second.AddChild(item.Remove);
             card.Body.AddChild(line);
             views.Add(item);
             int index = k;
@@ -696,6 +699,7 @@ public partial class BlocksPanel : HSplitContainer
                     FlagSuggest.AttachNames(item.Name, "ActorList", () => _data.ActorsWith(property).Select(entry => (entry.Name, entry.Note, false)), () => Try(host.Commit));
                     break;
                 default:
+                    if (equips) AttachWearable(item.Name, value!.Id, host.Commit);
                     if (action.Kind == "spawn")
                         FlagSuggest.AttachNames(item.Name, "ActorList", () => _data.Actors.Select(actor => (actor.Name, actor.Note, false)), () => Try(host.Commit));
                     break;
@@ -719,7 +723,7 @@ public partial class BlocksPanel : HSplitContainer
             // (another target shows or hides the metres and makes the file optional: the card is drawn again)
             if (item.Which is { } whichChoice) { whichChoice.ItemSelected += _ => Try(() => host.Change(list => list)); whichChoice.FocusEntered += () => host.Focus(); }
             // A flag's number box shows only for "to the number", a spawn's only with a limit: draw the card again when that changes.
-            if (value?.Arg == ValueArg.Flag || action.Kind == "spawn") item.Op.ItemSelected += _ => Try(() => host.Change(list => list));
+            if (value?.Arg == ValueArg.Flag || equips || action.Kind == "spawn") item.Op.ItemSelected += _ => Try(() => host.Change(list => list));
             else item.Op.ItemSelected += _ => Try(host.Commit);
             item.ArgChoice.FocusEntered += () => host.Focus();
             item.Op.FocusEntered += () => host.Focus();
@@ -1083,7 +1087,6 @@ public partial class BlocksPanel : HSplitContainer
         var now = Read(at);
         _views[at].Value.Visible = _views[at].HasIf && Blocks.NeedsNumber(now.If.Op);
         _views[at].Name.PlaceholderText = Blocks.NameOf(now with { Name = null });
-        ShowCodeLines(at, now);
         if (Blocks.Serialize([now]) == Blocks.Serialize([_rows[at]])) return;
         _done.Add(Blocks.Serialize(_rows, _rules, _tunings));
         _undone.Clear();
@@ -1097,7 +1100,6 @@ public partial class BlocksPanel : HSplitContainer
         var now = ReadRule(at);
         _ruleViews[at].Target.Visible = now.Side == "dealt";
         _ruleViews[at].Name.PlaceholderText = Blocks.NameOf(now with { Name = null });
-        RuleCodeLines(at, now);
         if (Blocks.Serialize([], [now]) == Blocks.Serialize([], [_rules[at]])) return;
         _done.Add(Blocks.Serialize(_rows, _rules, _tunings));
         _undone.Clear();
@@ -1114,16 +1116,7 @@ public partial class BlocksPanel : HSplitContainer
         ShowCode(code);
         ShowProblems(at, code.Problems[at]);
         _views[at].Name.PlaceholderText = Blocks.NameOf(rows[at] with { Name = null });
-        ShowCodeLines(at, rows[at]);
         Badge(at, rows[at]);
-    }
-
-    /// <summary>The line of code each property change shows, such as <c>Link.hearts -= 0.5</c>.</summary>
-    void ShowCodeLines(int at, BlockRow row)
-    {
-        for (int k = 0; k < _views[at].Actions.Count && k < row.Then.Count; k++)
-            _views[at].Actions[k].Code.Text = Blocks.CodeLine(row.Then[k]);
-        _views[at].ConditionCode.Text = Blocks.ConditionLine(row.And);
     }
 
     void PreviewRule(int at)
@@ -1134,7 +1127,6 @@ public partial class BlocksPanel : HSplitContainer
         ShowCode(code);
         ShowRuleProblems(at, code.Problems[_rows.Count + at]);
         _ruleViews[at].Name.PlaceholderText = Blocks.NameOf(rules[at] with { Name = null });
-        RuleCodeLines(at, rules[at]);
         RuleBadge(at, rules[at]);
     }
 
@@ -1146,10 +1138,18 @@ public partial class BlocksPanel : HSplitContainer
         if (_views[at].Arg.Text.Trim() is { Length: > 0 } map && _rows.Count > at && _rows[at].When.Kind == "map" && UnknownMap(map) is { } mapNote) lines.Add(mapNote);
         if (_views[at].Arg.Text.Trim() is { Length: > 0 } got && _rows.Count > at && _rows[at].When.Kind == "item" && UnknownItem(got) is { } gotNote) lines.Add(gotNote);
         if (_views[at].Arg.Text.Trim() is { Length: > 0 } appears && _rows.Count > at && _rows[at].When.Kind == "actor" && UnknownActor(appears) is { } appearsNote) lines.Add(appearsNote);
+        if (_rows.Count > at)
+        {
+            if (_rows[at].When.Kind == "equipment" && UnknownEquipment(_views[at].Arg.Text.Trim()) is { } wornNote) lines.Add(wornNote);
+            lines.AddRange(Blocks.Tests(_rows[at].And).Where(test => BlockValues.EquipmentFor(test.Subject) is not null)
+                .Select(test => UnknownEquipment(test.Value.Trim())).OfType<string>().Distinct());
+        }
         for (int k = 0; k < _views[at].Actions.Count && _rows.Count > at && k < _rows[at].Then.Count; k++)
             if (_rows[at].Then[k].Kind is "give-item" or "take-item" && _views[at].Actions[k].Name.Text.Trim() is { Length: > 0 } item
                 && UnknownItem(item) is { } itemNote)
                 lines.Add((_views[at].Actions.Count > 1 ? $"Action {k + 1}: " : "") + itemNote);
+            else if (_rows[at].Then[k] is { Kind: "equip", Op: not "off" } && UnknownEquipment(_views[at].Actions[k].Name.Text.Trim()) is { } equipNote)
+                lines.Add((_views[at].Actions.Count > 1 ? $"Action {k + 1}: " : "") + equipNote);
             else if (_rows[at].Then[k].Kind == "spawn" && _views[at].Actions[k].Name.Text.Trim() is { Length: > 0 } actor
                 && UnknownActor(actor) is { } actorNote)
                 lines.Add((_views[at].Actions.Count > 1 ? $"Action {k + 1}: " : "") + actorNote);
@@ -1158,13 +1158,6 @@ public partial class BlocksPanel : HSplitContainer
                 lines.Add((_views[at].Actions.Count > 1 ? $"Action {k + 1}: " : "") + "Note: " + missing + " This action changes nothing.");
         _views[at].Error.Say(lines);
         _views[at].Error.AddThemeColorOverride("font_color", problems.Count > 0 ? ForgeUi.ErrorColor : new Color(1f, 0.85f, 0.45f));
-    }
-
-    /// <summary>The line of code each of a damage rule's other actions shows.</summary>
-    void RuleCodeLines(int at, DamageBlock rule)
-    {
-        for (int k = 0; k < _ruleViews[at].Actions.Count && k < rule.AllThen.Count; k++)
-            _ruleViews[at].Actions[k].Code.Text = Blocks.CodeLine(rule.AllThen[k]);
     }
 
     void ShowRuleProblems(int at, IReadOnlyList<string> problems)
@@ -1299,6 +1292,23 @@ public partial class BlocksPanel : HSplitContainer
         if (!_data.MapsReady || _data.ItemNames.Count == 0 || Blocks.KnownItem(name, (IReadOnlyCollection<string>)_data.ItemNames)) return null;
         var like = Blocks.NamesLike(name, _data.ItemNames);
         return $"Note: the game has no item called {name} (the name must match exactly, case too)."
+            + (like.Count > 0 ? " Did you mean " + string.Join(" or ", like) + "?" : " Pick one from the list.");
+    }
+
+    /// <summary>Makes a box a searchable list of what Link can wear: a slot's, or every one for the equipment event.</summary>
+    void AttachEquipment(LineEdit box, string subject, Action commit) =>
+        FlagSuggest.AttachNames(box, "EquipmentList", () => BlockValues.EquipmentFor(subject)!.Select(item => (item.Name, item.Note, false)), () => Try(commit));
+
+    /// <summary>Makes a box a searchable list of what an action can put in one of Link's slots.</summary>
+    void AttachWearable(LineEdit box, string value, Action commit) =>
+        FlagSuggest.AttachNames(box, "EquipmentList", () => BlockValues.WearableFor(value).Select(item => (item.Name, item.Note, false)), () => Try(commit));
+
+    /// <summary>A name the game has no equipment for. A note only: a mod's own copy of an item is not in the dump.</summary>
+    string? UnknownEquipment(string name)
+    {
+        if (name.Length == 0 || name is BlockValues.NoEquipment or BlockValues.NayrusLove || !_data.MapsReady || _data.ActorNames.Count == 0 || _data.ActorNames.Contains(name)) return null;
+        var like = Blocks.NamesLike(name, BlockValues.Equipment.Select(item => item.Name));
+        return $"Note: the game has nothing called {name} (the name must match exactly, case too; a mod's own copy is not known here)."
             + (like.Count > 0 ? " Did you mean " + string.Join(" or ", like) + "?" : " Pick one from the list.");
     }
 

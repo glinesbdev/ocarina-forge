@@ -17,7 +17,8 @@ public sealed class BlockValuesTests
                 string arg = value.Arg switch
                 {
                     ValueArg.Flag => "Shop_Flag", ValueArg.Item => "Item_Bomb", ValueArg.Actor => "Enemy_Octorok",
-                    ValueArg.WorldState => "kakarikoGate", _ => "",
+                    ValueArg.WorldState => "kakarikoGate",
+                    _ when BlockValues.SlotOf(value.Id) is not null => BlockValues.WearableFor(value.Id)[0].Name, _ => "",
                 };
                 string number = value.NumberHint.Length > 0 && op is not ("true" or "false") ? "2" : "";
                 var kept = BlockValues.Change(value.Id, arg, op, number);
@@ -51,7 +52,7 @@ public sealed class BlockValuesTests
         Assert.Equal(BlockValues.NewChange("hearts"), Blocks.NewAction("change"));
         foreach (var value in BlockValues.Changeable)
             Assert.Equal(value, BlockValues.ValueOf(BlockValues.NewChange(value.Id)));
-        Assert.Equal(["Link's hearts", "Link's rupees", "Link's magic", "a flag", "how many Link holds of", "an actor's health",
+        Assert.Equal(["Link's hearts", "Link's rupees", "Link's magic", "Link's sword", "Link's shield", "Link's tunic", "Link's mask", "Link's boots", "a flag", "how many Link holds of", "an actor's health",
             "whether an actor is shown", "a world state"], BlockValues.Changeable.Select(value => value.Words));
     }
 
@@ -64,7 +65,7 @@ public sealed class BlockValuesTests
         Assert.Equal(RowBadge.Proven, Blocks.BadgeOf(Row(BlockValues.Change("hearts", "", "add", "1"), new BlockCondition("hearts", "", "ge", "3"))));
         Assert.Equal(RowBadge.Proven, Blocks.BadgeOf(Row(BlockValues.Change("rupees", "", "set", "10"))));
         Assert.Equal(RowBadge.Proven, Blocks.BadgeOf(Row(Blocks.Log("{hearts}"))));
-        // Not run: his rupees increased, his most hearts or rupees tested.
+        // (2026-12-23) His rupees increased, given as one he picks up. Not run: his most hearts tested.
         Assert.Equal(RowBadge.Proven, Blocks.BadgeOf(Row(BlockValues.Change("rupees", "", "add", "10"))));
         Assert.Equal(RowBadge.Preview, Blocks.BadgeOf(Row(Blocks.Log("x"), new BlockCondition("max-hearts", "", "ge", "3"))));
         Assert.Equal(RowBadge.Preview, Blocks.BadgeOf(Row(Blocks.Log("x"), new BlockCondition("rupees", "", "ge", "3"))));
@@ -78,7 +79,7 @@ public sealed class BlockValuesTests
     {
         Assert.Equal(BlockValues.Readable.Select(value => value.Id), Blocks.Subjects.Select(subject => subject.Id));
         // (in the order the condition's choice has always shown them)
-        Assert.Equal(["flag", "map", "age", "hearts", "max-hearts", "rupees", "magic", "item"], Blocks.Subjects.Select(subject => subject.Id));
+        Assert.Equal(["flag", "map", "age", "hearts", "max-hearts", "rupees", "magic", "sword", "shield", "tunic", "item"], Blocks.Subjects.Select(subject => subject.Id));
         Assert.Equal(BlockValues.All.Where(value => value.Readable).Select(value => value.Id).Order(StringComparer.Ordinal),
             BlockValues.Readable.Select(value => value.Id).Order(StringComparer.Ordinal));
         Assert.Equal(["eq", "ne"], Blocks.OpsFor("map"));

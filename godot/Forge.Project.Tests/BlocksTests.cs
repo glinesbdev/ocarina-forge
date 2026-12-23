@@ -165,6 +165,40 @@ public sealed class BlocksTests : IDisposable
         Assert.False(Blocks.Save(_project, [Row()]).Written);
     }
 
+    /// <summary>
+    /// A rule an older Forge found incomplete is kept but not in its script. The newer Forge knows the rule, so the script
+    /// is written again without an edit: when the panel opens, and at an export.
+    /// </summary>
+    [Fact]
+    public void AScriptAnotherForgeMadeFromTheBlocksIsBroughtUpToDate()
+    {
+        Assert.False(Blocks.Refresh(_project));
+        Blocks.Save(_project, [Row()]);
+        Assert.False(Blocks.Refresh(_project)); // (it is what the blocks make)
+        // As the older Forge left it: the same rows, an empty script, and that script's hash.
+        string old = Blocks.Marker + "\n// No complete rows yet: this file does nothing until there is one.\n";
+        string json = Path.Combine(ModOverlay.Path(_project), ".blocks", "main.json");
+        void Older()
+        {
+            File.WriteAllText(Src(Blocks.Generated), old);
+            var node = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(json))!;
+            node["written"] = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(old)));
+            File.WriteAllText(json, node.ToJsonString());
+        }
+        Older();
+        Assert.True(Blocks.Refresh(_project));
+        Assert.Contains("Row 1:", File.ReadAllText(Src(Blocks.Generated)));
+        // An export does it too, and copies the new script.
+        Older();
+        var files = ModOverlay.Collect(DumpFolder.Open(SyntheticDump.Write(Path.Combine(_root, "dump"))), _project, LongshotManifest.Toml, "local/test").Files;
+        Assert.Contains("Row 1:", System.Text.Encoding.UTF8.GetString(files.First(file => file.Path == "src/" + Blocks.Generated).Data));
+        // A script changed by hand stays.
+        Older();
+        File.AppendAllText(Src(Blocks.Generated), "// mine\n");
+        Assert.False(Blocks.Refresh(_project));
+        Assert.EndsWith("// mine\n", File.ReadAllText(Src(Blocks.Generated)));
+    }
+
     [Fact]
     public void ConvertMakesAScriptOfYoursAndTakesTheBlocksAway()
     {
@@ -223,9 +257,9 @@ public sealed class BlocksTests : IDisposable
             Assert.NotEmpty(kind.Permission);
         });
         // Only what a game run showed is Proven: these blocks, the scaled damage Link takes, and the two triggers the owner's runs fired.
-        Assert.All(new[] { Blocks.FlagChanges, Blocks.NewValue, Blocks.WriteLog, Blocks.DamageTaken, Blocks.MapLoads, Blocks.ActorAppears },
+        Assert.All(new[] { Blocks.FlagChanges, Blocks.NewValue, Blocks.WriteLog, Blocks.DamageTaken, Blocks.MapLoads, Blocks.ActorAppears, Blocks.GiveItem },
             kind => Assert.Equal(BlockStatus.Proven, kind.Status));
-        Assert.All(new[] { Blocks.ItemGranted, Blocks.FlagIs, Blocks.SetFlag, Blocks.GiveItem, Blocks.TakeItem, Blocks.Spawn,
+        Assert.All(new[] { Blocks.ItemGranted, Blocks.FlagIs, Blocks.SetFlag, Blocks.TakeItem, Blocks.Spawn,
             Blocks.ChangeLink }, kind => Assert.Equal(BlockStatus.Preview, kind.Status));
         // The damage others take was seen in an owner's run (2026-12-05).
         Assert.Equal(BlockStatus.Proven, Blocks.DamageDealt.Status);
@@ -329,7 +363,6 @@ public sealed class BlocksTests : IDisposable
         Assert.Contains("function magic(): number {", text);
         Assert.Contains("import { flags, mapLoaded, state } from \"longshot/game\";", text);
         Assert.Contains("import player from \"longshot/player\";", text);
-        Assert.Equal("(game.map == \"KokiriForest_Child\" || game.map == \"LinkHouse_Child\") && (Link.hearts >= 4 || Link.magic > 100)", Blocks.ConditionLine(row.And));
         Assert.Contains("if (the map is KokiriForest_Child or the map is LinkHouse_Child) and (Link's hearts is at least 4 or Link's magic is more than 100)", Blocks.Describe(row));
         // Magic is read from a flag Longshot does not document: the weakest badge.
         Assert.Equal(RowBadge.Preview, Blocks.BadgeOf(row));
@@ -350,7 +383,6 @@ public sealed class BlocksTests : IDisposable
         Assert.Contains("import items from \"longshot/items\";", more);
         Assert.Equal(["items.read", "state.read"], ModScripts.Detect(more));
         Assert.Equal(RowBadge.Preview, Blocks.BadgeOf(nested));
-        Assert.Equal("((Link.age == \"child\" && Link.holds(\"Item_Bomb\") >= 1) || Link.rupees != 0) && Link.maxHearts < 3.5", Blocks.ConditionLine(nested.And));
 
         // What each kind of test says is missing.
         string Say(params BlockCondition[] and) => string.Join(" | ", Blocks.ProblemsOf(row with { And = [.. and] }));
@@ -394,9 +426,9 @@ public sealed class BlocksTests : IDisposable
         // Groups go through undo's text and the file.
         var grouped = read.Rows[0] with { And = [BlockCondition.Of("any", Blocks.NewTest("map"), Blocks.NewTest("age"))] };
         var (back, _) = Blocks.DeserializeAll(Blocks.Serialize([grouped]));
-        Assert.Equal(Blocks.ConditionLine(grouped.And), Blocks.ConditionLine(back[0].And));
+        Assert.Equal(Blocks.Describe(grouped), Blocks.Describe(back[0]));
         Blocks.Save(_project, [grouped]);
-        Assert.Equal(Blocks.ConditionLine(grouped.And), Blocks.ConditionLine(Blocks.Read(_project).Rows[0].And));
+        Assert.Equal(Blocks.Describe(grouped), Blocks.Describe(Blocks.Read(_project).Rows[0]));
     }
 
     static string? Builder() => new[]
@@ -452,8 +484,6 @@ public sealed class BlocksTests : IDisposable
         Assert.DoesNotContain("function at(", Blocks.Compile([Of(new BlockTrigger("map", ""), front)]).Text);
         Assert.DoesNotContain("function near(", Blocks.Compile([Of(new BlockTrigger("map", ""), point)]).Text);
 
-        Assert.Equal("spawn(\"Enemy_Octorok\", Link.front(2).facing(Link))", Blocks.CodeLine(front));
-        Assert.Equal("spawn(\"Obj_Pot_A_01\", at(\"KokiriForest_Child\", 1.5, 0, -2))", Blocks.CodeLine(point));
         Assert.Contains("make Enemy_Octorok appear 2 metres in front of Link, facing Link", Blocks.Describe(row));
         Assert.Contains("make Obj_Pot_A_01 appear at (1.5, 0, -2) in KokiriForest_Child", Blocks.Describe(row));
         Assert.Contains("make Enemy_Octorok appear at Obj_GossipStone_A_01 in KokiriForest_Child, facing the way Link faces", Blocks.Describe(row));
@@ -515,10 +545,6 @@ public sealed class BlocksTests : IDisposable
     [Fact]
     public void AChangeOfLinkReadsLikeCodeAndAFormatTwoSetIsReadAsOne()
     {
-        Assert.Equal("Link.hearts -= 0.5", Blocks.CodeLine(Link("hearts", "sub", "0.5")));
-        Assert.Equal("Link.rupees += 10", Blocks.CodeLine(Link("rupees", "add", "10")));
-        Assert.Equal("Link.hearts = 3", Blocks.CodeLine(Link("hearts", "set", "3")));
-        Assert.Equal("", Blocks.CodeLine(Blocks.Log("x")));
         Assert.Contains("decrease Link's hearts by 0.5", Blocks.Describe(Of(new BlockTrigger("map", ""), Link("hearts", "sub", "0.5"))));
         var made = Blocks.NewAction("link");
         Assert.Empty(Blocks.ProblemsOf(Of(new BlockTrigger("map", ""), made)));
@@ -561,7 +587,8 @@ public sealed class BlocksTests : IDisposable
             Link("rupees", "add", "99"), new BlockAction("take-item", Name: "Item_Bomb", Number: "2"))]).Text;
         Assert.Contains("changeLink(\"life\", \"set\", 10);", text);
         Assert.Contains("changeLink(\"life\", \"sub\", 1);", text);
-        Assert.Contains("changeLink(\"rupees\", \"add\", 99);", text);
+        // (an increase of his rupees is given, as one he picks up)
+        Assert.Contains("giveRupees(99);", text);
         // Kept within Link's limits when the change is made: a quarter heart to his most, 0 to his wallet.
         Assert.Contains("if (what === \"life\") range = [now.life, op === \"set\" ? 0 : 1, now.maxLife ?? 80];", text);
         Assert.Contains("else range = [now.rupees, 0, now.maxRupees ?? 999];", text);
@@ -579,6 +606,7 @@ public sealed class BlocksTests : IDisposable
         // Not in Longshot's docs, but run in a game (2026-12-07, v4.0.0's #3123): set, decreased and increased, each held.
         Assert.Equal(BlockStatus.Proven, Blocks.ChangeMagic.Status);
         Assert.Equal(RowBadge.Proven, Blocks.BadgeOf(Of(new BlockTrigger("map", ""), Link("magic", "add", "12"))));
+        Assert.Equal(RowBadge.Proven, Blocks.BadgeOf(Of(new BlockTrigger("map", ""), Link("rupees", "sub", "12"))));
         Assert.Equal(RowBadge.Proven, Blocks.BadgeOf(Of(new BlockTrigger("map", ""), Link("rupees", "add", "12"))));
         Assert.Contains("takeItem(\"Item_Bomb\", 2);", text);
         // items.remove needs the items.grant permission, which the detector has to see.
@@ -702,7 +730,7 @@ public sealed class BlocksTests : IDisposable
         Assert.Equal(RowBadge.Proven, Blocks.BadgeOf(Row()));
         Assert.Equal(RowBadge.Proven, Blocks.BadgeOf(Of(new BlockTrigger("map", ""), Blocks.Log("x"))));
         Assert.Empty(Blocks.Unconfirmed(new DamageBlock("taken", "", "", "", "2", "1", "")));
-        Assert.Equal(RowBadge.Preview, Blocks.BadgeOf(Row() with { Then = [Blocks.Log("x"), new BlockAction("give-item", Name: "Item_Bomb", Number: "1")] }));
+        Assert.Equal(RowBadge.Preview, Blocks.BadgeOf(Row() with { Then = [Blocks.Log("x"), new BlockAction("take-item", Name: "Item_Bomb", Number: "1")] }));
     }
 
     [Fact]

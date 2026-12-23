@@ -106,6 +106,9 @@ public static class ModOverlay
         // for what a patch cannot say, which go into a pack by Longshot's pack-member rule (the current Longshot only).
         files.AddRange(BlockTunings.Collect(dump, projectDir, warnings, gameFiles && current ? copies : null));
         Blocks.ExportWarnings(projectDir, warnings);
+        // A script that another version of Forge made from the blocks is brought up to date before it is copied.
+        try { Blocks.Refresh(projectDir); }
+        catch (InvalidOperationException) { } // (blocks this Forge cannot read: their script is copied as it is)
         foreach (string file in Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories)
             .Order(StringComparer.Ordinal))
         {

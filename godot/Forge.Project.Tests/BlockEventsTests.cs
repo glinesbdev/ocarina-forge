@@ -31,7 +31,7 @@ public sealed class BlockEventsTests : IDisposable
     [Fact]
     public void EveryTriggerComesFromTheCatalogAndANewRuleOfEachIsComplete()
     {
-        Assert.Equal(["flag", "map", "item", "actor", "hit", "link-hit", "blocks", "link-blocks", "died"], Blocks.TriggerKinds.Select(item => item.Kind));
+        Assert.Equal(["flag", "map", "item", "equipment", "actor", "hit", "link-hit", "blocks", "link-blocks", "died"], Blocks.TriggerKinds.Select(item => item.Kind));
         Assert.Equal(Blocks.Triggers, BlockEvents.All.Select(item => item.Block));
         foreach (var when in BlockEvents.All)
         {
@@ -62,6 +62,428 @@ public sealed class BlockEventsTests : IDisposable
         Assert.Equal(RowBadge.Proven, Blocks.BadgeOf(whose));
         Assert.Contains(Blocks.SubjectsFor("hit"), item => item.Id == "event.kind");
         Assert.Contains(Blocks.SubjectsFor("link-hit"), item => item.Id == "event.with");
+    }
+
+    [Fact]
+    public void LinksSwordShieldAndTunicAreTestedByNameAndTheirChangesAreHeard()
+    {
+        var blocked = Blocks.NewRow("link-blocks", "", null) with
+        {
+            And = [new BlockCondition("shield", "", "eq", "Weapon_Shield_Mirror"), new BlockCondition("tunic", "", "ne", "none")],
+            Then = [Blocks.Log("blocked with {shield}, {sword} in hand")],
+        };
+        Assert.Empty(Blocks.ProblemsOf(blocked));
+        Assert.Equal(RowBadge.Preview, Blocks.BadgeOf(blocked));
+        Assert.Contains("if Link's shield is Weapon_Shield_Mirror and Link's tunic is not none", Blocks.Describe(blocked));
+        string text = Blocks.Compile([blocked]).Text;
+        Assert.Contains("import { flags } from \"longshot/game\";", text);
+        Assert.Contains("if (worn(\"Shield\") === \"Weapon_Shield_Mirror\" && worn(\"Armor\") !== \"none\") {", text);
+        Assert.Contains("`blocked with ${worn(\"Shield\")}, ${worn(\"Weapon\")} in hand`", text);
+        Assert.DoesNotContain("function worn", Blocks.Compile([Blocks.NewRow("map", "", null)]).Text);
+
+        var change = Blocks.NewRow("equipment", "Weapon_Shield_Hylian", null) with
+        {
+            And = [new BlockCondition("event.slot", "", "eq", "shield"), new BlockCondition("event.was", "", "eq", "none")],
+        };
+        Assert.Empty(Blocks.ProblemsOf(change));
+        Assert.Equal("When Link's equipment changes to Weapon_Shield_Hylian", Blocks.NameOf(change));
+        text = Blocks.Compile([change]).Text;
+        Assert.Contains("items.equipmentChanged.on((e) => {", text);
+        Assert.Contains("(e.item ?? \"none\") === \"Weapon_Shield_Hylian\" && e.slot === \"shield\" && (e.was ?? \"none\") === \"none\"", text);
+        Assert.Equal(["items.read"], ModScripts.Detect(text));
+        Assert.Equal("items.read", BlockEvents.AnyField("event.slot")!.Read.Permission);
+        Assert.Equal("actors.read", BlockEvents.AnyField("event.amount")!.Read.Permission);
+
+        // A mod's own copy has a name of its own, so any name goes; but not another slot's, nor none at all.
+        string Say(string subject, string value) => string.Join(" ", Blocks.ProblemsOf(new BlockCondition(subject, "", "eq", value)));
+        Assert.Empty(Say("shield", "Weapon_Mforge_Shield"));
+        Assert.Contains("the Hylian Shield, which is never Link's sword", Say("sword", "Weapon_Shield_Hylian"));
+        Assert.Contains("name the tunic, such as Armor_Adult_Goron, or none", Say("tunic", ""));
+        foreach (string subject in new[] { "sword", "shield", "tunic" }) Assert.Empty(Blocks.ProblemsOf(Blocks.NewTest(subject)));
+        Assert.Equal(["Weapon_Shield_Deku", "Weapon_Shield_Hylian", "Weapon_Shield_Mirror", "none"], BlockValues.EquipmentFor("shield")!.Select(item => item.Name));
+        Assert.Equal(BlockValues.Equipment.Length + 1, BlockValues.EquipmentFor("event.now")!.Length);
+        Assert.Null(BlockValues.EquipmentFor("map"));
+        // The event's tests go with it when the trigger changes; Link's own stay.
+        var moved = Blocks.WithTrigger(change with { And = [.. change.And, new BlockCondition("shield", "", "eq", "none")] }, "map");
+        Assert.Equal(["shield"], moved.And.Select(test => test.Subject));
+    }
+
+    [Fact]
+    public void WhatLinkBlockedWithIsOneConditionForAShieldOrNayrusLove()
+    {
+        // Only a flag and an item are named beside the choice: what Link wears is named after "is", in one box.
+        Assert.Equal(["flag", "item"], Blocks.Subjects.Where(subject => subject.Arg.Length > 0).Select(subject => subject.Id).Order());
+        BlockRow With(string value, string kind = "link-blocks") => Blocks.NewRow(kind, "", null) with
+            { And = [new BlockCondition("event.blocker", "", "eq", value)], Then = [Blocks.Log("yes")] };
+        Assert.Empty(Blocks.ProblemsOf(With("Weapon_Shield_Mirror")));
+        Assert.Empty(Blocks.ProblemsOf(With("nayrusLove")));
+        Assert.Empty(Blocks.ProblemsOf(With("Weapon_Mforge_Shield")));
+        Assert.Contains(Blocks.ProblemsOf(With("Weapon_Sword_Master")), item => item.Contains("which is no shield"));
+        Assert.Contains(Blocks.ProblemsOf(With("")), item => item.Contains("what he blocked with"));
+        // Only Link's own block has it: an enemy's guard has no shield to name.
+        Assert.Contains(Blocks.ProblemsOf(With("nayrusLove", "blocks")), item => item.Contains("comes with another trigger"));
+        Assert.Equal(["Weapon_Shield_Deku", "Weapon_Shield_Hylian", "Weapon_Shield_Mirror", "nayrusLove"],
+            BlockValues.EquipmentFor("event.blocker")!.Select(item => item.Name));
+        Assert.Contains("if what he blocked with is Weapon_Shield_Mirror", Blocks.Describe(With("Weapon_Shield_Mirror")));
+        string code = Blocks.Compile([With("Weapon_Shield_Mirror")]).Text;
+        Assert.Contains("  if ((e.nayrusLove ? \"nayrusLove\" : worn(\"Shield\")) === \"Weapon_Shield_Mirror\") {", code);
+        Assert.Contains("function worn(", code);
+        Assert.Equal(["actors.read", "state.read"], ModScripts.Detect(code).Where(item => item != "log").Order());
+        // The log's hole alone brings the reader too.
+        Assert.Contains("function worn(", Blocks.Compile([Blocks.NewRow("link-blocks", "", null) with { Then = [Blocks.Log("{blocker}")] }]).Text);
+        Assert.DoesNotContain("function worn(", Blocks.Compile([Blocks.NewRow("link-blocks", "", null)]).Text);
+        // Seen in the owner's game runs: a shield by its name, Nayru's Love, is not, and the log's hole.
+        Assert.Equal(RowBadge.Proven, Blocks.BadgeOf(With("Weapon_Shield_Hylian")));
+        Assert.Equal(RowBadge.Proven, Blocks.BadgeOf(With("nayrusLove")));
+        Assert.Equal(RowBadge.Proven, Blocks.BadgeOf(With("Weapon_Shield_Hylian") with { And = [new BlockCondition("event.blocker", "", "ne", "Weapon_Shield_Hylian")] }));
+        Assert.Equal(RowBadge.Proven, Blocks.BadgeOf(Blocks.NewRow("link-blocks", "", null) with { Then = [Blocks.Log("{blocker}")] }));
+    }
+
+    /// <summary>The generated script, run by Longshot's own engine in its fake game: what Link blocked with.</summary>
+    [Fact]
+    public void WhatLinkBlockedWithIsToldInLongshotsFakeGame()
+    {
+        if (Builder() is not { } program) return;
+        BlockRow With(string value, string says) => Blocks.NewRow("link-blocks", "", null) with
+            { And = [new BlockCondition("event.blocker", "", "eq", value)], Then = [Blocks.Log(says + " {blocker}")] };
+        Blocks.Save(_project, [With("Weapon_Shield_Hylian", "hylian:"), With("Weapon_Shield_Mirror", "mirror:"), With("nayrusLove", "nayru:")], []);
+        var check = ScriptCheck.Run(program, _project, "local/test");
+        Assert.True(check.Ran && check.Ok, string.Join("; ", check.Problems.Select(item => $"{item.File}:{item.Line} {item.Text}")));
+        RunInFakeGame(program, """
+            export default {
+              "tells what Link blocked with": { fake: true, run: async (game, assert) => {
+                game.enterMap("test-field").setPlayer({ position: { x: 0, y: 0, z: 0 } }).setEquipment("shield", "Weapon_Shield_Hylian");
+                await game.frames(3);
+                const said = async (guard) => {
+                  const from = game.logs.length;
+                  game.guard({ target: "Player", ...guard });
+                  await game.frames(3);
+                  return game.logs.slice(from).map((l) => l.text);
+                };
+                assert.deepEqual(await said({}), ["hylian: Weapon_Shield_Hylian"]);
+                assert.deepEqual(await said({ nayrusLove: true }), ["nayru: nayrusLove"]);
+                game.setEquipment("shield", "Weapon_Shield_Mirror");
+                await game.frames(3);
+                assert.deepEqual(await said({}), ["mirror: Weapon_Shield_Mirror"]);
+                game.setEquipment("shield", null);
+                await game.frames(3);
+                assert.deepEqual(await said({}), []);
+              } },
+            };
+            """);
+    }
+
+    /// <summary>The generated script, run by Longshot's own engine in its fake game: what Link wears, read and heard.</summary>
+    [Fact]
+    public void WhatLinkWearsIsReadAndHeardInLongshotsFakeGame()
+    {
+        if (Builder() is not { } program) return;
+        var rows = new List<BlockRow>
+        {
+            Blocks.NewRow("link-blocks", "", null) with
+            {
+                And = [new BlockCondition("shield", "", "eq", "Weapon_Shield_Hylian")],
+                Then = [Blocks.Log("hylian: {sword} {shield} {tunic}")],
+            },
+            Blocks.NewRow("link-blocks", "", null) with
+            {
+                And = [new BlockCondition("shield", "", "ne", "Weapon_Shield_Hylian"), new BlockCondition("tunic", "", "eq", "none")],
+                Then = [Blocks.Log("other: {shield}")],
+            },
+            Blocks.NewRow("equipment", "", null),
+            Blocks.NewRow("equipment", "Weapon_Shield_Mirror", null) with { Then = [Blocks.Log("mirror")] },
+            Blocks.NewRow("equipment", "none", null) with { And = [new BlockCondition("event.slot", "", "eq", "accessory")], Then = [Blocks.Log("mask off")] },
+        };
+        Blocks.Save(_project, rows, []);
+        var check = ScriptCheck.Run(program, _project, "local/test");
+        Assert.True(check.Ran && check.Ok, string.Join("; ", check.Problems.Select(item => $"{item.File}:{item.Line} {item.Text}")));
+
+        RunInFakeGame(program, """
+            export default {
+              "reads and hears what Link wears": { fake: true, run: async (game, assert) => {
+                game.enterMap("test-field").setPlayer({ position: { x: 0, y: 0, z: 0 } })
+                  .setEquipment("weapon", "Weapon_Sword_Master").setEquipment("shield", "Weapon_Shield_Hylian")
+                  .setEquipment("tunic", "Armor_Adult_Normal").setEquipment("accessory", "Armor_Child_Mask_Bunny");
+                await game.frames(3);
+                const said = async (what) => {
+                  const from = game.logs.length;
+                  what();
+                  await game.frames(3);
+                  return game.logs.slice(from).map((l) => l.text);
+                };
+                const blocks = () => game.guard({ target: "Player" });
+                assert.deepEqual(await said(blocks), ["hylian: Weapon_Sword_Master Weapon_Shield_Hylian none"]);
+                assert.deepEqual(await said(() => game.setEquipment("shield", "Weapon_Shield_Mirror")),
+                  ["shield: Weapon_Shield_Hylian -> Weapon_Shield_Mirror", "mirror"]);
+                assert.deepEqual(await said(blocks), ["other: Weapon_Shield_Mirror"]);
+                assert.deepEqual(await said(() => game.setEquipment("shield", null)), ["shield: Weapon_Shield_Mirror -> none"]);
+                assert.deepEqual(await said(blocks), ["other: none"]);
+                assert.deepEqual(await said(() => game.setEquipment("tunic", "Armor_Adult_Zora")), ["tunic: none -> Armor_Adult_Zora"]);
+                assert.deepEqual(await said(blocks), []);
+                assert.deepEqual(await said(() => game.setEquipment("accessory", "Armor_Child_Mask_Bunny", { worn: false })),
+                  ["accessory: Armor_Child_Mask_Bunny -> none", "mask off"]);
+              } },
+            };
+            """);
+    }
+
+    /// <summary>The project's scripts as a mod, tested in Longshot's fake game by <paramref name="script"/>.</summary>
+    void RunInFakeGame(string program, string script)
+    {
+        string mod = Path.Combine(_project, "fake-mod");
+        Directory.CreateDirectory(Path.Combine(mod, "src"));
+        Directory.CreateDirectory(Path.Combine(mod, "test"));
+        foreach (string file in Directory.EnumerateFiles(ModScripts.Path(_project)))
+            File.Copy(file, Path.Combine(mod, "src", Path.GetFileName(file)));
+        File.WriteAllBytes(Path.Combine(mod, LongshotManifest.Toml), LongshotManifest.New(LongshotManifest.Toml, "local/test", "Test",
+            new ModManifest(Entry: ModScripts.Entry, ScriptPermissions: ModScripts.Permissions(_project))));
+        File.WriteAllText(Path.Combine(mod, "test", "worn.test.ts"), script);
+        var start = new System.Diagnostics.ProcessStartInfo(program) { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false };
+        foreach (string argument in new[] { "mod", "test", mod }) start.ArgumentList.Add(argument);
+        start.Environment["LONGSHOT_CACHE"] = Path.Combine(_project, "fake-cache");
+        using var process = System.Diagnostics.Process.Start(start)!;
+        var errors = process.StandardError.ReadToEndAsync();
+        string output = process.StandardOutput.ReadToEnd();
+        process.WaitForExit();
+        Assert.True(process.ExitCode == 0, output + errors.Result);
+    }
+
+    [Fact]
+    public void WhatARuleGivesIsShownAsPickedUp()
+    {
+        BlockRow On(string flag, params BlockAction[] then) => Blocks.NewRow(flag) with { Then = [.. then] };
+        BlockAction Rupees(string op, string number) => BlockValues.Change("rupees", "", op, number);
+        // Only an increase of his rupees: nothing is written, so neither the writer nor the order it needs is there.
+        string alone = Blocks.Compile([On("A", Rupees("add", "10"))]).Text;
+        Assert.Contains("  giveRupees(10);", alone);
+        Assert.DoesNotContain("changeLink", alone);
+        Assert.DoesNotContain("afterRupees", alone);
+        Assert.Contains("items.grant", ModScripts.Detect(alone));
+        // A rule for an item he gets does not run for what it gives itself; one for another item still runs for a gift.
+        BlockRow Gets(string item, BlockAction then) => Blocks.NewRow("item", item, null) with { Then = [then] };
+        Assert.Contains("if (!e.mod) {", Blocks.Compile([Gets("", Rupees("add", "5"))]).Text);
+        Assert.Contains("!e.mod", Blocks.Compile([Gets("Item_Bomb", new BlockAction("give-item", Name: "Item_Bomb", Number: "1"))]).Text);
+        Assert.DoesNotContain("e.mod", Blocks.Compile([Gets("Item_Bomb", Rupees("add", "5"))]).Text);
+        Assert.DoesNotContain("e.mod", Blocks.Compile([Gets("", Rupees("sub", "5"))]).Text);
+
+        if (Builder() is not { } program) return;
+        Blocks.Save(_project,
+        [
+            On("Ten", Rupees("add", "10")), On("Blue", Rupees("add", "5")), On("Ordered", Rupees("add", "20"), Rupees("set", "7"), Rupees("add", "1")),
+            On("Bombs", new BlockAction("give-item", Name: "Item_Bomb", Number: "3")),
+            On("Tunic", BlockValues.Change("tunic", "Armor_Adult_Zora", "give", "")),
+            Gets("", Rupees("add", "1")),
+        ], []);
+        var check = ScriptCheck.Run(program, _project, "local/test");
+        Assert.True(check.Ran && check.Ok, string.Join("; ", check.Problems.Select(item => $"{item.File}:{item.Line} {item.Text}")));
+        RunInFakeGame(program, """
+            export default {
+              "what is given is shown over Link": { fake: true, run: async (game, assert) => {
+                for (const flag of ["Ten", "Blue", "Ordered", "Bombs", "Tunic"]) game.setFlag(flag, 0, { kind: "int" });
+                game.enterMap("test-field", { age: "adult" }).setPlayer({ position: { x: 0, y: 0, z: 0 }, rupees: 100, maxRupees: 500 }).setHeld("Item_BombBag_Small", 1);
+                await game.frames(4);
+                let count = 0;
+                const run = async (flag) => {
+                  const from = game.pickUpWindows.length;
+                  game.setFlag(flag, ++count, { kind: "int" });
+                  await game.frames(200);
+                  return game.pickUpWindows.slice(from).map((w) => w.item);
+                };
+                // One window however many, and the last rule does not run for the mod's own gifts.
+                assert.deepEqual(await run("Ten"), ["Obj_Rupee_Green"]);
+                assert.equal(game.player().rupees, 110);
+                assert.deepEqual(await run("Blue"), ["Obj_Rupee_Blue"]);
+                assert.equal(game.player().rupees, 115);
+                assert.deepEqual(await run("Bombs"), ["Item_Bomb"]);
+                assert.deepEqual(await run("Tunic"), ["Armor_Adult_Zora"]);
+                assert.equal(game.flag("PlayerStatus.EquipArmor"), "Armor_Adult_Zora");
+                // Increase, set, increase: made in that order, though a gift arrives some frames later.
+                await run("Ordered");
+                assert.equal(game.player().rupees, 8);
+                // The game's own item: the last rule runs once.
+                game.takeItem("Item_Bomb", 1);
+                await game.frames(200);
+                assert.equal(game.player().rupees, 9);
+              } },
+            };
+            """);
+    }
+
+    [Fact]
+    public void AmmunitionLinksBagHasNoRoomForIsNotGiven()
+    {
+        BlockRow Give(string flag, params (string Item, string Number)[] items) => Blocks.NewRow(flag) with
+            { Then = [.. items.Select(item => new BlockAction("give-item", Name: item.Item, Number: item.Number))] };
+        // Only the bags of what the rules give, and none for what needs no bag.
+        string sticks = Blocks.Compile([Give("A", ("Item_DekuStick", "1"))]).Text;
+        Assert.Contains("  Item_DekuStick: [[\"Item_StickBag_Small\", 10], [\"Item_StickBag_Medium\", 20], [\"Item_StickBag_Large\", 30]],", sticks);
+        Assert.DoesNotContain("Item_NutBag", sticks);
+        Assert.Contains("items.read", ModScripts.Detect(sticks));
+        Assert.DoesNotContain("hasRoom", Blocks.Compile([Give("A", ("Item_Boomerang", "1"))]).Text);
+
+        if (Builder() is not { } program) return;
+        Blocks.Save(_project, [Give("Stick", ("Item_DekuStick", "1")), Give("Two", ("Item_DekuStick", "1"), ("Item_DekuStick", "1")),
+            Give("Arrow", ("Item_Arrow_Normal", "5")), Give("Boomerang", ("Item_Boomerang", "1"))], []);
+        var check = ScriptCheck.Run(program, _project, "local/test");
+        Assert.True(check.Ran && check.Ok, string.Join("; ", check.Problems.Select(item => $"{item.File}:{item.Line} {item.Text}")));
+        RunInFakeGame(program, """
+            import { held, pending } from "longshot/items";
+            export default {
+              "a full bag takes no gift": { fake: true, run: async (game, assert) => {
+                for (const flag of ["Stick", "Two", "Arrow", "Boomerang"]) game.setFlag(flag, 0, { kind: "int" });
+                game.enterMap("test-field").setPlayer({ position: { x: 0, y: 0, z: 0 } })
+                  .setHeld("Item_StickBag_Small", 1).setHeld("Item_StickBag_Medium", 1).setHeld("Item_DekuStick", 20);
+                game.setMost("Item_DekuStick", 20);
+                game.setNoRoom("Item_Arrow_Normal");
+                await game.frames(4);
+                let count = 0;
+                const run = async (flag) => {
+                  const logs = game.logs.length, windows = game.pickUpWindows.length;
+                  game.setFlag(flag, ++count, { kind: "int" });
+                  await game.frames(200);
+                  return [game.logs.slice(logs).map((l) => l.text), game.pickUpWindows.slice(windows).map((w) => w.item)];
+                };
+                // Full: not given, nothing left waiting.
+                assert.deepEqual(await run("Stick"), [["Item_DekuStick was not given: Link's bag is full (20)."], []]);
+                assert.equal(pending(), 0);
+                // Room for one, and two asked for at once: one is given and shown.
+                game.setHeld("Item_DekuStick", 19);
+                assert.deepEqual(await run("Two"), [["Item_DekuStick was not given: Link's bag is full (20)."], ["Item_DekuStick"]]);
+                assert.equal(held("Item_DekuStick"), 20);
+                assert.equal(pending(), 0);
+                // What came is no longer counted as on its way.
+                game.setHeld("Item_DekuStick", 18);
+                assert.deepEqual(await run("Two"), [[], ["Item_DekuStick", "Item_DekuStick"]]);
+                // No bag at all, and an item that needs none.
+                assert.deepEqual(await run("Arrow"), [["Item_Arrow_Normal was not given: Link has no bag for it."], []]);
+                assert.equal(pending(), 0);
+                assert.deepEqual(await run("Boomerang"), [[], ["Item_Boomerang"]]);
+              } },
+            };
+            """);
+    }
+
+    [Fact]
+    public void LinksEquipmentIsPutOnGivenOrTakenOff()
+    {
+        BlockRow Row(params BlockAction[] then) => Blocks.NewRow("map", "", null) with { Then = [.. then] };
+        var wear = BlockValues.Change("shield", "Weapon_Shield_Hylian", "wear", "");
+        Assert.Equal(new BlockAction("equip", "shield", "Weapon_Shield_Hylian", "", "wear"), wear);
+        // Only what Link has: nothing in the script gives an item.
+        string code = Blocks.Compile([Row(wear)]).Text;
+        Assert.Contains("putOn(\"shield\", \"Weapon_Shield_Hylian\");", code);
+        Assert.DoesNotContain("grant", code);
+        Assert.Equal(["items.read", "state.read", "state.write"], ModScripts.Detect(code).Where(item => item != "log"));
+        Assert.Contains("put Weapon_Shield_Hylian on Link if he has it", Blocks.Describe(Row(wear)));
+        // Given if he lacks it is a choice of its own, and asks for the permission to give items.
+        var give = BlockValues.Change("boots", "Armor_Adult_HoverBoot", "give", "");
+        code = Blocks.Compile([Row(give)]).Text;
+        Assert.Contains("giveAndPutOn(\"boots\", \"Armor_Adult_HoverBoot\");", code);
+        Assert.Contains("items.grant", ModScripts.Detect(code));
+        // Take off names nothing, and leaves out what it does not use.
+        code = Blocks.Compile([Row(BlockValues.Change("tunic", "", "off", ""))]).Text;
+        Assert.Contains("takeOff(\"tunic\");", code);
+        Assert.DoesNotContain("function putOn", code);
+        // Another slot's item, no name, and "none" are problems; a mask cannot be given; a mod's own name is allowed.
+        Assert.Contains(Blocks.ProblemsOf(Row(BlockValues.Change("sword", "Weapon_Shield_Deku", "wear", ""))), item => item.Contains("does not go there"));
+        Assert.Contains(Blocks.ProblemsOf(Row(BlockValues.Change("sword", "", "wear", ""))), item => item.Contains("Weapon_Sword_Kokiri"));
+        Assert.Contains(Blocks.ProblemsOf(Row(BlockValues.Change("tunic", "none", "wear", ""))), item => item.Contains("choose take off"));
+        Assert.Contains(Blocks.ProblemsOf(Row(BlockValues.Change("mask", "Armor_Child_Mask_Bunny", "give", ""))), item => item.Contains("put on or take off"));
+        Assert.Empty(Blocks.ProblemsOf(Row(BlockValues.Change("sword", "Weapon_Sword_M37444242_Big", "wear", ""))));
+        Assert.DoesNotContain(BlockValues.WearableFor("shield"), item => item.Name == "none");
+        // Proven is what the owner's game runs showed; the rest stays Preview.
+        foreach (var seen in new[] { wear, give, BlockValues.Change("sword", "Weapon_Sword_BrokenGiant", "give", ""),
+            BlockValues.Change("tunic", "Armor_Adult_Goron", "wear", ""), BlockValues.Change("tunic", "", "off", "") })
+            Assert.Equal(RowBadge.Proven, Blocks.BadgeOf(Row(seen)));
+        foreach (var unseen in new[] { BlockValues.Change("shield", "", "off", ""), BlockValues.Change("tunic", "Armor_Adult_Goron", "give", ""),
+            BlockValues.Change("mask", "Armor_Child_Mask_Bunny", "wear", "") })
+            Assert.Equal(RowBadge.Preview, Blocks.BadgeOf(Row(unseen)));
+        Assert.Equal(RowBadge.Proven, Blocks.BadgeOf(Row(Blocks.Log("{shield}"))));
+        Assert.Equal(RowBadge.Proven, Blocks.BadgeOf(Row(wear) with { And = [new BlockCondition("shield", "", "eq", "Weapon_Shield_Hylian")] }));
+        Assert.Equal(RowBadge.Preview, Blocks.BadgeOf(Row(wear) with { And = [new BlockCondition("sword", "", "eq", "Weapon_Sword_Master")] }));
+        Assert.Equal(RowBadge.Preview, Blocks.BadgeOf(Row(Blocks.Log("{sword}"))));
+    }
+
+    [Fact]
+    public void WhatLinkWearsIsChangedInLongshotsFakeGameAndGivenOnlyWhenAsked()
+    {
+        if (Builder() is not { } program) return;
+        BlockRow On(string flag, BlockAction then) => Blocks.NewRow("flag", flag, null) with { Then = [then] };
+        Blocks.Save(_project,
+        [
+            On("Wear_Hylian", BlockValues.Change("shield", "Weapon_Shield_Hylian", "wear", "")),
+            On("Wear_Zora", BlockValues.Change("tunic", "Armor_Adult_Zora", "wear", "")),
+            On("Give_Zora", BlockValues.Change("tunic", "Armor_Adult_Zora", "give", "")),
+            On("Give_Kokiri", BlockValues.Change("sword", "Weapon_Sword_Kokiri", "give", "")),
+            On("Give_Hover", BlockValues.Change("boots", "Armor_Adult_HoverBoot", "give", "")),
+            On("Wear_Keaton", BlockValues.Change("mask", "Armor_Child_Mask_Keaton", "wear", "")),
+            On("Off_Shield", BlockValues.Change("shield", "", "off", "")),
+            On("Off_Tunic", BlockValues.Change("tunic", "", "off", "")),
+            On("Off_Mask", BlockValues.Change("mask", "", "off", "")),
+            On("Off_Boots", BlockValues.Change("boots", "", "off", "")),
+            On("Ask", Blocks.Log("one zora")) with { And = [new BlockCondition("item", "Armor_Adult_Zora", "eq", "1")] },
+            On("Ask", Blocks.Log("one kokiri")) with { And = [new BlockCondition("item", "Weapon_Sword_Kokiri", "eq", "1")] },
+        ], []);
+        var check = ScriptCheck.Run(program, _project, "local/test");
+        Assert.True(check.Ran && check.Ok, string.Join("; ", check.Problems.Select(item => $"{item.File}:{item.Line} {item.Text}")));
+        RunInFakeGame(program, """
+            const flags = ["Wear_Hylian", "Wear_Zora", "Give_Zora", "Give_Kokiri", "Give_Hover", "Wear_Keaton", "Off_Shield", "Off_Tunic", "Off_Mask", "Off_Boots", "Ask"];
+            export default {
+              "changes what Link wears": { fake: true, run: async (game, assert) => {
+                for (const flag of flags) game.setFlag(flag, 0, { kind: "int" });
+                game.enterMap("test-field", { age: "adult" }).setPlayer({ position: { x: 0, y: 0, z: 0 } })
+                  .setHeld("Weapon_Shield_Hylian", 1).setHeld("Item_Mask_Keaton", 1);
+                await game.frames(4);
+                const wears = (slot) => game.flag(`PlayerStatus.Equip${slot}`) ?? "";
+                let count = 0;
+                const run = async (flag) => {
+                  const from = game.logs.length;
+                  game.setFlag(flag, ++count, { kind: "int" });
+                  await game.frames(8);
+                  return game.logs.slice(from).map((l) => l.text).join("; ");
+                };
+                // He has it: put on. He has not: nothing is worn, nothing is given, and the log says so.
+                assert.equal(await run("Wear_Hylian"), "");
+                assert.equal(wears("Shield"), "Weapon_Shield_Hylian");
+                assert.ok((await run("Wear_Zora")).includes("Link does not have it"));
+                assert.equal(wears("Armor"), "");
+                assert.equal(await run("Ask"), "");
+                // Given if he lacks it: once, however often the rule runs.
+                await run("Give_Zora");
+                assert.equal(wears("Armor"), "Armor_Adult_Zora");
+                assert.equal(await run("Ask"), "one zora");
+                await run("Off_Tunic");
+                assert.equal(wears("Armor"), "");
+                assert.equal(await run("Give_Zora"), "");
+                assert.equal(wears("Armor"), "Armor_Adult_Zora");
+                assert.equal(await run("Ask"), "one zora");
+                // A child's sword is his to keep, but the adult does not put it on.
+                assert.ok((await run("Give_Kokiri")).includes("his age"));
+                assert.equal(await run("Ask"), "one zora; one kokiri");
+                assert.equal(wears("Weapon"), "");
+                // Boots and a mask are switched on; taken off, they stay on their button.
+                await run("Give_Hover");
+                assert.equal(wears("Boot"), "Armor_Adult_HoverBoot");
+                assert.equal(await run("Off_Boots"), "");
+                assert.equal(wears("Boot"), "Armor_Adult_HoverBoot");
+                await run("Wear_Keaton");
+                assert.equal(game.flag("PlayerStatus.IsActiveHeadArmor"), 1);
+                assert.equal(await run("Off_Mask"), "");
+                assert.equal(game.flag("PlayerStatus.IsActiveHeadArmor"), 0);
+                assert.equal(wears("HeadArmor"), "Armor_Child_Mask_Keaton");
+                await run("Off_Shield");
+                assert.equal(wears("Shield"), "");
+                assert.equal(await run("Off_Shield"), "");
+                // Paused, a change waits for play.
+                game.setState({ mode: "paused" });
+                await run("Wear_Hylian");
+                assert.equal(wears("Shield"), "");
+                game.setState({ mode: "play" });
+                await game.frames(4);
+                assert.equal(wears("Shield"), "Weapon_Shield_Hylian");
+              } },
+            };
+            """);
     }
 
     [Fact]
@@ -237,7 +659,7 @@ public sealed class BlockEventsTests : IDisposable
         Assert.Contains(Blocks.ProblemsOf(rocks with { Then = [Blocks.Log("{file}")] }), item => item.Contains("{file} is not known here"));
         Assert.Contains(Blocks.ProblemsOf(rocks with { Then = [Blocks.Log("")] }), item => item == "Write what the log line says.");
         // An action not run yet makes the rule Preview and says which.
-        Assert.Equal(RowBadge.Preview, Blocks.BadgeOf(rocks with { Then = [new BlockAction("give-item", Name: "Item_Bomb", Number: "1")] }));
+        Assert.Equal(RowBadge.Preview, Blocks.BadgeOf(rocks with { Then = [new BlockAction("take-item", Name: "Item_Bomb", Number: "1")] }));
         // Kept in the file, and the rule without them has none.
         Blocks.Save(_project, [], [rocks]);
         Assert.Equal(2, Blocks.Read(_project).AllRules[0].AllThen.Count);
@@ -279,7 +701,6 @@ public sealed class BlockEventsTests : IDisposable
         Assert.Contains("log.info(`${e.file} was hit by ${e.sourceType} for ${e.amount}, ${e.life} left`);", code);
         Assert.Contains("}, { file: \"Enemy_Octorok\" });", code);
         Assert.Contains("import actors from \"longshot/actors\";", code);
-        Assert.Equal("event.source == \"Item_Arrow\" && event.amount >= 2", Blocks.ConditionLine(arrow.And));
         Assert.Contains("if what hit is Item_Arrow and the hit's size is at least 2", Blocks.Describe(arrow));
         // Every actor: no filter. Link: the game's type for him.
         Assert.EndsWith("});", Blocks.Compile([Blocks.NewRow("hit", "", null)]).Text.TrimEnd().Split('\n').Last());
@@ -289,9 +710,11 @@ public sealed class BlockEventsTests : IDisposable
         Assert.Equal(["eq", "ne"], Blocks.OpsFor("event.source"));
         Assert.Equal("is not", Blocks.OpWords("event.source", "ne"));
         Assert.Contains("ge", Blocks.OpsFor("event.amount"));
-        // The subjects of a hit's rule are every value and then what the hit brings.
+        // The subjects of a hit's rule are what the hit brings, and then every value.
         Assert.Equal(["event.amount", "event.life", "event.source", "event.owner", "event.kind", "event.with"],
-            Blocks.SubjectsFor("hit").Skip(Blocks.Subjects.Length).Select(item => item.Id));
+            Blocks.SubjectsFor("hit").Take(6).Select(item => item.Id));
+        Assert.Equal(Blocks.Subjects, Blocks.SubjectsFor("hit").Skip(6));
+        Assert.Equal("event.blocker", Blocks.SubjectsFor("link-blocks")[0].Id);
         Assert.Equal(Blocks.Subjects.Length, Blocks.SubjectsFor("map").Length);
         Assert.Equal(new BlockCondition("event.source", "", "eq", ""), Blocks.NewTest("event.source"));
 
@@ -330,7 +753,6 @@ public sealed class BlockEventsTests : IDisposable
         Assert.Contains("if ((alive ? m.keys.length + m.asked : m.all) >= most) return;", code);
         Assert.Contains("spawnAt(\"Npc_Hylia_Malon_Child\", () => near(\"behind\", 2, \"toward\"), \"1.1\", 5, false);", Blocks.Compile([Of(map, Spawn("5", "total"))]).Text);
         Assert.Contains("at most 2 at a time", Blocks.Describe(two));
-        Assert.EndsWith(".atMost(2)", Blocks.CodeLine(two.Then[0]));
         // At a time and in all were run in a game (2026-12-04).
         Assert.Equal(RowBadge.Proven, Blocks.BadgeOf(two));
         Assert.Equal(RowBadge.Proven, Blocks.BadgeOf(Of(map, Spawn("5", "total"))));
