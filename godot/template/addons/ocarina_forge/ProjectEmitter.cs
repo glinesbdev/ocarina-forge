@@ -64,6 +64,8 @@ public static partial class ProjectEmitter
             var existing = ManifestStore.Load(projectDir) ?? new ManifestDocument();
             if (MaterialColours.Correct(projectDir, existing) is > 0 and int corrected)
                 GD.Print($"generate corrected the colours of {corrected} materials");
+            if (ModelClips.Detach(projectDir, existing) is > 0 and int apart)
+                GD.Print($"generate took the clips out of {apart} model scenes, so maps open without them");
             if (MapSky.Add(projectDir, existing) is > 0 and int skies) GD.Print($"generate gave {skies} maps a sky");
             var textureOwners = ProjectPlan.TextureOwners(existing);
             string run = DateTime.Now.ToString("yyyyMMdd-HHmmss", System.Globalization.CultureInfo.InvariantCulture);
@@ -71,7 +73,7 @@ public static partial class ProjectEmitter
             var manifest = new ManifestDocument
             {
                 Dump = dump.Root, Banc = selectedBanc, Summary = existing.Summary, ColoursCorrected = existing.ColoursCorrected,
-                SkiesAdded = existing.SkiesAdded,
+                SkiesAdded = existing.SkiesAdded, ClipsApart = existing.ClipsApart,
             };
             // What was there before this run, for saving progress as it goes.
             var held = existing.Importer == ProjectPlan.ImporterVersion
@@ -150,6 +152,7 @@ public static partial class ProjectEmitter
             Summary = manifest.Summary,
             ColoursCorrected = manifest.ColoursCorrected,
             SkiesAdded = manifest.SkiesAdded,
+            ClipsApart = manifest.ClipsApart,
             Files = new Dictionary<string, ManifestEntry>(held),
         };
         foreach (var (path, entry) in manifest.Files) progress.Files[path] = entry;
@@ -365,7 +368,8 @@ public static partial class ProjectEmitter
         var player = Find<AnimationPlayer>(model);
         GD.Print($"check skeleton {skeleton?.GetBoneCount() ?? -1}");
         GD.Print(player is null ? "check animation missing" : "check animation player");
-        int clips = player?.GetAnimationLibrary("")?.GetAnimationListSize() ?? 0;
+        GameClips.Attach(player, modelPath);
+        int clips = player?.HasAnimationLibrary("") == true ? player.GetAnimationLibrary("").GetAnimationListSize() : 0;
         GD.Print(clips == 0 ? "check curves not imported" : $"check clips {clips}");
         string manifest = Path.Combine(ProjectSettings.GlobalizePath("res://"), ".ocarina", "manifest.json");
         GD.Print(File.Exists(manifest) ? "check manifest" : "check manifest missing");
@@ -402,13 +406,9 @@ public static partial class ProjectEmitter
         // pose the clip before left it in.
         var player = new AnimationPlayer { Name = "AnimationPlayer", Deterministic = true };
         var library = Library(job.Model.Clips, names);
-        if (job.Model.Clips.Count > 0)
-        {
-            string path = ProjectPaths.Animations(job.Gyaml);
-            Save(library, path, ResourceSaver.SaverFlags.Compress);
-            library.SetPathCache(path);
-        }
-        player.AddAnimationLibrary("", library);
+        // A file beside the scene, which does not name it: a map would read the clips of every model in it (ModelClips).
+        if (job.Model.Clips.Count > 0) Save(library, ProjectPaths.Animations(job.Gyaml), ResourceSaver.SaverFlags.Compress);
+        else player.AddAnimationLibrary("", library);
         root.AddChild(player);
         var used = new HashSet<string>(StringComparer.Ordinal);
         foreach (var part in parts)

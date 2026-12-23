@@ -223,6 +223,7 @@ internal sealed class WalkPreview
         var scale = actor.Transform.Basis.Scale.Abs();
         var player = body.FindChildren("*", "AnimationPlayer", true, false).OfType<AnimationPlayer>()
             .FirstOrDefault();
+        GameClips.Attach(player, actor.SceneFilePath);
         float speed = 0;
         string? walking = null, standing = null, used = null;
         if (player is not null)

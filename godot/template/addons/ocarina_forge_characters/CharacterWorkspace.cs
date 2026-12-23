@@ -1276,8 +1276,7 @@ public partial class CharacterWorkspace : HSplitContainer
         if (editor.GetEditedSceneRoot()?.SceneFilePath != scene) editor.OpenSceneFromPath(scene);
         Callable.From(() =>
         {
-            var root = editor.GetEditedSceneRoot();
-            var player = root?.FindChildren("*", "AnimationPlayer", true, false).OfType<AnimationPlayer>().FirstOrDefault();
+            var player = GameClips.Show(editor.GetEditedSceneRoot());
             if (player is null)
             {
                 _status.Text = "The model scene has no AnimationPlayer.";
@@ -1310,8 +1309,7 @@ public partial class CharacterWorkspace : HSplitContainer
         if (editor.GetEditedSceneRoot()?.SceneFilePath != scene) editor.OpenSceneFromPath(scene);
         Callable.From(() =>
         {
-            var root = editor.GetEditedSceneRoot();
-            var player = root?.FindChildren("*", "AnimationPlayer", true, false).OfType<AnimationPlayer>().FirstOrDefault();
+            var player = GameClips.Show(editor.GetEditedSceneRoot());
             if (player is null)
             {
                 _status.Text = "The model scene has no AnimationPlayer.";
