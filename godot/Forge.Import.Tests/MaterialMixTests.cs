@@ -65,6 +65,40 @@ public sealed class MaterialMixTests
     }
 
     [Fact]
+    public void ReadsTheColoursOverFur()
+    {
+        MaterialMix? Fur(string operand, string upperUvs, string over = "Colours") => MaterialMix.Read(
+            Material([(AlbedoSelect, "200"), (Graph, "3024184722"), (0x462AA54FB388EA9E, operand), (UpperUvs, upperUvs)],
+                [(Color0, 15, [0.25f, 0.5f, 0.25f, 1])]), 0x100, name => name switch { "_a0" => "Strands", "_a1" => over, _ => "" });
+        var fur = Fur("5", "1")!;
+        // Its colours are for light through it, not for the pictures.
+        Assert.Equal((MixKind.Covered, "Colours", MaterialMix.White, MaterialMix.White), (fur.Kind, fur.Over, fur.BaseTint, fur.OverTint));
+        Assert.Equal(["Colours"], fur.Pictures);
+        Assert.Null(Fur("4", "1"));
+        Assert.Null(Fur("5", "0"));
+        Assert.Null(Fur("5", "1", ""));
+    }
+
+    [Fact]
+    public void ReadsAPaintedLayerOnTheSecondUvs()
+    {
+        Assert.Null(Read("1399555324"));
+        var sand = Read("1399555324", upperUvs: "1", place: [0, 2, 2, 0, 0, 0])!;
+        Assert.Equal((MixKind.CoveredByPaint, "Moss", true), (sand.Kind, sand.Over, sand.UsesSecondUvs));
+        Assert.Equal(2, sand.OverUv.Xu);
+        Assert.False(Read("4260383445")!.UsesSecondUvs);
+    }
+
+    [Fact]
+    public void OnlyAMaskedShaderIsCutOut()
+    {
+        Assert.DoesNotContain("ALPHA", LayeredShaderText.Code(true));
+        string masked = LayeredShaderText.Code(false, masked: true);
+        Assert.Contains("ALPHA = base.a;", masked);
+        Assert.Contains("cull_back", masked);
+    }
+
+    [Fact]
     public void LeavesWhatItCannotDraw()
     {
         Assert.Null(Read("4056943199"));
