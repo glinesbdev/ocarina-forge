@@ -234,6 +234,54 @@ public sealed class ScriptsWorkspaceTests : IDisposable
         	await wait(5)
         	if not find(tab, "CheckBox", "input.write").button_pressed:
         		fail("input.write was not ticked for a script made outside Godot")
+        	# Blocks takes the place of the editor. What is typed is written first, and the editor then shows what Blocks wrote.
+        	files.item_selected.emit(0)
+        	await wait(5)
+        	code.text = code.text + "\n// typed before blocks\n"
+        	code.text_changed.emit()
+        	var button = find(tab, "Button", "Blocks")
+        	var blocks = tab.find_child("Blocks", true, false)
+        	if button == null or blocks == null:
+        		fail("the Scripts tab has no Blocks")
+        		finish()
+        		return
+        	if blocks.visible:
+        		fail("Blocks shows before its button is pressed")
+        	button.button_pressed = true
+        	await wait(10)
+        	if not blocks.is_visible_in_tree() or code.is_visible_in_tree():
+        		fail("Blocks did not take the place of the editor")
+        	if not find(tab, "Button", "Delete").disabled or files.get_selected_items().size() != 0:
+        		fail("a script can be deleted while Blocks is shown")
+        	if not file_text("main.ts").contains("// typed before blocks"):
+        		fail("what was typed was not written before Blocks was shown")
+        	tab.call("AddBlock", "Shop_Flag")
+        	await wait(10)
+        	var listed = -1
+        	for index in files.item_count:
+        		if files.get_item_text(index) == "blocks-main.generated.ts":
+        			listed = index
+        	if listed < 0:
+        		fail("the script the blocks make is not in the file list")
+        	button.button_pressed = false
+        	await wait(10)
+        	if blocks.visible or not code.is_visible_in_tree():
+        		fail("pressing Blocks again did not bring the editor back")
+        	if not code.text.contains('import "./blocks-main.generated.ts";') or not code.text.contains("// typed before blocks"):
+        		fail("the open script does not show what Blocks wrote")
+        	# Choosing a script goes back to the editor, and the tab keeps Blocks when it is left and shown again.
+        	button.button_pressed = true
+        	await wait(10)
+        	EditorInterface.set_main_screen_editor("3D")
+        	await wait(5)
+        	EditorInterface.set_main_screen_editor("Scripts")
+        	await wait(5)
+        	if not blocks.is_visible_in_tree() or code.is_visible_in_tree():
+        		fail("Blocks did not stay when the tab was shown again")
+        	files.item_selected.emit(0)
+        	await wait(5)
+        	if blocks.visible or button.button_pressed or not code.is_visible_in_tree():
+        		fail("choosing a script did not bring the editor back")
         	finish()
 
         func finish():

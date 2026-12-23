@@ -69,7 +69,7 @@ public sealed class ProjectScaffoldTests
         string template = ProjectScaffold.FindTemplate(null);
         string project = Temp();
         ProjectScaffold.RefreshAddon(template, project);
-        string changed = Path.Combine(project, "addons", "ocarina_forge_characters", "BlocksPanel.cs");
+        string changed = Path.Combine(project, "addons", "ocarina_forge_scripts", "BlocksPanel.cs");
         string same = Path.Combine(project, "addons", "ocarina_forge", "FlagSuggest.cs");
         var longAgo = new DateTime(2020, 1, 1, 0, 0, 0, DateTimeKind.Utc);
         File.WriteAllText(changed, "// an older add-on");
@@ -80,18 +80,22 @@ public sealed class ProjectScaffoldTests
 
         ProjectScaffold.RefreshAddon(template, project);
 
-        Assert.Equal(File.ReadAllText(Path.Combine(template, "addons", "ocarina_forge_characters", "BlocksPanel.cs")),
+        Assert.Equal(File.ReadAllText(Path.Combine(template, "addons", "ocarina_forge_scripts", "BlocksPanel.cs")),
             File.ReadAllText(changed));
         Assert.True(File.GetLastWriteTimeUtc(changed) >= built, "a changed file is newer than the last build");
         Assert.Equal(longAgo, File.GetLastWriteTimeUtc(same));
         Assert.False(ProjectScaffold.CopyIfChanged(Path.Combine(template, "addons", "ocarina_forge", "FlagSuggest.cs"), same));
     }
 
-    [Fact]
-    public void ARefreshTakesAwayAFileThatMovedToAnotherAddon()
+    [Theory]
+    [InlineData("FlagSuggest.cs", "ocarina_forge")]
+    [InlineData("BlocksData.cs", "ocarina_forge_scripts")]
+    [InlineData("BlocksPalette.cs", "ocarina_forge_scripts")]
+    [InlineData("BlocksPanel.cs", "ocarina_forge_scripts")]
+    public void ARefreshTakesAwayAFileThatMovedToAnotherAddon(string file, string addon)
     {
         string project = Temp();
-        string stale = Path.Combine(project, "addons", "ocarina_forge_characters", "FlagSuggest.cs");
+        string stale = Path.Combine(project, "addons", "ocarina_forge_characters", file);
         Directory.CreateDirectory(Path.GetDirectoryName(stale)!);
         File.WriteAllText(stale, "// the earlier place");
         File.WriteAllText(stale + ".uid", "uid://x");
@@ -100,7 +104,7 @@ public sealed class ProjectScaffoldTests
 
         Assert.False(File.Exists(stale));
         Assert.False(File.Exists(stale + ".uid"));
-        Assert.True(File.Exists(Path.Combine(project, "addons", "ocarina_forge", "FlagSuggest.cs")));
+        Assert.True(File.Exists(Path.Combine(project, "addons", addon, file)));
     }
 
     /// <summary>The project file is the user's: one line is added to an earlier Forge's, once, and the rest stays.</summary>

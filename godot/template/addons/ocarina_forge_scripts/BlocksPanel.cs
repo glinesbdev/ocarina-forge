@@ -109,9 +109,12 @@ public partial class BlocksPanel : HSplitContainer
     readonly Label _status = ForgeUi.Hint("");
     readonly Label _empty = new()
     {
-        Text = "No rows yet. Add a row, or press React with a block next to a flag in a character's Behaviour section.",
+        Text = "No rows yet. Add a row, or press React with a block next to a flag in a character's Behaviour section on the Character tab.",
         AutowrapMode = TextServer.AutowrapMode.WordSmart,
     };
+
+    /// <summary>The mod's files were written: a script made or taken away, or a permission added.</summary>
+    public event Action? Written;
 
     readonly BlocksData _data = new();
     readonly BlocksPalette _palette = new();
@@ -147,6 +150,8 @@ public partial class BlocksPanel : HSplitContainer
         var scroll = new ScrollContainer
         {
             SizeFlagsVertical = SizeFlags.ExpandFill, HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled,
+            // (the bar has its place before it shows, so a list that grows past the panel does not widen it)
+            VerticalScrollMode = ScrollContainer.ScrollMode.Reserve,
             SizeFlagsHorizontal = SizeFlags.ExpandFill,
         };
         scroll.AddChild(_list);
@@ -274,6 +279,7 @@ public partial class BlocksPanel : HSplitContainer
         if (sync.Written) _footer.Saved(); else _footer.NotSaved(sync.Message);
         _undo.Disabled = _done.Count == 0;
         _redo.Disabled = _undone.Count == 0;
+        Written?.Invoke();
     }
 
     void ConvertToScript()
@@ -290,6 +296,7 @@ public partial class BlocksPanel : HSplitContainer
         _status.Text = $"Made src/{name} from the blocks and took the blocks away. It is your script now: the Scripts tab edits it. "
             + $"The blocks are kept in mod/.blocks/main.json.bak.";
         _undo.Disabled = _redo.Disabled = true;
+        Written?.Invoke();
     }
 
     // ---- drawing ----
