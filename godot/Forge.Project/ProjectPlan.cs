@@ -69,8 +69,8 @@ public static class ProjectPlan
     /// Writer versions in a map's hash. A map whose files are unchanged is not imported again, so a change to what a
     /// map or its models are written as needs a new one here or a new importer version.
     /// </summary>
-    public static readonly string[] MapVersions = ["area-placements-13", "area-placements-13|baked-terrain-mesh-4"];
-    internal const string WaterVersion = "bfres-water-surface-1";
+    public static readonly string[] MapVersions = ["area-placements-14", "area-placements-14|baked-terrain-mesh-4"];
+    internal const string WaterVersion = "bfres-water-surface-2";
     /// <summary>
     /// How a rigged model's skeleton, skin, and clips are written. A model a project holds from before this version
     /// is imported again (see <see cref="Reuse"/>).
@@ -81,7 +81,7 @@ public static class ProjectPlan
     /// How a model's colours and pictures are written. A model from before this version is imported again, whatever it is: its
     /// project files do not say whether the game's own file has a tint.
     /// </summary>
-    public const string TintVersion = "bfres-tint-7";
+    public const string TintVersion = "bfres-tint-8";
 
     /// <summary>
     /// The texture paths a project has already given out, by source. Maps added later must not take them: a model

@@ -267,6 +267,43 @@ public class ImportTests
         finally { Directory.Delete(root, true); }
     }
 
+    [Theory]
+    [InlineData("CmnTex_Map_WaterFall_Big_Gn3", true)]
+    [InlineData("Water_WaterTemple_WaterSlope_A_Hgt", true)]
+    [InlineData("Water_Kokiri_River_A_Alb", false)]
+    [InlineData("Ground_Hgtown_A", false)]
+    public void MasksAndHeightsAreNotAColour(string texture, bool expected) => Assert.Equal(expected, AlbedoRank.IsMaskOrHeight(texture));
+
+    [Theory]
+    [InlineData("CmnTex_Map_WaterFallRapid_C_1_Emm", true)]
+    [InlineData("Water__Common_A_Nrm", true)]
+    [InlineData("CmnTex_BakeDefault", false)]
+    [InlineData("Rock_WaterTemple_BlueWall_A_Nrm", false)]
+    public void FoamIsKnownByItsPictures(string texture, bool expected) => Assert.Equal(expected, ShapeFilter.IsWaterPicture(texture));
+
+    [Fact]
+    public void TheLowestGroundIsDrawnOnlyNearOtherGround()
+    {
+        // 256 m wide, a sample a metre. A strip of ground 1 m high on the left, and nothing but the lowest height elsewhere.
+        const int size = TerrainMesh.Size;
+        var heights = Enumerable.Range(0, size * size).Select(i => i % size <= 20 ? 0.5f : float.NaN).ToArray();
+        var tile = new TerrainMesh.Tile { Name = "bed", Edge = 256, Heights = heights };
+        TerrainMesh.AddFloor([tile], 1, 2);
+        Assert.Equal((0.5f, 0f, 0f), (heights[20], heights[21], heights[28]));
+        Assert.True(float.IsNaN(heights[30]) && float.IsNaN(heights[^1]));
+        Assert.Equal(0f, heights[(size - 1) * size + 28]);
+        // The foot of a cliff is not a floor.
+        var cliff = new TerrainMesh.Tile { Name = "cliff", Edge = 256, Heights = Enumerable.Range(0, size * size).Select(i => i % size <= 20 ? 0.5f : float.NaN).ToArray() };
+        TerrainMesh.AddFloor([cliff], 1, 100);
+        Assert.True(float.IsNaN(cliff.Heights[21]));
+        // Ground that is cut out is none, and a terrain without any stays empty.
+        var empty = new TerrainMesh.Tile { Name = "none", Edge = 256, Heights = Enumerable.Repeat(float.NaN, size * size).ToArray(), Holes = new bool[size * size] };
+        empty.Heights[500] = 0.5f;
+        empty.Holes![500] = true;
+        TerrainMesh.AddFloor([empty], 1, 2);
+        Assert.True(float.IsNaN(empty.Heights[501]));
+    }
+
     [Fact]
     public void AStrayHeightTakesTheOneBesideIt()
     {

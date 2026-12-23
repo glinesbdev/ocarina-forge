@@ -375,6 +375,7 @@ public static class FieldLoader
                 field.Notes.Add($"{tile.Name}: {exc.Message}");
             }
         }
+        TerrainMesh.AddFloor(built, scale, heightScale);
         return new GroundTiles(built, scale, heightScale, origin, steps, withGrid);
     }
 

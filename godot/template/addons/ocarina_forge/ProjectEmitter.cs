@@ -515,14 +515,14 @@ public static partial class ProjectEmitter
     static ShaderMaterial? LayeredMaterial(ModelJob job, ImportedPart part, Dictionary<string, Texture2D> textures,
         IReadOnlySet<string>? failedTextures)
     {
-        if (part.Mix is not { } mix || part.Alpha != "opaque") return null;
+        if (part.Mix is not { } mix || part.Alpha != "opaque" && (part.Alpha != "mask" || mix.Kind != MixKind.Covered)) return null;
         Texture2D? Picture(string name) => PictureOf(job, name, textures, failedTextures);
         if (Picture(part.Texture) is not { } basePicture || mix.Pictures.Any(name => Picture(name) is null)) return null;
         static Vector3 Colour(Vec3 value) => new((float)value.X, (float)value.Y, (float)value.Z);
         static Vector4 Four(Vec4 value) => new((float)value.X, (float)value.Y, (float)value.Z, (float)value.W);
         var material = new ShaderMaterial
         {
-            Shader = LayeredShader(part.DoubleSided), ResourceName = ProjectPaths.Safe(ProjectPlan.MaterialKey(part)),
+            Shader = LayeredShader(part.DoubleSided, part.Alpha == "mask"), ResourceName = ProjectPaths.Safe(ProjectPlan.MaterialKey(part)),
         };
         void Place(string name, UvTransform uv)
         {
@@ -535,7 +535,8 @@ public static partial class ProjectEmitter
         Place("base", mix.BaseUv);
         if (Picture(mix.Over) is { } over)
         {
-            material.SetShaderParameter("use_over", true);
+            material.SetShaderParameter(mix.UsesSecondUvs ? "use_cover" : "use_over", true);
+            if (mix.Kind == MixKind.CoveredByPaint) material.SetShaderParameter("cover_by_paint", true);
             material.SetShaderParameter("over_picture", over);
             material.SetShaderParameter("over_tint", Colour(mix.OverTint));
             material.SetShaderParameter("blend", Four(mix.Blend));
@@ -581,16 +582,19 @@ public static partial class ProjectEmitter
     /// <summary>Models that are kept from an earlier build refer to these, so every build makes sure of them.</summary>
     static void WriteLayeredShaders()
     {
-        LayeredShader(doubleSided: false);
-        LayeredShader(doubleSided: true);
+        foreach (bool masked in new[] { false, true })
+        {
+            LayeredShader(doubleSided: false, masked);
+            LayeredShader(doubleSided: true, masked);
+        }
     }
 
     static readonly Dictionary<string, Shader> LayeredShaders = new(StringComparer.Ordinal);
 
     /// <summary>The project's shader for layered materials, written first when it is missing or from an older Forge.</summary>
-    static Shader LayeredShader(bool doubleSided)
+    static Shader LayeredShader(bool doubleSided, bool masked)
     {
-        string path = ProjectPaths.LayeredShader(doubleSided), code = LayeredShaderText.Code(doubleSided);
+        string path = ProjectPaths.LayeredShader(doubleSided, masked), code = LayeredShaderText.Code(doubleSided, masked);
         string disk = ProjectSettings.GlobalizePath(path);
         bool written = File.Exists(disk) && File.ReadAllText(disk) == code;
         if (written && LayeredShaders.TryGetValue(path, out var known) && GodotObject.IsInstanceValid(known)) return known;
@@ -1384,9 +1388,12 @@ public static partial class ProjectEmitter
         else if (mixed)
         {
             // A mesh without painted colours blends in the middle, and has no dirt and all of its paint.
-            var plain = part.Mix?.Kind == MixKind.Painted ? new Color(1, 1, 1) : new Color(0.5f, 0, 0.5f, 0.5f);
+            var plain = part.Mix?.Kind is MixKind.Painted or MixKind.CoveredByPaint ? new Color(1, 1, 1) : new Color(0.5f, 0, 0.5f, 0.5f);
             colors = Enumerable.Range(0, vertices.Length).Select(i => part.MixColours?[i] is { } colour
                 ? new Color((float)colour.X, (float)colour.Y, (float)colour.Z, (float)colour.W) : plain).ToArray();
+            // Turned over like the first set.
+            if (part.OverUvs?.Count == vertices.Length)
+                uv2 = part.OverUvs.Select(uv => new Vector2((float)uv.U, flipV ? 1f - (float)uv.V : (float)uv.V)).ToArray();
         }
         else if (part.VertexTint is { } tint && tint.Count == part.Positions.Count)
             colors = tint.Select(colour => new Color((float)colour.X, (float)colour.Y, (float)colour.Z)).ToArray();
