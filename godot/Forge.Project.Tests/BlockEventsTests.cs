@@ -132,11 +132,11 @@ public sealed class BlockEventsTests : IDisposable
         // The log's hole alone brings the reader too.
         Assert.Contains("function worn(", Blocks.Compile([Blocks.NewRow("link-blocks", "", null) with { Then = [Blocks.Log("{blocker}")] }]).Text);
         Assert.DoesNotContain("function worn(", Blocks.Compile([Blocks.NewRow("link-blocks", "", null)]).Text);
-        // Proven is what the owner's game run showed: a shield by its name, and Nayru's Love.
+        // Seen in the owner's game runs: a shield by its name, Nayru's Love, is not, and the log's hole.
         Assert.Equal(RowBadge.Proven, Blocks.BadgeOf(With("Weapon_Shield_Hylian")));
         Assert.Equal(RowBadge.Proven, Blocks.BadgeOf(With("nayrusLove")));
-        Assert.Equal(RowBadge.Preview, Blocks.BadgeOf(With("Weapon_Shield_Hylian") with { And = [new BlockCondition("event.blocker", "", "ne", "Weapon_Shield_Hylian")] }));
-        Assert.Equal(RowBadge.Preview, Blocks.BadgeOf(Blocks.NewRow("link-blocks", "", null) with { Then = [Blocks.Log("{blocker}")] }));
+        Assert.Equal(RowBadge.Proven, Blocks.BadgeOf(With("Weapon_Shield_Hylian") with { And = [new BlockCondition("event.blocker", "", "ne", "Weapon_Shield_Hylian")] }));
+        Assert.Equal(RowBadge.Proven, Blocks.BadgeOf(Blocks.NewRow("link-blocks", "", null) with { Then = [Blocks.Log("{blocker}")] }));
     }
 
     /// <summary>The generated script, run by Longshot's own engine in its fake game: what Link blocked with.</summary>
@@ -246,6 +246,67 @@ public sealed class BlockEventsTests : IDisposable
         string output = process.StandardOutput.ReadToEnd();
         process.WaitForExit();
         Assert.True(process.ExitCode == 0, output + errors.Result);
+    }
+
+    [Fact]
+    public void WhatARuleGivesIsShownAsPickedUp()
+    {
+        BlockRow On(string flag, params BlockAction[] then) => Blocks.NewRow(flag) with { Then = [.. then] };
+        BlockAction Rupees(string op, string number) => BlockValues.Change("rupees", "", op, number);
+        // Only an increase of his rupees: nothing is written, so neither the writer nor the order it needs is there.
+        string alone = Blocks.Compile([On("A", Rupees("add", "10"))]).Text;
+        Assert.Contains("  giveRupees(10);", alone);
+        Assert.DoesNotContain("changeLink", alone);
+        Assert.DoesNotContain("afterRupees", alone);
+        Assert.Contains("items.grant", ModScripts.Detect(alone));
+        // A rule for an item he gets does not run for what it gives itself; one for another item still runs for a gift.
+        BlockRow Gets(string item, BlockAction then) => Blocks.NewRow("item", item, null) with { Then = [then] };
+        Assert.Contains("if (!e.mod) {", Blocks.Compile([Gets("", Rupees("add", "5"))]).Text);
+        Assert.Contains("!e.mod", Blocks.Compile([Gets("Item_Bomb", new BlockAction("give-item", Name: "Item_Bomb", Number: "1"))]).Text);
+        Assert.DoesNotContain("e.mod", Blocks.Compile([Gets("Item_Bomb", Rupees("add", "5"))]).Text);
+        Assert.DoesNotContain("e.mod", Blocks.Compile([Gets("", Rupees("sub", "5"))]).Text);
+
+        if (Builder() is not { } program) return;
+        Blocks.Save(_project,
+        [
+            On("Ten", Rupees("add", "10")), On("Blue", Rupees("add", "5")), On("Ordered", Rupees("add", "20"), Rupees("set", "7"), Rupees("add", "1")),
+            On("Bombs", new BlockAction("give-item", Name: "Item_Bomb", Number: "3")),
+            On("Tunic", BlockValues.Change("tunic", "Armor_Adult_Zora", "give", "")),
+            Gets("", Rupees("add", "1")),
+        ], []);
+        var check = ScriptCheck.Run(program, _project, "local/test");
+        Assert.True(check.Ran && check.Ok, string.Join("; ", check.Problems.Select(item => $"{item.File}:{item.Line} {item.Text}")));
+        RunInFakeGame(program, """
+            export default {
+              "what is given is shown over Link": { fake: true, run: async (game, assert) => {
+                for (const flag of ["Ten", "Blue", "Ordered", "Bombs", "Tunic"]) game.setFlag(flag, 0, { kind: "int" });
+                game.enterMap("test-field", { age: "adult" }).setPlayer({ position: { x: 0, y: 0, z: 0 }, rupees: 100, maxRupees: 500 });
+                await game.frames(4);
+                let count = 0;
+                const run = async (flag) => {
+                  const from = game.pickUpWindows.length;
+                  game.setFlag(flag, ++count, { kind: "int" });
+                  await game.frames(200);
+                  return game.pickUpWindows.slice(from).map((w) => w.item);
+                };
+                // One window however many, and the last rule does not run for the mod's own gifts.
+                assert.deepEqual(await run("Ten"), ["Obj_Rupee_Green"]);
+                assert.equal(game.player().rupees, 110);
+                assert.deepEqual(await run("Blue"), ["Obj_Rupee_Blue"]);
+                assert.equal(game.player().rupees, 115);
+                assert.deepEqual(await run("Bombs"), ["Item_Bomb"]);
+                assert.deepEqual(await run("Tunic"), ["Armor_Adult_Zora"]);
+                assert.equal(game.flag("PlayerStatus.EquipArmor"), "Armor_Adult_Zora");
+                // Increase, set, increase: made in that order, though a gift arrives some frames later.
+                await run("Ordered");
+                assert.equal(game.player().rupees, 8);
+                // The game's own item: the last rule runs once.
+                game.takeItem("Item_Bomb", 1);
+                await game.frames(200);
+                assert.equal(game.player().rupees, 9);
+              } },
+            };
+            """);
     }
 
     [Fact]

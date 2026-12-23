@@ -176,8 +176,8 @@ public static class BlockEvents
         "shield or nayrusLove",
         "The game's name for the shield he wears, such as Weapon_Shield_Hylian, or nayrusLove when Nayru's Love took the hit: pick one "
         + "from the list. A hit guarded with a two-handed sword may read as the shield he wears.",
-        Note: "That it is a shield or Nayru's Love was seen in a game run (2026-12-23, Longshot nightly 1759); is not, and the "
-        + "log's {blocker}, not yet.");
+        BlockStatus.Proven, "Seen in game runs (2026-12-23, Longshot nightly 1759): is a shield, is Nayru's Love, is not Nayru's Love, and the "
+        + "log's {blocker}.");
 
     /// <summary>What a change of Link's equipment brings: Longshot's <c>EquipmentChangedEvent</c>, its null as "none".</summary>
     static readonly EventField[] EquipmentFields =

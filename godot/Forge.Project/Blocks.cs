@@ -76,8 +76,8 @@ public static class Blocks
         "flags.set(name, value) of longshot/game", "state.write", BlockStatus.Preview,
         "In Longshot's docs; not run by us. Only a switch or a counter can be written, only in play, and not a flag on Longshot's deny list: otherwise the log says so.");
     public static readonly BlockKind GiveItem = new("give-item", "give Link an item",
-        "items.grant(item, { count }) of longshot/items", "items.grant", BlockStatus.Preview,
-        "In Longshot's docs; not run by us. The item waits until the game can take it (in play, not in a cutscene). The game's own name, such as Item_Bomb.");
+        "items.grant(item, { count, show: true }) of longshot/items", "items.grant", BlockStatus.Preview,
+        "In Longshot's docs; not run by us. Needs Longshot v4.2.0. The game shows it over Link as one he picks up (a song or a dungeon's item has no picture to show). The item waits until the game can take it (in play, not in a cutscene). The game's own name, such as Item_Bomb.");
     public static readonly BlockKind TakeItem = new("take-item", "take an item from Link",
         "items.remove(item, { count }) of longshot/items", "items.grant", BlockStatus.Preview,
         "In Longshot's docs; not run by us. Only in play; it takes what Link has, down to none.");
@@ -387,9 +387,10 @@ public static class Blocks
             if (SubjectsFor(row.When.Kind).FirstOrDefault(item => item.Id == test.Subject).Block is { } block)
                 yield return test.Subject == "shield" ? (BlockStatus.Proven, "Link's shield is",
                         "Run in a game by the owner (2026-12-23, Longshot nightly 1759): a rule for the Hylian Shield ran at his blocks with it.")
-                    : test.Subject == "event.blocker" && test.Op == "eq"
+                    : test.Subject == "event.blocker"
                         ? (BlockStatus.Proven, block.Title, "Run in a game by the owner (2026-12-23, Longshot nightly 1759): a rule for the "
-                            + "Deku Shield or Nayru's Love ran at his blocks with each, and one for the Hylian Shield at his with that.")
+                            + "Deku Shield or Nayru's Love ran at his blocks with each, one for the Hylian Shield at his with that, "
+                            + "and one for not Nayru's Love at his Deku Shield's.")
                     : (block.Status, block.Title, block.Note);
         var fields = BlockEvents.For(row.When.Kind).Fields.Where(field => field.Testable).ToDictionary(field => field.Hole);
         foreach (string hole in row.Then.Where(action => action.Kind == "log")
@@ -439,9 +440,12 @@ public static class Blocks
                 return (BlockStatus.Proven, "increase Link's hearts", "Run in a game by the owner (2026-12-04): Link's hearts went up at each hit on an Octorok.");
             case "link" when action is { Name: "rupees", Op: "set" }:
                 return (BlockStatus.Proven, "set Link's rupees", "Run in a game by the owner (2026-12-04): his rupees were set to 10.");
-            case "link" when action is { Name: "rupees", Op: "add" or "sub" }:
-                return (BlockStatus.Proven, action.Op == "add" ? "increase Link's rupees" : "decrease Link's rupees",
-                    "Run in games by the owner (said 2026-12-07): his rupees went up and down.");
+            case "link" when action is { Name: "rupees", Op: "add" }:
+                return (BlockStatus.Preview, "increase Link's rupees",
+                    "Given as a rupee he picks up, with the game's window over him (items.grant, Longshot v4.2.0): not run in a game yet from a block. "
+                    + "Written straight to his wallet, as it was before, it ran in games.");
+            case "link" when action is { Name: "rupees", Op: "sub" }:
+                return (BlockStatus.Proven, "decrease Link's rupees", "Run in games by the owner (said 2026-12-07): his rupees went down.");
             case "link" when action is { Name: "hearts", Op: "sub" }:
                 return (BlockStatus.Proven, "decrease Link's hearts", "Run in a game by the owner (2026-12-04): Link's hearts went down at each hit on a Tektite.");
             case "spawn" when action.Op == "alive":
@@ -1227,6 +1231,20 @@ public static class Blocks
         "ge" => $"{value} >= {Number(number)}", "le" => $"{value} <= {Number(number)}", _ => $"{value} === {Number(number)}",
     };
 
+    /// <summary>An increase of Link's rupees is given as a rupee he picks up, so the game shows it; the other changes are written.</summary>
+    static bool GivesRupees(BlockAction action) => action is { Kind: "link", Name: "rupees", Op: "add" };
+
+    /// <summary>
+    /// Whether a rule for an item Link gets gives him one it would run for again: it then runs only for what no mod gave
+    /// (<c>e.mod</c>), or it would give without end.
+    /// </summary>
+    static bool GivesItself(BlockRow row)
+    {
+        string arg = row.When.Arg.Trim();
+        return row.When.Kind == "item" && row.Then.Any(action => GivesRupees(action) ? arg.Length == 0 || arg.StartsWith("Obj_Rupee_", StringComparison.Ordinal)
+            : (action.Kind == "give-item" || action is { Kind: "equip", Op: "give" }) && (arg.Length == 0 || arg == action.Name.Trim()));
+    }
+
     /// <summary>The code of one thing a rule does.</summary>
     static string ActionCode(BlockAction action, string kind, string flag, string slot = "") => action.Kind switch
     {
@@ -1239,6 +1257,7 @@ public static class Blocks
         "spawn" => action.Op is "alive" or "total"
             ? $"spawnAt({Quote(action.Name.Trim())}, () => {PlaceCode(action.At ?? new BlockPlace())}, {Quote(slot)}, {Number(action.Number)}, {(action.Op == "alive" ? "true" : "false")});"
             : $"spawnAt({Quote(action.Name.Trim())}, () => {PlaceCode(action.At ?? new BlockPlace())});",
+        "link" when GivesRupees(action) => $"giveRupees({Number(action.Number)});",
         "link" => $"changeLink({Quote(action.Name switch { "hearts" => "life", "magic" => "magic", _ => "rupees" })}, {Quote(action.Op)}, "
             + $"{(action.Name == "hearts" ? (double.Parse(action.Number.Trim(), CultureInfo.InvariantCulture) * 4).ToString("R", CultureInfo.InvariantCulture) : Number(action.Number))});",
         "actor" => action.Text == "shown"
@@ -1310,7 +1329,9 @@ public static class Blocks
             readsItems = tested.Contains("item"), readsWorn = tested.Any(subject => BlockValues.SlotOf(subject) is not null || subject == "event.blocker")
                 || done.Any(row => row.When.Kind == "link-blocks" && row.Then.Any(action => action.Kind == "log" && action.Text.Contains("{blocker}")));
         bool setsFlags = actions.Contains("set-flag"), spawns = actions.Contains("spawn"),
-            setsLink = actions.Contains("link"),
+            setsLink = done.Any(row => row.Then.Any(action => action.Kind == "link" && !GivesRupees(action))),
+            givesRupees = done.Any(row => row.Then.Any(GivesRupees)),
+            writesRupees = done.Any(row => row.Then.Any(action => action is { Kind: "link", Name: "rupees" } && !GivesRupees(action))),
             changesMagic = done.Any(row => row.Then.Any(action => action is { Kind: "link", Name: "magic" })),
             killsLink = done.Any(row => row.Then.Any(action => action is { Kind: "link", Name: "hearts", Op: "set" }
                 && ValidNumber(action.Number, out double hearts) && hearts == 0)),
@@ -1324,7 +1345,7 @@ public static class Blocks
             byKey = actorActions.Any(action => TargetOf(action) is "event" or "dealer"),
             byNear = actorActions.Any(action => TargetOf(action) is "nearest" or "near");
         // The game queues a given item itself; the other changes it refuses outside play.
-        bool waits = setsFlags || takes || spawns || setsLink || changesHealth || shows || setsWorld || equips.Count > 0;
+        bool waits = setsFlags || takes || spawns || setsLink || givesRupees || changesHealth || shows || setsWorld || equips.Count > 0;
 
         var game = new List<string>();
         if (flagRows || reads || setsFlags || changesMagic || readsMagic || readsWorn) game.Add("flags");
@@ -1334,7 +1355,7 @@ public static class Blocks
         if (waits) game.Add("update");
         if (game.Count > 0) code.Add($"import {{ {string.Join(", ", game)} }} from \"longshot/game\";");
         if (done.Count > 0) code.Add("import log from \"longshot/log\";");
-        if (itemRows || gives || takes || readsItems || equips.Count > 0) code.Add("import items from \"longshot/items\";");
+        if (itemRows || gives || takes || givesRupees || readsItems || equips.Count > 0) code.Add("import items from \"longshot/items\";");
         if (spawns || setsLink || readsLink || byNear) code.Add("import player from \"longshot/player\";");
         if (spawns || changesHealth || shows || actorRows) code.Add("import actors from \"longshot/actors\";");
         if (setsWorld) code.Add("import world from \"longshot/world\";");
@@ -1457,10 +1478,10 @@ public static class Blocks
         if (gives)
             code.AddRange(
             [
-                "// The item waits in the mod's queue until the game can take it.",
+                "// The item waits in the mod's queue until the game can take it, and is shown over Link as one he picks up.",
                 "function giveItem(item: string, count: number) {",
                 "  try {",
-                "    items.grant(item, { count }).catch((err) => log.warn(`Cannot give ${item}: ${err}`));",
+                "    items.grant(item, { count, show: true }).catch((err) => log.warn(`Cannot give ${item}: ${err}`));",
                 "  } catch (err) {",
                 "    log.warn(`Cannot give ${item}: ${err}`);",
                 "  }",
@@ -1503,7 +1524,7 @@ public static class Blocks
         if (givesWorn)
             code.AddRange(
             [
-                "// Gives what Link lacks, to keep, and puts it on once he has it. One on its way is not given twice.",
+                "// Gives what Link lacks, to keep (shown over him as one he picks up), and puts it on once he has it. One on its way is not given twice.",
                 "const coming: Record<string, boolean> = {};",
                 "function giveAndPutOn(slot: Slot, item: string) {",
                 "  inPlay(() => {",
@@ -1513,7 +1534,7 @@ public static class Blocks
                 "      if (has === null) { log.warn(`${item} was not given: the game cannot say if Link has it.`); return; }",
                 "      if (has > 0) { putOn(slot, item); return; }",
                 "      coming[item] = true;",
-                "      items.grant(item)",
+                "      items.grant(item, { show: true })",
                 "        .then((result) => { coming[item] = false; if (result === \"dropped\") log.warn(`The game cannot give ${item}.`); else putOn(slot, item); })",
                 "        .catch((err) => { coming[item] = false; log.warn(`Cannot give ${item}: ${err}`); });",
                 "    } catch (err) {",
@@ -1749,20 +1770,58 @@ public static class Blocks
                 "}",
                 "",
             ]);
+        if (givesRupees)
+        {
+            code.AddRange(
+            [
+                "// Rupees are given as one Link picks up, so the game shows it over him with his new count: the rupee worth that much,",
+                "// else as many green ones. The wallet's size holds it.",
+                "const worth: Record<number, string> = { 5: \"Blue\", 20: \"Red\", 50: \"Purple\", 200: \"Gold\" };",
+                .. (writesRupees ? new[]
+                {
+                    "// They reach him some frames later, so a change of his rupees asked for meanwhile waits for them: all are made in order.",
+                    "let onTheirWay = 0;",
+                    "const afterRupees: Array<() => void> = [];",
+                    "function rupeesCame() {",
+                    "  onTheirWay--;",
+                    "  if (onTheirWay === 0) for (const change of afterRupees.splice(0)) change();",
+                    "}",
+                } : []),
+                "function giveRupees(amount: number) {",
+                "  inPlay(() => {",
+                .. (writesRupees ? new[] { "    if (afterRupees.length > 0) { afterRupees.push(() => giveRupees(amount)); return; }" } : []),
+                "    const item = `Obj_Rupee_${worth[amount] ?? \"Green\"}`;",
+                "    const count = worth[amount] ? 1 : Math.min(amount, 999);",
+                "    try {",
+                .. (writesRupees ? new[]
+                {
+                    "      const given = items.grant(item, { count, show: true });",
+                    "      onTheirWay++;",
+                    "      given.catch((err) => log.warn(`Cannot give Link rupees: ${err}`)).then(rupeesCame);",
+                } : ["      items.grant(item, { count, show: true }).catch((err) => log.warn(`Cannot give Link rupees: ${err}`));"]),
+                "    } catch (err) {",
+                "      log.warn(`Cannot give Link rupees: ${err}`);",
+                "    }",
+                "  });",
+                "}",
+                "",
+            ]);
+        }
         if (setsLink)
         {
             // Magic is a pair of the game's counters, read and written as flags; hearts and rupees are Link's own fields.
             string kinds = changesMagic ? "\"life\" | \"rupees\" | \"magic\"" : "\"life\" | \"rupees\"";
             code.AddRange(
             [
-                "// Link's hearts (life, in quarters)" + (changesMagic ? ", rupees or magic" : " or rupees") + ": set to, increased by or decreased by an amount. Read",
+                "// Link's hearts (life, in quarters)" + (changesMagic ? ", rupees or magic" : " or rupees") + ": set to, increased by or decreased by an amount.",
                 "// (Hearts set to 0 is a life of 0: a trap's instant fall; a decrease stops at a quarter heart.)",
-                "// when the change is made, so changes that waited add up. Hearts stay from a quarter heart to Link's most; rupees",
+                "// Read when the change is made, so changes that waited add up. Hearts stay from a quarter heart to Link's most; rupees",
                 "// from 0 to his wallet" + (changesMagic ? "; magic from 0 to PlayerStatus.MPMax (0 before he has magic)." : "."),
                 "// The game makes a write after the frame, so a second change in the same frame starts from what the first wrote.",
                 $"const written: {{ [what: string]: [number, number] }} = {{}};",
                 $"function changeLink(what: {kinds}, op: \"set\" | \"add\" | \"sub\", amount: number) {{",
                 "  inPlay(() => {",
+                .. (givesRupees && writesRupees ? new[] { "    if (what === \"rupees\" && onTheirWay > 0) { afterRupees.push(() => changeLink(what, op, amount)); return; }" } : []),
                 "    try {",
                 "      const now = player.state();",
                 "      if (!now) { log.warn(\"Cannot change Link: there is no Link.\"); return; }",
@@ -1831,6 +1890,8 @@ public static class Blocks
             if (kind == "flag" && row.If.Op != "any") checks.Add(Check("e.value", row.If.Op, row.If.Value));
             var when = BlockEvents.For(kind);
             if (when.Test.Length > 0 && arg.Length > 0) checks.Add(when.Test.Replace("{0}", Quote(arg), StringComparison.Ordinal));
+            // (what this rule gives is an item Link gets too: it does not run for that)
+            if (GivesItself(row)) checks.Add("!e.mod");
             bool beside = row.And.Count > 1 || checks.Count > 0;
             checks.AddRange([.. row.And.Select(item => Expression(item, beside))]);
             code.Add(when.Listen.Replace("{0}", Quote(arg), StringComparison.Ordinal));

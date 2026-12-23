@@ -587,7 +587,8 @@ public sealed class BlocksTests : IDisposable
             Link("rupees", "add", "99"), new BlockAction("take-item", Name: "Item_Bomb", Number: "2"))]).Text;
         Assert.Contains("changeLink(\"life\", \"set\", 10);", text);
         Assert.Contains("changeLink(\"life\", \"sub\", 1);", text);
-        Assert.Contains("changeLink(\"rupees\", \"add\", 99);", text);
+        // (an increase of his rupees is given, as one he picks up)
+        Assert.Contains("giveRupees(99);", text);
         // Kept within Link's limits when the change is made: a quarter heart to his most, 0 to his wallet.
         Assert.Contains("if (what === \"life\") range = [now.life, op === \"set\" ? 0 : 1, now.maxLife ?? 80];", text);
         Assert.Contains("else range = [now.rupees, 0, now.maxRupees ?? 999];", text);
@@ -605,7 +606,8 @@ public sealed class BlocksTests : IDisposable
         // Not in Longshot's docs, but run in a game (2026-12-07, v4.0.0's #3123): set, decreased and increased, each held.
         Assert.Equal(BlockStatus.Proven, Blocks.ChangeMagic.Status);
         Assert.Equal(RowBadge.Proven, Blocks.BadgeOf(Of(new BlockTrigger("map", ""), Link("magic", "add", "12"))));
-        Assert.Equal(RowBadge.Proven, Blocks.BadgeOf(Of(new BlockTrigger("map", ""), Link("rupees", "add", "12"))));
+        Assert.Equal(RowBadge.Proven, Blocks.BadgeOf(Of(new BlockTrigger("map", ""), Link("rupees", "sub", "12"))));
+        Assert.Equal(RowBadge.Preview, Blocks.BadgeOf(Of(new BlockTrigger("map", ""), Link("rupees", "add", "12"))));
         Assert.Contains("takeItem(\"Item_Bomb\", 2);", text);
         // items.remove needs the items.grant permission, which the detector has to see.
         Assert.Contains("items.grant", ModScripts.Detect(text));
