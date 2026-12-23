@@ -94,7 +94,21 @@ public static class TerrainMesh
         if (block is null) throw new ImportException("height block is missing");
         var values = AsFloats(block);
         if (values is null) throw new ImportException("height block is not a 257×257 grid");
-        return values;
+        return WithoutStrays(values);
+    }
+
+    /// <summary>
+    /// Stored heights are parts of the height scale, from about 0 to 1. Tiles of Goron City have a few samples hundreds
+    /// or thousands of metres below everything, at -0.39 to -9.7, which no other terrain has: such a one takes the
+    /// height of the sample before it.
+    /// </summary>
+    static float[] WithoutStrays(float[] heights)
+    {
+        const float least = -0.125f;
+        for (int i = 0; i < heights.Length; i++)
+            if (heights[i] < least)
+                heights[i] = i % Size > 0 ? heights[i - 1] : i > 0 ? heights[i - Size] : float.NaN;
+        return heights;
     }
 
     public const int MateLayerMax = 89;
@@ -463,6 +477,38 @@ public static class TerrainMesh
             MaterialLayerB = painted ? layerB : null,
             MaterialBlend = painted ? blends : null,
             MaterialCorner = painted ? corners : null,
+            Material = "terrain",
+            Alpha = "opaque",
+            DoubleSided = true,
+        };
+    }
+
+    /// <summary>Several grounds of one map as one. A sample without a material counts as the flat earth colour.</summary>
+    public static ImportedPart Join(IReadOnlyList<ImportedPart> parts)
+    {
+        var drawn = parts.Where(part => part.Indices.Count > 0).ToList();
+        if (drawn.Count <= 1) return drawn.Count == 1 ? drawn[0] : parts[0];
+        bool painted = drawn.Any(part => part.MaterialLayers is not null);
+        List<T>? Each<T>(Func<ImportedPart, List<T>?> list, T missing) => painted
+            ? drawn.SelectMany(part => list(part) ?? Enumerable.Repeat(missing, part.Positions.Count)).ToList() : null;
+        var indices = new List<int>();
+        int before = 0;
+        foreach (var part in drawn)
+        {
+            foreach (int index in part.Indices) indices.Add(index + before);
+            before += part.Positions.Count;
+        }
+        return new ImportedPart
+        {
+            Name = "terrain",
+            Positions = drawn.SelectMany(part => part.Positions).ToList(),
+            Indices = indices,
+            Uvs = drawn.SelectMany(part => part.Uvs!).ToList(),
+            Normals = drawn.SelectMany(part => part.Normals!).ToList(),
+            MaterialLayers = Each(part => part.MaterialLayers, -1),
+            MaterialLayerB = Each(part => part.MaterialLayerB, -1),
+            MaterialBlend = Each(part => part.MaterialBlend, 0f),
+            MaterialCorner = Each(part => part.MaterialCorner, 0),
             Material = "terrain",
             Alpha = "opaque",
             DoubleSided = true,

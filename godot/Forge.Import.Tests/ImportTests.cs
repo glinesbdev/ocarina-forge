@@ -234,6 +234,54 @@ public class ImportTests
     }
 
     [Fact]
+    public void AnActorThatIsATerrainIsDrawnWhereItStands()
+    {
+        string root = SyntheticDump.Write(Path.Combine(Path.GetTempPath(), "of-bed-" + Guid.NewGuid().ToString("N"))), romfs = Path.Combine(root, "romfs");
+        try
+        {
+            string banc = Path.Combine(romfs, FieldLoader.DefaultBanc[..^3]), ground = Path.Combine(romfs, "TerrainArc", "Field");
+            int before = FieldLoader.Load(DumpFolder.Open(root)).Terrain!.Positions.Count;
+            var placed = (Dictionary<string, object?>)Byml.Load(File.ReadAllBytes(banc))!;
+            ((List<object?>)placed["Actors"]!).Add(new Dictionary<string, object?>
+                { ["Gyaml"] = "Bed_02", ["Hash"] = 77, ["Translate"] = new List<object?> { 10f, 200f, 20f } });
+            File.WriteAllBytes(banc, BymlWriter.Dump(placed));
+            // The tiles alone do not make a terrain: the index is in the actor's pack.
+            Directory.CreateDirectory(Path.Combine(romfs, "TerrainArc", "Bed_02"));
+            File.Copy(Path.Combine(ground, "ground.hght"), Path.Combine(romfs, "TerrainArc", "Bed_02", "ground.hght"));
+            Assert.Equal(before, FieldLoader.Load(DumpFolder.Open(root)).Terrain!.Positions.Count);
+            Directory.CreateDirectory(Path.Combine(romfs, "Pack", "Actor"));
+            var pack = SarcArchive.Pack(new Dictionary<string, byte[]> { ["TerrainArc/Bed_02.tscb"] = File.ReadAllBytes(ground + ".tscb") });
+            var dump = DumpFolder.Open(root);
+            File.WriteAllBytes(Path.Combine(romfs, "Pack", "Actor", "Bed_02.pack.zs"), ZstdFrames.Compress(pack, null));
+            var field = FieldLoader.Load(dump, rebakeTerrain: true);
+            var terrain = field.Terrain!;
+            Assert.Equal(2 * before, terrain.Positions.Count);
+            Assert.Equal(terrain.Positions.Count, terrain.Normals!.Count);
+            Assert.True(terrain.Indices.Max() < terrain.Positions.Count);
+            Assert.Equal(250, terrain.Positions.Skip(before).Max(point => point.Y), 3);
+            Assert.Equal(10 - 128, terrain.Positions.Skip(before).Min(point => point.X), 3);
+            Assert.Contains("Pack/Actor/Bed_02.pack.zs#TerrainArc/Bed_02.tscb", field.TerrainSources);
+            // The map's finer heights are not the bed's.
+            Assert.Equal(250, field.TerrainWithBakedGround(new BakedFieldHeightMap())!.Positions.Max(point => point.Y), 3);
+        }
+        finally { Directory.Delete(root, true); }
+    }
+
+    [Fact]
+    public void AStrayHeightTakesTheOneBesideIt()
+    {
+        string root = SyntheticDump.Write(Path.Combine(Path.GetTempPath(), "of-stray-" + Guid.NewGuid().ToString("N")));
+        try
+        {
+            var payload = File.ReadAllBytes(Path.Combine(root, "romfs", "TerrainArc", "Field", "ground.hght"));
+            if (ZstdFrames.IsZstd(payload)) payload = ZstdFrames.Decompress(payload, null);
+            BitConverter.GetBytes(-9.5f).CopyTo(payload, 0x40 + 4 * 300);
+            Assert.All(TerrainMesh.DecodeHeights(payload), height => Assert.Equal(0.5f, height));
+        }
+        finally { Directory.Delete(root, true); }
+    }
+
+    [Fact]
     public void SyntheticFieldLoadsTerrainActorsAndBc7()
     {
         string root = SyntheticDump.Write(Path.Combine(Path.GetTempPath(), "of-synth-" + Guid.NewGuid().ToString("N")));
