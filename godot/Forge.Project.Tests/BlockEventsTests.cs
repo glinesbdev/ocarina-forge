@@ -111,6 +111,8 @@ public sealed class BlockEventsTests : IDisposable
     [Fact]
     public void WhatLinkBlockedWithIsOneConditionForAShieldOrNayrusLove()
     {
+        // Only a flag and an item are named beside the choice: what Link wears is named after "is", in one box.
+        Assert.Equal(["flag", "item"], Blocks.Subjects.Where(subject => subject.Arg.Length > 0).Select(subject => subject.Id).Order());
         BlockRow With(string value, string kind = "link-blocks") => Blocks.NewRow(kind, "", null) with
             { And = [new BlockCondition("event.blocker", "", "eq", value)], Then = [Blocks.Log("yes")] };
         Assert.Empty(Blocks.ProblemsOf(With("Weapon_Shield_Mirror")));

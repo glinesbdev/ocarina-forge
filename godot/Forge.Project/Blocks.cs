@@ -289,10 +289,10 @@ public static class Blocks
 
     /// <summary>
     /// What a condition can test: id, the words the choice shows, the placeholder of its name box (empty when it has
-    /// none), and the block it is.
+    /// none), and the block it is. (Link's equipment has none: its name box is for a change, what he puts on.)
     /// </summary>
     public static readonly (string Id, string Words, string Arg, BlockKind Block)[] Subjects =
-        [.. BlockValues.Readable.Select(value => (value.Id, value.Words, value.ArgHint, ReadBlock(value.Id)))];
+        [.. BlockValues.Readable.Select(value => (value.Id, value.Words, BlockValues.SlotOf(value.Id) is null ? value.ArgHint : "", ReadBlock(value.Id)))];
 
     /// <summary>
     /// What a condition of a rule with this trigger can test: every value, then what its event brings that a condition
