@@ -85,6 +85,9 @@ public static class AlbedoRank
         return found.Select(item => (item.Sampler, item.Texture)).ToList();
     }
 
+    /// <summary>Whether a picture's name ends as the game's masks (<c>_Gn3</c>) and height maps (<c>_Hgt</c>) do.</summary>
+    public static bool IsMaskOrHeight(string name) => Regex.IsMatch(name, @"_(gn\d*|hgt)$", RegexOptions.IgnoreCase);
+
     public static int TextureRank(string name)
     {
         string stem = name.ToLowerInvariant().Split('/').Last();

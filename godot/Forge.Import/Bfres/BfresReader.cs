@@ -613,7 +613,9 @@ public static class BfresReader
                             var normals = level.Normals.Count == 0 ? null : level.Normals.Select(item => new Vec3(item.X, item.Y, item.Z)).ToList();
                             var meshlet = PartFrom(name, positions, level.Indices, uvs, normals, material, materialIndex, level.Number, weights,
                                 VertexColours(level.Colors?.Select(item => new Vec3(item.R, item.G, item.B)).ToList(),
-                                    level.SecondColors?.Select(item => item.R).ToList()));
+                                    material?.Mix?.Kind == MixKind.CoveredByPaint ? level.Colors?.Select(item => item.A).ToList()
+                                        : level.SecondColors?.Select(item => item.R).ToList()),
+                                level.UvSets.Count < 2 ? null : level.UvSets[1].Select(item => new Vec2(item.U, item.V)).ToList());
                             meshlet.SkinCount = skinCount;
                             meshlet.ShapeBones = shapeBones;
                             made.Add(meshlet);
@@ -636,14 +638,16 @@ public static class BfresReader
             var normals2 = ReadNormals(fvtx, positions2.Count);
             var colours2 = material is { VertexTint: true } or { Mix: not null }
                 ? VertexColours(ReadColours(fvtx, positions2.Count, "_c0", "c0"),
-                    ReadColours(fvtx, positions2.Count, "_c1", "c1")?.Select(colour => colour.X).ToList())
+                    material.Mix?.Kind == MixKind.CoveredByPaint ? ReadColours(fvtx, positions2.Count, 3, "_c0", "c0")
+                        : ReadColours(fvtx, positions2.Count, 0, "_c1", "c1"))
                 : null;
+            var overUvs = material?.Mix?.UsesSecondUvs == true ? SecondUvs(fvtx, positions2.Count) : null;
             var weights2 = SkinOf(fvtx, positions2.Count, skinCount, boneIndex, bones, out string unskinned);
             if (unskinned.Length > 0)
                 _skinNotes.Add($"{name}: its bone weights could not be read ({unskinned}), so it does not follow the skeleton");
             var made2 = new List<ImportedPart>
             {
-                Tag(PartFrom(name, positions2, lod.Indices, uvs2, normals2, material, materialIndex, 0, weights2, colours2), skinCount, shapeBones),
+                Tag(PartFrom(name, positions2, lod.Indices, uvs2, normals2, material, materialIndex, 0, weights2, colours2, overUvs), skinCount, shapeBones),
             };
             if (meshCount > 1)
             {
@@ -667,7 +671,7 @@ public static class BfresReader
                     catch (ImportException) { continue; }
                 }
                 if (best is not null)
-                    made2.Add(Tag(PartFrom(name, best.Value.Pos, best.Value.Idx, best.Value.Uv, best.Value.Normal, material, materialIndex, bestLevel, best.Value.Weights, colours2), skinCount, shapeBones));
+                    made2.Add(Tag(PartFrom(name, best.Value.Pos, best.Value.Idx, best.Value.Uv, best.Value.Normal, material, materialIndex, bestLevel, best.Value.Weights, colours2, overUvs), skinCount, shapeBones));
             }
             return (made2, end, false);
         }
@@ -887,6 +891,24 @@ public static class BfresReader
             Math.Clamp(colour.X, 0, 1), Math.Clamp(colour.Y, 0, 1), Math.Clamp(colour.Z, 0, 1),
             second is not null && index < second.Count ? Math.Clamp(second[index], 0, 1) : 0.5)).ToList();
 
+        /// <summary>One channel of a vertex colour.</summary>
+        static List<double>? ReadColours(FvtxBuffer fvtx, int count, int channel, params string[] names)
+        {
+            if (Attr(fvtx, names) is not { } attribute) return null;
+            var values = new List<double>(count);
+            try
+            {
+                for (int index = 0; index < count; index++)
+                {
+                    var raw = Decode(fvtx, attribute, index);
+                    if (raw.Length <= channel) return null;
+                    values.Add(raw[channel]);
+                }
+            }
+            catch (ImportException) { return null; }
+            return values;
+        }
+
         /// <summary>A vertex colour, as stored (linear).</summary>
         static List<Vec3>? ReadColours(FvtxBuffer fvtx, int count, params string[] names)
         {
@@ -904,6 +926,23 @@ public static class BfresReader
             }
             catch (ImportException) { return null; }
             return colours;
+        }
+
+        static List<Vec2>? SecondUvs(FvtxBuffer fvtx, int count)
+        {
+            if (Attr(fvtx, "_u1", "u1") is not { } attribute) return null;
+            var uvs = new List<Vec2>(count);
+            try
+            {
+                for (int index = 0; index < count; index++)
+                {
+                    var raw = Decode(fvtx, attribute, index);
+                    if (raw.Length < 2) return null;
+                    uvs.Add(new Vec2(raw[0], raw[1]));
+                }
+            }
+            catch (ImportException) { return null; }
+            return uvs;
         }
 
         static double[] Decode(FvtxBuffer fvtx, Attribute attribute, int index)
@@ -1073,7 +1112,8 @@ public static class BfresReader
 
         static ImportedPart PartFrom(
             string name, List<Vec3> positions, List<int> indices, List<Vec2>? uvs, List<Vec3>? normals,
-            MaterialView? material, int materialIndex, int lod, List<VertexSkin>? weights = null, List<Vec4>? colours = null)
+            MaterialView? material, int materialIndex, int lod, List<VertexSkin>? weights = null, List<Vec4>? colours = null,
+            List<Vec2>? overUvs = null)
         {
             string sampler = "", texture = "", overlay = "";
             if (material is not null && material.Albedo.Count > 0)
@@ -1083,12 +1123,17 @@ public static class BfresReader
                 if (material.Albedo.Count > 1) overlay = material.Albedo[1].Texture;
             }
             string materialName = material?.Name ?? "";
+            // Falling water is coloured by its shader. The only picture it names may be the foam's masks or its heights.
+            bool water = ShapeFilter.IsWater(name, materialName);
+            if (water && AlbedoRank.IsMaskOrHeight(texture)) sampler = texture = overlay = "";
+            water |= texture.Length == 0 && material is not null && material.Binds.Any(bind => ShapeFilter.IsWaterPicture(bind.Texture));
             string omit = ShapeFilter.OmitReason(name, materialName);
             normals ??= positions.Count > 0 ? MeshNormals.Generate(positions, indices) : null;
             // The formulas that are understood tint the lower picture. A part drawn with another one keeps its own colour.
             bool tinted = material is not null && sampler == "_a0";
             if (colours?.Count != positions.Count) colours = null;
             var mix = tinted && uvs?.Count == positions.Count ? material!.Mix : null;
+            if (mix?.UsesSecondUvs == true && overUvs?.Count != positions.Count) mix = null;
             return new ImportedPart
             {
                 Tint = tinted ? material!.Tint : null,
@@ -1097,6 +1142,7 @@ public static class BfresReader
                 Roughness = tinted ? material!.Roughness : "",
                 Mix = mix,
                 MixColours = mix is null ? null : colours,
+                OverUvs = mix?.UsesSecondUvs == true ? overUvs : null,
                 Name = name,
                 Lod = lod,
                 Positions = positions,
@@ -1113,7 +1159,7 @@ public static class BfresReader
                 Binds = material?.Binds.ToList() ?? new List<(string, string)>(),
                 OmitReason = omit,
                 Helper = ShapeFilter.HelperKind(name, materialName),
-                Water = ShapeFilter.IsWater(name, materialName),
+                Water = water,
                 Weights = weights,
             };
         }

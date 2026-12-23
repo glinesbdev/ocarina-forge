@@ -1005,6 +1005,8 @@ textures/<name>.res            shared compressed textures
 materials/water.tres
 materials/layered.gdshader
 materials/layered_double_sided.gdshader
+materials/layered_masked.gdshader
+materials/layered_masked_double_sided.gdshader
 locale/<locale>.po             the game's text, one file per language
 events/<Flow>.cs               converted event flows and timelines, resources.json, and gamedata.json
 models/<Model>/<Model>.tscn    Skeleton3D, AnimationPlayer, one mesh node per part
@@ -1105,6 +1107,6 @@ When the dump contains both Child and Adult bancs for the selected map, Forge ge
 
 Reimport creates the age-specific paths alongside any legacy `maps/HyruleField.tscn`. Update custom scenes that reference the old map path to use the intended age. The generator refreshes generated actor subscenes from the dump when their inputs change.
 
-Water surfaces without a resolved albedo texture use the project's existing `materials/water.tres`. Water with an authored albedo uses its own material.
+Water surfaces without a resolved albedo texture use the project's existing `materials/water.tres`. So does one whose only picture is a mask or a height map (`_Gn3`, `_Hgt`), such as the high waterfall of Zora's River, whose foam masks were drawn as red. A part without any colour picture that has one of the shared water pictures (`CmnTex_Map_WaterFall…`, `Water_…`) is water too: the foam sheets over and under a small fall, which were cream-coloured planes. Water with an authored albedo uses its own material.
 
 Do not commit the generated project. Its `.gitignore` ignores `models/`, `textures/`, `materials/`, `maps/`, and `.ocarina/`. Those files are decoded from the dump.
