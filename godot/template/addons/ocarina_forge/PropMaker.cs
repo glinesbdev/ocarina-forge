@@ -96,12 +96,17 @@ public static class PropMaker
         if (Picture("normal") is { } normal) (material.NormalEnabled, material.NormalTexture) = (true, normal);
         if (Picture("roughness") is { } rough) (material.Roughness, material.RoughnessTexture) = (1, rough);
         if (Picture("metallic") is { } metal) (material.Metallic, material.MetallicTexture) = (1, metal);
-        var mesh = new ArrayMesh();
+        string shown = $"res://{OwnProps.Folder}/{id}/{id}.mesh.res";
+        // The mesh that open maps already show is changed itself: they would go on showing it if another took its place.
+        var mesh = ResourceLoader.Exists(shown) ? ResourceLoader.Load(shown) as ArrayMesh : null;
+        if (mesh is null)
+        {
+            mesh = new ArrayMesh();
+            mesh.TakeOverPath(shown);
+        }
+        mesh.ClearSurfaces();
         mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays);
         mesh.SurfaceSetMaterial(0, material);
-        string shown = $"res://{OwnProps.Folder}/{id}/{id}.mesh.res";
-        // An open map shows the new one at once.
-        mesh.TakeOverPath(shown);
         Check(ResourceSaver.Save(mesh, shown, ResourceSaver.SaverFlags.Compress), shown);
 
         var root = new Node3D { Name = id };

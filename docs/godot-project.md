@@ -409,7 +409,7 @@ Instances placed by hand live in the map scene. A build that writes that map aga
 
 ### Your own props
 
-**Preview.** An object the game does not have, from your own mesh: a table, a statue, a crate. The mod needs Longshot v4.3.0 (or nightly-1759), whose `prop()` makes the actor on the player's PC. Longshot's authors saw such props in their game; Longshot's own code (nightly-1759) makes the actor, model and pictures of one Forge exported, but one has not been seen in the game yet.
+**Preview.** An object the game does not have, from your own mesh: a table, a statue, a crate. The mod needs Longshot v4.3.0 (or nightly-1759), whose `prop()` makes the actor on the player's PC. In a game run on 2026-12-23 (nightly-1759) the owner saw one made from an OBJ with a colour picture in Kokiri Forest: its shape and picture were right, and its box was where the editor shows it. A glTF's picture and the bumps, roughness and metal pictures have not been seen in the game yet.
 
 1. In the **Forge Assets** dock, open **Your own props** and use **New prop from your mesh…**. It takes an OBJ or a glTF (`.glb`, `.gltf`), in metres, Y up, facing +Z. The prop is stood on the mesh's lowest point and centred on it. At most 200,000 vertices and 200,000 triangles.
 2. A glTF brings its colour picture. With a Longshot builder that has `mod mesh`, several materials are laid out on one picture; without one, Forge uses the first material's and says so. For an OBJ, or to change it, choose a PNG under **Pictures**: colour, bumps (a normal map), roughness and metal, each at most 4096 pixels a side. A new mesh that comes with a picture drops the prop's old ones.

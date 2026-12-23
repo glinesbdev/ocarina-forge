@@ -109,6 +109,32 @@ public sealed class OwnPropsTests : IDisposable
         Assert.Throws<InvalidOperationException>(() => OwnProps.Set(_root, "a table", Mesh, null));
     }
 
+    /// <summary>A scene of the test's own: whether a prop placed before its picture was chosen shows it.</summary>
+    const string PropCheck = """
+        using Godot;
+        using OcarinaForge.Generated;
+        using OcarinaForge.Project;
+
+        public partial class PropCheck : Node
+        {
+            public override void _Ready()
+            {
+                string project = ProjectSettings.GlobalizePath("res://");
+                var placed = GD.Load<PackedScene>(OwnProps.Scene("PicnicTable2")).Instantiate();
+                AddChild(placed);
+                bool Painted() => ((StandardMaterial3D)placed.GetNode<MeshInstance3D>("Mesh").Mesh.SurfaceGetMaterial(0)).AlbedoTexture is not null;
+                bool before = Painted();
+                OwnProps.SetPicture(project, "PicnicTable2", "basecolor", OS.GetCmdlineUserArgs()[0]);
+                PropMaker.WriteScene(project, "PicnicTable2");
+                bool chosen = Painted();
+                OwnProps.SetPicture(project, "PicnicTable2", "basecolor", null);
+                PropMaker.WriteScene(project, "PicnicTable2");
+                GD.Print($"placed prop: {before} {chosen} {Painted()}");
+                GetTree().Quit();
+            }
+        }
+        """;
+
     [Fact]
     public async Task HeadlessMakesAPropAndExportsItWhereItStands()
     {
@@ -126,7 +152,8 @@ public sealed class OwnPropsTests : IDisposable
         async Task<(int Code, string Output)> Godot(params string[] arguments)
         {
             var start = new ProcessStartInfo(godot) { UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true };
-            foreach (string argument in new[] { "--headless", "--path", project, "--" }.Concat(arguments)) start.ArgumentList.Add(argument);
+            foreach (string argument in new[] { "--headless", "--path", project }
+                .Concat(arguments[0].StartsWith("res://") ? [] : new[] { "--" }).Concat(arguments)) start.ArgumentList.Add(argument);
             using var process = Process.Start(start)!;
             var streams = await Task.WhenAll(process.StandardOutput.ReadToEndAsync(), process.StandardError.ReadToEndAsync());
             await process.WaitForExitAsync();
@@ -144,9 +171,19 @@ public sealed class OwnPropsTests : IDisposable
         Assert.Equal(["PicnicTable", "PicnicTable2"], OwnProps.Ids(project));
 
         // Another build leaves the author's props alone.
+        File.WriteAllText(Path.Combine(project, "PropCheck.cs"), PropCheck);
+        File.WriteAllText(Path.Combine(project, "PropCheck.tscn"), "[gd_scene format=3]\n\n"
+            + "[ext_resource type=\"Script\" path=\"res://PropCheck.cs\" id=\"1\"]\n\n"
+            + "[node name=\"PropCheck\" type=\"Node\"]\nscript = ExtResource(\"1\")\n");
         Build();
         Assert.Equal(["PicnicTable", "PicnicTable2"], OwnProps.Ids(project));
         Assert.True(File.Exists(OwnProps.Disk(project, "PicnicTable", "PicnicTable.tscn")));
+
+        // A prop that already stands in an open map shows a picture as soon as it is chosen, and loses it when it is removed.
+        string png = Path.Combine(_root, "red.png");
+        File.WriteAllBytes(png, PngImage.Plain(255, 0, 0));
+        var shown = await Godot("res://PropCheck.tscn", "--", png);
+        Assert.Contains("placed prop: False True False", shown.Output);
 
         string scene = ProjectPaths.Disk(project, MapPaths.ForBanc(map).Scene);
         var lines = File.ReadAllLines(scene).ToList();
