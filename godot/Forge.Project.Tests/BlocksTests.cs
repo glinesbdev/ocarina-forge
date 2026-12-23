@@ -230,15 +230,10 @@ public sealed class BlocksTests : IDisposable
         Assert.Equal("{\"format\": 99, \"rows\": []}", File.ReadAllText(Blocks.Path(_project)));
     }
 
-    [Fact]
+    [LongshotFact]
     public void TheGeneratedCodePassesLongshotsCheckWithItsOwnPermission()
     {
-        string? program = new[]
-        {
-            Environment.GetEnvironmentVariable("LONGSHOT_BUILDER"),
-            @"C:\Users\gline\src\longshot-mod-api-next\target\x86_64-pc-windows-gnullvm\release\longshot-builder.exe",
-        }.FirstOrDefault(path => !string.IsNullOrEmpty(path) && File.Exists(path));
-        if (program is null) return;
+        string program = LongshotFactAttribute.Program();
         Blocks.Save(_project, [Row(), Row(flag: "PlayerStatus.Life", op: "any", text: "life {previous} -> {value} `x` $y")]);
         var result = ScriptCheck.Run(program, _project, "local/test");
         Assert.True(result.Ran && result.Ok, string.Join("; ", result.Problems.Select(item => $"{item.File}:{item.Line} {item.Text}")));
@@ -431,12 +426,6 @@ public sealed class BlocksTests : IDisposable
         Assert.Equal(Blocks.Describe(grouped), Blocks.Describe(Blocks.Read(_project).Rows[0]));
     }
 
-    static string? Builder() => new[]
-    {
-        Environment.GetEnvironmentVariable("LONGSHOT_BUILDER"),
-        @"C:\Users\gline\src\longshot-mod-api-next\target\x86_64-pc-windows-gnullvm\release\longshot-builder.exe",
-    }.FirstOrDefault(path => !string.IsNullOrEmpty(path) && File.Exists(path));
-
     /// <summary>Saves the rows, then runs one test file against them in Longshot's fake game (<c>mod test</c>).</summary>
     void RunFake(string program, List<BlockRow> rows, string test)
     {
@@ -459,10 +448,11 @@ public sealed class BlocksTests : IDisposable
         Assert.True(process.ExitCode == 0, output + errors.Result);
     }
 
+    static BlockAction Spawn(string type, BlockPlace at) => new("spawn", Name: type, At: at);
+
     [Fact]
     public void AnActorAppearsNearLinkAtAPointOrAtAPlacedActorAndFormatFourSpawnIsAlongX()
     {
-        static BlockAction Spawn(string type, BlockPlace at) => new("spawn", Name: type, At: at);
         // The list: every pack is a name the game has; the spawn list offers enemies, characters, objects, items …
         var every = Blocks.GameActorNames(["Pack/Actor/Enemy_Octorok.pack.zs", @"Pack\Actor\Land_Kokiri_01.pack.zs", "Pack/Actor/Npc_Kokiri_001.pack",
             "Pack/Actor/TBox_Normal.pack.zs", "Pack/Actor/Enemy_Octorok.pack"]);
@@ -506,8 +496,14 @@ public sealed class BlocksTests : IDisposable
         var read = Blocks.Read(_project);
         Assert.Equal(new BlockPlace("link", "x", "3", "none"), read.Rows[0].Then[0].At);
         Assert.Contains("near(\"x\", 3, \"none\")", Blocks.Compile(read.Rows).Text);
+    }
 
-        if (Builder() is not { } program) return;
+    /// <summary>The places, worked out by Longshot's own engine.</summary>
+    [LongshotFact]
+    public void AnActorAppearsWhereItsPlaceSaysInLongshotsFakeGame()
+    {
+        var front = Spawn("Enemy_Octorok", new BlockPlace("link", "front", "2", "toward"));
+        string program = LongshotFactAttribute.Program();
         // In the fake game: Link at (10, 0, 20) facing +x (yaw 90). Two metres in front is (12, 0, 20), facing back at him
         // (yaw -90); one metre to his right is (10, 0, 19) (at yaw 0 his right is +x); a point of another map makes nothing.
         var fake = new List<BlockRow>
@@ -768,16 +764,10 @@ public sealed class BlocksTests : IDisposable
         Assert.Contains("state.write", ModScripts.Permissions(_project));
     }
 
-    [Fact]
+    [LongshotFact]
     public void EveryNewBlockPassesLongshotsCheckWithItsPermissions()
     {
-        string? program = new[]
-        {
-            Environment.GetEnvironmentVariable("LONGSHOT_BUILDER"),
-            @"C:\Users\gline\src\longshot-mod-api-next\target\x86_64-pc-windows-gnullvm\release\longshot-builder.exe",
-            @"C:\Users\gline\src\longshot-mod-api\target\x86_64-pc-windows-gnullvm\release\longshot-builder.exe",
-        }.FirstOrDefault(path => !string.IsNullOrEmpty(path) && File.Exists(path));
-        if (program is null) return;
+        string program = LongshotFactAttribute.Program();
         var rows = new List<BlockRow>
         {
             Row() with { And = [BlockCondition.Flag("PlayerStatus.Life", "gt", "4")], Then =
@@ -813,14 +803,8 @@ public sealed class BlocksTests : IDisposable
         Assert.False(ScriptCheck.Run(program, _project, "local/test").Ok);
     }
 
-    [Fact]
-    public void AChangeAskedForOutsidePlayWaitsForPlay()
+    static List<BlockRow> RowsForWaiting()
     {
-        string? program = new[]
-        {
-            Environment.GetEnvironmentVariable("LONGSHOT_BUILDER"),
-            @"C:\Users\gline\src\longshot-mod-api-next\target\x86_64-pc-windows-gnullvm\release\longshot-builder.exe",
-        }.FirstOrDefault(path => !string.IsNullOrEmpty(path) && File.Exists(path));
         // In the field: 1 heart, then 5 fewer (kept at a quarter heart), then half a heart more. In the shop: 20 hearts and
         // 9999 rupees more, kept at Link's most and his wallet.
         var row = Of(new BlockTrigger("map", "test-field"), Link("hearts", "set", "1"), Link("hearts", "sub", "5"),
@@ -834,15 +818,28 @@ public sealed class BlocksTests : IDisposable
         {
             And = [new BlockCondition("map", "", "eq", "test-shop"), BlockCondition.Of("any", new BlockCondition("hearts", "", "ge", "19"), new BlockCondition("magic", "", "gt", "999"))],
         };
-        string text = Blocks.Compile([row, shop, never]).Text;
+        return [row, shop, never];
+    }
+
+    [Fact]
+    public void AChangeAskedForOutsidePlayWaitsForPlay()
+    {
+        var rows = RowsForWaiting();
+        string text = Blocks.Compile(rows).Text;
         Assert.Contains("import { flags, mapLoaded, state, update } from \"longshot/game\";", text);
         Assert.Contains("if (waiting.length === 0 && state().mode === \"play\") change();", text);
         // A given item waits in the game's own queue, so it needs none of this.
         Assert.DoesNotContain("inPlay", Blocks.Compile([Of(new BlockTrigger("map", ""), new BlockAction("give-item", Name: "Item_Bomb", Number: "1"))]).Text);
-        if (program is null) return;
+    }
+
+    /// <summary>A change asked for in an event is made when play goes on.</summary>
+    [LongshotFact]
+    public void AChangeAskedForOutsidePlayWaitsInLongshotsFakeGame()
+    {
+        string program = LongshotFactAttribute.Program();
 
         // Run it in Longshot's fake game: a map loads while an event holds the game (mode "movie"), then play goes on.
-        Blocks.Save(_project, [row, shop, never], []);
+        Blocks.Save(_project, RowsForWaiting(), []);
         string mod = Path.Combine(_project, "fake-mod");
         Directory.CreateDirectory(Path.Combine(mod, "src"));
         Directory.CreateDirectory(Path.Combine(mod, "test"));

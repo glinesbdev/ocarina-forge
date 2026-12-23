@@ -134,15 +134,10 @@ public sealed class ScriptPermissionTests : IDisposable
     }
 
     /// <summary>The real check, where this PC has the builder: the manifest made from the added permissions passes.</summary>
-    [Fact]
+    [LongshotFact]
     public void LongshotsCheckPassesOnTheManifestMadeFromAddedPermissions()
     {
-        string? program = new[]
-        {
-            Environment.GetEnvironmentVariable("LONGSHOT_BUILDER"),
-            @"C:\Users\gline\src\longshot-mod-api-next\target\x86_64-pc-windows-gnullvm\release\longshot-builder.exe",
-        }.FirstOrDefault(path => !string.IsNullOrEmpty(path) && File.Exists(path));
-        if (program is null) return;
+        string program = LongshotFactAttribute.Program();
         FlagHooks.Add(_project, "Shop_SelectItemIndex");
         Write("more.ts", Spawns);
         File.WriteAllText(Src("main.ts"), File.ReadAllText(Src("main.ts")) + "import \"./more.ts\";\n");

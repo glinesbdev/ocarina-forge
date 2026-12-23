@@ -22,12 +22,6 @@ public sealed class BlockEventsTests : IDisposable
 
     static BlockRow Of(BlockTrigger when, params BlockAction[] then) => new(when, new ValueCondition("any", "0"), [], [.. then]);
 
-    static string? Builder() => new[]
-    {
-        Environment.GetEnvironmentVariable("LONGSHOT_BUILDER"),
-        @"C:\Users\gline\src\longshot-mod-api-next\target\x86_64-pc-windows-gnullvm\release\longshot-builder.exe",
-    }.FirstOrDefault(path => !string.IsNullOrEmpty(path) && File.Exists(path));
-
     [Fact]
     public void EveryTriggerComesFromTheCatalogAndANewRuleOfEachIsComplete()
     {
@@ -140,10 +134,10 @@ public sealed class BlockEventsTests : IDisposable
     }
 
     /// <summary>The generated script, run by Longshot's own engine in its fake game: what Link blocked with.</summary>
-    [Fact]
+    [LongshotFact]
     public void WhatLinkBlockedWithIsToldInLongshotsFakeGame()
     {
-        if (Builder() is not { } program) return;
+        string program = LongshotFactAttribute.Program();
         BlockRow With(string value, string says) => Blocks.NewRow("link-blocks", "", null) with
             { And = [new BlockCondition("event.blocker", "", "eq", value)], Then = [Blocks.Log(says + " {blocker}")] };
         Blocks.Save(_project, [With("Weapon_Shield_Hylian", "hylian:"), With("Weapon_Shield_Mirror", "mirror:"), With("nayrusLove", "nayru:")], []);
@@ -174,10 +168,10 @@ public sealed class BlockEventsTests : IDisposable
     }
 
     /// <summary>The generated script, run by Longshot's own engine in its fake game: what Link wears, read and heard.</summary>
-    [Fact]
+    [LongshotFact]
     public void WhatLinkWearsIsReadAndHeardInLongshotsFakeGame()
     {
-        if (Builder() is not { } program) return;
+        string program = LongshotFactAttribute.Program();
         var rows = new List<BlockRow>
         {
             Blocks.NewRow("link-blocks", "", null) with
@@ -248,11 +242,15 @@ public sealed class BlockEventsTests : IDisposable
         Assert.True(process.ExitCode == 0, output + errors.Result);
     }
 
+    static BlockRow On(string flag, params BlockAction[] then) => Blocks.NewRow(flag) with { Then = [.. then] };
+
+    static BlockAction Rupees(string op, string number) => BlockValues.Change("rupees", "", op, number);
+
+    static BlockRow Gets(string item, BlockAction then) => Blocks.NewRow("item", item, null) with { Then = [then] };
+
     [Fact]
     public void WhatARuleGivesIsShownAsPickedUp()
     {
-        BlockRow On(string flag, params BlockAction[] then) => Blocks.NewRow(flag) with { Then = [.. then] };
-        BlockAction Rupees(string op, string number) => BlockValues.Change("rupees", "", op, number);
         // Only an increase of his rupees: nothing is written, so neither the writer nor the order it needs is there.
         string alone = Blocks.Compile([On("A", Rupees("add", "10"))]).Text;
         Assert.Contains("  giveRupees(10);", alone);
@@ -260,13 +258,17 @@ public sealed class BlockEventsTests : IDisposable
         Assert.DoesNotContain("afterRupees", alone);
         Assert.Contains("items.grant", ModScripts.Detect(alone));
         // A rule for an item he gets does not run for what it gives itself; one for another item still runs for a gift.
-        BlockRow Gets(string item, BlockAction then) => Blocks.NewRow("item", item, null) with { Then = [then] };
         Assert.Contains("if (!e.mod) {", Blocks.Compile([Gets("", Rupees("add", "5"))]).Text);
         Assert.Contains("!e.mod", Blocks.Compile([Gets("Item_Bomb", new BlockAction("give-item", Name: "Item_Bomb", Number: "1"))]).Text);
         Assert.DoesNotContain("e.mod", Blocks.Compile([Gets("Item_Bomb", Rupees("add", "5"))]).Text);
         Assert.DoesNotContain("e.mod", Blocks.Compile([Gets("", Rupees("sub", "5"))]).Text);
+    }
 
-        if (Builder() is not { } program) return;
+    /// <summary>One window a gift, in the order the rules say, and none of the gifts runs the rule for an item Link gets.</summary>
+    [LongshotFact]
+    public void WhatARuleGivesIsShownInLongshotsFakeGame()
+    {
+        string program = LongshotFactAttribute.Program();
         Blocks.Save(_project,
         [
             On("Ten", Rupees("add", "10")), On("Blue", Rupees("add", "5")), On("Ordered", Rupees("add", "20"), Rupees("set", "7"), Rupees("add", "1")),
@@ -309,19 +311,25 @@ public sealed class BlockEventsTests : IDisposable
             """);
     }
 
+    static BlockRow Give(string flag, params (string Item, string Number)[] items) => Blocks.NewRow(flag) with
+        { Then = [.. items.Select(item => new BlockAction("give-item", Name: item.Item, Number: item.Number))] };
+
     [Fact]
     public void AmmunitionLinksBagHasNoRoomForIsNotGiven()
     {
-        BlockRow Give(string flag, params (string Item, string Number)[] items) => Blocks.NewRow(flag) with
-            { Then = [.. items.Select(item => new BlockAction("give-item", Name: item.Item, Number: item.Number))] };
         // Only the bags of what the rules give, and none for what needs no bag.
         string sticks = Blocks.Compile([Give("A", ("Item_DekuStick", "1"))]).Text;
         Assert.Contains("  Item_DekuStick: [[\"Item_StickBag_Small\", 10], [\"Item_StickBag_Medium\", 20], [\"Item_StickBag_Large\", 30]],", sticks);
         Assert.DoesNotContain("Item_NutBag", sticks);
         Assert.Contains("items.read", ModScripts.Detect(sticks));
         Assert.DoesNotContain("hasRoom", Blocks.Compile([Give("A", ("Item_Boomerang", "1"))]).Text);
+    }
 
-        if (Builder() is not { } program) return;
+    /// <summary>A full bag, room for one, and no bag at all.</summary>
+    [LongshotFact]
+    public void AFullBagTakesNoGiftInLongshotsFakeGame()
+    {
+        string program = LongshotFactAttribute.Program();
         Blocks.Save(_project, [Give("Stick", ("Item_DekuStick", "1")), Give("Two", ("Item_DekuStick", "1"), ("Item_DekuStick", "1")),
             Give("Arrow", ("Item_Arrow_Normal", "5")), Give("Boomerang", ("Item_Boomerang", "1"))], []);
         var check = ScriptCheck.Run(program, _project, "local/test");
@@ -404,10 +412,10 @@ public sealed class BlockEventsTests : IDisposable
         Assert.Equal(RowBadge.Preview, Blocks.BadgeOf(Row(Blocks.Log("{sword}"))));
     }
 
-    [Fact]
+    [LongshotFact]
     public void WhatLinkWearsIsChangedInLongshotsFakeGameAndGivenOnlyWhenAsked()
     {
-        if (Builder() is not { } program) return;
+        string program = LongshotFactAttribute.Program();
         BlockRow On(string flag, BlockAction then) => Blocks.NewRow("flag", flag, null) with { Then = [then] };
         Blocks.Save(_project,
         [
@@ -762,10 +770,10 @@ public sealed class BlockEventsTests : IDisposable
         Assert.Contains(Blocks.ProblemsOf(Of(map, Spawn("2", "often"))), item => item.Contains("how many it makes"));
     }
 
-    [Fact]
+    [LongshotFact]
     public void TheNewTriggersPassLongshotsCheck()
     {
-        if (Builder() is not { } program) return;
+        string program = LongshotFactAttribute.Program();
         var rows = new List<BlockRow>
         {
             Blocks.NewRow("hit", "Enemy_Octorok", null) with
