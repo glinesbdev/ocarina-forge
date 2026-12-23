@@ -211,7 +211,15 @@ public sealed class BlockEventsTests : IDisposable
         Assert.Contains(Blocks.ProblemsOf(Row(BlockValues.Change("mask", "Armor_Child_Mask_Bunny", "give", ""))), item => item.Contains("put on or take off"));
         Assert.Empty(Blocks.ProblemsOf(Row(BlockValues.Change("sword", "Weapon_Sword_M37444242_Big", "wear", ""))));
         Assert.DoesNotContain(BlockValues.WearableFor("shield"), item => item.Name == "none");
-        Assert.Equal(RowBadge.Preview, Blocks.BadgeOf(Row(wear)));
+        // Proven is what the owner's game runs showed; the rest stays Preview.
+        foreach (var seen in new[] { wear, give, BlockValues.Change("sword", "Weapon_Sword_BrokenGiant", "give", ""),
+            BlockValues.Change("tunic", "Armor_Adult_Goron", "wear", ""), BlockValues.Change("tunic", "", "off", "") })
+            Assert.Equal(RowBadge.Proven, Blocks.BadgeOf(Row(seen)));
+        foreach (var unseen in new[] { BlockValues.Change("shield", "", "off", ""), BlockValues.Change("tunic", "Armor_Adult_Goron", "give", ""),
+            BlockValues.Change("mask", "Armor_Child_Mask_Bunny", "wear", "") })
+            Assert.Equal(RowBadge.Preview, Blocks.BadgeOf(Row(unseen)));
+        Assert.Equal(RowBadge.Proven, Blocks.BadgeOf(Row(Blocks.Log("{shield}"))));
+        Assert.Equal(RowBadge.Preview, Blocks.BadgeOf(Row(Blocks.Log("{sword}"))));
     }
 
     [Fact]

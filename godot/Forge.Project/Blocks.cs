@@ -84,7 +84,7 @@ public static class Blocks
     public static readonly BlockKind ChangeEquipment = new("change-equipment", "change what Link wears",
         "items.setEquipment(slot, item), items.clearEquipment(slot) and, for a mask and boots, items.setEquipmentWorn(slot, on) of longshot/items; "
         + "items.grant(item) first for \"given if he lacks it\"", "state.write", BlockStatus.Preview,
-        "In Longshot's docs; not run by us in the game. Needs Longshot v4.2.0. Only in play. Longshot puts on only what Link has and can use at "
+        "In Longshot's docs; this change of this slot is not run in a game yet. Needs Longshot v4.2.0. Only in play. Longshot puts on only what Link has and can use at "
         + "his age, and never gives it. A change not saved yet is put back when the mod stops; an item given stays his.");
     public static readonly BlockKind Spawn = new("spawn", "make an actor appear",
         "actors.spawn({ type, position, rotation }) of longshot/actors, at a place: near Link (player.state() and his facing from "
@@ -392,7 +392,9 @@ public static class Blocks
         foreach (string hole in ValueHolesOf(row))
         {
             var read = ReadBlock(BlockValues.HoleValue(hole));
-            yield return (read.Status, $"the log's {{{hole}}}", read.Note);
+            yield return hole == "shield" ? (BlockStatus.Proven, "the log's {shield}",
+                    "Seen in a game run (2026-12-23, Longshot nightly 1759): blocks with the Deku, Hylian and Mirror Shield each named it.")
+                : (read.Status, $"the log's {{{hole}}}", read.Note);
         }
         foreach (var action in row.Then)
         {
@@ -447,6 +449,11 @@ public static class Blocks
                     "Run in a game by the owner (2026-12-04): Npc_Hylia_Malon_Child was made 2 metres behind Link, facing him, as each Octorok appeared.");
             case "spawn":
                 return (Spawn.Status, "make an actor appear at a point or a placed actor", Spawn.Note);
+            // Seen in the owner's game runs (2026-12-23, Longshot nightly 1759). A given item is then put on by the same call as one he has.
+            case "equip" when action is { Text: "shield" or "sword" or "boots", Op: "wear" or "give" } or { Text: "tunic", Op: "wear" or "off" }:
+                return (BlockStatus.Proven, $"{BlockValues.ChangeWords(BlockValues.ValueOf(action)!, action.Op)}: Link's {action.Text}",
+                    "Run in a game by the owner (2026-12-23): the Goron Tunic and Iron Boots he had were put on, the Mirror Shield, Broken Giant's Knife and "
+                    + "Hover Boots he lacked were given and put on, the tunic was taken off, and child Link's sword and shield were refused for adult Link.");
             case "link":
                 string property = LinkProperties.FirstOrDefault(item => item.Id == action.Name).Words ?? action.Name;
                 string op = ChangeOps.FirstOrDefault(item => item.Op == action.Op).Words ?? action.Op;
