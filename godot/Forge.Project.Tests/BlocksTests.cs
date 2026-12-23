@@ -363,7 +363,6 @@ public sealed class BlocksTests : IDisposable
         Assert.Contains("function magic(): number {", text);
         Assert.Contains("import { flags, mapLoaded, state } from \"longshot/game\";", text);
         Assert.Contains("import player from \"longshot/player\";", text);
-        Assert.Equal("(game.map == \"KokiriForest_Child\" || game.map == \"LinkHouse_Child\") && (Link.hearts >= 4 || Link.magic > 100)", Blocks.ConditionLine(row.And));
         Assert.Contains("if (the map is KokiriForest_Child or the map is LinkHouse_Child) and (Link's hearts is at least 4 or Link's magic is more than 100)", Blocks.Describe(row));
         // Magic is read from a flag Longshot does not document: the weakest badge.
         Assert.Equal(RowBadge.Preview, Blocks.BadgeOf(row));
@@ -384,7 +383,6 @@ public sealed class BlocksTests : IDisposable
         Assert.Contains("import items from \"longshot/items\";", more);
         Assert.Equal(["items.read", "state.read"], ModScripts.Detect(more));
         Assert.Equal(RowBadge.Preview, Blocks.BadgeOf(nested));
-        Assert.Equal("((Link.age == \"child\" && Link.holds(\"Item_Bomb\") >= 1) || Link.rupees != 0) && Link.maxHearts < 3.5", Blocks.ConditionLine(nested.And));
 
         // What each kind of test says is missing.
         string Say(params BlockCondition[] and) => string.Join(" | ", Blocks.ProblemsOf(row with { And = [.. and] }));
@@ -428,9 +426,9 @@ public sealed class BlocksTests : IDisposable
         // Groups go through undo's text and the file.
         var grouped = read.Rows[0] with { And = [BlockCondition.Of("any", Blocks.NewTest("map"), Blocks.NewTest("age"))] };
         var (back, _) = Blocks.DeserializeAll(Blocks.Serialize([grouped]));
-        Assert.Equal(Blocks.ConditionLine(grouped.And), Blocks.ConditionLine(back[0].And));
+        Assert.Equal(Blocks.Describe(grouped), Blocks.Describe(back[0]));
         Blocks.Save(_project, [grouped]);
-        Assert.Equal(Blocks.ConditionLine(grouped.And), Blocks.ConditionLine(Blocks.Read(_project).Rows[0].And));
+        Assert.Equal(Blocks.Describe(grouped), Blocks.Describe(Blocks.Read(_project).Rows[0]));
     }
 
     static string? Builder() => new[]
@@ -486,8 +484,6 @@ public sealed class BlocksTests : IDisposable
         Assert.DoesNotContain("function at(", Blocks.Compile([Of(new BlockTrigger("map", ""), front)]).Text);
         Assert.DoesNotContain("function near(", Blocks.Compile([Of(new BlockTrigger("map", ""), point)]).Text);
 
-        Assert.Equal("spawn(\"Enemy_Octorok\", Link.front(2).facing(Link))", Blocks.CodeLine(front));
-        Assert.Equal("spawn(\"Obj_Pot_A_01\", at(\"KokiriForest_Child\", 1.5, 0, -2))", Blocks.CodeLine(point));
         Assert.Contains("make Enemy_Octorok appear 2 metres in front of Link, facing Link", Blocks.Describe(row));
         Assert.Contains("make Obj_Pot_A_01 appear at (1.5, 0, -2) in KokiriForest_Child", Blocks.Describe(row));
         Assert.Contains("make Enemy_Octorok appear at Obj_GossipStone_A_01 in KokiriForest_Child, facing the way Link faces", Blocks.Describe(row));
@@ -549,10 +545,6 @@ public sealed class BlocksTests : IDisposable
     [Fact]
     public void AChangeOfLinkReadsLikeCodeAndAFormatTwoSetIsReadAsOne()
     {
-        Assert.Equal("Link.hearts -= 0.5", Blocks.CodeLine(Link("hearts", "sub", "0.5")));
-        Assert.Equal("Link.rupees += 10", Blocks.CodeLine(Link("rupees", "add", "10")));
-        Assert.Equal("Link.hearts = 3", Blocks.CodeLine(Link("hearts", "set", "3")));
-        Assert.Equal("", Blocks.CodeLine(Blocks.Log("x")));
         Assert.Contains("decrease Link's hearts by 0.5", Blocks.Describe(Of(new BlockTrigger("map", ""), Link("hearts", "sub", "0.5"))));
         var made = Blocks.NewAction("link");
         Assert.Empty(Blocks.ProblemsOf(Of(new BlockTrigger("map", ""), made)));

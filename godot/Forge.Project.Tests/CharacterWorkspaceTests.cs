@@ -577,6 +577,18 @@ public sealed class CharacterWorkspaceTests : IDisposable
         							for node in walk(panel):
         								if node is LineEdit and node.is_visible_in_tree() and node.placeholder_text == "what he puts on":
         									worn_name = node
+        							# A row shows no code of its own, and a long name never widens the panel (which would push the preview and the docks away).
+        							if worn_name != null:
+        								var blocks_panel = panel.find_child("Panel", true, false)
+        								var wide = blocks_panel.get_combined_minimum_size().x
+        								worn_name.text = "Weapon_Shield_" + "Long".repeat(60)
+        								worn_name.text_changed.emit(worn_name.text)
+        								await wait(5)
+        								if blocks_panel.get_combined_minimum_size().x > wide:
+        									fail("a long name widens the Blocks panel: %d, was %d" % [blocks_panel.get_combined_minimum_size().x, wide])
+        								worn_name.text = "Weapon_Shield_Deku"
+        								worn_name.text_changed.emit(worn_name.text)
+        								await wait(5)
         							if (worn_name == null) != (step[0] == "take off"):
         								fail("the box for what Link puts on is shown or hidden wrongly for " + step[0])
         							if worn_name != null and worn_name.find_child("EquipmentList", true, false) == null:
@@ -663,9 +675,6 @@ public sealed class CharacterWorkspaceTests : IDisposable
         						for node in walk(panel):
         							if node is PanelContainer and node.name == "Row1":
         								group_row = node
-        						var code_label = group_row.find_child("ConditionCode", true, false)
-        						if code_label == null or not code_label.text.contains('(game.map == "KokiriForest_Child" || game.map == "KokiriForest_Child")'):
-        							fail("the conditions do not show their line of code: " + (code_label.text if code_label != null else "none"))
         						var join = null
         						for node in walk(group_row):
         							if node is OptionButton and node.item_count == 2 and node.get_item_text(0) == "any of these":
@@ -855,12 +864,6 @@ public sealed class CharacterWorkspaceTests : IDisposable
         							var with_link = FileAccess.get_file_as_string("__PROJECT__/mod/src/blocks-main.generated.ts")
         							if not with_link.contains('changeLink("rupees", "sub", 5);'):
         								fail("decreasing Link's rupees did not make the call: " + with_link)
-        							var code_line = null
-        							for node in walk(link_row):
-        								if node is Label and node.name == "Code" and node.visible:
-        									code_line = node
-        							if code_line == null or code_line.text != "Link.rupees -= 5":
-        								fail("the change does not show its line of code: " + (code_line.text if code_line != null else "none"))
         							# A fourth action makes an actor appear: picked from the actor list, to Link's left, facing him, then at a point of a map.
         							var spawn_row = null
         							for node in walk(panel):

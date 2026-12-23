@@ -276,8 +276,8 @@ public static class Blocks
     public static readonly (string Id, string Words)[] Facings =
         [("none", "facing the default way"), ("link", "facing the way Link faces"), ("toward", "facing Link")];
 
-    public static readonly (string Op, string Words, string Code)[] ChangeOps =
-        [("set", "set to", "="), ("add", "increase by", "+="), ("sub", "decrease by", "-=")];
+    public static readonly (string Op, string Words)[] ChangeOps =
+        [("set", "set to"), ("add", "increase by"), ("sub", "decrease by")];
 
     public static readonly (string Op, string Words)[] Ops =
         [("any", "has any value"), ("gt", "is more than"), ("lt", "is less than"), ("eq", "is equal to"),
@@ -328,12 +328,6 @@ public static class Blocks
         (_, "eq") when BlockEvents.AnyField(subject) is { Number: false } => "is",
         (_, "ne") when BlockEvents.AnyField(subject) is { Number: false } => "is not",
         _ => Ops.FirstOrDefault(item => item.Op == op).Words ?? op,
-    };
-
-    /// <summary>The operator a comparison shows in a condition's line of code.</summary>
-    static string OpCode(string op) => op switch
-    {
-        "ne" => "!=", "gt" => ">", "ge" => ">=", "lt" => "<", "le" => "<=", _ => "==",
     };
 
     /// <summary>The tests of conditions (groups not counted), in order.</summary>
@@ -1061,35 +1055,6 @@ public static class Blocks
         return $"{subject} {OpWords(item.Subject, item.Op)}{(NeedsNumber(item.Op) || named ? " " + item.Value.Trim() : "")}";
     }
 
-    /// <summary>
-    /// A rule's conditions as one line of code, to show under them: <c>(game.map == "A" || game.map == "B") &amp;&amp; Link.hearts &gt;= 4</c>.
-    /// Empty when there are none.
-    /// </summary>
-    public static string ConditionLine(IReadOnlyList<BlockCondition> conditions) =>
-        conditions.Count == 0 ? "" : string.Join(" && ", conditions.Select(item => Line(item, conditions.Count > 1)));
-
-    static string Line(BlockCondition item, bool inner)
-    {
-        if (item.IsGroup)
-        {
-            string text = string.Join(item.Group == "any" ? " || " : " && ", item.Children.Select(child => Line(child, item.Children.Count > 1)));
-            return inner && item.Children.Count > 1 ? "(" + text + ")" : text;
-        }
-        string value = item.Value.Trim();
-        if (BlockEvents.AnyField(item.Subject) is { } field)
-            return $"{item.Subject} {OpCode(item.Op)} {(field.Number ? value : "\"" + value + "\"")}";
-        string left = item.Subject switch
-        {
-            "flag" => $"flags[\"{item.Arg.Trim()}\"]", "map" => "game.map", "age" => "Link.age",
-            "item" => $"Link.holds(\"{item.Arg.Trim()}\")", "max-hearts" => "Link.maxHearts", _ => "Link." + item.Subject,
-        };
-        return item.Op switch
-        {
-            "true" => left, "false" => "!" + left,
-            _ => $"{left} {OpCode(item.Op)} {(BlockValues.Named(item.Subject) ? "\"" + value + "\"" : value)}",
-        };
-    }
-
     // ---- words ----
 
     static string Number(string text) => double.Parse(text.Trim(), CultureInfo.InvariantCulture).ToString("R", CultureInfo.InvariantCulture);
@@ -1126,27 +1091,6 @@ public static class Blocks
         _ => action.Kind,
     };
 
-    /// <summary>
-    /// An action as a line of code, such as <c>Link.hearts -= 0.5</c>, for the row to show under the action; empty for an
-    /// action that is not a property change.
-    /// </summary>
-    public static string CodeLine(BlockAction action) => action.Kind switch
-    {
-        "link" => $"Link.{action.Name} {ChangeOps.FirstOrDefault(item => item.Op == action.Op).Code ?? "="} {action.Number.Trim()}",
-        "equip" => action.Op == "off" ? $"Link.{action.Text} = \"{BlockValues.NoEquipment}\""
-            : $"{(action.Op == "give" ? $"if (!Link.holds(\"{action.Name.Trim()}\")) Link.give(\"{action.Name.Trim()}\"); " : "")}Link.{action.Text} = \"{action.Name.Trim()}\"",
-        "spawn" => $"spawn(\"{action.Name.Trim()}\", {PlaceLine(action.At ?? new BlockPlace())})" + action.Op switch
-        {
-            "alive" => $".atMost({action.Number.Trim()})",
-            "total" => $".atMostInAll({action.Number.Trim()})",
-            _ => "",
-        },
-        "actor" => action.Text == "shown" ? $"{TargetLine(action)}.shown {(action.Op == "off" ? "= false" : "= true")}"
-            : $"{TargetLine(action)}.health {ChangeOps.FirstOrDefault(item => item.Op == action.Op).Code ?? "="} {action.Number.Trim()}",
-        "world" => $"world.{action.Name} = {(action.Op == "off" ? "false" : "true")}",
-        _ => "",
-    };
-
     /// <summary>Which actors an actor change changes, in words: "every Enemy_Wolfos here", "the event's actor", "the Enemy_Wolfos
     /// nearest Link", "each Enemy_Wolfos within 10 metres of Link".</summary>
     public static string TargetWords(BlockAction action)
@@ -1162,17 +1106,6 @@ public static class Blocks
             _ => $"every {file} here",
         };
     }
-
-    /// <summary>Which actors, as the start of the action's line of code: <c>Enemy_Wolfos</c>, <c>event.actor</c>, <c>event.dealer</c>,
-    /// <c>nearest(Enemy_Wolfos)</c>, <c>near(Enemy_Wolfos, 10)</c>.</summary>
-    static string TargetLine(BlockAction action) => TargetOf(action) switch
-    {
-        "event" => "event.actor",
-        "dealer" => "event.dealer",
-        "nearest" => $"nearest({action.Name.Trim()})",
-        "near" => $"near({action.Name.Trim()}, {(action.Within ?? "").Trim()})",
-        _ => action.Name.Trim(),
-    };
 
     /// <summary>The code that lists the actors an actor change changes, when it runs (a function: the change waits for play).</summary>
     static string TargetCode(BlockAction action)
@@ -1199,15 +1132,6 @@ public static class Blocks
                 : $"{at.Distance.Trim()} metres {(Sides.FirstOrDefault(item => item.Id == at.Side).Words ?? at.Side).Replace("him", "Link").Replace("his", "Link's")}",
         };
         return at.Facing is "link" or "toward" ? where + ", " + Facings.First(item => item.Id == at.Facing).Words : where;
-    }
-
-    /// <summary>A place as code: <c>Link.front(2)</c>, <c>at("KokiriForest_Child", 1, 2, 3)</c>, with <c>.facing(Link)</c> when it faces.</summary>
-    static string PlaceLine(BlockPlace at)
-    {
-        string where = at.Kind is "point" or "placement"
-            ? $"at(\"{at.Map.Trim()}\", {at.X.Trim()}, {at.Y.Trim()}, {at.Z.Trim()})"
-            : $"Link.{(at.Side == "x" ? "alongX" : at.Side)}({at.Distance.Trim()})";
-        return at.Facing switch { "link" => where + ".facingAsLink()", "toward" => where + ".facing(Link)", _ => where };
     }
 
     public static string Describe(BlockRow row)

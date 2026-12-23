@@ -26,7 +26,6 @@ public partial class BlocksPanel : HSplitContainer
         public LineEdit? Within;
         public string[] Targets = [];
         public LineEdit? Distance;
-        public Label Code = null!;
         public ForgeButton Remove = null!;
     }
 
@@ -62,7 +61,6 @@ public partial class BlocksPanel : HSplitContainer
         public ForgeError Error = null!;
         public ForgeButton Up = null!, Down = null!;
         public ForgeButton AddCondition = null!, AddGroup = null!, AddAction = null!;
-        public Label ConditionCode = null!;
         public bool HasIf;
     }
 
@@ -522,14 +520,6 @@ public partial class BlocksPanel : HSplitContainer
         }
 
         BuildConditions(view, at, row.And, [], 0);
-        view.ConditionCode = new Label
-        {
-            Name = "ConditionCode", Text = Blocks.ConditionLine(row.And), Visible = row.And.Count > 0,
-            TooltipText = "The conditions as a line of code: || is or, && is and.", AutowrapMode = TextServer.AutowrapMode.WordSmart,
-        };
-        view.ConditionCode.AddThemeColorOverride("font_color", new Color(1, 1, 1, 0.6f));
-        view.Panel.Body.AddChild(view.ConditionCode);
-
         BuildActions(view.Panel, view.Actions, row.Then, RowHost(at), "Then");
 
         var more = new HBoxContainer { Name = "More" };
@@ -625,11 +615,6 @@ public partial class BlocksPanel : HSplitContainer
                 Op = Choice(ops.Select(op => BlockValues.ChangeWords(value!, op)), Math.Max(0, Array.IndexOf(ops, how)),
                     equips ? "Put it on only if Link has it, give it to him first if he does not, or take off what he wears there."
                         : "Set it, or change it from what it is when the rule runs."),
-                Code = new Label
-                {
-                    Text = Blocks.CodeLine(action), Visible = Blocks.CodeLine(action).Length > 0, Name = "Code",
-                    TooltipText = "The action as a line of code.",
-                },
                 Text = new LineEdit
                 {
                     Text = action.Text, PlaceholderText = "what the line says", SizeFlagsHorizontal = SizeFlags.ExpandFill,
@@ -691,9 +676,12 @@ public partial class BlocksPanel : HSplitContainer
             // "change [an actor's health] [of every] [Enemy_Octorok] [decrease by] [1]": the value, which, what it is of, how, how much.
             line.First.AddChild(item.Kind);
             // ("change [Link's shield] [put on, if he has it] [Weapon_Shield_Hylian]": how comes before what.)
-            foreach (var control in equips ? new Control?[] { item.Property, item.ArgChoice, item.Op, item.Name, item.Text, item.Number, item.Code, item.Remove }
-                : [item.Property, item.ArgChoice, item.Which, item.Name, item.Within, item.Op, item.Text, item.Number, item.Code, item.Remove])
+            foreach (var control in equips ? new Control?[] { item.Property, item.ArgChoice, item.Op, item.Name, item.Text, item.Number }
+                : [item.Property, item.ArgChoice, item.Which, item.Name, item.Within, item.Op, item.Text, item.Number])
                 if (control is not null) line.Second.AddChild(control);
+            // (with no wide box in the row, the bin still stands at its right edge)
+            if (!item.Name.Visible && !item.Text.Visible) line.Second.AddChild(new Control { SizeFlagsHorizontal = SizeFlags.ExpandFill });
+            line.Second.AddChild(item.Remove);
             card.Body.AddChild(line);
             views.Add(item);
             int index = k;
@@ -1097,7 +1085,6 @@ public partial class BlocksPanel : HSplitContainer
         var now = Read(at);
         _views[at].Value.Visible = _views[at].HasIf && Blocks.NeedsNumber(now.If.Op);
         _views[at].Name.PlaceholderText = Blocks.NameOf(now with { Name = null });
-        ShowCodeLines(at, now);
         if (Blocks.Serialize([now]) == Blocks.Serialize([_rows[at]])) return;
         _done.Add(Blocks.Serialize(_rows, _rules, _tunings));
         _undone.Clear();
@@ -1111,7 +1098,6 @@ public partial class BlocksPanel : HSplitContainer
         var now = ReadRule(at);
         _ruleViews[at].Target.Visible = now.Side == "dealt";
         _ruleViews[at].Name.PlaceholderText = Blocks.NameOf(now with { Name = null });
-        RuleCodeLines(at, now);
         if (Blocks.Serialize([], [now]) == Blocks.Serialize([], [_rules[at]])) return;
         _done.Add(Blocks.Serialize(_rows, _rules, _tunings));
         _undone.Clear();
@@ -1128,16 +1114,7 @@ public partial class BlocksPanel : HSplitContainer
         ShowCode(code);
         ShowProblems(at, code.Problems[at]);
         _views[at].Name.PlaceholderText = Blocks.NameOf(rows[at] with { Name = null });
-        ShowCodeLines(at, rows[at]);
         Badge(at, rows[at]);
-    }
-
-    /// <summary>The line of code each property change shows, such as <c>Link.hearts -= 0.5</c>.</summary>
-    void ShowCodeLines(int at, BlockRow row)
-    {
-        for (int k = 0; k < _views[at].Actions.Count && k < row.Then.Count; k++)
-            _views[at].Actions[k].Code.Text = Blocks.CodeLine(row.Then[k]);
-        _views[at].ConditionCode.Text = Blocks.ConditionLine(row.And);
     }
 
     void PreviewRule(int at)
@@ -1148,7 +1125,6 @@ public partial class BlocksPanel : HSplitContainer
         ShowCode(code);
         ShowRuleProblems(at, code.Problems[_rows.Count + at]);
         _ruleViews[at].Name.PlaceholderText = Blocks.NameOf(rules[at] with { Name = null });
-        RuleCodeLines(at, rules[at]);
         RuleBadge(at, rules[at]);
     }
 
@@ -1180,13 +1156,6 @@ public partial class BlocksPanel : HSplitContainer
                 lines.Add((_views[at].Actions.Count > 1 ? $"Action {k + 1}: " : "") + "Note: " + missing + " This action changes nothing.");
         _views[at].Error.Say(lines);
         _views[at].Error.AddThemeColorOverride("font_color", problems.Count > 0 ? ForgeUi.ErrorColor : new Color(1f, 0.85f, 0.45f));
-    }
-
-    /// <summary>The line of code each of a damage rule's other actions shows.</summary>
-    void RuleCodeLines(int at, DamageBlock rule)
-    {
-        for (int k = 0; k < _ruleViews[at].Actions.Count && k < rule.AllThen.Count; k++)
-            _ruleViews[at].Actions[k].Code.Text = Blocks.CodeLine(rule.AllThen[k]);
     }
 
     void ShowRuleProblems(int at, IReadOnlyList<string> problems)

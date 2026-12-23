@@ -293,9 +293,6 @@ public sealed class BlockPropertiesTests : IDisposable
         Assert.Contains("function defeat(", code.Text);
         Assert.Contains("if (defeat(a, file)) defeated++; else refused++;", code.Text);
         Assert.Contains("did not fall after", code.Text);
-        Assert.Equal("Enemy_Test.health -= 2", Blocks.CodeLine(hurt));
-        Assert.Equal("Npc_Town.shown = false", Blocks.CodeLine(hide));
-        Assert.Equal("world.openForest = true", Blocks.CodeLine(open));
         Assert.Equal(RowBadge.Preview, Blocks.BadgeOf(rows[0]));
         // A world state alone imports no actors.
         Assert.DoesNotContain("longshot/actors", Blocks.Compile([Of(new BlockTrigger("map", ""), open)]).Text);
@@ -327,7 +324,6 @@ public sealed class BlockPropertiesTests : IDisposable
         Assert.Empty(Blocks.ProblemsOf(blocks));
         Assert.Contains("decrease the health of the event's actor by 5", Blocks.Describe(blocks));
         Assert.Contains("decrease the health of who dealt the hit by 3", Blocks.Describe(blocks));
-        Assert.Equal("event.actor.health -= 5", Blocks.CodeLine(own));
         string code = Blocks.Compile([blocks]).Text;
         Assert.Contains(", () => actorsByKey(e.key, \"\"), \"sub\", 5);", code);
         Assert.Contains("changeActors(\"who dealt the hit\", () => actorsByKey(e.ownerKey ?? e.sourceKey, \"\"), \"sub\", 3);", code);
@@ -354,7 +350,6 @@ public sealed class BlockPropertiesTests : IDisposable
         Assert.Empty(Blocks.ProblemsOf(map));
         Assert.Contains("decrease the health of the Enemy_Octorok nearest Link by 1", Blocks.Describe(map));
         Assert.Contains("hide each Enemy_Keese within 3 metres of Link", Blocks.Describe(map));
-        Assert.Equal("near(Enemy_Keese, 3).shown = false", Blocks.CodeLine(near));
         string nearCode = Blocks.Compile([map]).Text;
         Assert.Contains("() => actorsNear(\"Enemy_Octorok\", 1000, true)", nearCode);
         Assert.Contains("() => actorsNear(\"Enemy_Keese\", 3, false)", nearCode);

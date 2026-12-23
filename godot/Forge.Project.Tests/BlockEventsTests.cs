@@ -75,7 +75,6 @@ public sealed class BlockEventsTests : IDisposable
         Assert.Empty(Blocks.ProblemsOf(blocked));
         Assert.Equal(RowBadge.Preview, Blocks.BadgeOf(blocked));
         Assert.Contains("if Link's shield is Weapon_Shield_Mirror and Link's tunic is not none", Blocks.Describe(blocked));
-        Assert.Equal("Link.shield == \"Weapon_Shield_Mirror\" && Link.tunic != \"none\"", Blocks.ConditionLine(blocked.And));
         string text = Blocks.Compile([blocked]).Text;
         Assert.Contains("import { flags } from \"longshot/game\";", text);
         Assert.Contains("if (worn(\"Shield\") === \"Weapon_Shield_Mirror\" && worn(\"Armor\") !== \"none\") {", text);
@@ -196,7 +195,6 @@ public sealed class BlockEventsTests : IDisposable
         Assert.DoesNotContain("grant", code);
         Assert.Equal(["items.read", "state.read", "state.write"], ModScripts.Detect(code).Where(item => item != "log"));
         Assert.Contains("put Weapon_Shield_Hylian on Link if he has it", Blocks.Describe(Row(wear)));
-        Assert.Equal("Link.shield = \"Weapon_Shield_Hylian\"", Blocks.CodeLine(wear));
         // Given if he lacks it is a choice of its own, and asks for the permission to give items.
         var give = BlockValues.Change("boots", "Armor_Adult_HoverBoot", "give", "");
         code = Blocks.Compile([Row(give)]).Text;
@@ -513,7 +511,6 @@ public sealed class BlockEventsTests : IDisposable
         Assert.Contains("log.info(`${e.file} was hit by ${e.sourceType} for ${e.amount}, ${e.life} left`);", code);
         Assert.Contains("}, { file: \"Enemy_Octorok\" });", code);
         Assert.Contains("import actors from \"longshot/actors\";", code);
-        Assert.Equal("event.source == \"Item_Arrow\" && event.amount >= 2", Blocks.ConditionLine(arrow.And));
         Assert.Contains("if what hit is Item_Arrow and the hit's size is at least 2", Blocks.Describe(arrow));
         // Every actor: no filter. Link: the game's type for him.
         Assert.EndsWith("});", Blocks.Compile([Blocks.NewRow("hit", "", null)]).Text.TrimEnd().Split('\n').Last());
@@ -564,7 +561,6 @@ public sealed class BlockEventsTests : IDisposable
         Assert.Contains("if ((alive ? m.keys.length + m.asked : m.all) >= most) return;", code);
         Assert.Contains("spawnAt(\"Npc_Hylia_Malon_Child\", () => near(\"behind\", 2, \"toward\"), \"1.1\", 5, false);", Blocks.Compile([Of(map, Spawn("5", "total"))]).Text);
         Assert.Contains("at most 2 at a time", Blocks.Describe(two));
-        Assert.EndsWith(".atMost(2)", Blocks.CodeLine(two.Then[0]));
         // At a time and in all were run in a game (2026-12-04).
         Assert.Equal(RowBadge.Proven, Blocks.BadgeOf(two));
         Assert.Equal(RowBadge.Proven, Blocks.BadgeOf(Of(map, Spawn("5", "total"))));
