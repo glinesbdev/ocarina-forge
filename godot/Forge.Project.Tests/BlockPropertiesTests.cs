@@ -368,10 +368,10 @@ public sealed class BlockPropertiesTests : IDisposable
 
     /// <summary>The targets in Longshot's fake game: only the nearest Octorok, only the Keese within 3 metres, and the event's
     /// own Leever (not the one already there) change; the code passes Longshot's check.</summary>
-    [Fact]
+    [LongshotFact]
     public void TheTargetsChangeOnlyTheirActorsInTheFakeGame()
     {
-        if (Builder() is not { } program) return;
+        string program = LongshotFactAttribute.Program();
         var rows = new List<BlockRow>
         {
             Of(new BlockTrigger("map", "test-field"),
@@ -427,16 +427,10 @@ public sealed class BlockPropertiesTests : IDisposable
         Assert.True(process.ExitCode == 0, output + errors.Result);
     }
 
-    static string? Builder() => new[]
-    {
-        Environment.GetEnvironmentVariable("LONGSHOT_BUILDER"),
-        @"C:\Users\gline\src\longshot-mod-api-next\target\x86_64-pc-windows-gnullvm\release\longshot-builder.exe",
-    }.FirstOrDefault(path => !string.IsNullOrEmpty(path) && File.Exists(path));
-
-    [Fact]
+    [LongshotFact]
     public void TheLiveActionsPassLongshotsCheckAndChangeOnlyTheActorsOfTheirFileInTheFakeGame()
     {
-        if (Builder() is not { } program) return;
+        string program = LongshotFactAttribute.Program();
         var rows = new List<BlockRow>
         {
             Of(new BlockTrigger("map", "test-field"), new BlockAction("actor", "health", "Enemy_Octorok", "2", "sub"),
@@ -500,18 +494,13 @@ public sealed class BlockPropertiesTests : IDisposable
                 const said = game.logs.map((l) => l.text);
                 assert.ok(said.includes("Changed the health of 2: every Enemy_Octorok here."), JSON.stringify(said));
                 assert.ok(said.includes("Changed the health of 1: every Enemy_Leever here."), JSON.stringify(said));
-                // Set to 0 is a lethal hit through the game's damage path (actors.damage), never a write of the life. The fake
-                // game has no damage path (has("actors.damage") is false), so the log says so and nothing is written.
-                assert.equal(of("k1").length, 0, JSON.stringify(writes));
-                assert.ok(game.logs.some((l) => l.text.includes("Cannot change every Enemy_Keese here") && l.text.includes("actors.damage")),
+                // Set to 0 is a lethal hit through the game's damage path (actors.damage), never a write of the life.
+                assert.equal(JSON.stringify(of("k1")), JSON.stringify([{ key: "k1", damage: 65535 }]), JSON.stringify(writes));
+                // A decrease past 0 (2 - 5) is a defeat too, through the same damage path.
+                assert.equal(JSON.stringify(of("t1")), JSON.stringify([{ key: "t1", damage: 65535 }]), JSON.stringify(writes));
+                // Link's hearts set to 0: player.kill(), so the life is not written and no warning says it had to be.
+                assert.ok(!game.logs.some((l) => l.text.includes("Cannot change Link") || l.text.includes("Link was not defeated")),
                   JSON.stringify(game.logs.map((l) => l.text)));
-                // A decrease past 0 (2 - 5) is a defeat too, through the same damage path: never a write of the life.
-                assert.equal(of("t1").length, 0, JSON.stringify(writes));
-                assert.ok(game.logs.some((l) => l.text.includes("Cannot change every Enemy_Tektite here") && l.text.includes("actors.damage")),
-                  JSON.stringify(game.logs.map((l) => l.text)));
-                // Link's hearts set to 0: player.kill() where Longshot has it; this fake game has none, so the log says so and
-                // the life of 0 is written (the game keeps him at a quarter heart).
-                assert.ok(game.logs.some((l) => l.text.includes("Cannot change Link") && l.text.includes("player.kill")), JSON.stringify(game.logs.map((l) => l.text)));
                 assert.equal(player.state()?.life, 0);
               } },
             };

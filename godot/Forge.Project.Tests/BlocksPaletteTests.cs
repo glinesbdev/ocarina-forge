@@ -139,15 +139,10 @@ public sealed class BlocksPaletteTests : IDisposable
         Assert.Contains(ApiPalette.Verify([]), item => item.Contains("no flagChanged"));
     }
 
-    [Fact]
+    [LongshotFact]
     public void TheRealBuildersTypesAgreeWithTheBlocks()
     {
-        string? program = new[]
-        {
-            Environment.GetEnvironmentVariable("LONGSHOT_BUILDER"),
-            @"C:\Users\gline\src\longshot-mod-api-next\target\x86_64-pc-windows-gnullvm\release\longshot-builder.exe",
-        }.FirstOrDefault(path => !string.IsNullOrEmpty(path) && File.Exists(path));
-        if (program is null) return;
+        string program = LongshotFactAttribute.Program();
         string? types = ApiPalette.Generate(program, out string why);
         Assert.True(types is not null, why);
         var members = ApiPalette.Read(types);

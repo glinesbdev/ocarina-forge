@@ -160,15 +160,10 @@ public sealed class ModScriptsTests : IDisposable
     }
 
     /// <summary>The real program, where this PC has it (Longshot's builder, built for the game).</summary>
-    [Fact]
+    [LongshotFact]
     public void LongshotsCheckFindsAMistakeInAScript()
     {
-        string? program = new[]
-        {
-            Environment.GetEnvironmentVariable("LONGSHOT_BUILDER"),
-            @"C:\Users\gline\src\longshot-mod-api\target\x86_64-pc-windows-gnullvm\release\longshot-builder.exe",
-        }.FirstOrDefault(path => !string.IsNullOrEmpty(path) && File.Exists(path));
-        if (program is null) return;
+        string program = LongshotFactAttribute.Program();
 
         // Every template is clean on its own: it compiles, links, and asks for what its code uses.
         foreach (var template in ModScripts.Templates)
