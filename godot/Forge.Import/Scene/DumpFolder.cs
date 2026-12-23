@@ -197,10 +197,26 @@ public static class ActorList
     {
         string category = Category(gyaml);
         if (category is "system" or "area" or "effect") return $"{category} actor is not drawn";
+        if (IsCubemapModel(gyaml)) return "cubemap model is not drawn";
+        if (IsWheatCard(gyaml)) return "wheat backing card is not drawn";
         if (IsMarker(gyaml)) return "marker is not drawn";
         if (IsVolume(gyaml)) return "volume is not drawn";
         return "";
     }
+
+    /// <summary>
+    /// A map's stand-in for its reflection pictures: one crude mesh of the whole map, trees and all, over the real one.
+    /// </summary>
+    static bool IsCubemapModel(string gyaml) => gyaml.Contains("_CubemapModel_", StringComparison.Ordinal);
+
+    /// <summary>
+    /// A dark one-sided card among the wheat, which is foliage (<see cref="FoliageLeaves"/>). By its name it is for the
+    /// far view: from near, it is a brown streak on the grass that is gone from its other side.
+    /// </summary>
+    static bool IsWheatCard(string gyaml) => gyaml == "Land_HrlField_FarWheat";
+
+    /// <summary>Scenery the game places and Forge leaves out of a map, which older maps may still hold.</summary>
+    public static bool IsHiddenScenery(string gyaml) => IsCubemapModel(gyaml) || IsWheatCard(gyaml);
 
     static bool IsMarker(string gyaml)
     {

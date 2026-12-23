@@ -246,7 +246,7 @@ internal sealed class NewMapLayer
             {
                 string own = NewMapSource.DungeonFile(map.Name);
                 if (Source(own) is not null && !_game.Exists(own) && seen.Add(own)
-                    && FileSystemName.MatchesSimpleExpression(search, own[(own.LastIndexOf('/') + 1)..], ignoreCase: true))
+                    && FileSystemName.MatchesSimpleExpression(search, own.AsSpan(own.LastIndexOf('/') + 1), ignoreCase: true))
                     yield return own;
                 continue;
             }

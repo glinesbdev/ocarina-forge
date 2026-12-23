@@ -116,6 +116,92 @@ public class ImportTests
         Assert.NotEqual(linear, swizzled);
     }
 
+    /// <summary>The byte of a sample in a 512-byte GOB, by the game's order: bit 4 y0, 5 y1, 6 x0, 7 y2, 8 x1.</summary>
+    static int InGob(int xBytes, int y) =>
+        xBytes & 15 | (y & 1) << 4 | (y >> 1 & 1) << 5 | (xBytes >> 4 & 1) << 6 | (y >> 2 & 1) << 7 | (xBytes >> 5 & 1) << 8;
+
+    [Theory]
+    [InlineData(4)]
+    [InlineData(8)]
+    [InlineData(16)]
+    public void EveryElementSizeUsesTheSwitch2GobOrder(int bytesPer)
+    {
+        int across = 64 / bytesPer;
+        for (int y = 0; y < 8; y++)
+        for (int x = 0; x < across; x++)
+            Assert.Equal(InGob(x * bytesPer, y), BlockLinear.GobAddress(x, y, across, bytesPer, 1));
+    }
+
+    [Theory]
+    [InlineData(0x1A01)]
+    [InlineData(0x1D01)]
+    public void ABlockLinearEightByteTextureReadsInTheSwitch2Order(int format)
+    {
+        // 16 by 8 blocks of 8 bytes: two GOBs side by side, each block holding its own number.
+        var tiled = new byte[1024];
+        var linear = new byte[1024];
+        for (int y = 0; y < 8; y++)
+        for (int x = 0; x < 16; x++)
+        {
+            int number = y * 16 + x;
+            linear[number * 8] = (byte)number;
+            tiled[x / 8 * 512 + InGob(x % 8 * 8, y)] = (byte)number;
+        }
+        var file = BntxReader.WriteLinear("Tiled", 64, 32, format, tiled);
+        int header = (int)BitConverter.ToUInt64(file, (int)BitConverter.ToUInt64(file, 0x28));
+        file[header + 0x12] = 0; // tile mode: block-linear
+        Assert.Equal(linear, Assert.Single(BntxReader.Read(file)).Blocks);
+    }
+
+    [Fact]
+    public void ASmallerLevelHasItsOwnBlockHeight()
+    {
+        // 32 by 32 blocks in blocks of 4 GOBs, then 16 by 16 blocks in blocks of 2, each block holding its own number.
+        static (byte[] Linear, byte[] Tiled) Level(int side, int gobs)
+        {
+            var linear = new byte[side * side * 8];
+            var tiled = new byte[side * side * 8];
+            for (int y = 0; y < side; y++)
+            for (int x = 0; x < side; x++)
+            {
+                int gob = y / (8 * gobs) * gobs * (side / 8) + x / 8 * gobs + y % (8 * gobs) / 8;
+                var number = BitConverter.GetBytes((ushort)(y * side + x));
+                number.CopyTo(linear, (y * side + x) * 8);
+                number.CopyTo(tiled, gob * 512 + InGob(x % 8 * 8, y % 8));
+            }
+            return (linear, tiled);
+        }
+        var (large, largeTiled) = Level(32, 4);
+        var (small, smallTiled) = Level(16, 2);
+        var file = BntxReader.WriteLinearMips("Levels", 128, 128, 0x1D01, [largeTiled, smallTiled]);
+        int header = (int)BitConverter.ToUInt64(file, (int)BitConverter.ToUInt64(file, 0x28));
+        file[header + 0x12] = 0; // tile mode: block-linear
+        file[header + 0x34] = 2; // block height: 4 GOBs
+        Assert.Equal(large.Concat(small), Assert.Single(BntxReader.Read(file)).Blocks);
+    }
+
+    [Fact]
+    public void ABlockLinearHeightTileReadsInTheSwitch2OrderToItsLastColumn()
+    {
+        // The picture has two samples more than the tile on every side.
+        const int size = TerrainMesh.Size, stored = 260, border = 2, surface = 417792, gobsAcross = 17;
+        var payload = new byte[0x40 + surface];
+        BitConverter.GetBytes(0x14).CopyTo(payload, 0x2C);
+        BitConverter.GetBytes(surface).CopyTo(payload, 0x30);
+        static float Height(int x, int y) => 0.01f + y * 0.0002f + x * 0.0001f;
+        for (int y = 0; y < stored; y++)
+        for (int x = 0; x < stored; x++)
+        {
+            // Blocks of 16 GOBs, one above the other.
+            int gob = y / 128 * 16 * gobsAcross + x / 16 * 16 + y % 128 / 8;
+            BitConverter.GetBytes(Height(x, y)).CopyTo(payload, 0x40 + gob * 512 + InGob(x % 16 * 4, y % 8));
+        }
+        var heights = TerrainMesh.DecodeHeights(payload);
+        for (int y = 0; y < size; y++)
+        for (int x = 0; x < size; x++)
+            Assert.Equal(Height(x + border, y + border), heights[y * size + x]);
+    }
+
     [Fact]
     public void SarcRoundTrip()
     {
@@ -163,10 +249,15 @@ public class ImportTests
             Assert.NotNull(field.Terrain);
             Assert.InRange(field.Terrain!.Positions.Max(point => point.Y), 49.9, 50.1);
             string cache = Path.Combine(root, "cache", "field.ofm");
+            model.Parts[0].Tint = new Vec3(0.5, 0.25, 2);
+            model.Parts[1].VertexTint = [new Vec3(1, 0.5, 0), new Vec3(0, 0, 1)];
             ImportCache.Save(cache, field);
             var loaded = ImportCache.TryLoad(cache);
             Assert.NotNull(loaded);
             Assert.Equal(field.Actors.Count, loaded!.Actors.Count);
+            Assert.Equal(model.Parts[0].Tint, loaded.Actors[0].Model!.Parts[0].Tint);
+            Assert.Equal(model.Parts[1].VertexTint, loaded.Actors[0].Model!.Parts[1].VertexTint);
+            Assert.Null(loaded.Actors[0].Model!.Parts[1].Tint);
             Assert.Equal(field.Terrain.Positions.Count, loaded.Terrain!.Positions.Count);
         }
         finally
@@ -236,10 +327,58 @@ public class ImportTests
     }
 
     [Fact]
+    public void ATerrainTileWithNoMaterialsIsPaintedByTheLargerTileUnderIt()
+    {
+        const int size = TerrainMesh.Size;
+        static T[] Fill<T>(Func<int, int, T> at)
+        {
+            var values = new T[size * size];
+            for (int z = 0; z < size; z++)
+            for (int x = 0; x < size; x++)
+                values[z * size + x] = at(x, z);
+            return values;
+        }
+        var heights = Fill((_, _) => 0.25f);
+        // The larger tile: 3 west of x = 0 and 5 from there, blending toward 7. The largest: 9, never seen here.
+        var large = new TerrainMesh.Tile
+        {
+            Name = "large", Edge = 512, Heights = heights,
+            Layers = Fill((x, _) => x < 128 ? 3 : 5), LayerB = Fill((_, _) => 7), Blend = Fill((_, _) => 0.25f),
+        };
+        var largest = new TerrainMesh.Tile { Name = "largest", Edge = 1024, Heights = heights, Layers = Fill((_, _) => 9) };
+        var bare = new TerrainMesh.Tile { Name = "bare", Edge = 128, Heights = heights };
+        var own = new TerrainMesh.Tile { Name = "own", CenterX = 128, Edge = 128, Heights = heights, Layers = Fill((_, _) => 1) };
+
+        var part = TerrainMesh.Build([largest, bare, large, own], 1, 100, (0, 0, 0), (-60, -60, 190, 60));
+
+        for (int i = 0; i < part.Positions.Count; i++)
+        {
+            var at = part.Positions[i];
+            if (Math.Abs(at.X) < 64 && Math.Abs(at.Z) < 64)
+            {
+                Assert.Equal(at.X < 0 ? 3 : 5, part.MaterialLayers![i]);
+                Assert.Equal(7, part.MaterialLayerB![i]);
+                Assert.Equal(0.25f, part.MaterialBlend![i]);
+            }
+            // (a point of the tile with its own materials, between the larger tile's points)
+            else if (at.X == 96 && at.Z == 32)
+                Assert.Equal(1, part.MaterialLayers![i]);
+        }
+        Assert.Contains(part.Positions, at => at.X == 32 && at.Z == 32);
+        Assert.Contains(part.Positions, at => at.X == 96 && at.Z == 32);
+        Assert.DoesNotContain(-1, part.MaterialLayers!);
+    }
+
+    [Fact]
     public void VolumesAreQuietAndPlantsAreNot()
     {
         Assert.Contains("volume", ActorList.SkipReason("ForbidAutoPlacementAreaBox"));
         Assert.Contains("volume", ActorList.SkipReason("VolumeFogArea"));
+        Assert.Contains("cubemap", ActorList.SkipReason("Land_HyruleField_CubemapModel_A_01"));
+        Assert.Contains("cubemap", ShapeFilter.OmitReason("CubemapOnly5", "Mt_CubemapOnly"));
+        Assert.Contains("wheat", ActorList.SkipReason("Land_HrlField_FarWheat"));
+        Assert.Equal("", ActorList.SkipReason("Land_HrlField_FarMountain_A_01"));
+        Assert.Equal("", ActorList.SkipReason("Land_Tree_GenericBroadleaf_A_01"));
         Assert.Contains("marker", ActorList.SkipReason("Land_HrlField_Airwall_Outer_Boundary"));
         Assert.Contains("marker", ActorList.SkipReason("Obj_Gimmick_AnswerPosAnchor"));
         Assert.Equal("", ActorList.SkipReason("Land_Graveyard_Plants_A_08"));
@@ -296,6 +435,54 @@ public class ImportTests
         Assert.Equal(9, halfway.Other[0]);
         Assert.InRange(halfway.Weight[0], 0.49f, 0.51f);
         Assert.Equal(200f / 255f, TerrainMesh.PairWeight(200, 0), 3);
+    }
+
+    [Fact]
+    public void GroundThatMeetsAtATileEdgeIsLitAlikeAndEveryTriangleHasThreeCorners()
+    {
+        const int size = TerrainMesh.Size;
+        // One slope, 1 up for 4 along x, over two tiles that meet at x = 0.
+        TerrainMesh.Tile Slope(string name, double centre) => new()
+        {
+            Name = name, CenterX = centre, Edge = 256, Layers = new int[size * size],
+            Heights = Enumerable.Range(0, size * size).Select(i => (float)((centre - 128 + i % size + 256) / 4)).ToArray(),
+        };
+        var part = TerrainMesh.Build([Slope("west", -128), Slope("east", 128)], 1, 1, (0, 0, 0), null);
+
+        Assert.True(part.Positions.Count(at => at.X == 0 && at.Z == 0) >= 2);
+        double up = 1 / Math.Sqrt(1 + 1 / 16d);
+        Assert.All(part.Normals!, normal =>
+        {
+            Assert.Equal(up, normal.Y, 6);
+            Assert.Equal(-up / 4, normal.X, 6);
+        });
+        int ground = 0;
+        for (int i = 0; i < part.Indices.Count; i += 3)
+        {
+            var face = part.Indices.Skip(i).Take(3).ToArray();
+            // (a skirt has two vertices at one place)
+            if (face.Select(v => (part.Positions[v].X, part.Positions[v].Z)).Distinct().Count() < 3) continue;
+            ground++;
+            Assert.Equal([0, 1, 2], face.Select(v => part.MaterialCorner![v]).Order());
+        }
+        Assert.True(ground > 0);
+    }
+
+    [Fact]
+    public void AGroundBuiltLaterUsesTheProjectsNumbersForItsMaterials()
+    {
+        static ImportedPart Ground() => new() { MaterialLayers = [0, 56, 9], MaterialLayerB = [-1, 9, 40] };
+        var field = new ImportedField { Terrain = Ground(), RebuildTerrain = _ => Ground() };
+
+        field.NumberTerrainLayers(new() { [0] = 0, [56] = 1, [9] = 2 });
+        // The second picture could not be unpacked, so the third moves up.
+        field.MoveTerrainLayers([0, -1, 1]);
+
+        foreach (var part in new[] { field.Terrain, field.TerrainWithBakedGround(new BakedFieldHeightMap()) })
+        {
+            Assert.Equal([0, -1, 1], part!.MaterialLayers!);
+            Assert.Equal([-1, 1, -1], part.MaterialLayerB!);
+        }
     }
 
     [Fact]

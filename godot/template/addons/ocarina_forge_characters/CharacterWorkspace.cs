@@ -928,7 +928,7 @@ public partial class CharacterWorkspace : HSplitContainer
     {
         var document = new GltfDocument();
         // (its pictures kept in memory: extracted, Godot would write them beside the file)
-        var state = new GltfState { HandleBinaryImage = (int)GltfState.HandleBinaryEmbedAsUncompressed };
+        var state = new GltfState { HandleBinaryImageMode = GltfState.HandleBinaryImageModeEnum.EmbedAsUncompressed };
         if (document.AppendFromFile(path, state) != Error.Ok) throw new InvalidOperationException($"{Path.GetFileName(path)} could not be read as glTF.");
         var root = document.GenerateScene(state);
         var positions = new List<Vec3>();
@@ -985,6 +985,19 @@ public partial class CharacterWorkspace : HSplitContainer
                                 picture.Convert(Image.Format.Rgba8);
                             }
                             colour ??= material.AlbedoColor;
+                        }
+                        // Forge's own material of several pictures: its base picture stands for it.
+                        else if (((MeshInstance3D)node).GetActiveMaterial(surface) is ShaderMaterial layered && materials.Add(layered)
+                            && layered.GetShaderParameter("base_picture").As<Texture2D>()?.GetImage() is { } basePicture)
+                        {
+                            if (picture is null)
+                            {
+                                picture = (Image)basePicture.Duplicate();
+                                if (picture.IsCompressed()) picture.Decompress();
+                                picture.Convert(Image.Format.Rgba8);
+                            }
+                            var tint = layered.GetShaderParameter("base_tint").AsVector3();
+                            colour ??= new Color(tint.X, tint.Y, tint.Z).LinearToSrgb();
                         }
                         if (mesh is ArrayMesh array && array.SurfaceGetPrimitiveType(surface) != Mesh.PrimitiveType.Triangles) continue;
                         var vertices = arrays[(int)Mesh.ArrayType.Vertex].AsVector3Array();

@@ -63,19 +63,25 @@ public sealed class ProjectJob
 
 public static class ProjectPlan
 {
-    public const string ImporterVersion = "godot-project-6";
+    public const string ImporterVersion = "godot-project-7";
 
     /// <summary>
     /// Writer versions in a map's hash. A map whose files are unchanged is not imported again, so a change to what a
     /// map or its models are written as needs a new one here or a new importer version.
     /// </summary>
-    public static readonly string[] MapVersions = ["area-placements-3", "area-placements-3|baked-terrain-mesh-1"];
+    public static readonly string[] MapVersions = ["area-placements-11", "area-placements-11|baked-terrain-mesh-3"];
     internal const string WaterVersion = "bfres-water-surface-1";
     /// <summary>
     /// How a rigged model's skeleton, skin, and clips are written. A model a project holds from before this version
     /// is imported again (see <see cref="Reuse"/>).
     /// </summary>
     public const string RigVersion = "bfres-rig-binding-2";
+
+    /// <summary>
+    /// How a model's colours and pictures are written. A model from before this version is imported again, whatever it is: its
+    /// project files do not say whether the game's own file has a tint.
+    /// </summary>
+    public const string TintVersion = "bfres-tint-6";
 
     /// <summary>
     /// The texture paths a project has already given out, by source. Maps added later must not take them: a model
@@ -124,7 +130,7 @@ public static class ProjectPlan
                 if (source.Length > 0) sources.Add(source);
             var drawnParts = model.Parts.Where(ProjectPaths.Drawn).ToArray();
             bool hasUvs = drawnParts.Any(part => part.Uvs is { Count: > 0 } && part.Uvs.Count == part.Positions.Count);
-            string? outputVersion = hasUvs ? "bfres-uv-origin-1" : null;
+            string outputVersion = (hasUvs ? "bfres-uv-origin-1|" : "") + TintVersion;
             if (Rigged(model)) outputVersion += "|" + RigVersion;
             if (model.Parts.Any(part => part.Water || LegacyWaterName(part.Name) || LegacyWaterName(part.Material))) outputVersion += "|" + WaterVersion;
             string hash = SourceHash.Of(dump, sources, outputVersion);
@@ -142,7 +148,7 @@ public static class ProjectPlan
                 texturePaths[name] = path;
                 if (!textures.ContainsKey(path))
                 {
-                    string textureHash = SourceHash.Of(dump, new[] { source });
+                    string textureHash = SourceHash.Of(dump, new[] { source }, SeeThrough.Has(image) ? SeeThrough.Version : null);
                     textures[path] = new TextureJob
                     {
                         Name = name,
@@ -177,7 +183,7 @@ public static class ProjectPlan
                 Hash = hash,
                 Sources = sources.Distinct(StringComparer.Ordinal).OrderBy(item => item, StringComparer.Ordinal).ToList(),
                 Outputs = outputs,
-                Version = outputVersion ?? "",
+                Version = outputVersion,
                 TexturePaths = texturePaths,
                 MaterialPaths = materialPaths,
                 Current = current,
@@ -197,12 +203,15 @@ public static class ProjectPlan
         var mapSources = areas?.Sources.ToList() ?? FieldLoader.PlacementSources(dump, field.Banc)
             .Select(source => source.Path).ToList();
         mapSources.AddRange(field.TerrainSources);
+        if (field.Foliage is not null) mapSources.AddRange(field.Foliage.Sources);
         foreach (var model in models) mapSources.AddRange(model.Sources);
         var mapOutputs = new List<PlannedOutput>
         {
             new() { ResPath = paths.Scene, Kind = "map" },
             new() { ResPath = paths.Actors, Kind = "map-actors" },
         };
+        if (field.Foliage is not null)
+            mapOutputs.Add(new PlannedOutput { ResPath = paths.Foliage, Kind = "map-foliage" });
         string[] groundSources = BakedFieldHeightMap.Sources(dump, field.Banc);
         var navigationSources = HyruleFieldNavigation.Sources(dump, field.Banc);
         if (groundSources.Length > 0)

@@ -38,9 +38,27 @@ public static class FieldScene
                 drawableCount++;
             }
         }
+        foreach (var kind in field.Foliage?.Species ?? [])
+        foreach (var part in kind.Parts)
+        {
+            var mesh = MakeMesh(part);
+            var material = MakeMaterial(part, field.Foliage!.Textures, textures, materials, field.Report);
+            if (FoliageLeaves.LetsLightThrough(part) && material is StandardMaterial3D leaf)
+            {
+                leaf.BacklightEnabled = true;
+                leaf.Backlight = new Color(FoliageLeaves.Backlight, FoliageLeaves.Backlight, FoliageLeaves.Backlight);
+            }
+            foreach (var (cell, clumps) in kind.Cells())
+            {
+                root.AddChild(Spawn($"{kind.Name}_{part.Name}_{cell.X}_{cell.Z}", mesh, material,
+                    clumps.Select(ToTransform).ToArray()));
+                instanceCount += clumps.Count;
+                drawableCount++;
+            }
+        }
         if (field.Terrain is { Positions.Count: > 0, Indices.Count: >= 3 })
         {
-            var mesh = MakeMesh(field.Terrain, flipV: true);
+            var mesh = MakeMesh(field.Terrain, flipV: true, reverseWinding: true);
             var material = TerrainMaterial(field);
             var body = Spawn("terrain", mesh, material, new[] { Transform3D.Identity });
             root.AddChild(body);
@@ -74,6 +92,15 @@ public static class FieldScene
             Transform = transforms.Length == 1 ? transforms[0] : Transform3D.Identity,
             CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
         };
+    }
+
+    static Transform3D ToTransform(FoliageInstance one)
+    {
+        var x = new Vector3((float)one.X.X, (float)one.X.Y, (float)one.X.Z);
+        var y = new Vector3((float)one.Y.X, (float)one.Y.Y, (float)one.Y.Z);
+        float scale = (float)one.Scale;
+        return new Transform3D(new Basis(x * scale, y * scale, x.Cross(y) * scale),
+            new Vector3((float)one.Position.X, (float)one.Position.Y, (float)one.Position.Z));
     }
 
     static void ApplyRange(GeometryInstance3D body, ImportedPart part, bool hasFar)
@@ -110,7 +137,7 @@ public static class FieldScene
         return (float)Math.Sqrt(max);
     }
 
-    static ArrayMesh MakeMesh(ImportedPart part, bool flipV = false)
+    static ArrayMesh MakeMesh(ImportedPart part, bool flipV = false, bool reverseWinding = false)
     {
         var vertices = new Vector3[part.Positions.Count];
         for (int i = 0; i < vertices.Length; i++)
@@ -138,7 +165,11 @@ public static class FieldScene
                 normals[i] = new Vector3((float)normal.X, (float)normal.Y, (float)normal.Z);
             }
         }
-        var indices = part.Indices.Select(index => index).ToArray();
+        var indices = part.Indices.ToArray();
+        // Godot's front faces are clockwise. The terrain seen from its back is lit as if the sun were under it.
+        if (reverseWinding)
+            for (int i = 0; i + 2 < indices.Length; i += 3)
+                (indices[i + 1], indices[i + 2]) = (indices[i + 2], indices[i + 1]);
         Vector2[]? uv2 = null;
         Color[]? colors = null;
         if (part.MaterialLayers is { Count: > 0 } && part.MaterialLayers.Count == part.Positions.Count)
@@ -150,9 +181,11 @@ public static class FieldScene
                 float other = part.MaterialLayerB is { Count: > 0 } && i < part.MaterialLayerB.Count ? part.MaterialLayerB[i] : -1;
                 float mix = part.MaterialBlend is { Count: > 0 } && i < part.MaterialBlend.Count ? part.MaterialBlend[i] : 0;
                 uv2[i] = new Vector2(part.MaterialLayers[i], other);
-                colors[i] = new Color(mix, 0, 0, 1);
+                colors[i] = new Color(mix, (part.MaterialCorner?[i] ?? 0) / 2f, 0, 1);
             }
         }
+        else if (part.VertexTint is { } tint && tint.Count == part.Positions.Count)
+            colors = tint.Select(colour => new Color((float)colour.X, (float)colour.Y, (float)colour.Z)).ToArray();
         var arrays = new Godot.Collections.Array();
         arrays.Resize((int)Mesh.ArrayType.Max);
         arrays[(int)Mesh.ArrayType.Vertex] = vertices;
@@ -168,7 +201,7 @@ public static class FieldScene
 
     static Material MakeMaterial(ImportedPart part, Dictionary<string, CompressedTexture> textures, Dictionary<string, Texture2D> uploaded, Dictionary<string, Material> cache, LoadReport report)
     {
-        string key = part.Water ? "water" : $"{part.Alpha}|{part.DoubleSided}|{part.Texture}";
+        string key = part.Water ? "water" : $"{part.Alpha}|{part.DoubleSided}|{part.Texture}|{part.Tint}|{part.VertexTint is not null}";
         if (cache.TryGetValue(key, out var existing)) return existing;
         var material = new StandardMaterial3D { Roughness = 0.85f };
         if (part.Water)
@@ -196,7 +229,8 @@ public static class FieldScene
                 if (texture is not null)
                 {
                     material.AlbedoTexture = texture;
-                    material.AlbedoTextureForceSrgb = image.Srgb;
+                    if (part.Tint is { } tint) material.AlbedoColor = new Color((float)tint.X, (float)tint.Y, (float)tint.Z).LinearToSrgb();
+                    material.VertexColorUseAsAlbedo = part.VertexTint is not null;
                 }
             }
             if (material.AlbedoTexture is null)
@@ -211,6 +245,7 @@ public static class FieldScene
 
     public static Image? ImageOf(CompressedTexture image, LoadReport? report)
     {
+        image = SeeThrough.ForGodot(image);
         var format = FormatOf(image);
         if (format is null || image.Blocks.Length == 0)
         {

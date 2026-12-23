@@ -159,7 +159,7 @@ public static class BntxReader
             if (mipW == 1 && mipH == 1) break;
             mipW = Math.Max(1, mipW / 2);
             mipH = Math.Max(1, mipH / 2);
-            log2 = 0;
+            log2 = BlockLinear.LevelLog2(log2, BlockLinear.DivUp(mipH, info.H));
         }
         return new CompressedTexture
         {

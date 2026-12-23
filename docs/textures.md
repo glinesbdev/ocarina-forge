@@ -41,12 +41,55 @@ A block at element `(0, 2)` is byte 32 in this order and byte 64 in the Tegra or
 
 ## Which formats
 
-16-byte elements use the Switch 2 order:
+Every element size uses the Switch 2 order:
 
-- ASTC, every footprint, including 8×5, 6×6, and 10×5
-- BC2, BC3, BC5, BC6, BC7
+- 16 bytes: ASTC, every footprint, including 8×5, 6×6, and 10×5, and BC2, BC3, BC5, BC6, BC7
+- 8 bytes: BC1 and BC4
+- 4 bytes: the terrain's height and material samples. RGBA8 is read the same way, but no file in the dump's `Tex` uses it, so that one is unmeasured.
 
-8-byte elements stay on Tegra X1: BC1 and BC4. 4-byte elements stay on Tegra X1: RGBA8 and the height samples. Those already decode cleanly. The two formulas put a 16-byte slot in different places whenever the y1 bit and the 16-byte x bit disagree, so the swap would move BC1 blocks and scramble the stone that already reads correctly.
+An earlier version of this note kept 8- and 4-byte elements on Tegra X1 because they looked clean. They were not. Measured on 2026-12-22 over every file of the dump at least one GOB in size (the first 256 by 256 blocks of the largest), by the mean absolute difference of the decoded texels either side of each block border in mip 0 (for terrain, of neighbouring samples; lower is smoother):
+
+| Files | Smoother in Tegra | Smoother in Switch 2 | Same | Mean, Tegra | Mean, Switch 2 |
+| --- | --- | --- | --- | --- | --- |
+| BC1 (`0x1A01`, `0x1A06`) | 0 | 617 | 1 | 13.6 | 8.5 |
+| BC4 (`0x1D01`) | 3 | 6,694 | 0 | 13.0 | 5.8 |
+| BC5 (`0x1E01`, already read in Switch 2) | 1 | 724 | 35 | 16.3 | 5.2 |
+| `.hght`, heights × 1000 | 1 | 1,923 | 731 | 0.373 | 0.163 |
+| `.mate`, first surface, neighbours that differ | 12 | 1,569 | 676 | 6.6% | 4.1% |
+
+The BC4 textures that lean to Tegra are `Mt_Cloth_Npc_U_JabuJabu_Mtl`, `Cloth_Kokiri_RedAnginKnitting_A_Rgh` and `Noise_White_00_Fi`, and the BC5 one is `Grain_Dirt_00_Nrm`: noise or fine grain, where neither order is smooth. Single textures, before (Tegra) and after (Switch 2):
+
+| Texture | Format | Size | Before | After |
+| --- | --- | --- | --- | --- |
+| `Bomb_Leaf_Alb` | BC1 | 512×512 | 9.08 | 4.95 |
+| `Mt_Leaf_Enemy_Scrub_Mad_Leaf_Alb` | BC1 | 512×512 | 13.67 | 7.01 |
+| `CmnTex_Map_IceCave_Snow_C_RAH` | BC1 | 512×512 | 11.91 | 7.05 |
+| `Angin_Tile_A_AO` | BC4 | 512×512 | 19.86 | 9.85 |
+| `Etc_ShadowTemple_Frog_A_Rgh` | BC4 | 768×768 | 20.08 | 9.65 |
+| `Land_LakeHrl_CliffFront_F_06_AO` | BC4 | 341×341 | 22.45 | 7.37 |
+
+BC5 was read in Switch 2 already, so it does not change: `2dVolume_Texture_01_Directional_Nrm` (128×128) scores 7.13, and 26.97 in Tegra; `Ink_Thin_Trail_00_HQ_Fia` (128×512) 7.13, and 20.55.
+
+For five BC1 and BC4 textures (`Mt_Leaf_Enemy_Scrub_Mad_Leaf_Alb`, `CmnTex_Map_IceCave_Snow_C_RAH`, `Etc_ShadowTemple_Frog_A_Rgh`, `Angin_Tile_A_AO`, `Bomb_Leaf_Alb`), all 720 orders of the six address bits inside a GOB were scored, and this one was the smoothest on each. So 8-byte blocks need no third order.
+
+## Smaller levels
+
+`textureLayout` is mip 0's block height. A smaller level's is the level above's, halved while the level still fits in one block (`BlockLinear.LevelLog2`). Forge read every level after mip 0 with a height of one GOB until 2026-12-22, which scrambled the smaller levels of textures stored with more. Measured on every sixth `Tex` file with a taller block:
+
+| Level | Textures | Mean, one GOB | Mean, halved | Smoother halved | Smoother at one GOB |
+| --- | --- | --- | --- | --- | --- |
+| BC1 mip 1 | 61 | 10.21 | 8.31 | 61 | 0 |
+| BC1 mip 2 | 58 | 10.76 | 9.05 | 58 | 0 |
+| BC4 mip 1 | 614 | 10.59 | 7.54 | 613 | 0 |
+| BC4 mip 2 | 563 | 11.76 | 9.05 | 558 | 3 |
+| BC5 mip 1 | 51 | 16.05 | 10.46 | 50 | 1 |
+| BC5 mip 2 | 38 | 16.11 | 11.12 | 37 | 1 |
+| ASTC mip 1 (every 40th file) | 44 | 9.35 | 5.01 | 44 | 0 |
+| BC7, BC3, BC6 | not scored | | | | |
+
+The levels' stored sizes are the same either way, so they do not tell the two apart.
+
+## The header
 
 The header does not select the order. The castle albedos share this BRTI prefix at `+0x10`:
 

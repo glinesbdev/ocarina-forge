@@ -12,7 +12,7 @@ public static class ImportCache
 {
     public const string Magic = "OFM1";
     public const int Version = 1;
-    public const string ImporterVersion = "godot-spike-7";
+    public const string ImporterVersion = "godot-spike-19";
 
     public static string DefaultDirectory()
     {
@@ -127,6 +127,18 @@ public static class ImportCache
             doc.Actors.Add(stored);
         }
         if (field.Terrain is not null) doc.Terrain = PackPart(field.Terrain, blobs);
+        if (field.Foliage is { } foliage)
+        {
+            doc.Foliage = new CacheFoliage();
+            foreach (var (name, image) in foliage.Textures) doc.Foliage.Textures.Add(PackTexture(name, image, blobs));
+            foreach (var kind in foliage.Species)
+                doc.Foliage.Species.Add(new CacheSpecies
+                {
+                    Name = kind.Name,
+                    Parts = kind.Parts.Select(part => PackPart(part, blobs)).ToList(),
+                    Instances = kind.Instances,
+                });
+        }
         return doc;
     }
 
@@ -144,6 +156,19 @@ public static class ImportCache
         };
         foreach (var texture in doc.TerrainAlbedo)
             field.TerrainAlbedo.Add(UnpackTexture(texture, blobs));
+        if (doc.Foliage is { } foliage)
+        {
+            field.Foliage = new ImportedFoliage
+            {
+                Species = foliage.Species.Select(kind => new FoliageSpecies
+                {
+                    Name = kind.Name,
+                    Parts = kind.Parts.Select(part => UnpackPart(part, blobs)).ToList(),
+                    Instances = kind.Instances,
+                }).ToList(),
+            };
+            foreach (var texture in foliage.Textures) field.Foliage.Textures[texture.Name] = UnpackTexture(texture, blobs);
+        }
         var grouped = new Dictionary<string, ImportedModel>(StringComparer.Ordinal);
         foreach (var actor in doc.Actors)
         {
@@ -200,6 +225,10 @@ public static class ImportCache
         writer.Write(part.MaterialBlend?.Count ?? 0);
         if (part.MaterialBlend is not null)
             foreach (float weight in part.MaterialBlend) writer.Write(weight);
+        writer.Write(part.MaterialCorner?.Count ?? 0);
+        foreach (int corner in part.MaterialCorner ?? []) writer.Write((byte)corner);
+        WriteColours(writer, part.VertexTint);
+        WriteColours(writer, part.Tint is { } tint ? [tint] : null);
         int id = blobs.Count;
         blobs.Add(stream.ToArray());
         return new CachePart
@@ -256,13 +285,33 @@ public static class ImportCache
             blend = new List<float>(blendCount);
             for (int i = 0; i < blendCount; i++) blend.Add(reader.ReadSingle());
         }
+        int cornerCount = reader.ReadInt32();
+        var corners = cornerCount > 0 ? reader.ReadBytes(cornerCount).Select(corner => (int)corner).ToList() : null;
+        var vertexTint = ReadColours(reader);
+        var tint = ReadColours(reader);
         return new ImportedPart
         {
+            VertexTint = vertexTint, Tint = tint?[0],
             Name = part.Name, Lod = part.Lod, Positions = positions, Indices = indices, Uvs = uvs,
-            Normals = normals, MaterialLayers = layers, MaterialLayerB = layerB, MaterialBlend = blend,
+            Normals = normals, MaterialLayers = layers, MaterialLayerB = layerB, MaterialBlend = blend, MaterialCorner = corners,
             Material = part.Material, Texture = part.Texture, AlbedoSampler = part.Sampler,
             Alpha = part.Alpha, DoubleSided = part.DoubleSided, OmitReason = part.Omit, Water = part.Water,
         };
+    }
+
+    static void WriteColours(BinaryWriter writer, List<Vec3>? colours)
+    {
+        writer.Write(colours?.Count ?? 0);
+        foreach (var colour in colours ?? []) { writer.Write((float)colour.X); writer.Write((float)colour.Y); writer.Write((float)colour.Z); }
+    }
+
+    static List<Vec3>? ReadColours(BinaryReader reader)
+    {
+        int count = reader.ReadInt32();
+        if (count == 0) return null;
+        var colours = new List<Vec3>(count);
+        for (int i = 0; i < count; i++) colours.Add(new Vec3(reader.ReadSingle(), reader.ReadSingle(), reader.ReadSingle()));
+        return colours;
     }
 
     static CacheTexture PackTexture(string name, CompressedTexture image, List<byte[]> blobs)
@@ -313,6 +362,20 @@ public static class ImportCache
         public List<CacheActor> Actors { get; set; } = new();
         public CachePart? Terrain { get; set; }
         public List<CacheTexture> TerrainAlbedo { get; set; } = new();
+        public CacheFoliage? Foliage { get; set; }
+    }
+
+    sealed class CacheFoliage
+    {
+        public List<CacheTexture> Textures { get; set; } = new();
+        public List<CacheSpecies> Species { get; set; } = new();
+    }
+
+    sealed class CacheSpecies
+    {
+        public string Name { get; set; } = "";
+        public List<CachePart> Parts { get; set; } = new();
+        public List<FoliageInstance> Instances { get; set; } = new();
     }
 
     sealed class CacheActor

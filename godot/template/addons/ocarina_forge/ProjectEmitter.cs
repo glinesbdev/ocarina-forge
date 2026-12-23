@@ -52,6 +52,7 @@ public static partial class ProjectEmitter
     static IEnumerable<GenerateStep> Steps(bool full, string projectDir, ProjectRequest request, DumpFolder dump)
     {
         {
+            WriteLayeredShaders();
             // Text first: scripts and scenes refer to its keys.
             var text = WriteText(dump, ManifestStore.Load(projectDir), projectDir);
             var events = WriteEvents(dump, ManifestStore.Load(projectDir), projectDir);
@@ -61,10 +62,17 @@ public static partial class ProjectEmitter
                     .GroupBy(banc => MapPaths.ForBanc(banc).Name)
                     .Select(group => MapAreas.ReadSelected(dump, group));
             var existing = ManifestStore.Load(projectDir) ?? new ManifestDocument();
+            if (MaterialColours.Correct(projectDir, existing) is > 0 and int corrected)
+                GD.Print($"generate corrected the colours of {corrected} materials");
+            if (MapSky.Add(projectDir, existing) is > 0 and int skies) GD.Print($"generate gave {skies} maps a sky");
             var textureOwners = ProjectPlan.TextureOwners(existing);
             string run = DateTime.Now.ToString("yyyyMMdd-HHmmss", System.Globalization.CultureInfo.InvariantCulture);
             string selectedBanc = FieldLoader.FindBanc(dump, request.Banc)!;
-            var manifest = new ManifestDocument { Dump = dump.Root, Banc = selectedBanc, Summary = existing.Summary };
+            var manifest = new ManifestDocument
+            {
+                Dump = dump.Root, Banc = selectedBanc, Summary = existing.Summary, ColoursCorrected = existing.ColoursCorrected,
+                SkiesAdded = existing.SkiesAdded,
+            };
             // What was there before this run, for saving progress as it goes.
             var held = existing.Importer == ProjectPlan.ImporterVersion
                 ? new Dictionary<string, ManifestEntry>(existing.Files) : [];
@@ -104,7 +112,7 @@ public static partial class ProjectEmitter
             // Only those models are imported again; the maps that place them stay as they are. A few at a time,
             // since a character with all its clips is large.
             if (outdated.Count > 0)
-                GD.Print($"generate {outdated.Count} models have an older rig and are imported again");
+                GD.Print($"generate {outdated.Count} models were written by an older Forge and are imported again");
             foreach (var batch in outdated.Chunk(4))
             {
                 var updated = WriteLibrary(dump, batch, existing, projectDir, textureOwners, run);
@@ -140,6 +148,8 @@ public static partial class ProjectEmitter
             Dump = manifest.Dump,
             Banc = manifest.Banc,
             Summary = manifest.Summary,
+            ColoursCorrected = manifest.ColoursCorrected,
+            SkiesAdded = manifest.SkiesAdded,
             Files = new Dictionary<string, ManifestEntry>(held),
         };
         foreach (var (path, entry) in manifest.Files) progress.Files[path] = entry;
@@ -406,7 +416,8 @@ public static partial class ProjectEmitter
             string meshPath = ProjectPaths.Mesh(job.Gyaml, part.Name, part.Lod);
             if (!meshes.TryGetValue(meshPath, out var mesh))
             {
-                mesh = MakeMesh(part, reverseWinding: true, boneCount: skeleton.GetBoneCount());
+                mesh = MakeMesh(part, reverseWinding: true, boneCount: skeleton.GetBoneCount(),
+                    mixed: materials[MaterialPath(job, part)] is ShaderMaterial);
                 Save(mesh, meshPath);
                 mesh.SetPathCache(meshPath);
                 meshes.Add(meshPath, mesh);
@@ -442,10 +453,16 @@ public static partial class ProjectEmitter
         GC.KeepAlive(library);
     }
 
-    static StandardMaterial3D WriteMaterial(ModelJob job, ImportedPart part, Dictionary<string, Texture2D> textures,
+    static Material WriteMaterial(ModelJob job, ImportedPart part, Dictionary<string, Texture2D> textures,
         IReadOnlySet<string>? failedTextures)
     {
         string path = MaterialPath(job, part);
+        if (LayeredMaterial(job, part, textures, failedTextures) is { } layered)
+        {
+            Save(layered, path);
+            layered.SetPathCache(path);
+            return layered;
+        }
         var material = new StandardMaterial3D { Roughness = 0.85f, ResourceName = ProjectPaths.Safe(ProjectPlan.MaterialKey(part)) };
         if (!part.DoubleSided) material.CullMode = BaseMaterial3D.CullModeEnum.Back;
         else material.CullMode = BaseMaterial3D.CullModeEnum.Disabled;
@@ -456,16 +473,21 @@ public static partial class ProjectEmitter
         }
         else if (part.Alpha == "blend")
             material.Transparency = BaseMaterial3D.TransparencyEnum.Alpha;
-        if (part.Texture.Length > 0 && job.TexturePaths.TryGetValue(part.Texture, out var texturePath) && failedTextures?.Contains(texturePath) != true && ResourceLoader.Exists(texturePath))
+        if (PictureOf(job, part.Texture, textures, failedTextures) is { } texture)
         {
-            if (!textures.TryGetValue(texturePath, out var texture))
-            {
-                texture = LoadUncached<Texture2D>(texturePath);
-                textures.Add(texturePath, texture);
-            }
+            // Godot reads an albedo picture as sRGB by itself. AlbedoTextureForceSrgb would convert it a second time.
             material.AlbedoTexture = texture;
-            if (job.Textures.TryGetValue(part.Texture, out var image))
-                material.AlbedoTextureForceSrgb = image.Srgb;
+            // Godot takes a material's colour as sRGB and a vertex's as linear. The game's are both linear.
+            if (part.Tint is { } tint) material.AlbedoColor = new Color((float)tint.X, (float)tint.Y, (float)tint.Z).LinearToSrgb();
+            material.VertexColorUseAsAlbedo = part.VertexTint is not null;
+            if (PictureOf(job, part.Metalness, textures, failedTextures) is { } metalness
+                && PictureOf(job, part.Roughness, textures, failedTextures) is { } roughness)
+            {
+                material.Metallic = 1;
+                material.MetallicTexture = metalness;
+                material.Roughness = 1;
+                material.RoughnessTexture = roughness;
+            }
         }
         if (material.AlbedoTexture is null)
         {
@@ -476,6 +498,103 @@ public static partial class ProjectEmitter
         Save(material, path);
         material.SetPathCache(path);
         return material;
+    }
+
+    static Texture2D? PictureOf(ModelJob job, string name, Dictionary<string, Texture2D> textures, IReadOnlySet<string>? failedTextures)
+    {
+        if (name.Length == 0 || !job.TexturePaths.TryGetValue(name, out var path) || failedTextures?.Contains(path) == true
+            || !ResourceLoader.Exists(path)) return null;
+        if (!textures.TryGetValue(path, out var texture)) textures.Add(path, texture = LoadUncached<Texture2D>(path));
+        return texture;
+    }
+
+    /// <summary>
+    /// The material of a part that blends several pictures, or null when it has just one, is see-through, or misses a
+    /// picture. It is then drawn with its base picture and tint alone.
+    /// </summary>
+    static ShaderMaterial? LayeredMaterial(ModelJob job, ImportedPart part, Dictionary<string, Texture2D> textures,
+        IReadOnlySet<string>? failedTextures)
+    {
+        if (part.Mix is not { } mix || part.Alpha != "opaque") return null;
+        Texture2D? Picture(string name) => PictureOf(job, name, textures, failedTextures);
+        if (Picture(part.Texture) is not { } basePicture || mix.Pictures.Any(name => Picture(name) is null)) return null;
+        static Vector3 Colour(Vec3 value) => new((float)value.X, (float)value.Y, (float)value.Z);
+        static Vector4 Four(Vec4 value) => new((float)value.X, (float)value.Y, (float)value.Z, (float)value.W);
+        var material = new ShaderMaterial
+        {
+            Shader = LayeredShader(part.DoubleSided), ResourceName = ProjectPaths.Safe(ProjectPlan.MaterialKey(part)),
+        };
+        void Place(string name, UvTransform uv)
+        {
+            if (uv == UvTransform.Identity) return;
+            material.SetShaderParameter(name + "_u", new Vector3((float)uv.Xu, (float)uv.Xv, (float)uv.X));
+            material.SetShaderParameter(name + "_v", new Vector3((float)uv.Yu, (float)uv.Yv, (float)uv.Y));
+        }
+        material.SetShaderParameter("base_picture", basePicture);
+        material.SetShaderParameter("base_tint", Colour(mix.BaseTint));
+        Place("base", mix.BaseUv);
+        if (Picture(mix.Over) is { } over)
+        {
+            material.SetShaderParameter("use_over", true);
+            material.SetShaderParameter("over_picture", over);
+            material.SetShaderParameter("over_tint", Colour(mix.OverTint));
+            material.SetShaderParameter("blend", Four(mix.Blend));
+            Place("over", mix.OverUv);
+            foreach (var (name, picture) in new[] { ("base_height", mix.BaseHeight), ("over_height", mix.OverHeight) })
+            {
+                if (Picture(picture) is not { } height) continue;
+                material.SetShaderParameter("use_" + name, true);
+                material.SetShaderParameter(name, height);
+            }
+        }
+        if (mix.Kind == MixKind.BlendPatches)
+        {
+            material.SetShaderParameter("use_patches", true);
+            material.SetShaderParameter("patch_first", Colour(mix.PatchFirst));
+            material.SetShaderParameter("patch_second", Colour(mix.PatchSecond));
+            material.SetShaderParameter("patch_edge", Four(mix.Patches));
+        }
+        if (Picture(mix.Noise) is { } noise)
+        {
+            material.SetShaderParameter("noise", noise);
+            Place("noise", mix.NoiseUv);
+            if (mix.Kind == MixKind.Painted) material.SetShaderParameter("use_paint", true);
+            else
+            {
+                material.SetShaderParameter("use_dirt", true);
+                material.SetShaderParameter("dirt_low", Colour(mix.DirtLow));
+                material.SetShaderParameter("dirt_high", Colour(mix.DirtHigh));
+                material.SetShaderParameter("dirt_levels", Four(mix.DirtLevels));
+                material.SetShaderParameter("dirt_amount", (float)mix.DirtAmount);
+            }
+            if (mix.Kind == MixKind.BlendDirtEdges)
+            {
+                material.SetShaderParameter("use_dirt_edges", true);
+                material.SetShaderParameter("edge_high", Colour(mix.EdgeHigh));
+                material.SetShaderParameter("edge_low", Colour(mix.EdgeLow));
+            }
+        }
+        return material;
+    }
+
+    /// <summary>Models that are kept from an earlier build refer to these, so every build makes sure of them.</summary>
+    static void WriteLayeredShaders()
+    {
+        LayeredShader(doubleSided: false);
+        LayeredShader(doubleSided: true);
+    }
+
+    static readonly Dictionary<string, Shader> LayeredShaders = new(StringComparer.Ordinal);
+
+    /// <summary>The project's shader for layered materials, written first when it is missing or from an older Forge.</summary>
+    static Shader LayeredShader(bool doubleSided)
+    {
+        string path = ProjectPaths.LayeredShader(doubleSided), code = LayeredShaderText.Code(doubleSided);
+        string disk = ProjectSettings.GlobalizePath(path);
+        bool written = File.Exists(disk) && File.ReadAllText(disk) == code;
+        if (written && LayeredShaders.TryGetValue(path, out var known) && GodotObject.IsInstanceValid(known)) return known;
+        if (!written) Save(new Shader { Code = code }, path);
+        return LayeredShaders[path] = LoadUncached<Shader>(path);
     }
 
     static string MaterialPath(ModelJob job, ImportedPart part) =>
@@ -523,8 +642,9 @@ public static partial class ProjectEmitter
         {
             WriteActorPlacements(job, dump);
             if (hasNavigation) WriteNavigation(dump, job.Map.NavigationSources, paths);
+            if (job.Field.Foliage is { } foliage) WriteFoliage(foliage, job.Field.Report, paths);
             if (scene.Pack(map) != Error.Ok) throw new InvalidOperationException($"could not pack {paths.Scene}");
-            WriteMapScene(scene, hasNavigation, paths);
+            WriteMapScene(scene, hasNavigation, job.Field.Foliage is not null, paths);
         }
         finally
         {
@@ -532,6 +652,131 @@ public static partial class ProjectEmitter
             GC.KeepAlive(terrainResources);
             GC.KeepAlive(environment);
         }
+    }
+
+    /// <summary>
+    /// The leaves of the map's trees, its small plants and its wheat in a scene of their own: one <see cref="MultiMesh"/> for each kind of clump in
+    /// each square of the map. They are drawn only, and an export does not read them.
+    /// </summary>
+    static void WriteFoliage(ImportedFoliage foliage, LoadReport report, MapPaths paths)
+    {
+        var root = new Node3D { Name = "Foliage" };
+        var textures = new Dictionary<string, Texture2D?>(StringComparer.OrdinalIgnoreCase);
+        var materials = new Dictionary<(string Texture, string Alpha), StandardMaterial3D>();
+        int clumps = 0;
+        foreach (var kind in foliage.Species)
+        {
+            var holder = new Node3D { Name = ProjectPaths.Safe(kind.Name) };
+            root.AddChild(holder);
+            clumps += kind.Instances.Count;
+            var meshes = kind.Parts.Select(part =>
+            {
+                var mesh = MakeMesh(part, reverseWinding: true);
+                mesh.SurfaceSetMaterial(0, FoliageMaterial(part));
+                return (part.Name, Mesh: mesh);
+            }).ToList();
+            foreach (var (cell, instances) in kind.Cells())
+            foreach (var (part, mesh) in meshes)
+            {
+                var multi = new MultiMesh
+                {
+                    TransformFormat = MultiMesh.TransformFormatEnum.Transform3D,
+                    Mesh = mesh,
+                    InstanceCount = instances.Count,
+                };
+                // Headless Godot has no renderer and forgets SetInstanceTransform; it does keep a whole buffer.
+                var buffer = InstanceBuffer(instances);
+                multi.Buffer = buffer;
+                if (!multi.Buffer.AsSpan().SequenceEqual(buffer))
+                    throw new InvalidOperationException($"Godot did not keep the places of the {kind.Name} leaves");
+                holder.AddChild(new MultiMeshInstance3D
+                {
+                    Name = $"{part}_{cell.X}_{cell.Z}",
+                    Multimesh = multi,
+                    CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+                });
+            }
+        }
+        Own(root);
+        using var scene = new PackedScene();
+        try
+        {
+            if (scene.Pack(root) != Error.Ok) throw new InvalidOperationException($"could not pack {paths.Foliage}");
+            Save(scene, paths.Foliage, ResourceSaver.SaverFlags.Compress);
+        }
+        finally
+        {
+            root.Free();
+        }
+        GD.Print($"generate foliage {foliage.Species.Count} kinds {clumps} clumps");
+
+        StandardMaterial3D FoliageMaterial(ImportedPart part)
+        {
+            if (materials.TryGetValue((part.Texture, part.Alpha), out var made)) return made;
+            var material = new StandardMaterial3D
+            {
+                Roughness = 0.85f,
+                CullMode = part.DoubleSided ? BaseMaterial3D.CullModeEnum.Disabled : BaseMaterial3D.CullModeEnum.Back,
+            };
+            if (!textures.TryGetValue(part.Texture, out var texture))
+                textures[part.Texture] = texture = foliage.Textures.TryGetValue(part.Texture, out var image)
+                    ? FoliageTexture(image, report) : null;
+            material.AlbedoTexture = texture;
+            if (texture is null)
+            {
+                var (r, g, b) = FlatColour.For(part.Material, part.Texture);
+                material.AlbedoColor = new Color(r, g, b);
+            }
+            else if (part.Alpha == "mask")
+            {
+                material.Transparency = BaseMaterial3D.TransparencyEnum.AlphaScissor;
+                material.AlphaScissorThreshold = (float)part.Cutoff;
+            }
+            if (FoliageLeaves.LetsLightThrough(part))
+            {
+                // Without it, one that faces away from the sun is black.
+                material.BacklightEnabled = true;
+                material.Backlight = new Color(FoliageLeaves.Backlight, FoliageLeaves.Backlight, FoliageLeaves.Backlight);
+            }
+            materials.Add((part.Texture, part.Alpha), material);
+            return material;
+        }
+    }
+
+    /// <summary>A leaf's or flower's picture with smaller levels, which its layer does not come with. It is at most 256 pixels a side.</summary>
+    static ImageTexture? FoliageTexture(CompressedTexture image, LoadReport report)
+    {
+        using var picture = Picture(image, report);
+        if (picture is null || picture.IsCompressed() && picture.Decompress() != Error.Ok) return null;
+        picture.Convert(Image.Format.Rgba8);
+        picture.GenerateMipmaps();
+        return ImageTexture.CreateFromImage(picture);
+    }
+
+    /// <summary>The instances as a <see cref="MultiMesh"/> buffer: three rows of the basis, each ending in the origin.</summary>
+    static float[] InstanceBuffer(IReadOnlyList<FoliageInstance> instances)
+    {
+        var buffer = new float[instances.Count * 12];
+        for (int i = 0; i < instances.Count; i++)
+        {
+            var place = ToTransform(instances[i]);
+            for (int row = 0; row < 3; row++)
+            {
+                for (int column = 0; column < 3; column++)
+                    buffer[i * 12 + row * 4 + column] = place.Basis[column][row];
+                buffer[i * 12 + row * 4 + 3] = place.Origin[row];
+            }
+        }
+        return buffer;
+    }
+
+    static Transform3D ToTransform(FoliageInstance one)
+    {
+        var x = new Vector3((float)one.X.X, (float)one.X.Y, (float)one.X.Z);
+        var y = new Vector3((float)one.Y.X, (float)one.Y.Y, (float)one.Y.Z);
+        float scale = (float)one.Scale;
+        return new Transform3D(new Basis(x * scale, y * scale, x.Cross(y) * scale),
+            new Vector3((float)one.Position.X, (float)one.Position.Y, (float)one.Position.Z));
     }
 
     static void WriteNavigation(DumpFolder dump, List<NavigationTileSource> sources, MapPaths paths)
@@ -737,11 +982,12 @@ public static partial class ProjectEmitter
         }
     }
 
-    static void WriteMapScene(PackedScene scene, bool hasNavigation, MapPaths paths)
+    static void WriteMapScene(PackedScene scene, bool hasNavigation, bool hasFoliage, MapPaths paths)
     {
-        var children = new List<(string Name, string Path)>(2);
+        var children = new List<(string Name, string Path)>(3);
         if (hasNavigation) children.Add(("Navigation", paths.Navigation));
         children.Add(("Actors", paths.Actors));
+        if (hasFoliage) children.Add(("Foliage", paths.Foliage));
         string mapPath = ProjectSettings.GlobalizePath(paths.Scene);
         string stagedPath = $"{mapPath[..^5]}.forge-{Guid.NewGuid():N}.tscn";
         try
@@ -763,6 +1009,8 @@ public static partial class ProjectEmitter
                     writer.WriteLine($"[node name=\"{name}\" parent=\".\" instance=ExtResource(\"forge_{name}\")]");
                 }
             }
+            File.WriteAllText(stagedPath, HiddenNodes.Keep(File.Exists(mapPath) ? File.ReadAllText(mapPath) : null,
+                File.ReadAllText(stagedPath)));
             RunJournal.Writing(mapPath);
             File.Move(stagedPath, mapPath, overwrite: true);
         }
@@ -796,7 +1044,8 @@ public static partial class ProjectEmitter
         Directory.CreateDirectory(Path.GetDirectoryName(disk)!);
         RunJournal.Writing(disk);
         File.WriteAllText(disk, TerrainShaderText.Code);
-        var mesh = MakeMesh(terrain, flipV: true);
+        // Seen from its back, the ground would be lit as if the sun were under it.
+        var mesh = MakeMesh(terrain, reverseWinding: true, flipV: true);
         Save(mesh, paths.TerrainMesh);
         mesh.SetPathCache(paths.TerrainMesh);
         var (material, shader) = TerrainMaterial(field, paths);
@@ -867,9 +1116,25 @@ public static partial class ProjectEmitter
 
     static Godot.Environment AddRig(Node3D root)
     {
+        static Color Colour(string text)
+        {
+            var parts = text.Split(',').Select(part => float.Parse(part, System.Globalization.CultureInfo.InvariantCulture)).ToArray();
+            return new Color(parts[0], parts[1], parts[2]);
+        }
         var environment = new Godot.Environment
         {
-            BackgroundMode = Godot.Environment.BGMode.Color,
+            BackgroundMode = Godot.Environment.BGMode.Sky,
+            Sky = new Sky
+            {
+                RadianceSize = Sky.RadianceSizeEnum.Size128,
+                SkyMaterial = new ProceduralSkyMaterial
+                {
+                    SkyTopColor = Colour(MapSky.Top), SkyHorizonColor = Colour(MapSky.Horizon),
+                    GroundBottomColor = Colour(MapSky.Ground), GroundHorizonColor = Colour(MapSky.Horizon),
+                    // The sun of the editor stands where it lights the map well, not where one would look for it.
+                    SunAngleMax = 0,
+                },
+            },
             BackgroundColor = new Color(EditorRig.BackgroundR, EditorRig.BackgroundG, EditorRig.BackgroundB),
             AmbientLightSource = Godot.Environment.AmbientSource.Color,
             AmbientLightColor = new Color(EditorRig.AmbientR, EditorRig.AmbientG, EditorRig.AmbientB),
@@ -1072,7 +1337,8 @@ public static partial class ProjectEmitter
         }
     }
 
-    static ArrayMesh MakeMesh(ImportedPart part, bool reverseWinding = false, int boneCount = 0, bool flipV = false)
+    static ArrayMesh MakeMesh(ImportedPart part, bool reverseWinding = false, int boneCount = 0, bool flipV = false,
+        bool mixed = false)
     {
         var vertices = new Vector3[part.Positions.Count];
         for (int i = 0; i < vertices.Length; i++)
@@ -1111,14 +1377,23 @@ public static partial class ProjectEmitter
                 float other = part.MaterialLayerB is { Count: > 0 } && i < part.MaterialLayerB.Count ? part.MaterialLayerB[i] : -1;
                 float mix = part.MaterialBlend is { Count: > 0 } && i < part.MaterialBlend.Count ? part.MaterialBlend[i] : 0;
                 uv2[i] = new Vector2(part.MaterialLayers[i], other);
-                colors[i] = new Color(mix, 0, 0, 1);
+                colors[i] = new Color(mix, (part.MaterialCorner?[i] ?? 0) / 2f, 0, 1);
             }
         }
+        else if (mixed)
+        {
+            // A mesh without painted colours blends in the middle, and has no dirt and all of its paint.
+            var plain = part.Mix?.Kind == MixKind.Painted ? new Color(1, 1, 1) : new Color(0.5f, 0, 0.5f, 0.5f);
+            colors = Enumerable.Range(0, vertices.Length).Select(i => part.MixColours?[i] is { } colour
+                ? new Color((float)colour.X, (float)colour.Y, (float)colour.Z, (float)colour.W) : plain).ToArray();
+        }
+        else if (part.VertexTint is { } tint && tint.Count == part.Positions.Count)
+            colors = tint.Select(colour => new Color((float)colour.X, (float)colour.Y, (float)colour.Z)).ToArray();
         var arrays = new Godot.Collections.Array();
         arrays.Resize((int)Mesh.ArrayType.Max);
         arrays[(int)Mesh.ArrayType.Vertex] = vertices;
         var indices = part.Indices.ToArray();
-        // BFRES actor meshes face counterclockwise. Godot culls the opposite side.
+        // BFRES actor meshes and the terrain face counterclockwise. Godot culls the opposite side.
         if (reverseWinding)
             for (int i = 0; i + 2 < indices.Length; i += 3)
                 (indices[i + 1], indices[i + 2]) = (indices[i + 2], indices[i + 1]);
@@ -1178,6 +1453,7 @@ public static partial class ProjectEmitter
 
     static Image? Picture(CompressedTexture image, LoadReport report)
     {
+        image = SeeThrough.ForGodot(image);
         var format = image.Codec switch
         {
             GpuCodec.Bc7 => Image.Format.BptcRgba,

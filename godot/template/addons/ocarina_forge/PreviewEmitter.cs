@@ -39,7 +39,6 @@ public static partial class ProjectEmitter
                 if (!textures.TryGetValue(part.Texture, out var texture))
                     textures.Add(part.Texture, texture = PreviewPicture(image, report));
                 material.AlbedoTexture = texture;
-                material.AlbedoTextureForceSrgb = image.Srgb;
             }
             if (material.AlbedoTexture is null)
             {

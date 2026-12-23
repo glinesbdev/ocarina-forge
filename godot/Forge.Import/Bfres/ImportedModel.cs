@@ -2,6 +2,7 @@ namespace OcarinaForge.Import;
 
 public readonly record struct Vec2(double U, double V);
 public readonly record struct Vec3(double X, double Y, double Z);
+public readonly record struct Vec4(double X, double Y, double Z, double W);
 
 public sealed class ImportedPart
 {
@@ -23,10 +24,32 @@ public sealed class ImportedPart
     public bool DoubleSided { get; init; } = true;
     public List<(string Sampler, string Texture)> Binds { get; init; } = new();
     public string OmitReason { get; set; } = "";
+    /// <summary>Linear colour the base picture is multiplied by. Null when the material has none.</summary>
+    public Vec3? Tint { get; set; }
+    /// <summary>The same, per vertex, from 0 to 1.</summary>
+    public List<Vec3>? VertexTint { get; set; }
+    /// <summary>
+    /// Where the material is bare metal, and how rough it is, both in red. Empty for one with no metal on it. The base
+    /// picture of a metal is nearly white, since what it reflects gives it its look.
+    /// </summary>
+    public string Metalness { get; set; } = "";
+    public string Roughness { get; set; } = "";
+    /// <summary>
+    /// The material's other pictures and what it does with them. Null for a plain or tinted picture. The tint above is
+    /// for drawing the part without them.
+    /// </summary>
+    public MaterialMix? Mix { get; set; }
+    /// <summary>
+    /// What <see cref="Mix"/> reads per vertex, from 0 to 1: the first vertex colour's red, green and blue, and the
+    /// second one's red.
+    /// </summary>
+    public List<Vec4>? MixColours { get; set; }
     /// <summary>Second MaterialAlb index. -1 means there is no blend partner.</summary>
     public List<int>? MaterialLayerB { get; set; }
     /// <summary>Blend toward <see cref="MaterialLayerB"/>, 0 on material A.</summary>
     public List<float>? MaterialBlend { get; set; }
+    /// <summary>0, 1 or 2 per vertex, all different in a ground triangle: how the shader tells its corners apart.</summary>
+    public List<int>? MaterialCorner { get; init; }
     public string Helper { get; init; } = "";
     public bool Water { get; init; }
     /// <summary>Bone indices and weights per vertex, in skeleton order. Null when the shape is not skinned.</summary>
@@ -139,6 +162,7 @@ public static class ShapeFilter
             ("collision", "collision mesh is not drawn"),
             ("collider", "collision mesh is not drawn"),
             ("impostor", "impostor is not drawn"),
+            ("cubemaponly", "cubemap mesh is not drawn"),
         })
         {
             if (compact.Contains(word, StringComparison.Ordinal)) return reason;
