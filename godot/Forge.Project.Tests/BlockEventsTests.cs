@@ -278,6 +278,8 @@ public sealed class BlockEventsTests : IDisposable
             BlockValues.Change("mask", "Armor_Child_Mask_Bunny", "wear", "") })
             Assert.Equal(RowBadge.Preview, Blocks.BadgeOf(Row(unseen)));
         Assert.Equal(RowBadge.Proven, Blocks.BadgeOf(Row(Blocks.Log("{shield}"))));
+        Assert.Equal(RowBadge.Proven, Blocks.BadgeOf(Row(wear) with { And = [new BlockCondition("shield", "", "eq", "Weapon_Shield_Hylian")] }));
+        Assert.Equal(RowBadge.Preview, Blocks.BadgeOf(Row(wear) with { And = [new BlockCondition("sword", "", "eq", "Weapon_Sword_Master")] }));
         Assert.Equal(RowBadge.Preview, Blocks.BadgeOf(Row(Blocks.Log("{sword}"))));
     }
 
