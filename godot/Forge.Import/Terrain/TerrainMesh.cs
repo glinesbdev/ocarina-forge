@@ -19,6 +19,10 @@ public static class TerrainMesh
     const double BakedVertexSpacing = 2;
     /// <summary>A square beside a hole that falls more than this many times its width has a corner whose height means nothing.</summary>
     const double RimFall = 10;
+    /// <summary>A drawn cell that leaves the ground by more than this part of its width is drawn from more heights.</summary>
+    const double SteepPart = 0.25;
+    /// <summary>Its squares are not made smaller than this, or a high cliff would take every height there is.</summary>
+    const double SteepM = 0.9;
     static readonly int[] Steps = { 8, 16, 32, 64 };
 
     public sealed class Tile
@@ -350,13 +354,22 @@ public static class TerrainMesh
                     indices.Add(bot0); indices.Add(bot1); indices.Add(top1);
                 }
             }
-            // What is left of a cell with a hole in it, sample by sample. The heights in a hole mean nothing, so the
-            // cell's own corners cannot be drawn between.
-            void Cut(int row, int col)
+            var stepOf = new Dictionary<(int, int), int>();
+            // How many samples wide the squares are that a cell is drawn in: one where it has a hole.
+            int StepOf(int row, int col)
+            {
+                if (stepOf.TryGetValue((row, col), out int known)) return known;
+                return stepOf[(row, col)] = Open(job, row, col) ? 1 : SquaresFor(job, row, col, scale, heightScale);
+            }
+            // A cell in squares smaller than itself: a steep one, or what is left of one with a hole in it. The heights
+            // in a hole mean nothing, so that cell's own corners cannot be drawn between.
+            void Cut(int row, int col, int step)
             {
                 int left = job.Samples[col], top = job.Samples[row], right = job.Samples[col + 1], bottom = job.Samples[row + 1];
                 var points = new Dictionary<(int, int), int>();
-                bool Whole(int r, int c) => job.Keep.Contains((r, c)) && !Open(job, r, c);
+                var own = new Dictionary<(int, int), int>();
+                int Beside(int r, int c) => job.Keep.Contains((r, c)) ? StepOf(r, c) : 0;
+                bool Whole(int r, int c) => Beside(r, c) == right - left;
                 bool west = Whole(row, col - 1), east = Whole(row, col + 1), north = Whole(row - 1, col), south = Whole(row + 1, col);
                 int Point(int sx, int sz)
                 {
@@ -376,6 +389,13 @@ public static class TerrainMesh
                         if (sx == right) return points[(sx, sz)] = Vert(edge, col + 1);
                         return points[(sx, sz)] = Along(Vert(edge, col), Vert(edge, col + 1), (sx - left) / (double)(right - left), sx, sz);
                     }
+                    // Along a cell drawn in larger squares than this one it keeps to the edges of those.
+                    int beside = sx == left ? Beside(row, col - 1) : sx == right ? Beside(row, col + 1) : 0;
+                    if (beside > step && (sz - top) % beside is > 0 and var down)
+                        return points[(sx, sz)] = Along(Point(sx, sz - down), Point(sx, sz - down + beside), down / (double)beside, sx, sz);
+                    beside = sz == top ? Beside(row - 1, col) : sz == bottom ? Beside(row + 1, col) : 0;
+                    if (beside > step && (sx - left) % beside is > 0 and var over)
+                        return points[(sx, sz)] = Along(Point(sx - over, sz), Point(sx - over + beside, sz), over / (double)beside, sx, sz);
                     return points[(sx, sz)] = Ground(sx, sz);
                 }
                 int Along(int from, int to, double part, int sx, int sz)
@@ -386,32 +406,36 @@ public static class TerrainMesh
                     straight.Add((index, from, to, part));
                     return index;
                 }
+                int Own(int sx, int sz) => own.TryGetValue((sx, sz), out int existing) ? existing
+                    : own[(sx, sz)] = Corner(Point(sx, sz), ((sz - top) / step + 2 * ((sx - left) / step)) % 3);
                 bool Known(int sx, int sz) => float.IsFinite(job.Tile.Heights[sz * Size + sx]);
                 double Fall(int sx, int sz)
                 {
-                    double[] at = [positions[Point(sx, sz)].Y, positions[Point(sx + 1, sz)].Y, positions[Point(sx, sz + 1)].Y, positions[Point(sx + 1, sz + 1)].Y];
+                    double[] at = [positions[Point(sx, sz)].Y, positions[Point(sx + step, sz)].Y, positions[Point(sx, sz + step)].Y, positions[Point(sx + step, sz + step)].Y];
                     return at.Max() - at.Min();
                 }
-                for (int z = top; z < bottom; z++)
-                for (int x = left; x < right; x++)
+                for (int z = top; z < bottom; z += step)
+                for (int x = left; x < right; x += step)
                 {
-                    if (job.Holes![z * Size + x] || !Known(x, z) || !Known(x + 1, z) || !Known(x, z + 1) || !Known(x + 1, z + 1)) continue;
-                    if (CountHoles(job.Holes, x - 1, z - 1, x + 2, z + 2) > 0 && Fall(x, z) > RimFall * Math.Abs(job.Tile.Edge * scale) / (Size - 1)) continue;
-                    // A corner of a whole cell keeps that cell's place among the three, so a square has its own points.
-                    int p = Corner(Point(x, z), 0), q = Corner(Point(x + 1, z), 2), r = Corner(Point(x, z + 1), 1), s = Corner(Point(x + 1, z + 1), 0);
+                    if (!Known(x, z) || !Known(x + step, z) || !Known(x, z + step) || !Known(x + step, z + step)) continue;
+                    // A cell with a hole in it has squares of one sample.
+                    if (job.Holes is { } holes && (holes[z * Size + x]
+                        || CountHoles(holes, x - 1, z - 1, x + 2, z + 2) > 0 && Fall(x, z) > RimFall * Math.Abs(job.Tile.Edge * scale) / (Size - 1))) continue;
+                    // A corner of a whole cell keeps that cell's place among the three, so this cell has its own points.
+                    int p = Own(x, z), q = Own(x + step, z), r = Own(x, z + step), s = Own(x + step, z + step);
                     FaceUp(p, r, q);
                     FaceUp(q, r, s);
                     if (z == 0) SkirtEdge(p, q, "-z");
-                    if (z == Size - 2) SkirtEdge(r, s, "+z");
+                    if (z + step == Size - 1) SkirtEdge(r, s, "+z");
                     if (x == 0) SkirtEdge(p, r, "-x");
-                    if (x == Size - 2) SkirtEdge(q, s, "+x");
+                    if (x + step == Size - 1) SkirtEdge(q, s, "+x");
                 }
             }
             foreach (var (row, col) in job.Keep)
             {
-                if (Open(job, row, col))
+                if (StepOf(row, col) is var step && step < job.Samples[col + 1] - job.Samples[col])
                 {
-                    Cut(row, col);
+                    Cut(row, col, step);
                     continue;
                 }
                 int a = Vert(row, col);
@@ -533,6 +557,40 @@ public static class TerrainMesh
             }
         }
         return any ? holes : null;
+    }
+
+    /// <summary>
+    /// The largest squares, in samples, that keep a cell near its tile's ground, down to about a metre. On flat ground the cell itself; a cliff
+    /// drawn from a height every few metres would be a row of teeth.
+    /// </summary>
+    static int SquaresFor(Job job, int row, int col, double scale, double heightScale)
+    {
+        int left = job.Samples[col], top = job.Samples[row], width = job.Samples[col + 1] - left;
+        var heights = job.Tile.Heights;
+        for (int z = top; z <= top + width; z++)
+        for (int x = left; x <= left + width; x++)
+            if (!float.IsFinite(heights[z * Size + x])) return width;
+        double sample = Math.Abs(job.Tile.Edge * scale) / (Size - 1);
+        double allowed = SteepPart * width * sample / Math.Abs(heightScale);
+        int step = width;
+        while (step > 1 && step / 2 * sample >= SteepM && !Near(step)) step /= 2;
+        return step;
+
+        bool Near(int step)
+        {
+            for (int z = top; z <= top + width; z++)
+            for (int x = left; x <= left + width; x++)
+            {
+                int x0 = Math.Min(x - (x - left) % step, left + width - step), z0 = Math.Min(z - (z - top) % step, top + width - step);
+                double u = (x - x0) / (double)step, v = (z - z0) / (double)step;
+                double a = heights[z0 * Size + x0], b = heights[z0 * Size + x0 + step];
+                double c = heights[(z0 + step) * Size + x0], d = heights[(z0 + step) * Size + x0 + step];
+                // The two triangles of a square meet between b and c.
+                double drawn = u + v <= 1 ? a + (b - a) * u + (c - a) * v : d + (c - d) * (1 - u) + (b - d) * (1 - v);
+                if (Math.Abs(drawn - heights[z * Size + x]) > allowed) return false;
+            }
+            return true;
+        }
     }
 
     /// <summary>Whether a drawn cell has a hole in it, or touches one.</summary>

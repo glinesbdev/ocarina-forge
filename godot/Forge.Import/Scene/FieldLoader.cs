@@ -370,8 +370,7 @@ public static class FieldLoader
         }
         var used = new[] { part.MaterialLayers, part.MaterialLayerB, finer?.MaterialLayers, finer?.MaterialLayerB }
             .SelectMany(source => source ?? []).Where(layer => layer >= 0).Distinct().ToList();
-        string path = dump.Exists("Tex/MaterialAlb.bntx.zs") ? "Tex/MaterialAlb.bntx.zs"
-            : dump.Exists("Tex/MaterialAlb.bntx") ? "Tex/MaterialAlb.bntx" : "";
+        string path = GroundPictures.File(dump);
         if (path.Length > 0) field.TerrainSources.Add(path);
         if (path.Length == 0)
         {

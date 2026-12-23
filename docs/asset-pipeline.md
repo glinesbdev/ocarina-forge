@@ -78,7 +78,7 @@ The map plan also tracks Hyrule Field's stitched navigation bakes and their Godo
 
 - A file whose shape tables do not confirm the palette has its skin index chosen by a score. A reading that does not move the sampled bones can win while the mesh still sits on the wrong bone. No model in the dump is in that case. `skin-check` passing is not a look at the mesh.
 - `.bfres.mc` models are not read.
-- Importer ids are `godot-project-7` (manifest) and `godot-spike-19` (viewer cache). A skin or mesh change that forgets to bump the id, or an output version in `ProjectPlan`, leaves the previous Godot files in place. Every model carries `ProjectPlan.TintVersion` and rigged ones `ProjectPlan.RigVersion`, and a build imports the ones from before it again without rewriting their maps.
+- Importer ids are `godot-project-7` (manifest) and `godot-spike-21` (viewer cache). A skin or mesh change that forgets to bump the id, or an output version in `ProjectPlan`, leaves the previous Godot files in place. Every model carries `ProjectPlan.TintVersion` and rigged ones `ProjectPlan.RigVersion`, and a build imports the ones from before it again without rewriting their maps.
 - Playback at 30 fps, linear samples of cubic curves, and the dropped retarget scale will drift from the game on a long clip.
 - The stem search opens at most eight files. A shared albedo whose name shares no 6-character stem still misses.
 - Terrain size is capped at a long edge of 1024. The in-game textures are larger.

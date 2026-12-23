@@ -26,7 +26,7 @@ public sealed record MaterialMix
     public required MixKind Kind { get; init; }
     /// <summary>The picture laid over the base one, such as moss. Empty when there is none.</summary>
     public string Over { get; init; } = "";
-    /// <summary>The heights of the two pictures, in blue. Without one it counts as 0.5.</summary>
+    /// <summary>The heights of the two pictures, in blue, or in alpha when it is a ground picture. Without one it counts as 0.5.</summary>
     public string BaseHeight { get; init; } = "";
     public string OverHeight { get; init; } = "";
     /// <summary>Where the dirt is, or for <see cref="MixKind.Painted"/> where the paint is, in red.</summary>
@@ -84,7 +84,7 @@ public sealed record MaterialMix
             MixKind? kind = graph switch
             {
                 "2486371964" => MixKind.Dirt,
-                "4260383445" or "241563724" => MixKind.Blend,
+                "4260383445" or "241563724" or "176268057" or "1308668942" => MixKind.Blend,
                 "1967602002" or "2819834584" => MixKind.BlendDirt,
                 "2930859018" => MixKind.BlendDirtEdges,
                 "1953008850" => MixKind.BlendPatches,
@@ -107,12 +107,13 @@ public sealed record MaterialMix
             {
                 string over = picture("_a1");
                 if (over.Length == 0) return null;
+                string low = picture("_a0");
                 mix = mix with
                 {
                     Over = over,
                     // This one compares the upper height with a flat middle.
-                    BaseHeight = graph == "241563724" ? "" : First("_rah0", "_rmh0"),
-                    OverHeight = First("_rah1", "_rmh1"),
+                    BaseHeight = graph == "241563724" ? "" : GroundPictures.Is(low) ? low : First("_rah0", "_rmh0"),
+                    OverHeight = GroundPictures.Is(over) ? over : First("_rah1", "_rmh1"),
                     BaseTint = colours[1], OverTint = colours[0], OverUv = Uv(1),
                     Blend = new Vec4(scalars[0], Math.Clamp(scalars[1], 0.01, 1), scalars[2], scalars[3]),
                 };

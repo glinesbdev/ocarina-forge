@@ -7,6 +7,20 @@ namespace OcarinaForge.Project.Tests;
 public class ProjectPlanTests
 {
     [Fact]
+    public void AChangedGroundArrayChangesTheHashOfItsPictures()
+    {
+        string root = SyntheticDump.Write(Temp("ground-hash")), array = Path.Combine(root, "romfs", "Tex", "MaterialAlb.bntx");
+        File.WriteAllBytes(array, [1, 2, 3]);
+        var dump = DumpFolder.Open(root);
+        string first = SourceHash.Of(dump, ["Tex/MaterialAlb.bntx#1"]);
+        Assert.Equal(first, SourceHash.Of(dump, ["Tex/MaterialAlb.bntx#1"]));
+        Assert.NotEqual(first, SourceHash.Of(dump, ["Tex/MaterialAlb.bntx#2"]));
+        File.WriteAllBytes(array, [1, 2, 4]);
+        File.SetLastWriteTimeUtc(array, DateTime.UtcNow.AddMinutes(1));
+        Assert.NotEqual(first, SourceHash.Of(dump, ["Tex/MaterialAlb.bntx#1"]));
+    }
+
+    [Fact]
     public void MatchingPlacementsShareAnAreaButDifferentLinksStayAgeSpecific()
     {
         string root = SyntheticDump.Write(Temp("age-map"));

@@ -204,7 +204,7 @@ public static class ActorLooks
     /// </summary>
     public static List<string> Textures(ImportedModel model) =>
         model.Parts.SelectMany(part => part.Binds.Select(bind => bind.Texture).Append(part.Texture).Append(part.OverlayTexture))
-            .Where(name => name.Length > 0).Distinct(StringComparer.Ordinal)
+            .Where(name => name.Length > 0 && !GroundPictures.Is(name)).Distinct(StringComparer.Ordinal)
             .OrderBy(name => Kind(name) != "colour").ThenBy(name => name, StringComparer.Ordinal).ToList();
 
     /// <summary>

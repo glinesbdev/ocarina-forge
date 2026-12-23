@@ -25,11 +25,13 @@ public static class LayeredShaderText
         uniform vec3 over_tint = vec3(1.0);
         uniform vec3 over_u = vec3(1.0, 0.0, 0.0);
         uniform vec3 over_v = vec3(0.0, 1.0, 0.0);
-        // Heights are in blue. A material without one gets a flat middle.
+        // Heights are in blue, or in the alpha of a ground picture. A material without one gets a flat middle.
         uniform sampler2D base_height : repeat_enable, filter_linear_mipmap;
         uniform sampler2D over_height : repeat_enable, filter_linear_mipmap;
         uniform bool use_base_height = false;
         uniform bool use_over_height = false;
+        uniform bool base_height_in_alpha = false;
+        uniform bool over_height_in_alpha = false;
         // Threshold, softness, and how far the upper height and the painted mask move the threshold.
         uniform vec4 blend = vec4(0.5, 0.2, 0.0, 0.0);
 
@@ -70,8 +72,10 @@ public static class LayeredShaderText
             vec3 colour = texture(base_picture, base_at).rgb * base_tint;
             if (use_over) {
                 vec2 over_at = vec2(dot(over_u, at), dot(over_v, at));
-                float low = use_base_height ? texture(base_height, base_at).b : 0.5;
-                float high = use_over_height ? texture(over_height, over_at).b : 0.5;
+                vec4 low_picture = texture(base_height, base_at);
+                vec4 high_picture = texture(over_height, over_at);
+                float low = use_base_height ? (base_height_in_alpha ? low_picture.a : low_picture.b) : 0.5;
+                float high = use_over_height ? (over_height_in_alpha ? high_picture.a : high_picture.b) : 0.5;
                 float edge = blend.x + (high - 0.5) * blend.z + (COLOR.r - 0.5) * blend.w;
                 colour = mix(texture(over_picture, over_at).rgb * over_tint, colour, above(low, edge, blend.y));
                 if (use_patches) {
