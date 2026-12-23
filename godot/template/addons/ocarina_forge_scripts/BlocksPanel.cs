@@ -513,12 +513,14 @@ public partial class BlocksPanel : HSplitContainer
             string name = input.Name.Trim();
             var line = new ForgeRow(ForgeRole.Then, "with") { JoinNext = true };
             line.First.AddChild(new Label { Text = name });
-            var use = Blocks.UsesOf(function!, name, _rows).FirstOrDefault();
+            var uses = Blocks.UsesOf(function!, name, _rows);
+            var use = uses.FirstOrDefault();
             var value = new LineEdit
             {
                 Text = action.Inputs?.GetValueOrDefault(input.Name) ?? "", Name = "Given", SizeFlagsHorizontal = SizeFlags.ExpandFill,
                 PlaceholderText = input.Value.Trim().Length > 0 ? $"{input.Value.Trim()}, if left empty" : use?.Number == true ? "a number" : "a value",
-                TooltipText = $"What {name} is when this rule runs {function!.When.Arg.Trim()}.",
+                TooltipText = $"What {name} is when this runs {function!.When.Arg.Trim()}: a value, or one read then, such as what the rule's event brought. "
+                    + "Type {{ to see those that fit.",
             };
             line.Second.AddChild(value);
             box.AddChild(line);
@@ -535,7 +537,7 @@ public partial class BlocksPanel : HSplitContainer
                 "worn" => () => BlockValues.WearableFor(use.Of).Select(entry => (entry.Name, entry.Note, false)),
                 _ => () => [],
             };
-            FlagSuggest.AttachNames(value, "GivenList", () => host.Inputs().Concat(names()), () => Try(host.Commit));
+            FlagSuggest.AttachNames(value, "GivenList", () => host.Inputs().Concat(Blocks.LiveFor(host.Kind, uses).Select(live => ("{" + live.Hole + "}", live.Words, false))).Concat(names()), () => Try(host.Commit));
             WireBox(value, host.Commit, host.Preview, host.Focus);
         }
     }

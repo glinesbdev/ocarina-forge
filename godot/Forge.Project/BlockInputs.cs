@@ -10,8 +10,10 @@ public sealed record InputUse(string Kind, string Of = "")
 
 /// <summary>
 /// A function's inputs: names on its card that its boxes use as <c>{amount}</c>, whole in a box or anywhere in a log line, and
-/// that each <c>run</c> action gives a value. The values are fixed ones (or, in a function, one of its own inputs passed on), so
-/// what a rule gives is checked here, at every place the function uses it, as if it had been typed there.
+/// that each <c>run</c> action gives a value. A fixed value (or, in a function, one of its own inputs passed on) is checked here,
+/// at every place the function uses it, as if it had been typed there. A live one, what the rule's event brought or a value of
+/// the game read then (<c>{amount}</c>, <c>{hearts}</c>: a log line's holes), is checked for what it is, a number or the name
+/// of what the function needs, and the generated helpers keep its size in bounds when they run.
 /// </summary>
 public static partial class Blocks
 {
@@ -50,7 +52,7 @@ public static partial class Blocks
     /// </summary>
     static BlockRow MapBoxes(BlockRow row, Func<string, InputUse, string> change)
     {
-        var number = new InputUse("number");
+        InputUse number = new("number"), hearts = new("number", "hearts");
         return row with { And = [.. row.And.Select(Test)], Then = [.. row.Then.Select(Action)] };
 
         BlockCondition Test(BlockCondition item)
@@ -59,7 +61,7 @@ public static partial class Blocks
             string arg = item.Subject is "flag" or "item" ? change(item.Arg, new InputUse(item.Subject)) : item.Arg;
             if (item.Subject is "map" or "age") return item with { Value = change(item.Value, new InputUse(item.Subject)) };
             if (BlockValues.SlotOf(item.Subject) is not null) return item with { Value = change(item.Value, new InputUse("worn", item.Subject)) };
-            return item with { Arg = arg, Value = NeedsNumber(item.Op) ? change(item.Value, number) : item.Value };
+            return item with { Arg = arg, Value = NeedsNumber(item.Op) ? change(item.Value, item.Subject is "hearts" or "max-hearts" ? hearts : number) : item.Value };
         }
 
         BlockAction Action(BlockAction action) => action.Kind switch
@@ -79,7 +81,7 @@ public static partial class Blocks
                 Number = action.Text == "shown" ? action.Number : change(action.Number, number),
                 Within = action is { Which: "near", Within: { } within } ? change(within, number) : action.Within,
             },
-            "link" => action with { Number = change(action.Number, number) },
+            "link" => action with { Number = change(action.Number, action.Name == "hearts" ? hearts : number) },
             "run" => action with { Inputs = action.Inputs?.ToDictionary(entry => entry.Key, entry => change(entry.Value, new InputUse("passed", action.Name + "\n" + entry.Key))) },
             _ => action,
         };
@@ -172,14 +174,20 @@ public static partial class Blocks
             }
         }
         var unknown = new List<string>();
-        MapBoxes(row, (text, _) =>
+        var given = new List<string>();
+        MapBoxes(row, (text, use) =>
         {
-            if (InputOf(text) is { } name && !(function && FindInput(row, name) is not null) && !unknown.Contains(name)) unknown.Add(name);
+            if (InputOf(text) is not { } name || (function && FindInput(row, name) is not null)) return text;
+            // (what a function is given can be what the event brought, or what the game has then)
+            if (use.Kind != "passed") { if (!unknown.Contains(name)) unknown.Add(name); }
+            else if (!AllHolesOf(row.When.Kind).Contains(name) && !given.Contains(name)) given.Add(name);
             return text;
         });
+        foreach (string name in given)
+            problems.Add($"{{{name}}} is not known here: give {string.Join(", ", row.AllInputs.Select(input => input.Name.Trim()).Concat(AllHolesOf(row.When.Kind)).Select(item => "{" + item + "}"))}, or a value itself.");
         foreach (string name in unknown)
             problems.Add(function ? $"{{{name}}} is no input of this function: add it with Add an input."
-                : $"{{{name}}} in a box is for a function's inputs: a rule has none, so write the value itself.");
+                : $"{{{name}}} in a box is for a function's inputs: a rule has none, so write the value itself, or give it to a function that takes it.");
         return problems;
     }
 
@@ -206,7 +214,15 @@ public static partial class Blocks
             foreach (var input in function.AllInputs)
             {
                 string value = values[InputId(input.Name)];
-                if (value.Length == 0) { problems.Add($"Say what {input.Name.Trim()} is for {function.When.Arg.Trim()}."); sound = false; }
+                if (IsLive(value, row))
+                {
+                    if (LiveProblem(row.When.Kind, InputOf(value)!, UsesOf(function, input.Name, rows), input.Name.Trim()) is { } wrong)
+                    {
+                        problems.Add($"{input.Name.Trim()} for {function.When.Arg.Trim()}: {wrong}");
+                        sound = false;
+                    }
+                }
+                else if (value.Length == 0) { problems.Add($"Say what {input.Name.Trim()} is for {function.When.Arg.Trim()}."); sound = false; }
                 else if (InputOf(value) is null && (value.Contains('{') || value.Contains('}')))
                 {
                     problems.Add($"{input.Name.Trim()} for {function.When.Arg.Trim()}: write one value, or one input of this function alone, such as {{amount}}.");
@@ -219,12 +235,12 @@ public static partial class Blocks
                 }
             }
             // (an input passed on has its value only where a rule runs this one: it is checked there)
-            if (!sound || values.Values.Any(value => InputOf(value) is not null)) continue;
+            if (!sound || values.Values.Any(value => InputOf(value) is not null && !IsLive(value, row))) continue;
             Unfold([action], rows, (run, filled) =>
             {
                 if (FunctionOf(rows, run.Name) is { } there && broken(there)) return;
                 string with = string.Join(", ", ValuesOf(run, filled).Select(entry => $"{entry.Key} {entry.Value}"));
-                if (with.Length > 0) problems.AddRange(CheckRow(filled).Select(text => $"{filled.When.Arg.Trim()} with {with}: {text}"));
+                if (with.Length > 0) problems.AddRange(CheckRow(WithSamples(filled)).Select(text => $"{filled.When.Arg.Trim()} with {with}: {text}"));
             });
         }
         return [.. problems.Distinct()];
@@ -241,6 +257,80 @@ public static partial class Blocks
             else if (uses.Any(use => use.Number) && input.Value.Trim().Length > 0 && !ValidNumber(input.Value, out _)) problems.Add($"{input.Name.Trim()} is a number, not {input.Value.Trim()}.");
         }
         return problems;
+    }
+
+    // ---- live values: what the event brought, and what the game has then ----
+
+    /// <summary>Whether a value given to an input is a hole read when the rule runs, and not an input of the function that gives it.</summary>
+    static bool IsLive(string value, BlockRow row) =>
+        InputOf(value) is { } name && FindInput(row, name) is null && AllHolesOf(row.When.Kind).Contains(name);
+
+    /// <summary>The live values a row gives the functions it runs, each once.</summary>
+    static List<string> LiveIn(BlockRow row) =>
+        [.. row.Then.Where(action => action.Kind == "run").SelectMany(action => action.Inputs?.Values ?? Enumerable.Empty<string>())
+            .Where(value => IsLive(value, row)).Select(value => InputOf(value)!).Distinct()];
+
+    static EventField? EventHole(string kind, string hole) => BlockEvents.For(kind).Fields.FirstOrDefault(field => field.Hole == hole);
+
+    static bool LiveNumber(string kind, string hole) => EventHole(kind, hole)?.Number ?? hole is "hearts" or "maxHearts" or "rupees" or "magic";
+
+    /// <summary>Whether a live number counts life points, 4 to one of Link's hearts.</summary>
+    static bool LifePoints(string kind, string hole) => EventHole(kind, hole) is not null && hole is "amount" or "life";
+
+    /// <summary>What a live name can be used as. The rest (whose hit, what it was hit with, an actor's key) are words for a log line only.</summary>
+    static bool Names(string hole, InputUse use) => hole switch
+    {
+        "item" or "now" or "was" or "blocker" => use.Kind is "item" or "worn",
+        "sword" or "shield" or "tunic" => use.Kind == "item" || use == new InputUse("worn", hole),
+        "file" or "source" or "owner" => use.Kind == "actor",
+        "map" or "from" => use.Kind == "map",
+        "flag" or "age" => use.Kind == hole,
+        _ => false,
+    };
+
+    /// <summary>Why a live value cannot be what a function uses an input for; null when it can.</summary>
+    static string? LiveProblem(string kind, string hole, IReadOnlyList<InputUse> uses, string input)
+    {
+        bool number = LiveNumber(kind, hole);
+        if (uses.FirstOrDefault(use => use.Number != number) is { } other)
+            return number ? $"{{{hole}}} is a number, and {input} is used as {UseWords(other)}." : $"{{{hole}}} is a name, and {input} is a number.";
+        if (!number && uses.FirstOrDefault(use => !Names(hole, use)) is { } unlike) return $"{{{hole}}} is not {UseWords(unlike)}.";
+        if (LifePoints(kind, hole) && uses.Any(use => use.Of == "hearts") && uses.Any(use => use.Of != "hearts"))
+            return $"{{{hole}}} counts life points, 4 to a heart, and {input} is used both for hearts and for another number: make it two inputs.";
+        return null;
+    }
+
+    static string UseWords(InputUse use) => use.Kind switch
+    {
+        "item" => "an item", "actor" => "an actor's file", "flag" => "a flag", "map" => "a map", "age" => "Link's age",
+        "worn" => $"Link's {use.Of}", _ => "a number",
+    };
+
+    /// <summary>The live values that a rule with this trigger can give an input used so, each with what it is.</summary>
+    public static List<(string Hole, string Words)> LiveFor(string kind, IReadOnlyList<InputUse> uses) =>
+        [.. AllHolesOf(kind).Where(hole => LiveProblem(kind, hole, uses, "") is null).Select(hole => (hole, LiveWords(kind, hole, uses)))];
+
+    static string LiveWords(string kind, string hole, IReadOnlyList<InputUse> uses)
+    {
+        if (EventHole(kind, hole) is not { } field) return (BlockValues.All.First(value => value.Hole == hole).Words) + " then";
+        string words = field.Words.Length > 0 ? field.Words : hole switch
+        {
+            "value" => "the flag's new value", "previous" => "the flag's value before", "flag" => "the flag", "map" => "the map",
+            "from" => "the map Link came from", "item" => "the item", "count" => "how many", "file" => "the actor's file", "key" => "the actor's key", _ => hole,
+        };
+        return !LifePoints(kind, hole) ? words : words + (uses.Any(use => use.Of == "hearts") ? ", in hearts" : ", in life points");
+    }
+
+    /// <summary>
+    /// The code that reads a live value where the rule runs. Life points given for hearts are made hearts, and a name the event
+    /// lacks (a fall has no attacker) is <c>none</c>, which nothing of the game is called.
+    /// </summary>
+    static string LiveCode(string kind, string hole, IReadOnlyList<InputUse> uses, string flag)
+    {
+        if (EventHole(kind, hole) is not { } field) return BlockValues.HoleCode(hole);
+        if (kind == "flag" && hole == "flag") return Quote(flag);
+        if (LifePoints(kind, hole) && uses.Any(use => use.Of == "hearts")) return field.Code + " / 4";
+        return hole is "from" or "source" or "owner" or "kind" or "with" ? $"{field.Code} ?? \"none\"" : field.Code;
     }
 
     // ---- the code ----
@@ -265,11 +355,18 @@ public static partial class Blocks
         $"function {FunctionId(function.When.Arg)}({string.Join(", ", function.AllInputs.Select(input => $"{InputId(input.Name)}: {(IsNumber(function, input.Name, rows) ? "number" : UsesOf(function, input.Name, rows).Count > 0 ? "string" : "string | number")}"))}) {{";
 
     /// <summary>The call of a function, its values in the order of its inputs.</summary>
-    static string RunCode(BlockAction run, IReadOnlyList<BlockRow> rows)
+    static string RunCode(BlockAction run, BlockRow row, IReadOnlyList<BlockRow> rows, string flag)
     {
         if (FunctionOf(rows, run.Name) is not { } function) return $"{FunctionId(run.Name)}();";
         var values = ValuesOf(run, function);
-        return $"{FunctionId(run.Name)}({string.Join(", ", function.AllInputs.Select(input => IsNumber(function, input.Name, rows) ? Number(values[InputId(input.Name)]) : NameCode(values[InputId(input.Name)])))});";
+        return $"{FunctionId(run.Name)}({string.Join(", ", function.AllInputs.Select(Value))});";
+
+        string Value(BlockInput input)
+        {
+            string value = values[InputId(input.Name)];
+            if (IsLive(value, row)) return LiveCode(row.When.Kind, InputOf(value)!, UsesOf(function, input.Name, rows), flag);
+            return IsNumber(function, input.Name, rows) ? Number(value) : NameCode(value);
+        }
     }
 
     // ---- changes ----

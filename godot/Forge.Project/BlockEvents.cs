@@ -199,7 +199,7 @@ public static class BlockEvents
         new("flag", "a game flag changes", Blocks.FlagChanges, "flag", true, "when({0}, (e) => {", "", "", "",
             "{0}", "New rule", "flag name", "The game's name for the flag, such as Shop_SelectItemIndex or PlayerStatus.Life.",
             "{flag}: {previous} -> {value}",
-            [new("value", "e.value"), new("previous", "e.previous"), new("flag", "")]),
+            [new("value", "e.value", Number: true), new("previous", "e.previous", Number: true), new("flag", "")]),
         new("map", "a map has loaded", Blocks.MapLoads, "map", false, "mapLoaded.on((e) => {", "", "", "e.map === {0}",
             "When {0} loads", "When a map loads", "any map",
             "The game's name for a map, with its age, such as KokiriForest_Child: pick one from the list. Empty means every map.",
@@ -208,7 +208,7 @@ public static class BlockEvents
         new("item", "Link gets an item", Blocks.ItemGranted, "item", false, "items.granted.on((e) => {", "", "", "e.item === {0}",
             "When Link gets {0}", "When Link gets an item", "any item", "The game's own name for an item, such as Item_Bomb. Empty means every item.",
             "got {count} of {item}",
-            [new("item", "e.item"), new("count", "e.count")]),
+            [new("item", "e.item"), new("count", "e.count", Number: true)]),
         new("equipment", "Link's equipment changes", Blocks.EquipmentChanges, "equipment", false, "items.equipmentChanged.on((e) => {", "", "",
             "(e.item ?? \"none\") === {0}",
             "When Link's equipment changes to {0}", "When Link's equipment changes", "to anything",
@@ -254,7 +254,7 @@ public static class BlockEvents
         new("function", "a rule runs this function", Blocks.FunctionRuns, "function", true, "", "", "", "",
             "Function {0}", "New function", "function's name",
             "A name of your own, such as heal Link. A rule runs it with the action \"run a function\". It cannot test or log what "
-            + "the rule's event brought (the hit's size, the item): only what any rule can read, and its own inputs.",
+            + "the rule's event brought (the hit's size, the item): only what any rule can read, and its own inputs, which the rule can give what its event brought ({amount}, {item}).",
             "the function ran", []),
     ];
 

@@ -1203,6 +1203,20 @@ public sealed class CharacterWorkspaceTests : IDisposable
         					var given_now = runner.find_child("Given", true, false)
         					if log_box.text != "greeted {times} times" or not with_input.contains("function greet(times:") or not with_input.contains('greet("7");') or given_now.text != "7":
         						fail("an input given another name is not called that everywhere: " + log_box.text + with_input)
+        				# A value read when it runs: offered in the box, picked from its list.
+        				var live_box = rule_cards(panel)[cards_before + 1].find_child("Given", true, false)
+        				if live_box != null:
+        					live_box.text = "{hea"
+        					live_box.text_changed.emit(live_box.text)
+        					await wait(5)
+        					var live_list = live_box.find_child("GivenList", true, false).get_child(0)
+        					if live_list.item_count != 1 or not live_list.get_item_text(0).begins_with("{hearts}"):
+        						fail("the box does not offer Link's hearts then: %d" % live_list.item_count)
+        					else:
+        						live_list.item_selected.emit(0)
+        						await wait(5)
+        						if not FileAccess.get_file_as_string(script_path).contains('greet(stat("life") / 4);'):
+        							fail("the value read then is not given: " + FileAccess.get_file_as_string(script_path))
         				var library_menu = panel.find_child("Library", true, false)
         				library_menu.about_to_popup.emit()
         				if library_menu.get_popup().get_item_text(0) != "Add my function":

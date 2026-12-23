@@ -10,11 +10,11 @@ namespace OcarinaForge.Project;
 public static partial class Blocks
 {
     public static readonly BlockKind FunctionRuns = new("function-runs", "a rule runs this function",
-        "a function of the generated script", "state.read", BlockStatus.Preview,
-        "A function of the mod's own, run in Longshot's fake game; not run in a game yet.");
+        "a function of the generated script", "state.read", BlockStatus.Proven,
+        "Run in a game by the owner (2026-12-23): functions, without and with inputs, did what their cards say.");
     public static readonly BlockKind RunFunction = new("run-function", "run a function",
-        "a call of a function of the generated script", "state.read", BlockStatus.Preview,
-        "Runs the function's conditions and actions there, in the rule's order; run in Longshot's fake game, not in a game yet.");
+        "a call of a function of the generated script", "state.read", BlockStatus.Proven,
+        "Runs the function's conditions and actions there, in the rule's order. Run in a game by the owner (2026-12-23), without and with inputs.");
 
     static readonly Regex FunctionName = new(@"^[A-Za-z][A-Za-z0-9_ ]{0,47}$", RegexOptions.Compiled);
 

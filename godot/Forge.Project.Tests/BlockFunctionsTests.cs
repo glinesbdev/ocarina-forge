@@ -248,7 +248,7 @@ public sealed class BlockFunctionsTests : IDisposable
         // In a rule's box a hole is no value, and in a function's only its own inputs are.
         Assert.Contains("a rule has none", Assert.Single(Blocks.ProblemsOf(Map(Hearts("add", "{amount}")))));
         Assert.Contains("{other} is no input of this function", Assert.Single(Blocks.ProblemsOf(Function("f", Hearts("add", "{other}")))));
-        Assert.Contains("a rule has none", Said(Give("heal", ("amount", "{much}"))));
+        Assert.Contains("{much} is not known here", Said(Give("heal", ("amount", "{much}"))));
         // A damage rule's actions give values too.
         var rule = Blocks.NewRule() with { Then = [Run("heal")] };
         Assert.Contains("Say what amount is for heal.", Blocks.AllProblems([heal], [rule])[1]);
@@ -336,10 +336,106 @@ public sealed class BlockFunctionsTests : IDisposable
         Assert.Equal("much", Assert.Single(BlockLibrary.Read(Library)[0].AllInputs).Name);
     }
 
+    static BlockRow On(string kind, string arg, params BlockAction[] then) => new(new BlockTrigger(kind, arg), new ValueCondition("any", "0"), [], [.. then]);
+    static BlockRow Heal => Taking(Function("heal", Hearts("add", "{much}")), new BlockInput("much"));
+
+    [Fact]
+    public void ARuleGivesAFunctionWhatItsEventBrought()
+    {
+        // A hit's size counts quarter hearts: given for hearts it is made hearts, for another number it is as it is.
+        var hurt = Taking(Function("hurt", new BlockAction("actor", "health", "{who}", "{much}", "sub")), new("who"), new("much"));
+        var code = Blocks.Compile([On("hit", "", Give("heal", ("much", "{amount}")), Give("hurt", ("who", "{file}"), ("much", "{amount}"))), Heal, hurt]);
+        Assert.All(code.Problems, Assert.Empty);
+        Assert.Contains("  heal(e.amount / 4);\n  hurt(e.file, e.amount);\n", code.Text);
+        Assert.Contains("amount = Math.max(0, Math.round(amount));", code.Helpers);
+        // With fixed values only, the helpers are as they were.
+        Assert.DoesNotContain("Math.max(0, Math.round(amount))", Blocks.Compile([Map(Give("heal", ("much", "1"))), Heal]).Helpers);
+        // A name the event may lack, the flag's own name, and values any rule or function can read.
+        var say = Taking(Function("say", Blocks.Log("{what}")), new BlockInput("what"));
+        string Call(BlockRow row) => Blocks.Compile([row, say, Heal]).Text;
+        Assert.Contains("say(e.sourceType ?? \"none\");", Call(On("link-hit", "", Give("say", ("what", "{source}")))));
+        Assert.Contains("say(\"Shop_Flag\");", Call(On("flag", "Shop_Flag", Give("say", ("what", "{flag}")))));
+        Assert.Contains("say(e.value);", Call(On("flag", "Shop_Flag", Give("say", ("what", "{value}")))));
+        Assert.Contains("import { changeLink, stat } from", Call(Map(Give("heal", ("much", "{hearts}")))));
+        Assert.Contains("heal(stat(\"life\") / 4);", Call(Map(Give("heal", ("much", "{hearts}")))));
+        Assert.Contains("heal(stat(\"rupees\"));", Call(Function("f", Give("heal", ("much", "{rupees}")))));
+        Assert.Contains("import { changeLink, worn } from", Call(On("link-blocks", "", Give("say", ("what", "{blocker}")))));
+        // Through two functions, and from a damage rule's other actions.
+        var both = Taking(Function("both", Give("heal", ("much", "{x}"))), new BlockInput("x"));
+        Assert.Contains("both(e.amount / 4);", Blocks.Compile([On("link-hit", "", Give("both", ("x", "{amount}"))), both, Heal]).Text);
+        Assert.Contains("heal(e.amount / 4);", Blocks.Compile([Heal], [Blocks.NewRule() with { Then = [Give("heal", ("much", "{amount}"))] }]).Text);
+        // Said to be not run in a game yet, where the function with a fixed value is.
+        Assert.Contains(Blocks.Unconfirmed(On("hit", "", Give("heal", ("much", "{amount}")))), said => said.StartsWith("{amount} given to a function", StringComparison.Ordinal));
+        Assert.Empty(Blocks.Unconfirmed(Map(Give("heal", ("much", "1")))));
+        Assert.Equal(RowBadge.Proven, Blocks.BadgeOf(Heal));
+    }
+
+    [Fact]
+    public void ALiveValueHasToBeWhatTheFunctionNeeds()
+    {
+        var gift = Taking(Function("gift", new BlockAction("give-item", Name: "{what}", Number: "{many}")), new("what"), new("many", "1"));
+        var mixed = Taking(Function("mixed", Hearts("add", "{n}"), new BlockAction("link", Name: "rupees", Number: "{n}", Op: "add")), new BlockInput("n"));
+        string Said(BlockRow row) => string.Join("\n", Blocks.AllProblems([row, gift, mixed, Heal])[0]);
+        Assert.Equal("", Said(On("item", "", Give("gift", ("what", "{item}"), ("many", "{count}")))));
+        Assert.Equal("what for gift: {count} is a number, and what is used as an item.", Said(On("item", "", Give("gift", ("what", "{count}")))));
+        Assert.Equal("many for gift: {item} is a name, and many is a number.", Said(On("item", "", Give("gift", ("what", "{item}"), ("many", "{item}")))));
+        Assert.Equal("what for gift: {with} is not an item.", Said(On("hit", "", Give("gift", ("what", "{with}")))));
+        Assert.Contains("make it two inputs", Said(On("hit", "", Give("mixed", ("n", "{amount}")))));
+        Assert.Equal("", Said(On("hit", "", Give("mixed", ("n", "{rupees}")))));
+        // What another trigger brings is not known here, and a hole in a rule's own box is still no value.
+        Assert.StartsWith("{amount} is not known here: give {map}, {from}, {hearts}", Said(Map(Give("heal", ("much", "{amount}")))));
+        Assert.Contains("a rule has none", Said(On("hit", "", Hearts("add", "{amount}"))));
+        // The fixed values beside a live one are checked as ever.
+        Assert.Contains("gift with what {item}, many 5000: ", Said(On("item", "", Give("gift", ("what", "{item}"), ("many", "5000")))));
+        // What the box offers is what fits.
+        Assert.Equal(["amount", "life", "hearts", "maxHearts", "rupees", "magic"], Blocks.LiveFor("hit", Blocks.UsesOf(Heal, "much", [Heal])).Select(item => item.Hole));
+        Assert.Equal("the hit's size, in hearts", Blocks.LiveFor("hit", Blocks.UsesOf(Heal, "much", [Heal]))[0].Words);
+        Assert.Contains("item", Blocks.LiveFor("item", Blocks.UsesOf(gift, "what", [gift])).Select(item => item.Hole));
+    }
+
+    [Fact]
+    public void ALiveValueCannotRunAwayWithTheHelpers()
+    {
+        var gift = Taking(Function("gift", new BlockAction("give-item", Name: "{what}", Number: "1")), new BlockInput("what"));
+        // An item given again as it comes would never end: the rule does not run for what a mod gave.
+        var code = Blocks.Compile([On("item", "Item_Arrow_Normal", Give("gift", ("what", "{item}"))), gift]);
+        Assert.Contains("!e.mod", code.Text);
+        // Any ammunition may come, so the bags are all known.
+        Assert.Contains("Item_DekuNut: [", code.Helpers);
+        Assert.Contains("  if (!(count >= 1)) return;", code.Helpers);
+        // At most none makes none, where 0 is "as many as asked" for a spawn without a limit; hearts set to 0 is the game's own defeat.
+        var made = Taking(Function("make", new BlockAction("spawn", Name: "Enemy_Octorok", Number: "{n}", Op: "alive", At: new BlockPlace())), new BlockInput("n"));
+        Assert.Contains("    if (!(most >= 1)) return;", Blocks.Compile([On("flag", "F", Give("make", ("n", "{value}"))), made]).Helpers);
+        var set = Taking(Function("set", Hearts("set", "{n}")), new BlockInput("n"));
+        Assert.Contains("kill", Blocks.Compile([On("flag", "F", Give("set", ("n", "{value}"))), set]).Helpers);
+    }
+
+    [LongshotFact]
+    public void ALiveValuePassesLongshotsCheck()
+    {
+        string program = LongshotFactAttribute.Program();
+        var all = Taking(Function("all", new BlockAction("give-item", Name: "{item}", Number: "{n}"), new BlockAction("take-item", Name: "{item}", Number: "{n}"),
+                BlockValues.Change("flag", "Shop_Flag", "set", "{n}"), new BlockAction("link", Name: "rupees", Number: "{n}", Op: "add"),
+                BlockValues.Change("actor-health", "Enemy_Octorok", "sub", "{n}") with { Which = "near", Within = "{n}" },
+                new BlockAction("spawn", Name: "Enemy_Octorok", Number: "{n}", Op: "total", At: new BlockPlace(Distance: "{n}")), Blocks.Log("{word}")),
+            new("item"), new("n"), new("word", "x"));
+        var actor = Taking(Function("actor", BlockValues.Change("actor-shown", "{who}", "off", "")), new BlockInput("who"));
+        Blocks.Save(_project,
+        [
+            On("item", "", Give("all", ("item", "{item}"), ("n", "{count}"), ("word", "{age}"))), On("flag", "Shop_Flag", Give("all", ("item", "{shield}"), ("n", "{value}"), ("word", "{flag}"))),
+            On("hit", "", Give("actor", ("who", "{owner}")), Give("heal", ("much", "{amount}"))), On("link-blocks", "", Give("all", ("item", "{blocker}"), ("n", "{magic}"), ("word", "{reaction}"))),
+            Map(Give("all", ("item", "Item_Bomb"), ("n", "{rupees}"), ("word", "{from}"))), all, actor, Heal,
+        ], []);
+        var result = ScriptCheck.Run(program, _project, "local/test");
+        Assert.True(result.Ok, string.Join("\n", result));
+        Assert.All(Blocks.Compile(Blocks.Read(_project).Rows).Problems, Assert.Empty);
+    }
+
     [LongshotFact]
     public void AFunctionRunsInLongshotsFakeGame()
     {
         Blocks.Save(_project, [Map(Give("hurt", ("amount", "0.25")), Give("hurt twice", ("much", "0.5"))),
+            On("flag", "Test_Flag", Give("pay", ("coins", "{value}"))), Taking(Function("pay", new BlockAction("link", Name: "rupees", Number: "{coins}", Op: "sub")), new BlockInput("coins")),
             Taking(Function("hurt", Hearts("sub", "{amount}")), new BlockInput("amount")),
             Taking(Function("hurt twice", Give("hurt", ("amount", "{much}")), Give("hurt", ("amount", "{much}"))), new BlockInput("much"))], []);
         string mod = Path.Combine(_project, "fake");
@@ -353,11 +449,19 @@ public sealed class BlockFunctionsTests : IDisposable
             import player from "longshot/player";
             export default {
               "a function runs each time": { fake: true, run: async (game, assert) => {
-                game.setPlayer({ life: 12, maxLife: 12, rupees: 0, maxRupees: 99 });
+                game.setPlayer({ life: 12, maxLife: 12, rupees: 50, maxRupees: 99 });
+                game.setFlag("Test_Flag", 0, { kind: "int" });
                 await game.frames(1);
                 game.enterMap("test-field");
                 await game.frames(5);
                 assert.equal(player.state()?.life, 7); // 1 quarter, then 2 twice
+                // What the flag is now is what is paid; less than nothing takes nothing.
+                game.setFlag("Test_Flag", 12, { kind: "int" });
+                await game.frames(5);
+                assert.equal(player.state()?.rupees, 38);
+                game.setFlag("Test_Flag", -5, { kind: "int" });
+                await game.frames(5);
+                assert.equal(player.state()?.rupees, 38);
               } },
             };
             """);

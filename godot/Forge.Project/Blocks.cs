@@ -406,6 +406,12 @@ public static partial class Blocks
                     "Seen in a game run (2026-12-23, Longshot nightly 1759): blocks with the Deku, Hylian and Mirror Shield each named it.")
                 : (read.Status, $"the log's {{{hole}}}", read.Note);
         }
+        foreach (string hole in LiveIn(row))
+        {
+            yield return (BlockStatus.Preview, $"{{{hole}}} given to a function", "Run in Longshot's fake game; not run in a game yet.");
+            if (fields.TryGetValue(hole, out var field)) yield return (field.Status, $"the event's {{{hole}}}", field.Note);
+            else if (!HolesOf(row.When.Kind).Contains(hole) && ReadBlock(BlockValues.HoleValue(hole)) is { } read) yield return (read.Status, $"{{{hole}}}", read.Note);
+        }
         foreach (var action in row.Then)
         {
             if (StatusOf(action) is { } status) yield return status;
@@ -1289,7 +1295,7 @@ public static partial class Blocks
     {
         string arg = row.When.Arg.Trim();
         return row.When.Kind == "item" && Unfold(row.Then, rows).Any(action => GivesRupees(action) ? arg.Length == 0 || arg.StartsWith("Obj_Rupee_", StringComparison.Ordinal)
-            : (action.Kind == "give-item" || action is { Kind: "equip", Op: "give" }) && (arg.Length == 0 || arg == action.Name.Trim()));
+            : (action.Kind == "give-item" || action is { Kind: "equip", Op: "give" }) && (arg.Length == 0 || arg == action.Name.Trim() || InputOf(action.Name) is not null));
     }
 
     /// <summary>The code of one thing a rule does.</summary>
@@ -1310,7 +1316,7 @@ public static partial class Blocks
         "actor" => action.Text == "shown"
             ? $"showActors({WordsCode(TargetWords(action))}, {TargetCode(action)}, {(action.Op == "off" ? "false" : "true")});"
             : $"changeActors({WordsCode(TargetWords(action))}, {TargetCode(action)}, {Quote(action.Op)}, {Number(action.Number)});",
-        "run" => RunCode(action, rows),
+        "run" => RunCode(action, row, rows, flag),
         "world" => $"setWorld({Quote(action.Name)}, {(action.Op == "off" ? "false" : "true")});",
         _ => "",
     };
@@ -1366,20 +1372,23 @@ public static partial class Blocks
             .Concat(completeRules.Select(j => ActionsOf(rules[j])).OfType<BlockRow>()).ToList();
         var actions = done.SelectMany(row => row.Then.Select(action => action.Kind)).ToHashSet();
         // Every action with the values it is run with (a function's inputs have them only from what runs it).
-        var ran = done.SelectMany(row => Unfold(row.Then, rows)).ToList();
+        var ran = done.Where(row => row.When.Kind != "function").SelectMany(row => Unfold(row.Then, rows)).ToList();
+        // (a box that still holds a hole there is given what the event brought or the game has: its size is known only when it runs)
+        bool live = ran.Any(action => action.Kind == "run" && (action.Inputs?.Values.Any(value => InputOf(value) is not null) ?? false));
         bool flagRows = done.Any(row => row.When.Kind == "flag");
         var tested = done.SelectMany(row => Tests(row.And)).Select(test => test.Subject)
-            .Concat(done.SelectMany(ValueHolesOf).Select(BlockValues.HoleValue)).ToHashSet();
+            .Concat(done.SelectMany(ValueHolesOf).Select(BlockValues.HoleValue))
+            .Concat(done.SelectMany(row => LiveIn(row).Where(hole => !HolesOf(row.When.Kind).Contains(hole))).Select(BlockValues.HoleValue)).ToHashSet();
         bool reads = tested.Contains("flag"), readsLink = tested.Overlaps(["hearts", "max-hearts", "rupees"]), readsMagic = tested.Contains("magic"),
             readsItems = tested.Contains("item"), readsWorn = tested.Any(subject => BlockValues.SlotOf(subject) is not null || subject == "event.blocker")
-                || done.Any(row => row.When.Kind == "link-blocks" && row.Then.Any(action => action.Kind == "log" && action.Text.Contains("{blocker}")));
+                || done.Any(row => row.When.Kind == "link-blocks" && row.Then.Any(action => action.Kind == "log" && action.Text.Contains("{blocker}")) || LiveIn(row).Contains("blocker"));
         bool setsFlags = actions.Contains("set-flag"), spawns = actions.Contains("spawn"),
             setsLink = done.Any(row => row.Then.Any(action => action.Kind == "link" && !GivesRupees(action))),
             givesRupees = done.Any(row => row.Then.Any(GivesRupees)),
             writesRupees = done.Any(row => row.Then.Any(action => action is { Kind: "link", Name: "rupees" } && !GivesRupees(action))),
             changesMagic = done.Any(row => row.Then.Any(action => action is { Kind: "link", Name: "magic" })),
             killsLink = ran.Any(action => action is { Kind: "link", Name: "hearts", Op: "set" }
-                && ValidNumber(action.Number, out double hearts) && hearts == 0),
+                && (InputOf(action.Number) is not null || (ValidNumber(action.Number, out double hearts) && hearts == 0))),
             gives = actions.Contains("give-item"), takes = actions.Contains("take-item");
         var equips = done.SelectMany(row => row.Then).Where(action => action.Kind == "equip").ToList();
         bool givesWorn = equips.Any(action => action.Op == "give"), putsOn = equips.Any(action => action.Op != "off"),
@@ -1494,6 +1503,7 @@ public static partial class Blocks
             [
                 "// A flag the game keeps read only is refused: the log says so.",
                 "function setFlag(flag: string, value: number) {",
+                .. (live ? new[] { "  value = Math.round(value);" } : []),
                 "  inPlay(() => {",
                 "    try {",
                 "      if (!flags.set(flag, value)) log.warn(`${flag} was not set.`);",
@@ -1505,7 +1515,7 @@ public static partial class Blocks
                 "",
             ]);
         var given = ran.Where(action => action.Kind == "give-item").Select(action => action.Name.Trim()).ToHashSet();
-        var ammunition = Ammunition.Where(entry => given.Contains(entry.Item)).ToList();
+        var ammunition = Ammunition.Where(entry => given.Contains(entry.Item) || given.Any(name => InputOf(name) is not null)).ToList();
         if (ammunition.Count > 0)
             help.AddRange(
             [
@@ -1531,6 +1541,7 @@ public static partial class Blocks
             [
                 "// The item waits in the mod's queue until the game can take it, and is shown over Link as one he picks up.",
                 "function giveItem(item: string, count: number) {",
+                .. (live ? new[] { "  count = Math.min(Math.round(count), 999);", "  if (!(count >= 1)) return;" } : []),
                 "  try {",
                 .. (ammunition.Count > 0 ? new[]
                 {
@@ -1549,6 +1560,7 @@ public static partial class Blocks
             help.AddRange(
             [
                 "function takeItem(item: string, count: number) {",
+                .. (live ? new[] { "  count = Math.min(Math.round(count), 999);", "  if (!(count >= 1)) return;" } : []),
                 "  inPlay(() => {",
                 "    try {",
                 "      if (!items.remove(item, { count })) log.warn(`${item} was not taken.`);",
@@ -1650,6 +1662,7 @@ public static partial class Blocks
                     "// Metres from Link: in front of him (the way he faces), behind, to his left or right, above, or along the map's x axis.",
                     "// Yaw 0 faces +z and 90 faces +x, and his right is +x at yaw 0 (as Longshot's camera rig on Link has x to his right).",
                     "function near(side: string, metres: number, facing: string): Spot | null {",
+                    .. (live ? new[] { "  metres = Math.min(Math.max(metres, -1000), 1000);" } : []),
                     "  const me = link();",
                     "  if (!me) return null;",
                     "  const r = me.yaw * Math.PI / 180, ahead = { x: Math.sin(r), z: Math.cos(r) };",
@@ -1679,6 +1692,8 @@ public static partial class Blocks
                 "type Made = { asked: number; all: number; keys: string[] };",
                 "const made: Record<string, Made> = {};",
                 "function spawnAt(type: string, where: () => Spot | null, slot = \"\", most = 0, alive = true) {",
+                // (at most none is none, and not as many as asked)
+                .. (live ? new[] { "  if (slot !== \"\") {", "    most = Math.min(Math.floor(most), ' + MostSpawned + ');", "    if (!(most >= 1)) return;", "  }" } : []),
                 "  inPlay(() => {",
                 "    const m = made[slot] ?? (made[slot] = { asked: 0, all: 0, keys: [] });",
                 "    if (most > 0) {",
@@ -1717,7 +1732,7 @@ public static partial class Blocks
                 .. byNear ? new[]
                 {
                     "function actorsNear(file: string, within: number, nearest: boolean): Actors {",
-                    "  const at = player.state()?.position;",
+                    (live ? "  within = Math.min(Math.max(within, 0), " + FarthestNear.ToString(CultureInfo.InvariantCulture) + ");\n" : "") + "  const at = player.state()?.position;",
                     "  if (!at) return [];",
                     "  // (the nearest still standing: one just defeated is near for a moment with no health left)",
                     "  if (nearest) return actors.list({ file, near: { position: at, within }, nearest: true, limit: 16 }).filter((a) => a.life == null || a.life > 0).slice(0, 1);",
@@ -1768,6 +1783,7 @@ public static partial class Blocks
                 "}",
                 "",
                 "function changeActors(file: string, list: () => Actors, op: string, amount: number) {",
+                .. (live ? new[] { "  amount = Math.max(0, Math.round(amount));" } : []),
                 "  inPlay(() => {",
                 "    let changed = 0, defeated = 0, refused = 0, seen = 0;",
                 "    try {",
@@ -1845,6 +1861,7 @@ public static partial class Blocks
                     "}",
                 } : []),
                 "function giveRupees(amount: number) {",
+                .. (live ? new[] { "  amount = Math.round(amount);", "  if (!(amount >= 1)) return;" } : []),
                 "  inPlay(() => {",
                 .. (writesRupees ? new[] { "    if (afterRupees.length > 0) { afterRupees.push(() => giveRupees(amount)); return; }" } : []),
                 "    const item = `Obj_Rupee_${worth[amount] ?? \"Green\"}`;",
@@ -1877,6 +1894,7 @@ public static partial class Blocks
                 "// The game makes a write after the frame, so a second change in the same frame starts from what the first wrote.",
                 $"const written: {{ [what: string]: [number, number] }} = {{}};",
                 $"function changeLink(what: {kinds}, op: \"set\" | \"add\" | \"sub\", amount: number) {{",
+                .. (live ? new[] { "  amount = Math.max(0, Math.round(amount));" } : []),
                 "  inPlay(() => {",
                 .. (givesRupees && writesRupees ? new[] { "    if (what === \"rupees\" && onTheirWay > 0) { afterRupees.push(() => changeLink(what, op, amount)); return; }" } : []),
                 "    try {",
