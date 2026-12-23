@@ -54,7 +54,9 @@ public partial class OcarinaPlugin : EditorPlugin
             status.Text = code == 0
                 ? "Import finished. New files are in FileSystem."
                 : "Import failed. The Output panel has the reason.";
-            EditorInterface.Singleton.GetResourceFilesystem().Scan();
+            var files = EditorInterface.Singleton.GetResourceFilesystem();
+            if (code == 0 && !files.IsScanning()) EditorScanCache.Note(projectDir, text => GD.Print(text));
+            files.Scan();
         };
         root.AddChild(new Label { Text = "Ocarina Forge" });
         if (!request.ModelsOnly)

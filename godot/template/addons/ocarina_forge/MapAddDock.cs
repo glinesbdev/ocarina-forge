@@ -644,6 +644,8 @@ public partial class MapAddDock : VBoxContainer
         _journal?.Commit();
         _journal = null;
         var editor = EditorInterface.Singleton;
+        // A scan under way writes the same file when it ends.
+        if (!editor.GetResourceFilesystem().IsScanning()) EditorScanCache.Note(ProjectDir, text => GD.Print(text));
         editor.GetResourceFilesystem().Scan();
         // A scene written again that is open would otherwise go on showing the old one.
         var open = editor.GetOpenScenes();
