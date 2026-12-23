@@ -187,6 +187,7 @@ public static class FieldLoader
                     field.Report.AddReason(note);
                 }
                 animations?.Attach(placement.Gyaml, found, field.Notes);
+                found.Model.Settle();
                 resolved = (found.Path, found.Model);
                 cache[placement.Gyaml] = resolved;
                 foreach (var part in resolved.Model.Parts)
