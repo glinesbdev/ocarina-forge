@@ -76,8 +76,9 @@ public static class Blocks
         "flags.set(name, value) of longshot/game", "state.write", BlockStatus.Preview,
         "In Longshot's docs; not run by us. Only a switch or a counter can be written, only in play, and not a flag on Longshot's deny list: otherwise the log says so.");
     public static readonly BlockKind GiveItem = new("give-item", "give Link an item",
-        "items.grant(item, { count, show: true }) of longshot/items", "items.grant", BlockStatus.Preview,
-        "In Longshot's docs; not run by us. Needs Longshot v4.2.0. The game shows it over Link as one he picks up (a song or a dungeon's item has no picture to show). The item waits until the game can take it (in play, not in a cutscene). The game's own name, such as Item_Bomb.");
+        "items.grant(item, { count, show: true }) of longshot/items", "items.grant", BlockStatus.Proven,
+        "Run in a game by the owner (2026-12-23, Longshot nightly 1759): a bomb was given and shown over Link as one he picks up. Needs Longshot v4.2.0. "
+        + "A song or a dungeon's item has no picture to show. Ammunition his bag has no room for waits, and is given later with no window. The item waits until the game can take it (in play, not in a cutscene). The game's own name, such as Item_Bomb.");
     public static readonly BlockKind TakeItem = new("take-item", "take an item from Link",
         "items.remove(item, { count }) of longshot/items", "items.grant", BlockStatus.Preview,
         "In Longshot's docs; not run by us. Only in play; it takes what Link has, down to none.");
@@ -441,9 +442,9 @@ public static class Blocks
             case "link" when action is { Name: "rupees", Op: "set" }:
                 return (BlockStatus.Proven, "set Link's rupees", "Run in a game by the owner (2026-12-04): his rupees were set to 10.");
             case "link" when action is { Name: "rupees", Op: "add" }:
-                return (BlockStatus.Preview, "increase Link's rupees",
-                    "Given as a rupee he picks up, with the game's window over him (items.grant, Longshot v4.2.0): not run in a game yet from a block. "
-                    + "Written straight to his wallet, as it was before, it ran in games.");
+                return (BlockStatus.Proven, "increase Link's rupees",
+                    "Run in a game by the owner (2026-12-23, Longshot nightly 1759): given as a rupee he picks up, with the game's window over him. "
+                    + "Needs Longshot v4.2.0.");
             case "link" when action is { Name: "rupees", Op: "sub" }:
                 return (BlockStatus.Proven, "decrease Link's rupees", "Run in games by the owner (said 2026-12-07): his rupees went down.");
             case "link" when action is { Name: "hearts", Op: "sub" }:

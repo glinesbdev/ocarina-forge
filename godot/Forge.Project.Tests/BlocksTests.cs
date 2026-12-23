@@ -257,9 +257,9 @@ public sealed class BlocksTests : IDisposable
             Assert.NotEmpty(kind.Permission);
         });
         // Only what a game run showed is Proven: these blocks, the scaled damage Link takes, and the two triggers the owner's runs fired.
-        Assert.All(new[] { Blocks.FlagChanges, Blocks.NewValue, Blocks.WriteLog, Blocks.DamageTaken, Blocks.MapLoads, Blocks.ActorAppears },
+        Assert.All(new[] { Blocks.FlagChanges, Blocks.NewValue, Blocks.WriteLog, Blocks.DamageTaken, Blocks.MapLoads, Blocks.ActorAppears, Blocks.GiveItem },
             kind => Assert.Equal(BlockStatus.Proven, kind.Status));
-        Assert.All(new[] { Blocks.ItemGranted, Blocks.FlagIs, Blocks.SetFlag, Blocks.GiveItem, Blocks.TakeItem, Blocks.Spawn,
+        Assert.All(new[] { Blocks.ItemGranted, Blocks.FlagIs, Blocks.SetFlag, Blocks.TakeItem, Blocks.Spawn,
             Blocks.ChangeLink }, kind => Assert.Equal(BlockStatus.Preview, kind.Status));
         // The damage others take was seen in an owner's run (2026-12-05).
         Assert.Equal(BlockStatus.Proven, Blocks.DamageDealt.Status);
@@ -607,7 +607,7 @@ public sealed class BlocksTests : IDisposable
         Assert.Equal(BlockStatus.Proven, Blocks.ChangeMagic.Status);
         Assert.Equal(RowBadge.Proven, Blocks.BadgeOf(Of(new BlockTrigger("map", ""), Link("magic", "add", "12"))));
         Assert.Equal(RowBadge.Proven, Blocks.BadgeOf(Of(new BlockTrigger("map", ""), Link("rupees", "sub", "12"))));
-        Assert.Equal(RowBadge.Preview, Blocks.BadgeOf(Of(new BlockTrigger("map", ""), Link("rupees", "add", "12"))));
+        Assert.Equal(RowBadge.Proven, Blocks.BadgeOf(Of(new BlockTrigger("map", ""), Link("rupees", "add", "12"))));
         Assert.Contains("takeItem(\"Item_Bomb\", 2);", text);
         // items.remove needs the items.grant permission, which the detector has to see.
         Assert.Contains("items.grant", ModScripts.Detect(text));
@@ -730,7 +730,7 @@ public sealed class BlocksTests : IDisposable
         Assert.Equal(RowBadge.Proven, Blocks.BadgeOf(Row()));
         Assert.Equal(RowBadge.Proven, Blocks.BadgeOf(Of(new BlockTrigger("map", ""), Blocks.Log("x"))));
         Assert.Empty(Blocks.Unconfirmed(new DamageBlock("taken", "", "", "", "2", "1", "")));
-        Assert.Equal(RowBadge.Preview, Blocks.BadgeOf(Row() with { Then = [Blocks.Log("x"), new BlockAction("give-item", Name: "Item_Bomb", Number: "1")] }));
+        Assert.Equal(RowBadge.Preview, Blocks.BadgeOf(Row() with { Then = [Blocks.Log("x"), new BlockAction("take-item", Name: "Item_Bomb", Number: "1")] }));
     }
 
     [Fact]

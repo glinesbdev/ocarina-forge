@@ -605,7 +605,7 @@ public sealed class BlockEventsTests : IDisposable
         Assert.Contains(Blocks.ProblemsOf(rocks with { Then = [Blocks.Log("{file}")] }), item => item.Contains("{file} is not known here"));
         Assert.Contains(Blocks.ProblemsOf(rocks with { Then = [Blocks.Log("")] }), item => item == "Write what the log line says.");
         // An action not run yet makes the rule Preview and says which.
-        Assert.Equal(RowBadge.Preview, Blocks.BadgeOf(rocks with { Then = [new BlockAction("give-item", Name: "Item_Bomb", Number: "1")] }));
+        Assert.Equal(RowBadge.Preview, Blocks.BadgeOf(rocks with { Then = [new BlockAction("take-item", Name: "Item_Bomb", Number: "1")] }));
         // Kept in the file, and the rule without them has none.
         Blocks.Save(_project, [], [rocks]);
         Assert.Equal(2, Blocks.Read(_project).AllRules[0].AllThen.Count);
