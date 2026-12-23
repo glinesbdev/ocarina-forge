@@ -1304,7 +1304,7 @@ public partial class BlocksPanel : HSplitContainer
     /// <summary>A name the game has no equipment for. A note only: a mod's own copy of an item is not in the dump.</summary>
     string? UnknownEquipment(string name)
     {
-        if (name.Length == 0 || name == BlockValues.NoEquipment || !_data.MapsReady || _data.ActorNames.Count == 0 || _data.ActorNames.Contains(name)) return null;
+        if (name.Length == 0 || name is BlockValues.NoEquipment or BlockValues.NayrusLove || !_data.MapsReady || _data.ActorNames.Count == 0 || _data.ActorNames.Contains(name)) return null;
         var like = Blocks.NamesLike(name, BlockValues.Equipment.Select(item => item.Name));
         return $"Note: the game has nothing called {name} (the name must match exactly, case too; a mod's own copy is not known here)."
             + (like.Count > 0 ? " Did you mean " + string.Join(" or ", like) + "?" : " Pick one from the list.");

@@ -123,12 +123,16 @@ public static class BlockValues
     /// <summary>The end of the game's flag for a slot: <c>PlayerStatus.EquipShield</c>.</summary>
     public static string EquipFlag(string value) => value switch { "sword" => "Weapon", "shield" => "Shield", _ => "Armor" };
 
+    /// <summary>What Link blocked with when it was no shield.</summary>
+    public const string NayrusLove = "nayrusLove";
+
     /// <summary>
     /// The names to offer where equipment is named: a slot's for Link's sword, shield or tunic, every one for the equipment
-    /// event's; null where it is not equipment that is named.
+    /// event's, the shields and Nayru's Love for what Link blocked with; null where it is not equipment that is named.
     /// </summary>
     public static (string Name, string Note)[]? EquipmentFor(string subject)
     {
+        if (subject == "event.blocker") return [.. EquipmentFor("shield")!.Where(item => item.Name != NoEquipment), (NayrusLove, "Nayru's Love took the hit")];
         string? slot = SlotOf(subject);
         if (slot is null && subject is not ("equipment" or "event.now" or "event.was")) return null;
         return [.. Equipment.Where(item => slot is null || item.Slot == slot).Select(item => (item.Name, item.Note)),

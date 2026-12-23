@@ -161,12 +161,22 @@ public static class BlockEvents
             BlockStatus.Proven, "Seen in a game run (2026-12-06, Longshot main 6c06d9810): held ran for a hit on Link's held "
             + "shield and for one his Nayru's Love took.", BlockReactions),
         new("took", "(e.nayrusLove ? \"nayrusLove\" : \"guard\")", "what took it", false, "nayrusLove or guard",
-            "nayrusLove: Link's Nayru's Love took the hit; guard: a shield or an enemy's guard did (for which shield, test Link's shield).",
+            "nayrusLove: Link's Nayru's Love took the hit; guard: a shield or an enemy's guard did (for which shield Link blocked with, test what he blocked with).",
             BlockStatus.Proven, "Seen in game runs (2026-12-07): nayrusLove for two of Link's blocks under Nayru's Love (the blocks-test "
             + "mod), guard for his shield on a Wolfos and a Wolfos guarding (the guard-test mod, Longshot main f11da3bc8).",
             [("nayrusLove", "Link's Nayru's Love took the hit"), ("guard", "a shield or an enemy's guard took it")]),
         .. GuardSourceFields,
     ];
+
+    /// <summary>
+    /// What Link blocked with, in one: Nayru's Love when it took the hit, else the shield he wears then (the game's block does
+    /// not name it). Only for Link's own blocks; an enemy's guard has no shield to name.
+    /// </summary>
+    static readonly EventField Blocker = new("blocker", "(e.nayrusLove ? \"nayrusLove\" : worn(\"Shield\"))", "what he blocked with", false,
+        "shield or nayrusLove",
+        "The game's name for the shield he wears, such as Weapon_Shield_Hylian, or nayrusLove when Nayru's Love took the hit: pick one "
+        + "from the list. A hit guarded with a two-handed sword may read as the shield he wears.",
+        Note: "Its two halves were seen in game runs (the shield's name 2026-12-23, Nayru's Love 2026-12-07), not yet as one condition.");
 
     /// <summary>What a change of Link's equipment brings: Longshot's <c>EquipmentChangedEvent</c>, its null as "none".</summary>
     static readonly EventField[] EquipmentFields =
@@ -234,7 +244,7 @@ public static class BlockEvents
             "Who dealt the blocked hit or what it was, by the game's name, such as Enemy_Octorok (its rock counts too) (pick one "
             + "from the list); empty means every block. Needs a Longshot with MagicBeanDev/Longshot#3442.",
             "Link blocked a hit: {reaction}, taken by {took}",
-            BlockFields),
+            [Blocker, .. BlockFields]),
         new("died", "an actor is defeated", Blocks.ActorDefeated, "actor", false, "actors.died.on((e) => {", "{ file: {0} }", "", "",
             "When {0} is defeated", "When an actor is defeated", "any actor", AnyActor,
             "{file} was defeated",

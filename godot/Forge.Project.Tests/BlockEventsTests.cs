@@ -108,6 +108,65 @@ public sealed class BlockEventsTests : IDisposable
         Assert.Equal(["shield"], moved.And.Select(test => test.Subject));
     }
 
+    [Fact]
+    public void WhatLinkBlockedWithIsOneConditionForAShieldOrNayrusLove()
+    {
+        BlockRow With(string value, string kind = "link-blocks") => Blocks.NewRow(kind, "", null) with
+            { And = [new BlockCondition("event.blocker", "", "eq", value)], Then = [Blocks.Log("yes")] };
+        Assert.Empty(Blocks.ProblemsOf(With("Weapon_Shield_Mirror")));
+        Assert.Empty(Blocks.ProblemsOf(With("nayrusLove")));
+        Assert.Empty(Blocks.ProblemsOf(With("Weapon_Mforge_Shield")));
+        Assert.Contains(Blocks.ProblemsOf(With("Weapon_Sword_Master")), item => item.Contains("which is no shield"));
+        Assert.Contains(Blocks.ProblemsOf(With("")), item => item.Contains("what he blocked with"));
+        // Only Link's own block has it: an enemy's guard has no shield to name.
+        Assert.Contains(Blocks.ProblemsOf(With("nayrusLove", "blocks")), item => item.Contains("comes with another trigger"));
+        Assert.Equal(["Weapon_Shield_Deku", "Weapon_Shield_Hylian", "Weapon_Shield_Mirror", "nayrusLove"],
+            BlockValues.EquipmentFor("event.blocker")!.Select(item => item.Name));
+        Assert.Contains("if what he blocked with is Weapon_Shield_Mirror", Blocks.Describe(With("Weapon_Shield_Mirror")));
+        string code = Blocks.Compile([With("Weapon_Shield_Mirror")]).Text;
+        Assert.Contains("  if ((e.nayrusLove ? \"nayrusLove\" : worn(\"Shield\")) === \"Weapon_Shield_Mirror\") {", code);
+        Assert.Contains("function worn(", code);
+        Assert.Equal(["actors.read", "state.read"], ModScripts.Detect(code).Where(item => item != "log").Order());
+        // The log's hole alone brings the reader too.
+        Assert.Contains("function worn(", Blocks.Compile([Blocks.NewRow("link-blocks", "", null) with { Then = [Blocks.Log("{blocker}")] }]).Text);
+        Assert.DoesNotContain("function worn(", Blocks.Compile([Blocks.NewRow("link-blocks", "", null)]).Text);
+        Assert.Equal(RowBadge.Preview, Blocks.BadgeOf(With("nayrusLove")));
+    }
+
+    /// <summary>The generated script, run by Longshot's own engine in its fake game: what Link blocked with.</summary>
+    [Fact]
+    public void WhatLinkBlockedWithIsToldInLongshotsFakeGame()
+    {
+        if (Builder() is not { } program) return;
+        BlockRow With(string value, string says) => Blocks.NewRow("link-blocks", "", null) with
+            { And = [new BlockCondition("event.blocker", "", "eq", value)], Then = [Blocks.Log(says + " {blocker}")] };
+        Blocks.Save(_project, [With("Weapon_Shield_Hylian", "hylian:"), With("Weapon_Shield_Mirror", "mirror:"), With("nayrusLove", "nayru:")], []);
+        var check = ScriptCheck.Run(program, _project, "local/test");
+        Assert.True(check.Ran && check.Ok, string.Join("; ", check.Problems.Select(item => $"{item.File}:{item.Line} {item.Text}")));
+        RunInFakeGame(program, """
+            export default {
+              "tells what Link blocked with": { fake: true, run: async (game, assert) => {
+                game.enterMap("test-field").setPlayer({ position: { x: 0, y: 0, z: 0 } }).setEquipment("shield", "Weapon_Shield_Hylian");
+                await game.frames(3);
+                const said = async (guard) => {
+                  const from = game.logs.length;
+                  game.guard({ target: "Player", ...guard });
+                  await game.frames(3);
+                  return game.logs.slice(from).map((l) => l.text);
+                };
+                assert.deepEqual(await said({}), ["hylian: Weapon_Shield_Hylian"]);
+                assert.deepEqual(await said({ nayrusLove: true }), ["nayru: nayrusLove"]);
+                game.setEquipment("shield", "Weapon_Shield_Mirror");
+                await game.frames(3);
+                assert.deepEqual(await said({}), ["mirror: Weapon_Shield_Mirror"]);
+                game.setEquipment("shield", null);
+                await game.frames(3);
+                assert.deepEqual(await said({}), []);
+              } },
+            };
+            """);
+    }
+
     /// <summary>The generated script, run by Longshot's own engine in its fake game: what Link wears, read and heard.</summary>
     [Fact]
     public void WhatLinkWearsIsReadAndHeardInLongshotsFakeGame()

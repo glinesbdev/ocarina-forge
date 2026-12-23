@@ -782,6 +782,51 @@ public sealed class CharacterWorkspaceTests : IDisposable
         								triggers.append(node)
         						if not worn_box:
         							fail("the equipment trigger's box does not offer equipment")
+        						# What Link blocked with is one test: a shield or Nayru's Love, from one list.
+        						for index in triggers[0].item_count:
+        							if triggers[0].get_item_text(index) == "Link blocks a hit":
+        								triggers[0].select(index)
+        								triggers[0].item_selected.emit(index)
+        								break
+        						await wait(5)
+        						find(panel.find_child("Row1", true, false), "Button", "Add a condition").pressed.emit()
+        						await wait(5)
+        						var tests = null
+        						var with_at = -1
+        						for node in walk(panel.find_child("Row1", true, false)):
+        							if node is OptionButton and node.get_item_text(0) == "a flag":
+        								for index in node.item_count:
+        									if node.get_item_text(index) == "what he blocked with":
+        										tests = node
+        										with_at = index
+        						if tests == null:
+        							fail("Link blocks a hit has no test of what he blocked with")
+        						else:
+        							tests.select(with_at)
+        							tests.item_selected.emit(with_at)
+        							await wait(5)
+        							var with_box = null
+        							for node in walk(panel.find_child("Row1", true, false)):
+        								if node is LineEdit and node.visible and node.placeholder_text == "shield or nayrusLove":
+        									with_box = node
+        							if with_box == null or with_box.find_child("EquipmentList", true, false) == null:
+        								fail("the box for what he blocked with offers no list")
+        							else:
+        								with_box.text = "nayru"
+        								with_box.text_changed.emit("nayru")
+        								var with_list = with_box.find_child("EquipmentList", true, false).get_child(0)
+        								if with_list.item_count != 1 or not with_list.get_item_text(0).begins_with("nayrusLove"):
+        									fail("typing nayru did not list Nayru's Love: %d" % with_list.item_count)
+        								with_box.text = "nayrusLove"
+        								with_box.text_submitted.emit("nayrusLove")
+        								await wait(5)
+        								for node in walk(panel):
+        									if node is Label and node.visible and node.text.contains("nothing called nayrusLove"):
+        										fail("Nayru's Love gets an unknown name's note")
+        						triggers = []
+        						for node in walk(panel.find_child("Row1", true, false)):
+        							if node is OptionButton and node.item_count == __TRIGGERS__ and node.get_item_text(0).begins_with("a game flag"):
+        								triggers.append(node)
         						triggers[0].select(1)
         						triggers[0].item_selected.emit(1)
         						await wait(5)
