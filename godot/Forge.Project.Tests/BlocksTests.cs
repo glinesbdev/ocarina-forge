@@ -165,6 +165,40 @@ public sealed class BlocksTests : IDisposable
         Assert.False(Blocks.Save(_project, [Row()]).Written);
     }
 
+    /// <summary>
+    /// A rule an older Forge found incomplete is kept but not in its script. The newer Forge knows the rule, so the script
+    /// is written again without an edit: when the panel opens, and at an export.
+    /// </summary>
+    [Fact]
+    public void AScriptAnotherForgeMadeFromTheBlocksIsBroughtUpToDate()
+    {
+        Assert.False(Blocks.Refresh(_project));
+        Blocks.Save(_project, [Row()]);
+        Assert.False(Blocks.Refresh(_project)); // (it is what the blocks make)
+        // As the older Forge left it: the same rows, an empty script, and that script's hash.
+        string old = Blocks.Marker + "\n// No complete rows yet: this file does nothing until there is one.\n";
+        string json = Path.Combine(ModOverlay.Path(_project), ".blocks", "main.json");
+        void Older()
+        {
+            File.WriteAllText(Src(Blocks.Generated), old);
+            var node = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(json))!;
+            node["written"] = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(old)));
+            File.WriteAllText(json, node.ToJsonString());
+        }
+        Older();
+        Assert.True(Blocks.Refresh(_project));
+        Assert.Contains("Row 1:", File.ReadAllText(Src(Blocks.Generated)));
+        // An export does it too, and copies the new script.
+        Older();
+        var files = ModOverlay.Collect(DumpFolder.Open(SyntheticDump.Write(Path.Combine(_root, "dump"))), _project, LongshotManifest.Toml, "local/test").Files;
+        Assert.Contains("Row 1:", System.Text.Encoding.UTF8.GetString(files.First(file => file.Path == "src/" + Blocks.Generated).Data));
+        // A script changed by hand stays.
+        Older();
+        File.AppendAllText(Src(Blocks.Generated), "// mine\n");
+        Assert.False(Blocks.Refresh(_project));
+        Assert.EndsWith("// mine\n", File.ReadAllText(Src(Blocks.Generated)));
+    }
+
     [Fact]
     public void ConvertMakesAScriptOfYoursAndTakesTheBlocksAway()
     {

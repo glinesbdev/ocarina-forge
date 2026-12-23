@@ -2010,6 +2010,22 @@ public static class Blocks
     }
 
     /// <summary>
+    /// Writes the script again when it is as Forge last wrote it but is not what the blocks make now: another version of
+    /// Forge wrote it, so a rule this one knows (or makes differently) would be missing from the game. A script changed or
+    /// deleted by hand is left as it is. True when it was written.
+    /// </summary>
+    public static bool Refresh(string projectDir)
+    {
+        string file = GeneratedPath(projectDir);
+        if (!File.Exists(Path(projectDir)) || !File.Exists(file)) return false;
+        var kept = Read(projectDir);
+        string text = File.ReadAllText(file);
+        if (!text.StartsWith(Marker, StringComparison.Ordinal) || kept.Written != Hash(text)
+            || Compile(kept.Rows, kept.AllRules).Text == text) return false;
+        return Save(projectDir, kept.Rows, kept.AllRules, kept.AllTunings).Written;
+    }
+
+    /// <summary>
     /// Makes a script of your own from the generated code and takes the blocks away (the block file is kept as
     /// <c>main.json.bak</c>): from then on it is your code. One way.
     /// </summary>

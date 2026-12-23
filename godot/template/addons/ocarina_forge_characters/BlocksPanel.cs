@@ -191,6 +191,8 @@ public partial class BlocksPanel : HSplitContainer
     {
         _project = project;
         _data.Load(project);
+        // (another version of Forge may have written the script: it is brought up to date with the blocks shown)
+        bool refreshed = Blocks.Refresh(project);
         var file = Blocks.Read(project);
         _rows = file.Rows;
         _rules = file.AllRules;
@@ -200,7 +202,8 @@ public partial class BlocksPanel : HSplitContainer
         _selected = -1;
         Rebuild();
         ShowCode(Blocks.Compile(_rows, _rules));
-        _status.Text = Cards == 0 ? "" : "Edit a sentence where it is read. Every change is saved as you make it.";
+        _status.Text = Cards == 0 ? "" : "Edit a sentence where it is read. Every change is saved as you make it."
+            + (refreshed ? "\nThe script was made by another version of Forge, so it was written again from these blocks. Export the mod to play it." : "");
     });
 
     /// <summary>Adds a row that listens to a flag, for the Character tab's "React with a block".</summary>
