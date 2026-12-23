@@ -24,6 +24,8 @@ public partial class OcarinaPlugin : EditorPlugin
     {
         // (so a build in the editor can unload this code: OcarinaForge.Project.AssemblyUnload)
         OcarinaForge.Project.AssemblyUnload.Register();
+        SceneChanged += ShowClips;
+        Callable.From(() => ShowClips(EditorInterface.Singleton.GetEditedSceneRoot())).CallDeferred();
         var root = new VBoxContainer { Name = "OcarinaForge" };
         var path = new LineEdit { PlaceholderText = "Dump folder" };
         string projectDir = ProjectSettings.GlobalizePath("res://");
@@ -265,6 +267,9 @@ public partial class OcarinaPlugin : EditorPlugin
 #pragma warning restore CS0618
     }
 
+    /// <summary>A model's scene, as its tab comes to the front: the Animation panel lists the game's clips.</summary>
+    static void ShowClips(Node? root) => GameClips.Show(root);
+
     static void EnableScriptsTab() => EnableTab("ocarina_forge_scripts");
 
     /// <summary>The Character tab is a plugin of its own too, and a project made before it lacks the switch.</summary>
@@ -473,6 +478,7 @@ public partial class OcarinaPlugin : EditorPlugin
 
     public override void _ExitTree()
     {
+        SceneChanged -= ShowClips;
         EditorFeatures.Release();
         _maps?.Close();
         _maps = null;

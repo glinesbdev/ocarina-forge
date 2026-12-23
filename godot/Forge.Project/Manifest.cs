@@ -84,6 +84,10 @@ public sealed class ManifestDocument
     [JsonPropertyName("skiesAdded")]
     public bool SkiesAdded { get; set; }
 
+    /// <summary>Whether the model scenes that held their clips were changed not to (<see cref="ModelClips"/>).</summary>
+    [JsonPropertyName("clipsApart")]
+    public bool ClipsApart { get; set; }
+
     [JsonPropertyName("files")]
     public Dictionary<string, ManifestEntry> Files { get; set; } = new();
 }

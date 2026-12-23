@@ -11,7 +11,7 @@ The dump root is the folder that contains `romfs/`, or `romfs` itself. Nothing f
 | Output | Source |
 | --- | --- |
 | `models/<Model>/<Model>.tscn` | One BFRES model: meshes, materials, skeleton, skin, animation player |
-| `models/<Model>/animations.res` | FSKA clips bound to that skeleton |
+| `models/<Model>/animations.res` | FSKA clips bound to that skeleton. The scene does not name this file; the editor attaches it when it is needed |
 | `models/<Model>/meshes/<part>_lodN.res` | LOD 0 and LOD 1 |
 | `models/<Model>/materials/<Material>.tres` | One `StandardMaterial3D` per material, or a `ShaderMaterial` for one that blends pictures |
 | `textures/<name>.res` | A compressed image, shared by name |

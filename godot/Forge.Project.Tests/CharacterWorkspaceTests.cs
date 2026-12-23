@@ -931,7 +931,16 @@ public sealed class CharacterWorkspaceTests : IDisposable
         	if not FileAccess.file_exists(scene):
         		fail("the project made no model scene: " + scene)
         	else:
-        		tab.call("Preview", scene, "")
+        		# The clips are a file beside the scene, which does not name them.
+        		var game_clips = AnimationLibrary.new()
+        		game_clips.add_animation("Wait", Animation.new())
+        		game_clips.add_animation("Walk", Animation.new())
+        		ResourceSaver.save(game_clips, "res://models/__NPC__/animations.res")
+        		var lines = Array(FileAccess.get_file_as_string(scene).split("\n")).filter(func(line): return not line.begins_with("libraries/"))
+        		var rewritten = FileAccess.open(scene, FileAccess.WRITE)
+        		rewritten.store_string("\n".join(lines))
+        		rewritten.close()
+        		tab.call("Preview", scene, "Walk")
         		await wait(30)
         		var root = EditorInterface.get_edited_scene_root()
         		if root == null or root.scene_file_path != scene:
@@ -940,6 +949,15 @@ public sealed class CharacterWorkspaceTests : IDisposable
         			var chosen = EditorInterface.get_selection().get_selected_nodes()
         			if chosen.is_empty() or not (chosen[0] is AnimationPlayer):
         				fail("the AnimationPlayer was not selected")
+        			else:
+        				if not chosen[0].has_animation("Wait") or chosen[0].assigned_animation != "Walk":
+        					fail("the model scene does not show the game's clips")
+        				EditorInterface.save_scene()
+        				await wait(10)
+        				if FileAccess.get_file_as_string(scene).contains("animations.res"):
+        					fail("saving the model scene wrote the game's clips into it")
+        				if not chosen[0].has_animation("Wait") or chosen[0].assigned_animation != "Walk":
+        					fail("the game's clips were gone after a save")
         	if tab.get_class() == "":
         		fail("unreachable")
         	finish()

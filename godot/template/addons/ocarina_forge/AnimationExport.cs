@@ -191,11 +191,14 @@ internal static class AnimationExport
     }
 
     /// <summary>
-    /// Writes the model scene (the mesh on its skeleton, in Godot's bone names) as a glTF for another program, such as
-    /// Blender, to animate on. It is the game's model: it stays on this PC.
+    /// Writes the model scene (the mesh on its skeleton, in Godot's bone names, with the game's clips) as a glTF for another
+    /// program, such as Blender, to animate on. It is the game's model: it stays on this PC.
     /// </summary>
     public static string ExportForBlender(Node scene, string file)
     {
+        // With the game's clips, which the scene does not hold.
+        GameClips.Attach(scene.FindChildren("*", "AnimationPlayer", true, false).OfType<AnimationPlayer>().FirstOrDefault(),
+            scene.SceneFilePath);
         var document = new GltfDocument();
         var state = new GltfState();
         var error = document.AppendFromScene(scene, state);
