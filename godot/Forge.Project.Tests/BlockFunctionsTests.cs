@@ -1,0 +1,239 @@
+using System.Text.RegularExpressions;
+using OcarinaForge.Project;
+using Xunit;
+
+namespace OcarinaForge.Project.Tests;
+
+/// <summary>Functions made of blocks, the user's library of them, copies, and the helpers' file apart from the blocks' code.</summary>
+public sealed class BlockFunctionsTests : IDisposable
+{
+    readonly string _project = Path.Combine(Path.GetTempPath(), "block-functions-" + Guid.NewGuid().ToString("N"));
+    string Library => Path.Combine(_project, "user", "library.json");
+
+    public BlockFunctionsTests() => Directory.CreateDirectory(_project);
+
+    public void Dispose()
+    {
+        try { Directory.Delete(_project, true); }
+        catch (IOException) { }
+    }
+
+    static BlockAction Run(string name) => new("run", Name: name);
+    static BlockRow Function(string name, params BlockAction[] then) => new(new BlockTrigger("function", name), new ValueCondition("any", "0"), [], [.. then]);
+    static BlockRow Map(params BlockAction[] then) => new(new BlockTrigger("map", ""), new ValueCondition("any", "0"), [], [.. then]);
+    static BlockAction Hearts(string op, string number) => BlockValues.Change("hearts", "", op, number);
+
+    [Fact]
+    public void TheGeneratedScriptHasTheBlocksAndTheHelpersAreInTheirOwnFile()
+    {
+        Blocks.Save(_project, [Map(Hearts("add", "1"), Blocks.Log("state().map and log. in words"))], []);
+        string main = File.ReadAllText(Blocks.GeneratedPath(_project)), helpers = File.ReadAllText(Blocks.HelpersPath(_project));
+        Assert.DoesNotContain("function ", main);
+        Assert.Contains("import { changeLink } from \"./blocks-helpers.generated.ts\";", main);
+        Assert.Contains("export function changeLink(", helpers);
+        Assert.StartsWith(Blocks.HelpersMarker + "\n", helpers);
+        // Each file imports only what it uses: a word in a text is not a use.
+        Assert.Contains("import { mapLoaded } from \"longshot/game\";", main);
+        // The entry imports the blocks' script; the helpers come with it.
+        string entry = File.ReadAllText(Path.Combine(ModScripts.Path(_project), "main.ts"));
+        Assert.Contains("./blocks-main.generated.ts", entry);
+        Assert.DoesNotContain("helpers", entry);
+        // Blocks that need no helper leave none behind.
+        Blocks.Save(_project, [Map(Blocks.Log("hello"))], []);
+        Assert.False(File.Exists(Blocks.HelpersPath(_project)));
+        Assert.DoesNotContain("helpers", File.ReadAllText(Blocks.GeneratedPath(_project)));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void NeitherFileIsOverwrittenWhenOneWasChangedByHand(bool helpersChanged)
+    {
+        Blocks.Save(_project, [Map(Hearts("add", "1"))], []);
+        string changed = helpersChanged ? Blocks.HelpersPath(_project) : Blocks.GeneratedPath(_project),
+            other = helpersChanged ? Blocks.GeneratedPath(_project) : Blocks.HelpersPath(_project);
+        File.AppendAllText(changed, "// mine\n");
+        string before = File.ReadAllText(other);
+        var sync = Blocks.Save(_project, [Map(Blocks.Log("x"), Hearts("set", "2"), new BlockAction("give-item", Name: "Item_Bomb", Number: "1"))], []);
+        Assert.False(sync.Written);
+        Assert.Contains(Path.GetFileName(changed) + " was changed by hand", sync.Message);
+        Assert.EndsWith("// mine\n", File.ReadAllText(changed));
+        Assert.Equal(before, File.ReadAllText(other));
+        Assert.True(File.Exists(Path.Combine(_project, "mod", ".blocks", "main.new.ts")));
+        Assert.True(File.Exists(Path.Combine(_project, "mod", ".blocks", "helpers.new.ts")));
+        Assert.False(Blocks.Refresh(_project));
+    }
+
+    [Fact]
+    public void AConvertedScriptKeepsItsOwnHelpers()
+    {
+        Blocks.Save(_project, [Map(Hearts("add", "1"))], []);
+        Blocks.Convert(_project, "mine.ts");
+        string mine = Path.Combine(ModScripts.Path(_project), "mine.ts"), helpers = Path.Combine(ModScripts.Path(_project), "mine-helpers.ts");
+        Assert.Contains("from \"./mine-helpers.ts\"", File.ReadAllText(mine));
+        Assert.Contains("export function changeLink(", File.ReadAllText(helpers));
+        Assert.DoesNotContain("Do not edit", File.ReadAllText(helpers));
+        Assert.False(File.Exists(Blocks.HelpersPath(_project)));
+        // New blocks make theirs beside it.
+        Blocks.Save(_project, [Map(Hearts("add", "2"))], []);
+        Assert.True(File.Exists(Blocks.HelpersPath(_project)));
+        Assert.True(File.Exists(helpers));
+    }
+
+    [Fact]
+    public void AFunctionIsMadeOnceAndRunByItsName()
+    {
+        List<BlockRow> rows = [Map(Run("Heal link")), Function("heal Link", Hearts("add", "1"))];
+        var code = Blocks.Compile(rows);
+        Assert.All(code.Problems, Assert.Empty);
+        Assert.Contains("function healLink() {\n", code.Text);
+        Assert.Contains("  healLink();\n", code.Text);
+        // The function stands before the rule, and each card still knows its own lines.
+        string[] lines = code.Text.Split('\n');
+        Assert.StartsWith("// Row 1: ", lines[code.Lines[0]!.Value.From - 1]);
+        Assert.StartsWith("// Row 2: ", lines[code.Lines[1]!.Value.From - 1]);
+        Assert.True(code.Lines[1]!.Value.From < code.Lines[0]!.Value.From);
+        Assert.Equal("Function heal Link", Blocks.NameOf(rows[1]));
+        Assert.Contains("run Heal link", Blocks.Describe(rows[0]));
+        // A name the code uses itself is not taken over.
+        Assert.Equal("myGiveItem", Blocks.FunctionId("give item"));
+        Assert.Equal("myReturn", Blocks.FunctionId("return"));
+        // It is kept in the file.
+        Blocks.Save(_project, rows, []);
+        Assert.Equal(Blocks.Serialize(rows), Blocks.Serialize(Blocks.Read(_project).Rows));
+    }
+
+    [Fact]
+    public void WhatRunsABrokenFunctionIsLeftOutToo()
+    {
+        List<BlockRow> rows =
+        [
+            Map(Run("one")), Function("one", Run("two")), Function("two", Hearts("add", "")), Map(Run("nobody")),
+            Function("round", Run("about")), Function("about", Run("round")), Function("twin", Blocks.Log("a")), Function("Twin", Blocks.Log("b")),
+            Function("2 bad", Blocks.Log("a")), Map(Blocks.Log("fine")),
+        ];
+        var problems = Blocks.AllProblems(rows);
+        Assert.Contains("The function one is not complete.", problems[0]);
+        Assert.Contains("The function two is not complete.", problems[1]);
+        Assert.Contains(problems[3], said => said.StartsWith("There is no function called nobody", StringComparison.Ordinal));
+        Assert.Contains(problems[4], said => said.Contains("runs itself"));
+        Assert.Contains(problems[5], said => said.Contains("runs itself"));
+        Assert.Contains(problems[7], said => said.Contains("called Twin already"));
+        Assert.NotEmpty(problems[8]);
+        Assert.Empty(problems[9]);
+        var code = Blocks.Compile(rows);
+        Assert.Null(code.Lines[0]);
+        Assert.NotNull(code.Lines[9]);
+        Assert.DoesNotContain("one()", code.Text);
+        // A damage rule's other actions can run one as well.
+        var rule = Blocks.NewRule() with { Then = [Run("nobody")] };
+        Assert.Contains(Blocks.AllProblems([], [rule])[0], said => said.Contains("nobody"));
+    }
+
+    [Fact]
+    public void AnItemRuleThatGivesItsItemThroughAFunctionStillDoesNotRunItself()
+    {
+        var give = new BlockAction("give-item", Name: "Item_Bomb", Number: "1");
+        BlockRow On(params BlockAction[] then) => new(new BlockTrigger("item", "Item_Bomb"), new ValueCondition("any", "0"), [], [.. then]);
+        string direct = Blocks.Compile([On(give)]).Text, through = Blocks.Compile([On(Run("more")), Function("more", give)]).Text;
+        string Guard(string text) => string.Join('\n', text.Split('\n').Where(line => line.Contains("Item_Bomb") && !line.Contains("giveItem") && !line.StartsWith("//")));
+        Assert.Equal(Guard(direct), Guard(through));
+        Assert.Contains("mod", Regex.Replace(Guard(through), "[^a-z]", ""));
+    }
+
+    [Fact]
+    public void AFunctionGivenAnotherNameIsRunUnderIt() =>
+        Assert.Equal([Run("mend"), Blocks.Log("heal link")], Blocks.Renamed([Run("Heal Link"), Blocks.Log("heal link")], "heal link", "mend"));
+
+    [Fact]
+    public void ACopyHasEverythingAndAFunctionsHasItsOwnName()
+    {
+        List<BlockRow> rows = [Function("heal Link", Hearts("add", "1")) with { Name = "Mend" }];
+        var copy = Blocks.CopyOf(rows[0], rows);
+        Assert.Equal("heal Link 2", copy.When.Arg);
+        Assert.Equal("Mend (copy)", copy.Name);
+        Assert.Equal(rows[0].Then, copy.Then);
+        rows.Add(copy);
+        Assert.Equal("heal Link 3", Blocks.CopyOf(copy, rows).When.Arg);
+        Assert.Empty(Blocks.AllProblems([.. rows, Blocks.CopyOf(copy, rows)]).SelectMany(said => said));
+        // The longest name still leaves room for the number.
+        string longest = new('a', 48);
+        var capped = Blocks.CopyOf(Function(longest, Blocks.Log("x")), [Function(longest, Blocks.Log("x"))]);
+        Assert.Equal(48, capped.When.Arg.Length);
+        Assert.Empty(Blocks.ProblemsOf(capped));
+        Assert.Null(Blocks.CopyOf(Map(Blocks.Log("x")), rows).Name);
+
+        // A condition's copy stands after it; a group's has all the group holds.
+        var age = new BlockCondition("age", "", "eq", "child");
+        var any = BlockCondition.Of("any", age, new BlockCondition("rupees", "", "gt", "1"));
+        Assert.Equal(["age", "age", "any"], Blocks.CopyAt([age, any], [0]).Select(item => item.IsGroup ? item.Group! : item.Subject));
+        var inside = Blocks.CopyAt([age, any], [1, 0]);
+        Assert.Equal(["age", "age", "rupees"], inside[1].Children.Select(item => item.Subject));
+        Assert.Equal(2, any.Children.Count);
+        Assert.Equal(6, Blocks.Tests(Blocks.CopyAt([any, any], [1])).Count());
+    }
+
+    [Fact]
+    public void TheLibraryKeepsAFunctionWithThoseItRunsAndAddsThemToAnotherMod()
+    {
+        Assert.Empty(BlockLibrary.Read(Library));
+        List<BlockRow> rows = [Function("greet", Run("heal Link"), Blocks.Log("hi")), Function("heal Link", Hearts("add", "1")), Function("half")];
+        Assert.Equal(["greet", "heal Link"], BlockLibrary.Keep(rows, "greet", Library));
+        Assert.Equal(["greet", "heal Link"], BlockLibrary.Read(Library).Select(row => row.When.Arg));
+        Assert.Throws<InvalidOperationException>(() => BlockLibrary.Keep(rows, "half", Library));
+
+        Assert.Equal(["greet", "heal Link"], BlockLibrary.ToAdd([], "greet", Library).Select(row => row.When.Arg));
+        // What the mod has already is not added again; another function of the name is not written over.
+        Assert.Equal(["greet"], BlockLibrary.ToAdd([rows[1]], "greet", Library).Select(row => row.When.Arg));
+        Assert.Contains("already", Assert.Throws<InvalidOperationException>(() => BlockLibrary.ToAdd(rows, "greet", Library)).Message);
+        Assert.Contains("another function", Assert.Throws<InvalidOperationException>(() => BlockLibrary.ToAdd([Function("heal link", Blocks.Log("no"))], "greet", Library)).Message);
+
+        // Kept again, it takes the old one's place; one that another needs stays.
+        rows[1] = Function("heal Link", Hearts("add", "3"));
+        BlockLibrary.Keep(rows, "heal Link", Library);
+        Assert.Equal(rows[1].Then, BlockLibrary.Read(Library)[1].Then);
+        Assert.Throws<InvalidOperationException>(() => BlockLibrary.Remove("heal Link", Library));
+        BlockLibrary.Remove("greet", Library);
+        BlockLibrary.Remove("heal Link", Library);
+        Assert.Empty(BlockLibrary.Read(Library));
+
+        // A library a newer Forge made is refused, not written over.
+        File.WriteAllText(Library, "{ \"format\": 99, \"rows\": [] }");
+        Assert.Contains("Your library of functions", Assert.Throws<InvalidOperationException>(() => BlockLibrary.Keep(rows, "heal Link", Library)).Message);
+        Assert.Contains("99", File.ReadAllText(Library));
+    }
+
+    [LongshotFact]
+    public void AFunctionRunsInLongshotsFakeGame()
+    {
+        Blocks.Save(_project, [Map(Run("heal Link"), Run("heal Link")), Function("heal Link", Hearts("sub", "0.25"))], []);
+        string mod = Path.Combine(_project, "fake");
+        Directory.CreateDirectory(Path.Combine(mod, "src"));
+        Directory.CreateDirectory(Path.Combine(mod, "test"));
+        foreach (string file in Directory.EnumerateFiles(ModScripts.Path(_project)))
+            File.Copy(file, Path.Combine(mod, "src", Path.GetFileName(file)));
+        File.WriteAllBytes(Path.Combine(mod, LongshotManifest.Toml), LongshotManifest.New(LongshotManifest.Toml, "local/test", "Test",
+            new ModManifest(Entry: ModScripts.Entry, ScriptPermissions: ModScripts.Permissions(_project))));
+        File.WriteAllText(Path.Combine(mod, "test", "functions.test.ts"), """
+            import player from "longshot/player";
+            export default {
+              "a function runs each time": { fake: true, run: async (game, assert) => {
+                game.setPlayer({ life: 12, maxLife: 12, rupees: 0, maxRupees: 99 });
+                await game.frames(1);
+                game.enterMap("test-field");
+                await game.frames(5);
+                assert.equal(player.state()?.life, 10);
+              } },
+            };
+            """);
+        var start = new System.Diagnostics.ProcessStartInfo(LongshotFactAttribute.Program()) { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false };
+        foreach (string argument in new[] { "mod", "test", mod }) start.ArgumentList.Add(argument);
+        start.Environment["LONGSHOT_CACHE"] = Path.Combine(_project, "cache");
+        using var process = System.Diagnostics.Process.Start(start)!;
+        var errors = process.StandardError.ReadToEndAsync();
+        string output = process.StandardOutput.ReadToEnd();
+        process.WaitForExit();
+        Assert.True(process.ExitCode == 0, output + errors.Result);
+        Assert.Contains("a function runs each time", output + errors.Result);
+    }
+}

@@ -28,8 +28,8 @@ public sealed class BlocksTests : IDisposable
     [Fact]
     public void ARowBecomesAGuardedListenerWithItsConditionAndLogLine()
     {
-        string text = Blocks.Compile([Row()]).Text;
-        Assert.StartsWith(Blocks.Marker + "\n", text);
+        string text = Blocks.Compile([Row()]).Whole();
+        Assert.StartsWith(Blocks.Marker + "\nimport log from \"longshot/log\";\nimport { listen, when } from \"./blocks-helpers.generated.ts\";\n\n// Row 1: ", Blocks.Compile([Row()]).Text);
         Assert.Contains("import { flags, flagChanged, mapLoaded } from \"longshot/game\";", text);
         Assert.Contains("if (!flags.has(flag)) continue;", text);
         Assert.Contains("flagChanged.on((e) => { for (const run of handlers[flag]) run(e); }, { flag });", text);
@@ -42,12 +42,12 @@ public sealed class BlocksTests : IDisposable
     [InlineData("lt", "<")]
     [InlineData("eq", "===")]
     public void EveryComparisonCompilesToItsOperator(string op, string js) =>
-        Assert.Contains($"if (e.value {js} 2.5) {{", Blocks.Compile([Row(op: op, value: "2.5")]).Text);
+        Assert.Contains($"if (e.value {js} 2.5) {{", Blocks.Compile([Row(op: op, value: "2.5")]).Whole());
 
     [Fact]
     public void NoConditionLogsEveryChangeAndTheHolesAreFilledFromTheEvent()
     {
-        string text = Blocks.Compile([Row(op: "any", text: "{flag}: {previous} -> {value}")]).Text;
+        string text = Blocks.Compile([Row(op: "any", text: "{flag}: {previous} -> {value}")]).Whole();
         Assert.Contains("  log.info(`Shop_SelectItemIndex: ${e.previous} -> ${e.value}`);", text);
         Assert.DoesNotContain("if (e.value", text);
     }
@@ -55,7 +55,7 @@ public sealed class BlocksTests : IDisposable
     [Fact]
     public void TextCannotBreakOutOfTheLogLine()
     {
-        string text = Blocks.Compile([Row(op: "any", text: "a `b` $x \\ {value}")]).Text;
+        string text = Blocks.Compile([Row(op: "any", text: "a `b` $x \\ {value}")]).Whole();
         Assert.Contains("log.info(`a \\`b\\` \\$x \\\\ ${e.value}`);", text);
         Assert.Equal(["{danger} is not known here"], Blocks.ProblemsOf(Row(text: "{danger}")).Select(item => item[..26]).ToList());
     }
@@ -70,7 +70,7 @@ public sealed class BlocksTests : IDisposable
         Assert.Contains("log line says", code.Problems[2][0]);
         Assert.Contains("letters, digits", code.Problems[3][0]);
         Assert.Empty(code.Problems[4]);
-        Assert.Equal(1, code.Text.Split("when(\"").Length - 1);
+        Assert.Equal(1, code.Whole().Split("when(\"").Length - 1);
         Assert.Null(code.Lines[0]);
         Assert.NotNull(code.Lines[4]);
     }
@@ -78,10 +78,10 @@ public sealed class BlocksTests : IDisposable
     [Fact]
     public void NoCompleteRowMakesCodeWithNoImportsSoNoPermissionIsNeeded()
     {
-        string text = Blocks.Compile([Row(flag: "")]).Text;
+        string text = Blocks.Compile([Row(flag: "")]).Whole();
         Assert.DoesNotContain("import", text);
         Assert.Empty(ModScripts.Detect(text));
-        Assert.Empty(ModScripts.Detect(Blocks.Compile([]).Text));
+        Assert.Empty(ModScripts.Detect(Blocks.Compile([]).Whole()));
     }
 
     [Fact]
@@ -96,7 +96,7 @@ public sealed class BlocksTests : IDisposable
             Assert.Equal("});", lines[to - 1]);
         }
         // One listener a flag, as the generated helper subscribes per flag and runs every row.
-        Assert.Equal(1, code.Text.Split("flagChanged.on(").Length - 1);
+        Assert.Equal(1, code.Whole().Split("flagChanged.on(").Length - 1);
     }
 
     [Fact]
@@ -181,6 +181,7 @@ public sealed class BlocksTests : IDisposable
         void Older()
         {
             File.WriteAllText(Src(Blocks.Generated), old);
+            File.Delete(Src(Blocks.GeneratedHelpers)); // (an older one wrote the helpers into the script)
             var node = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(json))!;
             node["written"] = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(old)));
             File.WriteAllText(json, node.ToJsonString());
@@ -192,6 +193,7 @@ public sealed class BlocksTests : IDisposable
         Older();
         var files = ModOverlay.Collect(DumpFolder.Open(SyntheticDump.Write(Path.Combine(_root, "dump"))), _project, LongshotManifest.Toml, "local/test").Files;
         Assert.Contains("Row 1:", System.Text.Encoding.UTF8.GetString(files.First(file => file.Path == "src/" + Blocks.Generated).Data));
+        Assert.Contains("export function when(", System.Text.Encoding.UTF8.GetString(files.First(file => file.Path == "src/" + Blocks.GeneratedHelpers).Data));
         // A script changed by hand stays.
         Older();
         File.AppendAllText(Src(Blocks.Generated), "// mine\n");
@@ -259,7 +261,7 @@ public sealed class BlocksTests : IDisposable
         // The damage others take was seen in an owner's run (2026-12-05).
         Assert.Equal(BlockStatus.Proven, Blocks.DamageDealt.Status);
         // The declared permission is what the detector finds in the code.
-        Assert.Equal([Blocks.FlagChanges.Permission], ModScripts.Detect(Blocks.Compile([Row()]).Text));
+        Assert.Equal([Blocks.FlagChanges.Permission], ModScripts.Detect(Blocks.Compile([Row()]).Whole()));
     }
 
     [Fact]
@@ -295,9 +297,9 @@ public sealed class BlocksTests : IDisposable
     public void TheNameIsInTheCodeCommentAndCannotBreakOutOfIt()
     {
         var code = Blocks.Compile([Row() with { Name = "Look\nat this\r// evil();" }]);
-        Assert.Contains("// Row 1, Lookat this// evil();: When", code.Text);
-        Assert.DoesNotContain("\n// evil", code.Text);
-        Assert.Contains("// Row 1: When", Blocks.Compile([Row()]).Text);
+        Assert.Contains("// Row 1, Lookat this// evil();: When", code.Whole());
+        Assert.DoesNotContain("\n// evil", code.Whole());
+        Assert.Contains("// Row 1: When", Blocks.Compile([Row()]).Whole());
     }
 
     [Fact]
@@ -352,11 +354,11 @@ public sealed class BlocksTests : IDisposable
             ],
         };
         Assert.Empty(Blocks.ProblemsOf(row));
-        string text = Blocks.Compile([row]).Text;
+        string text = Blocks.Compile([row]).Whole();
         Assert.Contains("  if ((state().map === \"KokiriForest_Child\" || state().map === \"LinkHouse_Child\") && (stat(\"life\") >= 16 || magic() > 100)) {", text);
         Assert.Contains("function stat(what: \"life\" | \"maxLife\" | \"rupees\"): number {", text);
         Assert.Contains("function magic(): number {", text);
-        Assert.Contains("import { flags, mapLoaded, state } from \"longshot/game\";", text);
+        Assert.Contains("import { mapLoaded, state } from \"longshot/game\";", text);
         Assert.Contains("import player from \"longshot/player\";", text);
         Assert.Contains("if (the map is KokiriForest_Child or the map is LinkHouse_Child) and (Link's hearts is at least 4 or Link's magic is more than 100)", Blocks.Describe(row));
         // Magic is read from a flag Longshot does not document: the weakest badge.
@@ -372,7 +374,7 @@ public sealed class BlocksTests : IDisposable
             ],
         };
         Assert.Empty(Blocks.ProblemsOf(nested));
-        string more = Blocks.Compile([nested]).Text;
+        string more = Blocks.Compile([nested]).Whole();
         Assert.Contains("  if (((state().age === \"child\" && held(\"Item_Bomb\") >= 1) || stat(\"rupees\") !== 0) && stat(\"maxLife\") < 14) {", more);
         Assert.Contains("function held(item: string): number {", more);
         Assert.Contains("import items from \"longshot/items\";", more);
@@ -417,7 +419,7 @@ public sealed class BlocksTests : IDisposable
             """);
         var read = Blocks.Read(_project);
         Assert.Equal(BlockCondition.Flag("Old_Flag", "gt", "2"), Assert.Single(read.Rows[0].And) with { Items = null });
-        Assert.Contains("read(\"Old_Flag\") > 2", Blocks.Compile(read.Rows).Text);
+        Assert.Contains("read(\"Old_Flag\") > 2", Blocks.Compile(read.Rows).Whole());
         // Groups go through undo's text and the file.
         var grouped = read.Rows[0] with { And = [BlockCondition.Of("any", Blocks.NewTest("map"), Blocks.NewTest("age"))] };
         var (back, _) = Blocks.DeserializeAll(Blocks.Serialize([grouped]));
@@ -463,7 +465,7 @@ public sealed class BlocksTests : IDisposable
         var placed = Spawn("Enemy_Octorok", new BlockPlace("placement", Map: "KokiriForest_Child", X: "4", Y: "1", Z: "5", Facing: "link", Label: "Obj_GossipStone_A_01"));
         var row = Of(new BlockTrigger("map", ""), front, point, placed);
         Assert.Empty(Blocks.ProblemsOf(row));
-        string text = Blocks.Compile([row]).Text;
+        string text = Blocks.Compile([row]).Whole();
         Assert.Contains("spawnAt(\"Enemy_Octorok\", () => near(\"front\", 2, \"toward\"));", text);
         Assert.Contains("spawnAt(\"Obj_Pot_A_01\", () => at(\"KokiriForest_Child\", 1.5, 0, -2, \"none\"));", text);
         Assert.Contains("spawnAt(\"Enemy_Octorok\", () => at(\"KokiriForest_Child\", 4, 1, 5, \"link\"));", text);
@@ -471,8 +473,8 @@ public sealed class BlocksTests : IDisposable
         Assert.Contains("function at(map: string, x: number, y: number, z: number, facing: string): Spot | null {", text);
         Assert.Equal(["actors.read", "actors.spawn", "state.read"], ModScripts.Detect(text));
         // Only the helpers a place needs are written.
-        Assert.DoesNotContain("function at(", Blocks.Compile([Of(new BlockTrigger("map", ""), front)]).Text);
-        Assert.DoesNotContain("function near(", Blocks.Compile([Of(new BlockTrigger("map", ""), point)]).Text);
+        Assert.DoesNotContain("function at(", Blocks.Compile([Of(new BlockTrigger("map", ""), front)]).Whole());
+        Assert.DoesNotContain("function near(", Blocks.Compile([Of(new BlockTrigger("map", ""), point)]).Whole());
 
         Assert.Contains("make Enemy_Octorok appear 2 metres in front of Link, facing Link", Blocks.Describe(row));
         Assert.Contains("make Obj_Pot_A_01 appear at (1.5, 0, -2) in KokiriForest_Child", Blocks.Describe(row));
@@ -495,7 +497,7 @@ public sealed class BlocksTests : IDisposable
             """);
         var read = Blocks.Read(_project);
         Assert.Equal(new BlockPlace("link", "x", "3", "none"), read.Rows[0].Then[0].At);
-        Assert.Contains("near(\"x\", 3, \"none\")", Blocks.Compile(read.Rows).Text);
+        Assert.Contains("near(\"x\", 3, \"none\")", Blocks.Compile(read.Rows).Whole());
     }
 
     /// <summary>The places, worked out by Longshot's own engine.</summary>
@@ -567,7 +569,7 @@ public sealed class BlocksTests : IDisposable
             new BlockAction("spawn", Name: "Enemy_Octorok", At: new BlockPlace("link", "x", "3")), Blocks.Log("done"));
         var code = Blocks.Compile([row]);
         Assert.Empty(code.Problems[0]);
-        string text = code.Text;
+        string text = code.Whole();
         Assert.Contains("import { flags, flagChanged, mapLoaded, state, update } from \"longshot/game\";", text);
         Assert.Contains("import items from \"longshot/items\";", text);
         Assert.Contains("import player from \"longshot/player\";", text);
@@ -580,7 +582,7 @@ public sealed class BlocksTests : IDisposable
     public void HeartsAreWrittenInQuartersAndAItemCanBeTaken()
     {
         string text = Blocks.Compile([Of(new BlockTrigger("map", ""), Link("hearts", "set", "2.5"), Link("hearts", "sub", "0.25"),
-            Link("rupees", "add", "99"), new BlockAction("take-item", Name: "Item_Bomb", Number: "2"))]).Text;
+            Link("rupees", "add", "99"), new BlockAction("take-item", Name: "Item_Bomb", Number: "2"))]).Whole();
         Assert.Contains("changeLink(\"life\", \"set\", 10);", text);
         Assert.Contains("changeLink(\"life\", \"sub\", 1);", text);
         // (an increase of his rupees is given, as one he picks up)
@@ -593,11 +595,11 @@ public sealed class BlocksTests : IDisposable
         Assert.DoesNotContain("PlayerStatus.MP", text);
         Assert.DoesNotContain("import { flags", text);
         // Magic is the game's PlayerStatus.MP counter, kept from 0 to PlayerStatus.MPMax.
-        string magic = Blocks.Compile([Of(new BlockTrigger("map", ""), Link("magic", "add", "12"))]).Text;
+        string magic = Blocks.Compile([Of(new BlockTrigger("map", ""), Link("magic", "add", "12"))]).Whole();
         Assert.Contains("changeLink(\"magic\", \"add\", 12);", magic);
         Assert.Contains("range = [flags.get(\"PlayerStatus.MP\"), 0, flags.get(\"PlayerStatus.MPMax\")];", magic);
         Assert.Contains("flags.set(\"PlayerStatus.MP\", value)", magic);
-        Assert.Contains("import { flags, mapLoaded, state, update } from \"longshot/game\";", magic);
+        Assert.Contains("import { flags, state, update } from \"longshot/game\";", magic);
         Assert.Contains("state.write", ModScripts.Detect(magic));
         // Not in Longshot's docs, but run in a game (2026-12-07, v4.0.0's #3123): set, decreased and increased, each held.
         Assert.Equal(BlockStatus.Proven, Blocks.ChangeMagic.Status);
@@ -632,7 +634,7 @@ public sealed class BlocksTests : IDisposable
     public void AnAndConditionReadsAnotherFlagWhenTheRuleRuns()
     {
         var row = Row() with { And = [BlockCondition.Flag("Other_Flag", "eq", "1"), BlockCondition.Flag("Third", "gt", "2.5")] };
-        string text = Blocks.Compile([row]).Text;
+        string text = Blocks.Compile([row]).Whole();
         Assert.Contains("function read(flag: string): number {", text);
         Assert.Contains("  if (e.value > 0 && read(\"Other_Flag\") === 1 && read(\"Third\") > 2.5) {", text);
         Assert.Contains("and Other_Flag is equal to 1 and Third is more than 2.5", Blocks.Describe(row));
@@ -687,14 +689,14 @@ public sealed class BlocksTests : IDisposable
         };
         var code = Blocks.Compile([], rules);
         Assert.All(code.Problems, list => Assert.Empty(list));
-        Assert.Contains("import { damageDealt, damageTaken } from \"longshot/rules\";", code.Text);
-        Assert.Contains("damageTaken.add({\n  scale: 4,\n  where: { source: { owner: \"Enemy_Octorok\" } },\n});", code.Text);
-        Assert.Contains("damageDealt.add({\n  add: 2,\n  min: 1,\n  max: 40,\n  where: { target: \"Enemy_Keese\" },\n});", code.Text);
+        Assert.Contains("import { damageDealt, damageTaken } from \"longshot/rules\";", code.Whole());
+        Assert.Contains("damageTaken.add({\n  scale: 4,\n  where: { source: { owner: \"Enemy_Octorok\" } },\n});", code.Whole());
+        Assert.Contains("damageDealt.add({\n  add: 2,\n  min: 1,\n  max: 40,\n  where: { target: \"Enemy_Keese\" },\n});", code.Whole());
         Assert.NotNull(code.Lines[0]);
         Assert.NotNull(code.Lines[1]);
-        Assert.Equal(["state.write"], ModScripts.Detect(code.Text));
-        Assert.DoesNotContain("longshot/log", code.Text);
-        Assert.DoesNotContain("listen", code.Text);
+        Assert.Equal(["state.write"], ModScripts.Detect(code.Whole()));
+        Assert.DoesNotContain("longshot/log", code.Whole());
+        Assert.DoesNotContain("listen", code.Whole());
     }
 
     [Fact]
@@ -825,11 +827,11 @@ public sealed class BlocksTests : IDisposable
     public void AChangeAskedForOutsidePlayWaitsForPlay()
     {
         var rows = RowsForWaiting();
-        string text = Blocks.Compile(rows).Text;
-        Assert.Contains("import { flags, mapLoaded, state, update } from \"longshot/game\";", text);
+        string text = Blocks.Compile(rows).Whole();
+        Assert.Contains("import { flags, state, update } from \"longshot/game\";", text);
         Assert.Contains("if (waiting.length === 0 && state().mode === \"play\") change();", text);
         // A given item waits in the game's own queue, so it needs none of this.
-        Assert.DoesNotContain("inPlay", Blocks.Compile([Of(new BlockTrigger("map", ""), new BlockAction("give-item", Name: "Item_Bomb", Number: "1"))]).Text);
+        Assert.DoesNotContain("inPlay", Blocks.Compile([Of(new BlockTrigger("map", ""), new BlockAction("give-item", Name: "Item_Bomb", Number: "1"))]).Whole());
     }
 
     /// <summary>A change asked for in an event is made when play goes on.</summary>
@@ -894,8 +896,8 @@ public sealed class BlocksTests : IDisposable
         var off = Row() with { If = new ValueCondition("false", ""), And = [BlockCondition.Flag("Other_Flag", "true", ""), BlockCondition.Flag("Third", "false", "")] };
         Assert.Empty(Blocks.ProblemsOf(on));
         Assert.Empty(Blocks.ProblemsOf(off));
-        Assert.Contains("if (e.value !== 0) {", Blocks.Compile([on]).Text);
-        string text = Blocks.Compile([off]).Text;
+        Assert.Contains("if (e.value !== 0) {", Blocks.Compile([on]).Whole());
+        string text = Blocks.Compile([off]).Whole();
         Assert.Contains("  if (e.value === 0 && read(\"Other_Flag\") !== 0 && read(\"Third\") === 0) {", text);
         Assert.Contains("if the new value is off (false), and Other_Flag is on (true) and Third is off (false)", Blocks.Describe(off));
         // A number is still needed for the comparisons, and a bad op is still refused.

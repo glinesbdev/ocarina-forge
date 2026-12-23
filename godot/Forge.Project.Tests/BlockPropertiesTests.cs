@@ -279,23 +279,23 @@ public sealed class BlockPropertiesTests : IDisposable
         var rows = new List<BlockRow> { Of(new BlockTrigger("map", "KokiriForest_Child"), hurt, hide, open) };
         var code = Blocks.Compile(rows);
         Assert.All(code.Problems, list => Assert.Empty(list));
-        Assert.Contains("changeActors(\"every Enemy_Test here\", () => actors.list({ file: \"Enemy_Test\", limit: 1024 }), \"sub\", 2);", code.Text);
-        Assert.Contains("showActors(\"every Npc_Town here\", () => actors.list({ file: \"Npc_Town\", limit: 1024 }), false);", code.Text);
-        Assert.Contains("setWorld(\"openForest\", true);", code.Text);
-        Assert.Contains("import actors from \"longshot/actors\";", code.Text);
-        Assert.Contains("import world from \"longshot/world\";", code.Text);
-        Assert.Contains("for (const a of list())", code.Text);
-        Assert.Contains("type Actors = ReturnType<typeof actors.list>;", code.Text);
+        Assert.Contains("changeActors(\"every Enemy_Test here\", () => actors.list({ file: \"Enemy_Test\", limit: 1024 }), \"sub\", 2);", code.Whole());
+        Assert.Contains("showActors(\"every Npc_Town here\", () => actors.list({ file: \"Npc_Town\", limit: 1024 }), false);", code.Whole());
+        Assert.Contains("setWorld(\"openForest\", true);", code.Whole());
+        Assert.Contains("import actors from \"longshot/actors\";", code.Whole());
+        Assert.Contains("import world from \"longshot/world\";", code.Whole());
+        Assert.Contains("for (const a of list())", code.Whole());
+        Assert.Contains("type Actors = ReturnType<typeof actors.list>;", code.Whole());
         // Every actor of a file needs no helper to find them: neither the key nor the near one is written.
-        Assert.DoesNotContain("function actorsByKey", code.Text);
-        Assert.DoesNotContain("function actorsNear", code.Text);
+        Assert.DoesNotContain("function actorsByKey", code.Whole());
+        Assert.DoesNotContain("function actorsNear", code.Whole());
         // A lethal hit not taken (an actor just made is not ready for it) is given again until it falls.
-        Assert.Contains("function defeat(", code.Text);
-        Assert.Contains("if (defeat(a, file)) defeated++; else refused++;", code.Text);
-        Assert.Contains("did not fall after", code.Text);
+        Assert.Contains("function defeat(", code.Whole());
+        Assert.Contains("if (defeat(a, file)) defeated++; else refused++;", code.Whole());
+        Assert.Contains("did not fall after", code.Whole());
         Assert.Equal(RowBadge.Preview, Blocks.BadgeOf(rows[0]));
         // A world state alone imports no actors.
-        Assert.DoesNotContain("longshot/actors", Blocks.Compile([Of(new BlockTrigger("map", ""), open)]).Text);
+        Assert.DoesNotContain("longshot/actors", Blocks.Compile([Of(new BlockTrigger("map", ""), open)]).Whole());
 
         Assert.Contains(Blocks.ProblemsOf(Of(new BlockTrigger("map", ""), hurt with { Name = "bad name" })), item => item.Contains("actor's file"));
         Assert.Contains(Blocks.ProblemsOf(Of(new BlockTrigger("map", ""), hurt with { Number = "0" })), item => item.Contains("Health"));
@@ -324,7 +324,7 @@ public sealed class BlockPropertiesTests : IDisposable
         Assert.Empty(Blocks.ProblemsOf(blocks));
         Assert.Contains("decrease the health of the event's actor by 5", Blocks.Describe(blocks));
         Assert.Contains("decrease the health of who dealt the hit by 3", Blocks.Describe(blocks));
-        string code = Blocks.Compile([blocks]).Text;
+        string code = Blocks.Compile([blocks]).Whole();
         Assert.Contains(", () => actorsByKey(e.key, \"\"), \"sub\", 5);", code);
         Assert.Contains("changeActors(\"who dealt the hit\", () => actorsByKey(e.ownerKey ?? e.sourceKey, \"\"), \"sub\", 3);", code);
         // (the label is a JSON string, its apostrophe written as an escape: the same text at run time)
@@ -350,7 +350,7 @@ public sealed class BlockPropertiesTests : IDisposable
         Assert.Empty(Blocks.ProblemsOf(map));
         Assert.Contains("decrease the health of the Enemy_Octorok nearest Link by 1", Blocks.Describe(map));
         Assert.Contains("hide each Enemy_Keese within 3 metres of Link", Blocks.Describe(map));
-        string nearCode = Blocks.Compile([map]).Text;
+        string nearCode = Blocks.Compile([map]).Whole();
         Assert.Contains("() => actorsNear(\"Enemy_Octorok\", 1000, true)", nearCode);
         Assert.Contains("() => actorsNear(\"Enemy_Keese\", 3, false)", nearCode);
         Assert.Contains("function actorsNear(", nearCode);
@@ -441,14 +441,14 @@ public sealed class BlockPropertiesTests : IDisposable
             // A rule for an actor the game makes later, as Link comes near: it waits for the actor, not the map.
             Of(new BlockTrigger("actor", "Enemy_Leever"), new BlockAction("actor", "health", "Enemy_Leever", "1", "set"), Blocks.Log("{file} {key}")),
         };
-        string text = Blocks.Compile(rows).Text;
+        string text = Blocks.Compile(rows).Whole();
         Assert.Contains("actors.spawned.on((e) => {", text);
         Assert.Contains("}, { file: \"Enemy_Leever\" });", text);
         Assert.Contains("log.info(`${e.file} ${e.key}`);", text);
         Assert.Equal("When Enemy_Leever appears", Blocks.NameOf(rows[1]));
         Assert.Contains(Blocks.ProblemsOf(rows[1] with { When = new BlockTrigger("actor", "") }), item => item.Contains("Name the actor's file"));
-        Assert.Contains("try { killed = kill.call(player); } catch { killed = null; }", Blocks.Compile(rows).Text);
-        Assert.DoesNotContain("kill.call", Blocks.Compile([rows[1]]).Text);
+        Assert.Contains("try { killed = kill.call(player); } catch { killed = null; }", Blocks.Compile(rows).Whole());
+        Assert.DoesNotContain("kill.call", Blocks.Compile([rows[1]]).Whole());
         Blocks.Save(_project, rows, []);
         var result = ScriptCheck.Run(program, _project, "local/test");
         Assert.True(result.Ran && result.Ok, string.Join("; ", result.Problems.Select(item => $"{item.File}:{item.Line} {item.Text}")));

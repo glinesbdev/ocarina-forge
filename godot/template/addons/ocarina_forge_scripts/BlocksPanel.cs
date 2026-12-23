@@ -96,6 +96,16 @@ public partial class BlocksPanel : HSplitContainer
     readonly ForgeButton _addTuning = ForgeUi.Button(ForgeButtonKind.Secondary, "Add a load-time change", "Add",
         "Change an actor's data from the game's start: its most health, attack power, sight, hearing, or the damage a weapon "
         + "does to it. Written as a patch of the game's data file, and only offered for what the actor has.", "AddTuning");
+    readonly ForgeButton _addFunction = ForgeUi.Button(ForgeButtonKind.Secondary, "Add a function", "Add",
+        "Add a function of your own: conditions and actions under a name, which any rule runs with the action \"run a function\".", "AddFunction");
+    readonly MenuButton _library = new()
+    {
+        Name = "Library", Text = "My library", Flat = false,
+        TooltipText = "The functions you keep for every mod. The star on a function's card puts it here.",
+    };
+    readonly PopupMenu _libraryRemove = new() { Name = "Remove" };
+    /// <summary>The library's functions, in the menu's order.</summary>
+    List<string> _kept = [];
     readonly ForgeButton _undo = ForgeUi.Button(ForgeButtonKind.Icon, "", "UndoRedo", "Undo the last change", "Undo");
     readonly ForgeButton _redo = ForgeUi.Button(ForgeButtonKind.Icon, "", "Redo", "Redo the change that was undone", "Redo");
     readonly ForgeButton _convert = ForgeUi.Button(ForgeButtonKind.Secondary, "Convert to script", "Save",
@@ -147,6 +157,13 @@ public partial class BlocksPanel : HSplitContainer
         left.Tools.AddChild(_addTuning);
         left.Tools.AddChild(_addRule);
         left.Tools.AddChild(_add);
+        var functions = new HBoxContainer { Name = "Functions" };
+        functions.AddThemeConstantOverride("separation", ForgeUi.Px(ForgeUi.Gap));
+        functions.AddChild(ForgeUi.Hint("Functions: actions under a name, run by any rule", wrap: false));
+        functions.AddChild(new Control { SizeFlagsHorizontal = SizeFlags.ExpandFill });
+        functions.AddChild(_addFunction);
+        functions.AddChild(_library);
+        left.Content.AddChild(functions);
         var scroll = new ScrollContainer
         {
             SizeFlagsVertical = SizeFlags.ExpandFill, HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled,
@@ -167,13 +184,24 @@ public partial class BlocksPanel : HSplitContainer
         VisibilityChanged += () => { if (IsVisibleInTree()) Rewarn(); };
         AddChild(left);
         var right = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
-        right.AddChild(ForgeUi.Hint("The code these blocks make (src/blocks-main.generated.ts)", wrap: false));
+        right.AddChild(ForgeUi.Hint("The code these blocks make (src/blocks-main.generated.ts). What it calls is in src/blocks-helpers.generated.ts.", wrap: false));
         right.AddChild(_code);
         AddChild(right);
 
         _add.Pressed += () => Try(() => Change((rows, _) => rows.Add(Blocks.NewRow()), _rows.Count));
         _addRule.Pressed += () => Try(() => Change((_, rules) => rules.Add(Blocks.NewRule()), _rows.Count + _rules.Count));
         _addTuning.Pressed += () => Try(() => ChangeTunings(tunings => tunings.Add(Blocks.NewTuning()), Cards));
+        _addFunction.Pressed += () => Try(() => Change((rows, _) => rows.Add(Blocks.NewFunction(Blocks.FreeFunctionName(rows))), _rows.Count));
+        var menu = _library.GetPopup();
+        menu.AddChild(_libraryRemove);
+        _library.AboutToPopup += () => Try(FillLibrary);
+        menu.IdPressed += id => Try(() => AddFromLibrary(_kept[(int)id]));
+        _libraryRemove.IdPressed += id => Try(() =>
+        {
+            string name = _kept[(int)id];
+            BlockLibrary.Remove(name);
+            _status.Text = $"Took {name} out of your library. The mods that have it keep it.";
+        });
         _undo.Pressed += () => Try(() => Step(_done, _undone));
         _redo.Pressed += () => Try(() => Step(_undone, _done));
         _convert.Pressed += () => Try(ConvertToScript);
@@ -215,6 +243,44 @@ public partial class BlocksPanel : HSplitContainer
         var row = Blocks.NewRow(flag);
         Change((rows, _) => rows.Add(row), _rows.Count);
     });
+
+    // ---- the user's library of functions ----
+
+    void FillLibrary()
+    {
+        var menu = _library.GetPopup();
+        menu.Clear();
+        _libraryRemove.Clear();
+        var functions = BlockLibrary.Read();
+        _kept = [.. functions.Select(row => row.When.Arg.Trim())];
+        if (functions.Count == 0)
+        {
+            menu.AddItem("Nothing kept yet: press the star on a function's card", 0);
+            menu.SetItemDisabled(0, true);
+            return;
+        }
+        for (int i = 0; i < functions.Count; i++)
+        {
+            menu.AddItem($"Add {_kept[i]}", i);
+            menu.SetItemTooltip(i, Blocks.Describe(functions[i]));
+            _libraryRemove.AddItem(_kept[i], i);
+        }
+        menu.AddSeparator();
+        menu.AddSubmenuNodeItem("Take out of my library", _libraryRemove);
+    }
+
+    void AddFromLibrary(string name)
+    {
+        var add = BlockLibrary.ToAdd(_rows, name);
+        Change((rows, _) => rows.AddRange(add), _rows.Count);
+        _status.Text = $"Added {string.Join(", ", add.Select(row => row.When.Arg.Trim()))} from your library. This copy is the mod's own.\n" + _status.Text;
+    }
+
+    void KeepInLibrary(int at)
+    {
+        var kept = BlockLibrary.Keep(_rows, _rows[at].When.Arg);
+        _status.Text = $"Kept {string.Join(", ", kept)} in your library: My library adds it to another mod.";
+    }
 
     // ---- changing the rows ----
 
@@ -268,8 +334,8 @@ public partial class BlocksPanel : HSplitContainer
         ShowCode(sync.Code);
         for (int i = 0; i < _views.Count && i < _rows.Count; i++) ShowProblems(i, sync.Code.Problems[i]);
         for (int j = 0; j < _ruleViews.Count && j < _rules.Count; j++) ShowRuleProblems(j, sync.Code.Problems[_rows.Count + j]);
-        for (int i = 0; i < _views.Count && i < _rows.Count; i++) Badge(i, _rows[i]);
-        for (int j = 0; j < _ruleViews.Count && j < _rules.Count; j++) RuleBadge(j, _rules[j]);
+        for (int i = 0; i < _views.Count && i < _rows.Count; i++) Badge(i, _rows[i], sync.Code.Problems[i]);
+        for (int j = 0; j < _ruleViews.Count && j < _rules.Count; j++) RuleBadge(j, _rules[j], sync.Code.Problems[_rows.Count + j]);
         var needed = ModScripts.DetectAll(_project);
         string permission = needed.Count > 0 && ModScripts.Permissions(_project).Intersect(needed).Any() && Cards > 0
             ? "\nIt asks the player to allow: " + string.Join(", ", needed.Where(item => !item.EndsWith(".read", StringComparison.Ordinal) || item == "state.read"))
@@ -336,8 +402,8 @@ public partial class BlocksPanel : HSplitContainer
         var problems = Blocks.Compile(_rows, _rules).Problems;
         for (int i = 0; i < _views.Count; i++) ShowProblems(i, problems[i]);
         for (int j = 0; j < _ruleViews.Count; j++) ShowRuleProblems(j, problems[_rows.Count + j]);
-        for (int i = 0; i < _views.Count; i++) Badge(i, _rows[i]);
-        for (int j = 0; j < _ruleViews.Count; j++) RuleBadge(j, _rules[j]);
+        for (int i = 0; i < _views.Count; i++) Badge(i, _rows[i], problems[i]);
+        for (int j = 0; j < _ruleViews.Count; j++) RuleBadge(j, _rules[j], problems[_rows.Count + j]);
         _building = false;
         _undo.Disabled = _done.Count == 0;
         _redo.Disabled = _undone.Count == 0;
@@ -348,6 +414,7 @@ public partial class BlocksPanel : HSplitContainer
     static (string Name, string NameTip, string Number, string NumberTip) Fields(string kind) => kind switch
     {
         "spawn" => ("actor type", "The game's name for the actor, such as Enemy_Octorok: pick one from the list (enemies, characters, animals, objects, chests, items, weapons).", "", ""),
+        "run" => ("function's name", "One of this mod's functions: pick one from the list, or make one with Add a function.", "", ""),
         _ => ("", "", "", ""),
     };
 
@@ -369,6 +436,9 @@ public partial class BlocksPanel : HSplitContainer
             view.Panel.Body.AddChild(indent);
             var remove = ForgeUi.Button(ForgeButtonKind.Icon, "", "Remove", item.IsGroup ? "Take this group and its conditions away" : "Take this condition away", "RemoveCondition");
             remove.Pressed += () => Try(() => ChangeRow(at, r => r with { And = Blocks.ChangeAt(Read(at).And, here, _ => null) }));
+            var copy = CopyButton(item.IsGroup ? "Duplicate this group with its conditions" : "Duplicate this condition", "CopyCondition");
+            copy.Disabled = Blocks.Tests(_rows[at].And).Count() + Blocks.Tests([item]).Count() > Blocks.MostConditions;
+            copy.Pressed += () => Try(() => ChangeRow(at, r => r with { And = Blocks.CopyAt(Read(at).And, here) }));
             if (item.IsGroup)
             {
                 var group = Choice(["any of these", "all of these"], item.Group == "all" ? 1 : 0,
@@ -392,6 +462,7 @@ public partial class BlocksPanel : HSplitContainer
                     line.Second.AddChild(addGroup);
                 }
                 line.Second.AddChild(new Control { SizeFlagsHorizontal = SizeFlags.ExpandFill });
+                line.Second.AddChild(copy);
                 line.Second.AddChild(remove);
                 view.Ands.Add(new ConditionView { Path = here, Group = group, Subject = group, Op = group, Arg = new LineEdit(), Value = new LineEdit(), Remove = remove });
                 BuildConditions(view, at, item.Children, here, depth + 1);
@@ -439,6 +510,7 @@ public partial class BlocksPanel : HSplitContainer
             line.Second.AddChild(condition.Arg);
             line.Second.AddChild(condition.Op);
             line.Second.AddChild(condition.Value);
+            line.Second.AddChild(copy);
             line.Second.AddChild(condition.Remove);
             view.Ands.Add(condition);
             if (subject.Id == "flag") FlagSuggest.Attach(condition.Arg, () => _data.Catalog, () => Try(() => Commit(at)));
@@ -494,8 +566,16 @@ public partial class BlocksPanel : HSplitContainer
         view.Down = ForgeUi.Button(ForgeButtonKind.Icon, "", "MoveDown", "Move this rule down", "Down");
         view.Down.Disabled = at == _rows.Count - 1;
         var delete = ForgeUi.Button(ForgeButtonKind.Danger, "", "Remove", "Delete this rule", "Delete");
+        var copy = CopyButton(row.When.Kind == "function" ? "Duplicate this function, under a name of its own" : "Duplicate this rule", "Copy");
         view.Panel.AddAction(view.Up);
         view.Panel.AddAction(view.Down);
+        if (row.When.Kind == "function")
+        {
+            var keep = ForgeUi.Button(ForgeButtonKind.Icon, "", "Favorites", "Keep this function in my library, to add it to other mods", "Keep");
+            keep.Pressed += () => Try(() => KeepInLibrary(at));
+            view.Panel.AddAction(keep);
+        }
+        view.Panel.AddAction(copy);
         view.Panel.AddAction(delete);
 
         var when = new ForgeRow(ForgeRole.When, "When") { JoinNext = true };
@@ -553,6 +633,7 @@ public partial class BlocksPanel : HSplitContainer
         int index2 = at;
         view.Up.Pressed += () => Try(() => Change((rows, _) => (rows[index2 - 1], rows[index2]) = (rows[index2], rows[index2 - 1]), index2 - 1));
         view.Down.Pressed += () => Try(() => Change((rows, _) => (rows[index2 + 1], rows[index2]) = (rows[index2], rows[index2 + 1]), index2 + 1));
+        copy.Pressed += () => Try(() => Change((rows, _) => rows.Insert(index2 + 1, Blocks.CopyOf(rows[index2], rows)), index2 + 1));
         delete.Pressed += () => Try(() => Change((rows, _) => rows.RemoveAt(index2), index2));
         view.Trigger.ItemSelected += chosen => Try(() => ChangeRow(at, r => Blocks.WithTrigger(r with { When = r.When with { Arg = "" } }, Blocks.TriggerKinds[(int)chosen].Kind)));
         view.AddCondition.Pressed += () => Try(() => ChangeRow(at, r => r with { And = Blocks.AddAt(Read(at).And, [], Blocks.NewTest()) }));
@@ -690,6 +771,9 @@ public partial class BlocksPanel : HSplitContainer
                 if (control is not null) line.Second.AddChild(control);
             // (with no wide box in the row, the bin still stands at its right edge)
             if (!item.Name.Visible && !item.Text.Visible) line.Second.AddChild(new Control { SizeFlagsHorizontal = SizeFlags.ExpandFill });
+            var copy = CopyButton("Duplicate this action", "CopyAction");
+            copy.Disabled = then.Count >= Blocks.MostActions;
+            line.Second.AddChild(copy);
             line.Second.AddChild(item.Remove);
             card.Body.AddChild(line);
             views.Add(item);
@@ -709,6 +793,9 @@ public partial class BlocksPanel : HSplitContainer
                     if (equips) AttachWearable(item.Name, value!.Id, host.Commit);
                     if (action.Kind == "spawn")
                         FlagSuggest.AttachNames(item.Name, "ActorList", () => _data.Actors.Select(actor => (actor.Name, actor.Note, false)), () => Try(host.Commit));
+                    if (action.Kind == "run")
+                        FlagSuggest.AttachNames(item.Name, "FunctionList", () => Blocks.FunctionsOf(_rows)
+                            .Select(row => (row.When.Arg.Trim(), string.Join(", then ", Blocks.PhrasesOf(row)), false)), () => Try(host.Commit));
                     break;
             }
             item.Kind.ItemSelected += chosen => Try(() => host.Change(list =>
@@ -735,6 +822,7 @@ public partial class BlocksPanel : HSplitContainer
             item.ArgChoice.FocusEntered += () => host.Focus();
             item.Op.FocusEntered += () => host.Focus();
             item.Property.FocusEntered += () => host.Focus();
+            copy.Pressed += () => Try(() => host.Change(list => [.. list.Take(index + 1), .. list.Skip(index)]));
             item.Remove.Pressed += () => Try(() => host.Change(list => [.. list.Where((_, idx) => idx != index)]));
             foreach (var edit in new[] { item.Text, item.Name, item.Number, item.Within }.OfType<LineEdit>())
             {
@@ -778,8 +866,10 @@ public partial class BlocksPanel : HSplitContainer
         view.Down = ForgeUi.Button(ForgeButtonKind.Icon, "", "MoveDown", "Move this rule down", "Down");
         view.Down.Disabled = at == _rules.Count - 1;
         var delete = ForgeUi.Button(ForgeButtonKind.Danger, "", "Remove", "Delete this rule", "Delete");
+        var copy = CopyButton("Duplicate this rule", "Copy");
         view.Panel.AddAction(view.Up);
         view.Panel.AddAction(view.Down);
+        view.Panel.AddAction(copy);
         view.Panel.AddAction(delete);
 
         var always = new ForgeRow(ForgeRole.When, "Always") { JoinNext = true };
@@ -839,6 +929,7 @@ public partial class BlocksPanel : HSplitContainer
         int index = at;
         view.Up.Pressed += () => Try(() => Change((_, rules) => (rules[index - 1], rules[index]) = (rules[index], rules[index - 1]), combined - 1));
         view.Down.Pressed += () => Try(() => Change((_, rules) => (rules[index + 1], rules[index]) = (rules[index], rules[index + 1]), combined + 1));
+        copy.Pressed += () => Try(() => Change((_, rules) => rules.Insert(index + 1, rules[index] with { Name = Blocks.CopyName(rules[index].Name) }), combined + 1));
         delete.Pressed += () => Try(() => Change((_, rules) => rules.RemoveAt(index), combined));
         foreach (var edit in new[] { view.From, view.Target, view.With, view.Scale, view.Add, view.Min, view.Max, view.Name })
         {
@@ -872,8 +963,10 @@ public partial class BlocksPanel : HSplitContainer
         view.Down = ForgeUi.Button(ForgeButtonKind.Icon, "", "MoveDown", "Move this change down", "Down");
         view.Down.Disabled = at == _tunings.Count - 1;
         var delete = ForgeUi.Button(ForgeButtonKind.Danger, "", "Remove", "Delete this change", "Delete");
+        var copy = CopyButton("Duplicate this change", "Copy");
         view.Panel.AddAction(view.Up);
         view.Panel.AddAction(view.Down);
+        view.Panel.AddAction(copy);
         view.Panel.AddAction(delete);
 
         var from = new ForgeRow(ForgeRole.When, "From the game's start") { JoinNext = true };
@@ -918,6 +1011,7 @@ public partial class BlocksPanel : HSplitContainer
             .Select(entry => (entry.Name, entry.Note, false)), () => Try(() => CommitTuning(index)));
         view.Up.Pressed += () => Try(() => ChangeTunings(list => (list[index - 1], list[index]) = (list[index], list[index - 1]), combined - 1));
         view.Down.Pressed += () => Try(() => ChangeTunings(list => (list[index + 1], list[index]) = (list[index], list[index + 1]), combined + 1));
+        copy.Pressed += () => Try(() => ChangeTunings(list => list.Insert(index + 1, list[index] with { Name = Blocks.CopyName(list[index].Name) }), combined + 1));
         delete.Pressed += () => Try(() => ChangeTunings(list => list.RemoveAt(index), combined));
         // Another property takes other changes and maybe a weapon: draw the card again.
         view.Property.ItemSelected += chosen => Try(() => ChangeTunings(list =>
@@ -977,17 +1071,17 @@ public partial class BlocksPanel : HSplitContainer
     }
 
     /// <summary>The badge of a row: Proven, Preview (with what is not confirmed under its tooltip) or an error.</summary>
-    void Badge(int at, BlockRow row)
+    void Badge(int at, BlockRow row, IReadOnlyList<string> problems)
     {
         if (at >= _views.Count) return;
-        ShowBadge(_views[at].Panel.Badge, Blocks.BadgeOf(row), "Seen working in a game run: everything this rule uses was run by the owner.",
+        ShowBadge(_views[at].Panel.Badge, problems.Count > 0 ? RowBadge.Error : Blocks.BadgeOf(row), "Seen working in a game run: everything this rule uses was run by the owner.",
             "Not confirmed in a game yet, so it may not work as its words say:\n- " + string.Join("\n- ", Blocks.Unconfirmed(row)));
     }
 
-    void RuleBadge(int at, DamageBlock rule)
+    void RuleBadge(int at, DamageBlock rule, IReadOnlyList<string> problems)
     {
         if (at >= _ruleViews.Count) return;
-        ShowBadge(_ruleViews[at].Panel.Badge, Blocks.BadgeOf(rule), "The scaled damage Link takes was run in a game by the owner: " + Blocks.DamageTaken.Note,
+        ShowBadge(_ruleViews[at].Panel.Badge, problems.Count > 0 ? RowBadge.Error : Blocks.BadgeOf(rule), "The scaled damage Link takes was run in a game by the owner: " + Blocks.DamageTaken.Note,
             "Not confirmed in a game yet: " + string.Join(", ", Blocks.Unconfirmed(rule)) + ". " + Blocks.DamageTaken.Note);
     }
 
@@ -1000,6 +1094,8 @@ public partial class BlocksPanel : HSplitContainer
             default: badge.Set(ForgeStatus.Error, "Not complete", "This rule is left out of the code until its problems are fixed."); break;
         }
     }
+
+    static ForgeButton CopyButton(string tip, string name) => ForgeUi.Button(ForgeButtonKind.Icon, "", "Duplicate", tip, name);
 
     static OptionButton Choice(IEnumerable<string> items, int selected, string tip)
     {
@@ -1097,8 +1193,28 @@ public partial class BlocksPanel : HSplitContainer
         if (Blocks.Serialize([now]) == Blocks.Serialize([_rows[at]])) return;
         _done.Add(Blocks.Serialize(_rows, _rules, _tunings));
         _undone.Clear();
-        _rows[at] = now;
+        (_rows, _rules) = With(at, now);
+        // (what runs a function that was given another name says the new one)
+        for (int i = 0; i < _views.Count && i < _rows.Count; i++) ShowRuns(_views[i].Actions, _rows[i].Then);
+        for (int j = 0; j < _ruleViews.Count && j < _rules.Count; j++) ShowRuns(_ruleViews[j].Actions, _rules[j].AllThen);
         Save();
+    }
+
+    /// <summary>The rows and rules with one row changed: a function given another name is run under that name everywhere.</summary>
+    (List<BlockRow> Rows, List<DamageBlock> Rules) With(int at, BlockRow now)
+    {
+        var rows = new List<BlockRow>(_rows) { [at] = now };
+        string from = _rows[at].When.Arg, to = now.When.Arg;
+        if (_rows[at].When.Kind != "function" || now.When.Kind != "function" || from == to || to.Length == 0
+            || Blocks.FunctionOf(rows.Where((_, i) => i != at), from) is not null) return (rows, _rules);
+        return ([.. rows.Select(row => row with { Then = Blocks.Renamed(row.Then, from, to) })],
+            [.. _rules.Select(rule => rule.Then is null ? rule : rule with { Then = Blocks.Renamed(rule.Then, from, to) })]);
+    }
+
+    static void ShowRuns(List<ActionView> views, IReadOnlyList<BlockAction> then)
+    {
+        for (int k = 0; k < views.Count && k < then.Count; k++)
+            if (then[k].Kind == "run" && views[k].Name.Text.Trim() != then[k].Name) views[k].Name.Text = then[k].Name;
     }
 
     void CommitRule(int at)
@@ -1118,12 +1234,12 @@ public partial class BlocksPanel : HSplitContainer
     void Preview(int at)
     {
         if (_building || at >= _views.Count || at >= _rows.Count) return;
-        var rows = new List<BlockRow>(_rows) { [at] = Read(at) };
-        var code = Blocks.Compile(rows, _rules);
+        var (rows, rules) = With(at, Read(at));
+        var code = Blocks.Compile(rows, rules);
         ShowCode(code);
         ShowProblems(at, code.Problems[at]);
         _views[at].Name.PlaceholderText = Blocks.NameOf(rows[at] with { Name = null });
-        Badge(at, rows[at]);
+        Badge(at, rows[at], code.Problems[at]);
     }
 
     void PreviewRule(int at)
@@ -1134,7 +1250,7 @@ public partial class BlocksPanel : HSplitContainer
         ShowCode(code);
         ShowRuleProblems(at, code.Problems[_rows.Count + at]);
         _ruleViews[at].Name.PlaceholderText = Blocks.NameOf(rules[at] with { Name = null });
-        RuleBadge(at, rules[at]);
+        RuleBadge(at, rules[at], code.Problems[_rows.Count + at]);
     }
 
     void ShowProblems(int at, IReadOnlyList<string> problems)
@@ -1322,7 +1438,8 @@ public partial class BlocksPanel : HSplitContainer
     /// <summary>The flag names arrived: rows are checked again.</summary>
     void Rewarn()
     {
-        for (int i = 0; i < _views.Count && i < _rows.Count; i++) ShowProblems(i, Blocks.ProblemsOf(_rows[i]));
+        var problems = Blocks.AllProblems(_rows, _rules);
+        for (int i = 0; i < _views.Count && i < _rows.Count; i++) ShowProblems(i, problems[i]);
         for (int t = 0; t < _tuningViews.Count && t < _tunings.Count; t++) ShowTuning(t, _tunings[t]);
     }
 

@@ -37,7 +37,7 @@ public sealed class BlockValuesTests
         Assert.Equal(new BlockAction("set-flag", Name: "F", Number: "0"), BlockValues.Change("flag", "F", "false", "7"));
         Assert.Equal(new BlockAction("set-flag", Name: "F", Number: "7"), BlockValues.Change("flag", "F", "set", "7"));
         Assert.Equal("set", BlockValues.OpOf(new BlockAction("set-flag", Name: "F", Number: "7")));
-        Assert.Contains("setFlag(\"F\", 0);", Blocks.Compile([Of(new BlockTrigger("map", ""), BlockValues.Change("flag", "F", "false", ""))]).Text);
+        Assert.Contains("setFlag(\"F\", 0);", Blocks.Compile([Of(new BlockTrigger("map", ""), BlockValues.Change("flag", "F", "false", ""))]).Whole());
         Assert.Equal(["true", "false"], BlockValues.FlagOps("bool"));
         Assert.Equal(["set"], BlockValues.FlagOps("int"));
         Assert.Equal(["true", "false", "set"], BlockValues.FlagOps(null));
@@ -97,22 +97,22 @@ public sealed class BlockValuesTests
         var row = Of(new BlockTrigger("map", ""), Blocks.Log("{map}: {hearts} of {maxHearts} hearts, {rupees} rupees, {magic} magic, {age}"));
         Assert.Empty(Blocks.ProblemsOf(row));
         Assert.Equal(["hearts", "maxHearts", "rupees", "magic", "age"], Blocks.ValueHolesOf(row));
-        string code = Blocks.Compile([row]).Text;
+        string code = Blocks.Compile([row]).Whole();
         Assert.Contains("log.info(`${e.map}: ${stat(\"life\") / 4} of ${stat(\"maxLife\") / 4} hearts, ${stat(\"rupees\")} rupees, ${magic()} magic, ${state().age}`);", code);
         Assert.Contains("function stat(", code);
         Assert.Contains("function magic(", code);
         Assert.Contains("import player from \"longshot/player\";", code);
-        Assert.Contains("state", code[..code.IndexOf("from \"longshot/game\"", StringComparison.Ordinal)]);
+        Assert.Contains("import { mapLoaded, state } from \"longshot/game\";", code);
         // Reading them is not confirmed in a game: the rule says so.
         Assert.Equal(RowBadge.Preview, Blocks.BadgeOf(row));
         Assert.Contains(Blocks.Unconfirmed(row), said => said.StartsWith("the log's {maxHearts}", StringComparison.Ordinal));
         // On a flag's rule, {map} is the map now; an unknown hole lists every one the rule can use.
         var flag = Of(new BlockTrigger("flag", "F"), Blocks.Log("{value} in {map}"));
-        Assert.Contains("${state().map}", Blocks.Compile([flag]).Text);
+        Assert.Contains("${state().map}", Blocks.Compile([flag]).Whole());
         var unknown = Blocks.ProblemsOf(Of(new BlockTrigger("flag", "F"), Blocks.Log("{nope}")));
         Assert.Contains(unknown, problem => problem.Contains("{nope} is not known here") && problem.Contains("{hearts}") && problem.Contains("{value}"));
         // A rule with no value holes reads nothing it does not need.
-        string plain = Blocks.Compile([Of(new BlockTrigger("map", ""), Blocks.Log("{map}"))]).Text;
+        string plain = Blocks.Compile([Of(new BlockTrigger("map", ""), Blocks.Log("{map}"))]).Whole();
         Assert.DoesNotContain("function stat(", plain);
         Assert.DoesNotContain("longshot/player", plain);
     }
