@@ -260,7 +260,6 @@ public static class FieldLoader
 
     static void TryTerrain(DumpFolder dump, string banc, List<ActorPlacement> placements, ImportedField field, bool rebakeTerrain)
     {
-        mateTiles = 0;
         Dictionary<string, object?>? document = null;
         foreach (string stem in TerrainMesh.LevelStems(banc))
         {
@@ -274,7 +273,6 @@ public static class FieldLoader
             if (document is not null) break;
         }
         string scene = document?.GetValueOrDefault("TerrainSceneName") as string ?? "";
-        var origin = Origin(document);
         var scenes = new List<string>();
         foreach (string text in new[] { scene }.Concat(TerrainMesh.LevelStems(banc)))
             if (text.Length > 0 && !scenes.Contains(text)) scenes.Add(text);
@@ -287,23 +285,57 @@ public static class FieldLoader
             }
             if (tscb.Length > 0) break;
         }
-        if (tscb.Length == 0)
-        {
-            if (scene.Length > 0) field.Notes.Add($"GameBancParam names terrain scene {scene}, but no TSCB was found");
-            return;
-        }
-        field.Scene = scene.Length > 0 ? scene : Path.GetFileNameWithoutExtension(tscb).Replace(".tscb", "");
-        field.TerrainSources.Add(tscb.Replace('\\', '/'));
-        var (scale, heightScale, tiles) = TerrainMesh.ReadTscb(dump.Read(tscb));
-        string folder = Path.GetDirectoryName(tscb.Replace('\\', '/'))?.Replace('\\', '/') ?? "TerrainArc";
-        string sceneDir = field.Scene;
         var clip = TerrainMesh.ActorClip(placements.Select(item => (item.X, item.Z)));
+        var grounds = new List<GroundTiles>();
+        if (tscb.Length > 0)
+        {
+            field.Scene = scene.Length > 0 ? scene : Path.GetFileNameWithoutExtension(tscb).Replace(".tscb", "");
+            field.TerrainSources.Add(tscb.Replace('\\', '/'));
+            string folder = Path.GetDirectoryName(tscb.Replace('\\', '/'))?.Replace('\\', '/') ?? "TerrainArc";
+            grounds.Add(ReadTiles(dump, dump.Read(tscb), folder, field.Scene, Origin(document), clip, field));
+        }
+        else if (scene.Length > 0) field.Notes.Add($"GameBancParam names terrain scene {scene}, but no TSCB was found");
+        int own = grounds.Count;
+        foreach (var actor in placements)
+        {
+            if (TerrainOfActor(dump, actor.Gyaml, field.Notes) is not { } ground) continue;
+            field.TerrainSources.Add(ground.Source);
+            if (actor.Rx != 0 || actor.Ry != 0 || actor.Rz != 0 || actor.Sx != 1 || actor.Sy != 1 || actor.Sz != 1)
+                field.Notes.Add($"{actor.Gyaml}: the ground is moved to its place, but not turned or scaled");
+            grounds.Add(ReadTiles(dump, ground.Index, "TerrainArc", actor.Gyaml, (actor.X, actor.Y, actor.Z), clip, field));
+        }
+        if (grounds.All(ground => ground.Tiles.Count == 0)) return;
+        // The finer heights are those of the map's own ground. One that an actor brings lies above or below it.
+        ImportedPart Join(Func<double, double, double?>? baked) => TerrainMesh.Join(grounds
+            .Select((ground, index) => TerrainMesh.Build(ground.Tiles, ground.Scale, ground.HeightScale, ground.Origin, clip, ground.Steps, index < own ? baked : null))
+            .ToList());
+        field.Terrain = Join(null);
+        if (rebakeTerrain) field.RebuildTerrain = ground => Join(ground.Sample);
+        int tiles = grounds.Sum(ground => ground.Tiles.Count), withGrid = grounds.Sum(ground => ground.WithGrid);
+        if (withGrid == 0)
+            field.Report.AddReason("terrain has no material grid; albedo stays the flat colour");
+        else
+        {
+            // The finer ground has more points, and some have materials the coarse one never meets.
+            var finer = rebakeTerrain && BakedFieldHeightMap.Sources(dump, banc).Length > 0 ? Join((_, _) => null) : null;
+            AttachTerrainAlbedo(dump, field, finer, withGrid, tiles);
+        }
+    }
+
+    sealed record GroundTiles(List<TerrainMesh.Tile> Tiles, double Scale, double HeightScale, (double X, double Y, double Z) Origin,
+        IReadOnlyDictionary<string, int> Steps, int WithGrid);
+
+    static GroundTiles ReadTiles(DumpFolder dump, byte[] index, string folder, string scene, (double X, double Y, double Z) origin,
+        (double X0, double Z0, double X1, double Z1)? clip, ImportedField field)
+    {
+        var (scale, heightScale, tiles) = TerrainMesh.ReadTscb(index);
         var focus = clip is { } window ? ((window.X0 + window.X1) / 2, (window.Z0 + window.Z1) / 2) : (origin.X, origin.Z);
         var steps = TerrainMesh.SampleSteps(tiles, scale, origin, focus);
         var built = new List<TerrainMesh.Tile>();
+        int withGrid = 0;
         foreach (var tile in tiles)
         {
-            string path = HeightPath(dump, folder, sceneDir, tile.Name);
+            string path = HeightPath(dump, folder, scene, tile.Name);
             if (path.Length == 0) continue;
             field.TerrainSources.Add(path.Replace('\\', '/'));
             try
@@ -312,10 +344,10 @@ public static class FieldLoader
                 TerrainMesh.MateGrid? mate = null;
                 foreach (string matePath in new[]
                 {
-                    $"{folder}/{sceneDir}/{tile.Name}.mate.zs",
-                    $"{folder}/{sceneDir}/{tile.Name}.mate",
-                    $"TerrainArc/{sceneDir}/{tile.Name}.mate.zs",
-                    $"TerrainArc/{sceneDir}/{tile.Name}.mate",
+                    $"{folder}/{scene}/{tile.Name}.mate.zs",
+                    $"{folder}/{scene}/{tile.Name}.mate",
+                    $"TerrainArc/{scene}/{tile.Name}.mate.zs",
+                    $"TerrainArc/{scene}/{tile.Name}.mate",
                 })
                 {
                     if (!dump.Exists(matePath)) continue;
@@ -324,7 +356,7 @@ public static class FieldLoader
                     catch (ImportException) { mate = null; }
                     break;
                 }
-                if (mate is not null) mateTiles++;
+                if (mate is not null) withGrid++;
                 built.Add(new TerrainMesh.Tile
                 {
                     Name = tile.Name,
@@ -343,22 +375,26 @@ public static class FieldLoader
                 field.Notes.Add($"{tile.Name}: {exc.Message}");
             }
         }
-        if (built.Count == 0) return;
-        field.Terrain = TerrainMesh.Build(built, scale, heightScale, origin, clip, steps);
-        if (rebakeTerrain)
-            field.RebuildTerrain = ground => TerrainMesh.Build(built, scale, heightScale, origin, clip, steps, ground.Sample);
-        if (mateTiles == 0)
-            field.Report.AddReason("terrain has no material grid; albedo stays the flat colour");
-        else
-        {
-            // The finer ground has more points, and some have materials the coarse one never meets.
-            var finer = rebakeTerrain && BakedFieldHeightMap.Sources(dump, banc).Length > 0
-                ? TerrainMesh.Build(built, scale, heightScale, origin, clip, steps, (_, _) => null) : null;
-            AttachTerrainAlbedo(dump, field, finer, mateTiles, built.Count);
-        }
+        TerrainMesh.AddFloor(built, scale, heightScale);
+        return new GroundTiles(built, scale, heightScale, origin, steps, withGrid);
     }
 
-    static int mateTiles;
+    /// <summary>
+    /// The terrain an actor is, or null for any other actor: a map's further grounds, such as the bed of Zora's Domain, are
+    /// placed like props. The actor's pack holds the index, and its tiles are in the folder of its name.
+    /// </summary>
+    static (byte[] Index, string Source)? TerrainOfActor(DumpFolder dump, string gyaml, List<string> notes)
+    {
+        if (gyaml.Length == 0 || !dump.Files($"TerrainArc/{gyaml}", "*.hght*").Any()) return null;
+        string pack = $"Pack/Actor/{gyaml}.pack.zs", index = $"TerrainArc/{gyaml}.tscb";
+        try
+        {
+            if (dump.Exists(pack) && new SarcArchive(dump.Read(pack)).TryRead(index, out byte[] data)) return (data, $"{pack}#{index}");
+            notes.Add($"{gyaml}: no terrain index in its pack");
+        }
+        catch (ImportException exc) { notes.Add($"{gyaml}: {exc.Message}"); }
+        return null;
+    }
 
     static void AttachTerrainAlbedo(DumpFolder dump, ImportedField field, ImportedPart? finer, int withGrid, int tiles)
     {

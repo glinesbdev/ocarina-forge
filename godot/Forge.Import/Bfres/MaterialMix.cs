@@ -15,6 +15,13 @@ public enum MixKind
     BlendPatches,
     /// <summary>One picture times the vertex colour, where a mask picture says so.</summary>
     Painted,
+    /// <summary>
+    /// A picture laid over another where its alpha says so, on the second set of coordinates: the colours of fur and
+    /// feathers over the strands they are made of. The strands' alpha is where the part is see-through.
+    /// </summary>
+    Covered,
+    /// <summary>The same on an opaque part, where the first vertex colour's alpha says so: sand on a ledge, moss on a house.</summary>
+    CoveredByPaint,
 }
 
 /// <summary>
@@ -56,10 +63,14 @@ public sealed record MaterialMix
 
     public static readonly Vec3 White = new(1, 1, 1);
 
+    /// <summary>Whether the upper picture is looked up with <see cref="ImportedPart.OverUvs"/>.</summary>
+    public bool UsesSecondUvs => Kind is MixKind.Covered or MixKind.CoveredByPaint;
+
     public IEnumerable<string> Pictures => new[] { Over, BaseHeight, OverHeight, Noise }.Where(name => name.Length > 0);
 
     const ulong AlbedoSelect = 0x904FFCDCAE9E4A32;       // ns_albedo_select
     const ulong Graph = 0x0D8A1BD2BF2C9D42;              // ns_expression_evaluate_graph
+    const ulong OperandB = 0x462AA54FB388EA9E;           // ns_operation0_operand_b
     static readonly ulong[] Colours =                    // ns_param_color0 to 5
         [0x68E131E72BCD91AD, 0xE647277D46E8C1D8, 0x0187464EC6541F6E, 0x961383B79667F911, 0x655D02146F17B429, 0xF98173481C0CBF24];
     static readonly ulong[] Scalars =                    // ns_param_scalar0 to 3
@@ -68,7 +79,7 @@ public sealed record MaterialMix
     static readonly ulong[] Transforms = [0x5E0F8E359DEB7624, 0x50C1CD846E0AC918, 0x90B8A4F549D4833D]; // ns_tex_mtx0 to 2
     static readonly ulong[] Mappings = [0xC4607FE9FACBEA0D, 0xD8599BB5E33E099E, 0x23CC62B3FE0EA494];   // ns_texcoord0_mapping to 2
     const int Float = 12, Float4 = 15, Transform = 30;
-    const string FirstUvs = "0";
+    const string FirstUvs = "0", SecondUvs = "1";
 
     /// <summary>
     /// A version-10 material's mix, or null when it is a plain picture, a tinted one (<see cref="MaterialTint"/>), or a
@@ -81,6 +92,13 @@ public sealed record MaterialMix
             if (FmatParameters.Open(data, material) is not { } file) return null;
             if (file.Option(AlbedoSelect) != "200" || picture("_a0").Length == 0) return null;
             string graph = file.Option(Graph);
+            if (graph is "3024184722" or "1399555324")
+            {
+                bool fur = graph == "3024184722";
+                if (picture("_a1") is not { Length: > 0 } cover || fur && file.Option(OperandB) != "5") return null;
+                if (file.Option(Mappings[1]) != SecondUvs || file.Option(Mappings[0]) is not ("" or FirstUvs)) return null;
+                return new MaterialMix { Kind = fur ? MixKind.Covered : MixKind.CoveredByPaint, Over = cover, BaseUv = Uv(0), OverUv = Uv(1) };
+            }
             MixKind? kind = graph switch
             {
                 "2486371964" => MixKind.Dirt,
@@ -97,7 +115,7 @@ public sealed record MaterialMix
             var first = file.Numbers(Vectors[0], Float4) ?? new double[4];
             var second = file.Numbers(Vectors[1], Float4) ?? new double[4];
             bool blends = kind is not (MixKind.Dirt or MixKind.Painted);
-            // The second set of coordinates is not imported, and the generated ones are not worked out.
+            // Only the two kinds above bring its second set of coordinates, and the generated ones are not worked out.
             bool OwnUvs(int channel) => (file.Option(Mappings[channel]) is { Length: > 0 } mapping ? mapping : FirstUvs) == FirstUvs;
             if (!OwnUvs(0) || blends && !OwnUvs(1)) return null;
             var mix = new MaterialMix { Kind = kind.Value, BaseUv = Uv(0) };

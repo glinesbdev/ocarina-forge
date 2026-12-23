@@ -23,6 +23,10 @@ public static class TerrainMesh
     const double SteepPart = 0.25;
     /// <summary>Its squares are not made smaller than this, or a high cliff would take every height there is.</summary>
     const double SteepM = 0.9;
+    /// <summary>How far from other ground, in metres, ground at the lowest height is drawn.</summary>
+    const double FloorReach = 8;
+    /// <summary>How high above it that ground is at most.</summary>
+    const double FloorRise = 2;
     static readonly int[] Steps = { 8, 16, 32, 64 };
 
     public sealed class Tile
@@ -88,13 +92,82 @@ public static class TerrainMesh
         catch (ImportException exc) { throw new ImportException($"heightmap did not decompress: {exc.Message}", exc); }
     }
 
+    /// <summary>
+    /// Heights of exactly 0 are ground at the lowest height a terrain can have, such as the river bed of Zora's Domain,
+    /// but whole surroundings are 0 too, and the edge of the world: drawn, an upper floor would hang over the lower ones
+    /// as one sheet. Those that go on from ground nearly as low, within <see cref="FloorReach"/> of it, are put back
+    /// into the tiles, which have them as no ground.
+    /// </summary>
+    public static void AddFloor(IReadOnlyList<Tile> tiles, double scale, double heightScale)
+    {
+        scale = Math.Abs(scale);
+        double low = FloorRise / Math.Max(Math.Abs(heightScale), 1e-6);
+        if (scale <= 0 || !tiles.Any(tile => tile.Heights.Any(height => !float.IsFinite(height)))) return;
+        double left = tiles.Min(tile => tile.CenterX - tile.Edge / 2) * scale, top = tiles.Min(tile => tile.CenterZ - tile.Edge / 2) * scale;
+        double wide = tiles.Max(tile => tile.CenterX + tile.Edge / 2) * scale - left, deep = tiles.Max(tile => tile.CenterZ + tile.Edge / 2) * scale - top;
+        // One mark a metre, or fewer on the largest maps.
+        double cell = Math.Max(1, Math.Max(wide, deep) / 4096);
+        int columns = (int)(wide / cell) + 1, rows = (int)(deep / cell) + 1, reach = (int)Math.Ceiling(FloorReach / cell);
+        var near = new bool[columns * rows];
+        void Each(Tile tile, Action<int, int> visit)
+        {
+            double sample = tile.Edge * scale / (Size - 1), x0 = (tile.CenterX - tile.Edge / 2) * scale - left, z0 = (tile.CenterZ - tile.Edge / 2) * scale - top;
+            for (int z = 0; z < Size; z++)
+            for (int x = 0; x < Size; x++)
+                visit(z * Size + x, Math.Min((int)((z0 + z * sample) / cell), rows - 1) * columns + Math.Min((int)((x0 + x * sample) / cell), columns - 1));
+        }
+        foreach (var tile in tiles)
+            Each(tile, (sample, mark) => near[mark] |= tile.Heights[sample] <= low && tile.Holes?[sample] != true);
+        near = Spread(Spread(near, columns, rows, 1, columns), rows, columns, columns, 1);
+        foreach (var tile in tiles)
+            Each(tile, (sample, mark) => { if (near[mark] && !float.IsFinite(tile.Heights[sample])) tile.Heights[sample] = 0; });
+
+        // Along each line, marks what is within reach of a mark.
+        bool[] Spread(bool[] marks, int length, int lines, int step, int next)
+        {
+            var spread = new bool[marks.Length];
+            for (int line = 0; line < lines; line++)
+            {
+                int last = int.MinValue / 2;
+                for (int i = 0; i < length; i++)
+                {
+                    int at = line * next + i * step;
+                    if (marks[at]) last = i;
+                    if (i - last <= reach) spread[at] = true;
+                }
+                last = int.MaxValue / 2;
+                for (int i = length - 1; i >= 0; i--)
+                {
+                    int at = line * next + i * step;
+                    if (marks[at]) last = i;
+                    if (last - i <= reach) spread[at] = true;
+                }
+            }
+            return spread;
+        }
+    }
+
     public static float[] DecodeHeights(byte[] payload)
     {
         var block = Block(payload, 0x2C);
         if (block is null) throw new ImportException("height block is missing");
         var values = AsFloats(block);
         if (values is null) throw new ImportException("height block is not a 257×257 grid");
-        return values;
+        return WithoutStrays(values);
+    }
+
+    /// <summary>
+    /// Stored heights are parts of the height scale, from about 0 to 1. Tiles of Goron City have a few samples hundreds
+    /// or thousands of metres below everything, at -0.39 to -9.7, which no other terrain has: such a one takes the
+    /// height of the sample before it.
+    /// </summary>
+    static float[] WithoutStrays(float[] heights)
+    {
+        const float least = -0.125f;
+        for (int i = 0; i < heights.Length; i++)
+            if (heights[i] < least)
+                heights[i] = i % Size > 0 ? heights[i - 1] : i > 0 ? heights[i - Size] : float.NaN;
+        return heights;
     }
 
     public const int MateLayerMax = 89;
@@ -463,6 +536,38 @@ public static class TerrainMesh
             MaterialLayerB = painted ? layerB : null,
             MaterialBlend = painted ? blends : null,
             MaterialCorner = painted ? corners : null,
+            Material = "terrain",
+            Alpha = "opaque",
+            DoubleSided = true,
+        };
+    }
+
+    /// <summary>Several grounds of one map as one. A sample without a material counts as the flat earth colour.</summary>
+    public static ImportedPart Join(IReadOnlyList<ImportedPart> parts)
+    {
+        var drawn = parts.Where(part => part.Indices.Count > 0).ToList();
+        if (drawn.Count <= 1) return drawn.Count == 1 ? drawn[0] : parts[0];
+        bool painted = drawn.Any(part => part.MaterialLayers is not null);
+        List<T>? Each<T>(Func<ImportedPart, List<T>?> list, T missing) => painted
+            ? drawn.SelectMany(part => list(part) ?? Enumerable.Repeat(missing, part.Positions.Count)).ToList() : null;
+        var indices = new List<int>();
+        int before = 0;
+        foreach (var part in drawn)
+        {
+            foreach (int index in part.Indices) indices.Add(index + before);
+            before += part.Positions.Count;
+        }
+        return new ImportedPart
+        {
+            Name = "terrain",
+            Positions = drawn.SelectMany(part => part.Positions).ToList(),
+            Indices = indices,
+            Uvs = drawn.SelectMany(part => part.Uvs!).ToList(),
+            Normals = drawn.SelectMany(part => part.Normals!).ToList(),
+            MaterialLayers = Each(part => part.MaterialLayers, -1),
+            MaterialLayerB = Each(part => part.MaterialLayerB, -1),
+            MaterialBlend = Each(part => part.MaterialBlend, 0f),
+            MaterialCorner = Each(part => part.MaterialCorner, 0),
             Material = "terrain",
             Alpha = "opaque",
             DoubleSided = true,

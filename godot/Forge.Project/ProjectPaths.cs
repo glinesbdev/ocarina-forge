@@ -10,8 +10,9 @@ public static class ProjectPaths
     public const string TerrainArray = "res://maps/HyruleField/albedo.res";
     public const string WaterMaterial = "res://materials/water.tres";
     /// <summary>Forge's shader for materials of several pictures, for faces seen from one side or from both.</summary>
-    public static string LayeredShader(bool doubleSided) =>
-        doubleSided ? "res://materials/layered_double_sided.gdshader" : "res://materials/layered.gdshader";
+    public static string LayeredShader(bool doubleSided, bool masked = false) => masked
+        ? doubleSided ? "res://materials/layered_masked_double_sided.gdshader" : "res://materials/layered_masked.gdshader"
+        : doubleSided ? "res://materials/layered_double_sided.gdshader" : "res://materials/layered.gdshader";
 
     public static string Safe(string name)
     {

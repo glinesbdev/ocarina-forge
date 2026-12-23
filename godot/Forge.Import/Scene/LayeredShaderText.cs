@@ -8,9 +8,11 @@ namespace OcarinaForge.Import;
 /// </summary>
 public static class LayeredShaderText
 {
-    public static string Code(bool doubleSided) =>
+    /// <param name="masked">For a part cut out where its base picture is see-through.</param>
+    public static string Code(bool doubleSided, bool masked = false) =>
         "// Written by Ocarina Forge. It is written again when it is changed.\nshader_type spatial;\nrender_mode "
-        + (doubleSided ? "cull_disabled" : "cull_back") + ";\n" + Body;
+        + (doubleSided ? "cull_disabled" : "cull_back") + ";\n"
+        + (masked ? Body.Replace("ROUGHNESS = 0.85;", "ROUGHNESS = 0.85;\n    ALPHA = base.a;\n    ALPHA_SCISSOR_THRESHOLD = 0.5;", StringComparison.Ordinal) : Body);
 
     const string Body = """
 
@@ -21,6 +23,9 @@ public static class LayeredShaderText
 
         group_uniforms second_picture;
         uniform bool use_over = false;
+        // Laid over by its own alpha, or by the painted one, on the second set of coordinates.
+        uniform bool use_cover = false;
+        uniform bool cover_by_paint = false;
         uniform sampler2D over_picture : source_color, repeat_enable, filter_linear_mipmap;
         uniform vec3 over_tint = vec3(1.0);
         uniform vec3 over_u = vec3(1.0, 0.0, 0.0);
@@ -69,7 +74,13 @@ public static class LayeredShaderText
             vec3 at = vec3(UV, 1.0);
             vec2 base_at = vec2(dot(base_u, at), dot(base_v, at));
             vec2 noise_at = vec2(dot(noise_u, at), dot(noise_v, at));
-            vec3 colour = texture(base_picture, base_at).rgb * base_tint;
+            vec4 base = texture(base_picture, base_at);
+            vec3 colour = base.rgb * base_tint;
+            if (use_cover) {
+                vec3 second_at = vec3(UV2, 1.0);
+                vec4 cover = texture(over_picture, vec2(dot(over_u, second_at), dot(over_v, second_at)));
+                colour = mix(colour, cover.rgb * over_tint, cover_by_paint ? COLOR.a : cover.a);
+            }
             if (use_over) {
                 vec2 over_at = vec2(dot(over_u, at), dot(over_v, at));
                 vec4 low_picture = texture(base_height, base_at);

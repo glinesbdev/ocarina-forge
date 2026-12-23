@@ -41,9 +41,11 @@ public sealed class ImportedPart
     public MaterialMix? Mix { get; set; }
     /// <summary>
     /// What <see cref="Mix"/> reads per vertex, from 0 to 1: the first vertex colour's red, green and blue, and the
-    /// second one's red.
+    /// second one's red. For <see cref="MixKind.CoveredByPaint"/> the last is the first colour's alpha.
     /// </summary>
     public List<Vec4>? MixColours { get; set; }
+    /// <summary>The second set of texture coordinates, only for a mix that <see cref="MaterialMix.UsesSecondUvs"/>.</summary>
+    public List<Vec2>? OverUvs { get; set; }
     /// <summary>Second MaterialAlb index. -1 means there is no blend partner.</summary>
     public List<int>? MaterialLayerB { get; set; }
     /// <summary>Blend toward <see cref="MaterialLayerB"/>, 0 on material A.</summary>
@@ -256,6 +258,13 @@ public static class ShapeFilter
         }
         return Math.Max(maxX - minX, Math.Max(maxY - minY, maxZ - minZ));
     }
+
+    /// <summary>
+    /// Whether a picture is one of the game's shared water ones, which the foam sheets over and under a small waterfall
+    /// (<c>Mt_Seal</c>, <c>Mt_Basin</c>) have and nothing else without a colour of its own does.
+    /// </summary>
+    public static bool IsWaterPicture(string texture) =>
+        texture.StartsWith("CmnTex_Map_WaterFall", StringComparison.Ordinal) || texture.StartsWith("Water_", StringComparison.Ordinal);
 
     public static bool IsWater(string shape, string material)
     {
