@@ -472,8 +472,17 @@ public static class BfresReader
             }
             var view = Finish(name, binds, states);
             (view.Tint, view.VertexTint) = MaterialTint.Read(_data, at);
-            string Picture(string sampler) => binds.FirstOrDefault(bind => bind.Item1 == sampler).Item2 ?? "";
+            // A ground picture's alpha is its height, which is not where a see-through material is see-through.
+            (string First, string Second) ground = view.Alpha == "opaque" ? GroundPictures.Read(_data, at) : ("", "");
+            string Picture(string sampler)
+            {
+                string own = binds.FirstOrDefault(bind => bind.Item1 == sampler).Item2 ?? "";
+                return own.Length > 0 ? own : sampler switch { "_a0" => ground.First, "_a1" => ground.Second, _ => "" };
+            }
             view.Mix = MaterialMix.Read(_data, at, Picture);
+            // A picture of its own next to the ground is the better one when the two cannot be blended.
+            if (ground.First.Length > 0 && Picture("_a0") == ground.First && (view.Albedo.Count == 0 || view.Mix is not null))
+                view.Albedo.Insert(0, ("_a0", ground.First));
             (view.Metalness, view.Roughness) = MaterialMetal.Read(_data, at, Picture);
             return view;
         }

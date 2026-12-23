@@ -1,5 +1,7 @@
+using System.Collections.Concurrent;
 using System.Security.Cryptography;
 using System.Text;
+using OcarinaForge.Import;
 
 namespace OcarinaForge.Project;
 
@@ -28,7 +30,14 @@ public static class SourceHash
                 else Add(sha, "missing");
                 continue;
             }
-            Add(sha, new FileInfo(path).Length.ToString());
+            var info = new FileInfo(path);
+            if (source.StartsWith(GroundPictures.File(dump) + "#", StringComparison.Ordinal))
+            {
+                // Hundreds of models use this one file of 50 MB, so its bytes are read once.
+                sha.AppendData(Digests.GetOrAdd((path, info.Length, info.LastWriteTimeUtc), static key => Digest(key.Path)));
+                continue;
+            }
+            Add(sha, info.Length.ToString());
             using var stream = File.OpenRead(path);
             var buffer = new byte[128 * 1024];
             int read;
@@ -36,6 +45,14 @@ public static class SourceHash
                 sha.AppendData(buffer.AsSpan(0, read));
         }
         return Convert.ToHexString(sha.GetHashAndReset()).ToLowerInvariant();
+    }
+
+    static readonly ConcurrentDictionary<(string Path, long Length, DateTime Written), byte[]> Digests = new();
+
+    static byte[] Digest(string path)
+    {
+        using var stream = File.OpenRead(path);
+        return SHA256.HashData(stream);
     }
 
     static void Add(IncrementalHash sha, string text)

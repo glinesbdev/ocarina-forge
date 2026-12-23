@@ -76,6 +76,65 @@ public sealed class MaterialMixTests
         Assert.Equal(MixKind.Blend, Read("1967602002", new() { ["_a0"] = "Slate", ["_a1"] = "Moss" })!.Kind);
     }
 
+    const ulong FirstPicture = 0x2FFFF7BB126DBF42, SecondPicture = 0xD1204FCD5968BA0E, FirstUvs = 0xC4607FE9FACBEA0D,
+        FirstLayer = 0xCB1FAB417509A902, SecondLayer = 0x2259184B33CF6937;
+
+    static byte[] Ground(string graph, string first = "100", string second = "100", string firstUvs = "0", int layer = 35) =>
+        Material([(AlbedoSelect, "200"), (Graph, graph), (FirstPicture, first), (SecondPicture, second), (FirstUvs, firstUvs)],
+        [
+            (FirstLayer, 4, [BitConverter.Int32BitsToSingle(layer)]), (SecondLayer, 4, [BitConverter.Int32BitsToSingle(60)]),
+            (Color0, 15, [0.25f, 0.5f, 0.25f, 1]), (Color1, 15, [0.5f, 0.25f, 0.125f, 1]), (Scalar0, 12, [0.5f]), (Scalar1, 12, [0.25f]),
+        ]);
+
+    [Fact]
+    public void ReadsWhichGroundPicturesAMaterialHas()
+    {
+        Assert.Equal(("MaterialAlb#35", "MaterialAlb#60"), GroundPictures.Read(Ground("176268057"), 0x100));
+        Assert.Equal(("MaterialAlb#35", ""), GroundPictures.Read(Ground("1308668942", second: "4"), 0x100));
+        Assert.Equal(("", ""), GroundPictures.Read(Ground("4260383445", "0", "1"), 0x100));
+        // On coordinates that are not imported, and a number that cannot be one.
+        Assert.Equal("", GroundPictures.Read(Ground("1308668942", firstUvs: "100"), 0x100).First);
+        Assert.Equal("", GroundPictures.Read(Ground("1308668942", layer: -1), 0x100).First);
+        Assert.Equal(("", ""), GroundPictures.Read(Ground("176268057")[..0x910], 0x100));
+        Assert.Equal((35, null, null), (GroundPictures.Layer("MaterialAlb#35"), GroundPictures.Layer("MaterialAlb"), GroundPictures.Layer("Mt_Rock_Alb")));
+    }
+
+    [Fact]
+    public void BlendsGroundPicturesByTheHeightInThem()
+    {
+        var two = MaterialMix.Read(Ground("176268057"), 0x100, name => name switch
+            { "_a0" => GroundPictures.Name(35), "_a1" => GroundPictures.Name(60), _ => "" })!;
+        Assert.Equal((MixKind.Blend, "MaterialAlb#60", "MaterialAlb#35", "MaterialAlb#60"), (two.Kind, two.Over, two.BaseHeight, two.OverHeight));
+        Assert.Equal((new Vec3(0.5, 0.25, 0.125), new Vec3(0.25, 0.5, 0.25)), (two.BaseTint, two.OverTint));
+        var own = MaterialMix.Read(Ground("1308668942", second: "4"), 0x100, name => name switch
+            { "_a0" => GroundPictures.Name(35), "_a1" => "Moss", "_rah1" => "MossHeight", _ => "" })!;
+        Assert.Equal(("Moss", "MaterialAlb#35", "MossHeight"), (own.Over, own.BaseHeight, own.OverHeight));
+    }
+
+    [Fact]
+    public void FindsAGroundPictureInTheArray()
+    {
+        string root = Path.Combine(Path.GetTempPath(), "of-ground-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(Path.Combine(root, "romfs", "Tex"));
+        try
+        {
+            Assert.Null(new TextureLibrary(DumpFolder.Open(root)).Find(new ImportedModel(), GroundPictures.Name(1), []));
+            // One made-up picture of two 4x4 blocks, made an array of two pictures of one.
+            byte[] first = [1, 1, 1, 1, 1, 1, 1, 1], second = [2, 2, 2, 2, 2, 2, 2, 2];
+            var array = BntxReader.WriteLinear("MaterialAlb", 4, 8, 0x1A06, [.. first, .. second]);
+            int info = array.AsSpan().IndexOf("BRTI"u8);
+            BinaryPrimitives.WriteInt32LittleEndian(array.AsSpan(info + 0x28), 4);
+            BinaryPrimitives.WriteInt32LittleEndian(array.AsSpan(info + 0x30), 2);
+            BinaryPrimitives.WriteInt32LittleEndian(array.AsSpan(info + 0x50), 16);
+            File.WriteAllBytes(Path.Combine(root, "romfs", "Tex", "MaterialAlb.bntx"), array);
+            var library = new TextureLibrary(DumpFolder.Open(root));
+            Assert.Equal(second, library.Find(new ImportedModel(), GroundPictures.Name(1), [])!.Blocks);
+            Assert.Equal("Tex/MaterialAlb.bntx#1", library.LastSource);
+            Assert.Null(library.Find(new ImportedModel(), GroundPictures.Name(2), []));
+        }
+        finally { Directory.Delete(root, true); }
+    }
+
     [Fact]
     public void PlacesAPicture()
     {

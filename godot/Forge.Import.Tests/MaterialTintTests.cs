@@ -65,6 +65,8 @@ public sealed class MaterialTintTests
     [InlineData("2930859018")]
     [InlineData("241563724")]
     [InlineData("1953008850")]
+    [InlineData("176268057")]
+    [InlineData("1308668942")]
     public void ReadsTheColourOfTheLowerPictureOfTwo(string graph)
     {
         var data = Material([(AlbedoSelect, "200"), (Graph, graph)], 0.5f, 0.25f, 0.125f);

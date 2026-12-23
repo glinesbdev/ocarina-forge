@@ -545,6 +545,7 @@ public static partial class ProjectEmitter
                 if (Picture(picture) is not { } height) continue;
                 material.SetShaderParameter("use_" + name, true);
                 material.SetShaderParameter(name, height);
+                if (GroundPictures.Is(picture)) material.SetShaderParameter(name + "_in_alpha", true);
             }
         }
         if (mix.Kind == MixKind.BlendPatches)

@@ -14,6 +14,7 @@ public sealed class TextureLibrary
     readonly Dictionary<string, SarcArchive?> _archives = new(StringComparer.OrdinalIgnoreCase);
     readonly Dictionary<string, Dictionary<string, CompressedTexture>> _companions = new(StringComparer.OrdinalIgnoreCase);
     readonly Dictionary<string, IReadOnlyList<CompressedTexture>> _textureFiles = new(StringComparer.OrdinalIgnoreCase);
+    List<CompressedTexture?>? _ground;
     string[]? _actorPacks;
     string[]? _sharedPacks;
 
@@ -59,6 +60,7 @@ public sealed class TextureLibrary
     {
         LastSource = "";
         if (name.Length == 0) return null;
+        if (GroundPictures.Layer(name) is { } layer) return Ground(layer);
         var image = FromImages(model.Images, name);
         if (image is not null)
         {
@@ -101,6 +103,19 @@ public sealed class TextureLibrary
             }
         }
         return Bundle(name, hints);
+    }
+
+    CompressedTexture? Ground(int layer)
+    {
+        string file = GroundPictures.File(_dump);
+        if (_ground is null)
+        {
+            try { _ground = file.Length == 0 ? [] : BntxReader.ReadLayers(_dump.Read(file)); }
+            catch (ImportException) { _ground = []; }
+        }
+        if (layer >= _ground.Count || _ground[layer] is not { } image) return null;
+        LastSource = $"{file}#{layer}";
+        return image;
     }
 
     /// <summary>

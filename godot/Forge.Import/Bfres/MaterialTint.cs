@@ -20,7 +20,7 @@ public static class MaterialTint
     const string PaintedPicture = "3861358452";
     /// <summary>Two pictures, blended. <c>ns_param_color1</c> multiplies the lower one, <c>_a0</c>.</summary>
     static readonly HashSet<string> TwoPictures =
-        ["4260383445", "1967602002", "2819834584", "2930859018", "241563724", "1953008850"];
+        ["4260383445", "1967602002", "2819834584", "2930859018", "241563724", "1953008850", "176268057", "1308668942"];
     const string FirstResult = "200", VertexColour = "300";
     const int Float4 = 15;
 

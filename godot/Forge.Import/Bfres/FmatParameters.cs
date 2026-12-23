@@ -44,6 +44,19 @@ sealed class FmatParameters
         return null;
     }
 
+    /// <summary>A whole-number parameter.</summary>
+    public int? Number(ulong name)
+    {
+        const int whole = 4;
+        for (int i = 0; i < _count; i++)
+        {
+            int entry = _parameters + i * 24;
+            if (Bin.U64(_data, entry + 8) == name)
+                return Bin.U16(_data, entry + 18) == whole ? Bin.I32(_data, _values + Bin.U16(_data, entry + 16)) : null;
+        }
+        return null;
+    }
+
     static Dictionary<ulong, string> Options(byte[] data, int info, int shader)
     {
         var options = new Dictionary<ulong, string>();
