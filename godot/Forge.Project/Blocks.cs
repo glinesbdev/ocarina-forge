@@ -295,12 +295,12 @@ public static class Blocks
         [.. BlockValues.Readable.Select(value => (value.Id, value.Words, BlockValues.SlotOf(value.Id) is null ? value.ArgHint : "", ReadBlock(value.Id)))];
 
     /// <summary>
-    /// What a condition of a rule with this trigger can test: every value, then what its event brings that a condition
-    /// tests (<c>event.amount</c>, <c>event.source</c>: "the hit's size", "what hit").
+    /// What a condition of a rule with this trigger can test: first what its event brings that a condition tests
+    /// (<c>event.amount</c>, <c>event.source</c>: "the hit's size", "what hit"), then every value any rule can read.
     /// </summary>
     public static (string Id, string Words, string Arg, BlockKind Block)[] SubjectsFor(string kind) =>
-        [.. Subjects, .. BlockEvents.For(kind).Fields.Where(field => field.Testable && field.Status != BlockStatus.LeftOut)
-            .Select(field => (field.Subject, field.Words, "", field.Read))];
+        [.. BlockEvents.For(kind).Fields.Where(field => field.Testable && field.Status != BlockStatus.LeftOut)
+            .Select(field => (field.Subject, field.Words, "", field.Read)), .. Subjects];
 
     /// <summary>The block a reading of a value is: its API and how far it was seen to work.</summary>
     static BlockKind ReadBlock(string value) => value switch
@@ -387,6 +387,9 @@ public static class Blocks
             if (SubjectsFor(row.When.Kind).FirstOrDefault(item => item.Id == test.Subject).Block is { } block)
                 yield return test.Subject == "shield" ? (BlockStatus.Proven, "Link's shield is",
                         "Run in a game by the owner (2026-12-23, Longshot nightly 1759): a rule for the Hylian Shield ran at his blocks with it.")
+                    : test.Subject == "event.blocker" && test.Op == "eq"
+                        ? (BlockStatus.Proven, block.Title, "Run in a game by the owner (2026-12-23, Longshot nightly 1759): a rule for the "
+                            + "Deku Shield or Nayru's Love ran at his blocks with each, and one for the Hylian Shield at his with that.")
                     : (block.Status, block.Title, block.Note);
         var fields = BlockEvents.For(row.When.Kind).Fields.Where(field => field.Testable).ToDictionary(field => field.Hole);
         foreach (string hole in row.Then.Where(action => action.Kind == "log")

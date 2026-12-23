@@ -794,7 +794,9 @@ public sealed class CharacterWorkspaceTests : IDisposable
         						var tests = null
         						var with_at = -1
         						for node in walk(panel.find_child("Row1", true, false)):
-        							if node is OptionButton and node.get_item_text(0) == "a flag":
+        							if node is OptionButton and node.get_item_text(0) == "what he blocked with":
+        								if node.get_item_text(node.selected) != "a flag":
+        									fail("a new condition does not start as a flag: " + node.get_item_text(node.selected))
         								for index in node.item_count:
         									if node.get_item_text(index) == "what he blocked with":
         										tests = node

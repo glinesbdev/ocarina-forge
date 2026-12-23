@@ -391,9 +391,11 @@ public partial class BlocksPanel : HSplitContainer
                 continue;
             }
 
-            // What a condition tests: every value, then what this rule's event brings ("what hit", "the hit's size").
+            // What a condition tests: what this rule's event brings ("what hit", "the hit's size"), then every value.
             var subjects = Blocks.SubjectsFor(_rows[at].When.Kind);
-            int subjectAt = Math.Max(0, Array.FindIndex(subjects, entry => entry.Id == item.Subject));
+            // (one another trigger brings is not in the list, and shows as a flag)
+            int subjectAt = Array.FindIndex(subjects, entry => entry.Id == item.Subject);
+            if (subjectAt < 0) subjectAt = Array.FindIndex(subjects, entry => entry.Id == "flag");
             var subject = subjects[subjectAt];
             var field = BlockEvents.Field(_rows[at].When.Kind, subject.Id) ?? BlockEvents.AnyField(subject.Id);
             string[] ops = Blocks.OpsFor(subject.Id);

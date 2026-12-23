@@ -132,7 +132,11 @@ public sealed class BlockEventsTests : IDisposable
         // The log's hole alone brings the reader too.
         Assert.Contains("function worn(", Blocks.Compile([Blocks.NewRow("link-blocks", "", null) with { Then = [Blocks.Log("{blocker}")] }]).Text);
         Assert.DoesNotContain("function worn(", Blocks.Compile([Blocks.NewRow("link-blocks", "", null)]).Text);
-        Assert.Equal(RowBadge.Preview, Blocks.BadgeOf(With("nayrusLove")));
+        // Proven is what the owner's game run showed: a shield by its name, and Nayru's Love.
+        Assert.Equal(RowBadge.Proven, Blocks.BadgeOf(With("Weapon_Shield_Hylian")));
+        Assert.Equal(RowBadge.Proven, Blocks.BadgeOf(With("nayrusLove")));
+        Assert.Equal(RowBadge.Preview, Blocks.BadgeOf(With("Weapon_Shield_Hylian") with { And = [new BlockCondition("event.blocker", "", "ne", "Weapon_Shield_Hylian")] }));
+        Assert.Equal(RowBadge.Preview, Blocks.BadgeOf(Blocks.NewRow("link-blocks", "", null) with { Then = [Blocks.Log("{blocker}")] }));
     }
 
     /// <summary>The generated script, run by Longshot's own engine in its fake game: what Link blocked with.</summary>
@@ -591,9 +595,11 @@ public sealed class BlockEventsTests : IDisposable
         Assert.Equal(["eq", "ne"], Blocks.OpsFor("event.source"));
         Assert.Equal("is not", Blocks.OpWords("event.source", "ne"));
         Assert.Contains("ge", Blocks.OpsFor("event.amount"));
-        // The subjects of a hit's rule are every value and then what the hit brings.
+        // The subjects of a hit's rule are what the hit brings, and then every value.
         Assert.Equal(["event.amount", "event.life", "event.source", "event.owner", "event.kind", "event.with"],
-            Blocks.SubjectsFor("hit").Skip(Blocks.Subjects.Length).Select(item => item.Id));
+            Blocks.SubjectsFor("hit").Take(6).Select(item => item.Id));
+        Assert.Equal(Blocks.Subjects, Blocks.SubjectsFor("hit").Skip(6));
+        Assert.Equal("event.blocker", Blocks.SubjectsFor("link-blocks")[0].Id);
         Assert.Equal(Blocks.Subjects.Length, Blocks.SubjectsFor("map").Length);
         Assert.Equal(new BlockCondition("event.source", "", "eq", ""), Blocks.NewTest("event.source"));
 
