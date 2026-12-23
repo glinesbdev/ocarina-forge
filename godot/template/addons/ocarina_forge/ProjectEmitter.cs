@@ -110,6 +110,9 @@ public static partial class ProjectEmitter
                 }
                 // A build that stops later does not import this map again.
                 SaveProgress(projectDir, manifest, held);
+                // A map is large. Let go of it, and of Godot's side of it, before the next one loads.
+                GC.Collect();
+                GC.WaitForPendingFinalizers();
             }
             // Only those models are imported again; the maps that place them stay as they are. A few at a time,
             // since a character with all its clips is large.
@@ -1206,7 +1209,9 @@ public static partial class ProjectEmitter
             animation.LoopMode = clip.Loop ? Animation.LoopModeEnum.Linear : Animation.LoopModeEnum.None;
             foreach (var track in clip.Bones)
             {
-                if (!boneNames.TryGetValue(track.Bone, out var bone) || track.Keys.Count == 0) continue;
+                if (!boneNames.TryGetValue(track.Bone, out var bone)) continue;
+                var keys = track.Keys;
+                if (keys.Count == 0) continue;
                 var path = new NodePath("Skeleton:" + bone);
                 int pos = animation.AddTrack(Animation.TrackType.Position3D);
                 int rot = animation.AddTrack(Animation.TrackType.Rotation3D);
@@ -1215,7 +1220,7 @@ public static partial class ProjectEmitter
                 animation.TrackSetPath(rot, path);
                 animation.TrackSetPath(scale, path);
                 float end = 0;
-                foreach (var key in track.Keys)
+                foreach (var key in keys)
                 {
                     float time = key.Frame / (float)ActorAnimations.Fps;
                     end = Math.Max(end, time);
