@@ -39,6 +39,7 @@ public static class ApiPalette
         ["longshot/actors.damaged"] = "an actor is hit",
         ["longshot/actors.removed"] = "an actor is gone",
         ["longshot/items.granted"] = "an item is given",
+        ["longshot/items.equipmentChanged"] = "Link's equipment changes",
         ["longshot/items.checked"] = "an item is checked",
         ["longshot/log.info"] = "write to the log",
         ["longshot/rules.damageTaken"] = "change the damage Link takes",
@@ -55,7 +56,7 @@ public static class ApiPalette
     /// <summary>What the Blocks editor compiles: the module and the name of each, and which of them a game run has shown working.</summary>
     static readonly string[] Built =
     [
-        "longshot/game.flagChanged", "longshot/game.mapLoaded", "longshot/items.granted", "longshot/log.info", "longshot/game.flags.set",
+        "longshot/game.flagChanged", "longshot/game.mapLoaded", "longshot/items.granted", "longshot/items.equipmentChanged", "longshot/log.info", "longshot/game.flags.set",
         "longshot/items.grant", "longshot/items.remove", "longshot/actors.spawn", "longshot/player.set",
         "longshot/rules.damageTaken", "longshot/rules.damageDealt",
     ];

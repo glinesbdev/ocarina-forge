@@ -62,6 +62,14 @@ public static class Blocks
     public static readonly BlockKind ItemHeld = new("item-held", "how many of an item Link holds",
         "items.held(item) of longshot/items, read when the rule runs", "items.read", BlockStatus.Preview,
         "In Longshot's docs; not run by us. An item Link does not have, or no save loaded, reads as 0.");
+    public static readonly BlockKind EquipmentIs = new("equipment-is", "Link's sword / shield / tunic is",
+        "flags.text(\"PlayerStatus.EquipWeapon\" / \"EquipShield\" / \"EquipArmor\") of longshot/game, read when the rule runs", "state.read",
+        BlockStatus.Preview, "In Longshot's docs (v4.1.0 and later); not run by us. By the game's own names, such as Weapon_Shield_Hylian; "
+        + "none for an empty slot, and for the tunic when he wears his own, the Kokiri Tunic.");
+    public static readonly BlockKind EquipmentChanges = new("equipment-changes", "Link's equipment changes",
+        "items.equipmentChanged.on(fn) of longshot/items", "items.read", BlockStatus.Preview,
+        "In Longshot's docs; not run by us. Needs Longshot v4.2.0. Once for each of his sword, shield, tunic, mask or Lens of Truth, and boots "
+        + "that changes, a frame or so after it. What he wears as a save loads is not a change.");
     public static readonly BlockKind WriteLog = new("write-log", "write to the log",
         "log.info(text) of longshot/log", "none", BlockStatus.Proven, "The line goes to the game's log (start-log.txt). {value}, {previous} and {flag} are filled in.");
     public static readonly BlockKind SetFlag = new("set-flag", "set a flag",
@@ -187,8 +195,8 @@ public static class Blocks
             + "dealt the hit, the nearest still standing and each within 30 metres each changed only their own.");
 
     public static IReadOnlyList<BlockKind> Triggers { get; } =
-        [FlagChanges, MapLoads, ItemGranted, ActorAppears, ActorHit, LinkHit, ActorBlocks, LinkBlocks, ActorDefeated];
-    public static IReadOnlyList<BlockKind> Conditions { get; } = [NewValue, FlagIs, GameIs, LinkIs, MagicIs, ItemHeld];
+        [FlagChanges, MapLoads, ItemGranted, EquipmentChanges, ActorAppears, ActorHit, LinkHit, ActorBlocks, LinkBlocks, ActorDefeated];
+    public static IReadOnlyList<BlockKind> Conditions { get; } = [NewValue, FlagIs, GameIs, LinkIs, MagicIs, EquipmentIs, ItemHeld];
     /// <summary>
     /// An actor's health or whether it is shown, on every actor of one actor file that is there when the rule runs
     /// (<c>actors.list({ file })</c>), within what the actor has: see <see cref="BlockProperties"/>.
@@ -297,6 +305,7 @@ public static class Blocks
         "flag" => FlagIs,
         "map" or "age" => GameIs,
         "magic" => MagicIs,
+        "sword" or "shield" or "tunic" => EquipmentIs,
         "item" => ItemHeld,
         _ => LinkIs,
     };
@@ -309,8 +318,8 @@ public static class Blocks
     /// <summary>The words of a comparison for a subject: a map or an age "is" or "is not" one.</summary>
     public static string OpWords(string subject, string op) => (subject, op) switch
     {
-        ("map" or "age", "eq") => "is",
-        ("map" or "age", "ne") => "is not",
+        (_, "eq") when BlockValues.Named(subject) => "is",
+        (_, "ne") when BlockValues.Named(subject) => "is not",
         (_, "eq") when BlockEvents.AnyField(subject) is { Number: false } => "is",
         (_, "ne") when BlockEvents.AnyField(subject) is { Number: false } => "is not",
         _ => Ops.FirstOrDefault(item => item.Op == op).Words ?? op,
@@ -789,6 +798,9 @@ public static class Blocks
             case "item":
                 if (arg.Length > 0 && !TypeName.IsMatch(arg)) problems.Add("An item's name has letters, digits and _ only, such as Item_Bomb (or leave it empty for any item).");
                 break;
+            case "equipment":
+                if (arg.Length > 0 && !TypeName.IsMatch(arg)) problems.Add("What he puts on has letters, digits and _ only, such as Weapon_Shield_Hylian (or leave it empty for any change).");
+                break;
             case "actor":
                 // Every actor of the game would be hundreds a map: the rule names one actor file.
                 if (!TypeName.IsMatch(arg)) problems.Add("Name the actor's file, such as Enemy_Octorok (letters, digits and _).");
@@ -937,6 +949,7 @@ public static class Blocks
         "age" => new("age", "", "eq", "child"),
         "hearts" or "max-hearts" => new(subject, "", "ge", "3"),
         "item" => new("item", "Item_Bomb", "ge", "1"),
+        _ when BlockValues.SlotOf(subject) is { } slot => new(subject, "", "eq", BlockValues.Equipment.First(item => item.Slot == slot).Name),
         "flag" => new("flag", "", "eq", "1"),
         _ => new(subject, "", "ge", "1"),
     };
@@ -998,6 +1011,12 @@ public static class Blocks
             case "age":
                 if (value is not ("child" or "adult")) problems.Add("Link's age is child or adult.");
                 return problems;
+            case "sword" or "shield" or "tunic":
+                string example = BlockValues.EquipmentFor(test.Subject)![0].Name;
+                if (!TypeName.IsMatch(value)) problems.Add($"name the {test.Subject}, such as {example}, or none.");
+                else if (BlockValues.Equipment.FirstOrDefault(item => item.Name == value) is { Name: not null } known && known.Slot != BlockValues.SlotOf(test.Subject))
+                    problems.Add($"{value} is {known.Note}, which is never Link's {test.Subject}.");
+                return problems;
         }
         if (NeedsNumber(test.Op))
         {
@@ -1022,7 +1041,7 @@ public static class Blocks
             "flag" => item.Arg.Trim(), "item" => "how many Link holds of " + item.Arg.Trim(),
             _ => field?.Words ?? Subjects.FirstOrDefault(entry => entry.Id == item.Subject).Words ?? item.Subject,
         };
-        bool named = item.Subject is "map" or "age" || field is { Number: false };
+        bool named = BlockValues.Named(item.Subject) || field is { Number: false };
         return $"{subject} {OpWords(item.Subject, item.Op)}{(NeedsNumber(item.Op) || named ? " " + item.Value.Trim() : "")}";
     }
 
@@ -1051,7 +1070,7 @@ public static class Blocks
         return item.Op switch
         {
             "true" => left, "false" => "!" + left,
-            _ => $"{left} {OpCode(item.Op)} {(item.Subject is "map" or "age" ? "\"" + value + "\"" : value)}",
+            _ => $"{left} {OpCode(item.Op)} {(BlockValues.Named(item.Subject) ? "\"" + value + "\"" : value)}",
         };
     }
 
@@ -1284,6 +1303,7 @@ public static class Blocks
             "max-hearts" => Check("stat(\"maxLife\")", item.Op, Quarters(value)),
             "rupees" => Check("stat(\"rupees\")", item.Op, value),
             "magic" => Check("magic()", item.Op, value),
+            "sword" or "shield" or "tunic" => $"{BlockValues.HoleCode(item.Subject)} {(item.Op == "ne" ? "!==" : "===")} {Quote(value)}",
             _ => Check($"held({Quote(item.Arg.Trim())})", item.Op, value),
         };
 
@@ -1316,13 +1336,13 @@ public static class Blocks
             .Concat(completeRules.Select(j => ActionsOf(rules[j])).OfType<BlockRow>()).ToList();
         var actions = done.SelectMany(row => row.Then.Select(action => action.Kind)).ToHashSet();
         bool flagRows = done.Any(row => row.When.Kind == "flag"), mapRows = done.Any(row => row.When.Kind == "map"),
-            itemRows = done.Any(row => row.When.Kind == "item"),
+            itemRows = done.Any(row => row.When.Kind is "item" or "equipment"),
             actorRows = done.Any(row => row.When.Kind is "actor" or "hit" or "link-hit" or "blocks" or "link-blocks" or "died");
         var tested = done.SelectMany(row => Tests(row.And)).Select(test => test.Subject)
             .Concat(done.SelectMany(ValueHolesOf).Select(BlockValues.HoleValue)).ToHashSet();
         bool reads = tested.Contains("flag"), readsGame = tested.Contains("map") || tested.Contains("age"),
             readsLink = tested.Overlaps(["hearts", "max-hearts", "rupees"]), readsMagic = tested.Contains("magic"),
-            readsItems = tested.Contains("item");
+            readsItems = tested.Contains("item"), readsWorn = tested.Any(subject => BlockValues.SlotOf(subject) is not null);
         bool setsFlags = actions.Contains("set-flag"), spawns = actions.Contains("spawn"),
             setsLink = actions.Contains("link"),
             changesMagic = done.Any(row => row.Then.Any(action => action is { Kind: "link", Name: "magic" })),
@@ -1338,7 +1358,7 @@ public static class Blocks
         bool waits = setsFlags || takes || spawns || setsLink || changesHealth || shows || setsWorld;
 
         var game = new List<string>();
-        if (flagRows || reads || setsFlags || changesMagic || readsMagic) game.Add("flags");
+        if (flagRows || reads || setsFlags || changesMagic || readsMagic || readsWorn) game.Add("flags");
         if (flagRows) game.Add("flagChanged");
         if (flagRows || mapRows) game.Add("mapLoaded");
         if (waits || readsGame) game.Add("state");
@@ -1406,6 +1426,20 @@ public static class Blocks
                 "// Link's magic is the game's PlayerStatus.MP counter (a full meter read 480); a game without it reads as 0.",
                 "function magic(): number {",
                 "  try { return flags.has(\"PlayerStatus.MP\") ? flags.get(\"PlayerStatus.MP\") : 0; } catch { return 0; }",
+                "}",
+                "",
+            ]);
+        if (readsWorn)
+            code.AddRange(
+            [
+                "// What Link wears, by the game's own name: \"none\" for an empty slot and for his own Kokiri Tunic, \"unknown\" while the",
+                "// game cannot tell (before the title screen).",
+                "function worn(slot: \"Weapon\" | \"Shield\" | \"Armor\"): string {",
+                "  try {",
+                "    const name = flags.text(`PlayerStatus.Equip${slot}`);",
+                "    if (name === null) return \"unknown\";",
+                "    return name === \"\" || name === \"Armor_Adult_Normal\" ? \"none\" : name;",
+                "  } catch { return \"unknown\"; }",
                 "}",
                 "",
             ]);

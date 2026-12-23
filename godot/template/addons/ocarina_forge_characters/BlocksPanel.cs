@@ -410,16 +410,18 @@ public partial class BlocksPanel : HSplitContainer
                 {
                     Text = item.Value, SizeFlagsHorizontal = subject.Arg.Length > 0 ? SizeFlags.Fill : SizeFlags.ExpandFill,
                     CustomMinimumSize = new Vector2(ForgeUi.Px(90), 0),
-                    PlaceholderText = field?.Hint ?? subject.Id switch { "map" => "map", "age" => "child or adult", "hearts" or "max-hearts" => "hearts", _ => "number" },
+                    PlaceholderText = field?.Hint ?? subject.Id switch { "map" => "map", "age" => "child or adult", "hearts" or "max-hearts" => "hearts", "sword" or "shield" or "tunic" => "name, or none", _ => "number" },
                     TooltipText = field?.Tip ?? subject.Id switch
                     {
                         "map" => "The game's name for a map, such as KokiriForest_Child: pick one from the list.",
                         "age" => "child or adult.",
                         "hearts" or "max-hearts" => "In hearts, by quarters (2.5 is two and a half).",
                         "magic" => "In the game's magic points: a full meter read 480.",
+                        "tunic" => "The game's name for his tunic, such as Armor_Adult_Goron: pick one from the list. none is his own, the Kokiri Tunic.",
+                        "sword" or "shield" => $"The game's name for his {subject.Id}, such as {BlockValues.EquipmentFor(subject.Id)![0].Name}: pick one from the list. none is no {subject.Id}.",
                         _ => "A number.",
                     },
-                    Visible = Blocks.NeedsNumber(item.Op) || subject.Id is "map" or "age" || field is { Number: false },
+                    Visible = Blocks.NeedsNumber(item.Op) || BlockValues.Named(subject.Id) || field is { Number: false },
                 },
                 Remove = remove,
             };
@@ -435,6 +437,7 @@ public partial class BlocksPanel : HSplitContainer
                 FlagSuggest.AttachNames(condition.Value, "MapList", () => _data.Maps.Select(map => (map.Name, map.Note, false)), () => Try(() => Commit(at)));
             else if (subject.Id == "age")
                 FlagSuggest.AttachNames(condition.Value, "AgeList", () => [("child", "young Link", false), ("adult", "Link seven years later", false)], () => Try(() => Commit(at)));
+            else if (BlockValues.EquipmentFor(subject.Id) is not null) AttachEquipment(condition.Value, subject.Id, () => Commit(at));
             else if (field?.Choices is { } choices)
                 FlagSuggest.AttachNames(condition.Value, "ChoiceList", () => choices.Select(choice => (choice.Name, choice.Note, false)), () => Try(() => Commit(at)));
             // A new subject takes other comparisons and values, and a comparison may or may not take a number: draw again.
@@ -561,6 +564,7 @@ public partial class BlocksPanel : HSplitContainer
         else if (row.When.Kind == "map")
             FlagSuggest.AttachNames(view.Arg, "MapList", () => _data.Maps.Select(map => (map.Name, map.Note, false)), () => Try(() => Commit(at)));
         else if (row.When.Kind == "item") AttachItems(view.Arg, () => Commit(at));
+        else if (trigger.Arg == "equipment") AttachEquipment(view.Arg, trigger.Arg, () => Commit(at));
         else if (trigger.Arg == "actor")
             FlagSuggest.AttachNames(view.Arg, "ActorList", () => _data.Actors.Select(actor => (actor.Name, actor.Note, false)), () => Try(() => Commit(at)));
         foreach (var edit in new[] { view.Arg, view.Value, view.Name })
@@ -1146,6 +1150,12 @@ public partial class BlocksPanel : HSplitContainer
         if (_views[at].Arg.Text.Trim() is { Length: > 0 } map && _rows.Count > at && _rows[at].When.Kind == "map" && UnknownMap(map) is { } mapNote) lines.Add(mapNote);
         if (_views[at].Arg.Text.Trim() is { Length: > 0 } got && _rows.Count > at && _rows[at].When.Kind == "item" && UnknownItem(got) is { } gotNote) lines.Add(gotNote);
         if (_views[at].Arg.Text.Trim() is { Length: > 0 } appears && _rows.Count > at && _rows[at].When.Kind == "actor" && UnknownActor(appears) is { } appearsNote) lines.Add(appearsNote);
+        if (_rows.Count > at)
+        {
+            if (_rows[at].When.Kind == "equipment" && UnknownEquipment(_views[at].Arg.Text.Trim()) is { } wornNote) lines.Add(wornNote);
+            lines.AddRange(Blocks.Tests(_rows[at].And).Where(test => BlockValues.EquipmentFor(test.Subject) is not null)
+                .Select(test => UnknownEquipment(test.Value.Trim())).OfType<string>().Distinct());
+        }
         for (int k = 0; k < _views[at].Actions.Count && _rows.Count > at && k < _rows[at].Then.Count; k++)
             if (_rows[at].Then[k].Kind is "give-item" or "take-item" && _views[at].Actions[k].Name.Text.Trim() is { Length: > 0 } item
                 && UnknownItem(item) is { } itemNote)
@@ -1299,6 +1309,19 @@ public partial class BlocksPanel : HSplitContainer
         if (!_data.MapsReady || _data.ItemNames.Count == 0 || Blocks.KnownItem(name, (IReadOnlyCollection<string>)_data.ItemNames)) return null;
         var like = Blocks.NamesLike(name, _data.ItemNames);
         return $"Note: the game has no item called {name} (the name must match exactly, case too)."
+            + (like.Count > 0 ? " Did you mean " + string.Join(" or ", like) + "?" : " Pick one from the list.");
+    }
+
+    /// <summary>Makes a box a searchable list of what Link can wear: a slot's, or every one for the equipment event.</summary>
+    void AttachEquipment(LineEdit box, string subject, Action commit) =>
+        FlagSuggest.AttachNames(box, "EquipmentList", () => BlockValues.EquipmentFor(subject)!.Select(item => (item.Name, item.Note, false)), () => Try(commit));
+
+    /// <summary>A name the game has no equipment for. A note only: a mod's own copy of an item is not in the dump.</summary>
+    string? UnknownEquipment(string name)
+    {
+        if (name.Length == 0 || name == BlockValues.NoEquipment || !_data.MapsReady || _data.ActorNames.Count == 0 || _data.ActorNames.Contains(name)) return null;
+        var like = Blocks.NamesLike(name, BlockValues.Equipment.Select(item => item.Name));
+        return $"Note: the game has nothing called {name} (the name must match exactly, case too; a mod's own copy is not known here)."
             + (like.Count > 0 ? " Did you mean " + string.Join(" or ", like) + "?" : " Pick one from the list.");
     }
 

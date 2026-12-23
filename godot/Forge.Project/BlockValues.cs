@@ -49,6 +49,9 @@ public static class BlockValues
             + "record (pull request MagicBeanDev/Longshot#3123): an older one puts the game's own magic back on the next frame."),
         new("map", "the map", ValueArg.None, ["eq", "ne"], [], "map", "", "", "", ""),
         new("age", "Link's age", ValueArg.None, ["eq", "ne"], [], "age", "", "", "", ""),
+        new("sword", "Link's sword", ValueArg.None, ["eq", "ne"], [], "sword", "", "", "", ""),
+        new("shield", "Link's shield", ValueArg.None, ["eq", "ne"], [], "shield", "", "", "", ""),
+        new("tunic", "Link's tunic", ValueArg.None, ["eq", "ne"], [], "tunic", "", "", "", ""),
         new("flag", "a flag", ValueArg.Flag, [.. Numbers, "true", "false"], ["true", "false", "set"], "",
             "flag", "The game's name for the flag, or one of your mod's own. Only a switch or a counter can be written.",
             "number", "A counter's new value, a whole number."),
@@ -64,10 +67,63 @@ public static class BlockValues
 
     /// <summary>The values a condition can test, in the order the condition's choice shows them.</summary>
     public static readonly BlockValue[] Readable =
-        [.. new[] { "flag", "map", "age", "hearts", "max-hearts", "rupees", "magic", "item" }.Select(id => All.First(value => value.Id == id))];
+        [.. new[] { "flag", "map", "age", "hearts", "max-hearts", "rupees", "magic", "sword", "shield", "tunic", "item" }.Select(id => All.First(value => value.Id == id))];
 
     /// <summary>The values the change action can change.</summary>
     public static readonly BlockValue[] Changeable = [.. All.Where(value => value.Changeable)];
+
+    /// <summary>What an empty slot reads as (for the tunic: Link's own, the Kokiri Tunic).</summary>
+    public const string NoEquipment = "none";
+
+    /// <summary>
+    /// What Link can wear, by the game's own names, each with the slot of Longshot's <c>EquipmentSlot</c> it goes in and its
+    /// words. A list to pick from, not a limit: a mod's copy of an item has a name of its own.
+    /// </summary>
+    public static readonly (string Slot, string Name, string Note)[] Equipment =
+    [
+        ("weapon", "Weapon_Sword_Kokiri", "the Kokiri Sword"),
+        ("weapon", "Weapon_Sword_Master", "the Master Sword"),
+        ("weapon", "Weapon_Sword_Giant", "the Giant's Knife"),
+        ("weapon", "Weapon_Sword_BrokenGiant", "the Giant's Knife, broken"),
+        ("weapon", "Weapon_Sword_Biggoron", "the Biggoron's Sword"),
+        ("shield", "Weapon_Shield_Deku", "the Deku Shield"),
+        ("shield", "Weapon_Shield_Hylian", "the Hylian Shield"),
+        ("shield", "Weapon_Shield_Mirror", "the Mirror Shield"),
+        ("tunic", "Armor_Adult_Goron", "the Goron Tunic"),
+        ("tunic", "Armor_Adult_Zora", "the Zora Tunic"),
+        ("accessory", "Armor_Child_Mask_Keaton", "the Keaton Mask"),
+        ("accessory", "Armor_Child_Mask_Skull", "the Skull Mask"),
+        ("accessory", "Armor_Child_Mask_Spooky", "the Spooky Mask"),
+        ("accessory", "Armor_Child_Mask_Bunny", "the Bunny Hood"),
+        ("accessory", "Armor_Child_Mask_Goron", "the Goron Mask"),
+        ("accessory", "Armor_Child_Mask_Zora", "the Zora Mask"),
+        ("accessory", "Armor_Child_Mask_Gerudo", "the Gerudo Mask"),
+        ("accessory", "Armor_Child_Mask_Truth", "the Mask of Truth"),
+        ("accessory", "Armor_GlassTruth", "the Lens of Truth"),
+        ("boots", "Armor_Adult_HeavyBoot", "the Iron Boots"),
+        ("boots", "Armor_Adult_HoverBoot", "the Hover Boots"),
+    ];
+
+    /// <summary>The slot a value of Link's equipment is of; null for any other value.</summary>
+    public static string? SlotOf(string value) => value switch { "sword" => "weapon", "shield" => "shield", "tunic" => "tunic", _ => null };
+
+    /// <summary>The end of the game's flag for a slot: <c>PlayerStatus.EquipShield</c>.</summary>
+    public static string EquipFlag(string value) => value switch { "sword" => "Weapon", "shield" => "Shield", _ => "Armor" };
+
+    /// <summary>
+    /// The names to offer where equipment is named: a slot's for Link's sword, shield or tunic, every one for the equipment
+    /// event's; null where it is not equipment that is named.
+    /// </summary>
+    public static (string Name, string Note)[]? EquipmentFor(string subject)
+    {
+        string? slot = SlotOf(subject);
+        if (slot is null && subject is not ("equipment" or "event.now" or "event.was")) return null;
+        return [.. Equipment.Where(item => slot is null || item.Slot == slot).Select(item => (item.Name, item.Note)),
+            (NoEquipment, slot switch { "tunic" => "his own, the Kokiri Tunic", null => "nothing (for the tunic: the Kokiri Tunic)", _ => "nothing" })];
+    }
+
+    /// <summary>Whether a value is a name (compared is / is not) rather than a number.</summary>
+    public static bool Named(string value) => value is "map" or "age" || SlotOf(value) is not null;
 
     public static BlockValue? Of(string id) => All.FirstOrDefault(value => value.Id == id);
 
@@ -86,6 +142,7 @@ public static class BlockValues
         "magic" => "magic()",
         "map" => "state().map",
         "age" => "state().age",
+        "sword" or "shield" or "tunic" => $"worn(\"{EquipFlag(hole)}\")",
         _ => throw new ArgumentException("No such hole: " + hole),
     };
 

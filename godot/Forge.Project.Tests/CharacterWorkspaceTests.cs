@@ -88,6 +88,7 @@ public sealed class CharacterWorkspaceTests : IDisposable
             "[plugin]\nname=\"Character check\"\ndescription=\"\"\nauthor=\"\"\nversion=\"1\"\nscript=\"check.gd\"\n");
         File.WriteAllText(Path.Combine(probe, "check.gd"),
             Check.Replace("__NPC__", Npc).Replace("__PROJECT__", project.Replace('\\', '/'))
+                .Replace("__SUBJECTS__", Blocks.Subjects.Length.ToString(System.Globalization.CultureInfo.InvariantCulture))
                 .Replace("__TRIGGERS__", Blocks.TriggerKinds.Length.ToString(System.Globalization.CultureInfo.InvariantCulture)));
         string shell = Path.Combine(project, "project.godot");
         const string characters = "\"res://addons/ocarina_forge_characters/plugin.cfg\"";
@@ -642,7 +643,7 @@ public sealed class CharacterWorkspaceTests : IDisposable
         						var subject = null
         						if first_in_group != null:
         							for node in walk(first_in_group):
-        								if node is OptionButton and node.get_item_count() == 8 and node.get_item_text(0) == "a flag":
+        								if node is OptionButton and node.get_item_count() == __SUBJECTS__ and node.get_item_text(0) == "a flag":
         									subject = node
         						if subject == null:
         							fail("the group's first test has no subject choice")
@@ -652,6 +653,45 @@ public sealed class CharacterWorkspaceTests : IDisposable
         							await wait(5)
         							if not FileAccess.get_file_as_string("__PROJECT__/mod/src/blocks-main.generated.ts").contains('stat("life") >= 12 && state().map === "KokiriForest_Child"'):
         								fail("choosing Link's hearts did not change the test: " + FileAccess.get_file_as_string("__PROJECT__/mod/src/blocks-main.generated.ts"))
+        							# Link's shield is picked by the game's name from its own list; a name the game lacks gets a note.
+        							for node in walk(panel):
+        								if node is PanelContainer and node.name == "Row1":
+        									group_row = node
+        							subject = null
+        							for node in walk(group_row.find_child("Condition2_1", true, false)):
+        								if node is OptionButton and node.get_item_count() == __SUBJECTS__:
+        									subject = node
+        							for index in subject.item_count:
+        								if subject.get_item_text(index) == "Link's shield":
+        									subject.select(index)
+        									subject.item_selected.emit(index)
+        									break
+        							await wait(5)
+        							if not FileAccess.get_file_as_string("__PROJECT__/mod/src/blocks-main.generated.ts").contains('worn("Shield") === "Weapon_Shield_Deku" && state().map'):
+        								fail("choosing Link's shield did not change the test: " + FileAccess.get_file_as_string("__PROJECT__/mod/src/blocks-main.generated.ts"))
+        							for node in walk(panel):
+        								if node is PanelContainer and node.name == "Row1":
+        									group_row = node
+        							var shield_box = null
+        							for node in walk(group_row.find_child("Condition2_1", true, false)):
+        								if node is LineEdit and node.visible and node.placeholder_text == "name, or none":
+        									shield_box = node
+        							if shield_box == null or shield_box.find_child("EquipmentList", true, false) == null:
+        								fail("the shield's box does not offer shields")
+        							else:
+        								shield_box.text = "mirror"
+        								shield_box.text_changed.emit("mirror")
+        								var shield_list = shield_box.find_child("EquipmentList", true, false).get_child(0)
+        								if shield_list.item_count != 1 or not shield_list.get_item_text(0).begins_with("Weapon_Shield_Mirror"):
+        									fail("typing in the shield's box did not list the Mirror Shield: %d" % shield_list.item_count)
+        								shield_box.text_submitted.emit("mirror")
+        								await wait(5)
+        								var shield_note = false
+        								for node in walk(panel):
+        									if node is Label and node.visible and node.text.contains("nothing called mirror") and node.text.contains("Did you mean Weapon_Shield_Mirror?"):
+        										shield_note = true
+        								if not shield_note:
+        									fail("a shield the game does not have gave no note")
         						for node in walk(panel):
         							if node is PanelContainer and node.name == "Row1":
         								group_row = node
@@ -671,6 +711,26 @@ public sealed class CharacterWorkspaceTests : IDisposable
         					if triggers.size() != 1:
         						fail("the trigger choice was not found")
         					else:
+        						for index in triggers[0].item_count:
+        							if triggers[0].get_item_text(index) == "Link's equipment changes":
+        								triggers[0].select(index)
+        								triggers[0].item_selected.emit(index)
+        								break
+        						await wait(5)
+        						if not FileAccess.get_file_as_string("__PROJECT__/mod/src/blocks-main.generated.ts").contains("items.equipmentChanged.on((e) => {"):
+        							fail("choosing the equipment trigger did not change the code")
+        						for node in walk(panel):
+        							if node is PanelContainer and node.name == "Row1":
+        								more_row = node
+        						var worn_box = false
+        						triggers = []
+        						for node in walk(more_row):
+        							if node is LineEdit and node.placeholder_text == "to anything" and node.find_child("EquipmentList", true, false) != null:
+        								worn_box = true
+        							if node is OptionButton and node.item_count == __TRIGGERS__ and node.get_item_text(0).begins_with("a game flag"):
+        								triggers.append(node)
+        						if not worn_box:
+        							fail("the equipment trigger's box does not offer equipment")
         						triggers[0].select(1)
         						triggers[0].item_selected.emit(1)
         						await wait(5)
