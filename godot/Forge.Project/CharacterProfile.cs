@@ -49,7 +49,10 @@ public sealed class CharacterIndex
     CharacterIndex(Dictionary<string, List<CharacterMap>> maps) => _maps = maps;
 
     /// <summary>Every character, by name, that some map places.</summary>
-    public IReadOnlyList<string> Characters => [.. _maps.Keys.Order(StringComparer.Ordinal)];
+    public IReadOnlyList<string> Characters => [.. _maps.Keys.Where(IsCharacter).Order(StringComparer.Ordinal)];
+
+    /// <summary>Every prop, by name, that some map places: a thing of the world with a model (<see cref="IsProp"/>).</summary>
+    public IReadOnlyList<string> Props => [.. _maps.Keys.Where(IsProp).Order(StringComparer.Ordinal)];
 
     /// <summary>The maps that place the actor, by the map's name.</summary>
     public IReadOnlyList<CharacterMap> MapsOf(string gyaml) =>
@@ -58,16 +61,29 @@ public sealed class CharacterIndex
     /// <summary>The actor kinds the tab lists as characters: people, enemies, animals and shopkeepers.</summary>
     public static bool IsCharacter(string gyaml) => ActorList.Category(gyaml) is "npc" or "enemy" or "animal";
 
+    /// <summary>
+    /// The actor kinds the tab lists as props, when their row names a model: pots, crates, chests, items, furniture. Land
+    /// and buildings are not: the game bakes their collision into the map.
+    /// </summary>
+    public static bool IsProp(string gyaml) => ActorList.Category(gyaml) is "object" or "other";
+
     /// <summary>Reads each map's placements, so that a map that cannot be read is left out and said so.</summary>
     public static CharacterIndex Read(DumpFolder dump, List<string>? problems = null)
     {
         var maps = new Dictionary<string, List<CharacterMap>>(StringComparer.Ordinal);
+        var props = new Dictionary<string, bool>(StringComparer.Ordinal);
+        bool HasModel(string gyaml)
+        {
+            if (!props.TryGetValue(gyaml, out bool has))
+                props[gyaml] = has = ActorLooks.Row(dump, "ActorInfo", gyaml)?.GetValueOrDefault("ModelProjectName") is string { Length: > 0 };
+            return has;
+        }
         foreach (var map in MapSelection.Discover(dump))
         {
             Dictionary<string, int> counts;
             try
             {
-                counts = FieldLoader.ReadPlacements(dump, map.Banc).Where(actor => IsCharacter(actor.Gyaml))
+                counts = FieldLoader.ReadPlacements(dump, map.Banc).Where(actor => IsCharacter(actor.Gyaml) || (IsProp(actor.Gyaml) && HasModel(actor.Gyaml)))
                     .GroupBy(actor => actor.Gyaml, StringComparer.Ordinal)
                     .ToDictionary(group => group.Key, group => group.Count(), StringComparer.Ordinal);
             }

@@ -189,7 +189,13 @@ internal static class LongshotExport
         }
         // Characters placed away from their own map whose talk and targeting wait on a flag only that map's logic sets.
         if (noContent is null) actorChanges.AddRange(AttentionFlags.Collect(dump, additions, warnings));
-        if (actorChanges.Count > 0) modManifest = ModOverlay.AddContent(files, modManifest, ActorChanges.Module(actorChanges));
+        if (actorChanges.Count > 0)
+        {
+            // (once every change is known: an actor's files are in other actors' packs too, and every copy has to agree)
+            var family = ActorFamily.Settle(dump, actorChanges, warnings, files, id);
+            files.AddRange(family.Files);
+            modManifest = ModOverlay.AddContent(files, modManifest, ActorChanges.Module(family.Changes));
+        }
         // Each copy, once picked up, is not dropped again.
         modManifest = ModOverlay.AddScript(files, modManifest, GroundPickups.ScriptPath, GroundPickups.Script(pickups),
             GroundPickups.ScriptPermissions, [.. pickups.Where(pickup => pickup.Id is not null).Select(GroundPickups.Flag)]);

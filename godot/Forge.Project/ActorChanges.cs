@@ -14,9 +14,15 @@ namespace OcarinaForge.Project;
 /// <param name="Rows">Paths in the actor's rows and their values (<c>rows</c>), by table (<c>ActorInfo</c>, <c>GameActorInfo</c>).</param>
 /// <param name="Aliases">Game files Longshot copies to other paths for the actor (<c>alias</c>): its own mesh's model, and the
 /// files the game finds by that model's name.</param>
+/// <param name="Copied">As <paramref name="Components"/>, but changed in copies under names no other actor's pack has
+/// (<c>add</c> from the actor itself). The game loads a file by its path once, from whichever pack it reads first, and
+/// <c>components</c> changes a file that has the actor's name already where it is: the chest <c>Obj_TBox_A_01</c>, whose
+/// own file is in eleven other chests' packs, kept the game's model (game runs, 2026-12-22; <see cref="ActorFamily"/>).</param>
+/// <param name="Sources">The actor each <paramref name="Copied"/> component is copied from where that is not the actor itself, by component.</param>
 public sealed record ActorChange(string Actor, string? Model = null, IReadOnlyList<(string Texture, string File)>? Skin = null,
     IReadOnlyList<string>? Clips = null, IReadOnlyDictionary<string, IReadOnlyDictionary<string, object>>? Components = null,
-    IReadOnlyDictionary<string, IReadOnlyDictionary<string, object>>? Rows = null, IReadOnlyList<(string From, string To)>? Aliases = null);
+    IReadOnlyDictionary<string, IReadOnlyDictionary<string, object>>? Rows = null, IReadOnlyList<(string From, string To)>? Aliases = null,
+    IReadOnlyDictionary<string, IReadOnlyDictionary<string, object>>? Copied = null, IReadOnlyDictionary<string, string>? Sources = null);
 
 /// <summary>
 /// The content module's <c>changeActor</c> lines. Longshot takes one <c>changeActor</c> an actor a mod, so what the Look
@@ -24,7 +30,8 @@ public sealed record ActorChange(string Actor, string? Model = null, IReadOnlyLi
 /// </summary>
 public static class ActorChanges
 {
-    public static string Module(IEnumerable<ActorChange> changes)
+    /// <summary>One change an actor: what several say of it put together, by the actors' names.</summary>
+    public static SortedDictionary<string, ActorChange> Merged(IEnumerable<ActorChange> changes)
     {
         var merged = new SortedDictionary<string, ActorChange>(StringComparer.Ordinal);
         foreach (var change in changes)
@@ -32,13 +39,21 @@ public static class ActorChanges
             merged.TryGetValue(change.Actor, out var had);
             merged[change.Actor] = new ActorChange(change.Actor, change.Model ?? had?.Model,
                 Join(had?.Skin, change.Skin), Join(had?.Clips, change.Clips),
-                Merge(had?.Components, change.Components), Merge(had?.Rows, change.Rows), change.Aliases ?? had?.Aliases);
+                Merge(had?.Components, change.Components), Merge(had?.Rows, change.Rows), change.Aliases ?? had?.Aliases,
+                Merge(had?.Copied, change.Copied), change.Sources ?? had?.Sources);
         }
+        return merged;
+    }
+
+    public static string Module(IEnumerable<ActorChange> changes)
+    {
+        var merged = Merged(changes);
         var lines = merged.Values.Select(Line).Where(line => line.Length > 0).ToList();
-        if (lines.Count == 0) return "";
         bool model = merged.Values.Any(change => change.Model is not null);
         bool clips = merged.Values.Any(change => change.Clips is { Count: > 0 });
         bool aliases = merged.Values.Any(change => change.Aliases is { Count: > 0 });
+        // (an actor changed by typed patches alone still has its model copied)
+        if (lines.Count == 0 && !aliases) return "";
         var module = new StringBuilder();
         if (clips)
             module.Append("\n// Clips made in Godot's animation editor (Forge's Character tab), each played in place of the game's\n")
@@ -48,8 +63,9 @@ public static class ActorChanges
             module.Append("\n// The Look section of Forge's Character tab: another game model, the mod's pictures on the actor's own\n")
                 .Append("// model, or the author's own mesh (one of the three), on every one of the actor the game places.\n");
         if (aliases)
-            module.Append("// An own mesh: Longshot copies the actor's model from the player's game to the mod's model name, the\n")
-                .Append("// mod's asset patch beside it in romfs/ makes the copy the mesh, and the actor names the copy.\n");
+            module.Append("// An own mesh, or pictures on an actor other actors' packs hold: Longshot copies the actor's model from the\n")
+                .Append("// player's game to the mod's model name, the mod's asset patch beside it in romfs/ changes the copy, and the\n")
+                .Append("// actor names the copy.\n");
         // (under other names: the ground pickups' lines import modelOf, and the new maps' lines alias, in the same module)
         module.Append($"import {{ changeActor{(model ? ", modelOf as gameModel" : "")}{(aliases ? ", alias as modelCopy" : "")} }} "
             + "from \"longshot/content\";\n\n");
@@ -80,6 +96,10 @@ public static class ActorChanges
         else if (change.Skin is { Count: > 0 } skin)
             fields.Add("skin: { " + string.Join(", ", skin.Select(item => $"{Quote(item.Texture)}: {Quote(item.File)}")) + " }");
         if (Fields(change.Components) is { } components) fields.Add($"components: {components}");
+        var copied = (change.Copied ?? new Dictionary<string, IReadOnlyDictionary<string, object>>())
+            .Where(group => group.Value.Count > 0).OrderBy(group => group.Key, StringComparer.Ordinal)
+            .Select(group => $"{{ ref: {Quote(group.Key + "Ref")}, from: {Quote(change.Sources?.GetValueOrDefault(group.Key) ?? change.Actor)}, set: {Paths(group.Value)} }}").ToList();
+        if (copied.Count > 0) fields.Add($"add: [{string.Join(", ", copied)}]");
         if (Fields(change.Rows) is { } rows) fields.Add($"rows: {rows}");
         if (change.Clips is { Count: > 0 } clips)
             fields.Add("animations: [" + string.Join(", ", clips.Select(file => $"{{ file: {Quote(file)}, order: \"last\" }}")) + "]");
@@ -93,8 +113,10 @@ public static class ActorChanges
     {
         var parts = (groups ?? new Dictionary<string, IReadOnlyDictionary<string, object>>())
             .Where(group => group.Value.Count > 0).OrderBy(group => group.Key, StringComparer.Ordinal)
-            .Select(group => $"{group.Key}: {{ " + string.Join(", ", group.Value.OrderBy(pair => pair.Key, StringComparer.Ordinal)
-                .Select(pair => $"{Quote(pair.Key)}: {JsonSerializer.Serialize(pair.Value)}")) + " }").ToList();
+            .Select(group => $"{group.Key}: {Paths(group.Value)}").ToList();
         return parts.Count == 0 ? null : "{ " + string.Join(", ", parts) + " }";
     }
+
+    static string Paths(IReadOnlyDictionary<string, object> paths) => "{ " + string.Join(", ", paths
+        .OrderBy(pair => pair.Key, StringComparer.Ordinal).Select(pair => $"{Quote(pair.Key)}: {JsonSerializer.Serialize(pair.Value)}")) + " }";
 }

@@ -9,7 +9,9 @@ namespace OcarinaForge.Project;
 /// <param name="Bone">The bone the mesh moves with, or null for the one picked.</param>
 /// <param name="Texture">The PNG (in the actor's look folder) that paints the mesh, by its texture coordinates, or null
 /// for the part's own textures.</param>
-public sealed record ActorMesh(string File, string? Part = null, string? Bone = null, string? Texture = null);
+/// <param name="GameCollision">Whether a prop keeps the game's collision as it is, in place of one fitted to the mesh
+/// (<see cref="PropCollision"/>). A character's is never changed.</param>
+public sealed record ActorMesh(string File, string? Part = null, string? Bone = null, string? Texture = null, bool GameCollision = false);
 
 /// <summary>
 /// Where in an actor's model a mesh can go: a part (one of its shapes, with its material) and a bone that some of that
@@ -34,6 +36,11 @@ public sealed record MeshAnchor(string Part, int Shape, string Bone, int Depth, 
 public sealed record BuiltMesh(string From, string To, string PatchPath, byte[] Patch, MeshAnchor Anchor, MeshGeometry Geometry,
     Dictionary<string, IReadOnlyDictionary<string, object>> Components, Dictionary<string, IReadOnlyDictionary<string, object>> Rows,
     List<string> Notes, IReadOnlyList<(string From, string To)> Companions, IReadOnlyList<(string Path, byte[] Data)> Textures);
+
+/// <summary>The mod's pictures on a copy of an actor's model (<see cref="ActorMeshes.Repaint"/>): the copy's name, the asset patch
+/// that makes it, the game files Longshot copies for it, and the pictures.</summary>
+public sealed record RepaintedModel(string Project, string PatchPath, byte[] Patch, IReadOnlyList<(string From, string To)> Aliases,
+    IReadOnlyList<(string Path, byte[] Data)> Textures);
 
 /// <summary>
 /// An actor's own mesh, written into its game model (<see cref="BfresGeometryWriter"/>). A mesh without bone weights is
@@ -137,7 +144,10 @@ public static class ActorMeshes
         if (!string.Equals(Path.GetFullPath(obj), Path.GetFullPath(target), StringComparison.OrdinalIgnoreCase))
             File.Copy(obj, target, overwrite: true);
         var had = ActorLooks.Read(projectDir, actor).Mesh;
-        ActorLooks.Write(projectDir, actor, ActorLook.None with { Mesh = new ActorMesh(FileName, had?.Part, had?.Bone, had?.Texture) });
+        ActorLooks.Write(projectDir, actor, ActorLook.None with
+        {
+            Mesh = new ActorMesh(FileName, had?.Part, had?.Bone, had?.Texture, had?.GameCollision ?? false),
+        });
         if (png is not null) SetTexture(projectDir, actor, png);
         return (target, geometry);
     }
@@ -218,6 +228,48 @@ public static class ActorMeshes
         return painted;
     }
 
+    /// <summary>
+    /// The mod's pictures on a copy of the actor's own model, as an own mesh is shipped: what Longshot's <c>skin</c>
+    /// makes, under names known here, so every pack that has the actor's files can be made to name it
+    /// (<see cref="ActorFamily"/>). Throws when it cannot be.
+    /// </summary>
+    public static RepaintedModel Repaint(DumpFolder dump, string actor, IReadOnlyList<(string Texture, byte[] Png)> pictures, string seed)
+    {
+        if (ModelLocator.Find(dump, actor, []) is not { } resolved) throw new ImportException($"the dump has no model for {actor}");
+        var (project, to) = CopyNames(dump, actor, resolved.Path);
+        var renames = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var (texture, _) in pictures)
+            renames[texture] = NewName(texture, $"{seed}/{actor}")
+                ?? throw new ImportException($"{texture} is too short a name to give your picture one of its length");
+        byte[] original = dump.Read(resolved.Path);
+        var (written, renamed) = BfresStrings.Rename(original, renames);
+        if (renames.Keys.FirstOrDefault(name => !renamed.Contains(name)) is { } missing)
+            throw new ImportException($"{missing} is not in its model's string table");
+        written = BfresStrings.OwnFileName(written, Project(actor)) ?? throw new ImportException("its model's own name cannot be changed");
+        var textures = new List<(string Path, byte[] Data)>();
+        foreach (var (texture, png) in pictures)
+        {
+            var picture = PngImage.Decode(png, BntxWriter.MostSide);
+            var (channels, srgb) = GameChannels(dump, texture, texture.EndsWith("_Alb", StringComparison.Ordinal));
+            textures.Add(($"romfs/Tex/{renames[texture]}.bntx.zs",
+                ZstdFrames.Compress(BntxWriter.Write(renames[texture], srgb, channels, picture.Rgba, picture.Width, picture.Height))));
+        }
+        return new RepaintedModel(Project(actor), $"romfs/{to}.lspatch", LsPatch.Make(original, written),
+            [(resolved.Path, to), .. Companions(dump, resolved.Path, project, Project(actor))], textures);
+    }
+
+    /// <summary>The model project the actor finds its model by, and the path of the copy: another project, the same file name in it.</summary>
+    static (string Project, string To) CopyNames(DumpFolder dump, string actor, string path)
+    {
+        string name = Path.GetFileName(path);
+        int dot = name.IndexOf('.');
+        if (dot <= 0) throw new ImportException($"{path} is not named as the game's models are");
+        string project = name[..dot];
+        if (ActorLooks.ModelInfo(dump, actor)?.GetValueOrDefault("ModelProjectName") is not string named || named != project)
+            throw new ImportException($"{actor}'s ModelInfo does not name {project}, the model Forge found for it");
+        return (project, $"{Path.GetDirectoryName(path)!.Replace('\\', '/')}/{Project(actor)}{name[dot..]}");
+    }
+
     /// <summary>A name for a texture of the same length as the game's (so it changes in place), the mod's own; null when too short.</summary>
     public static string? NewName(string texture, string seed)
     {
@@ -271,6 +323,14 @@ public static class ActorMeshes
     {
         string obj = Path.Combine(ActorLooks.Images(projectDir, actor), mesh.File);
         return File.Exists(obj) && File.ReadLines(obj).Any(line => line.StartsWith("vw", StringComparison.Ordinal));
+    }
+
+    /// <summary>Whether a prop with the author's mesh keeps the game's collision, or has it fitted to the mesh.</summary>
+    public static void SetCollision(string projectDir, string actor, bool game)
+    {
+        var look = ActorLooks.Read(projectDir, actor);
+        if (look.Mesh is not { } mesh) return;
+        ActorLooks.Write(projectDir, actor, look with { Mesh = mesh with { GameCollision = game } });
     }
 
     /// <summary>Chooses the part and bone of the actor's mesh.</summary>
@@ -391,6 +451,59 @@ public static class ActorMeshes
         return found;
     }
 
+    /// <summary>
+    /// A rigid mesh's vertices as the part stores them. A part of two or more bones a vertex keeps its vertices in the
+    /// model's space; one drawn whole with a bone, or with one bone a vertex, keeps them in that bone's.
+    /// </summary>
+    static IReadOnlyList<WriteVertex> Placed(ImportedModel model, MeshAnchor anchor, IReadOnlyList<WriteVertex> vertices)
+    {
+        if (anchor.Influences >= 2) return vertices;
+        int bone = model.Skeleton.FindIndex(item => item.Name == anchor.Bone);
+        // (a vertex of one bone with no matrix of its own is drawn where it is stored)
+        if (bone < 0 || (anchor.Influences == 1 && model.Skeleton[bone].Rigid < 0)) return vertices;
+        var world = SkinBinder.RestWorlds(model)[bone];
+        if (AtRoot(world)) return vertices;
+        var into = BindPose.Invert(world);
+        var (atX, atY, atZ) = BindPose.Apply(into, 0, 0, 0);
+        return vertices.Select(vertex =>
+        {
+            var (x, y, z) = BindPose.Apply(into, vertex.Position.X, vertex.Position.Y, vertex.Position.Z);
+            var (tx, ty, tz) = BindPose.Apply(into, vertex.Tangent.X, vertex.Tangent.Y, vertex.Tangent.Z);
+            (tx, ty, tz) = (tx - atX, ty - atY, tz - atZ);
+            double length = Math.Sqrt(tx * tx + ty * ty + tz * tz);
+            return vertex with
+            {
+                Position = new Vec3(x, y, z), Normal = BindPose.TransformNormal(into, vertex.Normal) ?? vertex.Normal,
+                Tangent = length < 1e-9 ? vertex.Tangent : new Vec3(tx / length, ty / length, tz / length),
+            };
+        }).ToList();
+    }
+
+    /// <summary>Whether a bone at rest is where the model is: not moved, turned or scaled.</summary>
+    static bool AtRoot(double[] world)
+    {
+        for (int i = 0; i < 12; i++)
+            if (Math.Abs(world[i] - (i % 5 == 0 ? 1 : 0)) > 1e-5) return false;
+        return true;
+    }
+
+    /// <summary>A prop's collision fitted to the mesh, from the box its game model fills.</summary>
+    static Dictionary<string, object> Collision(DumpFolder dump, ImportedModel model, string actor, MeshGeometry geometry, List<string> notes)
+    {
+        string path = $"Pack/Actor/{actor}.pack.zs";
+        var points = model.Parts.Where(part => part.Lod == 0).SelectMany(part => part.Positions).ToList();
+        if (points.Count == 0 || !dump.Exists(path)) return [];
+        var worlds = SkinBinder.RestWorlds(model);
+        bool Turned(string bone) => model.Skeleton.FindIndex(item => item.Name == bone) is var at and >= 0 && !AtRoot(worlds[at]);
+        var fit = PropCollision.Fit.Between(
+            new Vec3(points.Min(p => p.X), points.Min(p => p.Y), points.Min(p => p.Z)),
+            new Vec3(points.Max(p => p.X), points.Max(p => p.Y), points.Max(p => p.Z)), geometry.Min, geometry.Max);
+        var paths = PropCollision.Paths(new SarcArchive(dump.Read(path)), actor, fit, Turned, notes);
+        if (paths.Count > 0 && PropCollision.Baked(dump).Contains(actor))
+            notes.Add("the game's maps hold baked collision for it too, which stays the game's size: Link may still touch the old shape");
+        return paths;
+    }
+
     /// <summary>The actor's mesh in its model, as the export ships it. Throws when it cannot be.</summary>
     public static BuiltMesh Build(DumpFolder dump, string projectDir, string actor, ActorMesh mesh)
     {
@@ -402,6 +515,8 @@ public static class ActorMeshes
         // (a skinned mesh goes, unless chosen, in the part that moves with the most bones: its weights are kept to those)
         bool skinned = geometry.Bones is not null;
         var notes = new List<string>();
+        if (anchors.Count == 0 && BfresGeometryWriter.Shapes(dump.Read(path)).Count == 0)
+            throw new ImportException($"{actor}'s model keeps its geometry only in packed meshlets, which Forge cannot write a mesh into");
         if (ChooseFor(anchors, mesh, skinned, notes) is not { } anchor)
             throw new ImportException($"{actor}'s model has no part with vertices on a single bone to copy the mesh's from");
         // (a skinned mesh's vertices with no bone of the skeleton move with the bone chosen in its part, else the part's
@@ -412,20 +527,16 @@ public static class ActorMeshes
             notes.Add($"its model has no {mesh.Part} on {mesh.Bone} any more, so the mesh goes in {anchor.Part} on {anchor.Bone}");
 
         // (the names the actor finds its model by, and the copy's: another model name, the same file name in it)
-        string name = Path.GetFileName(path);
-        int dot = name.IndexOf('.');
-        if (dot <= 0) throw new ImportException($"{path} is not named as the game's models are");
-        string project = name[..dot];
-        var info = ActorLooks.ModelInfo(dump, actor);
-        if (info?.GetValueOrDefault("ModelProjectName") is not string named || named != project)
-            throw new ImportException($"{actor}'s ModelInfo does not name {project}, the model Forge found for it");
         string copy = Project(actor);
-        string to = $"{Path.GetDirectoryName(path)!.Replace('\\', '/')}/{copy}{name[dot..]}";
+        var (project, to) = CopyNames(dump, actor, path);
 
         byte[] original = dump.Read(path);
         var shape = BfresGeometryWriter.Shapes(original)[anchor.Shape];
-        byte[] written = BfresGeometryWriter.Write(original, shape, geometry.Vertices, geometry.Indices, anchor.Vertex);
-        if (!skinned) notes.Add($"it moves with {anchor.Bone} only (a glTF rigged to the actor's skeleton bends with it)");
+        byte[] written = BfresGeometryWriter.Write(original, shape, skinned ? geometry.Vertices : Placed(resolved.Model, anchor, geometry.Vertices),
+            geometry.Indices, anchor.Vertex);
+        bool prop = !CharacterIndex.IsCharacter(actor);
+        if (!skinned)
+            notes.Add($"it moves with {anchor.Bone} only" + (prop ? "" : " (a glTF rigged to the actor's skeleton bends with it)"));
         // (the other parts drawn empty: their vertices are left as they are, for a part sharing them or the game's cloth)
         var shapes = BfresGeometryWriter.Shapes(written);
         for (int s = 0; s < shapes.Count; s++)
@@ -436,10 +547,16 @@ public static class ActorMeshes
             written = Paint(dump, resolved.Model, anchor, Path.Combine(ActorLooks.Images(projectDir, actor), mesh.Texture),
                 $"{Path.GetFileName(Path.GetFullPath(projectDir).TrimEnd('\\', '/'))}/{actor}", written, textures, notes);
 
+        // (the name the copy keeps in itself too: with the game's, it is taken for the game's model where that is loaded)
+        if (BfresStrings.OwnFileName(written, copy) is { } own) written = own;
+        else notes.Add("its model's own name could not be changed, so where the game's model is loaded too the game's may be drawn");
+
         var components = new Dictionary<string, IReadOnlyDictionary<string, object>>(StringComparer.Ordinal)
         {
             ["ModelInfo"] = new Dictionary<string, object>(StringComparer.Ordinal) { ["ModelProjectName"] = copy },
         };
+        if (prop && mesh.GameCollision) notes.Add("its collision stays the game's, as you chose");
+        else if (prop && Collision(dump, resolved.Model, actor, geometry, notes) is { Count: > 0 } physics) components["Physics"] = physics;
         var rows = new Dictionary<string, IReadOnlyDictionary<string, object>>(StringComparer.Ordinal);
         if (ActorLooks.Row(dump, "ActorInfo", actor) is { } row)
         {

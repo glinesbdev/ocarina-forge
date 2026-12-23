@@ -84,6 +84,18 @@ public sealed class ActorMeshesTests : IDisposable
     }
 
     [Fact]
+    public void APropKeepsItsChoiceOfCollisionThroughANewMesh()
+    {
+        ActorMeshes.Set(_project, "Obj_Zz", Obj());
+        Assert.False(ActorLooks.Read(_project, "Obj_Zz").Mesh!.GameCollision);
+        ActorMeshes.SetCollision(_project, "Obj_Zz", game: true);
+        ActorMeshes.Set(_project, "Obj_Zz", Obj());
+        Assert.True(ActorLooks.Read(_project, "Obj_Zz").Mesh!.GameCollision);
+        ActorMeshes.SetCollision(_project, "Obj_Zz", game: false);
+        Assert.False(ActorLooks.Read(_project, "Obj_Zz").Mesh!.GameCollision);
+    }
+
+    [Fact]
     public void AMeshIsOneOfTheThreeLooks()
     {
         var (saved, geometry) = ActorMeshes.Set(_project, "Npc_Zz", Obj());
@@ -205,6 +217,23 @@ public sealed class ActorMeshesTests : IDisposable
             Aliases: [("Model/Zz.Zz.bfres.zs", "Model/Forge_Npc_Zz.Zz.bfres.zs"), ("Model/Zz.anim.bfres.zs", "Model/Forge_Npc_Zz.anim.bfres.zs")])]);
         Assert.Contains("modelCopy({ from: \"Model/Zz.Zz.bfres.zs\", to: \"Model/Forge_Npc_Zz.Zz.bfres.zs\" });", module);
         Assert.Contains("modelCopy({ from: \"Model/Zz.anim.bfres.zs\", to: \"Model/Forge_Npc_Zz.anim.bfres.zs\" });", module);
+    }
+
+    [Fact]
+    public void AMeshsChangesAreMadeInFilesOfItsOwn()
+    {
+        // (a file of the actor's own name may be in other actors' packs too, and the game loads it once, from any of them)
+        string module = ActorChanges.Module([
+            new ActorChange("Obj_Zz", Copied: new Dictionary<string, IReadOnlyDictionary<string, object>>
+            {
+                ["Physics"] = new Dictionary<string, object> { ["ControllerSetPath/A"] = 1.5 },
+                ["ModelInfo"] = new Dictionary<string, object> { ["ModelProjectName"] = "Forge_Obj_Zz" },
+            }),
+            new ActorChange("Obj_Zz", Components: new Dictionary<string, IReadOnlyDictionary<string, object>>
+                { ["AttentionSender"] = new Dictionary<string, object> { ["ClientList/0"] = "Zz" } })]);
+        Assert.Contains("changeActor({ actor: \"Obj_Zz\", components: { AttentionSender: { \"ClientList/0\": \"Zz\" } }, "
+            + "add: [{ ref: \"ModelInfoRef\", from: \"Obj_Zz\", set: { \"ModelProjectName\": \"Forge_Obj_Zz\" } }, "
+            + "{ ref: \"PhysicsRef\", from: \"Obj_Zz\", set: { \"ControllerSetPath/A\": 1.5 } }] });", module);
     }
 
     [Fact]

@@ -42,7 +42,10 @@ public partial class CharacterWorkspace : HSplitContainer
     CancellationTokenSource? _fitSearch;
 
     static readonly (string Title, string Category)[] Kinds =
-        [("All characters", ""), ("People", "npc"), ("Enemies", "enemy"), ("Animals", "animal")];
+        [("All characters", ""), ("People", "npc"), ("Enemies", "enemy"), ("Animals", "animal"), ("Props", Props)];
+
+    /// <summary>The list's kind for the things of the world (<see cref="CharacterIndex.IsProp"/>), apart from the characters.</summary>
+    const string Props = "prop";
 
     public override void _Ready()
     {
@@ -71,7 +74,7 @@ public partial class CharacterWorkspace : HSplitContainer
         _pageScroll = scroll;
         AddChild(_blocks);
         _blocksButton.Toggled += on => { if (on) ShowBlocks(); else HideBlocks(); };
-        _page.AddChild(new Label { Text = "Choose a character on the left." });
+        _page.AddChild(new Label { Text = "Choose a character or a prop on the left." });
 
         _search.TextChanged += _ => Fill();
         _kind.ItemSelected += _ => Fill();
@@ -140,15 +143,16 @@ public partial class CharacterWorkspace : HSplitContainer
         if (_index is null) return;
         string part = _search.Text.Trim();
         string category = Kinds[Math.Max(_kind.Selected, 0)].Category;
-        _shown = _index.Characters
-            .Where(name => (category.Length == 0 || ActorList.Category(name) == category)
+        var all = category == Props ? _index.Props : _index.Characters;
+        _shown = all
+            .Where(name => (category.Length == 0 || category == Props || ActorList.Category(name) == category)
                 && (part.Length == 0 || name.Contains(part, StringComparison.OrdinalIgnoreCase))).ToList();
         foreach (string name in _shown)
         {
             _list.AddItem(name);
             if (name == _current) _list.Select(_list.ItemCount - 1);
         }
-        _status.Text = $"{_shown.Count} of {_index.Characters.Count} characters.";
+        _status.Text = $"{_shown.Count} of {all.Count} {(category == Props ? "props" : "characters")}.";
     }
 
     /// <summary>Shows the Blocks list in place of a character's page.</summary>
@@ -214,7 +218,7 @@ public partial class CharacterWorkspace : HSplitContainer
         Into.AddChild(Wrapped($"{Pretty(profile.Category)}. {Walking(profile)}"));
 
         Section($"Maps ({profile.Maps.Count})");
-        if (profile.Maps.Count == 0) Into.AddChild(Wrapped("No map of the game places this character."));
+        if (profile.Maps.Count == 0) Into.AddChild(Wrapped("No map of the game places it."));
         foreach (var map in profile.Maps)
             Into.AddChild(Wrapped($"{map.Name} ({map.Age}){(map.Count > 1 ? $", placed {map.Count} times" : "")}"));
 
@@ -514,7 +518,7 @@ public partial class CharacterWorkspace : HSplitContainer
             found.Clear();
             string part = name.Text.Trim();
             if (part.Length < 2 || _index is null) return;
-            foreach (string other in _index.Characters.Where(other => other != actor
+            foreach (string other in (CharacterIndex.IsCharacter(actor) ? _index.Characters : _index.Props).Where(other => other != actor
                 && other.Contains(part, StringComparison.OrdinalIgnoreCase)).Take(50))
                 found.AddItem(other);
         };
@@ -555,7 +559,7 @@ public partial class CharacterWorkspace : HSplitContainer
                 string note = look.Model is null && look.Skin.TryGetValue(texture, out var file)
                     ? $"   yours: {ActorLooks.Folder}/{actor}/{file}{(look.FromGame.ContainsKey(texture) ? ", began as the game's" : "")}"
                     : "";
-                textures.AddItem(texture + note);
+                textures.AddItem((ActorLooks.Kind(texture) is { } kind ? $"{texture}   ({kind})" : texture) + note);
                 textures.SetItemMetadata(textures.ItemCount - 1, texture);
                 if (texture == chosen) textures.Select(textures.ItemCount - 1);
             }
@@ -606,9 +610,9 @@ public partial class CharacterWorkspace : HSplitContainer
             _fitSearch?.Cancel();
             var cancel = _fitSearch = new CancellationTokenSource();
             var dump = Dump();
-            var candidates = _index.Characters.ToList();
+            var candidates = (CharacterIndex.IsCharacter(actor) ? _index.Characters : _index.Props).ToList();
             search.Disabled = true;
-            _status.Text = $"Looking at {candidates.Count} characters' models...";
+            _status.Text = $"Looking at {candidates.Count} models...";
             Task.Run(() => ActorLooks.Fitting(dump, actor, candidates, looked =>
             {
                 if (looked % 20 == 0)
@@ -655,14 +659,16 @@ public partial class CharacterWorkspace : HSplitContainer
             bool hadModel = ActorLooks.Read(_project, actor).Model is not null;
             string saved = ActorLooks.SetSkin(_project, actor, texture, file);
             _status.Text = $"{texture} is your picture, copied to {ProjectRelative(saved)}."
+                + (ActorLooks.Kind(texture) is { } kind and not "colour"
+                    ? $" That texture holds the {kind}, not the colour, so you may not see the picture itself: the colours are first in the list." : "")
                 + (hadModel ? " The other model is no longer used: Longshot takes a model or pictures, not both." : "");
             Refill();
         });
         var pick = new Godot.Button
         {
             Text = "Use a PNG for the chosen texture…",
-            TooltipText = "Any size: the game's own is the one its model's UVs were painted for. The textures ending in _Alb "
-                + "are the colours; _Nrm, _Rgh, _AO and _Emm are the normals, roughness, shading and glow.",
+            TooltipText = "Any size: the game's own is the one its model's UVs were painted for. The textures marked "
+                + "(colour) are the ones a picture shows on; the others change how the light falls on it.",
         };
         pick.Pressed += () =>
         {
@@ -744,7 +750,7 @@ public partial class CharacterWorkspace : HSplitContainer
                 anchorList = done.IsCompletedSuccessfully && done.Result is { } found ? found.Anchors : [];
                 if (anchorList.Count == 0)
                 {
-                    anchors.AddItem(done.IsFaulted ? "The model could not be read." : "No part of its model rides on a single bone.");
+                    anchors.AddItem(done.IsFaulted ? "The model could not be read." : "Its model cannot take your mesh: it has no part Forge can write into.");
                     anchors.Disabled = true;
                     return;
                 }
@@ -855,6 +861,23 @@ public partial class CharacterWorkspace : HSplitContainer
             Refill();
         });
 
+        var fitCollision = new CheckBox
+        {
+            Text = "Fit its collision to your mesh", Visible = false,
+            ButtonPressed = ActorLooks.Read(_project, actor).Mesh?.GameCollision != true,
+            TooltipText = "Off: the prop is as wide and tall to touch, hit and lift as the game's.",
+        };
+        fitCollision.Toggled += on => Try(() =>
+        {
+            if (ActorLooks.Read(_project, actor).Mesh is null)
+            {
+                fitCollision.SetPressedNoSignal(true);
+                throw new InvalidOperationException("Choose your mesh first.");
+            }
+            ActorMeshes.SetCollision(_project, actor, game: !on);
+            _status.Text = on ? "Its collision is fitted to your mesh when you export." : "Its collision stays the game's.";
+        });
+
         var modelRow = new HFlowContainer();
         modelRow.AddChild(use);
         modelRow.AddChild(search);
@@ -874,7 +897,15 @@ public partial class CharacterWorkspace : HSplitContainer
             + "pose), and choose the glTF here. Any other mesh is rigid: it moves and turns with the bone chosen below. The "
             + "model's other parts are not drawn. A glTF's picture (its first material's) paints the mesh, or choose a PNG: "
             + "it is laid on by the mesh's texture coordinates."));
+        if (!CharacterIndex.IsCharacter(actor))
+        {
+            Into.AddChild(Wrapped("Its collision is stretched to your mesh's size when the mod is exported: the shapes it has (boxes, "
+                + "balls, hulls) keep their kind. Collision baked as a mesh, or into the map, stays the game's, and the export says so. "
+                + "What it breaks into is still the game's."));
+            fitCollision.Visible = true;
+        }
         Into.AddChild(anchors);
+        Into.AddChild(fitCollision);
         var meshRow = new HFlowContainer();
         meshRow.AddChild(useMesh);
         meshRow.AddChild(paint);

@@ -346,7 +346,7 @@ public partial class OcarinaPlugin : EditorPlugin
             _ when @event.IsActionPressed("ui_accept", allowEcho: false) => FileFocused(),
             _ => null,
         };
-        if (scene is null || !ProjectMap.IsScene(scene) || !Godot.FileAccess.FileExists(scene)) return;
+        if (scene is null || ProjectMap.Of(scene) is null || !Godot.FileAccess.FileExists(scene)) return;
         GetViewport().SetInputAsHandled();
         _maps.OpenScene(scene);
     }
@@ -411,7 +411,7 @@ public partial class OcarinaPlugin : EditorPlugin
             return;
         }
         configuration.SetValue("EditorNode", "open_scenes", others);
-        if (ProjectMap.IsScene(current)) configuration.SetValue("EditorNode", "current_scene", others.FirstOrDefault() ?? "");
+        if (ProjectMap.Of(current) is not null) configuration.SetValue("EditorNode", "current_scene", others.FirstOrDefault() ?? "");
         configuration.SetValue(LayoutSection, OpenMaps, maps);
         configuration.SetValue(LayoutSection, CurrentScene, current);
     }
@@ -421,7 +421,7 @@ public partial class OcarinaPlugin : EditorPlugin
     {
         if (Headless || _maps is null || !configuration.HasSectionKey(LayoutSection, OpenMaps)) return;
         var maps = configuration.GetValue(LayoutSection, OpenMaps).AsStringArray()
-            .Where(scene => ProjectMap.IsScene(scene) && Godot.FileAccess.FileExists(scene)).ToArray();
+            .Where(scene => ProjectMap.Of(scene) is not null && Godot.FileAccess.FileExists(scene)).ToArray();
         string current = configuration.GetValue(LayoutSection, CurrentScene, "").AsString();
         _maps.OpenInTurn(maps, current);
     }

@@ -1,0 +1,10 @@
+<Project>
+  <!-- Imported by the project's own .csproj. Forge refreshes this file, not the .csproj. -->
+  <!-- The game's event scripts are far more code than the addon and change with the dump only, so they are an
+       assembly of their own: building the addon again does not compile them again. -->
+  <ItemGroup>
+    <Compile Remove="$(MSBuildProjectDirectory)/events/**/*.cs" />
+    <Compile Remove="$(MSBuildThisFileDirectory)../events/EventRuntime.cs" />
+    <ProjectReference Include="$(MSBuildThisFileDirectory)OcarinaForge.Events.csproj" />
+  </ItemGroup>
+</Project>

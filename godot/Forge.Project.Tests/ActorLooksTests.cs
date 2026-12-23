@@ -42,6 +42,25 @@ public sealed class ActorLooksTests : IDisposable
 
     string Texture() => ActorLooks.Textures(ModelLocator.Find(_dump, "Obj_Tree", [])!.Model)[0];
 
+    [Theory]
+    [InlineData("Mt_Body_Alb", "colour")]
+    [InlineData("Mt_Face_Alb.3", "colour")]
+    [InlineData("Skin_Detail_A_Nrm", "bumps")]
+    [InlineData("Mt_Face_Thc", "skin thickness")]
+    [InlineData("Skin_LUT_A_Slt", null)]
+    [InlineData("Mt_Body_Alb.x", null)]
+    [InlineData("Alb.", null)]
+    public void ATextureSaysWhatItHolds(string texture, string? kind) => Assert.Equal(kind, ActorLooks.Kind(texture));
+
+    [Fact]
+    public void TheColoursComeFirst()
+    {
+        static ImportedPart Part(string texture) => new() { Name = texture, Texture = texture };
+        var model = new ImportedModel { Name = "M" };
+        foreach (string name in new[] { "A_Nrm", "Z_Alb", "B_Slt", "M_Alb.3" }) model.Parts.Add(Part(name));
+        Assert.Equal(["M_Alb.3", "Z_Alb", "A_Nrm", "B_Slt"], ActorLooks.Textures(model));
+    }
+
     [Fact]
     public void AModelOrPicturesNotBoth()
     {

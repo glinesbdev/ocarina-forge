@@ -269,7 +269,8 @@ public static class BindPose
             One(i, MatrixFor(i < slots.Count ? slots[i] : null));
     }
 
-    static Vec3? TransformNormal(double[] matrix, Vec3 normal)
+    /// <summary>A normal turned by a matrix (its inverse transpose), or null for a matrix with no inverse.</summary>
+    public static Vec3? TransformNormal(double[] matrix, Vec3 normal)
     {
         double a0 = matrix[0], a1 = matrix[4], a2 = matrix[8];
         double b0 = matrix[1], b1 = matrix[5], b2 = matrix[9];

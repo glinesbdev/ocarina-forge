@@ -108,7 +108,7 @@ public static class Generator
         foreach (string problem in problems) Console.Error.WriteLine(problem);
         if (options.Positionals.Count == 1)
         {
-            foreach (string name in index.Characters)
+            foreach (string name in index.Characters.Concat(index.Props))
                 Console.WriteLine($"{name}    {index.MapsOf(name).Count} maps");
             return 0;
         }

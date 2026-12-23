@@ -334,7 +334,9 @@ public static class BfresGeometryWriter
         var index = attributes.FirstOrDefault(item => item.Name == "_i0");
         var weight = attributes.FirstOrDefault(item => item.Name == "_w0");
         var moreWeight = attributes.FirstOrDefault(item => item.Name == "_w1");
-        if (index.Name is null || weight.Name is null || shape.SkinCount < 2) return [];
+        // (one bone a vertex: the shape stores its index and no weight)
+        bool single = shape.SkinCount == 1;
+        if (index.Name is null || (!single && weight.Name is null)) return [];
         int align = Bin.U16(file, shape.Fvtx + 0x56) is var a && a > 0 ? a : 1;
         var starts = new long[strides.Length];
         long dataAt = BufferBase(file) + offset;
@@ -361,9 +363,8 @@ public static class BfresGeometryWriter
         var byBone = new Dictionary<int, (int Count, int First)>();
         for (int v = 0; v < count; v++)
         {
-            long w = starts[weight.Buffer] + (long)v * strides[weight.Buffer] + weight.Offset;
-            if (!Full(weight.Format, w, true)) continue;
-            if (moreWeight.Name is not null
+            if (!single && !Full(weight.Format, starts[weight.Buffer] + (long)v * strides[weight.Buffer] + weight.Offset, true)) continue;
+            if (!single && moreWeight.Name is not null
                 && !Full(moreWeight.Format, starts[moreWeight.Buffer] + (long)v * strides[moreWeight.Buffer] + moreWeight.Offset, false))
                 continue;
             long i = starts[index.Buffer] + (long)v * strides[index.Buffer] + index.Offset;

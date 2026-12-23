@@ -48,6 +48,7 @@ public static class ProjectScaffold
                 CopyTemplate(Path.Combine(templateDir, addon), Path.Combine(projectDir, addon));
         }
         RemoveMoved(projectDir);
+        AddBuildImport(projectDir);
         CopyLibraries(projectDir);
     }
 
@@ -96,6 +97,25 @@ public static class ProjectScaffold
         RunJournal.Writing(former);
         RunJournal.Writing(current);
         File.Move(former, current);
+    }
+
+    /// <summary>What the project file imports: how the addon and the event scripts are compiled.</summary>
+    const string BuildImport = "addons/ocarina_forge/compile/OcarinaForge.targets";
+
+    /// <summary>
+    /// Adds that import to the project file of a project made by an earlier Forge, and changes nothing else in it: the
+    /// file is the user's, so a refresh does not replace it.
+    /// </summary>
+    static void AddBuildImport(string projectDir)
+    {
+        string file = Path.Combine(projectDir, ProjectFile);
+        if (!File.Exists(file) || !File.Exists(Path.Combine(projectDir, BuildImport))) return;
+        string text = File.ReadAllText(file);
+        int end = text.LastIndexOf("</Project>", StringComparison.Ordinal);
+        if (end < 0 || text.Replace('\\', '/').Contains(BuildImport, StringComparison.Ordinal)) return;
+        string line = text.Contains("\r\n", StringComparison.Ordinal) ? "\r\n" : "\n";
+        RunJournal.Writing(file);
+        File.WriteAllText(file, text[..end] + $"  <Import Project=\"{BuildImport}\" />" + line + text[end..]);
     }
 
     static void CopyTemplate(string templateDir, string projectDir)
