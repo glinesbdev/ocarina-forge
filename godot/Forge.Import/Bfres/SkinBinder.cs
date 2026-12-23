@@ -19,6 +19,7 @@ public static class SkinBinder
         if (model.Skeleton.Count == 0) return;
         bool pending = model.Clips.Any(clip => !clip.KeysCompensated);
         if (model.SkinBound && !pending) return;
+        if (model.Settled) throw new InvalidOperationException($"{model.Name} is settled and cannot be bound to more clips");
         Remember(model);
         Compensate(model);
         string mapping = Choose(model);
@@ -70,7 +71,7 @@ public static class SkinBinder
             var raw = new Dictionary<int, List<ImportedPoseKey>>();
             foreach (var track in clip.Bones)
             {
-                track.RawKeys ??= track.Keys.Select(Clone).ToList();
+                track.RawKeys ??= track.Keys;
                 int index = BoneIndex(model.Skeleton, track);
                 if (index >= 0) raw[index] = track.RawKeys;
             }
@@ -79,13 +80,8 @@ public static class SkinBinder
                 int index = BoneIndex(model.Skeleton, track);
                 if (index < 0 || track.RawKeys is null) continue;
                 var bone = model.Skeleton[index];
-                if (!bone.ScaleCompensate)
-                {
-                    track.Keys = track.RawKeys.Select(Clone).ToList();
-                    continue;
-                }
-                track.Keys = track.RawKeys.Select(key =>
-                    Compensated(key, ParentScale(model.Skeleton, raw, bone.Parent, key.Frame))).ToList();
+                track.Keys = track.RawKeys;
+                track.Fit = bone.ScaleCompensate ? FitTo(model.Skeleton, raw, bone.Parent) : null;
             }
             FollowParentScale(model, clip, raw);
             clip.KeysCompensated = true;
@@ -108,7 +104,10 @@ public static class SkinBinder
         }
     }
 
-    static ImportedPoseKey Compensated(ImportedPoseKey key, (double X, double Y, double Z) parent) =>
+    static ScaleFit FitTo(List<ImportedBone> bones, Dictionary<int, List<ImportedPoseKey>> raw, int parent) =>
+        new(parent >= 0 && parent < bones.Count ? bones[parent] : null, raw.GetValueOrDefault(parent));
+
+    internal static ImportedPoseKey Compensated(ImportedPoseKey key, (double X, double Y, double Z) parent) =>
         From(key.Frame, BindPose.Decompose(BindPose.Compensate(key.Px, key.Py, key.Pz, key.Rx, key.Ry, key.Rz, key.Rw,
             key.Sx, key.Sy, key.Sz, parent.X, parent.Y, parent.Z, true)));
 
@@ -132,7 +131,7 @@ public static class SkinBinder
                 Bone = bone.Name,
                 Index = i,
                 RawKeys = held,
-                Keys = held.Select(key => Compensated(key, ParentScale(model.Skeleton, raw, bone.Parent, key.Frame))).ToList(),
+                Fit = FitTo(model.Skeleton, raw, bone.Parent),
             });
         }
 
@@ -495,7 +494,10 @@ public static class SkinBinder
         foreach (var track in clip.Bones)
         {
             int index = BoneIndex(model.Skeleton, track);
-            var key = KeyAt(track.Keys, frame);
+            // One key, rather than working out the whole track for each frame.
+            var key = track.Fit is { } fit && track.RawKeys is { } raw
+                ? KeyAt(raw, frame) is { } read ? fit.Apply(read) : null
+                : KeyAt(track.Keys, frame);
             if (index < 0 || key is null) continue;
             var bone = bones[index];
             bones[index] = bone with
@@ -527,7 +529,7 @@ public static class SkinBinder
         if (end <= 0)
         {
             foreach (var track in clip.Bones)
-                foreach (var key in track.Keys)
+                foreach (var key in track.RawKeys ?? track.Keys)
                     if (key.Frame > end) end = key.Frame;
         }
         yield return 0;
@@ -545,16 +547,15 @@ public static class SkinBinder
         return track.Index >= 0 && track.Index < bones.Count ? track.Index : -1;
     }
 
-    static (double X, double Y, double Z) ParentScale(List<ImportedBone> bones, Dictionary<int, List<ImportedPoseKey>> raw, int parent, float frame)
+    internal static (double X, double Y, double Z) ParentScale(ImportedBone? bone, List<ImportedPoseKey>? keys, float frame)
     {
-        if (parent < 0 || parent >= bones.Count) return (1, 1, 1);
-        if (raw.TryGetValue(parent, out var keys))
+        if (bone is null) return (1, 1, 1);
+        if (keys is not null)
         {
             var key = KeyAt(keys, frame);
             if (key is not null)
                 return (key.Sx == 0 ? 1 : key.Sx, key.Sy == 0 ? 1 : key.Sy, key.Sz == 0 ? 1 : key.Sz);
         }
-        var bone = bones[parent];
         return (bone.BindSx == 0 ? 1 : bone.BindSx, bone.BindSy == 0 ? 1 : bone.BindSy, bone.BindSz == 0 ? 1 : bone.BindSz);
     }
 
@@ -589,6 +590,13 @@ public static class SkinBinder
         Rx = (float)value.Rx, Ry = (float)value.Ry, Rz = (float)value.Rz, Rw = (float)value.Rw,
         Sx = (float)value.Sx, Sy = (float)value.Sy, Sz = (float)value.Sz,
     };
+}
 
-    static ImportedPoseKey Clone(ImportedPoseKey key) => At(key, key.Frame);
+/// <summary>Segment-scale compensation of one track: its bone cancels the scale of the bone above it.</summary>
+/// <param name="parent">The bone above, or null for none. Only its bind scale is read, which binding leaves alone.</param>
+/// <param name="parentKeys">That bone's keys in the clip as read, or null when the clip does not move it.</param>
+sealed class ScaleFit(ImportedBone? parent, List<ImportedPoseKey>? parentKeys)
+{
+    public ImportedPoseKey Apply(ImportedPoseKey key) =>
+        SkinBinder.Compensated(key, SkinBinder.ParentScale(parent, parentKeys, key.Frame));
 }

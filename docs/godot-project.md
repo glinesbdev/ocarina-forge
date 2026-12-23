@@ -1020,6 +1020,14 @@ An actor is an instance of its model scene, with the banc translate / rotate / s
 
 The same writer runs from the CLI and from **Ocarina Forge → Reimport from dump** in the Godot editor. Run CLI reimport once after updating Forge to install the updated addon and DLLs in an existing project. After an editor reimport, reload the open map scene to see the rebuilt terrain. Both import every selected map again and write only the outputs whose inputs changed.
 
+**Memory.** An import holds one map at a time, with all its models, and lets go of it before the next. Three things keep that small, and matter if the importer is changed:
+
+- An animation key never changes. The tracks of every model that uses a clip file share the keys as read (`RawKeys`), and keys compensated for one skeleton (`ImportedBoneTrack.Keys`) are worked out when the model is written, not kept. Read `Keys` once and hold the list, since every read works it out again.
+- `ImportedModel.Settle` lets go of the meshes from before binding and of the shapes of detail levels 2 and up, which nothing draws. A settled model cannot be bound to more clips.
+- `ProjectEmitter` collects after each map.
+
+Measured 2026-12-22 on Windows with the CLI `reimport`, writing Dodongo's Cavern, Market (child) and Zora's Fountain (child) from nothing, one run each: peak private memory 19.5 GB before and 7.4 GB after, and Godot ran for 321 seconds before and 265 after (the computer has 32 GB, and the larger run did not all stay in memory). The same files came out, apart from the random `unique_id` Godot gives each node of a scene.
+
 A build from the desktop builder, or `new --map` on an existing project, is quicker. It hashes the files recorded in the manifest and does not import a map or model whose files are unchanged and whose outputs are all present. In one run on a Windows project with eight maps, adding one boss arena took 88 seconds and a build with nothing to add took 11; before this, adding one map took about 13 minutes. A file added to the dump that the earlier import did not read is only noticed by a reimport.
 
 When Forge changes how skeletons, skin, or clips are written, a build also imports again the models the project holds from before the change: those with clips, those with a mesh left off the skeleton, and those with unevenly scaled bones. The maps that place them are not rewritten, and the model scenes it replaces are copied to `.ocarina/backups/` first. The first build after such an update takes longer for this.

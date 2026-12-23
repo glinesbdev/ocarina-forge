@@ -80,6 +80,50 @@ public sealed class SkinningTests
         Assert.Equal(0.25, Assert.Single(model.Clips[2].Bones, track => track.Bone == "Hand").Keys[0].Sx, 4);
     }
 
+    [Fact]
+    public void ModelsOfOneFileShareItsKeys()
+    {
+        var clip = Clip("Grow", Track("Root", 0, 2, new ImportedPoseKey()), Track("Hand", 2, 1, new ImportedPoseKey { Py = 2 }));
+        var models = new[] { Rig(), Rig() };
+        foreach (var model in models)
+        {
+            model.Skeleton[2].ScaleCompensate = true;
+            model.Clips.Add(clip.CopyForRig());
+            SkinBinder.Apply(model);
+            for (int bone = 0; bone < 2; bone++)
+                Assert.Same(clip.Bones[bone].Keys, model.Clips[0].Bones[bone].RawKeys);
+            Assert.Same(clip.Bones[0].Keys, model.Clips[0].Bones[0].Keys);
+            Assert.Equal(0.5, Assert.Single(model.Clips[0].Bones[1].Keys).Sx, 4);
+        }
+        Assert.Equal(1, clip.Bones[1].Keys[0].Sx, 4);
+    }
+
+    [Fact]
+    public void ASettledModelKeepsWhatIsDrawn()
+    {
+        var model = Rig();
+        var skin = new VertexSkin(0, 0, 0, 0, 1, 0, 0, 0);
+        // A shape's levels share their colours.
+        List<Vec4> colours = [new(1, 0, 0, 0), new(1, 0, 0, 0), new(1, 0, 0, 0)];
+        foreach (int lod in new[] { 0, 1, 2 })
+            model.Parts.Add(new ImportedPart
+            {
+                Name = "Body", Lod = lod, SkinCount = 2, MixColours = colours, Indices = [0, 1, 2],
+                Positions = [new(0, 0, 0), new(1, 0, 0), new(0, 1, 0)], Weights = [skin, skin, skin],
+            });
+        SkinBinder.Apply(model);
+        model.Settle();
+        Assert.Equal([3, 3, 0], model.Parts.Select(part => part.Positions.Count));
+        Assert.Equal([3, 3, 0], model.Parts.Select(part => part.Indices.Count));
+        Assert.Equal([3, 3, 0], model.Parts.Select(part => part.Weights?.Count ?? 0));
+        Assert.Equal([3, 3, 0], model.Parts.Select(part => part.MixColours?.Count ?? 0));
+        Assert.All(model.Parts, part => Assert.Null(part.RawWeights ?? (object?)part.LocalPositions));
+        SkinBinder.Apply(model);
+
+        model.Clips.Add(Clip("Later", Track("Hand", 2, 1, new ImportedPoseKey())));
+        Assert.Throws<InvalidOperationException>(() => SkinBinder.Apply(model));
+    }
+
     static ImportedModel Rig() => new()
     {
         Name = "Rig",

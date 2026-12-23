@@ -1,6 +1,9 @@
 namespace OcarinaForge.Import;
 
-/// <summary>One sampled pose. Channels without a curve stay at the bone base (scale 1, translation 0, identity rotation).</summary>
+/// <summary>
+/// One sampled pose. It never changes, so many tracks can share it. Channels without a curve stay at the bone base
+/// (scale 1, translation 0, identity rotation).
+/// </summary>
 public sealed class ImportedPoseKey
 {
     public float Frame { get; init; }
@@ -21,9 +24,28 @@ public sealed class ImportedBoneTrack
     public string Bone { get; init; } = "";
     /// <summary>Skeleton index from the FSKA bind-index table. -1 when the table does not name one.</summary>
     public int Index { get; init; } = -1;
-    public List<ImportedPoseKey> Keys { get; set; } = new();
-    /// <summary>Keys before segment-scale compensation. Later clip files recompute from this copy.</summary>
+    /// <summary>
+    /// The keys for the skeleton this track is on. With a <see cref="Fit"/> they are worked out again on every read and
+    /// not kept: the Market's models have ten thousand clips between them, and keeping every key took about 7 GB.
+    /// </summary>
+    public List<ImportedPoseKey> Keys
+    {
+        get => Fit is { } fit && RawKeys is { } raw ? raw.Select(fit.Apply).ToList() : _keys;
+        set
+        {
+            _keys = value;
+            Fit = null;
+        }
+    }
+    /// <summary>
+    /// Keys before segment-scale compensation. The tracks of every model that uses a clip file share its list, so it
+    /// must not be changed.
+    /// </summary>
     public List<ImportedPoseKey>? RawKeys { get; set; }
+    /// <summary>How <see cref="Keys"/> follow from <see cref="RawKeys"/>. Null when they are the same.</summary>
+    internal ScaleFit? Fit { get; set; }
+
+    List<ImportedPoseKey> _keys = new();
 }
 
 public sealed class ImportedClip
@@ -37,8 +59,8 @@ public sealed class ImportedClip
     public List<ImportedBoneTrack> Bones { get; init; } = new();
 
     /// <summary>
-    /// The clip with its own tracks, for one model. <see cref="SkinBinder"/> writes rig-specific compensation into
-    /// the tracks, so two skeletons must not share them.
+    /// The clip with its own tracks, for one model. <see cref="SkinBinder"/> sets rig-specific compensation on the
+    /// tracks, so two skeletons must not share them. They do share the keys as read from the file.
     /// </summary>
     public ImportedClip CopyForRig() => new()
     {
@@ -50,7 +72,7 @@ public sealed class ImportedClip
         {
             Bone = track.Bone,
             Index = track.Index,
-            Keys = (track.RawKeys ?? track.Keys).ToList(),
+            Keys = track.RawKeys ?? track.Keys,
         }).ToList(),
     };
 }

@@ -8,9 +8,9 @@ public sealed class ImportedPart
 {
     public string Name { get; init; } = "";
     public int Lod { get; init; }
-    public List<Vec3> Positions { get; init; } = new();
-    public List<int> Indices { get; init; } = new();
-    public List<Vec2>? Uvs { get; init; }
+    public List<Vec3> Positions { get; set; } = new();
+    public List<int> Indices { get; set; } = new();
+    public List<Vec2>? Uvs { get; set; }
     public List<Vec3>? Normals { get; set; }
     /// <summary>MaterialAlb layer per vertex. -1 is the flat earth colour. Null when the mesh has no grid.</summary>
     public List<int>? MaterialLayers { get; init; }
@@ -118,6 +118,8 @@ public sealed class ImportedModel
     /// <summary>Index space chosen for this model: palette, shape, shape-direct, direct, or rigid-tail.</summary>
     public string SkinMapping { get; set; } = "";
     public bool SkinBound { get; set; }
+    /// <summary>Set by <see cref="Settle"/>: no clips can be added any more.</summary>
+    public bool Settled { get; private set; }
     /// <summary>Bone indices that missed the skeleton, and posed bounds that left the rest size.</summary>
     public List<string> SkinFindings { get; } = new();
     /// <summary>Embedded FSKA clips and any clips resolved by the project importer.</summary>
@@ -125,6 +127,31 @@ public sealed class ImportedModel
     public List<string> AnimationSources { get; } = new();
     public List<string> Notes { get; init; } = new();
     public List<string> TextureHints { get; init; } = new();
+
+    /// <summary>
+    /// Lets go of what a model that has all its clips no longer needs: the meshes from before binding, which only
+    /// another clip file would read, and the shapes of the far levels, which nothing draws. The parts themselves stay.
+    /// A whole map is held at once, and these were three quarters of its geometry.
+    /// </summary>
+    public void Settle()
+    {
+        Settled = true;
+        foreach (var part in Parts)
+        {
+            part.LocalPositions = null;
+            part.LocalNormals = null;
+            part.RawWeights = null;
+            if (part.Lod <= 1) continue;
+            // New lists, not cleared ones: a shape's levels can share a list.
+            part.Positions = [];
+            part.Indices = [];
+            part.Uvs = null;
+            part.Normals = null;
+            part.VertexTint = null;
+            part.MixColours = null;
+            part.Weights = null;
+        }
+    }
 }
 
 public static class ShapeFilter
