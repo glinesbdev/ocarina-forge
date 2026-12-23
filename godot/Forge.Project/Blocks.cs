@@ -81,6 +81,11 @@ public static class Blocks
     public static readonly BlockKind TakeItem = new("take-item", "take an item from Link",
         "items.remove(item, { count }) of longshot/items", "items.grant", BlockStatus.Preview,
         "In Longshot's docs; not run by us. Only in play; it takes what Link has, down to none.");
+    public static readonly BlockKind ChangeEquipment = new("change-equipment", "change what Link wears",
+        "items.setEquipment(slot, item), items.clearEquipment(slot) and, for a mask and boots, items.setEquipmentWorn(slot, on) of longshot/items; "
+        + "items.grant(item) first for \"given if he lacks it\"", "state.write", BlockStatus.Preview,
+        "In Longshot's docs; not run by us in the game. Needs Longshot v4.2.0. Only in play. Longshot puts on only what Link has and can use at "
+        + "his age, and never gives it. A change not saved yet is put back when the mod stops; an item given stays his.");
     public static readonly BlockKind Spawn = new("spawn", "make an actor appear",
         "actors.spawn({ type, position, rotation }) of longshot/actors, at a place: near Link (player.state() and his facing from "
         + "actors.list), a point of a map, or a placed actor's point", "actors.spawn", BlockStatus.Preview,
@@ -215,7 +220,7 @@ public static class Blocks
         "a patch of the actor's data file (patches/blocks/...), a changed copy of it for what a patch cannot say", "content.patch",
         BlockStatus.Preview, "Longshot's typed patches (files.md); the values are the game's own files', checked per actor. Not run in a game.");
 
-    public static IReadOnlyList<BlockKind> Actions { get; } = [WriteLog, SetFlag, GiveItem, TakeItem, Spawn, ChangeLink, ChangeMagic, ChangeActor, ChangeWorld, TuneActor];
+    public static IReadOnlyList<BlockKind> Actions { get; } = [WriteLog, SetFlag, GiveItem, TakeItem, ChangeEquipment, Spawn, ChangeLink, ChangeMagic, ChangeActor, ChangeWorld, TuneActor];
 
     /// <summary>The kinds a rule's trigger takes, in the order the choice shows them: kind id and the words after "When".</summary>
     /// (Read from the catalog when first asked for, not when this class is made: the catalog's events name this class's kinds.)
@@ -229,7 +234,7 @@ public static class Blocks
         ("log", "write to the log", WriteLog), ("set-flag", "set a flag", SetFlag), ("give-item", "give Link an item", GiveItem),
         ("take-item", "take an item from Link", TakeItem), ("spawn", "make an actor appear", Spawn),
         ("link", "change Link's", ChangeLink), ("actor", "change an actor's", ChangeActor),
-        ("world", "turn a world state", ChangeWorld),
+        ("world", "turn a world state", ChangeWorld), ("equip", "change what Link wears", ChangeEquipment),
     ];
 
     /// <summary>
@@ -555,6 +560,7 @@ public static class Blocks
         "link" => new BlockAction(kind, Name: "hearts", Number: "1", Op: "add"),
         "actor" => new BlockAction(kind, Name: "", Text: "health", Number: "1", Op: "sub"),
         "world" => new BlockAction(kind, Name: "openForest", Op: "on"),
+        "equip" => BlockValues.NewChange("shield"),
         "change" => BlockValues.NewChange("hearts"),
         _ => throw new ArgumentException("No such action: " + kind),
     };
@@ -857,6 +863,16 @@ public static class Blocks
                     if (!TypeName.IsMatch(action.Name.Trim())) Say($"name the item, such as Item_Bomb (letters, digits and _).");
                     if (!ValidWhole(action.Number, 1, 999, out _)) Say($"how many is a whole number from 1 to 999.");
                     break;
+                case "equip":
+                    if (BlockValues.ValueOf(action) is not { } slot || BlockValues.SlotOf(slot.Id) is null) { Say("choose what Link changes: his sword, shield, tunic, mask or boots."); break; }
+                    if (!slot.ChangeOps.Contains(action.Op)) { Say($"choose to put on or take off {slot.Words}."); break; }
+                    if (action.Op == "off") break;
+                    string wear = action.Name.Trim();
+                    if (wear is BlockValues.NoEquipment or "Armor_Adult_Normal") Say("to wear nothing there (for the tunic: the Kokiri Tunic), choose take off.");
+                    else if (!TypeName.IsMatch(wear)) Say($"name what he puts on, such as {BlockValues.EquipmentFor(slot.Id)![0].Name} (letters, digits and _).");
+                    else if (BlockValues.Equipment.FirstOrDefault(item => item.Name == wear) is { Name: not null } other && other.Slot != BlockValues.SlotOf(slot.Id))
+                        Say($"{wear} is {other.Note}, which does not go there ({slot.Words}).");
+                    break;
                 case "spawn":
                     if (!TypeName.IsMatch(action.Name.Trim())) Say($"name the actor's type, such as Enemy_Octorok (letters, digits and _).");
                     var at = action.At ?? new BlockPlace();
@@ -1084,6 +1100,12 @@ public static class Blocks
         "set-flag" => $"set {action.Name.Trim()} to {action.Number.Trim()}",
         "give-item" => $"give Link {action.Number.Trim()} of {action.Name.Trim()}",
         "take-item" => $"take {action.Number.Trim()} of {action.Name.Trim()} from Link",
+        "equip" => action.Op switch
+        {
+            "off" => $"take off Link's {action.Text}",
+            "give" => $"put {action.Name.Trim()} on Link, given if he lacks it",
+            _ => $"put {action.Name.Trim()} on Link if he has it",
+        },
         "spawn" => $"make {action.Name.Trim()} appear {PlaceWords(action.At ?? new BlockPlace())}" + action.Op switch
         {
             "alive" => $", at most {action.Number.Trim()} at a time",
@@ -1111,6 +1133,8 @@ public static class Blocks
     public static string CodeLine(BlockAction action) => action.Kind switch
     {
         "link" => $"Link.{action.Name} {ChangeOps.FirstOrDefault(item => item.Op == action.Op).Code ?? "="} {action.Number.Trim()}",
+        "equip" => action.Op == "off" ? $"Link.{action.Text} = \"{BlockValues.NoEquipment}\""
+            : $"{(action.Op == "give" ? $"if (!Link.holds(\"{action.Name.Trim()}\")) Link.give(\"{action.Name.Trim()}\"); " : "")}Link.{action.Text} = \"{action.Name.Trim()}\"",
         "spawn" => $"spawn(\"{action.Name.Trim()}\", {PlaceLine(action.At ?? new BlockPlace())})" + action.Op switch
         {
             "alive" => $".atMost({action.Number.Trim()})",
@@ -1271,6 +1295,8 @@ public static class Blocks
         "set-flag" => $"setFlag({Quote(action.Name.Trim())}, {Number(action.Number)});",
         "give-item" => $"giveItem({Quote(action.Name.Trim())}, {Number(action.Number)});",
         "take-item" => $"takeItem({Quote(action.Name.Trim())}, {Number(action.Number)});",
+        "equip" => action.Op == "off" ? $"takeOff({Quote(BlockValues.SlotOf(action.Text)!)});"
+            : $"{(action.Op == "give" ? "giveAndPutOn" : "putOn")}({Quote(BlockValues.SlotOf(action.Text)!)}, {Quote(action.Name.Trim())});",
         "spawn" => action.Op is "alive" or "total"
             ? $"spawnAt({Quote(action.Name.Trim())}, () => {PlaceCode(action.At ?? new BlockPlace())}, {Quote(slot)}, {Number(action.Number)}, {(action.Op == "alive" ? "true" : "false")});"
             : $"spawnAt({Quote(action.Name.Trim())}, () => {PlaceCode(action.At ?? new BlockPlace())});",
@@ -1349,13 +1375,16 @@ public static class Blocks
             killsLink = done.Any(row => row.Then.Any(action => action is { Kind: "link", Name: "hearts", Op: "set" }
                 && ValidNumber(action.Number, out double hearts) && hearts == 0)),
             gives = actions.Contains("give-item"), takes = actions.Contains("take-item");
+        var equips = done.SelectMany(row => row.Then).Where(action => action.Kind == "equip").ToList();
+        bool givesWorn = equips.Any(action => action.Op == "give"), putsOn = equips.Any(action => action.Op != "off"),
+            takesOff = equips.Any(action => action.Op == "off");
         var actorActions = done.SelectMany(row => row.Then).Where(action => action.Kind == "actor").ToList();
         bool changesHealth = actorActions.Any(action => action.Text != "shown"), shows = actorActions.Any(action => action.Text == "shown"),
             setsWorld = actions.Contains("world"),
             byKey = actorActions.Any(action => TargetOf(action) is "event" or "dealer"),
             byNear = actorActions.Any(action => TargetOf(action) is "nearest" or "near");
         // The game queues a given item itself; the other changes it refuses outside play.
-        bool waits = setsFlags || takes || spawns || setsLink || changesHealth || shows || setsWorld;
+        bool waits = setsFlags || takes || spawns || setsLink || changesHealth || shows || setsWorld || equips.Count > 0;
 
         var game = new List<string>();
         if (flagRows || reads || setsFlags || changesMagic || readsMagic || readsWorn) game.Add("flags");
@@ -1365,7 +1394,7 @@ public static class Blocks
         if (waits) game.Add("update");
         if (game.Count > 0) code.Add($"import {{ {string.Join(", ", game)} }} from \"longshot/game\";");
         if (done.Count > 0) code.Add("import log from \"longshot/log\";");
-        if (itemRows || gives || takes || readsItems) code.Add("import items from \"longshot/items\";");
+        if (itemRows || gives || takes || readsItems || equips.Count > 0) code.Add("import items from \"longshot/items\";");
         if (spawns || setsLink || readsLink || byNear) code.Add("import player from \"longshot/player\";");
         if (spawns || changesHealth || shows || actorRows) code.Add("import actors from \"longshot/actors\";");
         if (setsWorld) code.Add("import world from \"longshot/world\";");
@@ -1507,6 +1536,66 @@ public static class Blocks
                 "      if (!items.remove(item, { count })) log.warn(`${item} was not taken.`);",
                 "    } catch (err) {",
                 "      log.warn(`Cannot take ${item}: ${err}`);",
+                "    }",
+                "  });",
+                "}",
+                "",
+            ]);
+        if (equips.Count > 0)
+            code.AddRange(["type Slot = \"weapon\" | \"shield\" | \"tunic\" | \"accessory\" | \"boots\";", ""]);
+        if (putsOn)
+            code.AddRange(
+            [
+                "// Longshot puts on only what Link has and can use at his age, and never gives it: otherwise the log says so.",
+                "// Boots and a mask go to their button first, and are then switched on.",
+                "function putOn(slot: Slot, item: string) {",
+                "  inPlay(() => {",
+                "    try {",
+                "      if (!items.setEquipment(slot, item)) log.warn(`${item} was not put on: Link does not have it, or cannot use it now (his age).`);",
+                "      else if ((slot === \"accessory\" || slot === \"boots\") && !items.setEquipmentWorn(slot, true)) log.warn(`${item} was not switched on.`);",
+                "    } catch (err) {",
+                "      log.warn(`Cannot put on ${item}: ${err}`);",
+                "    }",
+                "  });",
+                "}",
+                "",
+            ]);
+        if (givesWorn)
+            code.AddRange(
+            [
+                "// Gives what Link lacks, to keep, and puts it on once he has it. One on its way is not given twice.",
+                "const coming: Record<string, boolean> = {};",
+                "function giveAndPutOn(slot: Slot, item: string) {",
+                "  inPlay(() => {",
+                "    if (coming[item]) return;",
+                "    try {",
+                "      const has = items.held(item);",
+                "      if (has === null) { log.warn(`${item} was not given: the game cannot say if Link has it.`); return; }",
+                "      if (has > 0) { putOn(slot, item); return; }",
+                "      coming[item] = true;",
+                "      items.grant(item)",
+                "        .then((result) => { coming[item] = false; if (result === \"dropped\") log.warn(`The game cannot give ${item}.`); else putOn(slot, item); })",
+                "        .catch((err) => { coming[item] = false; log.warn(`Cannot give ${item}: ${err}`); });",
+                "    } catch (err) {",
+                "      coming[item] = false;",
+                "      log.warn(`Cannot give ${item}: ${err}`);",
+                "    }",
+                "  });",
+                "}",
+                "",
+            ]);
+        if (takesOff)
+            code.AddRange(
+            [
+                "// Boots and a mask are switched off and stay on their button; the rest is taken out of its slot.",
+                "function takeOff(slot: Slot) {",
+                "  inPlay(() => {",
+                "    try {",
+                "      const off = slot === \"accessory\" || slot === \"boots\"",
+                "        ? items.equipmentWorn(slot) === false || items.setEquipmentWorn(slot, false) : items.clearEquipment(slot);",
+                "      if (!off) log.warn(`Link's ${slot} was not taken off.`);",
+                "    } catch (err) {",
+                "      log.warn(`Cannot take off Link's ${slot}: ${err}`);",
                 "    }",
                 "  });",
                 "}",

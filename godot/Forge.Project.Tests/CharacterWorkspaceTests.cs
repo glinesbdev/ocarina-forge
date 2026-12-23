@@ -88,6 +88,7 @@ public sealed class CharacterWorkspaceTests : IDisposable
             "[plugin]\nname=\"Character check\"\ndescription=\"\"\nauthor=\"\"\nversion=\"1\"\nscript=\"check.gd\"\n");
         File.WriteAllText(Path.Combine(probe, "check.gd"),
             Check.Replace("__NPC__", Npc).Replace("__PROJECT__", project.Replace('\\', '/'))
+                .Replace("__CHANGES__", BlockValues.Changeable.Length.ToString(System.Globalization.CultureInfo.InvariantCulture))
                 .Replace("__SUBJECTS__", Blocks.Subjects.Length.ToString(System.Globalization.CultureInfo.InvariantCulture))
                 .Replace("__TRIGGERS__", Blocks.TriggerKinds.Length.ToString(System.Globalization.CultureInfo.InvariantCulture)));
         string shell = Path.Combine(project, "project.godot");
@@ -541,13 +542,54 @@ public sealed class CharacterWorkspaceTests : IDisposable
         							more_row = node
         					var values = null
         					for node in walk(more_row):
-        						if node is OptionButton and node.visible and node.item_count == 8 and node.get_item_text(0) == "Link's hearts":
+        						if node is OptionButton and node.visible and node.item_count == __CHANGES__ and node.get_item_text(0) == "Link's hearts":
         							values = node
         					if values == null:
         						fail("choosing change did not show the values to change")
         					else:
-        						values.select(4)
-        						values.item_selected.emit(4)
+        						# What Link wears: put on only if he has it, given first, or taken off, which names nothing.
+        						var worn_code = "__PROJECT__/mod/src/blocks-main.generated.ts"
+        						for index in values.item_count:
+        							if values.get_item_text(index) == "Link's shield":
+        								values.select(index)
+        								values.item_selected.emit(index)
+        								break
+        						await wait(5)
+        						if not FileAccess.get_file_as_string(worn_code).contains('putOn("shield", "Weapon_Shield_Deku");') or FileAccess.get_file_as_string(worn_code).contains("items.grant"):
+        							fail("changing Link's shield did not put on what he has: " + FileAccess.get_file_as_string(worn_code))
+        						for step in [["put on, given if he lacks it", 'giveAndPutOn("shield", "Weapon_Shield_Deku");'], ["take off", 'takeOff("shield");'], ["put on, if he has it", 'putOn("shield", "Weapon_Shield_Deku");']]:
+        							var how = null
+        							for node in walk(panel):
+        								if node is OptionButton and node.is_visible_in_tree() and node.item_count == 3 and node.get_item_text(0) == "put on, if he has it":
+        									how = node
+        							if how == null:
+        								fail("a change of Link's shield has no put on / take off choice")
+        								break
+        							for index in how.item_count:
+        								if how.get_item_text(index) == step[0]:
+        									how.select(index)
+        									how.item_selected.emit(index)
+        									break
+        							await wait(5)
+        							if not FileAccess.get_file_as_string(worn_code).contains(step[1]):
+        								fail("choosing " + step[0] + " did not make the call: " + FileAccess.get_file_as_string(worn_code))
+        							var worn_name = null
+        							for node in walk(panel):
+        								if node is LineEdit and node.is_visible_in_tree() and node.placeholder_text == "what he puts on":
+        									worn_name = node
+        							if (worn_name == null) != (step[0] == "take off"):
+        								fail("the box for what Link puts on is shown or hidden wrongly for " + step[0])
+        							if worn_name != null and worn_name.find_child("EquipmentList", true, false) == null:
+        								fail("the box for what Link puts on offers no equipment")
+        						values = null
+        						for node in walk(panel):
+        							if node is OptionButton and node.is_visible_in_tree() and node.item_count == __CHANGES__ and node.get_item_text(0) == "Link's hearts":
+        								values = node
+        						for index in values.item_count:
+        							if values.get_item_text(index) == "how many Link holds of":
+        								values.select(index)
+        								values.item_selected.emit(index)
+        								break
         					await wait(5)
         					var generated_more = FileAccess.get_file_as_string("__PROJECT__/mod/src/blocks-main.generated.ts")
         					if not generated_more.contains('giveItem("Item_Bomb", 1);'):
@@ -784,7 +826,7 @@ public sealed class CharacterWorkspaceTests : IDisposable
         							link_row = node
         					var property = null
         					for node in walk(link_row):
-        						if node is OptionButton and node.visible and node.item_count == 8 and node.get_item_text(0) == "Link's hearts" and node.selected == 0:
+        						if node is OptionButton and node.visible and node.item_count == __CHANGES__ and node.get_item_text(0) == "Link's hearts" and node.selected == 0:
         							property = node
         					if property == null:
         						fail("choosing change did not show the values to change")

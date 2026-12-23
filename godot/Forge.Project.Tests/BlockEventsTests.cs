@@ -134,14 +134,7 @@ public sealed class BlockEventsTests : IDisposable
         var check = ScriptCheck.Run(program, _project, "local/test");
         Assert.True(check.Ran && check.Ok, string.Join("; ", check.Problems.Select(item => $"{item.File}:{item.Line} {item.Text}")));
 
-        string mod = Path.Combine(_project, "fake-mod");
-        Directory.CreateDirectory(Path.Combine(mod, "src"));
-        Directory.CreateDirectory(Path.Combine(mod, "test"));
-        foreach (string file in Directory.EnumerateFiles(ModScripts.Path(_project)))
-            File.Copy(file, Path.Combine(mod, "src", Path.GetFileName(file)));
-        File.WriteAllBytes(Path.Combine(mod, LongshotManifest.Toml), LongshotManifest.New(LongshotManifest.Toml, "local/test", "Test",
-            new ModManifest(Entry: ModScripts.Entry, ScriptPermissions: ModScripts.Permissions(_project))));
-        File.WriteAllText(Path.Combine(mod, "test", "worn.test.ts"), """
+        RunInFakeGame(program, """
             export default {
               "reads and hears what Link wears": { fake: true, run: async (game, assert) => {
                 game.enterMap("test-field").setPlayer({ position: { x: 0, y: 0, z: 0 } })
@@ -168,6 +161,19 @@ public sealed class BlockEventsTests : IDisposable
               } },
             };
             """);
+    }
+
+    /// <summary>The project's scripts as a mod, tested in Longshot's fake game by <paramref name="script"/>.</summary>
+    void RunInFakeGame(string program, string script)
+    {
+        string mod = Path.Combine(_project, "fake-mod");
+        Directory.CreateDirectory(Path.Combine(mod, "src"));
+        Directory.CreateDirectory(Path.Combine(mod, "test"));
+        foreach (string file in Directory.EnumerateFiles(ModScripts.Path(_project)))
+            File.Copy(file, Path.Combine(mod, "src", Path.GetFileName(file)));
+        File.WriteAllBytes(Path.Combine(mod, LongshotManifest.Toml), LongshotManifest.New(LongshotManifest.Toml, "local/test", "Test",
+            new ModManifest(Entry: ModScripts.Entry, ScriptPermissions: ModScripts.Permissions(_project))));
+        File.WriteAllText(Path.Combine(mod, "test", "worn.test.ts"), script);
         var start = new System.Diagnostics.ProcessStartInfo(program) { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false };
         foreach (string argument in new[] { "mod", "test", mod }) start.ArgumentList.Add(argument);
         start.Environment["LONGSHOT_CACHE"] = Path.Combine(_project, "fake-cache");
@@ -176,6 +182,120 @@ public sealed class BlockEventsTests : IDisposable
         string output = process.StandardOutput.ReadToEnd();
         process.WaitForExit();
         Assert.True(process.ExitCode == 0, output + errors.Result);
+    }
+
+    [Fact]
+    public void LinksEquipmentIsPutOnGivenOrTakenOff()
+    {
+        BlockRow Row(params BlockAction[] then) => Blocks.NewRow("map", "", null) with { Then = [.. then] };
+        var wear = BlockValues.Change("shield", "Weapon_Shield_Hylian", "wear", "");
+        Assert.Equal(new BlockAction("equip", "shield", "Weapon_Shield_Hylian", "", "wear"), wear);
+        // Only what Link has: nothing in the script gives an item.
+        string code = Blocks.Compile([Row(wear)]).Text;
+        Assert.Contains("putOn(\"shield\", \"Weapon_Shield_Hylian\");", code);
+        Assert.DoesNotContain("grant", code);
+        Assert.Equal(["items.read", "state.read", "state.write"], ModScripts.Detect(code).Where(item => item != "log"));
+        Assert.Contains("put Weapon_Shield_Hylian on Link if he has it", Blocks.Describe(Row(wear)));
+        Assert.Equal("Link.shield = \"Weapon_Shield_Hylian\"", Blocks.CodeLine(wear));
+        // Given if he lacks it is a choice of its own, and asks for the permission to give items.
+        var give = BlockValues.Change("boots", "Armor_Adult_HoverBoot", "give", "");
+        code = Blocks.Compile([Row(give)]).Text;
+        Assert.Contains("giveAndPutOn(\"boots\", \"Armor_Adult_HoverBoot\");", code);
+        Assert.Contains("items.grant", ModScripts.Detect(code));
+        // Take off names nothing, and leaves out what it does not use.
+        code = Blocks.Compile([Row(BlockValues.Change("tunic", "", "off", ""))]).Text;
+        Assert.Contains("takeOff(\"tunic\");", code);
+        Assert.DoesNotContain("function putOn", code);
+        // Another slot's item, no name, and "none" are problems; a mask cannot be given; a mod's own name is allowed.
+        Assert.Contains(Blocks.ProblemsOf(Row(BlockValues.Change("sword", "Weapon_Shield_Deku", "wear", ""))), item => item.Contains("does not go there"));
+        Assert.Contains(Blocks.ProblemsOf(Row(BlockValues.Change("sword", "", "wear", ""))), item => item.Contains("Weapon_Sword_Kokiri"));
+        Assert.Contains(Blocks.ProblemsOf(Row(BlockValues.Change("tunic", "none", "wear", ""))), item => item.Contains("choose take off"));
+        Assert.Contains(Blocks.ProblemsOf(Row(BlockValues.Change("mask", "Armor_Child_Mask_Bunny", "give", ""))), item => item.Contains("put on or take off"));
+        Assert.Empty(Blocks.ProblemsOf(Row(BlockValues.Change("sword", "Weapon_Sword_M37444242_Big", "wear", ""))));
+        Assert.DoesNotContain(BlockValues.WearableFor("shield"), item => item.Name == "none");
+        Assert.Equal(RowBadge.Preview, Blocks.BadgeOf(Row(wear)));
+    }
+
+    [Fact]
+    public void WhatLinkWearsIsChangedInLongshotsFakeGameAndGivenOnlyWhenAsked()
+    {
+        if (Builder() is not { } program) return;
+        BlockRow On(string flag, BlockAction then) => Blocks.NewRow("flag", flag, null) with { Then = [then] };
+        Blocks.Save(_project,
+        [
+            On("Wear_Hylian", BlockValues.Change("shield", "Weapon_Shield_Hylian", "wear", "")),
+            On("Wear_Zora", BlockValues.Change("tunic", "Armor_Adult_Zora", "wear", "")),
+            On("Give_Zora", BlockValues.Change("tunic", "Armor_Adult_Zora", "give", "")),
+            On("Give_Kokiri", BlockValues.Change("sword", "Weapon_Sword_Kokiri", "give", "")),
+            On("Give_Hover", BlockValues.Change("boots", "Armor_Adult_HoverBoot", "give", "")),
+            On("Wear_Keaton", BlockValues.Change("mask", "Armor_Child_Mask_Keaton", "wear", "")),
+            On("Off_Shield", BlockValues.Change("shield", "", "off", "")),
+            On("Off_Tunic", BlockValues.Change("tunic", "", "off", "")),
+            On("Off_Mask", BlockValues.Change("mask", "", "off", "")),
+            On("Off_Boots", BlockValues.Change("boots", "", "off", "")),
+            On("Ask", Blocks.Log("one zora")) with { And = [new BlockCondition("item", "Armor_Adult_Zora", "eq", "1")] },
+            On("Ask", Blocks.Log("one kokiri")) with { And = [new BlockCondition("item", "Weapon_Sword_Kokiri", "eq", "1")] },
+        ], []);
+        var check = ScriptCheck.Run(program, _project, "local/test");
+        Assert.True(check.Ran && check.Ok, string.Join("; ", check.Problems.Select(item => $"{item.File}:{item.Line} {item.Text}")));
+        RunInFakeGame(program, """
+            const flags = ["Wear_Hylian", "Wear_Zora", "Give_Zora", "Give_Kokiri", "Give_Hover", "Wear_Keaton", "Off_Shield", "Off_Tunic", "Off_Mask", "Off_Boots", "Ask"];
+            export default {
+              "changes what Link wears": { fake: true, run: async (game, assert) => {
+                for (const flag of flags) game.setFlag(flag, 0, { kind: "int" });
+                game.enterMap("test-field", { age: "adult" }).setPlayer({ position: { x: 0, y: 0, z: 0 } })
+                  .setHeld("Weapon_Shield_Hylian", 1).setHeld("Item_Mask_Keaton", 1);
+                await game.frames(4);
+                const wears = (slot) => game.flag(`PlayerStatus.Equip${slot}`) ?? "";
+                let count = 0;
+                const run = async (flag) => {
+                  const from = game.logs.length;
+                  game.setFlag(flag, ++count, { kind: "int" });
+                  await game.frames(8);
+                  return game.logs.slice(from).map((l) => l.text).join("; ");
+                };
+                // He has it: put on. He has not: nothing is worn, nothing is given, and the log says so.
+                assert.equal(await run("Wear_Hylian"), "");
+                assert.equal(wears("Shield"), "Weapon_Shield_Hylian");
+                assert.ok((await run("Wear_Zora")).includes("Link does not have it"));
+                assert.equal(wears("Armor"), "");
+                assert.equal(await run("Ask"), "");
+                // Given if he lacks it: once, however often the rule runs.
+                await run("Give_Zora");
+                assert.equal(wears("Armor"), "Armor_Adult_Zora");
+                assert.equal(await run("Ask"), "one zora");
+                await run("Off_Tunic");
+                assert.equal(wears("Armor"), "");
+                assert.equal(await run("Give_Zora"), "");
+                assert.equal(wears("Armor"), "Armor_Adult_Zora");
+                assert.equal(await run("Ask"), "one zora");
+                // A child's sword is his to keep, but the adult does not put it on.
+                assert.ok((await run("Give_Kokiri")).includes("his age"));
+                assert.equal(await run("Ask"), "one zora; one kokiri");
+                assert.equal(wears("Weapon"), "");
+                // Boots and a mask are switched on; taken off, they stay on their button.
+                await run("Give_Hover");
+                assert.equal(wears("Boot"), "Armor_Adult_HoverBoot");
+                assert.equal(await run("Off_Boots"), "");
+                assert.equal(wears("Boot"), "Armor_Adult_HoverBoot");
+                await run("Wear_Keaton");
+                assert.equal(game.flag("PlayerStatus.IsActiveHeadArmor"), 1);
+                assert.equal(await run("Off_Mask"), "");
+                assert.equal(game.flag("PlayerStatus.IsActiveHeadArmor"), 0);
+                assert.equal(wears("HeadArmor"), "Armor_Child_Mask_Keaton");
+                await run("Off_Shield");
+                assert.equal(wears("Shield"), "");
+                assert.equal(await run("Off_Shield"), "");
+                // Paused, a change waits for play.
+                game.setState({ mode: "paused" });
+                await run("Wear_Hylian");
+                assert.equal(wears("Shield"), "");
+                game.setState({ mode: "play" });
+                await game.frames(4);
+                assert.equal(wears("Shield"), "Weapon_Shield_Hylian");
+              } },
+            };
+            """);
     }
 
     [Fact]

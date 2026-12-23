@@ -47,6 +47,8 @@ public static class ApiPalette
         ["longshot/game.flags.set"] = "set a game flag",
         ["longshot/player.set"] = "change Link's life or rupees",
         ["longshot/items.grant"] = "give an item",
+        ["longshot/items.setEquipment"] = "put on equipment",
+        ["longshot/items.clearEquipment"] = "take off equipment",
     };
 
     /// <summary>
@@ -57,7 +59,7 @@ public static class ApiPalette
     static readonly string[] Built =
     [
         "longshot/game.flagChanged", "longshot/game.mapLoaded", "longshot/items.granted", "longshot/items.equipmentChanged", "longshot/log.info", "longshot/game.flags.set",
-        "longshot/items.grant", "longshot/items.remove", "longshot/actors.spawn", "longshot/player.set",
+        "longshot/items.grant", "longshot/items.remove", "longshot/items.setEquipment", "longshot/items.clearEquipment", "longshot/items.setEquipmentWorn", "longshot/actors.spawn", "longshot/player.set",
         "longshot/rules.damageTaken", "longshot/rules.damageDealt",
     ];
 

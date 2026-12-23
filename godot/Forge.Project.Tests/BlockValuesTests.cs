@@ -17,7 +17,8 @@ public sealed class BlockValuesTests
                 string arg = value.Arg switch
                 {
                     ValueArg.Flag => "Shop_Flag", ValueArg.Item => "Item_Bomb", ValueArg.Actor => "Enemy_Octorok",
-                    ValueArg.WorldState => "kakarikoGate", _ => "",
+                    ValueArg.WorldState => "kakarikoGate",
+                    _ when BlockValues.SlotOf(value.Id) is not null => BlockValues.WearableFor(value.Id)[0].Name, _ => "",
                 };
                 string number = value.NumberHint.Length > 0 && op is not ("true" or "false") ? "2" : "";
                 var kept = BlockValues.Change(value.Id, arg, op, number);
@@ -51,7 +52,7 @@ public sealed class BlockValuesTests
         Assert.Equal(BlockValues.NewChange("hearts"), Blocks.NewAction("change"));
         foreach (var value in BlockValues.Changeable)
             Assert.Equal(value, BlockValues.ValueOf(BlockValues.NewChange(value.Id)));
-        Assert.Equal(["Link's hearts", "Link's rupees", "Link's magic", "a flag", "how many Link holds of", "an actor's health",
+        Assert.Equal(["Link's hearts", "Link's rupees", "Link's magic", "Link's sword", "Link's shield", "Link's tunic", "Link's mask", "Link's boots", "a flag", "how many Link holds of", "an actor's health",
             "whether an actor is shown", "a world state"], BlockValues.Changeable.Select(value => value.Words));
     }
 

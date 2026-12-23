@@ -606,6 +606,9 @@ public partial class BlocksPanel : HSplitContainer
                 if (!ops.Contains(how)) how = ops[0] == "set" ? "set" : how == "set" ? ops[0] : how;
                 if (how != "set") numberHint = "";
             }
+            // Link's equipment: put on what is named, or take off, which names nothing.
+            bool equips = value is not null && BlockValues.SlotOf(value.Id) is not null;
+            if (equips) (nameHint, nameTip) = how == "off" ? ("", "") : (value!.ArgHint, value.ArgTip);
             string api = Blocks.ActionKinds.FirstOrDefault(entry => entry.Kind == action.Kind).Block?.Api ?? "";
             var offered = BlockProperties.OfferedWorldStates;
             var item = new ActionView
@@ -617,7 +620,8 @@ public partial class BlocksPanel : HSplitContainer
                 ArgChoice = Choice(offered.Select(entry => entry.Listed), world ? Array.FindIndex(offered, entry => entry.Id == arg) : 0,
                     BlockProperties.World(arg)?.Note ?? Blocks.ChangeWorld.Note),
                 Op = Choice(ops.Select(op => BlockValues.ChangeWords(value!, op)), Math.Max(0, Array.IndexOf(ops, how)),
-                    "Set it, or change it from what it is when the rule runs."),
+                    equips ? "Put it on only if Link has it, give it to him first if he does not, or take off what he wears there."
+                        : "Set it, or change it from what it is when the rule runs."),
                 Code = new Label
                 {
                     Text = Blocks.CodeLine(action), Visible = Blocks.CodeLine(action).Length > 0, Name = "Code",
@@ -683,7 +687,9 @@ public partial class BlocksPanel : HSplitContainer
             }
             // "change [an actor's health] [of every] [Enemy_Octorok] [decrease by] [1]": the value, which, what it is of, how, how much.
             line.First.AddChild(item.Kind);
-            foreach (var control in new Control?[] { item.Property, item.ArgChoice, item.Which, item.Name, item.Within, item.Op, item.Text, item.Number, item.Code, item.Remove })
+            // ("change [Link's shield] [put on, if he has it] [Weapon_Shield_Hylian]": how comes before what.)
+            foreach (var control in equips ? new Control?[] { item.Property, item.ArgChoice, item.Op, item.Name, item.Text, item.Number, item.Code, item.Remove }
+                : [item.Property, item.ArgChoice, item.Which, item.Name, item.Within, item.Op, item.Text, item.Number, item.Code, item.Remove])
                 if (control is not null) line.Second.AddChild(control);
             card.Body.AddChild(line);
             views.Add(item);
@@ -700,6 +706,7 @@ public partial class BlocksPanel : HSplitContainer
                     FlagSuggest.AttachNames(item.Name, "ActorList", () => _data.ActorsWith(property).Select(entry => (entry.Name, entry.Note, false)), () => Try(host.Commit));
                     break;
                 default:
+                    if (equips) AttachWearable(item.Name, value!.Id, host.Commit);
                     if (action.Kind == "spawn")
                         FlagSuggest.AttachNames(item.Name, "ActorList", () => _data.Actors.Select(actor => (actor.Name, actor.Note, false)), () => Try(host.Commit));
                     break;
@@ -723,7 +730,7 @@ public partial class BlocksPanel : HSplitContainer
             // (another target shows or hides the metres and makes the file optional: the card is drawn again)
             if (item.Which is { } whichChoice) { whichChoice.ItemSelected += _ => Try(() => host.Change(list => list)); whichChoice.FocusEntered += () => host.Focus(); }
             // A flag's number box shows only for "to the number", a spawn's only with a limit: draw the card again when that changes.
-            if (value?.Arg == ValueArg.Flag || action.Kind == "spawn") item.Op.ItemSelected += _ => Try(() => host.Change(list => list));
+            if (value?.Arg == ValueArg.Flag || equips || action.Kind == "spawn") item.Op.ItemSelected += _ => Try(() => host.Change(list => list));
             else item.Op.ItemSelected += _ => Try(host.Commit);
             item.ArgChoice.FocusEntered += () => host.Focus();
             item.Op.FocusEntered += () => host.Focus();
@@ -1160,6 +1167,8 @@ public partial class BlocksPanel : HSplitContainer
             if (_rows[at].Then[k].Kind is "give-item" or "take-item" && _views[at].Actions[k].Name.Text.Trim() is { Length: > 0 } item
                 && UnknownItem(item) is { } itemNote)
                 lines.Add((_views[at].Actions.Count > 1 ? $"Action {k + 1}: " : "") + itemNote);
+            else if (_rows[at].Then[k] is { Kind: "equip", Op: not "off" } && UnknownEquipment(_views[at].Actions[k].Name.Text.Trim()) is { } equipNote)
+                lines.Add((_views[at].Actions.Count > 1 ? $"Action {k + 1}: " : "") + equipNote);
             else if (_rows[at].Then[k].Kind == "spawn" && _views[at].Actions[k].Name.Text.Trim() is { Length: > 0 } actor
                 && UnknownActor(actor) is { } actorNote)
                 lines.Add((_views[at].Actions.Count > 1 ? $"Action {k + 1}: " : "") + actorNote);
@@ -1315,6 +1324,10 @@ public partial class BlocksPanel : HSplitContainer
     /// <summary>Makes a box a searchable list of what Link can wear: a slot's, or every one for the equipment event.</summary>
     void AttachEquipment(LineEdit box, string subject, Action commit) =>
         FlagSuggest.AttachNames(box, "EquipmentList", () => BlockValues.EquipmentFor(subject)!.Select(item => (item.Name, item.Note, false)), () => Try(commit));
+
+    /// <summary>Makes a box a searchable list of what an action can put in one of Link's slots.</summary>
+    void AttachWearable(LineEdit box, string value, Action commit) =>
+        FlagSuggest.AttachNames(box, "EquipmentList", () => BlockValues.WearableFor(value).Select(item => (item.Name, item.Note, false)), () => Try(commit));
 
     /// <summary>A name the game has no equipment for. A note only: a mod's own copy of an item is not in the dump.</summary>
     string? UnknownEquipment(string name)
