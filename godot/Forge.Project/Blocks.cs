@@ -78,7 +78,7 @@ public static class Blocks
     public static readonly BlockKind GiveItem = new("give-item", "give Link an item",
         "items.grant(item, { count, show: true }) of longshot/items", "items.grant", BlockStatus.Proven,
         "Run in a game by the owner (2026-12-23, Longshot nightly 1759): a bomb was given and shown over Link as one he picks up. Needs Longshot v4.2.0. "
-        + "A song or a dungeon's item has no picture to show. Ammunition his bag has no room for waits, and is given later with no window. The item waits until the game can take it (in play, not in a cutscene). The game's own name, such as Item_Bomb.");
+        + "A song or a dungeon's item has no picture to show. Ammunition his bag has no room for is not given, and the log says so. The item waits until the game can take it (in play, not in a cutscene). The game's own name, such as Item_Bomb.");
     public static readonly BlockKind TakeItem = new("take-item", "take an item from Link",
         "items.remove(item, { count }) of longshot/items", "items.grant", BlockStatus.Preview,
         "In Longshot's docs; not run by us. Only in play; it takes what Link has, down to none.");
@@ -1232,6 +1232,20 @@ public static class Blocks
         "ge" => $"{value} >= {Number(number)}", "le" => $"{value} <= {Number(number)}", _ => $"{value} === {Number(number)}",
     };
 
+    /// <summary>
+    /// The ammunition Longshot keeps waiting while Link's bag is full (its <c>AMMO_BAGS</c>), and the bags that hold it with
+    /// how many (<c>AfterExpansionMaxNum</c> of the game's <c>PouchActorInfo</c>). No API tells how much he can hold.
+    /// </summary>
+    public static readonly (string Item, (string Bag, int Most)[] Bags)[] Ammunition =
+    [
+        ("Item_DekuStick", [("Item_StickBag_Small", 10), ("Item_StickBag_Medium", 20), ("Item_StickBag_Large", 30)]),
+        ("Item_DekuNut", [("Item_NutBag_Small", 20), ("Item_NutBag_Medium", 30), ("Item_NutBag_Large", 40)]),
+        ("Item_DekuSeed", [("Item_BulletBag_Small", 30), ("Item_BulletBag_Medium", 40), ("Item_BulletBag_Large", 50)]),
+        ("Item_Arrow_Normal", [("Item_Quiver_Small", 30), ("Item_Quiver_Medium", 40), ("Item_Quiver_Large", 50)]),
+        ("Item_Bomb", [("Item_BombBag_Small", 20), ("Item_BombBag_Medium", 30), ("Item_BombBag_Large", 40)]),
+        ("Item_Bombchu", [("Item_BombBag_Small", 20), ("Item_BombBag_Medium", 30), ("Item_BombBag_Large", 40)]),
+    ];
+
     /// <summary>An increase of Link's rupees is given as a rupee he picks up, so the game shows it; the other changes are written.</summary>
     static bool GivesRupees(BlockAction action) => action is { Kind: "link", Name: "rupees", Op: "add" };
 
@@ -1476,13 +1490,41 @@ public static class Blocks
                 "}",
                 "",
             ]);
+        var given = done.SelectMany(row => row.Then).Where(action => action.Kind == "give-item").Select(action => action.Name.Trim()).ToHashSet();
+        var ammunition = Ammunition.Where(entry => given.Contains(entry.Item)).ToList();
+        if (ammunition.Count > 0)
+            code.AddRange(
+            [
+                "// The bags that hold each ammunition, and how many. What his largest one has no room for is not given: Longshot would",
+                "// keep it waiting, and fill the bag up later as he uses some.",
+                "const bags: Record<string, Array<[string, number]>> = {",
+                .. ammunition.Select(entry => $"  {entry.Item}: [{string.Join(", ", entry.Bags.Select(bag => $"[{Quote(bag.Bag)}, {bag.Most}]"))}],"),
+                "};",
+                "const onTheWay: Record<string, number> = {};",
+                "function hasRoom(item: string): boolean {",
+                "  const sizes = bags[item], has = items.held(item);",
+                "  if (!sizes || has === null) return true;",
+                "  let most = 0;",
+                "  for (const [bag, size] of sizes) if ((items.held(bag) ?? 0) > 0) most = Math.max(most, size);",
+                "  if (has + (onTheWay[item] ?? 0) < most) return true;",
+                "  log.info(most > 0 ? `${item} was not given: Link's bag is full (${most}).` : `${item} was not given: Link has no bag for it.`);",
+                "  return false;",
+                "}",
+                "",
+            ]);
         if (gives)
             code.AddRange(
             [
                 "// The item waits in the mod's queue until the game can take it, and is shown over Link as one he picks up.",
                 "function giveItem(item: string, count: number) {",
                 "  try {",
-                "    items.grant(item, { count, show: true }).catch((err) => log.warn(`Cannot give ${item}: ${err}`));",
+                .. (ammunition.Count > 0 ? new[]
+                {
+                    "    if (!hasRoom(item)) return;",
+                    "    const given = items.grant(item, { count, show: true });",
+                    "    onTheWay[item] = (onTheWay[item] ?? 0) + count;",
+                    "    given.catch((err) => log.warn(`Cannot give ${item}: ${err}`)).then(() => { onTheWay[item] -= count; });",
+                } : ["    items.grant(item, { count, show: true }).catch((err) => log.warn(`Cannot give ${item}: ${err}`));"]),
                 "  } catch (err) {",
                 "    log.warn(`Cannot give ${item}: ${err}`);",
                 "  }",

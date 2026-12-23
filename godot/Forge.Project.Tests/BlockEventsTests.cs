@@ -280,7 +280,7 @@ public sealed class BlockEventsTests : IDisposable
             export default {
               "what is given is shown over Link": { fake: true, run: async (game, assert) => {
                 for (const flag of ["Ten", "Blue", "Ordered", "Bombs", "Tunic"]) game.setFlag(flag, 0, { kind: "int" });
-                game.enterMap("test-field", { age: "adult" }).setPlayer({ position: { x: 0, y: 0, z: 0 }, rupees: 100, maxRupees: 500 });
+                game.enterMap("test-field", { age: "adult" }).setPlayer({ position: { x: 0, y: 0, z: 0 }, rupees: 100, maxRupees: 500 }).setHeld("Item_BombBag_Small", 1);
                 await game.frames(4);
                 let count = 0;
                 const run = async (flag) => {
@@ -304,6 +304,60 @@ public sealed class BlockEventsTests : IDisposable
                 game.takeItem("Item_Bomb", 1);
                 await game.frames(200);
                 assert.equal(game.player().rupees, 9);
+              } },
+            };
+            """);
+    }
+
+    [Fact]
+    public void AmmunitionLinksBagHasNoRoomForIsNotGiven()
+    {
+        BlockRow Give(string flag, params (string Item, string Number)[] items) => Blocks.NewRow(flag) with
+            { Then = [.. items.Select(item => new BlockAction("give-item", Name: item.Item, Number: item.Number))] };
+        // Only the bags of what the rules give, and none for what needs no bag.
+        string sticks = Blocks.Compile([Give("A", ("Item_DekuStick", "1"))]).Text;
+        Assert.Contains("  Item_DekuStick: [[\"Item_StickBag_Small\", 10], [\"Item_StickBag_Medium\", 20], [\"Item_StickBag_Large\", 30]],", sticks);
+        Assert.DoesNotContain("Item_NutBag", sticks);
+        Assert.Contains("items.read", ModScripts.Detect(sticks));
+        Assert.DoesNotContain("hasRoom", Blocks.Compile([Give("A", ("Item_Boomerang", "1"))]).Text);
+
+        if (Builder() is not { } program) return;
+        Blocks.Save(_project, [Give("Stick", ("Item_DekuStick", "1")), Give("Two", ("Item_DekuStick", "1"), ("Item_DekuStick", "1")),
+            Give("Arrow", ("Item_Arrow_Normal", "5")), Give("Boomerang", ("Item_Boomerang", "1"))], []);
+        var check = ScriptCheck.Run(program, _project, "local/test");
+        Assert.True(check.Ran && check.Ok, string.Join("; ", check.Problems.Select(item => $"{item.File}:{item.Line} {item.Text}")));
+        RunInFakeGame(program, """
+            import { held, pending } from "longshot/items";
+            export default {
+              "a full bag takes no gift": { fake: true, run: async (game, assert) => {
+                for (const flag of ["Stick", "Two", "Arrow", "Boomerang"]) game.setFlag(flag, 0, { kind: "int" });
+                game.enterMap("test-field").setPlayer({ position: { x: 0, y: 0, z: 0 } })
+                  .setHeld("Item_StickBag_Small", 1).setHeld("Item_StickBag_Medium", 1).setHeld("Item_DekuStick", 20);
+                game.setMost("Item_DekuStick", 20);
+                game.setNoRoom("Item_Arrow_Normal");
+                await game.frames(4);
+                let count = 0;
+                const run = async (flag) => {
+                  const logs = game.logs.length, windows = game.pickUpWindows.length;
+                  game.setFlag(flag, ++count, { kind: "int" });
+                  await game.frames(200);
+                  return [game.logs.slice(logs).map((l) => l.text), game.pickUpWindows.slice(windows).map((w) => w.item)];
+                };
+                // Full: not given, nothing left waiting.
+                assert.deepEqual(await run("Stick"), [["Item_DekuStick was not given: Link's bag is full (20)."], []]);
+                assert.equal(pending(), 0);
+                // Room for one, and two asked for at once: one is given and shown.
+                game.setHeld("Item_DekuStick", 19);
+                assert.deepEqual(await run("Two"), [["Item_DekuStick was not given: Link's bag is full (20)."], ["Item_DekuStick"]]);
+                assert.equal(held("Item_DekuStick"), 20);
+                assert.equal(pending(), 0);
+                // What came is no longer counted as on its way.
+                game.setHeld("Item_DekuStick", 18);
+                assert.deepEqual(await run("Two"), [[], ["Item_DekuStick", "Item_DekuStick"]]);
+                // No bag at all, and an item that needs none.
+                assert.deepEqual(await run("Arrow"), [["Item_Arrow_Normal was not given: Link has no bag for it."], []]);
+                assert.equal(pending(), 0);
+                assert.deepEqual(await run("Boomerang"), [[], ["Item_Boomerang"]]);
               } },
             };
             """);
