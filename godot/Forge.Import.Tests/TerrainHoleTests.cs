@@ -175,4 +175,71 @@ public sealed class TerrainHoleTests
         Assert.Equal(1, Over(part, 80.3 - 128, 64.4 - 128));
         Assert.All(part.Indices, v => Assert.InRange(part.Positions[v].Y, 4, 10));
     }
+
+    /// <summary>The height of the drawn ground at a place, or null where there is none.</summary>
+    static double? HeightAt(ImportedPart part, double x, double z)
+    {
+        for (int i = 0; i < part.Indices.Count; i += 3)
+        {
+            var a = part.Positions[part.Indices[i]];
+            var b = part.Positions[part.Indices[i + 1]];
+            var c = part.Positions[part.Indices[i + 2]];
+            double area = (b.X - a.X) * (c.Z - a.Z) - (b.Z - a.Z) * (c.X - a.X);
+            if (Math.Abs(area) < 1e-9) continue;
+            double u = ((x - a.X) * (c.Z - a.Z) - (z - a.Z) * (c.X - a.X)) / area;
+            double v = ((b.X - a.X) * (z - a.Z) - (b.Z - a.Z) * (x - a.X)) / area;
+            if (u >= 0 && v >= 0 && u + v <= 1) return a.Y + (b.Y - a.Y) * u + (c.Y - a.Y) * v;
+        }
+        return null;
+    }
+
+    /// <summary>A tile of 256 m, so a sample is a metre, with a cliff of 20 m that runs across its cells aslant.</summary>
+    static TerrainMesh.Tile Cliff(Func<int, int, bool>? hole = null) => new()
+    {
+        Name = "a", Edge = 256, Layers = new int[Size * Size],
+        Heights = Enumerable.Range(0, Size * Size).Select(i => 10 + 20 * Math.Clamp((i % Size + 2 * (i / Size) - 300) / 6f, 0f, 1f)).ToArray(),
+        Holes = hole is null ? null : Enumerable.Range(0, Size * Size).Select(i => hole(i % Size, i / Size)).ToArray(),
+    };
+
+    [Fact]
+    public void ACliffIsDrawnAsItIsAndNotAsARowOfTeeth()
+    {
+        var tile = Cliff();
+        var part = TerrainMesh.Build([tile], 1, 1, (0, 0, 0), null, new Dictionary<string, int> { ["a"] = 16 });
+        for (int z = 81; z < 120; z += 3)
+        for (int x = 65; x < 144; x += 3)
+            Assert.InRange(HeightAt(part, x - 128, z - 128)!.Value - tile.Heights[z * Size + x], -4.001, 4.001);
+        // Flat ground keeps its large cells: far fewer triangles than two for every sample.
+        Assert.Equal(1, Over(part, 10.3 - 128, 10.4 - 128));
+        Assert.InRange(part.Indices.Count / 3, 512, 40000);
+        for (int i = 0; i < part.Indices.Count; i += 3)
+        {
+            var face = part.Indices.Skip(i).Take(3).ToArray();
+            if (face.Select(v => (part.Positions[v].X, part.Positions[v].Z)).Distinct().Count() == 3)
+                Assert.Equal([0, 1, 2], face.Select(v => part.MaterialCorner![v]).Order());
+        }
+    }
+
+    [Fact]
+    public void CellsOfDifferentSquaresMeetWithoutCracks()
+    {
+        // The opening gives cells of single samples among the cliff's and the flat ones.
+        static bool Hole(int x, int z) => x is >= 84 and < 90 && z is >= 100 and < 104;
+        var part = TerrainMesh.Build([Cliff(Hole)], 1, 1, (0, 0, 0), null, new Dictionary<string, int> { ["a"] = 16 });
+        const double Aside = 1e-6;
+        for (int border = 64; border <= 144; border += 16)
+        for (double along = 64.35; along < 144; along += 0.7)
+        {
+            foreach (var (x0, z0, x1, z1) in new[]
+            {
+                (border - Aside, along, border + Aside, along),
+                (along, border - Aside, along, border + Aside),
+            })
+            {
+                if (Hole((int)x0, (int)z0) || Hole((int)x1, (int)z1)) continue;
+                double one = HeightAt(part, x0 - 128, z0 - 128)!.Value, other = HeightAt(part, x1 - 128, z1 - 128)!.Value;
+                Assert.Equal(one, other, 0.001);
+            }
+        }
+    }
 }
