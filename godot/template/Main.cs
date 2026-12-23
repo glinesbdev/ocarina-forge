@@ -64,6 +64,22 @@ public partial class Main : Node3D
             GetTree().Quit(scene is null ? 1 : 0);
             return;
         }
+        if (args.TryGetValue("new-prop", out string? mesh))
+        {
+            // The same step as the Forge Assets dock's "New prop from your mesh…".
+            try
+            {
+                var (id, said) = PropMaker.Make(ProjectSettings.GlobalizePath("res://"), mesh, null);
+                GD.Print($"prop {id}: {said}");
+                GetTree().Quit(0);
+            }
+            catch (Exception ex)
+            {
+                GD.PushError(ex.Message);
+                GetTree().Quit(1);
+            }
+            return;
+        }
         if (args.TryGetValue("place-prefab", out string? prefab))
         {
             try

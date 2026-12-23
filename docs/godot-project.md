@@ -391,6 +391,19 @@ Export adds each new instance as a new placement (see [Export a Longshot mod](#e
 
 Instances placed by hand live in the map scene. A build that writes that map again keeps a copy under `.ocarina/backups/` but does not carry the instances over. [Placed prefabs](#prefabs) are the exception: a build keeps them.
 
+### Your own props
+
+**Preview.** An object the game does not have, from your own mesh: a table, a statue, a crate. The mod needs Longshot v4.3.0 (or nightly-1759), whose `prop()` makes the actor on the player's PC. Longshot's authors saw such props in their game; Longshot's own code (nightly-1759) makes the actor, model and pictures of one Forge exported, but one has not been seen in the game yet.
+
+1. In the **Forge Assets** dock, open **Your own props** and use **New prop from your mesh…**. It takes an OBJ or a glTF (`.glb`, `.gltf`), in metres, Y up, facing +Z. The prop is stood on the mesh's lowest point and centred on it. At most 200,000 vertices and 200,000 triangles.
+2. A glTF brings its colour picture. With a Longshot builder that has `mod mesh`, several materials are laid out on one picture; without one, Forge uses the first material's and says so. For an OBJ, or to change it, choose a PNG under **Pictures**: colour, bumps (a normal map), roughness and metal, each at most 4096 pixels a side. A new mesh that comes with a picture drops the prop's old ones.
+3. **Solid** gives it one box the size of the mesh to stand on and walk around, so the space under a table is solid too; the list beside it says what it sounds like. Without it, Link walks through.
+4. Open a map and use **Add to open map**, or drag `props/<Name>/<Name>.tscn` into it. Scale it the same on every axis: the export warns otherwise, since the box may not fit. Save the map and export.
+
+A prop has one opaque material and no animation, and does nothing by itself: no prompt, talk or drop. Each is a folder `props/<Name>/` with `mesh.lsmesh` ([formats.md](formats.md#longshots-static-mesh-lsmesh)), its pictures, `prop.json` (`collision`: `box` or `none`; `material`) and the scene that shows it (`<Name>.tscn`, `<Name>.mesh.res`). A build leaves the folder alone; delete it to remove the prop. After changing a picture in the folder by hand, choose it again in the dock to see it in maps; the export reads the file itself.
+
+The export puts each prop that a map holds in the mod (`props/<Name>/`), declares it in Forge's content module (`src/forge-content.ts`, permission `content.add`), and adds its placements to the map's Dynamic file under the name Longshot gives it, `Obj_<word of the mod's id>_<Name>`. So changing the mod's id changes the names. A prop whose files cannot be used, or a mod that cannot hold Forge's content module (your own `mod.toml` or content module, textures, or a Longshot that reads `mod.json`), leaves the prop and its placements out with a warning. From the command line: `Godot --headless --path <project> -- --new-prop <mesh file>`.
+
 ### Prefabs
 
 A prefab is a building with what belongs to it, placed in a map as ordinary actors. A **recipe** names the game's placements that make it up. This is part of [the prefab library](research/prefab-library.md). The **Forge Prefabs** dock makes recipes, shows their parts to tick, and places them. One building has been tried whole in the game: the Lon Lon house in Hyrule Castle, where the owner reported on 2026-11-30 that its collision, doors, and sleeping in the bed worked.
@@ -998,6 +1011,7 @@ models/<Model>/<Model>.tscn    Skeleton3D, AnimationPlayer, one mesh node per pa
 models/<Model>/animations.res   AnimationLibrary when the model has clips; the scene does not name it
 models/<Model>/meshes/<part>_lodN.res
 models/<Model>/materials/<Material>.tres
+props/<Name>/                  your own objects: mesh.lsmesh, pictures, prop.json, and the scene that shows them
 maps/child/HyruleField.tscn
 maps/adult/HyruleField.tscn
 maps/<age>/HyruleField/Actors.scn

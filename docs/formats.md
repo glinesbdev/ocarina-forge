@@ -1117,6 +1117,20 @@ Checked the same way for a game model, clips and a flag given together (2026-12-
 
 **Props baked into the maps.** Over every map, each prop is either always in the map's `StaticCompoundBody` or never: pots (`Obj_Pot_A_*`, 564 placements) never, and chests, doors, signs and pushed blocks always, though some of those move. Which of the two shapes the game then uses is not known.
 
+## Longshot's static mesh (.lsmesh)
+
+Longshot's own format, not the game's: the shape a mod brings for `prop()` and an actor's `mesh`. Read from Longshot's source (nightly-1759 and v4.3.0); `StaticMesh` writes and reads it. Little-endian:
+
+| Offset | What |
+| --- | --- |
+| 0 | `LSMESH1\0` |
+| 8 | u32 vertex count, 1 to 200,000 |
+| 12 | u32 index count, a multiple of 3, 3 to 600,000 |
+| 16 | each vertex, 12 floats (48 bytes): position (metres, Y up, +Z forward, at most 10,000 from 0), unit normal, tangent, its handedness, texture coordinate (0 to 1 from the picture's top left) |
+| then | u32 indices, counter-clockwise from the front |
+
+The file's length has to be exactly that. The handedness `w` is -1 for a picture that is not mirrored: the direction its rows grow in is `w` times normal × tangent. Godot's tangent sign points up the picture, so it is the opposite, and Godot's triangles are clockwise. `prop()` fits its collision box to the mesh's bounds.
+
 ## BFRES materials (version 10)
 
 Version 9 FMAT blocks are `0xA8` bytes and keep the Wexos field order (texture names at `+0x30`, sampler dictionary at `+0x48`, counts at `+0x9C` / `+0x9D`). Version 10, which is what the Switch 2 dump reports, is `0xB0` bytes:
