@@ -124,10 +124,6 @@ public static partial class Blocks
         return found;
     }
 
-    /// <summary>Some actions with those of every function they run.</summary>
-    static IEnumerable<BlockAction> AllActions(IReadOnlyList<BlockAction> actions, IReadOnlyList<BlockRow> rows) =>
-        actions.Concat(FunctionsRun(actions, rows).SelectMany(function => function.Then));
-
     /// <summary>Every action that ran a function under its old name, running it under the new one.</summary>
     public static List<BlockAction> Renamed(IReadOnlyList<BlockAction> actions, string from, string to)
     {
@@ -155,6 +151,12 @@ public static partial class Blocks
         for (int i = 0; i < all.Count; i++)
             foreach (string name in actions[i].Where(action => action.Kind == "run").Select(action => action.Name.Trim()).Where(name => name.Length > 0).Distinct())
                 if (FunctionOf(rows, name) is null) all[i].Add($"There is no function called {name}: add it, or pick one from the list.");
+        foreach (var (row, i) in rows.Select((row, i) => (row, i)).Where(entry => entry.row.When.Kind == "function")) all[i].AddRange(UseProblems(row, rows));
+        // What a rule gives a function's inputs is checked where the function uses it (one that has problems of its own is not looked into).
+        var sick = rows.Where((_, i) => all[i].Count > 0).ToHashSet(ReferenceEqualityComparer.Instance);
+        for (int i = 0; i < all.Count; i++)
+            if ((i < rows.Count ? rows[i] : ActionsOf(rules[i - rows.Count])) is { } from)
+                all[i].AddRange(RunProblems(from, rows, sick.Contains));
         // What runs a function that is left out is left out too, and so on until nothing changes.
         var broken = new HashSet<(int, string)>();
         for (bool again = true; again;)

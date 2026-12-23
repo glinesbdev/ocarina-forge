@@ -254,7 +254,7 @@ public static class BlockEvents
         new("function", "a rule runs this function", Blocks.FunctionRuns, "function", true, "", "", "", "",
             "Function {0}", "New function", "function's name",
             "A name of your own, such as heal Link. A rule runs it with the action \"run a function\". It cannot test or log what "
-            + "the rule's event brought (the hit's size, the item): only what any rule can read.",
+            + "the rule's event brought (the hit's size, the item): only what any rule can read, and its own inputs.",
             "the function ran", []),
     ];
 

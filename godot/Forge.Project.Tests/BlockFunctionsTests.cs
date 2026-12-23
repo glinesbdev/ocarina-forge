@@ -203,10 +203,145 @@ public sealed class BlockFunctionsTests : IDisposable
         Assert.Contains("99", File.ReadAllText(Library));
     }
 
+    static BlockAction Give(string name, params (string Input, string Value)[] values) =>
+        new("run", Name: name, Inputs: values.ToDictionary(item => item.Input, item => item.Value));
+    static BlockRow Taking(BlockRow function, params BlockInput[] inputs) => function with { Inputs = [.. inputs] };
+
+    [Fact]
+    public void AnInputIsAParameterAndEachRuleGivesItsValue()
+    {
+        var heal = Taking(Function("heal Link", Hearts("add", "{amount}"), new BlockAction("give-item", Name: "{gift}", Number: "{many}"), Blocks.Log("{amount} hearts and {gift}, {why}")),
+            new BlockInput("amount", "1"), new BlockInput("gift"), new BlockInput("many", "2"), new BlockInput("why", "no reason"));
+        List<BlockRow> rows = [Map(Give("heal Link", ("amount", "2.5"), ("gift", "Item_Bomb"))), heal];
+        var code = Blocks.Compile(rows);
+        Assert.All(code.Problems, Assert.Empty);
+        Assert.Contains("function healLink(amount: number, gift: string, many: number, why: string | number) {\n", code.Text);
+        Assert.Contains("  changeLink(\"life\", \"add\", amount * 4);\n", code.Text);
+        Assert.Contains("  giveItem(gift, many);\n", code.Text);
+        Assert.Contains("  log.info(`${amount} hearts and ${gift}, ${why}`);\n", code.Text);
+        // What a rule leaves out is what the function has for it.
+        Assert.Contains("  healLink(2.5, \"Item_Bomb\", 2, \"no reason\");\n", code.Text);
+        Assert.Contains("run heal Link with amount 2.5, gift Item_Bomb", Blocks.Describe(rows[0]));
+        // The bag check a gift of ammunition needs is there, though only the rule names the bombs.
+        Assert.Contains("function hasRoom(", code.Helpers);
+        Blocks.Save(_project, rows, []);
+        Assert.Equal(Blocks.Serialize(rows), Blocks.Serialize(Blocks.Read(_project).Rows));
+        // A function with none is as it was in the file.
+        Assert.DoesNotContain("inputs", Blocks.Serialize([Map(Run("x")), Function("x", Blocks.Log("a"))]));
+    }
+
+    [Fact]
+    public void WhatARuleGivesIsCheckedWhereTheFunctionUsesIt()
+    {
+        var heal = Taking(Function("heal", Hearts("add", "{amount}")), new BlockInput("amount"));
+        // Two functions deep: the rule's value is checked in the last one.
+        var both = Taking(Function("both", Give("heal", ("amount", "{much}"))), new BlockInput("much", "1"));
+        string Said(BlockAction run) => string.Join("\n", Blocks.AllProblems([Map(run), heal, both])[0]);
+        Assert.Equal("", Said(Give("heal", ("amount", "3"))));
+        Assert.Equal("Say what amount is for heal.", Said(Run("heal")));
+        Assert.Contains("amount for heal is a number, not lots", Said(Give("heal", ("amount", "lots"))));
+        Assert.Contains("heal with amount 0.3: ", Said(Give("heal", ("amount", "0.3"))));
+        Assert.Contains("quarters", Said(Give("heal", ("amount", "0.3"))));
+        Assert.Equal("", Said(Run("both")));
+        Assert.Contains("heal with amount 5000", Said(Give("both", ("much", "5000"))));
+        Assert.Contains("write one value", Said(Give("heal", ("amount", "{a} b"))));
+        // In a rule's box a hole is no value, and in a function's only its own inputs are.
+        Assert.Contains("a rule has none", Assert.Single(Blocks.ProblemsOf(Map(Hearts("add", "{amount}")))));
+        Assert.Contains("{other} is no input of this function", Assert.Single(Blocks.ProblemsOf(Function("f", Hearts("add", "{other}")))));
+        Assert.Contains("a rule has none", Said(Give("heal", ("amount", "{much}"))));
+        // A damage rule's actions give values too.
+        var rule = Blocks.NewRule() with { Then = [Run("heal")] };
+        Assert.Contains("Say what amount is for heal.", Blocks.AllProblems([heal], [rule])[1]);
+        // What an input is when left empty is checked on the function's own card.
+        Assert.NotEmpty(Blocks.AllProblems([heal with { Inputs = [new("amount", "0.3")] }])[0]);
+        Assert.Contains("much is a number, not lots.", Blocks.AllProblems([heal, both with { Inputs = [new("much", "lots")] }])[1]);
+    }
+
+    [Theory]
+    [InlineData("", "Name the input")]
+    [InlineData("two words", "letters, digits")]
+    [InlineData("hearts", "read from the game already")]
+    public void AnInputsNameIsOneTheCodeCanHave(string name, string said) =>
+        Assert.Contains(Blocks.ProblemsOf(Taking(Function("f", Blocks.Log("x")), new BlockInput(name, "1"))), problem => problem.Contains(said));
+
+    [Fact]
+    public void InputsKeepOutOfEachOthersAndTheCodesWay()
+    {
+        Assert.Contains(Blocks.ProblemsOf(Taking(Function("f", Blocks.Log("x")), new("a"), new("A"))), said => said.Contains("Two inputs"));
+        // A word the script uses itself is changed in the code only.
+        var code = Blocks.Compile([Map(Give("f", ("at", "2"))), Taking(Function("f", Hearts("add", "{at}"), Blocks.Log("{at}")), new BlockInput("at"))]);
+        Assert.Contains("function f(myAt: number) {\n  changeLink(\"life\", \"add\", myAt * 4);\n  log.info(`${myAt}`);\n}", code.Text);
+        // One input cannot be a number and a name, also when it is so only through another function.
+        var name = Taking(Function("give", new BlockAction("give-item", Name: "{x}", Number: "1")), new BlockInput("x", "Item_Bomb"));
+        var mixed = Taking(Function("mix", Hearts("add", "{y}"), Give("give", ("x", "{y}"))), new BlockInput("y", "1"));
+        Assert.Contains(Blocks.AllProblems([name, mixed])[1], said => said.Contains("both as a number and as a name"));
+        Assert.Equal("item", Assert.Single(Blocks.UsesOf(name, "x", [name])).Kind);
+        // An input named as a function this one runs would hide it.
+        Assert.Contains(Blocks.ProblemsOf(Taking(Function("f", Run("give")), new BlockInput("give"))), said => said.Contains("name of a function"));
+        // A set to 0 a rule gives still defeats Link by the game's own hit, and a rule's item given through an input stops at itself.
+        Assert.Contains("kill", Blocks.Compile([Map(Give("s", ("to", "0"))), Taking(Function("s", Hearts("set", "{to}")), new BlockInput("to"))]).Helpers);
+        Assert.DoesNotContain("kill", Blocks.Compile([Map(Give("s", ("to", "2"))), Taking(Function("s", Hearts("set", "{to}")), new BlockInput("to"))]).Helpers);
+        var bomb = new BlockRow(new BlockTrigger("item", "Item_Bomb"), new ValueCondition("any", "0"), [], [Give("give", ("x", "Item_Bomb"))]);
+        var nut = bomb with { Then = [Give("give", ("x", "Item_DekuNut"))] };
+        Assert.Contains("e.mod", Blocks.Compile([bomb, name]).Text);
+        Assert.DoesNotContain("e.mod", Blocks.Compile([nut, name]).Text);
+    }
+
+    [Fact]
+    public void EveryBoxThatCanHoldAnInputHasItInTheCode()
+    {
+        var row = Taking(Function("f",
+                BlockValues.Change("flag", "{flag}", "set", "{n}"), new BlockAction("take-item", Name: "{item}", Number: "{n}"),
+                BlockValues.Change("shield", "{shieldName}", "wear", ""),
+                new BlockAction("spawn", Name: "{who}", Number: "{n}", Op: "alive", At: new BlockPlace(Distance: "{n}")),
+                BlockValues.Change("actor-health", "{who}", "sub", "{n}") with { Which = "near", Within = "{n}" },
+                BlockValues.Change("actor-shown", "{who}", "off", "")),
+            new("flag", "F"), new("n", "1"), new("item", "Item_Bomb"), new("shieldName", "Weapon_Shield_Deku"), new("who", "Enemy_Octorok"), new("place", "KokiriForest_Child"))
+            with { And = [new("map", "", "eq", "{place}"), BlockCondition.Of("any", new BlockCondition("hearts", "", "ge", "{n}"), new BlockCondition("item", "{item}", "ge", "{n}")), new("flag", "{flag}", "eq", "{n}")] };
+        var code = Blocks.Compile([Map(Run("f")), row]);
+        Assert.All(code.Problems, Assert.Empty);
+        foreach (string line in new[]
+        {
+            "state().map === place", "stat(\"life\") >= n * 4", "held(item) >= n", "read(flag) === n", "setFlag(flag, n);", "takeItem(item, n);", "putOn(\"shield\", shieldName);",
+            "spawnAt(who, () => near(\"front\", n, \"none\"), \"2.4\", n, true);",
+            "changeActors(`each ${who} within ${n} metres of Link`, () => actorsNear(who, n, false), \"sub\", n);",
+            "showActors(`every ${who} here`, () => actors.list({ file: who, limit: 1024 }), false);",
+        })
+            Assert.Contains(line, code.Text);
+        Assert.Contains("f(\"F\", 1, \"Item_Bomb\", \"Weapon_Shield_Deku\", \"Enemy_Octorok\", \"KokiriForest_Child\");", code.Text);
+        Assert.Contains("import actors from \"longshot/actors\";", code.Text);
+    }
+
+    [Fact]
+    public void AnInputGivenAnotherNameOrTakenAwayIsSoEverywhere()
+    {
+        List<BlockRow> rows =
+        [
+            Taking(Function("heal", Hearts("add", "{amount}"), Blocks.Log("{amount} of {hearts}")), new BlockInput("much")),
+            Map(Give("Heal", ("amount", "3"))), Map(Give("other", ("amount", "4"))),
+        ];
+        var rule = Blocks.NewRule() with { Then = [Give("heal", ("amount", "5"))] };
+        var (after, rules) = Blocks.RenameInput(rows, [rule], 0, "amount", "much");
+        Assert.Equal("{much}", after[0].Then[0].Number);
+        Assert.Equal("{much} of {hearts}", after[0].Then[1].Text);
+        Assert.Equal("3", after[1].Then[0].Inputs!["much"]);
+        Assert.Equal("4", after[2].Then[0].Inputs!["amount"]);
+        Assert.Equal("5", rules[0].AllThen[0].Inputs!["much"]);
+        Assert.Null(Blocks.WithoutInput(after[1].Then, after[0], "much")[0].Inputs);
+        Assert.Equal("amount3", Blocks.FreeInputName([new("amount"), new("amount2")], "amount2"));
+        // A function made something else has no inputs.
+        Assert.Null(Blocks.WithTrigger(after[0], "map").Inputs);
+        // The library keeps them.
+        BlockLibrary.Keep(after, "heal", Library);
+        Assert.Equal("much", Assert.Single(BlockLibrary.Read(Library)[0].AllInputs).Name);
+    }
+
     [LongshotFact]
     public void AFunctionRunsInLongshotsFakeGame()
     {
-        Blocks.Save(_project, [Map(Run("heal Link"), Run("heal Link")), Function("heal Link", Hearts("sub", "0.25"))], []);
+        Blocks.Save(_project, [Map(Give("hurt", ("amount", "0.25")), Give("hurt twice", ("much", "0.5"))),
+            Taking(Function("hurt", Hearts("sub", "{amount}")), new BlockInput("amount")),
+            Taking(Function("hurt twice", Give("hurt", ("amount", "{much}")), Give("hurt", ("amount", "{much}"))), new BlockInput("much"))], []);
         string mod = Path.Combine(_project, "fake");
         Directory.CreateDirectory(Path.Combine(mod, "src"));
         Directory.CreateDirectory(Path.Combine(mod, "test"));
@@ -222,7 +357,7 @@ public sealed class BlockFunctionsTests : IDisposable
                 await game.frames(1);
                 game.enterMap("test-field");
                 await game.frames(5);
-                assert.equal(player.state()?.life, 10);
+                assert.equal(player.state()?.life, 7); // 1 quarter, then 2 twice
               } },
             };
             """);

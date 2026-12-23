@@ -25,7 +25,7 @@ public static partial class Blocks
     /// changes Link's hearts and rupees with one action that sets, increases or decreases (2's <c>set-life</c> and <c>set-rupees</c>);
     /// 4 has conditions of many kinds and groups of them (3's <c>{ flag, op, value }</c> is a test of a flag); 5 makes an actor
     /// appear at a place (4's spawn, a number of metres from Link along x, is that place); 7 has functions (a row whose
-    /// trigger is <c>function</c>) and the <c>run</c> action, and reads 6's files unchanged.
+    /// trigger is <c>function</c>, with its <c>inputs</c>) and the <c>run</c> action, and reads 6's files unchanged.
     /// </summary>
     public const int Format = 7;
     /// <summary>The line every generated file starts with. A file that lacks it is not Forge's to overwrite.</summary>
@@ -598,7 +598,7 @@ public static partial class Blocks
         var then = row.Then.Select(action => action.Kind == "log"
             && Regex.Matches(action.Text, @"\{(\w+)\}").Any(hole => !AllHolesOf(kind).Contains(hole.Groups[1].Value))
                 ? made.Then[0] : action).ToList();
-        return row with { When = made.When, If = made.If, And = KeepFor(row.And, kind), Then = then };
+        return row with { When = made.When, If = made.If, And = KeepFor(row.And, kind), Then = then, Inputs = kind == "function" ? row.Inputs : null };
 
         // (a test of what the old event brought means nothing for the new one: it goes, and an emptied group with it)
         static List<BlockCondition> KeepFor(List<BlockCondition> items, string kind) =>
@@ -644,7 +644,11 @@ public static partial class Blocks
         };
     }
 
-    static BlockRow Fill(BlockRow row) => row with { And = row.And ?? [], Then = row.Then ?? [] };
+    static BlockRow Fill(BlockRow row) => row with
+    {
+        And = row.And ?? [], Then = row.Then ?? [],
+        Inputs = row.Inputs?.Where(input => input is not null).Select(input => new BlockInput(input.Name ?? "", input.Value ?? "")).ToList(),
+    };
 
     /// <summary>
     /// Format 1 had <c>when: { flag }</c> and <c>then: { text }</c>; format 2 has a kind of trigger and a list of things to do,
@@ -802,7 +806,10 @@ public static partial class Blocks
     }
 
     /// <summary>What is wrong with one row, in the words the row shows; empty when it is complete.</summary>
-    public static List<string> ProblemsOf(BlockRow row)
+    public static List<string> ProblemsOf(BlockRow row) => [.. InputProblems(row), .. CheckRow(WithSamples(row))];
+
+    /// <summary>What is wrong with a row whose boxes hold values and no inputs (a log line may have the row's own).</summary>
+    static List<string> CheckRow(BlockRow row)
     {
         var problems = new List<string>();
         string arg = row.When.Arg.Trim();
@@ -875,8 +882,8 @@ public static partial class Blocks
                 case "log":
                     if (action.Text.Trim().Length == 0) Say($"write what the log line says.");
                     foreach (Match hole in Regex.Matches(action.Text, @"\{(\w+)\}"))
-                        if (!AllHolesOf(row.When.Kind).Contains(hole.Groups[1].Value))
-                            problems.Add((label.Length == 0 ? "" : label + ": ") + $"{{{hole.Groups[1].Value}}} is not known here: use {string.Join(", ", AllHolesOf(row.When.Kind).Select(item => "{" + item + "}"))}.");
+                        if (!AllHolesOf(row.When.Kind).Contains(hole.Groups[1].Value) && FindInput(row, hole.Groups[1].Value) is null)
+                            problems.Add((label.Length == 0 ? "" : label + ": ") + $"{{{hole.Groups[1].Value}}} is not known here: use {string.Join(", ", row.AllInputs.Select(input => input.Name.Trim()).Concat(AllHolesOf(row.When.Kind)).Select(item => "{" + item + "}"))}.");
                     break;
                 case "set-flag":
                     if (action.Name.Trim().Length == 0) Say($"name the flag to set.");
@@ -1092,8 +1099,6 @@ public static partial class Blocks
 
     // ---- words ----
 
-    static string Number(string text) => double.Parse(text.Trim(), CultureInfo.InvariantCulture).ToString("R", CultureInfo.InvariantCulture);
-
     static string Phrase(BlockAction action) => action.Kind switch
     {
         "log" => "write to the log",
@@ -1123,7 +1128,8 @@ public static partial class Blocks
             : $"{BlockProperties.OpWords(action.Op).Split(' ')[0]} the health of {TargetWords(action)}"
                 + (action.Op == "set" ? $" to {action.Number.Trim()}" : $" by {action.Number.Trim()}"),
         "world" => $"turn {action.Name} {(action.Op == "off" ? "off" : "on")}",
-        "run" => $"run {action.Name.Trim()}",
+        "run" => $"run {action.Name.Trim()}" + (action.Inputs?.Where(entry => entry.Value.Trim().Length > 0).ToList() is { Count: > 0 } given
+            ? " with " + string.Join(", ", given.Select(entry => $"{entry.Key} {entry.Value.Trim()}")) : ""),
         _ => action.Kind,
     };
 
@@ -1146,7 +1152,7 @@ public static partial class Blocks
     /// <summary>The code that lists the actors an actor change changes, when it runs (a function: the change waits for play).</summary>
     static string TargetCode(BlockAction action)
     {
-        string file = Quote(action.Name.Trim());
+        string file = NameCode(action.Name);
         return TargetOf(action) switch
         {
             "event" => $"() => actorsByKey(e.key, {file})",
@@ -1179,7 +1185,7 @@ public static partial class Blocks
             "actor" => $"When {arg} appears",
             "item" => arg.Length > 0 ? $"When Link gets {arg}" : "When Link gets an item",
             "flag" => $"When {arg} changes",
-            "function" => $"When a rule runs {arg}",
+            "function" => $"When a rule runs {arg}" + (row.AllInputs.Count > 0 ? $" ({string.Join(", ", row.AllInputs.Select(input => input.Name.Trim()))})" : ""),
             _ => NameOf(row with { Name = null }),
         };
         if (row.When.Kind == "flag" && row.If.Op != "any") text += $", if the new value {Ops.First(item => item.Op == row.If.Op).Words}{(NeedsNumber(row.If.Op) ? " " + row.If.Value.Trim() : "")}";
@@ -1206,7 +1212,7 @@ public static partial class Blocks
     static string Quote(string text) => JsonSerializer.Serialize(text);
 
     /// <summary>The log text as a template literal, with the holes filled from the event.</summary>
-    static string Template(string text, string kind, string flag)
+    static string Template(string text, string kind, string flag, BlockRow row)
     {
         var holes = HolesOf(kind);
         var sb = new StringBuilder("`");
@@ -1220,6 +1226,12 @@ public static partial class Blocks
                 {
                     string code = BlockEvents.For(kind).Fields.First(field => field.Hole == hole.Groups[1].Value).Code;
                     sb.Append(kind == "flag" && hole.Groups[1].Value == "flag" ? Escape(flag) : "${" + code + "}");
+                    i += hole.Length - 1;
+                    continue;
+                }
+                if (hole.Success && FindInput(row, hole.Groups[1].Value) is { } input)
+                {
+                    sb.Append("${" + InputId(input.Name) + "}");
                     i += hole.Length - 1;
                     continue;
                 }
@@ -1242,11 +1254,14 @@ public static partial class Blocks
     // ---- compiling ----
 
     /// <summary>The test of a value: a switch reads 0 or 1, so on is "not 0" and off is "0".</summary>
-    static string Check(string value, string op, string number) => op switch
+    static string Check(string value, string op, string number) => CheckCode(value, op, NeedsNumber(op) ? Number(number) : "");
+
+    /// <summary>The same test against a number that is code already.</summary>
+    static string CheckCode(string value, string op, string number) => op switch
     {
         "true" => $"{value} !== 0", "false" => $"{value} === 0",
-        "gt" => $"{value} > {Number(number)}", "lt" => $"{value} < {Number(number)}", "ne" => $"{value} !== {Number(number)}",
-        "ge" => $"{value} >= {Number(number)}", "le" => $"{value} <= {Number(number)}", _ => $"{value} === {Number(number)}",
+        "gt" => $"{value} > {number}", "lt" => $"{value} < {number}", "ne" => $"{value} !== {number}",
+        "ge" => $"{value} >= {number}", "le" => $"{value} <= {number}", _ => $"{value} === {number}",
     };
 
     /// <summary>
@@ -1273,29 +1288,29 @@ public static partial class Blocks
     static bool GivesItself(BlockRow row, IReadOnlyList<BlockRow> rows)
     {
         string arg = row.When.Arg.Trim();
-        return row.When.Kind == "item" && AllActions(row.Then, rows).Any(action => GivesRupees(action) ? arg.Length == 0 || arg.StartsWith("Obj_Rupee_", StringComparison.Ordinal)
+        return row.When.Kind == "item" && Unfold(row.Then, rows).Any(action => GivesRupees(action) ? arg.Length == 0 || arg.StartsWith("Obj_Rupee_", StringComparison.Ordinal)
             : (action.Kind == "give-item" || action is { Kind: "equip", Op: "give" }) && (arg.Length == 0 || arg == action.Name.Trim()));
     }
 
     /// <summary>The code of one thing a rule does.</summary>
-    static string ActionCode(BlockAction action, string kind, string flag, string slot = "") => action.Kind switch
+    static string ActionCode(BlockAction action, BlockRow row, IReadOnlyList<BlockRow> rows, string flag, string slot) => action.Kind switch
     {
-        "log" => $"log.info({Template(action.Text, kind, flag)});",
-        "set-flag" => $"setFlag({Quote(action.Name.Trim())}, {Number(action.Number)});",
-        "give-item" => $"giveItem({Quote(action.Name.Trim())}, {Number(action.Number)});",
-        "take-item" => $"takeItem({Quote(action.Name.Trim())}, {Number(action.Number)});",
+        "log" => $"log.info({Template(action.Text, row.When.Kind, flag, row)});",
+        "set-flag" => $"setFlag({NameCode(action.Name)}, {Number(action.Number)});",
+        "give-item" => $"giveItem({NameCode(action.Name)}, {Number(action.Number)});",
+        "take-item" => $"takeItem({NameCode(action.Name)}, {Number(action.Number)});",
         "equip" => action.Op == "off" ? $"takeOff({Quote(BlockValues.SlotOf(action.Text)!)});"
-            : $"{(action.Op == "give" ? "giveAndPutOn" : "putOn")}({Quote(BlockValues.SlotOf(action.Text)!)}, {Quote(action.Name.Trim())});",
+            : $"{(action.Op == "give" ? "giveAndPutOn" : "putOn")}({Quote(BlockValues.SlotOf(action.Text)!)}, {NameCode(action.Name)});",
         "spawn" => action.Op is "alive" or "total"
-            ? $"spawnAt({Quote(action.Name.Trim())}, () => {PlaceCode(action.At ?? new BlockPlace())}, {Quote(slot)}, {Number(action.Number)}, {(action.Op == "alive" ? "true" : "false")});"
-            : $"spawnAt({Quote(action.Name.Trim())}, () => {PlaceCode(action.At ?? new BlockPlace())});",
+            ? $"spawnAt({NameCode(action.Name)}, () => {PlaceCode(action.At ?? new BlockPlace())}, {Quote(slot)}, {Number(action.Number)}, {(action.Op == "alive" ? "true" : "false")});"
+            : $"spawnAt({NameCode(action.Name)}, () => {PlaceCode(action.At ?? new BlockPlace())});",
         "link" when GivesRupees(action) => $"giveRupees({Number(action.Number)});",
         "link" => $"changeLink({Quote(action.Name switch { "hearts" => "life", "magic" => "magic", _ => "rupees" })}, {Quote(action.Op)}, "
-            + $"{(action.Name == "hearts" ? (double.Parse(action.Number.Trim(), CultureInfo.InvariantCulture) * 4).ToString("R", CultureInfo.InvariantCulture) : Number(action.Number))});",
+            + $"{(action.Name == "hearts" ? Quarters(action.Number) : Number(action.Number))});",
         "actor" => action.Text == "shown"
-            ? $"showActors({Quote(TargetWords(action))}, {TargetCode(action)}, {(action.Op == "off" ? "false" : "true")});"
-            : $"changeActors({Quote(TargetWords(action))}, {TargetCode(action)}, {Quote(action.Op)}, {Number(action.Number)});",
-        "run" => $"{FunctionId(action.Name)}();",
+            ? $"showActors({WordsCode(TargetWords(action))}, {TargetCode(action)}, {(action.Op == "off" ? "false" : "true")});"
+            : $"changeActors({WordsCode(TargetWords(action))}, {TargetCode(action)}, {Quote(action.Op)}, {Number(action.Number)});",
+        "run" => RunCode(action, rows),
         "world" => $"setWorld({Quote(action.Name)}, {(action.Op == "off" ? "false" : "true")});",
         _ => "",
     };
@@ -1310,22 +1325,19 @@ public static partial class Blocks
         }
         string value = item.Value.Trim();
         if (BlockEvents.AnyField(item.Subject) is { } field)
-            return field.Number ? Check(field.Code, item.Op, value) : $"{field.Code} {(item.Op == "ne" ? "!==" : "===")} {Quote(value)}";
+            return field.Number ? Check(field.Code, item.Op, value) : $"{field.Code} {(item.Op == "ne" ? "!==" : "===")} {NameCode(value)}";
         return item.Subject switch
         {
-            "flag" => Check($"read({Quote(item.Arg.Trim())})", item.Op, value),
-            "map" => $"state().map {(item.Op == "ne" ? "!==" : "===")} {Quote(value)}",
-            "age" => $"state().age {(item.Op == "ne" ? "!==" : "===")} {Quote(value)}",
-            "hearts" => Check("stat(\"life\")", item.Op, Quarters(value)),
-            "max-hearts" => Check("stat(\"maxLife\")", item.Op, Quarters(value)),
+            "flag" => Check($"read({NameCode(item.Arg)})", item.Op, value),
+            "map" => $"state().map {(item.Op == "ne" ? "!==" : "===")} {NameCode(value)}",
+            "age" => $"state().age {(item.Op == "ne" ? "!==" : "===")} {NameCode(value)}",
+            "hearts" => CheckCode("stat(\"life\")", item.Op, Quarters(value)),
+            "max-hearts" => CheckCode("stat(\"maxLife\")", item.Op, Quarters(value)),
             "rupees" => Check("stat(\"rupees\")", item.Op, value),
             "magic" => Check("magic()", item.Op, value),
-            "sword" or "shield" or "tunic" => $"{BlockValues.HoleCode(item.Subject)} {(item.Op == "ne" ? "!==" : "===")} {Quote(value)}",
-            _ => Check($"held({Quote(item.Arg.Trim())})", item.Op, value),
+            "sword" or "shield" or "tunic" => $"{BlockValues.HoleCode(item.Subject)} {(item.Op == "ne" ? "!==" : "===")} {NameCode(value)}",
+            _ => Check($"held({NameCode(item.Arg)})", item.Op, value),
         };
-
-        static string Quarters(string hearts) =>
-            (double.Parse(hearts, CultureInfo.InvariantCulture) * 4).ToString("R", CultureInfo.InvariantCulture);
     }
 
     /// <summary>A place as the generated code's call that finds it when the change is made.</summary>
@@ -1353,6 +1365,8 @@ public static partial class Blocks
         var done = complete.Select(i => rows[i])
             .Concat(completeRules.Select(j => ActionsOf(rules[j])).OfType<BlockRow>()).ToList();
         var actions = done.SelectMany(row => row.Then.Select(action => action.Kind)).ToHashSet();
+        // Every action with the values it is run with (a function's inputs have them only from what runs it).
+        var ran = done.SelectMany(row => Unfold(row.Then, rows)).ToList();
         bool flagRows = done.Any(row => row.When.Kind == "flag");
         var tested = done.SelectMany(row => Tests(row.And)).Select(test => test.Subject)
             .Concat(done.SelectMany(ValueHolesOf).Select(BlockValues.HoleValue)).ToHashSet();
@@ -1364,8 +1378,8 @@ public static partial class Blocks
             givesRupees = done.Any(row => row.Then.Any(GivesRupees)),
             writesRupees = done.Any(row => row.Then.Any(action => action is { Kind: "link", Name: "rupees" } && !GivesRupees(action))),
             changesMagic = done.Any(row => row.Then.Any(action => action is { Kind: "link", Name: "magic" })),
-            killsLink = done.Any(row => row.Then.Any(action => action is { Kind: "link", Name: "hearts", Op: "set" }
-                && ValidNumber(action.Number, out double hearts) && hearts == 0)),
+            killsLink = ran.Any(action => action is { Kind: "link", Name: "hearts", Op: "set" }
+                && ValidNumber(action.Number, out double hearts) && hearts == 0),
             gives = actions.Contains("give-item"), takes = actions.Contains("take-item");
         var equips = done.SelectMany(row => row.Then).Where(action => action.Kind == "equip").ToList();
         bool givesWorn = equips.Any(action => action.Op == "give"), putsOn = equips.Any(action => action.Op != "off"),
@@ -1490,7 +1504,7 @@ public static partial class Blocks
                 "}",
                 "",
             ]);
-        var given = done.SelectMany(row => row.Then).Where(action => action.Kind == "give-item").Select(action => action.Name.Trim()).ToHashSet();
+        var given = ran.Where(action => action.Kind == "give-item").Select(action => action.Name.Trim()).ToHashSet();
         var ammunition = Ammunition.Where(entry => given.Contains(entry.Item)).ToList();
         if (ammunition.Count > 0)
             help.AddRange(
@@ -1939,10 +1953,10 @@ public static partial class Blocks
             if (GivesItself(row, done)) checks.Add("!e.mod");
             bool beside = row.And.Count > 1 || checks.Count > 0;
             checks.AddRange([.. row.And.Select(item => Expression(item, beside))]);
-            code.Add(function ? $"function {FunctionId(arg)}() {{" : when.Listen.Replace("{0}", Quote(arg), StringComparison.Ordinal));
+            code.Add(function ? FunctionCode(row, rows) : when.Listen.Replace("{0}", Quote(arg), StringComparison.Ordinal));
             string indent = checks.Count > 0 ? "    " : "  ";
             if (checks.Count > 0) code.Add($"  if ({string.Join(" && ", checks)}) {{");
-            for (int k = 0; k < row.Then.Count; k++) code.Add(indent + ActionCode(row.Then[k], kind, arg, $"{i + 1}.{k + 1}"));
+            for (int k = 0; k < row.Then.Count; k++) code.Add(indent + ActionCode(row.Then[k], row, rows, arg, $"{i + 1}.{k + 1}"));
             if (checks.Count > 0) code.Add("  }");
             string filter = when.Filter.Length > 0 && arg.Length > 0 ? when.Filter.Replace("{0}", Quote(arg), StringComparison.Ordinal) : when.Fixed;
             code.Add(function ? "}" : filter.Length > 0 ? $"}}, {filter});" : "});");
@@ -1980,7 +1994,7 @@ public static partial class Blocks
                 code.Add("actors.damaged.on((e) => {");
                 string indent = checks.Count > 0 ? "    " : "  ";
                 if (checks.Count > 0) code.Add($"  if ({string.Join(" && ", checks)}) {{");
-                for (int k = 0; k < then.Then.Count; k++) code.Add(indent + ActionCode(then.Then[k], then.When.Kind, "", $"rule {j + 1}.{k + 1}"));
+                for (int k = 0; k < then.Then.Count; k++) code.Add(indent + ActionCode(then.Then[k], then, rows, "", $"rule {j + 1}.{k + 1}"));
                 if (checks.Count > 0) code.Add("  }");
                 code.Add(filter.Length > 0 ? $"}}, {filter});" : "});");
             }

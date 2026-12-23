@@ -1172,6 +1172,37 @@ public sealed class CharacterWorkspaceTests : IDisposable
         						await wait(5)
         						if run_box.text != "greet" or not FileAccess.get_file_as_string(script_path).contains("  greet();"):
         							fail("a function given another name is not run under it: " + run_box.text)
+        				# An input: added to "greet", used in its log line, given a value where it is run, then called something else.
+        				rule_cards(panel)[cards_before].find_child("AddInput", true, false).pressed.emit()
+        				await wait(5)
+        				var greet = rule_cards(panel)[cards_before]
+        				var runner = rule_cards(panel)[cards_before + 1]
+        				var given_box = runner.find_child("Given", true, false)
+        				var log_box = null
+        				var input_box = null
+        				for node in walk(greet):
+        					if log_box == null and node is LineEdit and node.visible and node.placeholder_text == "what the line says":
+        						log_box = node
+        					if node is LineEdit and node.placeholder_text == "input's name":
+        						input_box = node
+        				if given_box == null or input_box == null or input_box.text != "amount":
+        					fail("Add an input drew no box for it on the function or where it is run")
+        				else:
+        					log_box.text = "greeted {amount} times"
+        					log_box.text_submitted.emit(log_box.text)
+        					given_box.text = "7"
+        					given_box.text_submitted.emit("7")
+        					await wait(5)
+        					var with_input = FileAccess.get_file_as_string(script_path)
+        					if not with_input.contains('greet("7");') or not with_input.contains("greeted ${amount} times"):
+        						fail("the input is not in the code: " + with_input)
+        					input_box.text = "times"
+        					input_box.text_submitted.emit("times")
+        					await wait(5)
+        					with_input = FileAccess.get_file_as_string(script_path)
+        					var given_now = runner.find_child("Given", true, false)
+        					if log_box.text != "greeted {times} times" or not with_input.contains("function greet(times:") or not with_input.contains('greet("7");') or given_now.text != "7":
+        						fail("an input given another name is not called that everywhere: " + log_box.text + with_input)
         				var library_menu = panel.find_child("Library", true, false)
         				library_menu.about_to_popup.emit()
         				if library_menu.get_popup().get_item_text(0) != "Add my function":
