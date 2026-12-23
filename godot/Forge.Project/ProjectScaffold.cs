@@ -56,7 +56,13 @@ public static class ProjectScaffold
     /// Files that an earlier Forge put in one addon and this one has in another. A copy left behind defines the same class
     /// twice, so the project would not build.
     /// </summary>
-    static readonly string[] Moved = ["addons/ocarina_forge_characters/FlagSuggest.cs"];
+    static readonly string[] Moved =
+    [
+        "addons/ocarina_forge_characters/FlagSuggest.cs",
+        "addons/ocarina_forge_characters/BlocksData.cs",
+        "addons/ocarina_forge_characters/BlocksPalette.cs",
+        "addons/ocarina_forge_characters/BlocksPanel.cs",
+    ];
 
     static void RemoveMoved(string projectDir)
     {

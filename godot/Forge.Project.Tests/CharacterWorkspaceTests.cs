@@ -298,8 +298,14 @@ public sealed class CharacterWorkspaceTests : IDisposable
         	else:
         		block.pressed.emit()
         		await wait(10)
+        		if find(tab, "Button", "Blocks") != null:
+        			fail("the Character tab still has a Blocks button")
+        		var scripts_tab = null
+        		for child in main.get_children():
+        			if child.has_method("AddBlock"):
+        				scripts_tab = child
         		var panel = null
-        		for node in walk(tab):
+        		for node in walk(scripts_tab):
         			if node is HSplitContainer and node.name == "Blocks":
         				panel = node
         		var row = null

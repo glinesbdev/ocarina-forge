@@ -6,10 +6,18 @@ namespace OcarinaForge.Generated;
 /// <summary>
 /// The Scripts tab: the TypeScript files of the project's mod (<c>mod/src</c>), an editor for them, the permissions they
 /// ask the player for, and Longshot's own check of them. The game compiles the files itself when it loads them, so
-/// nothing is built here.
+/// nothing is built here. The Blocks button shows the mod's Blocks (<see cref="BlocksPanel"/>) in place of the editor.
 /// </summary>
 public partial class ScriptsWorkspace : HSplitContainer
 {
+    readonly BlocksPanel _blocks = new() { Visible = false };
+    readonly Button _blocksButton = new()
+    {
+        Text = "Blocks", ToggleMode = true,
+        TooltipText = "Make behaviour of your own from sentences: when a flag changes, if the value is..., then write to the log. The code they make is shown beside them.",
+    };
+    /// <summary>What Blocks takes the place of: the script editor, and the builder its check uses.</summary>
+    Control[] _editor = [];
     readonly ItemList _files = new() { SizeFlagsVertical = SizeFlags.ExpandFill, AllowReselect = true, CustomMinimumSize = new Vector2(0, 120) };
     readonly MenuButton _new = new() { Text = "New script", Flat = false, TooltipText = "A script from a starting point" };
     readonly Godot.Button _delete = ForgeUi.Button(ForgeButtonKind.Danger, "Delete", "Remove", "Delete the open script", "DeleteScript");
@@ -55,6 +63,7 @@ public partial class ScriptsWorkspace : HSplitContainer
         _undo.Visible = false;
         var left = new VBoxContainer { CustomMinimumSize = new Vector2(ForgeUi.Px(250), 0) };
         left.AddThemeConstantOverride("separation", ForgeUi.Px(ForgeUi.Gap));
+        left.AddChild(_blocksButton);
         left.AddChild(ForgeUi.Title("Scripts of your mod"));
         left.AddChild(_files);
         var row = new HBoxContainer();
@@ -95,6 +104,8 @@ public partial class ScriptsWorkspace : HSplitContainer
         _footer.Controls.AddChild(_check);
         right.AddChild(_footer);
         AddChild(right);
+        AddChild(_blocks);
+        _editor = [right, builder];
 
         AddChild(_later);
         AddChild(_confirm);
@@ -104,7 +115,23 @@ public partial class ScriptsWorkspace : HSplitContainer
         for (int i = 0; i < ModScripts.Templates.Count; i++)
             menu.AddItem(ModScripts.Templates[i].Title, i);
         menu.IdPressed += id => Try(() => NewScript(ModScripts.Templates[(int)id]));
-        _files.ItemSelected += index => Try(() => OpenFile(_files.GetItemText((int)index)));
+        _blocksButton.Toggled += on => Try(() =>
+        {
+            if (on) ShowBlocks();
+            else
+            {
+                HideBlocks();
+                Refresh();
+            }
+        });
+        // Deferred: a word of a block is saved as its box loses the focus, which a click on the file list makes happen.
+        _blocks.Written += () => Callable.From(BlocksWritten).CallDeferred();
+        _files.ItemSelected += index => Try(() =>
+        {
+            string name = _files.GetItemText((int)index);
+            HideBlocks();
+            OpenFile(name);
+        });
         _delete.Pressed += () =>
         {
             if (_open is null) return;
@@ -212,6 +239,41 @@ public partial class ScriptsWorkspace : HSplitContainer
         return highlighter;
     }
 
+    // ---- Blocks ----
+
+    /// <summary>Shows the Blocks list in place of the script editor. What is typed is written first, since Blocks changes main.ts.</summary>
+    void ShowBlocks()
+    {
+        Flush();
+        ShowEditor(false);
+        _blocks.Load(_project);
+        BlocksWritten();
+    }
+
+    /// <summary>Shows the script editor again. The caller reads the open script anew: Blocks may have changed it.</summary>
+    void HideBlocks() => ShowEditor(true);
+
+    void ShowEditor(bool on)
+    {
+        foreach (var part in _editor) part.Visible = on;
+        _blocks.Visible = !on;
+        _blocksButton.SetPressedNoSignal(!on);
+    }
+
+    /// <summary>The file list and the permission boxes follow what Blocks wrote.</summary>
+    void BlocksWritten() => Try(() =>
+    {
+        FillFiles();
+        AutoPermissions();
+    });
+
+    /// <summary>Adds a block for a flag and shows the Blocks list, for the Character tab's "React with a block".</summary>
+    public void AddBlock(string flag) => Try(() =>
+    {
+        ShowBlocks();
+        _blocks.AddFlag(flag);
+    });
+
     // ---- the files ----
 
     public void Shown() => Try(Refresh);
@@ -245,10 +307,11 @@ public partial class ScriptsWorkspace : HSplitContainer
         _files.Clear();
         foreach (string name in ModScripts.Files(_project))
             _files.AddItem(name);
-        if (_open is not null)
+        // (with Blocks shown no script is, so none is marked and none can be deleted)
+        if (_open is not null && !_blocks.Visible)
             for (int i = 0; i < _files.ItemCount; i++)
                 if (_files.GetItemText(i) == _open) _files.Select(i);
-        _delete.Disabled = _open is null;
+        _delete.Disabled = _open is null || _blocks.Visible;
     }
 
     string PathOf(string name) => System.IO.Path.Combine(ModScripts.Path(_project), name);
@@ -296,6 +359,7 @@ public partial class ScriptsWorkspace : HSplitContainer
     void NewScript(ScriptTemplate template)
     {
         Flush();
+        HideBlocks();
         string name = !ModScripts.HasEntry(_project) ? System.IO.Path.GetFileName(ModScripts.Entry) : template.File;
         // A second script of the same sort gets a number rather than overwriting the first.
         string stem = System.IO.Path.GetFileNameWithoutExtension(name), ext = System.IO.Path.GetExtension(name);
@@ -484,7 +548,9 @@ public partial class ScriptsWorkspace : HSplitContainer
     {
         _project = ProjectSettings.GlobalizePath("res://");
         if (!ModScripts.Files(_project).Contains(name)) return;
-        if (_open != name) OpenFile(name, reload: false);
+        bool blocks = _blocks.Visible;
+        HideBlocks();
+        if (blocks || _open != name) OpenFile(name);
         if (line <= 0) return;
         _code.SetCaretLine(line - 1);
         _code.CenterViewportToCaret();
