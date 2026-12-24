@@ -364,8 +364,9 @@ public sealed class BlockFunctionsTests : IDisposable
         var both = Taking(Function("both", Give("heal", ("much", "{x}"))), new BlockInput("x"));
         Assert.Contains("both(e.amount / 4);", Blocks.Compile([On("link-hit", "", Give("both", ("x", "{amount}"))), both, Heal]).Text);
         Assert.Contains("heal(e.amount / 4);", Blocks.Compile([Heal], [Blocks.NewRule() with { Then = [Give("heal", ("much", "{amount}"))] }]).Text);
-        // What the event brought is said to be not run in a game yet; what the game has then, and a fixed value, were.
-        Assert.Contains(Blocks.Unconfirmed(On("hit", "", Give("heal", ("much", "{amount}")))), said => said.StartsWith("{amount} given to a function", StringComparison.Ordinal));
+        // A hit's size, what the game has then, and a fixed value were run in a game; the rest an event brings is said to be not.
+        Assert.Empty(Blocks.Unconfirmed(On("hit", "", Give("heal", ("much", "{amount}")))));
+        Assert.Contains(Blocks.Unconfirmed(On("hit", "", Give("say", ("what", "{file}")))), said => said.StartsWith("{file} given to a function", StringComparison.Ordinal));
         Assert.Empty(Blocks.Unconfirmed(On("link-blocks", "", Give("say", ("what", "{hearts}")), Give("say", ("what", "{magic}")))));
         Assert.Empty(Blocks.Unconfirmed(Map(Give("heal", ("much", "1")))));
         Assert.Equal(RowBadge.Proven, Blocks.BadgeOf(Heal));

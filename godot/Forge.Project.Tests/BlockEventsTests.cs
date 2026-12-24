@@ -510,7 +510,7 @@ public sealed class BlockEventsTests : IDisposable
         Assert.Equal(["eq", "ne"], Blocks.OpsFor("event.with"));
         // A name not on the list is an error that names the list; a hole in the log reads the field.
         var sword = bombed with { And = [new BlockCondition("event.with", "", "eq", "sword")] };
-        Assert.Contains(Blocks.ProblemsOf(sword), item => item.Contains("one of smallWeapon, largeWeapon") && item.EndsWith("not sword."));
+        Assert.Contains(Blocks.ProblemsOf(sword), item => item.Contains("such as Weapon_Sword_Master or smallWeapon") && item.EndsWith("not sword."));
         Assert.Contains(Blocks.ProblemsOf(bombed with { And = [new BlockCondition("event.kind", "", "eq", "link")] }), item => item.Contains("one of player, other"));
         var logged = Blocks.NewRow("link-hit", "", null) with { Then = [Blocks.Log("hit with {with} by {kind}")] };
         Assert.Contains("log.info(`hit with ${e.damageType} by ${e.sourceKind}`);", Blocks.Compile([logged]).Whole());
@@ -519,6 +519,102 @@ public sealed class BlockEventsTests : IDisposable
         Assert.Equal(18, BlockEvents.HitWith.Select(item => item.Name).Distinct().Count());
         Assert.Equal("the Bow's arrows: fire and light arrows too", BlockEvents.HitWithNote("arrow"));
         Assert.Null(BlockEvents.HitWithNote("Arrow"));
+    }
+
+    static BlockRow HitBy(string with, string op = "eq") => Blocks.NewRow("hit", "", null) with
+    {
+        And = [new BlockCondition("event.with", "", op, with)], Then = [Blocks.Log((op == "ne" ? "not " : "") + with)],
+    };
+
+    /// <summary>The list has every item of Link's that deals damage, by the names the other blocks use, and each is told from the rest of its kind.</summary>
+    [Fact]
+    public void WhatAHitWasDealtWithCanBeAnItem()
+    {
+        // Each sword the equipment blocks know is one, so a sword added there has to be added here.
+        foreach (var sword in BlockValues.Equipment.Where(item => item.Slot == "weapon")) Assert.Contains(BlockEvents.HitItems, item => item.Name == sword.Name);
+        Assert.Equal(BlockEvents.HitItems.Length, BlockEvents.HitItems.Select(item => item.Code).Distinct().Count());
+        foreach (var item in BlockEvents.HitItems)
+        {
+            Assert.NotNull(BlockEvents.HitWithNote(item.Kind));
+            var row = HitBy(item.Name);
+            Assert.Empty(Blocks.ProblemsOf(row));
+            Assert.Contains("hit with " + item.Name, Blocks.StatusesOf(row).Where(said => said.Status == BlockStatus.Preview).Select(said => said.What));
+            Assert.Contains("  if (" + "(" + item.Code + ")" + ") {", Blocks.Compile([row]).Text);
+            Assert.Contains(BlockEvents.HitThings, thing => thing.Name == item.Name);
+        }
+        Assert.Contains("import { worn } from", Blocks.Compile([HitBy("Weapon_Sword_Master")]).Text);
+        Assert.DoesNotContain("longshot/items", Blocks.Compile([HitBy("Weapon_Sword_Master")]).Whole());
+        Assert.Contains("if (!(e.damageType === \"hammer\" && e.sourceKind === \"player\")) {", Blocks.Compile([HitBy("Item_Hammer", "ne")]).Text);
+        // A sword of a mod's own may be small or large; a kind of damage is tested as it was.
+        Assert.Contains("(e.damageType === \"smallWeapon\" || e.damageType === \"largeWeapon\") && e.sourceKind", Blocks.Compile([HitBy("Weapon_Sword_Mine")]).Text);
+        Assert.Contains("  if (e.damageType === \"smallWeapon\") {", Blocks.Compile([HitBy("smallWeapon")]).Text);
+        // On a damage rule: a bomb is named by what hit, a sword's rule is there while Link wears it.
+        string Rule(string with, string from = "") => Blocks.Compile([], [new DamageBlock("dealt", "", from, "2", "", "", "", With: with)]).Whole();
+        Assert.Contains("damageDealt.add({\n  scale: 2,\n  where: { sourceKind: \"player\", source: { type: \"Item_Bombchu\" }, damageType: \"bomb\" },\n});", Rule("Item_Bombchu"));
+        Assert.Contains("onlyWhile(() => worn(\"Weapon\") === \"Weapon_Sword_Biggoron\", () => damageDealt.add({\n  scale: 2,\n  where: { sourceKind: \"player\", damageType: \"largeWeapon\" },\n}));",
+            Rule("Weapon_Sword_Biggoron"));
+        Assert.DoesNotContain("onlyWhile", Rule("Item_Hammer", "Player"));
+        var not = new DamageBlock("taken", "", "Enemy_Octorok", "2", "", "", "", With: "Item_Bomb");
+        Assert.Contains(Blocks.ProblemsOf(not), item => item.Contains("that is Link's"));
+        Assert.Equal(RowBadge.Preview, Blocks.BadgeOf(not with { From = "" }));
+        Assert.NotEmpty(Blocks.ProblemsOf(not with { From = "", With = "Weapon_Sword_Mine" }));
+    }
+
+    [LongshotFact]
+    public void TheItemAHitWasDealtWithIsToldInLongshotsFakeGame()
+    {
+        string program = LongshotFactAttribute.Program();
+        var rows = BlockEvents.HitItems.Select(item => HitBy(item.Name)).Append(HitBy("Weapon_Sword_Master", "ne")).ToList();
+        rows.Add(Blocks.NewRow("link-blocks", "", null) with
+        {
+            And = [new BlockCondition("boots", "", "eq", "Armor_Adult_HoverBoot"), new BlockCondition("mask", "", "eq", "none")], Then = [Blocks.Log("on: {boots} {mask}")],
+        });
+        DamageBlock Twice(string with, string by) => new("dealt", "", "", by, "", "", "", With: with);
+        Blocks.Save(_project, rows, [Twice("Weapon_Sword_Kokiri", "2"), Twice("Weapon_Sword_Biggoron", "3"), Twice("Item_Bombchu", "4")]);
+        var check = ScriptCheck.Run(program, _project, "local/test");
+        Assert.True(check.Ran && check.Ok, string.Join("; ", check.Problems.Select(item => $"{item.File}:{item.Line} {item.Text}")));
+        RunInFakeGame(program, """
+            export default {
+              "tells the items apart": { fake: true, run: async (game, assert) => {
+                game.enterMap("test-field").setPlayer({ position: { x: 0, y: 0, z: 0 } }).setEquipment("weapon", "Weapon_Sword_Kokiri")
+                  .setEquipment("boots", "Armor_Adult_HoverBoot", { worn: true })
+                  .setEquipment("accessory", "Armor_Child_Mask_Bunny", { worn: false });
+                game.setActor("e", { type: "Enemy_Stalfos", file: "Enemy_Stalfos", life: 500, maxLife: 500 });
+                game.setActor("bomb", { type: "Item_Bomb", file: "Item_Bomb" }).setActor("chu", { type: "Item_Bombchu", file: "Item_Bombchu" });
+                // (who threw a bomb: the fake game takes no "Player" for it, but an actor of his type)
+                game.setActor("thrower", { type: "Player", file: "Player" });
+                await game.frames(3);
+                const hit = async (damageType, more = {}) => {
+                  const from = game.logs.length;
+                  const dealt = game.damage({ target: "e", hit: 1, sourceKind: "player", source: "Player", owner: "Player", damageType, ...more }).hit;
+                  await game.frames(3);
+                  return [dealt, ...game.logs.slice(from).map((l) => l.text)];
+                };
+                const wear = async (sword) => { game.setEquipment("weapon", sword); await game.frames(4); };
+                const other = "not Weapon_Sword_Master";
+                assert.deepEqual(await hit("smallWeapon"), [2, "Weapon_Sword_Kokiri", other]);
+                assert.deepEqual(await hit("largeWeapon"), [1, "Item_DekuStick", other]);
+                assert.deepEqual(await hit("smallWeapon", { sourceKind: "other", source: "e", owner: "e" }), [1, other]);
+                await wear("Weapon_Sword_Master");
+                assert.deepEqual(await hit("smallWeapon"), [1, "Weapon_Sword_Master"]);
+                await wear("Weapon_Sword_Biggoron");
+                assert.deepEqual(await hit("largeWeapon"), [3, "Weapon_Sword_Biggoron", other]);
+                assert.deepEqual(await hit("bomb", { source: "bomb", owner: "thrower" }), [1, "Item_Bomb", other]);
+                assert.deepEqual(await hit("bomb", { source: "chu", owner: "thrower" }), [4, "Item_Bombchu", other]);
+                assert.deepEqual(await hit("slingshotBullet"), [1, "Weapon_Range_SlingShot", other]);
+                assert.deepEqual(await hit("hammer"), [1, "Item_Hammer", other]);
+                assert.deepEqual(await hit("fire"), [1, "Item_DinFire", other]);
+                assert.deepEqual(await hit("arrow"), [1, "Weapon_Range_Bow", other]);
+                game.setHeld("Item_Longshot", 0); await game.frames(2);
+                assert.deepEqual(await hit("hookshot"), [1, "Item_Hookshot", other]);
+                game.setHeld("Item_Longshot", 1); await game.frames(2);
+                assert.deepEqual(await hit("hookshot"), [1, "Item_Longshot", other]);
+                const from = game.logs.length;
+                game.guard({ target: "Player" }); await game.frames(4);
+                assert.deepEqual(game.logs.slice(from).map((l) => l.text), ["on: Armor_Adult_HoverBoot none"]);
+              } },
+            };
+            """);
     }
 
     /// <summary>
@@ -687,7 +783,7 @@ public sealed class BlockEventsTests : IDisposable
         // Seen in the owner's run (2026-12-05): Link's hits with body, others' with smallWeapon.
         Assert.Equal(RowBadge.Proven, Blocks.BadgeOf(octorokArrows));
         Assert.Empty(Blocks.Unconfirmed(octorokArrows));
-        Assert.Contains(Blocks.ProblemsOf(bombs with { With = "bombs" }), item => item.StartsWith("Hit with: one of smallWeapon"));
+        Assert.Contains(Blocks.ProblemsOf(bombs with { With = "bombs" }), item => item.StartsWith("Hit with: an item or a kind of damage"));
         // A rule saved without it loads with none, and keeps it once set.
         Blocks.Save(_project, [], [bombs]);
         Assert.Equal("bomb", Assert.Single(Blocks.Read(_project).AllRules).With);

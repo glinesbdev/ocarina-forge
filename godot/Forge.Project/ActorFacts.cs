@@ -40,11 +40,11 @@ public static class ActorFacter
 
     /// <summary>
     /// The weapons and attacks a damage rate is named by (<c>ExternalDamageParameters.DamageRates</c> is keyed by the
-    /// Murmur3 hash of each name). Five of the nineteen keys the files use have no known name and are not offered.
+    /// Murmur3 hash of each name). One of the nineteen keys the files use has no known name and is not offered.
     /// </summary>
     public static readonly string[] Weapons =
         ["SmallWeapon", "LargeWeapon", "ThrustWeapon", "Arrow", "Bomb", "Boomerang", "Hookshot", "Hammer", "Fire",
-         "Beam", "Shockwave", "Shield", "Body", "Bottle"];
+         "Beam", "Shockwave", "Shield", "Body", "Bottle", "SlingshotBullet", "Spike", "Impulse", "Durability"];
 
     static readonly Dictionary<(string Dump, string Actor), ActorFacts> Known = [];
 

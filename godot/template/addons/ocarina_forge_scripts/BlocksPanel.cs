@@ -615,7 +615,7 @@ public partial class BlocksPanel : HSplitContainer
                 {
                     Text = item.Value, SizeFlagsHorizontal = subject.Arg.Length > 0 ? SizeFlags.Fill : SizeFlags.ExpandFill,
                     CustomMinimumSize = new Vector2(ForgeUi.Px(90), 0),
-                    PlaceholderText = field?.Hint ?? subject.Id switch { "map" => "map", "age" => "child or adult", "hearts" or "max-hearts" => "hearts", "sword" or "shield" or "tunic" => "name, or none", _ => "number" },
+                    PlaceholderText = field?.Hint ?? subject.Id switch { "map" => "map", "age" => "child or adult", "hearts" or "max-hearts" => "hearts", "sword" or "shield" or "tunic" or "mask" or "boots" => "name, or none", _ => "number" },
                     TooltipText = field?.Tip ?? subject.Id switch
                     {
                         "map" => "The game's name for a map, such as KokiriForest_Child: pick one from the list.",
@@ -623,6 +623,7 @@ public partial class BlocksPanel : HSplitContainer
                         "hearts" or "max-hearts" => "In hearts, by quarters (2.5 is two and a half).",
                         "magic" => "In the game's magic points: a full meter read 480.",
                         "tunic" => "The game's name for his tunic, such as Armor_Adult_Goron: pick one from the list. none is his own, the Kokiri Tunic.",
+                        "mask" or "boots" => $"The game's name for the {subject.Id} he has on, such as {BlockValues.EquipmentFor(subject.Id)![0].Name}: pick one from the list. none is none on.",
                         "sword" or "shield" => $"The game's name for his {subject.Id}, such as {BlockValues.EquipmentFor(subject.Id)![0].Name}: pick one from the list. none is no {subject.Id}.",
                         _ => "A number.",
                     },
@@ -647,6 +648,8 @@ public partial class BlocksPanel : HSplitContainer
             else if (BlockValues.EquipmentFor(subject.Id) is not null) AttachEquipment(condition.Value, subject.Id, () => Commit(at), inputs);
             else if (field?.Choices is { } choices)
                 FlagSuggest.AttachNames(condition.Value, "ChoiceList", () => choices.Select(choice => (choice.Name, choice.Note, false)), () => Try(() => Commit(at)));
+            else if (subject.Id is "event.source" or "event.owner")
+                FlagSuggest.AttachNames(condition.Value, "DealerList", () => inputs().Concat(Dealers(subject.Id == "event.source", _rows[at].When.Kind)), () => Try(() => Commit(at)));
             else if (inputs().Any()) FlagSuggest.AttachNames(condition.Value, "InputList", inputs, () => Try(() => Commit(at)));
             // A new subject takes other comparisons and values, and a comparison may or may not take a number: draw again.
             condition.Subject.ItemSelected += chosen => Try(() => ChangeRow(at, r => r with
@@ -742,7 +745,7 @@ public partial class BlocksPanel : HSplitContainer
         more.AddThemeConstantOverride("separation", ForgeUi.Px(ForgeUi.Gap));
         bool full = Blocks.Tests(row.And).Count() >= Blocks.MostConditions;
         view.AddCondition = ForgeUi.Button(ForgeButtonKind.Secondary, "Add a condition", "Add",
-            "Also needs something to be true when the rule runs: a flag, the map, Link's age, hearts, rupees, magic, or an item he holds.", "AddCondition");
+            "Also needs something to be true when the rule runs: a flag, the map, Link's age, hearts, rupees, magic, what he wears, or an item he holds.", "AddCondition");
         view.AddCondition.Disabled = full;
         view.AddGroup = ForgeUi.Button(ForgeButtonKind.Secondary, "Add an either / or", "Add",
             "A group that is true when any one of its conditions is (or, if you choose, when all of them are): (A or B).", "AddGroup");
@@ -1034,13 +1037,16 @@ public partial class BlocksPanel : HSplitContainer
         view.With = new LineEdit
         {
             Text = rule.With, PlaceholderText = "with anything", SizeFlagsHorizontal = SizeFlags.ExpandFill,
-            TooltipText = "Only hits dealt with this, by the game's kinds of damage: smallWeapon for Link's sword, arrow for any arrow, "
-                + "bomb, and so on (pick one from the list). Empty means every hit.",
+            TooltipText = "Only hits dealt with this: an item of Link's, such as Weapon_Sword_Master or Item_Bomb, or one of the game's kinds of "
+                + "damage, such as smallWeapon for any one-handed sword or body for an enemy's blow (pick one from the list). Empty means every hit.",
         };
         always.Second.AddChild(view.From);
         always.Second.AddChild(view.Target);
         always.Second.AddChild(view.With);
-        FlagSuggest.AttachNames(view.With, "WithList", () => BlockEvents.HitWith.Select(item => (item.Name, item.Note, false)), () => Try(() => CommitRule(at)));
+        FlagSuggest.AttachNames(view.With, "WithList", () => BlockEvents.HitThings.Select(item => (item.Name, item.Note, false)), () => Try(() => CommitRule(at)));
+        FlagSuggest.AttachNames(view.From, "DealerList", () => Dealers(false, ""), () => Try(() => CommitRule(at)));
+        FlagSuggest.AttachNames(view.Target, "TargetList", () => _data.Actors.Where(actor => actor.Name.StartsWith("Enemy_", StringComparison.Ordinal)).Select(actor => (actor.Name, actor.Note, false)),
+            () => Try(() => CommitRule(at)));
         view.Panel.Body.AddChild(always);
 
         var then = new ForgeRow(ForgeRole.Then, "Then");
@@ -1131,6 +1137,8 @@ public partial class BlocksPanel : HSplitContainer
         then.First.AddChild(view.Property);
         view.Weapon = Choice(ActorFacter.Weapons, Math.Max(0, Array.IndexOf(ActorFacter.Weapons, tuning.Arg)),
             "The weapon or attack whose damage to the actor changes (its rate: 1 is the game's usual, 0 none, 2 double).");
+        for (int k = 0; k < ActorFacter.Weapons.Length; k++)
+            view.Weapon.SetItemTooltip(k, BlockEvents.HitWithNote(char.ToLowerInvariant(ActorFacter.Weapons[k][0]) + ActorFacter.Weapons[k][1..]) ?? "");
         view.Weapon.Name = "TuningWeapon";
         view.Weapon.Visible = property.Arg.Length > 0;
         then.Second.AddChild(view.Weapon);
@@ -1619,6 +1627,18 @@ public partial class BlocksPanel : HSplitContainer
 
         static string Text(double value) => Math.Round(value, 3).ToString("R", System.Globalization.CultureInfo.InvariantCulture);
     }
+
+    /// <summary>
+    /// Who can deal a hit, or (<paramref name="what"/>) what can hit: Link, his bombs, his sword at a block, and the enemies. Any
+    /// other type can be typed: an enemy's shot has a name of its own.
+    /// </summary>
+    IEnumerable<(string Name, string Note, bool Dim)> Dealers(bool what, string trigger) =>
+    [
+        ("Player", what && trigger is not ("blocks" or "link-blocks") ? "Link: a blow or a seed" : "Link", false),
+        .. !what ? [] : BlockEvents.HitItems.Where(item => item.Source.Length > 0 || (trigger is "blocks" && item.Name.StartsWith("Weapon_Sword_", StringComparison.Ordinal)))
+            .Select(item => (item.Name, item.Note, false)),
+        .. _data.Actors.Where(actor => actor.Name.StartsWith("Enemy_", StringComparison.Ordinal)).Select(actor => (actor.Name, actor.Note, false)),
+    ];
 
     /// <summary>Makes a box a searchable list of the game's items.</summary>
     void AttachItems(LineEdit box, Action commit, Func<IEnumerable<(string Name, string Note, bool Dim)>>? first = null) =>

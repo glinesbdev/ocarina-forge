@@ -331,8 +331,11 @@ public sealed class BlocksTests : IDisposable
     public void ItemsAreTheItemActorPacksAndADungeonItemNamesItsDungeon()
     {
         var items = Blocks.GameItemNames(["Pack/Actor/Item_Bomb.pack.zs", "Pack/Actor/Item_Bomb.pack", @"Pack\Actor\Item_BombBag_Large.pack.zs",
-            "Pack/Actor/Item_Dungeon_SmallKey.pack.zs", "Pack/Actor/Npc_Kokiri.pack.zs", "Pack/Actor/Item_.pack.zs", "Pack/Actor/Obj_Heart_Piece.pack.zs"]);
-        Assert.Equal(["Item_Bomb", "Item_BombBag_Large", "Item_Dungeon_SmallKey"], items);
+            "Pack/Actor/Item_Dungeon_SmallKey.pack.zs", "Pack/Actor/Npc_Kokiri.pack.zs", "Pack/Actor/Item_.pack.zs", "Pack/Actor/Obj_Heart_Piece.pack.zs",
+            "Pack/Actor/Weapon_Shield_Hylian.pack.zs", "Pack/Actor/Weapon_Range_Bow.pack.zs", "Pack/Actor/Weapon_PoeHyrule.pack.zs", "Pack/Actor/Armor_Child_Mask_Bunny.pack.zs"]);
+        // What Link holds under another name is one too (his shields, the Bow); a weapon that is not his, and a mask (lent), are not.
+        Assert.Equal(["Item_Bomb", "Item_BombBag_Large", "Item_Dungeon_SmallKey", "Weapon_Range_Bow", "Weapon_Shield_Hylian"], items);
+        Assert.Equal("the Hylian Shield", Blocks.ItemWords("Weapon_Shield_Hylian"));
         Assert.Equal("Bomb Bag Large", Blocks.ItemWords("Item_BombBag_Large"));
         Assert.True(Blocks.KnownItem("Item_Bomb", items));
         Assert.True(Blocks.KnownItem("Item_Dungeon_SmallKey_ForestTemple", items));

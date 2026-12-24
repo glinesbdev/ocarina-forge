@@ -281,7 +281,7 @@ public static partial class Blocks
     static bool Names(string hole, InputUse use) => hole switch
     {
         "item" or "now" or "was" or "blocker" => use.Kind is "item" or "worn",
-        "sword" or "shield" or "tunic" => use.Kind == "item" || use == new InputUse("worn", hole),
+        "sword" or "shield" or "tunic" or "mask" or "boots" => use.Kind == "item" || use == new InputUse("worn", hole),
         "file" or "source" or "owner" => use.Kind == "actor",
         "map" or "from" => use.Kind == "map",
         "flag" or "age" => use.Kind == hole,

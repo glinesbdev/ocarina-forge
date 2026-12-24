@@ -40,6 +40,11 @@ On Windows, `build.ps1`. Godot 4.7 .NET and the .NET 8 SDK are the prerequisites
 - Document everything new learned about the game or its file formats in `docs/formats.md`. Nothing should need to be rediscovered.
 - Keep docs up to date with every change: plans, how-to-run, and architecture docs.
 
+## Blocks
+
+- **Whenever a change adds or widens what Blocks can do** (a value, an item, an event's field, an action, or something Longshot now tells or takes), go through every other block before it is done and bring the ones it makes out of date up to date: the names and items its lists offer, its conditions, actions and log holes, function inputs, damage rules, load-time changes, tooltips, notes, limits and the docs. If a block can now offer the thing itself (Link's Master Sword) where it had a stand-in (`smallWeapon`), offer the thing, and keep what older projects saved working.
+- Say in the summary what was checked and what was brought up to date. Where a list mirrors one of Longshot's or another block's, a test compares the two (`TheRealBuildersTypesAgreeWithTheBlocks`, `WhatAHitWasDealtWithCanBeAnItem`), so that the next change cannot leave it behind.
+
 ## Legal and assets
 
 - Never commit Nintendo trademarks or game assets. Never commit baked, imported, generated, or cached output. Everything is read from the user's own game dump at runtime.

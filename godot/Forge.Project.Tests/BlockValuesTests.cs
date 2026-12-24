@@ -79,7 +79,7 @@ public sealed class BlockValuesTests
     {
         Assert.Equal(BlockValues.Readable.Select(value => value.Id), Blocks.Subjects.Select(subject => subject.Id));
         // (in the order the condition's choice has always shown them)
-        Assert.Equal(["flag", "map", "age", "hearts", "max-hearts", "rupees", "magic", "sword", "shield", "tunic", "item"], Blocks.Subjects.Select(subject => subject.Id));
+        Assert.Equal(["flag", "map", "age", "hearts", "max-hearts", "rupees", "magic", "sword", "shield", "tunic", "mask", "boots", "item"], Blocks.Subjects.Select(subject => subject.Id));
         Assert.Equal(BlockValues.All.Where(value => value.Readable).Select(value => value.Id).Order(StringComparer.Ordinal),
             BlockValues.Readable.Select(value => value.Id).Order(StringComparer.Ordinal));
         Assert.Equal(["eq", "ne"], Blocks.OpsFor("map"));

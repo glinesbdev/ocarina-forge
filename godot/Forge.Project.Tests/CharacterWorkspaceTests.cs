@@ -1047,6 +1047,29 @@ public sealed class CharacterWorkspaceTests : IDisposable
         					for node in walk(panel):
         						if node is PanelContainer and node.name == "Rule1":
         							rule_card = node
+        					# What a hit was dealt with offers Link's items by name, before the game's kinds of damage.
+        					var dealt_box = null
+        					for node in walk(rule_card):
+        						if node is LineEdit and node.placeholder_text == "from any type":
+        							node.text = ""
+        							node.text_submitted.emit("")
+        					await wait(5)
+        					for node in walk(panel):
+        						if node is LineEdit and node.placeholder_text == "with anything":
+        							dealt_box = node
+        					dealt_box.text = "master"
+        					dealt_box.text_changed.emit("master")
+        					var dealt_list = dealt_box.find_child("WithList", true, false).get_child(0)
+        					if dealt_list.item_count < 1 or not dealt_list.get_item_text(0).begins_with("Weapon_Sword_Master"):
+        						fail("the Master Sword is not offered for a hit: %d" % dealt_list.item_count)
+        					else:
+        						dealt_list.item_selected.emit(0)
+        						await wait(5)
+        						if not FileAccess.get_file_as_string("__PROJECT__/mod/src/blocks-main.generated.ts").contains('onlyWhile(() => worn("Weapon") === "Weapon_Sword_Master"'):
+        							fail("the rule is not for the Master Sword: " + FileAccess.get_file_as_string("__PROJECT__/mod/src/blocks-main.generated.ts"))
+        					for node in walk(panel):
+        						if node is PanelContainer and node.name == "Rule1":
+        							rule_card = node
         					var remove_rule = rule_card.find_child("Delete", true, false)
         					remove_rule.pressed.emit()
         					await wait(5)

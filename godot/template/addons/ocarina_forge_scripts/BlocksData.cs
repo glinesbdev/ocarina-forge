@@ -177,9 +177,10 @@ public partial class BlocksData : Node
                 var maps = MapSelection.Discover(dump)
                     .Select(choice => (Name: Blocks.GameMapName(choice.Banc), Note: $"{choice.Name} · {choice.Age}"))
                     .DistinctBy(map => map.Name).OrderBy(map => map.Name, StringComparer.Ordinal).ToList();
-                var items = Blocks.GameItemNames(dump.Files("Pack/Actor", "Item_*.pack*"))
+                var packs = dump.Files("Pack/Actor", "*.pack*").ToList();
+                var items = Blocks.GameItemNames(packs)
                     .Select(item => (Name: item, Note: Blocks.ItemWords(item))).ToList();
-                var every = Blocks.GameActorNames(dump.Files("Pack/Actor", "*.pack*"));
+                var every = Blocks.GameActorNames(packs);
                 var actors = every.Where(name => Blocks.SpawnKind(name) is not null)
                     .Select(name => (Name: name, Note: Blocks.SpawnKind(name)!)).ToList();
                 return ((List<(string Name, string Note)> Maps, List<(string Name, string Note)> Items, List<(string Name, string Note)> Actors,

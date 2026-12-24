@@ -71,6 +71,10 @@ public static partial class Blocks
         "flags.text(\"PlayerStatus.EquipWeapon\" / \"EquipShield\" / \"EquipArmor\") of longshot/game, read when the rule runs", "state.read",
         BlockStatus.Preview, "In Longshot's docs (v4.1.0 and later); not run by us. By the game's own names, such as Weapon_Shield_Hylian; "
         + "none for an empty slot, and for the tunic when he wears his own, the Kokiri Tunic.");
+    public static readonly BlockKind WornNow = new("worn-now", "Link's mask / boots is",
+        "items.equipmentWorn(\"accessory\" / \"boots\") of longshot/items and flags.text(\"PlayerStatus.EquipHeadArmor\" / \"EquipBoot\") of longshot/game",
+        "items.read", BlockStatus.Preview, "In Longshot's docs (v4.2.0 and later); not run by us. By the game's own names, such as "
+        + "Armor_Adult_HoverBoot; none while he has none on, also when some are assigned to the button.");
     public static readonly BlockKind EquipmentChanges = new("equipment-changes", "Link's equipment changes",
         "items.equipmentChanged.on(fn) of longshot/items", "items.read", BlockStatus.Preview,
         "In Longshot's docs; not run by us. Needs Longshot v4.2.0. Once for each of his sword, shield, tunic, mask or Lens of Truth, and boots "
@@ -207,7 +211,7 @@ public static partial class Blocks
 
     public static IReadOnlyList<BlockKind> Triggers { get; } =
         [FlagChanges, MapLoads, ItemGranted, EquipmentChanges, ActorAppears, ActorHit, LinkHit, ActorBlocks, LinkBlocks, ActorDefeated, FunctionRuns];
-    public static IReadOnlyList<BlockKind> Conditions { get; } = [NewValue, FlagIs, GameIs, LinkIs, MagicIs, EquipmentIs, ItemHeld];
+    public static IReadOnlyList<BlockKind> Conditions { get; } = [NewValue, FlagIs, GameIs, LinkIs, MagicIs, EquipmentIs, WornNow, ItemHeld];
     /// <summary>
     /// An actor's health or whether it is shown, on every actor of one actor file that is there when the rule runs
     /// (<c>actors.list({ file })</c>), within what the actor has: see <see cref="BlockProperties"/>.
@@ -270,6 +274,9 @@ public static partial class Blocks
     /// <summary>The most a spawn's limit takes: a mod has at most 64 actors it made at once (Longshot's limit).</summary>
     public const int MostSpawned = 64;
 
+    /// <summary>The most damage rules a mod has at once (Longshot's limit, by the types of nightly 1759).</summary>
+    public const int MostRules = 512;
+
     /// <summary>The kinds of place: id and the words the choice shows.</summary>
     public static readonly (string Id, string Words)[] PlaceKinds =
         [("link", "near Link"), ("point", "at a point of a map"), ("placement", "at a placed actor")];
@@ -318,6 +325,7 @@ public static partial class Blocks
         "map" or "age" => GameIs,
         "magic" => MagicIs,
         "sword" or "shield" or "tunic" => EquipmentIs,
+        "mask" or "boots" => WornNow,
         "item" => ItemHeld,
         _ => LinkIs,
     };
@@ -394,6 +402,8 @@ public static partial class Blocks
             if (SubjectsFor(row.When.Kind).FirstOrDefault(item => item.Id == test.Subject).Block is { } block)
                 yield return test.Subject == "shield" ? (BlockStatus.Proven, "Link's shield is",
                         "Run in a game by the owner (2026-12-23, Longshot nightly 1759): a rule for the Hylian Shield ran at his blocks with it.")
+                    : test.Subject == "event.with" && BlockEvents.HitItemOf(test.Value.Trim()) is { } item
+                        ? (BlockStatus.Preview, "hit with " + item.Name, BlockEvents.HitItemNote)
                     : (block.Status, block.Title, block.Note);
         var fields = BlockEvents.For(row.When.Kind).Fields.Where(field => field.Testable).ToDictionary(field => field.Hole);
         foreach (string hole in row.Then.Where(action => action.Kind == "log")
@@ -408,8 +418,10 @@ public static partial class Blocks
         }
         foreach (string hole in LiveIn(row))
         {
-            // What the game has then was seen in a game; what an event brought (a hit's size, the item) not yet.
-            yield return HolesOf(row.When.Kind).Contains(hole)
+            // What the game has then and a hit's size were seen in a game; the rest of what an event brings not yet.
+            yield return hole == "amount" ? (BlockStatus.Proven, "{amount} given to a function",
+                    "Run in a game by the owner (2026-12-24): a rule on Link's hits gave a function the hit's size, for his hearts.")
+                : HolesOf(row.When.Kind).Contains(hole)
                 ? (BlockStatus.Preview, $"{{{hole}}} given to a function", "What the event brought: run in Longshot's fake game; not run in a game yet.")
                 : (BlockStatus.Proven, $"{{{hole}}} given to a function",
                     "Run in a game by the owner (2026-12-23): a rule on Link's block gave a function {hearts} and {magic}, for his hearts and rupees.");
@@ -506,6 +518,7 @@ public static partial class Blocks
         // Seen in an owner's run (2026-12-05): both sides, with a kind of damage, multiply, add, at least and at most.
         var parts = new List<string>();
         if (rule.Target.Trim().Length > 0) parts.Add("only hits to " + rule.Target.Trim());
+        if (BlockEvents.HitItemOf(rule.With.Trim()) is { } item) parts.Add($"hit with {item.Name}: {BlockEvents.HitItemNote}");
         if (ActionsOf(rule) is { } then)
             parts.AddRange(StatusesOf(then).Where(item => item.Status != BlockStatus.Proven).Select(item => $"{item.What}: {item.Note}"));
         return parts.Distinct().ToList();
@@ -771,10 +784,11 @@ public static partial class Blocks
     /// <summary>
     /// The game's items by the name the mod API takes and gives them (<c>items.grant</c>, <c>items.granted</c>): the
     /// name of the item's actor, such as <c>Item_Bomb</c>, read from the dump's actor packs (<c>Pack/Actor/Item_*.pack.zs</c>).
+    /// His swords, shields, tunics, boots, Bow and Slingshot are held by names of their own (<c>Weapon_Shield_Hylian</c>).
     /// </summary>
     public static List<string> GameItemNames(IEnumerable<string> packFiles) =>
         [.. packFiles.Select(file => System.IO.Path.GetFileName(file.Replace('\\', '/')).Split('.')[0])
-            .Where(name => name.StartsWith("Item_", StringComparison.Ordinal) && name.Length > "Item_".Length)
+            .Where(name => (name.StartsWith("Item_", StringComparison.Ordinal) && name.Length > "Item_".Length) || HeldGear.ContainsKey(name))
             .Distinct().Order(StringComparer.Ordinal)];
 
     /// <summary>
@@ -796,8 +810,13 @@ public static partial class Blocks
     public static string? SpawnKind(string actor) =>
         SpawnKinds.FirstOrDefault(entry => actor.StartsWith(entry.Prefix, StringComparison.Ordinal)).Kind;
 
+    /// <summary>What Link holds under another name than <c>Item_...</c>, with its words. (Masks are lent, so they are not here.)</summary>
+    static readonly Dictionary<string, string> HeldGear = BlockValues.Equipment.Where(item => item.Slot != "accessory")
+        .Select(item => (item.Name, item.Note)).Concat([("Weapon_Range_SlingShot", "the Slingshot"), ("Weapon_Range_Bow", "the Bow")])
+        .ToDictionary(item => item.Item1, item => item.Item2, StringComparer.Ordinal);
+
     /// <summary>The words shown beside an item's name: <c>Item_BombBag_Large</c> is "Bomb Bag Large".</summary>
-    public static string ItemWords(string item) => MapSelection.DisplayName(item.StartsWith("Item_", StringComparison.Ordinal) ? item[5..] : item);
+    public static string ItemWords(string item) => HeldGear.TryGetValue(item, out string? gear) ? gear : MapSelection.DisplayName(item.StartsWith("Item_", StringComparison.Ordinal) ? item[5..] : item);
 
     /// <summary>
     /// Whether a name is one of the items: the item itself, or a dungeon's item named with its dungeon after it, as the
@@ -988,8 +1007,11 @@ public static partial class Blocks
         if (rule.Side is not ("taken" or "dealt")) problems.Add("Choose whose hits the rule changes.");
         if (rule.From.Trim().Length > 0 && !TypeName.IsMatch(rule.From.Trim())) problems.Add("Who dealt it: a type name has letters, digits and _ only (or leave it empty for every hit).");
         if (rule.Target.Trim().Length > 0 && !TypeName.IsMatch(rule.Target.Trim())) problems.Add("Who is hit: a type name has letters, digits and _ only (or leave it empty).");
-        if (rule.With.Trim().Length > 0 && BlockEvents.HitWithNote(rule.With.Trim()) is null)
-            problems.Add($"Hit with: one of {string.Join(", ", BlockEvents.HitWith.Select(item => item.Name))} (or leave it empty for every hit).");
+        // (a rule is of one kind of damage, which a mod's own sword does not say)
+        if (rule.With.Trim().Length > 0 && !BlockEvents.HitThings.Any(item => item.Name == rule.With.Trim()))
+            problems.Add($"Hit with: an item or a kind of damage from the list, such as Weapon_Sword_Master or smallWeapon, not {rule.With.Trim()} (or leave it empty for every hit).");
+        else if (BlockEvents.HitItemOf(rule.With.Trim()) is { } item && rule.From.Trim() is { Length: > 0 } and not "Player")
+            problems.Add($"Hit with {item.Name}: that is Link's, so no hit from {rule.From.Trim()} is dealt with it. Choose a kind of damage, such as body.");
         var used = new[] { rule.Scale, rule.Add, rule.Min, rule.Max }.Count(text => text.Trim().Length > 0);
         if (used == 0) problems.Add("Say what the rule does to a hit: multiply it, add to it, or keep it above or below a number.");
         if (rule.Scale.Trim().Length > 0) CheckNumber(problems, "Multiply by", rule.Scale, 0, 1000);
@@ -1050,6 +1072,8 @@ public static partial class Blocks
             else if (!OpsFor(test.Subject).Contains(test.Op)) problems.Add("choose how it is compared.");
             else if (field.Number && !ValidNumber(value, out _)) problems.Add("the number to compare with is not a number.");
             else if (!field.Number && value.Length == 0) problems.Add($"name what {field.Words} is.");
+            else if (!field.Allows(value) && field.Hole == "with")
+                problems.Add($"{field.Words} is an item or a kind of damage from the list, such as Weapon_Sword_Master or smallWeapon, not {value}.");
             else if (!field.Number && !field.Allows(value))
                 problems.Add($"{field.Words} is one of {string.Join(", ", field.Choices!.Select(choice => choice.Name))}, not {value}.");
             else if (test.Subject == "event.blocker" && BlockValues.Equipment.FirstOrDefault(item => item.Name == value) is { Name: not null, Slot: not "shield" } other)
@@ -1073,7 +1097,7 @@ public static partial class Blocks
             case "age":
                 if (value is not ("child" or "adult")) problems.Add("Link's age is child or adult.");
                 return problems;
-            case "sword" or "shield" or "tunic":
+            case "sword" or "shield" or "tunic" or "mask" or "boots":
                 string example = BlockValues.EquipmentFor(test.Subject)![0].Name;
                 if (!TypeName.IsMatch(value)) problems.Add($"name the {test.Subject}, such as {example}, or none.");
                 else if (BlockValues.Equipment.FirstOrDefault(item => item.Name == value) is { Name: not null } known && known.Slot != BlockValues.SlotOf(test.Subject))
@@ -1334,6 +1358,7 @@ public static partial class Blocks
             return inner && item.Children.Count > 1 ? "(" + text + ")" : text;
         }
         string value = item.Value.Trim();
+        if (item.Subject == "event.with" && BlockEvents.HitItemOf(value) is { } dealt) return (item.Op == "ne" ? "!" : "") + "(" + dealt.Code + ")";
         if (BlockEvents.AnyField(item.Subject) is { } field)
             return field.Number ? Check(field.Code, item.Op, value) : $"{field.Code} {(item.Op == "ne" ? "!==" : "===")} {NameCode(value)}";
         return item.Subject switch
@@ -1345,7 +1370,7 @@ public static partial class Blocks
             "max-hearts" => CheckCode("stat(\"maxLife\")", item.Op, Quarters(value)),
             "rupees" => Check("stat(\"rupees\")", item.Op, value),
             "magic" => Check("magic()", item.Op, value),
-            "sword" or "shield" or "tunic" => $"{BlockValues.HoleCode(item.Subject)} {(item.Op == "ne" ? "!==" : "===")} {NameCode(value)}",
+            "sword" or "shield" or "tunic" or "mask" or "boots" => $"{BlockValues.HoleCode(item.Subject)} {(item.Op == "ne" ? "!==" : "===")} {NameCode(value)}",
             _ => Check($"held({NameCode(item.Arg)})", item.Op, value),
         };
     }
@@ -1383,8 +1408,14 @@ public static partial class Blocks
         var tested = done.SelectMany(row => Tests(row.And)).Select(test => test.Subject)
             .Concat(done.SelectMany(ValueHolesOf).Select(BlockValues.HoleValue))
             .Concat(done.SelectMany(row => LiveIn(row).Where(hole => !HolesOf(row.When.Kind).Contains(hole))).Select(BlockValues.HoleValue)).ToHashSet();
+        // What tells the items hits are dealt with apart: the sword he wears, the arrow he has ready, whether he has the Longshot.
+        var dealtWith = done.SelectMany(row => Tests(row.And)).Where(test => test.Subject == "event.with").Select(test => test.Value)
+            .Concat(completeRules.Select(j => rules[j].With)).Select(name => BlockEvents.HitItemOf(name.Trim())?.Now ?? "").ToList();
+        bool readsReady = dealtWith.Any(now => now.Contains("ready(")), readsOn = tested.Overlaps(["mask", "boots"]),
+            holdsRules = completeRules.Any(j => BlockEvents.HitItemOf(rules[j].With.Trim()) is { Now.Length: > 0 });
         bool reads = tested.Contains("flag"), readsLink = tested.Overlaps(["hearts", "max-hearts", "rupees"]), readsMagic = tested.Contains("magic"),
-            readsItems = tested.Contains("item"), readsWorn = tested.Any(subject => BlockValues.SlotOf(subject) is not null || subject == "event.blocker")
+            readsItems = tested.Contains("item") || dealtWith.Any(now => now.Contains("held(")),
+            readsWorn = tested.Overlaps(["sword", "shield", "tunic", "event.blocker"]) || dealtWith.Any(now => now.Contains("worn("))
                 || done.Any(row => row.When.Kind == "link-blocks" && row.Then.Any(action => action.Kind == "log" && action.Text.Contains("{blocker}")) || LiveIn(row).Contains("blocker"));
         bool setsFlags = actions.Contains("set-flag"), spawns = actions.Contains("spawn"),
             setsLink = done.Any(row => row.Then.Any(action => action.Kind == "link" && !GivesRupees(action))),
@@ -1481,6 +1512,42 @@ public static partial class Blocks
                 "// How many of an item Link holds; none, or no save loaded, reads as 0.",
                 "function held(item: string): number {",
                 "  try { return items.held(item) ?? 0; } catch { return 0; }",
+                "}",
+                "",
+            ]);
+        if (readsOn)
+            help.AddRange(
+            [
+                "// The mask or boots Link has on now, by the game's own name: \"none\" while he has none on, \"unknown\" while the game",
+                "// cannot tell.",
+                "function putOnNow(slot: \"accessory\" | \"boots\"): string {",
+                "  try {",
+                "    const on = items.equipmentWorn(slot);",
+                "    if (on === null) return \"unknown\";",
+                "    return (on && flags.text(slot === \"boots\" ? \"PlayerStatus.EquipBoot\" : \"PlayerStatus.EquipHeadArmor\")) || \"none\";",
+                "  } catch { return \"unknown\"; }",
+                "}",
+                "",
+            ]);
+        if (readsReady)
+            help.AddRange(
+            [
+                "// Whether one of these is the item Link has ready now (on his item button).",
+                "function ready(...names: string[]): boolean {",
+                "  try { return names.some((name) => items.nativeItemSelected(name) === true); } catch { return false; }",
+                "}",
+                "",
+            ]);
+        if (holdsRules)
+            help.AddRange(
+            [
+                "// A damage rule names a kind of damage, not an item: one for an item is there only while Link has that item.",
+                "function onlyWhile(has: () => boolean, add: () => { remove(): boolean }) {",
+                "  let rule: { remove(): boolean } | null = null;",
+                "  update.on(() => {",
+                "    if (has() === (rule !== null)) return;",
+                "    if (rule) { rule.remove(); rule = null; } else rule = add();",
+                "  });",
                 "}",
                 "",
             ]);
@@ -1991,17 +2058,23 @@ public static partial class Blocks
             int from = code.Count + 1;
             code.Add(CleanName(rule.Name) is { Length: > 0 } name
                 ? $"// Damage rule {j + 1}, {name}: {Describe(rule)}." : $"// Damage rule {j + 1}: {Describe(rule)}.");
-            code.Add((rule.Side == "dealt" ? "damageDealt" : "damageTaken") + ".add({");
+            var item = BlockEvents.HitItemOf(rule.With.Trim());
+            bool held = item is { Now.Length: > 0 };
+            code.Add((held ? $"onlyWhile(() => {item!.Now}, () => " : "") + (rule.Side == "dealt" ? "damageDealt" : "damageTaken") + ".add({");
             if (rule.Scale.Trim().Length > 0) code.Add($"  scale: {Number(rule.Scale)},");
             if (rule.Add.Trim().Length > 0) code.Add($"  add: {Number(rule.Add)},");
             if (rule.Min.Trim().Length > 0) code.Add($"  min: {Number(rule.Min)},");
             if (rule.Max.Trim().Length > 0) code.Add($"  max: {Number(rule.Max)},");
             var where = new List<string>();
             if (rule.Target.Trim().Length > 0) where.Add($"target: {Quote(rule.Target.Trim())}");
-            if (rule.From.Trim().Length > 0) where.Add($"source: {{ owner: {Quote(rule.From.Trim())} }}");
-            if (rule.With.Trim().Length > 0) where.Add($"damageType: {Quote(rule.With.Trim())}");
+            var source = new List<string>();
+            if (item is { Source.Length: > 0 }) source.Add($"type: {Quote(item.Source)}");
+            if (rule.From.Trim().Length > 0) source.Add($"owner: {Quote(rule.From.Trim())}");
+            if (item is not null) where.Add("sourceKind: \"player\"");
+            if (source.Count > 0) where.Add($"source: {{ {string.Join(", ", source)} }}");
+            if (rule.With.Trim().Length > 0) where.Add($"damageType: {Quote(item?.Kind ?? rule.With.Trim())}");
             if (where.Count > 0) code.Add($"  where: {{ {string.Join(", ", where)} }},");
-            code.Add("});");
+            code.Add(held ? "}));" : "});");
             if (ActionsOf(rule) is { } then)
             {
                 // What else it does waits for the hit to land, with the rule's filters (a hit's first kind of damage is
@@ -2012,7 +2085,7 @@ public static partial class Blocks
                     : "{ type: \"Player\" }";
                 if (rule.Side == "dealt" && rule.Target.Trim().Length == 0) checks.Add("e.type !== \"Player\"");
                 if (rule.From.Trim().Length > 0) checks.Add($"e.ownerType === {Quote(rule.From.Trim())}");
-                if (rule.With.Trim().Length > 0) checks.Add($"e.damageType === {Quote(rule.With.Trim())}");
+                if (rule.With.Trim().Length > 0) checks.Add(item?.Code ?? $"e.damageType === {Quote(rule.With.Trim())}");
                 code.Add("actors.damaged.on((e) => {");
                 string indent = checks.Count > 0 ? "    " : "  ";
                 if (checks.Count > 0) code.Add($"  if ({string.Join(" && ", checks)}) {{");
@@ -2031,7 +2104,7 @@ public static partial class Blocks
         int flagCount = complete.Where(i => rows[i].When.Kind == "flag").Select(i => rows[i].When.Arg.Trim()).Distinct().Count();
         if (flagCount > WarnFlags)
             warnings.Add($"The blocks listen to {flagCount} flags. Longshot watches 256 at most, all mods together.");
-        if (completeRules.Count > 64) warnings.Add("A mod has at most 64 rules at once, damage rules included.");
+        if (completeRules.Count > MostRules) warnings.Add($"A mod has at most {MostRules} damage rules at once.");
         string helpers = "";
         if (help.Count > 0)
         {
