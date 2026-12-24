@@ -289,6 +289,7 @@ public sealed class CutscenesTests : IDisposable
         [
             Row("function", "show", [], Play("{which}"), Blocks.Log("{words}")) with { Inputs = [new BlockInput("which", "Old"), new BlockInput("words")] },
             Row("cutscene", "Old", [new BlockCondition("cutscene", "", "ne", "Old")], Play("Old"), given, Blocks.Log("Old")),
+            Row("moment", "Old", [new BlockCondition("event.moment", "", "eq", "Old")], Blocks.Log("Old")),
         ], [Blocks.NewRule() with { Then = [Play("Old")] }]);
         Assert.True(Blocks.RenameCutscene(_project, "Old", "New"));
         var kept = Blocks.Read(_project);
@@ -297,7 +298,36 @@ public sealed class CutscenesTests : IDisposable
         Assert.Equal(("New", "Old"), (kept.Rows[1].Then[1].Inputs!["which"], kept.Rows[1].Then[1].Inputs!["words"]));
         Assert.Equal("Old", kept.Rows[1].Then[2].Text);
         Assert.Equal("New", kept.AllRules[0].AllThen[0].Name);
+        Assert.Equal(("New", "Old"), (kept.Rows[2].When.Arg, kept.Rows[2].And[0].Value));
         Assert.False(Blocks.RenameCutscene(_project, "Old", "New"));
+    }
+
+    [LongshotFact]
+    public void ARuleRunsAtAMomentOfACutsceneInLongshotsFakeGame()
+    {
+        string program = LongshotFactAttribute.Program();
+        var view = new CutView(new CutPoint(0, 3, 8), new CutPoint(0, 1, 0), 40);
+        Cutscenes.Save(_project, [new Cutscene("Walk", "", true, true, [], new CutTimeline("res://cutscenes/Walk.tscn", 2, [new CutKey(0, view)], [],
+            [new CutCue("moment", 0.5, Name: "early"), new CutCue("moment", 1, Name: "half way")], []))]);
+        Assert.Equal(["early", "half way"], Cutscenes.Moments(_project, "Walk").Select(item => item.Name));
+        Assert.Equal(2, Cutscenes.Moments(_project, "").Count);
+        Assert.Empty(Cutscenes.Moments(_project, "Other"));
+        Blocks.Save(_project,
+        [
+            Row("map", "", [], Play("Walk")),
+            Row("moment", "Walk", [new BlockCondition("event.moment", "", "eq", "half way")], Blocks.Log("{cutscene} reaches {moment}")),
+            Row("moment", "Other", [], Blocks.Log("another's")),
+        ]);
+        var check = ScriptCheck.Run(program, _project, "local/test");
+        Assert.True(check.Ran && check.Problems.Count == 0, string.Join('\n', check.Problems.Select(item => $"{item.File}:{item.Line} {item.Text}")));
+        FakeGame.Run(program, _project, Start + """
+            export default { "a rule hears a moment": async (game, assert) => {
+              game.enterMap("other"); await game.frames(5);
+              await start(game); await game.frames(200);
+              assert.deepEqual([said(game).filter((t) => t.includes("reaches") || t.includes("another")), game.faults], [["Walk reaches half way"], []]);
+              given(game, assert);
+            } };
+            """);
     }
 
     [LongshotFact]

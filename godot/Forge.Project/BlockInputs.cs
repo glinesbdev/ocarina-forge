@@ -99,7 +99,7 @@ public static partial class Blocks
         BlockRow Row(BlockRow row)
         {
             var made = MapBoxes(row, (text, use) => use.Kind == "cutscene" || (use.Kind == "passed" && IsCutscene(use.Of.Split('\n')[0], use.Of.Split('\n')[1])) ? New(text) : text);
-            if (row.When.Kind == "cutscene") made = made with { When = row.When with { Arg = New(row.When.Arg) } };
+            if (row.When.Kind is "cutscene" or "moment") made = made with { When = row.When with { Arg = New(row.When.Arg) } };
             if (row.When.Kind == "function" && row.Inputs is { } inputs)
                 made = made with { Inputs = [.. inputs.Select(input => IsCutscene(row.When.Arg, input.Name) ? input with { Value = New(input.Value) } : input)] };
             return made;
@@ -348,7 +348,7 @@ public static partial class Blocks
         string words = field.Words.Length > 0 ? field.Words : hole switch
         {
             "value" => "the flag's new value", "previous" => "the flag's value before", "flag" => "the flag", "map" => "the map",
-            "from" => "the map Link came from", "item" => "the item", "count" => "how many", "file" => "the actor's file", "key" => "the actor's key", "cutscene" => "the cutscene that ended", _ => hole,
+            "from" => "the map Link came from", "item" => "the item", "count" => "how many", "file" => "the actor's file", "key" => "the actor's key", "cutscene" => kind == "cutscene" ? "the cutscene that ended" : "the cutscene", _ => hole,
         };
         return !LifePoints(kind, hole) ? words : words + (uses.Any(use => use.Of == "hearts") ? ", in hearts" : ", in life points");
     }

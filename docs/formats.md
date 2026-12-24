@@ -492,6 +492,85 @@ So a persistent flag cannot be made this way on this build.
 
 On 2026-12-01 a mod exported by Forge gave `Npc_Hylia_Soldier_009_Child` of Hyrule Castle (position 175 of the static file, which had no condition) a `Presence`, with an `ops` `add` of `Actors/175/Presence`: a new bool flag that starts set, `IsNegation` true, `IsCheckLazy` false. The mod also added the flag. On Longshot `e58f22d68` the guard was **not in the game**: the owner saw no actor, collision, or interaction. The log shows the merged bank used and the map loaded. The same day, with `IsNegation` false and the flag still starting set, the owner saw him **there as normal**. So a condition added to a placement by position decides whether the game places it.
 
+### Writing an event flow
+
+`EventFlowWriter` (`Forge.Import`) writes a `BFEVFL` file from nothing. The layout was read from the game's files, and checked by building each of them again from what Forge's reader finds: **597 of 653 files with a flowchart come out byte for byte the same** (2026-12-24). 53 differ only in an actor's `+0x34`, and 3 in length (`Dm_SY_Get`, `LinkSleepInBed`, `Dm_SY_Ocarina`).
+
+- Header: version `00 04 00 00` at `+0x08`, `FF FE 03 00` at `+0x0C`, u16 at `+0x16` the first block's offset, u32 at `+0x18` the relocation table's offset, u32 at `+0x1C` the file's size, name dictionaries of the flowcharts and timelines at `+0x30` and `+0x40`.
+- Flowchart: u32 at `+0x04` the string pool's offset, counted from the flowchart; u16 at `+0x12` and `+0x14` all actions and all queries.
+- Actor: u16 at `+0x34` the entry point it belongs to, or `0xFFFF`; u16 at `+0x36` is 1.
+- Entry point: `+0x00` the list of sub-flow calls and u16 at `+0x18` its count. 24 bytes are kept free for each entry.
+- A switch's cases are written before its parameters. A parameter's texts follow the parameter, and are not in the pool. The pool is sorted by the names' bits, the lowest first, as the dictionaries are.
+- The relocation table lists a null pointer too for an actor's actions and queries, the header's timeline array, and an entry's `+0x00` and `+0x10`; it does not list one for missing parameters, or an item's `+0x08`. Its section is as long as the file up to the pool's end, rounded up to 2.
+- A fork's branches end with no next event (all 11,858 in the game do); the join is named by the fork only.
+
+**Seen in the game** (owner, 2026-12-24, nightly-1759): a flow written from nothing, with forks in it, was loaded and played to its end.
+
+### Steps a cutscene uses
+
+What the [Cutscenes tab](godot-project.md#the-cutscenes-tab) puts on a timeline becomes steps of the game's own actions, with the parameters the game gives them (names and types compared with every use in the dump, 2026-12-24). **Seen in the game in a flow of Forge's** (owner, 2026-12-24): Link put at a place, a character turning to Link, and lines beside them. The others were not.
+
+| What happens | A character's action | Link's action |
+|---|---|---|
+| Plays an animation | `EventPlayAS` (`ASName`, `ForceFadeInFrame` -1) | `EventPlayerPlayASForFlowchart` (`ASCommand`, `ForceFadeFrame` -1) |
+| Is put at a place | `EventWarpToTargetPosAndRot` (`Position`, `YAngle`) | `EventPlayerWarpToTargetPosAndRot` |
+| Walks to a place | `EventAIScheduleMoveToPos` (`Pos`, `Rot`, `ASName` `Walk`) | `EventPlayerMove` (`WorldPos`, `MoveSpeed`) |
+| Turns to someone or a place | `EventNPCTurnToTarget` | `EventPlayerTurnAndLook` |
+| Looks at someone or a place | `EventTriggerLookAtObject` | `EventTriggerPlayerLookAtObject` |
+| Looks ahead again | `EventTriggerRequestLookAtTheFront` | `EventTriggerPlayerRequestLookAtTheFront` |
+| Shows a mood | `EventTriggerChangeEmotion` (`EmotionType` 0 to 5) | |
+| Goes out of sight | `EventGoOffstageForUser` | the same |
+
+A character's `Target` is 0 for a point (`WorldPos`), 2 for Link, 3 for an actor by `ActorName` and `InstanceName`; Link's is 0 or 3. An angle is in degrees: 0 faces +z and 90 faces +x. An actor of an event has `EventMemberCreateMethod` 1 when the event makes it.
+
+| What happens | Actor | Action |
+|---|---|---|
+| A flag or a number | `GameDataActor` | the flag action of the game's flows, `EventTriggerSetGameDataInt`, `EventTriggerAddOrSubGameDataInt` (`GameDataName`, `Value`, `Index` -1) |
+| The picture fades | `UISystemActor` | `EventEventFadeOut`, `EventEventFadeIn` (`Color` 0 black, 1 white; `Length` 0 to 3) |
+| The camera shakes | `EventCamera` | `EventTriggerRequestCameraShake` (`Pattern`, `Power`) |
+| A sound, music | `SoundSystemActor` | `EventSoundStartSound` (`SLinkKey`), `EventTriggerStartBgmSimple`, `EventTriggerSoundStopBGM` (`BGMName`) |
+| The map's music | `SoundSystemActor` | `EventTriggerStopInGameBgm`, `EventTriggerStartInGameBgm` |
+| One number into another | `GameDataActor` | `EventTriggerCopyGameDataInt` (`SrcGameDataName`, `DstGameDataName`, both indices -1; 32 uses) |
+
+**Places that are only known as the event plays** (read on the dump, 2026-12-24; Forge writes them, not seen in the game). `EventWarpToTargetActor` (311 uses) puts a character beside another actor, and `EventPlayerWarpToTargetActor` (119) puts Link there: `TargetActorKind` 1, `ActorName`, `InstanceName`, `PositionOffset`, `YAngle`. With `OffsetBase` 1 the offset and the angle are in the target's own frame, with 0 in the world's. Someone who faces +z has their right at -x (Link's `Arm_*_R` bones are there, his toes at +z). The target is in the flow's actor list in 406 of 409 uses. The game's flows also make an invisible actor, `Dm_Locator`, to mark a place, and turn others to it. The walking steps take fixed points or the map's anchors only.
+
+### Which sounds an event knows
+
+Read on the 1.1.0 dump, 2026-12-24. Forge's cutscenes use it, and their sounds are heard in the game (owner, 2026-12-24).
+
+- `SLink2/slink2.Product.111.bslnk.zs` (magic `XLNK`, version 34) has 1,216 users: characters, objects, pieces of music, and events. Each has its own list of names it can play a sound by.
+- **Layout, as far as it is read:** u32 number of users at 0x48; u64 start of the names (zero-ended texts) at 0x58; at 0x60 the CRC-32 of each user's name, sorted, then for each a u64 start of its data. In a user's data, an entry of its list of calls has the u32 place of its name in the names, 24 bytes on the CRC-32 of that name, and 32 bytes on the u32 place of its asset. An entry has 48 bytes.
+- **An asset:** behind the users is a list that begins with its own u32 size (2,456), and the assets are behind that. Each is a u64 whose bits say which values it has, then a u32 for each: a kind in the high byte, and in the low 24 bits a number or a text's place in the names. One of the texts is the file, `Sound/Resource/Stream/<file>.bwav`. A name that chooses among several has none of its own.
+- **The file** (`BWAV`): u16 number of channels at 0x0E, and 0x4C bytes for each channel from 0x10: u16 kind (1 is the 4-bit DSP ADPCM), u32 samples a second at +4, u32 samples at +8, 16 factors (s16) at +0x10, u32 start at +0x30, u32 loop end at +0x3C (all ones for none).
+- **`EventSoundSetting` goes with it.** `IgonreStartProc` (`IsEnabledStartProc` false) is in 63 rows, and none of them has `IsCreateSLink`. Of the 240 that do, 133 have `Default` and 32 `IgnoreDuckingOnFlowchart`; 34 have no such field.
+- **An event's user is `Event_` and a name.** The name is `SLinkUserName` in the event row's `EventXLinkSetting`, or the row's own name when that is empty. `IsCreateSLink` says whether the event has one: 240 of 2,380 rows do, and 28 of them name another's (`Dm_DeathMtTrail_0006` uses `Dm_DeathMtTrail_0005`'s). 182 such lists have a sound.
+- `EventSoundStartSound` gives a `SLinkKey`. Of the 90 the game's events give, 81 are in the list of an event, most (`KokiriSword_Get`) in one only. The other 9, such as `DoorClose`, are in no event's.
+- The sound data goes by the same name: `Sound/Resource/Event_<name>.bars.zs`.
+- **Music** (`BGMName`) is in one table for all, `Sound/Bgm/bgm.Product.*.byml`, whose `SLinkUserName` and a node's `Key` lead to the file in the same way. All 52 rows without an entry point whose flow starts music list it in `BgmNameList` of `GameAnalyzedEventInfo`.
+
+### The camera's angle in an event
+
+`EventMoveToTargetPosCamera` of `EventCamera` (2,029 uses in the 1.1.0 dump's events) has the vertical angle in `TargetFovy`, 50 in about half of them, with `FovySetType` 0 nearly always and the time of the move in `MoveTime`. Longshot (nightly-1759) gives a mod's camera override its place and direction during an event, but not its angle: its lens step leaves event cameras out.
+
+What its parameters mean is read from how the game's events use them (2026-12-24):
+
+| Parameter | Meaning |
+|---|---|
+| `FovySetType` | 0: `TargetFovy` is the angle itself. 1: it is added to the one there is |
+| `PosVectorSetType`, `AtVectorSetType` | What the camera's place and the point it looks at are counted from. 0: the map. 1: where they are now, so 0,0,0 keeps them. 3 and 4: the first and second actor of the step |
+| `MoveTime` | Frames, 30 a second. 0 is at once |
+| `StartAccelerateRate`, `EndRecelerateRate` | How softly the move begins and ends. 0 for both is taken to be an even move |
+
+About a dozen of the game's own steps change nothing but the angle (`Dm_WaterTemple_0021` over 41 frames, `FairySpirit_AppearPoint` to 55 degrees). Forge's cutscenes write such steps: type 1 with 0,0,0 for the place and the point, type 0 for the angle, and not waited for. **Seen in the game** (owner, 2026-12-24, nightly-1759): the angle as a cutscene begins and at a cut. Not seen yet: a move over time, and so whether it is even.
+
+### Link in an event
+
+`Player_Event` is Link. Who is not in an event stands frozen while it runs (seen with Link in a mod's cutscene that did not name him, 2026-12-24). The game's events put him in with a call of the flow `Common`, entry point `AirStartUp` (87 calls; 140 rows have `Common` in `SubFlowList`). It asks for his state (`EventQueryCheckPlayerState`), and then he waits on his feet (`EventPlayerWait`), stops in the air (`EventPlayerStopInAir`) or only takes part (`EventTriggerParticipateEvent`). Forge's cutscenes make the same call, and Link moves in them (seen by the owner, 2026-12-24).
+
+### Numbers in a text
+
+**A number in a text** is tag group 2, type 1: u16 length and the flag's ASCII name, `FF FF` (no index), and a last byte that is 0 in spoken lines and 1 in the screens' texts, as in `MiniGame_Score_ForMessage`.
+
 ## Registering and starting events
 
 Read on 2026-11-30 from the `v3.2.0` dump. What the game requires for an event to run is partly known ([the test of new rows](#new-rows-for-existing-entry-points)).
@@ -537,7 +616,9 @@ Every op applied. The tables kept their key order and their own rows, each new r
 | `TimelineFileName` | 90 | `Work/Event/EventFlow/<name>.evtm` |
 | `SubTimelineNames`, `TimelineFileNameSyncMovie`, `MovieFileName` | 87, 12, 229 | Further timelines, and a movie in `Event/Movie` |
 | `EventSettingComponentList` | 2,380 | How it runs, such as `NPCTalkNoPause` or `NPCNear`: a file in `Event/EventSetting/` naming game function, priority, and non-member settings, with a `$parent` |
-| `EventBaseSetting`, `EventSoundSetting`, `EventEffectSetting`, `EventXLinkSetting`, `ExtraResources`, `StartWaitFrame`, `EventFileType` | | Not looked into |
+| `EventXLinkSetting` | 2,380 | [Which sounds the event knows](#which-sounds-an-event-knows) (`SLinkUserName`), and the same for effects (`ELinkUserName`) |
+| `EventSoundSetting` | | A file in `Event/GameEventSoundSetting`: which of the map's sounds are lowered, and whether the sound system begins with the event |
+| `EventBaseSetting`, `EventEffectSetting`, `ExtraResources`, `StartWaitFrame`, `EventFileType` | | Not looked into |
 
 All 2,037 rows that name both a flowchart and an entry point resolve to that entry point in the newest file of that name. 282 name a flowchart and no entry point, and 61 name no flowchart.
 
@@ -1177,6 +1258,8 @@ Longshot's `content.model` does not list sampler slots, mask channels, or tint u
 
 When the shape index misses, Forge still uses the materials in the file. One material is that material. Several materials match only a shape whose name shares a token with the material. A missed index used to give every unmatched shape the first material whose image loaded. If the sampler list has no albedo, names are taken from shader-option strings, the shader-assign map, and `_Alb` strings in the file, and a name has to share a token with that material when the file has more than one material. Shader parameters that decode as floats or a texture SRT are not texture names. A float param whose name is a const colour, albedo colour, or base colour is a tint, and version 10 stores that on the material.
 
+**Hair without a picture** (2026-12-24). Hair materials have `ns_expression_evaluate_graph` `2979515529` (135 materials) and two colours, `ns_param_color0` and `ns_param_color1`. Link's as a child names `Player_Child_Hairs_Alb`, which is nowhere in the dump; only its masks are. Forge then draws it in the colour between the two. How the game mixes them is not known.
+
 **Tints** (read on the dump, 2026-12-22). Many pictures are pale because the material colours them: `CmnTex_Map_CityPartsRoofA_Alb`, a light grey slate, is on the red, brown, blue, and black roofs of Hyrule Castle Town. In a version-10 FMAT, `+0x10` points to the shader block. Its first pointer is a layout, with the parameter list at `+0x20` (24-byte entries: a name hash at `+0x08`, the value's offset at `+0x10` and type at `+0x12`, 15 being four floats), the dictionary of option names at `+0x40`, and the parameter count at `+0x4A`. The shader block's `+0x30` points to the option values as strings, `+0x38` to the 16-bit index of the option each value is for, and `+0x48` holds the count of values. The on/off options come first in that count, `+0x46` holds how many, and they are bits at `+0x28`. A material that sets every option of its layout has no index list (`+0x38` is 0): its values are in the order of the names. Of the 17,426 materials in the `Land_` models, more than 2,100 are like that, and Forge read none of their options until 2026-12-22, so the fountain and the dome of Hyrule Castle Town as seen from Hyrule Field were white. FMAT `+0x58` points to the parameter values. Names are 64-bit hashes; `Shader/ExternalBinaryString.bfres` has the hashes and the names in the same order. The hash itself was not identified.
 
 A material's colour is a small formula. `ns_albedo_select` 200 takes the result of operation 0, and `ns_expression_evaluate_graph` says which formula that is. These were first worked out from what their materials hold, then all seven were confirmed in the game's compiled shaders (see **Model shaders** below):
@@ -1716,6 +1799,15 @@ water lowered. The dynamic layer takes anything. Forge's export puts a new place
 dynamic one when it gets no row in the baked collision, unless it is linked or grouped with the static file's.
 
 
+## Animation states (`.asb`)
+
+The names a flow's `EventPlayAS` takes are states of the actor's animation state machine, a little-endian `ASB ` file of version 0x41B in its pack. `AnimationStates` (`Forge.Import`) reads which clips a state can play. It is the reader's need only; the rest of the file is not described. All 919 files of the dump read (2026-12-24): 13,514 of 14,391 states lead to a clip, and 262 of the 285 names the game's talks ask for are states. Link's are in `Player_Child.root.asb`.
+
+- u32 at `+0x0C` the number of states. Their records start at `+0x80`, 0x30 bytes each: the name's offset in the texts at `+0x00`, the first node's number at `+0x2C`.
+- u32 at `+0x14` the number of nodes, at `+0x18` their offset: 0x24 bytes each, a u16 kind and at `+0x08` the body's offset.
+- u32 at `+0x3C` the texts' offset.
+- A node of kind 3 is a clip, its name's offset at the body's `+0x04`. Others lead to more nodes: a list with a count byte, four more bytes, then u32 offsets of records, whose last word is the child's number. Where the list is in the body, and how many words a record has, by kind: 1 (`0x18`, 5), 2 (`0x18`, 3), 6 (`0x10`, 5), 7 (`0x1C`, 1), 8 (`0x18`, 3), 9 (`0x08`, 1), 14 (`0x24`, 3), 16 (`0x08`, 2), 17 (`0x24`, 5), 20 (`0x20`, 1), 21 (`0x18`, 1), 27 (`0x18`, 1).
+
 ## Longshot mod permissions
 
 Read on 2026-11-30 from `mod-api` `816d23549`: `game/modapi/schema/api.toml`, `game/crates/api/src/manifest`, `game/crates/api/src/loader/trust.rs`, and `permissions.md`, `manifest.md`, `scripting.md`, and `tools.md` in `docs/modding`. The local checkout is `e58f22d68`, which differs from that commit only in `builder/crates/build-core/src/files_windows.rs` and `host/hos_main.c`. Nothing here was tried in the game, and newer upstream commits were not read.
@@ -1799,9 +1891,9 @@ A banc actor is one `Actors` entry: `Gyaml`, `Hash` (u64), `Translate` and `Rota
 
 ### A mod's animation file (Longshot `mod anim`) and Godot's glTF
 
-Longshot's `mod anim` (`game/crates/modtool/src/anim.rs`, read at `main` `34c23bfc6`) writes a BFRES 10.4 with no model and FSKA clips of flags `0x2200` (`| 4` looping, one flag for the whole file). Bones are bound by name (bind index `0xffff`). Scale and translation are one curve each of x, y, z (bits 6-8 and 13-15; Hermite keys: a value and its slope), only where they move. **A rotation is one curve of whole quaternions** (bit 12, offset `0x20`). Frames are 1/32 frames in 16 bits. Forge's `FskaReader` reads the clip and bone names of such a file but **not that rotation curve**. A clip turning a bone 1 radian about y read back as rest and as an x wobble at half frames (2026-12-18), while the glTF it came from held the right quaternions. So Forge's read back of an export checks names only, and the clips are seen in Godot, not from the written file.
+Longshot's `mod anim` (`game/crates/modtool/src/anim.rs`, read at `main` `34c23bfc6`) writes a BFRES 10.4 with no model and FSKA clips of flags `0x2200` (`| 4` looping, one flag for the whole file). Bones are bound by name (bind index `0xffff`). Scale and translation are one curve each of x, y, z (bits 6-8 and 13-15; Hermite keys: a value and its slope), only where they move. **A rotation is one curve of whole quaternions** (bit 12, offset `0x20`). Frames are 1/32 frames in 16 bits. Forge's `FskaReader` reads the clip and bone names of such a file, and since 2026-12-24 that rotation curve too. A clip turning a bone 1 radian about y read back as rest and as an x wobble at half frames (2026-12-18), while the glTF it came from held the right quaternions. So Forge's read back of an export checks names only, and the clips are seen in Godot, not from the written file.
 
-**A bone says whether its rotation is a quaternion** (found 2026-12-19). In the game's own files, bit `0x00100000` of a bone animation's flags (the u32 at `+0x28`) is set on exactly the bones whose rotation is a quaternion: a quaternion base value, at most one rotation curve of four floats a key (curve flags `| 0x80`, target `0x20`), and the byte at `+0x2D` 4. A bone without it has Euler XYZ angles: a base of three angles and `1.0`, up to three curves (targets `0x20`, `0x24`, `0x28`), the byte 6. The clip's mode (`(flags >> 12) & 7`: 1 in the game's 16,658 ordinary clips, 2 in its 6,217 cutscene clips `Dm_*`) does not settle it: a mode-2 clip mixes both kinds of bone. `mod anim` writes every rotation the quaternion way but, before MagicBeanDev/Longshot#4344, without the bit, and the game turned those bones as Euler angles (a character tipped over; two runs, 2026-12-19). Forge's export sets the bit (`ActorAnimations.MarkQuaternions`). Forge's `FskaReader` still reads a mode-2 clip's Euler curves as quaternion parts, and the quaternion curve as cubic pairs, so it shows such clips wrong.
+**A bone says whether its rotation is a quaternion** (found 2026-12-19). In the game's own files, bit `0x00100000` of a bone animation's flags (the u32 at `+0x28`) is set on exactly the bones whose rotation is a quaternion: a quaternion base value, at most one rotation curve of four floats a key (curve flags `| 0x80`, target `0x20`), and the byte at `+0x2D` 4. A bone without it has Euler XYZ angles: a base of three angles and `1.0`, up to three curves (targets `0x20`, `0x24`, `0x28`), the byte 6. The clip's mode (`(flags >> 12) & 7`: 1 in the game's 16,658 ordinary clips, 2 in its 6,217 cutscene clips `Dm_*`) does not settle it: a mode-2 clip mixes both kinds of bone. `mod anim` writes every rotation the quaternion way but, before MagicBeanDev/Longshot#4344, without the bit, and the game turned those bones as Euler angles (a character tipped over; two runs, 2026-12-19). Forge's export sets the bit (`ActorAnimations.MarkQuaternions`). Forge's `FskaReader` reads both forms since 2026-12-24; before, it took a mode-2 clip's angles for quaternion parts and showed such clips wrong. They are not only `Dm_*`: Link's `Wait` is one. All 11,260 quaternion curves of the 1,509 animation files hold unit quaternions.
 
 Godot 4.7's glTF exporter (`GLTFDocument.AppendFromScene`) writes a `Skeleton3D`'s bones as glTF nodes, with no skin when no mesh uses them, and a bone track as a channel on that node. It renames a node whose name is taken: a bone `Root` under a scene root `Root` became `Root2`. So Forge's export root has a name no bone has. Godot's importer makes a `Skeleton3D` only of joints a skin binds. Joints of a file without a skin come in as plain `Node3D`s, and their tracks name the node path (`Root/Skl_Root/Spine`, no subname).
 

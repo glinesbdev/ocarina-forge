@@ -26,7 +26,7 @@ public sealed class CutsceneEventsTests : IDisposable
         [
             new Flowchart(CutsceneEvents.Flow, [new FlowActor("GameSystemActor", "", "", ["EventTalkWithSpeakerName"], [], [])],
             [
-                new ActionEvent(CutsceneEvents.FirstStep, -1, 0, "EventTalkWithSpeakerName",
+                new ActionEvent("Event5", -1, 0, "EventTalkWithSpeakerName",
                     [new("IsWaitEnd", true), new("SpeakerActor", "Somebody"), new("MessageId", CutsceneEvents.LineFile + ":Game")]),
             ], [new("CheckRestrictedDoor", 0, [])]),
         ], [])));
@@ -105,29 +105,29 @@ public sealed class CutsceneEventsTests : IDisposable
         Assert.Equal((key, CutsceneEvents.Event), (Json(result, "events1.json").GetProperty("rows")[0].GetProperty("key").GetString(),
             Json(result, "events0.json").GetProperty("rows")[0].GetProperty("from").GetString()));
 
-        // The steps are written last to first; followed from the check they are the flag, then each line between its two cues.
-        var steps = Json(result, "steps.json").GetProperty("flow").EnumerateArray().ToList();
-        Assert.Equal(("branch", CutsceneEvents.FirstStep, go), (steps[^1].GetProperty("op").GetString(), steps[^1].GetProperty("before").GetString(), steps[^1].GetProperty("flag").GetString()));
+        // The flag is taken back, then each line is said between its two cues.
+        var chart = Assert.Single(EventFlowReader.Read(result.Files.Single(file => file.Path == $"romfs/Event/EventFlow/{key}.bfevfl").Data).Flowcharts);
         var said = new List<string>();
-        for (string? at = steps[^1].GetProperty("then").GetString(); at is not null;)
+        for (int next = chart.EntryPoints[0].Event; next >= 0;)
         {
-            var step = steps.Single(item => item.GetProperty("id").GetString() == at);
-            var values = step.GetProperty("params");
-            said.Add(step.GetProperty("action").GetString() switch
+            var step = Assert.IsType<ActionEvent>(chart.Events[next]);
+            object? Value(string name) => step.Parameters.Single(item => item.Name == name).Value;
+            said.Add(step.Action switch
             {
-                "EventWait" => $"wait {values.GetProperty("Frames")}",
-                "EventTalkWithSpeakerName" => $"{values.GetProperty("SpeakerActor")} {values.GetProperty("MessageId")}",
-                _ => $"{values.GetProperty("GameDataName")} {values.GetProperty("Value")}",
+                "EventWait" => $"wait {Value("Frames")}",
+                "EventTalkWithSpeakerName" => $"{Value("SpeakerActor")} {Value("MessageId")}",
+                "EventMoveToTargetPosCamera" => $"angle {Value("TargetFovy")}",
+                _ => $"{Value("GameDataName")} {Value("Value")}",
             });
-            at = step.TryGetProperty("next", out var next) ? next.GetString() : null;
+            next = step.Next;
         }
         string king = "ForgeSpeaker_" + Murmur3.Hash32("The King").ToString("x8");
         Assert.Equal(
         [
-            $"{go} False", "wait 8", $"{cue} 1", $"{Who} {CutsceneEvents.LineFile}:{key}_00", $"{cue} 2",
-            "wait 22", $"{cue} 3", $"{king} {CutsceneEvents.LineFile}:{key}_01", $"{cue} 4", "wait 8", $"{cue} 5",
+            $"{go} False", "angle 40", "wait 8", $"{cue} 1", $"{Who} {CutsceneEvents.LineFile}:{key}_00", $"{cue} 2",
+            "wait 23", $"{cue} 3", $"{king} {CutsceneEvents.LineFile}:{key}_01", $"{cue} 4", "wait 8", $"{cue} 5",
         ], said);
-        Assert.Equal(["Two", "One {{a}}"], Json(result, "texts/USen/lines.json").GetProperty("texts").EnumerateArray().Select(op => op.GetProperty("text").GetString()));
+        Assert.Equal(["One {{a}}", "Two"], Json(result, "texts/USen/lines.json").GetProperty("texts").EnumerateArray().Select(op => op.GetProperty("text").GetString()));
         var name = Json(result, "texts/USen/names.json").GetProperty("texts")[0];
         Assert.Equal((king + "_Name", "The King"), (name.GetProperty("label").GetString(), name.GetProperty("text").GetString()));
 
@@ -181,9 +181,10 @@ public sealed class CutsceneEventsTests : IDisposable
         string key = CutsceneEvents.Key(_project, Meeting);
         Cutscene With(CutShot shot) => Meeting with { Shots = [shot, Meeting.Shots[1]] };
         var first = Meeting.Shots[0];
-        Assert.Equal(key, CutsceneEvents.Key(_project, With(first with { From = View(3), To = View(4), Blend = 0.5, Ease = "smooth" })));
+        Assert.Equal(key, CutsceneEvents.Key(_project, With(first with { From = View(3), Ease = "smooth" })));
         foreach (var other in new[]
         {
+            With(first with { To = View(4) }), // (the camera moves as the line ends, so there is that to wait for)
             With(first with { Seconds = 2 }), With(first with { Lines = [first.AllLines[0] with { Text = "Other" }] }),
             With(first with { Lines = [first.AllLines[0] with { Speaker = "" }] }), With(first with { Lines = [first.AllLines[0] with { Seconds = 0.25 }] }),
             With(first with { Lines = [.. first.AllLines, new CutLine("", "More", 0.8, 0.1)] }), Meeting with { Name = "Other" }, Meeting with { Map = "Other" },
@@ -221,14 +222,20 @@ public sealed class CutsceneEventsTests : IDisposable
         var inField = Meeting with { Map = "test-field" };
         // (the owner's: a line, a cut, then two lines that both start with the second shot)
         var together = inField with { Name = "Together", Shots = [inField.Shots[0], inField.Shots[1] with { Lines = [new CutLine("", "b", 0, 0.75), new CutLine("", "c", 0, 0.75)] }] };
-        Cutscenes.Save(_project, [inField, together]);
+        // (the owner's on the Animation panel: a glide that ends in a cut just as the first line's time does)
+        static CutKey Key(double time, double x) => new(time, new CutView(new CutPoint(x, 5, 0), new CutPoint(x, 5, 9)));
+        var training = new Cutscene("Training", "test-field", true, true, [], new CutTimeline("res://cutscenes/Training.tscn", 6,
+            [Key(0, 0), Key(2.998, 30), Key(3, 30), Key(3, 100), Key(6, 100)],
+            [new CutLine("", "a", 2.5, 2.5), new CutLine("", "b", 3, 2.5), new CutLine("", "c", 3, 2.5)], [], []));
+        var beside = training with { Name = "Beside", Timeline = training.Timeline! with { Lines = [.. training.Timeline.Lines.Select(line => line with { Meanwhile = true })] } };
+        Cutscenes.Save(_project, [inField, together, training, beside]);
         File.WriteAllText(Path.Combine(ModScripts.Path(_project), "mine.ts"), """
             import { cutscenes } from "./cutscenes.generated.ts";
             import { flagChanged } from "longshot/game";
             import log from "longshot/log";
             flagChanged.on(async (e) => {
               if (e.value === 3) cutscenes.stop();
-              else if (e.value) log.info(`answer ${await cutscenes.play(e.value === 2 ? "together" : "saria waits")}`);
+              else if (e.value) log.info(`answer ${await cutscenes.play(e.value === 5 ? "beside" : e.value === 4 ? "training" : e.value === 2 ? "together" : "saria waits")}`);
             }, { flag: "Go" });
 
             """);
@@ -239,6 +246,8 @@ public sealed class CutsceneEventsTests : IDisposable
         FakeGame.Run(program, _project, $$"""
             const GO = "{{CutsceneEvents.GoFlag(_project, inField)}}", CUE = "{{CutsceneEvents.CueFlag(_project, inField)}}";
             const GO2 = "{{CutsceneEvents.GoFlag(_project, together)}}", CUE2 = "{{CutsceneEvents.CueFlag(_project, together)}}";
+            const GO4 = "{{CutsceneEvents.GoFlag(_project, beside)}}", CUE4 = "{{CutsceneEvents.CueFlag(_project, beside)}}";
+            const GO3 = "{{CutsceneEvents.GoFlag(_project, training)}}", CUE3 = "{{CutsceneEvents.CueFlag(_project, training)}}";
             const start = async (game, known = true, which = 1) => {
               game.enterMap("test-field").setPlayer({ position: { x: 0, y: 0, z: 0 }, life: 12, maxLife: 12 });
               game.camera.set({ position: { x: 9, y: 9, z: 9 }, target: { x: 0, y: 0, z: 0 }, fov: 50 });
@@ -287,6 +296,32 @@ public sealed class CutsceneEventsTests : IDisposable
                 await next(1, 300); assert.equal(x(game), 0);
                 for (const n of [2, 3, 4, 5]) { await next(n, 200); assert.deepEqual([n, x(game), game.camera.view.overridden], [n, -5, true]); }
                 await next(6); await next(7, 3);
+                assert.deepEqual(said(game), ["answer finished"]);
+                given(game, assert);
+              },
+              "the camera stands still while a box is open": async (game, assert) => {
+                game.enterMap("test-field"); game.setFlag(GO3, 0); game.setFlag(CUE3, 0);
+                await start(game, true, 4);
+                game.setState({ mode: "movie" }); game.setFlag(GO3, 0); await game.frames(150);
+                const next = async (n, frames = 200) => { game.setFlag(CUE3, n); await game.frames(frames); };
+                await next(1, 600); assert.ok(x(game) > 25 && x(game) < 25.1, `with the box open it is at ${x(game)}`);
+                await next(2, 15); assert.ok(x(game) > 27 && x(game) < 28, `a quarter of a second after it is at ${x(game)}`);
+                await game.frames(20); assert.equal(x(game), 100);
+                for (const n of [3, 4, 5, 6]) { await next(n); assert.equal(x(game), 100); }
+                await next(7, 3);
+                assert.deepEqual(said(game), ["answer finished"]);
+                given(game, assert);
+              },
+              "a cut at the end of a line that all goes on beside waits for the player": async (game, assert) => {
+                game.enterMap("test-field"); game.setFlag(GO4, 0); game.setFlag(CUE4, 0);
+                await start(game, true, 5);
+                game.setState({ mode: "movie" }); game.setFlag(GO4, 0); await game.frames(150);
+                assert.ok(x(game) > 24 && x(game) < 26, `before the line it is at ${x(game)}`);
+                const next = async (n, frames = 200) => { game.setFlag(CUE4, n); await game.frames(frames); };
+                await next(1, 600); assert.ok(x(game) > 29 && x(game) <= 30, `with the box open it is at ${x(game)}`);
+                await next(2, 3); assert.equal(x(game), 100);
+                for (const n of [3, 4, 5, 6]) { await next(n); assert.equal(x(game), 100); }
+                await next(7, 3);
                 assert.deepEqual(said(game), ["answer finished"]);
                 given(game, assert);
               },

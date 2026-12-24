@@ -323,6 +323,16 @@ public static class BlockEvents
                 "finished: it played to its end; skipped: the player skipped it; stopped: a map load or one of the game's own events ended it.",
                 BlockStatus.Preview, "Run in Longshot's fake game, not in a game yet.",
                 [("finished", "it played to its end"), ("skipped", "the player skipped it"), ("stopped", "a map load, one of the game's own events or a script ended it")])]),
+        // (nor this: a key of the cutscene's timeline)
+        new("moment", "a cutscene reaches a moment", Blocks.CutsceneReaches, "cutscene", false, "cutscenes.reached.on((e) => {", "", "", "e.cutscene === {0}",
+            "When the cutscene {0} reaches a moment", "When a cutscene reaches a moment", "any cutscene",
+            "One of this mod's cutscenes. Test \"which moment\", or the rule runs at each. A moment is a key on the cutscene's timeline: Add, then Tell scripts and blocks, in the Cutscenes tab. "
+            + "The game takes no changes while its event plays: a change to a flag, Link or an actor waits for the cutscene to end. What is to change at the moment itself goes on the timeline.",
+            "{cutscene} reaches {moment}",
+            [new("moment", "e.moment", "which moment", false, "half way ...",
+                "The moment's name, as it is on the cutscene's timeline: pick one from the list.",
+                BlockStatus.Preview, "Run in Longshot's fake game, not in a game yet."),
+             new("cutscene", "e.cutscene")]),
         // (not an event of the game: a function of the mod's, made by Blocks.Compile and run by the "run" action)
         new("function", "a rule runs this function", Blocks.FunctionRuns, "function", true, "", "", "", "",
             "Function {0}", "New function", "function's name",

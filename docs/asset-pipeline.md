@@ -56,6 +56,8 @@ Without palette proof, Forge considers a shape-local binding only if every posit
 
 A mesh whose weights cannot be read is not bound to the skeleton. The build log names the shape.
 
+A clip whose rotation mode is 2 holds angles on most bones and quaternions on those with bone flag `0x100000`; the reader took the angles for quaternions until 2026-12-24, which bent the bones of 6,216 clips (Link stood curled up). Models with clips from before are imported again (`RigVersion` 3).
+
 FSKA clips land on an `AnimationPlayer` at 30 frames per second. That rate was not measured on a retail file. Loop follows flags bit 2. Cubic keys are sampled as Hermite and Godot then plays those samples linearly. `AnimationLocator` also opens `Model/<project>.anim.bfres` from the actor's `AnimationRef`, from the model name, from the actor name, and from those names plus `_Animation`. Tracks bind by bone name. Child Epona drops retargeted adult projects and adds `Dm_MelodyGet_Epona_Animal_Horse_Epona_Child`. The retarget scale in the child component is recorded and not applied. `romfs/AS/*.root.asb.zs` is not parsed. `Model/<X>_Animation.Skeleton.bfres` is not opened. `FMAA`, `FSHU`, bone visibility, and shape curves are not read.
 
 ## Actors and the field

@@ -53,6 +53,13 @@ public sealed class GameFlow
         return file.Flowcharts.Count == 1 ? new GameFlow(name, source.Path, file.Flowcharts[0]) : null;
     }
 
+    /// <summary>Whether the dump has a flow with an entry point of that name, for another flow to call.</summary>
+    public static bool Has(DumpFolder dump, string name, string entry)
+    {
+        try { return Load(dump, name)?.Chart.EntryPoints.Any(point => point.Name == entry) == true; }
+        catch (ImportException) { return false; }
+    }
+
     /// <summary>Why no patch can add anything to this flow, or null.</summary>
     public string? CannotChange =>
         HasFlagActor(actor => actor.Queries.Contains(FlowPatching.FlagQuery)) ? null

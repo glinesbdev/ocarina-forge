@@ -12,6 +12,7 @@ public static class MaterialTint
     const ulong Graph = 0x0D8A1BD2BF2C9D42;          // ns_expression_evaluate_graph
     const ulong SurfaceGraph = 0x7F4CB29D66246452;   // ns_overwrite_surface_graph
     const ulong OperandB = 0x462AA54FB388EA9E;       // ns_operation0_operand_b
+    const ulong Color0 = 0x68E131E72BCD91AD;         // ns_param_color0
     const ulong Color1 = 0xE647277D46E8C1D8;         // ns_param_color1
 
     /// <summary>One picture times the first vertex colour. The second has no such graph, and dirt that is left out.</summary>
@@ -21,8 +22,29 @@ public static class MaterialTint
     /// <summary>Two pictures, blended. <c>ns_param_color1</c> multiplies the lower one, <c>_a0</c>.</summary>
     static readonly HashSet<string> TwoPictures =
         ["4260383445", "1967602002", "2819834584", "2930859018", "241563724", "1953008850", "176268057", "1308668942"];
+    /// <summary>Hair: strands between two colours, which are the material's own.</summary>
+    const string Strands = "2979515529";
     const string FirstResult = "200", VertexColour = "300";
     const int Float4 = 15;
+
+    /// <summary>
+    /// The colour of hair whose picture is not among the game's files, as Link's as a child is not: between its two
+    /// colours. Linear. Null for any other material.
+    /// </summary>
+    public static Vec3? Hair(byte[] data, int material)
+    {
+        try
+        {
+            if (FmatParameters.Open(data, material) is not { } file || file.Option(Graph) != Strands
+                || file.Numbers(Color0, Float4) is not { } one || file.Numbers(Color1, Float4) is not { } other) return null;
+            var colour = new Vec3((one[0] + other[0]) / 2, (one[1] + other[1]) / 2, (one[2] + other[2]) / 2);
+            return colour is { X: >= 0 and <= 1, Y: >= 0 and <= 1, Z: >= 0 and <= 1 } ? colour : null;
+        }
+        catch (Exception error) when (error is ArgumentException or IndexOutOfRangeException)
+        {
+            return null;
+        }
+    }
 
     /// <summary>
     /// A version-10 material's tint: one colour for all of it, or whether its vertices hold it. Both are linear.

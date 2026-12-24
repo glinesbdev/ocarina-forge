@@ -472,6 +472,7 @@ public static class BfresReader
             }
             var view = Finish(name, binds, states);
             (view.Tint, view.VertexTint) = MaterialTint.Read(_data, at);
+            view.Hair = MaterialTint.Hair(_data, at);
             // A ground picture's alpha is its height, which is not where a see-through material is see-through.
             (string First, string Second) ground = view.Alpha == "opaque" ? GroundPictures.Read(_data, at) : ("", "");
             string Picture(string sampler)
@@ -1138,6 +1139,7 @@ public static class BfresReader
             {
                 Tint = tinted ? material!.Tint : null,
                 VertexTint = tinted && material!.VertexTint ? colours?.Select(colour => new Vec3(colour.X, colour.Y, colour.Z)).ToList() : null,
+                Hair = material?.Hair,
                 Metalness = tinted ? material!.Metalness : "",
                 Roughness = tinted ? material!.Roughness : "",
                 Mix = mix,
@@ -1200,6 +1202,7 @@ public static class BfresReader
         public bool DoubleSided { get; }
         public Vec3? Tint { get; set; }
         public bool VertexTint { get; set; }
+        public Vec3? Hair { get; set; }
         public MaterialMix? Mix { get; set; }
         public string Metalness { get; set; } = "";
         public string Roughness { get; set; } = "";

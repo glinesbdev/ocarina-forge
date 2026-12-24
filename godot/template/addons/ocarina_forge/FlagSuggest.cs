@@ -15,7 +15,7 @@ namespace OcarinaForge.Generated;
 /// </remarks>
 public static class FlagSuggest
 {
-    const int Most = 80;
+    const int Most = 120;
 
     /// <param name="catalog">Gives the flags as they are known now: the dump is read in the background.</param>
     /// <param name="chosen">Called after the box is filled by a choice.</param>
@@ -30,7 +30,8 @@ public static class FlagSuggest
     /// the game's maps. The order given is kept after the names that start with what is typed.
     /// </summary>
     /// <param name="listName">The list's node name (<c>FlagList</c>, <c>MapList</c>).</param>
-    public static void AttachNames(LineEdit box, string listName, Func<IEnumerable<(string Name, string Note, bool Dim)>> items, Action chosen)
+    /// <param name="also">More words a name is found by, such as the scenes a sound is in.</param>
+    public static void AttachNames(LineEdit box, string listName, Func<IEnumerable<(string Name, string Note, bool Dim)>> items, Action chosen, Func<string, string>? also = null)
     {
         var panel = new PanelContainer { Name = listName, TopLevel = true, ZIndex = 200, Visible = false, MouseFilter = Control.MouseFilterEnum.Stop };
         var list = new ItemList { CustomMinimumSize = new Vector2(460, 240), AllowReselect = true, FocusMode = Control.FocusModeEnum.None };
@@ -41,8 +42,9 @@ public static class FlagSuggest
         void Show()
         {
             string text = box.Text.Trim();
-            var matches = items().Where(item => text.Length == 0 || item.Name.Contains(text, StringComparison.OrdinalIgnoreCase))
-                .OrderBy(item => item.Name.StartsWith(text, StringComparison.OrdinalIgnoreCase) ? 0 : 1).Take(Most).ToList();
+            var matches = items().Where(item => text.Length == 0 || item.Name.Contains(text, StringComparison.OrdinalIgnoreCase)
+                    || also?.Invoke(item.Name).Contains(text, StringComparison.OrdinalIgnoreCase) == true)
+                .OrderBy(item => item.Name.StartsWith(text, StringComparison.OrdinalIgnoreCase) ? 0 : item.Name.Contains(text, StringComparison.OrdinalIgnoreCase) ? 1 : 2).Take(Most).ToList();
             list.Clear();
             names = [.. matches.Select(item => item.Name)];
             foreach (var item in matches)
