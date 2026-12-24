@@ -495,7 +495,7 @@ public static partial class ProjectEmitter
         if (material.AlbedoTexture is null)
         {
             var (r, g, b) = FlatColour.For(part.Material, part.Texture);
-            material.AlbedoColor = new Color(r, g, b);
+            material.AlbedoColor = part.Hair is { } hair ? new Color((float)hair.X, (float)hair.Y, (float)hair.Z).LinearToSrgb() : new Color(r, g, b);
             material.Transparency = BaseMaterial3D.TransparencyEnum.Disabled;
         }
         Save(material, path);

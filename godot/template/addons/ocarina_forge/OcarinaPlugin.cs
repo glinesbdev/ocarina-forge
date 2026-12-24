@@ -8,6 +8,9 @@ namespace OcarinaForge.Generated;
 [Tool]
 public partial class OcarinaPlugin : EditorPlugin
 {
+    /// <summary>The mod is about to be exported: what another of the plugins makes of the project's files has to be up to date.</summary>
+    internal static event Action? Exporting;
+
     Control? _dock;
     Control? _library;
     Control? _prefabs;
@@ -118,6 +121,7 @@ public partial class OcarinaPlugin : EditorPlugin
             try
             {
                 EditorInterface.Singleton.SaveAllScenes();
+                Exporting?.Invoke();
                 var result = LongshotExport.Export(projectDir, output, modId.Text.Trim());
                 foreach (string warning in result.Warnings) GD.PushWarning(warning);
                 bool wrote = result.Wrote;

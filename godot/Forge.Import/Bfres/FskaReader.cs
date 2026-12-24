@@ -92,6 +92,9 @@ public static class FskaReader
     const int CurveSize = 48;
     const int TranslateX = 0x10;
     const int RotateX = 0x20;
+    const uint BoneQuaternion = 0x100000;
+    /// <summary>A curve whose keys are whole quaternions, four floats each.</summary>
+    const int WholeTurn = 8;
 
     public static List<ImportedClip> ReadFile(byte[] data)
     {
@@ -134,14 +137,17 @@ public static class FskaReader
         if (boneCount is <= 0 or > 4096 || boneAt <= 0 || boneAt >= data.Length) return null;
         if (frames < 0) frames = 0;
         if (frames > 100000) frames = 100000;
-        bool euler = ((flags >> 12) & 7) == 1;
+        // 0: quaternions. 1: angles. 2: each bone says which, and most are angles.
+        uint turns = (flags >> 12) & 7;
+        bool euler = turns is 1 or 2;
         bool loop = (flags & 4) != 0;
         var bones = new List<ImportedBoneTrack>();
         for (int index = 0; index < boneCount; index++)
         {
             int bone = boneAt + index * BoneSize;
             if (bone + BoneSize > data.Length) break;
-            var track = Bone(data, bone, bindAt, index, euler);
+            bool quaternion = turns == 2 && (Bin.U32(data, bone + 40) & BoneQuaternion) != 0;
+            var track = Bone(data, bone, bindAt, index, euler && !quaternion);
             if (track is not null) bones.Add(track);
         }
         if (bones.Count == 0) return null;
@@ -198,6 +204,11 @@ public static class FskaReader
             float sx = pose.Sx, sy = pose.Sy, sz = pose.Sz;
             foreach (var curve in parsed)
             {
+                if (curve.Kind == WholeTurn)
+                {
+                    if (curve.Target == RotateX) (rx, ry, rz, rw) = curve.TurnAt(time);
+                    continue;
+                }
                 float value = curve.At(time);
                 switch (curve.Target)
                 {
@@ -291,6 +302,22 @@ public static class FskaReader
             return (2 * t3 - 3 * t2 + 1) * p0 + (t3 - 2 * t2 + t) * m0 + (-2 * t3 + 3 * t2) * p1 + (t3 - t2) * m1;
         }
 
+        /// <summary>The turn at a frame. Its keys can be up to a few frames apart, so it goes straight from one to the next.</summary>
+        public (float X, float Y, float Z, float W) TurnAt(float frame)
+        {
+            int hi = 0;
+            while (hi < Frames.Length - 1 && Frames[hi] < frame) hi++;
+            var b = Keys[hi];
+            if (hi == 0 || frame >= Frames[hi]) return (b[0], b[1], b[2], b[3]);
+            var a = Keys[hi - 1];
+            float t = (frame - Frames[hi - 1]) / Math.Max(Frames[hi] - Frames[hi - 1], 1e-6f);
+            float side = a[0] * b[0] + a[1] * b[1] + a[2] * b[2] + a[3] * b[3] < 0 ? -1 : 1;
+            float x = a[0] + (b[0] * side - a[0]) * t, y = a[1] + (b[1] * side - a[1]) * t;
+            float z = a[2] + (b[2] * side - a[2]) * t, w = a[3] + (b[3] * side - a[3]) * t;
+            float length = MathF.Sqrt(x * x + y * y + z * z + w * w);
+            return length < 1e-6f ? (a[0], a[1], a[2], a[3]) : (x / length, y / length, z / length, w / length);
+        }
+
         float Value(int index) => Offset + Keys[index][0] * Scale;
         float Slope(int index) => Keys[index].Length > 1 ? Keys[index][1] * Scale : 0;
         float SlopeIn(int index) => Keys[index].Length > 2 ? Keys[index][2] * Scale : Slope(index);
@@ -305,7 +332,7 @@ public static class FskaReader
         if (count is <= 0 or > 100000 || frameAt <= 0 || keyAt <= 0) return null;
         int frameType = flags & 3;
         int keyType = (flags >> 2) & 3;
-        int kind = (flags >> 4) & 7;
+        int kind = (flags >> 4) & 15;
         if (frameType == 3) return null;
         int elements = kind switch { 0 => 4, 1 => 2, _ => 1 };
         int frameStep = frameType == 0 ? 4 : 2;
@@ -317,6 +344,11 @@ public static class FskaReader
         bool compact = (flags & 0x4000) != 0;
         bool cubic = kind == 0;
         if (compact) elements = cubic ? 2 : 1;
+        if (kind == WholeTurn)
+        {
+            if (keyType != 0) return null;
+            elements = 4;
+        }
         int slopeHeader = compact && cubic && keyType != 0 ? 8 : 0;
         if ((long)keyAt + slopeHeader + (long)count * elements * keyStep > data.Length) return null;
         float frameScale = compact && (flags & 0x0400) != 0 ? Bin.F32(data, at + 32) : frameType == 1 ? 1f / 32f : 1f;

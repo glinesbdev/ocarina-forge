@@ -212,7 +212,7 @@ public static partial class Blocks
     /// <summary>A cutscene made in the Cutscenes tab (<see cref="Cutscenes"/>): playing one, one ending, and the one that plays.</summary>
     public static readonly BlockKind PlayCutscene = new("play-cutscene", "play a cutscene",
         "cutscenes.play(name) of the mod's cutscenes.generated.ts, over camera.override of longshot/camera", "camera.write", BlockStatus.Proven,
-        "Seen in a game run (2026-12-24, nightly-1759): a rule played one of two shots in Kokiri Forest, its three lines in the game's text box. It begins once the game is in play, on the map its views are of; the rule's other actions do not wait for it.");
+        "Seen in a game run (2026-12-24, nightly-1759): a rule played one of two shots in Kokiri Forest, its three lines in the game's text box. So were a timeline's turning to Link, sounds, fields of view and a camera that goes with someone. What else a timeline does (flags, fades...) is not seen in the game yet. It begins once the game is in play, on the map its views are of; the rule's other actions do not wait for it.");
     public static readonly BlockKind ActorAnimates = new("actor-animates", "an actor plays an animation",
         "actors.animated.on(fn, { file }) of longshot/actors", "actors.read", BlockStatus.Proven,
         "Seen in a game run (2026-12-24, nightly-1759): a hit on Obj_AttentionRock_A_02 ran its rule by the animation Damage. Each time the game asks the actor for an animation, by the game's name for it. "
@@ -220,12 +220,15 @@ public static partial class Blocks
     public static readonly BlockKind CutsceneEnds = new("cutscene-ends", "a cutscene ends",
         "cutscenes.ended.on(fn) of the mod's cutscenes.generated.ts", "camera.write", BlockStatus.Preview,
         "Run in Longshot's fake game, not in a game yet. For this mod's own cutscenes, not the game's.");
+    public static readonly BlockKind CutsceneReaches = new("cutscene-reaches", "a cutscene reaches a moment",
+        "cutscenes.reached.on(fn) of the mod's cutscenes.generated.ts", "camera.write", BlockStatus.Preview,
+        "Run in Longshot's fake game, not in a game yet. For this mod's own cutscenes, at the moments named on their timelines.");
     public static readonly BlockKind CutsceneIs = new("cutscene-is", "the cutscene playing is",
         "cutscenes.playing() of the mod's cutscenes.generated.ts, read when the rule runs", "camera.write", BlockStatus.Preview,
         "Run in Longshot's fake game, not in a game yet. For this mod's own cutscenes, not the game's; none when none plays.");
 
     public static IReadOnlyList<BlockKind> Triggers { get; } =
-        [FlagChanges, MapLoads, ItemGranted, EquipmentChanges, ActorAppears, ActorHit, LinkHit, ActorBlocks, LinkBlocks, ActorDefeated, ActorAnimates, CutsceneEnds, FunctionRuns];
+        [FlagChanges, MapLoads, ItemGranted, EquipmentChanges, ActorAppears, ActorHit, LinkHit, ActorBlocks, LinkBlocks, ActorDefeated, ActorAnimates, CutsceneEnds, CutsceneReaches, FunctionRuns];
     public static IReadOnlyList<BlockKind> Conditions { get; } = [NewValue, FlagIs, GameIs, LinkIs, MagicIs, EquipmentIs, WornNow, ItemHeld, CutsceneIs];
     /// <summary>
     /// An actor's health or whether it is shown, on every actor of one actor file that is there when the rule runs
@@ -888,7 +891,7 @@ public static partial class Blocks
             case "hit" or "link-hit" or "blocks" or "link-blocks" or "died":
                 if (arg.Length > 0 && !TypeName.IsMatch(arg)) problems.Add("An actor's file has letters, digits and _ only, such as Enemy_Octorok (or leave it empty for every actor).");
                 break;
-            case "cutscene":
+            case "cutscene" or "moment":
                 if (arg.Length > 0 && !Cutscenes.IsName(arg)) problems.Add("A cutscene's name has letters, digits, _ and spaces only (or leave it empty for any cutscene).");
                 break;
             case "function":

@@ -28,6 +28,8 @@ public sealed class ImportedPart
     public Vec3? Tint { get; set; }
     /// <summary>The same, per vertex, from 0 to 1.</summary>
     public List<Vec3>? VertexTint { get; set; }
+    /// <summary>Linear colour of hair, for when its picture is not among the game's files.</summary>
+    public Vec3? Hair { get; set; }
     /// <summary>
     /// Where the material is bare metal, and how rough it is, both in red. Empty for one with no metal on it. The base
     /// picture of a metal is nearly white, since what it reflects gives it its look.

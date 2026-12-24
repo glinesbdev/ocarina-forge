@@ -732,6 +732,37 @@ public class ImportTests
     }
 
     [Fact]
+    public void EachBoneOfAMixedClipSaysHowItTurns()
+    {
+        var data = LinearClip();
+        void U16(int at, ushort value) => System.Buffers.Binary.BinaryPrimitives.WriteUInt16LittleEndian(data.AsSpan(at), value);
+        void U32(int at, uint value) => System.Buffers.Binary.BinaryPrimitives.WriteUInt32LittleEndian(data.AsSpan(at), value);
+        void F32(int at, float value) => System.Buffers.Binary.BinaryPrimitives.WriteSingleLittleEndian(data.AsSpan(at), value);
+        U32(0x104, 0x2200);
+        // Angles: a quarter turn about X, with 1 after them as the game's files have.
+        System.Buffers.Binary.BinaryPrimitives.WriteUInt64LittleEndian(data.AsSpan(0x210), 0x3A0);
+        U32(0x228, 1 << 4);
+        F32(0x3A0, MathF.PI / 2);
+        F32(0x3AC, 1);
+        var angles = Assert.Single(Assert.Single(FskaReader.Read(data, 10)).Bones).Keys[0];
+        Assert.Equal(MathF.Sqrt(0.5f), angles.Rx, 4);
+        Assert.Equal(MathF.Sqrt(0.5f), angles.Rw, 4);
+
+        // A bone with the flag holds quaternions, and its one curve has whole ones: none, then a quarter turn about Y.
+        U32(0x228, 0x100000 | 1 << 4);
+        U16(0x290, 0x4081);
+        U32(0x294, 0x20);
+        U16(0x300, 0);
+        U16(0x302, 10 * 32);
+        for (int i = 0; i < 8; i++) F32(0x320 + i * 4, i switch { 3 => 1, 5 or 7 => MathF.Sqrt(0.5f), _ => 0 });
+        var keys = Assert.Single(Assert.Single(FskaReader.Read(data, 10)).Bones).Keys;
+        Assert.Equal(new[] { 0f, 10f }, keys.Select(key => key.Frame));
+        Assert.Equal((0f, 0f, 0f, 1f), (keys[0].Rx, keys[0].Ry, keys[0].Rz, keys[0].Rw));
+        Assert.Equal(MathF.Sqrt(0.5f), keys[1].Ry, 4);
+        Assert.Equal(MathF.Sqrt(0.5f), keys[1].Rw, 4);
+    }
+
+    [Fact]
     public void CompactFskaUsesUnsignedKeysAndSeparateFrameValueAndSlopeScales()
     {
         var data = LinearClip();

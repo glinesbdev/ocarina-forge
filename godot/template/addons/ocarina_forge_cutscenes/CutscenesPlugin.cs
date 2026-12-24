@@ -10,16 +10,44 @@ namespace OcarinaForge.Generated;
 [Tool]
 public partial class CutscenesPlugin : EditorPlugin
 {
+    public const string TabName = "Cutscenes";
+
     CutscenesWorkspace? _workspace;
+    /// <summary>Beside the 3D tab's own tools while a cutscene's scene is open: its camera is keyed where one looks.</summary>
+    HBoxContainer? _tools;
 
     public override void _EnterTree()
     {
         // (so a build in the editor can unload this code: OcarinaForge.Project.AssemblyUnload)
         OcarinaForge.Project.AssemblyUnload.Register();
         if (!HasMapProject()) return;
-        _workspace = new CutscenesWorkspace { Visible = false };
+        _workspace = new CutscenesWorkspace { Visible = false, SceneUndo = GetUndoRedo() };
         EditorInterface.Singleton.GetEditorMainScreen().AddChild(_workspace);
+        _tools = new HBoxContainer { Name = "CutsceneTools", Visible = false };
+        foreach (var (name, text, tip, cut) in new[]
+        {
+            ("KeyView", "Key the camera", "The cutscene's camera is at this view at the Animation panel's playhead", false),
+            ("CutView", "Cut here", "The cutscene's picture jumps to this view at the Animation panel's playhead", true),
+        })
+        {
+            var button = new Button { Name = name, Text = text, TooltipText = tip, Flat = true, Icon = ForgeUi.Icon("Camera3D") };
+            button.Pressed += () => _workspace?.KeyCamera(cut);
+            _tools.AddChild(button);
+        }
+        AddControlToContainer(CustomControlContainer.SpatialEditorMenu, _tools);
+        SceneChanged += Showing;
+        SceneSaved += Saved;
+        OcarinaPlugin.Exporting += CatchUp;
     }
+
+    void Showing(Node? root)
+    {
+        if (_tools is not null) _tools.Visible = CutsceneScene.Is(root);
+        _workspace?.Showing(root);
+    }
+
+    void Saved(string path) => _workspace?.Saved(path);
+    void CatchUp() => _workspace?.CatchUp();
 
     /// <summary>Asked as the editor adds the plugin, before <see cref="_EnterTree"/>. A models-only project has no mod to play one.</summary>
     public override bool _HasMainScreen() => HasMapProject();
@@ -36,7 +64,7 @@ public partial class CutscenesPlugin : EditorPlugin
         }
     }
 
-    public override string _GetPluginName() => "Cutscenes";
+    public override string _GetPluginName() => TabName;
 
     public override Texture2D _GetPluginIcon() =>
         EditorInterface.Singleton.GetEditorTheme().GetIcon("Camera3D", "EditorIcons");
@@ -53,6 +81,15 @@ public partial class CutscenesPlugin : EditorPlugin
 
     public override void _ExitTree()
     {
+        if (_tools is { } tools)
+        {
+            SceneChanged -= Showing;
+            SceneSaved -= Saved;
+            OcarinaPlugin.Exporting -= CatchUp;
+            RemoveControlFromContainer(CustomControlContainer.SpatialEditorMenu, tools);
+            tools.QueueFree();
+            _tools = null;
+        }
         _workspace?.Flush();
         _workspace?.QueueFree();
         _workspace = null;

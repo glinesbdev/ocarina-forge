@@ -75,7 +75,7 @@ public static class ProjectPlan
     /// How a rigged model's skeleton, skin, and clips are written. A model a project holds from before this version
     /// is imported again (see <see cref="Reuse"/>).
     /// </summary>
-    public const string RigVersion = "bfres-rig-binding-2";
+    public const string RigVersion = "bfres-rig-binding-3";
 
     /// <summary>
     /// How a model's colours and pictures are written. A model from before this version is imported again, whatever it is: its
