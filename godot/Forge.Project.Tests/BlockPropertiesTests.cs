@@ -118,6 +118,24 @@ public sealed class BlockPropertiesTests : IDisposable
     }
 
     [Fact]
+    public void ARuleForAHitOnWhatCannotBeHurtNamesTheAnimationToWaitFor()
+    {
+        Pack("Pack/Actor/Obj_Target.pack", new() { ["AI/T.root.ainb"] = SyntheticAinb.Write("OneShotASPlay", "ASCommand", "Damage"), ["AI/bad.ainb"] = [1, 2] });
+        var dump = DumpFolder.Open(_dump);
+        Assert.Equal(["Damage"], PlayedAnimations.Of(dump, "Obj_Target"));
+        Assert.Empty(PlayedAnimations.Of(dump, "Obj_None"));
+        Assert.Equal(["Damage", "DamageRoar"], PlayedAnimations.OfAHit(["DamageRoar", "Wait", "Damage"]));
+
+        var town = ActorFacter.Read(dump, Town);
+        Assert.Contains("\"which animation\" is Damage", PlayedAnimations.NeverHurt(town, "hit", ["Damage", "Wait"]));
+        Assert.DoesNotContain("which animation", PlayedAnimations.NeverHurt(town, "hit", ["Wait"]));
+        Assert.DoesNotContain("which animation", PlayedAnimations.NeverHurt(town, "died", ["Damage"]));
+        Assert.Contains("has no life to lose", PlayedAnimations.NeverHurt(ActorFacter.Read(dump, Rock), "hit", []));
+        Assert.Null(PlayedAnimations.NeverHurt(ActorFacter.Read(dump, Enemy), "hit", ["Damage"]));
+        Assert.Null(PlayedAnimations.NeverHurt(town, "blocks", ["Damage"]));
+    }
+
+    [Fact]
     public void AnActorHasOnlyWhatItsDataGivesItAndATownCharacterHasNoHealth()
     {
         var dump = DumpFolder.Open(_dump);

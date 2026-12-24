@@ -191,7 +191,7 @@ public static partial class Blocks
     public static string[] TargetsFor(string kind) =>
     [
         "every",
-        .. kind is "actor" or "hit" or "blocks" or "died" ? new[] { "event" } : [],
+        .. kind is "actor" or "hit" or "blocks" or "died" or "animation" ? new[] { "event" } : [],
         .. kind is "hit" or "link-hit" or "blocks" or "link-blocks" ? new[] { "dealer" } : [],
         "nearest", "near",
     ];
@@ -209,9 +209,24 @@ public static partial class Blocks
             + "main f11da3bc8, the agent driving the game over the control bridge, two Wolfoses at a time): the event's actor, who "
             + "dealt the hit, the nearest still standing and each within 30 metres each changed only their own.");
 
+    /// <summary>A cutscene made in the Cutscenes tab (<see cref="Cutscenes"/>): playing one, one ending, and the one that plays.</summary>
+    public static readonly BlockKind PlayCutscene = new("play-cutscene", "play a cutscene",
+        "cutscenes.play(name) of the mod's cutscenes.generated.ts, over camera.override of longshot/camera", "camera.write", BlockStatus.Proven,
+        "Seen in a game run (2026-12-24, nightly-1759): a rule played one of two shots in Kokiri Forest, its three lines in the game's text box. It begins once the game is in play, on the map its views are of; the rule's other actions do not wait for it.");
+    public static readonly BlockKind ActorAnimates = new("actor-animates", "an actor plays an animation",
+        "actors.animated.on(fn, { file }) of longshot/actors", "actors.read", BlockStatus.Proven,
+        "Seen in a game run (2026-12-24, nightly-1759): a hit on Obj_AttentionRock_A_02 ran its rule by the animation Damage. Each time the game asks the actor for an animation, by the game's name for it. "
+        + "Something that cannot be hurt is told no hits, but plays its hit animation.");
+    public static readonly BlockKind CutsceneEnds = new("cutscene-ends", "a cutscene ends",
+        "cutscenes.ended.on(fn) of the mod's cutscenes.generated.ts", "camera.write", BlockStatus.Preview,
+        "Run in Longshot's fake game, not in a game yet. For this mod's own cutscenes, not the game's.");
+    public static readonly BlockKind CutsceneIs = new("cutscene-is", "the cutscene playing is",
+        "cutscenes.playing() of the mod's cutscenes.generated.ts, read when the rule runs", "camera.write", BlockStatus.Preview,
+        "Run in Longshot's fake game, not in a game yet. For this mod's own cutscenes, not the game's; none when none plays.");
+
     public static IReadOnlyList<BlockKind> Triggers { get; } =
-        [FlagChanges, MapLoads, ItemGranted, EquipmentChanges, ActorAppears, ActorHit, LinkHit, ActorBlocks, LinkBlocks, ActorDefeated, FunctionRuns];
-    public static IReadOnlyList<BlockKind> Conditions { get; } = [NewValue, FlagIs, GameIs, LinkIs, MagicIs, EquipmentIs, WornNow, ItemHeld];
+        [FlagChanges, MapLoads, ItemGranted, EquipmentChanges, ActorAppears, ActorHit, LinkHit, ActorBlocks, LinkBlocks, ActorDefeated, ActorAnimates, CutsceneEnds, FunctionRuns];
+    public static IReadOnlyList<BlockKind> Conditions { get; } = [NewValue, FlagIs, GameIs, LinkIs, MagicIs, EquipmentIs, WornNow, ItemHeld, CutsceneIs];
     /// <summary>
     /// An actor's health or whether it is shown, on every actor of one actor file that is there when the rule runs
     /// (<c>actors.list({ file })</c>), within what the actor has: see <see cref="BlockProperties"/>.
@@ -230,7 +245,7 @@ public static partial class Blocks
         "a patch of the actor's data file (patches/blocks/...), a changed copy of it for what a patch cannot say", "content.patch",
         BlockStatus.Preview, "Longshot's typed patches (files.md); the values are the game's own files', checked per actor. Not run in a game.");
 
-    public static IReadOnlyList<BlockKind> Actions { get; } = [WriteLog, SetFlag, GiveItem, TakeItem, ChangeEquipment, Spawn, ChangeLink, ChangeMagic, ChangeActor, ChangeWorld, TuneActor, RunFunction];
+    public static IReadOnlyList<BlockKind> Actions { get; } = [WriteLog, SetFlag, GiveItem, TakeItem, ChangeEquipment, Spawn, ChangeLink, ChangeMagic, ChangeActor, ChangeWorld, TuneActor, PlayCutscene, RunFunction];
 
     /// <summary>The kinds a rule's trigger takes, in the order the choice shows them: kind id and the words after "When".</summary>
     /// (Read from the catalog when first asked for, not when this class is made: the catalog's events name this class's kinds.)
@@ -245,7 +260,7 @@ public static partial class Blocks
         ("take-item", "take an item from Link", TakeItem), ("spawn", "make an actor appear", Spawn),
         ("link", "change Link's", ChangeLink), ("actor", "change an actor's", ChangeActor),
         ("world", "turn a world state", ChangeWorld), ("equip", "change what Link wears", ChangeEquipment),
-        ("run", "run a function", RunFunction),
+        ("cutscene", "play a cutscene", PlayCutscene), ("run", "run a function", RunFunction),
     ];
 
     /// <summary>
@@ -254,10 +269,10 @@ public static partial class Blocks
     /// as the action it always was (<see cref="BlockValues.Change"/>).
     /// </summary>
     public static readonly (string Kind, string Words)[] ActionChoices =
-        [("log", "write to the log"), ("change", "change"), ("spawn", "make an actor appear"), ("run", "run a function")];
+        [("log", "write to the log"), ("change", "change"), ("spawn", "make an actor appear"), ("run", "run a function"), ("cutscene", "play a cutscene")];
 
     /// <summary>Where an action is in <see cref="ActionChoices"/>: every change of a value is "change".</summary>
-    public static int ChoiceOf(BlockAction action) => action.Kind switch { "log" => 0, "spawn" => 2, "run" => 3, _ => 1 };
+    public static int ChoiceOf(BlockAction action) => action.Kind switch { "log" => 0, "spawn" => 2, "run" => 3, "cutscene" => 4, _ => 1 };
 
     /// <summary>
     /// What of Link an action can change: id, the words the choice shows, and the limits checked in the editor (the game's own
@@ -327,6 +342,7 @@ public static partial class Blocks
         "sword" or "shield" or "tunic" => EquipmentIs,
         "mask" or "boots" => WornNow,
         "item" => ItemHeld,
+        "cutscene" => CutsceneIs,
         _ => LinkIs,
     };
 
@@ -602,7 +618,7 @@ public static partial class Blocks
         "link" => new BlockAction(kind, Name: "hearts", Number: "1", Op: "add"),
         "actor" => new BlockAction(kind, Name: "", Text: "health", Number: "1", Op: "sub"),
         "world" => new BlockAction(kind, Name: "openForest", Op: "on"),
-        "run" => new BlockAction(kind),
+        "run" or "cutscene" => new BlockAction(kind),
         "equip" => BlockValues.NewChange("shield"),
         "change" => BlockValues.NewChange("hearts"),
         _ => throw new ArgumentException("No such action: " + kind),
@@ -865,12 +881,15 @@ public static partial class Blocks
             case "equipment":
                 if (arg.Length > 0 && !TypeName.IsMatch(arg)) problems.Add("What he puts on has letters, digits and _ only, such as Weapon_Shield_Hylian (or leave it empty for any change).");
                 break;
-            case "actor":
+            case "actor" or "animation":
                 // Every actor of the game would be hundreds a map: the rule names one actor file.
                 if (!TypeName.IsMatch(arg)) problems.Add("Name the actor's file, such as Enemy_Octorok (letters, digits and _).");
                 break;
             case "hit" or "link-hit" or "blocks" or "link-blocks" or "died":
                 if (arg.Length > 0 && !TypeName.IsMatch(arg)) problems.Add("An actor's file has letters, digits and _ only, such as Enemy_Octorok (or leave it empty for every actor).");
+                break;
+            case "cutscene":
+                if (arg.Length > 0 && !Cutscenes.IsName(arg)) problems.Add("A cutscene's name has letters, digits, _ and spaces only (or leave it empty for any cutscene).");
                 break;
             case "function":
                 if (arg.Length == 0) problems.Add("Name the function.");
@@ -979,6 +998,10 @@ public static partial class Blocks
                 case "run":
                     if (action.Name.Trim().Length == 0) Say("name the function to run.");
                     break;
+                case "cutscene":
+                    if (action.Name.Trim().Length == 0) Say("name the cutscene to play.");
+                    else if (!Cutscenes.IsName(action.Name.Trim())) Say("a cutscene's name has letters, digits, _ and spaces only.");
+                    break;
                 case "world":
                     if (BlockProperties.World(action.Name) is not { } state) Say("choose the world's state.");
                     else if (state.Status == BlockStatus.LeftOut) Say($"\"{state.Words}\" is left out: {state.Note}");
@@ -1030,6 +1053,7 @@ public static partial class Blocks
     {
         _ when BlockEvents.AnyField(subject) is { } field => field.Number ? new(subject, "", "ge", "1") : new(subject, "", "eq", ""),
         "map" => new("map", "", "eq", "KokiriForest_Child"),
+        "cutscene" => new("cutscene", "", "eq", BlockValues.NoEquipment),
         "age" => new("age", "", "eq", "child"),
         "hearts" or "max-hearts" => new(subject, "", "ge", "3"),
         "item" => new("item", "Item_Bomb", "ge", "1"),
@@ -1095,6 +1119,9 @@ public static partial class Blocks
                 break;
             case "map":
                 if (!MapName.IsMatch(value)) problems.Add("name the map, such as KokiriForest_Child.");
+                return problems;
+            case "cutscene":
+                if (value != BlockValues.NoEquipment && !Cutscenes.IsName(value)) problems.Add("name the cutscene, or none.");
                 return problems;
             case "age":
                 if (value is not ("child" or "adult")) problems.Add("Link's age is child or adult.");
@@ -1164,6 +1191,7 @@ public static partial class Blocks
             : $"{BlockProperties.OpWords(action.Op).Split(' ')[0]} the health of {TargetWords(action)}"
                 + (action.Op == "set" ? $" to {action.Number.Trim()}" : $" by {action.Number.Trim()}"),
         "world" => $"turn {action.Name} {(action.Op == "off" ? "off" : "on")}",
+        "cutscene" => $"play the cutscene {action.Name.Trim()}",
         "run" => $"run {action.Name.Trim()}" + (action.Inputs?.Where(entry => entry.Value.Trim().Length > 0).ToList() is { Count: > 0 } given
             ? " with " + string.Join(", ", given.Select(entry => $"{entry.Key} {entry.Value.Trim()}")) : ""),
         _ => action.Kind,
@@ -1346,6 +1374,7 @@ public static partial class Blocks
         "actor" => action.Text == "shown"
             ? $"showActors({WordsCode(TargetWords(action))}, {TargetCode(action)}, {(action.Op == "off" ? "false" : "true")});"
             : $"changeActors({WordsCode(TargetWords(action))}, {TargetCode(action)}, {Quote(action.Op)}, {Number(action.Number)});",
+        "cutscene" => $"cutscenes.play({NameCode(action.Name)});",
         "run" => RunCode(action, row, rows, flag),
         "world" => $"setWorld({Quote(action.Name)}, {(action.Op == "off" ? "false" : "true")});",
         _ => "",
@@ -1367,6 +1396,7 @@ public static partial class Blocks
         {
             "flag" => Check($"read({NameCode(item.Arg)})", item.Op, value),
             "map" => $"state().map {(item.Op == "ne" ? "!==" : "===")} {NameCode(value)}",
+            "cutscene" => $"{BlockValues.HoleCode("playing")} {(item.Op == "ne" ? "!==" : "===")} {NameCode(value)}",
             "age" => $"state().age {(item.Op == "ne" ? "!==" : "===")} {NameCode(value)}",
             "hearts" => CheckCode("stat(\"life\")", item.Op, Quarters(value)),
             "max-hearts" => CheckCode("stat(\"maxLife\")", item.Op, Quarters(value)),
@@ -2124,7 +2154,7 @@ public static partial class Blocks
         return new BlocksCode(string.Join('\n', code) + "\n", lines, problems, warnings, helpers);
     }
 
-    static string Hash(string text) => System.Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(text)));
+    internal static string Hash(string text) => System.Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(text)));
 
     // ---- writing ----
 
@@ -2183,6 +2213,8 @@ public static partial class Blocks
                     ModScripts.Create(projectDir, ModScripts.Templates.First(item => item.Id == "blank"), System.IO.Path.GetFileName(ModScripts.Entry));
                 ModScripts.Create(projectDir, template, Generated);
             }
+            // (a script it imports that is not there would stop the whole mod)
+            if (code.Text.Contains($"\"./{Cutscenes.Generated}\"", StringComparison.Ordinal)) Cutscenes.Refresh(projectDir, needed: true);
             message = $"Saved. The code is {ModScripts.Folder}/{Generated}, which {System.IO.Path.GetFileName(ModScripts.Entry)} imports.";
         }
         string json = System.IO.Path.GetDirectoryName(Path(projectDir))!;
@@ -2196,7 +2228,7 @@ public static partial class Blocks
     }
 
     /// <summary>Whether a generated file is there and is not as Forge last wrote it (no marker, or another hash).</summary>
-    static bool ChangedByHand(string file, string marker, string? written)
+    internal static bool ChangedByHand(string file, string marker, string? written)
     {
         if (!File.Exists(file)) return false;
         string text = File.ReadAllText(file);

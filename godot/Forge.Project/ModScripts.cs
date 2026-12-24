@@ -223,9 +223,12 @@ public static class ModScripts
         ("longshot/behaviour", ["actors.read"], [(@"\.actor\.(set\w+|damage)\s*\(", "actors.write")]),
         ("longshot/items", ["items.read"], [(@"\b(grant|pending|remove)\s*\(", "items.grant"),
             (@"\b(setEquipment|clearEquipment|setEquipmentWorn|setAccessoryWorn)\s*\(", "state.write")]),
-        ("longshot/input", ["input.read"], [(@"\b(press|rumble)\s*\(", "input.write")]),
+        // (reading is anything but what pad does to the buttons itself)
+        ("longshot/input", [], [(@"import\s+(?!\{\s*pad\s*\})[^;]*?from\s+[""']longshot/input|\bpad\.(?!(press|rumble|intercept)\b)", "input.read"),
+            (@"\b(press|rumble|intercept)\s*\(", "input.write")]),
         ("longshot/camera", ["camera.write"], []),
         ("longshot/storage", ["storage"], []),
+        ("longshot/ui", [], [(@"\bsurface:\s*[""']hud[""']", "ui.hud"), (@"\bhideGameHud\s*\(", "camera.write")]),
         ("longshot/content", ["content.add"], [(@"\bread\.", "content.read")]),
         ("longshot/audio", ["audio"], []),
         ("longshot/gfx", ["gfx.world"], []),
@@ -270,9 +273,22 @@ public static class ModScripts
         File.WriteAllText(file, template.Text);
         AddNeeded(projectDir, template.Permissions, name);
         // The game runs the entry module and what it imports, so a script beside it has to be imported.
-        if (name != System.IO.Path.GetFileName(Entry) && HasEntry(projectDir))
-            EditEntry(projectDir, text => text.Contains(ImportLine(name), StringComparison.Ordinal) ? text : ImportLine(name) + "\n" + text);
+        if (name != System.IO.Path.GetFileName(Entry) && HasEntry(projectDir)) Import(projectDir, name);
         return file;
+    }
+
+    static void Import(string projectDir, string name) =>
+        EditEntry(projectDir, text => text.Contains(ImportLine(name), StringComparison.Ordinal) ? text : ImportLine(name) + "\n" + text);
+
+    /// <summary>
+    /// Has the entry module import a script Forge wrote beside it (making a blank entry in a mod that has none), and ticks
+    /// what the scripts need.
+    /// </summary>
+    internal static void AddImported(string projectDir, string name)
+    {
+        if (!HasEntry(projectDir)) Create(projectDir, Templates.First(item => item.Id == "blank"), System.IO.Path.GetFileName(Entry));
+        Import(projectDir, name);
+        AddNeeded(projectDir);
     }
 
     static string ImportLine(string name) => $"import \"./{name}\";";

@@ -40,8 +40,8 @@ public static class ProjectScaffold
     public static void RefreshAddon(string templateDir, string projectDir)
     {
         RenameProjectFile(projectDir);
-        // The Scripts and Character tabs are plugins of their own (a plugin has one main screen).
-        foreach (string name in new[] { "ocarina_forge", "ocarina_forge_scripts", "ocarina_forge_characters" })
+        // The Scripts, Character and Cutscenes tabs are plugins of their own (a plugin has one main screen).
+        foreach (string name in new[] { "ocarina_forge", "ocarina_forge_scripts", "ocarina_forge_characters", "ocarina_forge_cutscenes" })
         {
             string addon = Path.Combine("addons", name);
             if (Directory.Exists(Path.Combine(templateDir, addon)))

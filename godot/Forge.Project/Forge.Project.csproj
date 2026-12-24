@@ -11,4 +11,9 @@
   <ItemGroup>
     <ProjectReference Include="..\Forge.Import\Forge.Import.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <!-- What plays a mod's cutscenes in the game: written into its scripts (Cutscenes.cs). -->
+    <EmbeddedResource Include="Cutscenes.player.tsx" LogicalName="Cutscenes.player.tsx" />
+  </ItemGroup>
+
 </Project>

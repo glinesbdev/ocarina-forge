@@ -572,7 +572,7 @@ Event rows for schedules are usually named `<actor>_<state>_<kind>`: the state `
 
 ### Behaviour and logic files
 
-All 5,036 distinct AINB files, loose and packed, are version `0x408`, as Longshot's behaviour tree reference says. Forge reads them (read only: `Forge.Import/Events/AinbReader.cs`, `AinbFile`), by the layout in Longshot's `docs/dev/reference/behaviour-trees.md`. It has no writer.
+All 5,036 distinct AINB files, loose and packed, are version `0x408`, as Longshot's behaviour tree reference says. Forge reads them (read only: `Forge.Import/Events/AinbReader.cs`, `AinbFile`), by the layout in Longshot's `docs/dev/reference/behaviour-trees.md`. It writes only [small logic modules](#a-logic-module-written-from-nothing).
 
 Read in the `modding-with-editor` dump: the loose files and every AINB in `Pack/Actor/*` read with 0 refused (9,016 files, 548,629 nodes, 411,978 of them classes of the game's code); the rest of the 11,707 are in `Pack/AI.Global.Product.111.pack.zs`. Node kinds seen: 0 (a class, named), 1 selector by number, 2 sequence, 3 simultaneous, 4 selector by decimal, 5 by text, 6 random, 7 by yes or no, 10, 20 (expression), 100 to 105, 200 to 205, 300 and 500 (500 is the most common built-in after 0 to 7 and holds children; it has a `ChildStateSyncPolicy`). The names of kinds other than 0 to 7 are not known; Forge shows them as "Built-in N".
 
@@ -1252,6 +1252,28 @@ BC7 colour space follows the NVN channel nibble, the same rule already used for 
 Public Switch 1 notes give FSHP `+0x04` two bits that matter here: `0x02` means the shape has a vertex buffer. Kokiri and Deku files also set `0x10`, so the flags word is `0x12` (`Obj_Kokiri_Door_A_*`, `Fence_A_03`, `RoofFence_A_01`, `StoneGate_A_01`, `Stone_A_06`, `Land_Deku_CaveProp_A_*`, `ProceduralIvy_*`, `House_Outside_C_00`, and the rest of that set: 69 of 526 models in those two areas). On those shapes the FVTX pointer lands in zeroed memory and the mesh-count byte is 0. Bytes after the GPU buffer base (`0x7000` on the files that were inspected) include the u32s `0x40` and `0x7c`, which is the sort of header a meshlet or mesh-codec block would have.
 
 The [ResMeshlet header](https://epd.zeldamods.org/wiki/Bfres#ResMeshlet) points to the GPU buffer. Forge uses the layout documented by [NUP Explorer](https://github.com/lunixxx37/NupExplorer) to read the packed vertices and triangle indices, together with normals, UV sets, and the first vertex colour. Rigid single-buffer BFRES 10.4 shapes supply authored geometry for the near and far LODs. Unsupported shapes still use their bounding record, and `model-debug` reports the reason. `.bfres.mc` is a separate stream (`MCPK` / `FMSH`). The TerrainArc heightmap below handles the field.
+
+## A logic module written from nothing
+
+Worked out on 2026-12-24 from the dump's `Logic/*.logic.module.ainb` files. `LogicModuleWriter` rebuilt the game's `GoronCity_Child_Prefab_7ebf` (a flag that asks for an event) with the same 1,600 bytes, but for the three nodes' random IDs and the file's hash at +0x48C, whose source is not known; the writer fills in the MurmurHash3 of the module's name. Longshot 1759's own strict AINB reader takes a module Forge wrote and writes it back unchanged. **In the game** (owner, 2026-12-24, nightly-1759): in a group added to `KokiriForest_Child_Static`, it started its event each time the flag went on. It writes nodes with plain inputs only: no blackboard, commands or attachments.
+
+- A map's `AiGroups` entry names a module as `Logic/Module/<name without its last _xxxx>/<name>.logic.module.ain`; the file is `Logic/<name>.logic.module.ainb`, not compressed. `References` ties a node's `InstanceName` to a placement by `Id`.
+- **A flag that asks for an event** is two nodes: `HoldGameDataGetBoolSimple` (inputs `GameDataArrayIndex` -1 and `GameDataNameBool`; output `Bool`) feeds `EventRequestTrigger` of `ActorLogicEventRequestActor`, whose `InstanceName` is the placed `EventRequestActor`. That placement's `Dynamic/RequestEventName` is the event's row.
+- Layout: a 0x74-byte header, node records of 0x3C bytes, a 0x38-byte blackboard header (empty), a body for each node (0xA4 bytes and its links), then the constants, inputs and outputs by type (int, bool, float, text, vector, pointer), the nodes to ask first, the small tables, and the texts.
+
+### The talk step that takes any speaker
+
+`EventTalkWithSpeakerName` of `GameSystemActor` opens the game's text box without a character being there. `SpeakerActor` is an actor's name, and the game's names of people are the labels `<actor>_Name` of `ActorMsg/Npc` (inferred to be what is shown; in the owner's run a made-up actor with such a label added got no name in the box) and `MessageId` is `<message file>:<label>`. The game uses it once, in the flow `Npc_Hylia_MN_0XX_Default_GoBackHome`. `GameSystemActor` also has `EventWait` (`Frames`, `IsWaitEnd`), and `GameDataActor` has `EventTriggerSetGameDataBool` and `EventTriggerSetGameDataInt` (`GameDataName`, `Value`, `Index` -1). **In the game** (owner, 2026-12-24, nightly-1759): the box opened with a mod's own text, the event waited for the button, and the count flag reached the script; the check before the flow's first step skipped its `InitTalk` without harm seen.
+
+## Cutscene cameras (`CameraAnimation/*.camera.bfres.zs`)
+
+Counted in one dump of the game (2026-12-24; its files say `Product.110`). Forge does not read these files; this is what was seen on the way.
+
+- 236 files with about 1,290 camera shots; 261 event files hold timelines. A timeline plays a shot with `EventMoveCameraAnimationInstructions` (967 uses).
+- The file is a BFRES whose scene animation (`FSCN`) holds camera animations (`FCAM`, version word 0x500), one for each shot.
+- In an `FCAM`, the last frame's number is at +0x30. The base values are floats, behind the pointer at +0x18: near, far, the picture's shape, angle of view (radians), position (x, y, z), direction (x, y, z), twist. Curves change them over the frames.
+- Shots are 290 frames long at the median, 2,719 at most. In `Dm_Awake_Fire` each of the 14 shots has as many frames as its clip on the timeline.
+- **Not worked out:** frames per second, and whether the direction is angles or a point to look at.
 
 ## Foliage
 

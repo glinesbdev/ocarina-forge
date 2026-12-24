@@ -367,22 +367,29 @@ public static class PatchCheck
             if (added.Contains(id)) problems.Add($"the id {id} is used already");
             if (Text(op, "op") == "action")
             {
-                var actor = chart.Actors.FirstOrDefault(found => found.Name == Text(op, "actor"));
-                if (actor is null)
-                    problems.Add($"the flow has no actor {Text(op, "actor")}. It has "
-                        + string.Join(", ", chart.Actors.Select(found => found.Name).Distinct()));
-                else if (!actor.Actions.Contains(Text(op, "action")!))
-                    problems.Add($"its {actor.Name} has no action {Text(op, "action")}. It has "
-                        + string.Join(", ", actor.Actions));
                 if (Text(op, "next") is { } next) Event(next, "next");
+                // Longshot adds an actor or action the flow lacks. Whether the game has one of that name is not known here.
+                string who = Text(op, "actor")!, what = Text(op, "action")!;
+                int at = FlowPatching.Actor(chart, who);
+                if (problems.Count == 0 && at < 0)
+                {
+                    if (who is not (FlowPatching.FlagActor or "GameSystemActor" or "EventSystemActor"))
+                        warnings.Add($"op {i + 1}: the flow has no actor {who}, so Longshot adds it. It has "
+                            + string.Join(", ", chart.Actors.Select(found => found.Name).Distinct()) + ".");
+                    chart = chart with { Actors = [.. chart.Actors, new FlowActor(who, "", "", [what], [], [])] };
+                }
+                else if (problems.Count == 0 && !chart.Actors[at].Actions.Contains(what))
+                    chart = chart with { Actors = [.. chart.Actors.Select((actor, k) => k == at ? actor with { Actions = [.. actor.Actions, what] } : actor)] };
             }
             else
             {
-                if (!chart.Actors.Any(actor => actor.Name == "GameDataActor"
-                        && actor.Queries.Contains("EventQueryIsGameDataBool")))
-                    problems.Add("the flow's actors do not check a flag");
                 Event(Text(op, "before")!, "before");
                 Event(Text(op, "then")!, "then");
+                // Longshot adds the game's flag check to a flow without one.
+                int at = FlowPatching.Actor(chart, FlowPatching.FlagActor);
+                if (at < 0) chart = chart with { Actors = [.. chart.Actors, new FlowActor(FlowPatching.FlagActor, "", "", [], [FlowPatching.FlagQuery], [])] };
+                else if (!chart.Actors[at].Queries.Contains(FlowPatching.FlagQuery))
+                    chart = chart with { Actors = [.. chart.Actors.Select((actor, k) => k == at ? actor with { Queries = [.. actor.Queries, FlowPatching.FlagQuery] } : actor)] };
             }
             if (problems.Count == 0)
             {
