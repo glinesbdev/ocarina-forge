@@ -20,7 +20,7 @@ public sealed record EventField(string Hole, string Code, string Words = "", boo
     public bool Testable => Words.Length > 0;
 
     /// <summary>Whether a name is one this field can be: any for a field with no fixed list.</summary>
-    public bool Allows(string name) => Choices is null || Choices.Any(choice => choice.Name == name);
+    public bool Allows(string name) => Choices is null || Choices.Any(choice => choice.Name == name) || (Hole == "with" && BlockEvents.HitItemOf(name) is not null);
 
     /// <summary>Reading it as a block: its words, the API, and its own status.</summary>
     public BlockKind Read => new("event." + Hole, Words, Code + $" of the event (longshot/{Module})", Module + ".read", Status, Note);
@@ -47,6 +47,23 @@ public sealed record BlockEvent(string Kind, string Words, BlockKind Block, stri
     string Fixed, string Test, string Title, string AnyTitle, string ArgHint, string ArgTip, string Log, EventField[] Fields)
 {
     public string[] Holes => [.. Fields.Select(item => item.Hole)];
+}
+
+/// <summary>
+/// An item of Link's a hit can be dealt with. Longshot tells a hit's kind of damage and, for a bomb, what hit, so an item is told
+/// by those and by what Link has as the hit lands.
+/// </summary>
+/// <param name="Kind">Its kind of damage (<see cref="BlockEvents.HitWith"/>); empty for a mod's sword, which may be a small or a large one.</param>
+/// <param name="Source">The type of what hit, when that names it (a bomb, a Bombchu); else empty.</param>
+/// <param name="Now">The code that tells it from the others of its kind by what Link has then; empty when its kind is its own.</param>
+public sealed record HitItem(string Name, string Note, string Kind, string Source = "", string Now = "")
+{
+    /// <summary>The code that tests that a hit (<c>e</c>) was dealt with it.</summary>
+    public string Code => string.Join(" && ", new[]
+    {
+        Kind.Length > 0 ? $"e.damageType === \"{Kind}\"" : "(e.damageType === \"smallWeapon\" || e.damageType === \"largeWeapon\")",
+        "e.sourceKind === \"player\"", Source.Length > 0 ? $"e.sourceType === \"{Source}\"" : "", Now,
+    }.Where(part => part.Length > 0));
 }
 
 /// <summary>The catalog of what rules wait for.</summary>
@@ -83,6 +100,46 @@ public static class BlockEvents
     /// <summary>What a hit's <c>with</c> name means, or null for a name not in <see cref="HitWith"/>.</summary>
     public static string? HitWithNote(string name) => HitWith.FirstOrDefault(item => item.Name == name).Note;
 
+    /// <summary>
+    /// The things of Link's that deal damage, by the names the item and equipment blocks use, each told apart from the others
+    /// by its kind of damage and what else sets it apart (<see cref="HitItem"/>). The Deku Nut is not one: its hit is of 0.
+    /// </summary>
+    public static readonly HitItem[] HitItems =
+    [
+        new("Weapon_Sword_Kokiri", "the Kokiri Sword", "smallWeapon", Now: Sword("Weapon_Sword_Kokiri")),
+        new("Weapon_Sword_Master", "the Master Sword", "smallWeapon", Now: Sword("Weapon_Sword_Master")),
+        new("Weapon_Sword_Giant", "the Giant's Knife", "largeWeapon", Now: Sword("Weapon_Sword_Giant")),
+        new("Weapon_Sword_BrokenGiant", "the Giant's Knife, broken", "largeWeapon", Now: Sword("Weapon_Sword_BrokenGiant")),
+        new("Weapon_Sword_Biggoron", "the Biggoron's Sword", "largeWeapon", Now: Sword("Weapon_Sword_Biggoron")),
+        new("Item_DekuStick", "a Deku Stick", "largeWeapon",
+            Now: "![\"Weapon_Sword_Giant\", \"Weapon_Sword_BrokenGiant\", \"Weapon_Sword_Biggoron\"].includes(worn(\"Weapon\"))"),
+        new("Weapon_Range_SlingShot", "the Slingshot", "slingshotBullet"),
+        new("Weapon_Range_Bow", "the Bow, with normal arrows", "arrow", Now: "!ready(\"Item_Arrow_Fire\", \"Item_Arrow_Ice\", \"Item_Arrow_Light\")"),
+        new("Item_Arrow_Fire", "Fire Arrows", "arrow", Now: "ready(\"Item_Arrow_Fire\")"),
+        new("Item_Arrow_Ice", "Ice Arrows", "arrow", Now: "ready(\"Item_Arrow_Ice\")"),
+        new("Item_Arrow_Light", "Light Arrows", "arrow", Now: "ready(\"Item_Arrow_Light\")"),
+        new("Item_Bomb", "a bomb", "bomb", Source: "Item_Bomb"),
+        new("Item_Bombchu", "a Bombchu", "bomb", Source: "Item_Bombchu"),
+        new("Item_Hammer", "the Megaton Hammer", "hammer"),
+        new("Item_Boomerang", "the Boomerang, where it deals damage (most enemies it only stuns)", "boomerang"),
+        new("Item_Hookshot", "the Hookshot, where it deals damage (most enemies it only stuns)", "hookshot", Now: "held(\"Item_Longshot\") === 0"),
+        new("Item_Longshot", "the Longshot, where it deals damage (most enemies it only stuns)", "hookshot", Now: "held(\"Item_Longshot\") > 0"),
+        new("Item_DinFire", "Din's Fire", "fire"),
+    ];
+
+    static string Sword(string name) => $"worn(\"Weapon\") === \"{name}\"";
+
+    /// <summary>The item a hit's <c>with</c> names; a sword of a mod's own (<c>Weapon_Sword_...</c>) is one too. Null for a kind of damage or no item.</summary>
+    public static HitItem? HitItemOf(string name) => HitItems.FirstOrDefault(item => item.Name == name)
+        ?? (System.Text.RegularExpressions.Regex.IsMatch(name, @"^Weapon_Sword_\w+$") ? new HitItem(name, "a sword of a mod's own", "", Now: Sword(name)) : null);
+
+    /// <summary>What a hit's <c>with</c> offers: Link's items, then the game's kinds of damage (any sword, an enemy's blow...).</summary>
+    public static readonly (string Name, string Note)[] HitThings = [.. HitItems.Select(item => (item.Name, item.Note)), .. HitWith];
+
+    /// <summary>Why a hit with an item is not confirmed, and how the item is told.</summary>
+    public const string HitItemNote = "Longshot tells a hit's kind of damage, not the item: which sword is the one Link wears as it lands, which "
+        + "arrow the one he has ready, and the Longshot stands for the Hookshot once he has it. Not run in a game yet.";
+
     const string SeenWithBlocks = "Seen in game runs (2026-12-07, Longshot v4.0.0 and later): Link's sword on a Wolfos read player and smallWeapon, a Wolfos's claw on Link other and body, and rules tested on each ran only for theirs. Needs a Longshot with MagicBeanDev/Longshot#3231 (v4.0.0).";
 
     const string AnyActor = "The actor's file, such as Enemy_Octorok (pick one from the list); empty means every actor.";
@@ -104,11 +161,11 @@ public static class BlockEvents
         new("kind", "e.sourceKind", "whose hit", false, "player or other",
             "player: Link dealt it (a blow, a shot, a bomb); other: anyone else, or nothing (a fall, a Deku Stick breaking).",
             BlockStatus.Proven, SeenWithBlocks, [("player", "Link dealt it"), ("other", "anyone else, or no one")]),
-        new("with", "e.damageType", "what it was hit with", false, "weapon",
-            "What the hit was dealt with, by the game's kinds of damage: smallWeapon for Link's sword, arrow for any arrow, bomb, "
-            + "and so on (pick one from the list). A hit with no blow or shot (a fall, a mod's scripted hit) has none. Write {with} "
-            + "to the log to see your hits'.",
-            BlockStatus.Proven, SeenWithBlocks, HitWith),
+        new("with", "e.damageType", "what it was hit with", false, "item, or kind of damage",
+            "An item of Link's, such as Weapon_Sword_Master or Item_Bomb, or one of the game's kinds of damage, such as smallWeapon for "
+            + "any one-handed sword or body for an enemy's blow (pick one from the list). A hit with no blow or shot (a fall, a mod's "
+            + "scripted hit) has none. {with} in the log is the kind of damage.",
+            BlockStatus.Proven, SeenWithBlocks, HitThings),
     ];
 
     /// <summary>
@@ -123,8 +180,6 @@ public static class BlockEvents
         ("knockedBack", "it was knocked back: a heavy blow on Link's shield or his Nayru's Love"),
         ("other", "a reaction Longshot does not name yet"),
     ];
-
-    const string NeedsGuarded = "Needs a Longshot with MagicBeanDev/Longshot#3293 (merged 2026-12-06, in no nightly yet): Longshot's runs read it right; not seen with blocks yet.";
 
     /// <summary>What a run showed of who dealt a blocked hit, and the Longshot it needs.</summary>
     public const string NeedsGuardSource = "Needs a Longshot with MagicBeanDev/Longshot#3442 (merged 2026-12-07 as f11da3bc8). "
@@ -199,7 +254,7 @@ public static class BlockEvents
         new("flag", "a game flag changes", Blocks.FlagChanges, "flag", true, "when({0}, (e) => {", "", "", "",
             "{0}", "New rule", "flag name", "The game's name for the flag, such as Shop_SelectItemIndex or PlayerStatus.Life.",
             "{flag}: {previous} -> {value}",
-            [new("value", "e.value"), new("previous", "e.previous"), new("flag", "")]),
+            [new("value", "e.value", Number: true), new("previous", "e.previous", Number: true), new("flag", "")]),
         new("map", "a map has loaded", Blocks.MapLoads, "map", false, "mapLoaded.on((e) => {", "", "", "e.map === {0}",
             "When {0} loads", "When a map loads", "any map",
             "The game's name for a map, with its age, such as KokiriForest_Child: pick one from the list. Empty means every map.",
@@ -208,7 +263,7 @@ public static class BlockEvents
         new("item", "Link gets an item", Blocks.ItemGranted, "item", false, "items.granted.on((e) => {", "", "", "e.item === {0}",
             "When Link gets {0}", "When Link gets an item", "any item", "The game's own name for an item, such as Item_Bomb. Empty means every item.",
             "got {count} of {item}",
-            [new("item", "e.item"), new("count", "e.count")]),
+            [new("item", "e.item"), new("count", "e.count", Number: true)]),
         new("equipment", "Link's equipment changes", Blocks.EquipmentChanges, "equipment", false, "items.equipmentChanged.on((e) => {", "", "",
             "(e.item ?? \"none\") === {0}",
             "When Link's equipment changes to {0}", "When Link's equipment changes", "to anything",
@@ -250,6 +305,12 @@ public static class BlockEvents
             "When {0} is defeated", "When an actor is defeated", "any actor", AnyActor,
             "{file} was defeated",
             [new("file", "e.file"), new("key", "e.key")]),
+        // (not an event of the game: a function of the mod's, made by Blocks.Compile and run by the "run" action)
+        new("function", "a rule runs this function", Blocks.FunctionRuns, "function", true, "", "", "", "",
+            "Function {0}", "New function", "function's name",
+            "A name of your own, such as heal Link. A rule runs it with the action \"run a function\". It cannot test or log what "
+            + "the rule's event brought (the hit's size, the item): only what any rule can read, and its own inputs, which the rule can give what its event brought ({amount}, {item}).",
+            "the function ran", []),
     ];
 
     public static BlockEvent? Of(string kind) => All.FirstOrDefault(item => item.Kind == kind);

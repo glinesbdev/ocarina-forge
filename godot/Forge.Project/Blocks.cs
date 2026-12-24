@@ -13,20 +13,25 @@ namespace OcarinaForge.Project;
 /// a script the entry module imports. The permissions follow the code like any script's. Nothing reads hand-written code
 /// back into blocks.
 /// </summary>
-public static class Blocks
+public static partial class Blocks
 {
     public const string Folder = ".blocks";
     public const string FileName = "main.json";
     public const string Generated = "blocks-main.generated.ts";
+    /// <summary>The functions the generated script calls (give an item, change Link's hearts...), apart from it so that it shows only the blocks.</summary>
+    public const string GeneratedHelpers = "blocks-helpers.generated.ts";
     /// <summary>
     /// The file's format: 1 had one flag trigger, one condition and one log line to a row; 2 has lists and damage rules; 3
     /// changes Link's hearts and rupees with one action that sets, increases or decreases (2's <c>set-life</c> and <c>set-rupees</c>);
     /// 4 has conditions of many kinds and groups of them (3's <c>{ flag, op, value }</c> is a test of a flag); 5 makes an actor
-    /// appear at a place (4's spawn, a number of metres from Link along x, is that place).
+    /// appear at a place (4's spawn, a number of metres from Link along x, is that place); 7 has functions (a row whose
+    /// trigger is <c>function</c>, with its <c>inputs</c>) and the <c>run</c> action, and reads 6's files unchanged.
     /// </summary>
-    public const int Format = 6;
+    public const int Format = 7;
     /// <summary>The line every generated file starts with. A file that lacks it is not Forge's to overwrite.</summary>
     public const string Marker = "// Written by Ocarina Forge from mod/.blocks/main.json. Do not edit: change the blocks.";
+    /// <summary>The first line of the helpers' file.</summary>
+    public const string HelpersMarker = "// Written by Ocarina Forge: the functions blocks-main.generated.ts uses. Do not edit: change the blocks.";
     /// <summary>Flags one mod listens to before Forge warns (Longshot's limit is 256, all mods together).</summary>
     public const int WarnFlags = 32;
     /// <summary>The most things one rule does, and the most "and" conditions it has.</summary>
@@ -58,7 +63,7 @@ public static class Blocks
         "In Longshot's docs; not run by us. Hearts in hearts (2.5 is two and a half); no Link (the title screen) reads as 0.");
     public static readonly BlockKind MagicIs = new("magic-is", "Link's magic is",
         "flags.get(\"PlayerStatus.MP\") of longshot/game, read when the rule runs", "state.read", BlockStatus.Preview,
-        "Not in Longshot's docs: the game's PlayerStatus.MP counter (a full meter read 480). Reading it was not checked in a game.");
+        "Not in Longshot's docs: the game's PlayerStatus.MP counter (a full meter read 480). Read in a game by the owner (2026-12-23) as {magic} given to a function; a condition on it was not run yet.");
     public static readonly BlockKind ItemHeld = new("item-held", "how many of an item Link holds",
         "items.held(item) of longshot/items, read when the rule runs", "items.read", BlockStatus.Preview,
         "In Longshot's docs; not run by us. An item Link does not have, or no save loaded, reads as 0.");
@@ -66,6 +71,10 @@ public static class Blocks
         "flags.text(\"PlayerStatus.EquipWeapon\" / \"EquipShield\" / \"EquipArmor\") of longshot/game, read when the rule runs", "state.read",
         BlockStatus.Preview, "In Longshot's docs (v4.1.0 and later); not run by us. By the game's own names, such as Weapon_Shield_Hylian; "
         + "none for an empty slot, and for the tunic when he wears his own, the Kokiri Tunic.");
+    public static readonly BlockKind WornNow = new("worn-now", "Link's mask / boots is",
+        "items.equipmentWorn(\"accessory\" / \"boots\") of longshot/items and flags.text(\"PlayerStatus.EquipHeadArmor\" / \"EquipBoot\") of longshot/game",
+        "items.read", BlockStatus.Preview, "In Longshot's docs (v4.2.0 and later); not run by us. By the game's own names, such as "
+        + "Armor_Adult_HoverBoot; none while he has none on, also when some are assigned to the button.");
     public static readonly BlockKind EquipmentChanges = new("equipment-changes", "Link's equipment changes",
         "items.equipmentChanged.on(fn) of longshot/items", "items.read", BlockStatus.Preview,
         "In Longshot's docs; not run by us. Needs Longshot v4.2.0. Once for each of his sword, shield, tunic, mask or Lens of Truth, and boots "
@@ -201,8 +210,8 @@ public static class Blocks
             + "dealt the hit, the nearest still standing and each within 30 metres each changed only their own.");
 
     public static IReadOnlyList<BlockKind> Triggers { get; } =
-        [FlagChanges, MapLoads, ItemGranted, EquipmentChanges, ActorAppears, ActorHit, LinkHit, ActorBlocks, LinkBlocks, ActorDefeated];
-    public static IReadOnlyList<BlockKind> Conditions { get; } = [NewValue, FlagIs, GameIs, LinkIs, MagicIs, EquipmentIs, ItemHeld];
+        [FlagChanges, MapLoads, ItemGranted, EquipmentChanges, ActorAppears, ActorHit, LinkHit, ActorBlocks, LinkBlocks, ActorDefeated, FunctionRuns];
+    public static IReadOnlyList<BlockKind> Conditions { get; } = [NewValue, FlagIs, GameIs, LinkIs, MagicIs, EquipmentIs, WornNow, ItemHeld];
     /// <summary>
     /// An actor's health or whether it is shown, on every actor of one actor file that is there when the rule runs
     /// (<c>actors.list({ file })</c>), within what the actor has: see <see cref="BlockProperties"/>.
@@ -221,7 +230,7 @@ public static class Blocks
         "a patch of the actor's data file (patches/blocks/...), a changed copy of it for what a patch cannot say", "content.patch",
         BlockStatus.Preview, "Longshot's typed patches (files.md); the values are the game's own files', checked per actor. Not run in a game.");
 
-    public static IReadOnlyList<BlockKind> Actions { get; } = [WriteLog, SetFlag, GiveItem, TakeItem, ChangeEquipment, Spawn, ChangeLink, ChangeMagic, ChangeActor, ChangeWorld, TuneActor];
+    public static IReadOnlyList<BlockKind> Actions { get; } = [WriteLog, SetFlag, GiveItem, TakeItem, ChangeEquipment, Spawn, ChangeLink, ChangeMagic, ChangeActor, ChangeWorld, TuneActor, RunFunction];
 
     /// <summary>The kinds a rule's trigger takes, in the order the choice shows them: kind id and the words after "When".</summary>
     /// (Read from the catalog when first asked for, not when this class is made: the catalog's events name this class's kinds.)
@@ -236,18 +245,19 @@ public static class Blocks
         ("take-item", "take an item from Link", TakeItem), ("spawn", "make an actor appear", Spawn),
         ("link", "change Link's", ChangeLink), ("actor", "change an actor's", ChangeActor),
         ("world", "turn a world state", ChangeWorld), ("equip", "change what Link wears", ChangeEquipment),
+        ("run", "run a function", RunFunction),
     ];
 
     /// <summary>
     /// What the editor's action choice offers: write to the log, change a value (any of <see cref="BlockValues.Changeable"/>:
-    /// Link's hearts, a flag, an item, an actor's health, a world state...), or make an actor appear. The file keeps a change
+    /// Link's hearts, a flag, an item, an actor's health, a world state...), make an actor appear, or run a function. The file keeps a change
     /// as the action it always was (<see cref="BlockValues.Change"/>).
     /// </summary>
     public static readonly (string Kind, string Words)[] ActionChoices =
-        [("log", "write to the log"), ("change", "change"), ("spawn", "make an actor appear")];
+        [("log", "write to the log"), ("change", "change"), ("spawn", "make an actor appear"), ("run", "run a function")];
 
     /// <summary>Where an action is in <see cref="ActionChoices"/>: every change of a value is "change".</summary>
-    public static int ChoiceOf(BlockAction action) => action.Kind switch { "log" => 0, "spawn" => 2, _ => 1 };
+    public static int ChoiceOf(BlockAction action) => action.Kind switch { "log" => 0, "spawn" => 2, "run" => 3, _ => 1 };
 
     /// <summary>
     /// What of Link an action can change: id, the words the choice shows, and the limits checked in the editor (the game's own
@@ -263,6 +273,9 @@ public static class Blocks
 
     /// <summary>The most a spawn's limit takes: a mod has at most 64 actors it made at once (Longshot's limit).</summary>
     public const int MostSpawned = 64;
+
+    /// <summary>The most damage rules a mod has at once (Longshot's limit, by the types of nightly 1759).</summary>
+    public const int MostRules = 512;
 
     /// <summary>The kinds of place: id and the words the choice shows.</summary>
     public static readonly (string Id, string Words)[] PlaceKinds =
@@ -312,6 +325,7 @@ public static class Blocks
         "map" or "age" => GameIs,
         "magic" => MagicIs,
         "sword" or "shield" or "tunic" => EquipmentIs,
+        "mask" or "boots" => WornNow,
         "item" => ItemHeld,
         _ => LinkIs,
     };
@@ -388,6 +402,10 @@ public static class Blocks
             if (SubjectsFor(row.When.Kind).FirstOrDefault(item => item.Id == test.Subject).Block is { } block)
                 yield return test.Subject == "shield" ? (BlockStatus.Proven, "Link's shield is",
                         "Run in a game by the owner (2026-12-23, Longshot nightly 1759): a rule for the Hylian Shield ran at his blocks with it.")
+                    : test.Subject == "event.with" && BlockEvents.HitItemOf(test.Value.Trim()) is { } item
+                        ? item.Name == "Weapon_Sword_Master"
+                            ? (BlockStatus.Proven, "hit with " + item.Name, "Run in a game by the owner (2026-12-24): a rule for the Master Sword ran at his hits with it.")
+                            : (BlockStatus.Preview, "hit with " + item.Name, BlockEvents.HitItemNote)
                     : (block.Status, block.Title, block.Note);
         var fields = BlockEvents.For(row.When.Kind).Fields.Where(field => field.Testable).ToDictionary(field => field.Hole);
         foreach (string hole in row.Then.Where(action => action.Kind == "log")
@@ -399,6 +417,18 @@ public static class Blocks
             yield return hole == "shield" ? (BlockStatus.Proven, "the log's {shield}",
                     "Seen in a game run (2026-12-23, Longshot nightly 1759): blocks with the Deku, Hylian and Mirror Shield each named it.")
                 : (read.Status, $"the log's {{{hole}}}", read.Note);
+        }
+        foreach (string hole in LiveIn(row))
+        {
+            // What the game has then and a hit's size were seen in a game; the rest of what an event brings not yet.
+            yield return hole == "amount" ? (BlockStatus.Proven, "{amount} given to a function",
+                    "Run in a game by the owner (2026-12-24): a rule on Link's hits gave a function the hit's size, for his hearts.")
+                : HolesOf(row.When.Kind).Contains(hole)
+                ? (BlockStatus.Preview, $"{{{hole}}} given to a function", "What the event brought: run in Longshot's fake game; not run in a game yet.")
+                : (BlockStatus.Proven, $"{{{hole}}} given to a function",
+                    "Run in a game by the owner (2026-12-23): a rule on Link's block gave a function {hearts} and {magic}, for his hearts and rupees.");
+            if (fields.TryGetValue(hole, out var field)) yield return (field.Status, $"the event's {{{hole}}}", field.Note);
+            else if (hole != "magic" && !HolesOf(row.When.Kind).Contains(hole) && ReadBlock(BlockValues.HoleValue(hole)) is { } read) yield return (read.Status, $"{{{hole}}}", read.Note);
         }
         foreach (var action in row.Then)
         {
@@ -490,6 +520,7 @@ public static class Blocks
         // Seen in an owner's run (2026-12-05): both sides, with a kind of damage, multiply, add, at least and at most.
         var parts = new List<string>();
         if (rule.Target.Trim().Length > 0) parts.Add("only hits to " + rule.Target.Trim());
+        if (BlockEvents.HitItemOf(rule.With.Trim()) is { } item) parts.Add($"hit with {item.Name}: {BlockEvents.HitItemNote}");
         if (ActionsOf(rule) is { } then)
             parts.AddRange(StatusesOf(then).Where(item => item.Status != BlockStatus.Proven).Select(item => $"{item.What}: {item.Note}"));
         return parts.Distinct().ToList();
@@ -528,15 +559,16 @@ public static class Blocks
         try { file = Read(projectDir); }
         catch (InvalidOperationException) { return; }
         var said = new List<string>();
-        foreach (var row in file.Rows)
+        var problems = AllProblems(file.Rows, file.AllRules);
+        foreach (var (row, i) in file.Rows.Select((row, i) => (row, i)))
         {
-            if (ProblemsOf(row).Count > 0) continue;
+            if (problems[i].Count > 0) continue;
             var parts = StatusesOf(row).Where(item => item.Status != BlockStatus.Proven).Select(item => item.What).Distinct().ToList();
             if (parts.Count > 0) said.Add($"\"{NameOf(row)}\" ({string.Join(", ", parts)})");
         }
-        foreach (var rule in file.AllRules)
+        foreach (var (rule, j) in file.AllRules.Select((rule, j) => (rule, j)))
         {
-            if (ProblemsOf(rule).Count > 0) continue;
+            if (problems[file.Rows.Count + j].Count > 0) continue;
             var parts = Unconfirmed(rule);
             if (parts.Count > 0) said.Add($"\"{NameOf(rule)}\" ({string.Join(", ", parts)})");
         }
@@ -548,6 +580,8 @@ public static class Blocks
     public static string Path(string projectDir) => System.IO.Path.Combine(ModOverlay.Path(projectDir), Folder, FileName);
 
     public static string GeneratedPath(string projectDir) => System.IO.Path.Combine(ModScripts.Path(projectDir), Generated);
+
+    public static string HelpersPath(string projectDir) => System.IO.Path.Combine(ModScripts.Path(projectDir), GeneratedHelpers);
 
     public static BlockAction Log(string text) => new("log", Text: text);
 
@@ -568,6 +602,7 @@ public static class Blocks
         "link" => new BlockAction(kind, Name: "hearts", Number: "1", Op: "add"),
         "actor" => new BlockAction(kind, Name: "", Text: "health", Number: "1", Op: "sub"),
         "world" => new BlockAction(kind, Name: "openForest", Op: "on"),
+        "run" => new BlockAction(kind),
         "equip" => BlockValues.NewChange("shield"),
         "change" => BlockValues.NewChange("hearts"),
         _ => throw new ArgumentException("No such action: " + kind),
@@ -588,7 +623,7 @@ public static class Blocks
         var then = row.Then.Select(action => action.Kind == "log"
             && Regex.Matches(action.Text, @"\{(\w+)\}").Any(hole => !AllHolesOf(kind).Contains(hole.Groups[1].Value))
                 ? made.Then[0] : action).ToList();
-        return row with { When = made.When, If = made.If, And = KeepFor(row.And, kind), Then = then };
+        return row with { When = made.When, If = made.If, And = KeepFor(row.And, kind), Then = then, Inputs = kind == "function" ? row.Inputs : null };
 
         // (a test of what the old event brought means nothing for the new one: it goes, and an emptied group with it)
         static List<BlockCondition> KeepFor(List<BlockCondition> items, string kind) =>
@@ -601,22 +636,24 @@ public static class Blocks
     // ---- the file ----
 
     /// <summary>The mod's blocks; none when the file is not there or is not one Forge can read. A file of format 1 is read as format 2.</summary>
-    public static BlockFile Read(string projectDir)
+    public static BlockFile Read(string projectDir) => ReadFile(Path(projectDir), $"{Folder}/{FileName}");
+
+    /// <summary>A file of blocks: the mod's, or the user's library (<see cref="BlockLibrary"/>). <paramref name="name"/> is what a refusal calls it.</summary>
+    internal static BlockFile ReadFile(string file, string name)
     {
-        string file = Path(projectDir);
         if (!File.Exists(file)) return new BlockFile(Format, [], null, []);
         try
         {
             var node = JsonNode.Parse(File.ReadAllText(file)) as JsonObject
-                ?? throw new InvalidOperationException($"{Folder}/{FileName} is not a file of blocks, so it is left as it is.");
+                ?? throw new InvalidOperationException($"{name} is not a file of blocks, so it is left as it is.");
             if ((int?)node["format"] > Format)
-                throw new InvalidOperationException($"{Folder}/{FileName} is of a newer Forge than this one, so it is left as it is.");
+                throw new InvalidOperationException($"{name} is of a newer Forge than this one, so it is left as it is.");
             return Normalise(Migrate(node).Deserialize<BlockFile>(Json));
         }
         catch (Exception ex) when (ex is JsonException or InvalidOperationException or FormatException)
         {
-            if (ex is InvalidOperationException && ex.Message.StartsWith(Folder, StringComparison.Ordinal)) throw;
-            throw new InvalidOperationException($"{Folder}/{FileName} is not a file of blocks, so it is left as it is.");
+            if (ex is InvalidOperationException && ex.Message.StartsWith(name, StringComparison.Ordinal)) throw;
+            throw new InvalidOperationException($"{name} is not a file of blocks, so it is left as it is.");
         }
     }
 
@@ -632,7 +669,11 @@ public static class Blocks
         };
     }
 
-    static BlockRow Fill(BlockRow row) => row with { And = row.And ?? [], Then = row.Then ?? [] };
+    static BlockRow Fill(BlockRow row) => row with
+    {
+        And = row.And ?? [], Then = row.Then ?? [],
+        Inputs = row.Inputs?.Where(input => input is not null).Select(input => new BlockInput(input.Name ?? "", input.Value ?? "")).ToList(),
+    };
 
     /// <summary>
     /// Format 1 had <c>when: { flag }</c> and <c>then: { text }</c>; format 2 has a kind of trigger and a list of things to do,
@@ -745,10 +786,11 @@ public static class Blocks
     /// <summary>
     /// The game's items by the name the mod API takes and gives them (<c>items.grant</c>, <c>items.granted</c>): the
     /// name of the item's actor, such as <c>Item_Bomb</c>, read from the dump's actor packs (<c>Pack/Actor/Item_*.pack.zs</c>).
+    /// His swords, shields, tunics, boots, Bow and Slingshot are held by names of their own (<c>Weapon_Shield_Hylian</c>).
     /// </summary>
     public static List<string> GameItemNames(IEnumerable<string> packFiles) =>
         [.. packFiles.Select(file => System.IO.Path.GetFileName(file.Replace('\\', '/')).Split('.')[0])
-            .Where(name => name.StartsWith("Item_", StringComparison.Ordinal) && name.Length > "Item_".Length)
+            .Where(name => (name.StartsWith("Item_", StringComparison.Ordinal) && name.Length > "Item_".Length) || HeldGear.ContainsKey(name))
             .Distinct().Order(StringComparer.Ordinal)];
 
     /// <summary>
@@ -770,8 +812,13 @@ public static class Blocks
     public static string? SpawnKind(string actor) =>
         SpawnKinds.FirstOrDefault(entry => actor.StartsWith(entry.Prefix, StringComparison.Ordinal)).Kind;
 
+    /// <summary>What Link holds under another name than <c>Item_...</c>, with its words. (Masks are lent, so they are not here.)</summary>
+    static readonly Dictionary<string, string> HeldGear = BlockValues.Equipment.Where(item => item.Slot != "accessory")
+        .Select(item => (item.Name, item.Note)).Concat([("Weapon_Range_SlingShot", "the Slingshot"), ("Weapon_Range_Bow", "the Bow")])
+        .ToDictionary(item => item.Item1, item => item.Item2, StringComparer.Ordinal);
+
     /// <summary>The words shown beside an item's name: <c>Item_BombBag_Large</c> is "Bomb Bag Large".</summary>
-    public static string ItemWords(string item) => MapSelection.DisplayName(item.StartsWith("Item_", StringComparison.Ordinal) ? item[5..] : item);
+    public static string ItemWords(string item) => HeldGear.TryGetValue(item, out string? gear) ? gear : MapSelection.DisplayName(item.StartsWith("Item_", StringComparison.Ordinal) ? item[5..] : item);
 
     /// <summary>
     /// Whether a name is one of the items: the item itself, or a dungeon's item named with its dungeon after it, as the
@@ -790,7 +837,10 @@ public static class Blocks
     }
 
     /// <summary>What is wrong with one row, in the words the row shows; empty when it is complete.</summary>
-    public static List<string> ProblemsOf(BlockRow row)
+    public static List<string> ProblemsOf(BlockRow row) => [.. InputProblems(row), .. CheckRow(WithSamples(row))];
+
+    /// <summary>What is wrong with a row whose boxes hold values and no inputs (a log line may have the row's own).</summary>
+    static List<string> CheckRow(BlockRow row)
     {
         var problems = new List<string>();
         string arg = row.When.Arg.Trim();
@@ -821,6 +871,10 @@ public static class Blocks
                 break;
             case "hit" or "link-hit" or "blocks" or "link-blocks" or "died":
                 if (arg.Length > 0 && !TypeName.IsMatch(arg)) problems.Add("An actor's file has letters, digits and _ only, such as Enemy_Octorok (or leave it empty for every actor).");
+                break;
+            case "function":
+                if (arg.Length == 0) problems.Add("Name the function.");
+                else if (!FunctionName.IsMatch(arg)) problems.Add("A function's name starts with a letter and has letters, digits, _ and spaces only, such as heal Link.");
                 break;
             default:
                 problems.Add("Choose what the rule waits for.");
@@ -859,8 +913,8 @@ public static class Blocks
                 case "log":
                     if (action.Text.Trim().Length == 0) Say($"write what the log line says.");
                     foreach (Match hole in Regex.Matches(action.Text, @"\{(\w+)\}"))
-                        if (!AllHolesOf(row.When.Kind).Contains(hole.Groups[1].Value))
-                            problems.Add((label.Length == 0 ? "" : label + ": ") + $"{{{hole.Groups[1].Value}}} is not known here: use {string.Join(", ", AllHolesOf(row.When.Kind).Select(item => "{" + item + "}"))}.");
+                        if (!AllHolesOf(row.When.Kind).Contains(hole.Groups[1].Value) && FindInput(row, hole.Groups[1].Value) is null)
+                            problems.Add((label.Length == 0 ? "" : label + ": ") + $"{{{hole.Groups[1].Value}}} is not known here: use {string.Join(", ", row.AllInputs.Select(input => input.Name.Trim()).Concat(AllHolesOf(row.When.Kind)).Select(item => "{" + item + "}"))}.");
                     break;
                 case "set-flag":
                     if (action.Name.Trim().Length == 0) Say($"name the flag to set.");
@@ -922,6 +976,9 @@ public static class Blocks
                     if (changed.Id == "health")
                         CheckNumber(problems, label.Length == 0 ? "Health" : $"{label} (health)", action.Number, action.Op == "set" ? 0 : 1, changed.Most, whole: true);
                     break;
+                case "run":
+                    if (action.Name.Trim().Length == 0) Say("name the function to run.");
+                    break;
                 case "world":
                     if (BlockProperties.World(action.Name) is not { } state) Say("choose the world's state.");
                     else if (state.Status == BlockStatus.LeftOut) Say($"\"{state.Words}\" is left out: {state.Note}");
@@ -952,8 +1009,11 @@ public static class Blocks
         if (rule.Side is not ("taken" or "dealt")) problems.Add("Choose whose hits the rule changes.");
         if (rule.From.Trim().Length > 0 && !TypeName.IsMatch(rule.From.Trim())) problems.Add("Who dealt it: a type name has letters, digits and _ only (or leave it empty for every hit).");
         if (rule.Target.Trim().Length > 0 && !TypeName.IsMatch(rule.Target.Trim())) problems.Add("Who is hit: a type name has letters, digits and _ only (or leave it empty).");
-        if (rule.With.Trim().Length > 0 && BlockEvents.HitWithNote(rule.With.Trim()) is null)
-            problems.Add($"Hit with: one of {string.Join(", ", BlockEvents.HitWith.Select(item => item.Name))} (or leave it empty for every hit).");
+        // (a rule is of one kind of damage, which a mod's own sword does not say)
+        if (rule.With.Trim().Length > 0 && !BlockEvents.HitThings.Any(item => item.Name == rule.With.Trim()))
+            problems.Add($"Hit with: an item or a kind of damage from the list, such as Weapon_Sword_Master or smallWeapon, not {rule.With.Trim()} (or leave it empty for every hit).");
+        else if (BlockEvents.HitItemOf(rule.With.Trim()) is { } item && rule.From.Trim() is { Length: > 0 } and not "Player")
+            problems.Add($"Hit with {item.Name}: that is Link's, so no hit from {rule.From.Trim()} is dealt with it. Choose a kind of damage, such as body.");
         var used = new[] { rule.Scale, rule.Add, rule.Min, rule.Max }.Count(text => text.Trim().Length > 0);
         if (used == 0) problems.Add("Say what the rule does to a hit: multiply it, add to it, or keep it above or below a number.");
         if (rule.Scale.Trim().Length > 0) CheckNumber(problems, "Multiply by", rule.Scale, 0, 1000);
@@ -1014,6 +1074,8 @@ public static class Blocks
             else if (!OpsFor(test.Subject).Contains(test.Op)) problems.Add("choose how it is compared.");
             else if (field.Number && !ValidNumber(value, out _)) problems.Add("the number to compare with is not a number.");
             else if (!field.Number && value.Length == 0) problems.Add($"name what {field.Words} is.");
+            else if (!field.Allows(value) && field.Hole == "with")
+                problems.Add($"{field.Words} is an item or a kind of damage from the list, such as Weapon_Sword_Master or smallWeapon, not {value}.");
             else if (!field.Number && !field.Allows(value))
                 problems.Add($"{field.Words} is one of {string.Join(", ", field.Choices!.Select(choice => choice.Name))}, not {value}.");
             else if (test.Subject == "event.blocker" && BlockValues.Equipment.FirstOrDefault(item => item.Name == value) is { Name: not null, Slot: not "shield" } other)
@@ -1037,7 +1099,7 @@ public static class Blocks
             case "age":
                 if (value is not ("child" or "adult")) problems.Add("Link's age is child or adult.");
                 return problems;
-            case "sword" or "shield" or "tunic":
+            case "sword" or "shield" or "tunic" or "mask" or "boots":
                 string example = BlockValues.EquipmentFor(test.Subject)![0].Name;
                 if (!TypeName.IsMatch(value)) problems.Add($"name the {test.Subject}, such as {example}, or none.");
                 else if (BlockValues.Equipment.FirstOrDefault(item => item.Name == value) is { Name: not null } known && known.Slot != BlockValues.SlotOf(test.Subject))
@@ -1073,8 +1135,6 @@ public static class Blocks
 
     // ---- words ----
 
-    static string Number(string text) => double.Parse(text.Trim(), CultureInfo.InvariantCulture).ToString("R", CultureInfo.InvariantCulture);
-
     static string Phrase(BlockAction action) => action.Kind switch
     {
         "log" => "write to the log",
@@ -1104,6 +1164,8 @@ public static class Blocks
             : $"{BlockProperties.OpWords(action.Op).Split(' ')[0]} the health of {TargetWords(action)}"
                 + (action.Op == "set" ? $" to {action.Number.Trim()}" : $" by {action.Number.Trim()}"),
         "world" => $"turn {action.Name} {(action.Op == "off" ? "off" : "on")}",
+        "run" => $"run {action.Name.Trim()}" + (action.Inputs?.Where(entry => entry.Value.Trim().Length > 0).ToList() is { Count: > 0 } given
+            ? " with " + string.Join(", ", given.Select(entry => $"{entry.Key} {entry.Value.Trim()}")) : ""),
         _ => action.Kind,
     };
 
@@ -1126,7 +1188,7 @@ public static class Blocks
     /// <summary>The code that lists the actors an actor change changes, when it runs (a function: the change waits for play).</summary>
     static string TargetCode(BlockAction action)
     {
-        string file = Quote(action.Name.Trim());
+        string file = NameCode(action.Name);
         return TargetOf(action) switch
         {
             "event" => $"() => actorsByKey(e.key, {file})",
@@ -1159,6 +1221,7 @@ public static class Blocks
             "actor" => $"When {arg} appears",
             "item" => arg.Length > 0 ? $"When Link gets {arg}" : "When Link gets an item",
             "flag" => $"When {arg} changes",
+            "function" => $"When a rule runs {arg}" + (row.AllInputs.Count > 0 ? $" ({string.Join(", ", row.AllInputs.Select(input => input.Name.Trim()))})" : ""),
             _ => NameOf(row with { Name = null }),
         };
         if (row.When.Kind == "flag" && row.If.Op != "any") text += $", if the new value {Ops.First(item => item.Op == row.If.Op).Words}{(NeedsNumber(row.If.Op) ? " " + row.If.Value.Trim() : "")}";
@@ -1185,7 +1248,7 @@ public static class Blocks
     static string Quote(string text) => JsonSerializer.Serialize(text);
 
     /// <summary>The log text as a template literal, with the holes filled from the event.</summary>
-    static string Template(string text, string kind, string flag)
+    static string Template(string text, string kind, string flag, BlockRow row)
     {
         var holes = HolesOf(kind);
         var sb = new StringBuilder("`");
@@ -1199,6 +1262,12 @@ public static class Blocks
                 {
                     string code = BlockEvents.For(kind).Fields.First(field => field.Hole == hole.Groups[1].Value).Code;
                     sb.Append(kind == "flag" && hole.Groups[1].Value == "flag" ? Escape(flag) : "${" + code + "}");
+                    i += hole.Length - 1;
+                    continue;
+                }
+                if (hole.Success && FindInput(row, hole.Groups[1].Value) is { } input)
+                {
+                    sb.Append("${" + InputId(input.Name) + "}");
                     i += hole.Length - 1;
                     continue;
                 }
@@ -1221,11 +1290,14 @@ public static class Blocks
     // ---- compiling ----
 
     /// <summary>The test of a value: a switch reads 0 or 1, so on is "not 0" and off is "0".</summary>
-    static string Check(string value, string op, string number) => op switch
+    static string Check(string value, string op, string number) => CheckCode(value, op, NeedsNumber(op) ? Number(number) : "");
+
+    /// <summary>The same test against a number that is code already.</summary>
+    static string CheckCode(string value, string op, string number) => op switch
     {
         "true" => $"{value} !== 0", "false" => $"{value} === 0",
-        "gt" => $"{value} > {Number(number)}", "lt" => $"{value} < {Number(number)}", "ne" => $"{value} !== {Number(number)}",
-        "ge" => $"{value} >= {Number(number)}", "le" => $"{value} <= {Number(number)}", _ => $"{value} === {Number(number)}",
+        "gt" => $"{value} > {number}", "lt" => $"{value} < {number}", "ne" => $"{value} !== {number}",
+        "ge" => $"{value} >= {number}", "le" => $"{value} <= {number}", _ => $"{value} === {number}",
     };
 
     /// <summary>
@@ -1249,31 +1321,32 @@ public static class Blocks
     /// Whether a rule for an item Link gets gives him one it would run for again: it then runs only for what no mod gave
     /// (<c>e.mod</c>), or it would give without end.
     /// </summary>
-    static bool GivesItself(BlockRow row)
+    static bool GivesItself(BlockRow row, IReadOnlyList<BlockRow> rows)
     {
         string arg = row.When.Arg.Trim();
-        return row.When.Kind == "item" && row.Then.Any(action => GivesRupees(action) ? arg.Length == 0 || arg.StartsWith("Obj_Rupee_", StringComparison.Ordinal)
-            : (action.Kind == "give-item" || action is { Kind: "equip", Op: "give" }) && (arg.Length == 0 || arg == action.Name.Trim()));
+        return row.When.Kind == "item" && Unfold(row.Then, rows).Any(action => GivesRupees(action) ? arg.Length == 0 || arg.StartsWith("Obj_Rupee_", StringComparison.Ordinal)
+            : (action.Kind == "give-item" || action is { Kind: "equip", Op: "give" }) && (arg.Length == 0 || arg == action.Name.Trim() || InputOf(action.Name) is not null));
     }
 
     /// <summary>The code of one thing a rule does.</summary>
-    static string ActionCode(BlockAction action, string kind, string flag, string slot = "") => action.Kind switch
+    static string ActionCode(BlockAction action, BlockRow row, IReadOnlyList<BlockRow> rows, string flag, string slot) => action.Kind switch
     {
-        "log" => $"log.info({Template(action.Text, kind, flag)});",
-        "set-flag" => $"setFlag({Quote(action.Name.Trim())}, {Number(action.Number)});",
-        "give-item" => $"giveItem({Quote(action.Name.Trim())}, {Number(action.Number)});",
-        "take-item" => $"takeItem({Quote(action.Name.Trim())}, {Number(action.Number)});",
+        "log" => $"log.info({Template(action.Text, row.When.Kind, flag, row)});",
+        "set-flag" => $"setFlag({NameCode(action.Name)}, {Number(action.Number)});",
+        "give-item" => $"giveItem({NameCode(action.Name)}, {Number(action.Number)});",
+        "take-item" => $"takeItem({NameCode(action.Name)}, {Number(action.Number)});",
         "equip" => action.Op == "off" ? $"takeOff({Quote(BlockValues.SlotOf(action.Text)!)});"
-            : $"{(action.Op == "give" ? "giveAndPutOn" : "putOn")}({Quote(BlockValues.SlotOf(action.Text)!)}, {Quote(action.Name.Trim())});",
+            : $"{(action.Op == "give" ? "giveAndPutOn" : "putOn")}({Quote(BlockValues.SlotOf(action.Text)!)}, {NameCode(action.Name)});",
         "spawn" => action.Op is "alive" or "total"
-            ? $"spawnAt({Quote(action.Name.Trim())}, () => {PlaceCode(action.At ?? new BlockPlace())}, {Quote(slot)}, {Number(action.Number)}, {(action.Op == "alive" ? "true" : "false")});"
-            : $"spawnAt({Quote(action.Name.Trim())}, () => {PlaceCode(action.At ?? new BlockPlace())});",
+            ? $"spawnAt({NameCode(action.Name)}, () => {PlaceCode(action.At ?? new BlockPlace())}, {Quote(slot)}, {Number(action.Number)}, {(action.Op == "alive" ? "true" : "false")});"
+            : $"spawnAt({NameCode(action.Name)}, () => {PlaceCode(action.At ?? new BlockPlace())});",
         "link" when GivesRupees(action) => $"giveRupees({Number(action.Number)});",
         "link" => $"changeLink({Quote(action.Name switch { "hearts" => "life", "magic" => "magic", _ => "rupees" })}, {Quote(action.Op)}, "
-            + $"{(action.Name == "hearts" ? (double.Parse(action.Number.Trim(), CultureInfo.InvariantCulture) * 4).ToString("R", CultureInfo.InvariantCulture) : Number(action.Number))});",
+            + $"{(action.Name == "hearts" ? Quarters(action.Number) : Number(action.Number))});",
         "actor" => action.Text == "shown"
-            ? $"showActors({Quote(TargetWords(action))}, {TargetCode(action)}, {(action.Op == "off" ? "false" : "true")});"
-            : $"changeActors({Quote(TargetWords(action))}, {TargetCode(action)}, {Quote(action.Op)}, {Number(action.Number)});",
+            ? $"showActors({WordsCode(TargetWords(action))}, {TargetCode(action)}, {(action.Op == "off" ? "false" : "true")});"
+            : $"changeActors({WordsCode(TargetWords(action))}, {TargetCode(action)}, {Quote(action.Op)}, {Number(action.Number)});",
+        "run" => RunCode(action, row, rows, flag),
         "world" => $"setWorld({Quote(action.Name)}, {(action.Op == "off" ? "false" : "true")});",
         _ => "",
     };
@@ -1287,23 +1360,21 @@ public static class Blocks
             return inner && item.Children.Count > 1 ? "(" + text + ")" : text;
         }
         string value = item.Value.Trim();
+        if (item.Subject == "event.with" && BlockEvents.HitItemOf(value) is { } dealt) return (item.Op == "ne" ? "!" : "") + "(" + dealt.Code + ")";
         if (BlockEvents.AnyField(item.Subject) is { } field)
-            return field.Number ? Check(field.Code, item.Op, value) : $"{field.Code} {(item.Op == "ne" ? "!==" : "===")} {Quote(value)}";
+            return field.Number ? Check(field.Code, item.Op, value) : $"{field.Code} {(item.Op == "ne" ? "!==" : "===")} {NameCode(value)}";
         return item.Subject switch
         {
-            "flag" => Check($"read({Quote(item.Arg.Trim())})", item.Op, value),
-            "map" => $"state().map {(item.Op == "ne" ? "!==" : "===")} {Quote(value)}",
-            "age" => $"state().age {(item.Op == "ne" ? "!==" : "===")} {Quote(value)}",
-            "hearts" => Check("stat(\"life\")", item.Op, Quarters(value)),
-            "max-hearts" => Check("stat(\"maxLife\")", item.Op, Quarters(value)),
+            "flag" => Check($"read({NameCode(item.Arg)})", item.Op, value),
+            "map" => $"state().map {(item.Op == "ne" ? "!==" : "===")} {NameCode(value)}",
+            "age" => $"state().age {(item.Op == "ne" ? "!==" : "===")} {NameCode(value)}",
+            "hearts" => CheckCode("stat(\"life\")", item.Op, Quarters(value)),
+            "max-hearts" => CheckCode("stat(\"maxLife\")", item.Op, Quarters(value)),
             "rupees" => Check("stat(\"rupees\")", item.Op, value),
             "magic" => Check("magic()", item.Op, value),
-            "sword" or "shield" or "tunic" => $"{BlockValues.HoleCode(item.Subject)} {(item.Op == "ne" ? "!==" : "===")} {Quote(value)}",
-            _ => Check($"held({Quote(item.Arg.Trim())})", item.Op, value),
+            "sword" or "shield" or "tunic" or "mask" or "boots" => $"{BlockValues.HoleCode(item.Subject)} {(item.Op == "ne" ? "!==" : "===")} {NameCode(value)}",
+            _ => Check($"held({NameCode(item.Arg)})", item.Op, value),
         };
-
-        static string Quarters(string hearts) =>
-            (double.Parse(hearts, CultureInfo.InvariantCulture) * 4).ToString("R", CultureInfo.InvariantCulture);
     }
 
     /// <summary>A place as the generated code's call that finds it when the change is made.</summary>
@@ -1315,13 +1386,14 @@ public static class Blocks
     public static BlocksCode Compile(IReadOnlyList<BlockRow> rows, IReadOnlyList<DamageBlock>? rules = null)
     {
         rules ??= [];
-        var problems = rows.Select(row => (IReadOnlyList<string>)ProblemsOf(row))
-            .Concat(rules.Select(rule => (IReadOnlyList<string>)ProblemsOf(rule))).ToList();
+        var problems = AllProblems(rows, rules);
         var lines = new List<(int From, int To)?>(Enumerable.Repeat<(int, int)?>(null, rows.Count + rules.Count));
         var warnings = new List<string>();
         var complete = Enumerable.Range(0, rows.Count).Where(i => problems[i].Count == 0).ToList();
         var completeRules = Enumerable.Range(0, rules.Count).Where(j => problems[rows.Count + j].Count == 0).ToList();
         var code = new List<string> { Marker };
+        // What the blocks call is a file of its own, so that this one shows the blocks and nothing else.
+        var help = new List<string>();
         if (complete.Count == 0 && completeRules.Count == 0)
         {
             code.Add("// No complete rows yet: this file does nothing until there is one.");
@@ -1330,22 +1402,30 @@ public static class Blocks
         var done = complete.Select(i => rows[i])
             .Concat(completeRules.Select(j => ActionsOf(rules[j])).OfType<BlockRow>()).ToList();
         var actions = done.SelectMany(row => row.Then.Select(action => action.Kind)).ToHashSet();
-        bool flagRows = done.Any(row => row.When.Kind == "flag"), mapRows = done.Any(row => row.When.Kind == "map"),
-            itemRows = done.Any(row => row.When.Kind is "item" or "equipment"),
-            actorRows = done.Any(row => row.When.Kind is "actor" or "hit" or "link-hit" or "blocks" or "link-blocks" or "died");
+        // Every action with the values it is run with (a function's inputs have them only from what runs it).
+        var ran = done.Where(row => row.When.Kind != "function").SelectMany(row => Unfold(row.Then, rows)).ToList();
+        // (a box that still holds a hole there is given what the event brought or the game has: its size is known only when it runs)
+        bool live = ran.Any(action => action.Kind == "run" && (action.Inputs?.Values.Any(value => InputOf(value) is not null) ?? false));
+        bool flagRows = done.Any(row => row.When.Kind == "flag");
         var tested = done.SelectMany(row => Tests(row.And)).Select(test => test.Subject)
-            .Concat(done.SelectMany(ValueHolesOf).Select(BlockValues.HoleValue)).ToHashSet();
-        bool reads = tested.Contains("flag"), readsGame = tested.Contains("map") || tested.Contains("age"),
-            readsLink = tested.Overlaps(["hearts", "max-hearts", "rupees"]), readsMagic = tested.Contains("magic"),
-            readsItems = tested.Contains("item"), readsWorn = tested.Any(subject => BlockValues.SlotOf(subject) is not null || subject == "event.blocker")
-                || done.Any(row => row.When.Kind == "link-blocks" && row.Then.Any(action => action.Kind == "log" && action.Text.Contains("{blocker}")));
+            .Concat(done.SelectMany(ValueHolesOf).Select(BlockValues.HoleValue))
+            .Concat(done.SelectMany(row => LiveIn(row).Where(hole => !HolesOf(row.When.Kind).Contains(hole))).Select(BlockValues.HoleValue)).ToHashSet();
+        // What tells the items hits are dealt with apart: the sword he wears, the arrow he has ready, whether he has the Longshot.
+        var dealtWith = done.SelectMany(row => Tests(row.And)).Where(test => test.Subject == "event.with").Select(test => test.Value)
+            .Concat(completeRules.Select(j => rules[j].With)).Select(name => BlockEvents.HitItemOf(name.Trim())?.Now ?? "").ToList();
+        bool readsReady = dealtWith.Any(now => now.Contains("ready(")), readsOn = tested.Overlaps(["mask", "boots"]),
+            holdsRules = completeRules.Any(j => BlockEvents.HitItemOf(rules[j].With.Trim()) is { Now.Length: > 0 });
+        bool reads = tested.Contains("flag"), readsLink = tested.Overlaps(["hearts", "max-hearts", "rupees"]), readsMagic = tested.Contains("magic"),
+            readsItems = tested.Contains("item") || dealtWith.Any(now => now.Contains("held(")),
+            readsWorn = tested.Overlaps(["sword", "shield", "tunic", "event.blocker"]) || dealtWith.Any(now => now.Contains("worn("))
+                || done.Any(row => row.When.Kind == "link-blocks" && row.Then.Any(action => action.Kind == "log" && action.Text.Contains("{blocker}")) || LiveIn(row).Contains("blocker"));
         bool setsFlags = actions.Contains("set-flag"), spawns = actions.Contains("spawn"),
             setsLink = done.Any(row => row.Then.Any(action => action.Kind == "link" && !GivesRupees(action))),
             givesRupees = done.Any(row => row.Then.Any(GivesRupees)),
             writesRupees = done.Any(row => row.Then.Any(action => action is { Kind: "link", Name: "rupees" } && !GivesRupees(action))),
             changesMagic = done.Any(row => row.Then.Any(action => action is { Kind: "link", Name: "magic" })),
-            killsLink = done.Any(row => row.Then.Any(action => action is { Kind: "link", Name: "hearts", Op: "set" }
-                && ValidNumber(action.Number, out double hearts) && hearts == 0)),
+            killsLink = ran.Any(action => action is { Kind: "link", Name: "hearts", Op: "set" }
+                && (InputOf(action.Number) is not null || (ValidNumber(action.Number, out double hearts) && hearts == 0))),
             gives = actions.Contains("give-item"), takes = actions.Contains("take-item");
         var equips = done.SelectMany(row => row.Then).Where(action => action.Kind == "equip").ToList();
         bool givesWorn = equips.Any(action => action.Op == "give"), putsOn = equips.Any(action => action.Op != "off"),
@@ -1358,25 +1438,8 @@ public static class Blocks
         // The game queues a given item itself; the other changes it refuses outside play.
         bool waits = setsFlags || takes || spawns || setsLink || givesRupees || changesHealth || shows || setsWorld || equips.Count > 0;
 
-        var game = new List<string>();
-        if (flagRows || reads || setsFlags || changesMagic || readsMagic || readsWorn) game.Add("flags");
-        if (flagRows) game.Add("flagChanged");
-        if (flagRows || mapRows) game.Add("mapLoaded");
-        if (waits || readsGame) game.Add("state");
-        if (waits) game.Add("update");
-        if (game.Count > 0) code.Add($"import {{ {string.Join(", ", game)} }} from \"longshot/game\";");
-        if (done.Count > 0) code.Add("import log from \"longshot/log\";");
-        if (itemRows || gives || takes || givesRupees || readsItems || equips.Count > 0) code.Add("import items from \"longshot/items\";");
-        if (spawns || setsLink || readsLink || byNear) code.Add("import player from \"longshot/player\";");
-        if (spawns || changesHealth || shows || actorRows) code.Add("import actors from \"longshot/actors\";");
-        if (setsWorld) code.Add("import world from \"longshot/world\";");
-        var sides = completeRules.Select(j => rules[j].Side).Distinct().Order(StringComparer.Ordinal).ToList();
-        if (sides.Count > 0)
-            code.Add($"import {{ {string.Join(", ", sides.Select(side => side == "dealt" ? "damageDealt" : "damageTaken"))} }} from \"longshot/rules\";");
-        code.Add("");
-
         if (flagRows)
-            code.AddRange(
+            help.AddRange(
             [
                 "// A flag is listened to once the game has it (the game's flags exist after the first map), so this asks again at each map.",
                 "// A flag has one listener, however many rows name it.",
@@ -1401,10 +1464,11 @@ public static class Blocks
                 "    }",
                 "  }",
                 "}",
+                "mapLoaded.on(() => listen());",
                 "",
             ]);
         if (reads)
-            code.AddRange(
+            help.AddRange(
             [
                 "// A flag the game does not have reads as 0.",
                 "function read(flag: string): number {",
@@ -1413,7 +1477,7 @@ public static class Blocks
                 "",
             ]);
         if (readsLink)
-            code.AddRange(
+            help.AddRange(
             [
                 "// Link's hearts (life, in quarters), most hearts or rupees now; no Link (the title screen) reads as 0.",
                 "function stat(what: \"life\" | \"maxLife\" | \"rupees\"): number {",
@@ -1422,7 +1486,7 @@ public static class Blocks
                 "",
             ]);
         if (readsMagic)
-            code.AddRange(
+            help.AddRange(
             [
                 "// Link's magic is the game's PlayerStatus.MP counter (a full meter read 480); a game without it reads as 0.",
                 "function magic(): number {",
@@ -1431,7 +1495,7 @@ public static class Blocks
                 "",
             ]);
         if (readsWorn)
-            code.AddRange(
+            help.AddRange(
             [
                 "// What Link wears, by the game's own name: \"none\" for an empty slot and for his own Kokiri Tunic, \"unknown\" while the",
                 "// game cannot tell (before the title screen).",
@@ -1445,7 +1509,7 @@ public static class Blocks
                 "",
             ]);
         if (readsItems)
-            code.AddRange(
+            help.AddRange(
             [
                 "// How many of an item Link holds; none, or no save loaded, reads as 0.",
                 "function held(item: string): number {",
@@ -1453,8 +1517,44 @@ public static class Blocks
                 "}",
                 "",
             ]);
+        if (readsOn)
+            help.AddRange(
+            [
+                "// The mask or boots Link has on now, by the game's own name: \"none\" while he has none on, \"unknown\" while the game",
+                "// cannot tell.",
+                "function putOnNow(slot: \"accessory\" | \"boots\"): string {",
+                "  try {",
+                "    const on = items.equipmentWorn(slot);",
+                "    if (on === null) return \"unknown\";",
+                "    return (on && flags.text(slot === \"boots\" ? \"PlayerStatus.EquipBoot\" : \"PlayerStatus.EquipHeadArmor\")) || \"none\";",
+                "  } catch { return \"unknown\"; }",
+                "}",
+                "",
+            ]);
+        if (readsReady)
+            help.AddRange(
+            [
+                "// Whether one of these is the item Link has ready now (on his item button).",
+                "function ready(...names: string[]): boolean {",
+                "  try { return names.some((name) => items.nativeItemSelected(name) === true); } catch { return false; }",
+                "}",
+                "",
+            ]);
+        if (holdsRules)
+            help.AddRange(
+            [
+                "// A damage rule names a kind of damage, not an item: one for an item is there only while Link has that item.",
+                "function onlyWhile(has: () => boolean, add: () => { remove(): boolean }) {",
+                "  let rule: { remove(): boolean } | null = null;",
+                "  update.on(() => {",
+                "    if (has() === (rule !== null)) return;",
+                "    if (rule) { rule.remove(); rule = null; } else rule = add();",
+                "  });",
+                "}",
+                "",
+            ]);
         if (waits)
-            code.AddRange(
+            help.AddRange(
             [
                 "// The game takes a change only in play: not in a conversation, a cutscene, a menu or a load. A change asked",
                 "// for then waits here, and is made in order when play goes on. The title screen drops what waits.",
@@ -1472,10 +1572,11 @@ public static class Blocks
                 "",
             ]);
         if (setsFlags)
-            code.AddRange(
+            help.AddRange(
             [
                 "// A flag the game keeps read only is refused: the log says so.",
                 "function setFlag(flag: string, value: number) {",
+                .. (live ? new[] { "  value = Math.round(value);" } : []),
                 "  inPlay(() => {",
                 "    try {",
                 "      if (!flags.set(flag, value)) log.warn(`${flag} was not set.`);",
@@ -1486,10 +1587,10 @@ public static class Blocks
                 "}",
                 "",
             ]);
-        var given = done.SelectMany(row => row.Then).Where(action => action.Kind == "give-item").Select(action => action.Name.Trim()).ToHashSet();
-        var ammunition = Ammunition.Where(entry => given.Contains(entry.Item)).ToList();
+        var given = ran.Where(action => action.Kind == "give-item").Select(action => action.Name.Trim()).ToHashSet();
+        var ammunition = Ammunition.Where(entry => given.Contains(entry.Item) || given.Any(name => InputOf(name) is not null)).ToList();
         if (ammunition.Count > 0)
-            code.AddRange(
+            help.AddRange(
             [
                 "// The bags that hold each ammunition, and how many. What his largest one has no room for is not given: Longshot would",
                 "// keep it waiting, and fill the bag up later as he uses some.",
@@ -1509,10 +1610,11 @@ public static class Blocks
                 "",
             ]);
         if (gives)
-            code.AddRange(
+            help.AddRange(
             [
                 "// The item waits in the mod's queue until the game can take it, and is shown over Link as one he picks up.",
                 "function giveItem(item: string, count: number) {",
+                .. (live ? new[] { "  count = Math.min(Math.round(count), 999);", "  if (!(count >= 1)) return;" } : []),
                 "  try {",
                 .. (ammunition.Count > 0 ? new[]
                 {
@@ -1528,9 +1630,10 @@ public static class Blocks
                 "",
             ]);
         if (takes)
-            code.AddRange(
+            help.AddRange(
             [
                 "function takeItem(item: string, count: number) {",
+                .. (live ? new[] { "  count = Math.min(Math.round(count), 999);", "  if (!(count >= 1)) return;" } : []),
                 "  inPlay(() => {",
                 "    try {",
                 "      if (!items.remove(item, { count })) log.warn(`${item} was not taken.`);",
@@ -1542,9 +1645,9 @@ public static class Blocks
                 "",
             ]);
         if (equips.Count > 0)
-            code.AddRange(["type Slot = \"weapon\" | \"shield\" | \"tunic\" | \"accessory\" | \"boots\";", ""]);
+            help.AddRange(["type Slot = \"weapon\" | \"shield\" | \"tunic\" | \"accessory\" | \"boots\";", ""]);
         if (putsOn)
-            code.AddRange(
+            help.AddRange(
             [
                 "// Longshot puts on only what Link has and can use at his age, and never gives it: otherwise the log says so.",
                 "// Boots and a mask go to their button first, and are then switched on.",
@@ -1561,7 +1664,7 @@ public static class Blocks
                 "",
             ]);
         if (givesWorn)
-            code.AddRange(
+            help.AddRange(
             [
                 "// Gives what Link lacks, to keep (shown over him as one he picks up), and puts it on once he has it. One on its way is not given twice.",
                 "const coming: Record<string, boolean> = {};",
@@ -1585,7 +1688,7 @@ public static class Blocks
                 "",
             ]);
         if (takesOff)
-            code.AddRange(
+            help.AddRange(
             [
                 "// Boots and a mask are switched off and stay on their button; the rest is taken out of its slot.",
                 "function takeOff(slot: Slot) {",
@@ -1605,7 +1708,7 @@ public static class Blocks
         {
             var places = done.SelectMany(row => row.Then).Where(action => action.Kind == "spawn").Select(action => action.At ?? new BlockPlace()).ToList();
             bool nearLink = places.Any(place => place.Kind == "link"), atPoint = places.Any(place => place.Kind != "link");
-            code.AddRange(
+            help.AddRange(
             [
                 "// A place: where an actor appears and the way it faces (yaw in degrees, 0 facing +z; null for the default way).",
                 "type Spot = { position: { x: number; y: number; z: number }; yaw: number | null };",
@@ -1627,11 +1730,12 @@ public static class Blocks
                 "",
             ]);
             if (nearLink)
-                code.AddRange(
+                help.AddRange(
                 [
                     "// Metres from Link: in front of him (the way he faces), behind, to his left or right, above, or along the map's x axis.",
                     "// Yaw 0 faces +z and 90 faces +x, and his right is +x at yaw 0 (as Longshot's camera rig on Link has x to his right).",
                     "function near(side: string, metres: number, facing: string): Spot | null {",
+                    .. (live ? new[] { "  metres = Math.min(Math.max(metres, -1000), 1000);" } : []),
                     "  const me = link();",
                     "  if (!me) return null;",
                     "  const r = me.yaw * Math.PI / 180, ahead = { x: Math.sin(r), z: Math.cos(r) };",
@@ -1644,7 +1748,7 @@ public static class Blocks
                     "",
                 ]);
             if (atPoint)
-                code.AddRange(
+                help.AddRange(
                 [
                     "// A point of one map, in the game's metres: nothing appears while another map is loaded.",
                     "function at(map: string, x: number, y: number, z: number, facing: string): Spot | null {",
@@ -1654,13 +1758,15 @@ public static class Blocks
                     "}",
                     "",
                 ]);
-            code.AddRange(
+            help.AddRange(
             [
                 "// A spawn with a limit counts what its own action made (its slot: row and action): those still there for \"at a",
                 "// time\" (an actor defeated, or gone with its map, makes room), or every one asked for \"in all\" while the mod runs.",
                 "type Made = { asked: number; all: number; keys: string[] };",
                 "const made: Record<string, Made> = {};",
                 "function spawnAt(type: string, where: () => Spot | null, slot = \"\", most = 0, alive = true) {",
+                // (at most none is none, and not as many as asked)
+                .. (live ? new[] { "  if (slot !== \"\") {", "    most = Math.min(Math.floor(most), ' + MostSpawned + ');", "    if (!(most >= 1)) return;", "  }" } : []),
                 "  inPlay(() => {",
                 "    const m = made[slot] ?? (made[slot] = { asked: 0, all: 0, keys: [] });",
                 "    if (most > 0) {",
@@ -1684,7 +1790,7 @@ public static class Blocks
             ]);
         }
         if (changesHealth || shows)
-            code.AddRange(
+            help.AddRange(
             [
                 "// The actors an actor change changes, listed when it runs: every one of a file, one by its key (the event's own",
                 "// actor, or who dealt a hit: never Link), or those of a file near Link (the nearest, or each within some metres).",
@@ -1699,7 +1805,7 @@ public static class Blocks
                 .. byNear ? new[]
                 {
                     "function actorsNear(file: string, within: number, nearest: boolean): Actors {",
-                    "  const at = player.state()?.position;",
+                    (live ? "  within = Math.min(Math.max(within, 0), " + FarthestNear.ToString(CultureInfo.InvariantCulture) + ");\n" : "") + "  const at = player.state()?.position;",
                     "  if (!at) return [];",
                     "  // (the nearest still standing: one just defeated is near for a moment with no health left)",
                     "  if (nearest) return actors.list({ file, near: { position: at, within }, nearest: true, limit: 16 }).filter((a) => a.life == null || a.life > 0).slice(0, 1);",
@@ -1709,7 +1815,7 @@ public static class Blocks
                 "",
             ]);
         if (changesHealth)
-            code.AddRange(
+            help.AddRange(
             [
                 "// The health of every actor of one actor file that is here: set to, increased by or decreased by an amount, read",
                 "// when the change is made and kept up to the actor's most. Set to 0, or a decrease that reaches 0, defeats it: a hit from",
@@ -1750,6 +1856,7 @@ public static class Blocks
                 "}",
                 "",
                 "function changeActors(file: string, list: () => Actors, op: string, amount: number) {",
+                .. (live ? new[] { "  amount = Math.max(0, Math.round(amount));" } : []),
                 "  inPlay(() => {",
                 "    let changed = 0, defeated = 0, refused = 0, seen = 0;",
                 "    try {",
@@ -1780,7 +1887,7 @@ public static class Blocks
                 "",
             ]);
         if (shows)
-            code.AddRange(
+            help.AddRange(
             [
                 "// Shows or hides every actor of one actor file that is here (a hidden one still collides and acts).",
                 "function showActors(file: string, list: () => Actors, shown: boolean) {",
@@ -1795,7 +1902,7 @@ public static class Blocks
                 "",
             ]);
         if (setsWorld)
-            code.AddRange(
+            help.AddRange(
             [
                 "// A state of the world (Longshot's names): the game's own logic may write it back later.",
                 "function setWorld(name: string, on: boolean) {",
@@ -1811,7 +1918,7 @@ public static class Blocks
             ]);
         if (givesRupees)
         {
-            code.AddRange(
+            help.AddRange(
             [
                 "// Rupees are given as one Link picks up, so the game shows it over him with his new count: the rupee worth that much,",
                 "// else as many green ones. The wallet's size holds it.",
@@ -1827,6 +1934,7 @@ public static class Blocks
                     "}",
                 } : []),
                 "function giveRupees(amount: number) {",
+                .. (live ? new[] { "  amount = Math.round(amount);", "  if (!(amount >= 1)) return;" } : []),
                 "  inPlay(() => {",
                 .. (writesRupees ? new[] { "    if (afterRupees.length > 0) { afterRupees.push(() => giveRupees(amount)); return; }" } : []),
                 "    const item = `Obj_Rupee_${worth[amount] ?? \"Green\"}`;",
@@ -1850,7 +1958,7 @@ public static class Blocks
         {
             // Magic is a pair of the game's counters, read and written as flags; hearts and rupees are Link's own fields.
             string kinds = changesMagic ? "\"life\" | \"rupees\" | \"magic\"" : "\"life\" | \"rupees\"";
-            code.AddRange(
+            help.AddRange(
             [
                 "// Link's hearts (life, in quarters)" + (changesMagic ? ", rupees or magic" : " or rupees") + ": set to, increased by or decreased by an amount.",
                 "// (Hearts set to 0 is a life of 0: a trap's instant fall; a decrease stops at a quarter heart.)",
@@ -1859,6 +1967,7 @@ public static class Blocks
                 "// The game makes a write after the frame, so a second change in the same frame starts from what the first wrote.",
                 $"const written: {{ [what: string]: [number, number] }} = {{}};",
                 $"function changeLink(what: {kinds}, op: \"set\" | \"add\" | \"sub\", amount: number) {{",
+                .. (live ? new[] { "  amount = Math.max(0, Math.round(amount));" } : []),
                 "  inPlay(() => {",
                 .. (givesRupees && writesRupees ? new[] { "    if (what === \"rupees\" && onTheirWay > 0) { afterRupees.push(() => changeLink(what, op, amount)); return; }" } : []),
                 "    try {",
@@ -1887,15 +1996,15 @@ public static class Blocks
                 "      let range: [number | null, number, number];",
             ]);
             if (changesMagic)
-                code.AddRange(
+                help.AddRange(
                 [
                     "      if (what === \"magic\") {",
                     "        if (!flags.has(\"PlayerStatus.MP\") || !flags.has(\"PlayerStatus.MPMax\")) { log.warn(\"Cannot change Link's magic: this game has no PlayerStatus.MP.\"); return; }",
                     "        range = [flags.get(\"PlayerStatus.MP\"), 0, flags.get(\"PlayerStatus.MPMax\")];",
                     "      } else if (what === \"life\") range = [now.life, op === \"set\" ? 0 : 1, now.maxLife ?? 80];",
                 ]);
-            else code.Add("      if (what === \"life\") range = [now.life, op === \"set\" ? 0 : 1, now.maxLife ?? 80];");
-            code.AddRange(
+            else help.Add("      if (what === \"life\") range = [now.life, op === \"set\" ? 0 : 1, now.maxLife ?? 80];");
+            help.AddRange(
             [
                 "      else range = [now.rupees, 0, now.maxRupees ?? 999];",
                 "      const before = written[what];",
@@ -1918,28 +2027,30 @@ public static class Blocks
             ]);
         }
 
-        foreach (int i in complete)
+        // (the functions first, then the rules that run them, each in the order of its cards)
+        foreach (int i in complete.OrderBy(i => rows[i].When.Kind == "function" ? 0 : 1))
         {
             var row = rows[i];
             string kind = row.When.Kind, arg = row.When.Arg.Trim();
             int from = code.Count + 1;
             code.Add(CleanName(row.Name) is { Length: > 0 } name
                 ? $"// Row {i + 1}, {name}: {Describe(row)}." : $"// Row {i + 1}: {Describe(row)}.");
+            bool function = kind == "function";
             var checks = new List<string>();
             if (kind == "flag" && row.If.Op != "any") checks.Add(Check("e.value", row.If.Op, row.If.Value));
             var when = BlockEvents.For(kind);
             if (when.Test.Length > 0 && arg.Length > 0) checks.Add(when.Test.Replace("{0}", Quote(arg), StringComparison.Ordinal));
             // (what this rule gives is an item Link gets too: it does not run for that)
-            if (GivesItself(row)) checks.Add("!e.mod");
+            if (GivesItself(row, done)) checks.Add("!e.mod");
             bool beside = row.And.Count > 1 || checks.Count > 0;
             checks.AddRange([.. row.And.Select(item => Expression(item, beside))]);
-            code.Add(when.Listen.Replace("{0}", Quote(arg), StringComparison.Ordinal));
+            code.Add(function ? FunctionCode(row, rows) : when.Listen.Replace("{0}", Quote(arg), StringComparison.Ordinal));
             string indent = checks.Count > 0 ? "    " : "  ";
             if (checks.Count > 0) code.Add($"  if ({string.Join(" && ", checks)}) {{");
-            for (int k = 0; k < row.Then.Count; k++) code.Add(indent + ActionCode(row.Then[k], kind, arg, $"{i + 1}.{k + 1}"));
+            for (int k = 0; k < row.Then.Count; k++) code.Add(indent + ActionCode(row.Then[k], row, rows, arg, $"{i + 1}.{k + 1}"));
             if (checks.Count > 0) code.Add("  }");
             string filter = when.Filter.Length > 0 && arg.Length > 0 ? when.Filter.Replace("{0}", Quote(arg), StringComparison.Ordinal) : when.Fixed;
-            code.Add(filter.Length > 0 ? $"}}, {filter});" : "});");
+            code.Add(function ? "}" : filter.Length > 0 ? $"}}, {filter});" : "});");
             lines[i] = (from, code.Count);
             code.Add("");
         }
@@ -1949,17 +2060,23 @@ public static class Blocks
             int from = code.Count + 1;
             code.Add(CleanName(rule.Name) is { Length: > 0 } name
                 ? $"// Damage rule {j + 1}, {name}: {Describe(rule)}." : $"// Damage rule {j + 1}: {Describe(rule)}.");
-            code.Add((rule.Side == "dealt" ? "damageDealt" : "damageTaken") + ".add({");
+            var item = BlockEvents.HitItemOf(rule.With.Trim());
+            bool held = item is { Now.Length: > 0 };
+            code.Add((held ? $"onlyWhile(() => {item!.Now}, () => " : "") + (rule.Side == "dealt" ? "damageDealt" : "damageTaken") + ".add({");
             if (rule.Scale.Trim().Length > 0) code.Add($"  scale: {Number(rule.Scale)},");
             if (rule.Add.Trim().Length > 0) code.Add($"  add: {Number(rule.Add)},");
             if (rule.Min.Trim().Length > 0) code.Add($"  min: {Number(rule.Min)},");
             if (rule.Max.Trim().Length > 0) code.Add($"  max: {Number(rule.Max)},");
             var where = new List<string>();
             if (rule.Target.Trim().Length > 0) where.Add($"target: {Quote(rule.Target.Trim())}");
-            if (rule.From.Trim().Length > 0) where.Add($"source: {{ owner: {Quote(rule.From.Trim())} }}");
-            if (rule.With.Trim().Length > 0) where.Add($"damageType: {Quote(rule.With.Trim())}");
+            var source = new List<string>();
+            if (item is { Source.Length: > 0 }) source.Add($"type: {Quote(item.Source)}");
+            if (rule.From.Trim().Length > 0) source.Add($"owner: {Quote(rule.From.Trim())}");
+            if (item is not null) where.Add("sourceKind: \"player\"");
+            if (source.Count > 0) where.Add($"source: {{ {string.Join(", ", source)} }}");
+            if (rule.With.Trim().Length > 0) where.Add($"damageType: {Quote(item?.Kind ?? rule.With.Trim())}");
             if (where.Count > 0) code.Add($"  where: {{ {string.Join(", ", where)} }},");
-            code.Add("});");
+            code.Add(held ? "}));" : "});");
             if (ActionsOf(rule) is { } then)
             {
                 // What else it does waits for the hit to land, with the rule's filters (a hit's first kind of damage is
@@ -1970,11 +2087,11 @@ public static class Blocks
                     : "{ type: \"Player\" }";
                 if (rule.Side == "dealt" && rule.Target.Trim().Length == 0) checks.Add("e.type !== \"Player\"");
                 if (rule.From.Trim().Length > 0) checks.Add($"e.ownerType === {Quote(rule.From.Trim())}");
-                if (rule.With.Trim().Length > 0) checks.Add($"e.damageType === {Quote(rule.With.Trim())}");
+                if (rule.With.Trim().Length > 0) checks.Add(item?.Code ?? $"e.damageType === {Quote(rule.With.Trim())}");
                 code.Add("actors.damaged.on((e) => {");
                 string indent = checks.Count > 0 ? "    " : "  ";
                 if (checks.Count > 0) code.Add($"  if ({string.Join(" && ", checks)}) {{");
-                for (int k = 0; k < then.Then.Count; k++) code.Add(indent + ActionCode(then.Then[k], then.When.Kind, "", $"rule {j + 1}.{k + 1}"));
+                for (int k = 0; k < then.Then.Count; k++) code.Add(indent + ActionCode(then.Then[k], then, rows, "", $"rule {j + 1}.{k + 1}"));
                 if (checks.Count > 0) code.Add("  }");
                 code.Add(filter.Length > 0 ? $"}}, {filter});" : "});");
             }
@@ -1984,14 +2101,27 @@ public static class Blocks
         if (flagRows)
         {
             code.Add("listen();");
-            code.Add("mapLoaded.on(() => listen());");
         }
         else if (code[^1].Length == 0) code.RemoveAt(code.Count - 1);
         int flagCount = complete.Where(i => rows[i].When.Kind == "flag").Select(i => rows[i].When.Arg.Trim()).Distinct().Count();
         if (flagCount > WarnFlags)
             warnings.Add($"The blocks listen to {flagCount} flags. Longshot watches 256 at most, all mods together.");
-        if (completeRules.Count > 64) warnings.Add("A mod has at most 64 rules at once, damage rules included.");
-        return new BlocksCode(string.Join('\n', code) + "\n", lines, problems, warnings);
+        if (completeRules.Count > MostRules) warnings.Add($"A mod has at most {MostRules} damage rules at once.");
+        string helpers = "";
+        if (help.Count > 0)
+        {
+            for (int n = 0; n < help.Count; n++)
+                if (Regex.Match(help[n], @"^function (\w+)\(") is { Success: true } made && HelperNames.Contains(made.Groups[1].Value))
+                    help[n] = "export " + help[n];
+            if (help[^1].Length == 0) help.RemoveAt(help.Count - 1);
+            helpers = string.Join('\n', [HelpersMarker, .. ImportsOf(help), "", .. help]) + "\n";
+        }
+        // The imports go in under the marker once it is known what the code uses, and every block's lines move down with them.
+        List<string> imports = [.. ImportsOf(code), .. HelperImport(code, help), ""];
+        code.InsertRange(1, imports);
+        for (int n = 0; n < lines.Count; n++)
+            if (lines[n] is { } span) lines[n] = (span.From + imports.Count, span.To + imports.Count);
+        return new BlocksCode(string.Join('\n', code) + "\n", lines, problems, warnings, helpers);
     }
 
     static string Hash(string text) => System.Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(text)));
@@ -2008,23 +2138,38 @@ public static class Blocks
     {
         rules ??= [];
         var code = Compile(rows, rules);
-        string file = GeneratedPath(projectDir);
+        string file = GeneratedPath(projectDir), helpers = HelpersPath(projectDir);
         var previous = Read(projectDir);
         string message;
-        bool written = true;
-        if (File.Exists(file) && (!File.ReadAllText(file).StartsWith(Marker, StringComparison.Ordinal)
-            || (previous.Written is not null && Hash(File.ReadAllText(file)) != previous.Written)))
+        string aside = System.IO.Path.Combine(ModOverlay.Path(projectDir), Folder, "main.new.ts"),
+            helpersAside = System.IO.Path.Combine(ModOverlay.Path(projectDir), Folder, "helpers.new.ts");
+        // The two are written together or not at all: a script kept by hand calls the helpers that were made for it.
+        bool mine = ChangedByHand(file, Marker, previous.Written), helpersMine = ChangedByHand(helpers, HelpersMarker, previous.WrittenHelpers);
+        bool written = !mine && !helpersMine;
+        if (!written)
         {
-            string aside = System.IO.Path.Combine(ModOverlay.Path(projectDir), Folder, "main.new.ts");
             Directory.CreateDirectory(System.IO.Path.GetDirectoryName(aside)!);
             RunJournal.Writing(aside);
             File.WriteAllText(aside, code.Text);
-            written = false;
-            message = $"{ModScripts.Folder}/{Generated} was changed by hand, so it was not overwritten. The code the blocks make is in "
-                + $"mod/{Folder}/main.new.ts. Delete the script to have Forge write it again, or use Convert to script to keep your version.";
+            RunJournal.Writing(helpersAside);
+            File.WriteAllText(helpersAside, code.Helpers);
+            string changed = $"{ModScripts.Folder}/{(mine ? Generated : GeneratedHelpers)}";
+            message = $"{changed} was changed by hand, so it was not overwritten. The code the blocks make is in "
+                + $"mod/{Folder}/main.new.ts and helpers.new.ts. Delete {changed} to have Forge write it again, or use Convert to script to keep your version.";
         }
         else
         {
+            if (code.Helpers.Length > 0)
+            {
+                Directory.CreateDirectory(System.IO.Path.GetDirectoryName(helpers)!);
+                RunJournal.Writing(helpers);
+                File.WriteAllText(helpers, code.Helpers);
+            }
+            else if (File.Exists(helpers))
+            {
+                RunJournal.Writing(helpers);
+                File.Delete(helpers);
+            }
             if (File.Exists(file))
             {
                 RunJournal.Writing(file);
@@ -2043,10 +2188,19 @@ public static class Blocks
         string json = System.IO.Path.GetDirectoryName(Path(projectDir))!;
         Directory.CreateDirectory(json);
         RunJournal.Writing(Path(projectDir));
-        string hash = written ? Hash(code.Text) : previous.Written ?? "";
-        File.WriteAllText(Path(projectDir), JsonSerializer.Serialize(new BlockFile(Format, [.. rows], hash.Length == 0 ? null : hash, [.. rules],
-            [.. tunings ?? previous.AllTunings]), Json));
+        string? hash = written ? Hash(code.Text) : previous.Written,
+            helpersHash = !written ? previous.WrittenHelpers : code.Helpers.Length > 0 ? Hash(code.Helpers) : null;
+        File.WriteAllText(Path(projectDir), JsonSerializer.Serialize(new BlockFile(Format, [.. rows], hash, [.. rules],
+            [.. tunings ?? previous.AllTunings], helpersHash), Json));
         return new BlocksSync(code, written, message);
+    }
+
+    /// <summary>Whether a generated file is there and is not as Forge last wrote it (no marker, or another hash).</summary>
+    static bool ChangedByHand(string file, string marker, string? written)
+    {
+        if (!File.Exists(file)) return false;
+        string text = File.ReadAllText(file);
+        return !text.StartsWith(marker, StringComparison.Ordinal) || (written is not null && Hash(text) != written);
     }
 
     /// <summary>
@@ -2061,13 +2215,17 @@ public static class Blocks
         var kept = Read(projectDir);
         string text = File.ReadAllText(file);
         if (!text.StartsWith(Marker, StringComparison.Ordinal) || kept.Written != Hash(text)
-            || Compile(kept.Rows, kept.AllRules).Text == text) return false;
+            || ChangedByHand(HelpersPath(projectDir), HelpersMarker, kept.WrittenHelpers)) return false;
+        var now = Compile(kept.Rows, kept.AllRules);
+        string helpers = File.Exists(HelpersPath(projectDir)) ? File.ReadAllText(HelpersPath(projectDir)) : "";
+        if (now.Text == text && now.Helpers == helpers) return false;
         return Save(projectDir, kept.Rows, kept.AllRules, kept.AllTunings).Written;
     }
 
     /// <summary>
     /// Makes a script of your own from the generated code and takes the blocks away (the block file is kept as
-    /// <c>main.json.bak</c>): from then on it is your code. One way.
+    /// <c>main.json.bak</c>): from then on it is your code. The helpers it calls go with it, in a script of their own
+    /// (<c>name-helpers.ts</c>), since the next blocks make theirs anew. One way.
     /// </summary>
     public static string Convert(string projectDir, string name)
     {
@@ -2075,17 +2233,39 @@ public static class Blocks
             throw new InvalidOperationException($"\"{name}\" is not a file name for a script: letters, digits, _ and -, then .ts.");
         if (File.Exists(System.IO.Path.Combine(ModScripts.Path(projectDir), name)))
             throw new InvalidOperationException($"{name} is already there.");
-        string generated = GeneratedPath(projectDir);
-        string text;
-        if (File.Exists(generated)) text = File.ReadAllText(generated);
+        string helpersName = System.IO.Path.GetFileNameWithoutExtension(name) + "-helpers" + System.IO.Path.GetExtension(name);
+        if (File.Exists(System.IO.Path.Combine(ModScripts.Path(projectDir), helpersName)))
+            throw new InvalidOperationException($"{helpersName}, where the functions of {name} would go, is already there.");
+        string generated = GeneratedPath(projectDir), generatedHelpers = HelpersPath(projectDir);
+        string text, helpers;
+        if (File.Exists(generated))
+        {
+            text = File.ReadAllText(generated);
+            helpers = File.Exists(generatedHelpers) ? File.ReadAllText(generatedHelpers) : "";
+        }
         else
         {
             var read = Read(projectDir);
-            text = Compile(read.Rows, read.AllRules).Text;
+            var made = Compile(read.Rows, read.AllRules);
+            (text, helpers) = (made.Text, made.Helpers);
         }
+        text = text.Replace($"\"./{GeneratedHelpers}\"", $"\"./{helpersName}\"", StringComparison.Ordinal);
         text = text.StartsWith(Marker, StringComparison.Ordinal)
             ? "// Made from blocks by Ocarina Forge, then converted to a script. It is yours now: edit it freely.\n" + text[(Marker.Length + 1)..]
             : text;
+        if (helpers.Length > 0)
+        {
+            string own = System.IO.Path.Combine(ModScripts.Path(projectDir), helpersName);
+            Directory.CreateDirectory(ModScripts.Path(projectDir));
+            RunJournal.Writing(own);
+            File.WriteAllText(own, helpers.StartsWith(HelpersMarker, StringComparison.Ordinal)
+                ? $"// The functions {name} uses. Made from blocks by Ocarina Forge, and yours now: edit them freely.\n" + helpers[(HelpersMarker.Length + 1)..] : helpers);
+            if (File.Exists(generatedHelpers))
+            {
+                RunJournal.Writing(generatedHelpers);
+                File.Delete(generatedHelpers);
+            }
+        }
         ModScripts.Create(projectDir, new ScriptTemplate("converted", "From blocks", "", name, ModScripts.Detect(text), text), name);
         if (File.Exists(generated)) ModScripts.Delete(projectDir, Generated);
         string blocks = Path(projectDir);
@@ -2094,8 +2274,11 @@ public static class Blocks
             RunJournal.Writing(blocks + ".bak");
             File.Move(blocks, blocks + ".bak", overwrite: true);
         }
-        string aside = System.IO.Path.Combine(ModOverlay.Path(projectDir), Folder, "main.new.ts");
-        if (File.Exists(aside)) File.Delete(aside);
+        foreach (string left in new[] { "main.new.ts", "helpers.new.ts" })
+        {
+            string aside = System.IO.Path.Combine(ModOverlay.Path(projectDir), Folder, left);
+            if (File.Exists(aside)) File.Delete(aside);
+        }
         return name;
     }
 }

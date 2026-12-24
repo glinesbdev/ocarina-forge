@@ -88,6 +88,7 @@ public sealed class CharacterWorkspaceTests : IDisposable
             "[plugin]\nname=\"Character check\"\ndescription=\"\"\nauthor=\"\"\nversion=\"1\"\nscript=\"check.gd\"\n");
         File.WriteAllText(Path.Combine(probe, "check.gd"),
             Check.Replace("__NPC__", Npc).Replace("__PROJECT__", project.Replace('\\', '/'))
+                .Replace("__LIBRARY__", Path.Combine(_root, "library.json").Replace('\\', '/'))
                 .Replace("__CHANGES__", BlockValues.Changeable.Length.ToString(System.Globalization.CultureInfo.InvariantCulture))
                 .Replace("__SUBJECTS__", Blocks.Subjects.Length.ToString(System.Globalization.CultureInfo.InvariantCulture))
                 .Replace("__TRIGGERS__", Blocks.TriggerKinds.Length.ToString(System.Globalization.CultureInfo.InvariantCulture)));
@@ -107,6 +108,8 @@ public sealed class CharacterWorkspaceTests : IDisposable
         foreach (string name in new[] { "APPDATA", "LOCALAPPDATA", "XDG_CONFIG_HOME", "XDG_DATA_HOME",
             "XDG_CACHE_HOME" })
             start.Environment[name] = Directory.CreateDirectory(Path.Combine(_root, name)).FullName;
+        // (Windows gives the user's own settings folder whatever APPDATA says)
+        start.Environment[BlockLibrary.Variable] = Path.Combine(_root, "library.json");
         using var process = Process.Start(start)!;
         var output = Task.WhenAll(process.StandardOutput.ReadToEndAsync(), process.StandardError.ReadToEndAsync());
         using var limit = new CancellationTokenSource(TimeSpan.FromMinutes(5));
@@ -142,6 +145,9 @@ public sealed class CharacterWorkspaceTests : IDisposable
         func wait(frames):
         	for i in frames:
         		await get_tree().process_frame
+
+        func rule_cards(panel):
+        	return walk(panel).filter(func(node): return node is PanelContainer and str(node.name).begins_with("Row") and str(node.name).trim_prefix("Row").is_valid_int())
 
         func walk(node):
         	var found = []
@@ -326,7 +332,7 @@ public sealed class CharacterWorkspaceTests : IDisposable
         			for node in walk(panel):
         				if node is CodeEdit:
         					shown = node
-        			if shown == null or not shown.text.contains("flagChanged.on"):
+        			if shown == null or not shown.text.contains('when("Shop_Flag"') or shown.text.contains("flagChanged.on"):
         				fail("the code is not shown beside the blocks")
         			var edits = {}
         			for node in walk(row):
@@ -533,7 +539,7 @@ public sealed class CharacterWorkspaceTests : IDisposable
         						more_row = node
         				var kinds = []
         				for node in walk(more_row):
-        					if node is OptionButton and node.item_count == 3 and node.get_item_text(0) == "write to the log":
+        					if node is OptionButton and node.item_count == 4 and node.get_item_text(0) == "write to the log":
         						kinds.append(node)
         				if kinds.size() != 2:
         					fail("Add an action did not add a second action: %d" % kinds.size())
@@ -878,7 +884,7 @@ public sealed class CharacterWorkspaceTests : IDisposable
         							link_row = node
         					var third = []
         					for node in walk(link_row):
-        						if node is OptionButton and node.item_count == 3 and node.get_item_text(0) == "write to the log":
+        						if node is OptionButton and node.item_count == 4 and node.get_item_text(0) == "write to the log":
         							third.append(node)
         					third[2].select(1)
         					third[2].item_selected.emit(1)
@@ -929,7 +935,7 @@ public sealed class CharacterWorkspaceTests : IDisposable
         									spawn_row = node
         							var spawn_kinds = []
         							for node in walk(spawn_row):
-        								if node is OptionButton and node.item_count == 3 and node.get_item_text(0) == "write to the log":
+        								if node is OptionButton and node.item_count == 4 and node.get_item_text(0) == "write to the log":
         									spawn_kinds.append(node)
         							spawn_kinds[3].select(2)
         							spawn_kinds[3].item_selected.emit(2)
@@ -1032,6 +1038,38 @@ public sealed class CharacterWorkspaceTests : IDisposable
         						fail("the block file did not keep the damage rule")
         					if rule_card.find_child("Badge", true, false) == null:
         						fail("the damage rule has no badge")
+        					rule_card.find_child("Copy", true, false).pressed.emit()
+        					await wait(5)
+        					if FileAccess.get_file_as_string("__PROJECT__/mod/src/blocks-main.generated.ts").count("damageTaken.add({") != 2:
+        						fail("the damage rule was not duplicated")
+        					panel.find_child("Undo", true, false).pressed.emit()
+        					await wait(5)
+        					for node in walk(panel):
+        						if node is PanelContainer and node.name == "Rule1":
+        							rule_card = node
+        					# What a hit was dealt with offers Link's items by name, before the game's kinds of damage.
+        					var dealt_box = null
+        					for node in walk(rule_card):
+        						if node is LineEdit and node.placeholder_text == "from any type":
+        							node.text = ""
+        							node.text_submitted.emit("")
+        					await wait(5)
+        					for node in walk(panel):
+        						if node is LineEdit and node.placeholder_text == "with anything":
+        							dealt_box = node
+        					dealt_box.text = "master"
+        					dealt_box.text_changed.emit("master")
+        					var dealt_list = dealt_box.find_child("WithList", true, false).get_child(0)
+        					if dealt_list.item_count < 1 or not dealt_list.get_item_text(0).begins_with("Weapon_Sword_Master"):
+        						fail("the Master Sword is not offered for a hit: %d" % dealt_list.item_count)
+        					else:
+        						dealt_list.item_selected.emit(0)
+        						await wait(5)
+        						if not FileAccess.get_file_as_string("__PROJECT__/mod/src/blocks-main.generated.ts").contains('onlyWhile(() => worn("Weapon") === "Weapon_Sword_Master"'):
+        							fail("the rule is not for the Master Sword: " + FileAccess.get_file_as_string("__PROJECT__/mod/src/blocks-main.generated.ts"))
+        					for node in walk(panel):
+        						if node is PanelContainer and node.name == "Rule1":
+        							rule_card = node
         					var remove_rule = rule_card.find_child("Delete", true, false)
         					remove_rule.pressed.emit()
         					await wait(5)
@@ -1075,11 +1113,142 @@ public sealed class CharacterWorkspaceTests : IDisposable
         							fail("damage taken from shows no weapon")
         						if not FileAccess.get_file_as_string("__PROJECT__/mod/.blocks/main.json").contains('"damage-from"'):
         							fail("choosing damage taken from was not kept")
+        					tuning_card.find_child("Copy", true, false).pressed.emit()
+        					await wait(5)
+        					if FileAccess.get_file_as_string("__PROJECT__/mod/.blocks/main.json").count('"damage-from"') != 2:
+        						fail("the load-time change was not duplicated")
+        					panel.find_child("Undo", true, false).pressed.emit()
+        					await wait(5)
+        					for node in walk(panel):
+        						if node is PanelContainer and node.name == "Tuning1":
+        							tuning_card = node
         					var remove_tuning = tuning_card.find_child("Delete", true, false)
         					remove_tuning.pressed.emit()
         					await wait(5)
         					if FileAccess.get_file_as_string("__PROJECT__/mod/.blocks/main.json").contains('"damage-from"'):
         						fail("deleting the load-time change left it in the file")
+        			# A function: added, copied under a name of its own, kept in the library, renamed where it is run, and every line copied.
+        			var add_function = panel.find_child("AddFunction", true, false)
+        			var cards_before = rule_cards(panel).size()
+        			add_function.pressed.emit()
+        			await wait(5)
+        			var cards = rule_cards(panel)
+        			if cards.size() != cards_before + 1:
+        				fail("Add a function drew no card")
+        			else:
+        				var function_card = cards[cards_before]
+        				var script_path = "__PROJECT__/mod/src/blocks-main.generated.ts"
+        				if not FileAccess.get_file_as_string(script_path).contains("function myFunction() {"):
+        					fail("the new function is not in the code")
+        				function_card.find_child("CopyAction", true, false).pressed.emit()
+        				await wait(5)
+        				if FileAccess.get_file_as_string(script_path).count("the function ran") < 2:
+        					fail("the action was not duplicated: " + FileAccess.get_file_as_string(script_path))
+        				find(rule_cards(panel)[cards_before], "Button", "Add a condition").pressed.emit()
+        				await wait(5)
+        				rule_cards(panel)[cards_before].find_child("CopyCondition", true, false).pressed.emit()
+        				await wait(5)
+        				var copies = walk(rule_cards(panel)[cards_before]).filter(func(node): return str(node.name).begins_with("CopyCondition"))
+        				if copies.size() != 2:
+        					fail("the condition was not duplicated: %d" % copies.size())
+        				for step in 2:
+        					panel.find_child("Undo", true, false).pressed.emit()
+        					await wait(5)
+        				rule_cards(panel)[cards_before].find_child("Keep", true, false).pressed.emit()
+        				await wait(5)
+        				if not FileAccess.get_file_as_string("__LIBRARY__").contains("my function"):
+        					fail("the star did not keep the function in the library")
+        				rule_cards(panel)[cards_before].find_child("Copy", true, false).pressed.emit()
+        				await wait(5)
+        				var copied = rule_cards(panel)
+        				if copied.size() != cards_before + 2 or not FileAccess.get_file_as_string(script_path).contains("function myFunction2() {"):
+        					fail("the function was not duplicated under its own name")
+        				# The copy runs the first, whose new name it then says.
+        				var function_kind = null
+        				for node in walk(copied[cards_before + 1]):
+        					if node is OptionButton and node.item_count > 0 and node.get_item_text(node.item_count - 1) == "run a function":
+        						function_kind = node
+        						break
+        				if function_kind == null:
+        					fail("no action offers to run a function")
+        				else:
+        					function_kind.select(function_kind.item_count - 1)
+        					function_kind.item_selected.emit(function_kind.item_count - 1)
+        					await wait(5)
+        					var run_box = null
+        					for node in walk(rule_cards(panel)[cards_before + 1]):
+        						if node is LineEdit and node.visible and node.placeholder_text == "function's name" and node.text == "":
+        							run_box = node
+        					if run_box == null:
+        						fail("running a function has no box for its name")
+        					else:
+        						run_box.text = "my function"
+        						run_box.text_submitted.emit("my function")
+        						await wait(5)
+        						if not FileAccess.get_file_as_string(script_path).contains("  myFunction();"):
+        							fail("the function is not run: " + FileAccess.get_file_as_string(script_path))
+        						for node in walk(rule_cards(panel)[cards_before]):
+        							if node is LineEdit and node.text == "my function":
+        								node.text = "greet"
+        								node.text_submitted.emit("greet")
+        								break
+        						await wait(5)
+        						if run_box.text != "greet" or not FileAccess.get_file_as_string(script_path).contains("  greet();"):
+        							fail("a function given another name is not run under it: " + run_box.text)
+        				# An input: added to "greet", used in its log line, given a value where it is run, then called something else.
+        				rule_cards(panel)[cards_before].find_child("AddInput", true, false).pressed.emit()
+        				await wait(5)
+        				var greet = rule_cards(panel)[cards_before]
+        				var runner = rule_cards(panel)[cards_before + 1]
+        				var given_box = runner.find_child("Given", true, false)
+        				var log_box = null
+        				var input_box = null
+        				for node in walk(greet):
+        					if log_box == null and node is LineEdit and node.visible and node.placeholder_text == "what the line says":
+        						log_box = node
+        					if node is LineEdit and node.placeholder_text == "input's name":
+        						input_box = node
+        				if given_box == null or input_box == null or input_box.text != "amount":
+        					fail("Add an input drew no box for it on the function or where it is run")
+        				else:
+        					log_box.text = "greeted {amount} times"
+        					log_box.text_submitted.emit(log_box.text)
+        					given_box.text = "7"
+        					given_box.text_submitted.emit("7")
+        					await wait(5)
+        					var with_input = FileAccess.get_file_as_string(script_path)
+        					if not with_input.contains('greet("7");') or not with_input.contains("greeted ${amount} times"):
+        						fail("the input is not in the code: " + with_input)
+        					input_box.text = "times"
+        					input_box.text_submitted.emit("times")
+        					await wait(5)
+        					with_input = FileAccess.get_file_as_string(script_path)
+        					var given_now = runner.find_child("Given", true, false)
+        					if log_box.text != "greeted {times} times" or not with_input.contains("function greet(times:") or not with_input.contains('greet("7");') or given_now.text != "7":
+        						fail("an input given another name is not called that everywhere: " + log_box.text + with_input)
+        				# A value read when it runs: offered in the box, picked from its list.
+        				var live_box = rule_cards(panel)[cards_before + 1].find_child("Given", true, false)
+        				if live_box != null:
+        					live_box.text = "{hea"
+        					live_box.text_changed.emit(live_box.text)
+        					await wait(5)
+        					var live_list = live_box.find_child("GivenList", true, false).get_child(0)
+        					if live_list.item_count != 1 or not live_list.get_item_text(0).begins_with("{hearts}"):
+        						fail("the box does not offer Link's hearts then: %d" % live_list.item_count)
+        					else:
+        						live_list.item_selected.emit(0)
+        						await wait(5)
+        						if not FileAccess.get_file_as_string(script_path).contains('greet(stat("life") / 4);'):
+        							fail("the value read then is not given: " + FileAccess.get_file_as_string(script_path))
+        				var library_menu = panel.find_child("Library", true, false)
+        				library_menu.about_to_popup.emit()
+        				if library_menu.get_popup().get_item_text(0) != "Add my function":
+        					fail("the library does not offer the kept function: " + library_menu.get_popup().get_item_text(0))
+        				else:
+        					library_menu.get_popup().id_pressed.emit(0)
+        					await wait(5)
+        					if rule_cards(panel).size() != cards_before + 3 or not FileAccess.get_file_as_string(script_path).contains("function myFunction() {"):
+        						fail("the library's function was not added to the mod")
         			# The palette from the API has its Preview toggle, on by default.
         			var toggle = find(panel, "CheckButton", "Show Preview blocks")
         			if toggle == null or not toggle.button_pressed:

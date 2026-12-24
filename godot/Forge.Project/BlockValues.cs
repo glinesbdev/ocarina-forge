@@ -59,8 +59,8 @@ public static class BlockValues
         new("shield", "Link's shield", ValueArg.None, ["eq", "ne"], Wears, "shield", EquipHint, EquipTip, "", ""),
         new("tunic", "Link's tunic", ValueArg.None, ["eq", "ne"], Wears, "tunic", EquipHint, EquipTip + " Take off puts his own Kokiri Tunic back on.", "", ""),
         // (a mask is not given: the Happy Mask Shop lends one at a time, and a gift would stand in for its loan)
-        new("mask", "Link's mask", ValueArg.None, [], ["wear", "off"], "", EquipHint, WornTip + " A mask counts once the mask shop has lent it.", "", ""),
-        new("boots", "Link's boots", ValueArg.None, [], Wears, "", EquipHint, EquipTip, "", ""),
+        new("mask", "Link's mask", ValueArg.None, ["eq", "ne"], ["wear", "off"], "mask", EquipHint, WornTip + " A mask counts once the mask shop has lent it.", "", ""),
+        new("boots", "Link's boots", ValueArg.None, ["eq", "ne"], Wears, "boots", EquipHint, EquipTip, "", ""),
         new("flag", "a flag", ValueArg.Flag, [.. Numbers, "true", "false"], ["true", "false", "set"], "",
             "flag", "The game's name for the flag, or one of your mod's own. Only a switch or a counter can be written.",
             "number", "A counter's new value, a whole number."),
@@ -76,7 +76,7 @@ public static class BlockValues
 
     /// <summary>The values a condition can test, in the order the condition's choice shows them.</summary>
     public static readonly BlockValue[] Readable =
-        [.. new[] { "flag", "map", "age", "hearts", "max-hearts", "rupees", "magic", "sword", "shield", "tunic", "item" }.Select(id => All.First(value => value.Id == id))];
+        [.. new[] { "flag", "map", "age", "hearts", "max-hearts", "rupees", "magic", "sword", "shield", "tunic", "mask", "boots", "item" }.Select(id => All.First(value => value.Id == id))];
 
     /// <summary>The values the change action can change.</summary>
     public static readonly BlockValue[] Changeable = [.. All.Where(value => value.Changeable)];
@@ -163,6 +163,7 @@ public static class BlockValues
         "map" => "state().map",
         "age" => "state().age",
         "sword" or "shield" or "tunic" => $"worn(\"{EquipFlag(hole)}\")",
+        "mask" or "boots" => $"putOnNow(\"{SlotOf(hole)}\")",
         _ => throw new ArgumentException("No such hole: " + hole),
     };
 

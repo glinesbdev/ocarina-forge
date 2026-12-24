@@ -21,7 +21,8 @@ public sealed record BlockKind(string Id, string Title, string Api, string Permi
 
 /// <summary>
 /// What a rule waits for. <c>Kind</c> is <c>flag</c> (a game flag changes; <c>Arg</c> is its name), <c>map</c> (a map has
-/// loaded; <c>Arg</c> the map's name, or empty for any) or <c>item</c> (an item reached Link; <c>Arg</c> the item, or empty for any).
+/// loaded; <c>Arg</c> the map's name, or empty for any), <c>item</c> (an item reached Link; <c>Arg</c> the item, or empty for any),
+/// an event of <see cref="BlockEvents"/>, or <c>function</c> (a <c>run</c> action runs it; <c>Arg</c> is the function's name).
 /// </summary>
 public sealed record BlockTrigger(string Kind, string Arg);
 
@@ -57,12 +58,17 @@ public sealed record BlockCondition(string Subject = "flag", string Arg = "", st
 /// </summary>
 /// A spawn's <c>Number</c> is how many it makes at most (empty: as many as asked), and its <c>Op</c> how they are counted:
 /// <c>alive</c> (at most that many of this action's at a time) or <c>total</c> (at most that many in all while the mod runs).
+/// <c>run</c> runs the function <c>Name</c>, giving its inputs the values <c>Inputs</c> has by their names (one not there or empty
+/// takes the function's own).
 /// An actor change's <c>Which</c> says which actors it changes (<see cref="Blocks.ActorTargets"/>): null or <c>every</c> (every
 /// actor of the file <c>Name</c> that is there), <c>event</c> (the event's own actor), <c>dealer</c> (who dealt the hit or the
 /// blocked hit), <c>nearest</c> (the one of the file nearest Link) or <c>near</c> (each of the file within <c>Within</c> metres of
 /// Link). For <c>event</c> and <c>dealer</c> the file is optional: given, only an actor of that file is changed.
 public sealed record BlockAction(string Kind, string Text = "", string Name = "", string Number = "", string Op = "", BlockPlace? At = null,
-    string? Which = null, string? Within = null);
+    string? Which = null, string? Within = null, Dictionary<string, string>? Inputs = null);
+
+/// <summary>An input of a function: its name, used in the function's boxes as <c>{name}</c>, and what it is when a rule gives it no value (empty: a rule has to).</summary>
+public sealed record BlockInput(string Name, string Value = "");
 
 /// <summary>
 /// Where something happens. <c>Kind</c> <c>link</c>: <c>Distance</c> metres to Link's <c>Side</c> (<c>front</c>, <c>behind</c>,
@@ -76,9 +82,13 @@ public sealed record BlockPlace(string Kind = "link", string Side = "front", str
 
 /// <summary>
 /// One sentence of the list: when, if, and, then. <c>Name</c> is the card's title; it is optional (older files have none),
-/// and <see cref="Blocks.NameOf"/> gives the one to show.
+/// and <see cref="Blocks.NameOf"/> gives the one to show. <c>Inputs</c> are a function's (null for none).
 /// </summary>
-public sealed record BlockRow(BlockTrigger When, ValueCondition If, List<BlockCondition> And, List<BlockAction> Then, string? Name = null);
+public sealed record BlockRow(BlockTrigger When, ValueCondition If, List<BlockCondition> And, List<BlockAction> Then, string? Name = null,
+    List<BlockInput>? Inputs = null)
+{
+    [JsonIgnore] public List<BlockInput> AllInputs => When.Kind == "function" ? Inputs ?? [] : [];
+}
 
 /// <summary>
 /// An always rule about the damage of a hit (<c>rules.damageTaken</c> / <c>damageDealt</c>): the hits Link takes (<c>taken</c>)
@@ -97,9 +107,10 @@ public sealed record DamageBlock(string Side, string Target, string From, string
 /// <summary>What a row's badge says: every option it uses was seen working, one is not confirmed yet, or it is not complete.</summary>
 public enum RowBadge { Proven, Preview, Error }
 
-/// <summary>The mod's blocks, as kept in <c>mod/.blocks/main.json</c>. <c>Written</c> is the hash of the code last written for them.</summary>
+/// <summary>The mod's blocks, as kept in <c>mod/.blocks/main.json</c>. <c>Written</c> is the hash of the code last written for
+/// them, and <c>WrittenHelpers</c> of the helpers' file.</summary>
 public sealed record BlockFile(int Format, List<BlockRow> Rows, string? Written, List<DamageBlock>? Rules = null,
-    List<ActorTuning>? Tunings = null)
+    List<ActorTuning>? Tunings = null, string? WrittenHelpers = null)
 {
     [JsonIgnore] public List<DamageBlock> AllRules => Rules ?? [];
     [JsonIgnore] public List<ActorTuning> AllTunings => Tunings ?? [];
@@ -107,10 +118,11 @@ public sealed record BlockFile(int Format, List<BlockRow> Rows, string? Written,
 
 /// <summary>
 /// The code made from the rows and rules, the lines each one's code is on, and what is wrong with each. The lists hold the
-/// event rows first and the damage rules after them.
+/// event rows first and the damage rules after them. <c>Helpers</c> is the file of the functions the code calls (empty when
+/// it needs none).
 /// </summary>
 public sealed record BlocksCode(string Text, IReadOnlyList<(int From, int To)?> Lines,
-    IReadOnlyList<IReadOnlyList<string>> Problems, IReadOnlyList<string> Warnings);
+    IReadOnlyList<IReadOnlyList<string>> Problems, IReadOnlyList<string> Warnings, string Helpers = "");
 
 /// <summary>What writing the generated script did.</summary>
 public sealed record BlocksSync(BlocksCode Code, bool Written, string Message);

@@ -19,10 +19,11 @@ public static class FlagSuggest
 
     /// <param name="catalog">Gives the flags as they are known now: the dump is read in the background.</param>
     /// <param name="chosen">Called after the box is filled by a choice.</param>
-    public static void Attach(LineEdit box, Func<FlagCatalog> catalog, Action chosen) =>
-        AttachNames(box, "FlagList", () => catalog().Flags
+    /// <param name="first">Other names to offer before the flags (a function's inputs).</param>
+    public static void Attach(LineEdit box, Func<FlagCatalog> catalog, Action chosen, Func<IEnumerable<(string Name, string Note, bool Dim)>>? first = null) =>
+        AttachNames(box, "FlagList", () => (first?.Invoke() ?? []).Concat(catalog().Flags
             .OrderBy(flag => flag.Group == "this mod" ? 0 : 1)
-            .Select(flag => (flag.Name, $"{flag.Kind} · {flag.Group}", !flag.Listenable)), chosen);
+            .Select(flag => (flag.Name, $"{flag.Kind} · {flag.Group}", !flag.Listenable))), chosen);
 
     /// <summary>
     /// The same searchable list over any names, each with words shown beside it (and dimmed when <c>Dim</c>), such as
