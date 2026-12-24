@@ -63,7 +63,7 @@ public static partial class Blocks
         "In Longshot's docs; not run by us. Hearts in hearts (2.5 is two and a half); no Link (the title screen) reads as 0.");
     public static readonly BlockKind MagicIs = new("magic-is", "Link's magic is",
         "flags.get(\"PlayerStatus.MP\") of longshot/game, read when the rule runs", "state.read", BlockStatus.Preview,
-        "Not in Longshot's docs: the game's PlayerStatus.MP counter (a full meter read 480). Reading it was not checked in a game.");
+        "Not in Longshot's docs: the game's PlayerStatus.MP counter (a full meter read 480). Read in a game by the owner (2026-12-23) as {magic} given to a function; a condition on it was not run yet.");
     public static readonly BlockKind ItemHeld = new("item-held", "how many of an item Link holds",
         "items.held(item) of longshot/items, read when the rule runs", "items.read", BlockStatus.Preview,
         "In Longshot's docs; not run by us. An item Link does not have, or no save loaded, reads as 0.");
@@ -408,9 +408,13 @@ public static partial class Blocks
         }
         foreach (string hole in LiveIn(row))
         {
-            yield return (BlockStatus.Preview, $"{{{hole}}} given to a function", "Run in Longshot's fake game; not run in a game yet.");
+            // What the game has then was seen in a game; what an event brought (a hit's size, the item) not yet.
+            yield return HolesOf(row.When.Kind).Contains(hole)
+                ? (BlockStatus.Preview, $"{{{hole}}} given to a function", "What the event brought: run in Longshot's fake game; not run in a game yet.")
+                : (BlockStatus.Proven, $"{{{hole}}} given to a function",
+                    "Run in a game by the owner (2026-12-23): a rule on Link's block gave a function {hearts} and {magic}, for his hearts and rupees.");
             if (fields.TryGetValue(hole, out var field)) yield return (field.Status, $"the event's {{{hole}}}", field.Note);
-            else if (!HolesOf(row.When.Kind).Contains(hole) && ReadBlock(BlockValues.HoleValue(hole)) is { } read) yield return (read.Status, $"{{{hole}}}", read.Note);
+            else if (hole != "magic" && !HolesOf(row.When.Kind).Contains(hole) && ReadBlock(BlockValues.HoleValue(hole)) is { } read) yield return (read.Status, $"{{{hole}}}", read.Note);
         }
         foreach (var action in row.Then)
         {
