@@ -157,7 +157,14 @@ public sealed class DockHeightTests : IDisposable
         		await wait(10)
         		check_bottom("showing " + column.get_tab_title(i))
 
+        	var tabs = EditorInterface.get_base_control().find_child("EditorMainScreenButtons", true, false)
+        	var clipped = func(): return tabs.get_children().filter(func(tab): return tab.clip_text).map(func(tab): return tab.text)
+        	if not clipped.call().is_empty():
+        		fail("a wide window does not name the tabs: %s" % [clipped.call()])
         	await resize(Vector2i(1280, 720))
+        	# The editor's top row fits: Forge's tabs show their pictures there, and are still found by name.
+        	if tabs.get_parent().get_combined_minimum_size().x > 1280 or clipped.call() != ["Dialog", "Scripts", "Character", "Cutscenes"]:
+        		fail("the top row is %d wide, with %s as pictures" % [tabs.get_parent().get_combined_minimum_size().x, clipped.call()])
         	for title in DOCKS:
         		column.current_tab = tab_of(title)
         		await wait(10)
@@ -172,6 +179,8 @@ public sealed class DockHeightTests : IDisposable
         			if node is Label and node.autowrap_mode != TextServer.AUTOWRAP_OFF:
         				node.text = long
         	await resize(Vector2i(1920, 1030))
+        	if not clipped.call().is_empty():
+        		fail("the tabs' names did not come back: %s" % [clipped.call()])
         	check_heights("with long messages", reporting)
         	check_bottom("with long messages")
         	finish()

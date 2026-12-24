@@ -91,6 +91,8 @@ public sealed class CharacterWorkspaceTests : IDisposable
                 .Replace("__LIBRARY__", Path.Combine(_root, "library.json").Replace('\\', '/'))
                 .Replace("__CHANGES__", BlockValues.Changeable.Length.ToString(System.Globalization.CultureInfo.InvariantCulture))
                 .Replace("__SUBJECTS__", Blocks.Subjects.Length.ToString(System.Globalization.CultureInfo.InvariantCulture))
+                .Replace("__ACTIONS__", Blocks.ActionChoices.Length.ToString(System.Globalization.CultureInfo.InvariantCulture))
+                .Replace("__RUN__", Array.FindIndex(Blocks.ActionChoices, item => item.Kind == "run").ToString(System.Globalization.CultureInfo.InvariantCulture))
                 .Replace("__TRIGGERS__", Blocks.TriggerKinds.Length.ToString(System.Globalization.CultureInfo.InvariantCulture)));
         string shell = Path.Combine(project, "project.godot");
         const string characters = "\"res://addons/ocarina_forge_characters/plugin.cfg\"";
@@ -539,7 +541,7 @@ public sealed class CharacterWorkspaceTests : IDisposable
         						more_row = node
         				var kinds = []
         				for node in walk(more_row):
-        					if node is OptionButton and node.item_count == 4 and node.get_item_text(0) == "write to the log":
+        					if node is OptionButton and node.item_count == __ACTIONS__ and node.get_item_text(0) == "write to the log":
         						kinds.append(node)
         				if kinds.size() != 2:
         					fail("Add an action did not add a second action: %d" % kinds.size())
@@ -884,7 +886,7 @@ public sealed class CharacterWorkspaceTests : IDisposable
         							link_row = node
         					var third = []
         					for node in walk(link_row):
-        						if node is OptionButton and node.item_count == 4 and node.get_item_text(0) == "write to the log":
+        						if node is OptionButton and node.item_count == __ACTIONS__ and node.get_item_text(0) == "write to the log":
         							third.append(node)
         					third[2].select(1)
         					third[2].item_selected.emit(1)
@@ -935,7 +937,7 @@ public sealed class CharacterWorkspaceTests : IDisposable
         									spawn_row = node
         							var spawn_kinds = []
         							for node in walk(spawn_row):
-        								if node is OptionButton and node.item_count == 4 and node.get_item_text(0) == "write to the log":
+        								if node is OptionButton and node.item_count == __ACTIONS__ and node.get_item_text(0) == "write to the log":
         									spawn_kinds.append(node)
         							spawn_kinds[3].select(2)
         							spawn_kinds[3].item_selected.emit(2)
@@ -1166,14 +1168,14 @@ public sealed class CharacterWorkspaceTests : IDisposable
         				# The copy runs the first, whose new name it then says.
         				var function_kind = null
         				for node in walk(copied[cards_before + 1]):
-        					if node is OptionButton and node.item_count > 0 and node.get_item_text(node.item_count - 1) == "run a function":
+        					if node is OptionButton and node.item_count > 0 and node.get_item_text(0) == "write to the log":
         						function_kind = node
         						break
         				if function_kind == null:
         					fail("no action offers to run a function")
         				else:
-        					function_kind.select(function_kind.item_count - 1)
-        					function_kind.item_selected.emit(function_kind.item_count - 1)
+        					function_kind.select(__RUN__)
+        					function_kind.item_selected.emit(__RUN__)
         					await wait(5)
         					var run_box = null
         					for node in walk(rule_cards(panel)[cards_before + 1]):

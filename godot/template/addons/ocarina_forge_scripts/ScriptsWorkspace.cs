@@ -287,6 +287,7 @@ public partial class ScriptsWorkspace : HSplitContainer
 
     void Refresh()
     {
+        if (_blocks.Visible) _blocks.Reload(_project);
         string? keep = _open;
         FillFiles();
         _program.Text = ModScripts.Program(_project);

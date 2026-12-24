@@ -1,0 +1,28 @@
+using Xunit;
+
+namespace OcarinaForge.Project.Tests;
+
+/// <summary>Longshot's fake game (<c>longshot-builder mod test</c>), which runs a mod's scripts without the game.</summary>
+static class FakeGame
+{
+    /// <summary>The project's scripts as a mod, tested in Longshot's fake game by <paramref name="script"/>.</summary>
+    public static void Run(string program, string project, string script)
+    {
+        string mod = Path.Combine(project, "fake-mod");
+        Directory.CreateDirectory(Path.Combine(mod, "src"));
+        Directory.CreateDirectory(Path.Combine(mod, "test"));
+        foreach (string file in Directory.EnumerateFiles(ModScripts.Path(project)))
+            File.Copy(file, Path.Combine(mod, "src", Path.GetFileName(file)));
+        File.WriteAllBytes(Path.Combine(mod, LongshotManifest.Toml), LongshotManifest.New(LongshotManifest.Toml, "local/test", "Test",
+            new ModManifest(Entry: ModScripts.Entry, ScriptPermissions: ModScripts.Permissions(project))));
+        File.WriteAllText(Path.Combine(mod, "test", "worn.test.ts"), script);
+        var start = new System.Diagnostics.ProcessStartInfo(program) { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false };
+        foreach (string argument in new[] { "mod", "test", mod }) start.ArgumentList.Add(argument);
+        start.Environment["LONGSHOT_CACHE"] = Path.Combine(project, "fake-cache");
+        using var process = System.Diagnostics.Process.Start(start)!;
+        var errors = process.StandardError.ReadToEndAsync();
+        string output = process.StandardOutput.ReadToEnd();
+        process.WaitForExit();
+        Assert.True(process.ExitCode == 0, output + errors.Result);
+    }
+}

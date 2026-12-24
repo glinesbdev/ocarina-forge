@@ -34,6 +34,7 @@ public static partial class Blocks
         ("update", @"update\.", "longshot/game", false), ("log", @"log\.", "longshot/log", true),
         ("items", @"items\.", "longshot/items", true), ("player", @"player\b", "longshot/player", true),
         ("actors", @"actors\.", "longshot/actors", true), ("world", @"world\.", "longshot/world", true),
+        ("cutscenes", @"cutscenes\.", "./" + Cutscenes.Generated, false),
         ("damageDealt", @"damageDealt\.", "longshot/rules", false), ("damageTaken", @"damageTaken\.", "longshot/rules", false),
     ];
 

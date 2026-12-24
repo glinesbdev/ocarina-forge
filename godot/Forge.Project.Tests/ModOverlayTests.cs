@@ -168,8 +168,15 @@ public sealed class ModOverlayTests : IDisposable
         Assert.Empty(PatchCheck.Check(_dump, Encoding.UTF8.GetBytes($$"""{"target":"{{Flow}}","flow":[{{good}}]}""")).Warnings);
         string bad = Warnings(
             $$"""{"target":"{{Flow}}","flow":[{"op":"action","id":"Mine","actor":"Nobody","action":"X","next":"Nowhere"}]}""");
-        Assert.Contains("the flow has no actor Nobody", bad);
         Assert.Contains("the flow has no event Nowhere", bad);
+
+        // An actor and an action the flow lacks, and its first flag check: Longshot adds them. The name may be a slip.
+        string added = Warnings($$"""
+            {"target":"{{Flow}}","flow":[{"op":"action","id":"A","actor":"Nobody","action":"X"},{"op":"action","id":"B","actor":"Nobody","action":"Y","next":"A"},
+            {"op":"action","id":"C","actor":"{{actor.Name}}","action":"New","next":"B"},{"op":"branch","id":"D","before":"{{chart.Events[0].Name}}","flag":"Mine","then":"C"}]}
+            """);
+        Assert.StartsWith("op 1: the flow has no actor Nobody, so Longshot adds it.", added);
+        Assert.DoesNotContain("op 2", added);
 
         string Warnings(string patch)
         {

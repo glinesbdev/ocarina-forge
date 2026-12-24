@@ -59,7 +59,7 @@ public static partial class Blocks
         {
             if (item.IsGroup) return item with { Items = [.. item.Children.Select(Test)] };
             string arg = item.Subject is "flag" or "item" ? change(item.Arg, new InputUse(item.Subject)) : item.Arg;
-            if (item.Subject is "map" or "age") return item with { Value = change(item.Value, new InputUse(item.Subject)) };
+            if (item.Subject is "map" or "age" or "cutscene") return item with { Value = change(item.Value, new InputUse(item.Subject)) };
             if (BlockValues.SlotOf(item.Subject) is not null) return item with { Value = change(item.Value, new InputUse("worn", item.Subject)) };
             return item with { Arg = arg, Value = NeedsNumber(item.Op) ? change(item.Value, item.Subject is "hearts" or "max-hearts" ? hearts : number) : item.Value };
         }
@@ -82,9 +82,40 @@ public static partial class Blocks
                 Within = action is { Which: "near", Within: { } within } ? change(within, number) : action.Within,
             },
             "link" => action with { Number = change(action.Number, action.Name == "hearts" ? hearts : number) },
+            "cutscene" => action with { Name = change(action.Name, new InputUse("cutscene")) },
             "run" => action with { Inputs = action.Inputs?.ToDictionary(entry => entry.Key, entry => change(entry.Value, new InputUse("passed", action.Name + "\n" + entry.Key))) },
             _ => action,
         };
+    }
+
+    /// <summary>
+    /// The rows and rules with a cutscene's new name wherever its old one is: what plays it, waits for it to end or tests it, and
+    /// what a function that plays it is given.
+    /// </summary>
+    static (List<BlockRow> Rows, List<DamageBlock> Rules) WithCutscene(IReadOnlyList<BlockRow> rows, IReadOnlyList<DamageBlock> rules, string from, string to)
+    {
+        string New(string text) => text.Trim() == from ? to : text;
+        bool IsCutscene(string function, string input) => FunctionOf(rows, function) is { } found && UsesOf(found, input, rows).Any(use => use.Kind == "cutscene");
+        BlockRow Row(BlockRow row)
+        {
+            var made = MapBoxes(row, (text, use) => use.Kind == "cutscene" || (use.Kind == "passed" && IsCutscene(use.Of.Split('\n')[0], use.Of.Split('\n')[1])) ? New(text) : text);
+            if (row.When.Kind == "cutscene") made = made with { When = row.When with { Arg = New(row.When.Arg) } };
+            if (row.When.Kind == "function" && row.Inputs is { } inputs)
+                made = made with { Inputs = [.. inputs.Select(input => IsCutscene(row.When.Arg, input.Name) ? input with { Value = New(input.Value) } : input)] };
+            return made;
+        }
+        return ([.. rows.Select(Row)], [.. rules.Select(rule => ActionsOf(rule) is { } then ? rule with { Then = Row(then).Then } : rule)]);
+    }
+
+    /// <summary>Has the mod's blocks say a cutscene's new name. True when any of them named it.</summary>
+    public static bool RenameCutscene(string projectDir, string from, string to)
+    {
+        if (from.Trim().Length == 0 || !File.Exists(Path(projectDir))) return false;
+        var kept = Read(projectDir);
+        var (rows, rules) = WithCutscene(kept.Rows, kept.AllRules, from.Trim(), to.Trim());
+        if (Serialize(rows, rules) == Serialize(kept.Rows, kept.AllRules)) return false;
+        Save(projectDir, rows, rules, kept.AllTunings);
+        return true;
     }
 
     /// <summary>What a function uses one of its inputs for, each once: in its own boxes, and in those of the functions it passes it on to.</summary>
@@ -284,7 +315,8 @@ public static partial class Blocks
         "sword" or "shield" or "tunic" or "mask" or "boots" => use.Kind == "item" || use == new InputUse("worn", hole),
         "file" or "source" or "owner" => use.Kind == "actor",
         "map" or "from" => use.Kind == "map",
-        "flag" or "age" => use.Kind == hole,
+        "flag" or "age" or "cutscene" => use.Kind == hole,
+        "playing" => use.Kind == "cutscene",
         _ => false,
     };
 
@@ -302,7 +334,7 @@ public static partial class Blocks
 
     static string UseWords(InputUse use) => use.Kind switch
     {
-        "item" => "an item", "actor" => "an actor's file", "flag" => "a flag", "map" => "a map", "age" => "Link's age",
+        "item" => "an item", "actor" => "an actor's file", "flag" => "a flag", "map" => "a map", "age" => "Link's age", "cutscene" => "a cutscene",
         "worn" => $"Link's {use.Of}", _ => "a number",
     };
 
@@ -316,7 +348,7 @@ public static partial class Blocks
         string words = field.Words.Length > 0 ? field.Words : hole switch
         {
             "value" => "the flag's new value", "previous" => "the flag's value before", "flag" => "the flag", "map" => "the map",
-            "from" => "the map Link came from", "item" => "the item", "count" => "how many", "file" => "the actor's file", "key" => "the actor's key", _ => hole,
+            "from" => "the map Link came from", "item" => "the item", "count" => "how many", "file" => "the actor's file", "key" => "the actor's key", "cutscene" => "the cutscene that ended", _ => hole,
         };
         return !LifePoints(kind, hole) ? words : words + (uses.Any(use => use.Of == "hearts") ? ", in hearts" : ", in life points");
     }

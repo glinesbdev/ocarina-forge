@@ -25,7 +25,7 @@ public sealed class BlockEventsTests : IDisposable
     [Fact]
     public void EveryTriggerComesFromTheCatalogAndANewRuleOfEachIsComplete()
     {
-        Assert.Equal(["flag", "map", "item", "equipment", "actor", "hit", "link-hit", "blocks", "link-blocks", "died", "function"], Blocks.TriggerKinds.Select(item => item.Kind));
+        Assert.Equal(["flag", "map", "item", "equipment", "actor", "hit", "link-hit", "blocks", "link-blocks", "died", "animation", "cutscene", "function"], Blocks.TriggerKinds.Select(item => item.Kind));
         Assert.Equal(Blocks.Triggers, BlockEvents.All.Select(item => item.Block));
         foreach (var when in BlockEvents.All)
         {
@@ -221,26 +221,7 @@ public sealed class BlockEventsTests : IDisposable
             """);
     }
 
-    /// <summary>The project's scripts as a mod, tested in Longshot's fake game by <paramref name="script"/>.</summary>
-    void RunInFakeGame(string program, string script)
-    {
-        string mod = Path.Combine(_project, "fake-mod");
-        Directory.CreateDirectory(Path.Combine(mod, "src"));
-        Directory.CreateDirectory(Path.Combine(mod, "test"));
-        foreach (string file in Directory.EnumerateFiles(ModScripts.Path(_project)))
-            File.Copy(file, Path.Combine(mod, "src", Path.GetFileName(file)));
-        File.WriteAllBytes(Path.Combine(mod, LongshotManifest.Toml), LongshotManifest.New(LongshotManifest.Toml, "local/test", "Test",
-            new ModManifest(Entry: ModScripts.Entry, ScriptPermissions: ModScripts.Permissions(_project))));
-        File.WriteAllText(Path.Combine(mod, "test", "worn.test.ts"), script);
-        var start = new System.Diagnostics.ProcessStartInfo(program) { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false };
-        foreach (string argument in new[] { "mod", "test", mod }) start.ArgumentList.Add(argument);
-        start.Environment["LONGSHOT_CACHE"] = Path.Combine(_project, "fake-cache");
-        using var process = System.Diagnostics.Process.Start(start)!;
-        var errors = process.StandardError.ReadToEndAsync();
-        string output = process.StandardOutput.ReadToEnd();
-        process.WaitForExit();
-        Assert.True(process.ExitCode == 0, output + errors.Result);
-    }
+    void RunInFakeGame(string program, string script) => FakeGame.Run(program, _project, script);
 
     static BlockRow On(string flag, params BlockAction[] then) => Blocks.NewRow(flag) with { Then = [.. then] };
 

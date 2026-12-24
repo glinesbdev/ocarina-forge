@@ -305,6 +305,24 @@ public static class BlockEvents
             "When {0} is defeated", "When an actor is defeated", "any actor", AnyActor,
             "{file} was defeated",
             [new("file", "e.file"), new("key", "e.key")]),
+        // (what is heard of a hit on something that cannot be hurt: its hit animation, see PlayedAnimations)
+        new("animation", "an actor plays an animation", Blocks.ActorAnimates, "actor", true, "actors.animated.on((e) => {", "{ file: {0} }", "", "",
+            "When {0} plays an animation", "When an actor plays an animation", "actor's file",
+            "The actor's file, such as Obj_AttentionRock_A_02. Test \"which animation\", or the rule runs at every one it plays, its waiting too.",
+            "{file} plays {animation}",
+            [new("file", "e.file"), new("key", "e.key"), new("animation", "e.name", "which animation", false, "name",
+                "The game's name for it, such as Damage: pick one from the list (the ones the actor's own behaviour asks for by name), or write "
+                + "{animation} to the log to see what it plays.",
+                BlockStatus.Proven, "Seen in a game run (2026-12-24, nightly-1759): Damage, for a hit on Obj_AttentionRock_A_02.")]),
+        // (not an event of the game: the mod's own cutscenes say it, see Cutscenes)
+        new("cutscene", "a cutscene ends", Blocks.CutsceneEnds, "cutscene", false, "cutscenes.ended.on((e) => {", "", "", "e.cutscene === {0}",
+            "When the cutscene {0} ends", "When a cutscene ends", "any cutscene",
+            "One of this mod's cutscenes: pick one from the list, or make one in the Cutscenes tab. Empty means whichever ends.",
+            "{cutscene} {how}",
+            [new("cutscene", "e.cutscene"), new("how", "e.how", "how it ended", false, "finished, skipped ...",
+                "finished: it played to its end; skipped: the player skipped it; stopped: a map load or one of the game's own events ended it.",
+                BlockStatus.Preview, "Run in Longshot's fake game, not in a game yet.",
+                [("finished", "it played to its end"), ("skipped", "the player skipped it"), ("stopped", "a map load, one of the game's own events or a script ended it")])]),
         // (not an event of the game: a function of the mod's, made by Blocks.Compile and run by the "run" action)
         new("function", "a rule runs this function", Blocks.FunctionRuns, "function", true, "", "", "", "",
             "Function {0}", "New function", "function's name",

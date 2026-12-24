@@ -20,6 +20,8 @@ public partial class OcarinaPlugin : EditorPlugin
     TextsWorkspace? _texts;
     bool _onTexts;
 
+    MainTabs? _tabs;
+
     public override void _EnterTree()
     {
         // (so a build in the editor can unload this code: OcarinaForge.Project.AssemblyUnload)
@@ -267,6 +269,8 @@ public partial class OcarinaPlugin : EditorPlugin
             // switch, which project.godot keeps and a refresh does not replace.
             Callable.From(EnableScriptsTab).CallDeferred();
             Callable.From(EnableCharacterTab).CallDeferred();
+            Callable.From(EnableCutscenesTab).CallDeferred();
+            Callable.From(() => { if (IsInsideTree()) _tabs ??= MainTabs.Start(); }).CallDeferred();
         }
 #pragma warning restore CS0618
     }
@@ -278,6 +282,9 @@ public partial class OcarinaPlugin : EditorPlugin
 
     /// <summary>The Character tab is a plugin of its own too, and a project made before it lacks the switch.</summary>
     static void EnableCharacterTab() => EnableTab("ocarina_forge_characters");
+
+    /// <summary>So is the Cutscenes tab.</summary>
+    static void EnableCutscenesTab() => EnableTab("ocarina_forge_cutscenes");
 
     static void EnableTab(string name)
     {
@@ -484,6 +491,8 @@ public partial class OcarinaPlugin : EditorPlugin
     {
         SceneChanged -= ShowClips;
         EditorFeatures.Release();
+        _tabs?.Stop();
+        _tabs = null;
         _maps?.Close();
         _maps = null;
         _add?.Close();

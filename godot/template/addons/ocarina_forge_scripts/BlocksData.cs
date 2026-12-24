@@ -90,6 +90,14 @@ public partial class BlocksData : Node
         catch (Exception ex) when (ex is IOException or ImportException or InvalidOperationException) { return null; }
     }
 
+    /// <summary>The animations an actor's own behaviour asks for by name, read from its pack when asked. Empty without a dump.</summary>
+    public IReadOnlyList<string> AnimationsOf(string actor)
+    {
+        if (_dump is null || !CharacterEdits.ValidName(actor)) return [];
+        try { return PlayedAnimations.Of(_dump, actor); }
+        catch (Exception ex) when (ex is IOException or ImportException or InvalidOperationException) { return []; }
+    }
+
     /// <summary>The actors of the list that have <paramref name="property"/> (with a damage rate's weapon), each with its value now.</summary>
     public IEnumerable<(string Name, string Note)> ActorsWith(string property, string arg = "") =>
         Actors.Where(actor => !Facts.TryGetValue(actor.Name, out var facts) || BlockProperties.Missing(facts, property, arg) is null)

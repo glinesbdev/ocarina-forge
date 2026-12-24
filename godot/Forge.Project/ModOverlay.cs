@@ -106,9 +106,12 @@ public static class ModOverlay
         // for what a patch cannot say, which go into a pack by Longshot's pack-member rule (the current Longshot only).
         files.AddRange(BlockTunings.Collect(dump, projectDir, warnings, gameFiles && current ? copies : null));
         Blocks.ExportWarnings(projectDir, warnings);
+        Cutscenes.ExportWarnings(projectDir, warnings);
         // A script that another version of Forge made from the blocks is brought up to date before it is copied.
         try { Blocks.Refresh(projectDir); }
         catch (InvalidOperationException) { } // (blocks this Forge cannot read: their script is copied as it is)
+        try { Cutscenes.Refresh(projectDir); }
+        catch (InvalidOperationException) { }
         foreach (string file in Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories)
             .Order(StringComparer.Ordinal))
         {
@@ -210,6 +213,9 @@ public static class ModOverlay
             var talk = ConversationExport.Collect(dump, projectDir, id, flags, flows, warnings);
             files.AddRange(talk.Files);
             foreach (var (hash, kind) in talk.Flags) flags.TryAdd(hash, kind);
+            var events = CutsceneEvents.Collect(dump, projectDir, warnings);
+            files.AddRange(events.Files);
+            foreach (var (hash, kind) in events.Flags) flags.TryAdd(hash, kind);
         }
         else if (Conversations.Changed(projectDir).Count > 0)
             warnings.Add($"{Folder}/{Conversations.Folder}: conversation changes are not exported. The Longshot that "

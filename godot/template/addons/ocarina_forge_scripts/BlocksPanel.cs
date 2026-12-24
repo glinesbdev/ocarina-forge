@@ -247,6 +247,14 @@ public partial class BlocksPanel : HSplitContainer
             + (refreshed ? "\nThe script was made by another version of Forge, so it was written again from these blocks. Export the mod to play it." : "");
     });
 
+    /// <summary>Reads the blocks again when their file is not what is shown: a cutscene they play was given another name.</summary>
+    public void Reload(string project) => Try(() =>
+    {
+        var file = Blocks.Read(project);
+        if (Blocks.Serialize(file.Rows, file.AllRules, file.AllTunings) != Blocks.Serialize(_rows, _rules, _tunings)) Load(project);
+        else Rewarn();
+    });
+
     /// <summary>Adds a row that listens to a flag, for the Character tab's "React with a block".</summary>
     public void AddFlag(string flag) => Try(() =>
     {
@@ -424,6 +432,7 @@ public partial class BlocksPanel : HSplitContainer
     static (string Name, string NameTip, string Number, string NumberTip) Fields(string kind) => kind switch
     {
         "spawn" => ("actor type", "The game's name for the actor, such as Enemy_Octorok: pick one from the list (enemies, characters, animals, objects, chests, items, weapons).", "", ""),
+        "cutscene" => ("cutscene's name", "One of this mod's cutscenes: pick one from the list, or make one in the Cutscenes tab.", "", ""),
         "run" => ("function's name", "One of this mod's functions: pick one from the list, or make one with Add a function.", "", ""),
         _ => ("", "", "", ""),
     };
@@ -534,6 +543,7 @@ public partial class BlocksPanel : HSplitContainer
                 "actor" => () => _data.Actors.Select(entry => (entry.Name, entry.Note, false)),
                 "map" => () => _data.Maps.Select(entry => (entry.Name, entry.Note, false)),
                 "age" => () => [("child", "young Link", false), ("adult", "Link seven years later", false)],
+                "cutscene" => CutsceneNames,
                 "worn" => () => BlockValues.WearableFor(use.Of).Select(entry => (entry.Name, entry.Note, false)),
                 _ => () => [],
             };
@@ -615,11 +625,12 @@ public partial class BlocksPanel : HSplitContainer
                 {
                     Text = item.Value, SizeFlagsHorizontal = subject.Arg.Length > 0 ? SizeFlags.Fill : SizeFlags.ExpandFill,
                     CustomMinimumSize = new Vector2(ForgeUi.Px(90), 0),
-                    PlaceholderText = field?.Hint ?? subject.Id switch { "map" => "map", "age" => "child or adult", "hearts" or "max-hearts" => "hearts", "sword" or "shield" or "tunic" or "mask" or "boots" => "name, or none", _ => "number" },
+                    PlaceholderText = field?.Hint ?? subject.Id switch { "map" => "map", "cutscene" => "cutscene, or none", "age" => "child or adult", "hearts" or "max-hearts" => "hearts", "sword" or "shield" or "tunic" or "mask" or "boots" => "name, or none", _ => "number" },
                     TooltipText = field?.Tip ?? subject.Id switch
                     {
                         "map" => "The game's name for a map, such as KokiriForest_Child: pick one from the list.",
                         "age" => "child or adult.",
+                        "cutscene" => "One of this mod's cutscenes: pick one from the list. none is no cutscene of this mod playing.",
                         "hearts" or "max-hearts" => "In hearts, by quarters (2.5 is two and a half).",
                         "magic" => "In the game's magic points: a full meter read 480.",
                         "tunic" => "The game's name for his tunic, such as Armor_Adult_Goron: pick one from the list. none is his own, the Kokiri Tunic.",
@@ -645,11 +656,16 @@ public partial class BlocksPanel : HSplitContainer
                 FlagSuggest.AttachNames(condition.Value, "MapList", () => inputs().Concat(_data.Maps.Select(map => (map.Name, map.Note, false))), () => Try(() => Commit(at)));
             else if (subject.Id == "age")
                 FlagSuggest.AttachNames(condition.Value, "AgeList", () => [.. inputs(), ("child", "young Link", false), ("adult", "Link seven years later", false)], () => Try(() => Commit(at)));
+            else if (subject.Id == "cutscene")
+                FlagSuggest.AttachNames(condition.Value, "CutsceneList", () => [.. inputs(), .. CutsceneNames(), (BlockValues.NoEquipment, "no cutscene of this mod", false)], () => Try(() => Commit(at)));
             else if (BlockValues.EquipmentFor(subject.Id) is not null) AttachEquipment(condition.Value, subject.Id, () => Commit(at), inputs);
             else if (field?.Choices is { } choices)
                 FlagSuggest.AttachNames(condition.Value, "ChoiceList", () => choices.Select(choice => (choice.Name, choice.Note, false)), () => Try(() => Commit(at)));
             else if (subject.Id is "event.source" or "event.owner")
                 FlagSuggest.AttachNames(condition.Value, "DealerList", () => inputs().Concat(Dealers(subject.Id == "event.source", _rows[at].When.Kind)), () => Try(() => Commit(at)));
+            else if (subject.Id == "event.animation")
+                FlagSuggest.AttachNames(condition.Value, "AnimationList", () => inputs().Concat(_data.AnimationsOf(_rows[at].When.Arg.Trim())
+                    .Select(name => (name, PlayedAnimations.OfAHit([name]).Count > 0 ? "as it is hit" : "", false))), () => Try(() => Commit(at)));
             else if (inputs().Any()) FlagSuggest.AttachNames(condition.Value, "InputList", inputs, () => Try(() => Commit(at)));
             // A new subject takes other comparisons and values, and a comparison may or may not take a number: draw again.
             condition.Subject.ItemSelected += chosen => Try(() => ChangeRow(at, r => r with
@@ -785,6 +801,7 @@ public partial class BlocksPanel : HSplitContainer
         else if (row.When.Kind == "map")
             FlagSuggest.AttachNames(view.Arg, "MapList", () => _data.Maps.Select(map => (map.Name, map.Note, false)), () => Try(() => Commit(at)));
         else if (row.When.Kind == "item") AttachItems(view.Arg, () => Commit(at));
+        else if (trigger.Arg == "cutscene") FlagSuggest.AttachNames(view.Arg, "CutsceneList", CutsceneNames, () => Try(() => Commit(at)));
         else if (trigger.Arg == "equipment") AttachEquipment(view.Arg, trigger.Arg, () => Commit(at));
         else if (trigger.Arg == "actor")
             FlagSuggest.AttachNames(view.Arg, "ActorList", () => _data.Actors.Select(actor => (actor.Name, actor.Note, false)), () => Try(() => Commit(at)));
@@ -939,6 +956,8 @@ public partial class BlocksPanel : HSplitContainer
                     if (equips) AttachWearable(item.Name, value!.Id, host.Commit, host.Inputs);
                     if (action.Kind == "spawn")
                         FlagSuggest.AttachNames(item.Name, "ActorList", () => host.Inputs().Concat(_data.Actors.Select(actor => (actor.Name, actor.Note, false))), () => Try(host.Commit));
+                    if (action.Kind == "cutscene")
+                        FlagSuggest.AttachNames(item.Name, "CutsceneList", () => host.Inputs().Concat(CutsceneNames()), () => Try(host.Commit));
                     if (action.Kind == "run")
                         FlagSuggest.AttachNames(item.Name, "FunctionList", () => Blocks.FunctionsOf(_rows)
                             .Select(row => (row.When.Arg.Trim(), string.Join(", then ", Blocks.PhrasesOf(row)), false)), () => Try(host.Commit));
@@ -1475,9 +1494,16 @@ public partial class BlocksPanel : HSplitContainer
         if (_views[at].Arg.Text.Trim() is { Length: > 0 } flag && _rows.Count > at && _rows[at].When.Kind == "flag" && UnknownFlag(flag) is { } note) lines.Add(note);
         if (_views[at].Arg.Text.Trim() is { Length: > 0 } map && _rows.Count > at && _rows[at].When.Kind == "map" && UnknownMap(map) is { } mapNote) lines.Add(mapNote);
         if (_views[at].Arg.Text.Trim() is { Length: > 0 } got && _rows.Count > at && _rows[at].When.Kind == "item" && UnknownItem(got) is { } gotNote) lines.Add(gotNote);
-        if (_views[at].Arg.Text.Trim() is { Length: > 0 } appears && _rows.Count > at && _rows[at].When.Kind == "actor" && UnknownActor(appears) is { } appearsNote) lines.Add(appearsNote);
+        if (_views[at].Arg.Text.Trim() is { Length: > 0 } appears && _rows.Count > at && _rows[at].When.Kind is "actor" or "animation" && UnknownActor(appears) is { } appearsNote) lines.Add(appearsNote);
         if (_rows.Count > at)
         {
+            if (_rows[at].When.Kind is "hit" or "died" && _views[at].Arg.Text.Trim() is { Length: > 0 } struck && _data.FactsOf(struck) is { } struckFacts
+                && PlayedAnimations.NeverHurt(struckFacts, _rows[at].When.Kind, _data.AnimationsOf(struck)) is { } hurtNote) lines.Add(hurtNote);
+            if (_rows[at].When.Kind == "animation" && !Blocks.Tests(_rows[at].And).Any(test => test.Subject == "event.animation"))
+                lines.Add("Note: with no \"which animation\" condition, this runs at every animation it plays, its waiting too.");
+            if (_rows[at].When.Kind == "cutscene" && UnknownCutscene(_views[at].Arg.Text) is { } endsNote) lines.Add(endsNote);
+            lines.AddRange(Blocks.Tests(_rows[at].And).Where(test => test.Subject == "cutscene" && test.Value.Trim() != BlockValues.NoEquipment)
+                .Select(test => UnknownCutscene(test.Value)).OfType<string>().Distinct());
             if (_rows[at].When.Kind == "equipment" && UnknownEquipment(_views[at].Arg.Text.Trim()) is { } wornNote) lines.Add(wornNote);
             lines.AddRange(Blocks.Tests(_rows[at].And).Where(test => BlockValues.EquipmentFor(test.Subject) is not null)
                 .Select(test => UnknownEquipment(test.Value.Trim())).OfType<string>().Distinct());
@@ -1488,6 +1514,8 @@ public partial class BlocksPanel : HSplitContainer
                 lines.Add((_views[at].Actions.Count > 1 ? $"Action {k + 1}: " : "") + itemNote);
             else if (_rows[at].Then[k] is { Kind: "equip", Op: not "off" } && UnknownEquipment(_views[at].Actions[k].Name.Text.Trim()) is { } equipNote)
                 lines.Add((_views[at].Actions.Count > 1 ? $"Action {k + 1}: " : "") + equipNote);
+            else if (_rows[at].Then[k].Kind == "cutscene" && UnknownCutscene(_views[at].Actions[k].Name.Text) is { } cutsceneNote)
+                lines.Add((_views[at].Actions.Count > 1 ? $"Action {k + 1}: " : "") + cutsceneNote);
             else if (_rows[at].Then[k].Kind == "spawn" && _views[at].Actions[k].Name.Text.Trim() is { Length: > 0 } actor
                 && UnknownActor(actor) is { } actorNote)
                 lines.Add((_views[at].Actions.Count > 1 ? $"Action {k + 1}: " : "") + actorNote);
@@ -1502,6 +1530,7 @@ public partial class BlocksPanel : HSplitContainer
                     "give-item" or "take-item" => UnknownItem(action.Name),
                     "equip" => UnknownEquipment(action.Name),
                     "spawn" or "actor" => UnknownActor(action.Name),
+                    "cutscene" => UnknownCutscene(action.Name),
                     _ => null,
                 }).OfType<string>().Distinct());
         _views[at].Error.Say(lines);
@@ -1513,6 +1542,12 @@ public partial class BlocksPanel : HSplitContainer
         if (at >= _ruleViews.Count) return;
         _ruleViews[at].Error.Say(problems);
     }
+
+    IEnumerable<(string Name, string Note, bool Dim)> CutsceneNames() => Cutscenes.Names(_project).Select(item => (item.Name, item.Note, false));
+
+    /// <summary>A name none of the mod's cutscenes has: it may still be made, so this is a warning and not an error.</summary>
+    string? UnknownCutscene(string name) => name.Trim().Length == 0 || Blocks.InputOf(name) is not null || Cutscenes.Names(_project).Any(item => item.Name == name.Trim()) ? null
+        : $"Note: this mod has no cutscene called {name.Trim()}. Make it in the Cutscenes tab, or pick one from the list.";
 
     /// <summary>A name that is not among the flags found in the dump: typed freely, so this is a warning and not an error.</summary>
     string? UnknownFlag(string name)

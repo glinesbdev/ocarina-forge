@@ -52,7 +52,7 @@ public static class ConversationExport
         FlagPatch = "patches/forge-talk-flag.json";
 
     // The most lines the game's own boxes hold, and its longest line, over the English event text (docs/formats.md).
-    const int BoxLines = 3, LineLength = 73;
+    internal const int BoxLines = 3, LineLength = 73;
     const string NewBox = "{0:4:}";
 
     /// <summary>
@@ -165,7 +165,7 @@ public static class ConversationExport
         return result;
     }
 
-    static List<(string Source, string Code, HashSet<string> Members)> Languages(DumpFolder dump) =>
+    internal static List<(string Source, string Code, HashSet<string> Members)> Languages(DumpFolder dump) =>
         GameText.Discover(dump).Select(archive => (archive.Source, Path.GetFileName(archive.Source).Split('.')[0],
             new SarcArchive(dump.Read(archive.Source)).Names.ToHashSet(StringComparer.Ordinal))).ToList();
 
@@ -205,7 +205,7 @@ public static class ConversationExport
         }
     }
 
-    static byte[] Texts(string target, string member, bool create, IEnumerable<ConversationLine> lines)
+    internal static byte[] Texts(string target, string member, bool create, IEnumerable<ConversationLine> lines)
     {
         var patch = new JsonObject { ["target"] = target, ["file"] = member };
         if (create) patch["create"] = true;
