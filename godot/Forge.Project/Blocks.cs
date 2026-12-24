@@ -403,7 +403,9 @@ public static partial class Blocks
                 yield return test.Subject == "shield" ? (BlockStatus.Proven, "Link's shield is",
                         "Run in a game by the owner (2026-12-23, Longshot nightly 1759): a rule for the Hylian Shield ran at his blocks with it.")
                     : test.Subject == "event.with" && BlockEvents.HitItemOf(test.Value.Trim()) is { } item
-                        ? (BlockStatus.Preview, "hit with " + item.Name, BlockEvents.HitItemNote)
+                        ? item.Name == "Weapon_Sword_Master"
+                            ? (BlockStatus.Proven, "hit with " + item.Name, "Run in a game by the owner (2026-12-24): a rule for the Master Sword ran at his hits with it.")
+                            : (BlockStatus.Preview, "hit with " + item.Name, BlockEvents.HitItemNote)
                     : (block.Status, block.Title, block.Note);
         var fields = BlockEvents.For(row.When.Kind).Fields.Where(field => field.Testable).ToDictionary(field => field.Hole);
         foreach (string hole in row.Then.Where(action => action.Kind == "log")

@@ -538,7 +538,9 @@ public sealed class BlockEventsTests : IDisposable
             Assert.NotNull(BlockEvents.HitWithNote(item.Kind));
             var row = HitBy(item.Name);
             Assert.Empty(Blocks.ProblemsOf(row));
-            Assert.Contains("hit with " + item.Name, Blocks.StatusesOf(row).Where(said => said.Status == BlockStatus.Preview).Select(said => said.What));
+            // (the Master Sword was run in a game by the owner)
+            var status = item.Name == "Weapon_Sword_Master" ? BlockStatus.Proven : BlockStatus.Preview;
+            Assert.Contains("hit with " + item.Name, Blocks.StatusesOf(row).Where(said => said.Status == status).Select(said => said.What));
             Assert.Contains("  if (" + "(" + item.Code + ")" + ") {", Blocks.Compile([row]).Text);
             Assert.Contains(BlockEvents.HitThings, thing => thing.Name == item.Name);
         }
