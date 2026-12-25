@@ -1,0 +1,170 @@
+using Godot;
+using OcarinaForge.Project;
+
+namespace OcarinaForge.Generated;
+
+/// <summary>
+/// A rule's conditions and their groups in the Blocks panel.
+/// </summary>
+public partial class BlocksPanel : HSplitContainer
+{
+    sealed class ConditionView
+    {
+        /// <summary>Indexes from the top of the rule's conditions, then into groups.</summary>
+        public int[] Path = [];
+        /// <summary>A group's "any of" / "all of" choice; null for a test.</summary>
+        public OptionButton? Group;
+        public OptionButton Subject = null!, Op = null!;
+        public LineEdit Arg = null!, Value = null!;
+        public ForgeButton Remove = null!;
+    }
+
+    /// <summary>
+    /// Draws a rule's conditions: a row for each test, and for each group a row that says whether any or all of its
+    /// conditions are needed, with the group's own conditions indented under it and its own add buttons.
+    /// </summary>
+    void BuildConditions(RowView view, int at, List<BlockCondition> items, int[] path, int depth)
+    {
+        for (int k = 0; k < items.Count; k++)
+        {
+            var item = items[k];
+            int[] here = [.. path, k];
+            string word = depth == 0 ? "And" : k == 0 ? "" : FindGroupWord(view, at, path);
+            var line = new ForgeRow(ForgeRole.If, word) { JoinNext = true };
+            var indent = new MarginContainer { Name = "Condition" + string.Join("_", here.Select(index => index + 1)) };
+            indent.AddThemeConstantOverride("margin_left", ForgeUi.Px(28 * depth));
+            indent.AddChild(line);
+            view.Panel.Body.AddChild(indent);
+            var remove = ForgeUi.Button(ForgeButtonKind.Icon, "", "Remove", item.IsGroup ? "Take this group and its conditions away" : "Take this condition away", "RemoveCondition");
+            remove.Pressed += () => Try(() => ChangeRow(at, r => r with { And = Blocks.ChangeAt(Read(at).And, here, _ => null) }));
+            var copy = CopyButton(item.IsGroup ? "Duplicate this group with its conditions" : "Duplicate this condition", "CopyCondition");
+            copy.Disabled = Blocks.Tests(_rows[at].And).Count() + Blocks.Tests([item]).Count() > Blocks.MostConditions;
+            copy.Pressed += () => Try(() => ChangeRow(at, r => r with { And = Blocks.CopyAt(Read(at).And, here) }));
+            if (item.IsGroup)
+            {
+                var group = Choice(["any of these", "all of these"], item.Group == "all" ? 1 : 0,
+                    "Any of these: one true is enough (or). All of these: every one must be true (and).");
+                group.ItemSelected += _ => Try(() => ChangeRow(at, r => r with { And = Read(at).And }));
+                group.FocusEntered += () => Select(at);
+                line.First.AddChild(group);
+                bool full = Blocks.Tests(_rows[at].And).Count() >= Blocks.MostConditions;
+                var addTest = ForgeUi.Button(ForgeButtonKind.Secondary, "Add", "Add", "Add a condition to this group.", "AddToGroup");
+                addTest.Disabled = full;
+                addTest.Pressed += () => Try(() => ChangeRow(at, r => r with { And = Blocks.AddAt(Read(at).And, here, Blocks.NewTest()) }));
+                line.Second.AddChild(addTest);
+                if (depth + 1 < Blocks.DeepestGroup)
+                {
+                    var addGroup = ForgeUi.Button(ForgeButtonKind.Secondary, "Add a group", "Add", "Add a group inside this one: (A and B) or C.", "AddGroupToGroup");
+                    addGroup.Disabled = full;
+                    addGroup.Pressed += () => Try(() => ChangeRow(at, r => r with
+                    {
+                        And = Blocks.AddAt(Read(at).And, here, BlockCondition.Of(item.Group == "any" ? "all" : "any", Blocks.NewTest(), Blocks.NewTest())),
+                    }));
+                    line.Second.AddChild(addGroup);
+                }
+                line.Second.AddChild(new Control { SizeFlagsHorizontal = SizeFlags.ExpandFill });
+                line.Second.AddChild(copy);
+                line.Second.AddChild(remove);
+                view.Ands.Add(new ConditionView { Path = here, Group = group, Subject = group, Op = group, Arg = new LineEdit(), Value = new LineEdit(), Remove = remove });
+                BuildConditions(view, at, item.Children, here, depth + 1);
+                continue;
+            }
+
+            // What a condition tests: what this rule's event brings ("what hit", "the hit's size"), then every value.
+            var subjects = Blocks.SubjectsFor(_rows[at].When.Kind);
+            // (one another trigger brings is not in the list, and shows as a flag)
+            int subjectAt = Array.FindIndex(subjects, entry => entry.Id == item.Subject);
+            if (subjectAt < 0) subjectAt = Array.FindIndex(subjects, entry => entry.Id == "flag");
+            var subject = subjects[subjectAt];
+            var field = BlockEvents.Field(_rows[at].When.Kind, subject.Id) ?? BlockEvents.AnyField(subject.Id);
+            string[] ops = Blocks.OpsFor(subject.Id);
+            var condition = new ConditionView
+            {
+                Path = here,
+                Subject = Choice(subjects.Select(entry => entry.Words), subjectAt, subject.Block.Api),
+                Arg = new LineEdit
+                {
+                    Text = item.Arg, PlaceholderText = subject.Arg, SizeFlagsHorizontal = SizeFlags.ExpandFill, Visible = subject.Arg.Length > 0,
+                    TooltipText = subject.Id == "item" ? "The game's name for the item, such as Item_Bomb." : "A flag to read when the rule runs. A flag the game does not have reads as 0.",
+                },
+                Op = Choice(ops.Select(op => Blocks.OpWords(subject.Id, op)), Math.Max(0, Array.IndexOf(ops, item.Op)), subject.Block.Api),
+                Value = new LineEdit
+                {
+                    Text = item.Value, SizeFlagsHorizontal = subject.Arg.Length > 0 ? SizeFlags.Fill : SizeFlags.ExpandFill,
+                    CustomMinimumSize = new Vector2(ForgeUi.Px(90), 0),
+                    PlaceholderText = field?.Hint ?? subject.Id switch { "map" => "map", "cutscene" => "cutscene, or none", "age" => "child or adult", "hearts" or "max-hearts" => "hearts", "sword" or "shield" or "tunic" or "mask" or "boots" => "name, or none", _ => "number" },
+                    TooltipText = field?.Tip ?? subject.Id switch
+                    {
+                        "map" => "The game's name for a map, such as KokiriForest_Child: pick one from the list.",
+                        "age" => "child or adult.",
+                        "cutscene" => "One of this mod's cutscenes: pick one from the list. none is no cutscene of this mod playing.",
+                        "hearts" or "max-hearts" => "In hearts, by quarters (2.5 is two and a half).",
+                        "magic" => "In the game's magic points: a full meter read 480.",
+                        "tunic" => "The game's name for his tunic, such as Armor_Adult_Goron: pick one from the list. none is his own, the Kokiri Tunic.",
+                        "mask" or "boots" => $"The game's name for the {subject.Id} he has on, such as {BlockValues.EquipmentFor(subject.Id)![0].Name}: pick one from the list. none is none on.",
+                        "sword" or "shield" => $"The game's name for his {subject.Id}, such as {BlockValues.EquipmentFor(subject.Id)![0].Name}: pick one from the list. none is no {subject.Id}.",
+                        _ => "A number.",
+                    },
+                    Visible = Blocks.NeedsNumber(item.Op) || BlockValues.Named(subject.Id) || field is { Number: false },
+                },
+                Remove = remove,
+            };
+            line.First.AddChild(condition.Subject);
+            line.Second.AddChild(condition.Arg);
+            line.Second.AddChild(condition.Op);
+            line.Second.AddChild(condition.Value);
+            line.Second.AddChild(copy);
+            line.Second.AddChild(condition.Remove);
+            view.Ands.Add(condition);
+            Func<IEnumerable<(string Name, string Note, bool Dim)>> inputs = () => InputNames(at);
+            if (subject.Id == "flag") FlagSuggest.Attach(condition.Arg, () => _data.Catalog, () => Try(() => Commit(at)), inputs);
+            else if (subject.Id == "item") AttachItems(condition.Arg, () => Commit(at), inputs);
+            if (subject.Id == "map")
+                FlagSuggest.AttachNames(condition.Value, "MapList", () => inputs().Concat(_data.Maps.Select(map => (map.Name, map.Note, false))), () => Try(() => Commit(at)));
+            else if (subject.Id == "age")
+                FlagSuggest.AttachNames(condition.Value, "AgeList", () => [.. inputs(), ("child", "young Link", false), ("adult", "Link seven years later", false)], () => Try(() => Commit(at)));
+            else if (subject.Id == "cutscene")
+                FlagSuggest.AttachNames(condition.Value, "CutsceneList", () => [.. inputs(), .. CutsceneNames(), (BlockValues.NoEquipment, "no cutscene of this mod", false)], () => Try(() => Commit(at)));
+            else if (BlockValues.EquipmentFor(subject.Id) is not null) AttachEquipment(condition.Value, subject.Id, () => Commit(at), inputs);
+            else if (field?.Choices is { } choices)
+                FlagSuggest.AttachNames(condition.Value, "ChoiceList", () => choices.Select(choice => (choice.Name, choice.Note, false)), () => Try(() => Commit(at)));
+            else if (subject.Id is "event.source" or "event.owner")
+                FlagSuggest.AttachNames(condition.Value, "DealerList", () => inputs().Concat(Dealers(subject.Id == "event.source", _rows[at].When.Kind)), () => Try(() => Commit(at)));
+            else if (subject.Id == "event.animation")
+                FlagSuggest.AttachNames(condition.Value, "AnimationList", () => inputs().Concat(_data.AnimationsOf(_rows[at].When.Arg.Trim())
+                    .Select(name => (name, PlayedAnimations.OfAHit([name]).Count > 0 ? "as it is hit" : "", false))), () => Try(() => Commit(at)));
+            else if (subject.Id == "event.moment")
+                FlagSuggest.AttachNames(condition.Value, "MomentList", () => inputs().Concat(Cutscenes.Moments(_project, _rows[at].When.Arg).Select(item => (item.Name, item.Note, false))), () => Try(() => Commit(at)));
+            else if (inputs().Any()) FlagSuggest.AttachNames(condition.Value, "InputList", inputs, () => Try(() => Commit(at)));
+            // A new subject takes other comparisons and values, and a comparison may or may not take a number: draw again.
+            condition.Subject.ItemSelected += chosen => Try(() => ChangeRow(at, r => r with
+            {
+                And = Blocks.ChangeAt(Read(at).And, here, _ => Blocks.NewTest(subjects[(int)chosen].Id)),
+            }));
+            condition.Op.ItemSelected += _ => Try(() => ChangeRow(at, r => r with { And = Read(at).And }));
+            condition.Subject.FocusEntered += () => Select(at);
+            condition.Op.FocusEntered += () => Select(at);
+            foreach (var edit in new[] { condition.Arg, condition.Value })
+            {
+                edit.TextSubmitted += _ => Try(() => Commit(at));
+                edit.FocusExited += () => Try(() => Commit(at));
+                edit.TextChanged += _ => Try(() => Preview(at));
+                edit.FocusEntered += () => Select(at);
+            }
+        }
+    }
+
+    /// <summary>The word before the second and later conditions of a group: "or" for any of them, "and" for all.</summary>
+    string FindGroupWord(RowView view, int at, int[] groupPath)
+    {
+        var items = _rows[at].And;
+        BlockCondition? group = null;
+        foreach (int index in groupPath)
+        {
+            if (index >= items.Count) return "";
+            group = items[index];
+            items = group.Children;
+        }
+        return group?.Group == "all" ? "and" : "or";
+    }
+}

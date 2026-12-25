@@ -33,5 +33,5 @@ It is a plugin of its own, `addons/ocarina_forge_scripts` (a plugin has one main
   It runs after you stop typing.
   Type checking with `tsgo` (`mod check --types`) is not run.
 
-Code: `Forge.Project/ModScripts.cs` (files, templates, permissions), `ScriptCheck.cs`, `ModOverlay.cs` and `LongshotManifest.cs` (the manifest); addon `ocarina_forge_scripts/ScriptsPlugin.cs` and `ScriptsWorkspace.cs`, and for Blocks `Forge.Project/Blocks.cs`, `BlockFunctions.cs` (functions, copies, imports), `BlockInputs.cs` (their inputs) and `BlockLibrary.cs`, and `BlocksPanel.cs`, `BlocksData.cs` and `BlocksPalette.cs` beside them.
+Code: `Forge.Project/ModScripts.cs` (files, templates, permissions), `ScriptCheck.cs`, `ModOverlay.cs` and `LongshotManifest.cs` (the manifest); addon `ocarina_forge_scripts/ScriptsPlugin.cs` and `ScriptsWorkspace.cs`, and for Blocks `Forge.Project/Blocks.cs` with its `Blocks.*.cs`, `BlockFunctions.cs` (functions, copies, imports), `BlockInputs.cs` (their inputs) and `BlockLibrary.cs`, and `BlocksPanel.cs` with its `BlocksPanel.*.cs`, `BlocksData.cs` and `BlocksPalette.cs` beside them.
 Tests: `ModScriptsTests.cs` (which also runs Longshot's real check over every template when its program is on this PC) and `ScriptsWorkspaceTests.cs` (a headless editor makes, edits and deletes scripts).
