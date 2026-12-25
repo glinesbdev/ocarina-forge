@@ -5,12 +5,18 @@ using Xunit;
 
 namespace OcarinaForge.Project.Tests;
 
-public sealed class CancelBuildTests
+[Trait("Area", "Core")]
+public sealed class CancelBuildTests : IDisposable
 {
     static readonly string Child = FieldLoader.DefaultBanc[..^3];
     const string Kokiri = "Banc/KokiriForest/KokiriForest_Adult_Dynamic.bcett.byml";
 
-    static string Temp() => Path.Combine(Path.GetTempPath(), "forge-cancel-" + Guid.NewGuid().ToString("N"));
+    readonly TempFolder _root = new("forge-cancel");
+
+    public void Dispose() => _root.Dispose();
+
+    /// <summary>A folder that is not there yet.</summary>
+    string Temp() => Path.Combine(_root.Path, "project");
 
     static void Put(string project, string relative, string text)
     {
@@ -137,21 +143,14 @@ public sealed class CancelBuildTests
         Assert.Equal("before", File.ReadAllText(copy));
     }
 
-    [Fact]
+    [GodotFact]
     public void ACancelledBuildIsUndone()
     {
-        string? godot = Environment.GetEnvironmentVariable("GODOT") ?? Environment.GetEnvironmentVariable("GODOT_BIN");
-        if (string.IsNullOrEmpty(godot) || !File.Exists(godot))
-        {
-            if (Environment.GetEnvironmentVariable("REQUIRE_GODOT") == "1") Assert.Fail("Set GODOT to Godot .NET.");
-            return;
-        }
-        string root = Temp();
+        string root = _root.Path;
         string dump = SyntheticDump.Write(Path.Combine(root, "dump"));
         string other = Path.Combine(dump, "romfs", Kokiri);
         Directory.CreateDirectory(Path.GetDirectoryName(other)!);
         File.Copy(Path.Combine(dump, "romfs", Child), other);
-        string template = ProjectScaffold.FindTemplate(null);
         string project = Path.Combine(root, "project");
         var log = new System.Collections.Concurrent.ConcurrentQueue<string>();
 
@@ -159,7 +158,7 @@ public sealed class CancelBuildTests
         {
             log.Clear();
             using var cancel = new CancellationTokenSource();
-            return Generator.BuildSelected(dump, project, maps, godot, template, line =>
+            return GodotRun.Build(dump, project, maps, line =>
             {
                 log.Enqueue(line);
                 if (cancelAt is not null && line.StartsWith(cancelAt, StringComparison.Ordinal)) cancel.Cancel();

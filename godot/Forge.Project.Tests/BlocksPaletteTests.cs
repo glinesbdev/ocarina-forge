@@ -5,6 +5,7 @@ using Xunit;
 namespace OcarinaForge.Project.Tests;
 
 /// <summary>The palette read from the API's generated types, and the catalog of the game's flags found in a dump.</summary>
+[Trait("Area", "Blocks")]
 public sealed class BlocksPaletteTests : IDisposable
 {
     readonly string _root = Path.Combine(Path.GetTempPath(), "forge-palette-" + Guid.NewGuid().ToString("N"));

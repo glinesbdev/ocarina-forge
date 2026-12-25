@@ -4,6 +4,7 @@ using Xunit;
 
 namespace OcarinaForge.Project.Tests;
 
+[Trait("Area", "Actors")]
 public sealed class CharacterEditsTests : IDisposable
 {
     const string Npc = "Npc_Test_Child", Other = "Npc_Test_Adult", Odd = "Npc_Test_Odd", Tree = "AI/Test.event.root.ainb";

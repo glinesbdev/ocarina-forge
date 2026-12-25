@@ -1,11 +1,10 @@
-using System.Diagnostics;
 using System.Text.Json;
-using OcarinaForge.Cli;
 using OcarinaForge.Import;
 using Xunit;
 
 namespace OcarinaForge.Project.Tests;
 
+[Trait("Area", "Actors")]
 public sealed class OwnPropsTests : IDisposable
 {
     const string Box = "v -1 0 -0.5\nv 1 0 -0.5\nv 1 1 -0.5\nv -1 1 -0.5\nv -1 0 0.5\nv 1 0 0.5\nv 1 1 0.5\nv -1 1 0.5\n"
@@ -135,30 +134,16 @@ public sealed class OwnPropsTests : IDisposable
         }
         """;
 
-    [Fact]
+    [GodotFact]
     public async Task HeadlessMakesAPropAndExportsItWhereItStands()
     {
-        string? godot = Environment.GetEnvironmentVariable("GODOT") ?? Environment.GetEnvironmentVariable("GODOT_BIN");
-        if (string.IsNullOrEmpty(godot) || !File.Exists(godot))
-        {
-            if (Environment.GetEnvironmentVariable("REQUIRE_GODOT") == "1") Assert.Fail("Set GODOT to Godot .NET.");
-            return;
-        }
         string dump = SyntheticDump.Write(Path.Combine(_root, "dump")), project = Path.Combine(_root, "project");
-        string map = FieldLoader.DefaultBanc[..^3], template = ProjectScaffold.FindTemplate(null);
+        string map = FieldLoader.DefaultBanc[..^3];
         var log = new System.Collections.Concurrent.ConcurrentQueue<string>();
-        void Build() => Assert.True(Generator.BuildSelected(dump, project, [map], godot, template, log.Enqueue) == 0,
+        void Build() => Assert.True(GodotRun.Build(dump, project, [map], log.Enqueue) == 0,
             string.Join(Environment.NewLine, log));
-        async Task<(int Code, string Output)> Godot(params string[] arguments)
-        {
-            var start = new ProcessStartInfo(godot) { UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true };
-            foreach (string argument in new[] { "--headless", "--path", project }
-                .Concat(arguments[0].StartsWith("res://") ? [] : new[] { "--" }).Concat(arguments)) start.ArgumentList.Add(argument);
-            using var process = Process.Start(start)!;
-            var streams = await Task.WhenAll(process.StandardOutput.ReadToEndAsync(), process.StandardError.ReadToEndAsync());
-            await process.WaitForExitAsync();
-            return (process.ExitCode, string.Concat(streams));
-        }
+        Task<(int Code, string Output)> Godot(params string[] arguments) =>
+            GodotRun.Project(project, arguments[0].StartsWith("res://") ? arguments : ["--", .. arguments]);
 
         Build();
         string obj = Path.Combine(_root, "picnic table.obj");

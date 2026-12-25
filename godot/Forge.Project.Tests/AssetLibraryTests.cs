@@ -1,12 +1,11 @@
-using System.Diagnostics;
 using System.Text.Json;
-using OcarinaForge.Cli;
 using OcarinaForge.Import;
 using Xunit;
 
 namespace OcarinaForge.Project.Tests;
 
-public sealed class AssetLibraryTests
+[Trait("Area", "Actors")]
+public sealed class AssetLibraryTests : IDisposable
 {
     const string KokiriDynamic = "Banc/KokiriForest/KokiriForest_Child_Dynamic.bcett.byml";
 
@@ -44,12 +43,14 @@ public sealed class AssetLibraryTests
         });
     }
 
-    static string Temp() => Path.Combine(Path.GetTempPath(), "forge-library-" + Guid.NewGuid().ToString("N"));
+    readonly TempFolder _root = new("forge-library");
+
+    public void Dispose() => _root.Dispose();
 
     [Fact]
     public void ListsActorsThatHaveAModelWithoutReadingAMap()
     {
-        var dump = DumpFolder.Open(Dump(Temp()));
+        var dump = DumpFolder.Open(Dump(_root.Path));
         var notes = new List<string>();
 
         // The ghost has a pack and no model; the air wall is never drawn.
@@ -63,7 +64,7 @@ public sealed class AssetLibraryTests
     [Fact]
     public void FindsHowTheDumpsMapsPlaceActors()
     {
-        var dump = DumpFolder.Open(Dump(Temp()));
+        var dump = DumpFolder.Open(Dump(_root.Path));
         var notes = new List<string>();
 
         var placed = ActorLibrary.Placed(dump, notes);
@@ -76,37 +77,22 @@ public sealed class AssetLibraryTests
             ActorLibrary.Placed(dump, notes, new HashSet<string> { "Obj_Lamp", "Obj_Post" }).Keys);
     }
 
-    [Fact]
+    [GodotFact]
     public async Task HeadlessImportAndExportPlaceAnActorNoMapOfTheProjectHas()
     {
-        string root = Temp();
+        string root = _root.Path;
         string dump = Dump(Path.Combine(root, "dump"));
-        string? godot = Environment.GetEnvironmentVariable("GODOT") ?? Environment.GetEnvironmentVariable("GODOT_BIN");
-        if (string.IsNullOrEmpty(godot) || !File.Exists(godot))
-        {
-            if (Environment.GetEnvironmentVariable("REQUIRE_GODOT") == "1") Assert.Fail("Set GODOT to Godot .NET.");
-            return;
-        }
         string project = Path.Combine(root, "project");
-        string template = ProjectScaffold.FindTemplate(null);
         string map = FieldLoader.DefaultBanc[..^3];
         var log = new System.Collections.Concurrent.ConcurrentQueue<string>();
         void Build()
         {
             log.Clear();
-            Assert.True(Generator.BuildSelected(dump, project, [map], godot, template, log.Enqueue) == 0,
+            Assert.True(GodotRun.Build(dump, project, [map], log.Enqueue) == 0,
                 string.Join(Environment.NewLine, log));
         }
-        async Task<(int Code, string Output)> Godot(params string[] arguments)
-        {
-            var start = new ProcessStartInfo(godot) { UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true };
-            foreach (string argument in new[] { "--headless", "--path", project, "--" }.Concat(arguments))
-                start.ArgumentList.Add(argument);
-            using var process = Process.Start(start)!;
-            var streams = await Task.WhenAll(process.StandardOutput.ReadToEndAsync(), process.StandardError.ReadToEndAsync());
-            await process.WaitForExitAsync();
-            return (process.ExitCode, string.Concat(streams));
-        }
+        Task<(int Code, string Output)> Godot(params string[] arguments) =>
+            GodotRun.Project(project, ["--", .. arguments]);
 
         Build();
         string lamp = ProjectPaths.ModelScene("Obj_Lamp"), post = ProjectPaths.ModelScene("Obj_Post");

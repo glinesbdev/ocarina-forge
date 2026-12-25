@@ -4,6 +4,7 @@ using Xunit;
 namespace OcarinaForge.Project.Tests;
 
 /// <summary>The catalog of events: every trigger, its holes, and conditions on what it brings.</summary>
+[Trait("Area", "Blocks")]
 public sealed class BlockEventsTests : IDisposable
 {
     readonly string _root = Path.Combine(Path.GetTempPath(), "forge-events-" + Guid.NewGuid().ToString("N"));

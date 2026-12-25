@@ -5,6 +5,7 @@ using Xunit;
 namespace OcarinaForge.Project.Tests;
 
 /// <summary>The mod's declared permissions follow the code: added by themselves, never taken away, never the player's grant.</summary>
+[Trait("Area", "Core")]
 public sealed class ScriptPermissionTests : IDisposable
 {
     readonly string _project = Path.Combine(Path.GetTempPath(), "forge-perm-" + Guid.NewGuid().ToString("N"));

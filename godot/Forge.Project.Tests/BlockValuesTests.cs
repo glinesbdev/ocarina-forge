@@ -4,6 +4,7 @@ using Xunit;
 namespace OcarinaForge.Project.Tests;
 
 /// <summary>The catalog of values: conditions, the one change action and the log's holes all come from it.</summary>
+[Trait("Area", "Blocks")]
 public sealed class BlockValuesTests
 {
     static BlockRow Of(BlockTrigger when, params BlockAction[] then) => new(when, new ValueCondition("any", "0"), [], [.. then]);

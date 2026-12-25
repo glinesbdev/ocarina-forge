@@ -1,6 +1,4 @@
-using System.Diagnostics;
 using System.Text.Json;
-using OcarinaForge.Cli;
 using OcarinaForge.Import;
 using OcarinaForge.Import.Tests;
 using Xunit;
@@ -8,6 +6,7 @@ using static OcarinaForge.Project.LongshotPackage;
 
 namespace OcarinaForge.Project.Tests;
 
+[Trait("Area", "Maps")]
 public sealed class MapChangesTests
 {
     const string Bank = "Banc/KokiriForest/KokiriForest_Child_Static.bcett.byml";
@@ -323,15 +322,9 @@ public sealed class MapChangesTests
         }
     }
 
-    [Fact]
+    [GodotFact]
     public async Task HeadlessExportWritesRemovalsParametersLinksAndRails()
     {
-        string? godot = Environment.GetEnvironmentVariable("GODOT") ?? Environment.GetEnvironmentVariable("GODOT_BIN");
-        if (string.IsNullOrEmpty(godot) || !File.Exists(godot))
-        {
-            if (Environment.GetEnvironmentVariable("REQUIRE_GODOT") == "1") Assert.Fail("Set GODOT to Godot .NET.");
-            return;
-        }
         string basePath = Path.Combine(Path.GetTempPath(), "forge-changes-" + Guid.NewGuid().ToString("N"));
         string dump = SyntheticDump.Write(Path.Combine(basePath, "dump"));
         string file = Path.Combine(dump, "romfs", Bank);
@@ -373,8 +366,8 @@ public sealed class MapChangesTests
         string project = Path.Combine(basePath, "project");
         try
         {
-            Assert.Equal(0, Generator.Run(["new", dump, project, "--godot", godot,
-                "--template", ProjectScaffold.FindTemplate(null), "--map", Bank]));
+            Assert.Equal(0, GodotRun.Forge("new", dump, project,
+                "--template", ProjectScaffold.FindTemplate(null), "--map", Bank));
             string mods = Path.Combine(basePath, "mods");
 
             // An export of the untouched map changes nothing.
@@ -434,7 +427,7 @@ public sealed class MapChangesTests
                 			return found
                 	return null
                 """);
-            await Run("--script", "res://edit.gd", userArguments: false);
+            await GodotRun.Passes(project, "--script", "res://edit.gd");
             string log = await Run("--export-longshot", mods, "--mod-id", "local/changes", "--remove-actors");
 
             string patches = Path.Combine(mods, "changes", "patches",
@@ -591,22 +584,7 @@ public sealed class MapChangesTests
             catch (UnauthorizedAccessException) { }
         }
 
-        async Task<string> Run(string first, string second, string? third = null, string? fourth = null,
-            string? fifth = null, string? sixth = null, bool userArguments = true)
-        {
-            var start = new ProcessStartInfo(godot)
-                { UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true };
-            var arguments = new List<string> { "--headless", "--path", project };
-            if (userArguments) arguments.Add("--");
-            arguments.AddRange(new[] { first, second, third, fourth, fifth, sixth }.OfType<string>());
-            foreach (string argument in arguments) start.ArgumentList.Add(argument);
-            using var process = Process.Start(start)!;
-            var streams = await Task.WhenAll(process.StandardOutput.ReadToEndAsync(),
-                process.StandardError.ReadToEndAsync());
-            await process.WaitForExitAsync();
-            Assert.True(process.ExitCode == 0, string.Concat(streams));
-            return string.Concat(streams);
-        }
+        Task<string> Run(params string[] arguments) => GodotRun.Passes(project, ["--", .. arguments]);
 
         static void Copy(string from, string to)
         {

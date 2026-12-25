@@ -1,5 +1,3 @@
-using System.Diagnostics;
-using OcarinaForge.Cli;
 using OcarinaForge.Import;
 using Xunit;
 
@@ -7,6 +5,7 @@ namespace OcarinaForge.Project.Tests;
 
 // Opens a whole editor, so it waits its turn with the other headless editor tests.
 [Collection("Headless editor")]
+[Trait("Area", "Core")]
 public sealed class EditorScanCacheTests : IDisposable
 {
     readonly string _root = Path.Combine(Path.GetTempPath(), "forge-scan-" + Guid.NewGuid().ToString("N"));
@@ -70,46 +69,25 @@ public sealed class EditorScanCacheTests : IDisposable
         Assert.False(File.Exists(Cache));
     }
 
-    [Fact]
+    [GodotFact]
     public async Task TheEditorFindsWhatWasNoted()
     {
-        string? godot = Environment.GetEnvironmentVariable("GODOT") ?? Environment.GetEnvironmentVariable("GODOT_BIN");
-        if (string.IsNullOrEmpty(godot) || !File.Exists(godot))
-        {
-            if (Environment.GetEnvironmentVariable("REQUIRE_GODOT") == "1") Assert.Fail("Set GODOT to Godot .NET.");
-            return;
-        }
         string dump = SyntheticDump.Write(Path.Combine(_root, "dump"));
         string project = Path.Combine(_root, "project");
-        Assert.Equal(0, Generator.Run(["new", dump, project, "--godot", godot, "--template", ProjectScaffold.FindTemplate(null)]));
+        Assert.Equal(0, GodotRun.Forge("new", dump, project, "--template", ProjectScaffold.FindTemplate(null)));
         string cache = ProjectPaths.Disk(project, EditorScanCache.Cache);
         var noted = Lines(cache);
         foreach (string kind in new[] { ".tscn", ".tres", ".res" })
             Assert.Contains(noted.Keys, path => path.EndsWith(kind, StringComparison.Ordinal));
 
         // With Forge's list, then with none, where the editor reads every file itself.
-        await Open(godot, project);
+        await GodotRun.Passes(project, "--import");
         var used = Lines(cache);
         File.Delete(cache);
-        await Open(godot, project);
+        await GodotRun.Passes(project, "--import");
         var read = Lines(cache);
         foreach (var (path, line) in noted) Assert.Equal(read[path], line);
         Assert.Equal(read, used);
-    }
-
-    async Task Open(string godot, string project)
-    {
-        var start = new ProcessStartInfo(godot)
-            { UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true };
-        foreach (string argument in new[] { "--headless", "--path", project, "--import" }) start.ArgumentList.Add(argument);
-        foreach (string name in new[] { "APPDATA", "LOCALAPPDATA", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_CACHE_HOME" })
-            start.Environment[name] = Directory.CreateDirectory(Path.Combine(_root, name)).FullName;
-        using var process = Process.Start(start)!;
-        var output = Task.WhenAll(process.StandardOutput.ReadToEndAsync(), process.StandardError.ReadToEndAsync());
-        using var limit = new CancellationTokenSource(TimeSpan.FromMinutes(4));
-        try { await process.WaitForExitAsync(limit.Token); }
-        catch (OperationCanceledException) { process.Kill(true); }
-        Assert.True(process.ExitCode == 0, string.Concat(await output));
     }
 
     static Dictionary<string, string> Lines(string cache)

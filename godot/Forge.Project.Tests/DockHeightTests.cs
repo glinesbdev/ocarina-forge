@@ -1,11 +1,10 @@
-using System.Diagnostics;
-using OcarinaForge.Cli;
 using OcarinaForge.Import;
 using Xunit;
 
 namespace OcarinaForge.Project.Tests;
 
 [Collection("Headless editor")]
+[Trait("Area", "Core")]
 public sealed class DockHeightTests : IDisposable
 {
     readonly string _root = Path.Combine(Path.GetTempPath(), "forge-docks-" + Guid.NewGuid().ToString("N"));
@@ -17,61 +16,23 @@ public sealed class DockHeightTests : IDisposable
         catch (UnauthorizedAccessException) { }
     }
 
-    [Fact]
+    [GodotFact]
     public async Task HeadlessEditorKeepsTheBottomPanelOnScreen()
     {
-        string? godot = Environment.GetEnvironmentVariable("GODOT") ?? Environment.GetEnvironmentVariable("GODOT_BIN");
-        if (string.IsNullOrEmpty(godot) || !File.Exists(godot))
-        {
-            if (Environment.GetEnvironmentVariable("REQUIRE_GODOT") == "1") Assert.Fail("Set GODOT to Godot .NET.");
-            return;
-        }
         string dump = SyntheticDump.Write(Path.Combine(_root, "dump"));
         string project = Path.Combine(_root, "project");
         // A map project has every dock.
-        Assert.Equal(0, Generator.Run(["new", dump, project, "--godot", godot,
-            "--template", ProjectScaffold.FindTemplate(null), "--map", FieldLoader.DefaultBanc[..^3]]));
+        Assert.Equal(0, GodotRun.Forge("new", dump, project,
+            "--template", ProjectScaffold.FindTemplate(null), "--map", FieldLoader.DefaultBanc[..^3]));
 
-        string probe = Path.Combine(project, "addons", "dock_check");
-        Directory.CreateDirectory(probe);
-        File.WriteAllText(Path.Combine(probe, "plugin.cfg"),
-            "[plugin]\nname=\"Dock check\"\ndescription=\"\"\nauthor=\"\"\nversion=\"1\"\nscript=\"check.gd\"\n");
-        File.WriteAllText(Path.Combine(probe, "check.gd"), Check);
+        GodotRun.AddPlugin(project, "dock_check", Check);
         string shell = Path.Combine(project, "project.godot");
         const string forge = "\"res://addons/ocarina_forge/plugin.cfg\"";
         string settings = File.ReadAllText(shell);
         Assert.Contains(forge, settings);
         File.WriteAllText(shell, settings.Replace(forge, forge + ", \"res://addons/dock_check/plugin.cfg\""));
 
-        var start = new ProcessStartInfo(godot)
-            { UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true };
-        foreach (string argument in new[] { "--headless", "--editor", "--path", project, "--resolution", "1920x1030",
-            "--quit-after", "20000" })
-            start.ArgumentList.Add(argument);
-        // The editor's settings and saved layout are its own, not those of whoever runs the tests.
-        foreach (string name in new[] { "APPDATA", "LOCALAPPDATA", "XDG_CONFIG_HOME", "XDG_DATA_HOME",
-            "XDG_CACHE_HOME" })
-            start.Environment[name] = Directory.CreateDirectory(Path.Combine(_root, name)).FullName;
-        using var process = Process.Start(start)!;
-        var output = Task.WhenAll(process.StandardOutput.ReadToEndAsync(), process.StandardError.ReadToEndAsync());
-        using var limit = new CancellationTokenSource(TimeSpan.FromMinutes(5));
-        try
-        {
-            await process.WaitForExitAsync(limit.Token);
-        }
-        catch (OperationCanceledException)
-        {
-            process.Kill(entireProcessTree: true);
-        }
-        string log = string.Concat(await output);
-        string[] said = log.Split('\n').Where(line => line.StartsWith("DOCKS ", StringComparison.Ordinal))
-            .Select(line => line.TrimEnd()).ToArray();
-        string report = string.Join('\n', said);
-
-        Assert.True(said.Contains("DOCKS done"), "The check did not finish.\n" + log);
-        Assert.False(said.Any(line => line.StartsWith("DOCKS FAIL", StringComparison.Ordinal)), report);
-        Assert.DoesNotContain("SCRIPT ERROR", log);
-        Assert.True(process.ExitCode == 0, log);
+        await GodotRun.Checks(project, "DOCKS");
     }
 
     /// <summary>

@@ -1,5 +1,3 @@
-using System.Diagnostics;
-using OcarinaForge.Cli;
 using OcarinaForge.Import;
 using Xunit;
 
@@ -7,6 +5,7 @@ namespace OcarinaForge.Project.Tests;
 
 // Each of these opens a whole editor, and with other tests' Godot runs in the way their time limits are missed.
 [Collection("Headless editor")]
+[Trait("Area", "Dialogue")]
 public sealed class DialogWorkspaceTests : IDisposable
 {
     const string Name = "Test_Talk", Character = "Obj_Tree";
@@ -46,15 +45,9 @@ public sealed class DialogWorkspaceTests : IDisposable
         return new Flowchart(name, [data, talker], events, [new("Talk", 0, [])]);
     }
 
-    [Fact]
+    [GodotFact]
     public async Task TheDialogTabOpensAConversationAsCards()
     {
-        string? godot = Environment.GetEnvironmentVariable("GODOT") ?? Environment.GetEnvironmentVariable("GODOT_BIN");
-        if (string.IsNullOrEmpty(godot) || !File.Exists(godot))
-        {
-            if (Environment.GetEnvironmentVariable("REQUIRE_GODOT") == "1") Assert.Fail("Set GODOT to Godot .NET.");
-            return;
-        }
         string dump = SyntheticDump.Write(Path.Combine(_root, "dump"));
         Game(dump, "Event/EventFlow/Test_Talk.bfevfl", SyntheticEventFlow.Write(new EventFile(Name, [Chart(Name)], [])));
         // A character is listed when a flow has its name, and one actor of the map has it.
@@ -76,48 +69,17 @@ public sealed class DialogWorkspaceTests : IDisposable
             ["Talk/Test.msbt"] = SyntheticMsbt.Write([("Hello", "Game words"u8.ToArray())]),
         }));
         string project = Path.Combine(_root, "project");
-        Assert.Equal(0, Generator.Run(["new", dump, project, "--godot", godot,
-            "--template", ProjectScaffold.FindTemplate(null), "--map", Bank]));
+        Assert.Equal(0, GodotRun.Forge("new", dump, project,
+            "--template", ProjectScaffold.FindTemplate(null), "--map", Bank));
 
-        string probe = Path.Combine(project, "addons", "dialog_check");
-        Directory.CreateDirectory(probe);
-        File.WriteAllText(Path.Combine(probe, "plugin.cfg"),
-            "[plugin]\nname=\"Dialog check\"\ndescription=\"\"\nauthor=\"\"\nversion=\"1\"\nscript=\"check.gd\"\n");
-        File.WriteAllText(Path.Combine(probe, "check.gd"), Check.Replace("__ACTORS__", MapPaths.ForBanc(Bank).Actors));
+        GodotRun.AddPlugin(project, "dialog_check", Check.Replace("__ACTORS__", MapPaths.ForBanc(Bank).Actors));
         string shell = Path.Combine(project, "project.godot");
         const string forge = "\"res://addons/ocarina_forge/plugin.cfg\"";
         string settings = File.ReadAllText(shell);
         Assert.Contains(forge, settings);
         File.WriteAllText(shell, settings.Replace(forge, forge + ", \"res://addons/dialog_check/plugin.cfg\""));
 
-        var start = new ProcessStartInfo(godot)
-            { UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true };
-        foreach (string argument in new[] { "--headless", "--editor", "--path", project, "--resolution", "1920x1030",
-            "--quit-after", "20000" })
-            start.ArgumentList.Add(argument);
-        foreach (string name in new[] { "APPDATA", "LOCALAPPDATA", "XDG_CONFIG_HOME", "XDG_DATA_HOME",
-            "XDG_CACHE_HOME" })
-            start.Environment[name] = Directory.CreateDirectory(Path.Combine(_root, name)).FullName;
-        using var process = Process.Start(start)!;
-        var output = Task.WhenAll(process.StandardOutput.ReadToEndAsync(), process.StandardError.ReadToEndAsync());
-        using var limit = new CancellationTokenSource(TimeSpan.FromMinutes(5));
-        try
-        {
-            await process.WaitForExitAsync(limit.Token);
-        }
-        catch (OperationCanceledException)
-        {
-            process.Kill(entireProcessTree: true);
-        }
-        string log = string.Concat(await output);
-        string[] said = log.Split('\n').Where(line => line.StartsWith("DIALOG ", StringComparison.Ordinal))
-            .Select(line => line.TrimEnd()).ToArray();
-        string report = string.Join('\n', said);
-
-        Assert.True(said.Contains("DIALOG done"), "The check did not finish.\n" + log);
-        Assert.False(said.Any(line => line.StartsWith("DIALOG FAIL", StringComparison.Ordinal)), report + "\n" + log);
-        Assert.DoesNotContain("SCRIPT ERROR", log);
-        Assert.True(process.ExitCode == 0, log);
+        await GodotRun.Checks(project, "DIALOG");
     }
 
     static void Game(string dump, string path, byte[] data)

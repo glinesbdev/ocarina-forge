@@ -1,12 +1,11 @@
-using System.Diagnostics;
 using System.Text;
 using System.Text.Json;
-using OcarinaForge.Cli;
 using OcarinaForge.Import;
 using Xunit;
 
 namespace OcarinaForge.Project.Tests;
 
+[Trait("Area", "Dialogue")]
 public sealed class ConversationTests : IDisposable
 {
     const string Name = "Test_Talk", Flow = "Event/EventFlow/Test_Talk.bfevfl";
@@ -541,15 +540,9 @@ public sealed class ConversationTests : IDisposable
         };
     }
 
-    [Fact]
+    [GodotFact]
     public async Task HeadlessExportWritesConversationPatches()
     {
-        string? godot = Environment.GetEnvironmentVariable("GODOT") ?? Environment.GetEnvironmentVariable("GODOT_BIN");
-        if (string.IsNullOrEmpty(godot) || !File.Exists(godot))
-        {
-            if (Environment.GetEnvironmentVariable("REQUIRE_GODOT") == "1") Assert.Fail("Set GODOT to Godot .NET.");
-            return;
-        }
         Game(Bank, BymlWriter.Dump(new Dictionary<string, object?>
         {
             ["Actors"] = new List<object?>
@@ -563,24 +556,14 @@ public sealed class ConversationTests : IDisposable
         }));
         // A project is built into an empty folder.
         Directory.Delete(_project, true);
-        Assert.Equal(0, Generator.Run(["new", _dumpFolder, _project, "--godot", godot,
-            "--template", ProjectScaffold.FindTemplate(null), "--map", Bank]));
+        Assert.Equal(0, GodotRun.Forge("new", _dumpFolder, _project,
+            "--template", ProjectScaffold.FindTemplate(null), "--map", Bank));
         ProjectFlags.Put(_project, new ProjectFlag("A"));
         Conversations.Put(_project, Name, "Bye", [new ConversationChange("From Godot", new FlagValue("A", false),
             [new("A")], ConversationThen.Instead)]);
 
-        var start = new ProcessStartInfo(godot)
-            { UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true };
         string mods = Path.Combine(_root, "mods");
-        foreach (string argument in new[] { "--headless", "--path", _project, "--", "--export-longshot", mods,
-            "--mod-id", Mod })
-            start.ArgumentList.Add(argument);
-        using var process = Process.Start(start)!;
-        var streams = await Task.WhenAll(process.StandardOutput.ReadToEndAsync(),
-            process.StandardError.ReadToEndAsync());
-        await process.WaitForExitAsync();
-        string log = string.Concat(streams);
-        Assert.True(process.ExitCode == 0, log);
+        string log = await GodotRun.Passes(_project, "--", "--export-longshot", mods, "--mod-id", Mod);
         Assert.DoesNotContain("SCRIPT ERROR", log);
 
         string patches = Path.Combine(mods, "talk", "patches");

@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Text.Json;
 using OcarinaForge.Cli;
 using OcarinaForge.Import;
@@ -8,6 +7,7 @@ using Town = OcarinaForge.Import.Tests.PrefabFixture;
 
 namespace OcarinaForge.Project.Tests;
 
+[Trait("Area", "Maps")]
 public sealed class PrefabStampTests : IDisposable
 {
     readonly string _root = Path.Combine(Path.GetTempPath(), "forge-stamp-" + Guid.NewGuid().ToString("N"));
@@ -878,35 +878,17 @@ public sealed class PrefabStampTests : IDisposable
         };
     }
 
-    [Fact]
+    [GodotFact]
     public async Task HeadlessPlacingAndExportingAddAPrefabToAnotherMap()
     {
         string dump = HomeDump(Path.Combine(_root, "dump"));
-        string? godot = Environment.GetEnvironmentVariable("GODOT") ?? Environment.GetEnvironmentVariable("GODOT_BIN");
-        if (string.IsNullOrEmpty(godot) || !File.Exists(godot))
-        {
-            if (Environment.GetEnvironmentVariable("REQUIRE_GODOT") == "1") Assert.Fail("Set GODOT to Godot .NET.");
-            return;
-        }
         string project = Path.Combine(_root, "project");
         string map = FieldLoader.DefaultBanc[..^3];
         var log = new System.Collections.Concurrent.ConcurrentQueue<string>();
-        Assert.True(Generator.BuildSelected(dump, project, [map], godot, ProjectScaffold.FindTemplate(null),
-            log.Enqueue) == 0, string.Join(Environment.NewLine, log));
+        Assert.True(GodotRun.Build(dump, project, [map], log.Enqueue) == 0, string.Join(Environment.NewLine, log));
         PrefabRecipes.Save(project, HomeRecipe());
 
-        async Task<string> Godot(params string[] arguments)
-        {
-            var start = new ProcessStartInfo(godot) { UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true };
-            foreach (string argument in new[] { "--headless", "--path", project, "--" }.Concat(arguments))
-                start.ArgumentList.Add(argument);
-            using var process = Process.Start(start)!;
-            var streams = await Task.WhenAll(process.StandardOutput.ReadToEndAsync(), process.StandardError.ReadToEndAsync());
-            await process.WaitForExitAsync();
-            string output = string.Concat(streams);
-            Assert.True(process.ExitCode == 0, output);
-            return output;
-        }
+        Task<string> Godot(params string[] arguments) => GodotRun.Passes(project, ["--", .. arguments]);
 
         var paths = MapPaths.ForBanc(map);
         string scene = ProjectPaths.Disk(project, paths.Scene);
@@ -1021,35 +1003,17 @@ public sealed class PrefabStampTests : IDisposable
             Assert.Equal("center", added[hash].Value.GetProperty("Name").GetString()));
     }
 
-    [Fact]
+    [GodotFact]
     public async Task ABuildThatWritesAMapAgainKeepsItsPlacedPrefabs()
     {
         string dump = HomeDump(Path.Combine(_root, "dump"));
-        string? godot = Environment.GetEnvironmentVariable("GODOT") ?? Environment.GetEnvironmentVariable("GODOT_BIN");
-        if (string.IsNullOrEmpty(godot) || !File.Exists(godot))
-        {
-            if (Environment.GetEnvironmentVariable("REQUIRE_GODOT") == "1") Assert.Fail("Set GODOT to Godot .NET.");
-            return;
-        }
         string project = Path.Combine(_root, "project");
         string map = FieldLoader.DefaultBanc[..^3];
         var log = new System.Collections.Concurrent.ConcurrentQueue<string>();
-        Assert.True(Generator.BuildSelected(dump, project, [map], godot, ProjectScaffold.FindTemplate(null),
-            log.Enqueue) == 0, string.Join(Environment.NewLine, log));
+        Assert.True(GodotRun.Build(dump, project, [map], log.Enqueue) == 0, string.Join(Environment.NewLine, log));
         PrefabRecipes.Save(project, HomeRecipe());
 
-        async Task<string> Godot(params string[] arguments)
-        {
-            var start = new ProcessStartInfo(godot) { UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true };
-            foreach (string argument in new[] { "--headless", "--path", project, "--" }.Concat(arguments))
-                start.ArgumentList.Add(argument);
-            using var process = Process.Start(start)!;
-            var streams = await Task.WhenAll(process.StandardOutput.ReadToEndAsync(), process.StandardError.ReadToEndAsync());
-            await process.WaitForExitAsync();
-            string output = string.Concat(streams);
-            Assert.True(process.ExitCode == 0, output);
-            return output;
-        }
+        Task<string> Godot(params string[] arguments) => GodotRun.Passes(project, ["--", .. arguments]);
 
         // One in the map's scene, under its actors, and one in the actors' own scene, as the dock places them.
         var paths = MapPaths.ForBanc(map);

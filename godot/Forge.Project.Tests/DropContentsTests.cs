@@ -3,6 +3,7 @@ using Xunit;
 
 namespace OcarinaForge.Project.Tests;
 
+[Trait("Area", "Items")]
 public sealed class DropContentsTests
 {
     static ActorPlacement Placed(string gyaml, params (string Key, object? Value)[] parameters) => new()

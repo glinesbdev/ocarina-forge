@@ -3,6 +3,7 @@ using Xunit;
 
 namespace OcarinaForge.Project.Tests;
 
+[Trait("Area", "Quests")]
 public sealed class AttentionFlagsTests : IDisposable
 {
     const string Npc = "Npc_Test_Child";

@@ -5,6 +5,7 @@ using Xunit;
 namespace OcarinaForge.Project.Tests;
 
 /// <summary>An actor's own file is in the packs of the actors made from it, and the game loads it once: every copy agrees.</summary>
+[Trait("Area", "Actors")]
 public sealed class ActorFamilyTests : IDisposable
 {
     readonly string _root = Path.Combine(Path.GetTempPath(), "forge-family-" + Guid.NewGuid().ToString("N"));

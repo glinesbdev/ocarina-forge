@@ -4,6 +4,7 @@ using Town = OcarinaForge.Import.Tests.PrefabFixture;
 
 namespace OcarinaForge.Project.Tests;
 
+[Trait("Area", "Maps")]
 public sealed class PrefabLibraryTests : IDisposable
 {
     readonly string _root = Path.Combine(Path.GetTempPath(), "forge-shelf-" + Guid.NewGuid().ToString("N"));

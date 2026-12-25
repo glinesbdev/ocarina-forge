@@ -3,6 +3,7 @@ using Xunit;
 
 namespace OcarinaForge.Project.Tests;
 
+[Trait("Area", "Actors")]
 public sealed class RailWalkTests
 {
     static readonly Dictionary<string, object?> Stop = new()

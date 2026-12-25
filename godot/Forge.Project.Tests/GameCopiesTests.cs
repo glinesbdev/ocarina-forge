@@ -6,6 +6,7 @@ using static OcarinaForge.Project.LongshotPackage;
 namespace OcarinaForge.Project.Tests;
 
 /// <summary>What goes into a copy of a game file because no patch can say it.</summary>
+[Trait("Area", "Maps")]
 public sealed class GameCopiesTests : IDisposable
 {
     const string Bank = "Banc/KokiriForest/KokiriForest_Child_Static.bcett.byml";

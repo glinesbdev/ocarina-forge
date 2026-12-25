@@ -3,6 +3,7 @@ using Xunit;
 namespace OcarinaForge.Project.Tests;
 
 /// <summary>Cutscenes of a mod's own: their file, what is wrong with one, the scripts made from them, and playing them in Longshot's fake game.</summary>
+[Trait("Area", "Cutscenes")]
 public sealed class CutscenesTests : IDisposable
 {
     readonly string _project = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), "forge-cutscenes-" + Guid.NewGuid().ToString("N"))).FullName;

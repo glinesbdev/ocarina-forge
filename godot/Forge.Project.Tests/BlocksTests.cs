@@ -4,6 +4,7 @@ using Xunit;
 
 namespace OcarinaForge.Project.Tests;
 
+[Trait("Area", "Blocks")]
 public sealed class BlocksTests : IDisposable
 {
     readonly string _root = Path.Combine(Path.GetTempPath(), "forge-blocks-" + Guid.NewGuid().ToString("N"));

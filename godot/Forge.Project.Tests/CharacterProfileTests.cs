@@ -3,6 +3,7 @@ using Xunit;
 
 namespace OcarinaForge.Project.Tests;
 
+[Trait("Area", "Actors")]
 public sealed class CharacterProfileTests : IDisposable
 {
     const string Npc = "Npc_Test_Child", Enemy = "Enemy_Test", Tree = "Obj_Tree";

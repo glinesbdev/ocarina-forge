@@ -3,6 +3,7 @@ using Xunit;
 
 namespace OcarinaForge.Project.Tests;
 
+[Trait("Area", "Quests")]
 public sealed class FlagHooksTests : IDisposable
 {
     readonly string _project = Path.Combine(Path.GetTempPath(), "forge-hooks-" + Guid.NewGuid().ToString("N"));

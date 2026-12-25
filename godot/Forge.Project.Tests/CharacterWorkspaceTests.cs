@@ -1,5 +1,3 @@
-using System.Diagnostics;
-using OcarinaForge.Cli;
 using OcarinaForge.Import;
 using Xunit;
 
@@ -7,6 +5,7 @@ namespace OcarinaForge.Project.Tests;
 
 // Each of these opens a whole editor, and with other tests' Godot runs in the way their time limits are missed.
 [Collection("Headless editor")]
+[Trait("Area", "Actors")]
 public sealed class CharacterWorkspaceTests : IDisposable
 {
     const string Npc = "Npc_Test_Child";
@@ -28,15 +27,9 @@ public sealed class CharacterWorkspaceTests : IDisposable
         File.WriteAllBytes(file, data);
     }
 
-    [Fact]
+    [GodotFact]
     public async Task TheCharacterTabListsACharacterAndLinksToTheOtherTabs()
     {
-        string? godot = Environment.GetEnvironmentVariable("GODOT") ?? Environment.GetEnvironmentVariable("GODOT_BIN");
-        if (string.IsNullOrEmpty(godot) || !File.Exists(godot))
-        {
-            if (Environment.GetEnvironmentVariable("REQUIRE_GODOT") == "1") Assert.Fail("Set GODOT to Godot .NET.");
-            return;
-        }
         string dump = SyntheticDump.Write(Path.Combine(_root, "dump"));
         Game(dump, Bank, BymlWriter.Dump(new Dictionary<string, object?>
         {
@@ -77,16 +70,12 @@ public sealed class CharacterWorkspaceTests : IDisposable
             ["Talk/Test.msbt"] = SyntheticMsbt.Write([("Hello", "Game words"u8.ToArray())]),
         }));
         string project = Path.Combine(_root, "project");
-        Assert.Equal(0, Generator.Run(["new", dump, project, "--godot", godot,
-            "--template", ProjectScaffold.FindTemplate(null), "--map", Bank]));
+        Assert.Equal(0, GodotRun.Forge("new", dump, project,
+            "--template", ProjectScaffold.FindTemplate(null), "--map", Bank));
         Directory.CreateDirectory(ModScripts.Path(project));
         File.WriteAllText(Path.Combine(ModScripts.Path(project), "main.ts"), $"// first\nactors.on(\"{Npc}\");\n");
 
-        string probe = Path.Combine(project, "addons", "character_check");
-        Directory.CreateDirectory(probe);
-        File.WriteAllText(Path.Combine(probe, "plugin.cfg"),
-            "[plugin]\nname=\"Character check\"\ndescription=\"\"\nauthor=\"\"\nversion=\"1\"\nscript=\"check.gd\"\n");
-        File.WriteAllText(Path.Combine(probe, "check.gd"),
+        GodotRun.AddPlugin(project, "character_check",
             Check.Replace("__NPC__", Npc).Replace("__PROJECT__", project.Replace('\\', '/'))
                 .Replace("__LIBRARY__", Path.Combine(_root, "library.json").Replace('\\', '/'))
                 .Replace("__CHANGES__", BlockValues.Changeable.Length.ToString(System.Globalization.CultureInfo.InvariantCulture))
@@ -102,35 +91,7 @@ public sealed class CharacterWorkspaceTests : IDisposable
         // plugin has to turn it on.
         File.WriteAllText(shell, settings.Replace(characters, "\"res://addons/character_check/plugin.cfg\""));
 
-        var start = new ProcessStartInfo(godot)
-            { UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true };
-        foreach (string argument in new[] { "--headless", "--editor", "--path", project, "--resolution", "1920x1030",
-            "--quit-after", "30000" })
-            start.ArgumentList.Add(argument);
-        foreach (string name in new[] { "APPDATA", "LOCALAPPDATA", "XDG_CONFIG_HOME", "XDG_DATA_HOME",
-            "XDG_CACHE_HOME" })
-            start.Environment[name] = Directory.CreateDirectory(Path.Combine(_root, name)).FullName;
-        // (Windows gives the user's own settings folder whatever APPDATA says)
-        start.Environment[BlockLibrary.Variable] = Path.Combine(_root, "library.json");
-        using var process = Process.Start(start)!;
-        var output = Task.WhenAll(process.StandardOutput.ReadToEndAsync(), process.StandardError.ReadToEndAsync());
-        using var limit = new CancellationTokenSource(TimeSpan.FromMinutes(5));
-        try
-        {
-            await process.WaitForExitAsync(limit.Token);
-        }
-        catch (OperationCanceledException)
-        {
-            process.Kill(entireProcessTree: true);
-        }
-        string log = string.Concat(await output);
-        string[] said = log.Split('\n').Where(line => line.StartsWith("CHARACTER ", StringComparison.Ordinal))
-            .Select(line => line.TrimEnd()).ToArray();
-
-        Assert.True(said.Contains("CHARACTER done"), "The check did not finish.\n" + log);
-        Assert.False(said.Any(line => line.StartsWith("CHARACTER FAIL", StringComparison.Ordinal)), string.Join('\n', said) + "\n" + log);
-        Assert.DoesNotContain("SCRIPT ERROR", log);
-        Assert.True(process.ExitCode == 0, log);
+        await GodotRun.Checks(project, "CHARACTER", frames: 30000, settings: _root);
     }
 
     /// <summary>An editor plugin that opens the Character tab, chooses the character and follows its links.</summary>
