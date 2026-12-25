@@ -44,6 +44,20 @@ Test: `EditorFeatureTests.cs` (two headless editor starts).
 The editor's top row has room for so many tabs.
 When it is wider than the window, Forge's own tabs show only their pictures, with the name as their tip (`MainTabs.cs`), or the row would push the docks out of the window.
 
+## Sections in Godot's Inspector
+
+What is set on one node belongs in Godot's Inspector, not in a dock.
+[A placed actor's sections](actor-parameters-links-rails.md#what-the-inspector-shows-of-a-placed-actor) are made by an `EditorInspectorPlugin` (`ActorInspector.cs`).
+Seen in Godot 4.7.2 while making it:
+
+- `_ParseBegin` puts a control above the node's own properties.
+  For several selected nodes the plugin gets one object of the class `MultiNodeEdit`, and the nodes are those of `EditorInterface.GetSelection()`.
+- `EditorInspector.InstantiatePropertyEditor` makes Godot's own field for a property of any object, node picker included.
+  Used outside an `EditorInspector`, its `PropertyChanged` has to be answered, and `_update_editor_property_status` called for the revert arrow.
+- An `EditorInspector` of one's own inside the plugin's control works too, but shows either no folding or no tooltips of one's own.
+- The first metadata a node gets, or the last it loses, has Godot build the whole Inspector again, which ends a drag.
+  A number therefore changes when it is let go (`DeferredDragMode`).
+
 ## The editors' design language
 
 Every editor of the Forge plugins (Blocks, Dialog and its Game texts page, Scripts, Character, the dock) follows one design language, set from the owner's mockup of the Blocks tab: [docs/research/editor-design-language.md](../research/editor-design-language.md) (tokens, building blocks, how each editor maps onto them, how it follows Godot's theme).

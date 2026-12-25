@@ -39,13 +39,13 @@ public static class NewPlacements
         if (waiting.Count > 0)
             warnings.Add($"Set to wait for an event to bring them in (Dynamic {Waits}), and in no logic group the mod "
                 + $"adds, so they may never appear: {Counted(waiting)}. Place such an actor from a prefab with its "
-                + "room's logic group, or set the value to false in its ocarina_params.");
+                + "room's logic group, or turn the value off among its parameters in the Inspector.");
         if (bare.Count == 0) return;
         var always = AlwaysLinked(dump, bare.ToHashSet(StringComparer.Ordinal));
         bare.RemoveAll(actor => !always.Contains(actor));
         if (bare.Count > 0)
             warnings.Add("Added with no link, though every placement of theirs in the game has one, so they may not "
-                + $"work as the game's do, or at all: {Counted(bare)}. Link them with ocarina_link, or place them "
+                + $"work as the game's do, or at all: {Counted(bare)}. Link them in the Inspector, or place them "
                 + "from a prefab with what they link to.");
     }
 

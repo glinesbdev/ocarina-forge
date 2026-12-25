@@ -16,8 +16,8 @@
 - [features/exits-and-start-points.md](features/exits-and-start-points.md): Exits, start points and place zones.
 - [features/prefabs.md](features/prefabs.md): Whole buildings as prefabs.
 - [features/assets-and-props.md](features/assets-and-props.md): The model catalog, the asset library and your own props.
-- [features/actor-parameters-links-rails.md](features/actor-parameters-links-rails.md): What actors hold, links, rails and walking them.
-- [features/flags.md](features/flags.md): The Flags dock: new flags and which flag shows an actor.
+- [features/actor-parameters-links-rails.md](features/actor-parameters-links-rails.md): What the Inspector shows of a placed actor: contents, parameters, links, rails and walking them.
+- [features/flags.md](features/flags.md): New flags, and which flag shows an actor.
 - [features/conversations-and-dialog.md](features/conversations-and-dialog.md): The Talk dock and the Dialog tab.
 - [features/game-texts.md](features/game-texts.md): Game text, locale files and the Game texts page.
 - [features/event-scripts-and-play.md](features/event-scripts-and-play.md): Event scripts in C# and playing a conversation.

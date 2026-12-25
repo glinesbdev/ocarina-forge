@@ -56,15 +56,15 @@ Neither stops the export, and neither shows that the actor will fail ([the count
 
 | Warning | When |
 | --- | --- |
-| May never appear | Its `Dynamic` sets `IsIntendedForEventAppear`, as the game's bosses do, and the mod adds no logic group that holds it. Place it from a [prefab](prefabs.md#prefabs) with its room's group, or set the value to false in its [`ocarina_params`](actor-parameters-links-rails.md#actor-parameters). A new actor from the asset library has no `Dynamic`, so this one is about copies and prefab parts. |
-| Added with no link | The game places the actor more than once and never without a link, and the new one has none, neither the game's through a prefab nor your own [`ocarina_link`](actor-parameters-links-rails.md#links-and-rails). Some such actors work all the same: a bare Ganondorf did in the game, where a bare Phantom Ganon did nothing. |
+| May never appear | Its `Dynamic` sets `IsIntendedForEventAppear`, as the game's bosses do, and the mod adds no logic group that holds it. Place it from a [prefab](prefabs.md#prefabs) with its room's group, or set the value to false among its [parameters](actor-parameters-links-rails.md#actor-parameters). A new actor from the asset library has no `Dynamic`, so this one is about copies and prefab parts. |
+| Added with no link | The game places the actor more than once and never without a link, and the new one has none, neither the game's through a prefab nor your own [link](actor-parameters-links-rails.md#links-and-rails). Some such actors work all the same: a bare Ganondorf did in the game, where a bare Phantom Ganon did nothing. |
 
 **Named anchors come along.**
 A new placement with no link is given the anchors with a placement `Name` (`DestinationAnchor` and other `...Anchor` actors) that every placement of its actor in the game links to, linked to it the same way and placed around it as they are around the game's one: the same distances and height, turned with it.
 An event flow finds such an anchor by its name: Fado's (`Npc_Kokiri_Fado_Child`) talk turns the camera to ten `Fado_CameraPan_*` anchors.
 Anchors without a name, such as the `AnchorAction1` most characters stand at, are not brought: Malon and others talked in a new map without theirs.
 The export lists who was given anchors.
-Placed with your own [`ocarina_link`](actor-parameters-links-rails.md#links-and-rails), or from a prefab with its links, a placement is left as it is.
+Placed with a [link of your own](actor-parameters-links-rails.md#links-and-rails), or from a prefab with its links, a placement is left as it is.
 The anchors alone did not make Fado talk (2026-12-21): see the next paragraph.
 
 **A character whose talk waits on its own map's flag.**

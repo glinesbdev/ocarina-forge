@@ -61,8 +61,8 @@ internal sealed class WalkPreview
             if (Rail(actor) is not { } line)
             {
                 if (linked && rails.Count == 0)
-                    lines.Add($"{actor.Name}: its {MapEdits.RailMeta} does not lead to a rail with two or more "
-                        + "points. Select it and the rail, then press \"Follow the selected rail\" again.");
+                    lines.Add($"{actor.Name}: the rail it follows is gone or has fewer than two points. "
+                        + "Choose another in the Inspector, under Connections.");
                 continue;
             }
             if (rails.Count > 0 && (line.Node is not Path3D shown || !rails.Contains(shown))

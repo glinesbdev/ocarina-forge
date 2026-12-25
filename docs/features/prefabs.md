@@ -144,9 +144,9 @@ A part keeps these wherever you move it in the map.
 | From the game's placement | In the new one |
 | --- | --- |
 | Position, turn, size | Your node's |
-| `Dynamic` | As it is, or your [`ocarina_params`](actor-parameters-links-rails.md#actor-parameters) |
+| `Dynamic` | As it is, or with your [parameters](actor-parameters-links-rails.md#actor-parameters) |
 | `Links` | In the game's order, pointed at the parts of the same prefab that stand for what they led to. A link to something not placed is left out and named in a warning. A part you moved out of its prefab node still links and is linked while there is no second copy it could be confused with. |
-| `Presence` | The part's `ocarina_presence` metadata, which you can edit or remove. Change it with the [Flags](flags.md#flags) dock. A flag of your own must be declared there or added by a patch in your [mod files](mod-files-and-data-edits.md#files-of-your-mod). |
+| `Presence` | The part's own [condition](flags.md#show-or-hide-actors), which the Inspector shows and changes. A flag of your own must be declared in the [Flags](flags.md#flags) dock or added by a patch in your [mod files](mod-files-and-data-edits.md#files-of-your-mod). |
 | `MoveRadius` | As it is, or farther when a linked part was moved farther off |
 | `IsPhysicsStable`, `IsForceActive`, `ExtraCreateRadius` | As they are |
 | Baked collision | With [Copy baked collision](export.md#export-a-longshot-placement-mod), the same shapes. Some are refused: one warning for each reason, naming the actors, how many of each and the prefab nodes they are under (a reason only one actor has names its node). |
