@@ -77,6 +77,27 @@ public sealed class ProjectUpdateTests : IDisposable
         Assert.Equal(new[] { Child }, outdated.Replaced);
     }
 
+    /// <summary>A newer writer of maps writes a map again as a newer importer does, so the plan says so too.</summary>
+    [Fact]
+    public void AMapOfAnOlderWriterIsReplaced()
+    {
+        string root = _root.Path;
+        var dump = DumpFolder.Open(Dump(Path.Combine(root, "dump")));
+        string project = Path.Combine(root, "project");
+        Built(project, dump, Child, Kokiri);
+        var manifest = ManifestStore.Load(project)!;
+        manifest.Files[MapPaths.ForBanc(Child).Scene].Version = ProjectPlan.MapVersions[1];
+        manifest.Files[MapPaths.ForBanc(Kokiri).Scene].Version = "area-placements-1";
+        ManifestStore.Save(project, manifest);
+
+        var plan = ProjectUpdate.Plan(dump, project, [Child, Kokiri]);
+
+        Assert.Equal(BuildKind.Rebuild, plan.Kind);
+        Assert.True(plan.Outdated);
+        Assert.Equal(new[] { Kokiri }, plan.Replaced);
+        Assert.Equal(new[] { MapPaths.ForBanc(Kokiri) }, WrittenScenes.Outdated(project));
+    }
+
     [Fact]
     public void RefusesBuildsAFolderCannotTake()
     {

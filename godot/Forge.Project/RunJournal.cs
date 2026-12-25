@@ -35,6 +35,7 @@ public sealed class RunJournal
             : Directory.EnumerateFileSystemEntries(journal._project).Any() ? "project" : "empty";
         // A journal left by a build that never ended is of no further use.
         journal.Commit();
+        WrittenScenes.Forget(journal._project);
         var files = new List<string>();
         var folders = new List<string>();
         if (state == "project")
@@ -55,6 +56,7 @@ public sealed class RunJournal
     public static void Writing(string path)
     {
         string full = Path.GetFullPath(path);
+        WrittenScenes.Writing(full);
         for (string? folder = Path.GetDirectoryName(full); folder is not null; folder = Path.GetDirectoryName(folder))
         {
             var journal = new RunJournal(folder);
@@ -63,6 +65,10 @@ public sealed class RunJournal
             return;
         }
     }
+
+    /// <summary>Whether a build into this folder is under way.</summary>
+    internal static bool Running(string projectDir) =>
+        File.Exists(new RunJournal(Path.TrimEndingDirectorySeparator(Path.GetFullPath(projectDir))).State);
 
     /// <summary>Calls <see cref="Writing"/> for every file in a folder, before something else writes there.</summary>
     public static void WritingFolder(string path)
@@ -88,6 +94,7 @@ public sealed class RunJournal
     public IReadOnlyList<string> Rollback()
     {
         if (!File.Exists(State)) return [];
+        WrittenScenes.Forget(_project);
         var failed = new List<string>();
         string state = File.ReadAllText(State);
         if (state != "project")

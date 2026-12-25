@@ -8,7 +8,7 @@ public static class Backups
     /// <summary>The kinds of output that are edited by hand: scenes and materials.</summary>
     static readonly HashSet<string> Edited = new(StringComparer.Ordinal)
     {
-        "map", "map-actors", "map-shared-actors", "map-foliage", "model", "material",
+        "map", "map-actors", "map-shared-actors", "map-foliage", "map-navigation", "model", "material",
     };
 
     /// <summary>

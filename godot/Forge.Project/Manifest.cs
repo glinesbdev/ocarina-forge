@@ -165,6 +165,8 @@ public static class ManifestStore
     public static ManifestDocument? Load(string projectDir)
     {
         string path = Path.Combine(projectDir, ProjectPaths.Manifest.Replace('/', Path.DirectorySeparatorChar));
+        // Every run reads the manifest before it writes. During a journalled one the editor may read it too.
+        if (!RunJournal.Running(projectDir)) WrittenScenes.Forget(projectDir);
         if (!File.Exists(path)) return null;
         return JsonSerializer.Deserialize<ManifestDocument>(File.ReadAllText(path), Json);
     }
@@ -182,6 +184,8 @@ public static class ManifestStore
             File.Move(temp, path, overwrite: true);
         }
         finally { File.Delete(temp); }
+        // Scenes are saved before the manifest that lists them, so they are whole by now.
+        WrittenScenes.Keep(projectDir);
     }
 
     public static ProjectRequest LoadRequest(string projectDir)

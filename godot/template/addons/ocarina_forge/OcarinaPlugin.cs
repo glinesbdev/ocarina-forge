@@ -46,7 +46,27 @@ public partial class OcarinaPlugin : EditorPlugin
         }
         var button = new Button { Text = "Reimport from dump" };
         var status = new Label { AutowrapMode = TextServer.AutowrapMode.WordSmart };
+        var replace = new ConfirmationDialog
+        {
+            Name = "ConfirmReimport", Title = "Reimport from dump", OkButtonText = "Reimport", DialogAutowrap = true,
+        };
+        root.AddChild(replace);
+        replace.Confirmed += () =>
+        {
+            // So the copies of replaced scenes hold what the editor had not saved yet.
+            EditorInterface.Singleton.SaveAllScenes();
+            Reimport();
+        };
         button.Pressed += () =>
+        {
+            // Maps an older Forge wrote, or whose game files differ, are written again without the author's changes.
+            var warnings = WrittenScenes.Warnings(projectDir, WrittenScenes.Outdated(projectDir),
+                EditorInterface.Singleton.GetUnsavedScenes());
+            if (warnings.Count == 0) { Reimport(); return; }
+            replace.DialogText = string.Join("\n\n", warnings);
+            replace.PopupCentered(new Vector2I(520, 0));
+        };
+        void Reimport()
         {
             if (_maps?.Busy == true) { status.Text = MapOpenDock.Wait; return; }
             if (_add?.Busy == true) { status.Text = MapAddDock.Wait; return; }
@@ -62,7 +82,7 @@ public partial class OcarinaPlugin : EditorPlugin
             var files = EditorInterface.Singleton.GetResourceFilesystem();
             if (code == 0 && !files.IsScanning()) EditorScanCache.Note(projectDir, text => GD.Print(text));
             files.Scan();
-        };
+        }
         root.AddChild(new Label { Text = "Ocarina Forge" });
         if (!request.ModelsOnly)
         {

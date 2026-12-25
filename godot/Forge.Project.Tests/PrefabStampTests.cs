@@ -1033,6 +1033,8 @@ public sealed class PrefabStampTests : IDisposable
         Assert.Contains($"generate map written {paths.Scene}", generate);
         Assert.Contains($"generate map {paths.Scene} kept 2 placed prefabs: Prefab_Shed, Prefab_Shed", generate);
         Assert.DoesNotContain("did not keep", generate);
+        // Putting the prefabs back is Forge's write, not the author's change.
+        Assert.Equal(MapSceneState.Unchanged, WrittenScenes.State(project, paths));
         string after = File.ReadAllText(scene);
         Assert.Contains("metadata/ocarina_prefab = \"Shed\"", after);
         Assert.Contains("parent=\"Actors/Prefab_Shed\"", after);

@@ -395,13 +395,18 @@ public partial class BuilderWindow : Window
         string text = _plan.Kind == BuildKind.AddMaps
             ? $"Adds {Names(_plan.Added)} to this project."
             : $"This folder holds a project with {count} map version{(count == 1 ? "" : "s")}. Select more to add them, or rebuild it.";
+        string warning = "";
         if (_plan.Replaced.Count > 0)
         {
+            warning = WrittenScenes.Warning(Path.GetFullPath(Value(OutputPath)), _plan.Replaced.Select(MapPaths.ForBanc),
+                name: map => _maps.FirstOrDefault(choice => MapPaths.ForBanc(choice.Banc) == map) is { } choice
+                    ? $"{choice.Name} ({choice.Age})" : $"{map.Name} ({map.Age})");
             text += $" {Names(_plan.Replaced)} will be written again "
-                + (_plan.Outdated ? "because an older Forge made this project." : "because both ages share actors.")
-                + $" Placed prefabs are kept; your other edits there are replaced. Copies are kept in {Backups.Folder}.";
+                + (_plan.Outdated ? "because an older Forge made this project." : "because both ages share actors.");
+            if (warning.Length == 0) text += $" Placed prefabs are kept. Copies are kept in {Backups.Folder}.";
+            else warning += "\n\n";
         }
-        return text + " Close the project in Godot first.";
+        return warning + text + " Close the project in Godot first.";
 
         string Names(IReadOnlyList<string> banks) => string.Join(", ", banks.Select(bank =>
             _maps.FirstOrDefault(map => map.Banc == bank) is { } map ? $"{map.Name} ({map.Age})" : ProjectUpdate.Describe(bank)));

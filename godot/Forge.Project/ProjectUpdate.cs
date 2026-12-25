@@ -17,11 +17,11 @@ public enum BuildKind
 
 /// <param name="Added">Banks the project does not hold yet.</param>
 /// <param name="Replaced">
-/// Banks already in the project whose generated scenes are certain to be written again: all of them when an older
-/// Forge made the project, otherwise those whose other age is being added, since the two share actors. A change in a
-/// map's game files also writes it again, which is only known during the build.
+/// Banks already in the project whose generated scenes are certain to be written again: those an older Forge wrote,
+/// and those whose other age is being added, since the two share actors. A change in a map's game files also writes it
+/// again, which is only known during the build.
 /// </param>
-/// <param name="Outdated">An older Forge made the project.</param>
+/// <param name="Outdated">An older Forge wrote some of the replaced maps.</param>
 public sealed record BuildPlan(BuildKind Kind, ExistingProject? Existing, IReadOnlyList<string> Added,
     IReadOnlyList<string> Replaced, string Problem = "", bool Outdated = false);
 
@@ -85,16 +85,23 @@ public static class ProjectUpdate
         {
             return Blocked(existing, $"The project in this folder cannot be read. {ex.Message}");
         }
-        bool outdated = manifest is not null && manifest.Importer != ProjectPlan.ImporterVersion;
+        var held = existing.Banks.Where(bank => manifest?.Files.ContainsKey(MapPaths.ForBanc(bank).Scene) == true).ToArray();
+        var outdated = held.Where(bank => Outdated(manifest!, MapPaths.ForBanc(bank))).ToHashSet(StringComparer.Ordinal);
         var joined = added.Select(bank => MapPaths.ForBanc(bank).Name).ToHashSet(StringComparer.Ordinal);
-        var replaced = existing.Banks.Where(bank => (outdated || joined.Contains(MapPaths.ForBanc(bank).Name))
-            && manifest?.Files.ContainsKey(MapPaths.ForBanc(bank).Scene) == true).ToArray();
+        var replaced = held.Where(bank => outdated.Contains(bank) || joined.Contains(MapPaths.ForBanc(bank).Name)).ToArray();
         return new BuildPlan(added.Length > 0 ? BuildKind.AddMaps : BuildKind.Rebuild, existing, added, replaced,
-            Outdated: outdated);
+            Outdated: outdated.Count > 0);
 
         static BuildPlan Blocked(ExistingProject? project, string problem) =>
             new(BuildKind.Blocked, project, [], [], problem);
     }
+
+    /// <summary>
+    /// Whether an older Forge wrote a map: its importer, or its writer of maps (<see cref="ProjectPlan.MapVersions"/>,
+    /// as <see cref="Reuse.Map"/> has it).
+    /// </summary>
+    internal static bool Outdated(ManifestDocument manifest, MapPaths map) => manifest.Importer != ProjectPlan.ImporterVersion
+        || manifest.Files.GetValueOrDefault(map.Scene)?.Version is { } version && !ProjectPlan.MapVersions.Contains(version);
 
     /// <summary>A bank as a person names it: the map and its age.</summary>
     public static string Describe(string bank)
