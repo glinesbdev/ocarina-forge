@@ -86,7 +86,8 @@ public partial class MapAddDock : VBoxContainer
         {
             Name = "Replace", Text = "Replace existing scenes", Visible = false,
             TooltipText = "Adding the other age of a map writes that map again, since the two ages share actor "
-                + "scenes. Copies of the scenes it replaces go to .ocarina/backups. Placed prefabs are kept; other edits are not merged.",
+                + "scenes. Actors you moved, added or changed in it are not carried over; placed prefabs are. "
+                + "Copies of the scenes it replaces go to .ocarina/backups.",
         };
         _replace.Toggled += _ => Plan();
         AddChild(_replace);
@@ -525,11 +526,7 @@ public partial class MapAddDock : VBoxContainer
                 text = _plan.Kind switch
                 {
                     BuildKind.Blocked => _plan.Problem,
-                    BuildKind.AddMaps => _plan.Replaced.Count > 0
-                        ? $"{string.Join(", ", _plan.Replaced.Select(ProjectUpdate.Describe))} will be written again "
-                            + (_plan.Outdated ? "because an older Forge made this project. " : "to share actors with the other age. ")
-                            + $"Placed prefabs are kept; your other edits there are replaced. Copies are kept in {Backups.Folder}."
-                        : "",
+                    BuildKind.AddMaps => _plan.Replaced.Count > 0 ? Replacing(_plan) : "",
                     _ => "",
                 };
             }
@@ -544,6 +541,18 @@ public partial class MapAddDock : VBoxContainer
         _replace.Visible = replaces;
         if (!replaces) _replace.ButtonPressed = false;
         _add.Disabled = Busy || _plan is not { Kind: BuildKind.AddMaps } || (replaces && !_replace.ButtonPressed);
+    }
+
+    /// <summary>Says which maps are written again, those with the author's changes first.</summary>
+    string Replacing(BuildPlan plan)
+    {
+        // Open maps are saved before the import, so what is unsaved in them counts.
+        string warning = WrittenScenes.Warning(ProjectDir, plan.Replaced.Select(MapPaths.ForBanc),
+            unsaved: EditorInterface.Singleton.GetUnsavedScenes());
+        string again = $"{string.Join(", ", plan.Replaced.Select(ProjectUpdate.Describe))} will be written again "
+            + (plan.Outdated ? "because an older Forge made this project." : "to share actors with the other age.");
+        return warning.Length > 0 ? $"{warning}\n\n{again}"
+            : $"{again} Placed prefabs are kept. Copies are kept in {Backups.Folder}.";
     }
 
     void Start()

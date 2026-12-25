@@ -57,10 +57,37 @@ The hash is SHA-256 of the importer id `godot-project-7` plus the raw bytes of t
 It is not a hash of the Godot file, so a hand edit of an unchanged output is left in place.
 `map` and `model` entries also hold `version`, the writer version that went into their hash.
 A source change, or a project whose manifest has an earlier importer version, rewrites that output.
-A map scene, actor scene, model scene, or material that is about to be written again is first copied to `.ocarina/backups/<date-time>/`.
+A map scene, actor scene, foliage or navigation scene, model scene, or material that is about to be written again is first copied to `.ocarina/backups/<date-time>/`.
 A later exporter can generate a second, untouched project and diff the two.
 Orphan files from a removed actor are not deleted.
 The viewer's import cache is a separate id, `godot-spike-20`.
+
+## Your changes to a map
+
+Actors you move, add or set up are saved in the map's scenes under `maps/`, which Forge wrote.
+When Forge writes a map again, it replaces those scenes.
+That happens when the map's other age is added, when a newer importer or writer made the output old, and when its game files changed, in a build or a reimport.
+Only placed prefabs are carried over, from the map scene and its `Actors.scn`.
+Moved, added and changed actors are not.
+Copies of the replaced scenes go to `.ocarina/backups/<date-time>/`.
+`maps/` is in the project's `.gitignore`, so your map edits are not in a git repository of the project.
+Keep your own copy of `maps/` if you want their history.
+
+Forge records what each map scene it writes is, as a hash in `.ocarina/map-scenes.json`.
+A scene that differs from its record is one you changed.
+Saving a scene without a real change may still change its bytes, and then the map counts as changed.
+The actor scenes two ages share count for both.
+A project made by an earlier Forge has no record, so its maps **may have** your changes until Forge writes them.
+Nothing is written again to make the record.
+
+Before a build writes such a map again, it names the maps with your changes:
+
+- **Add maps** in the editor, under the list.
+- The builder, above the other text about the project.
+- `new` and `reimport`, in a line of their output before anything is written.
+  They do not stop to ask.
+  Which maps changed game files will write again is only known during the build, so for those the line says "If this build writes a map again".
+- **Reimport from dump** in the editor, which asks first when a map has your changes, or may have, and then saves the open scenes.
 
 The same writer runs from the CLI and from **Ocarina Forge → Reimport from dump** in the Godot editor.
 Run CLI reimport once after updating Forge to install the updated addon and DLLs in an existing project.

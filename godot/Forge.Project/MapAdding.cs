@@ -63,7 +63,7 @@ public static class MapAdding
         {
             throw new InvalidOperationException(
                 $"{string.Join(", ", plan.Replaced.Select(ProjectUpdate.Describe))} would be written again. "
-                + "Tick Replace existing scenes to allow it.");
+                + "Tick Replace existing scenes to allow it, or reimport the project first.");
         }
         var request = ManifestStore.LoadRequest(projectDir);
         request.SelectedBancs = MapSelection.Resolve(dump, (plan.Existing?.Banks ?? []).Concat(plan.Added)

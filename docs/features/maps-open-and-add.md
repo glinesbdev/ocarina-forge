@@ -105,8 +105,11 @@ Under the map list, the **Ocarina Forge** dock has **Add maps from the dump**: a
 2. Under the list, a note says what adding them would do.
    Adding the other age of a map the project holds writes that map again, because the two ages share actor scenes.
    The note names those maps and **Replace existing scenes** must be ticked before **Add maps** works, as in the builder.
+   Before them it names the maps you have changed since Forge wrote them, unsaved changes in open scenes included (see [Your changes to a map](layout-and-conversion.md#your-changes-to-a-map)).
    The editor saves its open scenes first, copies of every scene that is replaced go to `.ocarina/backups/<date-time>/`, and a replaced scene that is open is reloaded.
-   Placed prefabs are carried over (see [Prefabs](prefabs.md#prefabs)); your other edits in it are not merged: copy them across from the backup.
+   Placed prefabs are carried over (see [Prefabs](prefabs.md#prefabs)).
+   Actors you moved, added or changed are not carried over, nor are your other edits: copy them across from the backup.
+   `maps/` is in the project's `.gitignore`, so your map edits are not in a git repository of the project.
 3. **Add maps** imports them.
    A bar and the text under it show which map is being written.
    **Cancel** stops after the map being written and puts the project back as it was.
@@ -138,7 +141,7 @@ Closing the editor during an import does the same.
   The importer that runs is the one compiled into the open project (`addons/ocarina_forge/lib/*.dll`, built by `dotnet build`).
   A project made by a Forge from before this feature has no **Add maps** control and has to be refreshed once by a builder (**Rebuild project**, or the CLI `reimport`).
   Newer importer code, a new importer version, or a changed template cannot be loaded into a running editor either: Godot holds the assembly, and compiling it is the builder's `dotnet build`.
-  If an older importer made the project (importer version differs), every map is written again, which the dock treats like the other age: it asks for **Replace existing scenes**.
+  If an older Forge wrote maps of the project (another importer version, or an older version of the map writer), they are written again, which the dock treats like the other age: it asks for **Replace existing scenes**.
 - **A refresh is built again, and a build in the editor can unload Forge.**
   A refresh copies only the add-on files and libraries whose contents changed, and dates them now (`ProjectScaffold.CopyIfChanged`): a copy that kept its source's older date was taken by MSBuild for one it had built, so Godot kept running the old add-on.
   Godot's **Build** unloads the project's code (Forge's libraries with it) before it loads the new build; System.Text.Json's cache of the types it serialized held them, the unload failed and the editor was half working until restarted.

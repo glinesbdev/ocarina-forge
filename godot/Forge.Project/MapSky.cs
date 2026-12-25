@@ -17,18 +17,22 @@ public static partial class MapSky
     {
         if (manifest.SkiesAdded) return 0;
         int added = manifest.Files.Where(pair => pair.Value.Kind == "map" && pair.Key.EndsWith(".tscn", StringComparison.Ordinal))
-            .Count(pair => Add(ProjectPaths.Disk(projectDir, pair.Key)));
+            .Count(pair => Add(projectDir, pair.Key));
         manifest.SkiesAdded = true;
         return added;
     }
 
-    static bool Add(string disk)
+    static bool Add(string projectDir, string scene)
     {
+        string disk = ProjectPaths.Disk(projectDir, scene);
         if (!File.Exists(disk)) return false;
         string text = File.ReadAllText(disk);
         if (WithSky(text) is not { } changed) return false;
+        bool ours = WrittenScenes.AsWritten(projectDir, scene);
         RunJournal.Writing(disk);
         File.WriteAllText(disk, changed);
+        // A sky added to a scene the author changed does not make it Forge's.
+        if (!ours) WrittenScenes.NotForges(disk);
         return true;
     }
 

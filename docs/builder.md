@@ -41,7 +41,7 @@ Choose the folder of a project Forge built as the output folder. If the dump fie
 - Maps cannot be removed. To leave one out, build into a new folder.
 - A map already in the project is not imported again while the files it was made from are unchanged, everything written for it is still there, and Forge's importer version is the same. A new map also uses the models the project already holds. A build that stops partway does not import the finished maps again.
 - This compares the files an import read. A file newly added to the dump is not noticed. To compare everything again, use **Reimport from dump** in the Godot editor or the CLI `reimport`, which import every map and take much longer.
-- Adding the other age of a map writes that map again, because the two ages share actor scenes. A project from an older importer version has every map written again. The builder names these maps and waits for **Replace existing scenes** to be checked.
+- Adding the other age of a map writes that map again, because the two ages share actor scenes. Maps an older Forge wrote are written again too. The builder names these maps, those you have changed first, and waits for **Replace existing scenes** to be checked.
 - Before a generated map scene, actor scene, model scene, or material is written again, it is copied to `.ocarina/backups/<date-time>/` at the same path as in the project. Your edits are not merged into the new file; copy them across from the backup. Delete old backups when you no longer need them.
 
 With the same maps selected, **Rebuild project** retries an interrupted build or brings an unchanged selection up to date. Either way the Forge addon is refreshed first. Other project files, such as `Main.cs` and `project.godot`, are not replaced.

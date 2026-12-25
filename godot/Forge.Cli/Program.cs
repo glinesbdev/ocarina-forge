@@ -76,6 +76,7 @@ public static class Generator
         }
         if (!opened.Exists(banc))
             throw new ImportException($"placement file is not in this dump: {banc}");
+        SayChanged(project, [], Console.WriteLine);
         ProjectScaffold.Write(ProjectScaffold.FindTemplate(options.Get("template")), project, dump, banc);
         Console.WriteLine($"scaffolded {project}");
         return Generate(project, options.Get("godot"));
@@ -274,12 +275,22 @@ public static class Generator
         var request = ManifestStore.LoadRequest(project);
         if (!Directory.Exists(request.Dump))
             throw new ImportException($"dump folder does not exist: {request.Dump}");
+        SayChanged(project, WrittenScenes.Outdated(project), Console.WriteLine);
         ProjectScaffold.Write(ProjectScaffold.FindTemplate(options.Get("template")), project, request.Dump, request.Banc,
             request.ModelsOnly, request.ModelPrefix, request.SelectedBancs);
         ManifestStore.SaveRequest(project, request);
         Console.WriteLine($"refreshed addon in {project}");
         // Reimport compares everything with the dump again, rather than trusting what is there.
         return Generate(project, options.Get("godot"), full: true);
+    }
+
+    /// <summary>
+    /// Says which maps have the author's changes, before anything is written. It only says so: a script is not stopped.
+    /// </summary>
+    /// <param name="certain">The maps that will be written again; the project's other maps only may be.</param>
+    static void SayChanged(string project, IReadOnlyList<MapPaths> certain, Action<string> say)
+    {
+        foreach (string warning in WrittenScenes.Warnings(project, certain)) say(warning);
     }
 
     static int SkinCheck(string[] args)
@@ -496,6 +507,7 @@ public static class Generator
                     ? "Refreshing the addon and adding maps to the existing project"
                     : "Refreshing the addon and resuming the existing project");
                 foreach (string banc in plan.Added) Record($"Adding {banc}");
+                SayChanged(project, plan.Replaced.Select(MapPaths.ForBanc).ToList(), Record);
                 foreach (string banc in plan.Replaced)
                     Record($"{ProjectUpdate.Describe(banc)} is written again "
                         + (plan.Outdated ? "because an older Forge made it. " : "to share actors with its other age. ")

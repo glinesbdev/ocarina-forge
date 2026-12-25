@@ -30,6 +30,9 @@ Windows PowerShell, from the repo.
 The importer id `godot-project-7` makes the first reimport rewrite every generated output.
 Replaced scenes and materials are copied to `.ocarina/backups/`, but edits other than placed prefabs are not merged into the new files.
 Use `new` with a fresh directory to leave an edited project as it is.
+`new` over an existing project and `reimport` first print which of its maps you have changed since Forge wrote them, or may have (see [Your changes to a map](layout-and-conversion.md#your-changes-to-a-map)).
+They do not ask, so a script runs on.
+`maps/` is in the project's `.gitignore`, so your map edits are not in a git repository of the project.
 The viewer ignores caches from earlier importer versions.
 `skin-check` reads the dump and does not write the project.
 It exits 0 even when a model is flagged, so the report is the output.

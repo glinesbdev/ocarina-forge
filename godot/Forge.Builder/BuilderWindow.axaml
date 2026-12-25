@@ -109,7 +109,8 @@
       <TextBlock Grid.Row="1" x:Name="Status" Text="Choose the maps you want to edit."
                  Classes="muted" TextWrapping="Wrap" VerticalAlignment="Center" />
       <CheckBox Grid.Row="1" Grid.Column="1" x:Name="ConfirmReplace" Content="Replace existing scenes"
-                IsVisible="False" VerticalAlignment="Center" />
+                IsVisible="False" VerticalAlignment="Center"
+                ToolTip.Tip="Lets the build write the maps named above again. Actors you moved, added or changed in them are not carried over; placed prefabs are. Copies of the replaced scenes go to .ocarina/backups." />
       <Button Grid.Row="1" Grid.Column="2" x:Name="OpenButton" Content="Open in Godot"
               Click="OpenProject" IsVisible="False" />
       <Button Grid.Row="1" Grid.Column="3" x:Name="CancelButton" Content="Cancel build"
