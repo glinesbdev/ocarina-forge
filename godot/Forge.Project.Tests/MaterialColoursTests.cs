@@ -2,6 +2,7 @@ using Xunit;
 
 namespace OcarinaForge.Project.Tests;
 
+[Trait("Area", "Visuals")]
 public sealed class MaterialColoursTests
 {
     [Theory]

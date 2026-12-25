@@ -1,11 +1,10 @@
-using System.Diagnostics;
 using System.Text.RegularExpressions;
-using OcarinaForge.Cli;
 using OcarinaForge.Import;
 using Xunit;
 
 namespace OcarinaForge.Project.Tests;
 
+[Trait("Area", "Maps")]
 public sealed class MapOpeningTests : IDisposable
 {
     static readonly ProjectMap Field = new("Hyrule Field", "child", "res://maps/child/HyruleField.tscn");
@@ -312,30 +311,20 @@ public sealed class MapOpeningTests : IDisposable
     }
 
     /// <summary>A headless editor opens maps the usual way: threaded reading there can print errors.</summary>
-    [Fact]
+    [GodotFact]
     public async Task HeadlessEditorOpensMapsFromTheDock()
     {
-        string? godot = Environment.GetEnvironmentVariable("GODOT") ?? Environment.GetEnvironmentVariable("GODOT_BIN");
-        if (string.IsNullOrEmpty(godot) || !File.Exists(godot))
-        {
-            if (Environment.GetEnvironmentVariable("REQUIRE_GODOT") == "1") Assert.Fail("Set GODOT to Godot .NET.");
-            return;
-        }
         string dump = SyntheticDump.Write(Path.Combine(_root, "dump"));
         string child = FieldLoader.DefaultBanc[..^3];
         const string temple = "Banc/ForestTemple/ForestTemple_Static.bcett.byml";
         Directory.CreateDirectory(Path.Combine(dump, "romfs", Path.GetDirectoryName(temple)!));
         File.Copy(Path.Combine(dump, "romfs", child), Path.Combine(dump, "romfs", temple));
         string project = Path.Combine(_root, "project");
-        Assert.Equal(0, Generator.Run(["new", dump, project, "--godot", godot,
-            "--template", ProjectScaffold.FindTemplate(null), "--map", child, "--map", temple]));
+        Assert.Equal(0, GodotRun.Forge("new", dump, project,
+            "--template", ProjectScaffold.FindTemplate(null), "--map", child, "--map", temple));
 
         // A second editor plugin presses the dock's buttons.
-        string probe = Path.Combine(project, "addons", "mapprobe");
-        Directory.CreateDirectory(probe);
-        File.WriteAllText(Path.Combine(probe, "plugin.cfg"),
-            "[plugin]\nname=\"probe\"\ndescription=\"\"\nauthor=\"\"\nversion=\"1\"\nscript=\"probe.gd\"\n");
-        File.WriteAllText(Path.Combine(probe, "probe.gd"), """
+        GodotRun.AddPlugin(project, "mapprobe", """
             @tool
             extends EditorPlugin
 
@@ -401,28 +390,9 @@ public sealed class MapOpeningTests : IDisposable
         Directory.CreateDirectory(Path.GetDirectoryName(gone)!);
         File.WriteAllText(gone, "[gd_scene format=3]\n\n[node name=\"Gone\" type=\"Node3D\"]\n");
 
-        var start = new ProcessStartInfo(godot)
-            { UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true };
-        foreach (string argument in new[] { "--headless", "--editor", "--path", project })
-            start.ArgumentList.Add(argument);
-        // The editor's own settings stay as they are: it writes them where these point.
-        foreach (string variable in new[] { "APPDATA", "LOCALAPPDATA", "XDG_CONFIG_HOME", "XDG_DATA_HOME",
-            "XDG_CACHE_HOME" })
-            start.Environment[variable] = Path.Combine(_root, "settings", variable);
-        using var process = Process.Start(start)!;
-        var streams = Task.WhenAll(process.StandardOutput.ReadToEndAsync(), process.StandardError.ReadToEndAsync());
-        using var limit = new CancellationTokenSource(TimeSpan.FromMinutes(5));
-        try
-        {
-            await process.WaitForExitAsync(limit.Token);
-        }
-        catch (OperationCanceledException)
-        {
-            process.Kill(true);
-        }
-        string log = string.Concat(await streams);
+        var (code, log) = await GodotRun.Editor(project, frames: 0);
 
-        Assert.True(process.ExitCode == 0 && log.Contains("probe done"), log);
+        Assert.True(code == 0 && log.Contains("probe done"), log);
         string[] said = log.Split('\n').Select(line => line.Trim())
             .Where(line => line.StartsWith("probe ", StringComparison.Ordinal)).ToArray();
         Assert.Equal(["probe item Child", "probe item Hyrule Field res://maps/child/HyruleField.tscn",

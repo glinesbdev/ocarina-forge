@@ -6,6 +6,7 @@ using Xunit;
 namespace OcarinaForge.Project.Tests;
 
 /// <summary>The event of the game's behind a cutscene with lines: what an export writes, and how the camera follows it.</summary>
+[Trait("Area", "Cutscenes")]
 public sealed class CutsceneEventsTests : IDisposable
 {
     const string Bank = "Banc/Field/Field_Child_Static.bcett.byml", FlagList = "GameData/GameDataList.Product.110.byml",

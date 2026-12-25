@@ -5,6 +5,7 @@ using Xunit;
 namespace OcarinaForge.Project.Tests;
 
 /// <summary>Functions made of blocks, the user's library of them, copies, and the helpers' file apart from the blocks' code.</summary>
+[Trait("Area", "Blocks")]
 public sealed class BlockFunctionsTests : IDisposable
 {
     readonly string _project = Path.Combine(Path.GetTempPath(), "block-functions-" + Guid.NewGuid().ToString("N"));

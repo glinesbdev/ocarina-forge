@@ -3,6 +3,7 @@ using Xunit;
 
 namespace OcarinaForge.Project.Tests;
 
+[Trait("Area", "Maps")]
 public sealed class CollisionWarningsTests
 {
     const string File = "Phive/StaticCompoundBody/Market/Zz01.bphsc.zs";

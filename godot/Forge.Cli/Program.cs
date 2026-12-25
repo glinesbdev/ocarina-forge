@@ -458,7 +458,7 @@ public static class Generator
         string executable = FindGodot(godot)
             ?? throw new InvalidOperationException("Select the Godot 4.7.2 .NET executable.");
         var versions = new System.Collections.Concurrent.ConcurrentQueue<string>();
-        int probe = RunProcess(executable, Path.GetDirectoryName(executable)!, ["--version"], versions.Enqueue, 10000,
+        int probe = RunProcess(executable, Path.GetDirectoryName(executable)!, ["--version"], versions.Enqueue, 60000,
             cancel);
         if (probe != 0 || !versions.Any(line => line.StartsWith("4.7.2.", StringComparison.Ordinal)
             && line.Contains(".mono.", StringComparison.OrdinalIgnoreCase)))

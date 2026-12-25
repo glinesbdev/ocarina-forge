@@ -1,11 +1,15 @@
-using OcarinaForge.Cli;
 using OcarinaForge.Import;
 using Xunit;
 
 namespace OcarinaForge.Project.Tests;
 
-public class ProjectPlanTests
+[Trait("Area", "Core")]
+public sealed class ProjectPlanTests : IDisposable
 {
+    readonly TempFolder _root = new("forge-plan");
+
+    public void Dispose() => _root.Dispose();
+
     [Fact]
     public void AChangedGroundArrayChangesTheHashOfItsPictures()
     {
@@ -159,16 +163,9 @@ public class ProjectPlanTests
         Assert.NotEqual(entry.Hash, ProjectPlan.ToManifest(second).Files[path].Hash);
     }
 
-    [Fact]
+    [GodotFact]
     public void HeadlessCatalogWritesLooseAndPackedModelsWithoutPlacements()
     {
-        string? godot = Environment.GetEnvironmentVariable("GODOT");
-        if (string.IsNullOrEmpty(godot) || !File.Exists(godot))
-        {
-            if (Environment.GetEnvironmentVariable("REQUIRE_GODOT") == "1")
-                Assert.Fail("GODOT must point at the Godot 4.7 .NET binary");
-            return;
-        }
         string dump = SyntheticDump.Write(Temp("catalog-dump"));
         string romfs = DumpFolder.Open(dump).Romfs;
         File.Delete(Path.Combine(romfs, FieldLoader.DefaultBanc[..^3]));
@@ -181,7 +178,7 @@ public class ProjectPlanTests
             ["Model/Embedded.bfres"] = File.ReadAllBytes(model),
         }));
         string project = Temp("catalog-project");
-        Assert.Equal(0, Generator.Run(["models", dump, project, "--godot", godot]));
+        Assert.Equal(0, GodotRun.Forge("models", dump, project));
         Assert.True(ManifestStore.LoadRequest(project).ModelsOnly);
         Assert.False(File.Exists(ProjectPaths.Disk(project, MapPaths.ForBanc(FieldLoader.DefaultBanc).Scene)));
         var manifest = ManifestStore.Load(project)!;
@@ -189,7 +186,7 @@ public class ProjectPlanTests
         Assert.Equal(3, scenes.Length);
         Assert.Contains(scenes, pair => pair.Value.Sources.Contains("Model/Unplaced.bfres"));
         Assert.Contains(scenes, pair => pair.Value.Sources.Contains("Pack/Actor/PackedActor.pack#Model/Embedded.bfres"));
-        Assert.Equal(0, Generator.Run(["check", project, "--godot", godot]));
+        Assert.Equal(0, GodotRun.Forge("check", project));
         string scene = ProjectPaths.Disk(project, ProjectPaths.ModelScene("PackedActor"));
         string sceneText = File.ReadAllText(scene);
         Assert.Contains("[ext_resource type=\"ArrayMesh\"", sceneText);
@@ -197,30 +194,23 @@ public class ProjectPlanTests
         Assert.Contains(Directory.GetFiles(Path.Combine(project, "models", "PackedActor", "materials"), "*.tres"),
             path => File.ReadAllText(path).Contains("res://textures/Bark_Alb.res", StringComparison.Ordinal));
         var written = File.GetLastWriteTimeUtc(scene);
-        Assert.Equal(0, Generator.Run(["reimport", project, "--godot", godot]));
+        Assert.Equal(0, GodotRun.Forge("reimport", project));
         Assert.Equal(written, File.GetLastWriteTimeUtc(scene));
         Assert.True(ManifestStore.LoadRequest(project).ModelsOnly);
     }
 
-    [Fact]
-    public void HeadlessGenerateWritesScenesAndSkipsTheSecondRun()
+    [GodotFact]
+    public async Task HeadlessGenerateWritesScenesAndSkipsTheSecondRun()
     {
-        string? godot = Environment.GetEnvironmentVariable("GODOT");
-        if (string.IsNullOrEmpty(godot) || !File.Exists(godot))
-        {
-            if (Environment.GetEnvironmentVariable("REQUIRE_GODOT") == "1")
-                Assert.Fail("GODOT must point at the Godot 4.7 .NET binary");
-            return;
-        }
         string dump = SyntheticDump.Write(Temp("gen-dump"));
         string project = Temp("gen-project");
-        Assert.Equal(0, Generator.Run(new[] { "new", dump, project, "--godot", godot }));
+        Assert.Equal(0, GodotRun.Forge("new", dump, project));
         // Loading the deliberately broken Texture2DArray can hang Godot 4.7.2 headless on Windows.
         if (!OperatingSystem.IsWindows())
         {
-            string saved = Godot(godot, project, "--probe-save");
+            string saved = await GodotRun.Passes(project, "--", "--probe-save");
             Assert.Contains("probe saved", saved);
-            string loaded = Godot(godot, project, "--probe-load");
+            string loaded = await GodotRun.Passes(project, "--", "--probe-load");
             Assert.Contains("image null", loaded.Split('\n').First(line => line.Contains("probe array")));
             Assert.Contains("image ok", loaded.Split('\n').First(line => line.Contains("probe png")));
             Assert.Contains("probe bind ok", loaded);
@@ -245,34 +235,16 @@ public class ProjectPlanTests
         Assert.Contains("AnimationPlayer", modelText);
         Assert.Contains("res://models/Obj_Tree/Obj_Tree.tscn", File.ReadAllText(manifest));
         Assert.True(Directory.EnumerateFiles(project, "*.res", SearchOption.AllDirectories).Any());
-        Assert.Equal(0, Generator.Run(new[] { "check", project, "--godot", godot }));
+        Assert.Equal(0, GodotRun.Forge("check", project));
         string mesh = Path.Combine(project, "models", "Obj_Tree", "meshes", "Trunk_lod0.res");
         DateTime written = File.GetLastWriteTimeUtc(mesh);
         DateTime actorsWritten = File.GetLastWriteTimeUtc(actors);
-        Assert.Equal(0, Generator.Run(new[] { "reimport", project, "--godot", godot }));
+        Assert.Equal(0, GodotRun.Forge("reimport", project));
         Assert.Equal(written, File.GetLastWriteTimeUtc(mesh));
         Assert.Equal(actorsWritten, File.GetLastWriteTimeUtc(actors));
         Assert.Contains("Skeleton3D", File.ReadAllText(scene));
         Assert.Contains("instance=", File.ReadAllText(map));
     }
 
-    static string Temp(string name) => Path.Combine(Path.GetTempPath(), "of-project-" + name + "-" + Guid.NewGuid().ToString("N"));
-
-    static string Godot(string godot, string project, string argument)
-    {
-        var start = new System.Diagnostics.ProcessStartInfo(godot)
-        {
-            WorkingDirectory = project,
-            UseShellExecute = false,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-        };
-        foreach (string item in new[] { "--headless", "--path", project, "--", argument })
-            start.ArgumentList.Add(item);
-        using var process = System.Diagnostics.Process.Start(start) ?? throw new InvalidOperationException(godot);
-        string output = process.StandardOutput.ReadToEnd() + "\n" + process.StandardError.ReadToEnd();
-        process.WaitForExit();
-        Assert.True(process.ExitCode == 0, output);
-        return output;
-    }
+    string Temp(string name) => Path.Combine(_root.Path, name);
 }

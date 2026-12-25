@@ -1,11 +1,10 @@
-using System.Diagnostics;
 using System.Text.Json;
-using OcarinaForge.Cli;
 using OcarinaForge.Import;
 using Xunit;
 
 namespace OcarinaForge.Project.Tests;
 
+[Trait("Area", "Dialogue")]
 public sealed class PlayableFlowTests
 {
     const string Flag = "Forge_Test_Heard";
@@ -43,16 +42,11 @@ public sealed class PlayableFlowTests
         }
     }
 
-    [Fact]
+    [GodotFact]
     public async Task HeadlessPlaythroughAsksSetsAFlagAndRemembersIt()
     {
-        string? godot = Environment.GetEnvironmentVariable("GODOT") ?? Environment.GetEnvironmentVariable("GODOT_BIN");
-        if (string.IsNullOrEmpty(godot) || !File.Exists(godot))
-        {
-            if (Environment.GetEnvironmentVariable("REQUIRE_GODOT") == "1") Assert.Fail("Set GODOT to Godot .NET.");
-            return;
-        }
-        string basePath = Path.Combine(Path.GetTempPath(), "forge-play-" + Guid.NewGuid().ToString("N"));
+        using var root = new TempFolder("forge-play");
+        string basePath = root.Path;
         string dump = SyntheticDump.Write(Path.Combine(basePath, "dump"));
         WriteFlags(dump, "110", false);
         string romfs = Path.Combine(dump, "romfs");
@@ -70,11 +64,11 @@ public sealed class PlayableFlowTests
         File.WriteAllBytes(Path.Combine(romfs, "Event", "EventFlow", "Sample_Chat.bfevfl"),
             SyntheticEventFlow.Write(Chat()));
         string project = Path.Combine(basePath, "project");
-        Assert.Equal(0, Generator.Run(["new", dump, project, "--godot", godot,
-            "--template", ProjectScaffold.FindTemplate(null)]));
+        Assert.Equal(0, GodotRun.Forge("new", dump, project,
+            "--template", ProjectScaffold.FindTemplate(null)));
         // The scripts are written by the first run and compiled by the build of the second.
-        Assert.Equal(0, Generator.Run(["reimport", project, "--godot", godot,
-            "--template", ProjectScaffold.FindTemplate(null)]));
+        Assert.Equal(0, GodotRun.Forge("reimport", project,
+            "--template", ProjectScaffold.FindTemplate(null)));
 
         // The scripts are an assembly of their own, which a change to the addon does not compile again.
         string built = Path.Combine(project, ".godot", "mono", "temp", "forge-events", "bin", "Debug", "net8.0",
@@ -82,8 +76,8 @@ public sealed class PlayableFlowTests
         Assert.True(File.Exists(built), built);
         var compiled = File.GetLastWriteTimeUtc(built);
         File.AppendAllText(Path.Combine(project, "addons", "ocarina_forge", "DockScroll.cs"), "\n// changed\n");
-        Assert.Equal(0, Generator.Run(["reimport", project, "--godot", godot,
-            "--template", ProjectScaffold.FindTemplate(null)]));
+        Assert.Equal(0, GodotRun.Forge("reimport", project,
+            "--template", ProjectScaffold.FindTemplate(null)));
         Assert.Equal(compiled, File.GetLastWriteTimeUtc(built));
 
         // "No" (answer 1, label 0000) leaves, "Yes" (answer 0, label 0001) hears the news and sets the flag.
@@ -115,22 +109,8 @@ public sealed class PlayableFlowTests
         Assert.True(again.IndexOf("Trees grow.", StringComparison.Ordinal)
             < again.IndexOf("As I said.", StringComparison.Ordinal), again);
 
-        async Task<string> Play(string answers, string entry = "Start")
-        {
-            var start = new ProcessStartInfo(godot)
-            {
-                UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true,
-            };
-            foreach (string argument in new[]
-                { "--headless", "--path", project, "--", "--play-event", "Sample_Chat:" + entry, "--answers", answers })
-                start.ArgumentList.Add(argument);
-            using var process = Process.Start(start)!;
-            var streams = await Task.WhenAll(process.StandardOutput.ReadToEndAsync(), process.StandardError.ReadToEndAsync());
-            await process.WaitForExitAsync();
-            string output = string.Concat(streams);
-            Assert.True(process.ExitCode == 0, output);
-            return output;
-        }
+        Task<string> Play(string answers, string entry = "Start") =>
+            GodotRun.Passes(project, "--", "--play-event", "Sample_Chat:" + entry, "--answers", answers);
     }
 
     /// <summary>A talk that branches on a flag and, the first time, asks a question.</summary>

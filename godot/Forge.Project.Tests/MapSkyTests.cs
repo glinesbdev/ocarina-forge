@@ -2,6 +2,7 @@ using Xunit;
 
 namespace OcarinaForge.Project.Tests;
 
+[Trait("Area", "Visuals")]
 public sealed class MapSkyTests
 {
     static string Scene(string line, string exposure = "1.05", string more = "") => string.Join(line,

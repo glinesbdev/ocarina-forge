@@ -4,6 +4,7 @@ using Xunit;
 
 namespace OcarinaForge.Project.Tests;
 
+[Trait("Area", "Core")]
 public sealed class ModScriptsTests : IDisposable
 {
     readonly string _root = Path.Combine(Path.GetTempPath(), "forge-scripts-" + Guid.NewGuid().ToString("N"));

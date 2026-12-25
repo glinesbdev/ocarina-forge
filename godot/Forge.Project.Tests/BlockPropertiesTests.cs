@@ -9,6 +9,7 @@ namespace OcarinaForge.Project.Tests;
 /// The blocks that change any property the game has for an actor or the world: what an actor has (read from its pack),
 /// the live actions, and the load-time changes written as patches of the actor's data files.
 /// </summary>
+[Trait("Area", "Blocks")]
 public sealed class BlockPropertiesTests : IDisposable
 {
     const string Enemy = "Enemy_Test", Weak = "Enemy_Test_Weak", Town = "Npc_Town", Rock = "Obj_Rock";

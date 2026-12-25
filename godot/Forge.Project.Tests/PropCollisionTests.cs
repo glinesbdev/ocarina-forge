@@ -3,6 +3,7 @@ using Xunit;
 
 namespace OcarinaForge.Project.Tests;
 
+[Trait("Area", "Actors")]
 public sealed class PropCollisionTests
 {
     static Dictionary<string, object?> Map(params (string Key, object? Value)[] items) => items.ToDictionary(item => item.Key, item => item.Value);

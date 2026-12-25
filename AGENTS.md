@@ -26,6 +26,20 @@ Ocarina Forge reads a dump the user already owns and writes a Godot 4.7 project.
 
 On Windows, `build.ps1`. Godot 4.7 .NET and the .NET 8 SDK are the prerequisites. The importer tests do not launch Godot. The headless generate does, and it needs `GODOT` or `GODOT_BIN`.
 
+Some tests of `Forge.Project.Tests` start Godot too.
+Without `GODOT` or `GODOT_BIN` they are reported as skipped, so a green run without it has not run them.
+To run them, name Godot, and set `REQUIRE_GODOT=1` so that a missing Godot fails instead:
+
+```bash
+GODOT=/path/to/godot REQUIRE_GODOT=1 dotnet test godot/Forge.Project.Tests/Forge.Project.Tests.csproj --nologo --filter "Area=Maps"
+```
+
+- Without `--filter` that is the whole suite, which takes minutes with Godot and seconds without.
+- Each test class has one `[Trait("Area", "...")]`: Maps, Actors, Items, Quests, Dialogue, Cutscenes, Visuals, Blocks or Core. UI and Audio are kept for the first tests of those areas. Give a new class its area.
+- Four Godot runs go at once on one computer, over every test run and worktree; the others wait. `FORGE_GODOT_RUNS` changes the number.
+- A test that needs Godot is a `[GodotFact]` and starts it only through `GodotRun`, which gives each run its own settings folders and block library, a time limit and its place in that queue.
+- A test deletes its temporary folder when it ends (`TempFolder`).
+
 ## Git and PRs
 
 - Never push to `main`. Push only to your own PR branch. Never force-push or rewrite pushed history. The owner verifies and merges every PR himself.

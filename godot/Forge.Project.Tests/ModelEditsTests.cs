@@ -2,6 +2,7 @@ using Xunit;
 
 namespace OcarinaForge.Project.Tests;
 
+[Trait("Area", "Actors")]
 public sealed class ModelEditsTests
 {
     const string Scene = "res://models/Tree/Tree.tscn";

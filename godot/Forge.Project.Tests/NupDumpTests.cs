@@ -3,6 +3,7 @@ using Xunit;
 
 namespace OcarinaForge.Project.Tests;
 
+[Trait("Area", "Core")]
 public sealed class NupDumpTests : IDisposable
 {
     readonly string _root = Path.Combine(Path.GetTempPath(), "forge-nup-" + Guid.NewGuid().ToString("N"));

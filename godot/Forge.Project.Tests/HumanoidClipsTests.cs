@@ -3,6 +3,7 @@ using Xunit;
 
 namespace OcarinaForge.Project.Tests;
 
+[Trait("Area", "Actors")]
 public class HumanoidClipsTests
 {
     static readonly string[] Mixamo =
