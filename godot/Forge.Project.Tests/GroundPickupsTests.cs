@@ -5,6 +5,7 @@ using static OcarinaForge.Project.LongshotPackage;
 
 namespace OcarinaForge.Project.Tests;
 
+[Trait("Area", "Items")]
 public sealed class GroundPickupsTests : IDisposable
 {
     const string ModId = "local/test-mod";

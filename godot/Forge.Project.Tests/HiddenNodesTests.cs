@@ -2,6 +2,7 @@ using Xunit;
 
 namespace OcarinaForge.Project.Tests;
 
+[Trait("Area", "Maps")]
 public sealed class HiddenNodesTests
 {
     static string Scene(string line, params string[] hidden)

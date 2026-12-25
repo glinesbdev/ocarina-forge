@@ -1,12 +1,11 @@
-using System.Diagnostics;
 using System.Text.Json.Nodes;
-using OcarinaForge.Cli;
 using OcarinaForge.Import;
 using Xunit;
 
 namespace OcarinaForge.Project.Tests;
 
 [Collection("Headless editor")]
+[Trait("Area", "Maps")]
 public sealed class NewMapsTests : IDisposable
 {
     const string Bank = "Banc/KokiriForest/KokiriForest_Child_Static.bcett.byml";
@@ -274,21 +273,15 @@ public sealed class NewMapsTests : IDisposable
         Assert.Equal(anchors.Select(anchor => anchor.Hash), again[dynamic].Skip(1).Select(anchor => anchor.Hash));
     }
 
-    [Fact]
+    [GodotFact]
     public async Task HeadlessANewMapIsImportedEditedAndExported()
     {
-        string? godot = Environment.GetEnvironmentVariable("GODOT") ?? Environment.GetEnvironmentVariable("GODOT_BIN");
-        if (string.IsNullOrEmpty(godot) || !File.Exists(godot))
-        {
-            if (Environment.GetEnvironmentVariable("REQUIRE_GODOT") == "1") Assert.Fail("Set GODOT to Godot .NET.");
-            return;
-        }
         string project = Path.Combine(_root, "project");
-        Assert.Equal(0, Generator.Run(["new", _dump, project, "--godot", godot,
-            "--template", ProjectScaffold.FindTemplate(null), "--map", Bank]));
+        Assert.Equal(0, GodotRun.Forge("new", _dump, project,
+            "--template", ProjectScaffold.FindTemplate(null), "--map", Bank));
         var (entry, bank) = NewMaps.Add(project, "Forge Woods", "KokiriForest_Child", blank: false);
         MapAdding.Apply(project, NewMaps.Open(ManifestStore.LoadRequest(project)), [bank], replaceExisting: false);
-        Assert.Equal(0, Generator.Run(["reimport", project, "--godot", godot]));
+        Assert.Equal(0, GodotRun.Forge("reimport", project));
         var paths = MapPaths.ForBanc(bank);
         Assert.True(File.Exists(ProjectPaths.Disk(project, paths.Scene)), paths.Scene);
 
@@ -350,7 +343,7 @@ public sealed class NewMapsTests : IDisposable
             			return found
             	return null
             """);
-        string edit = await Run(godot, project, "--script", "res://edit.gd", userArguments: false);
+        string edit = await GodotRun.Passes(project, "--script", "res://edit.gd");
         // Actors are grouped by kind under their area, and exits are markers in a group of their own.
         Assert.Contains("tree under Obj", edit);
         Assert.Contains("exit under Exits leads to HyruleField_Child", edit);
@@ -393,13 +386,13 @@ public sealed class NewMapsTests : IDisposable
             	print("said ", dock.find_child("Status", true, false).text)
             	quit()
             """);
-        string chose = await Run(godot, project, "--script", "res://dungeon.gd", userArguments: false);
+        string chose = await GodotRun.Passes(project, "--script", "res://dungeon.gd");
         Assert.Contains($"dungeon maps 1 {entry.Name}", chose);
         Assert.Contains("dungeons As KokiriForest_Child: none, BottomOfTheWell chosen 0", chose);
         Assert.Contains($"said {entry.Name} belongs to BottomOfTheWell", chose);
         Assert.Equal("BottomOfTheWell", Assert.Single(ManifestStore.LoadRequest(project).NewMaps).Dungeon);
         string mods = Path.Combine(_root, "mods");
-        string log = await Run(godot, project, "--export-longshot", mods, "--mod-id", "local/new-map");
+        string log = await GodotRun.Passes(project, "--", "--export-longshot", mods, "--mod-id", "local/new-map");
 
         string mod = Path.Combine(mods, "new-map");
         // The map's own files, as copies of its source's, under its name.
@@ -927,29 +920,5 @@ public sealed class NewMapsTests : IDisposable
         string file = Path.Combine(_dump, "romfs", path.Replace('/', Path.DirectorySeparatorChar));
         Directory.CreateDirectory(Path.GetDirectoryName(file)!);
         File.WriteAllBytes(file, data);
-    }
-
-    static async Task<string> Run(string godot, string project, string first, string second, string? third = null,
-        string? fourth = null, bool userArguments = true)
-    {
-        var start = new ProcessStartInfo(godot)
-            { UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true };
-        var arguments = new List<string> { "--headless", "--path", project };
-        if (userArguments) arguments.Add("--");
-        arguments.AddRange(new[] { first, second, third, fourth }.OfType<string>());
-        foreach (string argument in arguments) start.ArgumentList.Add(argument);
-        using var process = Process.Start(start)!;
-        var reading = Task.WhenAll(process.StandardOutput.ReadToEndAsync(), process.StandardError.ReadToEndAsync());
-        // A script that fails before it quits leaves Godot running.
-        using var limit = new CancellationTokenSource(TimeSpan.FromMinutes(10));
-        try { await process.WaitForExitAsync(limit.Token); }
-        catch (OperationCanceledException)
-        {
-            process.Kill(entireProcessTree: true);
-            Assert.Fail($"Godot did not finish: {string.Join(' ', arguments)}");
-        }
-        var streams = await reading;
-        Assert.True(process.ExitCode == 0, string.Concat(streams));
-        return string.Concat(streams);
     }
 }

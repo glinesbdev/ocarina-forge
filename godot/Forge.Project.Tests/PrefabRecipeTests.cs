@@ -5,6 +5,7 @@ using Town = OcarinaForge.Import.Tests.PrefabFixture;
 
 namespace OcarinaForge.Project.Tests;
 
+[Trait("Area", "Maps")]
 public sealed class PrefabRecipeTests : IDisposable
 {
     readonly string _root = Path.Combine(Path.GetTempPath(), "forge-recipe-" + Guid.NewGuid().ToString("N"));

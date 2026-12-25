@@ -3,16 +3,14 @@ using Xunit;
 
 namespace OcarinaForge.Project.Tests;
 
-public sealed class ProjectScaffoldTests
+[Trait("Area", "Core")]
+public sealed class ProjectScaffoldTests : IDisposable
 {
     const string Former = "OcarinaForge.csproj";
 
-    static string Temp()
-    {
-        string folder = Path.Combine(Path.GetTempPath(), "forge-scaffold-" + Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(folder);
-        return folder;
-    }
+    readonly TempFolder _root = new("forge-scaffold");
+
+    public void Dispose() => _root.Dispose();
 
     static string[] ProjectFiles(string folder) =>
         Directory.GetFiles(folder, "*.csproj").Select(path => Path.GetFileName(path)).ToArray();
@@ -30,7 +28,7 @@ public sealed class ProjectScaffoldTests
     [Fact]
     public void RenamesAnEarlierProjectFileAndKeepsItsContents()
     {
-        string project = Temp();
+        string project = _root.Path;
         File.WriteAllText(Path.Combine(project, Former), "<Project>OcarinaForge.Import, my package</Project>");
 
         ProjectScaffold.RefreshAddon(ProjectScaffold.FindTemplate(null), project);
@@ -44,7 +42,7 @@ public sealed class ProjectScaffoldTests
     [InlineData("<Project>made by Godot</Project>", "earlier", "OcarinaForge.Generated.csproj")]
     public void LeavesOneProjectFileThatCanBuildTheAddon(string current, string kept, string backedUp)
     {
-        string project = Temp();
+        string project = _root.Path;
         File.WriteAllText(Path.Combine(project, Former), "<Project>OcarinaForge.Import, earlier</Project>");
         File.WriteAllText(Path.Combine(project, ProjectScaffold.ProjectFile), current);
 
@@ -67,7 +65,7 @@ public sealed class ProjectScaffoldTests
     public void ARefreshDatesAChangedFileAfterTheLastBuildAndLeavesTheSameFileAlone()
     {
         string template = ProjectScaffold.FindTemplate(null);
-        string project = Temp();
+        string project = _root.Path;
         ProjectScaffold.RefreshAddon(template, project);
         string changed = Path.Combine(project, "addons", "ocarina_forge_scripts", "BlocksPanel.cs");
         string same = Path.Combine(project, "addons", "ocarina_forge", "FlagSuggest.cs");
@@ -94,7 +92,7 @@ public sealed class ProjectScaffoldTests
     [InlineData("BlocksPanel.cs", "ocarina_forge_scripts")]
     public void ARefreshTakesAwayAFileThatMovedToAnotherAddon(string file, string addon)
     {
-        string project = Temp();
+        string project = _root.Path;
         string stale = Path.Combine(project, "addons", "ocarina_forge_characters", file);
         Directory.CreateDirectory(Path.GetDirectoryName(stale)!);
         File.WriteAllText(stale, "// the earlier place");
@@ -114,7 +112,7 @@ public sealed class ProjectScaffoldTests
     public void ARefreshAddsTheAddonsBuildRulesToAnEarlierProjectFile(string line)
     {
         string template = ProjectScaffold.FindTemplate(null);
-        string project = Temp();
+        string project = _root.Path;
         string file = Path.Combine(project, ProjectScaffold.ProjectFile);
         string before = $"<Project Sdk=\"Godot.NET.Sdk/4.7.2\">{line}  <!-- mine -->{line}";
         File.WriteAllText(file, before + "</Project>" + line);

@@ -3,6 +3,7 @@ using Xunit;
 
 namespace OcarinaForge.Project.Tests;
 
+[Trait("Area", "Actors")]
 public sealed class ActorMeshesTests : IDisposable
 {
     readonly string _root = Path.Combine(Path.GetTempPath(), "forge-meshes-" + Guid.NewGuid().ToString("N"));

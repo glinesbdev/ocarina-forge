@@ -4,6 +4,7 @@ using Xunit;
 namespace OcarinaForge.Project.Tests;
 
 /// <summary>Which of the models a project holds are imported again when the way rigs or colours are written changes.</summary>
+[Trait("Area", "Actors")]
 public sealed class RigVersionTests
 {
     [Fact]

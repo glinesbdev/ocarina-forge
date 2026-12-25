@@ -1,5 +1,5 @@
 using Xunit;
 
-// Many tests start Godot, whose time limits (the build's version check allows 10 s) are missed when a machine with
-// many cores runs all of them at once.
+// Many tests build a project and start Godot, whose time limits are missed when a machine with many cores runs all of
+// them at once. GodotPlace holds back the Godot runs further, together with those of other test runs.
 [assembly: CollectionBehavior(MaxParallelThreads = 6)]

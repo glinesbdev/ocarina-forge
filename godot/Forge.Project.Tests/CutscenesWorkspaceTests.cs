@@ -1,5 +1,3 @@
-using System.Diagnostics;
-using OcarinaForge.Cli;
 using OcarinaForge.Import;
 using Xunit;
 
@@ -7,6 +5,7 @@ namespace OcarinaForge.Project.Tests;
 
 // Each of these opens a whole editor, and with other tests' Godot runs in the way their time limits are missed.
 [Collection("Headless editor")]
+[Trait("Area", "Cutscenes")]
 public sealed class CutscenesWorkspaceTests : IDisposable
 {
     const string Bank = "Banc/KokiriForest/KokiriForest_Child_Static.bcett.byml";
@@ -20,73 +19,22 @@ public sealed class CutscenesWorkspaceTests : IDisposable
         catch (UnauthorizedAccessException) { }
     }
 
-    /// <summary>Opens the project in an editor, whose check plugin prints what went wrong, and that it is done.</summary>
-    async Task Passes(string godot, string project)
-    {
-        var start = new ProcessStartInfo(godot)
-            { UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true };
-        foreach (string argument in new[] { "--headless", "--editor", "--path", project, "--resolution", "1920x1030",
-            "--quit-after", "20000" })
-            start.ArgumentList.Add(argument);
-        foreach (string name in new[] { "APPDATA", "LOCALAPPDATA", "XDG_CONFIG_HOME", "XDG_DATA_HOME",
-            "XDG_CACHE_HOME" })
-            start.Environment[name] = Directory.CreateDirectory(Path.Combine(_root, name)).FullName;
-        using var process = Process.Start(start)!;
-        var output = Task.WhenAll(process.StandardOutput.ReadToEndAsync(), process.StandardError.ReadToEndAsync());
-        using var limit = new CancellationTokenSource(TimeSpan.FromMinutes(5));
-        try
-        {
-            await process.WaitForExitAsync(limit.Token);
-        }
-        catch (OperationCanceledException)
-        {
-            process.Kill(entireProcessTree: true);
-        }
-        string log = string.Concat(await output);
-        string[] said = log.Split('\n').Where(line => line.StartsWith("CUTSCENES ", StringComparison.Ordinal))
-            .Select(line => line.TrimEnd()).ToArray();
-
-        Assert.True(said.Contains("CUTSCENES done"), "The check did not finish.\n" + log);
-        Assert.False(said.Any(line => line.StartsWith("CUTSCENES FAIL", StringComparison.Ordinal)), string.Join('\n', said) + "\n" + log);
-        Assert.DoesNotContain("SCRIPT ERROR", log);
-        Assert.True(process.ExitCode == 0, log);
-    }
-
-    /// <summary>Godot, or null when it is not there and need not be.</summary>
-    static string? Godot()
-    {
-        string? godot = Environment.GetEnvironmentVariable("GODOT") ?? Environment.GetEnvironmentVariable("GODOT_BIN");
-        if (!string.IsNullOrEmpty(godot) && File.Exists(godot)) return godot;
-        if (Environment.GetEnvironmentVariable("REQUIRE_GODOT") == "1") Assert.Fail("Set GODOT to Godot .NET.");
-        return null;
-    }
-
-    static void AddCheck(string project, string script)
-    {
-        string probe = Path.Combine(project, "addons", "cutscenes_check");
-        Directory.CreateDirectory(probe);
-        File.WriteAllText(Path.Combine(probe, "plugin.cfg"),
-            "[plugin]\nname=\"Cutscenes check\"\ndescription=\"\"\nauthor=\"\"\nversion=\"1\"\nscript=\"check.gd\"\n");
-        File.WriteAllText(Path.Combine(probe, "check.gd"), script);
-    }
-
-    [Fact]
+    [GodotFact]
     public async Task AChangedCameraOfTheGamesOwnCutsceneIsKeptWithTheMod()
     {
-        if (Godot() is not { } godot) return;
         string dump = SyntheticDump.Write(Path.Combine(_root, "dump"));
         GameCutscenesTests.Game(dump);
         string bank = Path.Combine(dump, "romfs", Bank);
         Directory.CreateDirectory(Path.GetDirectoryName(bank)!);
         File.WriteAllBytes(bank, BymlWriter.Dump(new Dictionary<string, object?> { ["Actors"] = new List<object?>() }));
         string project = Path.Combine(_root, "project");
-        Assert.Equal(0, Generator.Run(["new", dump, project, "--godot", godot, "--template", ProjectScaffold.FindTemplate(null), "--map", Bank]));
+        Assert.Equal(0, GodotRun.Forge("new", dump, project, "--template", ProjectScaffold.FindTemplate(null), "--map", Bank));
         string kept = Path.Combine(project, "mod", GameCutscenes.Folder, GameCutscenesTests.Name + ".json");
-        AddCheck(project, Helpers + GameCheck.Replace("__KEPT__", kept.Replace('\\', '/')).Replace("__NAME__", GameCutscenesTests.Name));
+        GodotRun.AddPlugin(project, "cutscenes_check", Helpers + GameCheck.Replace("__KEPT__", kept.Replace('\\', '/')).Replace("__NAME__", GameCutscenesTests.Name));
         string shell = Path.Combine(project, "project.godot");
         const string own = "\"res://addons/ocarina_forge_cutscenes/plugin.cfg\"";
         File.WriteAllText(shell, File.ReadAllText(shell).Replace(own, own + ", \"res://addons/cutscenes_check/plugin.cfg\""));
-        await Passes(godot, project);
+        await GodotRun.Checks(project, "CUTSCENES");
 
         // The game's own keys are nowhere in what the mod keeps: two keys of one shot are.
         var changes = GameCutscenes.ReadChanges(project, GameCutscenesTests.Name);
@@ -104,10 +52,9 @@ public sealed class CutscenesWorkspaceTests : IDisposable
         Assert.Equal("*", File.ReadAllText(Path.Combine(project, "game_cutscenes", ".gitignore")).Trim());
     }
 
-    [Fact]
+    [GodotFact]
     public async Task TheCutscenesTabMakesACutsceneInGodotsAnimationPanel()
     {
-        if (Godot() is not { } godot) return;
         string dump = SyntheticDump.Write(Path.Combine(_root, "dump"));
         // Link's model, which no map places: the tab reads it when he is added.
         string models = Path.Combine(dump, "romfs", "Model");
@@ -149,8 +96,8 @@ public sealed class CutscenesWorkspaceTests : IDisposable
             },
         }));
         string project = Path.Combine(_root, "project");
-        Assert.Equal(0, Generator.Run(["new", dump, project, "--godot", godot,
-            "--template", ProjectScaffold.FindTemplate(null), "--map", Bank]));
+        Assert.Equal(0, GodotRun.Forge("new", dump, project,
+            "--template", ProjectScaffold.FindTemplate(null), "--map", Bank));
 
         // A block that plays the cutscene, which a new name in the tab reaches.
         Blocks.Save(project, [new BlockRow(new BlockTrigger("map", ""), new ValueCondition("any", "0"), [], [new BlockAction("cutscene", Name: "My cutscene")])]);
@@ -161,7 +108,7 @@ public sealed class CutscenesWorkspaceTests : IDisposable
             new CutShot(1, From(0), From(4), "even", 0, [new CutLine("Saria", "Hello", 0.25, 0.5)]), new CutShot(1, From(-5), null, "smooth", 0, [new CutLine("", "...", 0.25, 0.5)]),
         ])]);
 
-        AddCheck(project, (Helpers + Check).Replace("__MOD__", Path.Combine(project, "mod").Replace('\\', '/')).Replace("__MAP__", MapPaths.ForBanc(Bank).Scene));
+        GodotRun.AddPlugin(project, "cutscenes_check", (Helpers + Check).Replace("__MOD__", Path.Combine(project, "mod").Replace('\\', '/')).Replace("__MAP__", MapPaths.ForBanc(Bank).Scene));
         string shell = Path.Combine(project, "project.godot");
         const string own = "\"res://addons/ocarina_forge_cutscenes/plugin.cfg\"";
         string settings = File.ReadAllText(shell);
@@ -170,7 +117,7 @@ public sealed class CutscenesWorkspaceTests : IDisposable
         // plugin has to turn it on.
         File.WriteAllText(shell, settings.Replace(own, "\"res://addons/cutscenes_check/plugin.cfg\""));
 
-        await Passes(godot, project);
+        await GodotRun.Checks(project, "CUTSCENES");
 
         var scenes = Cutscenes.Read(project).Scenes;
         Assert.Equal(["Old one", "Saria waits", "Close by"], scenes.Select(item => item.Name));

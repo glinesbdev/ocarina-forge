@@ -3,6 +3,7 @@ using Xunit;
 
 namespace OcarinaForge.Project.Tests;
 
+[Trait("Area", "Dialogue")]
 public sealed class EventScriptsTests
 {
     [Fact]

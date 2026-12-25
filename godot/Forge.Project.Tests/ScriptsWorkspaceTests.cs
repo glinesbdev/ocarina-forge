@@ -1,5 +1,3 @@
-using System.Diagnostics;
-using OcarinaForge.Cli;
 using OcarinaForge.Import;
 using Xunit;
 
@@ -7,6 +5,7 @@ namespace OcarinaForge.Project.Tests;
 
 // Each of these opens a whole editor, and with other tests' Godot runs in the way their time limits are missed.
 [Collection("Headless editor")]
+[Trait("Area", "Blocks")]
 public sealed class ScriptsWorkspaceTests : IDisposable
 {
     const string Bank = "Banc/KokiriForest/KokiriForest_Child_Static.bcett.byml";
@@ -20,15 +19,9 @@ public sealed class ScriptsWorkspaceTests : IDisposable
         catch (UnauthorizedAccessException) { }
     }
 
-    [Fact]
+    [GodotFact]
     public async Task TheScriptsTabMakesEditsAndDeletesScripts()
     {
-        string? godot = Environment.GetEnvironmentVariable("GODOT") ?? Environment.GetEnvironmentVariable("GODOT_BIN");
-        if (string.IsNullOrEmpty(godot) || !File.Exists(godot))
-        {
-            if (Environment.GetEnvironmentVariable("REQUIRE_GODOT") == "1") Assert.Fail("Set GODOT to Godot .NET.");
-            return;
-        }
         string dump = SyntheticDump.Write(Path.Combine(_root, "dump"));
         string bank = Path.Combine(dump, "romfs", Bank);
         Directory.CreateDirectory(Path.GetDirectoryName(bank)!);
@@ -43,14 +36,10 @@ public sealed class ScriptsWorkspaceTests : IDisposable
             },
         }));
         string project = Path.Combine(_root, "project");
-        Assert.Equal(0, Generator.Run(["new", dump, project, "--godot", godot,
-            "--template", ProjectScaffold.FindTemplate(null), "--map", Bank]));
+        Assert.Equal(0, GodotRun.Forge("new", dump, project,
+            "--template", ProjectScaffold.FindTemplate(null), "--map", Bank));
 
-        string probe = Path.Combine(project, "addons", "scripts_check");
-        Directory.CreateDirectory(probe);
-        File.WriteAllText(Path.Combine(probe, "plugin.cfg"),
-            "[plugin]\nname=\"Scripts check\"\ndescription=\"\"\nauthor=\"\"\nversion=\"1\"\nscript=\"check.gd\"\n");
-        File.WriteAllText(Path.Combine(probe, "check.gd"),
+        GodotRun.AddPlugin(project, "scripts_check",
             Check.Replace("__SRC__", Path.Combine(project, "mod", "src").Replace('\\', '/')));
         string shell = Path.Combine(project, "project.godot");
         const string scripts = "\"res://addons/ocarina_forge_scripts/plugin.cfg\"";
@@ -60,33 +49,7 @@ public sealed class ScriptsWorkspaceTests : IDisposable
         // plugin has to turn it on.
         File.WriteAllText(shell, settings.Replace(scripts, "\"res://addons/scripts_check/plugin.cfg\""));
 
-        var start = new ProcessStartInfo(godot)
-            { UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true };
-        foreach (string argument in new[] { "--headless", "--editor", "--path", project, "--resolution", "1920x1030",
-            "--quit-after", "20000" })
-            start.ArgumentList.Add(argument);
-        foreach (string name in new[] { "APPDATA", "LOCALAPPDATA", "XDG_CONFIG_HOME", "XDG_DATA_HOME",
-            "XDG_CACHE_HOME" })
-            start.Environment[name] = Directory.CreateDirectory(Path.Combine(_root, name)).FullName;
-        using var process = Process.Start(start)!;
-        var output = Task.WhenAll(process.StandardOutput.ReadToEndAsync(), process.StandardError.ReadToEndAsync());
-        using var limit = new CancellationTokenSource(TimeSpan.FromMinutes(5));
-        try
-        {
-            await process.WaitForExitAsync(limit.Token);
-        }
-        catch (OperationCanceledException)
-        {
-            process.Kill(entireProcessTree: true);
-        }
-        string log = string.Concat(await output);
-        string[] said = log.Split('\n').Where(line => line.StartsWith("SCRIPTS ", StringComparison.Ordinal))
-            .Select(line => line.TrimEnd()).ToArray();
-
-        Assert.True(said.Contains("SCRIPTS done"), "The check did not finish.\n" + log);
-        Assert.False(said.Any(line => line.StartsWith("SCRIPTS FAIL", StringComparison.Ordinal)), string.Join('\n', said) + "\n" + log);
-        Assert.DoesNotContain("SCRIPT ERROR", log);
-        Assert.True(process.ExitCode == 0, log);
+        await GodotRun.Checks(project, "SCRIPTS");
     }
 
     /// <summary>An editor plugin that opens the Scripts tab, makes two scripts, types in one, and deletes one.</summary>

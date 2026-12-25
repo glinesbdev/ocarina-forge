@@ -3,6 +3,7 @@ using Xunit;
 
 namespace OcarinaForge.Project.Tests;
 
+[Trait("Area", "Maps")]
 public sealed class MapAddingTests : IDisposable
 {
     static readonly string Child = FieldLoader.DefaultBanc[..^3];

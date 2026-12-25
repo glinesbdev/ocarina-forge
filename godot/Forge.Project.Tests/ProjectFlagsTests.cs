@@ -1,12 +1,11 @@
-using System.Diagnostics;
 using System.Text.Json;
-using OcarinaForge.Cli;
 using OcarinaForge.Import;
 using Xunit;
 using static OcarinaForge.Project.LongshotPackage;
 
 namespace OcarinaForge.Project.Tests;
 
+[Trait("Area", "Quests")]
 public sealed class ProjectFlagsTests : IDisposable
 {
     const string Flags = "GameData/GameDataList.Product.100.byml";
@@ -174,15 +173,9 @@ public sealed class ProjectFlagsTests : IDisposable
                 .Select(edit => $"{edit.Change} {edit.Path} {edit.Value}"));
     }
 
-    [Fact]
+    [GodotFact]
     public async Task HeadlessExportGivesActorsTheirConditions()
     {
-        string? godot = Environment.GetEnvironmentVariable("GODOT") ?? Environment.GetEnvironmentVariable("GODOT_BIN");
-        if (string.IsNullOrEmpty(godot) || !File.Exists(godot))
-        {
-            if (Environment.GetEnvironmentVariable("REQUIRE_GODOT") == "1") Assert.Fail("Set GODOT to Godot .NET.");
-            return;
-        }
         Game(Bank, new Dictionary<string, object?>
         {
             ["Actors"] = new List<object?>
@@ -191,8 +184,8 @@ public sealed class ProjectFlagsTests : IDisposable
                 Placement(0xa5, "Taken"),
             },
         });
-        Assert.Equal(0, Generator.Run(["new", _dumpFolder, _project, "--godot", godot,
-            "--template", ProjectScaffold.FindTemplate(null), "--map", Bank]));
+        Assert.Equal(0, GodotRun.Forge("new", _dumpFolder, _project,
+            "--template", ProjectScaffold.FindTemplate(null), "--map", Bank));
         ProjectFlags.Put(_project, new ProjectFlag("My_Flag"));
 
         // The metadata as the Flags dock sets it.
@@ -227,9 +220,9 @@ public sealed class ProjectFlagsTests : IDisposable
             			return found
             	return null
             """);
-        await Run("--script", "res://edit.gd");
+        await GodotRun.Passes(_project, "--script", "res://edit.gd");
         string mods = Path.Combine(_root, "mods");
-        string log = await Run("--", "--export-longshot", mods, "--mod-id", "local/flags");
+        string log = await GodotRun.Passes(_project, "--", "--export-longshot", mods, "--mod-id", "local/flags");
         Assert.DoesNotContain("SCRIPT ERROR", log);
 
         string patches = Path.Combine(mods, "flags", "patches");
@@ -254,20 +247,6 @@ public sealed class ProjectFlagsTests : IDisposable
                 .Order(StringComparer.Ordinal));
         Assert.Contains("shown by the flag Nobody, which neither the game nor this mod has", log);
         Assert.DoesNotContain("shown by the flag My_Flag", log);
-
-        async Task<string> Run(params string[] arguments)
-        {
-            var start = new ProcessStartInfo(godot)
-                { UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true };
-            foreach (string argument in new[] { "--headless", "--path", _project }.Concat(arguments))
-                start.ArgumentList.Add(argument);
-            using var process = Process.Start(start)!;
-            var streams = await Task.WhenAll(process.StandardOutput.ReadToEndAsync(),
-                process.StandardError.ReadToEndAsync());
-            await process.WaitForExitAsync();
-            Assert.True(process.ExitCode == 0, string.Concat(streams));
-            return string.Concat(streams);
-        }
 
         static JsonElement[] Ops(string file, string key)
         {

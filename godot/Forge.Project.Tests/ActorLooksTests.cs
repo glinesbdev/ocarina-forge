@@ -4,6 +4,7 @@ using Xunit;
 
 namespace OcarinaForge.Project.Tests;
 
+[Trait("Area", "Actors")]
 public sealed class ActorLooksTests : IDisposable
 {
     readonly string _root = Path.Combine(Path.GetTempPath(), "forge-looks-" + Guid.NewGuid().ToString("N"));

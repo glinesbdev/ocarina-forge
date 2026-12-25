@@ -11,6 +11,7 @@ namespace OcarinaForge.Project.Tests;
 /// again. These load Forge's library into one, serialize one of its types as the editor's blocks and manifests do, and
 /// unload it: with <see cref="AssemblyUnload.Register"/> it is collected, without it System.Text.Json's cache keeps it.
 /// </summary>
+[Trait("Area", "Core")]
 public sealed class AssemblyUnloadTests
 {
     [Fact]

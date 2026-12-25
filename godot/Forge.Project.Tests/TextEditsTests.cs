@@ -5,6 +5,7 @@ using Xunit;
 
 namespace OcarinaForge.Project.Tests;
 
+[Trait("Area", "Dialogue")]
 public sealed class TextEditsTests : IDisposable
 {
     const string Area = "LocationMsg/Location";

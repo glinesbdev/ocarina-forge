@@ -1,13 +1,12 @@
-using System.Diagnostics;
 using System.IO.Compression;
 using System.Text;
 using System.Text.Json;
-using OcarinaForge.Cli;
 using OcarinaForge.Import;
 using Xunit;
 
 namespace OcarinaForge.Project.Tests;
 
+[Trait("Area", "Core")]
 public sealed class ModOverlayTests : IDisposable
 {
     const string Table = "RSDB/ActorInfo.Product.100.rstbl.byml";
@@ -288,18 +287,12 @@ public sealed class ModOverlayTests : IDisposable
         static Dictionary<string, List<LongshotPackage.PlacementEdit>> NoEdits() => new();
     }
 
-    [Fact]
+    [GodotFact]
     public async Task HeadlessExportTakesTheModFolderAndEditedDataFiles()
     {
-        string? godot = Environment.GetEnvironmentVariable("GODOT") ?? Environment.GetEnvironmentVariable("GODOT_BIN");
-        if (string.IsNullOrEmpty(godot) || !System.IO.File.Exists(godot))
-        {
-            if (Environment.GetEnvironmentVariable("REQUIRE_GODOT") == "1") Assert.Fail("Set GODOT to Godot .NET.");
-            return;
-        }
         string project = Path.Combine(_root, "generated");
-        Assert.Equal(0, Generator.Run(["new", Path.GetDirectoryName(_dump.Romfs)!, project, "--godot", godot,
-            "--template", ProjectScaffold.FindTemplate(null), "--map", Bank]));
+        Assert.Equal(0, GodotRun.Forge("new", Path.GetDirectoryName(_dump.Romfs)!, project,
+            "--template", ProjectScaffold.FindTemplate(null), "--map", Bank));
         string log = await Run("--edit-data", "Enemy_Octorok");
         Assert.Contains($"{Pack}/{Param}", log);
         await Run("--edit-data", $"{Pack}/{Param}");
@@ -316,19 +309,7 @@ public sealed class ModOverlayTests : IDisposable
             Path.Combine(folder, "patches", "data", Param.Replace('/', Path.DirectorySeparatorChar) + ".json")));
         Assert.DoesNotContain("SCRIPT ERROR", log);
 
-        async Task<string> Run(params string[] arguments)
-        {
-            var start = new ProcessStartInfo(godot)
-                { UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true };
-            foreach (string argument in new[] { "--headless", "--path", project, "--" }.Concat(arguments))
-                start.ArgumentList.Add(argument);
-            using var process = Process.Start(start)!;
-            var streams = await Task.WhenAll(process.StandardOutput.ReadToEndAsync(),
-                process.StandardError.ReadToEndAsync());
-            await process.WaitForExitAsync();
-            Assert.True(process.ExitCode == 0, string.Concat(streams));
-            return string.Concat(streams);
-        }
+        Task<string> Run(params string[] arguments) => GodotRun.Passes(project, ["--", .. arguments]);
     }
 
     static string Line(JsonElement op) => $"{op.GetProperty("op").GetString()} {op.GetProperty("path").GetString()} "

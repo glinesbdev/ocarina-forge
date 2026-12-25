@@ -1,5 +1,3 @@
-using System.Diagnostics;
-using OcarinaForge.Cli;
 using OcarinaForge.Import;
 using Xunit;
 
@@ -7,6 +5,7 @@ namespace OcarinaForge.Project.Tests;
 
 // Opens a whole editor, so it waits its turn with the other headless editor tests.
 [Collection("Headless editor")]
+[Trait("Area", "Maps")]
 public sealed class MapAddDockTests : IDisposable
 {
     const string Held = "Banc/KokiriForest/KokiriForest_Child_Static.bcett.byml";
@@ -22,15 +21,9 @@ public sealed class MapAddDockTests : IDisposable
         catch (UnauthorizedAccessException) { }
     }
 
-    [Fact]
+    [GodotFact]
     public async Task TheDockAddsMapsToAnOpenProjectAndCancelPutsItBack()
     {
-        string? godot = Environment.GetEnvironmentVariable("GODOT") ?? Environment.GetEnvironmentVariable("GODOT_BIN");
-        if (string.IsNullOrEmpty(godot) || !File.Exists(godot))
-        {
-            if (Environment.GetEnvironmentVariable("REQUIRE_GODOT") == "1") Assert.Fail("Set GODOT to Godot .NET.");
-            return;
-        }
         string dump = SyntheticDump.Write(Path.Combine(_root, "dump"));
         foreach (string bank in new[] { Held, First, Second })
         {
@@ -48,15 +41,11 @@ public sealed class MapAddDockTests : IDisposable
             }));
         }
         string project = Path.Combine(_root, "project");
-        Assert.Equal(0, Generator.Run(["new", dump, project, "--godot", godot,
-            "--template", ProjectScaffold.FindTemplate(null), "--map", Held]));
+        Assert.Equal(0, GodotRun.Forge("new", dump, project,
+            "--template", ProjectScaffold.FindTemplate(null), "--map", Held));
         Assert.False(File.Exists(ProjectPaths.Disk(project, MapPaths.ForBanc(First).Scene)));
 
-        string probe = Path.Combine(project, "addons", "add_check");
-        Directory.CreateDirectory(probe);
-        File.WriteAllText(Path.Combine(probe, "plugin.cfg"),
-            "[plugin]\nname=\"Add check\"\ndescription=\"\"\nauthor=\"\"\nversion=\"1\"\nscript=\"check.gd\"\n");
-        File.WriteAllText(Path.Combine(probe, "check.gd"), Check
+        GodotRun.AddPlugin(project, "add_check", Check
             .Replace("__FIRST__", First).Replace("__SECOND__", Second)
             .Replace("__FIRST_SCENE__", MapPaths.ForBanc(First).Scene)
             .Replace("__SECOND_SCENE__", MapPaths.ForBanc(Second).Scene)
@@ -67,33 +56,7 @@ public sealed class MapAddDockTests : IDisposable
         Assert.Contains(forge, settings);
         File.WriteAllText(shell, settings.Replace(forge, forge + ", \"res://addons/add_check/plugin.cfg\""));
 
-        var start = new ProcessStartInfo(godot)
-            { UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true };
-        foreach (string argument in new[] { "--headless", "--editor", "--path", project, "--resolution", "1920x1030",
-            "--quit-after", "40000" })
-            start.ArgumentList.Add(argument);
-        foreach (string name in new[] { "APPDATA", "LOCALAPPDATA", "XDG_CONFIG_HOME", "XDG_DATA_HOME",
-            "XDG_CACHE_HOME" })
-            start.Environment[name] = Directory.CreateDirectory(Path.Combine(_root, name)).FullName;
-        using var process = Process.Start(start)!;
-        var output = Task.WhenAll(process.StandardOutput.ReadToEndAsync(), process.StandardError.ReadToEndAsync());
-        using var limit = new CancellationTokenSource(TimeSpan.FromMinutes(8));
-        try
-        {
-            await process.WaitForExitAsync(limit.Token);
-        }
-        catch (OperationCanceledException)
-        {
-            process.Kill(entireProcessTree: true);
-        }
-        string log = string.Concat(await output);
-        string[] said = log.Split('\n').Where(line => line.StartsWith("ADDMAPS ", StringComparison.Ordinal))
-            .Select(line => line.TrimEnd()).ToArray();
-
-        Assert.True(said.Contains("ADDMAPS done"), "The check did not finish.\n" + log);
-        Assert.False(said.Any(line => line.StartsWith("ADDMAPS FAIL", StringComparison.Ordinal)), string.Join('\n', said) + "\n" + log);
-        Assert.DoesNotContain("SCRIPT ERROR", log);
-        Assert.True(process.ExitCode == 0, log);
+        await GodotRun.Checks(project, "ADDMAPS", frames: 40000, minutes: 8);
 
         // The second try, after the cancelled one, is what is left on disk.
         var request = ManifestStore.LoadRequest(project);

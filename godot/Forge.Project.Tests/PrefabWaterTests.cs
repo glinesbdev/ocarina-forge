@@ -4,6 +4,7 @@ using Xunit;
 
 namespace OcarinaForge.Project.Tests;
 
+[Trait("Area", "Maps")]
 public sealed class PrefabWaterTests : IDisposable
 {
     const string Well = "Banc/Well/Well_Static.bcett.byml";

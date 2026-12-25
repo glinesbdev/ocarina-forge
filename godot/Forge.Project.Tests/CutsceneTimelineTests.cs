@@ -6,6 +6,7 @@ using Xunit;
 namespace OcarinaForge.Project.Tests;
 
 /// <summary>Cutscenes made in Godot's Animation panel: what is kept of one, the game event written for it, and how it plays.</summary>
+[Trait("Area", "Cutscenes")]
 public sealed class CutsceneTimelineTests : IDisposable
 {
     const string Bank = "Banc/Field/Field_Child_Static.bcett.byml", Host = "Event/EventFlow/" + CutsceneEvents.Flow + ".bfevfl", Who = "Npc_Test";

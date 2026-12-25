@@ -2,6 +2,7 @@ using Xunit;
 
 namespace OcarinaForge.Project.Tests;
 
+[Trait("Area", "Actors")]
 public sealed class ModelClipsTests
 {
     const string Scene = "res://models/Npc_A/Npc_A.tscn", Library = "res://models/Npc_A/animations.res";

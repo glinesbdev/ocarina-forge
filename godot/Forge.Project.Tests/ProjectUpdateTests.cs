@@ -1,10 +1,10 @@
-using OcarinaForge.Cli;
 using OcarinaForge.Import;
 using Xunit;
 
 namespace OcarinaForge.Project.Tests;
 
-public sealed class ProjectUpdateTests
+[Trait("Area", "Core")]
+public sealed class ProjectUpdateTests : IDisposable
 {
     static readonly string Child = FieldLoader.DefaultBanc[..^3];
     static readonly string Adult = Child.Replace("_Child_", "_Adult_", StringComparison.Ordinal);
@@ -22,7 +22,9 @@ public sealed class ProjectUpdateTests
         return dumpPath;
     }
 
-    static string Temp() => Path.Combine(Path.GetTempPath(), "forge-update-" + Guid.NewGuid().ToString("N"));
+    readonly TempFolder _root = new("forge-update");
+
+    public void Dispose() => _root.Dispose();
 
     /// <summary>A project as a build leaves it: its request, and a manifest listing each map's scene.</summary>
     static void Built(string project, DumpFolder dump, params string[] banks)
@@ -42,7 +44,7 @@ public sealed class ProjectUpdateTests
     [Fact]
     public void TellsANewBuildFromAddingMapsToAProject()
     {
-        string root = Temp();
+        string root = _root.Path;
         var dump = DumpFolder.Open(Dump(Path.Combine(root, "dump")));
         string project = Path.Combine(root, "project");
 
@@ -78,7 +80,7 @@ public sealed class ProjectUpdateTests
     [Fact]
     public void RefusesBuildsAFolderCannotTake()
     {
-        string root = Temp();
+        string root = _root.Path;
         var dump = DumpFolder.Open(Dump(Path.Combine(root, "dump")));
         string project = Path.Combine(root, "project");
         Built(project, dump, Child, Kokiri);
@@ -105,24 +107,18 @@ public sealed class ProjectUpdateTests
         Assert.Equal(BuildKind.Blocked, ProjectUpdate.Plan(dump, project, [Child]).Kind);
     }
 
-    [Fact]
+    [GodotFact]
     public void ImportsOnlyWhatChangedOrIsGone()
     {
-        string root = Temp();
+        string root = _root.Path;
         string dumpPath = Dump(Path.Combine(root, "dump"));
-        string? godot = Environment.GetEnvironmentVariable("GODOT") ?? Environment.GetEnvironmentVariable("GODOT_BIN");
-        if (string.IsNullOrEmpty(godot) || !File.Exists(godot))
-        {
-            if (Environment.GetEnvironmentVariable("REQUIRE_GODOT") == "1") Assert.Fail("Set GODOT to Godot .NET.");
-            return;
-        }
         string project = Path.Combine(root, "project");
         string template = ProjectScaffold.FindTemplate(null);
         var log = new System.Collections.Concurrent.ConcurrentQueue<string>();
         void Build(params string[] banks)
         {
             log.Clear();
-            Assert.True(Generator.BuildSelected(dumpPath, project, banks, godot, template, log.Enqueue) == 0,
+            Assert.True(GodotRun.Build(dumpPath, project, banks, log.Enqueue) == 0,
                 string.Join(Environment.NewLine, log));
         }
         string Unchanged(string bank) => "generate map unchanged " + MapPaths.ForBanc(bank).Scene;
@@ -179,7 +175,7 @@ public sealed class ProjectUpdateTests
         string[] before = Listed(project);
         string backups = Path.Combine(project, Backups.Folder);
         int kept = Directory.GetFiles(backups, "*", SearchOption.AllDirectories).Length;
-        Assert.Equal(0, Generator.Run(["reimport", project, "--godot", godot, "--template", template]));
+        Assert.Equal(0, GodotRun.Forge("reimport", project, "--template", template));
         Assert.Equal(before, Listed(project));
         Assert.Equal(kept, Directory.GetFiles(backups, "*", SearchOption.AllDirectories).Length);
 
@@ -191,7 +187,7 @@ public sealed class ProjectUpdateTests
     [Fact]
     public void CopiesScenesOnceBeforeTheyAreWrittenAgain()
     {
-        string project = Temp();
+        string project = _root.Path;
         const string scene = "res://maps/child/HyruleField.tscn";
         const string texture = "res://textures/Bark_Alb.res";
         foreach (string path in new[] { scene, texture })
@@ -215,24 +211,17 @@ public sealed class ProjectUpdateTests
         Assert.False(Directory.Exists(Path.Combine(project, Backups.Folder, "run", "textures")));
     }
 
-    [Fact]
+    [GodotFact]
     public void AddsMapsToABuiltProjectWithoutLosingEdits()
     {
-        string root = Temp();
+        string root = _root.Path;
         string dumpPath = Dump(Path.Combine(root, "dump"));
-        string? godot = Environment.GetEnvironmentVariable("GODOT") ?? Environment.GetEnvironmentVariable("GODOT_BIN");
-        if (string.IsNullOrEmpty(godot) || !File.Exists(godot))
-        {
-            if (Environment.GetEnvironmentVariable("REQUIRE_GODOT") == "1") Assert.Fail("Set GODOT to Godot .NET.");
-            return;
-        }
         string project = Path.Combine(root, "project");
-        string template = ProjectScaffold.FindTemplate(null);
         var log = new System.Collections.Concurrent.ConcurrentQueue<string>();
         void Build(params string[] banks)
         {
             log.Clear();
-            Assert.True(Generator.BuildSelected(dumpPath, project, banks, godot, template, log.Enqueue) == 0,
+            Assert.True(GodotRun.Build(dumpPath, project, banks, log.Enqueue) == 0,
                 string.Join(Environment.NewLine, log));
         }
         const string marker = "; FORGE-TEST-EDIT";

@@ -4,6 +4,7 @@ using Changes = System.Collections.Generic.Dictionary<(string Shot, OcarinaForge
 
 namespace OcarinaForge.Project.Tests;
 
+[Trait("Area", "Cutscenes")]
 public sealed class GameCutscenesTests : IDisposable
 {
     internal const string Name = "Dm_Test_0010";

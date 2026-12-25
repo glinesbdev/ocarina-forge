@@ -1,12 +1,11 @@
-using System.Diagnostics;
 using System.IO.Compression;
 using System.Text.Json;
-using OcarinaForge.Cli;
 using OcarinaForge.Import;
 using Xunit;
 
 namespace OcarinaForge.Project.Tests;
 
+[Trait("Area", "Core")]
 public sealed class LongshotPackageTests
 {
     [Fact]
@@ -274,24 +273,19 @@ public sealed class LongshotPackageTests
     static Dictionary<string, List<LongshotPackage.PlacementEdit>> Edits(params string[] banks) =>
         banks.ToDictionary(bank => bank, _ => new List<LongshotPackage.PlacementEdit> { new(1, "Translate", [1, 2, 3]) });
 
-    [Fact]
+    [GodotFact]
     public async Task HeadlessExportAddsActorsCopiedFromAnotherMap()
     {
-        string? godot = Environment.GetEnvironmentVariable("GODOT") ?? Environment.GetEnvironmentVariable("GODOT_BIN");
-        if (string.IsNullOrEmpty(godot) || !File.Exists(godot))
-        {
-            if (Environment.GetEnvironmentVariable("REQUIRE_GODOT") == "1") Assert.Fail("Set GODOT to Godot .NET.");
-            return;
-        }
-        string basePath = Path.Combine(Path.GetTempPath(), "forge-copy-" + Guid.NewGuid().ToString("N"));
+        using var root = new TempFolder("forge-copy");
+        string basePath = root.Path;
         string dump = SyntheticDump.Write(Path.Combine(basePath, "dump"));
         string destination = FieldLoader.DefaultBanc[..^3];
         const string source = "Banc/KokiriForest/KokiriForest_Child_Static.bcett.byml";
         WriteBank(source, 0x90);
         WriteBank(source.Replace("_Static", "_Dynamic", StringComparison.Ordinal), 0x91);
         string project = Path.Combine(basePath, "project");
-        Assert.Equal(0, Generator.Run(["new", dump, project, "--godot", godot,
-            "--template", ProjectScaffold.FindTemplate(null), "--map", destination, "--map", source]));
+        Assert.Equal(0, GodotRun.Forge("new", dump, project,
+            "--template", ProjectScaffold.FindTemplate(null), "--map", destination, "--map", source));
 
         // Paste one actor onto the map root and one under Actors, as the editor saves them.
         string scene = ProjectPaths.Disk(project, MapPaths.ForBanc(destination).Scene);
@@ -321,17 +315,11 @@ public sealed class LongshotPackageTests
         File.WriteAllText(po, File.ReadAllText(po).Replace("quiet", "loud", StringComparison.Ordinal));
 
         string mods = Path.Combine(basePath, "mods");
-        var start = new ProcessStartInfo(godot) { UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true };
-        foreach (string argument in new[] { "--headless", "--path", project, "--", "--export-longshot", mods, "--mod-id", "local/copies" })
-            start.ArgumentList.Add(argument);
-        using var process = Process.Start(start)!;
-        var streams = await Task.WhenAll(process.StandardOutput.ReadToEndAsync(), process.StandardError.ReadToEndAsync());
-        await process.WaitForExitAsync();
+        var (code, log) = await GodotRun.Project(project, "--", "--export-longshot", mods, "--mod-id", "local/copies");
         string folder = Path.Combine(mods, "copies");
-        Assert.True(process.ExitCode == 0 && File.Exists(Path.Combine(folder, "mod.toml")), string.Concat(streams));
+        Assert.True(code == 0 && File.Exists(Path.Combine(folder, "mod.toml")), log);
 
         Assert.True(Directory.Exists(Path.Combine(folder, "romfs")));
-        string log = string.Concat(streams);
         Assert.Contains("Actors/LoosePart: a mesh on its own", log);
         Assert.Contains("Actors/ActorsCopy/AddedPart: added inside an actor", log);
         Assert.Contains("Lamp was added (OmniLight3D)", log);

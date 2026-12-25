@@ -2,6 +2,7 @@ using Xunit;
 
 namespace OcarinaForge.Project.Tests;
 
+[Trait("Area", "Dialogue")]
 public sealed class DialogEditingTests
 {
     static ConversationChange When(string flag, string say = "x") => new(say, new FlagValue(flag, false));

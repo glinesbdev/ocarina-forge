@@ -3,6 +3,7 @@ using Xunit;
 
 namespace OcarinaForge.Project.Tests;
 
+[Trait("Area", "Maps")]
 public sealed class ReadAheadTests
 {
     const string Map = "res://maps/shared/Temple.tscn";
