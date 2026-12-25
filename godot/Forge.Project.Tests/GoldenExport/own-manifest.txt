@@ -2,9 +2,8 @@
 
 - Actors/KokiriForest/Obj/Obj_Tree_a1/Nest: added inside an actor. A mod cannot add parts to an actor.
 - Actors/KokiriForest/Obj/LooseMesh: a mesh on its own is not an actor and is not exported. Copy the whole actor that has it.
-- Actors/KokiriForest/Obj/Table: your prop GardenTable is not in the mod: your own mod/mod.toml would have to name Forge's content module.
-- Actors/KokiriForest/Obj/LongTable: your prop GardenTable is not in the mod: your own mod/mod.toml would have to name Forge's content module.
 - Actors/KokiriForest/Obj/Visitor: copied from Banc/Home/Home_Child_Static.bcett.byml into Banc/KokiriForest/KokiriForest_Child_Static.bcett.byml with its parameters. The game's links and rails are not copied.
+- Actors/KokiriForest/Obj/LongTable: it is scaled unevenly (2, 1, 1). Its box may not fit it in the game: scale the mesh itself, or every axis the same.
 - Added 6 prefab parts to Banc/Home/Zz01_GoldenWoods_Child_Static.bcett.byml, Banc/KokiriForest/KokiriForest_Child_Static.bcett.byml, Banc/Market/Zz02_GoldenPool_Child_Static.bcett.byml, with 3 of the game's links and the logic groups Common_Lamp_1a. Parts that depend on story flags: 1 (Home_IsLit). Whether they work in this map is not checked.
 - Banc/KokiriForest/KokiriForest_Child_Static.bcett.byml: the mod removes 2 actors from the game: Obj_Tree x2.
 - Banc/KokiriForest/KokiriForest_Child_Static.bcett.byml: removed actor 0x00000000000000a3 (Obj_Tree) is named by 1 other placements and 0 AI groups. What they do without it is not checked.
@@ -20,28 +19,35 @@
 - mod/flags.json: Story is not added. The game has a flag of that name already.
 - mod/texts.json: LocationMsg/Location:Nowhere is not exported. No language of the game has that text.
 - Cutscenes: the game reads their events, lines and placements as it starts, so start it again after an export.
-- mod/music: the files are copied, but with your own manifest or src/forge-content.ts your content module has to declare them with sound().
 - Actors/KokiriForest/Obj/TheCopy: shown by the flag No_Such_Flag, which neither the game nor this mod has. Declare it under Project flags, unless another mod adds it.
-- Banc/KokiriForest/KokiriForest_Child_Dynamic.bcett.byml: Obj_Pot_A_01 drops Item_Range_Bow, which only chests give in the game. A pickup of it needs Forge's content module, and your own mod/mod.toml would have to name Forge's content module, so it lies on the ground and cannot be picked up.
 - Moved the baked collision of 2 actors. Added baked collision for 2 new actors, 1 with shapes from another map or part of one. The mod now holds a changed copy of Zz01_GoldenWoods_Child.Nin_Ounce_NVN2.bphsc, KokiriForest_Child.Nin_Ounce_NVN2.bphsc, made from your game's files, so do not share this mod. Longshot uses one mod's copy of a file: another mod with the same file would replace this one, or be replaced.
 - Banc/Home/Zz01_GoldenWoods_Child_Static.bcett.byml: 2 new placements stay in the map's static layer with no row in its baked collision, because the map has no dynamic file. The rest of the layer is not affected, but a piece with a model may not show or be solid there without a row: if one does not, turn on "Copy baked collision".
 - Banc/KokiriForest/KokiriForest_Child_Static.bcett.byml: 3 new placements stay in the map's static layer with no row in its baked collision, because they are linked or grouped with its placements. The rest of the layer is not affected, but a piece with a model may not show or be solid there without a row: if one does not, turn on "Copy baked collision".
 - Banc/Market/Zz02_GoldenPool_Child_Static.bcett.byml: 1 new placement stays in the map's static layer with no row in its baked collision, because the map has no dynamic file. The rest of the layer is not affected, but a piece with a model may not show or be solid there without a row: if one does not, turn on "Copy baked collision".
 - romfs/Pack/Actor/Npc_Test_Solo.pack.zs/AI/Solo.event.root.ainb: your mod folder has this file, so 1 changed constant of the behaviour tree AI/Solo.event.root.ainb, which 1 actors have (Npc_Test_Solo) it would hold are not exported.
 - The mod holds changed copies of the game's files for what patches cannot say: romfs/Mals/USen.Product.110.sarc/ActorMsg/Rock.msbt (1 line of text); romfs/Pack/Actor/Npc_Test_Child.pack.zs/AI/Test.event.root.ainb (1 changed constant of the behaviour tree AI/Test.event.root.ainb, which 2 actors have (Npc_Test_Child, Npc_Test_Twin)); romfs/RSDB/TestSettings.byml (1 changed value of a data file). They are made from your game files, so do not share this mod. Longshot uses one mod's copy of a file, and a whole file also replaces the patches of it from mods higher in Longshot's list.
-- New maps are written as copies of the game's files, not to be shared: your own mod/mod.toml would have to name Forge's content module.
-- Zz01_GoldenWoods_Child ("Golden Woods", a copy of Home_Child): written as 4 copies of the game's files in romfs/, made from your game files, so this mod works only on your PC: do not share it.
-- Zz02_GoldenPool_Child ("Golden Pool", a blank map of Market_Child): written as 3 copies of the game's files in romfs/, made from your game files, so this mod works only on your PC: do not share it. Its navigation mesh is still Market_Child's, so enemies may not find their way.
-- Start points moved or added: where the player arrives is in romfs/Banc/BancBasedResource/StartPos.byml, a copy of the game's file in romfs/, so do not share this mod. Another mod with the same file replaces it or is replaced.
-- Your looks (looks) are left out: your own mod/mod.toml would have to name Forge's content module.
-- Your clips (res://animations) are left out: your own mod/mod.toml would have to name Forge's content module.
-- Your changes to the game's cutscenes are left out: your own mod/mod.toml would have to name Forge's content module.
+- Zz01_GoldenWoods_Child ("Golden Woods", a copy of Home_Child): 3 of its files are the game's, made on the player's PC from their own game (named in src/forge-content.ts; Longshot nightly-1427 (2026-12-10) or later), 2 of them changed by patches in patches/00-new-maps/. 1 is still a changed copy of a game file in romfs/, which Longshot cannot patch yet, so do not share it: Phive/StaticCompoundBody/Home/Zz01_GoldenWoods_Child.Nin_Ounce_NVN2.bphsc.
+- Zz02_GoldenPool_Child ("Golden Pool", a blank map of Market_Child): 2 of its files are the game's, made on the player's PC from their own game (named in src/forge-content.ts; Longshot nightly-1427 (2026-12-10) or later), 2 of them changed by patches in patches/00-new-maps/. 1 is still a changed copy of a game file in romfs/, which Longshot cannot patch yet, so do not share it: Phive/StaticCompoundBody/Market/Zz02_GoldenPool_Child.Nin_Ounce_NVN2.bphsc. Its navigation mesh is still Market_Child's, so enemies may not find their way.
+- The new maps' entries in the game's per-map tables (Banc/BancBasedResource) are patches in patches/00-new-maps/, copied from the maps they are made from: they hold those maps' settings (start points, map screen, areas), the only game data left in them.
+- Shared new maps: the mod asks for the permission content.add. Longshot copies the maps' game files only at a start where it is granted, so after allowing it, start the game again before entering a new map, or its loading never ends.
+- looks/Obj_Pot_A_01.json: your mesh is left out: Obj_Pot_A_01's model has no part with vertices on a single bone to copy the mesh's from.
+- looks/Obj_Tree.json: No_Such_Alb is left out: Obj_Tree's model has no texture of that name.
+- The look of Npc_Test_Child, Obj_Post, Obj_Tree is on every one of those actors the game places, after the game's next start.
+- res://animations/Npc_Test_Child.tres: Dance is left out: Npc_Test_Child plays only the clips its animation state machine names, and none is Dance. Name it as one of the game's (the Character tab lists them).
+- res://animations/Npc_Test_Child.tres: Walk: its Value tracks are left out. A game animation file holds the bones' position, rotation and scale only.
+- res://animations/Npc_Test_Solo.tres: Dance is left out: Npc_Test_Solo plays only the clips its animation state machine names, and none is Dance. Name it as one of the game's (the Character tab lists them).
+- res://animations/Npc_Test_Solo.tres: Walk: its Value tracks are left out. A game animation file holds the bones' position, rotation and scale only.
+- Your clips for Npc_Test_Child, Npc_Test_Solo play in place of the game's of their names on every one of those actors, after the game's next start.
+- Dm_Test_0010: your mod folder has this cutscene's camera file, so your changes from the Cutscenes tab are not exported.
+- Talk and Navi's targeting of these characters wait on a flag only their own map's logic sets, so placed elsewhere they could never be talked to: they are given the game's standard checks instead, everywhere, their own map too: Npc_Test_Child (Home_Npc_Test_AttentionFlag).
+- The pictures of Npc_Test_Child are put on a copy of the model, as its files are in other actors' packs too. That needs a Longshot from 2026-12-18 on (nightly-1759, or v4.2.0 and later).
+- mod/mod.toml: the mod's copy also has what Forge's parts need: content = "src/forge-content.ts"; the permissions actors.read, actors.remove, actors.write, camera.write, content.add, input.write, items.read, state.write, storage, ui.hud; multiplayer = "all"; 1 save flag. Your own file is not changed.
 - Actors/Prefab_Pond: its water from Home_Child is not swimmable in Zz01_GoldenWoods_Child: only a blank map takes a prefab's water, a copy keeps its source's.
 - Zz02_GoldenPool_Child: the water boxes of Actors/Prefab_Pond (1) are copied from the game's into romfs/Phive/StaticCompoundBody/Market/Zz02_GoldenPool_Child.Nin_Ounce_NVN2.bphsc, so the player swims in them, at the level their source has before any story change. Whether it all works in the new map is not checked.
 - 1 deleted actor has collision baked into the map, so the mod hides it instead of removing it, which takes the collision away too. Hiding goes by the actor's position in the map's list. A mod that removes actors from the same map, higher in the list, would move it to another actor.
 - 1 scale or rotation value is added by the actor's position in the map's list, because this Longshot cannot add one by the actor's ID. A mod that removes actors from the same map, higher in the list, would move it to another actor.
 - 5 actor settings are added or removed by the actor's position in the map's list, because Longshot cannot do that by the actor's ID. A mod that removes actors from the same map, higher in the list, would move it to another actor.
-exported 30 placement changes across 4 banks
+exported 32 placement changes across 4 banks
 exported 2 text lines in 1 languages
 exported 42 files from the mod folder
 wrote <here>/own-manifest/mods/golden
@@ -49,11 +55,18 @@ wrote <here>/own-manifest/mods/golden
 # Its files
 
 .ocarina-forge.json
+anims/Npc_Test_Solo.anim.bfres (as in full.txt)
+anims/Npc_Test_Solo.loop.anim.bfres (as in full.txt)
 mod.toml
 music/BGM_Field.ogg (as in full.txt)
 notes/credits.txt (as in full.txt)
+patches/00-new-maps/Banc/BancBasedResource/StartPos.byml.json (as in full.txt)
+patches/00-new-maps/Banc/GameBancParam/Zz01_GoldenWoods_Child.game__banc__GameBancParam.bgyml.json (as in full.txt)
+patches/00-new-maps/Banc/GameBancParam/Zz02_GoldenPool_Child.game__banc__GameBancParam.bgyml.json (as in full.txt)
+patches/00-new-maps/Banc/Home/Zz01_GoldenWoods_Child_Static.bcett.byml.json (as in full.txt)
+patches/00-new-maps/Banc/Market/Zz02_GoldenPool_Child_Static.bcett.byml.json (as in full.txt)
 patches/Banc/Home/Zz01_GoldenWoods_Child_Static.bcett.byml.json (as in full.txt)
-patches/Banc/KokiriForest/KokiriForest_Child_Dynamic.bcett.byml.json
+patches/Banc/KokiriForest/KokiriForest_Child_Dynamic.bcett.byml.json (as in full.txt)
 patches/Banc/KokiriForest/KokiriForest_Child_Static.bcett.byml.0rails.json (as in full.txt)
 patches/Banc/KokiriForest/KokiriForest_Child_Static.bcett.byml.fields.json (as in full.txt)
 patches/Banc/KokiriForest/KokiriForest_Child_Static.bcett.byml.groups.json (as in full.txt)
@@ -65,6 +78,8 @@ patches/blocks/Life/LifeParameters/Enemy_Test.game__life__LifeParameters.bgyml.j
 patches/blocks/RSDB/GameActorInfo.Product.111.rstbl.byml.json (as in full.txt)
 patches/data/RSDB/TestSettings.byml.json (as in full.txt)
 patches/data/RSDB/TestTable.Product.111.rstbl.byml.json (as in full.txt)
+patches/forge-actors/Npc_Test_Child.json (as in full.txt)
+patches/forge-actors/Npc_Test_Twin.json (as in full.txt)
 patches/forge-cutscenes/Banc/KokiriForest/KokiriForest_Child_Static.bcett.byml.groups.json (as in full.txt)
 patches/forge-cutscenes/Banc/KokiriForest/KokiriForest_Child_Static.bcett.byml.json (as in full.txt)
 patches/forge-cutscenes/events0.json (as in full.txt)
@@ -83,27 +98,31 @@ patches/forge-texts/EUde/LocationMsg.Location.json (as in full.txt)
 patches/forge-texts/USen/LocationMsg.Location.json (as in full.txt)
 patches/text/USen/ActorMsg.Tree.json (as in full.txt)
 patches/user/count.json (as in full.txt)
-romfs/Banc/BancBasedResource/StartPos.byml
-romfs/Banc/GameBancParam/Zz01_GoldenWoods_Child.game__banc__GameBancParam.bgyml
-romfs/Banc/GameBancParam/Zz02_GoldenPool_Child.game__banc__GameBancParam.bgyml
-romfs/Banc/Home/Zz01_GoldenWoods_Child_Static.bcett.byml
-romfs/Banc/Market/Zz02_GoldenPool_Child_Static.bcett.byml
+props/GardenTable/basecolor.png (as in full.txt)
+props/GardenTable/mesh.lsmesh (as in full.txt)
 romfs/CameraAnimation/Dm_Test_0010.camera.bfres.zs (as in full.txt)
+romfs/CameraAnimation/Dm_Test_0020.camera.bfres.zs.lspatch (as in full.txt)
 romfs/Event/EventFlow/ForgeCut_2f3b1f41.bfevfl (as in full.txt)
 romfs/Logic/ForgeCutscene_2f3b1f41.logic.module.ainb (as in full.txt)
 romfs/Mals/USen.Product.110.sarc/ActorMsg/Rock.msbt (as in full.txt)
+romfs/Model/Forge_Npc_Test_Child.Npc_Test_Child.bfres.lspatch (as in full.txt)
+romfs/Model/Forge_Npc_Test_Child_Clips0.anim.bfres.zs (as in full.txt)
+romfs/Model/Forge_Npc_Test_Child_Clips1.anim.bfres.zs (as in full.txt)
 romfs/Pack/Actor/Npc_Test_Child.pack.zs/AI/Test.event.root.ainb (as in full.txt)
 romfs/Pack/Actor/Npc_Test_Solo.pack.zs/AI/Solo.event.root.ainb (as in full.txt)
 romfs/Phive/StaticCompoundBody/Home/Zz01_GoldenWoods_Child.Nin_Ounce_NVN2.bphsc (as in full.txt)
 romfs/Phive/StaticCompoundBody/KokiriForest/KokiriForest_Child.Nin_Ounce_NVN2.bphsc (as in full.txt)
 romfs/Phive/StaticCompoundBody/Market/Zz02_GoldenPool_Child.Nin_Ounce_NVN2.bphsc (as in full.txt)
-romfs/Phive/VolumeStats/Home/Zz01_GoldenWoods_Child.bpvsts.zs
 romfs/RSDB/TestSettings.byml (as in full.txt)
+romfs/Tex/Forge_FF2030D2E95AF2.bntx.zs (as in full.txt)
+skins/Obj_Tree/Bark_Alb.png (as in full.txt)
 src/blocks-helpers.generated.ts (as in full.txt)
 src/blocks-main.generated.ts (as in full.txt)
 src/cutscenes-player.generated.tsx (as in full.txt)
 src/cutscenes.generated.ts (as in full.txt)
-src/main.ts
+src/forge-content.ts (as in full.txt)
+src/forge-pickups.ts (as in full.txt)
+src/main.ts (as in full.txt)
 
 ===== .ocarina-forge.json
 [
@@ -148,83 +167,46 @@ src/main.ts
   "patches/forge-cutscenes/Banc/KokiriForest/KokiriForest_Child_Static.bcett.byml.json",
   "patches/forge-cutscenes/Banc/KokiriForest/KokiriForest_Child_Static.bcett.byml.groups.json",
   "music/BGM_Field.ogg",
+  "src/forge-content.ts",
   "romfs/Phive/StaticCompoundBody/Home/Zz01_GoldenWoods_Child.Nin_Ounce_NVN2.bphsc",
   "romfs/Phive/StaticCompoundBody/KokiriForest/KokiriForest_Child.Nin_Ounce_NVN2.bphsc",
   "romfs/Mals/USen.Product.110.sarc/ActorMsg/Rock.msbt",
   "romfs/Pack/Actor/Npc_Test_Child.pack.zs/AI/Test.event.root.ainb",
   "romfs/RSDB/TestSettings.byml",
-  "romfs/Banc/GameBancParam/Zz01_GoldenWoods_Child.game__banc__GameBancParam.bgyml",
-  "romfs/Banc/Home/Zz01_GoldenWoods_Child_Static.bcett.byml",
-  "romfs/Phive/VolumeStats/Home/Zz01_GoldenWoods_Child.bpvsts.zs",
-  "romfs/Banc/GameBancParam/Zz02_GoldenPool_Child.game__banc__GameBancParam.bgyml",
-  "romfs/Banc/Market/Zz02_GoldenPool_Child_Static.bcett.byml",
+  "patches/00-new-maps/Banc/GameBancParam/Zz01_GoldenWoods_Child.game__banc__GameBancParam.bgyml.json",
+  "patches/00-new-maps/Banc/Home/Zz01_GoldenWoods_Child_Static.bcett.byml.json",
+  "patches/00-new-maps/Banc/GameBancParam/Zz02_GoldenPool_Child.game__banc__GameBancParam.bgyml.json",
+  "patches/00-new-maps/Banc/Market/Zz02_GoldenPool_Child_Static.bcett.byml.json",
   "romfs/Phive/StaticCompoundBody/Market/Zz02_GoldenPool_Child.Nin_Ounce_NVN2.bphsc",
   "patches/forge-new-maps.json",
-  "romfs/Banc/BancBasedResource/StartPos.byml",
+  "patches/00-new-maps/Banc/BancBasedResource/StartPos.byml.json",
+  "props/GardenTable/mesh.lsmesh",
+  "props/GardenTable/basecolor.png",
+  "skins/Obj_Tree/Bark_Alb.png",
+  "anims/Npc_Test_Solo.anim.bfres",
+  "anims/Npc_Test_Solo.loop.anim.bfres",
+  "romfs/CameraAnimation/Dm_Test_0020.camera.bfres.zs.lspatch",
+  "romfs/Model/Forge_Npc_Test_Child.Npc_Test_Child.bfres.lspatch",
+  "romfs/Tex/Forge_FF2030D2E95AF2.bntx.zs",
+  "romfs/Model/Forge_Npc_Test_Child_Clips0.anim.bfres.zs",
+  "romfs/Model/Forge_Npc_Test_Child_Clips1.anim.bfres.zs",
+  "patches/forge-actors/Npc_Test_Child.json",
+  "patches/forge-actors/Npc_Test_Twin.json",
+  "src/forge-pickups.ts",
   "manifest:<hash of mod.toml>"
 ]
 (no line end)
 
 ===== mod.toml
+# Added by Ocarina Forge.
+content = "src/forge-content.ts"
+multiplayer = "all"
+saveFlags = [{ id = "pickup.ItemRangeBow", kind = "switch" }]
+
 id = "local/golden"
 name = "Mine"
 version = "1.0.0"
 api = "0.1"
 runtime = "js"
 entry = "src/main.ts"
-permissions = ["state.read"]
-
-===== patches/Banc/KokiriForest/KokiriForest_Child_Dynamic.bcett.byml.json
-{
-  "target": "Banc/KokiriForest/KokiriForest_Child_Dynamic.bcett.byml",
-  "placements": [
-    {
-      "op": "set",
-      "hash": "0x00000000000000c1",
-      "path": "Dynamic/Drop__DropActor",
-      "value": "Item_Range_Bow"
-    },
-    {
-      "op": "add",
-      "hash": "0x699eb570b09b4ec8",
-      "value": {
-        "Gyaml": "Npc_Test_Child",
-        "Translate": [
-          3,
-          0,
-          5
-        ],
-        "Rotate": [
-          0,
-          0,
-          0
-        ],
-        "Scale": [
-          1,
-          1,
-          1
-        ]
-      }
-    }
-  ]
-}
-(no line end)
-
-===== romfs/Banc/BancBasedResource/StartPos.byml: 472 bytes, sha256 cd850c3bf8ae3021fd812a796f179d9c804b57c64f959c73fbf5c393736d5a99
-
-===== romfs/Banc/GameBancParam/Zz01_GoldenWoods_Child.game__banc__GameBancParam.bgyml: 136 bytes, sha256 f6e6d918c259f8c7f41295a02fdc120a5f3268da9a90930db482310307b2d6d8
-
-===== romfs/Banc/GameBancParam/Zz02_GoldenPool_Child.game__banc__GameBancParam.bgyml: 136 bytes, sha256 2067627b8b6395ba47c25155abaef48883e42198cf9690055d71ff6c50014256
-
-===== romfs/Banc/Home/Zz01_GoldenWoods_Child_Static.bcett.byml: 1612 bytes, sha256 65b16bb56809dabebcd6dc9a7737741c3e33f1d6652b72a70766151a06e0adc0
-
-===== romfs/Banc/Market/Zz02_GoldenPool_Child_Static.bcett.byml: 276 bytes, sha256 5a987fc4a23b80adaaaba4d329985b723f999d29e1858a4f7bbd1786840b094d
-
-===== romfs/Phive/VolumeStats/Home/Zz01_GoldenWoods_Child.bpvsts.zs: 614 bytes, sha256 4c53262b5507a6eb62b78f89f062a03d85b7d8e46730c2d9326b9b4a4b9fac7a
-
-===== src/main.ts
-import "./blocks-main.generated.ts";
-import "./cutscenes.generated.ts";
-import log from "longshot/log";
-
-log.info("golden");
+permissions = ["actors.read", "actors.remove", "actors.write", "camera.write", "content.add", "input.write", "items.read", "state.write", "storage", "ui.hud", "state.read"]

@@ -101,6 +101,11 @@ public sealed class AttentionFlagsTests : IDisposable
         Assert.Contains($"changeActor({{ actor: \"{Npc}\", components: {{ AttentionSender: {{ \"ClientList/0\": \"{Standard}\" }} }} }});",
             ActorChanges.Module([change]));
 
+        // (a mod that cannot have Forge's content module leaves it out, and says so)
+        warnings.Clear();
+        AttentionFlags.Say(AttentionFlags.Find(dump, Placed("Banc/Away/Away_Child_Dynamic.bcett.byml")), "the reason", warnings);
+        Assert.Contains($"cannot be talked to: {Npc} (Home_Npc_Test_AttentionFlag). The game's standard checks Forge would give them are left out: the reason.", Assert.Single(warnings));
+
         // (placed in its own map, where the map's logic sets the flag, it is left as it is)
         warnings.Clear();
         Assert.Empty(AttentionFlags.Collect(dump, Placed("Banc/Home/Home_Child_Dynamic.bcett.byml"), warnings));

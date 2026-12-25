@@ -32,6 +32,7 @@
 - Your looks (looks) are left out: the Longshot that reads this mods folder takes no content module.
 - Your clips (res://animations) are left out: the Longshot that reads this mods folder takes no content module.
 - Your changes to the game's cutscenes are left out: the Longshot that reads this mods folder takes no content module.
+- Talk and Navi's targeting of these characters wait on a flag only their own map's logic sets, so placed elsewhere they cannot be talked to: Npc_Test_Child (Home_Npc_Test_AttentionFlag). The game's standard checks Forge would give them are left out: the Longshot that reads this mods folder takes no content module.
 - 2 actor settings are added or removed by the actor's position in the map's list, because Longshot cannot do that by the actor's ID. A mod that removes actors from the same map, higher in the list, would move it to another actor.
 - 1 logic group is not exported: Forge adds them only to a mod for a current Longshot build.
 exported 26 placement changes across 2 banks

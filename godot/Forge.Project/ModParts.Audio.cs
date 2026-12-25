@@ -27,21 +27,23 @@ sealed class MusicPart : IModPart
                 + "content module: export the music as a mod of its own.");
             return;
         }
-        bool own = mod.Manifest.Own is not null || mod.Files.Any(file => file.Path == ModOverlay.ContentModule);
         mod.Files.AddRange(songs.Select(song => (Name(song), File.ReadAllBytes(song))));
         // (not NeedsContentAs: the files are in the mod, for the author's own module to declare)
-        if (own)
+        if (mod.Manifest.OwnRead?.WhyNoContent is { } why)
         {
-            mod.Warnings.Add($"{shown}: the files are copied, but with your own manifest or {ModOverlay.ContentModule} "
-                + "your content module has to declare them with sound().");
+            mod.Warnings.Add($"{shown}: the files are copied, but your content module has to declare them with sound(): {why}.");
             return;
         }
-        var module = new StringBuilder("// Written by Ocarina Forge from the files of mod/music.\n")
-            .Append("import { sound } from \"longshot/content\";\n\n");
-        foreach (string song in songs)
-            module.Append($"sound({{ replace: \"{Path.GetFileNameWithoutExtension(song)}\", file: \"{Name(song)}\" }});\n");
-        mod.Files.Add((ModOverlay.ContentModule, new UTF8Encoding(false).GetBytes(module.ToString())));
-        mod.Manifest = mod.Manifest with { Content = ModOverlay.ContentModule };
+        if (OwnContent.Of(mod.Files, mod.Manifest) is { } own && songs.Where(song => own.Says("sound", Stream(song))).ToList() is { Count: > 0 } theirs)
+        {
+            mod.Warnings.Add($"{shown}: {string.Join(", ", theirs.Select(Stream))}: your own {own.Path} has a sound() of that name, "
+                + "so Forge writes none.");
+            songs = [.. songs.Except(theirs)];
+        }
+        if (songs.Count == 0) return;
+        var module = new StringBuilder("import { sound } from \"longshot/content\";\n\n");
+        foreach (string song in songs) module.Append($"sound({{ replace: \"{Stream(song)}\", file: \"{Name(song)}\" }});\n");
+        mod.Manifest = ModOverlay.AddContent(mod.Files, mod.Manifest, module.ToString(), "// Written by Ocarina Forge from the files of mod/music.\n");
     }
 
     /// <summary>The files of <c>mod/music</c> the mod can hold, in the order of their names.</summary>
@@ -59,6 +61,9 @@ sealed class MusicPart : IModPart
             return $"The game has no stream called {stream}: its streams are the files of Sound/Resource/Stream.";
         return new FileInfo(file).Length > MostBytes ? "A sound is at most 16 MB." : null;
     }
+
+    /// <summary>The game's stream a file is played in place of.</summary>
+    static string Stream(string file) => Path.GetFileNameWithoutExtension(file);
 
     static string Name(string file) => $"{Folder}/{Path.GetFileName(file)}";
 

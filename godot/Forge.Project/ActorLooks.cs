@@ -521,7 +521,8 @@ public static class ActorLooks
                     files.Add((built.PatchPath, built.Patch));
                     files.AddRange(built.Textures);
                     changes.Add(new ActorChange(actor, Copied: built.Components, Rows: built.Rows.Count > 0 ? built.Rows : null,
-                        Aliases: [(built.From, built.To), .. built.Companions]));
+                        Aliases: [(built.From, built.To), .. built.Companions],
+                        Files: [built.PatchPath, .. built.Textures.Select(texture => texture.Path)]));
                     given.Add(actor);
                     meshes.Add(actor);
                 }

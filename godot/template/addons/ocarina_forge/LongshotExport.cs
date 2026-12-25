@@ -14,12 +14,12 @@ internal static class LongshotExport
     /// <summary>The hash chosen for an actor added from the asset library. It becomes the placement's hash.</summary>
     internal const string NewHashMeta = "ocarina_new_hash";
 
+    /// <param name="Wrote">
+    /// Whether there was anything to put in a mod. The counts do not tell: looks, clips and changes of the game's
+    /// cutscenes are in none of them.
+    /// </param>
     internal sealed record Result(int Changes, int Banks, int TextLines, int Languages, int ModFiles,
-        List<string> Warnings, string Output)
-    {
-        /// <summary>Whether there was anything to put in a mod.</summary>
-        public bool Wrote => Changes > 0 || TextLines > 0 || ModFiles > 0;
-    }
+        List<string> Warnings, string Output, bool Wrote);
 
     /// <summary>
     /// Exports into Longshot's mods folder <paramref name="output"/>, or into one package file when it ends in .lsmod.
@@ -125,8 +125,10 @@ internal static class LongshotExport
         warnings.AddRange(overlay.Warnings);
         ProjectFlags.CheckConditions(dump, overlay.Flags, changes.Conditions, warnings);
         // What only chests hold in the game, dropped by another actor, is dropped as a pickup of it.
-        var pickups = GroundPickups.Replace(dump, id, additions, changes.Banks, noContent is null, noContent ?? "",
-            warnings);
+        string? noScript = noContent ?? ModOverlay.WhyNoScript(overlay, GroundPickups.ScriptPermissions);
+        var pickups = GroundPickups.Replace(dump, id, additions, changes.Banks, noScript is null, noScript ?? "",
+            warnings, overlay.Manifest.OwnRead is not { } own ? null : (own.MostSaveFlags - own.SaveFlags.Count,
+                $"your own {OwnManifest.Shown} has {own.SaveFlags.Count} of the {own.MostSaveFlags} it can have"));
         // The author's own objects, those the maps hold: the rest would only make the mod larger.
         var standing = additions.Values.SelectMany(list => list).Select(added => added.Gyaml).ToHashSet(StringComparer.Ordinal);
         var placedProps = props.Props.Where(prop => standing.Contains(OwnProps.GameName(id, prop.Id))).ToList();
@@ -162,8 +164,11 @@ internal static class LongshotExport
             share = false;
         }
         var mapFiles = NewMapExport.Collect(dump, request, newMaps, files.Select(file => file.Path), warnings, starts,
-            share, projectDir);
+            share, projectDir, overlay.Manifest.Module);
         files.AddRange(mapFiles.Files);
+        var theirs = OwnContent.Of(files, overlay.Manifest);
+        if (theirs is not null && mapFiles.Aliases.Where(alias => theirs.Says("alias", alias.To)).Select(alias => alias.To).ToList() is { Count: > 0 } both)
+            warnings.Add($"Your own {theirs.Path} names files of the new maps, and what it gives them is what the mod has: {string.Join(", ", both)}.");
         var modManifest = ModOverlay.AddAliases(files, overlay.Manifest, mapFiles.Aliases);
         modManifest = ModOverlay.AddContent(files, modManifest, GroundPickups.Module(pickups));
         files.AddRange(props.Files.Where(file => placedProps.Any(prop => file.Path.StartsWith($"{OwnProps.Folder}/{prop.Id}/", StringComparison.Ordinal))));
@@ -175,7 +180,12 @@ internal static class LongshotExport
         };
         ModParts.Add(mod, ModTurn.AfterMaps, GodotModParts.All);
         // Characters placed away from their own map whose talk and targeting wait on a flag only that map's logic sets.
-        if (noContent is null) mod.Actors.AddRange(AttentionFlags.Collect(dump, additions, warnings));
+        // Named too where the mod cannot have the checks, as nothing else says why nobody can talk to them.
+        var waiting = AttentionFlags.Find(dump, additions);
+        if (noContent is null) mod.Actors.AddRange(waiting.Select(item => item.Change));
+        // An actor the author's own content module changes is theirs.
+        var given = ActorFamily.GiveWay(dump, mod.Actors, files, theirs, warnings);
+        AttentionFlags.Say([.. waiting.Where(item => !given.Contains(item.Change.Actor))], noContent, warnings);
         if (mod.Actors.Count > 0)
         {
             // (once every change is known: an actor's files are in other actors' packs too, and every copy has to agree)
@@ -186,6 +196,7 @@ internal static class LongshotExport
         // Each copy, once picked up, is not dropped again.
         modManifest = ModOverlay.AddScript(files, mod.Manifest, GroundPickups.ScriptPath, GroundPickups.Script(pickups),
             GroundPickups.ScriptPermissions, [.. pickups.Where(pickup => pickup.Id is not null).Select(GroundPickups.Flag)]);
+        modManifest = ModOverlay.Finish(modManifest, warnings);
         // Once the new maps' collision files are among the mod's, grown or plain.
         // The water the placement groups carried with the prefabs move stays in its moving body.
         PrefabWaters.AddBoxes(dump, waters, files, warnings, changes.Banks.SelectMany(pair =>
@@ -195,13 +206,13 @@ internal static class LongshotExport
                 StringComparison.Ordinal)))
                 Others(folder, path, warnings);
         string name = id.Split('/')[1].Replace('-', ' ');
-        if (package) Write(output, id, name, edits, additions, files, warnings, changes.Banks, modManifest);
-        else WriteFolder(output, id, name, edits, additions, files, warnings, changes.Banks, modManifest);
+        bool wrote = package ? Write(output, id, name, edits, additions, files, warnings, changes.Banks, modManifest)
+            : WriteFolder(output, id, name, edits, additions, files, warnings, changes.Banks, modManifest);
         // A shared actor scene is read once for each map that holds it.
         return new Result(count, banks, text.Lines, text.Languages,
             overlay.Files.Count + overlay.Copies.Count + (overlay.Manifest.Own is null ? 0 : 1) + mapFiles.Files.Count,
             [.. warnings.Distinct()],
-            package ? Path.GetFullPath(output) : ModFolder(output, id));
+            package ? Path.GetFullPath(output) : ModFolder(output, id), wrote);
     }
 
     sealed record Instance(Node3D Node, Transform3D Transform, string Path, string Key);

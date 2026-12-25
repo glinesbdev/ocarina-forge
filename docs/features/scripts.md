@@ -14,7 +14,8 @@ It is a plugin of its own, `addons/ocarina_forge_scripts` (a plugin has one main
   A template ticks its own.
   **Add what the code needs** ticks those the imports and calls point to: a guess from the text.
   The export writes `entry`, `api`, `runtime` and `permissions` into the manifest it makes, and `multiplayer = "all"` when a permission needs it (`state.write`, `items.grant`, `content.add`, `actors.spawn`, `actors.remove`: Longshot refuses these as a "local" mod).
-  A `mod.toml` of your own in `mod/` is used instead, as before, and then the boxes are not written.
+  A `mod.toml` of your own in `mod/` is used instead, and then the boxes are not written.
+  The mod's copy of it gets what the scripts Forge generated need: see [Your own manifest](mod-files-and-data-edits.md#your-own-manifest-and-content-module).
   Only `mod.toml` builds read scripts.
 - **Permissions follow the code:** you do not have to tick them.
   When a script is made (the New script menu, the Character tab's **React in a script**), typed in (after a short pause), or changed outside Godot (when you come back to Forge or open the tab), the permissions the code clearly needs are ticked.
@@ -23,7 +24,8 @@ It is a plugin of its own, `addons/ocarina_forge_scripts` (a plugin has one main
   Forge writes only the permissions the mod *asks for* (the manifest).
   **The player's grant is separate and is never written by Forge**: the game asks once for the permissions the mod lists and the mod does not start until they are granted there (the profile's `profile.json` holds them in the mod's `"granted"` list; the unsafe tier is in `trust.json`).
   The tab lists which permissions the game will ask for.
-  With a `mod.toml` of your own, its permissions line is what is exported and the tab says so.
+  With a `mod.toml` of your own, its permissions line is what is exported, with those of the scripts Forge generated added, and the tab says so.
+  **Check** reads the same manifest.
   Longshot's check still passes on the manifest made from the ticked boxes (tested with the real builder).
 - **Check:** enter the path of Longshot's **builder** (`longshot-builder.exe`) on the left, or leave it empty: Forge then looks where Longshot's docs install it (see [Game from a .nup](../builder.md#game-from-a-nup)) and takes the first builder that has the `mod check` command (the launcher's older `Longshot.exe` may not).
   If none is found the status lists the places looked in.

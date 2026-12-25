@@ -38,6 +38,7 @@
 - Your looks (looks) are left out: Longshot does not let one mod hold both textures and a content module.
 - Your clips (res://animations) are left out: Longshot does not let one mod hold both textures and a content module.
 - Your changes to the game's cutscenes are left out: Longshot does not let one mod hold both textures and a content module.
+- Talk and Navi's targeting of these characters wait on a flag only their own map's logic sets, so placed elsewhere they cannot be talked to: Npc_Test_Child (Home_Npc_Test_AttentionFlag). The game's standard checks Forge would give them are left out: Longshot does not let one mod hold both textures and a content module.
 - Actors/Prefab_Pond: its water from Home_Child is not swimmable in Zz01_GoldenWoods_Child: only a blank map takes a prefab's water, a copy keeps its source's.
 - Zz02_GoldenPool_Child: the water boxes of Actors/Prefab_Pond (1) are copied from the game's into romfs/Phive/StaticCompoundBody/Market/Zz02_GoldenPool_Child.Nin_Ounce_NVN2.bphsc, so the player swims in them, at the level their source has before any story change. Whether it all works in the new map is not checked.
 - 1 scale or rotation value is added by the actor's position in the map's list, because this Longshot cannot add one by the actor's ID. A mod that removes actors from the same map, higher in the list, would move it to another actor.

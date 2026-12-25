@@ -29,6 +29,27 @@ public static class AttentionFlags
     public static List<ActorChange> Collect(DumpFolder dump, IReadOnlyDictionary<string, List<PlacementAddition>> additions,
         ICollection<string> warnings)
     {
+        var found = Find(dump, additions);
+        Say(found, null, warnings);
+        return [.. found.Select(item => item.Change)];
+    }
+
+    /// <summary>What the user is told of these actors: that their checks are changed, or why not.</summary>
+    /// <param name="noContent">Why Forge cannot write a content module into the mod, or null when it can.</param>
+    public static void Say(IReadOnlyList<(ActorChange Change, string Named)> found, string? noContent, ICollection<string> warnings)
+    {
+        if (found.Count == 0) return;
+        const string wait = "Talk and Navi's targeting of these characters wait on a flag only their own map's logic sets, "
+            + "so placed elsewhere they ";
+        string named = string.Join(", ", found.Select(item => item.Named));
+        warnings.Add(noContent is null
+            ? $"{wait}could never be talked to: they are given the game's standard checks instead, everywhere, their own map too: {named}."
+            : $"{wait}cannot be talked to: {named}. The game's standard checks Forge would give them are left out: {noContent}.");
+    }
+
+    /// <summary>As <see cref="Collect"/>, with each actor's name and flags for <see cref="Say"/>, and nothing said yet.</summary>
+    public static List<(ActorChange Change, string Named)> Find(DumpFolder dump, IReadOnlyDictionary<string, List<PlacementAddition>> additions)
+    {
         var placedAt = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
         foreach (var (bank, list) in additions)
             foreach (var placed in list)
@@ -41,22 +62,16 @@ public static class AttentionFlags
             if (Gated(dump, actor) is { Paths.Count: > 0 } found) gated[actor] = found;
         if (gated.Count == 0) return [];
         var homes = Homes(dump, gated.Keys.ToHashSet(StringComparer.Ordinal));
-        var changes = new List<ActorChange>();
-        var named = new List<string>();
+        var changes = new List<(ActorChange Change, string Named)>();
         foreach (var (actor, found) in gated)
         {
             var home = homes.GetValueOrDefault(actor) ?? [];
             if (!placedAt[actor].Any(bank => dump.NewMapOf(bank) is not null || !home.Contains(Folder(bank)))) continue;
-            changes.Add(new ActorChange(actor, Components: new Dictionary<string, IReadOnlyDictionary<string, object>>
+            changes.Add((new ActorChange(actor, Components: new Dictionary<string, IReadOnlyDictionary<string, object>>
             {
                 ["AttentionSender"] = found.Paths,
-            }));
-            named.Add($"{actor} ({string.Join(", ", found.Flags.Distinct())})");
+            }), $"{actor} ({string.Join(", ", found.Flags.Distinct())})"));
         }
-        if (named.Count > 0)
-            warnings.Add("Talk and Navi's targeting of these characters wait on a flag only their own map's logic sets, "
-                + "so placed elsewhere they could never be talked to: they are given the game's standard checks "
-                + $"instead, everywhere, their own map too: {string.Join(", ", named)}.");
         return changes;
     }
 
