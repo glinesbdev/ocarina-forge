@@ -4,7 +4,7 @@ using OcarinaForge.Project;
 
 namespace OcarinaForge.Generated;
 
-/// <summary>The Forge Assets dock's section of the author's own objects: made of a mesh, painted, and placed in the open map.</summary>
+/// <summary>The part of the Game Library's Actors with the author's own objects: made of a mesh, painted, and placed in the open map.</summary>
 [Tool]
 public partial class OwnPropsPanel : FoldableContainer
 {
@@ -14,7 +14,7 @@ public partial class OwnPropsPanel : FoldableContainer
     readonly OptionButton _props = new() { SizeFlagsHorizontal = SizeFlags.ExpandFill, ClipText = true };
     readonly Button _place = new() { Text = "Add to open map" };
     readonly Button _mesh = new() { Text = "Change mesh…", TooltipText = "Gives this prop another mesh, wherever it stands." };
-    readonly OptionButton _slot = new() { SizeFlagsHorizontal = SizeFlags.ExpandFill, ClipText = true };
+    readonly OptionButton _slot = new() { SizeFlagsHorizontal = SizeFlags.ExpandFill, ClipText = true, FitToLongestItem = false };
     readonly Button _picture = new() { Text = "Choose…" };
     readonly Button _clear = new() { Text = "Remove" };
     readonly CheckBox _solid = new()

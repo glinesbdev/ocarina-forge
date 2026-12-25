@@ -40,20 +40,21 @@ The catalog preserves that authored movement.
 
 ## Asset library
 
-The **Forge Assets** dock imports one actor's model into a map project, whichever maps place that actor.
+**Actors** in the **Game Library** dock imports one actor's model into a map project, whichever maps place that actor.
 No map is read.
 
-1. Open the dock beside the Ocarina Forge dock and click the search box.
+1. Open the Game Library, beside FileSystem, and its **Actors**.
    It lists the dump's actors that a map would draw and whose actor pack holds or names a model.
    The list is read once for each editor session.
    An actor that no map in the dump places is marked **(no map places it)**, and selecting it shows a warning: it may not work in the game, or may stand in its default pose, as one such actor did.
-2. Search by name.
+2. Search by name in the box at the top.
    Several words must all match, such as `npc shop`.
 3. Select an actor and use **Import**, or double-click it.
    The model, its materials, textures, and animations are written under `models/` and `textures/`, the same files a map that places the actor would write.
    The editor waits until the import finishes.
-4. To place it, open a map scene and use **Add to open map**.
-   The actor appears under `Actors`, in front of the editor camera, named like a map's own actors: the actor name and a new placement hash.
+4. To place it, open a map scene and drag the actor from the list into the 3D view, or use **Add to open map**, which puts it in front of the editor camera.
+   An actor that is not imported yet is imported on the way ([where it lands](editor.md#dragging-into-the-3d-view)).
+   It appears under `Actors`, named like a map's own actors: the actor name and a new placement hash.
    The hash is also kept in the instance's `ocarina_new_hash` metadata and becomes the placement's hash in the exported mod.
    You can also drag the model scene from the FileSystem dock into the map.
    Save the map.
@@ -82,7 +83,7 @@ The mod needs Longshot v4.3.0 (or nightly-1759), whose `prop()` makes the actor 
 In a game run on 2026-12-23 (nightly-1759) the owner saw one made from an OBJ with a colour picture in Kokiri Forest: its shape and picture were right, and its box was where the editor shows it.
 A glTF's picture and the bumps, roughness and metal pictures have not been seen in the game yet.
 
-1. In the **Forge Assets** dock, open **Your own props** and use **New prop from your mesh…**.
+1. In the Game Library's **Actors**, open **Your own props** and use **New prop from your mesh…**.
    It takes an OBJ or a glTF (`.glb`, `.gltf`), in metres, Y up, facing +Z.
    The prop is stood on the mesh's lowest point and centred on it.
    At most 200,000 vertices and 200,000 triangles.

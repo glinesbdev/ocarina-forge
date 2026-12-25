@@ -25,6 +25,11 @@ public sealed class DockHeightTests : IDisposable
         Assert.Equal(0, GodotRun.Forge("new", dump, project,
             "--template", ProjectScaffold.FindTemplate(null), "--map", FieldLoader.DefaultBanc[..^3]));
 
+        // A map of the author's own, whose name is on a button.
+        var request = ManifestStore.LoadRequest(project);
+        request.NewMaps.Add(new NewMapEntry { Name = "Zz01_ForgeTownTest_Child", Label = "Forge Town Test", From = "Market_Child" });
+        ManifestStore.SaveRequest(project, request);
+
         GodotRun.AddPlugin(project, "dock_check", Check);
         string shell = Path.Combine(project, "project.godot");
         const string forge = "\"res://addons/ocarina_forge/plugin.cfg\"";
@@ -44,12 +49,13 @@ public sealed class DockHeightTests : IDisposable
         @tool
         extends EditorPlugin
 
-        const DOCKS = ["OcarinaForge", "Forge Assets", "Forge Prefabs", "Flags", "Talk"]
+        const DOCKS = ["Game Library", "OcarinaForge", "Flags"]
         # Well under what the editor's side column has on a 1920x1080 screen.
         const MOST = 500
 
         var failed = false
-        var column: TabContainer
+        # The column of each dock: the library's is FileSystem's, the others' the Inspector's.
+        var columns = {}
         var bottom: Control
 
         func _enter_tree():
@@ -78,10 +84,13 @@ public sealed class DockHeightTests : IDisposable
         	return found
 
         func tab_of(title):
-        	for i in column.get_tab_count():
-        		if column.get_tab_title(i) == title:
+        	for i in columns[title].get_tab_count():
+        		if columns[title].get_tab_title(i) == title:
         			return i
         	return -1
+
+        func dock_of(title):
+        	return columns[title].get_tab_control(tab_of(title))
 
         func check_bottom(when):
         	var window = get_tree().root.size
@@ -89,9 +98,16 @@ public sealed class DockHeightTests : IDisposable
         	if rect.size.y <= 0 or rect.end.y > window.y + 1:
         		fail("%s: the bottom panel is at %d to %d in a window %d tall" % [when, rect.position.y, rect.end.y, window.y])
 
+        # A dock's section that is too wide pushes the docks on the right out of a short window.
+        func check_width(when):
+        	var main = EditorInterface.get_base_control().find_child("DockHSplitMain", true, false)
+        	if main.get_combined_minimum_size().x > get_tree().root.size.x:
+        		fail("%s: the docks ask for a width of %d, in a window %d wide" % [when, main.get_combined_minimum_size().x,
+        			get_tree().root.size.x])
+
         func check_heights(when, titles):
         	for title in titles:
-        		var height = column.get_tab_control(tab_of(title)).get_combined_minimum_size().y
+        		var height = dock_of(title).get_combined_minimum_size().y
         		print("DOCKS %s: %s asks for %d" % [when, title, height])
         		if height > MOST:
         			fail("%s: %s asks for a height of %d, more than %d" % [when, title, height, MOST])
@@ -102,10 +118,11 @@ public sealed class DockHeightTests : IDisposable
         	for node in walk(EditorInterface.get_base_control(), true):
         		if node.get_class() == "EditorBottomPanel":
         			bottom = node
-        		if node is TabContainer and range(node.get_tab_count()).any(
-        				func(i): return node.get_tab_title(i) == DOCKS[0]):
-        			column = node
-        	if column == null or bottom == null or DOCKS.any(func(title): return tab_of(title) < 0):
+        		if node is TabContainer:
+        			for i in node.get_tab_count():
+        				if node.get_tab_title(i) in DOCKS:
+        					columns[node.get_tab_title(i)] = node
+        	if bottom == null or columns.size() != DOCKS.size():
         		fail("the docks or the bottom panel were not found")
         		finish()
         		return
@@ -113,10 +130,12 @@ public sealed class DockHeightTests : IDisposable
         	# Before any tab is shown: the editor counts hidden tabs, and has not laid them out.
         	check_heights("as opened", DOCKS)
         	check_bottom("as opened")
-        	for i in column.get_tab_count():
-        		column.current_tab = i
-        		await wait(10)
-        		check_bottom("showing " + column.get_tab_title(i))
+        	for title in DOCKS:
+        		var column = columns[title]
+        		for i in column.get_tab_count():
+        			column.current_tab = i
+        			await wait(10)
+        			check_bottom("showing " + column.get_tab_title(i))
 
         	var tabs = EditorInterface.get_base_control().find_child("EditorMainScreenButtons", true, false)
         	var clipped = func(): return tabs.get_children().filter(func(tab): return tab.clip_text).map(func(tab): return tab.text)
@@ -127,29 +146,31 @@ public sealed class DockHeightTests : IDisposable
         	if tabs.get_parent().get_combined_minimum_size().x > 1280 or clipped.call() != ["Dialog", "Scripts", "Character", "Cutscenes"]:
         		fail("the top row is %d wide, with %s as pictures" % [tabs.get_parent().get_combined_minimum_size().x, clipped.call()])
         	for title in DOCKS:
-        		column.current_tab = tab_of(title)
+        		columns[title].current_tab = tab_of(title)
         		await wait(10)
         		check_bottom("short window, showing " + title)
-        		await check_reach(title, column.get_current_tab_control())
+        		check_width("showing " + title)
+        		await check_reach(title, dock_of(title))
 
-        	# A report on many actors. Talk keeps its message, which is short, in view below its scroll.
+        	# A report on many actors.
         	var long = "A line of a long report.\n".repeat(60)
-        	var reporting = DOCKS.filter(func(title): return title != "Talk")
-        	for title in reporting:
-        		for node in walk(column.get_tab_control(tab_of(title)), false):
+        	for title in DOCKS:
+        		for node in walk(dock_of(title), false):
         			if node is Label and node.autowrap_mode != TextServer.AUTOWRAP_OFF:
         				node.text = long
         	await resize(Vector2i(1920, 1030))
         	if not clipped.call().is_empty():
         		fail("the tabs' names did not come back: %s" % [clipped.call()])
-        	check_heights("with long messages", reporting)
+        	check_heights("with long messages", DOCKS)
         	check_bottom("with long messages")
         	finish()
 
         func check_reach(title, dock):
-        	# A dock's own tabs hide some of its controls.
+        	# A dock's own tabs hide some of its controls, and so do its folds.
         	var pages = [[null, 0]]
         	for node in walk(dock, false):
+        		if node is FoldableContainer:
+        			node.folded = false
         		if node is TabContainer:
         			for i in node.get_tab_count():
         				pages.append([node, i])
@@ -158,6 +179,7 @@ public sealed class DockHeightTests : IDisposable
         		if page[0] != null:
         			page[0].current_tab = page[1]
         			await wait(5)
+        			check_width("%s, showing %s" % [title, page[0].get_tab_title(page[1])])
         		for node in walk(dock, false):
         			var used = node is BaseButton or node is LineEdit or node is TextEdit or node is ItemList \
         				or node is Tree or node is SpinBox

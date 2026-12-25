@@ -1,9 +1,21 @@
 # Editor docks
 
-The **OcarinaForge** dock and the **Forge Assets**, **Forge Prefabs**, **Flags**, and **Talk** docks open as tabs on the right.
+Forge has three docks:
+
+- **Game Library**, a tab beside FileSystem: what the game has, as FileSystem is what the mod has.
+  Its sections are **Maps** ([open and add](maps-open-and-add.md), [new maps](new-maps.md)), **Actors** ([the asset library and your own props](assets-and-props.md#asset-library)) and **Buildings** ([prefabs](prefabs.md)).
+  The search box at the top filters the section shown; several words must all match.
+  A section reads the dump only when it is first shown, not as the editor starts.
+  **Drag an actor or a building into the 3D view** to place it where you let go, as one step to undo (below).
+- **OcarinaForge**, beside the Inspector: import, rails and walking, and export.
+- **Flags**, beside the Inspector: [your flags](flags.md#flags).
+
+Each can be moved, closed, and opened again under **Editor > Editor Docks**, and the editor remembers where it was.
+The Game Library is in front the first time a project is opened with it.
+The left column can be too narrow for its tab beside FileSystem and History: the arrow at the end of the tabs brings it up, or widen the column.
+A saved layout that names Forge's earlier docks (**Forge Assets**, **Forge Prefabs**, **Talk**) is still read: the editor passes over those names, and **OcarinaForge** and **Flags** stay where you had put them.
 Where a window is too short for a dock, that dock scrolls.
 A message at the bottom of a scrolling dock can end below what is shown, so scroll down for the rest.
-**Talk** keeps its last message in view below its scrolling part.
 A project made earlier gets this with a build with this Forge, or its addon refreshed by the builder.
 Close the editor first.
 
@@ -13,15 +25,27 @@ In a 2560×1377 window the Flags dock asked for a height of 1,925 and Forge Asse
 
 When you add a dock or a control to one (Godot 4.7):
 
-- Add the dock through `DockScroll.Around`, or give it a `ScrollContainer` of its own, as Talk has.
+- Add it with `OcarinaPlugin.AddDock`, which makes the `EditorDock`, and its controls through `DockScroll.Around`.
   The container then asks for no height of its content.
 - Give a wrapping label outside a scroll container a least width (`CustomMinimumSize`).
 - A scroll container asks for room for its scrollbar until its dock has been shown, so the column can start a few pixels wider than it ends.
+- Keep it narrow: in a 1280-pixel window the left column has 246 pixels for a dock before it pushes the docks on the right out of the window.
+  Give a list of choices `FitToLongestItem = false`, and put a row of several buttons in an `HFlowContainer`.
 
-`DockHeightTests` opens the headless editor and fails when a dock asks for more than 500 pixels of height before any tab is shown, the bottom panel leaves a 1920×1030 or 1280×720 window, a long message in a dock other than Talk makes that dock taller than 500, or a control cannot be scrolled into its dock in the 1280×720 window.
+`DockHeightTests` opens the headless editor and fails when a dock asks for more than 500 pixels of height before any tab is shown, the bottom panel leaves a 1920×1030 or 1280×720 window, the docks ask for more width than the smaller one has, a long message makes a dock taller than 500, or a control cannot be scrolled into its dock in the 1280×720 window.
 Add a new dock's tab name to its list.
 A separate probe found the bottom panel inside a 1920×1030 window at editor display scales 125% and 150% too.
-These runs were headless, on Windows; the docks have not been checked on screen.
+These runs were headless, on Windows.
+On 2026-12-25 the Game Library and OcarinaForge were also looked at in an editor window, at 1920×1030 and 1280×720.
+
+### Dragging into the 3D view
+
+While something of the Game Library is dragged, a clear control (`LibraryDrag.cs`) lies over each 3D view and takes the drop.
+It is placed on the nearest mesh of the open map under the mouse, else on the ground plane (y = 0) up to 50 m away, else in front of the camera.
+A model the project lacks is imported after the drop, and a building of the game's is saved in the project first.
+Godot's own drop of a scene file is not used: the scene must exist before the drag begins, the node goes under whatever is selected, and it does not know a building's parts.
+The picture and name follow the mouse, but the model itself is not shown in the view before the drop, as Godot shows a scene's.
+`GameLibraryTests` does this with mouse input in a headless editor.
 
 ## Features of Godot that are hidden
 
@@ -64,5 +88,5 @@ Every editor of the Forge plugins (Blocks, Dialog and its Game texts page, Scrip
 The pieces are built once in `addons/ocarina_forge/ForgeUi.cs`, which the other addons use (all addons compile into one assembly, and `ocarina_forge` is always copied): `ForgeUi` (colour, spacing and icon tokens read from the editor theme and `EditorScale`, with plain fallbacks outside the editor), `ForgeButton` (primary, secondary, icon, danger), `ForgeBadge` (icon, word and tooltip: Proven, Documented, Preview, error, saved), `ForgeCard` (a name, editable or fixed, a badge and icon-button actions, a body of rows), `ForgeRow` (a coloured icon and word, then a first and a second column, with the thin line joining rows), `ForgeFooter` (the save state on the left, the controls on the right), `ForgePanel` (a title with tools, a body, a footer) and `ForgeError` (an inline error).
 Icons are Godot's own (`GetEditorTheme().GetIcon(name, "EditorIcons")`), colours its theme colours, sizes times `GetEditorScale()`.
 **Using it:** an editor builds its controls through these pieces and does not set colours or pixel sizes itself.
-Moved over so far: Blocks (all of it), Scripts (cards for the permissions and the builder, button kinds, a footer that says Autosaved or Unsaved changes), Character (each section of a character is a card), Dialog (the flow's cards are shared cards with a kind icon and a Game / yours badge, the + points are icon buttons, the side column, the lists and the top bar are cards and bars, a footer; drawing in `DialogWorkspace.Look.cs`) the Flag and Conversation docks (button kinds), and Game texts (built on them: cards for the game's text and yours, a footer).
+Moved over so far: Blocks (all of it), Scripts (cards for the permissions and the builder, button kinds, a footer that says Autosaved or Unsaved changes), Character (each section of a character is a card), Dialog (the flow's cards are shared cards with a kind icon and a Game / yours badge, the + points are icon buttons, the side column, the lists and the top bar are cards and bars, a footer; drawing in `DialogWorkspace.Look.cs`) the Flags dock (button kinds), and Game texts (built on them: cards for the game's text and yours, a footer).
 The node names a test can rely on: `Row<n>` (a block's card), `CardName`, `Badge`, `Up`, `Down`, `Delete`, `When`/`If`/`Then`, `Undo`, `Redo`, `AddRow`, `Footer`, `Convert`.

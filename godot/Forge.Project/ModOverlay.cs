@@ -63,7 +63,7 @@ public static class ModOverlay
 
             - `patches/`: Longshot typed patches (`*.json`): `flow`, `flags`, `ops`, `rows`, `placements`, `texts`, `rails`.
             - `flags.json`: the on/off and number flags your mod adds ("Flags" in the dock writes it).
-            - `flows/`: your changes to the game's conversations ("Talk" in the dock writes them).
+            - `flows/`: your changes to the game's conversations (the Dialog tab writes them).
             - `characters/`: your changes to what a game character does ("Character" tab, Behaviour section, writes them).
             - `data/`: copies of the game's data files to edit ("Edit a game file" in the dock). The mod gets only what
               you changed.

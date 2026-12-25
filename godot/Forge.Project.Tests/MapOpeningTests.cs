@@ -344,9 +344,10 @@ public sealed class MapOpeningTests : IDisposable
             	var list = dock.find_child("Maps", true, false)
             	var open = dock.find_child("Open", true, false)
             	var status = dock.find_child("Status", true, false)
-            	for i in list.item_count:
-            		print("probe item %s %s" % [list.get_item_text(i), "" if list.is_item_separator(i)
-            			else list.get_item_metadata(i)])
+            	for age in list.get_root().get_children():
+            		print("probe item %s " % age.get_text(0))
+            		for map in age.get_children():
+            			print("probe item %s %s" % [map.get_text(0), map.get_metadata(0)])
             	for wanted in ["res://maps/shared/ForestTemple.tscn", "res://maps/child/HyruleField.tscn",
             			"res://maps/shared/ForestTemple.tscn"]:
             		await press(list, open, status, wanted)
@@ -366,10 +367,11 @@ public sealed class MapOpeningTests : IDisposable
             	get_tree().quit(0)
 
             func choose(list, scene):
-            	for i in list.item_count:
-            		if not list.is_item_separator(i) and list.get_item_metadata(i) == scene:
-            			list.select(i)
-            			return
+            	for age in list.get_root().get_children():
+            		for map in age.get_children():
+            			if map.get_metadata(0) == scene:
+            				map.select(0)
+            				return
 
             func press(list, open, status, scene):
             	choose(list, scene)

@@ -18,7 +18,7 @@
 - [features/assets-and-props.md](features/assets-and-props.md): The model catalog, the asset library and your own props.
 - [features/actor-parameters-links-rails.md](features/actor-parameters-links-rails.md): What the Inspector shows of a placed actor: contents, parameters, links, rails and walking them.
 - [features/flags.md](features/flags.md): New flags, and which flag shows an actor.
-- [features/conversations-and-dialog.md](features/conversations-and-dialog.md): The Talk dock and the Dialog tab.
+- [features/conversations-and-dialog.md](features/conversations-and-dialog.md): Changing the game's conversations in the Dialog tab.
 - [features/game-texts.md](features/game-texts.md): Game text, locale files and the Game texts page.
 - [features/event-scripts-and-play.md](features/event-scripts-and-play.md): Event scripts in C# and playing a conversation.
 - [features/scripts.md](features/scripts.md): The Scripts tab.
@@ -29,7 +29,7 @@
 - [features/the-games-cutscenes.md](features/the-games-cutscenes.md): The game's own cutscenes and changing their cameras.
 - [features/export.md](features/export.md): Export a Longshot mod.
 - [features/mod-files-and-data-edits.md](features/mod-files-and-data-edits.md): Your own files in a mod, and data file edits.
-- [features/editor.md](features/editor.md): Editor docks, hidden Godot features and the design language.
+- [features/editor.md](features/editor.md): Forge's three docks, hidden Godot features and the design language.
 - [features/layout-and-conversion.md](features/layout-and-conversion.md): The generated project's layout, and what is and is not converted.
 
 ## File formats

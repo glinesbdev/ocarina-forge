@@ -367,6 +367,10 @@ public sealed class NewMapsTests : IDisposable
 
             func check(dock):
             	await process_frame
+            	dock.ShowPage()
+            	var own = dock.find_child("OwnFold", true, false)
+            	print("own maps shown ", own.visible)
+            	own.expand()
             	var maps = dock.find_child("DungeonMap", true, false)
             	var dungeon = dock.find_child("Dungeon", true, false)
             	if maps == null or dungeon == null:
@@ -387,6 +391,7 @@ public sealed class NewMapsTests : IDisposable
             	quit()
             """);
         string chose = await GodotRun.Passes(project, "--script", "res://dungeon.gd");
+        Assert.Contains("own maps shown true", chose);
         Assert.Contains($"dungeon maps 1 {entry.Name}", chose);
         Assert.Contains("dungeons As KokiriForest_Child: none, BottomOfTheWell chosen 0", chose);
         Assert.Contains($"said {entry.Name} belongs to BottomOfTheWell", chose);

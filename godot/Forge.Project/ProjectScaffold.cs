@@ -64,6 +64,8 @@ public static class ProjectScaffold
         "addons/ocarina_forge_characters/BlocksPanel.cs",
         // What an actor holds is a section of the Inspector now.
         "addons/ocarina_forge/DropPicker.cs",
+        // The Dialog tab does what the Talk dock did.
+        "addons/ocarina_forge/ConversationDock.cs",
     ];
 
     static void RemoveMoved(string projectDir)

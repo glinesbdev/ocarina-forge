@@ -41,8 +41,10 @@ public sealed class DialogWorkspaceTests : IDisposable
             new ActionEvent("Cam1", 5, 1, "EventCameraMove", []),
             new ActionEvent("Cam2", 6, 1, "EventCameraMove", []),
             Talk("Bye", -1),
+            // Said by an entry point of its own.
+            Talk("Else", -1),
         ];
-        return new Flowchart(name, [data, talker], events, [new("Talk", 0, [])]);
+        return new Flowchart(name, [data, talker], events, [new("Talk", 0, []), new("Later", 7, [])]);
     }
 
     [GodotFact]
@@ -207,6 +209,7 @@ public sealed class DialogWorkspaceTests : IDisposable
         	await change_a_line(dialog)
         	await change_a_balloon(dialog)
         	await change_when_searched(dialog)
+        	await say_and_set(dialog, list)
         	await change_game_text(dialog)
         	await list_characters(dialog, lists[0], list)
         	var bottom
@@ -430,6 +433,91 @@ public sealed class DialogWorkspaceTests : IDisposable
         	var undo = button_of(dialog, "Undo")
         	for tries in 4:
         		undo.pressed.emit()
+        	await wait(5)
+        	DirAccess.remove_absolute(ProjectSettings.globalize_path("res://") + "mod/flags.json")
+
+        # One change can say a line and set a flag, the result can be read as the mod leaves it, and a conversation opens at
+        # the entry point that has a change.
+        func say_and_set(dialog, list):
+        	var made = FileAccess.open(ProjectSettings.globalize_path("res://") + "mod/flags.json", FileAccess.WRITE)
+        	made.store_string('{"flags":[{"name":"Dlg_First","kind":"bool"}]}')
+        	made.close()
+        	button_of(dialog, "", "Add a line, a text balloon").get_popup().id_pressed.emit(0)
+        	await wait(5)
+        	var also = dialog.find_child("AlsoSet", true, false)
+        	var field
+        	var set_box
+        	var entries
+        	for node in walk(dialog):
+        		if node is TextEdit and node.placeholder_text.begins_with("What the character says"):
+        			field = node
+        		if node is LineEdit and node.placeholder_text == "Search your flags and the game's":
+        			set_box = node
+        		if node is OptionButton and node.item_count == 2 and node.get_item_text(1) == "Later":
+        			entries = node
+        	if also == null or not also.is_visible_in_tree() or set_box.is_visible_in_tree() or entries == null:
+        		fail("a new line does not offer to set a flag too, or the entry points are missing")
+        		return
+        	field.text = "Hello there"
+        	field.focus_exited.emit()
+        	await wait(5)
+        	also.pressed.emit()
+        	await wait(2)
+        	if not set_box.is_visible_in_tree() or not field.is_visible_in_tree():
+        		fail("the line does not show its flags beside it")
+        	set_box.text = "Dlg_First"
+        	button_of(dialog, "Set this flag").pressed.emit()
+        	await wait(5)
+        	if not texts_file().contains("Hello there") or not texts_file().contains("Dlg_First"):
+        		fail("the change does not say its line and set its flag: " + texts_file())
+        	# The result, to read.
+        	var result = dialog.find_child("Result", true, false)
+        	result.button_pressed = true
+        	await wait(5)
+        	if button_of(dialog, "", "Add a line, a text balloon") != null:
+        		fail("the result can be changed")
+        	var added = panel_of(dialog, "Hello there", "")
+        	if added == null or not find_text(added, "Yours"):
+        		fail("the result does not show the added line as yours")
+        	else:
+        		var click = InputEventMouseButton.new()
+        		click.button_index = MOUSE_BUTTON_LEFT
+        		click.pressed = true
+        		added.gui_input.emit(click)
+        		await wait(2)
+        	result.button_pressed = false
+        	await wait(5)
+        	var asks = panel_of(dialog, "Asks", "")
+        	var press = InputEventMouseButton.new()
+        	press.button_index = MOUSE_BUTTON_LEFT
+        	press.pressed = true
+        	asks.gui_input.emit(press)
+        	await wait(5)
+        	if not walk(dialog).any(func(node): return node is RichTextLabel and node.text.contains("said as Npc_EventStarter")):
+        		fail("the step does not say who would say a new line")
+        	var undo = button_of(dialog, "Undo")
+        	for tries in 3:
+        		undo.pressed.emit()
+        	await wait(5)
+        	if FileAccess.file_exists(edit_file()):
+        		fail("undo left the line and its flag: " + texts_file())
+        	# The other entry point gets a change, and is the one My changes opens.
+        	entries.select(1)
+        	entries.item_selected.emit(1)
+        	await wait(5)
+        	button_of(dialog, "", "Add a line, a text balloon").get_popup().id_pressed.emit(0)
+        	await wait(5)
+        	button_of(dialog, "My changes").pressed.emit()
+        	await wait(5)
+        	entries.select(0)
+        	list.item_selected.emit(0)
+        	await wait(5)
+        	if entries.selected != 1:
+        		fail("the conversation does not open at the entry point with a change")
+        	undo.pressed.emit()
+        	await wait(5)
+        	entries.select(0)
+        	entries.item_selected.emit(0)
         	await wait(5)
         	DirAccess.remove_absolute(ProjectSettings.globalize_path("res://") + "mod/flags.json")
 

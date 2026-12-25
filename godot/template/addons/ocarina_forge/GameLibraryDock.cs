@@ -1,0 +1,80 @@
+using Godot;
+
+namespace OcarinaForge.Generated;
+
+/// <summary>
+/// The Game Library dock, beside FileSystem: what the game has, to open, add and place. FileSystem is the mod. Its
+/// sections are the maps (<see cref="MapOpenDock"/> and <see cref="MapAddDock"/>), the actors
+/// (<see cref="AssetLibraryDock"/>) and the buildings (<see cref="PrefabDock"/>), under one search box. A section reads
+/// the dump only when it is first shown, so the editor's start never does.
+/// </summary>
+[Tool]
+public partial class GameLibraryDock : VBoxContainer
+{
+    LineEdit? _search;
+    TabContainer? _sections;
+
+    public MapOpenDock? Maps { get; private set; }
+    public MapAddDock? Add { get; private set; }
+    AssetLibraryDock? _actors;
+    PrefabDock? _buildings;
+
+    /// <summary>The dock with its controls. Not in a constructor, which a rebuild of the scripts runs again on this one.</summary>
+    public static GameLibraryDock Make(EditorUndoRedoManager undo)
+    {
+        var dock = new GameLibraryDock { Name = "GameLibrary" };
+        dock.Build(undo);
+        return dock;
+    }
+
+    void Build(EditorUndoRedoManager undo)
+    {
+        _search = new LineEdit { Name = "Search", ClearButtonEnabled = true };
+        _search.TextChanged += _ => Find();
+        AddChild(_search);
+        _sections = new TabContainer { Name = "Sections", SizeFlagsVertical = SizeFlags.ExpandFill };
+        AddChild(_sections);
+
+        var maps = new VBoxContainer { Name = "Maps" };
+        maps.AddChild(Maps = new MapOpenDock { Name = "OpenMap", SizeFlagsVertical = SizeFlags.ExpandFill });
+        maps.AddChild(Add = new MapAddDock { Name = "AddMaps", Maps = Maps });
+        _actors = new AssetLibraryDock { UndoRedo = undo };
+        _actors.Props.UndoRedo = undo;
+        _buildings = new PrefabDock { UndoRedo = undo };
+        foreach (var page in new Control[] { maps, _actors, _buildings }) _sections.AddChild(DockScroll.Around(page));
+        _sections.TabChanged += _ => ShowSection();
+    }
+
+    public override void _Ready() => ShowSection();
+
+    void ShowSection()
+    {
+        if (_search is null || !IsInsideTree()) return;
+        (_search.PlaceholderText, Action? shown) = _sections?.CurrentTab switch
+        {
+            1 => ("Filter actors, such as npc shop", _actors!.ShowPage),
+            2 => ("Filter buildings, such as house", _buildings!.ShowPage),
+            _ => ("Filter maps", (Action)Add!.ShowPage),
+        };
+        // What was typed before goes for this section too.
+        Find();
+        shown();
+    }
+
+    void Find()
+    {
+        if (_search is null) return;
+        switch (_sections?.CurrentTab)
+        {
+            case 1: _actors?.Find(_search.Text); break;
+            case 2: _buildings?.Find(_search.Text); break;
+            default: Maps?.Find(_search.Text); Add?.Find(_search.Text); break;
+        }
+    }
+
+    public override void _Notification(int what)
+    {
+        if (_search is not null && (what == NotificationThemeChanged || what == NotificationEnterTree))
+            _search.RightIcon = ForgeUi.Icon("Search");
+    }
+}

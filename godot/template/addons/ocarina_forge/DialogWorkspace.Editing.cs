@@ -5,8 +5,7 @@ namespace OcarinaForge.Generated;
 
 /// <summary>
 /// Changing a conversation in the Dialog tab: a "+" before each step of the game's adds a line, and the changes at a
-/// step show above it as blue cards. They are saved in the same <c>mod/flows/&lt;flow&gt;.edit.json</c> as the Talk
-/// dock's, as they are made.
+/// step show above it as blue cards. They are saved in <c>mod/flows/&lt;flow&gt;.edit.json</c> as they are made.
 /// </summary>
 public partial class DialogWorkspace
 {
@@ -21,7 +20,14 @@ public partial class DialogWorkspace
     {
         CustomMinimumSize = new Vector2(0, 130), WrapMode = TextEdit.LineWrappingMode.None,
         PlaceholderText = "What the character says.\nBreak lines yourself; a blank line starts a new box.",
+        TooltipText = "The game's boxes hold up to 3 lines. A brace is written twice: {{ or }}.",
     };
+    readonly Godot.Button _alsoSet = new()
+    {
+        Name = "AlsoSet", Text = "Also set a flag", TooltipText = "Switches a flag on or off after this line.",
+    };
+    /// <summary>The change of a line whose flags the fields were opened for.</summary>
+    (string Step, int Index)? _setsFor;
     readonly Label _lineLabel = new() { Text = "Line" };
     readonly Label _size = new() { AutowrapMode = TextServer.AutowrapMode.WordSmart, CustomMinimumSize = new Vector2(180, 0) };
     readonly OptionButton _then = new();
@@ -75,6 +81,7 @@ public partial class DialogWorkspace
         _lineGroup.AddChild(_lineLabel);
         _lineGroup.AddChild(_say);
         _lineGroup.AddChild(_size);
+        _lineGroup.AddChild(_alsoSet);
         _editor.AddChild(_lineGroup);
         _setGroup.AddChild(new Label { Text = "Sets these flags" });
         _setGroup.AddChild(_setList);
@@ -115,6 +122,12 @@ public partial class DialogWorkspace
         // A line is kept when the cursor leaves it, which is also what happens when another card is clicked.
         _say.FocusExited += () => Try(CommitEditor);
         _setPick.ItemSelected += index => _setName.Text = _setPick.GetItemText((int)index);
+        _alsoSet.Pressed += () =>
+        {
+            _setsFor = _chosen;
+            _setGroup.Visible = true;
+            _alsoSet.Visible = false;
+        };
         _setAdd.Pressed += () => Try(AddSet);
         _setRemove.Pressed += () => Try(RemoveSet);
         _up.Pressed += () => Try(() => Reorder(-1));
@@ -122,7 +135,7 @@ public partial class DialogWorkspace
         _remove.Pressed += () => Try(Delete);
     }
 
-    bool CanChange(DialogCard card) => _flow is { CannotChange: null }
+    bool CanChange(DialogCard card) => _flow is { CannotChange: null } && !_result.ButtonPressed
         && card.Step >= 0 && card.Kind is not (CardKind.Goto or CardKind.Folded or CardKind.End or CardKind.Join);
 
     /// <summary>The "+" and the changes above a game step.</summary>
@@ -237,7 +250,7 @@ public partial class DialogWorkspace
     List<string> ProjectFlagNames() =>
         [.. ProjectFlags.Read(_project).Flags.Where(flag => !flag.Number).Select(flag => flag.Name)];
 
-    /// <summary>A change is a line of text or a flag to set, not both (a change made in the Talk dock may be both).</summary>
+    /// <summary>A change starts as a line of text or a flag to set. A line can be given flags to set too.</summary>
     void AddChange(string step, bool flag, bool balloon = false)
     {
         var held = Held(step);
@@ -292,6 +305,7 @@ public partial class DialogWorkspace
         _gameFlagFor = null;
         _textFor = null;
         if (!_changePanels.TryGetValue(panel, out var at) || !IsInstanceValid(panel)) return;
+        if (_setsFor != at) _setsFor = null;
         var held = Held(at.Step);
         if (at.Index >= held.Count) return;
         if (_selected is not null && _cards.TryGetValue(_selected, out var before))
@@ -313,11 +327,11 @@ public partial class DialogWorkspace
         _loading = true;
         var names = PickableFlags();
         if (change.When is { } when && !names.Contains(when.Flag)) names.Add(when.Flag);
-        // One thing or the other: a flag-only change has no line, and a new line has no flags. Both show for a change
-        // that has both, made in the Talk dock.
+        // A flag-only change has no line, and a line shows its flags once it has one or is asked for one.
         bool flagOnly = DialogEditing.SetsOnly(change);
         _lineGroup.Visible = !flagOnly;
-        _setGroup.Visible = flagOnly || change.Set.Count > 0;
+        _setGroup.Visible = flagOnly || change.Set.Count > 0 || (_setsFor is not null && _setsFor == _chosen);
+        _alsoSet.Visible = !_setGroup.Visible;
         _flagPick.Clear();
         foreach (string name in names) _flagPick.AddItem(name);
         _when.Selected = change.When is null ? 0 : change.When.On ? 1 : 2;

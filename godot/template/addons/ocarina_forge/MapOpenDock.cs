@@ -4,7 +4,7 @@ using OcarinaForge.Project;
 namespace OcarinaForge.Generated;
 
 /// <summary>
-/// The Ocarina Forge dock's list of the project's maps. A map opened here is first read on Godot's loading threads,
+/// The Game Library's list of the project's maps. A map opened here is first read on Godot's loading threads,
 /// many files at once, and then opened by the editor, which finds them read. The editor's own opening reads one file
 /// after another. <see cref="MapOpening"/> decides what happens when and <see cref="ReadAhead"/> what is read; this is
 /// their list, their editor, and their loader.
@@ -17,7 +17,10 @@ public partial class MapOpenDock : VBoxContainer, IMapEditor, IFileLoader, ISeri
     IReadOnlyList<ProjectMap> _maps = [];
     MapOpening? _opening;
     ReadAhead? _read;
-    OptionButton? _list;
+    /// <summary>The maps under their ages, each item's metadata its scene.</summary>
+    Tree? _list;
+    Label? _none;
+    string _search = "";
     Control? _reading;
     ProgressBar? _progress;
     Label? _status;
@@ -41,23 +44,21 @@ public partial class MapOpenDock : VBoxContainer, IMapEditor, IFileLoader, ISeri
     public override void _Ready()
     {
         if (GetChildCount() > 0) return;
-        var row = new HBoxContainer();
-        _list = new OptionButton
+        _list = new Tree
         {
-            Name = "Maps", SizeFlagsHorizontal = SizeFlags.ExpandFill, FitToLongestItem = false, ClipText = true,
+            Name = "Maps", HideRoot = true, SizeFlagsVertical = SizeFlags.ExpandFill,
+            CustomMinimumSize = new Vector2(0, 110),
+            TooltipText = "The project's maps, under maps/. Double-click one to open it.",
         };
-        // A build can add or remove maps while the editor is open.
-        _list.ButtonDown += Refresh;
-        row.AddChild(_list);
-        var open = new Button
-        {
-            Name = "Open", Text = "Open map",
-            TooltipText = "Opens the chosen map, or switches to it. Its files are read first, many at once, while "
-                + "you keep working: for a large map this is much quicker than opening it from the file list.",
-        };
+        _list.ItemActivated += OpenChosen;
+        AddChild(_list);
+        _none = ForgeUi.Hint("");
+        _none.CustomMinimumSize = new Vector2(200, 0);
+        AddChild(_none);
+        var open = ForgeUi.Button(ForgeButtonKind.Secondary, "Open map", "Load",
+            "Opens the chosen map, or switches to it. Its files are read first, many at once, while you keep working.", "Open");
         open.Pressed += OpenChosen;
-        row.AddChild(open);
-        AddChild(row);
+        AddChild(open);
         var reading = new HBoxContainer { Name = "Reading", Visible = false };
         _progress = new ProgressBar
         {
@@ -87,6 +88,10 @@ public partial class MapOpenDock : VBoxContainer, IMapEditor, IFileLoader, ISeri
         };
         AddChild(_status);
         Refresh();
+        // A build can add or remove maps while the editor is open. (By name: it ends with this control.)
+        if (Engine.IsEditorHint())
+            EditorInterface.Singleton.GetResourceFilesystem()
+                .Connect(EditorFileSystem.SignalName.FilesystemChanged, new Callable(this, MethodName.Reload));
     }
 
     public override void _Process(double delta)
@@ -152,18 +157,25 @@ public partial class MapOpenDock : VBoxContainer, IMapEditor, IFileLoader, ISeri
     /// <summary>Lists the project's maps again, for after maps were added.</summary>
     public void Reload() => Refresh();
 
+    /// <summary>Lists only the maps whose name or age holds every word.</summary>
+    public void Find(string search)
+    {
+        if (search == _search) return;
+        _search = search;
+        Fill();
+    }
+
     /// <summary>
-    /// Chooses this map in the list and opens it, the way Open map does. A part of a map is not in the list, and is
-    /// opened the same way.
+    /// Chooses this map in the list and opens it, the way Open map does. A part of a map is not in the list, nor is a map
+    /// the search hides, and is opened the same way.
     /// </summary>
     public void OpenScene(string scene)
     {
         Refresh();
         if (_list is null) return;
-        for (int index = 0; index < _list.ItemCount; index++)
+        if (Item(scene) is { } item)
         {
-            if (_list.IsItemSeparator(index) || _list.GetItemMetadata(index).AsString() != scene) continue;
-            _list.Select(index);
+            item.Select(0);
             OpenChosen();
             return;
         }
@@ -176,33 +188,47 @@ public partial class MapOpenDock : VBoxContainer, IMapEditor, IFileLoader, ISeri
     {
         if (_list is null) return;
         var maps = ProjectMap.List(ProjectSettings.GlobalizePath("res://"));
-        if (_list.ItemCount > 0 && maps.SequenceEqual(_maps)) return;
+        if (_list.GetRoot() is not null && maps.SequenceEqual(_maps)) return;
+        _maps = maps;
+        Fill();
+    }
+
+    void Fill()
+    {
+        if (_list is null || _none is null) return;
         // Keep the choice, and begin with the map being edited.
         string chosen = Chosen()
             ?? (Engine.IsEditorHint() ? EditorInterface.Singleton.GetEditedSceneRoot()?.SceneFilePath : null) ?? "";
-        _maps = maps;
+        var words = _search.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        var shown = _maps.Where(map => words.All(word => map.Title.Contains(word, StringComparison.OrdinalIgnoreCase))).ToList();
         _list.Clear();
-        string? age = null;
-        int select = -1;
-        foreach (var map in maps)
+        var root = _list.CreateItem();
+        foreach (var age in shown.GroupBy(map => map.Age))
         {
-            if (map.Age != age)
+            var branch = _list.CreateItem(root);
+            branch.SetText(0, age.Key.Length > 0 ? char.ToUpperInvariant(age.Key[0]) + age.Key[1..] : "Earlier layout");
+            branch.SetSelectable(0, false);
+            foreach (var map in age)
             {
-                age = map.Age;
-                _list.AddSeparator(age.Length > 0 ? char.ToUpperInvariant(age[0]) + age[1..] : "Earlier layout");
+                var item = _list.CreateItem(branch);
+                item.SetText(0, map.Name);
+                item.SetIcon(0, ForgeUi.Icon("PackedScene"));
+                item.SetMetadata(0, map.Scene);
+                item.SetTooltipText(0, map.Scene);
             }
-            _list.AddItem(map.Name);
-            int index = _list.ItemCount - 1;
-            _list.SetItemMetadata(index, map.Scene);
-            _list.SetItemTooltip(index, map.Scene);
-            if (select < 0 || map.Scene == chosen) select = index;
         }
-        _list.Select(select);
-        _list.TooltipText = "The project's maps, under maps/.";
+        (Item(chosen) ?? (shown.Count > 0 ? Item(shown[0].Scene) : null))?.Select(0);
+        _none.Text = _maps.Count == 0 ? "The project has no map yet. Add one of the game's below."
+            : "No map of the project has this name. The game's others are under Add maps.";
+        _none.Visible = shown.Count == 0;
     }
 
-    string? Chosen() => _list is { Selected: >= 0 } && _list.GetItemMetadata(_list.Selected) is var scene
-        && scene.VariantType == Variant.Type.String ? scene.AsString() : null;
+    /// <summary>The list's line for a map, or null when the list does not show it.</summary>
+    TreeItem? Item(string scene) => _list?.GetRoot()?.GetChildren().SelectMany(age => age.GetChildren())
+        .FirstOrDefault(item => item.GetMetadata(0).AsString() == scene);
+
+    string? Chosen() => _list?.GetSelected()?.GetMetadata(0) is { VariantType: Variant.Type.String } scene
+        ? scene.AsString() : null;
 
     void OpenChosen()
     {
@@ -215,7 +241,7 @@ public partial class MapOpenDock : VBoxContainer, IMapEditor, IFileLoader, ISeri
             {
                 Refresh();
                 Say(map is null
-                    ? "The project has no map under maps/. Build one first."
+                    ? _maps.Count > 0 ? "Choose a map in the list first." : "The project has no map under maps/ yet."
                     : $"{map.Title} is no longer in the project.");
                 return;
             }

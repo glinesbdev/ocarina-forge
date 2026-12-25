@@ -54,7 +54,7 @@ public partial class DialogWorkspace
     void ShowText(DialogCard card)
     {
         _textFor = null;
-        bool can = _flow is not null && card.Step >= 0 && card.Kind is CardKind.Say or CardKind.Balloon;
+        bool can = _flow is not null && !_result.ButtonPressed && card.Step >= 0 && card.Kind is CardKind.Say or CardKind.Balloon;
         _textGroup.Visible = can;
         if (!can) return;
         _loading = true;
