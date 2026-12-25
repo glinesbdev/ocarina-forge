@@ -8,7 +8,7 @@ namespace OcarinaForge.Generated;
 /// The Ocarina Forge dock's "Add maps": lists the maps of the project's dump that the project does not hold, imports
 /// the ones chosen into the open project, and opens the first. It runs the same writer the builder runs in a headless
 /// Godot (<see cref="ProjectEmitter.GenerateSteps"/>), reusing the builder's plan (<see cref="MapAdding"/>) and its
-/// undo (<see cref="RunJournal"/>), so Cancel puts the project back as it was.
+/// undo (<see cref="RunJournal"/>), so Cancel puts the project back as it was. What the author saves meanwhile stays.
 /// <para>
 /// The import runs on the editor's own thread, one map at a time, because the writer builds Godot resources and
 /// scenes. The editor is therefore busy while a map is being written, and Cancel takes effect between maps. The
@@ -429,6 +429,7 @@ public partial class MapAddDock : VBoxContainer
         try
         {
             _journal = RunJournal.Start(ProjectDir, inEditor: true);
+            using var step = RunJournal.Step(ProjectDir);
             var (entry, bank) = NewMaps.Add(ProjectDir, _newName.Text, from, _newKind.Selected == 1);
             var dump = NewMaps.Open(ManifestStore.LoadRequest(ProjectDir));
             var applied = MapAdding.Apply(ProjectDir, dump, [bank], replaceExisting: false);
@@ -567,6 +568,7 @@ public partial class MapAddDock : VBoxContainer
             // Replaced scenes are written over what the editor may hold.
             if (plan.Replaced.Count > 0) EditorInterface.Singleton.SaveAllScenes();
             _journal = RunJournal.Start(ProjectDir, inEditor: true);
+            using var step = RunJournal.Step(ProjectDir);
             var applied = MapAdding.Apply(ProjectDir, _dump, banks, _replace?.ButtonPressed == true);
             _replaced = applied.Replaced.Select(bank => MapPaths.ForBanc(bank).Scene).ToArray();
             _added = applied.Added.Select(bank => MapPaths.ForBanc(bank).Scene).ToArray();
@@ -616,7 +618,10 @@ public partial class MapAddDock : VBoxContainer
             if (_cancelling) { Undo("Cancelled."); return; }
             try
             {
-                if (_steps.MoveNext())
+                bool more;
+                // What the author saves between two steps is not the build's to undo.
+                using (RunJournal.Step(ProjectDir)) more = _steps.MoveNext();
+                if (more)
                 {
                     var step = _steps.Current;
                     if (_progress is not null)
@@ -675,7 +680,7 @@ public partial class MapAddDock : VBoxContainer
     {
         _steps?.Dispose();
         _steps = null;
-        var left = _journal?.Rollback() ?? [];
+        var left = _journal is null ? [] : MapAdding.Undo(ProjectDir, _journal);
         _journal = null;
         _cancelling = false;
         Running(false);
@@ -684,7 +689,7 @@ public partial class MapAddDock : VBoxContainer
         Load();
         Say(left.Count > 0
             ? $"{why} {left.Count} files could not be put back; copies are under {Backups.Folder}. See the Output panel."
-            : $"{why} The project is as it was.");
+            : $"{why} The project is as it was, with what you saved meanwhile.");
         foreach (string item in left) GD.PushWarning($"Could not undo {item}");
     }
 

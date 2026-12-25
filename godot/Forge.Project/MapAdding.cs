@@ -71,4 +71,32 @@ public static class MapAdding
         ManifestStore.SaveRequest(projectDir, request);
         return plan;
     }
+
+    /// <summary>
+    /// Undoes a run that was adding maps in the editor. The project's request lists the maps and holds the export's
+    /// choices too, so those the author changed meanwhile are kept. Returns what could not be undone.
+    /// </summary>
+    public static IReadOnlyList<string> Undo(string projectDir, RunJournal journal)
+    {
+        var now = Held();
+        var left = journal.Rollback();
+        if (now is null || Held() is not { } before) return left;
+        before.RemoveActors = now.RemoveActors;
+        before.MoveCollision = now.MoveCollision;
+        before.CopyCollision = now.CopyCollision;
+        before.RomFsFiles = now.RomFsFiles;
+        before.ShareNewMaps = now.ShareNewMaps;
+        before.ModsFolder = now.ModsFolder;
+        ManifestStore.SaveRequest(projectDir, before);
+        return left;
+
+        ProjectRequest? Held()
+        {
+            try { return ManifestStore.LoadRequest(projectDir); }
+            catch (Exception ex) when (ex is InvalidOperationException or IOException or System.Text.Json.JsonException)
+            {
+                return null;
+            }
+        }
+    }
 }

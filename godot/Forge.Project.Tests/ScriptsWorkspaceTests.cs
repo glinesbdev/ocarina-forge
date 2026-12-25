@@ -52,6 +52,62 @@ public sealed class ScriptsWorkspaceTests : IDisposable
         await GodotRun.Checks(project, "SCRIPTS");
     }
 
+    /// <summary>A map the author made is a map of the game to Blocks, and a name no map has still gets its note.</summary>
+    [GodotFact]
+    public async Task BlocksKnowsTheProjectsOwnMaps()
+    {
+        string dump = SyntheticDump.Write(Path.Combine(_root, "dump"));
+        string project = Path.Combine(_root, "project");
+        Assert.Equal(0, GodotRun.Forge("new", dump, project,
+            "--template", ProjectScaffold.FindTemplate(null), "--map", FieldLoader.DefaultBanc[..^3]));
+        Blocks.Save(project, [Blocks.NewRow("map", "Zz01_ForgeWoods_Child", null), Blocks.NewRow("map", "No_Such_Map", null)]);
+        var request = ManifestStore.LoadRequest(project);
+        request.NewMaps.Add(new NewMapEntry { Name = "Zz01_ForgeWoods_Child", Label = "Forge Woods", From = "KokiriForest_Child" });
+        ManifestStore.SaveRequest(project, request);
+        GodotRun.AddPlugin(project, "maps_check", MapsCheck);
+        string shell = Path.Combine(project, "project.godot");
+        const string scripts = "\"res://addons/ocarina_forge_scripts/plugin.cfg\"";
+        File.WriteAllText(shell, File.ReadAllText(shell).Replace(scripts, scripts + ", \"res://addons/maps_check/plugin.cfg\""));
+
+        await GodotRun.Checks(project, "MAPS");
+    }
+
+    /// <summary>An editor plugin that opens Blocks and reads the notes under its two rules.</summary>
+    const string MapsCheck = """
+        @tool
+        extends EditorPlugin
+
+        func _enter_tree():
+        	run.call_deferred()
+
+        func notes(root):
+        	var found = ""
+        	for node in root.find_children("*", "", true, false):
+        		if (node is Label or node is RichTextLabel) and node.text.contains("no map called"):
+        			found += node.text + "\n"
+        	return found
+
+        func run():
+        	for i in 120:
+        		await get_tree().process_frame
+        	EditorInterface.set_main_screen_editor("Scripts")
+        	var blocks = EditorInterface.get_editor_main_screen().find_child("Blocks", true, false)
+        	for button in EditorInterface.get_editor_main_screen().find_children("*", "Button", true, false):
+        		if button.text == "Blocks":
+        			button.button_pressed = true
+        	for i in 1200:
+        		await get_tree().process_frame
+        		if notes(blocks) != "":
+        			break
+        	print("MAPS notes ", notes(blocks))
+        	if not notes(blocks).contains("No_Such_Map"):
+        		print("MAPS FAIL a name no map has got no note")
+        	if notes(blocks).contains("Zz01_ForgeWoods_Child"):
+        		print("MAPS FAIL the author's own map is said not to be there")
+        	print("MAPS done")
+        	get_tree().quit()
+        """;
+
     /// <summary>An editor plugin that opens the Scripts tab, makes two scripts, types in one, and deletes one.</summary>
     const string Check = """
         @tool

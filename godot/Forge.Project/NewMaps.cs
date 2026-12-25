@@ -95,6 +95,18 @@ public static class NewMaps
     public static DumpFolder Open(ProjectRequest request) =>
         DumpFolder.Open(request.Dump).WithNewMaps(request.NewMaps.Select(entry => entry.Source()));
 
+    /// <summary>
+    /// The project's new maps by the names the game has them under, each with words to show beside it
+    /// (<c>Forge Woods · child · yours</c>), for a list that also holds the game's maps.
+    /// </summary>
+    public static IReadOnlyList<(string Name, string Note)> Named(ProjectRequest request) =>
+        [.. request.NewMaps.Select(entry =>
+        {
+            string age = entry.Name.EndsWith("_Child", StringComparison.Ordinal) ? " · child"
+                : entry.Name.EndsWith("_Adult", StringComparison.Ordinal) ? " · adult" : "";
+            return (entry.Name, $"{(entry.Label.Length > 0 ? entry.Label : entry.Name)}{age} · yours");
+        })];
+
     /// <summary>The shells the dump has.</summary>
     public static IReadOnlyList<MapShell> ShellsIn(DumpFolder dump)
     {

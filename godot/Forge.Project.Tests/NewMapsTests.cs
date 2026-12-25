@@ -133,6 +133,8 @@ public sealed class NewMapsTests : IDisposable
         Assert.Equal("Banc/KokiriForest/Zz01_ForgeWoods_Child_Static.bcett.byml", bank);
         var saved = Assert.Single(ManifestStore.LoadRequest(project).NewMaps);
         Assert.Equal(("Forge Woods", "KokiriForest_Child", "copy"), (saved.Label, saved.From, saved.Kind));
+        // Blocks lists it beside the game's maps.
+        Assert.Equal([("Zz01_ForgeWoods_Child", "Forge Woods · child · yours")], NewMaps.Named(ManifestStore.LoadRequest(project)));
         Assert.Equal("Zz02_Square_Child", NewMaps.Add(project, "Square", "Market_Child", blank: true).Entry.Name);
     }
 
