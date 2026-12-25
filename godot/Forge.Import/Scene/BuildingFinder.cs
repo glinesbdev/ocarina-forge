@@ -81,7 +81,7 @@ public sealed record BuildingCandidate(MapPlacement Placement, double Width, dou
     bool Named);
 
 /// <summary>
-/// Guesses what belongs to a building. No file of the game says it (<c>docs/formats.md</c>, "Grouping placements
+/// Guesses what belongs to a building. No file of the game says it (<c>docs/formats/buildings-and-logic-groups.md</c>, "Grouping placements
 /// into buildings"), so this takes the placements whose positions are inside the model boxes of the building's
 /// meshes, and sorts them into layers for a person to correct.
 /// </summary>

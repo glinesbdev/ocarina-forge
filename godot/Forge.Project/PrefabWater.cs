@@ -23,7 +23,7 @@ public sealed record WaterPlaneArea(ulong Hash, double[] Min, double[] Max);
 
 /// <summary>
 /// Gives prefabs placed in a blank map the water of the map they come from. Water planes only draw a surface: where
-/// the player swims is the list of water boxes in the map's collision file (<c>docs/formats.md</c>, "Water boxes"),
+/// the player swims is the list of water boxes in the map's collision file (<c>docs/formats/water-and-volumes.md</c>, "Water boxes"),
 /// which a blank map loses with its source's bodies. Each prefab's boxes are moved exactly as far as the prefab. A
 /// prefab that is turned keeps no water: a turned box is not written.
 /// <para>

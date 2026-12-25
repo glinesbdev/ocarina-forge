@@ -15,7 +15,7 @@ Ocarina Forge reads a dump the user already owns and writes a Godot 4.7 project.
 - `godot/Forge.Import.Tests` and `godot/Forge.Project.Tests` — synthetic fixtures. They do not need a dump.
 - `godot/viewer` — the Godot 4.7 .NET viewer.
 - `godot/template` — the addon the generator copies into a project.
-- `docs/formats.md` — file formats. `docs/asset-pipeline.md` — dump to scene. `docs/godot-project.md` — generate and reimport.
+- `docs/formats/` — file formats, one page each. `docs/asset-pipeline.md` — dump to scene. `docs/features/` — one page a feature; `docs/features/commands.md` — generate and reimport. `docs/README.md` — every page of `docs/`.
 - `build.sh` and `build.ps1` — restore, build, test, publish the launcher, and generate selected maps.
 
 ### Tests
@@ -36,9 +36,12 @@ On Windows, `build.ps1`. Godot 4.7 .NET and the .NET 8 SDK are the prerequisites
 
 ## Research and docs
 
-- Before reverse-engineering any game or engine behavior or file format (lighting, actors, formats, collision, behavior), consult Longshot's modding API and its docs first: the module list via `has()`, the type definitions, and the spec. Also check this repo's `docs/formats.md`.
-- Document everything new learned about the game or its file formats in `docs/formats.md`. Nothing should need to be rediscovered.
+- Before reverse-engineering any game or engine behavior or file format (lighting, actors, formats, collision, behavior), consult Longshot's modding API and its docs first: the module list via `has()`, the type definitions, and the spec. Also check this repo's `docs/formats/`.
+- Document everything new learned about the game or its file formats on the format's page under `docs/formats/`. Nothing should need to be rediscovered.
 - Keep docs up to date with every change: plans, how-to-run, and architecture docs.
+- A feature's docs go on its own page under `docs/features/`. New findings about a file format go on its page under `docs/formats/`.
+- Write one sentence a line in those pages, so that two branches editing one paragraph merge.
+- `docs/formats.md` and `docs/godot-project.md` are indexes and get no new content.
 
 ## Blocks
 

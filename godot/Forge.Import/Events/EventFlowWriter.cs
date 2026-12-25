@@ -4,7 +4,7 @@ namespace OcarinaForge.Import;
 
 /// <summary>
 /// Writes an event flow of the project's own as the game's files are written: the same order of parts, name trees, text
-/// pool and relocation table (<c>docs/formats.md</c>, "Writing an event flow"). One flowchart to a file, no timeline.
+/// pool and relocation table (<c>docs/formats/event-flows.md</c>, "Writing an event flow"). One flowchart to a file, no timeline.
 /// </summary>
 public static class EventFlowWriter
 {

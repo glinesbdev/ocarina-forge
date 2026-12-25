@@ -2,7 +2,7 @@ namespace OcarinaForge.Import;
 
 /// <summary>
 /// Which placements have a body in their map's baked static collision, the <c>.bphsc</c> files under
-/// <c>Phive/StaticCompoundBody</c> (<c>docs/formats.md</c>, "Static compound bakes"). Only each file's actor table is
+/// <c>Phive/StaticCompoundBody</c> (<c>docs/formats/collision.md</c>, "Static compound bakes"). Only each file's actor table is
 /// read.
 /// </summary>
 public static class BakedCollision

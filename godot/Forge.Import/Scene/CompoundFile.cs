@@ -7,7 +7,7 @@ namespace OcarinaForge.Import;
 /// <summary>
 /// A static-compound collision file taken apart far enough to give it more bodies: the actor and body tables, the
 /// lookup table of actor hashes, and each compound's instances and search tree. Everything is checked as it is read,
-/// so a file laid out any other way is refused. <c>docs/formats.md</c>, "Static compound bakes", has the layout.
+/// so a file laid out any other way is refused. <c>docs/formats/collision.md</c>, "Static compound bakes", has the layout.
 /// </summary>
 /// <remarks>
 /// The actor and body records, the instance transforms, and the tree boxes were documented by ToxicToucan in

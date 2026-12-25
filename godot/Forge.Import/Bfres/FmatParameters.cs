@@ -1,6 +1,6 @@
 namespace OcarinaForge.Import;
 
-/// <summary>The settings and numbers of one version-10 material (docs/formats.md, "Tints"), by name hash.</summary>
+/// <summary>The settings and numbers of one version-10 material (docs/formats/materials-and-textures.md, "Tints"), by name hash.</summary>
 sealed class FmatParameters
 {
     readonly byte[] _data;

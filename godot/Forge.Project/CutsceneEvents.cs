@@ -37,7 +37,7 @@ public static class CutsceneEvents
 
     const string Talk = "EventTalkWithSpeakerName", TalkActor = "GameSystemActor", Requester = "EventRequestActor";
 
-    /// <summary>The game's events count 30 frames a second (<c>docs/formats.md</c>); the script takes its time from the cues, not from this.</summary>
+    /// <summary>The game's events count 30 frames a second (<c>docs/formats/cameras.md</c>); the script takes its time from the cues, not from this.</summary>
     const double Frames = 30;
 
     /// <summary>

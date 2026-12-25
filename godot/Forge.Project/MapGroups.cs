@@ -32,7 +32,7 @@ public static class MapGroups
 
     /// <summary>
     /// The actor of a place zone: a box that shows its place's name on a small card when the player walks into it and
-    /// names the place a save is made in (<c>docs/formats.md</c>, "A new map's place"). Its <c>Scale</c> is half the box.
+    /// names the place a save is made in (<c>docs/formats/new-maps.md</c>, "A new map's place"). Its <c>Scale</c> is half the box.
     /// </summary>
     public const string ZoneActor = "LocationArea";
 

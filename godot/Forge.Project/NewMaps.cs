@@ -57,7 +57,7 @@ public sealed record MapShell(string From, string Look);
 /// New maps: a copy of one of the game's maps, or a blank map made from a map that has no terrain. The game knows a
 /// map by a row of its map table, and a save records its map by the row's place in that table, which is sorted. A new
 /// map's name therefore sorts after every map the game has and every new map made before it, so that no save made
-/// earlier finds another map in its place. <c>docs/godot-project.md</c>, "New maps", has the rest.
+/// earlier finds another map in its place. <c>docs/features/new-maps.md</c>, "New maps", has the rest.
 /// </summary>
 public static class NewMaps
 {

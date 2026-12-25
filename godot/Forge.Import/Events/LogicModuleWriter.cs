@@ -16,7 +16,7 @@ public sealed record LogicNode(string Class, IReadOnlyList<(string Name, string 
 
 /// <summary>
 /// Writes a map's logic module (<c>Logic/&lt;name&gt;.logic.module.ainb</c>) from nothing: small ones, of nodes that take and
-/// give plain values and have no blackboard, commands or attachments. The layout is in <c>docs/formats.md</c>, "A logic
+/// give plain values and have no blackboard, commands or attachments. The layout is in <c>docs/formats/behaviour-and-logic.md</c>, "A logic
 /// module written from nothing".
 /// </summary>
 public static class LogicModuleWriter

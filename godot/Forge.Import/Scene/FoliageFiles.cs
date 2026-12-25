@@ -11,7 +11,7 @@ public readonly record struct FoliageInstance(int Species, Vec3 Position, double
 
 /// <summary>
 /// A <c>Foliage/Placement/Scene/&lt;map&gt;/&lt;banc&gt;.LowTree.flnt</c> file: the kinds of clump a map has and where
-/// each stands. <c>Ornament</c> files have the same layout. See <c>docs/formats.md</c>, "Foliage".
+/// each stands. <c>Ornament</c> files have the same layout. See <c>docs/formats/foliage.md</c>, "Foliage".
 /// </summary>
 public sealed class FoliagePlacementFile
 {

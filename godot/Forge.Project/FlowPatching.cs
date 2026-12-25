@@ -20,7 +20,7 @@ public sealed record AddAction(string Id, string Actor, string Action, IReadOnly
 public sealed record AddCheck(string Id, string Before, string Flag, string Then) : FlowOp(Id);
 
 /// <summary>
-/// What Longshot's flow patches do to a flow (its <c>docs/modding/files.md</c>, and <c>docs/formats.md</c>), for
+/// What Longshot's flow patches do to a flow (its <c>docs/modding/files.md</c>, and <c>docs/formats/event-flows.md</c>), for
 /// showing a result before an export and for checking one.
 /// </summary>
 public static class FlowPatching

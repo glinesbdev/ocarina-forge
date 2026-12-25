@@ -222,7 +222,7 @@ public static class ModOverlay
                 + "reads this mods folder has no flow patches.");
 
         // The project's changes to actors' behaviour trees go in as changed files of the actors' packs, by Longshot's
-        // pack-member rule. (An earlier export wrote them as a content module, which crashed the game: see formats.md.)
+        // pack-member rule. (An earlier export wrote them as a content module, which crashed the game: see docs/formats/behaviour-and-logic.md.)
         if (CharacterEdits.Changed(projectDir).Count > 0)
         {
             if (!current)

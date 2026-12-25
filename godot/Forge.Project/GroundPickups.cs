@@ -39,7 +39,7 @@ public sealed record GroundPickup(string Item, string Gyaml, string? Id = null, 
 /// A pickup names what it gives in its pack, never in its placement (<c>PouchContentParam.PouchActor</c>), so one for an
 /// item the game has none for is a new actor: Longshot's <c>actor()</c> copy of <c>Obj_Arrow_Fire</c>, the fire arrow's
 /// pickup, which has no behaviour of its own and gives <c>Item_Arrow_Fire</c> with the game's "Link holds it up" scene.
-/// The copy names the item instead, with the item's model, animations and parameter table (docs/formats.md, "Ground
+/// The copy names the item instead, with the item's model, animations and parameter table (docs/formats/ground-pickups.md, "Ground
 /// pickups").
 /// </remarks>
 public static class GroundPickups

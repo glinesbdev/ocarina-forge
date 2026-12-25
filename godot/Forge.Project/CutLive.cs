@@ -60,7 +60,7 @@ public static class CutLive
     public static string Flag(string key, string number) => $"{key}_{number}";
 
     /// <summary>
-    /// The tag with which the game's texts show a number flag, as its own have it (<c>docs/formats.md</c>): group 2, type 1, the
+    /// The tag with which the game's texts show a number flag, as its own have it (<c>docs/formats/texts-and-ui.md</c>): group 2, type 1, the
     /// flag's name with its length, no index, and a last byte that is 0 in every line someone says.
     /// </summary>
     public static string Tag(string flag)

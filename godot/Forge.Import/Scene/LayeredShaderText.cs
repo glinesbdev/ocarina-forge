@@ -2,7 +2,7 @@ namespace OcarinaForge.Import;
 
 /// <summary>
 /// Forge's own shader for a <see cref="MaterialMix"/>. The colour math follows what the game's compiled shaders do
-/// (docs/formats.md, "Model shaders"); light, wetness and normals are left to Godot. COLOR is
+/// (docs/formats/materials-and-textures.md, "Model shaders"); light, wetness and normals are left to Godot. COLOR is
 /// <see cref="ImportedPart.MixColours"/>. One shader serves every kind: a material only turns its own steps on, and
 /// the choice is the same for all of its pixels.
 /// </summary>

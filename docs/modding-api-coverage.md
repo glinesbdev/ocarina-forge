@@ -15,7 +15,7 @@ Everything about the API here is what its documentation and source say. Nothing 
 - The API has no function that runs an event call by its name. The closest thing is a [`flow` patch](https://git.magicbean.dev/MagicBeanDev/Longshot/src/branch/mod-api/docs/modding/files.md), which adds an action the flow already has, or a bool flag check, to a game flow. It changes what the game does, and gives Forge nothing to call.
 - Writes (flags, player, actors) are taken only in play. During an event or cutscene they write nothing and return `false` ([writes.md](https://git.magicbean.dev/MagicBeanDev/Longshot/src/branch/mod-api/docs/modding/writes.md#when-a-write-lands)). So a mod cannot use them in the middle of the flows these calls come from.
 - Script mods are a preview, and a build can lack a feature. A mod asks with `has("name")`.
-- The owner's installed `editor-mod` build `806715ede` is older. An earlier run recorded `has("world.ray")` false there ([formats.md](formats.md)). The functions below have not been checked against it.
+- The owner's installed `editor-mod` build `806715ede` is older. An earlier run recorded `has("world.ray")` false there ([formats.md](formats/lighting.md#what-longshot-has-said-not-re-checked-on-a-dump-here)). The functions below have not been checked against it.
 - Forge runs the flows in Godot, outside the game. An API function does not become available to Forge. What it gives Forge is a description of the behavior or the data behind it.
 
 ## Status
@@ -31,7 +31,7 @@ Everything about the API here is what its documentation and source say. Nothing 
 | Call | Steps | API | Gap | In Godot |
 | --- | --- | --- | --- | --- |
 | `EventQueryHavePlayedEvent` | 28 | **Yes.** `game.flags.get("HavePlayedEvent.<EventName>")` | Which case a played event takes is not verified | **Implemented** from the exported flag. Case 0 is taken as played |
-| `EventQueryIsGameDataBoolExp` | 692 | **Partly.** The flags an expression reads can be read one by one; `longshot/romfs` can read the list file | No function evaluates an expression, and the operators are not described | **Implemented.** The operators the flows use are [worked out](formats.md#game-data-flags), not measured |
+| `EventQueryIsGameDataBoolExp` | 692 | **Partly.** The flags an expression reads can be read one by one; `longshot/romfs` can read the list file | No function evaluates an expression, and the operators are not described | **Implemented.** The operators the flows use are [worked out](formats/flags.md#game-data-flags), not measured |
 | `EventExecuteProgressChallengeStep` | 280 | **Partly.** `flags.get` reads an enum flag | No mod writes an enum | **Implemented** as setting the enum to the step's hash. No progress notice, and no rules for finished quests |
 | `EventQueryIsBool` | 76 | **No** | A value of the running flow, not game data | **Implemented.** Case 0 is taken as true |
 | `EventTriggerSetEventBool` | 206 | **No** | Not a game data flag | Forge's own logic. What reads the value is not known |
@@ -99,5 +99,5 @@ Everything about the API here is what its documentation and source say. Nothing 
 
 - **Past events are plain flags,** and Forge now answers from them.
 - **Quest steps are enum flags,** which Forge now exports with the bool and int flags.
-- **Combined conditions are not covered by the API.** Forge worked the operators out from the dump's own expression names; see [formats.md](formats.md#game-data-flags).
+- **Combined conditions are not covered by the API.** Forge worked the operators out from the dump's own expression names; see [formats.md](formats/flags.md#game-data-flags).
 - **Most scene calls get no help from the API.** Their behavior has to be observed in the game and written for Godot.

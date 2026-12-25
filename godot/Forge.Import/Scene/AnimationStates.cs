@@ -6,7 +6,7 @@ namespace OcarinaForge.Import;
 /// </summary>
 public sealed record AnimationState(string Name, IReadOnlyList<string> Clips);
 
-/// <summary>Reads the states of an animation state file, <c>AS/&lt;name&gt;.root.asb.zs</c> (<c>docs/formats.md</c>, "Animation states").</summary>
+/// <summary>Reads the states of an animation state file, <c>AS/&lt;name&gt;.root.asb.zs</c> (<c>docs/formats/animations.md</c>, "Animation states").</summary>
 public static class AnimationStates
 {
     const int CommandSize = 0x30, NodeSize = 0x24, Clip = 3;

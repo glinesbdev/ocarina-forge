@@ -102,7 +102,7 @@ public sealed record PlacementMap(string Name, IReadOnlyList<MapPlacement> Place
 
     /// <summary>
     /// Whether a group's reference is a logic module inside the group, such as a boss room's warp, and not one of its
-    /// placements. Its number names the module alone (<c>docs/formats.md</c>, "Sub-modules").
+    /// placements. Its number names the module alone (<c>docs/formats/buildings-and-logic-groups.md</c>, "Sub-modules").
     /// </summary>
     public static bool IsModule(IReadOnlyDictionary<string, object?> reference) =>
         reference.GetValueOrDefault("Logic") is string;
