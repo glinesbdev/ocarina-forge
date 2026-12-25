@@ -3,6 +3,9 @@ namespace OcarinaForge.Project;
 /// <summary>Groups placements by area and pairs identical placements across the two ages.</summary>
 public sealed class MapAreas
 {
+    /// <summary>The part of a map's version for how its areas and placements are written.</summary>
+    public const string Version = "area-placements-14";
+
     public sealed record SharedActor(ActorPlacement Child, ActorPlacement Adult, string Area);
 
     static readonly Dictionary<string, string> HyruleLandmarks = new(StringComparer.OrdinalIgnoreCase)

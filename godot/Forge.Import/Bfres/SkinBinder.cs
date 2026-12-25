@@ -12,6 +12,12 @@ namespace OcarinaForge.Import;
 /// </summary>
 public static class SkinBinder
 {
+    /// <summary>
+    /// How a rigged model's skeleton, skin, and clips are written. A model a project holds from before this version
+    /// is imported again.
+    /// </summary>
+    public const string Version = "bfres-rig-binding-3";
+
     const double Grow = 3.0;
 
     public static void Apply(ImportedModel model)

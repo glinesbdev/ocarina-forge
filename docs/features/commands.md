@@ -11,6 +11,8 @@ The Windows editor is typically `Godot_v4.7.2-stable_mono_win64.exe`.
 Set `GODOT` or pass `--godot`.
 The first generate transcodes ASTC albedos and MaterialAlb and walks texture archives.
 The second generate skips outputs whose sources have not changed.
+A feature whose outputs are written differently raises only its own part of the version, a constant in its own file, and never another feature's.
+`ProjectPlan` joins the parts, and `VersionPartsTests` holds the joined texts and hashes.
 
 Linux, from the repo:
 

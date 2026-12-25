@@ -11,6 +11,9 @@ namespace OcarinaForge.Import;
 /// </summary>
 public static class BfresReader
 {
+    /// <summary>Goes into the version of a model with UVs, for where their origin is.</summary>
+    public const string UvVersion = "bfres-uv-origin-1";
+
     const int F32 = 0x0516, F32_2 = 0x0517, F32_3 = 0x0518, F32_4 = 0x0519;
     const int F16 = 0x050A, F16_2 = 0x0512, F16_4 = 0x0515;
     const int U8 = 0x0102, U8_2 = 0x0109, U8_4 = 0x010B, S8_2 = 0x0209, S8_4 = 0x020B;
