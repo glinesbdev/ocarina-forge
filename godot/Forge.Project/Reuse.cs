@@ -50,7 +50,7 @@ public sealed class Reuse
         if (Comparable && _existing.Files.TryGetValue(scene, out var entry) && entry is { Kind: "model", Version: { } version }
             && entry.Hash == SourceHash.Of(_dump, entry.Sources, version.Length == 0 ? null : version)
             && ModelFiles(scene, entry) is { } files && !Outdated(scene, entry, files)
-            && (!version.Contains(ProjectPlan.WaterVersion, StringComparison.Ordinal) || Present(ProjectPaths.WaterMaterial)))
+            && (!version.Contains(WaterSurface.Version, StringComparison.Ordinal) || Present(ProjectPaths.WaterMaterial)))
             kept = new KeptModel(entry.Hash, entry.Sources, files);
         _models.Add(gyaml, kept);
         return kept;

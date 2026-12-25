@@ -7,6 +7,9 @@ namespace OcarinaForge.Import;
 /// </summary>
 public static class TerrainMesh
 {
+    /// <summary>Added to a map's version when its terrain mesh is baked onto the ground, for how that mesh is made.</summary>
+    public const string BakedVersion = "baked-terrain-mesh-4";
+
     public const int Size = 257;
     const int HeightLog2 = 4;
     /// <summary>A stored grid goes this many samples past its tile on every side, over the tiles around it.</summary>

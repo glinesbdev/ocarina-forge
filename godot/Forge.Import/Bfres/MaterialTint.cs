@@ -8,6 +8,12 @@ namespace OcarinaForge.Import;
 /// </summary>
 public static class MaterialTint
 {
+    /// <summary>
+    /// How a model's colours and pictures are written. A model from before this version is imported again, whatever it is: its
+    /// project files do not say whether the game's own file has a tint.
+    /// </summary>
+    public const string Version = "bfres-tint-8";
+
     const ulong AlbedoSelect = 0x904FFCDCAE9E4A32;   // ns_albedo_select
     const ulong Graph = 0x0D8A1BD2BF2C9D42;          // ns_expression_evaluate_graph
     const ulong SurfaceGraph = 0x7F4CB29D66246452;   // ns_overwrite_surface_graph

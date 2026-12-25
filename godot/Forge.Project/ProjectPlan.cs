@@ -65,23 +65,20 @@ public static class ProjectPlan
 {
     public const string ImporterVersion = "godot-project-7";
 
-    /// <summary>
-    /// Writer versions in a map's hash. A map whose files are unchanged is not imported again, so a change to what a
-    /// map or its models are written as needs a new one here or a new importer version.
-    /// </summary>
-    public static readonly string[] MapVersions = ["area-placements-14", "area-placements-14|baked-terrain-mesh-4"];
-    internal const string WaterVersion = "bfres-water-surface-2";
-    /// <summary>
-    /// How a rigged model's skeleton, skin, and clips are written. A model a project holds from before this version
-    /// is imported again (see <see cref="Reuse"/>).
-    /// </summary>
-    public const string RigVersion = "bfres-rig-binding-3";
+    // Each feature holds its own part of a version in its own file, and the parts are only joined here, in a fixed
+    // order. A change raises the part of its own feature, never somebody else's: two branches that raise one part to
+    // the same next number merge without a conflict, and one of the two rebuilds is lost.
 
     /// <summary>
-    /// How a model's colours and pictures are written. A model from before this version is imported again, whatever it is: its
-    /// project files do not say whether the game's own file has a tint.
+    /// Writer versions in a map's hash: without and with a baked terrain mesh. A map whose files are unchanged is not
+    /// imported again, so a change to what a map or its models are written as needs its part raised.
     /// </summary>
-    public const string TintVersion = "bfres-tint-8";
+    public static readonly string[] MapVersions = [MapAreas.Version, Join(MapAreas.Version, TerrainMesh.BakedVersion)];
+
+    public static string RigVersion => SkinBinder.Version;
+    public static string TintVersion => MaterialTint.Version;
+
+    static string Join(params string?[] parts) => string.Join("|", parts.Where(part => part is not null));
 
     /// <summary>
     /// The texture paths a project has already given out, by source. Maps added later must not take them: a model
@@ -130,9 +127,9 @@ public static class ProjectPlan
                 if (source.Length > 0) sources.Add(source);
             var drawnParts = model.Parts.Where(ProjectPaths.Drawn).ToArray();
             bool hasUvs = drawnParts.Any(part => part.Uvs is { Count: > 0 } && part.Uvs.Count == part.Positions.Count);
-            string outputVersion = (hasUvs ? "bfres-uv-origin-1|" : "") + TintVersion;
-            if (Rigged(model)) outputVersion += "|" + RigVersion;
-            if (model.Parts.Any(part => part.Water || LegacyWaterName(part.Name) || LegacyWaterName(part.Material))) outputVersion += "|" + WaterVersion;
+            bool wet = model.Parts.Any(part => part.Water || LegacyWaterName(part.Name) || LegacyWaterName(part.Material));
+            string outputVersion = Join(hasUvs ? BfresReader.UvVersion : null, TintVersion,
+                Rigged(model) ? RigVersion : null, wet ? WaterSurface.Version : null);
             string hash = SourceHash.Of(dump, sources, outputVersion);
             var outputs = new List<PlannedOutput>
             {

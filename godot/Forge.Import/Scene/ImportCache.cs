@@ -12,6 +12,11 @@ public static class ImportCache
 {
     public const string Magic = "OFM1";
     public const int Version = 1;
+    /// <summary>
+    /// Only the viewer reads this cache; a made project does not. Raise it when what the cache stores changes, or how
+    /// the importer fills it, so that the viewer imports again. Do not raise it for how a project's files are written:
+    /// that has its own parts, joined in <c>ProjectPlan</c>.
+    /// </summary>
     public const string ImporterVersion = "godot-spike-22";
 
     public static string DefaultDirectory()
