@@ -88,6 +88,7 @@ internal sealed class CutsceneStage(string project)
     public static void Hide(Node root)
     {
         if (MapOf(root) is not { } map) return;
+        if (GameCutsceneScene.Is(root)) { GameCutsceneScene.Hide(root, map); return; }
         var taken = CutsceneScene.Performers(root).Select(node => node.GetMeta(CutsceneScene.HashMeta, "").AsString()).Where(hash => hash.Length > 0).ToHashSet();
         foreach (var (node, hash) in Actors(map))
             if (taken.Contains(hash.ToString("x16")) == node.Visible) node.Visible = !node.Visible;
@@ -282,6 +283,7 @@ internal sealed class CutsceneStage(string project)
             }
             players.Add(player);
         }
+        if (GameCutsceneScene.Is(root)) players.AddRange(GameCutsceneScene.Dress(root));
         if (players.Count == 0) return;
         if (root.GetNodeOrNull(Keeper) is not { } keeper)
         {

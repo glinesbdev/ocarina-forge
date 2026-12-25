@@ -38,6 +38,7 @@ public partial class CutscenesWorkspace : HSplitContainer
     readonly ForgeFooter _footer = new();
     readonly Label _status = ForgeUi.Hint("");
     readonly Label _use = ForgeUi.Hint("");
+    Control? _people, _more;
 
     readonly SubViewport _view = new()
     {
@@ -98,11 +99,12 @@ public partial class CutscenesWorkspace : HSplitContainer
     /// <summary>The editor's own undo, for what changes in the scene.</summary>
     public EditorUndoRedoManager? SceneUndo { get; set; }
 
-    Cutscene? Chosen => _chosen >= 0 && _chosen < _all.Count ? _all[_chosen] : null;
+    /// <summary>The mod's own cutscene that is chosen: none while one of the game's is.</summary>
+    Cutscene? Chosen => _game.Length == 0 && _chosen >= 0 && _chosen < _all.Count ? _all[_chosen] : null;
 
     /// <summary>The chosen cutscene's scene when the editor has it open, with its animation.</summary>
-    (Node3D Root, AnimationPlayer Player, Animation Animation)? Open => Chosen?.Timeline is { } timeline
-        && EditorInterface.Singleton.GetEditedSceneRoot() is Node3D root && root.SceneFilePath == timeline.Scene
+    (Node3D Root, AnimationPlayer Player, Animation Animation)? Open => (_game.Length > 0 ? GameCutsceneScene.PathOf(_game) : Chosen?.Timeline?.Scene) is { } scene
+        && EditorInterface.Singleton.GetEditedSceneRoot() is Node3D root && root.SceneFilePath == scene
         && CutsceneScene.PlayerOf(root) is { } player && CutsceneScene.AnimationOf(root) is { } animation ? (root, player, animation) : null;
 
     public override void _Ready()
@@ -116,6 +118,7 @@ public partial class CutscenesWorkspace : HSplitContainer
         foreach (var tool in new[] { _undo, _redo, _copy, _delete }) left.Tools.AddChild(tool);
         left.Content.AddChild(_scenes);
         left.Content.AddChild(_new);
+        foreach (var control in BuildGames()) left.Content.AddChild(control);
         AddChild(_heard);
         AddChild(left);
 
@@ -174,7 +177,7 @@ public partial class CutscenesWorkspace : HSplitContainer
         var tools = new HFlowContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
         foreach (var control in new Control[] { _at, _key, _cut, _line }) tools.AddChild(control);
         _edit.AddChild(tools);
-        var people = Row(_edit);
+        var people = _people = Row(_edit);
         people.AddChild(_who);
         people.AddChild(_made);
         people.AddChild(_addWho);
@@ -194,7 +197,7 @@ public partial class CutscenesWorkspace : HSplitContainer
         FlagSuggest.AttachNames(_who, "PerformerList", Candidates, () => { });
         _who.TextSubmitted += _ => Try(AddPerformer);
         _things.ItemSelected += index => Try(() => Pick((int)index));
-        _edit.AddChild(ForgeUi.Hint("The + button of the Animation panel below adds everything else: animations, turns, fades, sounds, flags, and Godot's own tracks."));
+        _edit.AddChild(_more = ForgeUi.Hint("The + button of the Animation panel below adds everything else: animations, turns, fades, sounds, flags, and Godot's own tracks."));
     }
 
     CutsceneTrackMenu? _menu;
@@ -203,6 +206,8 @@ public partial class CutscenesWorkspace : HSplitContainer
     List<CutsceneTrackMenu.Group> Offers()
     {
         if (Open is not { } open) return [];
+        if (_game.Length > 0)
+            return [new("Camera", "Camera", "Camera3D", [new("Key the shot's camera at this view", "Camera3D", "The game's camera of this shot is where the 3D view is, at the playhead.", () => KeyCamera(cut: false))])];
         CutsceneTrackMenu.Item Call(string name)
         {
             var method = CutsceneMethods.Of(name)!;
@@ -247,7 +252,11 @@ public partial class CutscenesWorkspace : HSplitContainer
     /// <summary>Looks for the Animation panel's + button, to offer there what a cutscene can do.</summary>
     void OfferInPanel() => (_menu ??= new CutsceneTrackMenu(Offers)).Attach();
 
-    public override void _ExitTree() => _menu?.Detach();
+    public override void _ExitTree()
+    {
+        _menu?.Detach();
+        FreeGameTools();
+    }
 
     Control BuildPreview()
     {
@@ -334,6 +343,7 @@ public partial class CutscenesWorkspace : HSplitContainer
     {
         OfferInPanel();
         Load();
+        LoadGames();
         ReadChanged();
         Rebuild();
         Picture();
@@ -363,8 +373,19 @@ public partial class CutscenesWorkspace : HSplitContainer
     {
         OfferInPanel();
         _shownAs = "";
+        if (GameCutsceneScene.Is(root))
+        {
+            Load();
+            LoadGames();
+            SetGame(GameCutsceneScene.NameOf(root!.SceneFilePath));
+            Surround();
+            Rebuild();
+            Callable.From(ShowPanel).CallDeferred();
+            return;
+        }
         if (!CutsceneScene.Is(root)) { if (_loaded && IsVisibleInTree()) Rebuild(); return; }
         Load();
+        SetGame("");
         int at = _all.FindIndex(scene => scene.Timeline?.Scene == root!.SceneFilePath);
         if (at >= 0) _chosen = at;
         Surround();
@@ -375,6 +396,13 @@ public partial class CutscenesWorkspace : HSplitContainer
 
     void Surround()
     {
+        if (_game.Length > 0)
+        {
+            if (Open is not { } game || _stage is not { } around) return;
+            around.MapNow = _source?.Map ?? "";
+            if (around.Show(game.Root, around.MapNow) is { Length: > 0 } missing) _status.Text = missing;
+            return;
+        }
         if (Chosen is not { } scene || Open is not { } open || _stage is not { } stage) return;
         stage.MapNow = scene.Map.Trim();
         if (stage.Show(open.Root, scene.Map.Trim()) is { Length: > 0 } matter) _status.Text = matter;
@@ -384,7 +412,7 @@ public partial class CutscenesWorkspace : HSplitContainer
 
     void Cast()
     {
-        if (Open is not { } open || _stage?.Miscast(open.Root).Count is null or 0) return;
+        if (_game.Length > 0 || Open is not { } open || _stage?.Miscast(open.Root).Count is null or 0) return;
         _status.Text = "Reading a performer's model from the game's files, which takes about a minute the first time. The editor waits until it is done.";
         // (after the words are drawn, and the editor is done with changing scenes)
         GetTree().CreateTimer(0.2).Timeout += () => Try(Recast);
@@ -430,6 +458,7 @@ public partial class CutscenesWorkspace : HSplitContainer
     /// <summary>The editor saved a scene: a cutscene's is read again and written for the mod.</summary>
     public void Saved(string path) => Try(() =>
     {
+        if (GameCutsceneScene.NameOf(path) is { Length: > 0 } game) { SavedGame(game, path); return; }
         if (!path.StartsWith(CutsceneScene.Folder, StringComparison.Ordinal)) return;
         Load();
         ReadScene(path);
@@ -459,8 +488,9 @@ public partial class CutscenesWorkspace : HSplitContainer
 
     void Choose(int index)
     {
-        if (index == _chosen) { OpenScene(); return; }
+        if (index == _chosen && _game.Length == 0) { OpenScene(); return; }
         Play(false);
+        SetGame("");
         _chosen = index;
         _shownAs = "";
         OpenScene();
@@ -534,6 +564,7 @@ public partial class CutscenesWorkspace : HSplitContainer
         _undone.Clear();
         _all = all;
         _chosen = choose;
+        SetGame("");
         Save();
         if (draw) Rebuild(); else Check();
         Picture();
@@ -595,11 +626,14 @@ public partial class CutscenesWorkspace : HSplitContainer
         _building = true;
         _scenes.Clear();
         foreach (var scene in _all) _scenes.AddItem(scene.Name.Trim().Length > 0 ? scene.Name : "(no name)");
-        if (_chosen >= 0 && _chosen < _all.Count) _scenes.Select(_chosen);
+        if (Chosen is not null) _scenes.Select(_chosen);
+        ListGames();
+        KeepGameTools();
         Clear(_about);
         _sceneError = null;
         _sceneNotes = null;
-        if (Chosen is { } chosen) _about.AddChild(BuildScene(chosen));
+        if (_game.Length > 0) _about.AddChild(BuildGame());
+        else if (Chosen is { } chosen) _about.AddChild(BuildScene(chosen));
         else
             _about.AddChild(ForgeUi.Hint("A cutscene is a scene whose timeline is Godot's Animation panel: camera, performers, lines, flags, sounds. Open the map it is to "
                 + "play in, then press New cutscene. A block or a script plays it in the game."));
@@ -722,6 +756,8 @@ public partial class CutscenesWorkspace : HSplitContainer
         _copy.Disabled = _delete.Disabled = Chosen is null;
         bool open = Open is not null;
         _edit.Visible = open;
+        // (of the game's own only the camera goes in the mod)
+        _cut.Visible = _line.Visible = _people!.Visible = _more!.Visible = _game.Length == 0;
         _save.Disabled = !open;
         _play.Disabled = !open;
         _time.Editable = open;
@@ -757,7 +793,7 @@ public partial class CutscenesWorkspace : HSplitContainer
                 {
                     double time = animation.TrackGetKeyTime(track, key);
                     if (type == Godot.Animation.TrackType.Animation)
-                        found.Add(new Thing(track, time, CutsceneMethods.Of("play_animation")!, [path.Split('/')[0], animation.AnimationTrackGetKeyAnimation(track, key).ToString()], path));
+                        found.Add(new Thing(track, time, CutsceneMethods.Of("play_animation")!, [path.Split('/')[_game.Length > 0 ? 1 : 0], animation.AnimationTrackGetKeyAnimation(track, key).ToString()], path));
                     else if (CutsceneMethods.Read(animation.TrackGetKeyValue(track, key)) is { } call) found.Add(new Thing(track, time, call.Method, call.Values));
                 }
             }
@@ -783,7 +819,8 @@ public partial class CutscenesWorkspace : HSplitContainer
         return line is not null ? $"{(line.Speaker.Length > 0 ? line.Speaker : "Someone")}: {(line.Text.Length > 0 ? line.Text : "...")}" : cue is not null ? CutsceneCues.Describe(cue) : thing.Method.Words;
     }
 
-    static string State(string animation) => animation.StartsWith(CutsceneScene.States + "/", StringComparison.Ordinal) ? animation[(CutsceneScene.States.Length + 1)..] : animation;
+    static string State(string animation) => new[] { CutsceneScene.States, GameCutsceneScene.Library }.FirstOrDefault(library => animation.StartsWith(library + "/", StringComparison.Ordinal)) is { } library
+        ? animation[(library.Length + 1)..] : animation;
 
     Thing? Picked => _picked is { } picked ? _shown.FirstOrDefault(thing => thing.Track == picked.Track && Math.Abs(thing.Time - picked.Time) < 0.0005) : null;
 
@@ -799,7 +836,7 @@ public partial class CutscenesWorkspace : HSplitContainer
     void BuildForm()
     {
         Clear(_form);
-        if (Picked is not { } thing || Open is not { } open) return;
+        if (_game.Length > 0 || Picked is not { } thing || Open is not { } open) return;
         var card = new ForgeCard(thing.Method.Words, editable: false) { Name = "Thing" };
         card.SetIcon(thing.Method.Icon, ForgeUi.Accent);
         // (what the owner has seen in the game, as they saw it)
@@ -997,6 +1034,21 @@ public partial class CutscenesWorkspace : HSplitContainer
             var was = animation.TrackGetKeyValue(track, key);
             _do.Add(manager => manager.AddDoMethod(animation, Godot.Animation.MethodName.TrackSetKeyValue, track, key, value));
             _undo.Add(manager => manager.AddUndoMethod(animation, Godot.Animation.MethodName.TrackSetKeyValue, track, key, was));
+        }
+
+        /// <summary>Gives a Bezier track other keys, all of them: one step for however many there are.</summary>
+        public void Keys(GameCutsceneScene.TrackKeys keys)
+        {
+            string name = $"tracks/{keys.Track}/keys";
+            var made = new Godot.Collections.Dictionary
+            {
+                ["times"] = keys.Keys.Select(key => (float)key.Time).ToArray(), ["points"] = keys.Keys.SelectMany(key => key.Value.AsGodotArray().Select(part => part.AsSingle())).ToArray(),
+                ["handle_modes"] = new int[keys.Keys.Count],
+            };
+            var was = animation.Get(name);
+            _do.Add(manager => { manager.AddDoProperty(animation, name, made); manager.AddDoMethod(animation, Resource.MethodName.EmitChanged); });
+            // (undone from the last to the first)
+            _undo.Add(manager => { manager.AddUndoProperty(animation, name, was); manager.AddUndoMethod(animation, Resource.MethodName.EmitChanged); });
         }
 
         public void Remove(int track, double time)
@@ -1241,6 +1293,7 @@ public partial class CutscenesWorkspace : HSplitContainer
     /// <summary>Keys the cutscene's camera at the playhead where the 3D tab's view is.</summary>
     public void KeyCamera(bool cut) => Try(() =>
     {
+        if (_game.Length > 0) { KeyShot(whole: false); return; }
         if (Open is not { } open) throw new InvalidOperationException("Open the cutscene's timeline first.");
         double at = Now;
         var animation = open.Animation;
@@ -1417,6 +1470,7 @@ public partial class CutscenesWorkspace : HSplitContainer
     public override void _Process(double delta)
     {
         if (_stage?.Loading == true && _stage.Step(EditorInterface.Singleton.GetEditedSceneRoot())) { Cast(); Picture(); }
+        MakeOn();
         if ((_sinceMoved += delta) > 0.1) { _sinceMoved = 0; Try(Moved); }
         if (!IsVisibleInTree()) return;
         if ((_sinceLook += delta) > 0.25) { _sinceLook = 0; Things(); Behind(); }
@@ -1443,7 +1497,8 @@ public partial class CutscenesWorkspace : HSplitContainer
         if (open is { } shown)
             view = live ? EditorView(shown.Root) : CutsceneScene.CameraAt(shown.Root, shown.Animation, time) is { } camera
                 ? CutsceneScene.View(shown.Root.GlobalTransform.AffineInverse() * camera.GlobalTransform, camera.Fov) : null;
-        string why = Chosen is null ? "No cutscene is chosen." : open is null ? "Open its timeline to see it here." : view is null ? "The scene has no camera." : "";
+        SayShot(time);
+        string why = _making is not null ? "It is made from the game's files. See the line below the list." : Chosen is null && _game.Length == 0 ? "No cutscene is chosen." : open is null ? "Open its timeline to see it here." : view is null ? "The scene has no camera." : "";
         _nothing.Text = why;
         _camera.Visible = why.Length == 0;
         if (open is { } there && view is { } now)

@@ -567,6 +567,18 @@ About a dozen of the game's own steps change nothing but the angle (`Dm_WaterTem
 
 `Player_Event` is Link. Who is not in an event stands frozen while it runs (seen with Link in a mod's cutscene that did not name him, 2026-12-24). The game's events put him in with a call of the flow `Common`, entry point `AirStartUp` (87 calls; 140 rows have `Common` in `SubFlowList`). It asks for his state (`EventQueryCheckPlayerState`), and then he waits on his feet (`EventPlayerWait`), stops in the air (`EventPlayerStopInAir`) or only takes part (`EventTriggerParticipateEvent`). Forge's cutscenes make the same call, and Link moves in them (seen by the owner, 2026-12-24).
 
+### How the game's own cutscenes are put together
+
+Read from the 1.1.0 dump on 2026-12-24, for showing them in Godot. 82 of its 261 event files with a timeline cut between the cameras of a [camera file](#camera-animations-camerabfres).
+
+- **Time** is in frames, **60 a second**, on the event's timeline (`Event/EventFlow/<name>.bfevfl.zs`).
+- **Its zero:** every place in a cutscene is counted from `EventBaseWorldPos` of `Event/EventSetting/EventSettingComponent/GameEventBaseSetting/<name>.game__event__GameEventBaseSetting.bgyml`. The map is in `MayaLocationParam` / `BancParamName` of the same file. Two of the 82 have no place (`Dm_FinalBattle_BossIn`, `Dm_InsideGanonCastle_BossOut`). The 82 play in 27 maps.
+- **The camera:** each `EventMoveCameraAnimationInstructions` shows one shot of the camera file, by `SceneName` (a few events write the name with `.camera` behind it). Of 967 such steps 4 show a shot again. A step is mostly a frame longer than its shot.
+- **Who is in it:** an actor of the timeline whose `UseEventModelAnime` names a clip set, by the second-last part of its path: `Model/<set>.anim.bfres.zs`. `EventPlayASForTimeline` plays one of its clips: `ASName` without `AS-` in front (164 of 2,668 name one that the set does not have). The clip's `Root` bone has where they are. An actor with `Position` and `Rotation` stands there instead, in the map's coordinates when `IsWorld` is true. The angles are in degrees, about x, then y, then z, as a placement's are: the paintings around the room of `Dm_ForestTemple_BossOut` face its middle only so. `Player_Event` and `Dm_Player_Child_Op` are Link and have no model of their own.
+- **When they are seen:** Forge shows an actor while a clip of theirs runs, and hides them at `EventGoOffstageForUser`. The first is inferred from how the shots look, not read from a file.
+- **Lines:** `EventStartVoice` has the text (`MessageId`, `EventFlowMsg/<name>:<label>`) and who says it (`Speaker`, whose name is the text `ActorMsg/Npc:<Speaker>_Name`). 358 of the 939 have an empty text: a breath or a shout.
+- **Fades:** `EventEventFadeInForTimeline` and `EventEventFadeOutForTimeline`, `Color` 0 for black and 1 for white.
+
 ### Numbers in a text
 
 **A number in a text** is tag group 2, type 1: u16 length and the flag's ASCII name, `FF FF` (no index), and a last byte that is 0 in spoken lines and 1 in the screens' texts, as in `MiniGame_Score_ForMessage`.
@@ -1197,6 +1209,44 @@ Checked the same way for a game model, clips and a flag given together (2026-12-
 **A model's own name.** A BFRES keeps its file's name in itself, `<project>.<fmdb>`: the header's string pointer at `+0x20`, and at `+0x10` the offset of its characters (the pointer + 2). In all 6,253 models that `ActorInfo` rows name it is exactly the file's name, and no other pointer of the file's structures names that string. Longshot gives its skins' copies a new one. Forge's copy of a model first kept the game's: pots and Fado were drawn with it, in maps where nothing loads the game's own model, but chests `Obj_TBox_A_01` stayed the game's in Kokiri Forest, where `Obj_TBox_A_01_NoBake` loads the original. That was not why they did (see "An actor's files in other actors' packs"). Forge makes the project's part of the copy's name its own all the same, of the same length, in place, as Longshot does.
 
 **Props baked into the maps.** Over every map, each prop is either always in the map's `StaticCompoundBody` or never: pots (`Obj_Pot_A_*`, 564 placements) never, and chests, doors, signs and pushed blocks always, though some of those move. Which of the two shapes the game then uses is not known.
+
+## Camera animations (.camera.bfres)
+
+`CameraAnimation/<name>.camera.bfres.zs` has the cameras of a cutscene: 236 files with 1,290 shots in the 1.1.0 dump, read and written again on 2026-12-24 (`Forge.Import/Bfres/CameraFile.cs`). It is an FRES of version 10 with scenes (`FSCN`) and no models. Offsets are from the start of the file.
+
+| Offset | Field |
+| --- | --- |
+| `+0x18` | u32, where `_RLT` is |
+| `+0x1C` | u32, the file's size |
+| `+0x98` | the array of `FSCN`, 0x60 bytes each. 0 in 49 files, which hold another file instead (pointer at `+0xB8`) |
+
+An `FSCN` is a shot: its name at `+0x08` and its one camera, an `FCAM`, at `+0x18`. The `FCAM`:
+
+| Offset | Field |
+| --- | --- |
+| `+0x04` | u16 flags. `0x100`: the camera has angles, else a point it looks at. `0x400` is always there (perspective). `0x004`: loops |
+| `+0x08`, `+0x10`, `+0x18` | the name, the curves, the base values |
+| `+0x30` | i32, the frames, 60 a second |
+| `+0x3A` | u8, how many curves |
+
+**The base values** are 11 floats, which stand for what has no curve: near, far, aspect, the vertical angle in radians, the place (x, y, z), then the angles in radians or the point looked at (x, y, z), and a lean. The angles turn about y, then x, then z, and the camera looks along its own -z: they are a Godot `Camera3D`'s `rotation` as it is. The lean is the camera's own turn about z, and counts only with a point. 754 shots have angles and 536 a point.
+
+**A curve** is 0x30 bytes:
+
+| Offset | Field |
+| --- | --- |
+| `+0x00`, `+0x08` | its frames, its keys |
+| `+0x10` | u16 flags. Bits 0-1 the frames' type (1: u16 in 32nds of a frame, 2: u8), bits 2-3 the keys' (0: float, 1: u16, 2: u8), `0x400`: the frames have the scale at `+0x20` |
+| `+0x12` | u16, how many keys |
+| `+0x14` | i32, which base value, as a byte offset |
+| `+0x18`, `+0x1C` | float, the first and last frame |
+| `+0x20`, `+0x24`, `+0x28` | float, the frames' scale, the values' scale, the values' offset |
+
+All 5,279 are cubic, with a value and a slope for each frame in it (Hermite). When the keys are whole numbers, two floats come before them: the slopes' scale and offset. **A corner is two keys on one frame** with the same value and two slopes, 36,972 times. Never do two on one frame have other values.
+
+**`_RLT`** ends the file: the magic, its own offset, the number of sections (6) and 0, then 24 bytes for each section (a pointer, the offset, the size, the first entry, the number of entries) and 8 for each entry (u32 position, u16 structs, u8 pointers in each, u8 other words between). **Every pointer has to be in it.** The first section is the file's data, so what is added goes before the table and makes that section longer. In 78 files the last section has the file it holds, with a pointer of its own.
+
+**Writing one:** Forge changes only the curves that are to be changed. A key that stays keeps its bytes. A curve with as many keys as before is written where it was; one with more or fewer gets new arrays before a moved `_RLT`, and so does a value that had no curve. Checked on every file of the dump with 2,892 changes: the changed values read back, nothing else differs, and a [Longshot asset patch](https://git.magicbean.dev/MagicBeanDev/Longshot/src/branch/main/docs/modding/files.md#asset-patches) gives the same file. The patch has a median of 121 bytes. Longshot's own builder (nightly-1759) makes the same file of such a patch as Forge does. **Seen in the game** (owner, 2026-12-24, nightly-1759): the first shot of `Dm_Kokiri_0030` held at one view, in a file that grew by 120 bytes, so its `_RLT` was a moved one. A shot that moves by changed keys was not seen yet.
 
 ## Longshot's static mesh (.lsmesh)
 

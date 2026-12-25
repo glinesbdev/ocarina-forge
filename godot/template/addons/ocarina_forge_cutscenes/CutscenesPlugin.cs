@@ -42,7 +42,12 @@ public partial class CutscenesPlugin : EditorPlugin
 
     void Showing(Node? root)
     {
-        if (_tools is not null) _tools.Visible = CutsceneScene.Is(root);
+        if (_tools is not null)
+        {
+            _tools.Visible = CutsceneScene.Is(root) || GameCutsceneScene.Is(root);
+            // (a shot of the game's is one view after another: it cuts to the next shot)
+            _tools.GetNode<Button>("CutView").Visible = CutsceneScene.Is(root);
+        }
         _workspace?.Showing(root);
     }
 

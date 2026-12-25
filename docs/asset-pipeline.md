@@ -58,7 +58,7 @@ A mesh whose weights cannot be read is not bound to the skeleton. The build log 
 
 A clip whose rotation mode is 2 holds angles on most bones and quaternions on those with bone flag `0x100000`; the reader took the angles for quaternions until 2026-12-24, which bent the bones of 6,216 clips (Link stood curled up). Models with clips from before are imported again (`RigVersion` 3).
 
-FSKA clips land on an `AnimationPlayer` at 30 frames per second. That rate was not measured on a retail file. Loop follows flags bit 2. Cubic keys are sampled as Hermite and Godot then plays those samples linearly. `AnimationLocator` also opens `Model/<project>.anim.bfres` from the actor's `AnimationRef`, from the model name, from the actor name, and from those names plus `_Animation`. Tracks bind by bone name. Child Epona drops retargeted adult projects and adds `Dm_MelodyGet_Epona_Animal_Horse_Epona_Child`. The retarget scale in the child component is recorded and not applied. `romfs/AS/*.root.asb.zs` is not parsed. `Model/<X>_Animation.Skeleton.bfres` is not opened. `FMAA`, `FSHU`, bone visibility, and shape curves are not read.
+FSKA clips land on an `AnimationPlayer` at 60 frames per second (`ActorAnimations.Fps`, measured on 2026-12-19). The clips of the game's cutscenes agree: 2,361 of 2,504 run as many frames as their step on the event's timeline, which counts 60 a second, or one less. Loop follows flags bit 2. Cubic keys are sampled as Hermite and Godot then plays those samples linearly. `AnimationLocator` also opens `Model/<project>.anim.bfres` from the actor's `AnimationRef`, from the model name, from the actor name, and from those names plus `_Animation`. Tracks bind by bone name. Child Epona drops retargeted adult projects and adds `Dm_MelodyGet_Epona_Animal_Horse_Epona_Child`. The retarget scale in the child component is recorded and not applied. `romfs/AS/*.root.asb.zs` is not parsed. `Model/<X>_Animation.Skeleton.bfres` is not opened. `FMAA`, `FSHU`, bone visibility, and shape curves are not read.
 
 ## Actors and the field
 
@@ -81,7 +81,7 @@ The map plan also tracks Hyrule Field's stitched navigation bakes and their Godo
 - A file whose shape tables do not confirm the palette has its skin index chosen by a score. A reading that does not move the sampled bones can win while the mesh still sits on the wrong bone. No model in the dump is in that case. `skin-check` passing is not a look at the mesh.
 - `.bfres.mc` models are not read.
 - Importer ids are `godot-project-7` (manifest) and `godot-spike-22` (viewer cache). A skin or mesh change that forgets to bump the id, or an output version in `ProjectPlan`, leaves the previous Godot files in place. Every model carries `ProjectPlan.TintVersion` and rigged ones `ProjectPlan.RigVersion`, and a build imports the ones from before it again without rewriting their maps.
-- Playback at 30 fps, linear samples of cubic curves, and the dropped retarget scale will drift from the game on a long clip.
+- Linear samples of cubic curves and the dropped retarget scale will drift from the game on a long clip.
 - The stem search opens at most eight files. A shared albedo whose name shares no 6-character stem still misses.
 - Terrain size is capped at a long edge of 1024. The in-game textures are larger.
 
