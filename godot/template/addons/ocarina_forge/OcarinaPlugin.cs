@@ -16,6 +16,7 @@ public partial class OcarinaPlugin : EditorPlugin
     Control? _prefabs;
     Control? _flags;
     Control? _talk;
+    ActorInspector? _inspector;
     MapOpenDock? _maps;
     MapAddDock? _add;
     DialogWorkspace? _dialog;
@@ -277,8 +278,9 @@ public partial class OcarinaPlugin : EditorPlugin
             AddControlToDock(DockSlot.RightUl, _library);
             _prefabs = DockScroll.Around(new PrefabDock { UndoRedo = GetUndoRedo() });
             AddControlToDock(DockSlot.RightUl, _prefabs);
-            _flags = DockScroll.Around(new FlagDock { Name = "Flags", UndoRedo = GetUndoRedo() });
+            _flags = DockScroll.Around(new FlagDock { Name = "Flags" });
             AddControlToDock(DockSlot.RightUl, _flags);
+            AddInspectorPlugin(_inspector = new ActorInspector { UndoRedo = GetUndoRedo() });
             _talk = new ConversationDock { Name = "Talk" };
             AddControlToDock(DockSlot.RightUl, _talk);
             // The Dialog tab beside 2D, 3D and Script.
@@ -521,6 +523,8 @@ public partial class OcarinaPlugin : EditorPlugin
         _maps = null;
         _add?.Close();
         _add = null;
+        if (_inspector is not null) RemoveInspectorPlugin(_inspector);
+        _inspector = null;
 #pragma warning disable CS0618
         if (_dock is not null) RemoveControlFromDocks(_dock);
         if (_library is not null) RemoveControlFromDocks(_library);

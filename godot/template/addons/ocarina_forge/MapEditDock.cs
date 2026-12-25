@@ -1,4 +1,3 @@
-using System.Globalization;
 using System.Text.RegularExpressions;
 using Godot;
 using OcarinaForge.Import;
@@ -6,7 +5,10 @@ using OcarinaForge.Project;
 
 namespace OcarinaForge.Generated;
 
-/// <summary>The dock's tools for an actor's parameters, links, and rails, and for the game's rails.</summary>
+/// <summary>
+/// The dock's tools for the game's rails and who walks them. An actor's own settings are in the Inspector
+/// (<see cref="ActorInspector"/>).
+/// </summary>
 [Tool]
 public partial class MapEditDock : VBoxContainer
 {
@@ -22,16 +24,11 @@ public partial class MapEditDock : VBoxContainer
     public override void _Ready()
     {
         if (GetChildCount() > 0) return;
-        AddChild(new Label { Text = "Selected actors and rails" });
-        Button("Edit actor parameters", "Copies the game's parameters onto the actor, to edit under Metadata.",
-            selected => EditParameters(selected));
-        Button("Link first actor to second", "Select the actor, then the place or actor it goes to.", Link);
-        Button("Follow the selected rail", "Select the actors and one rail (a Path3D).", Follow);
+        AddChild(new Label { Text = "Rails" });
         Button("Show this map's rails", "Adds the game's rails of the open map, under Rails.", _ => ShowRails());
         _walk = Button(Preview, "Walks a stand-in along the rail of every actor linked to one, and of the game's "
             + "walkers. Select actors or rails to see only theirs. Nothing is saved.", TogglePreview);
         AddSpeed();
-        AddChild(new DropPicker { UndoRedo = UndoRedo });
         AddChild(_status);
     }
 
@@ -115,123 +112,6 @@ public partial class MapEditDock : VBoxContainer
         node is Node3D && (node.SceneFilePath.StartsWith("res://models/", StringComparison.Ordinal)
             || OwnProps.IdOf(node.SceneFilePath) is not null);
 
-    void EditParameters(Node[] selected)
-    {
-        // A prefab's part has settings whether it shows a model or is a marker.
-        var actors = selected.Where(node => IsActor(node) || node.HasMeta(PrefabPlacer.SourceMeta)).ToArray();
-        if (actors.Length == 0)
-        {
-            _status.Text = "Select an actor in a map's Actors scene.";
-            return;
-        }
-        var maps = ActorMaps.Open(ProjectSettings.GlobalizePath("res://"));
-        var lines = new List<string>();
-        foreach (var node in actors)
-        {
-            // An actor both ages share has a placement, and parameters, for each.
-            string[] ages = node.HasMeta("ocarina_child_hash") && node.HasMeta("ocarina_adult_hash")
-                ? ["child", "adult"] : [""];
-            foreach (string age in ages)
-            {
-                string meta = age.Length == 0 ? MapEdits.ParametersMeta : MapEdits.AgeParametersMeta(age);
-                if (node.HasMeta(meta))
-                {
-                    lines.Add($"{node.Name}: edit {meta} under Metadata in the Inspector.");
-                    continue;
-                }
-                var original = maps.PrefabSource(node) ?? maps.Placement(node, age);
-                var parameters = original is null ? null : PlacementParameters.Of(original);
-                Set(node, meta, MapEdits.ToVariant(parameters
-                    ?? (IReadOnlyDictionary<string, object?>)new Dictionary<string, object?>()),
-                    "Edit actor parameters");
-                if (parameters is { Count: > 0 })
-                    lines.Add($"{node.Name}: {parameters.Count} parameters. Edit {meta} under Metadata in the "
-                        + "Inspector.");
-                else
-                {
-                    string used = maps.Examples(node.SceneFilePath);
-                    lines.Add($"{node.Name}: it has no parameters. Add entries to {meta} under Metadata. "
-                        + (used.Length > 0 ? $"Other placements of this actor use: {used}." : ""));
-                }
-            }
-        }
-        _status.Text = string.Join("\n", lines);
-    }
-
-    void Link(Node[] selected)
-    {
-        if (selected.Length != 2 || !selected.All(IsActor))
-        {
-            _status.Text = "Select two actors: first the one that links, then the one it links to.";
-            return;
-        }
-        Refer(selected[0], MapEdits.LinkMeta, selected[1], "Link actors");
-        var maps = ActorMaps.Open(ProjectSettings.GlobalizePath("res://"));
-        string? from = maps.Placement(selected[0])?.Source, to = maps.Placement(selected[1])?.Source;
-        _status.Text = $"{selected[0].Name} links to {selected[1].Name}. Remove the entry under Metadata to undo it."
-            + (from is null || to is null ? " Both must end up in the same map file."
-                : from == to ? ""
-                : $" It will not be exported: the first is in {File(from)} and the second in {File(to)}, and a link "
-                    + "stays within one file.");
-    }
-
-    void Follow(Node[] selected)
-    {
-        var rails = selected.OfType<Path3D>().ToArray();
-        var actors = selected.Where(IsActor).ToArray();
-        if (rails.Length != 1 || actors.Length == 0 || actors.Length + 1 != selected.Length)
-        {
-            _status.Text = "Select one rail (a Path3D) and the actors that follow it. Both must be in one scene.";
-            return;
-        }
-        foreach (var actor in actors) Refer(actor, MapEdits.RailMeta, rails[0], "Follow a rail");
-        var maps = ActorMaps.Open(ProjectSettings.GlobalizePath("res://"));
-        var moving = actors.Where(actor => maps.Placement(actor)?.Source is { } bank
-            && !bank.Contains("_Static", StringComparison.Ordinal)).Select(actor => actor.Name.ToString()).ToArray();
-        _status.Text = $"Set {actors.Length} actor{(actors.Length == 1 ? "" : "s")} to follow {rails[0].Name}. "
-            + (moving.Length == 0 ? "Only actors of the map's static file can follow a rail."
-                : $"Not exported for {string.Join(", ", moving)}: only actors of the map's static file can follow a "
-                    + "rail.");
-        foreach (var actor in actors)
-        {
-            string gyaml = maps.Placement(actor)?.Gyaml ?? actor.SceneFilePath.GetFile().GetBaseName();
-            if (maps.Schedules.Read(gyaml).Walking == RailWalking.Never)
-                _status.Text += $"\n{actor.Name} will not walk it in the game: its schedule never walks a rail. "
-                    + maps.Schedules.HowToWalk(gyaml);
-        }
-    }
-
-    static string File(string bank) => bank[(bank.LastIndexOf('/') + 1)..];
-
-    /// <summary>Adds a node path to the actor's list of them.</summary>
-    void Refer(Node actor, string meta, Node target, string action)
-    {
-        var path = actor.GetPathTo(target);
-        var list = new Godot.Collections.Array();
-        if (actor.HasMeta(meta))
-        {
-            var had = actor.GetMeta(meta);
-            if (had.VariantType == Variant.Type.Array) list.AddRange(had.AsGodotArray());
-            else list.Add(had);
-        }
-        // A rail replaces the one of its kind in the game, so following again replaces the choice.
-        if (meta == MapEdits.RailMeta) list.Clear();
-        if (!list.Any(item => item.AsString() == path.ToString())) list.Add(path);
-        Set(actor, meta, list.Count == 1 ? list[0] : list, action);
-    }
-
-    void Set(Node node, string meta, Variant value, string action)
-    {
-        if (UndoRedo is null) return;
-        UndoRedo.CreateAction(action);
-        UndoRedo.AddDoMethod(node, GodotObject.MethodName.SetMeta, meta, value);
-        if (node.HasMeta(meta)) UndoRedo.AddUndoMethod(node, GodotObject.MethodName.SetMeta, meta, node.GetMeta(meta));
-        else UndoRedo.AddUndoMethod(node, GodotObject.MethodName.RemoveMeta, meta);
-        UndoRedo.CommitAction();
-        // Shows the new metadata.
-        EditorInterface.Singleton.InspectObject(node);
-    }
-
     void ShowRails()
     {
         var map = EditorInterface.Singleton.GetEditedSceneRoot();
@@ -284,6 +164,9 @@ internal sealed class ActorMaps
         return found;
     }
 
+    /// <summary>The dump, with the project's own new maps.</summary>
+    public DumpFolder Dump => _dump;
+
     /// <summary>The actors' schedules, with the project's edits of them.</summary>
     public ProjectSchedules Schedules { get; }
 
@@ -302,7 +185,23 @@ internal sealed class ActorMaps
     {
         _dump = dump;
         _banks = banks;
+        _projectDir = projectDir;
+        _prefabs = new PrefabPlacements(dump);
         Schedules = new ProjectSchedules(dump, projectDir);
+    }
+
+    readonly string _projectDir;
+    readonly PrefabPlacements _prefabs;
+    readonly Dictionary<string, string[]?> _sources = new(StringComparer.Ordinal);
+    readonly Dictionary<string, IReadOnlyDictionary<string, object?>> _examples = new(StringComparer.Ordinal);
+
+    /// <summary>The placement files of an open scene's map, or null for a scene of no one map, such as a shared one.</summary>
+    public string[]? SourcesOf(Node scene)
+    {
+        if (!_sources.TryGetValue(scene.SceneFilePath, out var found))
+            _sources.Add(scene.SceneFilePath, found = Banc(_projectDir, scene) is { } banc
+                ? [.. FieldLoader.PlacementSources(_dump, banc).Select(source => source.Path)] : null);
+        return found;
     }
 
     public static ActorMaps Open(string projectDir)
@@ -360,23 +259,21 @@ internal sealed class ActorMaps
     public ActorPlacement? PrefabSource(Node node) => node.HasMeta(PrefabPlacer.SourceMeta)
         && PrefabStamps.TryParseSource(node.GetMeta(PrefabPlacer.SourceMeta).AsString(), out string bank,
             out ulong hash)
-            ? new PrefabPlacements(_dump).Find(bank, hash,
+            ? _prefabs.Find(bank, hash,
                 node.GetMeta(PrefabPlacer.ActorMeta, "").AsString(), out _)
             : null;
 
-    /// <summary>The parameters other placements of a model's actor have, each with one value.</summary>
-    public string Examples(string scene)
+    /// <summary>The parameters the maps' placements of a model's actor have, each with one of its values.</summary>
+    public IReadOnlyDictionary<string, object?> Examples(string scene)
     {
+        if (_examples.TryGetValue(scene, out var known)) return known;
         var found = new SortedDictionary<string, object?>(StringComparer.Ordinal);
         foreach (string bank in _banks)
             foreach (var placement in Read(bank).Where(item => ProjectPaths.ModelScene(item.Gyaml) == scene))
                 foreach (var (key, value) in PlacementParameters.Of(placement) ?? new Dictionary<string, object?>())
                     found.TryAdd(key, value);
-        return string.Join(", ", found.Take(20).Select(pair => $"{pair.Key} (such as {Text(pair.Value)})"));
-
-        static string Text(object? value) => value is IList<object?> list
-            ? "[" + string.Join(", ", list.Select(Text)) + "]"
-            : Convert.ToString(value, CultureInfo.InvariantCulture) ?? "";
+        _examples.Add(scene, found);
+        return found;
     }
 
     /// <summary>A node for each rail of a map's files that the map does not show yet.</summary>

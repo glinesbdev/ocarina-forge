@@ -188,7 +188,7 @@ public sealed class ProjectFlagsTests : IDisposable
             "--template", ProjectScaffold.FindTemplate(null), "--map", Bank));
         ProjectFlags.Put(_project, new ProjectFlag("My_Flag"));
 
-        // The metadata as the Flags dock sets it.
+        // The metadata as the Inspector sets it.
         File.WriteAllText(Path.Combine(_project, "edit.gd"), $$"""
             extends SceneTree
 

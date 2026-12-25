@@ -147,8 +147,8 @@ internal sealed class MapEdits(DumpFolder dump, bool removeActors, bool gameFile
                     ? item.AsString() : "";
                 var target = named.Length == 0 ? null : node.GetNodeOrNull(new NodePath(named));
                 if (target is null || (rail && target is not Path3D))
-                    warnings.Add($"{path}: {meta} does not lead to {(rail ? "a rail (a Path3D)" : "an actor")} of "
-                        + "this map, so it is not exported.");
+                    warnings.Add($"{path}: {(rail ? "the rail it follows is no rail (a Path3D)" : "what it links to is no actor")} of "
+                        + "this map, so that is not exported. Choose another in the Inspector, under Connections.");
                 else
                     _references.Add(new Reference(Key(map, node), Key(map, target), rail, path,
                         node.SceneFilePath.GetFile().GetBaseName()));

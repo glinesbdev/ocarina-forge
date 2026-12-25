@@ -620,7 +620,7 @@ internal static class LongshotExport
             if (valid.Length == 1) original = valid[0];
             else
             {
-                var named = valid.Where(instance => OriginalName(instance.Node, actor)).ToArray();
+                var named = valid.Where(instance => instance.Node.Name == OriginalName(instance.Node, actor)).ToArray();
                 if (named.Length != 1)
                 {
                     warnings.Add($"{age}: keep the original name when duplicating placement 0x{hash:x16}.");
@@ -656,13 +656,6 @@ internal static class LongshotExport
                 if (edited.ContainsKey(group.Key) || local.Contains(group.Key)) changes.Present(bank, actor.Hash);
                 else if (shown && group.Count() == 1) changes.Absent(bank, actor);
             }
-        }
-
-        bool OriginalName(Node3D node, ActorPlacement actor)
-        {
-            string canonical = node.GetMeta("ocarina_child_hash", "").AsString().TrimStart('0');
-            if (canonical.Length == 0) canonical = $"{actor.Hash:x}";
-            return node.Name == $"{ProjectPaths.Safe(actor.Gyaml)}_{canonical}";
         }
 
         void Visit(Node node, Transform3D parent, string path, string prefab)
@@ -882,8 +875,16 @@ internal static class LongshotExport
         }
     }
 
+    /// <summary>The name the import gave the node of a placement. A duplicate gets another.</summary>
+    internal static string OriginalName(Node node, ActorPlacement actor)
+    {
+        string canonical = node.GetMeta("ocarina_child_hash", "").AsString().TrimStart('0');
+        if (canonical.Length == 0) canonical = $"{actor.Hash:x}";
+        return $"{ProjectPaths.Safe(actor.Gyaml)}_{canonical}";
+    }
+
     /// <summary>Whether Forge wrote a placement identity on this instance. A pasted or duplicated actor keeps it.</summary>
-    static bool HasRecordedHash(Node node) => node.HasMeta("ocarina_hash") || node.HasMeta("ocarina_child_hash")
+    internal static bool HasRecordedHash(Node node) => node.HasMeta("ocarina_hash") || node.HasMeta("ocarina_child_hash")
         || node.HasMeta("ocarina_adult_hash");
 
     /// <summary>

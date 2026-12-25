@@ -22,6 +22,30 @@ Read on 2026-11-29 from the 160 `Banc/*/*.bcett.byml.zs` files of the dump in us
   Longshot's `set` with `rail` or `link` raises it to reach what is named, and never lowers it (`patch/apply.rs`, `reach`; a curve is sampled 16 times a span).
   A `rails` patch changes no placement's radius.
 
+## What a Dynamic can hold
+
+Read on 2026-12-04 from the `modding-with-editor` dump (`ActorParameters.Read`).
+An actor type's parameter list, with types and starting values, is in its blackboard tables:
+
+- The actor's `ActorParam` (`Actor/<actor>.engine__actor__ActorParam.bgyml` in its pack, with its `$parent` chain) has `Components.BlackboardRef`, a `Component/Blackboard/BlackboardInfo/<x>.engine__component__BlackboardInfo.bgyml`.
+  An info has `BlackboardParamTables` (a list of table files), sometimes `$parent`, `IsSharedBlackboard`, `IsDebugRecord` and `IsProductRecord`.
+  A child info lists its parent's tables again with its own.
+- A component brings a table named after it: `DropRef` the `Drop` table (`Drop__DropTable`, `Drop__DropActor`), `VolumeStatsUserRef` the `VolumeStatsUser` one, `BattlePresentationRef` and `AttentionSenderRef` theirs.
+  They are not listed in the info.
+- A table (`Component/Blackboard/BlackboardParamTable/<x>.engine__component__BlackboardParamTable.bgyml`; in the actor's pack, loose in the RomFS, or in a shared pack such as `Pack/ResidentCommon.pack.zs`) holds arrays named `BlackboardParam<Type>Array`, and may have `$parent`.
+  Types seen over the 610 tables: `Bool`, `S32`, `F32`, `String`, `Vec3f`, `U32`, `U64`, `U8`, `S8`, `S16`, `U16`, `S64`, `F64`, `Vec3i`, `Quatf`, `Clr4f`, `Mtx33f`, `Mtx34f`, `Ptr` and `CustomType`.
+- An entry has `BBKey` (its name, which is its key in a placement's `Dynamic`), `InitVal` (`InitValConverted` for text; a `Vec3f`'s is `X`, `Y`, `Z`), `IsInstanceParam`, `IsRecord` and `IsSafeParamForExternalTools`.
+  Text entries add `StringParamType` (`String16` to `String256`, or `Reference`).
+  `U8`, `U32` and `U64` entries may add `EnumClassName`, the name of an enum whose members are not in the dump.
+  `Ptr` and `CustomType` entries add `AIEditorBindType` and `ClassName`, and have no starting value.
+- **`IsInstanceParam` marks what a placement sets.**
+  Placements' `Dynamic` holds 1,825 distinct (actor, key) pairs over all 160 placement files (949 actors, 12,177 placements with a `Dynamic`).
+  The actor's tables (info and components) declare 1,354 of them, 1,353 as instance parameters, and every one with the type its value has in the placements (`S32` an int, `F32` a float, `U32` a uint32, `Vec3f` a list of three floats).
+  The rest are `DefaultDungeonRoomIndex` on 465 actors, and 6 keys on a few actors.
+  `DefaultDungeonRoomIndex` is an int that the `VolumeStatsUser` table declares, but these actors do not have that component, so the game reads it some other way.
+- Over the 8,373 actor packs, 1,895 actors declare 12,037 instance parameters (`Bool` 4,399, `String` 2,790, `S32` 2,645, `F32` 2,170, `Vec3f` 33).
+  Reading every pack's list took 8 s on the owner's PC, 3 ms an actor.
+
 ## Who walks a rail
 
 Read on 2026-11-29 from the dump and Longshot's `docs/dev/reference/content.md` ("Paths and patrols") at `816d23549`.

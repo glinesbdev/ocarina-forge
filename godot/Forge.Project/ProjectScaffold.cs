@@ -62,6 +62,8 @@ public static class ProjectScaffold
         "addons/ocarina_forge_characters/BlocksData.cs",
         "addons/ocarina_forge_characters/BlocksPalette.cs",
         "addons/ocarina_forge_characters/BlocksPanel.cs",
+        // What an actor holds is a section of the Inspector now.
+        "addons/ocarina_forge/DropPicker.cs",
     ];
 
     static void RemoveMoved(string projectDir)
