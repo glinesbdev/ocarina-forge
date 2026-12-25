@@ -209,3 +209,39 @@ Everything a patch can say stays a patch, which Longshot applies to the mod's co
 You can still put such a file you made with another tool in `mod/romfs/`.
 
 None of the copies have been tried in the game.
+
+## How a feature puts something in the mod
+
+This is for a contributor who adds a feature, such as a shop, whose files go into the mod.
+
+A feature is a part: a class with the interface `IModPart` (`Forge.Project/ModParts.cs`), in a file of the feature's own.
+
+1. Write the part.
+   `Any` says whether the project has any of it, and `Add` puts it in the mod.
+2. Name it in its area's list, such as `ModParts.Items.cs`.
+   Each area has a file of its own, so that two areas never change the same list.
+   An area with no file yet gets one, and a line in `ModParts.All`.
+3. A part that reads Godot's own files, such as an animation, goes in the add-on's list, `GodotModParts.cs`.
+
+`Add` gets a `ModBuild`: the dump, the project's folder and the mod's ID to read, and lists to add to.
+
+| It adds | To |
+| --- | --- |
+| Files, by their path in the mod | `Files`, which also shows what is there already |
+| What the author should know | `Warnings` |
+| Changes of the game's actors | `Actors`: all changes of one actor become one `changeActor` |
+| Declarations for Forge's content module | `Manifest = ModOverlay.AddContent(Files, Manifest, text)` |
+| A script | `Manifest = ModOverlay.AddScript(...)`, with the permissions and save flags it needs |
+| Changed copies of the game's files | `Copies`, which is null when the mod is to hold none |
+
+- A part's turn is after the maps unless it says another `Turn`.
+  Forge knows only then whether the mod can hold its content module, so a part that needs it, or that changes actors, keeps that turn.
+- An earlier turn is for what the author's own files or the conversations come after, and for `Copies`.
+- A part that is nothing without the content module says its name in `NeedsContentAs`.
+  The export then writes "... are left out" with the reason in its place, and `Add` is not called.
+- Within a turn, the order is that of `ModParts.All`.
+  It decides the order of the warnings, and which part sees the other's files.
+
+`GoldenExportTests` compares whole exports with kept results: give its made-up project some of the new feature (`GoldenExportFixture.cs`).
+
+These are not parts, as other steps need what they find out: the maps' changes, new maps, own props and pickups in `LongshotExport`, and the author's own files, flags, conversations and cutscene events in `ModOverlay`.

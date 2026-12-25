@@ -84,5 +84,5 @@ It reads the game's text from the dump, so it does not need **Import game text**
   A text for one language only (en_GB in that run) was not looked at, since the game ran in US English.
   `DoCommand_00:Talk` was in the run but not reached.
 
-Code: `Forge.Project/TextEdits.cs` (the file, its export), `GameLines` in `GameFlow.cs` (a language's text, its message files), `ModOverlay.cs` (export); `addons/ocarina_forge/TextsWorkspace.cs` (the page) and `OcarinaPlugin.cs` (it and the Dialog page share the Dialog tab).
+Code: `Forge.Project/TextEdits.cs` (the file, its export), `GameLines` in `GameFlow.cs` (a language's text, its message files), `ModParts.Dialogue.cs` (export); `addons/ocarina_forge/TextsWorkspace.cs` (the page) and `OcarinaPlugin.cs` (it and the Dialog page share the Dialog tab).
 Tests: `TextEditsTests.cs` and `TextsWorkspaceTests.cs` (a headless editor opens the page from the Dialog tab, renames an area in every language and in one, lists the changed texts and a screen's, puts the game's text back, and goes back to the conversations).

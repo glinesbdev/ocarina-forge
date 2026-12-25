@@ -34,7 +34,7 @@ public static class ModOverlay
 
     /// <summary>The content module Forge writes for music, and wrote for tree changes in an earlier version.</summary>
     public const string ContentModule = "src/forge-content.ts";
-    const long MusicBytes = 16L << 20, ImageBytes = 64L << 20;
+    const long ImageBytes = 64L << 20;
 
     public sealed record Result(List<(string Path, byte[] Data)> Files, ModManifest Manifest, List<string> Warnings)
     {
@@ -51,7 +51,7 @@ public static class ModOverlay
     public static void Create(string projectDir)
     {
         string root = Path(projectDir);
-        foreach (string part in new[] { "patches", DataEdits.Folder, "romfs", "textures", "music" })
+        foreach (string part in new[] { "patches", DataEdits.Folder, "romfs", "textures", MusicPart.Folder })
             Directory.CreateDirectory(System.IO.Path.Combine(root, part));
         // Godot would import the images and sounds here, and these are the mod's, not the project's.
         Write(".gdignore", "");
@@ -92,19 +92,15 @@ public static class ModOverlay
         var files = new List<(string Path, byte[] Data)>();
         var copies = new List<GameCopy>();
         var warnings = new List<string>();
-        var manifest = new ModManifest();
+        bool current = format == LongshotManifest.Toml;
+        var mod = new ModBuild(dump, projectDir, id, current, files, warnings) { Copies = gameFiles ? copies : null };
         var patched = new Dictionary<uint, string>();
         var flows = new HashSet<string>(StringComparer.Ordinal);
         string root = Path(projectDir);
-        if (!Directory.Exists(root)) return new Result(files, manifest, warnings);
+        if (!Directory.Exists(root)) return new Result(files, mod.Manifest, warnings);
 
-        bool current = format == LongshotManifest.Toml;
         var textures = new List<(string Path, byte[] Data)>();
-        var music = new List<(string Path, byte[] Data, string Stream)>();
-        files.AddRange(DataEdits.Collect(dump, root, warnings, gameFiles ? copies : null));
-        // The blocks' load-time changes of actors' data (most health, attack...): patches, and copies of the actor's file
-        // for what a patch cannot say, which go into a pack by Longshot's pack-member rule (the current Longshot only).
-        files.AddRange(BlockTunings.Collect(dump, projectDir, warnings, gameFiles && current ? copies : null));
+        ModParts.Add(mod, ModTurn.BeforeOwnFiles);
         Blocks.ExportWarnings(projectDir, warnings);
         Cutscenes.ExportWarnings(projectDir, warnings);
         // A script that another version of Forge made from the blocks is brought up to date before it is copied.
@@ -138,7 +134,7 @@ public static class ModOverlay
                 if (!Regex.IsMatch(Encoding.UTF8.GetString(own),
                         $"\"?id\"?\\s*[=:]\\s*[\"']{Regex.Escape(id)}[\"']"))
                     warnings.Add($"{shown}: its id is not {id}, the mod ID of this export.");
-                manifest = manifest with { Own = own };
+                mod.Manifest = mod.Manifest with { Own = own };
                 continue;
             }
             switch (parts[0])
@@ -178,17 +174,9 @@ public static class ModOverlay
                 case "textures":
                     if (Texture(dump, parts, file, shown, warnings) is { } image) textures.Add((path, image));
                     break;
-                case "music":
-                    string extension = System.IO.Path.GetExtension(path).ToLowerInvariant();
-                    string stream = System.IO.Path.GetFileNameWithoutExtension(path);
-                    if (parts.Length != 2 || extension is not (".ogg" or ".wav"))
-                        warnings.Add($"{shown}: not exported. Music is music/<stream>.ogg or .wav.");
-                    else if (!dump.Exists($"Sound/Resource/Stream/{stream}.bwav"))
-                        warnings.Add($"{shown}: not exported. The game has no stream called {stream}: its streams are "
-                            + "the files of Sound/Resource/Stream.");
-                    else if (new FileInfo(file).Length > MusicBytes)
-                        warnings.Add($"{shown}: not exported. A sound is at most 16 MB.");
-                    else music.Add((path, File.ReadAllBytes(file), stream));
+                case MusicPart.Folder:
+                    // (what can be used is added after the conversations)
+                    if (MusicPart.Problem(dump, path, file) is { } unusable) warnings.Add($"{shown}: not exported. {unusable}");
                     break;
                 default:
                     files.Add((path, File.ReadAllBytes(file)));
@@ -205,8 +193,7 @@ public static class ModOverlay
             foreach (var (hash, kind) in PatchCheck.AddedFlags(added.Data)) flags.TryAdd(hash, kind);
         }
 
-        // The Game texts page's words over the game's own texts (an area's name, a screen's text).
-        files.AddRange(TextEdits.Collect(dump, projectDir, tags: current, warnings));
+        ModParts.Add(mod, ModTurn.AfterOwnFiles);
 
         if (current)
         {
@@ -221,62 +208,31 @@ public static class ModOverlay
             warnings.Add($"{Folder}/{Conversations.Folder}: conversation changes are not exported. The Longshot that "
                 + "reads this mods folder has no flow patches.");
 
-        // The project's changes to actors' behaviour trees go in as changed files of the actors' packs, by Longshot's
-        // pack-member rule. (An earlier export wrote them as a content module, which crashed the game: see docs/formats/behaviour-and-logic.md.)
-        if (CharacterEdits.Changed(projectDir).Count > 0)
+        if (current && textures.Count > 0)
         {
-            if (!current)
-                warnings.Add($"{Folder}/{CharacterEdits.Folder}: changes to actors are not exported. The Longshot that "
-                    + "reads this mods folder does not take a file by its place in a pack.");
-            else if (!gameFiles)
-                warnings.Add($"{Folder}/{CharacterEdits.Folder}: changes to actors are not exported, because Use game files "
-                    + "where patches cannot is off. They are written as a changed copy of the game's behaviour tree.");
-            else copies.AddRange(CharacterExport.Collect(dump, projectDir, warnings));
+            files.AddRange(textures);
+            mod.Manifest = mod.Manifest with { Textures = true };
         }
-
-        if (!current && (textures.Count > 0 || music.Count > 0))
+        ModParts.Add(mod, ModTurn.AfterTalk);
+        if (!current && (textures.Count > 0 || MusicPart.Songs(dump, projectDir).Count > 0))
         {
             warnings.Add($"{Folder}: textures and music are not exported. The Longshot that reads this mods folder "
                 + "has neither.");
-            return new Result(files, manifest, warnings) { Copies = copies, Flags = flags };
+            return new Result(files, mod.Manifest, warnings) { Copies = copies, Flags = flags };
         }
-        files.AddRange(textures);
-        if (textures.Count > 0) manifest = manifest with { Textures = true };
-        if (music.Count > 0)
-        {
-            if (textures.Count > 0)
-                warnings.Add($"{Folder}/music: not exported. Longshot does not let one mod hold both textures and a "
-                    + "content module: export the music as a mod of its own.");
-            else if (manifest.Own is not null || files.Any(file => file.Path == ContentModule))
-            {
-                files.AddRange(music.Select(item => (item.Path, item.Data)));
-                warnings.Add($"{Folder}/music: the files are copied, but with your own manifest or {ContentModule} "
-                    + "your content module has to declare them with sound().");
-            }
-            else
-            {
-                files.AddRange(music.Select(item => (item.Path, item.Data)));
-                var module = new StringBuilder("// Written by Ocarina Forge from the files of mod/music.\n")
-                    .Append("import { sound } from \"longshot/content\";\n\n");
-                foreach (var item in music)
-                    module.Append($"sound({{ replace: \"{item.Stream}\", file: \"{item.Path}\" }});\n");
-                files.Add((ContentModule, new UTF8Encoding(false).GetBytes(module.ToString())));
-                manifest = manifest with { Content = ContentModule };
-            }
-        }
-        if (manifest.Textures && manifest.Own is not null
-            && !Encoding.UTF8.GetString(manifest.Own).Contains("gfx.textures", StringComparison.Ordinal))
+        if (mod.Manifest.Textures && mod.Manifest.Own is not null
+            && !Encoding.UTF8.GetString(mod.Manifest.Own).Contains("gfx.textures", StringComparison.Ordinal))
             warnings.Add($"{Folder}/{format}: add the permission gfx.textures, or Longshot ignores the textures.");
         // The user's scripts: a mod.toml of their own says what they need, else Forge's manifest names the entry module
         // and the permissions ticked in the Scripts tab.
-        if (current && manifest.Own is null && ModScripts.HasEntry(projectDir))
+        if (current && mod.Manifest.Own is null && ModScripts.HasEntry(projectDir))
         {
-            manifest = manifest with { Entry = ModScripts.Entry, ScriptPermissions = ModScripts.Permissions(projectDir) };
+            mod.Manifest = mod.Manifest with { Entry = ModScripts.Entry, ScriptPermissions = ModScripts.Permissions(projectDir) };
         }
         else if (!current && ModScripts.HasEntry(projectDir))
             warnings.Add($"{Folder}/{ModScripts.Folder}: the scripts are copied, but the Longshot that reads this mods "
                 + "folder takes only mod.json, which has no scripts.");
-        return new Result(files, manifest, warnings) { Copies = copies, Flags = flags };
+        return new Result(files, mod.Manifest, warnings) { Copies = copies, Flags = flags };
     }
 
     /// <summary>
