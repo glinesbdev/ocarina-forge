@@ -7,6 +7,8 @@ on:
       - "docs/godot-spike.md"
       - "docs/godot-project.md"
       - "docs/formats.md"
+      - "docs/features/**"
+      - "docs/formats/**"
       - ".github/workflows/godot-spike.yml"
   push:
     branches:

@@ -6,7 +6,7 @@ namespace OcarinaForge.Import;
 /// <summary>
 /// What the game's sound links (<c>SLink2/slink2.*.bslnk</c>, magic <c>XLNK</c>) give each user: the names it can play a
 /// sound by. A user is a character, an object, a piece of music or an event (<c>Event_</c> and the event's name). Only the
-/// names and their files are read; the layout is in <c>docs/formats.md</c>, "Which sounds an event knows".
+/// names and their files are read; the layout is in <c>docs/formats/sounds.md</c>, "Which sounds an event knows".
 /// </summary>
 public sealed class SoundBanks
 {

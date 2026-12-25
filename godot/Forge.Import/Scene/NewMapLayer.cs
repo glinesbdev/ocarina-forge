@@ -141,7 +141,7 @@ public sealed record NewMapSource(string Name, string From, bool Blank, string? 
 /// the placement files and the parameter file naming the new map as their own. A blank map's placement files are
 /// served with only what it keeps, its collision files with every body moved far below the map, and its parameter
 /// file without its source's ground height; it has none of its source's volume stats or plant placements.
-/// <c>docs/formats.md</c>, "New maps", says which files a map is made of.
+/// <c>docs/formats/new-maps.md</c>, "New maps", says which files a map is made of.
 /// </summary>
 internal sealed class NewMapLayer
 {
@@ -316,7 +316,7 @@ internal sealed class NewMapLayer
             if (map.Dungeon is { Length: > 0 } && name.Contains(".bcett.byml", StringComparison.Ordinal)
                 && root is Dictionary<string, object?> rooms && rooms.GetValueOrDefault("Actors") is List<object?> all)
                 NewMapSource.DropRooms(all.OfType<Dictionary<string, object?>>());
-            // A place of its own: the zones that named its source's place name its own (docs/formats.md, "A new map's
+            // A place of its own: the zones that named its source's place name its own (docs/formats/new-maps.md, "A new map's
             // place").
             if (map.Place && name.Contains(".bcett.byml", StringComparison.Ordinal)
                 && root is Dictionary<string, object?> zones && zones.GetValueOrDefault("Actors") is List<object?> listed
@@ -329,7 +329,7 @@ internal sealed class NewMapLayer
                 foreach (string key in NewMapSource.ParamLeavesOut) param.Remove(key);
                 if (map.Place) param["BaseLocation"] = NewMapSource.LocationPath(map.PlaceName);
                 // The dungeon the map's keys and items count toward: DungeonParam names the map's own dungeon entry,
-                // whose TargetGameData is its dungeon's (docs/formats.md, "New maps", "A map's dungeon").
+                // whose TargetGameData is its dungeon's (docs/formats/new-maps.md, "New maps", "A map's dungeon").
                 if (map.Dungeon is { Length: > 0 }) param["DungeonParam"] = NewMapSource.DungeonParamPath(map.Name);
             }
             changed = BymlWriter.Dump(root, BymlWriter.Version(plain), BymlWriter.IsBigEndian(plain));

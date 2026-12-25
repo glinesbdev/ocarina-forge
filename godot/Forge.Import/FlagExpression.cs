@@ -15,7 +15,7 @@ public interface IFlagValues
 
 /// <summary>
 /// Evaluates a <c>BoolExp</c> of the game data list: a postfix list of tokens. The operators and what they rest on
-/// are recorded in <c>docs/formats.md</c>.
+/// are recorded in <c>docs/formats/flags.md</c>.
 /// </summary>
 public static class FlagExpression
 {

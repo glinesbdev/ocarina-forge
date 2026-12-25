@@ -1,6 +1,6 @@
 namespace OcarinaForge.Import;
 
-/// <summary>What a material does with its pictures, as its compiled shader has it (docs/formats.md, "Model shaders").</summary>
+/// <summary>What a material does with its pictures, as its compiled shader has it (docs/formats/materials-and-textures.md, "Model shaders").</summary>
 public enum MixKind
 {
     /// <summary>One picture, with dirt over it.</summary>

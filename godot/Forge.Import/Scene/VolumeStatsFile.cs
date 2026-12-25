@@ -8,7 +8,7 @@ namespace OcarinaForge.Import;
 /// near its geometry, water among it. The space is a grid of 250 m cells, each a sparse octree whose nodes are stored
 /// only where something changes; records are kept for the nodes 3.9 m, 1.95 m and 0.98 m across. This class holds those
 /// records as blocks, one for each 3.9 m node, keyed by where the block is in the world, so blocks can be moved,
-/// copied between files and written back. <c>docs/formats.md</c>, "Volume stats", has the layout.
+/// copied between files and written back. <c>docs/formats/water-and-volumes.md</c>, "Volume stats", has the layout.
 /// </summary>
 /// <remarks>
 /// What most bits of a record mean is not known. A record is kept as it is read and written back unchanged. The one

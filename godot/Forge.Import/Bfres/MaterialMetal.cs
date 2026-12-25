@@ -1,6 +1,6 @@
 namespace OcarinaForge.Import;
 
-/// <summary>The metalness and roughness pictures of a material (docs/formats.md, "Metal").</summary>
+/// <summary>The metalness and roughness pictures of a material (docs/formats/materials-and-textures.md, "Metal").</summary>
 public static class MaterialMetal
 {
     const ulong MetalnessSelect = 0x404FC0CACA257D65;    // ns_metalness_select

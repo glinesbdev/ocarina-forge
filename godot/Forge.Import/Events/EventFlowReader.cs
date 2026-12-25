@@ -2,7 +2,7 @@ using System.Text;
 
 namespace OcarinaForge.Import;
 
-/// <summary>Little-endian BFEVFL. The layout is recorded in <c>docs/formats.md</c>.</summary>
+/// <summary>Little-endian BFEVFL. The layout is recorded in <c>docs/formats/event-flows.md</c>.</summary>
 public static class EventFlowReader
 {
     const int ActorSize = 0x38, EventSize = 0x30, EntrySize = 0x20, ClipSize = 0x18;

@@ -49,7 +49,7 @@ public sealed record CameraShot(string Name, int Frames, bool Aims, bool Loops, 
 
 /// <summary>
 /// The game's camera files (<c>CameraAnimation/&lt;cutscene&gt;.camera.bfres.zs</c>): the camera of each shot of a cutscene. The
-/// layout is in <c>docs/formats.md</c>. <see cref="Write"/> changes curves in a file and leaves every other byte as it is, so
+/// layout is in <c>docs/formats/cameras.md</c>. <see cref="Write"/> changes curves in a file and leaves every other byte as it is, so
 /// that a patch against the game's file (<see cref="LsPatch"/>) holds the change and not the file.
 /// </summary>
 public static class CameraFile

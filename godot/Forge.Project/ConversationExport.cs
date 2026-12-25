@@ -51,7 +51,7 @@ public static class ConversationExport
         ReplaceFolder = "patches/forge-talk-replace",
         FlagPatch = "patches/forge-talk-flag.json";
 
-    // The most lines the game's own boxes hold, and its longest line, over the English event text (docs/formats.md).
+    // The most lines the game's own boxes hold, and its longest line, over the English event text (docs/formats/event-flows.md).
     internal const int BoxLines = 3, LineLength = 73;
     const string NewBox = "{0:4:}";
 

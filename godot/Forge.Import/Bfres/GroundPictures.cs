@@ -3,7 +3,7 @@ namespace OcarinaForge.Import;
 /// <summary>
 /// The pictures of the ground, which models take too: steps, floors, the tops of walls. They are the layers of one
 /// array, <c>Tex/MaterialAlb.bntx.zs</c>, with a height in alpha. A material says by number which layer it wants
-/// (docs/formats.md, "Ground pictures on models").
+/// (docs/formats/materials-and-textures.md, "Ground pictures on models").
 /// </summary>
 public static class GroundPictures
 {

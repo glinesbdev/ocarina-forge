@@ -181,7 +181,7 @@ public static class CutsceneCues
     const string AngleKind = "angle";
 
     /// <summary>
-    /// The step the game's events change only the angle by (<c>docs/formats.md</c>, "The camera's angle in an event"): the
+    /// The step the game's events change only the angle by (<c>docs/formats/cameras.md</c>, "The camera's angle in an event"): the
     /// camera's place and what it looks at are "none from where they are", and the script's view is drawn in place of those.
     /// </summary>
     static Step AngleStep(CutCue cue)
@@ -239,7 +239,7 @@ public static class CutsceneCues
 
     /// <summary>
     /// The step of the game's event that does a cue. The actions and the values of their parameters are those of the
-    /// game's own events (<c>docs/formats.md</c>, "Steps a cutscene uses").
+    /// game's own events (<c>docs/formats/cutscenes.md</c>, "Steps a cutscene uses").
     /// </summary>
     static Step? StepOf(CutCue cue, CutTimeline timeline)
     {

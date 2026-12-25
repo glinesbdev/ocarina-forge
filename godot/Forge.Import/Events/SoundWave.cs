@@ -4,7 +4,7 @@ namespace OcarinaForge.Import;
 
 /// <summary>
 /// A sound file of the game's (<c>Sound/Resource/Stream/*.bwav</c>), read to know how long it is and to hear it in the
-/// editor. The layout is in <c>docs/formats.md</c>, "Which sounds an event knows". Nothing of it is written to a project.
+/// editor. The layout is in <c>docs/formats/sounds.md</c>, "Which sounds an event knows". Nothing of it is written to a project.
 /// </summary>
 public sealed class SoundWave
 {

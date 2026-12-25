@@ -12,7 +12,7 @@ namespace OcarinaForge.Generated;
 /// <para>
 /// The import runs on the editor's own thread, one map at a time, because the writer builds Godot resources and
 /// scenes. The editor is therefore busy while a map is being written, and Cancel takes effect between maps. The
-/// builder alone can compile the addon and take a <c>.nup</c> apart: see docs/godot-project.md.
+/// builder alone can compile the addon and take a <c>.nup</c> apart: see docs/features/maps-open-and-add.md.
 /// </para>
 /// <para>
 /// Its "New map" makes a map of the user's from one of the game's (<see cref="NewMaps"/>) and imports it the same way.

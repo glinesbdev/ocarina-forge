@@ -23,7 +23,7 @@ public sealed record MovedCollision(IReadOnlyList<(string Path, byte[] Data)> Fi
 /// <summary>
 /// Moves the baked static collision of placements: the instance transforms of the compound shapes in a map's
 /// <c>.bphsc</c> files, and the boxes of the compound's search tree. The shapes themselves are not changed, and a
-/// file keeps its length. <c>docs/formats.md</c>, "Static compound bakes", has the layout.
+/// file keeps its length. <c>docs/formats/collision.md</c>, "Static compound bakes", has the layout.
 /// </summary>
 /// <remarks>
 /// The layout was documented by ToxicToucan in oot-texture-tool (GPL-3.0). No code of that program is here.

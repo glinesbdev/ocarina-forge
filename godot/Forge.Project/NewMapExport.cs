@@ -352,7 +352,7 @@ public static class NewMapExport
     }
 
     /// <summary>
-    /// What a new map that is a place of its own needs beside its files (docs/formats.md, "A new map's place"): a row
+    /// What a new map that is a place of its own needs beside its files (docs/formats/new-maps.md, "A new map's place"): a row
     /// in the game's place table, with no settings, so its area zones show its name on the small card when the player
     /// walks into them (a row with <c>IsShowLocationUIFirstTimeInDemo</c>, as the Market's, waits for a first-visit
     /// cutscene a new place does not have); and its name in every language, from the Game texts page, else its source's.

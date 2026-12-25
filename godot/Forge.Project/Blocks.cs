@@ -779,7 +779,7 @@ public static partial class Blocks
 
     /// <summary>
     /// The game's name for a map, as <c>mapLoaded</c>'s <c>e.map</c> and <c>state().map</c> give it: the banc file's stem
-    /// without <c>_Static</c> or <c>_Dynamic</c>, such as <c>KokiriForest_Child</c> (seen in a run; docs/formats.md).
+    /// without <c>_Static</c> or <c>_Dynamic</c>, such as <c>KokiriForest_Child</c> (seen in a run; docs/formats/lighting.md).
     /// </summary>
     public static string GameMapName(string banc)
     {

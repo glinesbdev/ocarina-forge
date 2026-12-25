@@ -20,7 +20,7 @@ Contributions must never include game files, dumps, models, textures, or Nintend
 
 ## Docs
 
-When a change alters behavior, or what we know about a file format, update the matching note in [docs/](docs/). Format rules live in [docs/formats.md](docs/formats.md). The dump-to-scene path is [docs/asset-pipeline.md](docs/asset-pipeline.md).
+When a change alters behavior, or what we know about a file format, update the matching note in [docs/](docs/). Format rules live in [docs/formats/](docs/formats/). The dump-to-scene path is [docs/asset-pipeline.md](docs/asset-pipeline.md).
 
 ## Credits
 

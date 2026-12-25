@@ -4,7 +4,7 @@ namespace OcarinaForge.Import;
 
 /// <summary>
 /// A box of water in a map's static compound file: the space the player swims in, below a surface. Water planes only
-/// draw the surface; these boxes are the water. <c>docs/formats.md</c>, "Water boxes", has the layout.
+/// draw the surface; these boxes are the water. <c>docs/formats/water-and-volumes.md</c>, "Water boxes", has the layout.
 /// </summary>
 /// <param name="Group">The water body it belongs to when its level can change (such as <c>0x22e4</c>), or 0.</param>
 /// <param name="Size">Its size along its own axes, in metres. Down from the surface for Y.</param>

@@ -4,7 +4,7 @@ namespace OcarinaForge.Import;
 
 /// <summary>
 /// Bringing a body over from another file, such as another map's: its shape's block of data and its material entries.
-/// <c>docs/formats.md</c>, "Bringing a shape from another map's file".
+/// <c>docs/formats/collision-edits.md</c>, "Bringing a shape from another map's file".
 /// </summary>
 internal sealed partial class CompoundFile
 {

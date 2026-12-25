@@ -42,9 +42,9 @@ Before more calls are written, [the modding API coverage](modding-api-coverage.m
 
 ## Order
 
-1. Text to locale files. Done: [Game text](godot-project.md#game-text).
-2. Event flows to C#. Done: [Event scripts](godot-project.md#event-scripts).
-3. A playable slice: one conversation with dialogue, answers, waits, and game flags. Done: [Play a conversation](godot-project.md#play-a-conversation).
+1. Text to locale files. Done: [Game text](features/game-texts.md#game-text).
+2. Event flows to C#. Done: [Event scripts](features/event-scripts-and-play.md#event-scripts).
+3. A playable slice: one conversation with dialogue, answers, waits, and game flags. Done: [Play a conversation](features/event-scripts-and-play.md#play-a-conversation).
 4. The queries that end the most conversations. Flag expressions, enum flags, past events, and the player settings are done; see the results below for what is left.
 5. The speaker in the scene: the actor's model, its animation by state name (which needs the animation state graphs), and a camera. These are the calls the first slice skips.
 6. The other resources a converted flow names, one exporter at a time, as the calls that use them are written.

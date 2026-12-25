@@ -56,7 +56,7 @@ public sealed record GameChannelChange(IReadOnlyList<GameKnot> Set, IReadOnlyLis
 /// <summary>
 /// The game's own cutscenes: which there are, what each is made of, and the author's changes to their cameras, which are
 /// kept in <c>mod/.game-cutscenes/&lt;name&gt;.json</c> without the game's keys and go in the mod as a patch of the game's
-/// camera file. The formats are in <c>docs/formats.md</c>.
+/// camera file. The formats are in <c>docs/formats/cutscenes.md</c>.
 /// </summary>
 public static class GameCutscenes
 {
