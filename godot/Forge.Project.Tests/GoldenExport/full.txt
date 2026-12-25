@@ -1,0 +1,1672 @@
+# What it said
+
+- Actors/KokiriForest/Obj/Obj_Tree_a1/Nest: added inside an actor. A mod cannot add parts to an actor.
+- Actors/KokiriForest/Obj/LooseMesh: a mesh on its own is not an actor and is not exported. Copy the whole actor that has it.
+- Actors/KokiriForest/Obj/Visitor: copied from Banc/Home/Home_Child_Static.bcett.byml into Banc/KokiriForest/KokiriForest_Child_Static.bcett.byml with its parameters. The game's links and rails are not copied.
+- Actors/KokiriForest/Obj/LongTable: it is scaled unevenly (2, 1, 1). Its box may not fit it in the game: scale the mesh itself, or every axis the same.
+- Added 6 prefab parts to Banc/Home/Zz01_GoldenWoods_Child_Static.bcett.byml, Banc/KokiriForest/KokiriForest_Child_Static.bcett.byml, Banc/Market/Zz02_GoldenPool_Child_Static.bcett.byml, with 3 of the game's links and the logic groups Common_Lamp_1a. Parts that depend on story flags: 1 (Home_IsLit). Whether they work in this map is not checked.
+- Banc/KokiriForest/KokiriForest_Child_Static.bcett.byml: the mod removes 2 actors from the game: Obj_Tree x2.
+- Banc/KokiriForest/KokiriForest_Child_Static.bcett.byml: removed actor 0x00000000000000a3 (Obj_Tree) is named by 1 other placements and 0 AI groups. What they do without it is not checked.
+- res://models/Obj_Pot_A_01/Obj_Pot_A_01.tscn has edits the mod does not include: Lid was added (Node3D). An export changes where actors stand and what the text says, not what a model looks like.
+- Changed texts show after the game is started again: a running game keeps the texts it has already read, even when Longshot reloads the mod.
+- 1 changed lines hold control tags or braces. A Longshot build from before text tag support shows them as written.
+- Blocks: "From the game's start, Enemy_Nobody's most health: set to 12" is not exported: The game has no actor Enemy_Nobody.
+- Blocks: load-time changes are written as patches of the game's data files, which Longshot applies as the game loads (not seen in a game yet): From the game's start, Enemy_Test's most health: set to 12 (MaxLife 6 → 12 in Life/LifeParameters/Enemy_Test.game__life__LifeParameters.bgyml; its row of RSDB/GameActorInfo).
+- Blocks: these rules use what no game run has confirmed yet, so they may not work as their words say: "When a map loads" (change an actor's shown).
+- mod/music/BGM_None.ogg: not exported. The game has no stream called BGM_None: its streams are the files of Sound/Resource/Stream.
+- mod/patches/broken.json: not exported, because Longshot would refuse it: it is not valid JSON. Expected depth to be zero at the end of the JSON payload. There is an open JSON object or array that should be closed. LineNumber: 0 | BytePositionInLine: 1.
+- mod/flags.json: Story is not added. The game has a flag of that name already.
+- mod/texts.json: LocationMsg/Location:Nowhere is not exported. No language of the game has that text.
+- Cutscenes: the game reads their events, lines and placements as it starts, so start it again after an export.
+- Actors/KokiriForest/Obj/TheCopy: shown by the flag No_Such_Flag, which neither the game nor this mod has. Declare it under Project flags, unless another mod adds it.
+- neighbour also changes romfs/Phive/StaticCompoundBody/KokiriForest/KokiriForest_Child.Nin_Ounce_NVN2.bphsc. Only one of the two is used: the one lower in Longshot's list.
+- Moved the baked collision of 2 actors. Added baked collision for 2 new actors, 1 with shapes from another map or part of one. The mod now holds a changed copy of Zz01_GoldenWoods_Child.Nin_Ounce_NVN2.bphsc, KokiriForest_Child.Nin_Ounce_NVN2.bphsc, made from your game's files, so do not share this mod. Longshot uses one mod's copy of a file: another mod with the same file would replace this one, or be replaced.
+- Banc/Home/Zz01_GoldenWoods_Child_Static.bcett.byml: 2 new placements stay in the map's static layer with no row in its baked collision, because the map has no dynamic file. The rest of the layer is not affected, but a piece with a model may not show or be solid there without a row: if one does not, turn on "Copy baked collision".
+- Banc/KokiriForest/KokiriForest_Child_Static.bcett.byml: 3 new placements stay in the map's static layer with no row in its baked collision, because they are linked or grouped with its placements. The rest of the layer is not affected, but a piece with a model may not show or be solid there without a row: if one does not, turn on "Copy baked collision".
+- Banc/Market/Zz02_GoldenPool_Child_Static.bcett.byml: 1 new placement stays in the map's static layer with no row in its baked collision, because the map has no dynamic file. The rest of the layer is not affected, but a piece with a model may not show or be solid there without a row: if one does not, turn on "Copy baked collision".
+- romfs/Pack/Actor/Npc_Test_Solo.pack.zs/AI/Solo.event.root.ainb: your mod folder has this file, so 1 changed constant of the behaviour tree AI/Solo.event.root.ainb, which 1 actors have (Npc_Test_Solo) it would hold are not exported.
+- The mod holds changed copies of the game's files for what patches cannot say: romfs/Mals/USen.Product.110.sarc/ActorMsg/Rock.msbt (1 line of text); romfs/Pack/Actor/Npc_Test_Child.pack.zs/AI/Test.event.root.ainb (1 changed constant of the behaviour tree AI/Test.event.root.ainb, which 2 actors have (Npc_Test_Child, Npc_Test_Twin)); romfs/RSDB/TestSettings.byml (1 changed value of a data file). They are made from your game files, so do not share this mod. Longshot uses one mod's copy of a file, and a whole file also replaces the patches of it from mods higher in Longshot's list.
+- Zz01_GoldenWoods_Child ("Golden Woods", a copy of Home_Child): 3 of its files are the game's, made on the player's PC from their own game (named in src/forge-content.ts; Longshot nightly-1427 (2026-12-10) or later), 2 of them changed by patches in patches/00-new-maps/. 1 is still a changed copy of a game file in romfs/, which Longshot cannot patch yet, so do not share it: Phive/StaticCompoundBody/Home/Zz01_GoldenWoods_Child.Nin_Ounce_NVN2.bphsc.
+- Zz02_GoldenPool_Child ("Golden Pool", a blank map of Market_Child): 2 of its files are the game's, made on the player's PC from their own game (named in src/forge-content.ts; Longshot nightly-1427 (2026-12-10) or later), 2 of them changed by patches in patches/00-new-maps/. 1 is still a changed copy of a game file in romfs/, which Longshot cannot patch yet, so do not share it: Phive/StaticCompoundBody/Market/Zz02_GoldenPool_Child.Nin_Ounce_NVN2.bphsc. Its navigation mesh is still Market_Child's, so enemies may not find their way.
+- The new maps' entries in the game's per-map tables (Banc/BancBasedResource) are patches in patches/00-new-maps/, copied from the maps they are made from: they hold those maps' settings (start points, map screen, areas), the only game data left in them.
+- Shared new maps: the mod asks for the permission content.add. Longshot copies the maps' game files only at a start where it is granted, so after allowing it, start the game again before entering a new map, or its loading never ends.
+- looks/Obj_Pot_A_01.json: your mesh is left out: Obj_Pot_A_01's model has no part with vertices on a single bone to copy the mesh's from.
+- looks/Obj_Tree.json: No_Such_Alb is left out: Obj_Tree's model has no texture of that name.
+- The look of Npc_Test_Child, Obj_Post, Obj_Tree is on every one of those actors the game places, after the game's next start.
+- res://animations/Npc_Test_Child.tres: Dance is left out: Npc_Test_Child plays only the clips its animation state machine names, and none is Dance. Name it as one of the game's (the Character tab lists them).
+- res://animations/Npc_Test_Child.tres: Walk: its Value tracks are left out. A game animation file holds the bones' position, rotation and scale only.
+- res://animations/Npc_Test_Solo.tres: Dance is left out: Npc_Test_Solo plays only the clips its animation state machine names, and none is Dance. Name it as one of the game's (the Character tab lists them).
+- res://animations/Npc_Test_Solo.tres: Walk: its Value tracks are left out. A game animation file holds the bones' position, rotation and scale only.
+- Your clips for Npc_Test_Child, Npc_Test_Solo play in place of the game's of their names on every one of those actors, after the game's next start.
+- Dm_Test_0010: your mod folder has this cutscene's camera file, so your changes from the Cutscenes tab are not exported.
+- Talk and Navi's targeting of these characters wait on a flag only their own map's logic sets, so placed elsewhere they could never be talked to: they are given the game's standard checks instead, everywhere, their own map too: Npc_Test_Child (Home_Npc_Test_AttentionFlag).
+- The pictures of Npc_Test_Child are put on a copy of the model, as its files are in other actors' packs too. That needs a Longshot from 2026-12-18 on (nightly-1759, or v4.2.0 and later).
+- Actors/Prefab_Pond: its water from Home_Child is not swimmable in Zz01_GoldenWoods_Child: only a blank map takes a prefab's water, a copy keeps its source's.
+- Zz02_GoldenPool_Child: the water boxes of Actors/Prefab_Pond (1) are copied from the game's into romfs/Phive/StaticCompoundBody/Market/Zz02_GoldenPool_Child.Nin_Ounce_NVN2.bphsc, so the player swims in them, at the level their source has before any story change. Whether it all works in the new map is not checked.
+- 1 deleted actor has collision baked into the map, so the mod hides it instead of removing it, which takes the collision away too. Hiding goes by the actor's position in the map's list. A mod that removes actors from the same map, higher in the list, would move it to another actor.
+- 1 scale or rotation value is added by the actor's position in the map's list, because this Longshot cannot add one by the actor's ID. A mod that removes actors from the same map, higher in the list, would move it to another actor.
+- 5 actor settings are added or removed by the actor's position in the map's list, because Longshot cannot do that by the actor's ID. A mod that removes actors from the same map, higher in the list, would move it to another actor.
+exported 32 placement changes across 4 banks
+exported 2 text lines in 1 languages
+exported 41 files from the mod folder
+wrote <here>/mods/golden
+
+# What Longshot's builder was given
+
+mod anim clips.glb --out clips.anim.bfres --fps 60
+mod anim loop.glb --out loop.anim.bfres --fps 60 --loop
+clips.glb: nodes ForgeClipsExportRoot, Root, Arm L
+  Walk: translation of Root, 2 keys to 0.5 s
+loop.glb: nodes ForgeClipsExportRoot, Root, Arm L
+  Idle: translation of Root, 2 keys to 1 s
+
+# Its files
+
+.ocarina-forge.json
+anims/Npc_Test_Solo.anim.bfres
+anims/Npc_Test_Solo.loop.anim.bfres
+mod.toml
+music/BGM_Field.ogg
+notes/credits.txt
+patches/00-new-maps/Banc/BancBasedResource/StartPos.byml.json
+patches/00-new-maps/Banc/GameBancParam/Zz01_GoldenWoods_Child.game__banc__GameBancParam.bgyml.json
+patches/00-new-maps/Banc/GameBancParam/Zz02_GoldenPool_Child.game__banc__GameBancParam.bgyml.json
+patches/00-new-maps/Banc/Home/Zz01_GoldenWoods_Child_Static.bcett.byml.json
+patches/00-new-maps/Banc/Market/Zz02_GoldenPool_Child_Static.bcett.byml.json
+patches/Banc/Home/Zz01_GoldenWoods_Child_Static.bcett.byml.json
+patches/Banc/KokiriForest/KokiriForest_Child_Dynamic.bcett.byml.json
+patches/Banc/KokiriForest/KokiriForest_Child_Static.bcett.byml.0rails.json
+patches/Banc/KokiriForest/KokiriForest_Child_Static.bcett.byml.fields.json
+patches/Banc/KokiriForest/KokiriForest_Child_Static.bcett.byml.groups.json
+patches/Banc/KokiriForest/KokiriForest_Child_Static.bcett.byml.json
+patches/Banc/KokiriForest/KokiriForest_Child_Static.bcett.byml.later.json
+patches/Banc/KokiriForest/KokiriForest_Child_Static.bcett.byml.remove.json
+patches/Banc/Market/Zz02_GoldenPool_Child_Static.bcett.byml.json
+patches/blocks/Life/LifeParameters/Enemy_Test.game__life__LifeParameters.bgyml.json
+patches/blocks/RSDB/GameActorInfo.Product.111.rstbl.byml.json
+patches/data/RSDB/TestSettings.byml.json
+patches/data/RSDB/TestTable.Product.111.rstbl.byml.json
+patches/forge-actors/Npc_Test_Child.json
+patches/forge-actors/Npc_Test_Twin.json
+patches/forge-cutscenes/Banc/KokiriForest/KokiriForest_Child_Static.bcett.byml.groups.json
+patches/forge-cutscenes/Banc/KokiriForest/KokiriForest_Child_Static.bcett.byml.json
+patches/forge-cutscenes/events0.json
+patches/forge-cutscenes/events1.json
+patches/forge-cutscenes/flags.json
+patches/forge-cutscenes/texts/USen/lines.json
+patches/forge-cutscenes/texts/USen/names.json
+patches/forge-flags.json
+patches/forge-hidden.json
+patches/forge-new-maps.json
+patches/forge-talk-flag.json
+patches/forge-talk-text/EUde/Test_Talk/Talk.Test.json
+patches/forge-talk-text/USen/Test_Talk/Talk.Test.json
+patches/forge-talk/Test_Talk.json
+patches/forge-texts/EUde/LocationMsg.Location.json
+patches/forge-texts/USen/LocationMsg.Location.json
+patches/text/USen/ActorMsg.Tree.json
+patches/user/count.json
+props/GardenTable/basecolor.png
+props/GardenTable/mesh.lsmesh
+romfs/CameraAnimation/Dm_Test_0010.camera.bfres.zs
+romfs/CameraAnimation/Dm_Test_0020.camera.bfres.zs.lspatch
+romfs/Event/EventFlow/ForgeCut_2f3b1f41.bfevfl
+romfs/Logic/ForgeCutscene_2f3b1f41.logic.module.ainb
+romfs/Mals/USen.Product.110.sarc/ActorMsg/Rock.msbt
+romfs/Model/Forge_Npc_Test_Child.Npc_Test_Child.bfres.lspatch
+romfs/Model/Forge_Npc_Test_Child_Clips0.anim.bfres.zs
+romfs/Model/Forge_Npc_Test_Child_Clips1.anim.bfres.zs
+romfs/Pack/Actor/Npc_Test_Child.pack.zs/AI/Test.event.root.ainb
+romfs/Pack/Actor/Npc_Test_Solo.pack.zs/AI/Solo.event.root.ainb
+romfs/Phive/StaticCompoundBody/Home/Zz01_GoldenWoods_Child.Nin_Ounce_NVN2.bphsc
+romfs/Phive/StaticCompoundBody/KokiriForest/KokiriForest_Child.Nin_Ounce_NVN2.bphsc
+romfs/Phive/StaticCompoundBody/Market/Zz02_GoldenPool_Child.Nin_Ounce_NVN2.bphsc
+romfs/RSDB/TestSettings.byml
+romfs/Tex/Forge_FF2030D2E95AF2.bntx.zs
+skins/Obj_Tree/Bark_Alb.png
+src/blocks-helpers.generated.ts
+src/blocks-main.generated.ts
+src/cutscenes-player.generated.tsx
+src/cutscenes.generated.ts
+src/forge-content.ts
+src/forge-pickups.ts
+src/main.ts
+
+===== .ocarina-forge.json
+[
+  "patches/Banc/Home/Zz01_GoldenWoods_Child_Static.bcett.byml.json",
+  "patches/Banc/KokiriForest/KokiriForest_Child_Dynamic.bcett.byml.json",
+  "patches/Banc/KokiriForest/KokiriForest_Child_Static.bcett.byml.0rails.json",
+  "patches/Banc/KokiriForest/KokiriForest_Child_Static.bcett.byml.fields.json",
+  "patches/Banc/KokiriForest/KokiriForest_Child_Static.bcett.byml.groups.json",
+  "patches/Banc/KokiriForest/KokiriForest_Child_Static.bcett.byml.json",
+  "patches/Banc/KokiriForest/KokiriForest_Child_Static.bcett.byml.later.json",
+  "patches/Banc/KokiriForest/KokiriForest_Child_Static.bcett.byml.remove.json",
+  "patches/Banc/Market/Zz02_GoldenPool_Child_Static.bcett.byml.json",
+  "patches/forge-hidden.json",
+  "patches/text/USen/ActorMsg.Tree.json",
+  "patches/data/RSDB/TestSettings.byml.json",
+  "patches/data/RSDB/TestTable.Product.111.rstbl.byml.json",
+  "patches/blocks/Life/LifeParameters/Enemy_Test.game__life__LifeParameters.bgyml.json",
+  "patches/blocks/RSDB/GameActorInfo.Product.111.rstbl.byml.json",
+  "notes/credits.txt",
+  "patches/user/count.json",
+  "romfs/CameraAnimation/Dm_Test_0010.camera.bfres.zs",
+  "romfs/Pack/Actor/Npc_Test_Solo.pack.zs/AI/Solo.event.root.ainb",
+  "src/blocks-helpers.generated.ts",
+  "src/blocks-main.generated.ts",
+  "src/cutscenes-player.generated.tsx",
+  "src/cutscenes.generated.ts",
+  "src/main.ts",
+  "patches/forge-flags.json",
+  "patches/forge-texts/EUde/LocationMsg.Location.json",
+  "patches/forge-texts/USen/LocationMsg.Location.json",
+  "patches/forge-talk/Test_Talk.json",
+  "patches/forge-talk-text/EUde/Test_Talk/Talk.Test.json",
+  "patches/forge-talk-text/USen/Test_Talk/Talk.Test.json",
+  "patches/forge-talk-flag.json",
+  "romfs/Event/EventFlow/ForgeCut_2f3b1f41.bfevfl",
+  "romfs/Logic/ForgeCutscene_2f3b1f41.logic.module.ainb",
+  "patches/forge-cutscenes/flags.json",
+  "patches/forge-cutscenes/events0.json",
+  "patches/forge-cutscenes/events1.json",
+  "patches/forge-cutscenes/texts/USen/lines.json",
+  "patches/forge-cutscenes/texts/USen/names.json",
+  "patches/forge-cutscenes/Banc/KokiriForest/KokiriForest_Child_Static.bcett.byml.json",
+  "patches/forge-cutscenes/Banc/KokiriForest/KokiriForest_Child_Static.bcett.byml.groups.json",
+  "music/BGM_Field.ogg",
+  "src/forge-content.ts",
+  "romfs/Phive/StaticCompoundBody/Home/Zz01_GoldenWoods_Child.Nin_Ounce_NVN2.bphsc",
+  "romfs/Phive/StaticCompoundBody/KokiriForest/KokiriForest_Child.Nin_Ounce_NVN2.bphsc",
+  "romfs/Mals/USen.Product.110.sarc/ActorMsg/Rock.msbt",
+  "romfs/Pack/Actor/Npc_Test_Child.pack.zs/AI/Test.event.root.ainb",
+  "romfs/RSDB/TestSettings.byml",
+  "patches/00-new-maps/Banc/GameBancParam/Zz01_GoldenWoods_Child.game__banc__GameBancParam.bgyml.json",
+  "patches/00-new-maps/Banc/Home/Zz01_GoldenWoods_Child_Static.bcett.byml.json",
+  "patches/00-new-maps/Banc/GameBancParam/Zz02_GoldenPool_Child.game__banc__GameBancParam.bgyml.json",
+  "patches/00-new-maps/Banc/Market/Zz02_GoldenPool_Child_Static.bcett.byml.json",
+  "romfs/Phive/StaticCompoundBody/Market/Zz02_GoldenPool_Child.Nin_Ounce_NVN2.bphsc",
+  "patches/forge-new-maps.json",
+  "patches/00-new-maps/Banc/BancBasedResource/StartPos.byml.json",
+  "props/GardenTable/mesh.lsmesh",
+  "props/GardenTable/basecolor.png",
+  "skins/Obj_Tree/Bark_Alb.png",
+  "anims/Npc_Test_Solo.anim.bfres",
+  "anims/Npc_Test_Solo.loop.anim.bfres",
+  "romfs/CameraAnimation/Dm_Test_0020.camera.bfres.zs.lspatch",
+  "romfs/Model/Forge_Npc_Test_Child.Npc_Test_Child.bfres.lspatch",
+  "romfs/Tex/Forge_FF2030D2E95AF2.bntx.zs",
+  "romfs/Model/Forge_Npc_Test_Child_Clips0.anim.bfres.zs",
+  "romfs/Model/Forge_Npc_Test_Child_Clips1.anim.bfres.zs",
+  "patches/forge-actors/Npc_Test_Child.json",
+  "patches/forge-actors/Npc_Test_Twin.json",
+  "src/forge-pickups.ts",
+  "manifest:<hash of mod.toml>"
+]
+(no line end)
+
+===== anims/Npc_Test_Solo.anim.bfres: 1024 bytes, sha256 894b7177fad6427316a9478ff0c536cc1d62e8ac15a58611b223469007f9a9ee
+
+===== anims/Npc_Test_Solo.loop.anim.bfres: 1024 bytes, sha256 1a68de8eec548d6f6770d1d9948c30216d65f5086a2722068c5f4e0e51b56db5
+
+===== mod.toml
+#:schema https://longshot.magicbean.dev/schemas/mod.schema.json
+id = "local/golden"
+name = "golden"
+version = "0.1.0"
+api = "0.1"
+runtime = "js"
+content = "src/forge-content.ts"
+multiplayer = "all"
+entry = "src/main.ts"
+saveFlags = [{ id = "pickup.ItemRangeBow", kind = "switch" }]
+permissions = ["actors.read", "actors.remove", "actors.write", "camera.write", "content.add", "input.write", "items.read", "state.read", "state.write", "storage", "ui.hud"]
+
+===== music/BGM_Field.ogg
+OggS made up
+(no line end)
+
+===== notes/credits.txt
+Made up for a test.
+
+===== patches/00-new-maps/Banc/BancBasedResource/StartPos.byml.json
+{
+  "target": "Banc/BancBasedResource/StartPos.byml",
+  "description": "The new maps\u0027 entries, and start points moved or added",
+  "ops": [
+    {
+      "op": "set",
+      "path": "/KokiriForest_Child//Trans/2",
+      "value": 2.0
+    },
+    {
+      "op": "set",
+      "path": "/KokiriForest_Child/Forest/Trans/2",
+      "value": 2.0
+    },
+    {
+      "op": "add",
+      "path": "/Zz01_GoldenWoods_Child",
+      "value": {
+        "A": {
+          "Rot": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "Trans": [
+            101.0,
+            0.0,
+            101.0
+          ]
+        },
+        "Arrive": {
+          "Rot": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "Trans": [
+            105.0,
+            0.0,
+            105.0
+          ]
+        }
+      }
+    },
+    {
+      "op": "add",
+      "path": "/Zz02_GoldenPool_Child",
+      "value": {
+        "A": {
+          "Rot": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "Trans": [
+            0.0,
+            0.0,
+            5.0
+          ]
+        }
+      }
+    }
+  ]
+}
+(no line end)
+
+===== patches/00-new-maps/Banc/GameBancParam/Zz01_GoldenWoods_Child.game__banc__GameBancParam.bgyml.json
+{
+  "target": "Banc/GameBancParam/Zz01_GoldenWoods_Child.game__banc__GameBancParam.bgyml",
+  "description": "A new map\u0027s file, made from Banc/GameBancParam/Home_Child.game__banc__GameBancParam.bgyml",
+  "ops": [
+    {
+      "op": "set",
+      "path": "/Banc/Main",
+      "value": "Work/Banc/Scene/Home/Zz01_GoldenWoods_Child.bcett.json"
+    }
+  ]
+}
+(no line end)
+
+===== patches/00-new-maps/Banc/GameBancParam/Zz02_GoldenPool_Child.game__banc__GameBancParam.bgyml.json
+{
+  "target": "Banc/GameBancParam/Zz02_GoldenPool_Child.game__banc__GameBancParam.bgyml",
+  "description": "A new map\u0027s file, made from Banc/GameBancParam/Market_Child.game__banc__GameBancParam.bgyml",
+  "ops": [
+    {
+      "op": "set",
+      "path": "/Banc/Main",
+      "value": "Work/Banc/Scene/Market/Zz02_GoldenPool_Child.bcett.json"
+    }
+  ]
+}
+(no line end)
+
+===== patches/00-new-maps/Banc/Home/Zz01_GoldenWoods_Child_Static.bcett.byml.json
+{
+  "target": "Banc/Home/Zz01_GoldenWoods_Child_Static.bcett.byml",
+  "description": "A new map\u0027s file, made from Banc/Home/Home_Child_Static.bcett.byml",
+  "ops": [
+    {
+      "op": "set",
+      "path": "/FilePath",
+      "value": "Work/Banc/Scene/Home/Zz01_GoldenWoods_Child.bcett.json"
+    }
+  ]
+}
+(no line end)
+
+===== patches/00-new-maps/Banc/Market/Zz02_GoldenPool_Child_Static.bcett.byml.json
+{
+  "target": "Banc/Market/Zz02_GoldenPool_Child_Static.bcett.byml",
+  "description": "A new map\u0027s file, made from Banc/Market/Market_Child_Static.bcett.byml",
+  "ops": [
+    {
+      "op": "remove",
+      "path": "/Actors/0"
+    },
+    {
+      "op": "set",
+      "path": "/FilePath",
+      "value": "Work/Banc/Scene/Market/Zz02_GoldenPool_Child.bcett.json"
+    }
+  ]
+}
+(no line end)
+
+===== patches/Banc/Home/Zz01_GoldenWoods_Child_Static.bcett.byml.json
+{
+  "target": "Banc/Home/Zz01_GoldenWoods_Child_Static.bcett.byml",
+  "placements": [
+    {
+      "op": "set",
+      "hash": "0x0000000000000502",
+      "path": "Translate",
+      "value": [
+        120,
+        0,
+        100
+      ]
+    },
+    {
+      "op": "add",
+      "hash": "0x716c2dc9806027e5",
+      "value": {
+        "Gyaml": "StartPos",
+        "Translate": [
+          105,
+          0,
+          105
+        ],
+        "Rotate": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Name": "Arrive"
+      }
+    },
+    {
+      "op": "add",
+      "hash": "0xc000000000000005",
+      "value": {
+        "Gyaml": "Obj_WaterPlane",
+        "Translate": [
+          140,
+          0,
+          140
+        ],
+        "Rotate": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ]
+      }
+    }
+  ]
+}
+(no line end)
+
+===== patches/Banc/KokiriForest/KokiriForest_Child_Dynamic.bcett.byml.json
+{
+  "target": "Banc/KokiriForest/KokiriForest_Child_Dynamic.bcett.byml",
+  "placements": [
+    {
+      "op": "set",
+      "hash": "0x00000000000000c1",
+      "path": "Dynamic/Drop__DropActor",
+      "value": "Obj_Md4b112e4_ItemRangeBow"
+    },
+    {
+      "op": "add",
+      "hash": "0x40000000000000f1",
+      "value": {
+        "Gyaml": "Obj_Md4b112e4_GardenTable",
+        "Translate": [
+          7,
+          0,
+          7
+        ],
+        "Rotate": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ]
+      }
+    },
+    {
+      "op": "add",
+      "hash": "0x40000000000000f2",
+      "value": {
+        "Gyaml": "Obj_Md4b112e4_GardenTable",
+        "Translate": [
+          7,
+          0,
+          7
+        ],
+        "Rotate": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          2,
+          1,
+          1
+        ]
+      }
+    },
+    {
+      "op": "add",
+      "hash": "0x699eb570b09b4ec8",
+      "value": {
+        "Gyaml": "Npc_Test_Child",
+        "Translate": [
+          3,
+          0,
+          5
+        ],
+        "Rotate": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ]
+      }
+    }
+  ]
+}
+(no line end)
+
+===== patches/Banc/KokiriForest/KokiriForest_Child_Static.bcett.byml.0rails.json
+{
+  "target": "Banc/KokiriForest/KokiriForest_Child_Static.bcett.byml",
+  "rails": [
+    {
+      "op": "remove",
+      "hash": "0x00000000000000b1"
+    },
+    {
+      "op": "add",
+      "hash": "0x00000000000000b1",
+      "value": {
+        "Gyaml": "Guide",
+        "Name": "Guide",
+        "IsClosed": false,
+        "Points": [
+          {
+            "Hash": "0x00000000000000b2",
+            "Translate": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "NextDistance": 8.0
+          },
+          {
+            "Hash": "0x00000000000000b3",
+            "Translate": [
+              8.0,
+              0.0,
+              0.0
+            ],
+            "PrevDistance": 8.0
+          }
+        ]
+      }
+    },
+    {
+      "op": "add",
+      "hash": "0x5410e37efa04d3e7",
+      "value": {
+        "Gyaml": "Guide",
+        "Name": "Guide",
+        "IsClosed": false,
+        "Points": [
+          {
+            "Gyaml": "Guide",
+            "Hash": "0x4997a7268cd55708",
+            "Translate": [
+              1.0,
+              0.0,
+              0.0
+            ],
+            "NextDistance": 6.0
+          },
+          {
+            "Gyaml": "Guide",
+            "Hash": "0x52b31c42c6f65288",
+            "Translate": [
+              1.0,
+              0.0,
+              6.0
+            ],
+            "PrevDistance": 6.0
+          }
+        ]
+      }
+    }
+  ]
+}
+(no line end)
+
+===== patches/Banc/KokiriForest/KokiriForest_Child_Static.bcett.byml.fields.json
+{
+  "target": "Banc/KokiriForest/KokiriForest_Child_Static.bcett.byml",
+  "ops": [
+    {
+      "op": "add",
+      "path": "Actors/2/Presence",
+      "value": {
+        "FlagName": "Forge.local.golden.NeverSet",
+        "IsCheckLazy": false,
+        "IsNegation": false
+      }
+    },
+    {
+      "op": "add",
+      "path": "Actors/1/Scale",
+      "value": [
+        1.0,
+        2.0,
+        1.0
+      ]
+    },
+    {
+      "op": "add",
+      "path": "Actors/0/Dynamic/Extra",
+      "value": 2.5
+    },
+    {
+      "op": "remove",
+      "path": "Actors/0/Dynamic/Name"
+    },
+    {
+      "op": "add",
+      "path": "Actors/1/Dynamic",
+      "value": {
+        "On": true
+      }
+    },
+    {
+      "op": "add",
+      "path": "Actors/1/Presence",
+      "value": {
+        "FlagName": "My_Flag",
+        "IsCheckLazy": false,
+        "IsNegation": true
+      }
+    },
+    {
+      "op": "remove",
+      "path": "Actors/4/Presence"
+    }
+  ]
+}
+(no line end)
+
+===== patches/Banc/KokiriForest/KokiriForest_Child_Static.bcett.byml.groups.json
+{
+  "target": "Banc/KokiriForest/KokiriForest_Child_Static.bcett.byml",
+  "ops": [
+    {
+      "op": "add",
+      "path": "AiGroups",
+      "value": [
+        {
+          "Hash": 15322286342173425272,
+          "Logic": "Logic/Module/Common_Lamp/Common_Lamp_1a.logic.module.ain",
+          "References": [
+            {
+              "Id": "m501",
+              "Path": "m501",
+              "Reference": 13835058055282163713
+            },
+            {
+              "Id": "m503",
+              "Path": "m503",
+              "Reference": 13835058055282163715
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "op": "add",
+      "path": "SimultaneousGroups",
+      "value": [
+        [
+          13835058055282163713,
+          13835058055282163715
+        ]
+      ]
+    }
+  ]
+}
+(no line end)
+
+===== patches/Banc/KokiriForest/KokiriForest_Child_Static.bcett.byml.json
+{
+  "target": "Banc/KokiriForest/KokiriForest_Child_Static.bcett.byml",
+  "placements": [
+    {
+      "op": "set",
+      "hash": "0x00000000000000a1",
+      "path": "Translate",
+      "value": [
+        1,
+        0,
+        9
+      ]
+    },
+    {
+      "op": "set",
+      "hash": "0x00000000000000a6",
+      "path": "Translate",
+      "value": [
+        6,
+        0,
+        2
+      ]
+    },
+    {
+      "op": "set",
+      "hash": "0x00000000000000a1",
+      "path": "Dynamic/Count",
+      "value": 5
+    },
+    {
+      "op": "set",
+      "hash": "0x00000000000000e1",
+      "path": "Dynamic/NextBancParamNameChild",
+      "value": "Zz01_GoldenWoods_Child"
+    },
+    {
+      "op": "add",
+      "hash": "0x7ce73d5f64b2b474",
+      "value": {
+        "Gyaml": "Obj_Tree",
+        "Translate": [
+          1,
+          0,
+          12
+        ],
+        "Rotate": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "SRTHash": 1689433204,
+        "Dynamic": {
+          "Count": 5,
+          "Extra": 2.5
+        },
+        "Presence": {
+          "FlagName": "No_Such_Flag",
+          "IsCheckLazy": false,
+          "IsNegation": false
+        }
+      }
+    },
+    {
+      "op": "add",
+      "hash": "0xc000000000000001",
+      "value": {
+        "Gyaml": "Obj_Lamp",
+        "Translate": [
+          50,
+          0,
+          7
+        ],
+        "Rotate": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Links": [
+          {
+            "Dst": 13835058055282163716,
+            "Gyaml": "Reference",
+            "Name": "Reference",
+            "Src": 13835058055282163713
+          }
+        ],
+        "Presence": {
+          "FlagName": "Home_IsLit",
+          "IsCheckLazy": false,
+          "IsNegation": false
+        }
+      }
+    },
+    {
+      "op": "add",
+      "hash": "0xc000000000000002",
+      "value": {
+        "Gyaml": "Obj_Post",
+        "Translate": [
+          51,
+          0,
+          7
+        ],
+        "Rotate": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "SRTHash": 2,
+        "Dynamic": {
+          "Height": 2
+        }
+      }
+    },
+    {
+      "op": "add",
+      "hash": "0xc000000000000003",
+      "value": {
+        "Gyaml": "EventRequestActor",
+        "Translate": [
+          52,
+          0,
+          7
+        ],
+        "Rotate": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Links": [
+          {
+            "Dst": 13835058055282163713,
+            "Gyaml": "Reference",
+            "Name": "Reference",
+            "Src": 13835058055282163715
+          },
+          {
+            "Dst": 13835058055282163716,
+            "Gyaml": "Reference",
+            "Name": "Reference",
+            "Src": 13835058055282163715
+          }
+        ]
+      }
+    },
+    {
+      "op": "add",
+      "hash": "0xc000000000000004",
+      "value": {
+        "Gyaml": "AnchorSleep",
+        "Translate": [
+          53,
+          0,
+          7
+        ],
+        "Rotate": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Name": "center"
+      }
+    }
+  ]
+}
+(no line end)
+
+===== patches/Banc/KokiriForest/KokiriForest_Child_Static.bcett.byml.later.json
+{
+  "target": "Banc/KokiriForest/KokiriForest_Child_Static.bcett.byml",
+  "placements": [
+    {
+      "op": "set",
+      "hash": "0xc000000000000001",
+      "path": "Links/0/Dst",
+      "value": 13835058055282163716,
+      "type": "uint64"
+    },
+    {
+      "op": "set",
+      "hash": "0xc000000000000001",
+      "path": "Links/0/Src",
+      "value": 13835058055282163713,
+      "type": "uint64"
+    },
+    {
+      "op": "set",
+      "hash": "0xc000000000000003",
+      "path": "Links/0/Dst",
+      "value": 13835058055282163713,
+      "type": "uint64"
+    },
+    {
+      "op": "set",
+      "hash": "0xc000000000000003",
+      "path": "Links/0/Src",
+      "value": 13835058055282163715,
+      "type": "uint64"
+    },
+    {
+      "op": "set",
+      "hash": "0xc000000000000003",
+      "path": "Links/1/Dst",
+      "value": 13835058055282163716,
+      "type": "uint64"
+    },
+    {
+      "op": "set",
+      "hash": "0xc000000000000003",
+      "path": "Links/1/Src",
+      "value": 13835058055282163715,
+      "type": "uint64"
+    },
+    {
+      "op": "set",
+      "hash": "0x00000000000000a1",
+      "rail": "0x00000000000000b1"
+    },
+    {
+      "op": "set",
+      "hash": "0x00000000000000a2",
+      "link": "0x00000000000000a1"
+    },
+    {
+      "op": "set",
+      "hash": "0x00000000000000a2",
+      "rail": "0x5410e37efa04d3e7"
+    }
+  ]
+}
+(no line end)
+
+===== patches/Banc/KokiriForest/KokiriForest_Child_Static.bcett.byml.remove.json
+{
+  "target": "Banc/KokiriForest/KokiriForest_Child_Static.bcett.byml",
+  "placements": [
+    {
+      "op": "remove",
+      "hash": "0x00000000000000a4"
+    }
+  ]
+}
+(no line end)
+
+===== patches/Banc/Market/Zz02_GoldenPool_Child_Static.bcett.byml.json
+{
+  "target": "Banc/Market/Zz02_GoldenPool_Child_Static.bcett.byml",
+  "placements": [
+    {
+      "op": "add",
+      "hash": "0xc000000000000006",
+      "value": {
+        "Gyaml": "Obj_WaterPlane",
+        "Translate": [
+          20,
+          0,
+          20
+        ],
+        "Rotate": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ]
+      }
+    }
+  ]
+}
+(no line end)
+
+===== patches/blocks/Life/LifeParameters/Enemy_Test.game__life__LifeParameters.bgyml.json
+{
+  "target": "Life/LifeParameters/Enemy_Test.game__life__LifeParameters.bgyml",
+  "ops": [
+    {
+      "op": "set",
+      "path": "MaxLife",
+      "value": 12
+    }
+  ]
+}
+(no line end)
+
+===== patches/blocks/RSDB/GameActorInfo.Product.111.rstbl.byml.json
+{
+  "target": "RSDB/GameActorInfo.Product.111.rstbl.byml",
+  "rows": [
+    {
+      "op": "set",
+      "key": "Enemy_Test",
+      "path": "MaxLife",
+      "value": 12
+    }
+  ]
+}
+(no line end)
+
+===== patches/data/RSDB/TestSettings.byml.json
+{
+  "target": "RSDB/TestSettings.byml",
+  "ops": [
+    {
+      "op": "set",
+      "path": "Near",
+      "value": 4
+    }
+  ]
+}
+(no line end)
+
+===== patches/data/RSDB/TestTable.Product.111.rstbl.byml.json
+{
+  "target": "RSDB/TestTable.Product.111.rstbl.byml",
+  "rows": [
+    {
+      "op": "set",
+      "key": "One",
+      "path": "Count",
+      "value": 5
+    },
+    {
+      "op": "add",
+      "key": "Three",
+      "value": {
+        "__RowId": "Three",
+        "Count": 2,
+        "Scale": 3.0
+      }
+    }
+  ]
+}
+(no line end)
+
+===== patches/forge-actors/Npc_Test_Child.json
+{
+  "target": "Actor/Npc_Test_Child.engine__actor__ActorParam.bgyml",
+  "ops": [
+    {
+      "op": "set",
+      "path": "Components/AnimationRef",
+      "value": "?Component/AnimationParam/Npc_Test_Child_Animation.engine__component__AnimationParam.bgyml"
+    },
+    {
+      "op": "set",
+      "path": "Components/AttentionSenderRef",
+      "value": "?Component/AttentionSenderParam/Npc_Test_Child_AttentionSender.game__component__AttentionSenderParam.bgyml"
+    },
+    {
+      "op": "set",
+      "path": "Components/ModelInfoRef",
+      "value": "?Component/ModelInfo/Npc_Test_Child_ModelInfo.engine__component__ModelInfo.bgyml"
+    }
+  ]
+}
+(no line end)
+
+===== patches/forge-actors/Npc_Test_Twin.json
+{
+  "target": "Actor/Npc_Test_Twin.engine__actor__ActorParam.bgyml",
+  "ops": [
+    {
+      "op": "add",
+      "path": "Components/AnimationRef",
+      "value": "?Component/AnimationParam/Npc_Test_Child.engine__component__AnimationParam.bgyml"
+    },
+    {
+      "op": "add",
+      "path": "Components/AttentionSenderRef",
+      "value": "?Component/AttentionSenderParam/Npc_Test_Child.game__component__AttentionSenderParam.bgyml"
+    },
+    {
+      "op": "add",
+      "path": "Components/ModelInfoRef",
+      "value": "?Component/ModelInfo/Npc_Test_Child.engine__component__ModelInfo.bgyml"
+    }
+  ]
+}
+(no line end)
+
+===== patches/forge-cutscenes/Banc/KokiriForest/KokiriForest_Child_Static.bcett.byml.groups.json
+{
+  "target": "Banc/KokiriForest/KokiriForest_Child_Static.bcett.byml",
+  "ops": [
+    {
+      "op": "add",
+      "path": "AiGroups/-",
+      "value": {
+        "Hash": 18442888334226218113,
+        "Logic": "Logic/Module/ForgeCutscene/ForgeCutscene_2f3b1f41.logic.module.ain",
+        "References": [
+          {
+            "Id": "EventRequestActor_2f3b1f41",
+            "Path": "EventRequestActor_2f3b1f41",
+            "Reference": 13838913794765497214
+          }
+        ]
+      }
+    }
+  ]
+}
+(no line end)
+
+===== patches/forge-cutscenes/Banc/KokiriForest/KokiriForest_Child_Static.bcett.byml.json
+{
+  "target": "Banc/KokiriForest/KokiriForest_Child_Static.bcett.byml",
+  "placements": [
+    {
+      "op": "add",
+      "hash": "0xc00db2c64e40237e",
+      "value": {
+        "Gyaml": "EventRequestActor",
+        "Translate": [
+          0,
+          3,
+          8
+        ],
+        "Dynamic": {
+          "RequestEventName": "ForgeCut_2f3b1f41"
+        }
+      }
+    }
+  ]
+}
+(no line end)
+
+===== patches/forge-cutscenes/events0.json
+{
+  "target": "RSDB/EventSetting.Product.110.rstbl.byml",
+  "rows": [
+    {
+      "op": "add",
+      "key": "ForgeCut_2f3b1f41",
+      "from": "Npc_Hylia_MN_0XX_Default_GoBackHome_CheckRestrictedDoor",
+      "set": {
+        "FlowchartFileName": "Work/Event/EventFlow/ForgeCut_2f3b1f41.evfc",
+        "EntryPointName": "Cutscene"
+      }
+    }
+  ]
+}
+(no line end)
+
+===== patches/forge-cutscenes/events1.json
+{
+  "target": "RSDB/GameAnalyzedEventInfo.Product.110.rstbl.byml",
+  "rows": [
+    {
+      "op": "add",
+      "key": "ForgeCut_2f3b1f41",
+      "from": "Npc_Hylia_MN_0XX_Default_GoBackHome_CheckRestrictedDoor"
+    }
+  ]
+}
+(no line end)
+
+===== patches/forge-cutscenes/flags.json
+{
+  "target": "GameData/GameDataList.Product.110.byml",
+  "flags": [
+    {
+      "op": "add",
+      "name": "ForgeCut_2f3b1f41_Go",
+      "kind": "bool",
+      "default": false
+    },
+    {
+      "op": "add",
+      "name": "ForgeCut_2f3b1f41_Cue",
+      "kind": "int",
+      "default": 0
+    }
+  ]
+}
+(no line end)
+
+===== patches/forge-cutscenes/texts/USen/lines.json
+{
+  "target": "Mals/USen.Product.110.sarc",
+  "file": "EventFlowMsg/RestrictedDoor.msbt",
+  "texts": [
+    {
+      "op": "set",
+      "label": "ForgeCut_2f3b1f41_00",
+      "text": "One"
+    },
+    {
+      "op": "set",
+      "label": "ForgeCut_2f3b1f41_01",
+      "text": "Two"
+    }
+  ]
+}
+(no line end)
+
+===== patches/forge-cutscenes/texts/USen/names.json
+{
+  "target": "Mals/USen.Product.110.sarc",
+  "file": "ActorMsg/Npc.msbt",
+  "texts": [
+    {
+      "op": "set",
+      "label": "ForgeSpeaker_5bb33e2f_Name",
+      "text": "The King"
+    }
+  ]
+}
+(no line end)
+
+===== patches/forge-flags.json
+{
+  "target": "GameData/GameDataList.Product.110.byml",
+  "flags": [
+    {
+      "op": "add",
+      "name": "My_Flag",
+      "kind": "bool",
+      "default": false
+    },
+    {
+      "op": "add",
+      "name": "My_Count",
+      "kind": "int",
+      "default": 0
+    }
+  ]
+}
+(no line end)
+
+===== patches/forge-hidden.json
+{
+  "target": "GameData/GameDataList.Product.110.byml",
+  "flags": [
+    {
+      "op": "add",
+      "name": "Forge.local.golden.NeverSet",
+      "kind": "bool"
+    }
+  ]
+}
+(no line end)
+
+===== patches/forge-new-maps.json
+{
+  "target": "RSDB/GameBancInfo.Product.111.rstbl.byml",
+  "rows": [
+    {
+      "op": "add",
+      "key": "Zz01_GoldenWoods_Child",
+      "from": "Home_Child",
+      "set": {
+        "BancMain": "Work/Banc/Scene/Home/Zz01_GoldenWoods_Child.bcett.json"
+      }
+    },
+    {
+      "op": "add",
+      "key": "Zz02_GoldenPool_Child",
+      "from": "Market_Child",
+      "set": {
+        "BancMain": "Work/Banc/Scene/Market/Zz02_GoldenPool_Child.bcett.json"
+      }
+    }
+  ]
+}
+(no line end)
+
+===== patches/forge-talk-flag.json
+{
+  "target": "GameData/GameDataList.Product.110.byml",
+  "flags": [
+    {
+      "op": "add",
+      "name": "ForgeTalk_Always_bdad7f22",
+      "kind": "bool",
+      "default": true
+    }
+  ]
+}
+(no line end)
+
+===== patches/forge-talk-text/EUde/Test_Talk/Talk.Test.json
+{
+  "target": "Mals/EUde.Product.110.sarc",
+  "file": "Talk/Test.msbt",
+  "create": true,
+  "texts": [
+    {
+      "op": "set",
+      "label": "ForgeTalk_e6931d74_1",
+      "text": "So long."
+    }
+  ]
+}
+(no line end)
+
+===== patches/forge-talk-text/USen/Test_Talk/Talk.Test.json
+{
+  "target": "Mals/USen.Product.110.sarc",
+  "file": "Talk/Test.msbt",
+  "texts": [
+    {
+      "op": "set",
+      "label": "ForgeTalk_e6931d74_1",
+      "text": "So long."
+    }
+  ]
+}
+(no line end)
+
+===== patches/forge-talk/Test_Talk.json
+{
+  "target": "Event/EventFlow/Test_Talk.bfevfl",
+  "flow": [
+    {
+      "op": "action",
+      "id": "ForgeTalk1",
+      "actor": "GameDataActor",
+      "action": "EventTriggerSetGameDataBool",
+      "params": {
+        "GameDataName": "My_Flag",
+        "Value": true,
+        "Index": -1
+      }
+    },
+    {
+      "op": "action",
+      "id": "ForgeTalk2",
+      "actor": "Npc_EventStarter",
+      "action": "EventTalk",
+      "params": {
+        "ASName": "Wave",
+        "ChoiceNumber": 0,
+        "IsCloseDialog": false,
+        "IsWaitEnd": false,
+        "MessageId": "Talk/Test:ForgeTalk_e6931d74_1"
+      },
+      "next": "ForgeTalk1"
+    },
+    {
+      "op": "branch",
+      "id": "ForgeTalk3",
+      "before": "Bye",
+      "flag": "ForgeTalk_Always_bdad7f22",
+      "then": "Bye"
+    },
+    {
+      "op": "branch",
+      "id": "ForgeTalk4",
+      "before": "ForgeTalk2",
+      "flag": "My_Flag",
+      "then": "Bye"
+    },
+    {
+      "op": "branch",
+      "id": "ForgeTalk5",
+      "before": "ForgeTalk3",
+      "flag": "ForgeTalk_Always_bdad7f22",
+      "then": "ForgeTalk4"
+    }
+  ]
+}
+(no line end)
+
+===== patches/forge-texts/EUde/LocationMsg.Location.json
+{
+  "target": "Mals/EUde.Product.110.sarc",
+  "file": "LocationMsg/Location.msbt",
+  "texts": [
+    {
+      "op": "set",
+      "label": "KokiriForest",
+      "text": "Goldwald"
+    }
+  ]
+}
+(no line end)
+
+===== patches/forge-texts/USen/LocationMsg.Location.json
+{
+  "target": "Mals/USen.Product.110.sarc",
+  "file": "LocationMsg/Location.msbt",
+  "texts": [
+    {
+      "op": "set",
+      "label": "KokiriForest",
+      "text": "Golden Woods"
+    }
+  ]
+}
+(no line end)
+
+===== patches/text/USen/ActorMsg.Tree.json
+{
+  "target": "Mals/USen.Product.110.sarc",
+  "file": "ActorMsg/Tree.msbt",
+  "texts": [
+    {
+      "op": "set",
+      "label": "Other",
+      "text": "{tag:0.3:0000}Another golden tree"
+    }
+  ]
+}
+(no line end)
+
+===== patches/user/count.json
+{"target":"RSDB/TestTable.Product.111.rstbl.byml","rows":[{"op":"set","key":"Two","path":"Count","value":7}]}
+
+===== props/GardenTable/basecolor.png: a picture of 4 by 4, pixels 64 bytes, sha256 9f2fbdffdf3eaae30e7a21653533932bc3589c3a4896a0e3f831468764f3acb9
+
+===== props/GardenTable/mesh.lsmesh: 544 bytes, sha256 e83620259d92f09447516e0ead5784f89d0ee25ec5333f94d73645468291a143
+
+===== romfs/CameraAnimation/Dm_Test_0010.camera.bfres.zs
+a camera file of the author's
+(no line end)
+
+===== romfs/CameraAnimation/Dm_Test_0020.camera.bfres.zs.lspatch: a patch, head 92 bytes, sha256 46813eedd69336b9d5cd652736df268e71bc4400877e12ebe69035d3f9dd4822, zstd of 681 bytes, sha256 3029bdacc2336b998990ac5bc981a0821309dd26957de6169d129acb11d0583a
+
+===== romfs/Event/EventFlow/ForgeCut_2f3b1f41.bfevfl: 7456 bytes, sha256 a1986581fb7f9901944c4986653cf3de213baa57d0b9a3c3cb92e4d25b99b123
+
+===== romfs/Logic/ForgeCutscene_2f3b1f41.logic.module.ainb: 1200 bytes, sha256 f8fae51ff52b6a30f108ed9cb5eefb260493f1d6259b47c632dec934a5fd6da4
+
+===== romfs/Mals/USen.Product.110.sarc/ActorMsg/Rock.msbt: 384 bytes, sha256 ef7d91b77a5290ed82ad173e6aecb4f9793eb70e671fb3a95914e37e219d5a15
+
+===== romfs/Model/Forge_Npc_Test_Child.Npc_Test_Child.bfres.lspatch: a patch, head 92 bytes, sha256 40bf4fcaaa2623cf14da5f57c1788ca2e3b64df5d849def58332e25a55abb610, zstd of 62 bytes, sha256 19c12a9422c35935c4ad4ebedd757fbf1eee24ff04c9c18ea3da903140f263c6
+
+===== romfs/Model/Forge_Npc_Test_Child_Clips0.anim.bfres.zs: zstd of 1024 bytes, sha256 894b7177fad6427316a9478ff0c536cc1d62e8ac15a58611b223469007f9a9ee
+
+===== romfs/Model/Forge_Npc_Test_Child_Clips1.anim.bfres.zs: zstd of 1024 bytes, sha256 1a68de8eec548d6f6770d1d9948c30216d65f5086a2722068c5f4e0e51b56db5
+
+===== romfs/Pack/Actor/Npc_Test_Child.pack.zs/AI/Test.event.root.ainb: 890 bytes, sha256 ad33859d72514c476006c702fd8cd444a21d120687c85631efdd1aad901638a4
+
+===== romfs/Pack/Actor/Npc_Test_Solo.pack.zs/AI/Solo.event.root.ainb
+a behaviour tree of the author's
+(no line end)
+
+===== romfs/Phive/StaticCompoundBody/Home/Zz01_GoldenWoods_Child.Nin_Ounce_NVN2.bphsc: 54224 bytes, sha256 f862f7a874e48c397cc72b653db431c440235f96c625a664b0740a3e4ebbbc83
+
+===== romfs/Phive/StaticCompoundBody/KokiriForest/KokiriForest_Child.Nin_Ounce_NVN2.bphsc: 54672 bytes, sha256 d9624e2f46789852fe18877c5f0d469446233d22129e4f9f15e3e9804114ef1d
+
+===== romfs/Phive/StaticCompoundBody/Market/Zz02_GoldenPool_Child.Nin_Ounce_NVN2.bphsc: 54224 bytes, sha256 8a029c5722587a9a7c1ff820bb4fc2009db1accd974b0575280076eb4a249a08
+
+===== romfs/RSDB/TestSettings.byml: 72 bytes, sha256 58c7e00242d273fe1861c15c77e054d0e24f49e129ede5e7d5aa3c90fdb400e6
+
+===== romfs/Tex/Forge_FF2030D2E95AF2.bntx.zs: zstd of 8304 bytes, sha256 6cdfc6c380b20e536a4384043b0c8c2f7c77a833277aa3650c3599678d437020
+
+===== skins/Obj_Tree/Bark_Alb.png: a picture of 4 by 4, pixels 64 bytes, sha256 632c616aea07d1c28dfeb2e605575097dea1a3c7797f016c34180cd855e70984
+
+===== src/blocks-helpers.generated.ts
+// Written by Ocarina Forge: the functions blocks-main.generated.ts uses. Do not edit: change the blocks.
+import { flags, flagChanged, mapLoaded, state, update } from "longshot/game";
+import log from "longshot/log";
+import actors from "longshot/actors";
+
+// A flag is listened to once the game has it (the game's flags exist after the first map), so this asks again at each map.
+// A flag has one listener, however many rows name it.
+type Change = { previous: number; value: number };
+const handlers: Record<string, Array<(e: Change) => void>> = {};
+const listening: Record<string, boolean> = {};
+
+export function when(flag: string, run: (e: Change) => void) {
+  if (!handlers[flag]) handlers[flag] = [];
+  handlers[flag].push(run);
+}
+
+export function listen() {
+  for (const flag of Object.keys(handlers)) {
+    if (listening[flag]) continue;
+    try {
+      if (!flags.has(flag)) continue;
+      flagChanged.on((e) => { for (const run of handlers[flag]) run(e); }, { flag });
+      listening[flag] = true;
+    } catch (err) {
+      log.warn(`Cannot listen to ${flag}: ${err}`);
+    }
+  }
+}
+mapLoaded.on(() => listen());
+
+// The game takes a change only in play: not in a conversation, a cutscene, a menu or a load. A change asked
+// for then waits here, and is made in order when play goes on. The title screen drops what waits.
+const waiting: Array<() => void> = [];
+function inPlay(change: () => void) {
+  if (waiting.length === 0 && state().mode === "play") change();
+  else waiting.push(change);
+}
+update.on(() => {
+  if (waiting.length === 0) return;
+  const mode = state().mode;
+  if (mode === "title") waiting.length = 0;
+  else if (mode === "play") for (const change of waiting.splice(0)) change();
+});
+
+// The actors an actor change changes, listed when it runs: every one of a file, one by its key (the event's own
+// actor, or who dealt a hit: never Link), or those of a file near Link (the nearest, or each within some metres).
+type Actors = ReturnType<typeof actors.list>;
+
+// Shows or hides every actor of one actor file that is here (a hidden one still collides and acts).
+export function showActors(file: string, list: () => Actors, shown: boolean) {
+  inPlay(() => {
+    try {
+      for (const a of list()) actors.setVisible(a.actor, shown);
+    } catch (err) {
+      log.warn(`Cannot ${shown ? "show" : "hide"} ${file}: ${err}`);
+    }
+  });
+}
+
+===== src/blocks-main.generated.ts
+// Written by Ocarina Forge from mod/.blocks/main.json. Do not edit: change the blocks.
+import { mapLoaded } from "longshot/game";
+import log from "longshot/log";
+import actors from "longshot/actors";
+import { listen, showActors, when } from "./blocks-helpers.generated.ts";
+
+// Row 1: When My_Flag changes, if the new value is more than 0, write to the log.
+when("My_Flag", (e) => {
+  if (e.value > 0) {
+    log.info(`The flag is set.`);
+  }
+});
+
+// Row 2: When a map has loaded, hide every Enemy_Test here.
+mapLoaded.on((e) => {
+  showActors("every Enemy_Test here", () => actors.list({ file: "Enemy_Test", limit: 1024 }), false);
+});
+
+listen();
+
+===== src/cutscenes-player.generated.tsx: Forge's own player, as it is
+
+===== src/cutscenes.generated.ts
+// Written by Ocarina Forge from mod/.cutscenes/main.json. Do not edit: change the cutscenes in the Cutscenes tab.
+// In a script: import { cutscenes } from "./cutscenes.generated.ts"; then await cutscenes.play("its name").
+import { player } from "./cutscenes-player.generated.tsx";
+
+export const cutscenes = player({
+  "The visitor waits": {
+    map: "KokiriForest_Child", bars: true, skip: true,
+    event: { go: "ForgeCut_2f3b1f41_Go", cue: "ForgeCut_2f3b1f41_Cue" },
+    shots: [
+      {
+        seconds: 1, ease: "even", blend: 0,
+        from: { at: { x: 0, y: 3, z: 8 }, look: { x: 0, y: 1, z: 0 }, fov: 40, roll: 0 },
+        lines: [
+          { who: "Npc_Test_Child", says: "One", at: 0.25, seconds: 0.5, on: 0.75 },
+        ],
+      },
+      {
+        seconds: 1, ease: "even", blend: 0,
+        from: { at: { x: -5, y: 3, z: 8 }, look: { x: 0, y: 1, z: 0 }, fov: 40, roll: 0 },
+        lines: [
+          { who: "The King", says: "Two", at: 0.5, seconds: 0.25, on: 0.75 },
+        ],
+      },
+    ],
+  },
+});
+
+===== src/forge-content.ts
+// Written by Ocarina Forge from the files of mod/music.
+import { sound } from "longshot/content";
+
+sound({ replace: "BGM_Field", file: "music/BGM_Field.ogg" });
+
+// The game's files of the new maps, under their names: Longshot copies each from the player's own
+// game, so the mod holds none of them.
+import { alias } from "longshot/content";
+
+const newMapFiles: [string, string][] = [
+  ["Banc/GameBancParam/Home_Child.game__banc__GameBancParam.bgyml", "Banc/GameBancParam/Zz01_GoldenWoods_Child.game__banc__GameBancParam.bgyml"],
+  ["Banc/Home/Home_Child_Static.bcett.byml", "Banc/Home/Zz01_GoldenWoods_Child_Static.bcett.byml"],
+  ["Phive/VolumeStats/Home/Home_Child.bpvsts.zs", "Phive/VolumeStats/Home/Zz01_GoldenWoods_Child.bpvsts.zs"],
+  ["Banc/GameBancParam/Market_Child.game__banc__GameBancParam.bgyml", "Banc/GameBancParam/Zz02_GoldenPool_Child.game__banc__GameBancParam.bgyml"],
+  ["Banc/Market/Market_Child_Static.bcett.byml", "Banc/Market/Zz02_GoldenPool_Child_Static.bcett.byml"],
+];
+for (const [from, to] of newMapFiles) alias({ from, to });
+
+// Items only chests give in the game, dropped by other actors: a copy of the fire arrow's pickup
+// (Obj_Arrow_Fire) for each, which gives the item, with its model, animations and parameter table.
+import { actor, item, modelOf } from "longshot/content";
+
+item({
+  id: "ItemRangeBow",
+  from: "Obj_Arrow_Fire",
+  model: modelOf("Item_Range_Bow"),
+  components: { PouchContent: { PouchActor: "Work/Actor/Weapon_Range_Bow.engine__actor__ActorParam.gyml" } },
+  rows: { ActorInfo: { ActorName: "Weapon_Range_Bow" } },
+  pouch: { ExpansionAvility: "None", MPMax: 0, PouchTabCategory: "Equipment", WeaponType: "Bow" },
+  add: [{ ref: "GameParameterTableRef", from: "Item_Range_Bow" }],
+});
+
+// The author's own objects, new to the game. The maps' patches place them by the names Longshot gives them.
+import { prop } from "longshot/content";
+
+prop({ id: "GardenTable", mesh: "props/GardenTable/mesh.lsmesh", textures: { basecolor: "props/GardenTable/basecolor.png" }, collision: "box", material: "Wood" });
+
+// Clips made in Godot's animation editor (Forge's Character tab), each played in place of the game's
+// clip of its name: the files come last in the actor's animation list, as the game plays the last clip of a
+// name (a game run, 2026-12-19: put first, the game's own clip played).
+
+// The Look section of Forge's Character tab: another game model, the mod's pictures on the actor's own
+// model, or the author's own mesh (one of the three), on every one of the actor the game places.
+// An own mesh, or pictures on an actor other actors' packs hold: Longshot copies the actor's model from the
+// player's game to the mod's model name, the mod's asset patch beside it in romfs/ changes the copy, and the
+// actor names the copy.
+import { changeActor, modelOf as gameModel, alias as modelCopy } from "longshot/content";
+
+modelCopy({ from: "Model/Npc_Test_Child.Npc_Test_Child.bfres", to: "Model/Forge_Npc_Test_Child.Npc_Test_Child.bfres" });
+changeActor({ actor: "Npc_Test_Child", add: [{ ref: "AnimationRef", from: "Npc_Test_Twin", set: { "AnimationResources": [{"IsRetarget":false,"ModelProjectName":"Npc_Test_Child_Animation"},{"ModelProjectName":"Forge_Npc_Test_Child_Clips0"},{"ModelProjectName":"Forge_Npc_Test_Child_Clips1"}] } }, { ref: "AttentionSenderRef", from: "Npc_Test_Twin", set: { "ClientList/0": "Work/Attention/ClientParam/Std_Talk.game__attention__ClientParam.gyml" } }, { ref: "ModelInfoRef", from: "Npc_Test_Twin", set: { "ModelProjectName": "Forge_Npc_Test_Child" } }], rows: { ActorInfo: { "AnimationResources": [{"IsRetarget":false,"ModelProjectName":"Npc_Test_Child_Animation"},{"ModelProjectName":"Forge_Npc_Test_Child_Clips0"},{"ModelProjectName":"Forge_Npc_Test_Child_Clips1"}], "ModelProjectName": "Forge_Npc_Test_Child" } } });
+changeActor({ actor: "Npc_Test_Solo", animations: [{ file: "anims/Npc_Test_Solo.anim.bfres", order: "last" }, { file: "anims/Npc_Test_Solo.loop.anim.bfres", order: "last" }] });
+changeActor({ actor: "Obj_Post", model: gameModel("Obj_Lamp") });
+changeActor({ actor: "Obj_Tree", skin: { "Bark_Alb": "skins/Obj_Tree/Bark_Alb.png" } });
+
+===== src/forge-pickups.ts
+// Written by Ocarina Forge. Keeps each item a dropper drops in place of a chest's taken once it is picked
+// up: a drop has no placement, so the game remembers nothing of it, and an enemy that comes back drops it
+// again. Each copy's switch is kept with the save (mod.toml's saveFlags).
+import { despawn, list, removed, setVisible, spawned } from "longshot/actors";
+import { every } from "longshot/time";
+import { granted } from "longshot/items";
+import { save } from "longshot/storage";
+import log from "longshot/log";
+
+// The pickup's game name, what it gives, its switch.
+const pickups: [string, string, string][] = [
+  ["Obj_Md4b112e4_ItemRangeBow", "Weapon_Range_Bow", "pickup.ItemRangeBow"],
+];
+
+granted.on((e) => {
+  if (e.reason !== "pickedUp" || e.currentSave === false) return;
+  for (const [actor, gives, flag] of pickups)
+    if ((e.item === actor || e.item === gives) && !save.flags.get(flag)) {
+      save.flags.set(flag, 1);
+      log.info(`pickups: ${gives} picked up: ${actor} is not dropped again`);
+    }
+});
+
+// Each drop asked for, by its key: how many times.
+const asked = new Map<string, number>();
+function takeAway(actor: string) {
+  for (const a of list({ file: actor })) {
+    const hidden = setVisible(a.actor, false);
+    if (!asked.has(a.key)) log.info(`pickups: ${actor} hidden: ${hidden}`);
+    if (!despawn(a.actor)) continue;
+    const times = (asked.get(a.key) ?? 0) + 1;
+    asked.set(a.key, times);
+    if (times === 1) log.info(`pickups: ${actor} taken away: picked up before`);
+    else if (times === 2 || times % 30 === 0) log.info(`pickups: ${actor} still there, asked ${times} times`);
+  }
+}
+
+for (const [actor, , flag] of pickups)
+  spawned.on(() => {
+    if (save.flags.get(flag)) takeAway(actor);
+  }, { file: actor });
+
+// The game may let an ask go while the drop is thrown out: ask again while one is there.
+every(0.2, () => {
+  for (const [actor, , flag] of pickups) if (save.flags.get(flag)) takeAway(actor);
+});
+
+removed.on((e) => {
+  const times = asked.get(e.key);
+  if (times === undefined) return;
+  asked.delete(e.key);
+  log.info(`pickups: ${e.file} gone after ${times} ask${times === 1 ? "" : "s"}`);
+});
+
+===== src/main.ts
+import "./forge-pickups.ts";
+import "./blocks-main.generated.ts";
+import "./cutscenes.generated.ts";
+import log from "longshot/log";
+
+log.info("golden");

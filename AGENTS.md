@@ -39,6 +39,7 @@ GODOT=/path/to/godot REQUIRE_GODOT=1 dotnet test godot/Forge.Project.Tests/Forge
 - Four Godot runs go at once on one computer, over every test run and worktree; the others wait. `FORGE_GODOT_RUNS` changes the number.
 - A test that needs Godot is a `[GodotFact]` and starts it only through `GodotRun`, which gives each run its own settings folders and block library, a time limit and its place in that queue.
 - A test deletes its temporary folder when it ends (`TempFolder`).
+- `GoldenExportTests` compares whole exports with the results kept in `Forge.Project.Tests/GoldenExport/`. After a wanted change of an export, run it once with Godot and `FORGE_WRITE_GOLDEN=1`: that writes the results again (and fails on purpose), and the difference is read before it is committed.
 
 ## Git and PRs
 
