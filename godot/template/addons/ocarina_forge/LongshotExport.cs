@@ -195,6 +195,12 @@ internal static class LongshotExport
                 actorChanges.AddRange(clips.Changes);
             }
         }
+        // The game's own cutscenes whose cameras were changed on the Cutscenes tab: only the changes, as asset patches.
+        if (GameCutscenes.Changed(projectDir).Count > 0)
+        {
+            if (noContent is not null) warnings.Add($"Your changes to the game's cutscenes are left out: {noContent}.");
+            else files.AddRange(GameCutscenes.Collect(dump, projectDir, files.Select(file => file.Path), warnings));
+        }
         // Characters placed away from their own map whose talk and targeting wait on a flag only that map's logic sets.
         if (noContent is null) actorChanges.AddRange(AttentionFlags.Collect(dump, additions, warnings));
         if (actorChanges.Count > 0)

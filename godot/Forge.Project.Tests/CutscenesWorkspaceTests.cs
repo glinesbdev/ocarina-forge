@@ -20,15 +20,94 @@ public sealed class CutscenesWorkspaceTests : IDisposable
         catch (UnauthorizedAccessException) { }
     }
 
+    /// <summary>Opens the project in an editor, whose check plugin prints what went wrong, and that it is done.</summary>
+    async Task Passes(string godot, string project)
+    {
+        var start = new ProcessStartInfo(godot)
+            { UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true };
+        foreach (string argument in new[] { "--headless", "--editor", "--path", project, "--resolution", "1920x1030",
+            "--quit-after", "20000" })
+            start.ArgumentList.Add(argument);
+        foreach (string name in new[] { "APPDATA", "LOCALAPPDATA", "XDG_CONFIG_HOME", "XDG_DATA_HOME",
+            "XDG_CACHE_HOME" })
+            start.Environment[name] = Directory.CreateDirectory(Path.Combine(_root, name)).FullName;
+        using var process = Process.Start(start)!;
+        var output = Task.WhenAll(process.StandardOutput.ReadToEndAsync(), process.StandardError.ReadToEndAsync());
+        using var limit = new CancellationTokenSource(TimeSpan.FromMinutes(5));
+        try
+        {
+            await process.WaitForExitAsync(limit.Token);
+        }
+        catch (OperationCanceledException)
+        {
+            process.Kill(entireProcessTree: true);
+        }
+        string log = string.Concat(await output);
+        string[] said = log.Split('\n').Where(line => line.StartsWith("CUTSCENES ", StringComparison.Ordinal))
+            .Select(line => line.TrimEnd()).ToArray();
+
+        Assert.True(said.Contains("CUTSCENES done"), "The check did not finish.\n" + log);
+        Assert.False(said.Any(line => line.StartsWith("CUTSCENES FAIL", StringComparison.Ordinal)), string.Join('\n', said) + "\n" + log);
+        Assert.DoesNotContain("SCRIPT ERROR", log);
+        Assert.True(process.ExitCode == 0, log);
+    }
+
+    /// <summary>Godot, or null when it is not there and need not be.</summary>
+    static string? Godot()
+    {
+        string? godot = Environment.GetEnvironmentVariable("GODOT") ?? Environment.GetEnvironmentVariable("GODOT_BIN");
+        if (!string.IsNullOrEmpty(godot) && File.Exists(godot)) return godot;
+        if (Environment.GetEnvironmentVariable("REQUIRE_GODOT") == "1") Assert.Fail("Set GODOT to Godot .NET.");
+        return null;
+    }
+
+    static void AddCheck(string project, string script)
+    {
+        string probe = Path.Combine(project, "addons", "cutscenes_check");
+        Directory.CreateDirectory(probe);
+        File.WriteAllText(Path.Combine(probe, "plugin.cfg"),
+            "[plugin]\nname=\"Cutscenes check\"\ndescription=\"\"\nauthor=\"\"\nversion=\"1\"\nscript=\"check.gd\"\n");
+        File.WriteAllText(Path.Combine(probe, "check.gd"), script);
+    }
+
+    [Fact]
+    public async Task AChangedCameraOfTheGamesOwnCutsceneIsKeptWithTheMod()
+    {
+        if (Godot() is not { } godot) return;
+        string dump = SyntheticDump.Write(Path.Combine(_root, "dump"));
+        GameCutscenesTests.Game(dump);
+        string bank = Path.Combine(dump, "romfs", Bank);
+        Directory.CreateDirectory(Path.GetDirectoryName(bank)!);
+        File.WriteAllBytes(bank, BymlWriter.Dump(new Dictionary<string, object?> { ["Actors"] = new List<object?>() }));
+        string project = Path.Combine(_root, "project");
+        Assert.Equal(0, Generator.Run(["new", dump, project, "--godot", godot, "--template", ProjectScaffold.FindTemplate(null), "--map", Bank]));
+        string kept = Path.Combine(project, "mod", GameCutscenes.Folder, GameCutscenesTests.Name + ".json");
+        AddCheck(project, Helpers + GameCheck.Replace("__KEPT__", kept.Replace('\\', '/')).Replace("__NAME__", GameCutscenesTests.Name));
+        string shell = Path.Combine(project, "project.godot");
+        const string own = "\"res://addons/ocarina_forge_cutscenes/plugin.cfg\"";
+        File.WriteAllText(shell, File.ReadAllText(shell).Replace(own, own + ", \"res://addons/cutscenes_check/plugin.cfg\""));
+        await Passes(godot, project);
+
+        // The game's own keys are nowhere in what the mod keeps: two keys of one shot are.
+        var changes = GameCutscenes.ReadChanges(project, GameCutscenesTests.Name);
+        Assert.All(changes, change => Assert.Equal(("C01-0", 0), (change.Key.Shot, change.Value.Gone.Count)));
+        Assert.All(changes, change => Assert.All(change.Value.Set, knot => Assert.Equal(45, knot.Frame, 2)));
+        var x = changes[("C01-0", CameraChannel.X)].Set.Single();
+        Assert.Equal(12 - 100, x.Value, 2);
+        var game = DumpFolder.Open(dump);
+        var warnings = new List<string>();
+        var (_, patch) = Assert.Single(GameCutscenes.Collect(game, project, [], warnings));
+        Assert.Empty(warnings);
+        var shot = CameraFile.Read(LsPatch.Apply(game.Read(GameCutscenes.CameraPath(GameCutscenesTests.Name)), patch))[0];
+        Assert.Equal(12 - 100, shot.At(CameraChannel.X, 45), 2);
+        Assert.Equal(3, shot.At(CameraChannel.X, 30), 2);
+        Assert.Equal("*", File.ReadAllText(Path.Combine(project, "game_cutscenes", ".gitignore")).Trim());
+    }
+
     [Fact]
     public async Task TheCutscenesTabMakesACutsceneInGodotsAnimationPanel()
     {
-        string? godot = Environment.GetEnvironmentVariable("GODOT") ?? Environment.GetEnvironmentVariable("GODOT_BIN");
-        if (string.IsNullOrEmpty(godot) || !File.Exists(godot))
-        {
-            if (Environment.GetEnvironmentVariable("REQUIRE_GODOT") == "1") Assert.Fail("Set GODOT to Godot .NET.");
-            return;
-        }
+        if (Godot() is not { } godot) return;
         string dump = SyntheticDump.Write(Path.Combine(_root, "dump"));
         // Link's model, which no map places: the tab reads it when he is added.
         string models = Path.Combine(dump, "romfs", "Model");
@@ -82,12 +161,7 @@ public sealed class CutscenesWorkspaceTests : IDisposable
             new CutShot(1, From(0), From(4), "even", 0, [new CutLine("Saria", "Hello", 0.25, 0.5)]), new CutShot(1, From(-5), null, "smooth", 0, [new CutLine("", "...", 0.25, 0.5)]),
         ])]);
 
-        string probe = Path.Combine(project, "addons", "cutscenes_check");
-        Directory.CreateDirectory(probe);
-        File.WriteAllText(Path.Combine(probe, "plugin.cfg"),
-            "[plugin]\nname=\"Cutscenes check\"\ndescription=\"\"\nauthor=\"\"\nversion=\"1\"\nscript=\"check.gd\"\n");
-        File.WriteAllText(Path.Combine(probe, "check.gd"),
-            Check.Replace("__MOD__", Path.Combine(project, "mod").Replace('\\', '/')).Replace("__MAP__", MapPaths.ForBanc(Bank).Scene));
+        AddCheck(project, (Helpers + Check).Replace("__MOD__", Path.Combine(project, "mod").Replace('\\', '/')).Replace("__MAP__", MapPaths.ForBanc(Bank).Scene));
         string shell = Path.Combine(project, "project.godot");
         const string own = "\"res://addons/ocarina_forge_cutscenes/plugin.cfg\"";
         string settings = File.ReadAllText(shell);
@@ -96,33 +170,7 @@ public sealed class CutscenesWorkspaceTests : IDisposable
         // plugin has to turn it on.
         File.WriteAllText(shell, settings.Replace(own, "\"res://addons/cutscenes_check/plugin.cfg\""));
 
-        var start = new ProcessStartInfo(godot)
-            { UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true };
-        foreach (string argument in new[] { "--headless", "--editor", "--path", project, "--resolution", "1920x1030",
-            "--quit-after", "20000" })
-            start.ArgumentList.Add(argument);
-        foreach (string name in new[] { "APPDATA", "LOCALAPPDATA", "XDG_CONFIG_HOME", "XDG_DATA_HOME",
-            "XDG_CACHE_HOME" })
-            start.Environment[name] = Directory.CreateDirectory(Path.Combine(_root, name)).FullName;
-        using var process = Process.Start(start)!;
-        var output = Task.WhenAll(process.StandardOutput.ReadToEndAsync(), process.StandardError.ReadToEndAsync());
-        using var limit = new CancellationTokenSource(TimeSpan.FromMinutes(5));
-        try
-        {
-            await process.WaitForExitAsync(limit.Token);
-        }
-        catch (OperationCanceledException)
-        {
-            process.Kill(entireProcessTree: true);
-        }
-        string log = string.Concat(await output);
-        string[] said = log.Split('\n').Where(line => line.StartsWith("CUTSCENES ", StringComparison.Ordinal))
-            .Select(line => line.TrimEnd()).ToArray();
-
-        Assert.True(said.Contains("CUTSCENES done"), "The check did not finish.\n" + log);
-        Assert.False(said.Any(line => line.StartsWith("CUTSCENES FAIL", StringComparison.Ordinal)), string.Join('\n', said) + "\n" + log);
-        Assert.DoesNotContain("SCRIPT ERROR", log);
-        Assert.True(process.ExitCode == 0, log);
+        await Passes(godot, project);
 
         var scenes = Cutscenes.Read(project).Scenes;
         Assert.Equal(["Old one", "Saria waits", "Close by"], scenes.Select(item => item.Name));
@@ -183,7 +231,7 @@ public sealed class CutscenesWorkspaceTests : IDisposable
     }
 
     /// <summary>An editor plugin that makes a cutscene for an open map: camera keys, a cut, a line, performers and what they do; and turns an old one into a scene.</summary>
-    const string Check = """
+    const string Helpers = """
         @tool
         extends EditorPlugin
 
@@ -260,6 +308,111 @@ public sealed class CutscenesWorkspaceTests : IDisposable
         		found.append(list.get_item_text(i))
         	return " | ".join(found)
 
+
+        """;
+
+    const string GameCheck = """
+        func open():
+        	for i in 2400:
+        		await wait(1)
+        		var root = EditorInterface.get_edited_scene_root()
+        		if root and root.scene_file_path == "res://game_cutscenes/__NAME__.tscn":
+        			await wait(30)
+        			return root
+        	fail("its scene did not open")
+
+        func run():
+        	await wait(120)
+        	EditorInterface.set_main_screen_editor("Cutscenes")
+        	await wait(20)
+        	var tab = named(EditorInterface.get_editor_main_screen(), "Cutscenes")
+        	var games = named(tab, "Games")
+        	expect(games.item_count == 1 and games.get_item_text(0).contains("__NAME__"), "the game's cutscenes are not listed: %d" % games.item_count)
+        	var find = named(tab, "FindGame")
+        	for item in [["nobody", 0], ["kokiri obj_tree", 1], ["", 1]]:
+        		find.text = item[0]
+        		find.text_changed.emit(item[0])
+        		expect(games.item_count == item[1], "finding '%s' gave %d" % [item[0], games.item_count])
+        	games.select(0)
+        	games.item_selected.emit(0)
+        	var root = await open()
+        	if root == null:
+        		print("CUTSCENES done")
+        		get_tree().quit()
+        		return
+        	expect(tab.is_visible_in_tree(), "the tab is not shown after its scene opened")
+        	var animation = root.get_node("Timeline").get_animation("Cutscene")
+        	expect(animation.get_marker_names() == PackedStringArray(["C01-0", "C02-0", "C01-0 (2)"]), "the shots are %s" % animation.get_marker_names())
+        	expect(root.has_node("Place/Obj_Tree") and root.get_node("Place/Obj_Tree").global_position.distance_to(Vector3(101, 0, -3)) < 0.01, "who stands there does not")
+        	expect(things(tab).contains("A tree: Who goes there?") and things(tab).count("A tree") == 1, "the lines are: " + things(tab))
+        	expect(words(tab).contains("Shot C01-0, 1 of 3"), "the shot is not said: " + words(tab))
+        	expect(words(tab).contains("C99-0"), "what cannot be shown is not said: " + words(tab))
+        	expect(not named(tab, "CutCamera").is_visible_in_tree(), "a cut can be added")
+        	await at(tab, 0.5)
+        	var x = animation.find_track("Place/Cameras/C01-0:position:x", Animation.TYPE_BEZIER)
+        	expect(abs(animation.bezier_track_interpolate(x, 0.5) - 3) < 0.001, "the camera is at %f" % animation.bezier_track_interpolate(x, 0.5))
+        	expect(abs(named(tab, "PreviewCamera").global_position.x - 103) < 0.01, "the preview is at %s" % named(tab, "PreviewCamera").global_position)
+
+        	# As it is, it changes nothing.
+        	await press(tab, "SaveScene")
+        	await wait(20)
+        	expect(not FileAccess.file_exists("__KEPT__"), "a scene nobody changed changes the game's")
+        	expect(words(tab).contains("as the game has it"), "it is not said to be the game's: " + words(tab))
+
+        	# The 3D view, as a key of the shot at the playhead.
+        	var eye = EditorInterface.get_editor_viewport_3d(0).get_camera_3d()
+        	eye.global_transform = Transform3D(Basis.from_euler(Vector3(-0.2, 0.4, 0)), Vector3(12, 5, 4))
+        	await at(tab, 0.75)
+        	var keys = animation.track_get_key_count(x)
+        	await press(tab, "KeyCamera")
+        	expect(animation.track_get_key_count(x) == keys + 1, "the camera got %d keys" % (animation.track_get_key_count(x) - keys))
+        	expect(root.get_node("Place/Cameras/C01-0").global_position.distance_to(eye.global_position) < 0.01, "the camera is not where the 3D view is")
+        	for i in 200:
+        		if words(tab).contains("Not saved"):
+        			break
+        		await wait(1)
+        	expect(words(tab).contains("Not saved"), "it is not said that the scene has changes: " + words(tab))
+        	await press(tab, "SaveScene")
+        	await wait(20)
+        	expect(FileAccess.file_exists("__KEPT__"), "the change is not kept: " + words(tab))
+        	expect(words(tab).contains("Your mod changes it."), "it is not said that the shot is changed: " + words(tab))
+        	var was = FileAccess.get_file_as_string("__KEPT__")
+
+        	# A view for a whole shot that looks at a point, undone by the game's own.
+        	await at(tab, 2)
+        	await press(tab, "HoldView")
+        	var y = animation.find_track("Place/Cameras/C02-0:position:y", Animation.TYPE_BEZIER)
+        	expect(animation.track_get_key_count(y) == 1, "a held shot has %d keys" % animation.track_get_key_count(y))
+        	expect(root.get_node("Place/Cameras/C02-0/Camera").global_basis.z.distance_to(eye.global_basis.z) < 0.01, "the held shot does not look where the view does")
+        	await press(tab, "SaveScene")
+        	await wait(20)
+        	expect(FileAccess.get_file_as_string("__KEPT__").contains("C02-0"), "the held shot is not kept")
+        	await press(tab, "PutBack")
+        	expect(animation.track_get_key_count(y) == 61, "the game's shot came back with %d keys" % animation.track_get_key_count(y))
+        	await press(tab, "SaveScene")
+        	await wait(20)
+        	expect(FileAccess.get_file_as_string("__KEPT__") == was, "what is kept is not what it was before the shot was held")
+
+        	# The game shows the first shot again, with the same keys.
+        	await at(tab, 3.5)
+        	await press(tab, "KeyCamera")
+        	expect(words(tab).contains("a second time"), "it is not said why the second showing takes no key: " + words(tab))
+
+        	# Made again, as from git: the change is in it.
+        	EditorInterface.close_scene()
+        	await wait(10)
+        	DirAccess.remove_absolute(ProjectSettings.globalize_path("res://game_cutscenes/__NAME__.tscn"))
+        	games.select(0)
+        	games.item_selected.emit(0)
+        	root = await open()
+        	if root != null:
+        		animation = root.get_node("Timeline").get_animation("Cutscene")
+        		expect(abs(animation.bezier_track_interpolate(x, 0.75) + 88) < 0.01, "made again, the camera is at %f" % animation.bezier_track_interpolate(x, 0.75))
+        	print("CUTSCENES done")
+        	get_tree().quit()
+        """;
+
+    const string Check = """
         func run():
         	await wait(120)
         	EditorInterface.open_scene_from_path("__MAP__")

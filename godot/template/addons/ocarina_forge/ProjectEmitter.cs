@@ -1197,7 +1197,7 @@ public static partial class ProjectEmitter
         return names;
     }
 
-    static AnimationLibrary Library(List<ImportedClip> clips, List<(string Original, string Unique)> bones)
+    internal static AnimationLibrary Library(List<ImportedClip> clips, List<(string Original, string Unique)> bones)
     {
         var library = new AnimationLibrary();
         var used = new HashSet<string>(StringComparer.Ordinal);

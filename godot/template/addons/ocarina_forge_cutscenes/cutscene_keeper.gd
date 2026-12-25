@@ -5,7 +5,7 @@ extends Node
 ##
 ## This is not C#: an open scene would then hold on to the project's assembly while a build replaces it.
 
-const LIBRARIES: Array[StringName] = [&"", &"state"]
+const LIBRARIES: Array[StringName] = [&"", &"state", &"event"]
 
 var players: Array[AnimationPlayer] = []
 var _taken := []
