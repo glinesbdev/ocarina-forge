@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Text;
 using OcarinaForge.Cli;
 using Xunit;
 
@@ -86,7 +87,11 @@ static class GodotRun
     static async Task<(int Code, string Output)> Start(string[] arguments, int minutes, string? settings)
     {
         var start = new ProcessStartInfo(Program())
-            { UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true };
+        {
+            UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true,
+            // Godot writes UTF-8, whatever the code page of the PC.
+            StandardOutputEncoding = Encoding.UTF8, StandardErrorEncoding = Encoding.UTF8,
+        };
         foreach (string argument in arguments) start.ArgumentList.Add(argument);
         using var own = settings is null ? new TempFolder("forge-godot") : null;
         foreach (var (variable, path) in Folders(settings ?? own!.Path)) start.Environment[variable] = path;

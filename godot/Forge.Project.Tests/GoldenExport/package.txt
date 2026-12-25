@@ -1,0 +1,427 @@
+# What it said
+
+- Actors/KokiriForest/Obj/Obj_Tree_a1/Nest: added inside an actor. A mod cannot add parts to an actor.
+- Actors/KokiriForest/Obj/LooseMesh: a mesh on its own is not an actor and is not exported. Copy the whole actor that has it.
+- Actors/KokiriForest/Obj/TheCopy: the actor it copies has collision baked into its map, so the copy has none. Turn on "Copy baked collision" to give it the same.
+- Actors/KokiriForest/Obj/Visitor: copied from Banc/Home/Home_Child_Static.bcett.byml into Banc/KokiriForest/KokiriForest_Child_Static.bcett.byml with its parameters. The game's links and rails are not copied.
+- Actors/KokiriForest/Obj/LongTable: it is scaled unevenly (2, 1, 1). Its box may not fit it in the game: scale the mesh itself, or every axis the same.
+- Actors/Prefab_Shed/Fixtures/Obj_Post_c000000000000002: the actor it copies has collision baked into its map, so the copy has none. Turn on "Copy baked collision" to give it the same.
+- Added 6 prefab parts to Banc/Home/Zz01_GoldenWoods_Child_Static.bcett.byml, Banc/KokiriForest/KokiriForest_Child_Static.bcett.byml, Banc/Market/Zz02_GoldenPool_Child_Static.bcett.byml, with 3 of the game's links and the logic groups Common_Lamp_1a. Parts that depend on story flags: 1 (Home_IsLit). Whether they work in this map is not checked.
+- Banc/KokiriForest/KokiriForest_Child_Static.bcett.byml: the mod removes 2 actors from the game: Obj_Tree x2.
+- Banc/KokiriForest/KokiriForest_Child_Static.bcett.byml: removed actor 0x00000000000000a3 (Obj_Tree) is named by 1 other placements and 0 AI groups. What they do without it is not checked.
+- res://models/Obj_Pot_A_01/Obj_Pot_A_01.tscn has edits the mod does not include: Lid was added (Node3D). An export changes where actors stand and what the text says, not what a model looks like.
+- Changed texts show after the game is started again: a running game keeps the texts it has already read, even when Longshot reloads the mod.
+- 1 changed lines hold control tags or braces. A Longshot build from before text tag support shows them as written.
+- Blocks: "From the game's start, Enemy_Nobody's most health: set to 12" is not exported: The game has no actor Enemy_Nobody.
+- Blocks: load-time changes are written as patches of the game's data files, which Longshot applies as the game loads (not seen in a game yet): From the game's start, Enemy_Test's most health: set to 12 (MaxLife 6 → 12 in Life/LifeParameters/Enemy_Test.game__life__LifeParameters.bgyml; its row of RSDB/GameActorInfo).
+- Blocks: these rules use what no game run has confirmed yet, so they may not work as their words say: "When a map loads" (change an actor's shown).
+- mod/music/BGM_None.ogg: not exported. The game has no stream called BGM_None: its streams are the files of Sound/Resource/Stream.
+- mod/patches/broken.json: not exported, because Longshot would refuse it: it is not valid JSON. Expected depth to be zero at the end of the JSON payload. There is an open JSON object or array that should be closed. LineNumber: 0 | BytePositionInLine: 1.
+- mod/flags.json: Story is not added. The game has a flag of that name already.
+- mod/texts.json: LocationMsg/Location:Nowhere is not exported. No language of the game has that text.
+- Cutscenes: the game reads their events, lines and placements as it starts, so start it again after an export.
+- Actors/KokiriForest/Obj/TheCopy: shown by the flag No_Such_Flag, which neither the game nor this mod has. Declare it under Project flags, unless another mod adds it.
+- Moved the baked collision of 2 actors. The mod now holds a changed copy of Zz01_GoldenWoods_Child.Nin_Ounce_NVN2.bphsc, KokiriForest_Child.Nin_Ounce_NVN2.bphsc, made from your game's files, so do not share this mod. Longshot uses one mod's copy of a file: another mod with the same file would replace this one, or be replaced.
+- Banc/KokiriForest/KokiriForest_Child_Static.bcett.byml: 3 new placements stay in the map's static layer with no row in its baked collision, because they are linked or grouped with its placements. The rest of the layer is not affected, but a piece with a model may not show or be solid there without a row: if one does not, turn on "Copy baked collision".
+- romfs/Pack/Actor/Npc_Test_Solo.pack.zs/AI/Solo.event.root.ainb: your mod folder has this file, so 1 changed constant of the behaviour tree AI/Solo.event.root.ainb, which 1 actors have (Npc_Test_Solo) it would hold are not exported.
+- The mod holds changed copies of the game's files for what patches cannot say: romfs/Mals/USen.Product.110.sarc/ActorMsg/Rock.msbt (1 line of text); romfs/Pack/Actor/Npc_Test_Child.pack.zs/AI/Test.event.root.ainb (1 changed constant of the behaviour tree AI/Test.event.root.ainb, which 2 actors have (Npc_Test_Child, Npc_Test_Twin)); romfs/RSDB/TestSettings.byml (1 changed value of a data file). They are made from your game files, so do not share this mod. Longshot uses one mod's copy of a file, and a whole file also replaces the patches of it from mods higher in Longshot's list.
+- New maps (Zz01_GoldenWoods_Child ("Golden Woods", a copy of Home_Child), Zz02_GoldenPool_Child ("Golden Pool", a blank map of Market_Child)) are not exported: a new map is made of copies of the game's files, so it needs "Use game files where patches cannot" on and a mod folder for a current Longshot build, not a package. The rest of the mod is exported.
+- Start points moved or added are exported only as placements: where the player arrives is in the game's start point table, a whole file, which needs "Use game files where patches cannot" on and a mod folder for a current Longshot build.
+- looks/Obj_Pot_A_01.json: your mesh is left out: Obj_Pot_A_01's model has no part with vertices on a single bone to copy the mesh's from.
+- looks/Obj_Tree.json: No_Such_Alb is left out: Obj_Tree's model has no texture of that name.
+- The look of Npc_Test_Child, Obj_Post, Obj_Tree is on every one of those actors the game places, after the game's next start.
+- res://animations/Npc_Test_Child.tres: Dance is left out: Npc_Test_Child plays only the clips its animation state machine names, and none is Dance. Name it as one of the game's (the Character tab lists them).
+- res://animations/Npc_Test_Child.tres: Walk: its Value tracks are left out. A game animation file holds the bones' position, rotation and scale only.
+- res://animations/Npc_Test_Solo.tres: Dance is left out: Npc_Test_Solo plays only the clips its animation state machine names, and none is Dance. Name it as one of the game's (the Character tab lists them).
+- res://animations/Npc_Test_Solo.tres: Walk: its Value tracks are left out. A game animation file holds the bones' position, rotation and scale only.
+- Your clips for Npc_Test_Child, Npc_Test_Solo play in place of the game's of their names on every one of those actors, after the game's next start.
+- Dm_Test_0010: your mod folder has this cutscene's camera file, so your changes from the Cutscenes tab are not exported.
+- Talk and Navi's targeting of these characters wait on a flag only their own map's logic sets, so placed elsewhere they could never be talked to: they are given the game's standard checks instead, everywhere, their own map too: Npc_Test_Child (Home_Npc_Test_AttentionFlag).
+- The pictures of Npc_Test_Child are put on a copy of the model, as its files are in other actors' packs too. That needs a Longshot from 2026-12-18 on (nightly-1759, or v4.2.0 and later).
+- 1 deleted actor has collision baked into the map, so the mod hides it instead of removing it, which takes the collision away too. Hiding goes by the actor's position in the map's list. A mod that removes actors from the same map, higher in the list, would move it to another actor.
+- 1 scale or rotation value is added by the actor's position in the map's list, because this Longshot cannot add one by the actor's ID. A mod that removes actors from the same map, higher in the list, would move it to another actor.
+- 5 actor settings are added or removed by the actor's position in the map's list, because Longshot cannot do that by the actor's ID. A mod that removes actors from the same map, higher in the list, would move it to another actor.
+exported 28 placement changes across 2 banks
+exported 2 text lines in 1 languages
+exported 34 files from the mod folder
+wrote <here>/golden.lsmod
+
+# Its files
+
+mod.toml (as in full.txt)
+patches/Banc/KokiriForest/KokiriForest_Child_Dynamic.bcett.byml.json
+patches/Banc/KokiriForest/KokiriForest_Child_Static.bcett.byml.0rails.json (as in full.txt)
+patches/Banc/KokiriForest/KokiriForest_Child_Static.bcett.byml.fields.json (as in full.txt)
+patches/Banc/KokiriForest/KokiriForest_Child_Static.bcett.byml.groups.json (as in full.txt)
+patches/Banc/KokiriForest/KokiriForest_Child_Static.bcett.byml.json
+patches/Banc/KokiriForest/KokiriForest_Child_Static.bcett.byml.later.json (as in full.txt)
+patches/Banc/KokiriForest/KokiriForest_Child_Static.bcett.byml.remove.json (as in full.txt)
+patches/forge-hidden.json (as in full.txt)
+patches/text/USen/ActorMsg.Tree.json (as in full.txt)
+patches/data/RSDB/TestSettings.byml.json (as in full.txt)
+patches/data/RSDB/TestTable.Product.111.rstbl.byml.json (as in full.txt)
+patches/blocks/Life/LifeParameters/Enemy_Test.game__life__LifeParameters.bgyml.json (as in full.txt)
+patches/blocks/RSDB/GameActorInfo.Product.111.rstbl.byml.json (as in full.txt)
+notes/credits.txt (as in full.txt)
+patches/user/count.json (as in full.txt)
+romfs/CameraAnimation/Dm_Test_0010.camera.bfres.zs (as in full.txt)
+romfs/Pack/Actor/Npc_Test_Solo.pack.zs/AI/Solo.event.root.ainb (as in full.txt)
+src/blocks-helpers.generated.ts (as in full.txt)
+src/blocks-main.generated.ts (as in full.txt)
+src/cutscenes-player.generated.tsx (as in full.txt)
+src/cutscenes.generated.ts (as in full.txt)
+src/main.ts (as in full.txt)
+patches/forge-flags.json (as in full.txt)
+patches/forge-texts/EUde/LocationMsg.Location.json (as in full.txt)
+patches/forge-texts/USen/LocationMsg.Location.json (as in full.txt)
+patches/forge-talk/Test_Talk.json (as in full.txt)
+patches/forge-talk-text/EUde/Test_Talk/Talk.Test.json (as in full.txt)
+patches/forge-talk-text/USen/Test_Talk/Talk.Test.json (as in full.txt)
+patches/forge-talk-flag.json (as in full.txt)
+romfs/Event/EventFlow/ForgeCut_2f3b1f41.bfevfl (as in full.txt)
+romfs/Logic/ForgeCutscene_2f3b1f41.logic.module.ainb (as in full.txt)
+patches/forge-cutscenes/flags.json (as in full.txt)
+patches/forge-cutscenes/events0.json (as in full.txt)
+patches/forge-cutscenes/events1.json (as in full.txt)
+patches/forge-cutscenes/texts/USen/lines.json (as in full.txt)
+patches/forge-cutscenes/texts/USen/names.json (as in full.txt)
+patches/forge-cutscenes/Banc/KokiriForest/KokiriForest_Child_Static.bcett.byml.json (as in full.txt)
+patches/forge-cutscenes/Banc/KokiriForest/KokiriForest_Child_Static.bcett.byml.groups.json (as in full.txt)
+music/BGM_Field.ogg (as in full.txt)
+src/forge-content.ts
+romfs/Phive/StaticCompoundBody/KokiriForest/KokiriForest_Child.Nin_Ounce_NVN2.bphsc
+romfs/Mals/USen.Product.110.sarc/ActorMsg/Rock.msbt (as in full.txt)
+romfs/Pack/Actor/Npc_Test_Child.pack.zs/AI/Test.event.root.ainb (as in full.txt)
+romfs/RSDB/TestSettings.byml (as in full.txt)
+props/GardenTable/mesh.lsmesh (as in full.txt)
+props/GardenTable/basecolor.png (as in full.txt)
+skins/Obj_Tree/Bark_Alb.png (as in full.txt)
+anims/Npc_Test_Solo.anim.bfres (as in full.txt)
+anims/Npc_Test_Solo.loop.anim.bfres (as in full.txt)
+romfs/CameraAnimation/Dm_Test_0020.camera.bfres.zs.lspatch (as in full.txt)
+romfs/Model/Forge_Npc_Test_Child.Npc_Test_Child.bfres.lspatch (as in full.txt)
+romfs/Tex/Forge_FF2030D2E95AF2.bntx.zs (as in full.txt)
+romfs/Model/Forge_Npc_Test_Child_Clips0.anim.bfres.zs (as in full.txt)
+romfs/Model/Forge_Npc_Test_Child_Clips1.anim.bfres.zs (as in full.txt)
+patches/forge-actors/Npc_Test_Child.json (as in full.txt)
+patches/forge-actors/Npc_Test_Twin.json (as in full.txt)
+src/forge-pickups.ts (as in full.txt)
+romfs/
+
+===== patches/Banc/KokiriForest/KokiriForest_Child_Dynamic.bcett.byml.json
+{
+  "target": "Banc/KokiriForest/KokiriForest_Child_Dynamic.bcett.byml",
+  "placements": [
+    {
+      "op": "set",
+      "hash": "0x00000000000000c1",
+      "path": "Dynamic/Drop__DropActor",
+      "value": "Obj_Md4b112e4_ItemRangeBow"
+    },
+    {
+      "op": "add",
+      "hash": "0x40000000000000f1",
+      "value": {
+        "Gyaml": "Obj_Md4b112e4_GardenTable",
+        "Translate": [
+          7,
+          0,
+          7
+        ],
+        "Rotate": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ]
+      }
+    },
+    {
+      "op": "add",
+      "hash": "0x40000000000000f2",
+      "value": {
+        "Gyaml": "Obj_Md4b112e4_GardenTable",
+        "Translate": [
+          7,
+          0,
+          7
+        ],
+        "Rotate": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          2,
+          1,
+          1
+        ]
+      }
+    },
+    {
+      "op": "add",
+      "hash": "0x699eb570b09b4ec8",
+      "value": {
+        "Gyaml": "Npc_Test_Child",
+        "Translate": [
+          3,
+          0,
+          5
+        ],
+        "Rotate": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ]
+      }
+    },
+    {
+      "op": "add",
+      "hash": "0x7ce73d5f64b2b474",
+      "value": {
+        "Gyaml": "Obj_Tree",
+        "Translate": [
+          1,
+          0,
+          12
+        ],
+        "Rotate": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Dynamic": {
+          "Count": 5,
+          "Extra": 2.5
+        },
+        "Presence": {
+          "FlagName": "No_Such_Flag",
+          "IsCheckLazy": false,
+          "IsNegation": false
+        }
+      }
+    },
+    {
+      "op": "add",
+      "hash": "0xc000000000000002",
+      "value": {
+        "Gyaml": "Obj_Post",
+        "Translate": [
+          51,
+          0,
+          7
+        ],
+        "Rotate": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Dynamic": {
+          "Height": 2
+        }
+      }
+    }
+  ]
+}
+(no line end)
+
+===== patches/Banc/KokiriForest/KokiriForest_Child_Static.bcett.byml.json
+{
+  "target": "Banc/KokiriForest/KokiriForest_Child_Static.bcett.byml",
+  "placements": [
+    {
+      "op": "set",
+      "hash": "0x00000000000000a1",
+      "path": "Translate",
+      "value": [
+        1,
+        0,
+        9
+      ]
+    },
+    {
+      "op": "set",
+      "hash": "0x00000000000000a6",
+      "path": "Translate",
+      "value": [
+        6,
+        0,
+        2
+      ]
+    },
+    {
+      "op": "set",
+      "hash": "0x00000000000000a1",
+      "path": "Dynamic/Count",
+      "value": 5
+    },
+    {
+      "op": "set",
+      "hash": "0x00000000000000e1",
+      "path": "Dynamic/NextBancParamNameChild",
+      "value": "Zz01_GoldenWoods_Child"
+    },
+    {
+      "op": "add",
+      "hash": "0xc000000000000001",
+      "value": {
+        "Gyaml": "Obj_Lamp",
+        "Translate": [
+          50,
+          0,
+          7
+        ],
+        "Rotate": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Links": [
+          {
+            "Dst": 13835058055282163716,
+            "Gyaml": "Reference",
+            "Name": "Reference",
+            "Src": 13835058055282163713
+          }
+        ],
+        "Presence": {
+          "FlagName": "Home_IsLit",
+          "IsCheckLazy": false,
+          "IsNegation": false
+        }
+      }
+    },
+    {
+      "op": "add",
+      "hash": "0xc000000000000003",
+      "value": {
+        "Gyaml": "EventRequestActor",
+        "Translate": [
+          52,
+          0,
+          7
+        ],
+        "Rotate": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Links": [
+          {
+            "Dst": 13835058055282163713,
+            "Gyaml": "Reference",
+            "Name": "Reference",
+            "Src": 13835058055282163715
+          },
+          {
+            "Dst": 13835058055282163716,
+            "Gyaml": "Reference",
+            "Name": "Reference",
+            "Src": 13835058055282163715
+          }
+        ]
+      }
+    },
+    {
+      "op": "add",
+      "hash": "0xc000000000000004",
+      "value": {
+        "Gyaml": "AnchorSleep",
+        "Translate": [
+          53,
+          0,
+          7
+        ],
+        "Rotate": [
+          0,
+          0,
+          0
+        ],
+        "Scale": [
+          1,
+          1,
+          1
+        ],
+        "Name": "center"
+      }
+    }
+  ]
+}
+(no line end)
+
+===== src/forge-content.ts
+// Written by Ocarina Forge from the files of mod/music.
+import { sound } from "longshot/content";
+
+sound({ replace: "BGM_Field", file: "music/BGM_Field.ogg" });
+
+// Items only chests give in the game, dropped by other actors: a copy of the fire arrow's pickup
+// (Obj_Arrow_Fire) for each, which gives the item, with its model, animations and parameter table.
+import { actor, item, modelOf } from "longshot/content";
+
+item({
+  id: "ItemRangeBow",
+  from: "Obj_Arrow_Fire",
+  model: modelOf("Item_Range_Bow"),
+  components: { PouchContent: { PouchActor: "Work/Actor/Weapon_Range_Bow.engine__actor__ActorParam.gyml" } },
+  rows: { ActorInfo: { ActorName: "Weapon_Range_Bow" } },
+  pouch: { ExpansionAvility: "None", MPMax: 0, PouchTabCategory: "Equipment", WeaponType: "Bow" },
+  add: [{ ref: "GameParameterTableRef", from: "Item_Range_Bow" }],
+});
+
+// The author's own objects, new to the game. The maps' patches place them by the names Longshot gives them.
+import { prop } from "longshot/content";
+
+prop({ id: "GardenTable", mesh: "props/GardenTable/mesh.lsmesh", textures: { basecolor: "props/GardenTable/basecolor.png" }, collision: "box", material: "Wood" });
+
+// Clips made in Godot's animation editor (Forge's Character tab), each played in place of the game's
+// clip of its name: the files come last in the actor's animation list, as the game plays the last clip of a
+// name (a game run, 2026-12-19: put first, the game's own clip played).
+
+// The Look section of Forge's Character tab: another game model, the mod's pictures on the actor's own
+// model, or the author's own mesh (one of the three), on every one of the actor the game places.
+// An own mesh, or pictures on an actor other actors' packs hold: Longshot copies the actor's model from the
+// player's game to the mod's model name, the mod's asset patch beside it in romfs/ changes the copy, and the
+// actor names the copy.
+import { changeActor, modelOf as gameModel, alias as modelCopy } from "longshot/content";
+
+modelCopy({ from: "Model/Npc_Test_Child.Npc_Test_Child.bfres", to: "Model/Forge_Npc_Test_Child.Npc_Test_Child.bfres" });
+changeActor({ actor: "Npc_Test_Child", add: [{ ref: "AnimationRef", from: "Npc_Test_Twin", set: { "AnimationResources": [{"IsRetarget":false,"ModelProjectName":"Npc_Test_Child_Animation"},{"ModelProjectName":"Forge_Npc_Test_Child_Clips0"},{"ModelProjectName":"Forge_Npc_Test_Child_Clips1"}] } }, { ref: "AttentionSenderRef", from: "Npc_Test_Twin", set: { "ClientList/0": "Work/Attention/ClientParam/Std_Talk.game__attention__ClientParam.gyml" } }, { ref: "ModelInfoRef", from: "Npc_Test_Twin", set: { "ModelProjectName": "Forge_Npc_Test_Child" } }], rows: { ActorInfo: { "AnimationResources": [{"IsRetarget":false,"ModelProjectName":"Npc_Test_Child_Animation"},{"ModelProjectName":"Forge_Npc_Test_Child_Clips0"},{"ModelProjectName":"Forge_Npc_Test_Child_Clips1"}], "ModelProjectName": "Forge_Npc_Test_Child" } } });
+changeActor({ actor: "Npc_Test_Solo", animations: [{ file: "anims/Npc_Test_Solo.anim.bfres", order: "last" }, { file: "anims/Npc_Test_Solo.loop.anim.bfres", order: "last" }] });
+changeActor({ actor: "Obj_Post", model: gameModel("Obj_Lamp") });
+changeActor({ actor: "Obj_Tree", skin: { "Bark_Alb": "skins/Obj_Tree/Bark_Alb.png" } });
+
+===== romfs/Phive/StaticCompoundBody/KokiriForest/KokiriForest_Child.Nin_Ounce_NVN2.bphsc: 54304 bytes, sha256 41245e807bcebddb9beed822deaeee332f88877d9ef117c1dd75080d3ffc660f
+
+===== romfs/
+
+(no line end)
