@@ -5,8 +5,8 @@ namespace OcarinaForge.Project;
 
 /// <summary>
 /// <see cref="OwnTalks.Generated"/>: what of an own conversation the game's events cannot do by themselves. It starts one
-/// for a script, says when one is over, plays the cutscene that follows, and keeps with the save that a "first time" was,
-/// since the game saves no flag that a mod adds. (Whether a flag of the author's is kept is not a conversation's matter.)
+/// for a script, says when one is over, and plays the cutscene that follows. That a "first time" was is kept in the save by
+/// <see cref="KeptFlags"/>, as every flag of the mod that is.
 /// </summary>
 public static class OwnTalkScript
 {
@@ -30,9 +30,16 @@ public static class OwnTalkScript
 
     /// <summary>
     /// Writes the script when the project has conversations, or when something imports it (<paramref name="needed"/>): a
-    /// script that is imported and not there stops the whole mod. True when it was written.
+    /// script that is imported and not there stops the whole mod. The flags kept in the save follow. True when it was written.
     /// </summary>
     public static bool Refresh(string projectDir, bool needed = false)
+    {
+        bool written = Write(projectDir, needed);
+        KeptFlags.Refresh(projectDir);
+        return written;
+    }
+
+    static bool Write(string projectDir, bool needed)
     {
         string script = Path(projectDir);
         bool there = File.Exists(script), any = OwnTalks.Ids(projectDir).Count > 0;
@@ -55,31 +62,42 @@ public static class OwnTalkScript
     {
         var world = TalkWorld.Of(projectDir, dump: null);
         var list = new StringBuilder();
-        var kept = new List<string>();
         scenes = false;
         foreach (var (id, talk) in OwnTalks.All(projectDir))
         {
-            if (OwnTalkCheck.Problems(talk, world).Any(problem => problem.Stops)) { list.Append($"  // {id} is not finished, so it is left out.\n"); continue; }
+            if (!Finished(talk, world)) { list.Append($"  // {id} is not finished, so it is left out.\n"); continue; }
             string key = OwnTalks.Key(projectDir, id);
             var plays = OwnTalkFlow.Scenes(talk);
             scenes |= plays.Count > 0;
             var maps = (talk.Maps ?? []).Select(map => map.Trim()).Where(map => map.Length > 0).Distinct(StringComparer.Ordinal);
             list.Append($"  {Quote(id)}: {{ at: {Quote(OwnTalkFlow.StateFlag(key))}, go: {Quote(OwnTalkFlow.GoFlag(key))}, maps: [{string.Join(", ", maps.Select(Quote))}], ")
                 .Append($"scenes: [{string.Join(", ", plays.Select(Quote))}] }},\n");
-            kept.AddRange(FirstTimes(talk, key));
         }
         string body = Code.Replace("\r", "")
             .Replace("//TALKS\n", list.ToString())
-            .Replace("//REMEMBER\n", kept.Count > 0 ? Remember.Replace("\r", "") : "")
-            .Replace("//KEPT\n", string.Concat(kept.Select(flag => $"  {Quote(flag)},\n")))
-            .Replace("//IMPORTS\n", (kept.Count > 0 ? "import { save } from \"longshot/storage\";\n" : "")
-                + (scenes ? $"import {{ cutscenes }} from \"./{Cutscenes.Generated}\";\n" : ""))
+            .Replace("//IMPORTS\n", scenes ? $"import {{ cutscenes }} from \"./{Cutscenes.Generated}\";\n" : "")
             .Replace("PLAY(scene)", scenes ? "void cutscenes.play(scene)" : "log.warn(`${id}: no cutscene ${scene}.`)");
         return $"{Marker}\n{Mark}{Blocks.Hash(body)}\n{body}";
     }
 
-    /// <summary>The flags of a conversation that are kept with the save: that each of its "first times" was. <see cref="Remember"/> does it.</summary>
-    static IEnumerable<string> FirstTimes(OwnTalk talk, string key) => talk.All().Where(step => step.Do == TalkDo.Once).Select(step => OwnTalkFlow.OnceFlag(key, step));
+    /// <summary>One that is not finished is not exported, so the game has none of its flags.</summary>
+    static bool Finished(OwnTalk talk, TalkWorld world) => !OwnTalkCheck.Problems(talk, world).Any(problem => problem.Stops);
+
+    /// <summary>The flags that say that a "first time" was, of every conversation that is finished. <see cref="KeptFlags"/> keeps them in the save.</summary>
+    public static List<string> FirstTimes(string projectDir)
+    {
+        var flags = new List<string>();
+        if (OwnTalks.Ids(projectDir).Count == 0) return flags;
+        var world = TalkWorld.Of(projectDir, dump: null);
+        foreach (var (id, talk) in OwnTalks.All(projectDir))
+        {
+            if (!Finished(talk, world)) continue;
+            string key = OwnTalks.Key(projectDir, id);
+            var reached = new OwnTalkGraph(talk).Reached;
+            flags.AddRange(talk.All().Where(step => step.Do == TalkDo.Once && reached.Contains(step.Id)).Select(step => OwnTalkFlow.OnceFlag(key, step)));
+        }
+        return flags;
+    }
 
     const string Code = """
         // In a script: import { talks } from "./talks.generated.ts"; then await talks.start("its name").
@@ -138,7 +156,6 @@ public static class OwnTalkScript
           for (const id of [...cut]) if (open.has(id) || flags.set(all[id].at, 0)) cut.delete(id);
         });
 
-        //REMEMBER
         function known(id: string): Talk | undefined {
           const talk = Object.hasOwn(all, id) ? all[id] : undefined;
           if (!talk) log.warn(`The mod has no conversation "${id}", or it is not finished.`);
@@ -192,34 +209,6 @@ public static class OwnTalkScript
           /** Calls fn each time the conversation is over. "" is any conversation. */
           onEnd(id: string, fn: (e: TalkEvent) => void): void { if (id === "" || known(id)) ending.push({ talk: id, fn }); },
         };
-
-        """;
-
-    const string Remember = """
-        // The game saves no flag that a mod adds. So that a "first time" was is kept in the mod's own data of the save, and these
-        // flags are put as it says each time a save is loaded, before anything new is kept.
-        const kept: readonly string[] = [
-        //KEPT
-        ];
-        const KEY = "talks.flag.";
-        let back = false;
-
-        save.loaded.on(() => { back = false; });
-
-        update.on(() => {
-          if (back || state().mode !== "play") return;
-          for (const flag of kept) {
-            const value = save.get(KEY + flag);
-            try { if (!flags.set(flag, typeof value === "number" ? value : 0)) return; }
-            catch { log.warn(`The flag ${flag}: ${unknown}`); }
-          }
-          back = true;
-        });
-
-        for (const flag of kept) {
-          try { flagChanged.on((e) => { if (back) save.set(KEY + flag, Number(e.value)); }, { flag }); }
-          catch { log.warn(`The flag ${flag}: ${unknown}`); }
-        }
 
         """;
 }

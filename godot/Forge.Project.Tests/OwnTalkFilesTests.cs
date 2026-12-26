@@ -82,15 +82,21 @@ public sealed class OwnTalkFilesTests : IDisposable
         string script = File.ReadAllText(OwnTalkScript.Path(Project));
         Assert.Contains("Found", script);
         Assert.DoesNotContain("Lost", script);
+        // What is kept in the save follows, here and below.
+        string Kept() => File.ReadAllText(Path.Combine(ModScripts.Path(Project), KeptFlags.Generated));
+        Assert.Contains(OwnTalks.Key(Project, "Found"), Kept());
+        Assert.DoesNotContain(OwnTalks.Key(Project, "Lost"), Kept());
 
         ModFileChanges.PutBack(Project, outcome.Back);
         Assert.True(File.Exists(file));
         Assert.Contains("Lost", File.ReadAllText(OwnTalkScript.Path(Project)));
+        Assert.Contains(OwnTalks.Key(Project, "Lost"), Kept());
 
         File.Delete(file);
         outcome = ModFileChanges.Deleted(Project, ["mod/talks/Lost.json"]);
         Assert.Contains("still ask for it", Assert.Single(outcome.Problems).Why);
         Assert.DoesNotContain("Lost", File.ReadAllText(OwnTalkScript.Path(Project)));
+        Assert.Contains("No flag is kept in the save now.", Kept());
         // One nobody asks for goes without a word.
         File.Delete(OwnTalks.File(Project, "Other"));
         Assert.Empty(ModFileChanges.Deleted(Project, ["mod/talks/Other.json"]).Problems);

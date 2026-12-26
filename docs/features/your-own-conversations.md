@@ -106,9 +106,10 @@ talks.onEnd("LostSword", ({ cutscene }) => { /* Also when a character said it. *
 | `talks.isOpen(name)` | Whether that one is open; without a name, whether any is |
 | `talks.onStart(name, then)`, `talks.onEnd(name, then)` | Calls you as it begins and ends, whoever says it. An empty name is any conversation. The end tells which cutscene follows, if one does |
 
-That a "first time" was is kept with the save by that script.
-A flag a conversation sets lasts until the game quits, unless you tick **Kept in the save** for it in [Project flags](flags.md#flags).
-Forge writes the file again with every change; one you changed yourself stays as it is, and Forge says so.
+That a "first time" was is kept with the save by another script Forge writes, `mod/src/kept-flags.generated.ts`, together with your [flags kept in the save](flags.md).
+You have nothing to tick for it, and its flag is in no list of flags.
+A flag a conversation sets lasts until the game quits, unless you tick **Kept in the save** for it in the [Flags dock](flags.md).
+Forge writes both files again with every change; one you changed yourself stays as it is, and Forge says so.
 
 ## Rename and delete
 
