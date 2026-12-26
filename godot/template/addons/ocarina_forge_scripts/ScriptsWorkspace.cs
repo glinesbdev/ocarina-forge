@@ -8,7 +8,7 @@ namespace OcarinaForge.Generated;
 /// ask the player for, and Longshot's own check of them. The game compiles the files itself when it loads them, so
 /// nothing is built here. The Blocks button shows the mod's Blocks (<see cref="BlocksPanel"/>) in place of the editor.
 /// </summary>
-public partial class ScriptsWorkspace : HSplitContainer
+public partial class ScriptsWorkspace : HSplitContainer, IModFileUser
 {
     readonly BlocksPanel _blocks = new() { Visible = false };
     readonly Button _blocksButton = new()
@@ -49,7 +49,11 @@ public partial class ScriptsWorkspace : HSplitContainer
     readonly ConfirmationDialog _confirm = new() { Title = "Delete this script?" };
 
     string _project = "";
+    /// <summary>The colours of a script's words. Another text file has none.</summary>
+    CodeHighlighter? _colours;
+    /// <summary>The open file, by its path beside the scripts.</summary>
     string? _open;
+    readonly OpenCopy _copy = new();
     bool _dirty, _loading, _checking, _recheck;
     int[] _marked = [];
 
@@ -77,7 +81,8 @@ public partial class ScriptsWorkspace : HSplitContainer
         foreach (var permission in ModScripts.Catalog)
         {
             var box = new CheckBox { Text = permission.Name, TooltipText = permission.Told };
-            box.Toggled += _ => SavePermissions();
+            string name = permission.Name;
+            box.Toggled += on => Try(() => SavePermission(name, on));
             _boxes[permission.Name] = box;
             _permissions.AddChild(box);
         }
@@ -109,6 +114,7 @@ public partial class ScriptsWorkspace : HSplitContainer
 
         AddChild(_later);
         AddChild(_confirm);
+        AddToGroup(ModFileWatch.Group);
         _confirm.Confirmed += () => Try(DeleteOpen);
 
         var menu = _new.GetPopup();
@@ -212,7 +218,7 @@ public partial class ScriptsWorkspace : HSplitContainer
             _code.AddThemeFontOverride("font", font);
             _code.AddThemeFontSizeOverride("font_size", theme.GetThemeFontSize("source_size", "EditorFonts"));
         }
-        _code.SyntaxHighlighter = Highlighter();
+        _code.SyntaxHighlighter = _colours = Highlighter();
     }
 
     static CodeHighlighter Highlighter()
@@ -295,7 +301,10 @@ public partial class ScriptsWorkspace : HSplitContainer
         // Scripts may have been made by the Character tab or changed outside Godot: the permissions follow the code.
         ModScripts.AddNeeded(_project);
         ShowPermissions();
-        if (keep is not null && ModScripts.Files(_project).Contains(keep)) OpenFile(keep, reload: !_dirty);
+        if (keep is not null && File.Exists(PathOf(keep)))
+        {
+            if (!_dirty && Stale) ReadAgain();
+        }
         else if (keep is null && ModScripts.Files(_project) is { Count: > 0 } files) OpenFile(files[0]);
         else if (keep is not null) CloseFile();
         _status.Text = ModScripts.Files(_project).Count == 0
@@ -312,10 +321,23 @@ public partial class ScriptsWorkspace : HSplitContainer
         if (_open is not null && !_blocks.Visible)
             for (int i = 0; i < _files.ItemCount; i++)
                 if (_files.GetItemText(i) == _open) _files.Select(i);
-        _delete.Disabled = _open is null || _blocks.Visible;
+        _delete.Disabled = _open is null || _blocks.Visible || !ModScripts.Files(_project).Contains(_open);
     }
 
-    string PathOf(string name) => System.IO.Path.Combine(ModScripts.Path(_project), name);
+    /// <summary>A file by its path beside the scripts: <c>door.ts</c>, or <c>../mod.toml</c> for one elsewhere in the mod.</summary>
+    string PathOf(string name) => System.IO.Path.GetFullPath(System.IO.Path.Combine(ModScripts.Path(_project), name));
+
+    /// <summary>The name of a file of the mod, given by its path below <c>mod/</c>, beside the scripts.</summary>
+    static string Beside(string path) => path.StartsWith(ModScripts.Folder + "/", StringComparison.Ordinal) ? path[(ModScripts.Folder.Length + 1)..] : "../" + path;
+
+    /// <summary>Opens a file of the mod from the FileSystem dock: Blocks for the script made from them, else the editor.</summary>
+    internal void OpenModFile(ModFile file)
+    {
+        if (file.Kind == ModFileKind.Blocks) Try(ShowBlocks);
+        // (the boxes on the left are that file)
+        else if (file.Name == ModScripts.SettingsFile) Try(() => { HideBlocks(); Refresh(); });
+        else OpenScript(Beside(file.Name), 0);
+    }
 
     void OpenFile(string name, bool reload = true)
     {
@@ -324,17 +346,102 @@ public partial class ScriptsWorkspace : HSplitContainer
         _loading = true;
         _open = name;
         _code.Editable = true;
-        _code.Text = File.ReadAllText(PathOf(name));
+        _code.Text = _copy.Read(PathOf(name));
         _code.ClearUndoHistory();
         _loading = false;
         _dirty = false;
-        _name.Text = name == System.IO.Path.GetFileName(ModScripts.Entry) ? $"{name}  (the game starts here)" : name;
+        ShowName();
+    }
+
+    /// <summary>The open file's name, its colours and its place in the list.</summary>
+    void ShowName()
+    {
+        string name = _open!;
+        _name.Text = name == System.IO.Path.GetFileName(ModScripts.Entry) ? $"{name}  (the game starts here)"
+            : name.StartsWith("../", StringComparison.Ordinal) ? $"{ModOverlay.Folder}/{name[3..]}" : name;
+        _code.SyntaxHighlighter = ModFiles.Of(Shown(name))?.Kind == ModFileKind.TextFile ? null : _colours ??= Highlighter();
         FillFiles();
         MarkProblems();
     }
 
+    /// <summary>Whether the open file may be another than what is shown.</summary>
+    bool Stale => !_copy.Known || _copy.Changed;
+
+    /// <summary>Reads the open file again where something else changed it, the place in it kept.</summary>
+    void ReadAgain()
+    {
+        var (line, column, down) = (_code.GetCaretLine(), _code.GetCaretColumn(), _code.ScrollVertical);
+        OpenFile(_open!);
+        _code.SetCaretLine(Math.Min(line, _code.GetLineCount() - 1));
+        _code.SetCaretColumn(column);
+        _code.ScrollVertical = down;
+    }
+
+    /// <summary>What is typed wins over a change from outside as it is written (<see cref="Flush"/>). Else the disk does.</summary>
+    void IModFileUser.ModFileChanged(string path)
+    {
+        if (path == $"res://{ModOverlay.Folder}/{Blocks.Folder}/{Blocks.FileName}")
+        {
+            if (_blocks.Visible) _blocks.FileChanged();
+            return;
+        }
+        if (path == $"res://{ModOverlay.Folder}/{ModScripts.SettingsFile}" && IsVisibleInTree()) Try(ShowPermissions);
+        if (path.StartsWith($"res://{ModOverlay.Folder}/{ModScripts.Folder}/", StringComparison.Ordinal)) FillFiles();
+        if (_open is null || path != Shown(_open) || _dirty || !Stale) return;
+        Try(() =>
+        {
+            if (File.Exists(PathOf(_open)))
+            {
+                ReadAgain();
+                _status.Text = $"{path["res://".Length..]} was changed outside this tab, so it was read again.";
+                return;
+            }
+            CloseFile();
+            _status.Text = $"{path["res://".Length..]} is no longer there.";
+        });
+    }
+
+    /// <summary>A file by its path beside the scripts, as <c>res://</c>.</summary>
+    static string Shown(string name) => name.StartsWith("../", StringComparison.Ordinal) ? $"res://{ModOverlay.Folder}/{name[3..]}"
+        : $"res://{ModOverlay.Folder}/{ModScripts.Folder}/{name}";
+
+    /// <summary>The open file goes on under its new name. What is typed is written before the imports in it follow.</summary>
+    void IModFileUser.ModFileMoved(string from, string to) => Try(() =>
+    {
+        if (_open is not null && from == Shown(_open))
+        {
+            if (ModFiles.Of(to) is not { Kind: ModFileKind.Script or ModFileKind.TextFile } file)
+            {
+                Leave($"{from["res://".Length..]} is now {to["res://".Length..]}, which this tab does not open.");
+                return;
+            }
+            _open = Beside(file.Name);
+            _copy.Took(PathOf(_open));
+            ShowName();
+        }
+        Flush();
+    });
+
+    void IModFileUser.ModFileRemoved(string path) => Try(() =>
+    {
+        if (_open is null) return;
+        string shown = Shown(_open);
+        if (shown == path || path.EndsWith('/') && shown.StartsWith(path, StringComparison.Ordinal)) Leave($"{shown["res://".Length..]} was deleted.");
+        else Flush();
+    });
+
+    /// <summary>Closes the open file, which is no longer this tab's. What was typed and not yet written is kept in the backups.</summary>
+    void Leave(string why)
+    {
+        if (_dirty) ModFileWatch.Tell($"{why} What you had just typed in it is in {OpenCopy.Keep(_project, PathOf(_open!), System.Text.Encoding.UTF8.GetBytes(_code.Text))}.");
+        _later.Stop();
+        CloseFile();
+        _status.Text = why;
+    }
+
     void CloseFile()
     {
+        _copy.Close();
         _open = null;
         _loading = true;
         _code.Text = "";
@@ -351,8 +458,11 @@ public partial class ScriptsWorkspace : HSplitContainer
         _later.Stop();
         if (!_dirty || _open is null) return;
         string file = PathOf(_open);
-        RunJournal.Writing(file);
-        File.WriteAllText(file, _code.Text);
+        ModFileWatch.Tell(_copy.Write(_project, () =>
+        {
+            RunJournal.Writing(file);
+            File.WriteAllText(file, _code.Text);
+        }));
         _dirty = false;
         _footer.Saved();
     }
@@ -361,10 +471,8 @@ public partial class ScriptsWorkspace : HSplitContainer
     {
         Flush();
         HideBlocks();
-        string name = !ModScripts.HasEntry(_project) ? System.IO.Path.GetFileName(ModScripts.Entry) : template.File;
         // A second script of the same sort gets a number rather than overwriting the first.
-        string stem = System.IO.Path.GetFileNameWithoutExtension(name), ext = System.IO.Path.GetExtension(name);
-        for (int n = 2; File.Exists(PathOf(name)); n++) name = $"{stem}-{n}{ext}";
+        string name = ModScripts.FreeName(_project, !ModScripts.HasEntry(_project) ? System.IO.Path.GetFileName(ModScripts.Entry) : template.File);
         ModScripts.Create(_project, template, name);
         Refresh();
         OpenFile(name);
@@ -388,9 +496,11 @@ public partial class ScriptsWorkspace : HSplitContainer
 
     // ---- permissions and the program ----
 
-    void SavePermissions()
+    void SavePermission(string name, bool on)
     {
-        ModScripts.SetTicked(_project, _boxes.Where(pair => pair.Value.ButtonPressed).Select(pair => pair.Key));
+        // (the others as the file has them: these boxes may be older)
+        var ticked = ModScripts.Permissions(_project).Where(item => item != name);
+        ModScripts.SetTicked(_project, on ? ticked.Append(name) : ticked);
         ShowPermissions();
         _status.Text = "The next export asks for these.";
     }
@@ -548,7 +658,7 @@ public partial class ScriptsWorkspace : HSplitContainer
     public void OpenScript(string name, int line) => Try(() =>
     {
         _project = ProjectSettings.GlobalizePath("res://");
-        if (!ModScripts.Files(_project).Contains(name)) return;
+        if (!File.Exists(PathOf(name))) return;
         bool blocks = _blocks.Visible;
         HideBlocks();
         if (blocks || _open != name) OpenFile(name);

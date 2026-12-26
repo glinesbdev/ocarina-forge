@@ -388,7 +388,7 @@ public static class GameCutscenes
         return knots.Count > 0 ? Ended(knots) : [.. game];
     }
 
-    static string File(string projectDir, string name) => Path.Combine(ModOverlay.Path(projectDir), Folder, name + ".json");
+    public static string File(string projectDir, string name) => Path.Combine(ModOverlay.Path(projectDir), Folder, name + ".json");
 
     /// <summary>The cutscenes the author changed.</summary>
     public static List<string> Changed(string projectDir)

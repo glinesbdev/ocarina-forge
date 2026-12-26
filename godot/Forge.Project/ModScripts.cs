@@ -27,7 +27,7 @@ public static class ModScripts
 
     public const string SettingsFile = ".scripts.json";
 
-    static readonly string[] Extensions = [".ts", ".tsx", ".mts", ".js"];
+    internal static readonly string[] Extensions = [".ts", ".tsx", ".mts", ".js"];
 
     /// <summary>The permissions Forge offers (the ones its templates and most scripts need), with what the player reads.</summary>
     public static readonly IReadOnlyList<ScriptPermission> Catalog =
@@ -72,6 +72,12 @@ public static class ModScripts
     /// <summary>True when the mod has the module the game starts from.</summary>
     public static bool HasEntry(string projectDir) =>
         File.Exists(System.IO.Path.Combine(ModOverlay.Path(projectDir), Entry));
+
+    /// <summary>
+    /// The module the game starts this mod from: <see cref="Entry"/>, or what a manifest of the user's own names, which is
+    /// null when it names none.
+    /// </summary>
+    public static string? EntryOf(string projectDir) => OwnManifest.Of(projectDir) is { Problem: null } own ? own.Entry : Entry;
 
     // ---- permissions and settings ----
 
@@ -279,6 +285,14 @@ public static class ModScripts
             .Distinct().Order(StringComparer.Ordinal)];
 
     // ---- new scripts ----
+
+    /// <summary>A name for a new script: the one given, with a number when a script has it.</summary>
+    public static string FreeName(string projectDir, string name)
+    {
+        string stem = System.IO.Path.GetFileNameWithoutExtension(name), ending = System.IO.Path.GetExtension(name);
+        for (int n = 2; File.Exists(System.IO.Path.Combine(Path(projectDir), name)); n++) name = $"{stem}-{n}{ending}";
+        return name;
+    }
 
     /// <summary>Writes a script from a template and ticks the permissions it needs. The file must not be there.</summary>
     public static string Create(string projectDir, ScriptTemplate template, string name)

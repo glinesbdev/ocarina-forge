@@ -58,15 +58,17 @@ public static class ModOverlay
     public static void Create(string projectDir)
     {
         string root = Path(projectDir);
-        foreach (string part in new[] { "patches", DataEdits.Folder, "romfs", "textures", MusicPart.Folder })
-            Directory.CreateDirectory(System.IO.Path.Combine(root, part));
-        // Godot would import the images and sounds here, and these are the mod's, not the project's.
-        Write(".gdignore", "");
+        foreach (string part in ModFiles.Hidden) Directory.CreateDirectory(System.IO.Path.Combine(root, part));
+        ModFiles.Show(projectDir);
         Write("README.md", """
             # Files of your mod
 
             `Export Longshot Mod` puts what is here into the mod. Put only your own work here: a mod never holds the
             game's files, or images made from them.
+
+            Godot's FileSystem dock shows this folder, and a double click opens a file in the Forge editor it belongs to.
+            It does not show `patches/`, `data/`, `romfs/`, `textures/` and `music/`: a file `.gdignore` in each keeps
+            Godot from importing what they hold. Use your computer's own file manager for those.
 
             - `patches/`: Longshot typed patches (`*.json`): `flow`, `flags`, `ops`, `rows`, `placements`, `texts`, `rails`.
             - `flags.json`: the on/off and number flags your mod adds ("Flags" in the dock writes it).
@@ -122,9 +124,7 @@ public static class ModOverlay
             string path = System.IO.Path.GetRelativePath(root, file).Replace('\\', '/');
             string[] parts = path.Split('/');
             string shown = $"{Folder}/{path}";
-            if (parts.Any(part => part.StartsWith('.')) || parts[0] == DataEdits.Folder || path == "README.md"
-                || path.EndsWith(".import", StringComparison.Ordinal)
-                || path.EndsWith(".uid", StringComparison.Ordinal)) continue;
+            if (ModFiles.IsSideFile(path) || parts[0] == DataEdits.Folder || path == "README.md") continue;
             // Written as patches below.
             if (parts.Length == 2 && parts[0] == CharacterEdits.Folder && path.EndsWith(CharacterEdits.Suffix, StringComparison.Ordinal)
                 && CharacterEdits.ValidName(parts[1][..^CharacterEdits.Suffix.Length])) continue;

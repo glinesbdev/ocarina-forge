@@ -66,6 +66,13 @@ public sealed class OwnManifest
         if (Problem is not null) _values.Clear();
     }
 
+    /// <summary>The project's own manifest, or null when it has none.</summary>
+    public static OwnManifest? Of(string projectDir)
+    {
+        string file = Path.Combine(ModOverlay.Path(projectDir), LongshotManifest.Toml);
+        return File.Exists(file) ? new OwnManifest(File.ReadAllBytes(file)) : null;
+    }
+
     /// <summary>Why a mod with this manifest cannot have Forge's content module, or null when it can.</summary>
     public string? WhyNoContent => Problem is { } problem ? $"Forge cannot read your own {Shown} ({problem})"
         : Local ? $"your own {Shown} says multiplayer = \"local\", which a mod that adds content cannot be (write \"all\" or \"host\")"

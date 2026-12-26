@@ -74,6 +74,9 @@ public partial class CutscenesPlugin : EditorPlugin
     public override Texture2D _GetPluginIcon() =>
         EditorInterface.Singleton.GetEditorTheme().GetIcon("Camera3D", "EditorIcons");
 
+    /// <summary>A script Forge makes from the mod's cutscenes, opened in FileSystem, brings up the tab they are made in.</summary>
+    public override bool _Handles(GodotObject? @object) => _workspace is not null && ModFileInspector.FileOf(@object)?.Kind is ModFileKind.Cutscenes;
+
     public override void _MakeVisible(bool visible)
     {
         if (_workspace is null) return;

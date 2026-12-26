@@ -62,8 +62,7 @@ public static class ScriptCheck
         if (File.Exists(own))
         {
             byte[] data = File.ReadAllBytes(own);
-            var scripts = !Directory.Exists(source) ? [] : Directory.EnumerateFiles(source, "*", SearchOption.AllDirectories)
-                .Select(file => (Path: $"{ModScripts.Folder}/{Path.GetRelativePath(source, file).Replace('\\', '/')}", Data: File.ReadAllBytes(file))).ToList();
+            var scripts = Scripts(source).Select(file => (Path: $"{ModScripts.Folder}/{file}", Data: File.ReadAllBytes(Path.Combine(source, file)))).ToList();
             var read = new OwnManifest(data);
             File.WriteAllBytes(Path.Combine(folder, LongshotManifest.Toml),
                 read.With(ModOverlay.Scripts(projectDir, scripts, new ModManifest(Own: data, OwnRead: read), [])));
@@ -75,14 +74,18 @@ public static class ScriptCheck
             File.WriteAllBytes(Path.Combine(folder, LongshotManifest.Toml),
                 LongshotManifest.New(LongshotManifest.Toml, modId, "Forge script check", needs));
         }
-        if (!Directory.Exists(source)) return;
-        foreach (string file in Directory.EnumerateFiles(source, "*", SearchOption.AllDirectories))
+        foreach (string file in Scripts(source))
         {
-            string dest = Path.Combine(folder, ModScripts.Folder, Path.GetRelativePath(source, file));
+            string dest = Path.Combine(folder, ModScripts.Folder, file);
             Directory.CreateDirectory(Path.GetDirectoryName(dest)!);
-            File.Copy(file, dest);
+            File.Copy(Path.Combine(source, file), dest);
         }
     }
+
+    /// <summary>The files of <c>mod/src</c> an export would copy, by their path below it.</summary>
+    static List<string> Scripts(string source) => !Directory.Exists(source) ? []
+        : [.. Directory.EnumerateFiles(source, "*", SearchOption.AllDirectories)
+            .Select(file => Path.GetRelativePath(source, file).Replace('\\', '/')).Where(file => !ModFiles.IsSideFile(file))];
 
     static string Invoke(string program, string folder, TimeSpan limit)
     {

@@ -47,6 +47,16 @@ public partial class GameLibraryDock : VBoxContainer
 
     public override void _Ready() => ShowSection();
 
+    /// <summary>Shows a building saved in the project, by its file on disk.</summary>
+    public void ShowRecipe(string file)
+    {
+        if (_sections is null || _search is null) return;
+        _search.Text = "";
+        _sections.CurrentTab = 2;
+        ShowSection();
+        _buildings!.ChooseNamed(System.IO.Path.GetFileName(file));
+    }
+
     void ShowSection()
     {
         if (_search is null || !IsInsideTree()) return;

@@ -1,0 +1,89 @@
+using Godot;
+using OcarinaForge.Project;
+
+namespace OcarinaForge.Generated;
+
+/// <summary>
+/// The author's mod in Godot's FileSystem dock. Godot asks the plugins which of them opens a file: conversations and the
+/// game's texts open the Dialog tab, flags and buildings their dock. (Scripts, characters and cutscenes are asked of the
+/// plugins that have those tabs.)
+/// </summary>
+public partial class OcarinaPlugin
+{
+    const string FlagsTitle = "Flags", LibraryTitle = "Game Library";
+
+    GameLibraryDock? _library;
+    FlagDock? _flags;
+    ModFileInspector? _files;
+    ModFileWatch? _watch;
+    ModFileMoves? _moves;
+    ModFileMenu? _create;
+
+    /// <summary>The main screen now and the one before it, and the frame it changed in.</summary>
+    string _screen = "", _screenBefore = "";
+    ulong _screenFrame;
+
+    void StartFiles(string projectDir)
+    {
+        // An earlier Forge hides the folder again when it opens the project.
+        ModFiles.Show(projectDir);
+        AddInspectorPlugin(_files = new ModFileInspector());
+        AddChild(_watch = new ModFileWatch { Name = "ModFileWatch" });
+        AddChild(_moves = new ModFileMoves { Name = "ModFileMoves" });
+        AddContextMenuPlugin(EditorContextMenuPlugin.ContextMenuSlot.FilesystemCreate, _create = new ModFileMenu());
+        MainScreenChanged += Screen;
+    }
+
+    void StopFiles()
+    {
+        if (_files is null) return;
+        MainScreenChanged -= Screen;
+        RemoveInspectorPlugin(_files);
+        _files = null;
+        _watch?.QueueFree();
+        _moves?.QueueFree();
+        (_watch, _moves) = (null, null);
+        if (_create is not null) RemoveContextMenuPlugin(_create);
+        _create = null;
+    }
+
+    void Screen(string name) => (_screenBefore, _screen, _screenFrame) = (_screen, name, Engine.GetProcessFrames());
+
+    public override bool _Handles(GodotObject? @object) => _dialog is not null
+        && ModFileInspector.FileOf(@object)?.Kind is ModFileKind.Conversation or ModFileKind.Texts or ModFileKind.Flags or ModFileKind.Prefab;
+
+    public override void _Edit(GodotObject? @object)
+    {
+        if (ModFileInspector.FileOf(@object) is not { } file) return;
+        // Godot has brought up this plugin's tab for it. A file that opens in a dock leaves the author where they were.
+        string back = file.Kind is ModFileKind.Flags or ModFileKind.Prefab && _screenFrame == Engine.GetProcessFrames() ? _screenBefore : "";
+        // (later: Godot is still at work bringing the tab up)
+        Callable.From(() => OpenFile(file, back)).CallDeferred();
+    }
+
+    void OpenFile(ModFile file, string back)
+    {
+        if (_dialog is null) return;
+        if (back.Length > 0) EditorInterface.Singleton.SetMainScreenEditor(back);
+        switch (file.Kind)
+        {
+            case ModFileKind.Conversation:
+                ShowPage(texts: false);
+                _dialog.OpenFlow(file.Name, "");
+                break;
+            case ModFileKind.Texts:
+                ShowPage(texts: true);
+                break;
+            case ModFileKind.Flags:
+                _flags?.Refresh();
+                ShowDock(FlagsTitle);
+                break;
+            case ModFileKind.Prefab:
+                ShowDock(LibraryTitle);
+                _library?.ShowRecipe(ProjectSettings.GlobalizePath("res://" + file.Path));
+                break;
+        }
+    }
+
+    void ShowDock(string title) => _docks.FirstOrDefault(dock => dock.Title == title)?.MakeVisible();
+}

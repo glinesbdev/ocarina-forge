@@ -44,7 +44,7 @@ public sealed class OwnContent
             string code = Encoding.UTF8.GetString(data);
             reached.Add((path, code));
             foreach (Match import in Regex.Matches(WithoutComments(code), @"\b(?:from|import)\s*([""'])(\.\.?/[^""'\n]+)\1"))
-                if (Resolve(files, path, import.Groups[2].Value) is { } found) next.Enqueue(found);
+                if (Resolve(name => files.Any(file => file.Path == name), path, import.Groups[2].Value) is { } found) next.Enqueue(found);
         }
         return reached;
     }
@@ -53,7 +53,7 @@ public sealed class OwnContent
     /// The file a relative import names. The older forms load too: <c>./x.js</c> can be ./x.ts or ./x.tsx, and <c>./x</c>
     /// any of the four (Longshot's <c>find_module</c>).
     /// </summary>
-    static string? Resolve(IReadOnlyList<(string Path, byte[] Data)> files, string from, string import)
+    internal static string? Resolve(Func<string, bool> has, string from, string import)
     {
         var parts = from.Split('/')[..^1].ToList();
         foreach (string part in import.Split('/'))
@@ -67,17 +67,19 @@ public sealed class OwnContent
             "" => [path, path + ".ts", path + ".tsx", path + ".js", path + ".mjs"],
             _ => [path],
         };
-        return names.FirstOrDefault(name => files.Any(file => file.Path == name));
+        return names.FirstOrDefault(has);
     }
 
     /// <summary>The import that reaches one file of the mod from another.</summary>
-    public static string Import(string from, string to)
+    public static string Import(string from, string to) => $"import \"{Relative(from, to)}\";";
+
+    internal static string Relative(string from, string to)
     {
         string[] at = from.Split('/')[..^1], path = to.Split('/');
         int same = 0;
         while (same < at.Length && same < path.Length - 1 && at[same] == path[same]) same++;
         string up = string.Concat(Enumerable.Repeat("../", at.Length - same));
-        return $"import \"{(up.Length == 0 ? "./" : up)}{string.Join('/', path[same..])}\";";
+        return (up.Length == 0 ? "./" : up) + string.Join('/', path[same..]);
     }
 
     /// <summary>Code without its comments. (Texts are passed over first, as one can hold <c>//</c>.)</summary>

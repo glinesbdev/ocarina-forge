@@ -97,6 +97,7 @@ public partial class CutscenesWorkspace
         {
             _source = GameCutscenes.Read(dump, name);
             _changes = GameCutscenes.ReadChanges(_project, name);
+            GameFile(name).Took();
         }
         catch (Exception ex) when (ex is ImportException or InvalidDataException) { _status.Text = ex.Message; }
     }
@@ -134,6 +135,17 @@ public partial class CutscenesWorkspace
         Callable.From(() => { if (IsInsideTree()) EditorInterface.Singleton.SetMainScreenEditor(CutscenesPlugin.TabName); }).CallDeferred();
     }
 
+    /// <summary>The files of the game's cutscenes shown here, as each was last read or written.</summary>
+    readonly Dictionary<string, OpenCopy> _gameFiles = new(StringComparer.Ordinal);
+
+    OpenCopy GameFile(string name)
+    {
+        if (_gameFiles.TryGetValue(name, out var file)) return file;
+        _gameFiles[name] = file = new OpenCopy();
+        file.Took(GameCutscenes.File(_project, name));
+        return file;
+    }
+
     /// <summary>The editor saved the scene of one: what it changes of the game's cameras is kept with the mod.</summary>
     void SavedGame(string name, string path)
     {
@@ -141,6 +153,8 @@ public partial class CutscenesWorkspace
         if (_stage?.Dump is not { } dump) throw new InvalidOperationException("The project has no game files to compare the cutscene with, so its changes are not kept.");
         try
         {
+            // (the scene is what the author made: another text that came into the file meanwhile is kept beside it)
+            string? said = GameFile(name).BeforeWriting(_project);
             GameCutsceneScene.Changes read;
             if (EditorInterface.Singleton.GetEditedSceneRoot() is Node3D root && root.SceneFilePath == path && CutsceneScene.PlayerOf(root) is { } player)
             {
@@ -158,6 +172,8 @@ public partial class CutscenesWorkspace
                 try { read = GameCutsceneScene.Keep(dump, _project, name, alone, null).Read; }
                 finally { alone.Free(); }
             }
+            GameFile(name).Took();
+            ModFileWatch.Tell(said);
             if (name == _game) (_changes, _gameNotes) = (read.Found, read.Notes);
             _footer.Saved();
             _behind = false;

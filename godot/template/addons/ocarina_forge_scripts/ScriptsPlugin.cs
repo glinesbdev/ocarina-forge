@@ -41,6 +41,16 @@ public partial class ScriptsPlugin : EditorPlugin
     public override Texture2D _GetPluginIcon() =>
         EditorInterface.Singleton.GetEditorTheme().GetIcon("Script", "EditorIcons");
 
+    /// <summary>A script or a text file of the mod, opened in FileSystem. What Forge makes from the mod's blocks opens Blocks.</summary>
+    public override bool _Handles(GodotObject? @object) => _workspace is not null
+        && ModFileInspector.FileOf(@object)?.Kind is ModFileKind.Script or ModFileKind.Blocks or ModFileKind.TextFile;
+
+    public override void _Edit(GodotObject? @object)
+    {
+        // (later: Godot is still at work bringing the tab up)
+        if (ModFileInspector.FileOf(@object) is { } file) Callable.From(() => _workspace?.OpenModFile(file)).CallDeferred();
+    }
+
     public override void _MakeVisible(bool visible)
     {
         if (_workspace is null) return;

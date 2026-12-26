@@ -12,7 +12,7 @@ namespace OcarinaForge.Generated;
 /// too wide for a 1280-pixel window.
 /// </summary>
 [Tool]
-public partial class TextsWorkspace : HSplitContainer
+public partial class TextsWorkspace : HSplitContainer, IModFileUser
 {
     const string AreaFile = "LocationMsg/Location", ScreenFolder = "LayoutMsg";
     const int MostShown = 1000;
@@ -73,11 +73,17 @@ public partial class TextsWorkspace : HSplitContainer
     DumpFolder? _dump;
     readonly Dictionary<string, GameLines> _lines = new(StringComparer.Ordinal);
     List<string> _locales = [];
+    /// <summary>The texts of the project as shown here: those of the file, with what is typed.</summary>
     Dictionary<string, OwnText> _edits = new(StringComparer.Ordinal);
+    /// <summary>The texts as the file had them when it was last read or written.</summary>
+    Dictionary<string, OwnText> _read = new(StringComparer.Ordinal);
+    /// <summary>What was changed here and is not written yet, by its key: null for a text taken out.</summary>
+    readonly Dictionary<string, OwnText?> _typed = new(StringComparer.Ordinal);
+    readonly OpenCopy _file = new();
     List<(string Key, string Text)> _all = [];
     string? _allLocale;
     string? _open;
-    bool _loading, _dirty;
+    bool _loading;
     /// <summary>The project's new maps' places, each with the game's place its maps are made from.</summary>
     Dictionary<string, string?> _places = new(StringComparer.Ordinal);
     TextEdit? _typing;
@@ -146,6 +152,7 @@ public partial class TextsWorkspace : HSplitContainer
         right.AddChild(_footer);
         AddChild(right);
         AddChild(_later);
+        AddToGroup(ModFileWatch.Group);
         _footer.Idle("Your texts are kept in mod/texts.json and exported as texts patches.");
 
         _view.ItemSelected += _ => Try(() => { Flush(); Fill(); });
@@ -173,8 +180,10 @@ public partial class TextsWorkspace : HSplitContainer
         var dump = Dump();
         _places = NewMaps.Places(dump, ManifestStore.LoadRequest(_project))
             .ToDictionary(place => place.Place, place => place.From, StringComparer.Ordinal);
+        _file.Took(TextEdits.File(_project));
         var (edits, problems) = TextEdits.Read(_project);
-        _edits = edits.ToDictionary(edit => edit.Key, StringComparer.Ordinal);
+        // (a file that cannot be read at all, such as one git left half merged, leaves what is shown)
+        Take(edits.Count == 0 && problems.Count > 0 ? _read : edits.ToDictionary(edit => edit.Key, StringComparer.Ordinal));
         _status.Text = string.Join("\n", problems);
         if (_shownIn.ItemCount == 0)
         {
@@ -193,6 +202,29 @@ public partial class TextsWorkspace : HSplitContainer
             foreach (string file in Lines().Files(ScreenFolder)) _screen.AddItem(file[(ScreenFolder.Length + 1)..]);
         Fill();
         ShowOpen();
+    }
+
+    /// <summary>Shows the file's texts, with what is typed and not written yet over them.</summary>
+    void Take(Dictionary<string, OwnText> read)
+    {
+        _read = read;
+        _edits = new(read, StringComparer.Ordinal);
+        foreach (var (key, edit) in _typed)
+            if (edit is null) _edits.Remove(key);
+            else _edits[key] = edit;
+    }
+
+    /// <summary>The texts' file was changed by something else than this page: it is read again, once what is typed is written among it.</summary>
+    void IModFileUser.ModFileChanged(string path)
+    {
+        if (path != $"res://{ModOverlay.Folder}/{TextEdits.FileName}" || _project.Length == 0 || !_file.Changed) return;
+        Try(() =>
+        {
+            Flush();
+            if (!IsVisibleInTree()) return;
+            Refresh();
+            if (_status.Text.Length == 0) _status.Text = $"{ModOverlay.Folder}/{TextEdits.FileName} was changed outside this page, so it was read again.";
+        });
     }
 
     DumpFolder Dump()
@@ -322,9 +354,15 @@ public partial class TextsWorkspace : HSplitContainer
             _game.Text = Lines().Text(_open) is { } text ? $"{Drawn(text)}\n({Language(ShownLocale)})"
                 : $"{Language(ShownLocale)} has no text with this label.";
         var edit = _edits.GetValueOrDefault(_open);
-        _every.Text = edit?.Text ?? "";
+        Fill(_every, edit?.Text ?? "");
         _loading = false;
         ShowOne();
+    }
+
+    /// <summary>Puts a text in a box. One that has it already keeps its caret.</summary>
+    static void Fill(TextEdit box, string text)
+    {
+        if (box.Text != text) box.Text = text;
     }
 
     string OneLocale => _oneLanguage.Selected >= 0 && _oneLanguage.Selected < _locales.Count
@@ -335,7 +373,7 @@ public partial class TextsWorkspace : HSplitContainer
         if (_open is null) return;
         _loading = true;
         var edit = _edits.GetValueOrDefault(_open);
-        _one.Text = edit?.Languages?.GetValueOrDefault(OneLocale) ?? "";
+        Fill(_one, edit?.Languages?.GetValueOrDefault(OneLocale) ?? "");
         _loading = false;
         Describe();
     }
@@ -418,7 +456,7 @@ public partial class TextsWorkspace : HSplitContainer
         var edit = Current();
         if (edit.Empty) _edits.Remove(edit.Key);
         else _edits[edit.Key] = edit;
-        _dirty = true;
+        _typed[edit.Key] = edit.Empty ? null : edit;
         _later.Start();
         Describe();
     }
@@ -427,33 +465,49 @@ public partial class TextsWorkspace : HSplitContainer
     {
         if (_open is null) return;
         _edits.Remove(_open);
-        _dirty = true;
+        _typed[_open] = null;
         Flush();
         ShowOpen();
         Fill();
     }
 
-    /// <summary>Writes what is typed and not yet written.</summary>
+    /// <summary>Writes what is typed and not yet written, among the texts the file has now.</summary>
     public void Flush()
     {
-        if (!_dirty) return;
-        _dirty = false;
+        if (_typed.Count == 0) return;
         _later.Stop();
         try
         {
-            TextEdits.Write(_project, _edits.Values);
+            var (edits, said) = TextEdits.Merge(_project, _typed, _read);
+            _file.Took(TextEdits.File(_project));
+            Take(edits);
+            ModFileWatch.Tell(said);
             // A new map's place is its own while it has a name here.
             foreach (string place in _places.Keys)
                 NewMaps.SetPlace(_project, place, _edits.TryGetValue(TextEdits.PlaceKey(place), out var named) && !named.Empty);
+            _typed.Clear();
             _footer.Saved(tip: "Written to mod/texts.json");
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
         {
             _footer.NotSaved(ex.Message);
-            _dirty = true;
             return;
         }
         if (IsInsideTree()) Fill();
+    }
+
+    /// <summary>The page closes: what is typed is written, or kept in the backups when the file cannot take it.</summary>
+    public void Close()
+    {
+        Flush();
+        if (_typed.Count == 0) return;
+        try
+        {
+            string typed = string.Concat(_typed.Select(pair => $"{pair.Key}\n{System.Text.Json.JsonSerializer.Serialize(pair.Value)}\n"));
+            GD.PushWarning($"mod/texts.json could not take what you typed last. It is in "
+                + $"{OpenCopy.Keep(_project, TextEdits.File(_project), System.Text.Encoding.UTF8.GetBytes(typed))}.");
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { GD.PushError(ex.Message); }
     }
 
     void Try(Action work)

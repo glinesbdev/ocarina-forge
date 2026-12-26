@@ -169,6 +169,43 @@ public static class TextEdits
     }
 
     /// <summary>
+    /// Writes the texts that were changed among those the file has now: git, another program or another copy of the project
+    /// may have changed it since it was read. When it has another text for one of these too, a copy of the file goes to the
+    /// backups first (<see cref="OpenCopy.Keep"/>).
+    /// </summary>
+    /// <param name="typed">The changed texts by their keys: null for one that was taken out.</param>
+    /// <param name="read">The texts as the file had them when it was last read or written.</param>
+    /// <returns>All texts now, by their keys, and what to tell the author when one of theirs went over another.</returns>
+    /// <exception cref="InvalidOperationException">The file has something that could not be read, which writing would lose.</exception>
+    public static (Dictionary<string, OwnText> Edits, string? Said) Merge(string projectDir, IReadOnlyDictionary<string, OwnText?> typed,
+        IReadOnlyDictionary<string, OwnText> read)
+    {
+        var (held, problems) = Read(projectDir);
+        if (problems.Count > 0)
+            throw new InvalidOperationException($"What you typed is not written yet. Correct the file first. {string.Join(" ", problems)}");
+        var edits = held.ToDictionary(edit => edit.Key, StringComparer.Ordinal);
+        var over = typed.Where(pair => edits.GetValueOrDefault(pair.Key) is var now && !Same(now, read.GetValueOrDefault(pair.Key)) && !Same(now, pair.Value))
+            .Select(pair => pair.Key).ToList();
+        string path = File(projectDir);
+        string? said = over.Count == 0 ? null
+            : !System.IO.File.Exists(path) ? $"{Shown} was deleted outside this tab while you typed, so it was written again with what you typed."
+            : $"{string.Join(", ", over.Take(3))}{(over.Count > 3 ? $" and {over.Count - 3} more" : "")} of {Shown} "
+                + $"{(over.Count == 1 ? "was" : "were")} changed outside this tab while you typed. What you typed was kept, and the other text is in "
+                + $"{OpenCopy.Keep(projectDir, path, System.IO.File.ReadAllBytes(path))}.";
+        foreach (var (key, edit) in typed)
+            if (edit is null || edit.Empty) edits.Remove(key);
+            else edits[key] = edit;
+        Write(projectDir, edits.Values);
+        return (edits, said);
+    }
+
+    static bool Same(OwnText? one, OwnText? other) => one is null || one.Empty ? other is null || other.Empty
+        : other is not null && one.Text == other.Text && Own(one).SequenceEqual(Own(other));
+
+    static IEnumerable<KeyValuePair<string, string>> Own(OwnText edit) =>
+        (edit.Languages ?? new Dictionary<string, string>()).Where(pair => pair.Value.Length > 0).OrderBy(pair => pair.Key, StringComparer.Ordinal);
+
+    /// <summary>
     /// The texts patches: one a language and message file, setting each label the language's file has. A text that
     /// cannot be written is left out of every language with the reason.
     /// </summary>

@@ -124,16 +124,19 @@ public partial class DialogWorkspace
         var held = _edit?.TextAt(card.Name);
         if (index <= 0)
         {
-            if (held is not null) Conversations.PutText(_project, _flow.Name, card.Name, null);
+            if (held is not null) Put(card, null);
             RedrawText(card);
             return;
         }
         string key = TextKey(card);
         // Another line was written over for this balloon: it is no longer the one, so it goes back to the game's.
         if (held is not null && $"{held.File}:{held.Label}" != key)
-            Conversations.PutText(_project, _flow.Name, card.Name, null);
+            Put(card, null);
         RedrawText(card, key);
     }
+
+    void Put(DialogCard card, TextChange? change) =>
+        Keep(_flow!.Name, () => Conversations.PutText(_project, _flow.Name, card.Name, change));
 
     /// <summary>Takes the typed text into the project, or takes a written-over text back when it matches the game's.</summary>
     void CommitText()
@@ -149,7 +152,7 @@ public partial class DialogWorkspace
         if (typed == game)
         {
             if (held is null) return;
-            Conversations.PutText(_project, _flow.Name, card.Name, null);
+            Put(card, null);
             RedrawText(card, key);
             _status.Text = "That is the game's text again, so nothing is changed.";
             return;
@@ -165,7 +168,7 @@ public partial class DialogWorkspace
             _status.Text = $"Not saved, because of {problem}.";
             return;
         }
-        Conversations.PutText(_project, _flow.Name, card.Name, change);
+        Put(card, change);
         RedrawText(card, key);
         KeepStart();
         _status.Text = $"Saved in mod/{Conversations.Folder}/{_flow.Name}{Conversations.Suffix}. Export the mod to try it. "
@@ -176,7 +179,7 @@ public partial class DialogWorkspace
     void RestoreText()
     {
         if (_textFor is not { } card || _flow is null) return;
-        Conversations.PutText(_project, _flow.Name, card.Name, null);
+        Put(card, null);
         RedrawText(card);
         _status.Text = "The game's text is used again.";
     }
