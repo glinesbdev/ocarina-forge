@@ -98,6 +98,7 @@ public partial class BlocksPanel : HSplitContainer
                 "map" => () => _data.Maps.Select(entry => (entry.Name, entry.Note, false)),
                 "age" => () => [("child", "young Link", false), ("adult", "Link seven years later", false)],
                 "cutscene" => CutsceneNames,
+                "talk" => StartableTalks,
                 "worn" => () => BlockValues.WearableFor(use.Of).Select(entry => (entry.Name, entry.Note, false)),
                 _ => () => [],
             };

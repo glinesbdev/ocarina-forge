@@ -102,7 +102,7 @@ public static partial class Blocks
     static string ArgCode(BlockEvent when, string arg) =>
         !BlockEvents.NumberArg(when.Arg) ? NameCode(arg) : arg.Length == 0 ? "null" : Number(arg);
 
-    /// <summary>The code of what a rule does, in order. What comes after a wait is inside it.</summary>
+    /// <summary>The code of what a rule does, in order. What comes after a wait or a conversation is inside it.</summary>
     static List<string> ThenCode(BlockRow row, IReadOnlyList<BlockRow> rows, string arg, string slot, string indent)
     {
         var code = new List<string>();
@@ -110,8 +110,8 @@ public static partial class Blocks
         for (int k = 0; k < row.Then.Count; k++)
         {
             string at = indent + new string(' ', waits * 2);
-            if (row.Then[k].Kind != "wait") { code.Add(at + ActionCode(row.Then[k], row, rows, arg, $"{slot}.{k + 1}")); continue; }
-            code.Add($"{at}wait({Number(row.Then[k].Number)}, () => {{");
+            if (k == row.Then.Count - 1 || BeforeRest(row.Then[k]) is not { } before) { code.Add(at + ActionCode(row.Then[k], row, rows, arg, $"{slot}.{k + 1}")); continue; }
+            code.Add(at + before);
             waits++;
         }
         while (waits-- > 0) code.Add(indent + new string(' ', waits * 2) + "});");
@@ -150,6 +150,7 @@ public static partial class Blocks
                 "});",
                 "",
             ]);
+        if (actions.Contains("talk")) help.AddRange(TalkHelper);
         if (kinds.Contains("after"))
             help.AddRange(
             [

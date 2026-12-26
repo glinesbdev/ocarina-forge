@@ -203,6 +203,8 @@ public static class ModFileChanges
         }
         ScriptImports.Follow(projectDir, moved);
         if (moved.Values.Any(was => OwnTalks.IdOf(was) is not null)) OwnTalkScript.Refresh(projectDir);
+        problems.AddRange(OwnTalkUsers.Follow(projectDir, moved.Select(pair => (Now: OwnTalks.IdOf(pair.Key), Was: OwnTalks.IdOf(pair.Value)))
+            .Where(talk => talk.Now is not null && talk.Was is not null).ToDictionary(talk => talk.Now!, talk => talk.Was!, StringComparer.Ordinal)).Problems);
         return (done, problems);
     }
 }

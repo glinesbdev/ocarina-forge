@@ -677,12 +677,13 @@ public partial class BlocksPanel : HSplitContainer
         var (rows, rules) = With(at, Read(at));
         var code = Blocks.Compile(rows, rules, BlockProject.Of(_project));
         ShowCode(code);
-        ShowProblems(at, code.Problems[at]);
+        ShowProblems(at, code.Problems[at], rows[at]);
         _views[at].Name.PlaceholderText = Blocks.NameOf(rows[at] with { Name = null });
         Badge(at, rows[at], code.Problems[at]);
     }
 
-    void ShowProblems(int at, IReadOnlyList<string> problems)
+    /// <param name="typed">The row as its boxes are while they are typed in, before it is kept.</param>
+    void ShowProblems(int at, IReadOnlyList<string> problems, BlockRow? typed = null)
     {
         if (at >= _views.Count) return;
         var lines = new List<string>(problems);
@@ -698,6 +699,7 @@ public partial class BlocksPanel : HSplitContainer
             if (_rows[at].When.Kind == "animation" && !Blocks.Tests(_rows[at].And).Any(test => test.Subject == "event.animation"))
                 lines.Add("Note: with no \"which animation\" condition, this runs at every animation it plays, its waiting too.");
             if (_rows[at].When.Kind is "cutscene" or "moment" && UnknownCutscene(_views[at].Arg.Text) is { } endsNote) lines.Add(endsNote);
+            lines.AddRange(TalkNotes(typed ?? _rows[at]));
             if (_rows[at].When.Kind == "moment")
             {
                 var moments = Cutscenes.Moments(_project, _rows[at].When.Arg).Select(item => item.Name).ToHashSet(StringComparer.Ordinal);
@@ -747,6 +749,7 @@ public partial class BlocksPanel : HSplitContainer
     {
         var problems = Blocks.AllProblems(_rows, _rules);
         for (int i = 0; i < _views.Count && i < _rows.Count; i++) ShowProblems(i, problems[i]);
+        for (int j = 0; j < _ruleViews.Count && j < _rules.Count; j++) ShowRuleProblems(j, problems[_rows.Count + j]);
         for (int t = 0; t < _tuningViews.Count && t < _tunings.Count; t++) ShowTuning(t, _tunings[t]);
     }
 

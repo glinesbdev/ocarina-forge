@@ -20,6 +20,8 @@ public partial class BlocksPanel : HSplitContainer
             "volume", "How loud, in percent: 0 to 200. Empty means 100."),
         "message" => ("", "", "seconds", "How many seconds it shows: 1 to 10. Empty means 3."),
         "travel" => ("map", "The game's name for a map, such as KokiriForest_Child: pick one from the list. Link stands where he starts in that map.", "", ""),
+        "talk" => ("conversation's name", "One of this mod's conversations: pick one from the list, or make one in the Dialog tab. It starts where Link is, "
+            + "with nobody to talk to, in a map chosen for it there. The actions under this one are done when it is over; if it cannot start, they are not done and the log says why.", "", ""),
         _ => ("", "", "", ""),
     };
 
@@ -49,16 +51,18 @@ public partial class BlocksPanel : HSplitContainer
             "navi" => () => GameBlocks.NaviLines.Select(line => (line.Name, line.Note, false)),
             "sound" => SoundNames,
             "travel" => () => _data.Maps.Select(map => (map.Name, map.Note, false)),
+            "talk" => StartableTalks,
             _ => null,
         };
-        string list = action.Kind switch { "navi" => "NaviList", "sound" => "SoundList", _ => "MapList" };
+        string list = action.Kind switch { "navi" => "NaviList", "sound" => "SoundList", "talk" => "TalkList", _ => "MapList" };
         if (names is not null) FlagSuggest.AttachNames(item.Name, list, () => host.Inputs().Concat(names()), () => Try(host.Commit));
     }
 
-    /// <summary>A new trigger's list: the project's trigger areas, or the ocarina's songs.</summary>
+    /// <summary>A new trigger's list: the project's trigger areas, its conversations, or the ocarina's songs.</summary>
     void AttachMore(LineEdit box, string arg, Action commit)
     {
         if (arg == "area") FlagSuggest.AttachNames(box, "AreaList", AreaNames, () => Try(commit));
+        if (arg == "talk") AttachTalks(box, () => TalkNames().Prepend(("", "any conversation", false)), commit);
         if (arg == "song") FlagSuggest.AttachNames(box, "SongList", SongNames, () => Try(commit), song => GameBlocks.Songs.FirstOrDefault(entry => entry.Name == song).Note ?? "");
     }
 

@@ -76,7 +76,7 @@ Some of the game's characters share what they say, and then all of them say your
 
 **Nobody.**
 Under **Can start by itself in**, add each map it should be able to start in.
-A script then starts it there ([below](#start-it-from-a-script)), with nobody to talk to: a sign, a voice, something that happens as Link opens a door.
+A rule in [Blocks](blocks-triggers-and-actions.md) (**start a conversation**) or a script ([below](#start-it-from-a-script)) then starts it there, with nobody to talk to: a sign, a voice, something that happens as Link opens a door.
 **Who speaks then** is the name over the box for the lines that name nobody.
 
 ### The name over the box
@@ -87,6 +87,8 @@ That is also why [a cutscene's](cutscenes.md) own names were not shown, and it i
 **Preview:** found in the game's files, not seen in the game yet.
 
 ## Start it from a script
+
+Without a script, [Blocks](blocks-triggers-and-actions.md) starts one, and does something when one begins or ends.
 
 With at least one conversation, Forge writes `mod/src/talks.generated.ts` and has the mod's first script load it.
 
@@ -113,8 +115,9 @@ Forge writes the file again with every change; one you changed yourself stays as
 ## Rename and delete
 
 Both are done in FileSystem; **Show in FileSystem** on the right side goes there.
-Forge then says what still asks for the old name: a character of yours, a script, or your blocks.
-Nothing of those is changed for you: **Put back** undoes the rename.
+At a new name, your blocks and the characters of yours that say it follow, and Forge says which it changed.
+A script of yours stays as it is: Forge says which still asks for the old name, and **Put back** undoes the rename, in the blocks and characters too.
+When one is deleted, Forge says what still asks for it, and changes nothing.
 A renamed conversation is a new one to the game, so its "first time" comes again in a save that had it.
 
 ## What an export writes
@@ -154,5 +157,5 @@ Two mods that give the same character of the game's a conversation are: the late
 - **Not seen in the game:** all of it as Forge exports it.
   To look at first: whether the box opens with the right name, whether each answer goes its way, whether the item is held up, whether it starts by itself in every part of a big map, and whether the character turns back afterwards.
 
-Code: `Forge.Project/OwnTalk.cs` (the file and its steps), `OwnTalkGraph.cs`, `OwnTalkCheck.cs` (what is wrong, in words), `OwnTalkFlow.cs` (the event flow), `OwnTalkExport.cs`, `OwnTalkCharacters.cs` (the game's characters), `OwnTalkScript.cs`, `OwnTalkCards.cs`, `OwnTalkUsers.cs` (what asks for one), `OwnEvents.cs` (shared with the cutscenes); in `addons/ocarina_forge`, `DialogWorkspace.Own.cs`, `DialogWorkspace.OwnFields.cs`, `NewTalkDialog.cs` and `files/talk.gd`.
-Tests: `OwnTalkTests.cs` (what is exported, and the script), `OwnTalkFilesTests.cs`, and `OwnTalkWorkspaceTests.cs`, which makes, changes, renames and deletes one in a headless editor.
+Code: `Forge.Project/OwnTalk.cs` (the file and its steps), `OwnTalkGraph.cs`, `OwnTalkCheck.cs` (what is wrong, in words), `OwnTalkFlow.cs` (the event flow), `OwnTalkExport.cs`, `OwnTalkCharacters.cs` (the game's characters), `OwnTalkScript.cs`, `OwnTalkCards.cs`, `OwnTalkUsers.cs` (what asks for one, and follows its name), `Blocks.Talks.cs` (its blocks), `OwnEvents.cs` (shared with the cutscenes); in `addons/ocarina_forge`, `DialogWorkspace.Own.cs`, `DialogWorkspace.OwnFields.cs`, `NewTalkDialog.cs` and `files/talk.gd`.
+Tests: `OwnTalkTests.cs` (what is exported, and the script), `OwnTalkFilesTests.cs`, `TalkBlocksTests.cs` (its blocks), and `OwnTalkWorkspaceTests.cs`, which makes, changes, renames and deletes one in a headless editor.

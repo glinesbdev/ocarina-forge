@@ -126,6 +126,7 @@ public static partial class Blocks
             ? $"showActors({WordsCode(TargetWords(action))}, {TargetCode(action)}, {(action.Op == "off" ? "false" : "true")});"
             : $"changeActors({WordsCode(TargetWords(action))}, {TargetCode(action)}, {Quote(action.Op)}, {Number(action.Number)});",
         "cutscene" => $"cutscenes.play({NameCode(action.Name)});",
+        "talk" => $"startTalk({NameCode(action.Name)});",
         "navi" or "sound" or "message" or "travel" => MoreCode(action, row, flag),
         "run" => RunCode(action, row, rows, flag),
         "world" => $"setWorld({Quote(action.Name)}, {(action.Op == "off" ? "false" : "true")});",
@@ -149,6 +150,7 @@ public static partial class Blocks
             "flag" => Check($"read({NameCode(item.Arg)})", item.Op, value),
             "map" => $"state().map {(item.Op == "ne" ? "!==" : "===")} {NameCode(value)}",
             "cutscene" => $"{BlockValues.HoleCode("playing")} {(item.Op == "ne" ? "!==" : "===")} {NameCode(value)}",
+            "talk" => $"{BlockValues.HoleCode("talking")} {(item.Op == "ne" ? "!==" : "===")} {NameCode(value)}",
             "area" => $"{(item.Op == "ne" ? "!" : "")}areas.isInside({NameCode(value)})",
             "time" => Check("clock()", item.Op, value),
             "world" => $"{(item.Op == "false" ? "!" : "")}worldIs({NameCode(item.Arg)})",
@@ -900,6 +902,7 @@ public static partial class Blocks
         if (flagCount > WarnFlags)
             warnings.Add($"The blocks listen to {flagCount} flags. Longshot watches 256 at most, all mods together.");
         if (completeRules.Count > MostRules) warnings.Add($"A mod has at most {MostRules} damage rules at once.");
+        warnings.AddRange(TalkWarnings(rows, rules, complete, completeRules, project));
         var own = OwnNamesIn(code.Concat(help));
         if (own.Count > 0) help.AddRange(OwnHelper(own, project, warnings));
         string helpers = "";

@@ -233,14 +233,14 @@ public sealed class OwnTalkWorkspaceTests : IDisposable
         	expect("the tab does not read it again", status("Somebody took it."))
         	expect("the undo is of another text", part("Undo").disabled)
 
-        	# Renamed in FileSystem: the tab goes with it, and what asks for the old name is said.
+        	# Renamed in FileSystem: the tab goes with it, and so does the character that says it, with nothing to ask.
         	await rename("res://mod/talks/LostSword.json", "Kept.json")
         	var said = null
         	for node in walk(get_tree().root):
         		if node is ConfirmationDialog and node.name == "ModFilesMoved":
         			said = node
-        	expect("nothing says that Robin asks for it: " + said.dialog_text, said.visible and said.dialog_text.contains("actors/Robin/actor.json"))
-        	said.get_cancel_button().pressed.emit()
+        	expect("it is asked about: " + said.dialog_text, not said.visible)
+        	expect("Robin does not follow", text_of("res://actors/Robin/actor.json").contains("\"Kept\""))
         	await wait(5)
         	EditorInterface.set_main_screen_editor("Dialog")
         	await wait(5)

@@ -195,8 +195,8 @@ public static partial class Blocks
         "Run in Longshot's fake game, not in a game yet. For this mod's own cutscenes, not the game's; none when none plays.");
 
     public static IReadOnlyList<BlockKind> Triggers { get; } =
-        [FlagChanges, MapLoads, ItemGranted, EquipmentChanges, ActorAppears, ActorHit, LinkHit, ActorBlocks, LinkBlocks, ActorDefeated, ActorAnimates, CutsceneEnds, CutsceneReaches, .. GameBlocks.Triggers, FunctionRuns];
-    public static IReadOnlyList<BlockKind> Conditions { get; } = [NewValue, FlagIs, GameIs, LinkIs, MagicIs, EquipmentIs, WornNow, ItemHeld, CutsceneIs, .. GameBlocks.Conditions];
+        [FlagChanges, MapLoads, ItemGranted, EquipmentChanges, ActorAppears, ActorHit, LinkHit, ActorBlocks, LinkBlocks, ActorDefeated, ActorAnimates, CutsceneEnds, CutsceneReaches, TalkBlocks.Begins, TalkBlocks.Ends, .. GameBlocks.Triggers, FunctionRuns];
+    public static IReadOnlyList<BlockKind> Conditions { get; } = [NewValue, FlagIs, GameIs, LinkIs, MagicIs, EquipmentIs, WornNow, ItemHeld, CutsceneIs, TalkBlocks.IsOpen, .. GameBlocks.Conditions];
     /// <summary>
     /// An actor's health or whether it is shown, on every actor of one actor file that is there when the rule runs
     /// (<c>actors.list({ file })</c>), within what the actor has: see <see cref="BlockProperties"/>.
@@ -215,7 +215,7 @@ public static partial class Blocks
         "a patch of the actor's data file (patches/blocks/...), a changed copy of it for what a patch cannot say", "content.patch",
         BlockStatus.Preview, "Longshot's typed patches (files.md); the values are the game's own files', checked per actor. Not run in a game.");
 
-    public static IReadOnlyList<BlockKind> Actions { get; } = [WriteLog, SetFlag, GiveItem, TakeItem, ChangeEquipment, Spawn, ChangeLink, ChangeMagic, ChangeActor, ChangeWorld, TuneActor, PlayCutscene, RunFunction, .. GameBlocks.Actions];
+    public static IReadOnlyList<BlockKind> Actions { get; } = [WriteLog, SetFlag, GiveItem, TakeItem, ChangeEquipment, Spawn, ChangeLink, ChangeMagic, ChangeActor, ChangeWorld, TuneActor, PlayCutscene, TalkBlocks.Start, RunFunction, .. GameBlocks.Actions];
 
     /// <summary>The kinds a rule's trigger takes, in the order the choice shows them: kind id and the words after "When".</summary>
     /// (Read from the catalog when first asked for, not when this class is made: the catalog's events name this class's kinds.)
@@ -231,7 +231,7 @@ public static partial class Blocks
         ("link", "change Link's", ChangeLink), ("actor", "change an actor's", ChangeActor),
         ("world", "turn a world state", ChangeWorld), ("equip", "change what Link wears", ChangeEquipment),
         ("cutscene", "play a cutscene", PlayCutscene), ("run", "run a function", RunFunction),
-        // (starting one of the mod's conversations has its place here, beside its cutscenes: see OwnTalks)
+        ("talk", "start a conversation", TalkBlocks.Start),
         .. GameBlocks.ActionKinds,
     ];
 
@@ -241,7 +241,7 @@ public static partial class Blocks
     /// as the action it always was (<see cref="BlockValues.Change"/>).
     /// </summary>
     public static readonly (string Kind, string Words)[] ActionChoices =
-        [("log", "write to the log"), ("change", "change"), ("spawn", "make an actor appear"), ("run", "run a function"), ("cutscene", "play a cutscene"),
+        [("log", "write to the log"), ("change", "change"), ("spawn", "make an actor appear"), ("run", "run a function"), ("cutscene", "play a cutscene"), ("talk", "start a conversation"),
             .. GameBlocks.ActionKinds.Select(item => (item.Kind, item.Words))];
 
     /// <summary>Where an action is in <see cref="ActionChoices"/>: every change of a value is "change".</summary>
@@ -316,6 +316,7 @@ public static partial class Blocks
         "mask" or "boots" => WornNow,
         "item" => ItemHeld,
         "cutscene" => CutsceneIs,
+        "talk" => TalkBlocks.IsOpen,
         "area" => GameBlocks.InArea,
         "time" => GameBlocks.TimeIs,
         "world" => GameBlocks.WorldIs,

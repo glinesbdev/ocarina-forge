@@ -35,6 +35,22 @@
 
   Longshot's fake game does not show what a message or a journey does: that they are asked for as Longshot wants is checked, and no more.
   Navi and the message need Longshot v4.2.0.
+- **Blocks: your own conversations** (**Preview**: run in Longshot's fake game, not in a game yet).
+  They are those you make in the [Dialog tab](your-own-conversations.md); the game's own are not told of here.
+  - **When a conversation begins** / **ends** [one from the list, or **any conversation**]: whoever says it, and also one that starts by itself.
+    **Which conversation** can be tested, `{talk}` writes its name, and at the end `{cutscene}` is the cutscene that follows, or `none`.
+    One that a new map cuts short does not say that it ended.
+  - The condition **the conversation open** is or is not [one from the list, or `none`]; `{talking}` writes it in any text.
+  - **start a conversation** [one from the list]: it opens where Link is, with nobody to talk to.
+    What comes after it in the rule is done when it is over; a new map in the middle counts as its end, and the title screen ends the rule.
+    When it cannot start (another one is open, the map is not one of its own, the game is busy), nothing after it in the rule is done, and the log says why.
+    In a function it is only the rest of the function that waits, as after **wait**.
+    The list has those first that can start by themselves, with their maps.
+
+  A note on the card says when the mod has no conversation of that name, when it is not finished (and which step is why), when it has no map under **Can start by itself in**, and when the rule never runs in any of its maps.
+  The rule is made all the same, and the rest of it works.
+  Forge writes `mod/src/talks.generated.ts` when a rule names one.
+  A conversation that gets [another name](your-own-conversations.md#rename-and-delete) in FileSystem has it in your rules too.
 - **Blocks: the mod's own actors and objects** (**Preview**).
   Every box that takes an actor lists those you made first, marked *this mod's*, by a colon and their name (`:PaleWolf`).
   The file keeps that name, and the rule finds the actor by the name the game gives it (`own("PaleWolf")` in the helpers), whatever the mod's ID is.

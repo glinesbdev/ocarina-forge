@@ -60,6 +60,7 @@ public static partial class Blocks
             if (item.IsGroup) return item with { Items = [.. item.Children.Select(Test)] };
             string arg = item.Subject is "flag" or "item" or "world" ? change(item.Arg, new InputUse(item.Subject)) : item.Arg;
             if (item.Subject is "map" or "age" or "cutscene" or "area") return item with { Value = change(item.Value, new InputUse(item.Subject)) };
+            if (item.Subject is "talk" or "event.talk") return item with { Value = change(item.Value, new InputUse("talk", item.Subject == "talk" ? "open" : "")) };
             if (BlockValues.SlotOf(item.Subject) is not null) return item with { Value = change(item.Value, new InputUse("worn", item.Subject)) };
             return item with { Arg = arg, Value = NeedsNumber(item.Op) ? change(item.Value, item.Subject is "hearts" or "max-hearts" ? hearts : number) : item.Value };
         }
@@ -82,7 +83,7 @@ public static partial class Blocks
                 Within = action is { Which: "near", Within: { } within } ? change(within, number) : action.Within,
             },
             "link" => action with { Number = change(action.Number, action.Name == "hearts" ? hearts : number) },
-            "cutscene" => action with { Name = change(action.Name, new InputUse("cutscene")) },
+            "cutscene" or "talk" => action with { Name = change(action.Name, new InputUse(action.Kind)) },
             "travel" => action with { Name = change(action.Name, new InputUse("map")) },
             "navi" => action with { Name = change(action.Name, new InputUse("navi")) },
             "sound" => action with { Name = change(action.Name, new InputUse("sound")), Number = change(action.Number, number) },
@@ -93,33 +94,40 @@ public static partial class Blocks
     }
 
     /// <summary>
-    /// The rows and rules with a cutscene's new name wherever its old one is: what plays it, waits for it to end or tests it, and
-    /// what a function that plays it is given.
+    /// The rows and rules with the new names of cutscenes or conversations wherever their old ones are: what plays one, waits for
+    /// it to end or tests it, and what a function that plays it is given.
     /// </summary>
-    static (List<BlockRow> Rows, List<DamageBlock> Rules) WithCutscene(IReadOnlyList<BlockRow> rows, IReadOnlyList<DamageBlock> rules, string from, string to)
+    /// <param name="kind">The kind of box that holds one (<see cref="InputUse.Kind"/>), and <paramref name="triggers"/> those that wait for one.</param>
+    /// <param name="names">The new name of each, by its old one.</param>
+    static (List<BlockRow> Rows, List<DamageBlock> Rules) WithNames(IReadOnlyList<BlockRow> rows, IReadOnlyList<DamageBlock> rules, string kind,
+        string[] triggers, IReadOnlyDictionary<string, string> names)
     {
-        string New(string text) => text.Trim() == from ? to : text;
-        bool IsCutscene(string function, string input) => FunctionOf(rows, function) is { } found && UsesOf(found, input, rows).Any(use => use.Kind == "cutscene");
+        string New(string text) => names.GetValueOrDefault(text.Trim(), text);
+        bool IsOne(string function, string input) => FunctionOf(rows, function) is { } found && UsesOf(found, input, rows).Any(use => use.Kind == kind);
         BlockRow Row(BlockRow row)
         {
-            var made = MapBoxes(row, (text, use) => use.Kind == "cutscene" || (use.Kind == "passed" && IsCutscene(use.Of.Split('\n')[0], use.Of.Split('\n')[1])) ? New(text) : text);
-            if (row.When.Kind is "cutscene" or "moment") made = made with { When = row.When with { Arg = New(row.When.Arg) } };
+            // ("the conversation open is none" is that none is open, whatever a conversation is called)
+            var made = MapBoxes(row, (text, use) => use.Kind == kind && !(use.Of == "open" && text.Trim() == BlockValues.NoEquipment)
+                || (use.Kind == "passed" && IsOne(use.Of.Split('\n')[0], use.Of.Split('\n')[1])) ? New(text) : text);
+            if (triggers.Contains(row.When.Kind)) made = made with { When = row.When with { Arg = New(row.When.Arg) } };
             if (row.When.Kind == "function" && row.Inputs is { } inputs)
-                made = made with { Inputs = [.. inputs.Select(input => IsCutscene(row.When.Arg, input.Name) ? input with { Value = New(input.Value) } : input)] };
+                made = made with { Inputs = [.. inputs.Select(input => IsOne(row.When.Arg, input.Name) ? input with { Value = New(input.Value) } : input)] };
             return made;
         }
         return ([.. rows.Select(Row)], [.. rules.Select(rule => ActionsOf(rule) is { } then ? rule with { Then = Row(then).Then } : rule)]);
     }
 
     /// <summary>Has the mod's blocks say a cutscene's new name. True when any of them named it.</summary>
-    public static bool RenameCutscene(string projectDir, string from, string to)
+    public static bool RenameCutscene(string projectDir, string from, string to) => from.Trim().Length > 0
+        && RenameIn(projectDir, "cutscene", ["cutscene", "moment"], new Dictionary<string, string> { [from.Trim()] = to.Trim() }) is not null;
+
+    /// <summary>Has the mod's blocks say new names (<see cref="WithNames"/>). Null when none of them had an old one.</summary>
+    static BlocksSync? RenameIn(string projectDir, string kind, string[] triggers, IReadOnlyDictionary<string, string> names)
     {
-        if (from.Trim().Length == 0 || !File.Exists(Path(projectDir))) return false;
+        if (!File.Exists(Path(projectDir))) return null;
         var kept = Read(projectDir);
-        var (rows, rules) = WithCutscene(kept.Rows, kept.AllRules, from.Trim(), to.Trim());
-        if (Serialize(rows, rules) == Serialize(kept.Rows, kept.AllRules)) return false;
-        Save(projectDir, rows, rules, kept.AllTunings);
-        return true;
+        var (rows, rules) = WithNames(kept.Rows, kept.AllRules, kind, triggers, names);
+        return Serialize(rows, rules) == Serialize(kept.Rows, kept.AllRules) ? null : Save(projectDir, rows, rules, kept.AllTunings);
     }
 
     /// <summary>What a function uses one of its inputs for, each once: in its own boxes, and in those of the functions it passes it on to.</summary>
@@ -236,7 +244,7 @@ public static partial class Blocks
         if (row.When.Kind == "function" && FindInput(row, name)?.Value.Trim() is { Length: > 0 } value && InputOf(value) is null) return value;
         return use.Kind switch
         {
-            "number" => "1", "age" => "child", "world" => "openForest", "sound" => "some.ogg", "navi" => GameBlocks.NaviLines[0].Name, _ => "Some_Name",
+            "number" => "1", "age" => "child", "world" => "openForest", "sound" => "some.ogg", "navi" => GameBlocks.NaviLines[0].Name, "talk" => "SomeTalk", _ => "Some_Name",
         };
     });
 
@@ -323,8 +331,9 @@ public static partial class Blocks
         "file" or "source" or "owner" => use.Kind == "actor",
         "map" or "from" => use.Kind == "map",
         "area" => use.Kind == "area",
-        "flag" or "age" or "cutscene" => use.Kind == hole,
+        "flag" or "age" or "cutscene" or "talk" => use.Kind == hole,
         "playing" => use.Kind == "cutscene",
+        "talking" => use.Kind == "talk",
         _ => false,
     };
 
@@ -342,7 +351,7 @@ public static partial class Blocks
 
     static string UseWords(InputUse use) => use.Kind switch
     {
-        "item" => "an item", "actor" => "an actor's file", "flag" => "a flag", "map" => "a map", "age" => "Link's age", "cutscene" => "a cutscene",
+        "item" => "an item", "actor" => "an actor's file", "flag" => "a flag", "map" => "a map", "age" => "Link's age", "cutscene" => "a cutscene", "talk" => "a conversation",
         "area" => "a trigger area", "world" => "a world state", "navi" => "one of Navi's lines", "sound" => "a sound",
         "worn" => $"Link's {use.Of}", _ => "a number",
     };
@@ -357,7 +366,7 @@ public static partial class Blocks
         string words = field.Words.Length > 0 ? field.Words : hole switch
         {
             "value" => "the flag's new value", "previous" => "the flag's value before", "flag" => "the flag", "map" => "the map",
-            "from" => "the map Link came from", "item" => "the item", "count" => "how many", "file" => "the actor's file", "key" => "the actor's key", "cutscene" => kind == "cutscene" ? "the cutscene that ended" : "the cutscene", "area" => "the area",
+            "from" => "the map Link came from", "item" => "the item", "count" => "how many", "file" => "the actor's file", "key" => "the actor's key", "cutscene" => kind switch { "cutscene" => "the cutscene that ended", "talk-ends" => "the cutscene that follows", _ => "the cutscene" }, "area" => "the area",
             "seconds" => "the seconds played", "time" => "the time of day", "save" => "the save's number", _ => hole,
         };
         return !LifePoints(kind, hole) ? words : words + (uses.Any(use => use.Of == "hearts") ? ", in hearts" : ", in life points");
