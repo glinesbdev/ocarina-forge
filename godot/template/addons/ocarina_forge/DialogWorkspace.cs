@@ -525,7 +525,8 @@ public partial class DialogWorkspace : HSplitContainer
             await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
         if (!IsInstanceValid(panel)) return;
         var at = panel.GlobalPosition - _canvas.GlobalPosition;
-        _scroll.ScrollVertical = Math.Max(0, (int)(at.Y - _scroll.Size.Y / 3));
+        // (in the middle, so that what is said before it shows too)
+        _scroll.ScrollVertical = Math.Max(0, (int)(at.Y - _scroll.Size.Y / 2));
         _scroll.ScrollHorizontal = Math.Max(0, (int)(at.X + panel.Size.X / 2 - _scroll.Size.X / 2));
     }
 
