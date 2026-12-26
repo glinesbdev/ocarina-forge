@@ -12,7 +12,7 @@ Or select a character in a map's `Actors` scene and press **Talks of the selecte
 Or enter part of a flow's name and press **Find**; a character's flow usually has the character's name.
 **My changes** lists the flows you changed.
 One opens with your change selected, at the entry point you last picked for it or made a change at.
-Several entry points can lead to the same step: before you picked one, it is the one that comes to your change soonest.
+Several entry points can lead to the same step: before you picked one, it is the one that comes to your change soonest and shows the steps right before it.
 Events a map's logic or a placement's settings start are not listed under a character.
 
 **Choose a step.**

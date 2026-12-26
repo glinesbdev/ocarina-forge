@@ -216,22 +216,25 @@ public sealed class GameFlow
 
     /// <summary>
     /// Where to read some steps from: the entry point <paramref name="kept"/> when it reaches one, else the one that
-    /// comes to one soonest. With the first of them it comes to, or null when no entry point reaches any.
+    /// comes to one soonest and shows the steps right before it, which an entry point that starts at the step does not.
+    /// With the first of them it comes to, or null when no entry point reaches any.
     /// </summary>
     public static (string Entry, int Step)? StartFor(Flowchart chart, IReadOnlySet<int> steps, string kept)
     {
-        var starts = new List<(string Entry, int Step, int After)>();
+        var starts = new List<(string Entry, int Step, int Unseen, int After)>();
         foreach (var point in chart.EntryPoints)
         {
             var order = Walk(chart, point.Name);
             int after = order.FindIndex(steps.Contains);
             if (after < 0) continue;
             if (point.Name == kept) return (kept, order[after]);
-            starts.Add((point.Name, order[after], after));
+            int unseen = Enumerable.Range(0, chart.Events.Count)
+                .Count(at => FlowPatching.Targets(chart.Events[at]).Contains(order[after]) && !order.Contains(at));
+            starts.Add((point.Name, order[after], unseen, after));
         }
         if (starts.Count == 0) return null;
-        var (entry, step, _) = starts.MinBy(start => start.After);
-        return (entry, step);
+        var best = starts.MinBy(start => (start.Unseen, start.After));
+        return (best.Entry, best.Step);
     }
 
     /// <summary>The entry points that reach a step: a change to the step shows in each of them.</summary>

@@ -530,8 +530,8 @@ public sealed class DialogWorkspaceTests : IDisposable
         	file.store_string(text)
         	file.close()
 
-        # My changes opens a conversation where its change comes soonest, else at the entry point last picked for it,
-        # with the change selected and in view.
+        # My changes opens a conversation at the entry point last picked for it, else at the one that comes soonest to the
+        # change and shows what leads to it, with the change selected and in view.
         func open_at_a_change(dialog, list):
         	var entries
         	var scroll
@@ -569,7 +569,7 @@ public sealed class DialogWorkspaceTests : IDisposable
         		if card == null or not scroll.get_global_rect().grow(1).encloses(card.get_global_rect()):
         			fail(what + ": the change is not in view")
         	write_changes('{"steps": [{"step": "Bye", "changes": [{"say": "So long", "then": "before"}]}]}')
-        	await opens_at.call("Nearest", "with no entry point picked")
+        	await opens_at.call("Near", "with no entry point picked")
         	line_shown.call("with no entry point picked")
         	await pick.call("Talk")
         	await opens_at.call("Talk", "after Talk was picked")

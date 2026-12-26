@@ -492,11 +492,12 @@ public sealed class ConversationTests : IDisposable
     }
 
     [Fact]
-    public void ReadsAChangeFromTheEntryPointThatComesToItSoonest()
+    public void ReadsAChangeFromAnEntryPointThatShowsWhatLeadsToIt()
     {
         FlowEvent[] events = [Step("One", 1), Step("Two", 2), Step("Three", -1), Step("Else", -1)];
         var chart = new Flowchart(Name, [], events,
-            [new("Far", 0, []), new("Near", 1, []), new("AlsoNear", 1, []), new("Other", 3, [])]);
+            [new("Far", 0, []), new("Near", 1, []), new("AlsoNear", 1, []), new("At", 2, []), new("Other", 3, [])]);
+        // The soonest that shows the step before it too: from At, what is said before the change is not seen.
         Assert.Equal(("Near", 2), GameFlow.StartFor(chart, new HashSet<int> { 2 }, ""));
         // The one kept, while it leads to a change.
         Assert.Equal(("Far", 2), GameFlow.StartFor(chart, new HashSet<int> { 2 }, "Far"));
@@ -504,6 +505,8 @@ public sealed class ConversationTests : IDisposable
         Assert.Equal(("Near", 2), GameFlow.StartFor(chart, new HashSet<int> { 2 }, "Gone"));
         // The first change it comes to, of several.
         Assert.Equal(("Far", 1), GameFlow.StartFor(chart, new HashSet<int> { 1, 2 }, "Far"));
+        // Nothing leads to the first step.
+        Assert.Equal(("Far", 0), GameFlow.StartFor(chart, new HashSet<int> { 0 }, ""));
         // A step the game no longer has.
         Assert.Null(GameFlow.StartFor(chart, new HashSet<int> { -1 }, ""));
 
