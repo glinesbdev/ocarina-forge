@@ -965,7 +965,7 @@ internal static class LongshotExport
                     additions, changes, collision, new CollisionSource(source.Bank, source.Actor.Hash), warnings,
                     condition: copy.Condition) == 0)
                 continue;
-            warnings.Add($"{copy.Path}: copied from {source.Bank} into {StartTable.MapOf(target)} with its parameters. "
+            warnings.Add($"{copy.Path}: copied from {StartTable.MapOf(source.Bank)} into {StartTable.MapOf(target)} with its parameters. "
                 + "The game's links and rails are not copied.");
         }
 
