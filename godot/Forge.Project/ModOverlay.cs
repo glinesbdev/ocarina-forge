@@ -79,6 +79,7 @@ public static class ModOverlay
             - `patches/`: Longshot typed patches (`*.json`): `flow`, `flags`, `ops`, `rows`, `placements`, `texts`, `rails`.
             - `flags.json`: the on/off and number flags your mod adds ("Flags" in the dock writes it).
             - `flows/`: your changes to the game's conversations (the Dialog tab writes them).
+            - `talks/`: conversations of your own (the Dialog tab writes them).
             - `characters/`: your changes to what a game character does ("Character" tab, Behaviour section, writes them).
             - `data/`: copies of the game's data files to edit ("Edit a game file" in the dock). The mod gets only what
               you changed.
@@ -126,6 +127,8 @@ public static class ModOverlay
         catch (InvalidOperationException) { }
         try { TriggerAreas.Refresh(projectDir); }
         catch (InvalidOperationException) { }
+        OwnTalkScript.Refresh(projectDir);
+        KeptFlags.Refresh(projectDir);
         foreach (string file in Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories)
             .Order(StringComparer.Ordinal))
         {
@@ -139,6 +142,7 @@ public static class ModOverlay
             if (path == ProjectFlags.FileName || path == TextEdits.FileName || (parts.Length == 2 && parts[0] == Conversations.Folder
                     && path.EndsWith(Conversations.Suffix, StringComparison.Ordinal)
                     && Conversations.ValidName(parts[1][..^Conversations.Suffix.Length]))) continue;
+            if (OwnTalks.IdOf(path) is not null) continue;
             if (path is LongshotManifest.Toml or LongshotManifest.Json)
             {
                 if (path != format)
@@ -180,6 +184,10 @@ public static class ModOverlay
                 case Conversations.Folder:
                     warnings.Add($"{shown}: not exported. This folder holds a conversation's changes, as "
                         + $"<flow>{Conversations.Suffix}.");
+                    break;
+                case OwnTalks.Folder:
+                    warnings.Add($"{shown}: not exported. This folder holds your own conversations, as <name>{OwnTalks.Suffix}, with "
+                        + $"a name of letters and digits, a letter first, at most {OwnIds.Longest}.");
                     break;
                 case "romfs":
                     if (parts.Length < 2) continue;

@@ -62,11 +62,14 @@ It is a plugin of its own, `addons/ocarina_forge_cutscenes`, switched on as the 
   Tick **the rest goes on meanwhile** on a line to have what is within its seconds happen beside the open box; the camera then waits a frame before the end of that time.
   (Until 2026-12-24 every line was of that kind, and the owner's camera was done moving before they had pressed a button.)
   The speaker is a performer, a character of the game (`Npc_Kokiri_Saria_Child`) or any name of your own.
-  **The game's box showed no name for one of your own** (owner, 2026-12-24); the cause is not known, and a character the game has a name for was not tried.
+  **The game's box showed no name for one of your own** (owner, 2026-12-24).
+  The cause was found on 2026-12-26: the game shows a name only for an actor [its tables say has one](../formats/texts-and-ui.md#the-name-over-the-text-box), so the export now adds such an actor for each name.
+  **Preview: not seen in the game since.**
   Many have none: `Npc_Kokiri_006_Child` shows no name in his own talks either.
   Lines that start at the same time are said one after another.
   A line is broken to the box's width, and goes on in another box after three rows.
-  No character voices and no choices yet.
+  No character voices.
+  For a question with answers, end [a conversation of your own](your-own-conversations.md) with the cutscene.
   How it is done is under [the event behind a cutscene](#the-event-behind-a-cutscene).
   A cutscene of no map has its lines in a box the mod draws, which goes on by itself, and nobody moves in it.
   Changing the game's own conversations is the [Dialog tab](conversations-and-dialog.md#the-dialog-tab)'s work.
@@ -219,7 +222,7 @@ All of it is patches and files made from nothing (no game file is copied):
   It first calls the game's own `Common` / `AirStartUp`, which [puts Link into the event](../formats/cutscenes.md#link-in-an-event).
   It stands still at a line; for a line that the rest goes on beside, what happens in its seconds runs beside its box.
   The [steps](../formats/cutscenes.md#steps-a-cutscene-uses) are the game's own actions;
-- the lines in `EventFlowMsg/RestrictedDoor`, the same words in every language, and names of your own in `ActorMsg/Npc`;
+- the lines in `EventFlowMsg/RestrictedDoor`, the same words in every language, and names of your own in `ActorMsg/Npc`, each with an actor in `RSDB/ActorInfo` and `GameActorInfo` that has that name;
 - in the cutscene's map an `EventRequestActor`, and a logic group whose module asks for the event while the flag is on ([its format](../formats/behaviour-and-logic.md#a-logic-module-written-from-nothing)).
 
 The script sets the first flag and follows the count.

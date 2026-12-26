@@ -175,7 +175,7 @@ public partial class BlocksPanel : HSplitContainer
         _undone.Clear();
         _selected = -1;
         Rebuild();
-        ShowCode(Blocks.Compile(_rows, _rules));
+        ShowCode(Blocks.Compile(_rows, _rules, BlockProject.Of(_project)));
         _status.Text = Cards == 0 ? "" : "Edit a sentence where it is read. Every change is saved as you make it."
             + (refreshed ? "\nThe script was made by another version of Forge, so it was written again from these blocks. Export the mod to play it." : "");
     });
@@ -310,7 +310,7 @@ public partial class BlocksPanel : HSplitContainer
         _done.Clear();
         _undone.Clear();
         Rebuild();
-        ShowCode(Blocks.Compile(_rows, _rules));
+        ShowCode(Blocks.Compile(_rows, _rules, BlockProject.Of(_project)));
         _status.Text = $"Made src/{name} from the blocks and took the blocks away. It is your script now: the Scripts tab edits it. "
             + $"The blocks are kept in mod/.blocks/main.json.bak.";
         _undo.Disabled = _redo.Disabled = true;
@@ -357,7 +357,7 @@ public partial class BlocksPanel : HSplitContainer
             _list.AddChild(view.Panel);
         }
         for (int t = 0; t < _tuningViews.Count; t++) ShowTuning(t, _tunings[t]);
-        var problems = Blocks.Compile(_rows, _rules).Problems;
+        var problems = Blocks.Compile(_rows, _rules, BlockProject.Of(_project)).Problems;
         for (int i = 0; i < _views.Count; i++) ShowProblems(i, problems[i]);
         for (int j = 0; j < _ruleViews.Count; j++) ShowRuleProblems(j, problems[_rows.Count + j]);
         for (int i = 0; i < _views.Count; i++) Badge(i, _rows[i], problems[i]);
@@ -492,7 +492,7 @@ public partial class BlocksPanel : HSplitContainer
         more.AddThemeConstantOverride("separation", ForgeUi.Px(ForgeUi.Gap));
         bool full = Blocks.Tests(row.And).Count() >= Blocks.MostConditions;
         view.AddCondition = ForgeUi.Button(ForgeButtonKind.Secondary, "Add a condition", "Add",
-            "Also needs something to be true when the rule runs: a flag, the map, Link's age, hearts, rupees, magic, what he wears, or an item he holds.", "AddCondition");
+            "Also needs something to be true when the rule runs: a flag, the map, Link's age, hearts, rupees, magic, what he wears, an item he holds, the trigger area he is in, the time of day, or a state of the world.", "AddCondition");
         view.AddCondition.Disabled = full;
         view.AddGroup = ForgeUi.Button(ForgeButtonKind.Secondary, "Add an either / or", "Add",
             "A group that is true when any one of its conditions is (or, if you choose, when all of them are): (A or B).", "AddGroup");
@@ -535,7 +535,8 @@ public partial class BlocksPanel : HSplitContainer
         else if (trigger.Arg == "cutscene") FlagSuggest.AttachNames(view.Arg, "CutsceneList", CutsceneNames, () => Try(() => Commit(at)));
         else if (trigger.Arg == "equipment") AttachEquipment(view.Arg, trigger.Arg, () => Commit(at));
         else if (trigger.Arg == "actor")
-            FlagSuggest.AttachNames(view.Arg, "ActorList", () => _data.Actors.Select(actor => (actor.Name, actor.Note, false)), () => Try(() => Commit(at)));
+            FlagSuggest.AttachNames(view.Arg, "ActorList", ActorNames, () => Try(() => Commit(at)));
+        else AttachMore(view.Arg, trigger.Arg, () => Commit(at));
         foreach (var edit in new[] { view.Arg, view.Value, view.Name }.OfType<LineEdit>())
         {
             edit.TextSubmitted += _ => Try(() => Commit(at));
@@ -657,7 +658,7 @@ public partial class BlocksPanel : HSplitContainer
             Put(item.Number, item.Number.Visible ? action.Number : null);
             Put(item.Distance, action.At?.Distance);
             Put(item.Within, action.Within);
-            if (action.Kind == "log") Put(item.Text, action.Text);
+            if (Blocks.HasText(action)) Put(item.Text, action.Text);
             foreach (var (name, value) in item.Inputs) Put(value, action.Inputs?.GetValueOrDefault(name));
         }
         foreach (var condition in view.Ands.Where(condition => condition.Group is null))
@@ -674,7 +675,7 @@ public partial class BlocksPanel : HSplitContainer
     {
         if (_building || at >= _views.Count || at >= _rows.Count) return;
         var (rows, rules) = With(at, Read(at));
-        var code = Blocks.Compile(rows, rules);
+        var code = Blocks.Compile(rows, rules, BlockProject.Of(_project));
         ShowCode(code);
         ShowProblems(at, code.Problems[at]);
         _views[at].Name.PlaceholderText = Blocks.NameOf(rows[at] with { Name = null });
@@ -691,6 +692,7 @@ public partial class BlocksPanel : HSplitContainer
         if (_views[at].Arg.Text.Trim() is { Length: > 0 } appears && _rows.Count > at && _rows[at].When.Kind is "actor" or "animation" && UnknownActor(appears) is { } appearsNote) lines.Add(appearsNote);
         if (_rows.Count > at)
         {
+            lines.AddRange(MoreNotes(_rows[at], _views[at].Arg.Text.Trim()).Distinct());
             if (_rows[at].When.Kind is "hit" or "died" && _views[at].Arg.Text.Trim() is { Length: > 0 } struck && _data.FactsOf(struck) is { } struckFacts
                 && PlayedAnimations.NeverHurt(struckFacts, _rows[at].When.Kind, _data.AnimationsOf(struck)) is { } hurtNote) lines.Add(hurtNote);
             if (_rows[at].When.Kind == "animation" && !Blocks.Tests(_rows[at].And).Any(test => test.Subject == "event.animation"))
@@ -722,6 +724,8 @@ public partial class BlocksPanel : HSplitContainer
             else if (_rows[at].Then[k].Kind == "actor" && _views[at].Actions[k].Name.Text.Trim() is { Length: > 0 } changed
                 && _data.FactsOf(changed) is { } facts && BlockProperties.Missing(facts, _rows[at].Then[k].Text) is { } missing)
                 lines.Add((_views[at].Actions.Count > 1 ? $"Action {k + 1}: " : "") + "Note: " + missing + " This action changes nothing.");
+            else if (MoreNote(_rows[at].Then[k], _views[at].Actions[k].Name.Text.Trim()) is { } moreNote)
+                lines.Add((_views[at].Actions.Count > 1 ? $"Action {k + 1}: " : "") + moreNote);
         // A name this rule gives a function's input, checked as the box that uses it is.
         for (int k = 0; k < _views[at].Actions.Count && _rows.Count > at && k < _rows[at].Then.Count; k++)
             if (_rows[at].Then[k] is { Kind: "run", Inputs: { } given } run)
@@ -731,6 +735,7 @@ public partial class BlocksPanel : HSplitContainer
                     "equip" => UnknownEquipment(action.Name),
                     "spawn" or "actor" => UnknownActor(action.Name),
                     "cutscene" => UnknownCutscene(action.Name),
+                    "sound" or "travel" => MoreNote(action, action.Name),
                     _ => null,
                 }).OfType<string>().Distinct());
         _views[at].Error.Say(lines);

@@ -26,11 +26,12 @@ public sealed class BlockEventsTests : IDisposable
     [Fact]
     public void EveryTriggerComesFromTheCatalogAndANewRuleOfEachIsComplete()
     {
-        Assert.Equal(["flag", "map", "item", "equipment", "actor", "hit", "link-hit", "blocks", "link-blocks", "died", "animation", "cutscene", "moment", "function"], Blocks.TriggerKinds.Select(item => item.Kind));
+        Assert.Equal(["flag", "map", "item", "equipment", "actor", "hit", "link-hit", "blocks", "link-blocks", "died", "animation", "cutscene", "moment",
+            "enter", "leave", "after", "every", "time", "song", "saved", "loaded", "hearts", "magic", "rupees", "lifted", "thrown", "function"], Blocks.TriggerKinds.Select(item => item.Kind));
         Assert.Equal(Blocks.Triggers, BlockEvents.All.Select(item => item.Block));
         foreach (var when in BlockEvents.All)
         {
-            string arg = when.Arg switch { "flag" => "Shop_Flag", "actor" => "Enemy_Octorok", "function" => "heal Link", _ => "" };
+            string arg = when.Arg switch { "flag" => "Shop_Flag", "actor" => "Enemy_Octorok", "function" => "heal Link", "area" => "Gate", "seconds" or "hour" => "5", _ => "" };
             var row = Blocks.NewRow(when.Kind, arg, null);
             Assert.Empty(Blocks.ProblemsOf(row));
             Assert.All(System.Text.RegularExpressions.Regex.Matches(row.Then[0].Text, @"\{(\w+)\}"),
@@ -107,7 +108,7 @@ public sealed class BlockEventsTests : IDisposable
     public void WhatLinkBlockedWithIsOneConditionForAShieldOrNayrusLove()
     {
         // Only a flag and an item are named beside the choice: what Link wears is named after "is", in one box.
-        Assert.Equal(["flag", "item"], Blocks.Subjects.Where(subject => subject.Arg.Length > 0).Select(subject => subject.Id).Order());
+        Assert.Equal(["flag", "item", "world"], Blocks.Subjects.Where(subject => subject.Arg.Length > 0).Select(subject => subject.Id).Order());
         BlockRow With(string value, string kind = "link-blocks") => Blocks.NewRow(kind, "", null) with
             { And = [new BlockCondition("event.blocker", "", "eq", value)], Then = [Blocks.Log("yes")] };
         Assert.Empty(Blocks.ProblemsOf(With("Weapon_Shield_Mirror")));
@@ -629,7 +630,7 @@ public sealed class BlockEventsTests : IDisposable
         var healed = Blocks.NewRow("link-blocks", "", null) with { Then = [BlockValues.Change("hearts", "", "add", "1")] };
         Assert.Equal(RowBadge.Proven, Blocks.BadgeOf(healed));
         Assert.Empty(Blocks.Unconfirmed(knocked));
-        Assert.Contains("#3293", Blocks.ActorBlocks.Note);
+        Assert.Contains("v4.1.0", Blocks.ActorBlocks.Note);
         string code = Blocks.Compile([knocked]).Whole();
         Assert.Contains("actors.guarded.on((e) => {", code);
         Assert.Contains("  if ((e.reaction ?? \"other\") === \"knockedBack\" && (e.nayrusLove ? \"nayrusLove\" : \"guard\") === \"nayrusLove\") {", code);

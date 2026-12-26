@@ -14,12 +14,14 @@
 - [features/maps-open-and-add.md](features/maps-open-and-add.md): Open maps, add maps in the editor, and how scanning works.
 - [features/new-maps.md](features/new-maps.md): Make maps of your own.
 - [features/exits-and-start-points.md](features/exits-and-start-points.md): Exits, start points and place zones.
+- [features/trigger-areas.md](features/trigger-areas.md): Boxes in a map that start something when Link walks in or out.
 - [features/prefabs.md](features/prefabs.md): Whole buildings as prefabs.
 - [features/assets-and-props.md](features/assets-and-props.md): The model catalog, the asset library and your own props.
 - [features/your-own-actors.md](features/your-own-actors.md): Characters, enemies and objects of your own, made from the game's.
 - [features/actor-parameters-links-rails.md](features/actor-parameters-links-rails.md): What the Inspector shows of a placed actor: contents, parameters, links, rails and walking them.
 - [features/flags.md](features/flags.md): New flags, and which flag shows an actor.
 - [features/conversations-and-dialog.md](features/conversations-and-dialog.md): Changing the game's conversations in the Dialog tab.
+- [features/your-own-conversations.md](features/your-own-conversations.md): Conversations of your own, with choices, for any character.
 - [features/game-texts.md](features/game-texts.md): Game text, locale files and the Game texts page.
 - [features/event-scripts-and-play.md](features/event-scripts-and-play.md): Event scripts in C# and playing a conversation.
 - [features/scripts.md](features/scripts.md): The Scripts tab.

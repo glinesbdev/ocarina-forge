@@ -1,0 +1,158 @@
+# Your own conversations
+
+**Preview: not seen in the game yet.** What was checked, and how, is [at the end](#what-was-checked).
+
+A conversation of your own has lines, questions with answers, and things that happen: a flag, an item, a cutscene.
+A character of yours can say it, one of the game's characters can say it, and it can start by itself, with nobody to talk to.
+To change what the game's own conversations say instead, see [Conversations and dialog](conversations-and-dialog.md).
+
+## Make one
+
+1. Open the **Dialog** tab and press **New conversation...**, at the top of the left side.
+   In FileSystem it is **Create New > Conversation...** in the menu of a folder.
+2. Give it a name and press **Create**.
+   It begins with one line and opens as cards, as the game's conversations do.
+   It is the file `mod/talks/<name>.json`, with a speech balloon as its picture in FileSystem.
+3. Click a card, and change what it says or does on the right.
+4. Press the **+** where something should come, and choose what.
+
+**Your conversations** on the left lists them, before the game's.
+A double click on the file opens it there too.
+
+| Step | What it does |
+| --- | --- |
+| **A line of text** | Somebody says it. Name nobody, and it is the character Link talks to |
+| **A question with answers** | It is asked, and Link has 2 to 4 answers. Each answer is a way of its own, side by side |
+| **The first time, and after that** | Goes one way the first time and another way every time after. It is kept with the save |
+| **One way or another, by a flag** | Goes one way while a flag of your mod's or an on/off flag of the game's is on, another way while it is off |
+| **A flag to turn on or off** | Turns a [flag](flags.md) of your mod's on or off |
+| **An item for Link** | Link gets it, holds it up and reads its text, as the game's own characters give things |
+| **A cutscene, which ends it** | The conversation is over, and a [cutscene](cutscenes.md) of your mod's plays |
+| **Go on at another step** | Goes on at the step you choose: back to the question, say |
+| **The end** | It is over here |
+
+A way whose end is reached goes on below, where the ways meet again.
+
+**Move a step** by dragging its card onto another: it goes before it.
+Its menu (a right click) moves, copies, cuts, pastes and deletes it, and so do Alt+Up, Alt+Down, Ctrl+C, Ctrl+X, Ctrl+V, Ctrl+D and Delete.
+**Undo** and **Redo** are the buttons at the top, and Ctrl+Z on a card.
+A change is written to the file as you leave the field.
+
+## What the game's text box takes
+
+What does not fit is said on the right as you type it, and marked on the card.
+
+- **A line** is broken to the width of the box for you, and three rows are a box.
+  An empty line begins a new box.
+  The right side says how many boxes it fills.
+- **An answer** is one line of at most 33 characters.
+  The game's own have at most 26, so a longer one is let through with a note: see whether it fits.
+- **A question** has 2 to 4 answers: the game has no box for more.
+  The button that goes back chooses the last answer, so make that the "no".
+- **An item** is one that Link's bag has a place for, as in the list.
+  What is in a bottle cannot be given: nothing says which bottle.
+  A few items make the game save by itself, and that is said.
+- **A flag** you turn on or off is one of your mod's.
+  The game's own can only be looked at, since its story and its saves go by them.
+- **A cutscene** ends the conversation.
+  One that belongs to a map plays in that map only.
+
+A conversation that is not finished is not exported, and the export says which step is why.
+
+## Who says it
+
+**A character of your own.**
+Open the character's scene and choose the conversation in the Inspector ([Characters](characters.md)).
+
+**One of the game's characters.**
+The right side has **This character says it**: search the character there and press Enter.
+It is said in place of what they say when Link talks to them, wherever they stand.
+**The game's story goes first.**
+A character says different things at different times, and what does more than talk stays the game's: where something is given or sold, a quest moves on, a flag is set that the game looks at elsewhere, or a scene plays.
+The right side lists what is lost and what stays, each with the reason.
+A character whose every talk is needed by the story is refused.
+Of the 262 characters of the game's that say something, 91 can say yours always, 31 at some times, and 140 not at all (counted in 1.1.0).
+Some of the game's characters share what they say, and then all of them say yours; that is listed too.
+
+**Nobody.**
+Under **Can start by itself in**, add each map it should be able to start in.
+A script then starts it there ([below](#start-it-from-a-script)), with nobody to talk to: a sign, a voice, something that happens as Link opens a door.
+**Who speaks then** is the name over the box for the lines that name nobody.
+
+### The name over the box
+
+A line's **Who says it** can be one of the game's characters or any name of your own.
+The game shows a name only for an actor its tables say has one, so the export adds an actor for each name of your own.
+That is also why [a cutscene's](cutscenes.md) own names were not shown, and it is mended for both.
+**Preview:** found in the game's files, not seen in the game yet.
+
+## Start it from a script
+
+With at least one conversation, Forge writes `mod/src/talks.generated.ts` and has the mod's first script load it.
+
+```ts
+import { talks } from "./talks.generated";
+
+const how = await talks.start("LostSword");
+if (how === "ended") { /* Link has read it to its end. */ }
+
+talks.onEnd("LostSword", ({ cutscene }) => { /* Also when a character said it. */ });
+```
+
+| Call | What it does |
+| --- | --- |
+| `talks.start(name)` | Starts it where Link is. Tells `"ended"` when it is over, or `"refused"` when it could not start; the log says why: another one is open, the map is not one it can start in, or the game is busy |
+| `talks.running()` | The name of the one that is open, or nothing |
+| `talks.isOpen(name)` | Whether that one is open; without a name, whether any is |
+| `talks.onStart(name, then)`, `talks.onEnd(name, then)` | Calls you as it begins and ends, whoever says it. An empty name is any conversation. The end tells which cutscene follows, if one does |
+
+That a "first time" was is kept with the save by that script.
+A flag a conversation sets lasts until the game quits, unless you tick **Kept in the save** for it in [Project flags](flags.md#flags).
+Forge writes the file again with every change; one you changed yourself stays as it is, and Forge says so.
+
+## Rename and delete
+
+Both are done in FileSystem; **Show in FileSystem** on the right side goes there.
+Forge then says what still asks for the old name: a character of yours, a script, or your blocks.
+Nothing of those is changed for you: **Put back** undoes the rename.
+A renamed conversation is a new one to the game, so its "first time" comes again in a save that had it.
+
+## What an export writes
+
+**Restart the game after an export:** it reads its events and texts only as it starts.
+For each conversation, with `<key>` a name made from the mod's ID and the conversation's name:
+
+| File in the mod | Holds |
+| --- | --- |
+| `romfs/Event/EventFlow/<key>.bfevfl.zs` | The conversation, [written from nothing](../formats/event-flows.md#a-conversation-written-from-nothing) |
+| `romfs/Event/EventFlow/<key>_S.bfevfl.zs` | The same for starting by itself |
+| `romfs/Logic/ForgeConversation_<...>.logic.module.ainb` | What starts it in a map while its flag is on |
+| `patches/forge-talks/texts/<language>/<name>.json` | Its lines and answers, the same words in every language |
+| `patches/forge-talks/flags.json` | Its flags: where it is, its first times, and the one that asks for it |
+| `patches/forge-talks/events0.json`, `events1.json` | Its rows in the game's two tables of events |
+| `patches/forge-talks/characters0.json`, `characters1.json` | The rows of the game's characters that say it |
+| `patches/forge-talks/speakers0.json`, `speakers1.json`, `texts/<language>/names.json` | An actor and a text for each name of your own over the box |
+| `patches/forge-talks/Banc/<map>...json` | The actors that start it in a map, and their logic |
+
+The flows are files of the mod's own under names the game does not have, so no other mod's changes are in their way.
+Two mods that give the same character of the game's a conversation are: the later one wins.
+
+## What cannot be done yet
+
+- A number in a flag: only on or off is looked at and set.
+- A voice, a character's look on their face, or a camera of its own during a line.
+- More than one character moving in a conversation: others can speak by name, and stay where they are.
+- Taking something from Link, or a price.
+- Hearing it in the editor: there is no "play from here".
+
+## What was checked
+
+- Outside the game (December 2026): a conversation with a question, ways, flags, a first time, an item and a cutscene was exported from a project with the game's data, read back by Forge's flow reader, and accepted by `mod check` of Longshot's nightly-1947 with no problems.
+- The list of flows a conversation calls is made by the rule that gives the game's own list for 2,037 of the 2,037 events that can be compared.
+- The script was run against a made-up game: starting, refusing, the end, a cutscene after it, a map left in the middle, and the save.
+- The step of a line, the step of a question and the row are of the kind a hand-made test mod had that the owner played.
+- **Not seen in the game:** all of it as Forge exports it.
+  To look at first: whether the box opens with the right name, whether each answer goes its way, whether the item is held up, whether it starts by itself in every part of a big map, and whether the character turns back afterwards.
+
+Code: `Forge.Project/OwnTalk.cs` (the file and its steps), `OwnTalkGraph.cs`, `OwnTalkCheck.cs` (what is wrong, in words), `OwnTalkFlow.cs` (the event flow), `OwnTalkExport.cs`, `OwnTalkCharacters.cs` (the game's characters), `OwnTalkScript.cs`, `OwnTalkCards.cs`, `OwnTalkUsers.cs` (what asks for one), `OwnEvents.cs` (shared with the cutscenes); in `addons/ocarina_forge`, `DialogWorkspace.Own.cs`, `DialogWorkspace.OwnFields.cs`, `NewTalkDialog.cs` and `files/talk.gd`.
+Tests: `OwnTalkTests.cs` (what is exported, and the script), `OwnTalkFilesTests.cs`, and `OwnTalkWorkspaceTests.cs`, which makes, changes, renames and deletes one in a headless editor.

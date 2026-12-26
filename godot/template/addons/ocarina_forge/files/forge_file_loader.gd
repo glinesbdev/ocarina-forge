@@ -32,6 +32,8 @@ static func kind(path: String) -> String:
 	if parts.size() == 3:
 		if parts[1] == "flows" and file.ends_with(".edit.json"):
 			return "Conversation"
+		if parts[1] == "talks" and ending == "json" and _is_id(file.get_basename()):
+			return "Talk"
 		if parts[1] == "characters" and file.ends_with(".edit.json"):
 			return "Character"
 		if parts[1] == "src" and file in ["blocks-main.generated.ts", "blocks-helpers.generated.ts"]:
@@ -41,6 +43,11 @@ static func kind(path: String) -> String:
 	if ending in SCRIPTS:
 		return "Script"
 	return "TextFile" if ending == "json" or ending in TEXTS else ""
+
+
+## Whether a name is one of a conversation: letters and digits, a letter first (OwnIds.Valid).
+static func _is_id(name: String) -> bool:
+	return name.length() <= 24 and name.is_valid_ascii_identifier() and not name.contains("_")
 
 
 func _reads(path: String) -> bool:

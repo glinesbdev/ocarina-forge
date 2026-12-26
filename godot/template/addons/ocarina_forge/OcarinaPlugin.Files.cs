@@ -53,7 +53,7 @@ public partial class OcarinaPlugin
     void Screen(string name) => (_screenBefore, _screen, _screenFrame) = (_screen, name, Engine.GetProcessFrames());
 
     public override bool _Handles(GodotObject? @object) => _dialog is not null
-        && ModFileInspector.FileOf(@object)?.Kind is ModFileKind.Conversation or ModFileKind.Texts or ModFileKind.Flags or ModFileKind.Prefab;
+        && ModFileInspector.FileOf(@object)?.Kind is ModFileKind.Conversation or ModFileKind.Talk or ModFileKind.Texts or ModFileKind.Flags or ModFileKind.Prefab;
 
     public override void _Edit(GodotObject? @object)
     {
@@ -73,6 +73,10 @@ public partial class OcarinaPlugin
             case ModFileKind.Conversation:
                 ShowPage(texts: false);
                 _dialog.OpenFlow(file.Name, "");
+                break;
+            case ModFileKind.Talk:
+                ShowPage(texts: false);
+                _dialog.OpenTalk(file.Name);
                 break;
             case ModFileKind.Texts:
                 ShowPage(texts: true);

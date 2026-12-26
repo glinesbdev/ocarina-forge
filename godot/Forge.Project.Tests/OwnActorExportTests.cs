@@ -85,6 +85,27 @@ public sealed class OwnActorExportTests : IDisposable
         Assert.Contains($"rows: {{ ActorInfo: {{ \"ActorName\": \"{Girl}\" }} }}", Module());
     }
 
+    /// <summary>The parts of an export meet here: the conversation's names the row, and the actor's starts it.</summary>
+    [Fact]
+    public void AnActorSaysAConversationOfTheModsOwn()
+    {
+        string root = Path.Combine(_root.Path, "both"), dump = SyntheticDump.Write(root);
+        SyntheticTalks.Add(dump);
+        // (both have a table of actors, and this one's is packed)
+        foreach (string table in new[] { "ActorInfo", "GameActorInfo" }) File.Delete(Path.Combine(dump, "romfs", "RSDB", table + ".Product.110.rstbl.byml"));
+        Write(dump);
+        Make("Robin", Girl, (OwnActors.Talk, "Hello"));
+        OwnTalks.Save(Project, "Hello", new OwnTalk { Steps = [new TalkStep { Id = 1, Do = TalkDo.Say, Text = "Hello." }] });
+        var mod = new ModBuild(DumpFolder.Open(dump), Project, Mod, current: true, [], []);
+        foreach (var part in ModParts.All([]).Where(part => part is OwnTalkExport || part.GetType().Name == "OwnActorPart")) part.Add(mod);
+        string row = mod.Talks["Hello"], module = Text(ModOverlay.ContentModule);
+        Assert.Contains($"\"key\": \"{row}\"", string.Concat(mod.Files.Where(file => file.Path.EndsWith("events0.json", StringComparison.Ordinal)).Select(file => Text(file.Path))));
+        Assert.Contains($"Work/Event/EventSetting/{row}.engine__event__EventSettingParam.gyml", module);
+        Assert.DoesNotContain(mod.Warnings, warning => warning.Contains("Robin", StringComparison.Ordinal));
+
+        string Text(string path) => System.Text.Encoding.UTF8.GetString(mod.Files.Single(file => file.Path == path).Data);
+    }
+
     [Fact]
     public void AnEnemyHasItsHealthItsAttackAndItsDrops()
     {

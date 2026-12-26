@@ -5,6 +5,8 @@ public enum ModFileKind
 {
     /// <summary>Changes to one of the game's conversations: the Dialog tab.</summary>
     Conversation,
+    /// <summary>A conversation of the author's own: the Dialog tab.</summary>
+    Talk,
     /// <summary>Changes to what an actor of the game does: the Character tab.</summary>
     Character,
     /// <summary>How an actor of the game looks: the Character tab.</summary>
@@ -47,7 +49,7 @@ public static class ModFiles
     public static readonly string[] Hidden = ["patches", DataEdits.Folder, "romfs", "textures", MusicPart.Folder];
 
     /// <summary>The folders of <c>mod/</c> that Forge's editors write, which are never hidden.</summary>
-    static readonly string[] Shown = [ModScripts.Folder, Conversations.Folder, CharacterEdits.Folder];
+    static readonly string[] Shown = [ModScripts.Folder, Conversations.Folder, CharacterEdits.Folder, OwnTalks.Folder];
 
     /// <summary>What Godot itself takes for text.</summary>
     static readonly string[] Texts = [".json", ".md", ".txt", ".toml", ".cfg", ".ini", ".log", ".yml", ".yaml", ".xml"];
@@ -85,6 +87,7 @@ public static class ModFiles
         {
             if (parts[1] == Conversations.Folder && file.EndsWith(Conversations.Suffix, StringComparison.Ordinal))
                 return Is(ModFileKind.Conversation, file[..^Conversations.Suffix.Length]);
+            if (OwnTalks.IdOf(string.Join('/', parts[1..])) is { } talk) return Is(ModFileKind.Talk, talk);
             if (parts[1] == CharacterEdits.Folder && file.EndsWith(CharacterEdits.Suffix, StringComparison.Ordinal))
                 return Is(ModFileKind.Character, file[..^CharacterEdits.Suffix.Length]);
             if (parts[1] == ModScripts.Folder && file is Blocks.Generated or Blocks.GeneratedHelpers) return Is(ModFileKind.Blocks, file);
@@ -97,7 +100,7 @@ public static class ModFiles
     /// <summary>What the editor that opens a file is called.</summary>
     public static string EditorOf(ModFileKind kind) => kind switch
     {
-        ModFileKind.Conversation => "Dialog",
+        ModFileKind.Conversation or ModFileKind.Talk => "Dialog",
         ModFileKind.Texts => "Game texts",
         ModFileKind.Character or ModFileKind.Look => "Character",
         ModFileKind.Blocks => "Blocks",

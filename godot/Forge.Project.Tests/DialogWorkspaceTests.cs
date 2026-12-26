@@ -143,12 +143,13 @@ public sealed class DialogWorkspaceTests : IDisposable
         		fail("the Dialog tab did not show")
         	var search
         	var lists = []
-        	for node in walk(dialog):
-        		if node is LineEdit and search == null:
-        			search = node
-        		if node is ItemList:
-        			lists.append(node)
-        	# The characters of the open map come first, then the conversations (the editor's own list of set flags is after).
+        	for card in ["Characters", "Conversations"]:
+        		for node in walk(dialog.find_child(card, true, false)):
+        			if node is LineEdit and search == null:
+        				search = node
+        			if node is ItemList:
+        				lists.append(node)
+        	# The characters of the open map, then the conversations.
         	if search == null or lists.size() < 2:
         		fail("the search box or the list was not found")
         		finish()

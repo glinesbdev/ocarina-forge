@@ -23,10 +23,7 @@ public static class CutsceneEvents
     public const string Flow = "Npc_Hylia_MN_0XX_Default_GoBackHome", Event = Flow + "_CheckRestrictedDoor";
 
     /// <summary>The message file of that flow, which gets the lines, and the one characters' names are in.</summary>
-    public const string LineFile = "EventFlowMsg/RestrictedDoor", NameFile = "ActorMsg/Npc";
-
-    /// <summary>The speaker of a line that names nobody: a character the game has no name for.</summary>
-    const string Nobody = "Npc_Hylia_MN_0XX_Default";
+    public const string LineFile = "EventFlowMsg/RestrictedDoor", NameFile = OwnEvents.NameFile;
 
     public const string PatchFolder = "patches/forge-cutscenes";
     /// <summary>
@@ -35,7 +32,7 @@ public static class CutsceneEvents
     /// </summary>
     public const string BeginFlow = "Common", BeginEntry = "AirStartUp";
 
-    const string Talk = "EventTalkWithSpeakerName", TalkActor = "GameSystemActor", Requester = "EventRequestActor";
+    const string Talk = OwnEvents.Talk, TalkActor = OwnEvents.TalkActor;
 
     /// <summary>The game's events count 30 frames a second (<c>docs/formats/cameras.md</c>); the script takes its time from the cues, not from this.</summary>
     const double Frames = 30;
@@ -203,28 +200,21 @@ public static class CutsceneEvents
         if (flow is null || talk is null) { Without($"the dump's flow {Flow} is not the one Forge knows"); return result; }
         var gameFlags = ProjectFlags.Game(dump, out string? flagList);
         if (flagList is null) { Without("the dump has no GameData/GameDataList to add flags to"); return result; }
-        var tables = new List<string>();
-        foreach (string table in new[] { "EventSetting", "GameAnalyzedEventInfo" })
-        {
-            string? file = dump.Files("RSDB", table + ".Product.*.rstbl.byml*").Order(StringComparer.Ordinal).LastOrDefault();
-            if (file is null || !HasRow(dump.ReadByml(file), Event)) { Without($"the dump's {table} table has no event {Event}"); return result; }
-            tables.Add(file);
-        }
+        if (OwnEvents.Tables(dump, Event, out string without) is not { } tables) { Without($"the dump's {without} table has no event {Event}"); return result; }
         var languages = ConversationExport.Languages(dump).Where(item => item.Members.Contains(LineFile + ".msbt")).ToList();
         if (languages.Count == 0) { Without($"the dump has no texts {LineFile}"); return result; }
 
         var ownFlags = ProjectFlags.Read(projectDir).Flags;
         var flags = new JsonArray();
-        // The first table's rows say what an event is made of, the second's what it uses: the game has that at hand as it starts.
         var rows = new JsonArray[] { [], [] };
         bool begins = GameFlow.Has(dump, BeginFlow, BeginEntry);
         var banks = new Lazy<Dictionary<string, Dictionary<string, string>>?>(() => EventSounds.Banks(dump));
         var texts = new List<ConversationLine>();
-        var names = new Dictionary<string, ConversationLine>(StringComparer.Ordinal);
+        var speakers = new OwnEvents.Speakers(dump);
         var placed = new Dictionary<string, List<(ulong Hash, string Module, Cutscene Scene, string Key)>>(StringComparer.Ordinal);
         foreach (var scene in scenes)
         {
-            if (Bank(dump, scene.Map.Trim()) is not { } bank)
+            if (OwnEvents.Bank(dump, scene.Map.Trim()) is not { } bank)
             {
                 warnings.Add($"Cutscenes: \"{scene.Name.Trim()}\" is of the map {scene.Map.Trim()}, which the dump does not have, so its lines are in a box of the mod's own.");
                 continue;
@@ -241,11 +231,11 @@ public static class CutsceneEvents
             string key = Key(projectDir, scene), go = GoFlag(projectDir, scene), cue = CueFlag(projectDir, scene);
             foreach (var (name, kind) in new[] { (go, "bool"), (cue, "int") }.Concat(AngleCuts(scene).Count > 0 ? [(key + CutEnd, "int")] : []).Concat(Live(projectDir, scene).Select(live => (live.Flag, "int"))))
             {
-                flags.Add(new JsonObject { ["op"] = "add", ["name"] = name, ["kind"] = kind, ["default"] = kind == "int" ? JsonValue.Create(0) : JsonValue.Create(false) });
+                flags.Add(OwnEvents.Flag(name, number: kind == "int"));
                 result.Flags[Murmur3.Hash32(name)] = kind;
             }
             var cues = Cues(scene);
-            var said = Texts(dump, scene, key, texts, names, warnings);
+            var said = Texts(scene, key, texts, speakers, warnings);
             string? sounds = Bank(scene, cues, banks, warnings);
             var chart = OwnFlow(scene, key, go, cue, talk.Parameters, said, cues, begins, sounds is null ? 0 : SoundsEnd(dump, cues, banks.Value![sounds]));
             result.Files.Add(($"romfs/{flow.Path.Replace(Flow, key, StringComparison.Ordinal)}", dump.Pack(flow.Path, EventFlowWriter.Write(chart))));
@@ -270,22 +260,21 @@ public static class CutsceneEvents
                 table.Add(row);
             }
             string module = "ForgeCutscene_" + key[^8..];
-            result.Files.Add(($"romfs/Logic/{module}.logic.module.ainb", LogicModuleWriter.FlagAsksForEvent(module, Instance(key), go)));
+            result.Files.Add(($"romfs/Logic/{module}.logic.module.ainb", LogicModuleWriter.FlagAsksForEvent(module, OwnEvents.Instance(key), go)));
             if (!placed.TryGetValue(bank, out var there)) placed[bank] = there = [];
-            // Longshot takes a new number without a type for the unsigned one a hash is only from 2^63 up.
-            there.Add((0xC000000000000000 | (ulong)Murmur3.Hash32(key + "/request") << 20 | Murmur3.Hash32(key) & 0xFFFFF, module, scene, key));
+            there.Add((OwnEvents.Hash(key), module, scene, key));
         }
         if (rows[0].Count == 0) return result;
 
         Add("flags", new JsonObject { ["target"] = flagList, ["flags"] = flags });
         for (int i = 0; i < tables.Count; i++) Add($"events{i}", new JsonObject { ["target"] = tables[i], ["rows"] = rows[i] });
-        foreach (var (source, code, members) in languages)
+        foreach (var language in languages)
         {
             if (texts.Count == 0) break;
-            result.Files.Add(($"{PatchFolder}/texts/{code}/lines.json", ConversationExport.Texts(source, LineFile + ".msbt", create: false, texts)));
-            if (names.Count > 0 && members.Contains(NameFile + ".msbt"))
-                result.Files.Add(($"{PatchFolder}/texts/{code}/names.json", ConversationExport.Texts(source, NameFile + ".msbt", create: false, names.Values)));
+            result.Files.Add(($"{PatchFolder}/texts/{language.Code}/lines.json", ConversationExport.Texts(language.Source, LineFile + ".msbt", create: false, texts)));
+            if (speakers.Texts(PatchFolder, language) is { } names) result.Files.Add(names);
         }
+        result.Files.AddRange(speakers.Rows(PatchFolder));
         foreach (var (bank, requests) in placed)
         {
             Add($"{bank}", new JsonObject
@@ -294,88 +283,16 @@ public static class CutsceneEvents
                 ["placements"] = new JsonArray([.. requests.Select(request =>
                 {
                     var at = Cutscenes.ViewAt(request.Scene, 0)!.At;
-                    return (JsonNode?)new JsonObject
-                    {
-                        ["op"] = "add", ["hash"] = Hex(request.Hash),
-                        ["value"] = new JsonObject
-                        {
-                            ["Gyaml"] = Requester,
-                            ["Translate"] = JsonSerializer.SerializeToNode(new[] { (float)at.X, (float)at.Y, (float)at.Z }),
-                            ["Dynamic"] = new JsonObject { ["RequestEventName"] = request.Key },
-                        },
-                    };
+                    return (JsonNode?)OwnEvents.Placement(request.Hash, request.Key, at.X, at.Y, at.Z);
                 })]),
             });
-            var groups = requests.Select(request => new JsonObject
-            {
-                ["Hash"] = JsonValue.Create(request.Hash ^ 0x3FFFFFFFFFFFFFFF),
-                ["Logic"] = $"Logic/Module/{request.Module[..^9]}/{request.Module}.logic.module.ain",
-                ["References"] = new JsonArray(new JsonObject
-                {
-                    ["Id"] = Instance(request.Key), ["Path"] = Instance(request.Key), ["Reference"] = JsonValue.Create(request.Hash),
-                }),
-            });
-            bool has = (dump.ReadByml(bank) as Dictionary<string, object?>)?.ContainsKey("AiGroups") == true;
-            Add($"{bank}{Groups}", new JsonObject
-            {
-                ["target"] = bank,
-                ["ops"] = has
-                    ? new JsonArray([.. groups.Select(group => (JsonNode?)new JsonObject { ["op"] = "add", ["path"] = "AiGroups/-", ["value"] = group })])
-                    : new JsonArray(new JsonObject { ["op"] = "add", ["path"] = "AiGroups", ["value"] = new JsonArray([.. groups]) }),
-            });
+            Add($"{bank}{OwnEvents.Groups}", OwnEvents.GroupsPatch(dump, bank,
+                requests.Select(request => OwnEvents.Group(request.Module, [(OwnEvents.Instance(request.Key), request.Hash)]))));
         }
         warnings.Add("Cutscenes: the game reads their events, lines and placements as it starts, so start it again after an export.");
         return result;
 
-        void Add(string name, JsonObject patch) => result.Files.Add(($"{PatchFolder}/{name}.json", Bytes(patch)));
-    }
-
-    const string Groups = ".groups"; // (the end of the patch that adds logic groups)
-
-    /// <summary>
-    /// A map whose file has no logic groups gets its list from the first patch that adds one. When the project's own changes
-    /// do that too, the cutscenes' groups go to the end of their list, not in its place.
-    /// </summary>
-    public static void JoinGroups(List<(string Path, byte[] Data)> files)
-    {
-        for (int i = 0; i < files.Count; i++)
-        {
-            if (!files[i].Path.StartsWith(PatchFolder + "/", StringComparison.Ordinal) || !files[i].Path.EndsWith(Groups + ".json", StringComparison.Ordinal)
-                || Made(files[i].Data) is not { } mine) continue;
-            string target = (string)mine["target"]!;
-            if (!files.Where((_, at) => at != i).Any(file => file.Path == $"patches/{target}{Groups}.json" && Made(file.Data) is not null)) continue;
-            var list = (JsonArray)mine["ops"]![0]!["value"]!;
-            mine["ops"] = new JsonArray([.. list.Select(group => (JsonNode?)new JsonObject { ["op"] = "add", ["path"] = "AiGroups/-", ["value"] = group!.DeepClone() })]);
-            files[i] = (files[i].Path, Bytes(mine));
-        }
-
-        // The patch, when it makes the list.
-        static JsonObject? Made(byte[] data) => JsonNode.Parse(data) is JsonObject patch && patch["ops"] is JsonArray ops
-            && ops.Any(op => (string?)op?["path"] == "AiGroups" && (string?)op["op"] == "add") ? patch : null;
-    }
-
-    static string Instance(string key) => $"{Requester}_{key[^8..]}";
-    static string Hex(ulong hash) => "0x" + hash.ToString("x16");
-    static byte[] Bytes(JsonObject patch) => JsonSerializer.SerializeToUtf8Bytes(patch,
-        new JsonSerializerOptions { WriteIndented = true, Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping });
-
-    static bool HasRow(object? table, string key) => (table switch
-    {
-        List<object?> rows => rows,
-        Dictionary<string, object?> root => root.Values.OfType<List<object?>>().SelectMany(rows => rows),
-        _ => [],
-    }).OfType<Dictionary<string, object?>>().Any(row => row.GetValueOrDefault("__RowId") as string == key);
-
-    /// <summary>The placement file of a map that takes the request: one that has logic groups, else its static one.</summary>
-    static string? Bank(DumpFolder dump, string map)
-    {
-        var banks = dump.NewMaps.FirstOrDefault(made => made.Name == map) is { } made
-            ? dump.NewMapBanks(made).ToList()
-            : Directory.EnumerateDirectories(Path.Combine(dump.Romfs, "Banc")).Order(StringComparer.Ordinal)
-                .SelectMany(folder => new[] { "Static", "Dynamic" }.SelectMany(kind => new[] { ".zs", "" }
-                    .Select(end => $"Banc/{Path.GetFileName(folder)}/{map}_{kind}.bcett.byml{end}"))).Where(dump.Exists).ToList();
-        return banks.FirstOrDefault(bank => (dump.ReadByml(bank) as Dictionary<string, object?>)?.ContainsKey("AiGroups") == true)
-            ?? banks.FirstOrDefault(bank => bank.Contains("_Static.", StringComparison.Ordinal)) ?? banks.FirstOrDefault();
+        void Add(string name, JsonObject patch) => result.Files.Add(($"{PatchFolder}/{name}.json", OwnEvents.Bytes(patch)));
     }
 
     const string Entry = "Cutscene";
@@ -400,8 +317,8 @@ public static class CutsceneEvents
     }
 
     /// <summary>The name of each line's text and speaker for the talk step; the texts are added to those the export writes.</summary>
-    static List<(string Message, string Who)> Texts(DumpFolder dump, Cutscene scene, string key, List<ConversationLine> texts,
-        Dictionary<string, ConversationLine> names, List<string> warnings)
+    static List<(string Message, string Who)> Texts(Cutscene scene, string key, List<ConversationLine> texts,
+        OwnEvents.Speakers speakers, List<string> warnings)
     {
         string shown = $"Cutscenes: \"{scene.Name.Trim()}\"";
         return [.. Lines(scene).Select((said, i) =>
@@ -414,7 +331,7 @@ public static class CutsceneEvents
             string who = said.Line.Speaker.Trim();
             // A performer's line is its actor's.
             if (scene.Timeline?.Performers.FirstOrDefault(item => item.Id == who && item.Actor != CutsceneCues.Link) is { } performer) who = performer.Actor;
-            return ($"{LineFile}:{label}", Speaker(dump, who, names, shown, warnings));
+            return ($"{LineFile}:{label}", speakers.Of(who, shown, warnings));
         })];
     }
 
@@ -537,24 +454,6 @@ public static class CutsceneEvents
             [new FlowEntryPoint(Entry, 0, [])]);
     }
 
-    /// <summary>
-    /// The speaker the talk step is given: a character of the game, or for any other name an actor name of the mod's own with
-    /// a label for it. The game's box showed no name for such a one (seen on 2026-12-24); why is not known.
-    /// </summary>
-    static string Speaker(DumpFolder dump, string who, Dictionary<string, ConversationLine> names, string shown, List<string> warnings)
-    {
-        if (who.Length == 0) return Nobody;
-        if (Regex.IsMatch(who, @"\A[A-Za-z0-9_]+\z") && dump.Exists($"Pack/Actor/{who}.pack.zs")) return who;
-        if (Regex.IsMatch(who, @"\A(Npc|Animal|Enemy|Obj)_\w+\z"))
-            warnings.Add($"{shown}: the game has no character {who}, so no name of the game's goes with the line. "
-                + "The name in the Scene list, without the number at its end, is the character's.");
-        string own = "ForgeSpeaker_" + Murmur3.Hash32(who).ToString("x8");
-        names.TryAdd(own, new ConversationLine(own + "_Name", NameFile, ConversationExport.Line(Literal(who), out _, out _) ?? who));
-        return own;
-    }
-
-    static string Literal(string text) => text.Replace("{", "{{").Replace("}", "}}");
-
     /// <summary>A line as the game's box takes it: at most as wide as the game's own, three to a box, the rest in the next.</summary>
     public static string Wrapped(string text)
     {
@@ -564,11 +463,11 @@ public static class CutsceneEvents
             string made = "";
             foreach (string word in row.Split(' ', StringSplitOptions.RemoveEmptyEntries))
             {
-                if (made.Length > 0 && made.Length + 1 + word.Length > ConversationExport.LineLength - 13) { rows.Add(made); made = ""; }
+                if (made.Length > 0 && made.Length + 1 + word.Length > OwnEvents.RowWidth) { rows.Add(made); made = ""; }
                 made += (made.Length > 0 ? " " : "") + word;
             }
             rows.Add(made);
         }
-        return string.Join("\n\n", rows.Select(Literal).Chunk(ConversationExport.BoxLines).Select(box => string.Join('\n', box)));
+        return string.Join("\n\n", rows.Select(OwnEvents.Literal).Chunk(ConversationExport.BoxLines).Select(box => string.Join('\n', box)));
     }
 }

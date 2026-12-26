@@ -61,6 +61,10 @@ public static class TriggerAreas
     /// <exception cref="InvalidOperationException">The list is there and is not one this Forge can read.</exception>
     public static List<TriggerArea> Read(string projectDir) => [.. ReadKept(projectDir).Scenes.SelectMany(scene => scene.Areas)];
 
+    /// <summary>The scenes that have areas in the list.</summary>
+    /// <exception cref="InvalidOperationException">The list is there and is not one this Forge can read.</exception>
+    public static List<string> Scenes(string projectDir) => [.. ReadKept(projectDir).Scenes.Select(scene => scene.Scene)];
+
     /// <summary>The areas' names, each once: what a list to choose from shows. None when the list cannot be read.</summary>
     public static List<string> Names(string projectDir)
     {

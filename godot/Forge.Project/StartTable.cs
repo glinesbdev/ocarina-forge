@@ -55,6 +55,9 @@ public sealed class StartTable
     /// <summary>Whether a name is taken by a start point added in this export.</summary>
     public bool Adds(string map, string name) => _added.GetValueOrDefault(map)?.ContainsKey(name) == true;
 
+    /// <summary>The names of the start points added to a map in this export.</summary>
+    public IEnumerable<string> Added(string map) => _added.GetValueOrDefault(map)?.Keys ?? Enumerable.Empty<string>();
+
     /// <summary>Puts the changes in the table. Returns whether anything changed.</summary>
     public bool Apply(Dictionary<string, object?> root)
     {
