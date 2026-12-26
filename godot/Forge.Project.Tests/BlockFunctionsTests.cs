@@ -391,7 +391,7 @@ public sealed class BlockFunctionsTests : IDisposable
         // The fixed values beside a live one are checked as ever.
         Assert.Contains("gift with what {item}, many 5000: ", Said(On("item", "", Give("gift", ("what", "{item}"), ("many", "5000")))));
         // What the box offers is what fits.
-        Assert.Equal(["amount", "life", "hearts", "maxHearts", "rupees", "magic"], Blocks.LiveFor("hit", Blocks.UsesOf(Heal, "much", [Heal])).Select(item => item.Hole));
+        Assert.Equal(["amount", "life", "hearts", "maxHearts", "rupees", "magic", "timeOfDay"], Blocks.LiveFor("hit", Blocks.UsesOf(Heal, "much", [Heal])).Select(item => item.Hole));
         Assert.Equal("the hit's size, in hearts", Blocks.LiveFor("hit", Blocks.UsesOf(Heal, "much", [Heal]))[0].Words);
         Assert.Contains("item", Blocks.LiveFor("item", Blocks.UsesOf(gift, "what", [gift])).Select(item => item.Hole));
     }

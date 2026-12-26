@@ -20,6 +20,12 @@ public partial class FlagDock : VBoxContainer, IModFileUser
     {
         MinValue = int.MinValue, MaxValue = int.MaxValue, Step = 1, Prefix = "Starts at", Visible = false,
     };
+    readonly CheckBox _kept = new()
+    {
+        Name = "Kept", Text = "Kept in the save (Preview)",
+        TooltipText = "Each save slot keeps its value, and gives it back as play begins after that save loads. A script Forge writes "
+            + "does this, so the game asks the player to let the mod keep data. Needs Longshot v4.3.0. Run in Longshot's fake game, not in a game yet.",
+    };
     readonly LineEdit _note = new() { PlaceholderText = "What it is for (kept in the project only)" };
     readonly Godot.Button _save = ForgeUi.Button(ForgeButtonKind.Primary, "Save flag", "Save", "", "SaveFlag");
     readonly Godot.Button _remove = new() { Text = "Remove flag" };
@@ -39,8 +45,8 @@ public partial class FlagDock : VBoxContainer, IModFileUser
         AddChild(new Label { Text = "Project flags" });
         AddChild(new Label
         {
-            Text = "A flag your mod adds lasts until the game quits. No save keeps it. To show an actor by one, select "
-                + "the actor and set its Condition in the Inspector.",
+            Text = "A flag your mod adds lasts until the game quits, unless it is kept in the save. To show an actor by one, "
+                + "select the actor and set its Condition in the Inspector.",
             AutowrapMode = TextServer.AutowrapMode.WordSmart,
         });
         AddChild(_flags);
@@ -51,6 +57,7 @@ public partial class FlagDock : VBoxContainer, IModFileUser
         AddChild(_kind);
         AddChild(_on);
         AddChild(_number);
+        AddChild(_kept);
         AddChild(_note);
         var edit = new HBoxContainer();
         edit.AddChild(_save);
@@ -81,7 +88,7 @@ public partial class FlagDock : VBoxContainer, IModFileUser
     ProjectFlag Shown()
     {
         bool number = _kind.Selected == 1;
-        return new ProjectFlag(_name.Text.Trim(), number, number ? (int)_number.Value : _on.ButtonPressed ? 1 : 0, _note.Text.Trim());
+        return new ProjectFlag(_name.Text.Trim(), number, number ? (int)_number.Value : _on.ButtonPressed ? 1 : 0, _note.Text.Trim(), _kept.ButtonPressed);
     }
 
     /// <summary>Reads the file again.</summary>
@@ -91,9 +98,9 @@ public partial class FlagDock : VBoxContainer, IModFileUser
         _listed = content.Flags;
         _flags.Clear();
         foreach (var flag in _listed)
-            _flags.AddItem(flag.Number
+            _flags.AddItem((flag.Number
                 ? $"{flag.Name}: number, starts at {flag.Default}"
-                : $"{flag.Name}: starts {(flag.Default != 0 ? "on" : "off")}");
+                : $"{flag.Name}: starts {(flag.Default != 0 ? "on" : "off")}") + (flag.Kept ? ", kept in the save" : ""));
         // Saving over entries that could not be read would lose them.
         _save.Disabled = _remove.Disabled = content.Problems.Count > 0;
         if (content.Problems.Count > 0)
@@ -109,6 +116,7 @@ public partial class FlagDock : VBoxContainer, IModFileUser
         _on.ButtonPressed = !flag.Number && flag.Default != 0;
         _number.Value = flag.Number ? flag.Default : 0;
         _note.Text = flag.Note;
+        _kept.ButtonPressed = flag.Kept;
         ShowStart();
     }
 
@@ -136,7 +144,9 @@ public partial class FlagDock : VBoxContainer, IModFileUser
         ProjectFlags.Put(_project, flag);
         _chosen = flag;
         Refresh();
-        _status.Text = $"Saved {name} in mod/{ProjectFlags.FileName}. The next export adds it to the game.{taken}";
+        _status.Text = $"Saved {name} in mod/{ProjectFlags.FileName}. The next export adds it to the game.{taken}"
+            + (flag.Kept && KeptFlags.ChangedByHand(_project)
+                ? $" {ModOverlay.Folder}/src/{KeptFlags.Generated} was changed by hand, so it was left as it is and does not keep this flag. Delete it and save the flag again to have it written anew." : "");
         EditorInterface.Singleton.GetResourceFilesystem().Scan();
     }
 

@@ -117,8 +117,8 @@ public static partial class Blocks
         "equip" => action.Op == "off" ? $"takeOff({Quote(BlockValues.SlotOf(action.Text)!)});"
             : $"{(action.Op == "give" ? "giveAndPutOn" : "putOn")}({Quote(BlockValues.SlotOf(action.Text)!)}, {NameCode(action.Name)});",
         "spawn" => action.Op is "alive" or "total"
-            ? $"spawnAt({NameCode(action.Name)}, () => {PlaceCode(action.At ?? new BlockPlace())}, {Quote(slot)}, {Number(action.Number)}, {(action.Op == "alive" ? "true" : "false")});"
-            : $"spawnAt({NameCode(action.Name)}, () => {PlaceCode(action.At ?? new BlockPlace())});",
+            ? $"spawnAt({SpawnCode(action.Name)}, () => {PlaceCode(action.At ?? new BlockPlace())}, {Quote(slot)}, {Number(action.Number)}, {(action.Op == "alive" ? "true" : "false")});"
+            : $"spawnAt({SpawnCode(action.Name)}, () => {PlaceCode(action.At ?? new BlockPlace())});",
         "link" when GivesRupees(action) => $"giveRupees({Number(action.Number)});",
         "link" => $"changeLink({Quote(action.Name switch { "hearts" => "life", "magic" => "magic", _ => "rupees" })}, {Quote(action.Op)}, "
             + $"{(action.Name == "hearts" ? Quarters(action.Number) : Number(action.Number))});",
@@ -126,6 +126,7 @@ public static partial class Blocks
             ? $"showActors({WordsCode(TargetWords(action))}, {TargetCode(action)}, {(action.Op == "off" ? "false" : "true")});"
             : $"changeActors({WordsCode(TargetWords(action))}, {TargetCode(action)}, {Quote(action.Op)}, {Number(action.Number)});",
         "cutscene" => $"cutscenes.play({NameCode(action.Name)});",
+        "navi" or "sound" or "message" or "travel" => MoreCode(action, row, flag),
         "run" => RunCode(action, row, rows, flag),
         "world" => $"setWorld({Quote(action.Name)}, {(action.Op == "off" ? "false" : "true")});",
         _ => "",
@@ -148,6 +149,9 @@ public static partial class Blocks
             "flag" => Check($"read({NameCode(item.Arg)})", item.Op, value),
             "map" => $"state().map {(item.Op == "ne" ? "!==" : "===")} {NameCode(value)}",
             "cutscene" => $"{BlockValues.HoleCode("playing")} {(item.Op == "ne" ? "!==" : "===")} {NameCode(value)}",
+            "area" => $"{(item.Op == "ne" ? "!" : "")}areas.isInside({NameCode(value)})",
+            "time" => Check("clock()", item.Op, value),
+            "world" => $"{(item.Op == "false" ? "!" : "")}worldIs({NameCode(item.Arg)})",
             "age" => $"state().age {(item.Op == "ne" ? "!==" : "===")} {NameCode(value)}",
             "hearts" => CheckCode("stat(\"life\")", item.Op, Quarters(value)),
             "max-hearts" => CheckCode("stat(\"maxLife\")", item.Op, Quarters(value)),
@@ -164,9 +168,11 @@ public static partial class Blocks
         : $"near({Quote(at.Side)}, {Number(at.Distance)}, {Quote(at.Facing)})";
 
     /// <summary>The generated script for the rows and rules. One that is not complete is left out of the code and says why.</summary>
-    public static BlocksCode Compile(IReadOnlyList<BlockRow> rows, IReadOnlyList<DamageBlock>? rules = null)
+    /// <param name="project">What the code needs to know of the project: its flags kept in the save, and its own actors.</param>
+    public static BlocksCode Compile(IReadOnlyList<BlockRow> rows, IReadOnlyList<DamageBlock>? rules = null, BlockProject? project = null)
     {
         rules ??= [];
+        project ??= BlockProject.None;
         var problems = AllProblems(rows, rules);
         var lines = new List<(int From, int To)?>(Enumerable.Repeat<(int, int)?>(null, rows.Count + rules.Count));
         var warnings = new List<string>();
@@ -199,7 +205,7 @@ public static partial class Blocks
         bool reads = tested.Contains("flag"), readsLink = tested.Overlaps(["hearts", "max-hearts", "rupees"]), readsMagic = tested.Contains("magic"),
             readsItems = tested.Contains("item") || dealtWith.Any(now => now.Contains("held(")),
             readsWorn = tested.Overlaps(["sword", "shield", "tunic", "event.blocker"]) || dealtWith.Any(now => now.Contains("worn("))
-                || done.Any(row => row.When.Kind == "link-blocks" && row.Then.Any(action => action.Kind == "log" && action.Text.Contains("{blocker}")) || LiveIn(row).Contains("blocker"));
+                || done.Any(row => row.When.Kind == "link-blocks" && row.Then.Any(action => HasText(action) && action.Text.Contains("{blocker}")) || LiveIn(row).Contains("blocker"));
         bool setsFlags = actions.Contains("set-flag"), spawns = actions.Contains("spawn"),
             setsLink = done.Any(row => row.Then.Any(action => action.Kind == "link" && !GivesRupees(action))),
             givesRupees = done.Any(row => row.Then.Any(GivesRupees)),
@@ -217,7 +223,8 @@ public static partial class Blocks
             byKey = actorActions.Any(action => TargetOf(action) is "event" or "dealer"),
             byNear = actorActions.Any(action => TargetOf(action) is "nearest" or "near");
         // The game queues a given item itself; the other changes it refuses outside play.
-        bool waits = setsFlags || takes || spawns || setsLink || givesRupees || changesHealth || shows || setsWorld || equips.Count > 0;
+        bool waits = setsFlags || takes || spawns || setsLink || givesRupees || changesHealth || shows || setsWorld || equips.Count > 0 || actions.Overlaps(["navi", "travel"]);
+        bool keeps = project.Kept.Count > 0 && (flagRows || reads || setsFlags);
 
         if (flagRows)
             help.AddRange(
@@ -229,6 +236,7 @@ public static partial class Blocks
                 "const listening: Record<string, boolean> = {};",
                 "",
                 "function when(flag: string, run: (e: Change) => void) {",
+                .. (keeps ? new[] { "  if (kept.has(flag)) { kept.changed(flag, run); return; }" } : []),
                 "  if (!handlers[flag]) handlers[flag] = [];",
                 "  handlers[flag].push(run);",
                 "}",
@@ -253,6 +261,7 @@ public static partial class Blocks
             [
                 "// A flag the game does not have reads as 0.",
                 "function read(flag: string): number {",
+                .. (keeps ? new[] { "  if (kept.has(flag)) return kept.get(flag);" } : []),
                 "  try { return flags.has(flag) ? flags.get(flag) : 0; } catch { return 0; }",
                 "}",
                 "",
@@ -359,6 +368,7 @@ public static partial class Blocks
                 "function setFlag(flag: string, value: number) {",
                 .. (live ? new[] { "  value = Math.round(value);" } : []),
                 "  inPlay(() => {",
+                .. (keeps ? new[] { "    if (kept.has(flag)) { kept.set(flag, value); return; }" } : []),
                 "    try {",
                 "      if (!flags.set(flag, value)) log.warn(`${flag} was not set.`);",
                 "    } catch (err) {",
@@ -547,7 +557,7 @@ public static partial class Blocks
                 "const made: Record<string, Made> = {};",
                 "function spawnAt(type: string, where: () => Spot | null, slot = \"\", most = 0, alive = true) {",
                 // (at most none is none, and not as many as asked)
-                .. (live ? new[] { "  if (slot !== \"\") {", "    most = Math.min(Math.floor(most), ' + MostSpawned + ');", "    if (!(most >= 1)) return;", "  }" } : []),
+                .. (live ? new[] { "  if (slot !== \"\") {", $"    most = Math.min(Math.floor(most), {MostSpawned});", "    if (!(most >= 1)) return;", "  }" } : []),
                 "  inPlay(() => {",
                 "    const m = made[slot] ?? (made[slot] = { asked: 0, all: 0, keys: [] });",
                 "    if (most > 0) {",
@@ -808,6 +818,8 @@ public static partial class Blocks
             ]);
         }
 
+        help.AddRange(MoreHelpers(done, actions, tested, live));
+
         // (the functions first, then the rules that run them, each in the order of its cards)
         foreach (int i in complete.OrderBy(i => rows[i].When.Kind == "function" ? 0 : 1))
         {
@@ -820,17 +832,17 @@ public static partial class Blocks
             var checks = new List<string>();
             if (kind == "flag" && row.If.Op != "any") checks.Add(Check("e.value", row.If.Op, row.If.Value));
             var when = BlockEvents.For(kind);
-            if (when.Test.Length > 0 && arg.Length > 0) checks.Add(when.Test.Replace("{0}", Quote(arg), StringComparison.Ordinal));
+            if (when.Test.Length > 0 && arg.Length > 0) checks.Add(when.Test.Replace("{0}", NameCode(arg), StringComparison.Ordinal));
             // (what this rule gives is an item Link gets too: it does not run for that)
             if (GivesItself(row, done)) checks.Add("!e.mod");
             bool beside = row.And.Count > 1 || checks.Count > 0;
             checks.AddRange([.. row.And.Select(item => Expression(item, beside))]);
-            code.Add(function ? FunctionCode(row, rows) : when.Listen.Replace("{0}", Quote(arg), StringComparison.Ordinal));
+            code.Add(function ? FunctionCode(row, rows) : when.Listen.Replace("{0}", ArgCode(when, arg), StringComparison.Ordinal));
             string indent = checks.Count > 0 ? "    " : "  ";
             if (checks.Count > 0) code.Add($"  if ({string.Join(" && ", checks)}) {{");
-            for (int k = 0; k < row.Then.Count; k++) code.Add(indent + ActionCode(row.Then[k], row, rows, arg, $"{i + 1}.{k + 1}"));
+            code.AddRange(ThenCode(row, rows, arg, $"{i + 1}", indent));
             if (checks.Count > 0) code.Add("  }");
-            string filter = when.Filter.Length > 0 && arg.Length > 0 ? when.Filter.Replace("{0}", Quote(arg), StringComparison.Ordinal) : when.Fixed;
+            string filter = when.Filter.Length > 0 && arg.Length > 0 ? when.Filter.Replace("{0}", NameCode(arg), StringComparison.Ordinal) : when.Fixed;
             code.Add(function ? "}" : filter.Length > 0 ? $"}}, {filter});" : "});");
             lines[i] = (from, code.Count);
             code.Add("");
@@ -849,10 +861,10 @@ public static partial class Blocks
             if (rule.Min.Trim().Length > 0) code.Add($"  min: {Number(rule.Min)},");
             if (rule.Max.Trim().Length > 0) code.Add($"  max: {Number(rule.Max)},");
             var where = new List<string>();
-            if (rule.Target.Trim().Length > 0) where.Add($"target: {Quote(rule.Target.Trim())}");
+            if (rule.Target.Trim().Length > 0) where.Add($"target: {NameCode(rule.Target)}");
             var source = new List<string>();
             if (item is { Source.Length: > 0 }) source.Add($"type: {Quote(item.Source)}");
-            if (rule.From.Trim().Length > 0) source.Add($"owner: {Quote(rule.From.Trim())}");
+            if (rule.From.Trim().Length > 0) source.Add($"owner: {NameCode(rule.From)}");
             if (item is not null) where.Add("sourceKind: \"player\"");
             if (source.Count > 0) where.Add($"source: {{ {string.Join(", ", source)} }}");
             if (rule.With.Trim().Length > 0) where.Add($"damageType: {Quote(item?.Kind ?? rule.With.Trim())}");
@@ -864,15 +876,15 @@ public static partial class Blocks
                 // the one the event names, where the rule's with holds for any of the hit's kinds).
                 var checks = new List<string>();
                 string filter = rule.Side == "dealt"
-                    ? rule.Target.Trim().Length > 0 ? $"{{ type: {Quote(rule.Target.Trim())} }}" : ""
+                    ? rule.Target.Trim().Length > 0 ? $"{{ type: {NameCode(rule.Target)} }}" : ""
                     : "{ type: \"Player\" }";
                 if (rule.Side == "dealt" && rule.Target.Trim().Length == 0) checks.Add("e.type !== \"Player\"");
-                if (rule.From.Trim().Length > 0) checks.Add($"e.ownerType === {Quote(rule.From.Trim())}");
+                if (rule.From.Trim().Length > 0) checks.Add($"e.ownerType === {NameCode(rule.From)}");
                 if (rule.With.Trim().Length > 0) checks.Add(item?.Code ?? $"e.damageType === {Quote(rule.With.Trim())}");
                 code.Add("actors.damaged.on((e) => {");
                 string indent = checks.Count > 0 ? "    " : "  ";
                 if (checks.Count > 0) code.Add($"  if ({string.Join(" && ", checks)}) {{");
-                for (int k = 0; k < then.Then.Count; k++) code.Add(indent + ActionCode(then.Then[k], then, rows, "", $"rule {j + 1}.{k + 1}"));
+                code.AddRange(ThenCode(then, rows, "", $"rule {j + 1}", indent));
                 if (checks.Count > 0) code.Add("  }");
                 code.Add(filter.Length > 0 ? $"}}, {filter});" : "});");
             }
@@ -888,6 +900,8 @@ public static partial class Blocks
         if (flagCount > WarnFlags)
             warnings.Add($"The blocks listen to {flagCount} flags. Longshot watches 256 at most, all mods together.");
         if (completeRules.Count > MostRules) warnings.Add($"A mod has at most {MostRules} damage rules at once.");
+        var own = OwnNamesIn(code.Concat(help));
+        if (own.Count > 0) help.AddRange(OwnHelper(own, project, warnings));
         string helpers = "";
         if (help.Count > 0)
         {

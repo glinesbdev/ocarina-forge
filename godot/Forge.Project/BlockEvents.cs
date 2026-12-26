@@ -12,7 +12,7 @@ namespace OcarinaForge.Project;
 /// <param name="Status">How far reading it was seen to work, apart from its trigger's (what hit was seen; whose hit was seen wrong), and <paramref name="Note"/> why.</param>
 /// <param name="Choices">The names it can be, each with what it means, when it is one of a fixed list (whose hit, what it was hit
 /// with); null when any name goes (an actor's type).</param>
-/// <param name="Module">The API's module the event is of, whose <c>.read</c> permission reading it needs.</param>
+/// <param name="Module">The API's module the event is of, whose <c>.read</c> permission reading it needs; empty for what the mod's own scripts tell.</param>
 public sealed record EventField(string Hole, string Code, string Words = "", bool Number = false, string Hint = "", string Tip = "",
     BlockStatus Status = BlockStatus.Preview, string Note = "Not seen in a game yet.", (string Name, string Note)[]? Choices = null,
     string Module = "actors")
@@ -23,7 +23,8 @@ public sealed record EventField(string Hole, string Code, string Words = "", boo
     public bool Allows(string name) => Choices is null || Choices.Any(choice => choice.Name == name) || (Hole == "with" && BlockEvents.HitItemOf(name) is not null);
 
     /// <summary>Reading it as a block: its words, the API, and its own status.</summary>
-    public BlockKind Read => new("event." + Hole, Words, Code + $" of the event (longshot/{Module})", Module + ".read", Status, Note);
+    public BlockKind Read => new("event." + Hole, Words, Code + " of the event" + (Module.Length > 0 ? $" (longshot/{Module})" : ""),
+        Module switch { "" => "none", "game" => "state.read", _ => Module + ".read" }, Status, Note);
 
     /// <summary>The id of a condition on this field: <c>event.amount</c>.</summary>
     public string Subject => "event." + Hole;
@@ -35,7 +36,7 @@ public sealed record EventField(string Hole, string Code, string Words = "", boo
 /// its log holes and the conditions on it. One catalog (<see cref="BlockEvents"/>) for every trigger, so a new event is one
 /// entry, and a field of an event ("what hit it") is tested by the same condition rows as any value.
 /// </summary>
-/// <param name="Arg">What the name box names: <c>flag</c>, <c>map</c>, <c>item</c>, <c>equipment</c> or <c>actor</c> (an actor's file); empty for none.</param>
+/// <param name="Arg">What the name box names: <c>flag</c>, <c>map</c>, <c>item</c>, <c>equipment</c>, <c>area</c>, <c>song</c>, a number (<see cref="BlockEvents.NumberArg"/>) or <c>actor</c> (an actor's file); empty for none.</param>
 /// <param name="ArgNeeded">The rule needs a name (a flag, an actor's file); otherwise empty means any.</param>
 /// <param name="Listen">The code that starts listening, up to the handler's <c>(e) =&gt; {</c>.</param>
 /// <param name="Filter">The listen's filter for the name, with <c>{0}</c> for it (<c>{ file: {0} }</c>); empty when the name is tested in the handler.</param>
@@ -67,7 +68,7 @@ public sealed record HitItem(string Name, string Note, string Kind, string Sourc
 }
 
 /// <summary>The catalog of what rules wait for.</summary>
-public static class BlockEvents
+public static partial class BlockEvents
 {
     /// <summary>
     /// What a hit can be dealt with: Longshot's <c>DamageType</c> names (the game's own kinds of damage), each with the things
@@ -322,7 +323,7 @@ public static class BlockEvents
             [new("cutscene", "e.cutscene"), new("how", "e.how", "how it ended", false, "finished, skipped ...",
                 "finished: it played to its end; skipped: the player skipped it; stopped: a map load or one of the game's own events ended it.",
                 BlockStatus.Preview, "Run in Longshot's fake game, not in a game yet.",
-                [("finished", "it played to its end"), ("skipped", "the player skipped it"), ("stopped", "a map load, one of the game's own events or a script ended it")])]),
+                [("finished", "it played to its end"), ("skipped", "the player skipped it"), ("stopped", "a map load, one of the game's own events or a script ended it")], "")]),
         // (nor this: a key of the cutscene's timeline)
         new("moment", "a cutscene reaches a moment", Blocks.CutsceneReaches, "cutscene", false, "cutscenes.reached.on((e) => {", "", "", "e.cutscene === {0}",
             "When the cutscene {0} reaches a moment", "When a cutscene reaches a moment", "any cutscene",
@@ -331,8 +332,10 @@ public static class BlockEvents
             "{cutscene} reaches {moment}",
             [new("moment", "e.moment", "which moment", false, "half way ...",
                 "The moment's name, as it is on the cutscene's timeline: pick one from the list.",
-                BlockStatus.Preview, "Run in Longshot's fake game, not in a game yet."),
+                BlockStatus.Preview, "Run in Longshot's fake game, not in a game yet.", Module: ""),
              new("cutscene", "e.cutscene")]),
+        // (the triggers for the mod's conversations have their place here, beside its cutscenes': see OwnTalks)
+        .. More(),
         // (not an event of the game: a function of the mod's, made by Blocks.Compile and run by the "run" action)
         new("function", "a rule runs this function", Blocks.FunctionRuns, "function", true, "", "", "", "",
             "Function {0}", "New function", "function's name",

@@ -72,12 +72,15 @@ public static class BlockValues
             + "Set to 0, or a decrease that reaches 0, defeats it (a hit from Link through the game's own damage, so its death and drops play: a trap)."),
         new("actor-shown", "whether an actor is shown", ValueArg.Actor, [], ["on", "off"], "", "actor's file", ActorTip, "", ""),
         new("cutscene", "the cutscene playing", ValueArg.None, ["eq", "ne"], [], "playing", "", "", "", ""),
-        new("world", "a world state", ValueArg.WorldState, [], ["on", "off"], "", "", "", "", ""),
+        new("world", "a world state", ValueArg.WorldState, ["true", "false"], ["on", "off"], "", "state", "One of the world's states: pick one from the list.", "", ""),
+        // (its number is an hour with its part of one, so nothing is ever equal to it)
+        new("time", "the time of day", ValueArg.None, ["ge", "gt", "le", "lt"], [], "timeOfDay", "", "", "", ""),
+        new("area", "the trigger area Link is in", ValueArg.None, ["eq", "ne"], [], "", "", "", "", ""),
     ];
 
     /// <summary>The values a condition can test, in the order the condition's choice shows them.</summary>
     public static readonly BlockValue[] Readable =
-        [.. new[] { "flag", "map", "age", "hearts", "max-hearts", "rupees", "magic", "sword", "shield", "tunic", "mask", "boots", "item", "cutscene" }.Select(id => All.First(value => value.Id == id))];
+        [.. new[] { "flag", "map", "age", "hearts", "max-hearts", "rupees", "magic", "sword", "shield", "tunic", "mask", "boots", "item", "cutscene", "area", "time", "world" }.Select(id => All.First(value => value.Id == id))];
 
     /// <summary>The values the change action can change.</summary>
     public static readonly BlockValue[] Changeable = [.. All.Where(value => value.Changeable)];
@@ -144,7 +147,7 @@ public static class BlockValues
     public static (string Name, string Note)[] WearableFor(string value) => [.. EquipmentFor(value)!.Where(item => item.Name != NoEquipment)];
 
     /// <summary>Whether a value is a name (compared is / is not) rather than a number.</summary>
-    public static bool Named(string value) => value is "map" or "age" or "cutscene" || SlotOf(value) is not null;
+    public static bool Named(string value) => value is "map" or "age" or "cutscene" or "area" || SlotOf(value) is not null;
 
     public static BlockValue? Of(string id) => All.FirstOrDefault(value => value.Id == id);
 
@@ -164,13 +167,14 @@ public static class BlockValues
         "map" => "state().map",
         "age" => "state().age",
         "playing" => "(cutscenes.playing() ?? \"none\")",
+        "timeOfDay" => "clock()",
         "sword" or "shield" or "tunic" => $"worn(\"{EquipFlag(hole)}\")",
         "mask" or "boots" => $"putOnNow(\"{SlotOf(hole)}\")",
         _ => throw new ArgumentException("No such hole: " + hole),
     };
 
     /// <summary>The value a hole reads (the condition subject it shares the helpers and status of).</summary>
-    public static string HoleValue(string hole) => hole switch { "maxHearts" => "max-hearts", "playing" => "cutscene", _ => hole };
+    public static string HoleValue(string hole) => hole switch { "maxHearts" => "max-hearts", "playing" => "cutscene", "timeOfDay" => "time", _ => hole };
 
     // ---- the change action, kept in the file as the actions it always was ----
 

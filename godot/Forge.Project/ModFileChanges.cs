@@ -141,6 +141,8 @@ public static class ModFileChanges
             project => Cutscenes.Read(project).Scenes.Count > 0 && Cutscenes.Refresh(project, needed: true)),
         new(TriggerAreas.Generated, "maps' trigger areas", "take the areas out of the maps",
             project => TriggerAreas.Read(project).Count > 0 && TriggerAreas.Refresh(project, needed: true)),
+        new(KeptFlags.Generated, "flags kept in the save", "untick Kept in the save for each in Project flags",
+            project => KeptFlags.Of(project).Count > 0 && KeptFlags.Refresh(project)),
     ];
 
     /// <summary>The script that is written with this one: a helper goes with the script that imports it.</summary>
