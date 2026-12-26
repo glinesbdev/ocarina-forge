@@ -547,5 +547,9 @@ public partial class OcarinaPlugin : EditorPlugin
         _texts = null;
         _dialog?.QueueFree();
         _dialog = null;
+        // C# lets go of what is no longer used on a thread of its own, whenever it likes. While Godot closes, that can
+        // be after what it needs is gone, which crashes. Forge's other plugins have closed by now.
+        GC.Collect();
+        GC.WaitForPendingFinalizers();
     }
 }

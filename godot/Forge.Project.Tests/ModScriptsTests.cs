@@ -78,6 +78,13 @@ public sealed class ModScriptsTests : IDisposable
         Assert.Equal(["actors.read", "actors.spawn"],
             ModScripts.Detect("import { spawn } from \"longshot/actors\";\nspawn({});"));
         Assert.Equal(["state.write"], ModScripts.Detect("import { damageTaken } from \"longshot/rules\";"));
+
+        // The camera's setPosition is not an actor's, by whatever name the camera is held.
+        const string both = "import actors from \"longshot/actors\";\nimport camera from \"longshot/camera\";\n";
+        const string shot = "let view: CameraOverride | null = null;\nview = camera.override({ fov: 45 });\nconst mine = view;\nmine.setPosition(at);\nview?.setPosition(at);\n";
+        Assert.Equal(["actors.read", "camera.write"], ModScripts.Detect(both + shot));
+        Assert.Equal(["actors.read", "camera.write"], ModScripts.Detect(both + "camera.override().setPosition(at);"));
+        Assert.Equal(["actors.read", "actors.write", "camera.write"], ModScripts.Detect(both + shot + "wolf.setPosition(at);"));
     }
 
     [Fact]

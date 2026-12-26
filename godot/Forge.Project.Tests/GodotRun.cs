@@ -63,6 +63,7 @@ static class GodotRun
         Assert.True(said.Contains(word + " done"), "The check did not finish.\n" + log);
         Assert.False(said.Any(line => line.StartsWith(word + " FAIL", StringComparison.Ordinal)), string.Join('\n', said) + "\n" + log);
         Assert.DoesNotContain("SCRIPT ERROR", log);
+        Assert.DoesNotContain("were leaked at exit", log);
         Assert.True(code == 0, log);
     }
 
