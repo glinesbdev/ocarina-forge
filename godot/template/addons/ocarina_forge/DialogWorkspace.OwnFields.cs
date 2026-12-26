@@ -101,7 +101,7 @@ public partial class DialogWorkspace
                 value.ItemSelected += _ => Try(CommitOwn);
                 body.AddChild(value);
                 Take(there => there.Off = value.Selected == 1);
-                Say(body, "Tick Kept in the save for this flag in Project flags to have it remembered.");
+                Say(body, "To have it remembered with the save, tick \"Kept in the save\" for this flag in the Flags dock.");
                 break;
             case TalkDo.Give:
                 Heading(body, "What Link gets");

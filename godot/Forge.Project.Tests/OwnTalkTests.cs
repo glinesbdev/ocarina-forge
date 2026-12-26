@@ -257,9 +257,9 @@ public sealed class OwnTalkTests : IDisposable
         Prepare();
         string script = OwnTalkScript.Path(_project), text = File.ReadAllText(script);
         Assert.Contains($"\"Lost\": {{ at: \"{OwnTalks.Key(_project, "Lost")}_At\"", text);
-        // Its first time is remembered. Whether the author's flag is kept is the flag's own matter.
-        Assert.Contains($"  \"{OwnTalks.Key(_project, "Lost")}_F1\",\n", text);
-        Assert.DoesNotContain("Helped", text);
+        // What is kept in the save is the flags' own script's matter.
+        Assert.DoesNotContain("_F1", text);
+        Assert.DoesNotContain("longshot/storage", text);
         Assert.Contains($"import \"./{OwnTalks.Generated}\";", File.ReadAllText(Path.Combine(ModScripts.Path(_project), ModScripts.Entry.Split('/')[^1])));
         Assert.False(OwnTalkScript.Refresh(_project));
         // Another end of line is not a change by hand; another word is.
@@ -271,12 +271,55 @@ public sealed class OwnTalkTests : IDisposable
         File.Delete(script);
         Assert.True(OwnTalkScript.Refresh(_project));
         Assert.Contains("\"Other\":", File.ReadAllText(script));
-        // Nothing to remember and no cutscene: neither is asked for.
+        // No cutscene: it is not asked for.
         File.Delete(OwnTalks.File(_project, "Lost"));
         OwnTalkScript.Refresh(_project);
-        text = File.ReadAllText(script);
-        Assert.DoesNotContain("longshot/storage", text);
-        Assert.DoesNotContain("cutscenes.play", text);
+        Assert.DoesNotContain("cutscenes.play", File.ReadAllText(script));
+    }
+
+    [Fact]
+    public void AFirstTimeIsKeptByTheScriptOfTheKeptFlagsAndListedNowhere()
+    {
+        string script = Path.Combine(ModScripts.Path(_project), KeptFlags.Generated), first = $"\"{OwnTalks.Key(_project, "Lost")}_F1\": flag(false, 0),";
+        string Kept() => File.ReadAllText(script);
+        OwnTalks.Save(_project, "Fine", OwnTalk.New());
+        Assert.False(File.Exists(script));
+
+        Prepare();
+        Assert.Contains(first, Kept());
+        Assert.DoesNotContain("Helped", Kept());
+        Assert.Contains($"import \"./{KeptFlags.Generated}\";", File.ReadAllText(Path.Combine(ModOverlay.Path(_project), ModScripts.Entry)));
+        Assert.Contains("storage", ModScripts.Permissions(_project));
+        // Blocks offers the author's own only.
+        Assert.Empty(KeptFlags.Of(_project));
+        ProjectFlags.Put(_project, new ProjectFlag("Helped", Kept: true));
+        Assert.Equal(["Helped"], KeptFlags.Of(_project).Select(flag => flag.Name));
+        Assert.Contains("\"Helped\": flag(false, 0),", Kept());
+        Assert.Contains(first, Kept());
+
+        // The game has no flag of one that is not finished, nor of a step that nothing leads to.
+        var talk = Lost();
+        talk.Find(2)!.Text = "";
+        OwnTalks.Save(_project, "Lost", talk);
+        Assert.DoesNotContain("_F1", Kept());
+        talk = Lost();
+        talk.Steps.InsertRange(0, [new() { Id = 20, Do = TalkDo.Goto, To = 22 }, new() { Id = 21, Do = TalkDo.Once, Then = [], Else = [] }, Say(22, "Hey.")]);
+        OwnTalks.Save(_project, "Lost", talk);
+        Assert.Contains(first, Kept());
+        Assert.DoesNotContain("_F21", Kept());
+
+        // It is written again for the first times alone, and one changed by hand is said.
+        ProjectFlags.Put(_project, new ProjectFlag("Helped"));
+        File.Delete(script);
+        Assert.Contains(ModFileChanges.Deleted(_project, [$"mod/src/{KeptFlags.Generated}"]).Done, text => text.Contains("wrote it again") && text.Contains("\"first time\""));
+        Assert.Contains(first, Kept());
+        Assert.DoesNotContain(Export().Warnings, warning => warning.Contains(KeptFlags.Generated));
+        File.AppendAllText(script, "// mine\n");
+        Assert.Contains(Export().Warnings, warning => warning.Contains($"{KeptFlags.Generated} was changed by hand"));
+        File.Delete(script);
+        File.Delete(OwnTalks.File(_project, "Lost"));
+        Assert.DoesNotContain(ModFileChanges.Deleted(_project, [$"mod/src/{KeptFlags.Generated}"]).Done, text => text.Contains("wrote it again"));
+        Assert.False(File.Exists(script));
     }
 
     [LongshotFact]
@@ -304,11 +347,11 @@ public sealed class OwnTalkTests : IDisposable
         var check = ScriptCheck.Run(program, _project, "local/test");
         Assert.True(check.Ran && check.Problems.Count == 0, string.Join('\n', check.Problems.Select(item => $"{item.File}:{item.Line} {item.Text}")));
         FakeGame.Run(program, _project, $$"""
-            const AT = "{{OwnTalks.Key(_project, "Lost")}}_At", GO = "{{OwnTalks.Key(_project, "Lost")}}_Go", FIRST = "{{OwnTalks.Key(_project, "Lost")}}_F1", PLAIN = "{{OwnTalks.Key(_project, "Plain")}}_At";
+            const AT = "{{OwnTalks.Key(_project, "Lost")}}_At", GO = "{{OwnTalks.Key(_project, "Lost")}}_Go", PLAIN = "{{OwnTalks.Key(_project, "Plain")}}_At";
             const begin = async (game, map = "test-field") => {
               game.enterMap(map).setPlayer({ position: { x: 0, y: 0, z: 0 }, life: 12, maxLife: 12 });
               game.camera.set({ position: { x: 9, y: 9, z: 9 }, target: { x: 0, y: 0, z: 0 }, fov: 50 });
-              game.setFlag("Ask", 0); game.setFlag(GO, false); game.setFlag(FIRST, false); game.setFlag("Helped", false);
+              game.setFlag("Ask", 0); game.setFlag(GO, false);
               for (const at of [AT, PLAIN]) game.setFlag(at, 0, { kind: "int" });
               await game.frames(5);
             };
@@ -357,14 +400,66 @@ public sealed class OwnTalkTests : IDisposable
                 assert.equal(said(game), 'The conversation "Lost" does not start: the game did not begin it.; answer refused');
                 assert.equal(!!game.flag(GO), false);
               } },
-              "its first time is kept with the save": { fake: true, run: async (game, assert) => {
-                await begin(game);
-                game.setFlag(FIRST, true); await game.frames(3);
-                game.saveGame(0); await game.frames(5);
-                // The game starts again: its flags are as new.
-                game.setFlag(FIRST, false);
-                game.loadSlot(0); await game.frames(10);
-                assert.equal(!!game.flag(FIRST), true, JSON.stringify(game.storedData("save", 0)));
+            };
+            """);
+    }
+
+    /// <summary>What a conversation sets is set by its flow, as the game shows a movie: here the test does what the flow would.</summary>
+    [LongshotFact]
+    public void WhatAConversationSetsLastsWithTheSaveInLongshotsFakeGame()
+    {
+        Prepare();
+        ProjectFlags.Put(_project, new ProjectFlag("Helped", Kept: true));
+        string program = LongshotFactAttribute.Program();
+        var check = ScriptCheck.Run(program, _project, "local/test");
+        Assert.True(check.Ran && check.Problems.Count == 0, string.Join('\n', check.Problems.Select(item => $"{item.File}:{item.Line} {item.Text}")));
+        FakeGame.Run(program, _project, $$"""
+            const FIRST = "{{OwnTalks.Key(_project, "Lost")}}_F1", AT = "{{OwnTalks.Key(_project, "Lost")}}_At";
+            // The game starts, or starts again: a mod's flags are as new.
+            const starts = async (game) => {
+              game.toTitle(); await game.frames(2);
+              for (const flag of [FIRST, "Helped"]) game.setFlag(flag, false);
+              game.setFlag(AT, 0, { kind: "int" });
+              await game.frames(2);
+            };
+            const plays = async (game) => { game.setState({ mode: "loading" }); await game.frames(1); game.enterMap("test-field"); await game.frames(6); };
+            const both = (game) => `${game.flag(FIRST)} ${game.flag("Helped")}`;
+            const talk = async (game) => {
+              game.setState({ mode: "movie" }); await game.frames(2);
+              game.setFlag(AT, 1); game.setFlag(FIRST, true); game.setFlag("Helped", true); await game.frames(2);
+              game.setFlag(AT, 2);
+            };
+            export default {
+              "saved, loaded, and a new game": { fake: true, run: async (game, assert) => {
+                await game.start(); await starts(game); await plays(game);
+                assert.equal(both(game), "0 0");
+                await talk(game); await game.frames(2); game.setState({ mode: "play" }); await game.frames(3);
+                game.saveGame(2); await game.frames(3);
+                await starts(game); game.loadSlot(2); await plays(game);
+                assert.equal(both(game), "1 1", JSON.stringify(game.storedData("save", 2)));
+                // A new game, with the game never quit: it still has the flags on, and gets them off.
+                game.toTitle(); await game.frames(2);
+                assert.equal(both(game), "1 1");
+                await plays(game);
+                assert.equal(both(game), "0 0");
+              } },
+              "saved before play goes on": { fake: true, run: async (game, assert) => {
+                await game.start(); await starts(game); await plays(game);
+                await talk(game); await game.frames(1);
+                game.saveGame(2); await game.frames(3);
+                await starts(game); game.loadSlot(2); await plays(game);
+                assert.equal(both(game), "1 1", JSON.stringify(game.storedData("save", 2)));
+              } },
+              "a load without a save forgets it": { fake: true, run: async (game, assert) => {
+                await game.start(); await starts(game); await plays(game);
+                game.saveGame(2); await game.frames(3);
+                await talk(game); await game.frames(2);
+                game.reload(); await plays(game);
+                assert.equal(both(game), "0 0");
+              } },
+              "flags the game does not have yet are not said": { fake: true, run: async (game, assert) => {
+                await game.start(); await plays(game); await game.frames(300);
+                assert.equal(game.logs.filter((l) => l.text.includes("_F1") || l.text.includes("Helped")).length, 0, JSON.stringify(game.logs));
               } },
             };
             """);

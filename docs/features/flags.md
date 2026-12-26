@@ -17,6 +17,8 @@ It is not cleared by loading a save without quitting ([seen in the game](../form
 **Kept in the save** (Preview: run in Longshot's fake game, not in a game yet; that Longshot keeps a mod's values in the save was seen in a game on nightly-1947).
 Each save slot then keeps the flag's value as it was at that save, and a new game starts with what the flag starts as.
 The game itself still forgets a mod's flags when it quits, so Forge writes a script for this, `mod/src/kept-flags.generated.ts` (`KeptFlags`): it keeps the values in Longshot's data for the save slot, gives them back to the game as play begins after a load, and keeps every change, whoever made it (a rule of Blocks, a conversation, a script).
+The same script keeps that a "first time" of [your own conversations](your-own-conversations.md) was, with nothing to tick.
+Those flags are not in the dock, and Blocks does not offer them.
 The script adds the permissions `storage`, `state.read` and `state.write` to those the player is asked for.
 Until play begins after a load the game has the old value, so an actor shown by such a flag may come or go a moment after its map appears.
 It needs Longshot v4.3.0: [an older one](../formats/flags.md#a-flag-over-a-save-and-a-load) never wrote a mod's data, and until v4.3.0 the pause menu's Save could lose it.
