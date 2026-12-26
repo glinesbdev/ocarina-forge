@@ -321,6 +321,8 @@ public sealed class ModFilesDockTests : IDisposable
 
         func rename(path, name):
         	await menu(path, "Rename")
+        	# A name takes a moment to type, longer than the watch waits between two looks.
+        	await get_tree().create_timer(0.8).timeout
         	for node in walk(get_tree().root):
         		if node is LineEdit and node.is_visible_in_tree() and node.has_focus():
         			node.text = name

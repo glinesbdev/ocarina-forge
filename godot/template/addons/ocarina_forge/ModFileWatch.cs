@@ -65,8 +65,13 @@ internal partial class ModFileWatch : Node
     {
         if ((_waited += delta) < Wait) return;
         _waited = 0;
-        Look();
+        // Telling Godot of a file draws FileSystem's list again, and a new name being typed in it would be lost.
+        if (!HasWindowOpen(EditorInterface.Singleton.GetFileSystemDock())) Look();
     }
+
+    /// <summary>Whether a menu, a question or the box for a new name is open in a part of the editor.</summary>
+    static bool HasWindowOpen(Node part) =>
+        part.GetChildren(true).Any(child => child is Window { Visible: true } || HasWindowOpen(child));
 
     void Look()
     {
