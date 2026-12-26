@@ -50,6 +50,9 @@ public static class ModOverlay
 
         /// <summary>The flags the mod adds, by the hash of their names, with their kind.</summary>
         public Dictionary<uint, string> Flags { get; init; } = [];
+
+        /// <summary>The mod's own conversations (<see cref="ModBuild.Talks"/>).</summary>
+        public Dictionary<string, string> Talks { get; init; } = [];
     }
 
     public static string Path(string projectDir) => System.IO.Path.Combine(projectDir, Folder);
@@ -117,6 +120,8 @@ public static class ModOverlay
         try { Blocks.Refresh(projectDir); }
         catch (InvalidOperationException) { } // (blocks this Forge cannot read: their script is copied as it is)
         try { Cutscenes.Refresh(projectDir); }
+        catch (InvalidOperationException) { }
+        try { TriggerAreas.Refresh(projectDir); }
         catch (InvalidOperationException) { }
         foreach (string file in Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories)
             .Order(StringComparer.Ordinal))
@@ -227,7 +232,7 @@ public static class ModOverlay
         {
             warnings.Add($"{Folder}: textures and music are not exported. The Longshot that reads this mods folder "
                 + "has neither.");
-            return new Result(files, mod.Manifest, warnings) { Copies = copies, Flags = flags };
+            return new Result(files, mod.Manifest, warnings) { Copies = copies, Flags = flags, Talks = mod.Talks };
         }
         if (mod.Manifest.Textures && mod.Manifest.Own is not null
             && !Encoding.UTF8.GetString(mod.Manifest.Own).Contains("gfx.textures", StringComparison.Ordinal))
@@ -238,7 +243,7 @@ public static class ModOverlay
         else if (!current && ModScripts.HasEntry(projectDir))
             warnings.Add($"{Folder}/{ModScripts.Folder}: the scripts are copied, but the Longshot that reads this mods "
                 + "folder takes only mod.json, which has no scripts.");
-        return new Result(files, mod.Manifest, warnings) { Copies = copies, Flags = flags };
+        return new Result(files, mod.Manifest, warnings) { Copies = copies, Flags = flags, Talks = mod.Talks };
     }
 
     const string NoRoom = "Longshot does not let one mod hold both textures and a content module";
@@ -296,7 +301,7 @@ public static class ModOverlay
         var declined = ModScripts.Declined(projectDir);
         foreach (var (path, code) in OwnContent.Reached(files, start))
         {
-            bool forges = Generated.Contains(path);
+            bool forges = GeneratedScripts.Has(path);
             var asks = new List<string>();
             foreach (string permission in ModScripts.Detect(code).Except(own.Permissions))
                 if (own.OptionalPermissions.Contains(permission))
@@ -314,10 +319,6 @@ public static class ModOverlay
         }
         return manifest with { Entry = start, ForgePermissions = needed };
     }
-
-    /// <summary>The scripts Forge generates from the project: the blocks' and the cutscenes'.</summary>
-    static readonly string[] Generated = [.. new[] { Blocks.Generated, Blocks.GeneratedHelpers, Cutscenes.Generated, Cutscenes.GeneratedPlayer }
-        .Select(name => $"{ModScripts.Folder}/{name}")];
 
     /// <summary>
     /// Why the mod cannot also name game files for Longshot to copy (<c>alias</c>), or anything else that needs Forge's

@@ -15,10 +15,8 @@ public static class ScriptImports
     static readonly Regex Import = new(@"//[^\n]*|/\*.*?\*/|\b(?:from|import)\s*(?:\(\s*)?([""'])(?<path>\.\.?/[^""'\n]+)\1"
         + @"|""(?:\\.|[^""\\\n])*""|'(?:\\.|[^'\\\n])*'|`(?:\\.|[^`\\])*`", RegexOptions.Singleline | RegexOptions.CultureInvariant);
 
-    static readonly string[] Generated = [Blocks.Generated, Blocks.GeneratedHelpers, Cutscenes.Generated, Cutscenes.GeneratedPlayer];
-
     /// <summary>Whether Forge writes this script itself, so that its place and its text are not the author's.</summary>
-    public static bool IsGenerated(string name) => Generated.Any(file => name == $"{ModScripts.Folder}/{file}");
+    public static bool IsGenerated(string name) => GeneratedScripts.Has(name);
 
     static string Disk(string projectDir, string name) => Path.Combine(ModOverlay.Path(projectDir), name);
 

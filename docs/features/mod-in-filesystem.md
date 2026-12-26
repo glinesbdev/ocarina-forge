@@ -26,7 +26,7 @@ Godot would import the pictures, models and sounds in them, make files of its ow
 An empty file `.gdignore` in each tells Godot to pass over it.
 **Open mod files folder** in the OcarinaForge dock opens `mod/` in your computer's file manager, with everything in it.
 
-The blocks (`mod/.blocks/`) and the cutscenes (`mod/.cutscenes/`) are not shown either, as Godot passes over folders whose name begins with a dot: the script made from them stands for them.
+The blocks (`mod/.blocks/`), the cutscenes (`mod/.cutscenes/`) and the list of trigger areas (`mod/.areas/`) are not shown either, as Godot passes over folders whose name begins with a dot: the script made from them stands for them.
 `mod/.scripts.json`, where the Scripts tab keeps the permissions you ticked, is a file and is shown.
 
 A folder you make yourself in `mod/` is shown.

@@ -27,9 +27,6 @@ public static class OwnProps
     /// <summary>The builder's command that makes a glTF a static mesh, its materials on one picture.</summary>
     public const string Command = "mod mesh";
 
-    /// <summary>The longest id Longshot takes.</summary>
-    public const int LongestId = 24;
-
     /// <summary>The pictures a prop may have, by Longshot's names, the colour first.</summary>
     public static readonly IReadOnlyList<string> Slots = ["basecolor", "normal", "roughness", "metallic"];
 
@@ -39,7 +36,7 @@ public static class OwnProps
 
     static readonly JsonSerializerOptions Indented = new() { WriteIndented = true, Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
 
-    public static bool ValidId(string id) => id.Length is > 0 and <= LongestId && char.IsAsciiLetter(id[0]) && id.All(char.IsAsciiLetterOrDigit);
+    public static bool ValidId(string id) => OwnIds.Valid(id);
 
     public static string Scene(string id) => $"res://{Folder}/{id}/{id}.tscn";
 
@@ -67,27 +64,8 @@ public static class OwnProps
     }
 
     /// <summary>An id made of a name (<c>picnic table</c>: <c>PicnicTable</c>) that no prop of the project has yet.</summary>
-    public static string NewId(string projectDir, string name)
-    {
-        var id = new StringBuilder();
-        bool start = true;
-        foreach (char c in name)
-        {
-            if (!char.IsAsciiLetterOrDigit(c)) { start = true; continue; }
-            id.Append(start ? char.ToUpperInvariant(c) : c);
-            start = false;
-        }
-        if (id.Length == 0 || !char.IsAsciiLetter(id[0])) id.Insert(0, "Prop");
-        string made = id.ToString();
-        if (made.Length > LongestId) made = made[..LongestId];
-        string tried = made;
-        for (int n = 2; Directory.Exists(Path.Combine(projectDir, Folder, tried)); n++)
-        {
-            string number = n.ToString();
-            tried = made[..Math.Min(made.Length, LongestId - number.Length)] + number;
-        }
-        return tried;
-    }
+    public static string NewId(string projectDir, string name) =>
+        OwnIds.New(name, "Prop", id => Directory.Exists(Path.Combine(projectDir, Folder, id)));
 
     public static OwnProp Read(string projectDir, string id)
     {
@@ -136,7 +114,7 @@ public static class OwnProps
     /// </summary>
     public static MeshGeometry Set(string projectDir, string id, byte[] mesh, string? png)
     {
-        if (!ValidId(id)) throw new InvalidOperationException($"\"{id}\" cannot be a prop's name: use a letter, then letters and digits, at most {LongestId}.");
+        if (!ValidId(id)) throw new InvalidOperationException($"\"{id}\" cannot be a prop's name: use a letter, then letters and digits, at most {OwnIds.Longest}.");
         var geometry = StaticMesh.Read(mesh).Mesh;
         if (png is not null && ActorLooks.PngProblem(png) is { } problem) throw new InvalidOperationException($"Its picture cannot be used: {problem}.");
         Directory.CreateDirectory(Path.Combine(projectDir, Folder, id));
