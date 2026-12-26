@@ -168,50 +168,23 @@ internal static class LongshotExport
         modManifest = ModOverlay.AddContent(files, modManifest, GroundPickups.Module(pickups));
         files.AddRange(props.Files.Where(file => placedProps.Any(prop => file.Path.StartsWith($"{OwnProps.Folder}/{prop.Id}/", StringComparison.Ordinal))));
         modManifest = ModOverlay.AddContent(files, modManifest, OwnProps.Module(placedProps));
-        // The game's actors changed on the Character tab: their look (another game model, or the mod's pictures) and the
-        // clips made in Godot's animation editor, as the game's animation files. One changeActor an actor.
-        var actorChanges = new List<ActorChange>();
-        if (ActorLooks.Actors(projectDir).Count > 0)
+        // What else the project puts in the mod, a part a feature (ModParts): looks, clips, the game's cutscenes.
+        var mod = new ModBuild(dump, projectDir, id, format == LongshotManifest.Toml, files, warnings)
         {
-            if (noContent is not null) warnings.Add($"Your looks ({ActorLooks.Folder}) are left out: {noContent}.");
-            else
-            {
-                var looks = ActorLooks.Collect(dump, projectDir, warnings);
-                files.AddRange(looks.Files);
-                actorChanges.AddRange(looks.Changes);
-            }
-        }
-        if (ActorAnimations.Actors(projectDir).Count > 0)
-        {
-            if (noContent is not null)
-                warnings.Add($"Your clips ({ActorAnimations.Folder}) are left out: {noContent}.");
-            else
-            {
-                string builder = ModScripts.Program(projectDir);
-                if (builder.Length == 0 || !LongshotBuilder.Has(builder, ActorAnimations.Command))
-                    builder = LongshotBuilder.Find(accept: found => LongshotBuilder.Has(found, ActorAnimations.Command))?.Program ?? "";
-                var clips = AnimationExport.Collect(dump, projectDir, builder, warnings);
-                files.AddRange(clips.Files);
-                actorChanges.AddRange(clips.Changes);
-            }
-        }
-        // The game's own cutscenes whose cameras were changed on the Cutscenes tab: only the changes, as asset patches.
-        if (GameCutscenes.Changed(projectDir).Count > 0)
-        {
-            if (noContent is not null) warnings.Add($"Your changes to the game's cutscenes are left out: {noContent}.");
-            else files.AddRange(GameCutscenes.Collect(dump, projectDir, files.Select(file => file.Path), warnings));
-        }
+            Manifest = modManifest, NoContent = noContent,
+        };
+        ModParts.Add(mod, ModTurn.AfterMaps, GodotModParts.All);
         // Characters placed away from their own map whose talk and targeting wait on a flag only that map's logic sets.
-        if (noContent is null) actorChanges.AddRange(AttentionFlags.Collect(dump, additions, warnings));
-        if (actorChanges.Count > 0)
+        if (noContent is null) mod.Actors.AddRange(AttentionFlags.Collect(dump, additions, warnings));
+        if (mod.Actors.Count > 0)
         {
             // (once every change is known: an actor's files are in other actors' packs too, and every copy has to agree)
-            var family = ActorFamily.Settle(dump, actorChanges, warnings, files, id);
+            var family = ActorFamily.Settle(dump, mod.Actors, warnings, files, id);
             files.AddRange(family.Files);
-            modManifest = ModOverlay.AddContent(files, modManifest, ActorChanges.Module(family.Changes));
+            mod.Manifest = ModOverlay.AddContent(files, mod.Manifest, ActorChanges.Module(family.Changes));
         }
         // Each copy, once picked up, is not dropped again.
-        modManifest = ModOverlay.AddScript(files, modManifest, GroundPickups.ScriptPath, GroundPickups.Script(pickups),
+        modManifest = ModOverlay.AddScript(files, mod.Manifest, GroundPickups.ScriptPath, GroundPickups.Script(pickups),
             GroundPickups.ScriptPermissions, [.. pickups.Where(pickup => pickup.Id is not null).Select(GroundPickups.Flag)]);
         // Once the new maps' collision files are among the mod's, grown or plain.
         // The water the placement groups carried with the prefabs move stays in its moving body.

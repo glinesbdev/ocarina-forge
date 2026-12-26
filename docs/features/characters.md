@@ -135,7 +135,7 @@ The Character tab's **Look** section changes how every one of a game actor looks
   A skin makes a renamed copy of the model, so Longshot's bone check of her clips says "the model's bones not known" and lets them through.
   Godot does not show the look: the model scene keeps the game's.
 
-Code: `Forge.Project/ActorLooks.cs` (the store, the checks, the export), `Forge.Project/ActorChanges.cs` (the content module's `changeActor` lines), `CharacterProfile.Textures`; addon `CharacterWorkspace.DrawLook`, `LongshotExport` (looks and clips into one module).
+Code: `Forge.Project/ActorLooks.cs` (the store, the checks, the export), `Forge.Project/ActorChanges.cs` (the content module's `changeActor` lines), `CharacterProfile.Textures`; addon `CharacterWorkspace.DrawLook`; [the export's parts](export.md#how-a-feature-puts-something-in-the-mod) `ModParts.Actors.cs` (looks) and `GodotModParts.cs` (clips), which `LongshotExport` puts into one module.
 Tests: `ActorLooksTests`.
 
 ### Your own clips
@@ -203,5 +203,5 @@ Forge writes `{ file, order: "last" }`.
 **Not checked yet:** copies of the game's actors (`actor({ from, animations })`): Forge changes the game's own; Link's skeleton against the humanoid bones.
 The editor buttons were not clicked in an editor yet; the export, the glTF round trip and the read back ran headless on the real dump (`Animal_Cucco`).
 
-Code: `Forge.Project/ActorAnimations.cs` (names, the module, running `mod anim`, marking quaternions, the read back), `Forge.Project/HumanoidClips.cs` (the humanoid bones and the game's they drive), addon `ocarina_forge/AnimationExport.cs` (the editor's steps and the export), `ocarina_forge/HumanoidRetarget.cs` (a humanoid's clip moved onto a skeleton), `CharacterWorkspace.DrawOwnClips`; the export calls it in `LongshotExport.cs`.
+Code: `Forge.Project/ActorAnimations.cs` (names, the module, running `mod anim`, marking quaternions, the read back), `Forge.Project/HumanoidClips.cs` (the humanoid bones and the game's they drive), addon `ocarina_forge/AnimationExport.cs` (the editor's steps and the export), `ocarina_forge/HumanoidRetarget.cs` (a humanoid's clip moved onto a skeleton), `CharacterWorkspace.DrawOwnClips`; the export calls it in `GodotModParts.cs`.
 Tests: `Forge.Project.Tests/ActorAnimationsTests.cs`, `HumanoidClipsTests.cs`.
