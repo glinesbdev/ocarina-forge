@@ -5,7 +5,7 @@ namespace OcarinaForge.Generated;
 
 /// <summary>
 /// The author's mod in Godot's FileSystem dock. Godot asks the plugins which of them opens a file: conversations and the
-/// game's texts open the Dialog tab, flags and buildings their dock. (Scripts, characters and cutscenes are asked of the
+/// game's texts open the Dialog tab, flags and buildings their dock, an own actor its scene. (Scripts, characters and cutscenes are asked of the
 /// plugins that have those tabs.)
 /// </summary>
 public partial class OcarinaPlugin
@@ -53,7 +53,8 @@ public partial class OcarinaPlugin
     void Screen(string name) => (_screenBefore, _screen, _screenFrame) = (_screen, name, Engine.GetProcessFrames());
 
     public override bool _Handles(GodotObject? @object) => _dialog is not null
-        && ModFileInspector.FileOf(@object)?.Kind is ModFileKind.Conversation or ModFileKind.Talk or ModFileKind.Texts or ModFileKind.Flags or ModFileKind.Prefab;
+        && ModFileInspector.FileOf(@object)?.Kind is ModFileKind.Conversation or ModFileKind.Talk or ModFileKind.Texts or ModFileKind.Flags or ModFileKind.Prefab
+            or ModFileKind.Actor;
 
     public override void _Edit(GodotObject? @object)
     {
@@ -88,6 +89,13 @@ public partial class OcarinaPlugin
             case ModFileKind.Prefab:
                 ShowDock(LibraryTitle);
                 _library?.ShowRecipe(ProjectSettings.GlobalizePath("res://" + file.Path));
+                break;
+            case ModFileKind.Actor when Godot.FileAccess.FileExists(OwnActors.Scene(file.Name)):
+                EditorInterface.Singleton.OpenSceneFromPath(OwnActors.Scene(file.Name));
+                EditorInterface.Singleton.SetMainScreenEditor("3D");
+                break;
+            case ModFileKind.Actor:
+                ModFileWatch.Tell(ModFileSummary.NoScene(file.Name));
                 break;
         }
     }

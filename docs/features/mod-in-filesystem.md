@@ -9,6 +9,7 @@ A double click or Enter opens a file in the Forge editor it belongs to, and the 
 | `mod/talks/<name>.json` | [A conversation of your own](your-own-conversations.md) | Dialog |
 | `mod/characters/<actor>.edit.json` | Your changes to what a character does | Character |
 | `looks/<actor>.json` | A character's or prop's look | Character |
+| `actors/<id>/actor.json` | [An actor of your own](your-own-actors.md) | 3D, its scene |
 | `mod/src/blocks-main.generated.ts`, `blocks-helpers.generated.ts` | The script made from your blocks | Blocks |
 | `mod/src/cutscenes.generated.ts`, `cutscenes-player.generated.tsx` | The scripts made from your cutscenes | Cutscenes |
 | `mod/src/talks.generated.ts` | The script that starts your conversations | Scripts |
@@ -56,8 +57,9 @@ Choose **Keep** to leave it so: the Inspector then goes on saying what is wrong,
   A name the game does not have is said, and an export leaves the file out.
   A look's pictures are in the folder `looks/<actor>/`, which you rename too.
 - **A conversation of your own** can have any name of letters and digits that begins with a letter, directly in `mod/talks`.
-  What asks for it by its old name is said: a character of yours, a script, your blocks.
+  Your blocks and the characters that say it follow, and a script that still asks for the old name is said.
   Its "first time" comes again under a new name.
+- **An actor of your own** is renamed by [its folder](your-own-actors.md#in-filesystem), not by its `actor.json`.
 - **A script** can have any name.
   The imports of it in your other scripts follow a rename or a move.
   The script the game starts (`src/main.ts`, or the `entry` of your `mod.toml`) and your content module are said, as nothing starts them under another name.

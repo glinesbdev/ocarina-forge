@@ -142,7 +142,7 @@ public static partial class Blocks
         "function startTalk(name: string, then?: () => void) {",
         "  const before = titles;",
         "  let frames = 0;",
-        "  // (one that is just over makes room for the next within two frames)",
+        "  // (a flag that the last step of another one sets can be seen a frame before that one is over)",
         "  const soon = update.on(() => {",
         "    if (++frames < 2) return;",
         "    soon.off();",
@@ -157,18 +157,10 @@ public static partial class Blocks
 
     /// <summary>Whether a rule or a damage rule of the mod names a conversation.</summary>
     /// <exception cref="InvalidOperationException">The blocks cannot be read.</exception>
-    public static bool NamesTalk(string projectDir, string id)
-    {
-        if (!File.Exists(Path(projectDir))) return false;
-        var kept = Read(projectDir);
-        var (rows, rules) = WithNames(kept.Rows, kept.AllRules, "talk", TalkTriggers, new Dictionary<string, string> { [id] = id + "?" });
-        return Serialize(rows, rules) != Serialize(kept.Rows, kept.AllRules);
-    }
-
-    static readonly string[] TalkTriggers = ["talk-begins", "talk-ends"];
+    public static bool NamesTalk(string projectDir, string id) => NamesOne(projectDir, "talk", id);
 
     /// <summary>Has the mod's blocks say the new names of conversations, all at once, so that two can swap theirs. Null when none was named.</summary>
     /// <param name="names">The new name of each, by its old one.</param>
     /// <exception cref="InvalidOperationException">The blocks cannot be read, and are left as they are.</exception>
-    public static BlocksSync? RenameTalks(string projectDir, IReadOnlyDictionary<string, string> names) => RenameIn(projectDir, "talk", TalkTriggers, names);
+    public static BlocksSync? RenameTalks(string projectDir, IReadOnlyDictionary<string, string> names) => RenameIn(projectDir, "talk", names);
 }

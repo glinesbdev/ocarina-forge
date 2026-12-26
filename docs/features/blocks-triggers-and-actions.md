@@ -54,6 +54,7 @@
 - **Blocks: the mod's own actors and objects** (**Preview**).
   Every box that takes an actor lists those you made first, marked *this mod's*, by a colon and their name (`:PaleWolf`).
   The file keeps that name, and the rule finds the actor by the name the game gives it (`own("PaleWolf")` in the helpers), whatever the mod's ID is.
+  An actor whose folder gets [another name](your-own-actors.md#in-filesystem) has it in your rules too; an object does not, so choose it again there.
   One the project no longer has gets a note.
 - **Blocks: a flag that a save keeps.**
   Tick [Kept in the save](flags.md) for the flag in the Flags dock.

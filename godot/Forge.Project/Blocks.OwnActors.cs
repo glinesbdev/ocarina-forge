@@ -60,6 +60,20 @@ public static partial class Blocks
         return names;
     }
 
+    /// <summary>Whether a rule names an actor of the mod's own, by its colon or by its whole name in the game.</summary>
+    public static bool NamesOwn(string projectDir, string id)
+    {
+        string file = Path(projectDir), text = File.Exists(file) ? File.ReadAllText(file) : "";
+        if (Regex.IsMatch(text, $"_M[0-9a-f]{{8}}_{Regex.Escape(id)}(?![A-Za-z0-9])")) return true;
+        try { return NamesOne(projectDir, "actor", ":" + id); }
+        catch (InvalidOperationException) { return text.Contains($"\":{id}\"", StringComparison.Ordinal); }
+    }
+
+    /// <summary>Has the mod's blocks say an own actor's new id, in every box that holds an actor. Null when none named it.</summary>
+    /// <exception cref="InvalidOperationException">The blocks cannot be read, and are left as they are.</exception>
+    public static BlocksSync? RenameOwn(string projectDir, string from, string to) =>
+        RenameIn(projectDir, "actor", new Dictionary<string, string> { [":" + from] = ":" + to });
+
     static string OwnCode(string name) => IsOwn(name, out string id) ? $"own({Quote(id)})" : Quote(name);
 
     /// <summary>The type an actor is made of: Longshot finds one of the mod's own by its id there.</summary>

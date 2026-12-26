@@ -137,7 +137,7 @@ internal partial class ModFileWatch : Node
                 files.Scan();
                 return;
             }
-            foreach (string folder in new[] { ModOverlay.Folder, ActorLooks.Folder, PrefabRecipes.Folder }) Enqueue(files.GetFilesystemPath($"res://{folder}/"));
+            foreach (string folder in new[] { ModOverlay.Folder, ActorLooks.Folder, PrefabRecipes.Folder, OwnActors.Folder }) Enqueue(files.GetFilesystemPath($"res://{folder}/"));
             _iconsDone = true;
             if (_plain.Count == 0) settings.SetProjectMetadata(section, key, true);
         }

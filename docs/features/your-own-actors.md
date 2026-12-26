@@ -26,10 +26,12 @@ Nearly every actor of the game can be copied; the dialog says why one cannot.
 An own actor is a folder in your project: `actors/<id>/<id>.tscn`, the scene, and `actors/<id>/actor.json`, all that is different of it.
 
 - Double-click the scene to edit the actor.
+  A double click on `actor.json` opens it too, and the Inspector says in a few words what the actor is.
 - Drag the scene into a map to place one, as often as you like.
 - Rename the folder to rename the actor's id: letters and digits, a letter first, 24 at most.
   Its scene is renamed with it, and its placements in every map go along.
-  Files that still say the old id (a script, a block) are named, for you to change.
+  Your [blocks](blocks-triggers-and-actions.md) say the new id in every box that holds the actor.
+  Your scripts and content files stay as they are: Forge names those that still say the old id, for you to change.
   A name that is no id is asked about: rename it to one that is, or keep the folder, which is then not in your mod.
 - Duplicate the folder to have a second one like it.
 - Delete the folder to remove the actor.

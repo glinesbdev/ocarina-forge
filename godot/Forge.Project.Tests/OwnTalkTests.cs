@@ -329,16 +329,24 @@ public sealed class OwnTalkTests : IDisposable
         var talk = Lost();
         talk.Maps = ["test-field"];
         OwnTalks.Save(_project, "Lost", talk);
+        talk.Maps = ["test-field", "other-field"];
+        OwnTalks.Save(_project, "Other", talk);
         OwnTalks.Save(_project, "Plain", OwnTalk.New());
         File.WriteAllText(Path.Combine(ModScripts.Path(_project), "mine.ts"), $$"""
             import { talks } from "./{{OwnTalks.Generated}}";
-            import { flagChanged } from "longshot/game";
+            import { flagChanged, flags, mapLoaded } from "longshot/game";
             import log from "longshot/log";
             flagChanged.on(async (e) => {
               if (e.value) log.info(`answer ${await talks.start(e.value === 1 ? "Lost" : e.value === 2 ? "Plain" : "None")}`);
             }, { flag: "Ask" });
             talks.onStart("Lost", (e) => log.info(`began ${e.talk} ${talks.isOpen("Lost")} ${talks.running()}`));
             talks.onEnd("", (e) => log.info(`over ${e.talk} ${e.cutscene} ${talks.isOpen()}`));
+            // Next: the one to start as Lost ends, 1 for Lost itself.
+            talks.onEnd("Lost", async () => {
+              const next = flags.get("Next");
+              if (next) log.info(`next ${await talks.start(next === 1 ? "Lost" : "Other")}`);
+            });
+            mapLoaded.on(async () => { if (flags.get("Next") === 3) log.info(`next ${await talks.start("Other")}`); });
 
             """);
         File.AppendAllText(Path.Combine(ModScripts.Path(_project), ModScripts.Entry.Split('/')[^1]), "import \"./mine.ts\";\n");
@@ -348,15 +356,17 @@ public sealed class OwnTalkTests : IDisposable
         Assert.True(check.Ran && check.Problems.Count == 0, string.Join('\n', check.Problems.Select(item => $"{item.File}:{item.Line} {item.Text}")));
         FakeGame.Run(program, _project, $$"""
             const AT = "{{OwnTalks.Key(_project, "Lost")}}_At", GO = "{{OwnTalks.Key(_project, "Lost")}}_Go", PLAIN = "{{OwnTalks.Key(_project, "Plain")}}_At";
+            const OTHER = "{{OwnTalks.Key(_project, "Other")}}";
             const begin = async (game, map = "test-field") => {
               game.enterMap(map).setPlayer({ position: { x: 0, y: 0, z: 0 }, life: 12, maxLife: 12 });
               game.camera.set({ position: { x: 9, y: 9, z: 9 }, target: { x: 0, y: 0, z: 0 }, fov: 50 });
-              game.setFlag("Ask", 0); game.setFlag(GO, false);
-              for (const at of [AT, PLAIN]) game.setFlag(at, 0, { kind: "int" });
+              for (const flag of ["Ask", "Next"]) game.setFlag(flag, 0, { kind: "int" });
+              for (const go of [GO, `${OTHER}_Go`]) game.setFlag(go, false);
+              for (const at of [AT, PLAIN, `${OTHER}_At`]) game.setFlag(at, 0, { kind: "int" });
               await game.frames(5);
             };
             const ask = async (game, which = 1) => { game.setFlag("Ask", which); await game.frames(3); };
-            const said = (game) => game.logs.map((l) => l.text).filter((t) => /^(answer|began|over|The )/.test(t)).join("; ");
+            const said = (game) => game.logs.map((l) => l.text).filter((t) => /^(answer|next|began|over|The )/.test(t)).join("; ");
             export default {
               "a script starts it, and it ends": { fake: true, run: async (game, assert) => {
                 await begin(game); await ask(game);
@@ -366,6 +376,38 @@ public sealed class OwnTalkTests : IDisposable
                 assert.equal(said(game), "began Lost true Lost");
                 game.setFlag(AT, 2); await game.frames(3);
                 assert.equal(said(game), "began Lost true Lost; over Lost  false; answer ended");
+              } },
+              "the end of one starts another": { fake: true, run: async (game, assert) => {
+                await begin(game); game.setFlag("Next", 2); await ask(game);
+                game.setFlag(GO, false); game.setFlag(AT, 1); await game.frames(5);
+                game.setFlag(AT, 2); await game.frames(5);
+                assert.equal(!!game.flag(`${OTHER}_Go`), true, said(game));
+                assert.equal(said(game), "began Lost true Lost; over Lost  false; answer ended");
+                // It is still asked for, so there is no room for a third.
+                game.setFlag("Ask", 0); await game.frames(3); await ask(game);
+                assert.ok(said(game).endsWith('The conversation "Lost" does not start: "Other" is not over.; answer refused'), said(game));
+                game.setFlag(`${OTHER}_Go`, false); game.setFlag(`${OTHER}_At`, 1); await game.frames(5);
+                game.setFlag(`${OTHER}_At`, 2); await game.frames(5);
+                assert.ok(said(game).endsWith("answer refused; over Other  false; next ended"), said(game));
+              } },
+              "the end of one starts it again": { fake: true, run: async (game, assert) => {
+                await begin(game); game.setFlag("Next", 1); await ask(game);
+                const once = async () => {
+                  assert.equal(!!game.flag(GO), true, said(game));
+                  game.setFlag(GO, false); game.setFlag(AT, 1); await game.frames(5);
+                  game.setFlag(AT, 2); await game.frames(5);
+                };
+                await once();
+                assert.equal(said(game), "began Lost true Lost; over Lost  false; answer ended");
+                game.setFlag("Next", 0); await once();
+                assert.equal(said(game), "began Lost true Lost; over Lost  false; answer ended; began Lost true Lost; over Lost  false; next ended");
+              } },
+              "a new map that cuts one short can start another": { fake: true, run: async (game, assert) => {
+                await begin(game); await ask(game);
+                game.setFlag(GO, false); game.setFlag(AT, 1); await game.frames(5);
+                game.setFlag("Next", 3); game.enterMap("other-field"); await game.frames(10);
+                assert.equal(!!game.flag(`${OTHER}_Go`), true, said(game));
+                assert.equal(said(game), "began Lost true Lost; answer ended");
               } },
               "one that a new map cut short can begin again": { fake: true, run: async (game, assert) => {
                 await begin(game);

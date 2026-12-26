@@ -118,6 +118,9 @@ public static class OwnTalkScript
 
         const starting: Listener[] = [], ending: Listener[] = [];
         const open = new Set<string>();
+        /** What a script asked for and that is not over. */
+        type Asked = { id: string; began: boolean };
+        let asked: Asked | null = null;
 
         function tell(listeners: Listener[], talk: string, cutscene: string): void {
           for (const listener of [...listeners]) {
@@ -131,9 +134,12 @@ public static class OwnTalkScript
         function moved(id: string, talk: Talk, at: number): void {
           if (at === 1) {
             open.add(id);
+            if (asked?.id === id) asked.began = true;
             tell(starting, id, "");
           } else if (at >= 2) {
             open.delete(id);
+            // (before anyone is told: they may start the next one, or this one again)
+            if (asked?.id === id) asked = null;
             const scene = talk.scenes[at - 3] ?? "";
             tell(ending, id, scene);
             if (scene !== "") PLAY(scene);
@@ -150,7 +156,7 @@ public static class OwnTalkScript
 
         // One that a new map cut short never said that it is over. Its flag goes back, so that the next time is seen to begin.
         const cut = new Set<string>();
-        mapLoaded.on(() => { for (const id of open) cut.add(id); open.clear(); });
+        mapLoaded.on(() => { for (const id of open) cut.add(id); open.clear(); if (asked?.began) asked = null; });
         update.on(() => {
           if (cut.size === 0 || state().mode !== "play") return;
           for (const id of [...cut]) if (open.has(id) || flags.set(all[id].at, 0)) cut.delete(id);
@@ -164,7 +170,6 @@ public static class OwnTalkScript
 
         /** The seconds the game may take until it is in play, and until the conversation begins. */
         const PATIENCE = 10;
-        let asked = "";
 
         /**
          * Starts a conversation with nobody there, in one of the maps chosen for it in the Dialog tab. Answers when it is over
@@ -175,15 +180,17 @@ public static class OwnTalkScript
           const talk = known(id);
           if (!talk) return Promise.resolve("refused" as const);
           if (talk.maps.length === 0) return Promise.resolve(refuse("no map is chosen for it (\"Can start by itself in\" in the Dialog tab)."));
-          if (asked !== "" || open.size > 0) return Promise.resolve(refuse(`"${asked || [...open][0]}" is not over.`));
-          asked = id;
+          if (asked || open.size > 0) return Promise.resolve(refuse(`"${asked?.id ?? [...open][0]}" is not over.`));
+          const mine: Asked = { id, began: false };
+          asked = mine;
           return new Promise((answer) => {
-            let waited = 0, sent = false, began = false;
-            const done = (how: "ended" | "refused") => { wait.off(); asked = ""; answer(how); };
+            let waited = 0, sent = false;
+            const done = (how: "ended" | "refused") => { wait.off(); if (asked === mine) asked = null; answer(how); };
             const wait = update.on((f) => {
               try {
-                if (began) { if (!open.has(id)) done("ended"); return; }
-                if (open.has(id)) { began = true; return; }
+                // (by now another may be asked for)
+                if (asked !== mine) return done("ended");
+                if (mine.began) return;
                 waited += f.dt;
                 if (waited > PATIENCE) {
                   if (sent) flags.set(talk.go, 0);

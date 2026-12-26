@@ -22,6 +22,8 @@ static func kind(path: String) -> String:
 			return "Character"
 		if parts[0] == "prefabs":
 			return "Prefab"
+	if parts.size() == 3 and parts[0] == "actors" and file == "actor.json" and _is_id(parts[1]):
+		return "Actor"
 	if parts[0] != "mod" or parts.size() < 2:
 		return ""
 	if parts.size() == 2:
@@ -45,7 +47,7 @@ static func kind(path: String) -> String:
 	return "TextFile" if ending == "json" or ending in TEXTS else ""
 
 
-## Whether a name is one of a conversation: letters and digits, a letter first (OwnIds.Valid).
+## Whether a name is one of a conversation or an own actor: letters and digits, a letter first (OwnIds.Valid).
 static func _is_id(name: String) -> bool:
 	return name.length() <= 24 and name.is_valid_ascii_identifier() and not name.contains("_")
 

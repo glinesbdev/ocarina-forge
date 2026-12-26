@@ -60,6 +60,7 @@ public static partial class Blocks
             if (item.IsGroup) return item with { Items = [.. item.Children.Select(Test)] };
             string arg = item.Subject is "flag" or "item" or "world" ? change(item.Arg, new InputUse(item.Subject)) : item.Arg;
             if (item.Subject is "map" or "age" or "cutscene" or "area") return item with { Value = change(item.Value, new InputUse(item.Subject)) };
+            if (item.Subject is "event.source" or "event.owner") return item with { Value = change(item.Value, new InputUse("actor")) };
             if (item.Subject is "talk" or "event.talk") return item with { Value = change(item.Value, new InputUse("talk", item.Subject == "talk" ? "open" : "")) };
             if (BlockValues.SlotOf(item.Subject) is not null) return item with { Value = change(item.Value, new InputUse("worn", item.Subject)) };
             return item with { Arg = arg, Value = NeedsNumber(item.Op) ? change(item.Value, item.Subject is "hearts" or "max-hearts" ? hearts : number) : item.Value };
@@ -94,14 +95,15 @@ public static partial class Blocks
     }
 
     /// <summary>
-    /// The rows and rules with the new names of cutscenes or conversations wherever their old ones are: what plays one, waits for
-    /// it to end or tests it, and what a function that plays it is given.
+    /// The blocks with the new names of cutscenes, conversations or actors wherever their old ones are: what waits for one, tests
+    /// it or does something with it, and what a function that does is given.
     /// </summary>
-    /// <param name="kind">The kind of box that holds one (<see cref="InputUse.Kind"/>), and <paramref name="triggers"/> those that wait for one.</param>
+    /// <param name="kind">The kind of box that holds one (<see cref="InputUse.Kind"/>, and of a trigger <see cref="BlockEvent.Arg"/>).</param>
     /// <param name="names">The new name of each, by its old one.</param>
-    static (List<BlockRow> Rows, List<DamageBlock> Rules) WithNames(IReadOnlyList<BlockRow> rows, IReadOnlyList<DamageBlock> rules, string kind,
-        string[] triggers, IReadOnlyDictionary<string, string> names)
+    static BlockFile WithNames(BlockFile kept, string kind, IReadOnlyDictionary<string, string> names)
     {
+        var rows = kept.Rows;
+        bool actors = kind == "actor";
         string New(string text) => names.GetValueOrDefault(text.Trim(), text);
         bool IsOne(string function, string input) => FunctionOf(rows, function) is { } found && UsesOf(found, input, rows).Any(use => use.Kind == kind);
         BlockRow Row(BlockRow row)
@@ -109,25 +111,42 @@ public static partial class Blocks
             // ("the conversation open is none" is that none is open, whatever a conversation is called)
             var made = MapBoxes(row, (text, use) => use.Kind == kind && !(use.Of == "open" && text.Trim() == BlockValues.NoEquipment)
                 || (use.Kind == "passed" && IsOne(use.Of.Split('\n')[0], use.Of.Split('\n')[1])) ? New(text) : text);
-            if (triggers.Contains(row.When.Kind)) made = made with { When = row.When with { Arg = New(row.When.Arg) } };
+            if (BlockEvents.Of(row.When.Kind)?.Arg == kind) made = made with { When = row.When with { Arg = New(row.When.Arg) } };
             if (row.When.Kind == "function" && row.Inputs is { } inputs)
                 made = made with { Inputs = [.. inputs.Select(input => IsOne(row.When.Arg, input.Name) ? input with { Value = New(input.Value) } : input)] };
             return made;
         }
-        return ([.. rows.Select(Row)], [.. rules.Select(rule => ActionsOf(rule) is { } then ? rule with { Then = Row(then).Then } : rule)]);
+        DamageBlock Rule(DamageBlock rule)
+        {
+            if (ActionsOf(rule) is { } then) rule = rule with { Then = Row(then).Then };
+            return actors ? rule with { From = New(rule.From), Target = New(rule.Target) } : rule;
+        }
+        return kept with
+        {
+            Rows = [.. rows.Select(Row)], Rules = [.. kept.AllRules.Select(Rule)],
+            Tunings = actors ? [.. kept.AllTunings.Select(item => item with { Actor = New(item.Actor) })] : kept.Tunings,
+        };
     }
+
+    /// <summary>Whether the mod's blocks name one of these (<see cref="WithNames"/>).</summary>
+    /// <exception cref="InvalidOperationException">The blocks cannot be read.</exception>
+    static bool NamesOne(string projectDir, string kind, string name) => File.Exists(Path(projectDir)) && Read(projectDir) is var kept
+        && !Same(kept, WithNames(kept, kind, new Dictionary<string, string> { [name] = name + "?" }));
+
+    static bool Same(BlockFile one, BlockFile other) =>
+        Serialize(one.Rows, one.AllRules, one.AllTunings) == Serialize(other.Rows, other.AllRules, other.AllTunings);
 
     /// <summary>Has the mod's blocks say a cutscene's new name. True when any of them named it.</summary>
     public static bool RenameCutscene(string projectDir, string from, string to) => from.Trim().Length > 0
-        && RenameIn(projectDir, "cutscene", ["cutscene", "moment"], new Dictionary<string, string> { [from.Trim()] = to.Trim() }) is not null;
+        && RenameIn(projectDir, "cutscene", new Dictionary<string, string> { [from.Trim()] = to.Trim() }) is not null;
 
     /// <summary>Has the mod's blocks say new names (<see cref="WithNames"/>). Null when none of them had an old one.</summary>
-    static BlocksSync? RenameIn(string projectDir, string kind, string[] triggers, IReadOnlyDictionary<string, string> names)
+    static BlocksSync? RenameIn(string projectDir, string kind, IReadOnlyDictionary<string, string> names)
     {
         if (!File.Exists(Path(projectDir))) return null;
         var kept = Read(projectDir);
-        var (rows, rules) = WithNames(kept.Rows, kept.AllRules, kind, triggers, names);
-        return Serialize(rows, rules) == Serialize(kept.Rows, kept.AllRules) ? null : Save(projectDir, rows, rules, kept.AllTunings);
+        var named = WithNames(kept, kind, names);
+        return Same(kept, named) ? null : Save(projectDir, named.Rows, named.AllRules, named.AllTunings);
     }
 
     /// <summary>What a function uses one of its inputs for, each once: in its own boxes, and in those of the functions it passes it on to.</summary>

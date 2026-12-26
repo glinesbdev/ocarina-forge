@@ -7,7 +7,7 @@ namespace OcarinaForge.Generated;
 /// <summary>
 /// Keeps the files of the author's own actors (<see cref="OwnActors"/>) right while the editor is open: writes what the
 /// Inspector sets, as steps to undo, and follows their folders in the FileSystem dock. A folder's name is its actor's id, so
-/// a renamed one takes its placements along, and what still stands for a deleted one is asked about.
+/// a renamed one takes its placements and the rules that name it along, and what still stands for a deleted one is asked about.
 /// </summary>
 [Tool]
 internal partial class OwnActorFiles : Node, ISerializationListener
@@ -157,10 +157,13 @@ internal partial class OwnActorFiles : Node, ISerializationListener
             placed += (_moved.Contains(id) ? ReadAgain(first, scene) : 0)
                 + OwnActorPlaces.Repoint(Project, first, scene, same: true, open) + InBinary(first, scene, open) + InOpen(first, scene);
         // (the names of another actor that is still there are its own)
-        var named = OwnActors.Ids(Project).Contains(old) ? [] : OwnActorPlaces.Names(Project, old);
+        bool gone = !OwnActors.Ids(Project).Contains(old), wrong = false;
+        string rules = gone ? OwnActorPlaces.Follow(Project, old, id, out wrong) : "";
+        var named = gone ? OwnActorPlaces.Names(Project, old) : [];
         Toast($"Your actor {old} is now {id}." + (placed > 0 ? $" {Placements(placed)} went with it." : "")
+            + (rules.Length > 0 ? " " + rules : "")
             + (named.Count > 0 ? $" {string.Join(", ", named)} still say{(named.Count == 1 ? "s" : "")} {old}: choose {id} there." : ""),
-            named.Count > 0 ? EditorToaster.Severity.Warning : EditorToaster.Severity.Info);
+            wrong || named.Count > 0 ? EditorToaster.Severity.Warning : EditorToaster.Severity.Info);
         Scan();
     }
 

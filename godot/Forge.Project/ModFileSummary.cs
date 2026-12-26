@@ -40,6 +40,9 @@ public sealed record ModFileSummary(IReadOnlyList<string> Lines, IReadOnlyList<s
             + (file.Kind == ModFileKind.Look ? "nothing in the game wears this look." : "an export leaves these changes out.");
     }
 
+    /// <summary>What is said of an own actor whose scene is gone.</summary>
+    public static string NoScene(string actor) => $"{OwnActors.Folder}/{actor}/{actor}.tscn is not there, so {actor} cannot be opened or placed in a map.";
+
     static void Tell(string projectDir, ModFile file, DumpFolder? dump, List<string> lines, List<string> problems)
     {
         switch (file.Kind)
@@ -75,6 +78,15 @@ public sealed record ModFileSummary(IReadOnlyList<string> Lines, IReadOnlyList<s
                 var look = ActorLooks.Read(projectDir, file.Name);
                 lines.Add($"How {file.Name} looks: " + (look.Model is { } model ? $"as the game's {model}." : look.Mesh is { } mesh ? $"your own mesh, {mesh.File}."
                     : $"{Count(look.Skin.Count, "picture")} of your own, in {ActorLooks.Folder}/{file.Name}/."));
+                break;
+            case ModFileKind.Actor:
+                var actor = OwnActors.Read(projectDir, file.Name);
+                lines.Add($"An actor of your own, made from the game's {actor.From}. Its name in Blocks and scripts is {file.Name}, as its folder's.");
+                if (actor.Name.Length > 0) lines.Add($"The player reads its name as {actor.Name}.");
+                if (actor.Talk.Length > 0) lines.Add($"Says your conversation {actor.Talk}.");
+                lines.Add("Open its scene and select its root to change it in the Inspector.");
+                lines.Add("Preview: actors of your own were not seen in the game yet.");
+                if (!File.Exists(OwnActors.Disk(projectDir, file.Name, file.Name + ".tscn"))) problems.Add(NoScene(file.Name));
                 break;
             case ModFileKind.Script:
                 TellScript(projectDir, file, lines, problems);

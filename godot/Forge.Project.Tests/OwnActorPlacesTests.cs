@@ -60,6 +60,38 @@ public sealed class OwnActorPlacesTests : IDisposable
         Put("mod/src/full.ts", "spawn('Enemy_M0123abcd_Wolf');");
         Assert.Equal([new("maps/a.tscn", 2)], OwnActorPlaces.Scenes(_root.Path, Wolf));
         Assert.Equal(["mod/src/full.ts", "mod/src/main.ts"], OwnActorPlaces.Names(_root.Path, "Wolf"));
+        // By its colon too, as Longshot finds it.
+        Put("mod/src/colon.ts", "actors.spawn(':Wolf'); actors.spawn(\":WolfCub\");");
+        Assert.Equal(["mod/src/colon.ts", "mod/src/full.ts", "mod/src/main.ts"], OwnActorPlaces.Names(_root.Path, "Wolf"));
+    }
+
+    [Fact]
+    public void TheBlocksFollowItsNewIdOrAreSaidToStillHaveTheOldOne()
+    {
+        Assert.Equal("", OwnActorPlaces.Follow(_root.Path, "Wolf", "Fang", out bool wrong));
+        Assert.False(wrong);
+        Blocks.Save(_root.Path, [Blocks.NewRow("hit", ":Wolf", null) with { Then = [Blocks.Log("x")] }]);
+        Assert.Equal(["a rule in Blocks"], OwnActorPlaces.Names(_root.Path, "Wolf"));
+        Assert.Equal("Your blocks say the new name.", OwnActorPlaces.Follow(_root.Path, "Wolf", "Fang", out wrong));
+        Assert.False(wrong);
+        Assert.Empty(OwnActorPlaces.Names(_root.Path, "Wolf"));
+        Assert.Contains("own(\"Fang\")", File.ReadAllText(Blocks.GeneratedPath(_root.Path)));
+
+        // A script the author changed by hand is not written over: the blocks follow, and it is said.
+        File.AppendAllText(Blocks.GeneratedPath(_root.Path), "// mine\n");
+        Assert.StartsWith("Your blocks say the new name. ", OwnActorPlaces.Follow(_root.Path, "Fang", "Claw", out wrong));
+        Assert.True(wrong);
+        Assert.True(Blocks.NamesOwn(_root.Path, "Claw"));
+
+        // Blocks that cannot be read stay as they are.
+        string file = Path.Combine(ModOverlay.Path(_root.Path), Blocks.Folder, Blocks.FileName), broken = "<<<<<<< " + File.ReadAllText(file);
+        File.WriteAllText(file, broken);
+        Assert.StartsWith("Your blocks still have the old name: ", OwnActorPlaces.Follow(_root.Path, "Claw", "Tail", out wrong));
+        Assert.True(wrong);
+        Assert.Equal(broken, File.ReadAllText(file));
+        Assert.Equal(["a rule in Blocks"], OwnActorPlaces.Names(_root.Path, "Claw"));
+        Assert.Equal("", OwnActorPlaces.Follow(_root.Path, "Cub", "Tail", out wrong));
+        Assert.False(wrong);
     }
 
     [Fact]

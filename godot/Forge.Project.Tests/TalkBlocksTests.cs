@@ -145,14 +145,14 @@ public sealed class TalkBlocksTests : IDisposable
         Talk("Other", "test-field");
         var function = Blocks.NewFunction("tell") with { Inputs = [new BlockInput("which", "")], Then = [Start("{which}"), Say("told {which}")] };
         var next = When("talk-ends", "Lost", Start("Other")) with { And = [new("flag", "Next", "true", "")] };
-        Blocks.Save(Project, [.. OneOfEach(), function, next, When("flag", "Run", new BlockAction("run", Name: "tell", Inputs: new() { ["which"] = "Other" }))]);
+        Blocks.Save(Project, [.. OneOfEach(), function, next, When("flag", "Last", Start("Other")), When("flag", "Run", new BlockAction("run", Name: "tell", Inputs: new() { ["which"] = "Other" }))]);
         var check = ScriptCheck.Run(LongshotFactAttribute.Program(), Project, "local/test");
         Assert.True(check.Ran && check.Ok, string.Join("; ", check.Problems.Select(item => $"{item.File}:{item.Line} {item.Text}")));
         FakeGame.Run(LongshotFactAttribute.Program(), Project, $$"""
             const lost = "{{OwnTalks.Key(Project, "Lost")}}", other = "{{OwnTalks.Key(Project, "Other")}}";
             const begin = async (game, map = "test-field") => {
               game.enterMap(map).setPlayer({ position: { x: 0, y: 0, z: 0 }, life: 12, maxLife: 12 });
-              for (const flag of ["Ask", "Chain", "Look", "Run"]) game.setFlag(flag, 0, { kind: "int" });
+              for (const flag of ["Ask", "Chain", "Look", "Run", "Last"]) game.setFlag(flag, 0, { kind: "int" });
               game.setFlag("Next", false);
               for (const key of [lost, other]) { game.setFlag(`${key}_Go`, false); game.setFlag(`${key}_At`, 0, { kind: "int" }); }
               await game.frames(5);
@@ -191,6 +191,13 @@ public sealed class TalkBlocksTests : IDisposable
                 game.setFlag("Next", true);
                 await flag(game, "Ask");
                 await opens(game, lost);
+                await closes(game, lost);
+                assert.equal(!!game.flag(`${other}_Go`), true, said(game));
+              } },
+              "a flag of its last step starts the next": { fake: true, run: async (game, assert) => {
+                await begin(game);
+                await opens(game, lost);
+                game.setFlag("Last", 1); await game.frames(1);
                 await closes(game, lost);
                 assert.equal(!!game.flag(`${other}_Go`), true, said(game));
               } },

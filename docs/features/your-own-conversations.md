@@ -106,7 +106,7 @@ talks.onEnd("LostSword", ({ cutscene }) => { /* Also when a character said it. *
 | `talks.start(name)` | Starts it where Link is. Tells `"ended"` when it is over, or `"refused"` when it could not start; the log says why: another one is open, the map is not one it can start in, or the game is busy |
 | `talks.running()` | The name of the one that is open, or nothing |
 | `talks.isOpen(name)` | Whether that one is open; without a name, whether any is |
-| `talks.onStart(name, then)`, `talks.onEnd(name, then)` | Calls you as it begins and ends, whoever says it. An empty name is any conversation. The end tells which cutscene follows, if one does |
+| `talks.onStart(name, then)`, `talks.onEnd(name, then)` | Calls you as it begins and ends, whoever says it. An empty name is any conversation. The end tells which cutscene follows, if one does. From `onEnd` you can start the next one, or the same again |
 
 That a "first time" was is kept with the save by another script Forge writes, `mod/src/kept-flags.generated.ts`, together with your [flags kept in the save](flags.md).
 You have nothing to tick for it, and its flag is in no list of flags.

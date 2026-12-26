@@ -51,6 +51,7 @@ public sealed class ModFilesTests : IDisposable
     [InlineData("mod/talks/lost sword.json", ModFileKind.TextFile, "talks/lost sword.json")]
     [InlineData("res://mod/characters/Npc_Mido.edit.json", ModFileKind.Character, "Npc_Mido")]
     [InlineData("looks/Npc_Mido.json", ModFileKind.Look, "Npc_Mido")]
+    [InlineData("actors/PaleWolf/actor.json", ModFileKind.Actor, "PaleWolf")]
     [InlineData("prefabs/lonlon-house.json", ModFileKind.Prefab, "lonlon-house")]
     [InlineData("mod/flags.json", ModFileKind.Flags, "flags.json")]
     [InlineData("mod/texts.json", ModFileKind.Texts, "texts.json")]
@@ -70,7 +71,7 @@ public sealed class ModFilesTests : IDisposable
     {
         var file = ModFiles.Of(path)!;
         Assert.Equal((kind, name), (file.Kind, file.Name));
-        Assert.StartsWith(path.Contains("mod/") ? "mod/" : kind == ModFileKind.Look ? "looks/" : "prefabs/", file.Path);
+        Assert.StartsWith(path.Contains("mod/") ? "mod/" : kind == ModFileKind.Look ? "looks/" : kind == ModFileKind.Actor ? "actors/" : "prefabs/", file.Path);
     }
 
     [Theory]
@@ -81,6 +82,8 @@ public sealed class ModFilesTests : IDisposable
     [InlineData("scripts/tool.ts")]
     [InlineData("mod/picture.png")]
     [InlineData("looks/Npc_Mido/Body_Alb.png")]
+    [InlineData("actors/pale wolf/actor.json")]
+    [InlineData("actors/PaleWolf/notes.json")]
     [InlineData("maps/child/KokiriForest/map.json")]
     public void AnythingElseIsLeftToGodot(string? path) => Assert.Null(ModFiles.Of(path));
 

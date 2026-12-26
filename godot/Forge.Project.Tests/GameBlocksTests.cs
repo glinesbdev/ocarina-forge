@@ -155,6 +155,51 @@ public sealed class GameBlocksTests : IDisposable
         Assert.DoesNotContain("own(", Blocks.Compile([When("hit", "Enemy_Wolfos", Say("x"))]).Whole());
     }
 
+    /// <summary>An own actor's new id goes into every box that holds an actor, and into no other that says the same.</summary>
+    [Fact]
+    public void AnOwnActorsNewIdIsTakenWhereverABoxHoldsAnActorAndNowhereElse()
+    {
+        const string old = ":PaleWolf", other = ":WolfCub";
+        var function = Blocks.NewFunction("make") with
+        {
+            Inputs = [new BlockInput("who", old), new BlockInput("words", old)],
+            Then = [new BlockAction("spawn", Name: "{who}", At: new BlockPlace()), Say("{words}")],
+        };
+        // (each trigger that waits for an actor)
+        string[] waits = [.. BlockEvents.All.Where(item => item.Arg == "actor").Select(item => item.Kind)];
+        Assert.Contains("hit", waits);
+        List<BlockRow> rows =
+        [
+            function, .. waits.Select(kind => When(kind, old, Say(old))),
+            When("map", old, new BlockAction("spawn", Name: old, At: new BlockPlace()), new BlockAction("actor", "health", old, "1", "sub"),
+                new BlockAction("spawn", Name: other, At: new BlockPlace()), new BlockAction("set-flag", Name: old, Number: "1"),
+                new BlockAction("run", Name: "make", Inputs: new() { ["who"] = old, ["words"] = old })) with
+            {
+                And = [new("event.source", "", "eq", old), BlockCondition.Of("any", new("event.owner", "", "ne", old), new("event.owner", "", "ne", other)), new("flag", old, "eq", "1")],
+            },
+        ];
+        var rule = Blocks.NewRule() with { From = old, Target = old, Then = [new BlockAction("spawn", Name: old, At: new BlockPlace())] };
+        Blocks.Save(Project, rows, [rule], [new ActorTuning(old, "attack", "mul", "2"), new ActorTuning(other, "attack", "mul", "2")]);
+        Assert.True(Blocks.NamesOwn(Project, "PaleWolf"));
+        Assert.False(Blocks.NamesOwn(Project, "Pale"));
+
+        Assert.NotNull(Blocks.RenameOwn(Project, "PaleWolf", "Fang"));
+        var kept = Blocks.Read(Project);
+        Assert.Equal([":Fang", old], kept.Rows[0].AllInputs.Select(input => input.Value));
+        Assert.All(kept.Rows.Skip(1).Take(waits.Length), row => Assert.Equal((":Fang", old), (row.When.Arg, row.Then[0].Text)));
+        var last = kept.Rows[^1];
+        Assert.Equal(old, last.When.Arg);
+        Assert.Equal([":Fang", ":Fang", other, old, "make"], last.Then.Select(action => action.Name));
+        Assert.Equal((":Fang", old), (last.Then[4].Inputs!["who"], last.Then[4].Inputs!["words"]));
+        Assert.Equal([":Fang", ":Fang", other, "1"], Blocks.Tests(last.And).Select(test => test.Value));
+        Assert.Equal(old, Blocks.Tests(last.And).Last().Arg);
+        var after = Assert.Single(kept.AllRules);
+        Assert.Equal((":Fang", ":Fang", ":Fang"), (after.From, after.Target, after.AllThen[0].Name));
+        Assert.Equal([":Fang", other], kept.AllTunings.Select(item => item.Actor));
+        Assert.False(Blocks.NamesOwn(Project, "PaleWolf"));
+        Assert.Null(Blocks.RenameOwn(Project, "PaleWolf", "Other"));
+    }
+
     [Fact]
     public void ARuleThatNamesAnAreaBringsItsScript()
     {
