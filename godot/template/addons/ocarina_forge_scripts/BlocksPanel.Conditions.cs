@@ -15,6 +15,7 @@ public partial class BlocksPanel : HSplitContainer
         /// <summary>A group's "any of" / "all of" choice; null for a test.</summary>
         public OptionButton? Group;
         public OptionButton Subject = null!, Op = null!;
+        /// <summary>A test's own; a group has none.</summary>
         public LineEdit Arg = null!, Value = null!;
         public ForgeButton Remove = null!;
     }
@@ -65,7 +66,7 @@ public partial class BlocksPanel : HSplitContainer
                 line.Second.AddChild(new Control { SizeFlagsHorizontal = SizeFlags.ExpandFill });
                 line.Second.AddChild(copy);
                 line.Second.AddChild(remove);
-                view.Ands.Add(new ConditionView { Path = here, Group = group, Subject = group, Op = group, Arg = new LineEdit(), Value = new LineEdit(), Remove = remove });
+                view.Ands.Add(new ConditionView { Path = here, Group = group, Subject = group, Op = group, Remove = remove });
                 BuildConditions(view, at, item.Children, here, depth + 1);
                 continue;
             }

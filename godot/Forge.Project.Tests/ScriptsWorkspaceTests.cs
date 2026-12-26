@@ -140,6 +140,16 @@ public sealed class ScriptsWorkspaceTests : IDisposable
         			return node
         	return null
 
+        func says_empty(blocks):
+        	for node in walk(blocks):
+        		if node is Label and node.text.begins_with("No rows yet") and node.is_visible_in_tree():
+        			return true
+        	return false
+
+        # The Delete buttons of the rows.
+        func rows(blocks):
+        	return walk(blocks).filter(func(node): return node is Button and node.name == "Delete" and node.is_visible_in_tree())
+
         func file_text(name):
         	var path = SRC + "/" + name
         	return FileAccess.get_file_as_string(path) if FileAccess.file_exists(path) else ""
@@ -274,6 +284,25 @@ public sealed class ScriptsWorkspaceTests : IDisposable
         		fail("a script can be deleted while Blocks is shown")
         	if not file_text("main.ts").contains("// typed before blocks"):
         		fail("what was typed was not written before Blocks was shown")
+        	# With no rows the page says what to do: again when it is shown again, and when its last row is taken away.
+        	if not says_empty(blocks):
+        		fail("Blocks does not say that it has no rows")
+        	button.button_pressed = false
+        	await wait(5)
+        	button.button_pressed = true
+        	await wait(5)
+        	if not says_empty(blocks):
+        		fail("Blocks shown again does not say that it has no rows")
+        	for turn in 2:
+        		blocks.find_child("AddRow", true, false).pressed.emit()
+        		await wait(5)
+        		if says_empty(blocks) or rows(blocks).size() != 1:
+        			fail("the new row is not in Blocks")
+        			break
+        		rows(blocks)[0].pressed.emit()
+        		await wait(5)
+        		if not says_empty(blocks) or rows(blocks).size() != 0:
+        			fail("Blocks does not say that its last row is gone")
         	tab.call("AddBlock", "Shop_Flag")
         	await wait(10)
         	var listed = -1

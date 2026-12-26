@@ -241,6 +241,7 @@ public static class ModScripts
     public static List<string> Detect(string code)
     {
         var found = new SortedSet<string>(StringComparer.Ordinal);
+        code = WithoutCameraMoves(code);
         foreach (var (module, always, calls) in Needs)
         {
             if (!Regex.IsMatch(code, $"from\\s+[\"']{Regex.Escape(module)}[\"']")) continue;
@@ -250,6 +251,26 @@ public static class ModScripts
         }
         // A scripted behaviour reads Link's position through the player module, which needs state.read.
         return [.. found];
+    }
+
+    /// <summary>
+    /// The code without <c>setPosition</c> on what <c>camera.override</c> gave: the camera's call has the name of an
+    /// actor's, and needs only what the camera's module always does.
+    /// </summary>
+    static string WithoutCameraMoves(string code)
+    {
+        const string Move = @"\s*[?!]?\.\s*setPosition\b";
+        const string Override = @"\bcamera\s*\.\s*override\s*\([^()]*\)";
+        var names = new HashSet<string>(StringComparer.Ordinal);
+        string held = Override;
+        // (a name can be given on to another: const mine = view)
+        for (int before = -1; before != names.Count;)
+        {
+            before = names.Count;
+            foreach (Match match in Regex.Matches(code, $@"\b(\w+)\s*(?::[^=;\n]+)?=\s*(?:{held})\s*(?:[;,)\n]|$)")) names.Add(match.Groups[1].Value);
+            if (names.Count > 0) held = $@"{Override}|\b(?:{string.Join('|', names)})\b";
+        }
+        return Regex.Replace(code, $"(?:{held}){Move}", "");
     }
 
     /// <summary>What the scripts of the project need, over all of its files.</summary>

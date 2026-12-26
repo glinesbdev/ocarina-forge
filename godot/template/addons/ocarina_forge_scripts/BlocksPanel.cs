@@ -15,8 +15,11 @@ public partial class BlocksPanel : HSplitContainer
     sealed class RowView
     {
         public ForgeCard Panel = null!;
-        public OptionButton Trigger = null!, Op = null!;
-        public LineEdit Arg = null!, Value = null!, Name = null!;
+        public OptionButton Trigger = null!;
+        public LineEdit Arg = null!, Name = null!;
+        /// <summary>What a flag's rule compares the new value with; null for a rule of another kind.</summary>
+        public OptionButton? Op;
+        public LineEdit? Value;
         public List<ConditionView> Ands = [];
         /// <summary>A function's inputs: the name, and what it is when a rule gives none.</summary>
         public List<(LineEdit Name, LineEdit Value)> Inputs = [];
@@ -25,7 +28,6 @@ public partial class BlocksPanel : HSplitContainer
         public ForgeError Error = null!;
         public ForgeButton Up = null!, Down = null!;
         public ForgeButton AddCondition = null!, AddGroup = null!, AddAction = null!;
-        public bool HasIf;
     }
 
     readonly VBoxContainer _list = new() { SizeFlagsHorizontal = SizeFlags.ExpandFill };
@@ -61,11 +63,6 @@ public partial class BlocksPanel : HSplitContainer
     };
     readonly ForgeFooter _footer = new();
     readonly Label _status = ForgeUi.Hint("");
-    readonly Label _empty = new()
-    {
-        Text = "No rows yet. Add a row, or press React with a block next to a flag in a character's Behaviour section on the Character tab.",
-        AutowrapMode = TextServer.AutowrapMode.WordSmart,
-    };
 
     /// <summary>The mod's files were written: a script made or taken away, or a permission added.</summary>
     public event Action? Written;
@@ -318,7 +315,13 @@ public partial class BlocksPanel : HSplitContainer
         _ruleViews.Clear();
         _tuningViews.Clear();
         _list.AddThemeConstantOverride("separation", ForgeUi.Px(ForgeUi.CardGap));
-        if (Cards == 0) _list.AddChild(_empty);
+        // (made anew each time, as the rows are: the loop above frees it)
+        if (Cards == 0)
+            _list.AddChild(new Label
+            {
+                Text = "No rows yet. Add a row, or press React with a block next to a flag in a character's Behaviour section on the Character tab.",
+                AutowrapMode = TextServer.AutowrapMode.WordSmart,
+            });
         for (int i = 0; i < _rows.Count; i++)
         {
             var view = Build(i);
@@ -419,7 +422,6 @@ public partial class BlocksPanel : HSplitContainer
         var row = _rows[at];
         var view = new RowView { Panel = new ForgeCard(row.Name ?? "", true, Blocks.NameOf(row with { Name = null })) { Name = $"Row{at + 1}" } };
         view.Name = view.Panel.NameEdit!;
-        view.HasIf = row.When.Kind == "flag";
 
         view.Up = ForgeUi.Button(ForgeButtonKind.Icon, "", "MoveUp", "Move this rule up", "Up");
         view.Up.Disabled = at == 0;
@@ -452,21 +454,19 @@ public partial class BlocksPanel : HSplitContainer
         view.Panel.Body.AddChild(when);
         if (row.When.Kind == "function") BuildInputs(view, at);
 
-        if (view.HasIf)
+        if (row.When.Kind == "flag")
         {
             var iff = new ForgeRow(ForgeRole.If, "If") { JoinNext = true };
             // (the one thing a flag's rule compares: a word, not a choice of one)
             iff.First.AddChild(new Label { Text = "the new value", TooltipText = Blocks.NewValue.Api, Name = "NewValue" });
             view.Op = Choice(Blocks.Ops.Select(item => item.Words), Math.Max(0, Array.FindIndex(Blocks.Ops, item => item.Op == row.If.Op)), "");
             iff.Second.AddChild(view.Op);
-            view.Value = new LineEdit { Text = row.If.Value, CustomMinimumSize = new Vector2(ForgeUi.Px(90), 0), PlaceholderText = "number" };
+            view.Value = new LineEdit
+            {
+                Text = row.If.Value, CustomMinimumSize = new Vector2(ForgeUi.Px(90), 0), PlaceholderText = "number", Visible = Blocks.NeedsNumber(row.If.Op),
+            };
             iff.Second.AddChild(view.Value);
             view.Panel.Body.AddChild(iff);
-        }
-        else
-        {
-            view.Op = new OptionButton { Visible = false };
-            view.Value = new LineEdit { Visible = false };
         }
 
         BuildConditions(view, at, row.And, [], 0);
@@ -520,20 +520,22 @@ public partial class BlocksPanel : HSplitContainer
         else if (trigger.Arg == "equipment") AttachEquipment(view.Arg, trigger.Arg, () => Commit(at));
         else if (trigger.Arg == "actor")
             FlagSuggest.AttachNames(view.Arg, "ActorList", () => _data.Actors.Select(actor => (actor.Name, actor.Note, false)), () => Try(() => Commit(at)));
-        foreach (var edit in new[] { view.Arg, view.Value, view.Name })
+        foreach (var edit in new[] { view.Arg, view.Value, view.Name }.OfType<LineEdit>())
         {
             edit.TextSubmitted += _ => Try(() => Commit(at));
             edit.FocusExited += () => Try(() => Commit(at));
             edit.TextChanged += _ => Try(() => Preview(at));
             edit.FocusEntered += () => Select(at);
         }
-        view.Op.ItemSelected += _ => Try(() => Commit(at));
-        view.Op.FocusEntered += () => Select(at);
+        if (view.Op is { } compare)
+        {
+            compare.ItemSelected += _ => Try(() => Commit(at));
+            compare.FocusEntered += () => Select(at);
+        }
         view.Panel.GuiInput += input =>
         {
             if (input is InputEventMouseButton { Pressed: true }) Select(at);
         };
-        view.Value.Visible = view.HasIf && Blocks.NeedsNumber(row.If.Op);
         return view;
     }
 
@@ -570,8 +572,8 @@ public partial class BlocksPanel : HSplitContainer
         var view = _views[at];
         var old = _rows[at];
         string kind = Blocks.TriggerKinds[Math.Clamp(view.Trigger.Selected, 0, Blocks.TriggerKinds.Length - 1)].Kind;
-        string op = view.HasIf ? Blocks.Ops[Math.Clamp(view.Op.Selected, 0, Blocks.Ops.Length - 1)].Op : old.If.Op;
-        string value = view.HasIf ? view.Value.Text.Trim() : old.If.Value;
+        string op = view.Op is not null ? Blocks.Ops[Math.Clamp(view.Op.Selected, 0, Blocks.Ops.Length - 1)].Op : old.If.Op;
+        string value = view.Value?.Text.Trim() ?? old.If.Value;
         var ands = old.And;
         foreach (var condition in view.Ands)
             ands = Blocks.ChangeAt(ands, condition.Path, item => condition.Group is { } group
@@ -593,7 +595,7 @@ public partial class BlocksPanel : HSplitContainer
     {
         if (_building || at >= _views.Count || at >= _rows.Count) return;
         var now = Read(at);
-        _views[at].Value.Visible = _views[at].HasIf && Blocks.NeedsNumber(now.If.Op);
+        if (_views[at].Value is { } number) number.Visible = Blocks.NeedsNumber(now.If.Op);
         _views[at].Name.PlaceholderText = Blocks.NameOf(now with { Name = null });
         if (Blocks.Serialize([now]) == Blocks.Serialize([_rows[at]])) return;
         _done.Add(Blocks.Serialize(_rows, _rules, _tunings));
