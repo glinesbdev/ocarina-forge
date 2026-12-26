@@ -20,14 +20,14 @@ public partial class GameLibraryDock : VBoxContainer
     PrefabDock? _buildings;
 
     /// <summary>The dock with its controls. Not in a constructor, which a rebuild of the scripts runs again on this one.</summary>
-    public static GameLibraryDock Make(EditorUndoRedoManager undo)
+    public static GameLibraryDock Make(EditorUndoRedoManager undo, ProjectImport import)
     {
         var dock = new GameLibraryDock { Name = "GameLibrary" };
-        dock.Build(undo);
+        dock.Build(undo, import);
         return dock;
     }
 
-    void Build(EditorUndoRedoManager undo)
+    void Build(EditorUndoRedoManager undo, ProjectImport import)
     {
         _search = new LineEdit { Name = "Search", ClearButtonEnabled = true };
         _search.TextChanged += _ => Find();
@@ -37,7 +37,7 @@ public partial class GameLibraryDock : VBoxContainer
 
         var maps = new VBoxContainer { Name = "Maps" };
         maps.AddChild(Maps = new MapOpenDock { Name = "OpenMap", SizeFlagsVertical = SizeFlags.ExpandFill });
-        maps.AddChild(Add = new MapAddDock { Name = "AddMaps", Maps = Maps });
+        maps.AddChild(Add = new MapAddDock { Name = "AddMaps", Maps = Maps, Import = import });
         _actors = new AssetLibraryDock { UndoRedo = undo };
         _actors.Props.UndoRedo = undo;
         _buildings = new PrefabDock { UndoRedo = undo };

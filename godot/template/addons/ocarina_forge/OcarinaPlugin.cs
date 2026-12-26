@@ -19,6 +19,7 @@ public partial class OcarinaPlugin : EditorPlugin
     ActorInspector? _inspector;
     MapOpenDock? _maps;
     MapAddDock? _add;
+    ProjectImport? _import;
     DialogWorkspace? _dialog;
     /// <summary>The Dialog tab's Game texts page, shown in the Dialog page's place.</summary>
     TextsWorkspace? _texts;
@@ -32,6 +33,7 @@ public partial class OcarinaPlugin : EditorPlugin
         OcarinaForge.Project.AssemblyUnload.Register();
         SceneChanged += ShowClips;
         Callable.From(() => ShowClips(EditorInterface.Singleton.GetEditedSceneRoot())).CallDeferred();
+        AddChild(_import = new ProjectImport { Name = "ProjectImport" });
         var root = new VBoxContainer { Name = "OcarinaForge" };
         var path = new LineEdit { PlaceholderText = "Dump folder" };
         string projectDir = ProjectSettings.GlobalizePath("res://");
@@ -45,8 +47,9 @@ public partial class OcarinaPlugin : EditorPlugin
         {
             request = new ProjectRequest();
         }
-        var button = new Button { Text = "Reimport from dump" };
-        var status = new Label { AutowrapMode = TextServer.AutowrapMode.WordSmart };
+        var button = new Button { Name = "Reimport", Text = "Reimport from dump" };
+        var status = new Label { Name = "ToolStatus", AutowrapMode = TextServer.AutowrapMode.WordSmart };
+        bool reimporting = false;
         var replace = new ConfirmationDialog
         {
             Name = "ConfirmReimport", Title = "Reimport from dump", OkButtonText = "Reimport", DialogAutowrap = true,
@@ -60,6 +63,7 @@ public partial class OcarinaPlugin : EditorPlugin
         };
         button.Pressed += () =>
         {
+            if (reimporting) { _import?.Cancel(); return; }
             // Maps an older Forge wrote, or whose game files differ, are written again without the author's changes.
             var warnings = WrittenScenes.Warnings(projectDir, WrittenScenes.Outdated(projectDir),
                 EditorInterface.Singleton.GetUnsavedScenes());
@@ -69,20 +73,26 @@ public partial class OcarinaPlugin : EditorPlugin
         };
         void Reimport()
         {
+            if (_import is null) return;
             if (_maps?.Busy == true) { status.Text = MapOpenDock.Wait; return; }
-            if (_add?.Busy == true) { status.Text = MapAddDock.Wait; return; }
-            // The asset library writes the same file, so read it again before changing it.
-            request = ManifestStore.LoadRequest(projectDir);
-            request.Dump = path.Text.Trim();
-            ManifestStore.SaveRequest(projectDir, request);
-            status.Text = "Importing. Watch the Output panel. The editor waits until it finishes.";
-            int code = ProjectEmitter.Generate(full: true);
-            status.Text = code == 0
-                ? "Import finished. New files are in FileSystem."
-                : "Import failed. The Output panel has the reason.";
-            var files = EditorInterface.Singleton.GetResourceFilesystem();
-            if (code == 0 && !files.IsScanning()) EditorScanCache.Note(projectDir, text => GD.Print(text));
-            files.Scan();
+            if (Importing()) { status.Text = MapAddDock.Wait; return; }
+            string dump = path.Text.Trim();
+            var again = WrittenScenes.Outdated(projectDir);
+            reimporting = true;
+            button.Text = "Cancel the import";
+            _import.Start("Importing.", () =>
+            {
+                // Other docks write the same file, so it is read again before it is changed.
+                var held = ManifestStore.LoadRequest(projectDir);
+                held.Dump = dump;
+                ManifestStore.SaveRequest(projectDir, held);
+                return new BuildPlan(BuildKind.Rebuild, null, [], []);
+            }, again, text => status.Text = text, (outcome, done) =>
+            {
+                reimporting = false;
+                button.Text = "Reimport from dump";
+                status.Text = done ? "Import finished. New files are in FileSystem." + outcome : outcome;
+            }, full: true);
         }
         root.AddChild(new Label { Text = "Import from the dump" });
         root.AddChild(path);
@@ -90,6 +100,7 @@ public partial class OcarinaPlugin : EditorPlugin
         var text = new Button { Text = "Import game text", Disabled = request.ModelsOnly };
         text.Pressed += () =>
         {
+            if (Importing()) { status.Text = MapAddDock.Wait; return; }
             status.Text = ProjectEmitter.ImportText() == 0
                 ? "Game text is in res://locale."
                 : "Text import failed. The Output panel has the reason.";
@@ -99,6 +110,7 @@ public partial class OcarinaPlugin : EditorPlugin
         var events = new Button { Text = "Import event flows", Disabled = request.ModelsOnly };
         events.Pressed += () =>
         {
+            if (Importing()) { status.Text = MapAddDock.Wait; return; }
             status.Text = ProjectEmitter.ImportEvents() == 0
                 ? "Event scripts are in res://events. Build the project to compile them."
                 : "Event import failed. The Output panel has the reason.";
@@ -121,7 +133,7 @@ public partial class OcarinaPlugin : EditorPlugin
         {
             // Exporting changes how scenes load, which must not happen while loading threads are at work.
             if (_maps?.Busy == true) { status.Text = MapOpenDock.Wait; return; }
-            if (_add?.Busy == true) { status.Text = MapAddDock.Wait; return; }
+            if (Importing()) { status.Text = MapAddDock.Wait; return; }
             string id = modId.Text.Trim();
             if (!LongshotPackage.ValidId(id))
             {
@@ -267,7 +279,7 @@ public partial class OcarinaPlugin : EditorPlugin
         if (!request.ModelsOnly)
         {
             // Beside FileSystem: that is the mod, this is the game.
-            _library = GameLibraryDock.Make(GetUndoRedo());
+            _library = GameLibraryDock.Make(GetUndoRedo(), _import);
             (_maps, _add) = (_library.Maps, _library.Add);
             ShowOnce(AddDock(LibraryTitle, "MeshLibrary", EditorDock.DockSlot.LeftBr, _library));
             AddDock(FlagsTitle, "bool", EditorDock.DockSlot.RightUl, DockScroll.Around(_flags = new FlagDock { Name = "Flags" }));
@@ -533,6 +545,9 @@ public partial class OcarinaPlugin : EditorPlugin
         }
     }
 
+    /// <summary>Whether maps are being added or the project is imported again, which writes what other actions read.</summary>
+    bool Importing() => _import?.Busy == true || _add?.Busy == true;
+
     public override void _ExitTree()
     {
         SceneChanged -= ShowClips;
@@ -542,8 +557,9 @@ public partial class OcarinaPlugin : EditorPlugin
         _tabs = null;
         _maps?.Close();
         _maps = null;
-        _add?.Close();
-        _add = null;
+        _import?.Close();
+        _import?.QueueFree();
+        (_import, _add) = (null, null);
         if (_inspector is not null) RemoveInspectorPlugin(_inspector);
         _inspector = null;
         foreach (var dock in _docks)

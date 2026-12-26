@@ -11,9 +11,12 @@ public static class AstcTranscode
 {
     public const int MaxEdge = 1024;
 
-    public static void Apply(ImportedField field)
+    /// <param name="converting">Told before each texture how many came before it, and of how many.</param>
+    public static void Apply(ImportedField field, Action<int, int>? converting = null)
     {
         var converted = new Dictionary<CompressedTexture, CompressedTexture?>();
+        int textures = converting is null ? 0 : field.Actors.SelectMany(actor => actor.Textures.Values)
+            .Where(image => image.Codec == GpuCodec.Astc).Distinct().Count() + field.TerrainAlbedo.Count;
         foreach (var actor in field.Actors)
         {
             if (actor.Textures.Count == 0) continue;
@@ -22,7 +25,10 @@ public static class AstcTranscode
                 var image = actor.Textures[name];
                 if (image.Codec != GpuCodec.Astc) continue;
                 if (!converted.TryGetValue(image, out var next))
+                {
+                    converting?.Invoke(converted.Count, textures);
                     converted[image] = next = Transcode(image, field.Report);
+                }
                 if (next is null) actor.Textures.Remove(name);
                 else actor.Textures[name] = next;
             }
@@ -34,6 +40,7 @@ public static class AstcTranscode
             for (int i = 0; i < field.TerrainAlbedo.Count; i++)
             {
                 var image = field.TerrainAlbedo[i];
+                converting?.Invoke(converted.Count + i, textures);
                 GD.Print($"terrain albedo {i + 1}/{field.TerrainAlbedo.Count} {image.Name}");
                 var done = image.Codec == GpuCodec.Astc ? Transcode(image, field.Report) : image;
                 if (done is null)

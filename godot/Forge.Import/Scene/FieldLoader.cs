@@ -98,14 +98,17 @@ public static class FieldLoader
         .SelectMany(source => ActorList.Read(dump.ReadByml(source.Path), source.Kind)).ToList();
 
     /// <param name="inProject">Actors whose models need no loading because the project already holds them.</param>
+    /// <param name="reading">
+    /// Told before each model how many came before it, and of how many. Once more when all are read.
+    /// </param>
     public static ImportedField Load(DumpFolder dump, string? banc = null, bool includeAnimations = false,
-        bool rebakeTerrain = false, Func<string, bool>? inProject = null)
+        bool rebakeTerrain = false, Func<string, bool>? inProject = null, Action<int, int>? reading = null)
     {
         string relative = FindBanc(dump, banc)
             ?? throw new ImportException($"placement file is not in this dump: {banc ?? DefaultBanc}");
         var field = new ImportedField { Banc = relative };
         var placements = ReadPlacements(dump, relative);
-        LoadModels(dump, placements, field, includeAnimations, inProject);
+        LoadModels(dump, placements, field, includeAnimations, inProject, reading);
         TryTerrain(dump, relative, placements, field, rebakeTerrain);
         field.Foliage = FoliageLeaves.Load(dump, relative, field.Notes);
         long geom = 0;
@@ -151,8 +154,12 @@ public static class FieldLoader
     }
 
     static void LoadModels(DumpFolder dump, IEnumerable<ActorPlacement> placements, ImportedField field,
-        bool includeAnimations, Func<string, bool>? inProject = null)
+        bool includeAnimations, Func<string, bool>? inProject = null, Action<int, int>? reading = null)
     {
+        var toRead = reading is null ? [] : placements.Where(placement => placement.Draw)
+            .Select(placement => placement.Gyaml).ToHashSet(StringComparer.Ordinal);
+        if (inProject is not null) toRead.RemoveWhere(gyaml => inProject(gyaml));
+        int models = toRead.Count;
         var cache = new Dictionary<string, (string Path, ImportedModel Model)>(StringComparer.Ordinal);
         var texturesByModel = new Dictionary<string, Dictionary<string, CompressedTexture>>(StringComparer.Ordinal);
         var sourcesByModel = new Dictionary<string, Dictionary<string, string>>(StringComparer.Ordinal);
@@ -174,6 +181,7 @@ public static class FieldLoader
             }
             if (!cache.TryGetValue(placement.Gyaml, out var resolved))
             {
+                if (toRead.Remove(placement.Gyaml)) reading?.Invoke(models - toRead.Count - 1, models);
                 var found = ModelLocator.Find(dump, placement.Gyaml, field.Notes);
                 if (found is null)
                 {
@@ -217,6 +225,7 @@ public static class FieldLoader
                 TextureSources = textureSources ?? new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase),
             });
         }
+        reading?.Invoke(models, models);
     }
 
     public static (Dictionary<string, CompressedTexture> Textures, Dictionary<string, string> Sources) ReadTextures(

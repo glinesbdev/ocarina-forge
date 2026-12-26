@@ -7,12 +7,12 @@ namespace OcarinaForge.Generated;
 /// <summary>
 /// The Game Library's "Add maps": lists the maps of the project's dump that the project does not hold, imports
 /// the ones chosen into the open project, and opens the first. It runs the same writer the builder runs in a headless
-/// Godot (<see cref="ProjectEmitter.GenerateSteps"/>), reusing the builder's plan (<see cref="MapAdding"/>) and its
+/// Godot (<see cref="ProjectEmitter.Generate"/>), reusing the builder's plan (<see cref="MapAdding"/>) and its
 /// undo (<see cref="RunJournal"/>), so Cancel puts the project back as it was. What the author saves meanwhile stays.
 /// <para>
-/// The import runs on the editor's own thread, one map at a time, because the writer builds Godot resources and
-/// scenes. The editor is therefore busy while a map is being written, and Cancel takes effect between maps. The
-/// builder alone can compile the addon and take a <c>.nup</c> apart: see docs/features/maps-open-and-add.md.
+/// A Godot of its own does the import (<see cref="ProjectImport"/>), so the editor stays in use and Cancel takes effect
+/// at once. The builder alone can compile the addon and take a <c>.nup</c> apart: see
+/// docs/features/maps-open-and-add.md.
 /// </para>
 /// <para>
 /// Its "New map" makes a map of the user's from one of the game's (<see cref="NewMaps"/>) and imports it the same way.
@@ -25,6 +25,9 @@ public partial class MapAddDock : VBoxContainer
 
     /// <summary>The dock's list of the project's maps, shown again and told to open one when the import ends.</summary>
     public MapOpenDock? Maps { get; set; }
+
+    /// <summary>What imports the maps, which Reimport from dump uses too.</summary>
+    public ProjectImport? Import { get; set; }
 
     ItemList? _list;
     /// <summary>What the library's search box says.</summary>
@@ -40,19 +43,21 @@ public partial class MapAddDock : VBoxContainer
     MapAdding.Offer? _offer;
     DumpFolder? _dump;
     BuildPlan? _plan;
-    IEnumerator<ProjectEmitter.GenerateStep>? _steps;
-    RunJournal? _journal;
-    bool _cancelling;
+    /// <summary>The scene on screen when the import began.</summary>
+    string _shown = "";
     /// <summary>Waiting for the editor to scan the new files before it opens one.</summary>
     string? _opening;
-    IReadOnlyList<string> _replaced = [];
+    /// <summary>What to say once it is open.</summary>
+    string _added = "";
+    /// <summary>Frames to wait before it opens.</summary>
+    int _said;
     LineEdit? _newName;
     OptionButton? _newKind;
     OptionButton? _newFrom;
     Button? _make;
     Label? _newNote;
 
-    public bool Busy => _steps is not null || _opening is not null;
+    public bool Busy => Import?.Busy == true || _opening is not null;
 
     static string ProjectDir => ProjectSettings.GlobalizePath("res://");
 
@@ -87,7 +92,8 @@ public partial class MapAddDock : VBoxContainer
         _add = new Button
         {
             Name = "Add", Text = "Add maps", Disabled = true,
-            TooltipText = "Imports the chosen maps into this project. The editor waits while each map is written.",
+            TooltipText = "Imports the chosen maps into this project. A large map takes some minutes; you can go on "
+                + "working meanwhile.",
         };
         _add.Pressed += Start;
         page.AddChild(_add);
@@ -96,9 +102,9 @@ public partial class MapAddDock : VBoxContainer
         _cancel = new Button
         {
             Name = "Cancel", Text = "Cancel", Visible = false,
-            TooltipText = "Stops after the map being written and puts the project back as it was.",
+            TooltipText = "Stops and puts the project back as it was. What you saved meanwhile stays.",
         };
-        _cancel.Pressed += Cancel;
+        _cancel.Pressed += () => Import?.Cancel();
         AddChild(_cancel);
         _progress = new ProgressBar
         {
@@ -447,40 +453,14 @@ public partial class MapAddDock : VBoxContainer
     {
         if (Busy || _newName is null || _newKind is null || _newFrom is null || _newFrom.Selected < 0) return;
         if (Maps?.Busy == true) { Say(MapOpenDock.Wait); return; }
-        string from = _newFrom.GetItemMetadata(_newFrom.Selected).AsString();
-        try
+        string from = _newFrom.GetItemMetadata(_newFrom.Selected).AsString(), label = _newName.Text;
+        bool blank = _newKind.Selected == 1;
+        string project = ProjectDir;
+        Run($"Making {label.Trim()} from {from}.", [], () =>
         {
-            _journal = RunJournal.Start(ProjectDir, inEditor: true);
-            using var step = RunJournal.Step(ProjectDir);
-            var (entry, bank) = NewMaps.Add(ProjectDir, _newName.Text, from, _newKind.Selected == 1);
-            var dump = NewMaps.Open(ManifestStore.LoadRequest(ProjectDir));
-            var applied = MapAdding.Apply(ProjectDir, dump, [bank], replaceExisting: false);
-            _replaced = [];
-            _added = applied.Added.Select(item => MapPaths.ForBanc(item).Scene).ToArray();
-            _steps = ProjectEmitter.GenerateSteps().GetEnumerator();
-            _cancelling = false;
-            Running(true);
-            Say($"Making {entry.Name} from {from}. The editor waits while it is written.");
-            SetProcess(true);
-        }
-        catch (Exception ex)
-        {
-            _steps = null;
-            _journal?.Rollback();
-            _journal = null;
-            Say(ex.Message);
-        }
-        NewMapReady();
-    }
-
-    /// <summary>
-    /// Stops what is running and puts the project back, for when the editor closes or the addon is switched off.
-    /// </summary>
-    public void Close()
-    {
-        if (_steps is null) return;
-        _cancelling = true;
-        Undo("Stopped.");
+            var (_, bank) = NewMaps.Add(project, label, from, blank);
+            return MapAdding.Apply(project, NewMaps.Open(ManifestStore.LoadRequest(project)), [bank], replaceExisting: false);
+        });
     }
 
     /// <summary>Reads the dump and lists the maps the project lacks.</summary>
@@ -580,38 +560,48 @@ public partial class MapAddDock : VBoxContainer
 
     void Start()
     {
-        if (Busy) return;
+        if (Busy) { Say(Wait); return; }
         if (Maps?.Busy == true) { Say(MapOpenDock.Wait); return; }
         Plan();
         if (_plan is not { Kind: BuildKind.AddMaps } plan || _dump is null || _add is null) return;
         var banks = Selected();
-        try
-        {
-            // Replaced scenes are written over what the editor may hold.
-            if (plan.Replaced.Count > 0) EditorInterface.Singleton.SaveAllScenes();
-            _journal = RunJournal.Start(ProjectDir, inEditor: true);
-            using var step = RunJournal.Step(ProjectDir);
-            var applied = MapAdding.Apply(ProjectDir, _dump, banks, _replace?.ButtonPressed == true);
-            _replaced = applied.Replaced.Select(bank => MapPaths.ForBanc(bank).Scene).ToArray();
-            _added = applied.Added.Select(bank => MapPaths.ForBanc(bank).Scene).ToArray();
-            _steps = ProjectEmitter.GenerateSteps().GetEnumerator();
-        }
-        catch (Exception ex)
-        {
-            _steps = null;
-            _journal?.Rollback();
-            _journal = null;
-            Say(ex.Message);
-            Plan();
-            return;
-        }
-        _cancelling = false;
-        Running(true);
-        Say($"Adding {_added.Count} map version{(_added.Count == 1 ? "" : "s")}. The editor waits while each map is written.");
-        SetProcess(true);
+        string project = ProjectDir;
+        var dump = _dump;
+        bool replace = _replace?.ButtonPressed == true;
+        // Replaced scenes are written over what the editor may hold.
+        if (plan.Replaced.Count > 0) EditorInterface.Singleton.SaveAllScenes();
+        string about = $"Adding {plan.Added.Count} map version{(plan.Added.Count == 1 ? "" : "s")}.";
+        Run(about, plan.Replaced.Select(MapPaths.ForBanc), () => MapAdding.Apply(project, dump, banks, replace));
     }
 
-    IReadOnlyList<string> _added = [];
+    /// <summary>Changes the project's request and has the maps in it imported.</summary>
+    void Run(string about, IEnumerable<MapPaths> again, Func<BuildPlan> change)
+    {
+        if (Import is null) return;
+        _shown = Shown();
+        BuildPlan? plan = null;
+        Import.Start(about, () => plan = change(), again, Follow, (outcome, done) =>
+        {
+            Running(false);
+            // The maps are held now, so they leave the list; or they are offered again.
+            Load();
+            if (done && plan is not null) Finish(plan, outcome);
+            else Say(outcome);
+        });
+        Running(true);
+    }
+
+    static string Shown() => EditorInterface.Singleton.GetEditedSceneRoot()?.SceneFilePath ?? "";
+
+    /// <summary>Shows where the import is, which tells it for every frame.</summary>
+    void Follow(string message)
+    {
+        if (Import is null || _cancel is null || _progress is null) return;
+        _cancel.Disabled = !Import.CanCancel;
+        _progress.Indeterminate = Import.Progress is null;
+        if (Import.Progress is { } part) _progress.Value = 100.0 * part;
+        if (_status?.Text != message) Say(message);
+    }
 
     void Running(bool running)
     {
@@ -624,44 +614,10 @@ public partial class MapAddDock : VBoxContainer
         NewMapReady();
     }
 
-    void Cancel()
-    {
-        if (_steps is null || _cancelling) return;
-        _cancelling = true;
-        if (_cancel is not null) _cancel.Disabled = true;
-        Say("Cancelling. The map being written finishes first, then what was written is removed.");
-    }
-
     public override void _Process(double delta)
     {
-        if (_steps is not null)
-        {
-            if (_cancelling) { Undo("Cancelled."); return; }
-            try
-            {
-                bool more;
-                // What the author saves between two steps is not the build's to undo.
-                using (RunJournal.Step(ProjectDir)) more = _steps.MoveNext();
-                if (more)
-                {
-                    var step = _steps.Current;
-                    if (_progress is not null)
-                    {
-                        _progress.Indeterminate = step.Total <= 0;
-                        _progress.Value = step.Total <= 0 ? 0 : 100.0 * step.Done / step.Total;
-                    }
-                    if (!_cancelling) Say($"{step.Message} ({Math.Min(step.Done + 1, step.Total)} of {step.Total})");
-                }
-                else Finish();
-            }
-            catch (Exception ex)
-            {
-                GD.PushError(ex.ToString());
-                Undo($"Adding maps failed, so the project was put back as it was. {ex.Message}");
-            }
-            return;
-        }
-        if (_opening is not null && !EditorInterface.Singleton.GetResourceFilesystem().IsScanning())
+        // The text that says so is drawn first, as the editor stops while a map opens.
+        if (_opening is not null && _said-- <= 0 && !EditorInterface.Singleton.GetResourceFilesystem().IsScanning())
         {
             string scene = _opening;
             _opening = null;
@@ -669,49 +625,28 @@ public partial class MapAddDock : VBoxContainer
             Maps?.Reload();
             Maps?.OpenScene(scene);
             Plan();
+            Say(_added);
         }
     }
 
-    void Finish()
+    void Finish(BuildPlan plan, string note)
     {
-        _steps?.Dispose();
-        _steps = null;
-        _journal?.Commit();
-        _journal = null;
-        var editor = EditorInterface.Singleton;
-        // A scan under way writes the same file when it ends.
-        if (!editor.GetResourceFilesystem().IsScanning()) EditorScanCache.Note(ProjectDir, text => GD.Print(text));
-        editor.GetResourceFilesystem().Scan();
-        // A scene written again that is open would otherwise go on showing the old one.
-        var open = editor.GetOpenScenes();
-        foreach (string scene in _replaced)
-            if (open.Contains(scene)) editor.ReloadSceneFromPath(scene);
-        string first = _added.FirstOrDefault() ?? "";
-        Running(false);
-        // The maps are held now, so they leave the list.
-        Load();
-        _opening = first.Length > 0 ? first : null;
-        if (_opening is null) SetProcess(false);
-        Say($"Added {_added.Count} map version{(_added.Count == 1 ? "" : "s")}. "
-            + (first.Length > 0 ? "Opening the first one." : ""));
-    }
-
-    /// <summary>Puts the project back as it was, and says why.</summary>
-    void Undo(string why)
-    {
-        _steps?.Dispose();
-        _steps = null;
-        var left = _journal is null ? [] : MapAdding.Undo(ProjectDir, _journal);
-        _journal = null;
-        _cancelling = false;
-        Running(false);
-        SetProcess(false);
-        if (IsInsideTree()) EditorInterface.Singleton.GetResourceFilesystem().Scan();
-        Load();
-        Say(left.Count > 0
-            ? $"{why} {left.Count} files could not be put back; copies are under {Backups.Folder}. See the Output panel."
-            : $"{why} The project is as it was, with what you saved meanwhile.");
-        foreach (string item in left) GD.PushWarning($"Could not undo {item}");
+        // Whoever went on working is not taken to another map.
+        bool worked = Shown() != _shown || EditorInterface.Singleton.GetUnsavedScenes().Length > 0;
+        if (plan.Added.Count > 0 && !worked)
+        {
+            _opening = MapPaths.ForBanc(plan.Added[0]).Scene;
+            _said = 2;
+            SetProcess(true);
+        }
+        else
+        {
+            Maps?.Reload();
+        }
+        Plan();
+        string added = $"Added {plan.Added.Count} map version{(plan.Added.Count == 1 ? "" : "s")}.";
+        _added = added + note;
+        Say($"{added} {(_opening is not null ? "Opening the first one, which stops the editor for a moment." : "Open them from the list above.")}{note}");
     }
 
     void Say(string text)

@@ -108,7 +108,7 @@ public sealed class ProjectUpdateTests : IDisposable
 
         var removed = ProjectUpdate.Plan(dump, project, [Child]);
         Assert.Equal(BuildKind.Blocked, removed.Kind);
-        Assert.Contains("KokiriForest (adult)", removed.Problem);
+        Assert.Contains("Kokiri Forest (adult)", removed.Problem);
 
         var otherDump = DumpFolder.Open(Dump(Path.Combine(root, "other-dump")));
         var moved = ProjectUpdate.Plan(otherDump, project, [Child, Kokiri]);
@@ -284,5 +284,24 @@ public sealed class ProjectUpdateTests : IDisposable
         Build(Child, Adult, Kokiri);
         Assert.Contains("generate map unchanged " + MapPaths.ForBanc(Child).Scene, log);
         Assert.Equal(copies, Kept().Length);
+    }
+
+    /// <summary>The bar of Add maps goes one way, and counts a map that is written again for its new other age.</summary>
+    [GodotFact]
+    public async Task AnImportTellsHowFarItIs()
+    {
+        string root = _root.Path;
+        string dumpPath = Dump(Path.Combine(root, "dump"));
+        string project = Path.Combine(root, "project");
+        Assert.Equal(0, GodotRun.Build(dumpPath, project, [Child, Kokiri], _ => { }));
+        Assert.Equal(new[] { Child }, MapAdding.Apply(project, DumpFolder.Open(dumpPath), [Adult], replaceExisting: true).Replaced);
+
+        string output = await GodotRun.Passes(project, [.. ImportRun.Arguments(project).SkipWhile(argument => argument != "--")]);
+
+        var steps = output.Split('\n').Select(ImportStep.Read).OfType<ImportStep>().ToList();
+        Assert.All(steps.Where(step => step.Message.StartsWith("Hyrule Field", StringComparison.Ordinal)), step => Assert.Equal(2, step.Total));
+        Assert.Equal(steps.Select(step => step.Progress).Order(), steps.Select(step => step.Progress));
+        Assert.All(steps.Where(step => step.Message.Contains("writing", StringComparison.Ordinal)), step => Assert.True(step.Progress < 1));
+        Assert.Contains(steps, step => step is { Done: 1, Message: "Hyrule Field (adult): writing its scenes." });
     }
 }

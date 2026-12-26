@@ -52,7 +52,7 @@ dotnet build godot\viewer\OcarinaForge.Viewer.csproj
 Open `D:\hyrule-field-godot` in the Godot editor to fly the field, or open `scenes/benchmark.tscn`.
 The terrain node rebuilds the texture array when the scene opens.
 An animal scene's Animation panel lists the FSKA clips on its `AnimationPlayer`.
-The dock button **Reimport from dump** runs the same generate.
+The dock button **Reimport from dump** runs the same generate in a Godot of its own, so the editor stays in use.
 `ocarina-forge-godot reimport <projectDir>` does that from the shell.
 `ocarina-forge-godot check <projectDir>` loads the map and the first model and prints bone count.
 A model with clips prints `check clips N`.

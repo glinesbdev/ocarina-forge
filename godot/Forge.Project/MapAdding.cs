@@ -79,8 +79,9 @@ public static class MapAdding
     public static IReadOnlyList<string> Undo(string projectDir, RunJournal journal)
     {
         var now = Held();
-        var left = journal.Rollback();
-        if (now is null || Held() is not { } before) return left;
+        // First and at once, since an option of the export may be changed while the rest is undone.
+        journal.PutBack(ProjectPaths.Disk(projectDir, ProjectPaths.Request));
+        if (now is null || Held() is not { } before) return journal.Rollback();
         before.RemoveActors = now.RemoveActors;
         before.MoveCollision = now.MoveCollision;
         before.CopyCollision = now.CopyCollision;
@@ -88,7 +89,7 @@ public static class MapAdding
         before.ShareNewMaps = now.ShareNewMaps;
         before.ModsFolder = now.ModsFolder;
         ManifestStore.SaveRequest(projectDir, before);
-        return left;
+        return journal.Rollback();
 
         ProjectRequest? Held()
         {

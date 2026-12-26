@@ -1,3 +1,7 @@
+using System.ComponentModel;
+using System.Diagnostics;
+using System.Globalization;
+
 namespace OcarinaForge.Project;
 
 /// <summary>
@@ -14,9 +18,11 @@ public sealed class RunJournal
     /// <summary>Godot's cache. Godot writes it on its own, so new files there are found by comparing.</summary>
     const string Cache = ".godot";
 
-    /// <summary>The projects a build is writing to in this process right now, with how many steps are open.</summary>
-    static readonly Dictionary<string, int> Steps =
-        new(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
+    /// <summary>
+    /// The project the running code is writing to for a build, and the tasks it starts with it. What the author does in
+    /// the editor at the same moment is not the build's.
+    /// </summary>
+    static readonly AsyncLocal<string?> Writer = new();
 
     readonly string _project;
     string Root => Path.Combine(_project, ".ocarina", "run");
@@ -53,43 +59,60 @@ public sealed class RunJournal
         Directory.CreateDirectory(journal.Root);
         File.WriteAllLines(journal.Held, files);
         File.WriteAllLines(journal.HeldFolders, folders);
-        if (inEditor) File.WriteAllText(journal.EditorMark, "");
+        if (inEditor) File.WriteAllText(journal.EditorMark, Mark(Process.GetCurrentProcess()));
         // Last: a journal counts once its lists are complete.
         File.WriteAllText(journal.State, state);
         return journal;
     }
 
     /// <summary>
-    /// Until it is disposed, what this process writes to the project is a build's. A run in the editor opens one round
-    /// each of its steps: what the author saves between them stays when the run is undone. Does nothing without a journal.
+    /// The journal of a run in an editor that crashed or was ended before it could undo the run, or null. A build, and a
+    /// run in another editor that is still open, are not taken for one.
+    /// </summary>
+    public static RunJournal? Unfinished(string projectDir)
+    {
+        var journal = new RunJournal(Path.TrimEndingDirectorySeparator(Path.GetFullPath(projectDir)));
+        if (!File.Exists(journal.State) || !File.Exists(journal.EditorMark)) return null;
+        string mark = File.ReadAllText(journal.EditorMark);
+        // (an earlier Forge left it empty, and what it began may be long past)
+        if (!int.TryParse(mark.Split(' ')[0], NumberStyles.None, CultureInfo.InvariantCulture, out int id)) return null;
+        try
+        {
+            using var editor = Process.GetProcessById(id);
+            return Mark(editor) == mark ? null : journal;
+        }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or Win32Exception)
+        {
+            return journal;
+        }
+    }
+
+    /// <summary>Names a program that runs. Its ID alone may be another's later.</summary>
+    static string Mark(Process process) =>
+        string.Create(CultureInfo.InvariantCulture, $"{process.Id} {process.StartTime.ToUniversalTime().Ticks}");
+
+    /// <summary>
+    /// Until it is disposed, what the calling code writes to the project is a build's, on whichever thread. What the
+    /// author saves meanwhile stays when the run is undone. Does nothing without a journal.
     /// </summary>
     public static IDisposable Step(string projectDir) =>
         new OpenStep(Path.TrimEndingDirectorySeparator(Path.GetFullPath(projectDir)));
 
     sealed class OpenStep : IDisposable
     {
-        string? _project;
+        readonly string? _before = Writer.Value;
 
-        public OpenStep(string project)
-        {
-            _project = project;
-            lock (Steps) Steps[project] = Steps.GetValueOrDefault(project) + 1;
-        }
+        public OpenStep(string project) => Writer.Value = project;
 
-        public void Dispose()
-        {
-            if (_project is not { } project) return;
-            _project = null;
-            lock (Steps)
-                if (--Steps[project] == 0) Steps.Remove(project);
-        }
+        public void Dispose() => Writer.Value = _before;
     }
 
     /// <summary>Whether a write to the project now is the build's own.</summary>
     bool Writes()
     {
         if (!File.Exists(EditorMark)) return true;
-        lock (Steps) return Steps.ContainsKey(_project);
+        return string.Equals(Writer.Value, _project,
+            OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal);
     }
 
     /// <summary>Call before writing, replacing, or deleting a file. Does nothing outside a journalled project.</summary>
@@ -186,7 +209,7 @@ public sealed class RunJournal
         if (failed.Count > 0 && Directory.Exists(Originals))
         {
             string kept = Path.Combine(_project, Backups.Folder,
-                "cancelled-" + DateTime.Now.ToString("yyyyMMdd-HHmmss", System.Globalization.CultureInfo.InvariantCulture));
+                "cancelled-" + DateTime.Now.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture));
             Try(kept, () =>
             {
                 Directory.CreateDirectory(Path.GetDirectoryName(kept)!);
@@ -198,6 +221,17 @@ public sealed class RunJournal
         if (!folders.Contains(".ocarina") && Directory.Exists(own) && !Directory.EnumerateFileSystemEntries(own).Any())
             Try(own, () => Directory.Delete(own), failed);
         return failed;
+    }
+
+    /// <summary>
+    /// Puts one file back now and leaves it out of the rollback, for a file the author may write while the rest is undone.
+    /// </summary>
+    internal void PutBack(string path)
+    {
+        string relative = Relative(Path.GetFullPath(path)), original = Path.Combine(Originals, relative);
+        if (!File.Exists(State) || !File.Exists(original)) return;
+        File.Copy(original, Path.Combine(_project, relative), overwrite: true);
+        File.Delete(original);
     }
 
     void Keep(string full)

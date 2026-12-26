@@ -172,4 +172,32 @@ public sealed class MapAddingTests : IDisposable
         Assert.True(ManifestStore.LoadRequest(project).RemoveActors);
         Assert.False(File.Exists(half));
     }
+
+    [Fact]
+    public void TheNextEditorUndoesWhatACrashCutShort()
+    {
+        var dump = Dump();
+        string project = Project(dump, Child);
+        Assert.Null(RunJournal.Unfinished(project));
+        RunJournal.Start(project, inEditor: true);
+        using (RunJournal.Step(project)) MapAdding.Apply(project, dump, [Kokiri], replaceExisting: false);
+        string mark = Path.Combine(project, ".ocarina", "run", "editor");
+        string own = File.ReadAllText(mark);
+
+        // The editor that began it is this program, which is still there.
+        Assert.Null(RunJournal.Unfinished(project));
+        // An earlier Forge did not say which editor it was.
+        File.WriteAllText(mark, "");
+        Assert.Null(RunJournal.Unfinished(project));
+        // Another program got the ID since.
+        File.WriteAllText(mark, own + "0");
+
+        Assert.Empty(MapAdding.Undo(project, RunJournal.Unfinished(project)!));
+
+        Assert.Equal(new[] { Child }, ManifestStore.LoadRequest(project).SelectedBancs);
+        Assert.Null(RunJournal.Unfinished(project));
+        // A build by the builder is not the editor's to undo.
+        RunJournal.Start(project);
+        Assert.Null(RunJournal.Unfinished(project));
+    }
 }

@@ -29,6 +29,7 @@ public static partial class ProjectEmitter
         var scenes = new Dictionary<string, string>(StringComparer.Ordinal);
         if (actors.Count == 0) return scenes;
         string projectDir = ProjectSettings.GlobalizePath("res://");
+        if (ProjectImport.HeldMeanwhile is { } held) return Imported(actors, held, projectDir);
         // Undone with the maps when one is being added: the list of what the project holds goes back too.
         using var step = RunJournal.Step(projectDir);
         var request = ManifestStore.LoadRequest(projectDir);
@@ -55,6 +56,18 @@ public static partial class ProjectEmitter
             request.LibraryActors.Sort(StringComparer.Ordinal);
             ManifestStore.SaveRequest(projectDir, request);
         }
+        return scenes;
+    }
+
+    /// <summary>
+    /// The model scenes of actors the project held before maps were being added. Another Godot writes the list of what
+    /// the project holds meanwhile, so nothing can be imported, and a model that came with those maps may go again.
+    /// </summary>
+    static Dictionary<string, string> Imported(IReadOnlyList<string> actors, ManifestDocument held, string projectDir)
+    {
+        var scenes = actors.Distinct(StringComparer.Ordinal).ToDictionary(actor => actor, ProjectPaths.ModelScene, StringComparer.Ordinal);
+        if (scenes.Values.Any(scene => !held.Files.ContainsKey(scene) || !File.Exists(ProjectPaths.Disk(projectDir, scene))))
+            throw new InvalidOperationException(MapAddDock.Wait);
         return scenes;
     }
 
