@@ -26,19 +26,31 @@ The same file is copied into every pack that uses it, byte for byte (`LifeParame
 ## Copies of an actor
 
 Found on 2026-12-26 while making [actors of the author's own](../features/your-own-actors.md) with Longshot's `actor()`.
-All 1,769 `Enemy_`, `Npc_`, `Animal_` and `Obj_` actors were declared as copies with every setting their files allow except looks and pictures, and Longshot's builder (nightly-1947) applied them to the game's files without a refusal.
+All 1,769 `Enemy_`, `Npc_`, `Animal_` and `Obj_` actors were declared as copies with every setting their files allow except looks and pictures.
+Longshot's content code (nightly-1947) applied them to the game's files without a refusal, and the packs it wrote were read back.
 None has been seen in the game.
 
 - **Paths a file does not say itself.**
-  Longshot sets a value only at a path the component's own file has, not at one it takes from its `$parent`.
-  So health, drops and schedules can be changed only where the actor's own file, or one it names, says them.
+  Longshot adds a value or a reference that only the file's `$parent` has to the copy (`"LifeParameters/MaxLife"` of `Enemy_Guay`, whose file has no `LifeParameters`), as its content page says.
+  It refuses a path into a list or a group that only the parent has: `DropTableResourceList/0/SubTableList/0/Items/0/DropActorName` of `Enemy_Moblin_Club`, `Enemy_Gibdo` and `Enemy_Dekubaba_Withered`.
+  Two ways round that were tried, and both are written as asked.
+  - A path **through the parent's name**, as through any reference: `DropTableResourceList/0/$parent/SubTableList/0/Items/0/DropActorName` of `Enemy_Gibdo`.
+    The parent's file is copied and changed, and the copy names it as its parent.
+    Values keep the game's types, and Forge uses this one.
+    Longshot's page does not mention it.
+  - The **whole list** as the value of its path.
+    Its whole numbers are then signed ones where the game's (`Type`, `DropCreateCount`) are unsigned, and whether the game reads them was not tried.
+  - The parent has to be in the actor's own pack, and a path goes through four files at most.
+  - The code for this is the same in v4.3.0.
 - **Health** is in `MaxLife` of the LifeParameters and of the `GameActorInfo` row, which agree for every actor.
   Which one the game reads is not known, so a copy gets both.
 - **Attack power** is in a file the GameParameterTable names with a reference.
   Longshot gives a copied file the copy's name only when the table is the copy's own, so it takes two copies: the first gets the table and the changed file, and the second is a copy of the first.
+  From nightly-1992 on, Longshot's `gameParams` (`{ gamebalance_AttackParam: { set: { BaseAttackPower: 16 } } }`) gives a copy its own entry of the table and would replace the first copy.
+  Forge does not use it, as neither v4.3.0 nor nightly-1947 has it, and it was only read, not tried.
 - **Drops** are a list of tables with lists of items; the first table is the usual one.
   Others are for enemies defeated by light or ice.
-  Some have no items of their own (`Enemy_Amos_AlwaysRespawn`, the Gerudo thieves, Gibdos, `Enemy_Moblin_Club`, withered Deku Babas).
+  Some have no items of their own (`Enemy_Amos_AlwaysRespawn`, the Gerudo thieves).
 - **Names.**
   A character's name is `<actor>_Name` in the characters' texts, an enemy's in `ActorMsg/Enemy.msbt`.
   The `ActorName` of the `ActorInfo` row says whose name it is, and a variant names the enemy it is a variant of.
@@ -49,6 +61,7 @@ None has been seen in the game.
 - **Conversations.**
   A character's schedule file has an `OnPlayerTalk` entry in each of its schedules.
   `Npc_Goron_005_Child`, `Npc_Goron_007_Child`, `Npc_Hylia_Soldier_003` and `Npc_Gerudo_008` have none that can be changed.
+  The files of the first three, and the parent of the last one's, are neither in their packs nor by themselves in the RomFS, where Longshot looks for them.
   Some objects and animals have one: gossip stones, tombstones, cows and the blue frog.
 
 ### What comes back after a defeat

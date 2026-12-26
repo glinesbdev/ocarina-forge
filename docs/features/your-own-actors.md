@@ -44,7 +44,7 @@ A closed scene is backed up under `.ocarina/backups/` before Forge changes it.
 Open its scene and select the root.
 The Inspector then has these sections.
 Each row can be undone, and its arrow puts the game's value back.
-A row is there only when the actor it is made from has a value of its own for it; until you set it, it shows the game's.
+A row is there only when the actor it is made from has a value for it that a copy can change; until you set it, it shows the game's.
 
 | Section | Rows |
 |---|---|
@@ -56,7 +56,7 @@ A row is there only when the actor it is made from has a value of its own for it
 | **Conversation** | **Says**: a conversation of your mod, in place of all it says in the game |
 
 - **Name** is there for characters and enemies whose name the player can read, and is the same in every language.
-- **Health** and **Attack power** are there for enemies that have their own.
+- **Health** and **Attack power** are there for those that have them in the game.
 - **Looks like** refuses a model whose skeleton lacks a bone the actor moves, and names the bones.
   The scene shows the chosen model.
 - A look and pictures do not go together: Longshot takes another model or new pictures.

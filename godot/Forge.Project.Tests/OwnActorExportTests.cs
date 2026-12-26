@@ -132,6 +132,27 @@ public sealed class OwnActorExportTests : IDisposable
         Assert.Equal($"ownActorText({{ file: \"ActorMsg/Enemy.msbt\", label: \"{Named("SnowFang", Wolf)}_Name\", text: \"Snow Fang\" }});", lines[2]);
     }
 
+    /// <summary>
+    /// Longshot adds a value only a file's parent has, but cannot go into a parent's list or group. A path through the
+    /// parent's name gives the copy a parent of its own.
+    /// </summary>
+    [Fact]
+    public void WhatOnlyAParentSaysCanBeChangedToo()
+    {
+        var cub = OwnActorFacter.Read(_dump, Cub);
+        Assert.Equal((24, 8, 2), (cub.Health, cub.Attack, cub.DropItems));
+        Make("Pup", Cub, (OwnActorEdits.HealthKey, 60), (OwnActorEdits.AttackKey, 16), (OwnActorEdits.DropsKey, Rupee), (OwnActorEdits.DropCountKey, 3));
+        string[] lines = [.. Module().Split('\n').Where(line => line.StartsWith("ownActor", StringComparison.Ordinal))];
+        Assert.Empty(_warnings);
+        Assert.Contains("Life: { \"LifeParameters/MaxLife\": 60 }", lines[1]);
+        const string attack = "\"$parent/Components/gamebalance_AttackParam", items = "\"DropTableResourceList/0/$parent/SubTableList/0/Items/";
+        Assert.Contains($"{attack}\": \"Work/GameBalance/AttackParam/{Wolf}.game__gamebalance__AttackParam.gyml\"", lines[0]);
+        Assert.Contains($"{attack}/BaseAttackPower\": 16", lines[0]);
+        Assert.Contains($"{attack}\": \"?GameBalance/AttackParam/{Named("PupBase", Cub)}.game__gamebalance__AttackParam.bgyml\"", lines[1]);
+        Assert.Contains($"{items}0/DropCreateCount\": 3", lines[1]);
+        Assert.Contains($"{items}1/DropProbability\": 0", lines[1]);
+    }
+
     [Fact]
     public void TheNameOfAVariantsCopyIsItsOwn()
     {
@@ -197,6 +218,7 @@ public sealed class OwnActorExportTests : IDisposable
         Make("Robin", Girl, (OwnActors.Name, "Robin"), (OwnActors.Talk, "Lost"), (OwnActorEdits.RangeKey, 100));
         Make("SnowFang", Wolf, (OwnActors.Name, "Snow Fang"), (OwnActorEdits.HealthKey, 60), (OwnActorEdits.AttackKey, 16), (OwnActorEdits.DropsKey, Rupee),
             (OwnActorEdits.LookKey, OwnActorEdits.LookNode(ActorLook.None with { Model = Pale })));
+        Make("Pup", Cub, (OwnActorEdits.HealthKey, 60), (OwnActorEdits.AttackKey, 16), (OwnActorEdits.DropsKey, Rupee));
         string source = ModScripts.Path(Project);
         Directory.CreateDirectory(source);
         File.WriteAllText(Path.Combine(source, "main.ts"), "import \"./content.ts\";\n");

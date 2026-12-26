@@ -5,11 +5,12 @@ namespace OcarinaForge.Project.Tests;
 /// <summary>
 /// Two actors of a made-up game with all a copy can have of its own: a character (<c>Npc_Zz_Girl</c>), who can be talked to,
 /// holds something and goes through the ground, and an enemy (<c>Enemy_Zz_Wolf</c>) with health, an attack and drops, which has a
-/// variant of the same model (<c>Enemy_Zz_Wolf_Pale</c>). And what they can hold and drop.
+/// variant of the same model (<c>Enemy_Zz_Wolf_Pale</c>). A third (<c>Enemy_Zz_Cub</c>) says none of that itself: its files are
+/// based on the wolf's. And what they can hold and drop.
 /// </summary>
 static class SyntheticActors
 {
-    public const string Girl = "Npc_Zz_Girl", Wolf = "Enemy_Zz_Wolf", Pale = "Enemy_Zz_Wolf_Pale";
+    public const string Girl = "Npc_Zz_Girl", Wolf = "Enemy_Zz_Wolf", Pale = "Enemy_Zz_Wolf_Pale", Cub = "Enemy_Zz_Cub";
     public const string Rupee = "Obj_Rupee_Red", Basket = "Npc_Equipment_001";
 
     /// <summary>Adds them to a dump, after everything else that writes its texts or its tables.</summary>
@@ -37,34 +38,46 @@ static class SyntheticActors
             ["Phive/Character/Girl_ThroughGround.phive__CharacterControllerParam"] = new() { ["DefaultMoveState"] = "Free" },
             ["Phive/Character/Girl.phive__CharacterControllerParam"] = new() { ["DefaultMoveState"] = "Walk" },
         });
-        foreach (string wolf in new[] { Wolf, Pale })
-            Pack(wolf, "Wolf", new()
+        foreach (string wolf in new[] { Wolf, Pale }) Pack(wolf, "Wolf", Fights(wolf), WolfFiles(wolf));
+        var based = WolfFiles(Wolf);
+        foreach (var (part, wolf) in Fights(Wolf))
+            based[Fights(Cub)[part]] = new() { ["$parent"] = $"Work/{wolf}.gyml" };
+        // Its drops are its own as far as the first table, whose lists are the wolf's.
+        based[Fights(Cub)["DropRef"]]["DropTableResourceList"] = new List<object?> { $"Work/Drop/Table/{Cub}.game__drop__DropTable.gyml" };
+        based[$"Drop/Table/{Cub}.game__drop__DropTable"] = new() { ["$parent"] = $"Work/Drop/Table/{Wolf}.game__drop__DropTable.gyml" };
+        Pack(Cub, "Wolf", Fights(Cub), based);
+
+        static Dictionary<string, string> Fights(string wolf) => new()
+        {
+            ["LifeRef"] = $"Component/Life/{wolf}.engine__component__LifeParam",
+            ["GameParameterTableRef"] = $"Component/GameParameterTable/{wolf}.engine__component__GameParameterTable",
+            ["DropRef"] = $"Component/Drop/{wolf}.game__component__DropParam",
+        };
+
+        static Dictionary<string, Dictionary<string, object?>> WolfFiles(string wolf) => new()
+        {
+            [$"Component/Life/{wolf}.engine__component__LifeParam"] = new() { ["LifeParameters"] = $"Work/Life/LifeParameters/{wolf}.game__life__LifeParameters.gyml" },
+            [$"Life/LifeParameters/{wolf}.game__life__LifeParameters"] = new() { ["MaxLife"] = 24 },
+            [$"Component/GameParameterTable/{wolf}.engine__component__GameParameterTable"] = new()
             {
-                ["LifeRef"] = $"Component/Life/{wolf}.engine__component__LifeParam",
-                ["GameParameterTableRef"] = $"Component/GameParameterTable/{wolf}.engine__component__GameParameterTable",
-                ["DropRef"] = $"Component/Drop/{wolf}.game__component__DropParam",
-            }, new()
-            {
-                [$"Component/Life/{wolf}.engine__component__LifeParam"] = new() { ["LifeParameters"] = $"Work/Life/LifeParameters/{wolf}.game__life__LifeParameters.gyml" },
-                [$"Life/LifeParameters/{wolf}.game__life__LifeParameters"] = new() { ["MaxLife"] = 24 },
-                [$"Component/GameParameterTable/{wolf}.engine__component__GameParameterTable"] = new()
-                {
-                    ["Components"] = new Dictionary<string, object?> { ["gamebalance_AttackParam"] = $"?GameBalance/AttackParam/{wolf}.game__gamebalance__AttackParam.bgyml" },
-                },
-                [$"GameBalance/AttackParam/{wolf}.game__gamebalance__AttackParam"] = new() { ["BaseAttackPower"] = 8 },
-                [$"Component/Drop/{wolf}.game__component__DropParam"] = new() { ["DropTableResourceList"] = new List<object?> { $"Work/Drop/Table/{wolf}.game__drop__DropTable.gyml" } },
-                [$"Drop/Table/{wolf}.game__drop__DropTable"] = new() { ["SubTableList"] = new List<object?> { $"Work/Drop/Sub/{wolf}.game__drop__DropSubTable.gyml" } },
-                [$"Drop/Sub/{wolf}.game__drop__DropSubTable"] = new() { ["Items"] = new List<object?> { Drop(Rupee, 30), Drop(Basket, 70) } },
-            });
+                ["Components"] = new Dictionary<string, object?> { ["gamebalance_AttackParam"] = $"?GameBalance/AttackParam/{wolf}.game__gamebalance__AttackParam.bgyml" },
+            },
+            [$"GameBalance/AttackParam/{wolf}.game__gamebalance__AttackParam"] = new() { ["BaseAttackPower"] = 8 },
+            [$"Component/Drop/{wolf}.game__component__DropParam"] = new() { ["DropTableResourceList"] = new List<object?> { $"Work/Drop/Table/{wolf}.game__drop__DropTable.gyml" } },
+            [$"Drop/Table/{wolf}.game__drop__DropTable"] = new() { ["SubTableList"] = new List<object?> { $"Work/Drop/Sub/{wolf}.game__drop__DropSubTable.gyml" } },
+            [$"Drop/Sub/{wolf}.game__drop__DropSubTable"] = new() { ["Items"] = new List<object?> { Drop(Rupee, 30), Drop(Basket, 70) } },
+        };
+
         Pack(Rupee, "Rupee", [], []);
         Pack(Basket, "Basket", [], []);
 
         Table("ActorInfo", (Girl, new() { ["ActorName"] = Girl, ["ModelProjectName"] = "Girl", ["FmdbName"] = "Girl", ["CalcRadius"] = 60f }),
             (Wolf, new() { ["ActorName"] = Wolf, ["ModelProjectName"] = "Wolf", ["FmdbName"] = "Wolf", ["CalcRadius"] = 80f }),
             (Pale, new() { ["ActorName"] = Wolf, ["ModelProjectName"] = "Wolf", ["FmdbName"] = "Wolf", ["CalcRadius"] = 80f }),
+            (Cub, new() { ["ActorName"] = Cub, ["CalcRadius"] = 80f }),
             (Rupee, new() { ["ModelProjectName"] = "Rupee", ["FmdbName"] = "Rupee" }),
             (Basket, new() { ["ModelProjectName"] = "Basket", ["FmdbName"] = "Basket" }));
-        Table("GameActorInfo", (Girl, new() { ["HasSpeakerName"] = true }), (Wolf, new() { ["MaxLife"] = 24 }), (Pale, new() { ["MaxLife"] = 24 }));
+        Table("GameActorInfo", (Girl, new() { ["HasSpeakerName"] = true }), (Wolf, new() { ["MaxLife"] = 24 }), (Pale, new() { ["MaxLife"] = 24 }), (Cub, new() { ["MaxLife"] = 24 }));
         Put("Mals/USen.Product.110.sarc", SarcArchive.Pack(new Dictionary<string, byte[]>
         {
             ["ActorMsg/Npc.msbt"] = SyntheticMsbt.Write([(Girl + "_Name", "Zuzu"u8.ToArray())]),

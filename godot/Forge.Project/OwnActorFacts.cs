@@ -9,7 +9,9 @@ namespace OcarinaForge.Project;
 /// <param name="Problem">Why no actor can be made from it, or null.</param>
 /// <param name="Name">The name the game shows for it, or empty when it shows none.</param>
 /// <param name="Named">How it is named, or null for an actor whose name the player never reads.</param>
+/// <param name="AttackAt">Where its table of parameters names the file of its attack, as a path of Longshot's.</param>
 /// <param name="DropItems">How many things its first list of drops picks from.</param>
+/// <param name="DropsAt">Where that list is, as a path of Longshot's.</param>
 /// <param name="Drops">What the first of them is, when there is only one and it always falls, with how many.</param>
 /// <param name="Schedules">The schedules in its file, when the player can talk to it: <c>DefaultSchedule</c>, <c>ConditionalSchedule/0</c>.</param>
 /// <param name="Range">How near the player must be for it to be there.</param>
@@ -18,7 +20,7 @@ namespace OcarinaForge.Project;
 /// <param name="Floor">The physics file that keeps a copy on the ground, where its own does not.</param>
 /// <param name="Falls">What is said of a copy that falls through the ground, and that no file of its pack helps, or null.</param>
 public sealed record OwnActorFacts(string From, string? Problem, string Name, OwnActorNaming? Named, int? Health, int? Attack,
-    int? DropItems, (string Actor, int Count)? Drops, IReadOnlyList<string>? Schedules, int? Range, string Right, string Left,
+    string AttackAt, int? DropItems, string DropsAt, (string Actor, int Count)? Drops, IReadOnlyList<string>? Schedules, int? Range, string Right, string Left,
     string? Floor, string? Falls)
 {
     /// <summary>Whether it is a character, who can hold something: only its model says whether it has the hands.</summary>
@@ -38,8 +40,8 @@ public enum OwnActorNaming
 /// <summary>Reads <see cref="OwnActorFacts"/>, each once a session.</summary>
 public static class OwnActorFacter
 {
-    /// <summary>The first list of drops: what falls when it is defeated in the usual way.</summary>
-    internal const string DropItems = "DropTableResourceList/0/SubTableList/0/Items";
+    /// <summary>Files a path of Longshot's goes through, at most, after the component's own.</summary>
+    const int Followed = 4;
 
     const string ThroughGround = "_ThroughGround";
 
@@ -59,7 +61,7 @@ public static class OwnActorFacter
 
     static OwnActorFacts ReadNow(DumpFolder dump, string from)
     {
-        OwnActorFacts None(string why) => new(from, why, "", null, null, null, null, null, null, null, "", "", null, null);
+        OwnActorFacts None(string why) => new(from, why, "", null, null, null, "", null, "", null, null, null, "", "", null, null);
         if (Pack(dump, from) is not { } files) return None($"the game has no actor {from}");
         // The player is no copy of anything: the game makes it, not a map.
         if (from.StartsWith("Player", StringComparison.Ordinal)) return None($"{from} is Link, whom the game makes itself");
@@ -71,15 +73,19 @@ public static class OwnActorFacter
         // share is changed for all of them or for none.
         bool Own(string? reference) => reference is { Length: > 0 } && ActorBehaviour.Member(reference) is var member
             && (files.TryRead(member, out _) || dump.Exists(member));
-        Dictionary<string, object?>? Component(string name, string? says = null) => components.TryGetValue(name + "Ref", out var reference)
-            && Own(reference) && (says is null || Said(files, dump, reference)?.ContainsKey(says) == true) ? ActorFacter.Load(files, dump, reference) : null;
+        Dictionary<string, object?>? Component(string name) => components.TryGetValue(name + "Ref", out var reference) && Own(reference)
+            ? ActorFacter.Load(files, dump, reference) : null;
+        (string Path, object? Value)? Has(string name, string key) => components.TryGetValue(name + "Ref", out var reference) && Own(reference)
+            ? Reach(files, dump, reference, key) : null;
 
-        int? health = facts.TakesDamage && Component("Life", "LifeParameters")?.GetValueOrDefault("LifeParameters") is string life && Own(life) ? facts.MaxLife : null;
-        int? attack = facts.AttackPower is { } power
-            && (Component("GameParameterTable", "Components")?.GetValueOrDefault("Components") as Dictionary<string, object?>)
+        // (a reference only a parent has is added to the copy, so its path is the same)
+        int? health = facts.TakesDamage && Has("Life", "LifeParameters")?.Value is string life && Own(life) ? facts.MaxLife : null;
+        var table = Has("GameParameterTable", "Components");
+        int? attack = facts.AttackPower is { } power && table is not null
+            && (Component("GameParameterTable")?.GetValueOrDefault("Components") as Dictionary<string, object?>)
                 ?.GetValueOrDefault("gamebalance_AttackParam") is string attackFile && Own(attackFile) ? power : null;
 
-        var items = Items(files, dump, components.GetValueOrDefault("DropRef"), Own);
+        var (itemsAt, items) = Items(files, dump, Has("Drop", "DropTableResourceList"));
         (string, int)? drops = items is [var only] && Text(only, "DropActorName") is { Length: > 0 } dropped
             && Number(only.GetValueOrDefault("DropProbability")) >= 100 ? (Named(dropped), (int)Number(only.GetValueOrDefault("DropCreateCount"))) : null;
 
@@ -89,7 +95,7 @@ public static class OwnActorFacter
             : from.StartsWith("Enemy_", StringComparison.Ordinal) ? OwnActorNaming.Enemy : (OwnActorNaming?)null;
         double range = Number(row.GetValueOrDefault("CalcRadius"));
         return new OwnActorFacts(from, null, named is { } kind ? Shown(dump, kind, from, row) : "", named, health, attack,
-            items.Count > 0 ? items.Count : null, drops, Schedules(files, dump, components.GetValueOrDefault("AIScheduleRef"), Own),
+            attack is null ? "" : table!.Value.Path + "/gamebalance_AttackParam", items.Count > 0 ? items.Count : null, itemsAt, drops, Schedules(files, dump, components.GetValueOrDefault("AIScheduleRef"), Own),
             range >= 1 ? (int)Math.Round(range) : null, hands.Right, hands.Left, floor, falls);
     }
 
@@ -142,19 +148,43 @@ public static class OwnActorFacter
         catch (ImportException) { return null; }
     }
 
-    /// <summary>
-    /// The first list of drops, as far as the copy's own files say it (<see cref="Said"/>): not those of <c>Enemy_Gibdo</c>,
-    /// <c>Enemy_Moblin_Club</c> and <c>Enemy_Dekubaba_Withered</c>, which are in the files theirs are based on.
-    /// </summary>
-    static List<Dictionary<string, object?>> Items(SarcArchive files, DumpFolder dump, string? drop, Func<string?, bool> own)
+    /// <summary>The first list of drops, what falls when it is defeated in the usual way, and the path to it.</summary>
+    /// <param name="tables">The component's list of tables.</param>
+    static (string Path, List<Dictionary<string, object?>> Items) Items(SarcArchive files, DumpFolder dump, (string Path, object? Value)? tables)
     {
-        if (First(drop, "DropTableResourceList") is not { } table || First(table, "SubTableList") is not { } part || !own(part)) return [];
-        return (Said(files, dump, part)?.GetValueOrDefault("Items") as List<object?> ?? []).OfType<Dictionary<string, object?>>().ToList();
+        return First(First(tables, "SubTableList"), "Items") is { } items
+            && items.Path.Split('/').Count(part => part is Parent or "0") <= Followed && items.Value is List<object?> list
+                ? (items.Path, [.. list.OfType<Dictionary<string, object?>>()]) : ("", []);
 
-        string? First(string? file, string list) => own(file) && (Said(files, dump, file!)?.GetValueOrDefault(list) as List<object?>)?.FirstOrDefault() is string { Length: > 0 } first ? first : null;
+        // What the first file of a list says at a key.
+        (string Path, object? Value)? First((string Path, object? Value)? list, string key) =>
+            list is { } at && (at.Value as List<object?>)?.FirstOrDefault() is string { Length: > 0 } first && InPack(files, first)
+                && Reach(files, dump, first, key) is { } found ? ($"{at.Path}/0/{found.Path}", found.Value) : null;
     }
 
-    /// <summary>What a file says itself, without what it has from the file it is based on: only that is there for Longshot to change.</summary>
+    const string Parent = "$parent";
+
+    /// <summary>
+    /// Where a file has a key, as a path of Longshot's, and what is there. Longshot adds a value only the parent has to
+    /// the copy, but cannot go into a list or a group only the parent has. The name of the parent is a reference like any
+    /// other, though, so a path goes through it: the copy then gets a parent of its own, with the change in it.
+    /// </summary>
+    static (string Path, object? Value)? Reach(SarcArchive files, DumpFolder dump, string reference, string key)
+    {
+        string path = "";
+        for (int up = 0; up <= Followed && Said(files, dump, reference) is { } said; up++)
+        {
+            if (said.TryGetValue(key, out var value)) return (path + key, value);
+            // (Longshot looks for a parent in the actor's pack alone)
+            if (Text(said, Parent) is not { } parent || !InPack(files, parent)) return null;
+            (path, reference) = ($"{path}{Parent}/", parent);
+        }
+        return null;
+    }
+
+    static bool InPack(SarcArchive files, string reference) => files.TryRead(ActorBehaviour.Member(reference), out _);
+
+    /// <summary>What a file says itself, without what it has from the file it is based on.</summary>
     static Dictionary<string, object?>? Said(SarcArchive files, DumpFolder dump, string reference)
     {
         string member = ActorBehaviour.Member(reference);

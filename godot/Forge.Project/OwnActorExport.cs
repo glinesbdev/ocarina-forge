@@ -16,8 +16,6 @@ public static class OwnActorExport
     /// <summary>The kinds of a thing dropped, as the game's drop tables number them: rupees, and everything else it names an actor for.</summary>
     const uint RupeeDrop = 995674644, ActorDrop = 126134492;
 
-    const string AttackParam = "Components/gamebalance_AttackParam";
-
     /// <summary>The project's own actors that can be made, by their ids. Why another cannot is said, and it is then nowhere in the mod.</summary>
     public static SortedDictionary<string, OwnActor> Usable(DumpFolder dump, string projectDir, ICollection<string>? warnings)
     {
@@ -125,8 +123,8 @@ public static class OwnActorExport
                     taken.Add(first);
                     from = OwnActors.GameName(modId, own with { Id = first });
                     lines.Add($"ownActor({{ id: {Quote(first)}, from: {Quote(own.From)}, components: {{ GameParameterTable: {{ "
-                        + $"{Quote(AttackParam)}: {Quote(table)}, {Quote(AttackParam + "/BaseAttackPower")}: {attack} }} }} }});");
-                    Set(components, "GameParameterTable", AttackParam, $"?GameBalance/AttackParam/{from}.game__gamebalance__AttackParam.bgyml");
+                        + $"{Quote(facts.AttackAt)}: {Quote(table)}, {Quote(facts.AttackAt + "/BaseAttackPower")}: {attack} }} }} }});");
+                    Set(components, "GameParameterTable", facts.AttackAt, $"?GameBalance/AttackParam/{from}.game__gamebalance__AttackParam.bgyml");
                 }
 
             if (edits.Drops.Length > 0)
@@ -135,10 +133,10 @@ public static class OwnActorExport
                 else
                 {
                     for (int item = 0; item < items; item++)
-                        Set(components, "Drop", $"{OwnActorFacter.DropItems}/{item}/DropProbability", item == 0 && edits.Drops != OwnActorEdits.Nothing ? 100 : 0);
+                        Set(components, "Drop", $"{facts.DropsAt}/{item}/DropProbability", item == 0 && edits.Drops != OwnActorEdits.Nothing ? 100 : 0);
                     if (edits.Drops != OwnActorEdits.Nothing)
                     {
-                        string item = OwnActorFacter.DropItems + "/0/";
+                        string item = facts.DropsAt + "/0/";
                         Set(components, "Drop", item + "DropActorName", $"Work/Actor/{edits.Drops}.engine__actor__ActorParam.gyml");
                         Set(components, "Drop", item + "DropCreateCount", edits.DropCount);
                         Set(components, "Drop", item + "Type", edits.Drops.StartsWith("Obj_Rupee_", StringComparison.Ordinal) ? RupeeDrop : ActorDrop);
