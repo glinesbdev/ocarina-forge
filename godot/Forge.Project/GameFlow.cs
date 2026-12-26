@@ -214,6 +214,26 @@ public sealed class GameFlow
         return order;
     }
 
+    /// <summary>
+    /// Where to read some steps from: the entry point <paramref name="kept"/> when it reaches one, else the one that
+    /// comes to one soonest. With the first of them it comes to, or null when no entry point reaches any.
+    /// </summary>
+    public static (string Entry, int Step)? StartFor(Flowchart chart, IReadOnlySet<int> steps, string kept)
+    {
+        var starts = new List<(string Entry, int Step, int After)>();
+        foreach (var point in chart.EntryPoints)
+        {
+            var order = Walk(chart, point.Name);
+            int after = order.FindIndex(steps.Contains);
+            if (after < 0) continue;
+            if (point.Name == kept) return (kept, order[after]);
+            starts.Add((point.Name, order[after], after));
+        }
+        if (starts.Count == 0) return null;
+        var (entry, step, _) = starts.MinBy(start => start.After);
+        return (entry, step);
+    }
+
     /// <summary>The entry points that reach a step: a change to the step shows in each of them.</summary>
     public List<string> Entries(int step)
     {

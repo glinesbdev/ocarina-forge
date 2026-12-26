@@ -488,6 +488,7 @@ public partial class DialogWorkspace
         _done.Add(new Edited(flow.Name, step, was, now));
         _undone.Clear();
         Redraw(step, select(after));
+        KeepStart();
         _status.Text = $"Saved in mod/{Conversations.Folder}/{flow.Name}{Conversations.Suffix}. Export the mod to try it."
             + (notes.Count > 0 ? "\nNotes: " + string.Join("\n", notes) : "");
     }

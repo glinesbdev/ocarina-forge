@@ -167,6 +167,7 @@ public partial class DialogWorkspace
         }
         Conversations.PutText(_project, _flow.Name, card.Name, change);
         RedrawText(card, key);
+        KeepStart();
         _status.Text = $"Saved in mod/{Conversations.Folder}/{_flow.Name}{Conversations.Suffix}. Export the mod to try it. "
             + $"It replaces {key} wherever the game uses it, and drops the game's own tags in it."
             + (sizes.Count > 0 ? "\nNotes: " + string.Join("\n", sizes) : "");

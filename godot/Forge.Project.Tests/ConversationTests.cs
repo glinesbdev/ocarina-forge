@@ -492,6 +492,25 @@ public sealed class ConversationTests : IDisposable
     }
 
     [Fact]
+    public void ReadsAChangeFromTheEntryPointThatComesToItSoonest()
+    {
+        FlowEvent[] events = [Step("One", 1), Step("Two", 2), Step("Three", -1), Step("Else", -1)];
+        var chart = new Flowchart(Name, [], events,
+            [new("Far", 0, []), new("Near", 1, []), new("AlsoNear", 1, []), new("Other", 3, [])]);
+        Assert.Equal(("Near", 2), GameFlow.StartFor(chart, new HashSet<int> { 2 }, ""));
+        // The one kept, while it leads to a change.
+        Assert.Equal(("Far", 2), GameFlow.StartFor(chart, new HashSet<int> { 2 }, "Far"));
+        Assert.Equal(("Near", 2), GameFlow.StartFor(chart, new HashSet<int> { 2 }, "Other"));
+        Assert.Equal(("Near", 2), GameFlow.StartFor(chart, new HashSet<int> { 2 }, "Gone"));
+        // The first change it comes to, of several.
+        Assert.Equal(("Far", 1), GameFlow.StartFor(chart, new HashSet<int> { 1, 2 }, "Far"));
+        // A step the game no longer has.
+        Assert.Null(GameFlow.StartFor(chart, new HashSet<int> { -1 }, ""));
+
+        static ActionEvent Step(string name, int next) => new(name, next, 0, "EventCameraMove", []);
+    }
+
+    [Fact]
     public void FindsACharactersConversations()
     {
         const string actor = "Npc_Test", schedule = "Component/AIScheduleParam/Npc_Test.game__component__AIScheduleParam";

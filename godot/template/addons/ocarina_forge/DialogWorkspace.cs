@@ -137,7 +137,7 @@ public partial class DialogWorkspace : HSplitContainer
         _search.TextSubmitted += _ => Try(Search);
         _mine.Pressed += () => Try(Mine);
         _found.ItemSelected += at => Try(() => Open((int)at));
-        _entries.ItemSelected += _ => Try(ShowCards);
+        _entries.ItemSelected += _ => Try(() => { ShowCards(); KeepStart(); });
         _result.Toggled += _ => Try(() => { CommitEditor(); CommitText(); ShowCards(); });
         _detail.Text = "Click a card to read it.";
     }
@@ -348,16 +348,37 @@ public partial class DialogWorkspace : HSplitContainer
             return;
         }
         foreach (var point in _flow.Chart.EntryPoints) _entries.AddItem(point.Name);
-        // The entry the game starts, else one with a change, else the one for talking.
-        int chosen = Enumerable.Range(0, _entries.ItemCount).FirstOrDefault(i => _entries.GetItemText(i) == entry, -1);
-        var changed = Conversations.Read(_project, name).Edit.Steps.Select(step => _flow.Find(step.Step)).ToHashSet();
-        if (chosen < 0 && changed.Count > 0)
-            chosen = Enumerable.Range(0, _entries.ItemCount).FirstOrDefault(i =>
-                GameFlow.Walk(_flow.Chart, _entries.GetItemText(i)).Any(changed.Contains), -1);
-        if (chosen < 0)
-            chosen = Enumerable.Range(0, _entries.ItemCount).FirstOrDefault(i => _entries.GetItemText(i) == "Talk", 0);
-        _entries.Selected = chosen;
+        // The entry asked for, else the one to see the project's change from, else the one for talking.
+        int chosen = EntryAt(entry);
+        var start = chosen < 0 ? StartFor(Conversations.Read(_project, name).Edit, KeptStart(name)) : null;
+        if (start is { } change) chosen = EntryAt(change.Entry);
+        _entries.Selected = chosen >= 0 ? chosen : Math.Max(0, EntryAt("Talk"));
         ShowCards();
+        if (start is not null) GoToChange(start.Value.Step);
+    }
+
+    int EntryAt(string name) =>
+        Enumerable.Range(0, _entries.ItemCount).FirstOrDefault(i => _entries.GetItemText(i) == name, -1);
+
+    (string Entry, int Step)? StartFor(ConversationEdit edit, string kept) => _flow is null ? null
+        : GameFlow.StartFor(_flow.Chart, edit.Changed.Select(_flow.Find).ToHashSet(), kept);
+
+    // Several entries can lead to one change, so the editor keeps the one the author reads it from.
+    const string Settings = "ocarina_forge", StartSetting = "conversation_start ";
+
+    static string KeptStart(string flow) => EditorInterface.Singleton.GetEditorSettings()
+        .GetProjectMetadata(Settings, StartSetting + flow, "").AsString();
+
+    /// <summary>
+    /// Keeps the entry shown as the one the conversation opens at. One that leads to no change is not kept: a look at
+    /// another part of the conversation does not lose the place.
+    /// </summary>
+    void KeepStart()
+    {
+        if (_flow is null || _edit is null || _entries.Selected < 0) return;
+        string entry = _entries.GetItemText(_entries.Selected);
+        if (StartFor(_edit, entry)?.Entry == entry && KeptStart(_flow.Name) != entry)
+            EditorInterface.Singleton.GetEditorSettings().SetProjectMetadata(Settings, StartSetting + _flow.Name, entry);
     }
 
     void ShowCards()
@@ -478,17 +499,27 @@ public partial class DialogWorkspace : HSplitContainer
     }
 
     /// <summary>Selects the card of a step and scrolls it into view, opening any fold it is in.</summary>
-    async void GoTo(int step)
+    void GoTo(int step)
     {
-        if (!_byStep.TryGetValue(step, out var panel) || !IsInstanceValid(panel))
-        {
-            _status.Text = "That step is not shown.";
-            return;
-        }
+        if (_byStep.TryGetValue(step, out var panel) && IsInstanceValid(panel)) GoTo(panel, Select);
+        else _status.Text = "That step is not shown.";
+    }
+
+    /// <summary>The same for the first of the project's changes at a step, or for the step when only its text is changed.</summary>
+    void GoToChange(int step)
+    {
+        if (_flow is null) return;
+        string name = _flow.Chart.Events[step].Name;
+        if (_changePanels.FirstOrDefault(pair => pair.Value == (name, 0)).Key is { } change) GoTo(change, ChooseChange);
+        else if (_byStep.ContainsKey(step)) GoTo(step);
+    }
+
+    async void GoTo(PanelContainer panel, Action<PanelContainer> select)
+    {
         for (Node? above = panel.GetParent(); above is not null && above != _canvas; above = above.GetParent())
             if (above is Control control && _folds.TryGetValue(control, out var fold))
                 SetFold(control, fold.Toggle, fold.Title, true);
-        Select(panel);
+        select(panel);
         // The folds just opened have no place, and the scroll area no new size, until a frame or two later.
         for (int frame = 0; frame < 2; frame++)
             await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);

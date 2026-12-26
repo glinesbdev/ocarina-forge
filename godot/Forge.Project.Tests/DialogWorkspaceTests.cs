@@ -44,7 +44,9 @@ public sealed class DialogWorkspaceTests : IDisposable
             // Said by an entry point of its own.
             Talk("Else", -1),
         ];
-        return new Flowchart(name, [data, talker], events, [new("Talk", 0, []), new("Later", 7, [])]);
+        // The goodbye is reached from Talk, sooner from Near, and at once from Nearest.
+        return new Flowchart(name, [data, talker], events,
+            [new("Talk", 0, []), new("Later", 7, []), new("Near", 5, []), new("Nearest", 6, [])]);
     }
 
     [GodotFact]
@@ -210,6 +212,7 @@ public sealed class DialogWorkspaceTests : IDisposable
         	await change_a_balloon(dialog)
         	await change_when_searched(dialog)
         	await say_and_set(dialog, list)
+        	await open_at_a_change(dialog, list)
         	await change_game_text(dialog)
         	await list_characters(dialog, lists[0], list)
         	var bottom
@@ -453,7 +456,7 @@ public sealed class DialogWorkspaceTests : IDisposable
         			field = node
         		if node is LineEdit and node.placeholder_text == "Search your flags and the game's":
         			set_box = node
-        		if node is OptionButton and node.item_count == 2 and node.get_item_text(1) == "Later":
+        		if node is OptionButton and node.item_count == 4 and node.get_item_text(1) == "Later":
         			entries = node
         	if also == null or not also.is_visible_in_tree() or set_box.is_visible_in_tree() or entries == null:
         		fail("a new line does not offer to set a flag too, or the entry points are missing")
@@ -520,6 +523,65 @@ public sealed class DialogWorkspaceTests : IDisposable
         	entries.item_selected.emit(0)
         	await wait(5)
         	DirAccess.remove_absolute(ProjectSettings.globalize_path("res://") + "mod/flags.json")
+
+        func write_changes(text):
+        	DirAccess.make_dir_recursive_absolute(edit_file().get_base_dir())
+        	var file = FileAccess.open(edit_file(), FileAccess.WRITE)
+        	file.store_string(text)
+        	file.close()
+
+        # My changes opens a conversation where its change comes soonest, else at the entry point last picked for it,
+        # with the change selected and in view.
+        func open_at_a_change(dialog, list):
+        	var entries
+        	var scroll
+        	var line
+        	for node in walk(dialog):
+        		if node is OptionButton and node.item_count == 4 and node.get_item_text(3) == "Nearest":
+        			entries = node
+        		if node is ScrollContainer and node.get_node_or_null("Pad") != null:
+        			scroll = node
+        		if node is TextEdit and node.placeholder_text.begins_with("What the character says"):
+        			line = node
+        	if entries == null or scroll == null or line == null:
+        		fail("the entry points, the cards or the line's field were not found")
+        		return
+        	var pick = func(name):
+        		for index in entries.item_count:
+        			if entries.get_item_text(index) == name:
+        				entries.select(index)
+        				entries.item_selected.emit(index)
+        		await wait(5)
+        	var opens_at = func(name, what):
+        		button_of(dialog, "My changes").pressed.emit()
+        		await wait(5)
+        		list.item_selected.emit(0)
+        		await wait(5)
+        		if entries.get_item_text(entries.selected) != name:
+        			fail("%s: the conversation opens at %s, not %s" % [what, entries.get_item_text(entries.selected), name])
+        	var line_shown = func(what):
+        		if not line.is_visible_in_tree() or line.text != "So long":
+        			fail(what + ": the change is not selected")
+        		var card
+        		for node in walk(dialog):
+        			if node is Label and node.text == "So long" and node.is_visible_in_tree():
+        				card = node
+        		if card == null or not scroll.get_global_rect().grow(1).encloses(card.get_global_rect()):
+        			fail(what + ": the change is not in view")
+        	write_changes('{"steps": [{"step": "Bye", "changes": [{"say": "So long", "then": "before"}]}]}')
+        	await opens_at.call("Nearest", "with no entry point picked")
+        	line_shown.call("with no entry point picked")
+        	await pick.call("Talk")
+        	await opens_at.call("Talk", "after Talk was picked")
+        	line_shown.call("after Talk was picked")
+        	await pick.call("Later")
+        	await opens_at.call("Talk", "after a look at an entry point without a change")
+        	write_changes('{"steps": [], "texts": [{"step": "Else", "file": "Talk/Test", "label": "Hello", "text": "Other words"}]}')
+        	await opens_at.call("Later", "with only a text of the game's changed")
+        	if panel_of(dialog, "Says", "Else") == null:
+        		fail("the changed text's step is not shown")
+        	DirAccess.remove_absolute(edit_file())
+        	await pick.call("Talk")
 
         # A game line is written over from the card's own fields, and taken back.
         func change_game_text(dialog):

@@ -11,6 +11,8 @@ The tab lists the characters of the open map.
 Or select a character in a map's `Actors` scene and press **Talks of the selected character**: it lists the entry points the character's schedule starts for talking and for coming near, and the states of the story they belong to (the tooltip names them).
 Or enter part of a flow's name and press **Find**; a character's flow usually has the character's name.
 **My changes** lists the flows you changed.
+One opens with your change selected, at the entry point you last picked for it or made a change at.
+Several entry points can lead to the same step: before you picked one, it is the one that comes to your change soonest.
 Events a map's logic or a placement's settings start are not listed under a character.
 
 **Choose a step.**
