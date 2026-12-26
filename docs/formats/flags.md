@@ -83,6 +83,35 @@ Read on 2026-11-30 from `GameDataList.Product.110` of the `v3.2.0` dump.
   That reading has not been checked in a save.
   `MetaData` also holds the save sizes and offsets (`SaveDataSize`, `AllDataSaveSize`).
 
+## What a placement remembers
+
+Read on the dump (2026-12-25) and, for chests, seen in the game.
+The game remembers what Link opened, took or beat by the placement's `Hash`:
+
+| What | Remembered in | A new one needs |
+| --- | --- | --- |
+| Chests (`Obj_TBox_*`) | The struct `IsTreasureBoxOpen`: a bool per chest, a member named by the placement's hash in decimal | A member of its own: Longshot's `{ op: "item", name, from }`, a copy of a game chest's |
+| `Obj_TBox_A_04`, which an event brings in | A `Bool64bitKey` row with the placement's hash | A row of its own |
+| Heart pieces and containers, hearts, rupees, magic jars, arrows, small keys and such lying about | A `Bool64bitKey` row with the placement's hash, `ResetTypeValue` 24, saved | A row of its own |
+| Gold Skulltulas | Such a row, and the struct `IsGoldSkullDead` (`ResetTypeValue` 25, `SaveFileIndex` -1: not saved) | Both |
+| Fairies | A row with `ResetTypeValue` 25 | Nothing: the game's come back too |
+
+- **`IsGet` is not about placements.**
+  Its members are items by name, the ones Link has had, so a new heart piece has no place in it.
+- **Chests, seen in the game on 2026-12-25:** a new chest with a `bool64` flag alone was closed again after a load; with a member of `IsTreasureBoxOpen` it stayed open.
+- The other rows of the table are read from the game's files and have not been seen to hold for a new placement: Preview.
+- `Bool64bitKey` has more keys than the maps have placements; what the rest are is not known.
+- A mod that saves such flags needs `save.flags`, and Longshot then keeps its saves in a folder of their own.
+- A new map copied from one of the game's keeps the hashes of its placements, so a chest opened in one is open in the other.
+
+Forge does this for every placement a map adds (`KeptPlacements`), unless **Comes back after a load** is on for it.
+The builder of `nightly-1947` puts all four kinds of switch in the real list (2026-12-26).
+
+**Icons on the map.**
+A `HeartPieceAnchor` puts a heart piece's icon on the map, and a `MapIconOffsetAnchor` moves the icon of a chest or a gold Skulltula to where Link would look for it.
+A new heart piece works without its anchor and only lacks the icon; a new chest's icon stands where the chest is.
+Read from the placements, not seen in the game.
+
 ## Recovering flag names
 
 The list holds hashes and no names.

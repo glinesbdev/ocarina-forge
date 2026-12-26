@@ -13,9 +13,19 @@ Its `ocarina_params` metadata holds all its settings, as the game has them:
 | `NextStartPosName` | The start point there, by name |
 | `NextEventName` | What plays on arrival. A map's own arrival event may not suit another map; `Dm_SY_BancChangeArrive` is the plain one |
 
-Change a value in the Inspector (Metadata, `ocarina_params`) and export: the mod gets a patch of those settings.
+Select an exit, and the top of the Inspector has lists to choose from:
+
+| List | What it has |
+| --- | --- |
+| **Leads to (child)**, **Leads to (adult)** | The game's maps for that age, and your own [new maps](new-maps.md) |
+| **Start point there** | The start points of the chosen maps by name, those that both maps have first, your new ones too |
+| **Arrival** | What the game plays as he arrives: the plain one first, then every one the game's exits use |
+
+Choosing a map for one age fills in the same place for the other age when that one is empty.
+A yellow line says what is missing: no map, or a start point that the map does not have.
+The export says the same in the Output panel.
+Each choice is one step to undo, and the mod gets a patch of those settings.
 Move the marker to move the exit; its anchors move with it, or move one of them on its own.
-An exit cannot be copied yet (the export warns); move one the map has.
 A deleted marker leaves the exit as the game has it.
 
 **An exit fires where its trigger is, not where the exit stands.**
@@ -23,14 +33,36 @@ The exit is a request for the map change; the player sets it off by walking into
 Forge shows that box as `Trigger_<hash>` under the exit, beside its anchors: it moves with the exit, and it can be moved or scaled on its own (scaling the marker scales the box) to fit where you put the exit.
 A map made by a Forge from before 2026-12-15 has no trigger markers until it is built again; its exits still fire from their triggers where the game has them.
 
+**Add an exit** (Preview: not seen in the game yet):
+
+1. Open the map's scene (under `maps/`) and look at the place it goes.
+2. Press **Add exit** under **Add to the open map** in the OcarinaForge dock.
+   The exit appears under `Exits` where the middle of the view meets the ground, with its box and its two anchors, 13 metres above the ground as most of the game's stand.
+   Or select an exit the map has and press Ctrl+D, which copies all its parts.
+3. Turn and move the exit: its blue arrow (Z) points into the map, and Link walks out the other way, through the box, to `Anchor_FieldDungeonEntranceGo`.
+   Scale `Trigger_Box` to fill the way out, down to the ground.
+4. Choose in the Inspector where it leads.
+5. Rename its node `Exit_<name>`, with a name the map does not have yet.
+   An exit with the name of another is not exported, and the export says so.
+
+A map can have as many as you like, and a [new map](new-maps.md) of your own takes them the same way.
+The mod gets the same placements, links and logic group as one of the game's exits ([what they are](../formats/new-maps.md#new-maps)).
+One thing is left out: most of the game's exits have an anchor that loads the next map as Link comes near, so a new exit may take longer to load.
+
+**Which exits there are.**
+All of the game's changes of map are this one kind: a box that Link walks into, on a road, in a cave mouth or in a dungeon's doorway.
+A house, a shop, a grotto or a hole in the ground is no change of map: its room is in the same map file, somewhere else in it, and a door or hole of another kind takes Link there.
+So a door that leads into another map is made by standing an exit's box in the doorway; a new door into a room of the same map is not something Forge makes yet.
+The last battle's field and the Dream World stages leave without a box, by their own events: copy no exit from there, use **Add exit**.
+
 **Start points** are under `Actors/<area>/StartPoints`, named `Start_` and their name (`Start_Market_Entrance`), or their hash when they have none.
 An exit names one in its `NextStartPosName`.
 Where the player arrives is in the game's start point table (`Banc/BancBasedResource/StartPos.byml.zs`, each map's start points by name, `''` the map's default), so:
 
 - **Move** the marker: the placement moves, and every entry of the table that stood where it stood (often both its name and `''`) moves with it.
-- **Add** one: duplicate a start point's marker (Ctrl+D) and name the copy `Start_<name>`, with a name of letters, digits and underscores the map does not have yet.
+- **Add** one: press **Add start point** under **Add to the open map** in the OcarinaForge dock, or duplicate a start point's marker (Ctrl+D), and name the new one `Start_<name>`, with a name of letters, digits and underscores the map does not have yet.
   The export adds a placement of that name and a table entry.
-  Point an exit at it with `NextStartPosName`.
+  An exit's **Start point there** then lists it once the map is saved.
 
 The table is one whole file, so a moved or added start point puts a copy of the game's file in the mod's `romfs/` (**Use game files where patches cannot** on, a folder for a current build): do not share the mod.
 Another mod with the same file replaces it or is replaced.
@@ -41,5 +73,5 @@ A zone is a `LocationArea` placement: a box that, when the player walks into it,
 The marker's cross spans the box (its scale is half the box's size, seen in the game on 2026-12-17).
 Move or scale the marker and the export moves or sizes the zone; its place is `Location` in the marker's `ocarina_params` (Inspector, Metadata), a row of the game's place table such as `KokiriForest` or a new map's own place (see [New maps](new-maps.md#new-maps), "Its place").
 The card shows on arriving inside a zone as well as on walking into one.
-Copying a zone is not exported yet.
+**Copy** a zone with Ctrl+D: the copy is a zone of its own, with its own size and `Location` (Preview: not seen in the game yet).
 A map made by a Forge from before this has no zone markers until it is built again.

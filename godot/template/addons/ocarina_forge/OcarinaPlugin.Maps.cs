@@ -1,0 +1,27 @@
+using Godot;
+
+namespace OcarinaForge.Generated;
+
+/// <summary>What the maps have besides actors: trigger areas and exits, and what an actor's Inspector says of a map's.</summary>
+public partial class OcarinaPlugin
+{
+    readonly List<EditorInspectorPlugin> _mapInspectors = [];
+
+    void StartMaps()
+    {
+        _mapInspectors.AddRange([new TriggerAreaInspector(), new NewExitInspector { UndoRedo = GetUndoRedo() },
+            new KeptInspector { UndoRedo = GetUndoRedo() }]);
+        foreach (var inspector in _mapInspectors) AddInspectorPlugin(inspector);
+        SceneSaved += MapSaved;
+    }
+
+    void StopMaps()
+    {
+        if (_mapInspectors.Count == 0) return;
+        SceneSaved -= MapSaved;
+        foreach (var inspector in _mapInspectors) RemoveInspectorPlugin(inspector);
+        _mapInspectors.Clear();
+    }
+
+    void MapSaved(string path) => TriggerAreaMaps.Saved(path);
+}

@@ -53,6 +53,11 @@ internal sealed class MapEdits(DumpFolder dump, bool removeActors, bool gameFile
     readonly HashSet<(string Bank, ulong Hash)> _present = [];
     readonly Dictionary<(string Bank, ulong Hash), ActorPlacement> _absent = [];
 
+    readonly HashSet<string> _comesBack = new(StringComparer.Ordinal);
+
+    /// <summary>The placements of the nodes that are to be there again after a load.</summary>
+    public IReadOnlySet<ulong> ComesBack => _comesBack.Where(_placed.ContainsKey).Select(key => _placed[key].Hash).ToHashSet();
+
     public static string Key(Node map, Node node) => $"{map.SceneFilePath}|{map.GetPathTo(node)}";
 
     internal BankChanges Bank(string path)
@@ -132,6 +137,7 @@ internal sealed class MapEdits(DumpFolder dump, bool removeActors, bool gameFile
     /// <summary>Reads what an actor node is linked to and follows.</summary>
     public void Links(Node map, Node node, string path)
     {
+        if (node.GetMeta(KeptPlacements.ComesBackMeta, false).AsBool()) _comesBack.Add(Key(map, node));
         Read(LinkMeta, rail: false);
         Read(RailMeta, rail: true);
 
