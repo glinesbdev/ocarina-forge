@@ -25,6 +25,19 @@ Forge has not checked those meanings.
 Writing: a changed copy keeps every section and the other texts' bytes, replaces texts in `TXT2` by their label's index, and sets the section's size and the file's length (u32 at `+0x12`).
 Encoding every text of the `USen` and `JPja` archives again from what the reader returned gave all 540 message files of each byte for byte (21,138 texts).
 
+## The name over the text box
+
+Read 2026-12-26 from the game's tables; **not seen in the game yet**.
+A name is shown for a speaker when both are so:
+
+- the speaker's row in `RSDB/GameActorInfo` has `HasSpeakerName` true;
+- `ActorMsg/Npc` has the label `<ActorName>_Name`, `ActorName` being that of the speaker's row in `RSDB/ActorInfo`.
+  Several actors share one name that way.
+
+A made-up actor with only the label showed no name in the owner's run of 2026-12-24, as it had neither row.
+Forge's export adds both rows for a name of the author's own, copied from `SystemTextNPC`, an actor the game has only to speak.
+Many of the game's characters have `HasSpeakerName` false, which is why no name shows in their own talks either.
+
 ## The game's UI: layouts and their texts
 
 Read 2026-12-06 from the dump `TheLegendofZeldaOcarinao-cdfd46a54d`.

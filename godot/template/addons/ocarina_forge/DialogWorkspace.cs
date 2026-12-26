@@ -30,6 +30,7 @@ public partial class DialogWorkspace : HSplitContainer, IModFileUser
     readonly Godot.Button _mine = ForgeUi.Button(ForgeButtonKind.Secondary, "My changes", "Edit", "The conversations your project changes", "MyChanges");
     readonly ItemList _found = new() { SizeFlagsVertical = SizeFlags.ExpandFill, AllowReselect = true };
     readonly Label _title = new() { Text = "Choose a conversation on the left." };
+    readonly Label _startsAt = new() { Text = "Starts at" };
     readonly OptionButton _entries = new() { FitToLongestItem = false, ClipText = true, CustomMinimumSize = new Vector2(180, 0) };
     readonly Label _status = new() { AutowrapMode = TextServer.AutowrapMode.WordSmart, CustomMinimumSize = new Vector2(200, 0) };
     readonly VBoxContainer _canvas = new() { SizeFlagsHorizontal = SizeFlags.ShrinkCenter };
@@ -77,6 +78,7 @@ public partial class DialogWorkspace : HSplitContainer, IModFileUser
             "Rename areas and write over the game's screen texts and other texts", "GameTexts");
         texts.Pressed += () => ToTexts?.Invoke();
         left.AddChild(texts);
+        left.AddChild(BuildOwnList());
         var characters = new ForgeCard("Characters in the open map", editable: false) { Name = "Characters" };
         characters.Body.AddChild(_actors);
         characters.Body.AddChild(_refresh);
@@ -89,7 +91,9 @@ public partial class DialogWorkspace : HSplitContainer, IModFileUser
         conversations.Body.AddChild(_found);
         conversations.Fill();
         left.AddChild(conversations);
-        AddChild(left);
+        // (three lists are taller than a small window, and would push the panel at the bottom out of it)
+        (left.SizeFlagsHorizontal, left.SizeFlagsVertical) = (SizeFlags.ExpandFill, SizeFlags.ExpandFill);
+        AddChild(new ScrollContainer { Name = "Lists", HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled, FollowFocus = true }.WithChild(left));
 
         var rest = new HSplitContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
         AddChild(rest);
@@ -99,7 +103,7 @@ public partial class DialogWorkspace : HSplitContainer, IModFileUser
         _title.AddThemeFontSizeOverride("font_size", Math.Max(12, ForgeUi.Px(16)));
         bar.AddChild(_title);
         bar.AddChild(new Control { SizeFlagsHorizontal = SizeFlags.ExpandFill });
-        bar.AddChild(new Label { Text = "Starts at" });
+        bar.AddChild(_startsAt);
         bar.AddChild(_entries);
         var top = new PanelContainer { Name = "TopBar" };
         top.AddThemeStyleboxOverride("panel", ForgeUi.Box(ForgeUi.PanelFill, ForgeUi.Line, pad: ForgeUi.Gap));
@@ -120,6 +124,7 @@ public partial class DialogWorkspace : HSplitContainer, IModFileUser
         right.AddChild(selectedCard);
         BuildEditing(bar, right);
         BuildTexts(right);
+        BuildOwnFields(right);
         Carded(right, _editor, "Your change");
         Carded(right, _gameFlagGroup, "Change this flag");
         Carded(right, _textGroup, "Change this text");
@@ -337,6 +342,7 @@ public partial class DialogWorkspace : HSplitContainer, IModFileUser
     void Open(int at)
     {
         if (at < 0 || at >= _listed.Count) return;
+        LeaveOwn();
         var (name, entry) = _listed[at];
         _flow = GameFlow.Load(Dump(), name, _sources);
         _entries.Clear();
@@ -449,9 +455,10 @@ public partial class DialogWorkspace : HSplitContainer, IModFileUser
             box.AddChild(hidden);
             return box;
         }
-        AddEditing(box, card);
+        if (_own is null) AddEditing(box, card);
+        else AddOwnInsert(box, card);
         StyleInserts(box);
-        box.AddChild(Panel(card));
+        box.AddChild(_own is null ? Panel(card) : OwnPanel(card));
         if (card.Lanes.Count > 0)
         {
             box.AddChild(Wire());

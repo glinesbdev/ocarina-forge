@@ -19,6 +19,7 @@
 - [features/actor-parameters-links-rails.md](features/actor-parameters-links-rails.md): What the Inspector shows of a placed actor: contents, parameters, links, rails and walking them.
 - [features/flags.md](features/flags.md): New flags, and which flag shows an actor.
 - [features/conversations-and-dialog.md](features/conversations-and-dialog.md): Changing the game's conversations in the Dialog tab.
+- [features/your-own-conversations.md](features/your-own-conversations.md): Conversations of your own, with choices, for any character.
 - [features/game-texts.md](features/game-texts.md): Game text, locale files and the Game texts page.
 - [features/event-scripts-and-play.md](features/event-scripts-and-play.md): Event scripts in C# and playing a conversation.
 - [features/scripts.md](features/scripts.md): The Scripts tab.

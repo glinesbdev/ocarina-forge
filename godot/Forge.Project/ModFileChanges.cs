@@ -50,6 +50,7 @@ public static class ModFileChanges
         if (ScriptImports.Follow(projectDir, followed) is { Count: > 0 } changed)
             outcome.Done.Add($"The imports in {string.Join(", ", changed)} follow the new {(files.Count == 1 ? "name" : "names")}.");
         WriteAgain(projectDir, forges.Select(file => file.From), outcome);
+        OwnTalkUsers.Moved(projectDir, others, outcome);
 
         foreach (var (from, to) in others)
         {
@@ -77,6 +78,8 @@ public static class ModFileChanges
                     return "The game runs it as before, but the Scripts tab lists only the scripts directly in mod/src, and only those tick the permissions they need.";
                 case ModFileKind.Conversation when now?.Kind != ModFileKind.Conversation:
                     return $"Forge reads a conversation's changes only from {mod}{Conversations.Folder}/<conversation>{Conversations.Suffix}, so an export leaves these out.";
+                case ModFileKind.Talk when now?.Kind != ModFileKind.Talk:
+                    return $"Forge reads your own conversations only from {mod}{OwnTalks.Folder}/<name>{OwnTalks.Suffix}, {OwnTalkUsers.NameRule}, so an export leaves this one out.";
                 case ModFileKind.Character when now?.Kind != ModFileKind.Character:
                     return $"Forge reads a character's changes only from {mod}{CharacterEdits.Folder}/<actor>{CharacterEdits.Suffix}, so an export leaves these out.";
                 case ModFileKind.Look when now?.Kind != ModFileKind.Look:
@@ -117,6 +120,7 @@ public static class ModFileChanges
         if (changed.Count > 0) outcome.Done.Add($"{string.Join(", ", changed)} no longer {(changed.Count == 1 ? "imports" : "import")} what was deleted.");
         foreach (string name in broken)
             outcome.Add(Missing, mod + name);
+        OwnTalkUsers.Deleted(projectDir, gone, outcome);
         if (ModScripts.EntryOf(projectDir) is { } entry && Gone(mod + entry) && ModScripts.Files(projectDir).Count > 0)
             outcome.Add($"The game starts your mod's scripts at {entry}, so without it none of them run.", mod + entry);
         return outcome;
@@ -141,6 +145,8 @@ public static class ModFileChanges
             project => Cutscenes.Read(project).Scenes.Count > 0 && Cutscenes.Refresh(project, needed: true)),
         new(TriggerAreas.Generated, "maps' trigger areas", "take the areas out of the maps",
             project => TriggerAreas.Read(project).Count > 0 && TriggerAreas.Refresh(project, needed: true)),
+        new(OwnTalks.Generated, "conversations", "delete the files in mod/talks",
+            project => OwnTalks.Ids(project).Count > 0 && OwnTalkScript.Refresh(project, needed: true)),
     ];
 
     /// <summary>The script that is written with this one: a helper goes with the script that imports it.</summary>
@@ -194,6 +200,7 @@ public static class ModFileChanges
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { problems.Add($"{now}: {ex.Message}"); }
         }
         ScriptImports.Follow(projectDir, moved);
+        if (moved.Values.Any(was => OwnTalks.IdOf(was) is not null)) OwnTalkScript.Refresh(projectDir);
         return (done, problems);
     }
 }

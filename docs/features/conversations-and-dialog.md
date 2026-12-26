@@ -1,5 +1,8 @@
 # Conversations and dialog
 
+This page is about changing what the game's conversations say.
+To make one of your own, with questions and answers, see [Your own conversations](your-own-conversations.md).
+
 ### Conversations
 
 The [**Dialog** tab](#the-dialog-tab) adds and replaces a character's lines, and has a conversation check and set your [flags](flags.md#flags).
@@ -57,15 +60,15 @@ So:
 | Any change to 291 of the game's 640 conversations | They have no check for the patch to use. The tab says so |
 | Lines in 60 of the other 349 | No talk step in them can be copied. Changes there can only set flags |
 | Setting flags in 25 of the 349 | They have no action that sets one |
-| New answers to choose from, or a new question | A patch adds no question. A line put in place of a question keeps the game's answers |
+| New answers to choose from, or a new question | A patch adds no question. A line put in place of a question keeps the game's answers. [A conversation of your own](your-own-conversations.md) has them |
 | Checking a number flag or the game's expressions, or giving an item | A patch adds only the on/off check, and no new action or character |
 | Skipping a step with several ways on | Put the change before it, or end the conversation there |
-| A conversation of your own | New events and their triggers are not built yet |
 
 Only a changed or new flow file could do these.
-Forge writes game files where [patches cannot](export.md#changes-a-patch-cannot-say), and it can write a flow file, but **only for the [Cutscenes tab](cutscenes.md#the-cutscenes-tab)'s own events**, so this option adds nothing for conversations.
+Forge writes game files where [patches cannot](export.md#changes-a-patch-cannot-say), and it can write a flow file, but only for events that are new: the [Cutscenes tab](cutscenes.md#the-cutscenes-tab)'s and [your own conversations](your-own-conversations.md).
+So where a patch is not enough, make a conversation of your own and give it to the character.
 
-**Flags set this way last until the game quits**, like every flag a mod adds.
+**Flags set this way last until the game quits**, unless the flag is kept in the save ([Project flags](flags.md#flags)).
 A conversation that sets one of the game's own flags changes the story or the save; the tab and the export warn.
 A flag a conversation sets can show or hide actors at once ([Flags](flags.md#flags)).
 Mods for older builds (`mod.json`) get no conversation changes.
@@ -91,6 +94,8 @@ As the tab is shown, Forge looks at the actors of the scene open in the editor (
 Choosing one lists its conversations and opens the first.
 The schedules are read in the background, so the editor stays usable; the list is made again when another scene is open, or with **Look in the open map again** (after adding or removing actors).
 A character the game starts no conversation for, or whose conversation is not in its schedule, is not listed; search for its flow by name.
+
+**Your conversations**, first on the left, are [the ones you make yourself](your-own-conversations.md); they open in the same cards.
 
 Choose a conversation on the left (a character of the map, the selected character's, a search by flow name, or **My changes**) and the entry it starts at from the top.
 **Changing a line or setting a flag.**
@@ -134,7 +139,7 @@ It adds a change of yours in place of the game's step that sets the same flag th
 A step that already has a change that always happens takes no second one: set that change's **After it** to "In place of the game's step".
 A game step cannot be skipped without setting something, since a change must say a line or set a flag.
 
-Not in the tab yet: number flags, new questions, and changing a game line in place (a change is added before it; use **After it: in place of the game's step** to replace).
+Not in the tab yet for the game's conversations: number flags, new questions, and changing a game line in place (a change is added before it; use **After it: in place of the game's step** to replace).
 There is no "play from here": Longshot cannot reload a mod in a running game.
 The design is in [dialogue-editors.md](../research/dialogue-editors.md#design-draft-the-dialog-tab-2026-12-01-for-review-nothing-built).
 

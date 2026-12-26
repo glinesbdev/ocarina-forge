@@ -2,8 +2,8 @@ namespace OcarinaForge.Project;
 
 public static partial class ModParts
 {
-    // (the conversations go in by ModOverlay: they read and add flags, and give way to the author's own flow patches)
-    static readonly IModPart[] Dialogue = [new TextsPart()];
+    // (the changed conversations of the game go in by ModOverlay: they read and add flags, and give way to the author's own flow patches)
+    static readonly IModPart[] Dialogue = [new TextsPart(), new OwnTalkExport()];
 }
 
 /// <summary>The Game texts page's words over the game's own texts (an area's name, a screen's text).</summary>

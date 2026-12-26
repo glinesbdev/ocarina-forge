@@ -3,11 +3,11 @@ using OcarinaForge.Project;
 
 namespace OcarinaForge.Generated;
 
-/// <summary>"Mod Script..." under Create New in the FileSystem dock's menu, for the mod's folders and the project's own.</summary>
+/// <summary>"Mod Script..." and "Conversation..." under Create New in the FileSystem dock's menu, for the mod's folders and the project's own.</summary>
 [Tool]
 internal partial class ModFileMenu : EditorContextMenuPlugin
 {
-    const string Item = "Mod Script...";
+    const string Item = "Mod Script...", Talk = "Conversation...";
 
     public override void _PopupMenu(string[] paths)
     {
@@ -16,7 +16,10 @@ internal partial class ModFileMenu : EditorContextMenuPlugin
         if (folder != "res://" && !folder.StartsWith($"res://{ModOverlay.Folder}/", StringComparison.Ordinal)) return;
         AddContextMenuItem(Item, new Callable(this, MethodName.Ask),
             ResourceLoader.Load<Texture2D>("res://addons/ocarina_forge/files/script.svg"));
+        AddContextMenuItem(Talk, new Callable(this, MethodName.AskTalk), ResourceLoader.Load<Texture2D>("res://addons/ocarina_forge/files/talk.svg"));
     }
+
+    void AskTalk(string[] _) => NewTalkDialog.Ask();
 
     void Ask(string[] _)
     {

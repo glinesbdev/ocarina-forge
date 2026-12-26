@@ -47,6 +47,8 @@ public sealed class ModFilesTests : IDisposable
 
     [Theory]
     [InlineData("mod/flows/Npc_Kokiri_Saria_Child.edit.json", ModFileKind.Conversation, "Npc_Kokiri_Saria_Child")]
+    [InlineData("mod/talks/LostSword.json", ModFileKind.Talk, "LostSword")]
+    [InlineData("mod/talks/lost sword.json", ModFileKind.TextFile, "talks/lost sword.json")]
     [InlineData("res://mod/characters/Npc_Mido.edit.json", ModFileKind.Character, "Npc_Mido")]
     [InlineData("looks/Npc_Mido.json", ModFileKind.Look, "Npc_Mido")]
     [InlineData("prefabs/lonlon-house.json", ModFileKind.Prefab, "lonlon-house")]

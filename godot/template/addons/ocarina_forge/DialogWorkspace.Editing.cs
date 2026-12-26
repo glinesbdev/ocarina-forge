@@ -272,6 +272,7 @@ public partial class DialogWorkspace
     /// <summary>A conversation's file was changed by something else than this tab: the open one is read again, once what is typed is kept.</summary>
     void IModFileUser.ModFileChanged(string path)
     {
+        if (OwnFileChanged(path)) return;
         if (ModFiles.Of(path) is not { Kind: ModFileKind.Conversation } changed || !_files.TryGetValue(changed.Name, out var file) || !file.Changed) return;
         if (_flow?.Name == changed.Name) ModFileWatch.Leave(this);
         if (!file.Changed) return;
@@ -552,6 +553,7 @@ public partial class DialogWorkspace
     /// <summary>Takes back the last change, or does again the last one taken back.</summary>
     void Step(List<Edited> from, List<Edited> to, bool undo)
     {
+        if (_own is not null) { StepOwn(undo); return; }
         if (from.Count == 0 || _flow is null) return;
         var item = from[^1];
         if (FileOf(item.Flow).Changed)
@@ -569,6 +571,7 @@ public partial class DialogWorkspace
 
     void EnableUndo()
     {
+        if (_own is not null) { EnableOwnUndo(); return; }
         _undo.Disabled = _done.Count == 0;
         _redo.Disabled = _undone.Count == 0;
     }

@@ -14,7 +14,7 @@ public sealed record ModFileSummary(IReadOnlyList<string> Lines, IReadOnlyList<s
         var lines = new List<string>();
         var problems = new List<string>();
         if (NameProblem(file, dump) is { } unknown) problems.Add(unknown);
-        try { Tell(projectDir, file, lines, problems); }
+        try { Tell(projectDir, file, dump, lines, problems); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException or InvalidOperationException or JsonException)
         {
             problems.Add(ex.Message);
@@ -40,7 +40,7 @@ public sealed record ModFileSummary(IReadOnlyList<string> Lines, IReadOnlyList<s
             + (file.Kind == ModFileKind.Look ? "nothing in the game wears this look." : "an export leaves these changes out.");
     }
 
-    static void Tell(string projectDir, ModFile file, List<string> lines, List<string> problems)
+    static void Tell(string projectDir, ModFile file, DumpFolder? dump, List<string> lines, List<string> problems)
     {
         switch (file.Kind)
         {
@@ -52,6 +52,19 @@ public sealed record ModFileSummary(IReadOnlyList<string> Lines, IReadOnlyList<s
                     {
                         talk.Steps.Count > 0 ? Count(talk.Steps.Count, "changed step") : "", talk.Texts.Count > 0 ? $"{Count(talk.Texts.Count, "text")} written over" : "",
                     }.Where(part => part.Length > 0)) + "."));
+                break;
+            case ModFileKind.Talk:
+                var own = OwnTalks.Read(projectDir, file.Name);
+                var steps = own.All().ToList();
+                lines.Add($"A conversation of your own: {Count(steps.Count, "step")}, {Count(steps.Count(step => step.Do == TalkDo.Ask), "question")}.");
+                if (own.Characters is { Count: > 0 } sayers) lines.Add($"Said by the game's {string.Join(", ", sayers)}.");
+                if (own.Maps is { Count: > 0 } maps) lines.Add($"Can start by itself in {string.Join(", ", maps)}.");
+                var users = OwnTalkUsers.Of(projectDir, file.Name);
+                if (users.Count > 0) lines.Add($"Named by {string.Join(", ", users)}.");
+                else if (own.Characters is not { Count: > 0 }) lines.Add("Nobody says it yet: give it to a character, or start it from a script or a block.");
+                lines.Add("Preview: conversations of your own were not seen in the game yet.");
+                problems.AddRange(OwnTalkCheck.Problems(own, TalkWorld.Of(projectDir, dump)).Where(problem => problem.Stops)
+                    .Select(problem => $"An export leaves it out: {OwnTalkExport.Where(own, problem.Step)}{problem.Text}"));
                 break;
             case ModFileKind.Character:
                 var (trees, left) = CharacterEdits.Read(projectDir, file.Name);
@@ -120,6 +133,9 @@ public sealed record ModFileSummary(IReadOnlyList<string> Lines, IReadOnlyList<s
         else if (folder == CharacterEdits.Folder)
             problems.Add($"Forge does not read this file. A character's changes are "
                 + $"{ModOverlay.Folder}/{CharacterEdits.Folder}/<actor>{CharacterEdits.Suffix}, directly in that folder.");
+        else if (folder == OwnTalks.Folder)
+            problems.Add($"Forge does not read this file, and an export leaves it out. A conversation of your own is "
+                + $"{ModOverlay.Folder}/{OwnTalks.Folder}/<name>{OwnTalks.Suffix}, directly in that folder: {OwnTalkUsers.NameRule}.");
         else lines.Add(file.Name switch
         {
             LongshotManifest.Toml => "Your own manifest. The mod's copy of it also gets what Forge's parts of the mod need; this file is never changed.",

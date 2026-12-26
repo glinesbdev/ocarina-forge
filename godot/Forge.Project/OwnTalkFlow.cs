@@ -1,0 +1,252 @@
+using OcarinaForge.Import;
+
+namespace OcarinaForge.Project;
+
+/// <summary>What the flow of an own conversation is made with, besides its steps.</summary>
+/// <param name="Key">What names its flags and texts (<see cref="OwnTalks.Key"/>).</param>
+/// <param name="ByItself">It is the one a script starts, with nobody who was talked to. Otherwise a character has it.</param>
+/// <param name="Begins">The dump has the game's way to begin such an event.</param>
+/// <param name="Gives">The dump has the game's way to give an item.</param>
+/// <param name="Talk">The settings of the game's talk step that takes any speaker.</param>
+/// <param name="SpeakerOf">The actor for a speaker's name.</param>
+public sealed record OwnTalkMake(string Key, bool ByItself, bool Begins, bool Gives, IReadOnlyList<FlowParameter> Talk, Func<string, string> SpeakerOf);
+
+/// <summary>
+/// The event flow of an own conversation: a file of the mod's own, made of the steps the game's own conversations have
+/// (<c>docs/formats/event-flows.md</c>, "A conversation written from nothing"). A character's and the one a script starts
+/// are two files, because an event waits for every actor it names, and the second has nobody who was talked to.
+/// </summary>
+public static class OwnTalkFlow
+{
+    /// <summary>The character Link talks to, whoever that is.</summary>
+    public const string Partner = "Npc_EventStarter";
+
+    /// <summary>The game's own way to begin a talk: the two turn to each other. The numbers are what most of its talks give it.</summary>
+    public const string BeginTalk = "InitTalk";
+
+    /// <summary>The game's own way to give an item: it goes into the bag, and Link holds it up with its text.</summary>
+    public const string GiveFlow = "Dm_SY_GetInEvent", GiveByCharacter = "GetInEvent_NotTurn", GiveByNobody = "GetInEvent_NotTurn_NotNpc";
+
+    /// <summary>What the state flag holds besides 0, which it has until the conversation first runs. From <see cref="Plays"/> on, it is over and a cutscene follows.</summary>
+    public const int Running = 1, Over = 2, Plays = 3;
+
+    public const string Entry = "Talk";
+
+    public static string MessageFile(string key) => "EventFlowMsg/" + key;
+    public static string StateFlag(string key) => key + "_At";
+    public static string GoFlag(string key) => key + "_Go";
+    /// <summary>The flag that says that a "first time" was.</summary>
+    public static string OnceFlag(string key, TalkStep step) => $"{key}_F{step.Id}";
+    public static string FlowName(string key, bool byItself) => byItself ? key + "_S" : key;
+
+    /// <summary>The cutscenes a conversation can end with, in the order of the numbers its state flag has for them.</summary>
+    public static List<string> Scenes(OwnTalk talk)
+    {
+        var graph = new OwnTalkGraph(talk);
+        return [.. talk.All().Where(step => step.Do == TalkDo.Cutscene && graph.Reached.Contains(step.Id)).Select(step => (step.Cutscene ?? "").Trim())
+            .Where(name => name.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase)];
+    }
+
+    /// <summary>The number of an answer's text in the message file: the game's question names an answer by a number of four digits.</summary>
+    static int AnswerLabel(TalkStep step, int answer) => step.Id * 10 + answer + 1;
+
+    /// <summary>The highest step number whose answers have such a number. (No conversation comes near it.)</summary>
+    public const int MostSteps = 998;
+
+    /// <summary>Every text of a conversation, by its label. A text that cannot be written is said by <see cref="OwnTalkCheck"/> first.</summary>
+    public static List<ConversationLine> Texts(OwnTalk talk, string key)
+    {
+        var lines = new List<ConversationLine>();
+        void Add(string label, string text) =>
+            lines.Add(new ConversationLine(label, MessageFile(key), ConversationExport.Line(text, out _, out _) ?? "..."));
+        foreach (var step in talk.All().Where(step => step.Do is TalkDo.Say or TalkDo.Ask))
+        {
+            Add(LineLabel(step), OwnTalkCheck.Wrapped(step.Text ?? ""));
+            for (int i = 0; step.Do == TalkDo.Ask && i < step.Answers!.Count; i++) Add(AnswerLabel(step, i).ToString("0000"), step.Answers[i].Text.Trim());
+        }
+        return lines;
+    }
+
+    static string LineLabel(TalkStep step) => $"Talk_{step.Id:000}";
+
+    /// <summary>The flow. The conversation is one <see cref="OwnTalkCheck"/> finds nothing wrong with.</summary>
+    public static Flowchart Write(OwnTalk talk, OwnTalkMake make)
+    {
+        var graph = new OwnTalkGraph(talk);
+        var steps = talk.All().Where(step => graph.Reached.Contains(step.Id)).ToList();
+        var by = steps.ToDictionary(step => step.Id);
+        var scenes = Scenes(talk);
+        var events = new List<FlowEvent>();
+        var actors = new List<(string Name, List<string> Actions, List<string> Queries)>();
+        // What a step leads to is known by the steps' numbers first, and by the events' places once all are there.
+        var starts = new Dictionary<int, int>();
+        var links = new List<Action>();
+
+        int Actor(string name, string action = "", string query = "")
+        {
+            int at = actors.FindIndex(item => item.Name == name);
+            if (at < 0) { actors.Add((name, [], [])); at = actors.Count - 1; }
+            if (action.Length > 0 && !actors[at].Actions.Contains(action)) actors[at].Actions.Add(action);
+            if (query.Length > 0 && !actors[at].Queries.Contains(query)) actors[at].Queries.Add(query);
+            return at;
+        }
+        string Name() => $"Event{events.Count}";
+        int Do(string actor, string action, params FlowParameter[] parameters)
+        {
+            events.Add(new ActionEvent(Name(), -1, Actor(actor, action), action, parameters));
+            return events.Count - 1;
+        }
+        int Call(string flow, string entry, params FlowParameter[] parameters)
+        {
+            events.Add(new SubFlowEvent(Name(), -1, flow, entry, parameters));
+            return events.Count - 1;
+        }
+        int Set(string flag, bool on) => Do(FlowPatching.FlagActor, GameFlow.SetFlag, new("GameDataName", flag), new("Value", on), new("Index", -1));
+        int State(int value) => Do(FlowPatching.FlagActor, "EventTriggerSetGameDataInt", new("GameDataName", StateFlag(make.Key)), new("Value", value), new("Index", -1));
+        int Is(string flag)
+        {
+            events.Add(new SwitchEvent(Name(), Actor(FlowPatching.FlagActor, query: FlowPatching.FlagQuery), FlowPatching.FlagQuery, [new("Index", -1), new("GameDataName", flag)], []));
+            return events.Count - 1;
+        }
+        // (a step that ends leads nowhere)
+        void Then(int at, int next) => events[at] = events[at] switch
+        {
+            ActionEvent one => one with { Next = next }, SubFlowEvent one => one with { Next = next }, var other => other,
+        };
+        void ToStep(int at, int step) => links.Add(() => Then(at, starts[step]));
+        void Split(int at, params int[] ways) => links.Add(() => events[at] = (SwitchEvent)events[at] with
+        {
+            Cases = [.. ways.Select((step, i) => new SwitchCase((uint)i, starts[step]))],
+        });
+
+        int Say(TalkStep step)
+        {
+            var answers = step.Do == TalkDo.Ask ? step.Answers! : [];
+            string who = step.Speaker?.Trim() is { Length: > 0 } named ? named : make.ByItself ? talk.Speaker?.Trim() ?? "" : "";
+            string message = $"{MessageFile(make.Key)}:{LineLabel(step)}";
+            object? Own(string name) => name switch
+            {
+                "MessageId" => message,
+                "ChoiceNumber" => answers.Count,
+                "ChoiceLabel1" or "ChoiceLabel2" or "ChoiceLabel3" or "ChoiceLabel4" => name[^1] - '1' is var i && i < answers.Count ? AnswerLabel(step, i) : 0,
+                "ChoiceDefaultNo" => 0,
+                // (the last answer is the one for the button that goes back)
+                "ChoiceCancelNo" => Math.Max(0, answers.Count - 1),
+                _ => null,
+            };
+            if (who.Length == 0 && !make.ByItself)
+                return Do(Partner, "EventTalk", [.. PartnerTalk.Select(parameter => new FlowParameter(parameter.Name, Own(parameter.Name) ?? parameter.Value))]);
+            string speaker = make.SpeakerOf(who);
+            return Do(OwnEvents.TalkActor, OwnEvents.Talk, [.. make.Talk.Select(parameter =>
+                new FlowParameter(parameter.Name, parameter.Name == "SpeakerActor" ? speaker : Own(parameter.Name) ?? parameter.Value))]);
+        }
+
+        // First what every conversation begins with.
+        int entry, last;
+        if (make.ByItself)
+        {
+            // More than one actor of a map can ask for it. Only the first finds the flag on.
+            entry = Is(GoFlag(make.Key));
+            last = Set(GoFlag(make.Key), false);
+            int first = last;
+            links.Add(() => events[entry] = (SwitchEvent)events[entry] with { Cases = [new SwitchCase(0, first), new SwitchCase(1, -1)] });
+            int state = State(Running);
+            Then(last, state);
+            last = state;
+            if (make.Begins)
+            {
+                Actor(CutsceneCues.LinkActor);
+                int call = Call(CutsceneEvents.BeginFlow, CutsceneEvents.BeginEntry);
+                Then(last, call);
+                last = call;
+            }
+        }
+        else
+        {
+            entry = last = State(Running);
+            Actor(Partner);
+            if (make.Begins)
+            {
+                last = Call(BeginTalk, BeginTalk, new("Arg_Turn", 4), new("Arg_Greeting", 4));
+                Then(entry, last);
+            }
+        }
+        ToStep(last, graph.Start);
+
+        foreach (var step in steps)
+        {
+            int at;
+            switch (step.Do)
+            {
+                case TalkDo.Say:
+                    ToStep(at = Say(step), graph.After(step));
+                    break;
+                case TalkDo.Ask:
+                    at = Say(step);
+                    string query = $"EventQueryTalkChoice{step.Answers!.Count}";
+                    events.Add(new SwitchEvent(Name(), Actor(OwnEvents.TalkActor, query: query), query, [], []));
+                    Then(at, events.Count - 1);
+                    Split(events.Count - 1, [.. step.Answers.Select((_, i) => graph.Lane(step, i))]);
+                    break;
+                case TalkDo.If:
+                    // (the game's answer 0 is "on")
+                    at = Is(step.Flag!);
+                    if (step.Off) Split(at, graph.Lane(step, 1), graph.Lane(step, 0));
+                    else Split(at, graph.Lane(step, 0), graph.Lane(step, 1));
+                    break;
+                case TalkDo.Once:
+                    at = Is(OnceFlag(make.Key, step));
+                    int done = Set(OnceFlag(make.Key, step), true), asked = at, again = graph.Lane(step, 1);
+                    ToStep(done, graph.Lane(step, 0));
+                    links.Add(() => events[asked] = (SwitchEvent)events[asked] with { Cases = [new SwitchCase(0, starts[again]), new SwitchCase(1, done)] });
+                    break;
+                case TalkDo.Set:
+                    ToStep(at = Set(step.Flag!, !step.Off), graph.After(step));
+                    break;
+                case TalkDo.Give when make.Gives:
+                    at = make.ByItself ? Call(GiveFlow, GiveByNobody, new("ActorName", step.Item!), new("IsNpcEventStarter", false))
+                        : Call(GiveFlow, GiveByCharacter, new("ActorName", step.Item!), new("ASName", "Wait"), new(Partner, new FlowActorReference(Partner, "")),
+                            new("Target", 3), new("NpcActorName", Partner), new("NpcInstanceName", ""));
+                    ToStep(at, graph.After(step));
+                    break;
+                case TalkDo.Cutscene:
+                    at = State(Plays + scenes.FindIndex(name => name.Equals(step.Cutscene!.Trim(), StringComparison.OrdinalIgnoreCase)));
+                    break;
+                default:
+                    // A step that does nothing itself leads on to the one after it.
+                    int to = step.Do switch { TalkDo.Goto => step.To!.Value, TalkDo.End => 0, _ => graph.After(step) };
+                    links.Insert(0, () => starts[step.Id] = Through(to));
+                    continue;
+            }
+            starts[step.Id] = at;
+        }
+        starts[0] = State(Over);
+        foreach (var link in links) link();
+        return new Flowchart(FlowName(make.Key, make.ByItself), [.. actors.Select(Listed)], events, [new FlowEntryPoint(Entry, entry, [])]);
+
+        // Where a chain of steps that do nothing leads to. (One that comes back to itself was refused before.)
+        int Through(int to)
+        {
+            while (!starts.ContainsKey(to))
+                to = by[to].Do switch { TalkDo.Goto => by[to].To!.Value, TalkDo.End => 0, _ => graph.After(by[to]) };
+            return starts[to];
+        }
+
+        static FlowActor Listed((string Name, List<string> Actions, List<string> Queries) item)
+        {
+            var actor = CutsceneCues.ActorOf(item.Name, "", made: false, item.Actions) with { Queries = item.Queries };
+            // (the number the game's own flows have for whoever began the talk)
+            return item.Name == Partner ? actor with { Parameters = [.. actor.Parameters, new FlowParameter("ExceptionalBindType", 1)] } : actor;
+        }
+    }
+
+    /// <summary>The settings of a character's own talk step, as nearly all of the game's have them.</summary>
+    static readonly FlowParameter[] PartnerTalk =
+    [
+        new("IsCloseDialog", true), new("EndDialogOption", 0), new("ASName", ""), new("IsAnimeDriven", false), new("IsPlayASAllSlot", false),
+        new("ChoiceNumber", 0), new("ChoiceLabel1", 0), new("ChoiceLabel2", 0), new("ChoiceLabel3", 0), new("ChoiceLabel4", 0),
+        new("ChoiceDefaultNo", 0), new("ChoiceCancelNo", 0), new("IsNotBecomeSpeaker", false), new("IsAnonymous", false),
+        new("NotPlayLipSyncAnim", false), new("IsOverrideStyle", false), new("OverrideStyle", 0), new("IsNotOpenIfSkipedMostRecent", false),
+        new("ChangeMstxtForActor", false), new("IsWaitEnd", true), new("MessageId", ""), new("MaintainPerformanceState", 0),
+    ];
+}
