@@ -61,12 +61,15 @@ public static partial class Blocks
             case "equipment":
                 if (arg.Length > 0 && !TypeName.IsMatch(arg)) problems.Add("What he puts on has letters, digits and _ only, such as Weapon_Shield_Hylian (or leave it empty for any change).");
                 break;
+            case "enter" or "leave" or "after" or "every" or "time" or "song" or "saved" or "loaded" or "hearts" or "magic" or "rupees":
+                if (ArgProblem(row.When.Kind, arg) is { } wrong) problems.Add(wrong);
+                break;
             case "actor" or "animation":
                 // Every actor of the game would be hundreds a map: the rule names one actor file.
-                if (!TypeName.IsMatch(arg)) problems.Add("Name the actor's file, such as Enemy_Octorok (letters, digits and _).");
+                if (!ActorName.IsMatch(arg)) problems.Add("Name the actor's file, such as Enemy_Octorok (letters, digits and _).");
                 break;
-            case "hit" or "link-hit" or "blocks" or "link-blocks" or "died":
-                if (arg.Length > 0 && !TypeName.IsMatch(arg)) problems.Add("An actor's file has letters, digits and _ only, such as Enemy_Octorok (or leave it empty for every actor).");
+            case "hit" or "link-hit" or "blocks" or "link-blocks" or "died" or "lifted" or "thrown":
+                if (arg.Length > 0 && !ActorName.IsMatch(arg)) problems.Add("An actor's file has letters, digits and _ only, such as Enemy_Octorok (or leave it empty for every actor).");
                 break;
             case "cutscene" or "moment":
                 if (arg.Length > 0 && !Cutscenes.IsName(arg)) problems.Add("A cutscene's name has letters, digits, _ and spaces only (or leave it empty for any cutscene).");
@@ -107,13 +110,21 @@ public static partial class Blocks
             var action = row.Then[i];
             string label = row.Then.Count > 1 ? $"Action {i + 1}" : "";
             void Say(string text) => problems.Add(label.Length == 0 ? char.ToUpperInvariant(text[0]) + text[1..] : $"{label}: {text}");
+            void CheckHoles(BlockAction action)
+            {
+                foreach (Match hole in Regex.Matches(action.Text, @"\{(\w+)\}"))
+                    if (!AllHolesOf(row.When.Kind).Contains(hole.Groups[1].Value) && FindInput(row, hole.Groups[1].Value) is null)
+                        problems.Add((label.Length == 0 ? "" : label + ": ") + $"{{{hole.Groups[1].Value}}} is not known here: use {string.Join(", ", row.AllInputs.Select(input => input.Name.Trim()).Concat(AllHolesOf(row.When.Kind)).Select(item => "{" + item + "}"))}.");
+            }
             switch (action.Kind)
             {
                 case "log":
                     if (action.Text.Trim().Length == 0) Say($"write what the log line says.");
-                    foreach (Match hole in Regex.Matches(action.Text, @"\{(\w+)\}"))
-                        if (!AllHolesOf(row.When.Kind).Contains(hole.Groups[1].Value) && FindInput(row, hole.Groups[1].Value) is null)
-                            problems.Add((label.Length == 0 ? "" : label + ": ") + $"{{{hole.Groups[1].Value}}} is not known here: use {string.Join(", ", row.AllInputs.Select(input => input.Name.Trim()).Concat(AllHolesOf(row.When.Kind)).Select(item => "{" + item + "}"))}.");
+                    CheckHoles(action);
+                    break;
+                case "wait" or "navi" or "sound" or "message" or "travel":
+                    CheckHoles(action);
+                    foreach (string text in MoreProblems(action, last: i == row.Then.Count - 1)) Say(text);
                     break;
                 case "set-flag":
                     if (action.Name.Trim().Length == 0) Say($"name the flag to set.");
@@ -135,7 +146,7 @@ public static partial class Blocks
                         Say($"{wear} is {other.Note}, which does not go there ({slot.Words}).");
                     break;
                 case "spawn":
-                    if (!TypeName.IsMatch(action.Name.Trim())) Say($"name the actor's type, such as Enemy_Octorok (letters, digits and _).");
+                    if (!ActorName.IsMatch(action.Name.Trim())) Say($"name the actor's type, such as Enemy_Octorok (letters, digits and _).");
                     var at = action.At ?? new BlockPlace();
                     if (!Facings.Any(item => item.Id == at.Facing)) Say("choose which way it faces.");
                     if (at.Kind == "link")
@@ -164,9 +175,9 @@ public static partial class Blocks
                         Say($"\"{ActorTargets.First(item => item.Id == target).Words.Replace(" of", "", StringComparison.Ordinal)}\" comes with another trigger: choose which actors it changes.");
                     if (target is "event" or "dealer")
                     {
-                        if (action.Name.Trim().Length > 0 && !TypeName.IsMatch(action.Name.Trim())) Say("an actor's file has letters, digits and _ only (or leave it empty for any).");
+                        if (action.Name.Trim().Length > 0 && !ActorName.IsMatch(action.Name.Trim())) Say("an actor's file has letters, digits and _ only (or leave it empty for any).");
                     }
-                    else if (!TypeName.IsMatch(action.Name.Trim())) Say("name the actor's file, such as Enemy_Octorok (letters, digits and _).");
+                    else if (!ActorName.IsMatch(action.Name.Trim())) Say("name the actor's file, such as Enemy_Octorok (letters, digits and _).");
                     if (target == "near") CheckNumber(problems, label.Length == 0 ? "Metres" : $"{label} (metres)", action.Within ?? "", 0.5, FarthestNear, whole: false);
                     var changed = BlockProperties.LiveProperties.FirstOrDefault(item => item.Id == action.Text);
                     if (changed is null) { Say("choose what of the actor to change."); break; }
@@ -210,8 +221,8 @@ public static partial class Blocks
     {
         var problems = new List<string>();
         if (rule.Side is not ("taken" or "dealt")) problems.Add("Choose whose hits the rule changes.");
-        if (rule.From.Trim().Length > 0 && !TypeName.IsMatch(rule.From.Trim())) problems.Add("Who dealt it: a type name has letters, digits and _ only (or leave it empty for every hit).");
-        if (rule.Target.Trim().Length > 0 && !TypeName.IsMatch(rule.Target.Trim())) problems.Add("Who is hit: a type name has letters, digits and _ only (or leave it empty).");
+        if (rule.From.Trim().Length > 0 && !ActorName.IsMatch(rule.From.Trim())) problems.Add("Who dealt it: a type name has letters, digits and _ only (or leave it empty for every hit).");
+        if (rule.Target.Trim().Length > 0 && !ActorName.IsMatch(rule.Target.Trim())) problems.Add("Who is hit: a type name has letters, digits and _ only (or leave it empty).");
         // (a rule is of one kind of damage, which a mod's own sword does not say)
         if (rule.With.Trim().Length > 0 && !BlockEvents.HitThings.Any(item => item.Name == rule.With.Trim()))
             problems.Add($"Hit with: an item or a kind of damage from the list, such as Weapon_Sword_Master or smallWeapon, not {rule.With.Trim()} (or leave it empty for every hit).");
@@ -265,6 +276,15 @@ public static partial class Blocks
                 return problems;
             case "cutscene":
                 if (value != BlockValues.NoEquipment && !Cutscenes.IsName(value)) problems.Add("name the cutscene, or none.");
+                return problems;
+            case "area":
+                if (!TriggerAreas.IsName(value)) problems.Add("name the trigger area: pick one from the list.");
+                return problems;
+            case "world":
+                if (BlockProperties.World(arg) is null) problems.Add("choose the world's state.");
+                return problems;
+            case "time":
+                CheckHour(problems, value);
                 return problems;
             case "age":
                 if (value is not ("child" or "adult")) problems.Add("Link's age is child or adult.");

@@ -16,63 +16,63 @@ public static partial class Blocks
         "Run in a game by the owner: rows for KokiriForest_Child and Market_Child fired as each map loaded. The game says a map is loading, then loaded; a map with no name given means any map.");
     public static readonly BlockKind ItemGranted = new("item-granted", "Link gets an item",
         "items.granted.on(fn) of longshot/items", "items.read", BlockStatus.Preview,
-        "In Longshot's docs; not run by us. It fires for the game's own gifts and for this mod's grants alike.");
+        "Run in Longshot's fake game, not in a game yet. It fires for the game's own gifts and for this mod's grants alike.");
     public static readonly BlockKind NewValue = new("new-value", "the new value is more than / less than / equal to",
         "e.value > N (a plain comparison of the flag's new value)", "none", BlockStatus.Proven, "No permission of its own.");
     public static readonly BlockKind FlagIs = new("flag-is", "a flag is more than / less than / equal to",
         "flags.get(name) of longshot/game, read when the rule runs", "state.read", BlockStatus.Preview,
-        "In Longshot's docs; not run by us. A flag the game does not have reads as 0.");
+        "Run in Longshot's fake game, not in a game yet. A flag the game does not have reads as 0.");
     public static readonly BlockKind GameIs = new("game-is", "the map / Link's age is",
         "state().map and state().age of longshot/game, read when the rule runs", "state.read", BlockStatus.Preview,
-        "In Longshot's docs; not run by us. The map by the game's own name, such as KokiriForest_Child (as the map list gives it).");
+        "A rule for a map was run in a game by the owner; this condition in Longshot's fake game only. The map by the game's own name, such as KokiriForest_Child (as the map list gives it).");
     public static readonly BlockKind LinkIs = new("link-is", "Link's hearts / most hearts / rupees is",
         "player.state() of longshot/player, read when the rule runs", "state.read", BlockStatus.Preview,
-        "In Longshot's docs; not run by us. Hearts in hearts (2.5 is two and a half); no Link (the title screen) reads as 0.");
+        "Run in Longshot's fake game, not in a game yet. Hearts in hearts (2.5 is two and a half); no Link (the title screen) reads as 0.");
     public static readonly BlockKind MagicIs = new("magic-is", "Link's magic is",
         "flags.get(\"PlayerStatus.MP\") of longshot/game, read when the rule runs", "state.read", BlockStatus.Preview,
-        "Not in Longshot's docs: the game's PlayerStatus.MP counter (a full meter read 480). Read in a game by the owner (2026-12-23) as {magic} given to a function; a condition on it was not run yet.");
+        "The game's PlayerStatus.MP counter (a full meter read 480), which a rule can also change; Longshot's own player.magic() only reads. Read in a game by the owner (2026-12-23) as {magic} given to a function; a condition on it in Longshot's fake game only.");
     public static readonly BlockKind ItemHeld = new("item-held", "how many of an item Link holds",
         "items.held(item) of longshot/items, read when the rule runs", "items.read", BlockStatus.Preview,
-        "In Longshot's docs; not run by us. An item Link does not have, or no save loaded, reads as 0.");
+        "Run in Longshot's fake game, not in a game yet. An item Link does not have, or no save loaded, reads as 0.");
     public static readonly BlockKind EquipmentIs = new("equipment-is", "Link's sword / shield / tunic is",
         "flags.text(\"PlayerStatus.EquipWeapon\" / \"EquipShield\" / \"EquipArmor\") of longshot/game, read when the rule runs", "state.read",
-        BlockStatus.Preview, "In Longshot's docs (v4.1.0 and later); not run by us. By the game's own names, such as Weapon_Shield_Hylian; "
+        BlockStatus.Preview, "Run in Longshot's fake game, not in a game yet. Needs Longshot v4.1.0. By the game's own names, such as Weapon_Shield_Hylian; "
         + "none for an empty slot, and for the tunic when he wears his own, the Kokiri Tunic.");
     public static readonly BlockKind WornNow = new("worn-now", "Link's mask / boots is",
         "items.equipmentWorn(\"accessory\" / \"boots\") of longshot/items and flags.text(\"PlayerStatus.EquipHeadArmor\" / \"EquipBoot\") of longshot/game",
-        "items.read", BlockStatus.Preview, "In Longshot's docs (v4.2.0 and later); not run by us. By the game's own names, such as "
+        "items.read", BlockStatus.Preview, "Run in Longshot's fake game, not in a game yet. Needs Longshot v4.2.0. By the game's own names, such as "
         + "Armor_Adult_HoverBoot; none while he has none on, also when some are assigned to the button.");
     public static readonly BlockKind EquipmentChanges = new("equipment-changes", "Link's equipment changes",
         "items.equipmentChanged.on(fn) of longshot/items", "items.read", BlockStatus.Preview,
-        "In Longshot's docs; not run by us. Needs Longshot v4.2.0. Once for each of his sword, shield, tunic, mask or Lens of Truth, and boots "
+        "Run in Longshot's fake game, not in a game yet. Needs Longshot v4.2.0. Once for each of his sword, shield, tunic, mask or Lens of Truth, and boots "
         + "that changes, a frame or so after it. What he wears as a save loads is not a change.");
     public static readonly BlockKind WriteLog = new("write-log", "write to the log",
         "log.info(text) of longshot/log", "none", BlockStatus.Proven, "The line goes to the game's log (start-log.txt). {value}, {previous} and {flag} are filled in.");
     public static readonly BlockKind SetFlag = new("set-flag", "set a flag",
         "flags.set(name, value) of longshot/game", "state.write", BlockStatus.Preview,
-        "In Longshot's docs; not run by us. Only a switch or a counter can be written, only in play, and not a flag on Longshot's deny list: otherwise the log says so.");
+        "Run in Longshot's fake game, not in a game yet. Only a switch or a counter can be written, only in play, and not a flag on Longshot's deny list: otherwise the log says so.");
     public static readonly BlockKind GiveItem = new("give-item", "give Link an item",
         "items.grant(item, { count, show: true }) of longshot/items", "items.grant", BlockStatus.Proven,
         "Run in a game by the owner (2026-12-23, Longshot nightly 1759): a bomb was given and shown over Link as one he picks up. Needs Longshot v4.2.0. "
         + "A song or a dungeon's item has no picture to show. Ammunition his bag has no room for is not given, and the log says so. The item waits until the game can take it (in play, not in a cutscene). The game's own name, such as Item_Bomb.");
     public static readonly BlockKind TakeItem = new("take-item", "take an item from Link",
         "items.remove(item, { count }) of longshot/items", "items.grant", BlockStatus.Preview,
-        "In Longshot's docs; not run by us. Only in play; it takes what Link has, down to none.");
+        "Run in Longshot's fake game, not in a game yet. Only in play; it takes what Link has, down to none.");
     public static readonly BlockKind ChangeEquipment = new("change-equipment", "change what Link wears",
         "items.setEquipment(slot, item), items.clearEquipment(slot) and, for a mask and boots, items.setEquipmentWorn(slot, on) of longshot/items; "
         + "items.grant(item) first for \"given if he lacks it\"", "state.write", BlockStatus.Preview,
-        "In Longshot's docs; this change of this slot is not run in a game yet. Needs Longshot v4.2.0. Only in play. Longshot puts on only what Link has and can use at "
+        "Run in Longshot's fake game; this change of this slot is not run in a game yet. Needs Longshot v4.2.0. Only in play. Longshot puts on only what Link has and can use at "
         + "his age, and never gives it. A change not saved yet is put back when the mod stops; an item given stays his.");
     public static readonly BlockKind Spawn = new("spawn", "make an actor appear",
         "actors.spawn({ type, position, rotation }) of longshot/actors, at a place: near Link (player.state() and his facing from "
         + "actors.list), a point of a map, or a placed actor's point", "actors.spawn", BlockStatus.Preview,
-        "In Longshot's docs; not run by us. Needs play; a mod has at most 64 spawned or waiting at once and asks for at most 32 in "
+        "One behind Link was seen in a game run by the owner (2026-12-04); the other places in Longshot's fake game only. Needs play; a mod has at most 64 spawned or waiting at once and asks for at most 32 in "
         + "60 frames, and the game makes it up to a second after the ask. A spawned actor goes when its map is left (it is not a "
         + "lasting change). Link's facing comes from his actor's yaw; his left and right follow Longshot's camera docs (x is his "
         + "right); neither was checked in a game.");
     public static readonly BlockKind ChangeLink = new("change-link", "change Link's hearts or rupees",
         "player.state() then player.set({ life } or { rupees }) of longshot/player", "state.write", BlockStatus.Preview,
-        "In Longshot's docs; setting hearts was seen working by the owner, increase and decrease were not run. Read and changed when "
+        "Set, increased and decreased in games by the owner (2026-12-04 and later). Read and changed when "
         + "play goes on: hearts stay from a quarter heart to Link's most, rupees from 0 to what his wallet holds.");
     /// <summary>
     /// Link's magic: not in Longshot's docs. The game's flag list holds the counters <c>PlayerStatus.MP</c> and
@@ -83,7 +83,7 @@ public static partial class Blocks
         "flags.get(\"PlayerStatus.MP\") and flags.get(\"PlayerStatus.MPMax\"), then flags.set(\"PlayerStatus.MP\", n) of longshot/game",
         "state.write", BlockStatus.Proven,
         "Run in game runs (2026-12-07, Longshot v4.0.0 and later): set to 120, decreased by 10 at each sword hit, increased by 50 "
-        + "at each defeat up to the full meter (480), and each held. Not in Longshot's docs. The game's flag list has PlayerStatus.MP and PlayerStatus.MPMax, which a mod may write like any "
+        + "at each defeat up to the full meter (480), and each held. The game's flag list has PlayerStatus.MP and PlayerStatus.MPMax, which a mod may write like any "
         + "counter; a full meter read 480. The flag is only a mirror: the game keeps Link's magic in a record among his "
         + "components and sets the flag back to it on the next frame, so a write of the flag alone does not hold. Longshot's "
         + "pull request MagicBeanDev/Longshot#3123 (in v4.0.0) writes that record too; an older Longshot does not hold the change.");
@@ -132,14 +132,14 @@ public static partial class Blocks
     /// <summary>An actor blocks a hit (Link's shield or Nayru's Love, an enemy's guard): once a block, with what it did to it.</summary>
     public static readonly BlockKind ActorBlocks = new("actor-blocks", "an actor blocks a hit",
         "actors.guarded.on(fn, { file }) of longshot/actors", "actors.read", BlockStatus.Proven,
-        "Needs a Longshot with MagicBeanDev/Longshot#3293 (in nightlies from nightly-1226). Seen in game runs (2026-12-07, the "
+        "Needs Longshot v4.1.0. Seen in game runs (2026-12-07, the "
         + "blocks-test and guard-test mods): \"When Enemy_Wolfos blocks a hit\" ran at each of its blocks of Link's sword, and "
         + "\"When an actor blocks a hit\" at Link's blocks too. A block is not a hit: an actor-hit rule does not run for it.");
 
     public static readonly BlockKind LinkBlocks = new("link-blocks", "Link blocks a hit",
         "actors.guarded.on(fn, { type: \"Player\" }) of longshot/actors", "actors.read", BlockStatus.Proven,
-        "Run in a game by the owner (2026-12-06, Longshot main 6c06d9810 with MagicBeanDev/Longshot#3293): \"When Link blocks a "
-        + "hit, increase Link's hearts by 1\" ran at his blocks. Needs a Longshot with #3293 (merged 2026-12-06). What the block did "
+        "Run in a game by the owner (2026-12-06, Longshot main 6c06d9810): \"When Link blocks a "
+        + "hit, increase Link's hearts by 1\" ran at his blocks. Needs Longshot v4.1.0. What the block did "
         + "and what took it have their own status.");
 
     /// <summary>
@@ -158,7 +158,7 @@ public static partial class Blocks
     public static string[] TargetsFor(string kind) =>
     [
         "every",
-        .. kind is "actor" or "hit" or "blocks" or "died" or "animation" ? new[] { "event" } : [],
+        .. kind is "actor" or "hit" or "blocks" or "died" or "animation" or "lifted" or "thrown" ? new[] { "event" } : [],
         .. kind is "hit" or "link-hit" or "blocks" or "link-blocks" ? new[] { "dealer" } : [],
         "nearest", "near",
     ];
@@ -195,15 +195,15 @@ public static partial class Blocks
         "Run in Longshot's fake game, not in a game yet. For this mod's own cutscenes, not the game's; none when none plays.");
 
     public static IReadOnlyList<BlockKind> Triggers { get; } =
-        [FlagChanges, MapLoads, ItemGranted, EquipmentChanges, ActorAppears, ActorHit, LinkHit, ActorBlocks, LinkBlocks, ActorDefeated, ActorAnimates, CutsceneEnds, CutsceneReaches, FunctionRuns];
-    public static IReadOnlyList<BlockKind> Conditions { get; } = [NewValue, FlagIs, GameIs, LinkIs, MagicIs, EquipmentIs, WornNow, ItemHeld, CutsceneIs];
+        [FlagChanges, MapLoads, ItemGranted, EquipmentChanges, ActorAppears, ActorHit, LinkHit, ActorBlocks, LinkBlocks, ActorDefeated, ActorAnimates, CutsceneEnds, CutsceneReaches, .. GameBlocks.Triggers, FunctionRuns];
+    public static IReadOnlyList<BlockKind> Conditions { get; } = [NewValue, FlagIs, GameIs, LinkIs, MagicIs, EquipmentIs, WornNow, ItemHeld, CutsceneIs, .. GameBlocks.Conditions];
     /// <summary>
     /// An actor's health or whether it is shown, on every actor of one actor file that is there when the rule runs
     /// (<c>actors.list({ file })</c>), within what the actor has: see <see cref="BlockProperties"/>.
     /// </summary>
     public static readonly BlockKind ChangeActor = new("change-actor", "change an actor's",
         "actors.list({ file }), then actors.setLife(a, n) or actors.setVisible(a, on) of longshot/actors", "actors.write", BlockStatus.Preview,
-        "In Longshot's docs (actors.md, Writing to an actor), not run by us. Health only for an actor with a life component that "
+        "A decrease of an enemy's health was seen in a game run (2026-12-07); the other changes in Longshot's fake game only. Health only for an actor with a life component that "
         + "does not start invincible: town characters start invincible, so they have no health to change.");
     /// <summary>One of the world's states (Longshot's names: <c>openForest</c>, <c>trialFire</c>...).</summary>
     public static readonly BlockKind ChangeWorld = new("change-world", "turn a world state on or off",
@@ -215,7 +215,7 @@ public static partial class Blocks
         "a patch of the actor's data file (patches/blocks/...), a changed copy of it for what a patch cannot say", "content.patch",
         BlockStatus.Preview, "Longshot's typed patches (files.md); the values are the game's own files', checked per actor. Not run in a game.");
 
-    public static IReadOnlyList<BlockKind> Actions { get; } = [WriteLog, SetFlag, GiveItem, TakeItem, ChangeEquipment, Spawn, ChangeLink, ChangeMagic, ChangeActor, ChangeWorld, TuneActor, PlayCutscene, RunFunction];
+    public static IReadOnlyList<BlockKind> Actions { get; } = [WriteLog, SetFlag, GiveItem, TakeItem, ChangeEquipment, Spawn, ChangeLink, ChangeMagic, ChangeActor, ChangeWorld, TuneActor, PlayCutscene, RunFunction, .. GameBlocks.Actions];
 
     /// <summary>The kinds a rule's trigger takes, in the order the choice shows them: kind id and the words after "When".</summary>
     /// (Read from the catalog when first asked for, not when this class is made: the catalog's events name this class's kinds.)
@@ -231,6 +231,8 @@ public static partial class Blocks
         ("link", "change Link's", ChangeLink), ("actor", "change an actor's", ChangeActor),
         ("world", "turn a world state", ChangeWorld), ("equip", "change what Link wears", ChangeEquipment),
         ("cutscene", "play a cutscene", PlayCutscene), ("run", "run a function", RunFunction),
+        // (starting one of the mod's conversations has its place here, beside its cutscenes: see OwnTalks)
+        .. GameBlocks.ActionKinds,
     ];
 
     /// <summary>
@@ -239,10 +241,11 @@ public static partial class Blocks
     /// as the action it always was (<see cref="BlockValues.Change"/>).
     /// </summary>
     public static readonly (string Kind, string Words)[] ActionChoices =
-        [("log", "write to the log"), ("change", "change"), ("spawn", "make an actor appear"), ("run", "run a function"), ("cutscene", "play a cutscene")];
+        [("log", "write to the log"), ("change", "change"), ("spawn", "make an actor appear"), ("run", "run a function"), ("cutscene", "play a cutscene"),
+            .. GameBlocks.ActionKinds.Select(item => (item.Kind, item.Words))];
 
     /// <summary>Where an action is in <see cref="ActionChoices"/>: every change of a value is "change".</summary>
-    public static int ChoiceOf(BlockAction action) => action.Kind switch { "log" => 0, "spawn" => 2, "run" => 3, "cutscene" => 4, _ => 1 };
+    public static int ChoiceOf(BlockAction action) => Array.FindIndex(ActionChoices, item => item.Kind == action.Kind) is >= 0 and var at ? at : 1;
 
     /// <summary>
     /// What of Link an action can change: id, the words the choice shows, and the limits checked in the editor (the game's own
@@ -251,7 +254,6 @@ public static partial class Blocks
     public static readonly (string Id, string Words, double Least, double Most)[] LinkProperties =
         [("hearts", "hearts", 0, 20), ("rupees", "rupees", 0, 9999), ("magic", "magic", 0, 1000)];
 
-    /// <summary>How a property is changed: id, the words the choice shows, and the operator the row's line of code shows.</summary>
     /// <summary>How many a spawn makes: as many as asked, or at most a number of them at a time or in all (id, words).</summary>
     public static readonly (string Op, string Words)[] SpawnLimits =
         [("", "as many as asked"), ("alive", "at most this many at a time"), ("total", "at most this many in all")];
@@ -275,6 +277,7 @@ public static partial class Blocks
     public static readonly (string Id, string Words)[] Facings =
         [("none", "facing the default way"), ("link", "facing the way Link faces"), ("toward", "facing Link")];
 
+    /// <summary>How a property is changed: id, the words the choice shows, and the operator the row's line of code shows.</summary>
     public static readonly (string Op, string Words)[] ChangeOps =
         [("set", "set to"), ("add", "increase by"), ("sub", "decrease by")];
 
@@ -313,6 +316,9 @@ public static partial class Blocks
         "mask" or "boots" => WornNow,
         "item" => ItemHeld,
         "cutscene" => CutsceneIs,
+        "area" => GameBlocks.InArea,
+        "time" => GameBlocks.TimeIs,
+        "world" => GameBlocks.WorldIs,
         _ => LinkIs,
     };
 

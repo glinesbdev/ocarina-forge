@@ -47,6 +47,7 @@ public static class ModScripts
         new("content.add", "Can add new items, characters and places"),
         new("content.read", "Can read the names and data of the game's actors"),
         new("audio", "Can play its own sounds"),
+        new("navi", "Can have Navi say her lines"),
         new("ui.hud", "Can draw on your screen over the game"),
         new("gfx.world", "Can draw its own shapes and labels in the world"),
     ];
@@ -234,9 +235,10 @@ public static class ModScripts
             (@"\b(press|rumble|intercept)\s*\(", "input.write")]),
         ("longshot/camera", ["camera.write"], []),
         ("longshot/storage", ["storage"], []),
-        ("longshot/ui", [], [(@"\bsurface:\s*[""']hud[""']", "ui.hud"), (@"\bhideGameHud\s*\(", "camera.write")]),
+        ("longshot/ui", [], [(@"\bsurface:\s*[""']hud[""']", "ui.hud"), (@"\bnotify\s*\(", "ui.hud"), (@"\bhideGameHud\s*\(", "camera.write")]),
         ("longshot/content", ["content.add"], [(@"\bread\.", "content.read")]),
         ("longshot/audio", ["audio"], []),
+        ("longshot/navi", [], [(@"\bsay\s*\(", "navi")]),
         ("longshot/gfx", ["gfx.world"], []),
     ];
 

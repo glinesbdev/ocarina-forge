@@ -20,9 +20,10 @@ public static partial class Blocks
     /// changes Link's hearts and rupees with one action that sets, increases or decreases (2's <c>set-life</c> and <c>set-rupees</c>);
     /// 4 has conditions of many kinds and groups of them (3's <c>{ flag, op, value }</c> is a test of a flag); 5 makes an actor
     /// appear at a place (4's spawn, a number of metres from Link along x, is that place); 7 has functions (a row whose
-    /// trigger is <c>function</c>, with its <c>inputs</c>) and the <c>run</c> action, and reads 6's files unchanged.
+    /// trigger is <c>function</c>, with its <c>inputs</c>) and the <c>run</c> action, and reads 6's files unchanged; 8 has trigger areas, time, songs, saves and the
+    /// mod's own actors (<c>:PaleWolf</c>), and the actions wait, sound, message, Navi and travel, and reads 7's files unchanged.
     /// </summary>
-    public const int Format = 7;
+    public const int Format = 8;
     /// <summary>The line every generated file starts with. A file that lacks it is not Forge's to overwrite.</summary>
     public const string Marker = "// Written by Ocarina Forge from mod/.blocks/main.json. Do not edit: change the blocks.";
     /// <summary>The first line of the helpers' file.</summary>
@@ -57,7 +58,7 @@ public static partial class Blocks
         if (CleanName(row.Name) is { Length: > 0 } name) return name;
         string arg = row.When.Arg.Trim();
         var when = BlockEvents.For(row.When.Kind);
-        return arg.Length > 0 && when.Title.Length > 0 ? when.Title.Replace("{0}", arg, StringComparison.Ordinal) : when.AnyTitle;
+        return arg.Length > 0 && when.Title.Length > 0 ? when.Title.Replace("{0}", BlockEvents.ArgWords(when, arg), StringComparison.Ordinal) : when.AnyTitle;
     }
 
     /// <summary>The title of a damage rule's card: its name, else the side and who dealt the hits.</summary>
@@ -91,7 +92,7 @@ public static partial class Blocks
                             : (BlockStatus.Preview, "hit with " + item.Name, BlockEvents.HitItemNote)
                     : (block.Status, block.Title, block.Note);
         var fields = BlockEvents.For(row.When.Kind).Fields.Where(field => field.Testable).ToDictionary(field => field.Hole);
-        foreach (string hole in row.Then.Where(action => action.Kind == "log")
+        foreach (string hole in row.Then.Where(HasText)
             .SelectMany(action => Regex.Matches(action.Text, @"\{(\w+)\}").Select(match => match.Groups[1].Value)).Where(fields.ContainsKey).Distinct())
             yield return (fields[hole].Status, $"the log's {{{hole}}}", fields[hole].Note);
         foreach (string hole in ValueHolesOf(row))
@@ -124,7 +125,7 @@ public static partial class Blocks
     public static IEnumerable<string> ValueHolesOf(BlockRow row)
     {
         var own = HolesOf(row.When.Kind);
-        return row.Then.Where(action => action.Kind == "log")
+        return row.Then.Where(HasText)
             .SelectMany(action => Regex.Matches(action.Text, @"\{(\w+)\}").Select(match => match.Groups[1].Value))
             .Where(hole => !own.Contains(hole) && BlockValues.Holes.Contains(hole)).Distinct();
     }
@@ -279,7 +280,11 @@ public static partial class Blocks
         "link" => new BlockAction(kind, Name: "hearts", Number: "1", Op: "add"),
         "actor" => new BlockAction(kind, Name: "", Text: "health", Number: "1", Op: "sub"),
         "world" => new BlockAction(kind, Name: "openForest", Op: "on"),
-        "run" or "cutscene" => new BlockAction(kind),
+        "run" or "cutscene" or "travel" => new BlockAction(kind),
+        "wait" => new BlockAction(kind, Number: "2"),
+        "navi" => new BlockAction(kind, Name: GameBlocks.NaviLines[0].Name),
+        "sound" => new BlockAction(kind),
+        "message" => new BlockAction(kind, Text: "Something happened"),
         "equip" => BlockValues.NewChange("shield"),
         "change" => BlockValues.NewChange("hearts"),
         _ => throw new ArgumentException("No such action: " + kind),
@@ -297,9 +302,9 @@ public static partial class Blocks
     public static BlockRow WithTrigger(BlockRow row, string kind)
     {
         var made = NewRow(kind, "", row.Name);
-        var then = row.Then.Select(action => action.Kind == "log"
+        var then = row.Then.Select(action => HasText(action)
             && Regex.Matches(action.Text, @"\{(\w+)\}").Any(hole => !AllHolesOf(kind).Contains(hole.Groups[1].Value))
-                ? made.Then[0] : action).ToList();
+                ? action with { Text = made.Then[0].Text } : action).ToList();
         return row with { When = made.When, If = made.If, And = KeepFor(row.And, kind), Then = then, Inputs = kind == "function" ? row.Inputs : null };
 
         // (a test of what the old event brought means nothing for the new one: it goes, and an emptied group with it)
@@ -390,6 +395,9 @@ public static partial class Blocks
         "map" => new("map", "", "eq", "KokiriForest_Child"),
         "cutscene" => new("cutscene", "", "eq", BlockValues.NoEquipment),
         "age" => new("age", "", "eq", "child"),
+        "area" => new("area", "", "eq", ""),
+        "time" => new("time", "", "ge", "18"),
+        "world" => new("world", "openForest", "true", ""),
         "hearts" or "max-hearts" => new(subject, "", "ge", "3"),
         "item" => new("item", "Item_Bomb", "ge", "1"),
         _ when BlockValues.SlotOf(subject) is { } slot => new(subject, "", "eq", BlockValues.Equipment.First(item => item.Slot == slot).Name),

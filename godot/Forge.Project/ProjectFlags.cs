@@ -7,13 +7,14 @@ using OcarinaForge.Import;
 namespace OcarinaForge.Project;
 
 /// <summary>
-/// A flag the project's mod adds to the game's list. It lasts from the game's start until it quits, and no save keeps
-/// it.
+/// A flag the project's mod adds to the game's list. The game keeps it from its start until it quits, and in no save. One that is
+/// <paramref name="Kept"/> is kept in the save by a script Forge writes (<see cref="KeptFlags"/>).
 /// </summary>
 /// <param name="Number">It holds a whole number. Otherwise it is on or off.</param>
 /// <param name="Default">The value it starts with: 0 or 1 for an on/off flag.</param>
 /// <param name="Note">What the flag is for, for the user. The mod does not hold it.</param>
-public sealed record ProjectFlag(string Name, bool Number = false, int Default = 0, string Note = "");
+/// <param name="Kept">Each save slot keeps its value.</param>
+public sealed record ProjectFlag(string Name, bool Number = false, int Default = 0, string Note = "", bool Kept = false);
 
 /// <summary>The flags a project declares, in <c>mod/flags.json</c>, and the patch an export writes for them.</summary>
 public static class ProjectFlags
@@ -120,12 +121,17 @@ public static class ProjectFlags
                 ["default"] = flag.Number ? JsonValue.Create(flag.Default) : JsonValue.Create(flag.Default != 0),
             };
             if (flag.Note.Length > 0) item["note"] = flag.Note;
+            if (flag.Kept) item["kept"] = true;
             list.Add(item);
         }
         string path = File(projectDir);
         RunJournal.Writing(path);
         System.IO.File.WriteAllText(path, new JsonObject { ["flags"] = list }
             .ToJsonString(new JsonSerializerOptions { WriteIndented = true }) + "\n");
+        KeptFlags.Refresh(projectDir);
+        // (the rules go to a kept flag another way)
+        try { Blocks.Refresh(projectDir); }
+        catch (InvalidOperationException) { } // (blocks this Forge cannot read: their script stays as it is)
     }
 
     static ProjectFlag? Entry(JsonElement item, out string? why)
@@ -137,9 +143,9 @@ public static class ProjectFlags
             return null;
         }
         if (item.EnumerateObject().Select(property => property.Name)
-                .FirstOrDefault(key => key is not ("name" or "kind" or "default" or "note")) is { } unknown)
+                .FirstOrDefault(key => key is not ("name" or "kind" or "default" or "note" or "kept")) is { } unknown)
         {
-            why = $"The key \"{unknown}\" is not name, kind, default, or note. For another kind of flag, write a "
+            why = $"The key \"{unknown}\" is not name, kind, default, note, or kept. For another kind of flag, write a "
                 + "patch in mod/patches.";
             return null;
         }
@@ -159,7 +165,8 @@ public static class ProjectFlags
                 return null;
             }
         }
-        return new ProjectFlag(name!, kind == "int", start, Text("note") ?? "");
+        return new ProjectFlag(name!, kind == "int", start, Text("note") ?? "",
+            item.TryGetProperty("kept", out var kept) && kept.ValueKind == JsonValueKind.True);
 
         string? Text(string key) => item.TryGetProperty(key, out var value) && value.ValueKind == JsonValueKind.String
             ? value.GetString() : null;

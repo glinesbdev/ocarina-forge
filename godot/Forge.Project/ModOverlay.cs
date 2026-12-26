@@ -123,6 +123,7 @@ public static class ModOverlay
         catch (InvalidOperationException) { }
         try { TriggerAreas.Refresh(projectDir); }
         catch (InvalidOperationException) { }
+        KeptFlags.Refresh(projectDir);
         foreach (string file in Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories)
             .Order(StringComparer.Ordinal))
         {

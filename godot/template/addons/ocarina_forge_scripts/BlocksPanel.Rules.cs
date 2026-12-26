@@ -73,7 +73,7 @@ public partial class BlocksPanel : HSplitContainer
         always.Second.AddChild(view.With);
         FlagSuggest.AttachNames(view.With, "WithList", () => BlockEvents.HitThings.Select(item => (item.Name, item.Note, false)), () => Try(() => CommitRule(at)));
         FlagSuggest.AttachNames(view.From, "DealerList", () => Dealers(false, ""), () => Try(() => CommitRule(at)));
-        FlagSuggest.AttachNames(view.Target, "TargetList", () => _data.Actors.Where(actor => actor.Name.StartsWith("Enemy_", StringComparison.Ordinal)).Select(actor => (actor.Name, actor.Note, false)),
+        FlagSuggest.AttachNames(view.Target, "TargetList", Fighters,
             () => Try(() => CommitRule(at)));
         view.Panel.Body.AddChild(always);
 
@@ -160,7 +160,7 @@ public partial class BlocksPanel : HSplitContainer
     {
         if (_building || at >= _ruleViews.Count || at >= _rules.Count) return;
         var rules = new List<DamageBlock>(_rules) { [at] = ReadRule(at) };
-        var code = Blocks.Compile(_rows, rules);
+        var code = Blocks.Compile(_rows, rules, BlockProject.Of(_project));
         ShowCode(code);
         ShowRuleProblems(at, code.Problems[_rows.Count + at]);
         _ruleViews[at].Name.PlaceholderText = Blocks.NameOf(rules[at] with { Name = null });
@@ -170,6 +170,7 @@ public partial class BlocksPanel : HSplitContainer
     void ShowRuleProblems(int at, IReadOnlyList<string> problems)
     {
         if (at >= _ruleViews.Count) return;
-        _ruleViews[at].Error.Say(problems);
+        _ruleViews[at].Error.Say([.. problems, .. new[] { _ruleViews[at].From.Text, _ruleViews[at].Side.Selected == 1 ? _ruleViews[at].Target.Text : "" }
+            .Select(UnknownOwn).OfType<string>().Distinct()]);
     }
 }
