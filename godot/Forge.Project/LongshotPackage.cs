@@ -316,7 +316,7 @@ public static class LongshotPackage
             if (!had.AsSpan().SequenceEqual(data) && needs is not null
                 && (needs.Own is not null || needs.Permissions.Count > 0))
                 notes?.Add($"{file} was edited, so Forge left it. " + (needs.Own is not null
-                    ? $"Your {format} in the project's mod folder is not copied over it."
+                    ? $"Your {format} in the project's mod folder is not copied over it{Lacks(needs)}."
                     : $"It needs permissions {string.Join(", ", needs.Permissions)}"
                         + (needs.Content is null ? "." : $" and content = \"{needs.Content}\".")));
             return written;
@@ -350,6 +350,14 @@ public static class LongshotPackage
         notes?.Add($"{folder}: mod.json is now mod.toml, which this Longshot reads. The old file is mod.json.bak.");
         // The converted file holds what the user had, so it is theirs.
         return null;
+    }
+
+    /// <summary>What Forge's parts would have had put in the mod's copy of the author's own manifest.</summary>
+    static string Lacks(ModManifest needs)
+    {
+        var added = new List<string>();
+        needs.OwnRead?.With(needs, added);
+        return added.Count == 0 ? "" : $", and Forge's parts need it to have {string.Join("; ", added)}";
     }
 
     const string ManifestEntry = "manifest:";
@@ -677,7 +685,7 @@ public static class LongshotPackage
                 + "mod for a current Longshot build.");
 
         if (files.Count == 0 && patches is not { Count: > 0 } && manifest?.Own is null) return files;
-        files.Insert(0, (format, manifest?.Own ?? LongshotManifest.New(format, id, name, manifest)));
+        files.Insert(0, (format, manifest?.OwnRead?.With(manifest) ?? manifest?.Own ?? LongshotManifest.New(format, id, name, manifest)));
         files.AddRange(patches ?? []);
         CutsceneEvents.JoinGroups(files);
         return files;

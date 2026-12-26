@@ -19,10 +19,12 @@ namespace OcarinaForge.Project;
 /// <c>components</c> changes a file that has the actor's name already where it is: the chest <c>Obj_TBox_A_01</c>, whose
 /// own file is in eleven other chests' packs, kept the game's model (game runs, 2026-12-22; <see cref="ActorFamily"/>).</param>
 /// <param name="Sources">The actor each <paramref name="Copied"/> component is copied from where that is not the actor itself, by component.</param>
+/// <param name="Files">Files of the mod that are for this change alone, besides those of <paramref name="Skin"/> and <paramref name="Clips"/>.</param>
 public sealed record ActorChange(string Actor, string? Model = null, IReadOnlyList<(string Texture, string File)>? Skin = null,
     IReadOnlyList<string>? Clips = null, IReadOnlyDictionary<string, IReadOnlyDictionary<string, object>>? Components = null,
     IReadOnlyDictionary<string, IReadOnlyDictionary<string, object>>? Rows = null, IReadOnlyList<(string From, string To)>? Aliases = null,
-    IReadOnlyDictionary<string, IReadOnlyDictionary<string, object>>? Copied = null, IReadOnlyDictionary<string, string>? Sources = null);
+    IReadOnlyDictionary<string, IReadOnlyDictionary<string, object>>? Copied = null, IReadOnlyDictionary<string, string>? Sources = null,
+    IReadOnlyList<string>? Files = null);
 
 /// <summary>
 /// The content module's <c>changeActor</c> lines. Longshot takes one <c>changeActor</c> an actor a mod, so what the Look
@@ -40,7 +42,7 @@ public static class ActorChanges
             merged[change.Actor] = new ActorChange(change.Actor, change.Model ?? had?.Model,
                 Join(had?.Skin, change.Skin), Join(had?.Clips, change.Clips),
                 Merge(had?.Components, change.Components), Merge(had?.Rows, change.Rows), change.Aliases ?? had?.Aliases,
-                Merge(had?.Copied, change.Copied), change.Sources ?? had?.Sources);
+                Merge(had?.Copied, change.Copied), change.Sources ?? had?.Sources, Join(had?.Files, change.Files));
         }
         return merged;
     }

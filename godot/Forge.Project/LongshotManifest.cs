@@ -12,6 +12,9 @@ public static class LongshotManifest
     public const string Toml = "mod.toml";
     public const string Json = "mod.json";
 
+    /// <summary>What a manifest with code says of the API it was written for, and of what runs it.</summary>
+    public const string Api = "0.1", Runtime = "js";
+
     const string Schema = "#:schema https://longshot.magicbean.dev/schemas/mod.schema.json";
 
     /// <summary>
@@ -41,8 +44,8 @@ public static class LongshotManifest
         };
         if (needs?.Content is { } module || needs?.Entry is not null)
         {
-            values["api"] = "0.1";
-            values["runtime"] = "js";
+            values["api"] = Api;
+            values["runtime"] = Runtime;
         }
         if (needs?.Content is { } content)
         {
@@ -136,7 +139,8 @@ public static class LongshotManifest
     static string Key(string name) =>
         name.Length > 0 && name.All(c => char.IsAsciiLetterOrDigit(c) || c is '_' or '-') ? name : Quoted(name);
 
-    static string Quoted(string value)
+    /// <summary>A string as TOML writes it.</summary>
+    internal static string Quoted(string value)
     {
         var text = new StringBuilder("\"");
         foreach (char c in value)

@@ -245,6 +245,23 @@ public sealed class GroundPickupsTests : IDisposable
     }
 
     [Fact]
+    public void OnlyAsManyCopiesAsThereAreSaveFlagsLeftFor()
+    {
+        static PlacementAddition Drops(ulong hash, string item) => new(hash, "Obj_Pot_A_01", [0, 0, 0], [0, 0, 0], [1, 1, 1],
+            new Dictionary<string, object?> { [DropContents.Actor] = item });
+        // (the game has its own pickup of the rupee, which needs no flag)
+        var additions = new Dictionary<string, List<PlacementAddition>>
+            { [Bank] = [Drops(1, "TBox_Rupee_Red"), Drops(2, "Item_Range_Bow"), Drops(3, "Item_Dungeon_Map"), Drops(4, "Item_Range_Bow"), Drops(5, "Item_Dungeon_Map")] };
+        var warnings = new List<string>();
+
+        var pickups = GroundPickups.Replace(_dump, ModId, additions, new Dictionary<string, BankChanges>(), canCopy: true, "", warnings, (1, "there is one left"));
+
+        Assert.Equal(["Item_Range_Bow", "TBox_Rupee_Red"], pickups.Select(pickup => pickup.Item));
+        Assert.Equal(["Item_Dungeon_Map", "Item_Dungeon_Map"], additions[Bank].Select(placed => placed.Parameters![DropContents.Actor]).Where(item => item is "Item_Dungeon_Map"));
+        Assert.Contains("drops Item_Dungeon_Map, which only chests give in the game. A pickup of it needs a save flag, and there is one left, so it lies", Assert.Single(warnings));
+    }
+
+    [Fact]
     public void TheModuleIsAddedToForgesOwn()
     {
         var files = new List<(string Path, byte[] Data)>

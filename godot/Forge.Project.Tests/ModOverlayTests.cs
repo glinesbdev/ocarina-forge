@@ -293,7 +293,21 @@ public sealed class ModOverlayTests : IDisposable
         string project = Path.Combine(_root, "generated");
         Assert.Equal(0, GodotRun.Forge("new", Path.GetDirectoryName(_dump.Romfs)!, project,
             "--template", ProjectScaffold.FindTemplate(null), "--map", Bank));
-        string log = await Run("--edit-data", "Enemy_Octorok");
+        // Nothing to put in a mod, then a look alone, which none of the counts has.
+        string looks = Path.Combine(_root, "looks", "mods");
+        Assert.DoesNotContain("wrote ", await Run("--export-longshot", looks, "--mod-id", "local/mine"));
+        Assert.False(Directory.Exists(Path.Combine(looks, "mine")));
+        string picture = Path.Combine(_root, "red.png");
+        System.IO.File.WriteAllBytes(picture, PngImage.Plain(255, 0, 0));
+        ActorLooks.SetSkin(project, "Obj_Pot", "Pot_Alb", picture);
+        string log = await Run("--export-longshot", looks, "--mod-id", "local/mine");
+        Assert.Contains("exported 0 placement changes across 0 banks", log);
+        Assert.Contains("exported 0 files from the mod folder", log);
+        Assert.Contains("wrote ", log);
+        Assert.Contains("Pot_Alb", System.IO.File.ReadAllText(Path.Combine(looks, "mine", "src", "forge-content.ts")));
+        Directory.Delete(Path.Combine(project, ActorLooks.Folder), true);
+
+        log = await Run("--edit-data", "Enemy_Octorok");
         Assert.Contains($"{Pack}/{Param}", log);
         await Run("--edit-data", $"{Pack}/{Param}");
         Edit(Path.Combine(project, "mod", "data", Pack, Param + ".json"),

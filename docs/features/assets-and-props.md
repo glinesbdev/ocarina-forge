@@ -103,5 +103,5 @@ After changing a picture in the folder by hand, choose it again in the dock to s
 
 The export puts each prop that a map holds in the mod (`props/<Name>/`), declares it in Forge's content module (`src/forge-content.ts`, permission `content.add`), and adds its placements to the map's Dynamic file under the name Longshot gives it, `Obj_<word of the mod's id>_<Name>`.
 So changing the mod's id changes the names.
-A prop whose files cannot be used, or a mod that cannot hold Forge's content module (your own `mod.toml` or content module, textures, or a Longshot that reads `mod.json`), leaves the prop and its placements out with a warning.
+A prop whose files cannot be used, or a mod that cannot hold Forge's content module (textures, a `mod.toml` of your own that [Forge cannot add to](mod-files-and-data-edits.md#your-own-manifest-and-content-module), or a Longshot that reads `mod.json`), leaves the prop and its placements out with a warning.
 From the command line: `Godot --headless --path <project> -- --new-prop <mesh file>`.

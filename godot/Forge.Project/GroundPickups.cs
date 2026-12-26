@@ -215,9 +215,10 @@ public static class GroundPickups
     /// </summary>
     /// <param name="canCopy">Whether the mod can hold Forge's content module, which a copy needs.</param>
     /// <param name="why">Why it cannot, for the warning.</param>
+    /// <param name="room">How many copies the author's own manifest has save flags left for, and what to say of more. Null for no limit.</param>
     public static List<GroundPickup> Replace(DumpFolder dump, string modId,
         Dictionary<string, List<PlacementAddition>> additions, IReadOnlyDictionary<string, BankChanges> banks,
-        bool canCopy, string why, List<string> warnings)
+        bool canCopy, string why, List<string> warnings, (int Most, string Why)? room = null)
     {
         var used = new Dictionary<string, GroundPickup?>(StringComparer.Ordinal);
         Dictionary<string, string>? names = null;
@@ -269,6 +270,13 @@ public static class GroundPickups
                 if (pickup is null)
                     warnings.Add($"{bank}: the game has no actor {value}, so nothing can be picked up where "
                         + $"{gyaml} drops it.");
+                // (each copy has a switch of its own kept with the save)
+                else if (pickup.Id is not null && canCopy && room is { } left && used.Values.Count(had => had?.Id is not null) > left.Most)
+                {
+                    warnings.Add($"{bank}: {gyaml} drops {value}, which only chests give in the game. A pickup of it needs a save "
+                        + $"flag, and {left.Why}, so it lies on the ground and cannot be picked up.");
+                    used[value] = pickup = null;
+                }
                 else if (pickup.Id is not null && !canCopy)
                 {
                     warnings.Add($"{bank}: {gyaml} drops {value}, which only chests give in the game. A pickup of it "

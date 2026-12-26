@@ -59,7 +59,8 @@ public static class NewMapExport
     /// The project, whose Game texts page names the new maps that are places of their own; null leaves their names out.
     /// </param>
     public static NewMapFiles Collect(DumpFolder dump, ProjectRequest request, bool allowed, IEnumerable<string> taken,
-        List<string> warnings, StartTable? starts = null, bool share = false, string? projectDir = null)
+        List<string> warnings, StartTable? starts = null, bool share = false, string? projectDir = null,
+        string module = ModOverlay.ContentModule)
     {
         var entries = request.NewMaps;
         bool moved = starts?.Any == true;
@@ -141,7 +142,7 @@ public static class NewMapExport
                     + "game files, so this mod works only on your PC: do not share it." + navigation);
             else
                 warnings.Add($"{Describe(entry)}: {aliased} of its files are the game's, made on the player's PC from their "
-                    + $"own game ({ContentNote}){(patched > 0 ? $", {patched} of them changed by patches in {Patches}/" : "")}. "
+                    + $"own game (named in {module}; {SinceBuild}){(patched > 0 ? $", {patched} of them changed by patches in {Patches}/" : "")}. "
                     + (held.Count == 0 ? "It holds none of the game's files."
                         : $"{held.Count} {(held.Count == 1 ? "is" : "are")} still a changed copy of a game file in romfs/, "
                             + $"which Longshot cannot patch yet, so do not share it: {string.Join(", ", held)}.")
@@ -217,7 +218,7 @@ public static class NewMapExport
         + "entering a new map, or its loading never ends.";
 
     /// <summary>How a shared new map's game files reach the player, for the export's notes.</summary>
-    const string ContentNote = "named in " + ModOverlay.ContentModule + "; Longshot nightly-1427 (2026-12-10) or later";
+    const string SinceBuild = "Longshot nightly-1427 (2026-12-10) or later";
 
     /// <summary>
     /// The patch that turns the game's file into the new map's, as a mod's patch file; empty when they are the same, and

@@ -74,6 +74,7 @@ Placed in a new map he was drawn and animated but could neither be talked to nor
 So when the mod places such a character in a new map, or in a game map where the game never places it, the export points those clients at their standard ones (`changeActor` `components: { AttentionSender: { "ClientList/0": ... } }`), and says so.
 This changes **every** one of that character, in its own map too, where the area no longer limits where it can be talked to.
 A client that checks a flag is *not* set (Malon's) is left as it is.
+A mod that cannot hold Forge's content module leaves this out, and the export names these characters.
 Seen in the game (owner, 2026-12-22, nightly-1759): Fado with an own skinned mesh, placed in a new map, was targeted by Navi and talked.
 
 **Scale and rotation that a placement did not have.**
@@ -239,6 +240,10 @@ A feature is a part: a class with the interface `IModPart` (`Forge.Project/ModPa
 - An earlier turn is for what the author's own files or the conversations come after, and for `Copies`.
 - A part that is nothing without the content module says its name in `NeedsContentAs`.
   The export then writes "... are left out" with the reason in its place, and `Add` is not called.
+- A declaration starts a line and ends one (`prop({ ... });`).
+  With a content module of the author's own in the mod, `AddContent` puts each in an `add(() => ...)`, so that one Longshot refuses does not end the whole module.
+- What the author has of the same thing is theirs: `OwnContent` tells what their module names, and the export says what Forge leaves out.
+  See [Your own manifest and content module](mod-files-and-data-edits.md#your-own-manifest-and-content-module).
 - Within a turn, the order is that of `ModParts.All`.
   It decides the order of the warnings, and which part sees the other's files.
 

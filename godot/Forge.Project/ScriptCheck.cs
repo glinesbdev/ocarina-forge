@@ -59,7 +59,15 @@ public static class ScriptCheck
         string source = ModScripts.Path(projectDir);
         string own = Path.Combine(ModOverlay.Path(projectDir), LongshotManifest.Toml);
         Directory.CreateDirectory(Path.Combine(folder, ModScripts.Folder));
-        if (File.Exists(own)) File.Copy(own, Path.Combine(folder, LongshotManifest.Toml));
+        if (File.Exists(own))
+        {
+            byte[] data = File.ReadAllBytes(own);
+            var scripts = !Directory.Exists(source) ? [] : Directory.EnumerateFiles(source, "*", SearchOption.AllDirectories)
+                .Select(file => (Path: $"{ModScripts.Folder}/{Path.GetRelativePath(source, file).Replace('\\', '/')}", Data: File.ReadAllBytes(file))).ToList();
+            var read = new OwnManifest(data);
+            File.WriteAllBytes(Path.Combine(folder, LongshotManifest.Toml),
+                read.With(ModOverlay.Scripts(projectDir, scripts, new ModManifest(Own: data, OwnRead: read), [])));
+        }
         else
         {
             var needs = new ModManifest(Entry: ModScripts.HasEntry(projectDir) ? ModScripts.Entry : null,

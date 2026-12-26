@@ -129,7 +129,7 @@ The export then writes:
 What a patch cannot say stays a copy in `romfs/`, named in the one warning a map: the collision file of a blank map (or one the export grew for new pieces), a prefab's water files, and a parameter file the water changed.
 Longshot patches binary files only where the game has them, which a new map's paths never are.
 The tables' patches still hold the source map's entries, which is game data.
-With your own `mod.toml` or content module, or textures in the mod (Longshot takes a content module or textures, not both), the maps are written as copies, with a warning.
+With textures in the mod (Longshot takes a content module or textures, not both), or a `mod.toml` of your own that [Forge cannot add to](mod-files-and-data-edits.md#your-own-manifest-and-content-module), the maps are written as copies, with a warning.
 
 The first start after the export asks the player for `content.add`.
 That start makes none of the copies: a new map entered then has no placements and its loading never ends.

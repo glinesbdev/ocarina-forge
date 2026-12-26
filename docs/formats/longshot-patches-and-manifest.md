@@ -214,4 +214,7 @@ Of what that table named, `romfs.provide` is not in the current schema, and `sto
 The **Mod permissions** panel, **Pre-grant in mods.json**, and the lighting-capture mod's manifest check described here before were parts of Forge's web editor, removed in `a6e425e`.
 Forge now writes no grants.
 It puts `content.add` (with `multiplayer = "all"`) in a manifest it writes for a music content module, and `gfx.textures` for textures (`ModOverlay.cs`, `LongshotManifest.cs`); both match the rules above.
+In a `mod.toml` of the author's own it adds them to the mod's copy (`OwnManifest.cs`).
+A mod has one content module, so the author's own is imported by Forge's: a module's imports run before its own lines.
+A declaration Longshot refuses, such as a second `changeActor` of one actor, throws and adds nothing; not caught, it ends the whole content module (nightly-1947, `mod test`).
 `LongshotManifest.For` still looks for `mods.json`, only as one sign of a game folder for a build from before profiles.

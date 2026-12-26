@@ -414,7 +414,7 @@ public partial class ScriptsWorkspace : HSplitContainer
         foreach (var (name, box) in _boxes)
             box.Text = ModScripts.Unused(_project).Contains(name) ? $"{name}  (no script uses it)" : name;
         string own = System.IO.Path.Combine(ModOverlay.Path(_project), LongshotManifest.Toml);
-        _grant.Text = (File.Exists(own) ? "This mod has a mod.toml of its own: its permissions line is what the export uses, not these boxes.\n" : "")
+        _grant.Text = (File.Exists(own) ? "This mod has a mod.toml of its own: its permissions line is what the export uses, not these boxes. The mod's copy also gets what Forge's own scripts need.\n" : "")
             + (ticked.Count == 0 ? "No permission is asked for."
                 : $"In the game you will be asked to allow: {string.Join(", ", ticked)}. Forge only lists them: the mod does not start until they are granted there (the profile's profile.json holds them in the mod's \"granted\" list).");
     }

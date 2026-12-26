@@ -148,6 +148,46 @@ public sealed class ActorFamilyTests : IDisposable
         Assert.DoesNotContain("from: \"Obj_Zz\"", module);
     }
 
+    /// <summary>The changes and files left of a mod whose author's own module changes some actors, and what is said.</summary>
+    (List<string> Left, List<string> Files, List<string> Warnings) GiveWay(string theirs, params ActorChange[] changes)
+    {
+        string line = string.Concat(theirs.Split(' ').Select(actor => $"changeActor({{ actor: \"{actor}\" }});\n"));
+        List<(string Path, byte[] Data)> mod = [("src/mine.ts", System.Text.Encoding.UTF8.GetBytes(line)), .. changes.SelectMany(change => change.Clips ?? []).Distinct().Select(file => (file, new byte[] { 1 })),
+            .. changes.SelectMany(change => change.Files ?? []).Select(file => (file, new byte[] { 2 }))];
+        var (all, warnings) = (changes.ToList(), new List<string>());
+        var gone = ActorFamily.GiveWay(_dump, all, mod, OwnContent.Of(mod, new ModManifest(Theirs: "src/mine.ts")), warnings);
+        Assert.Equal(warnings.Count, gone.Count);
+        Assert.DoesNotContain(all, change => gone.Contains(change.Actor));
+        return ([.. all.Select(change => change.Actor)], [.. mod.Skip(1).Select(file => file.Path)], warnings);
+    }
+
+    [Fact]
+    public void AnActorTheAuthorsOwnModuleChangesIsTheirsWithAllItsFiles()
+    {
+        // Its look and its clips are two changes of one actor: neither stays.
+        var (left, files, warnings) = GiveWay("Npc_Free", Mesh("Npc_Free") with { Files = ["romfs/Model/Forge.lspatch"] }, Clips("Npc_Free"), Clips("Npc_Lone"));
+        Assert.Equal(["Npc_Lone"], left);
+        Assert.Equal(["anims/Npc_Lone.anim.bfres"], files);
+        Assert.Equal("Npc_Free: what Forge changes of it is left out, its files too: your own src/mine.ts changes this actor, "
+            + "and Longshot takes one changeActor of an actor from a mod.", Assert.Single(warnings));
+        Assert.Equal(["Npc_Free"], GiveWay("Obj_Other", Clips("Npc_Free")).Left);
+    }
+
+    [Theory]
+    [InlineData("Obj_Zz_Big", "Obj_Zz", true)] // (made from it: the patches name the game's collision in Big's own file)
+    [InlineData("Obj_Zz", "Obj_Zz_Alone", false)]
+    [InlineData("Obj_Zz_Small", "Obj_Zz_NoBake", true)]
+    [InlineData("Obj_Zz_NoBake", "Obj_Zz_Small", true)] // (Small has no model file of its own but Obj_Zz's, which NoBake uses too)
+    [InlineData("Obj_Sole_B", "Obj_Sole", true)] // (its ModelInfo is made from Sole's)
+    public void SoIsOneWhosePatchesWouldReachTheirs(string theirs, string forges, bool goes)
+    {
+        var (left, _, warnings) = GiveWay(theirs, Mesh(forges));
+        Assert.Equal(goes ? 0 : 1, left.Count);
+        if (goes) Assert.Contains($"{forges}: what Forge changes of it is left out, its files too: your own src/mine.ts changes {theirs}, which shares files with it", Assert.Single(warnings));
+        // No patch of Forge's is of a file of theirs when both are kept.
+        else Assert.DoesNotContain(Settle(Mesh(forges)).Patches, line => line.StartsWith(theirs, StringComparison.Ordinal));
+    }
+
     [Fact]
     public void ARelativeGivenAMeshTooKeepsIt()
     {

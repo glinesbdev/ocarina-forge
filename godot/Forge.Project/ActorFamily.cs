@@ -319,6 +319,61 @@ public static class ActorFamily
             Rows = rows, Aliases = component == Model ? null : change.Aliases };
     }
 
+    /// <summary>
+    /// Takes out of a mod Forge's changes of the actors the author's own content module changes: Longshot takes one
+    /// <c>changeActor</c> an actor a mod. The whole change goes, its files too, as any part left would be half a change: a
+    /// typed patch of the actor's file is put over the pack the author's <c>changeActor</c> makes and undoes it
+    /// (<see cref="ActorFamily"/>), pictures and clips are nothing without the line that names them, and an asset patch
+    /// has no file to change without its <c>alias</c>. So does the change of an actor whose patches would reach a file or
+    /// a row of one of theirs. Call it with every change of the export, before <see cref="Settle"/>.
+    /// </summary>
+    /// <returns>The actors whose change is taken out.</returns>
+    public static HashSet<string> GiveWay(DumpFolder dump, List<ActorChange> changes, List<(string Path, byte[] Data)> mod,
+        OwnContent? theirs, List<string> warnings)
+    {
+        var left = new HashSet<string>(StringComparer.Ordinal);
+        if (theirs?.ChangesActors != true) return left;
+        foreach (var change in ActorChanges.Merged(changes).Values)
+        {
+            if (Meets(dump, change, theirs.Changes) is not { } actor) continue;
+            left.Add(change.Actor);
+            warnings.Add($"{change.Actor}: what Forge changes of it is left out, its files too: your own {theirs.Path} "
+                + (actor == change.Actor ? "changes this actor, and Longshot takes one changeActor of an actor from a mod."
+                    : $"changes {actor}, which shares files with it, and Forge's patches of them would undo part of yours."));
+        }
+        if (left.Count == 0) return left;
+        static IEnumerable<string> Its(ActorChange change) =>
+            (change.Skin ?? []).Select(item => item.File).Concat(change.Clips ?? []).Concat(change.Files ?? []);
+        var gone = changes.Where(change => left.Contains(change.Actor)).SelectMany(Its).ToHashSet(StringComparer.Ordinal);
+        changes.RemoveAll(change => left.Contains(change.Actor));
+        gone.ExceptWith(changes.SelectMany(Its));
+        mod.RemoveAll(file => gone.Contains(file.Path));
+        return left;
+    }
+
+    /// <summary>The actor of theirs a change is of, or whose files or row its patches could change, or null.</summary>
+    static string? Meets(DumpFolder dump, ActorChange change, Func<string, bool> theirs)
+    {
+        string actor = change.Actor;
+        if (theirs(actor)) return actor;
+        if (!dump.Exists($"Pack/Actor/{actor}.pack.zs")) return null;
+        var index = Look(dump);
+        var changed = new HashSet<string>((change.Components?.Keys ?? []).Concat(change.Copied?.Keys ?? []), StringComparer.Ordinal);
+        if (change.Model is not null || change.Skin is { Count: > 0 }) changed.Add(Model);
+        if (change.Clips is { Count: > 0 }) changed.Add(Animation);
+        var files = ActorBehaviour.Components(Pack(dump, actor), actor).Where(pair => pair.Key.EndsWith("Ref", StringComparison.Ordinal)
+            && changed.Contains(pair.Key[..^3])).Select(pair => (Component: pair.Key[..^3], Member: ActorBehaviour.Member(pair.Value))).ToList();
+        // (no other pack has the actor's files: no patches, its changeActor is all there is)
+        if (!index.Holders.ContainsKey(actor) && !files.Any(file => index.Packs.GetValueOrDefault(file.Member) > 1)) return null;
+        return (index.Holders.GetValueOrDefault(actor) ?? [])
+            .Concat(files.SelectMany(file => index.Users.GetValueOrDefault($"{file.Component} {file.Member}") ?? []))
+            .Concat(files.SelectMany(file => index.Children.GetValueOrDefault(file.Member)?.Keys ?? Enumerable.Empty<string>()).Select(Named))
+            .Concat(files.Select(file => Named(file.Member))).FirstOrDefault(theirs);
+    }
+
+    /// <summary>The actor a component's file has the name of: <c>Component/ModelInfo/Obj_Tree.engine__...</c> is Obj_Tree's.</summary>
+    static string Named(string member) => Path.GetFileName(member).Split('.')[0];
+
     static bool Empty(ActorChange change) => change.Model is null && change.Skin is not { Count: > 0 } && change.Clips is not { Count: > 0 }
         && change.Components is not { Count: > 0 } && change.Copied is not { Count: > 0 };
 
