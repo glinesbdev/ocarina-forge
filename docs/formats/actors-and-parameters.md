@@ -11,7 +11,7 @@ There is no category field: actors are told apart by their name (`Enemy_`, `Npc_
 | Damage taken | `Life/DamageParameters/...` | `ExternalDamageParameters.DamageRates`: a hash-keyed map of float rates, 19 keys; 18 named (SmallWeapon, LargeWeapon, ThrustWeapon, Arrow, Bomb, Boomerang, Hookshot, Hammer, Fire, Beam, Shockwave, Shield, Body, Bottle, and, matched on 2026-12-24 from Longshot's `DamageType` names, SlingshotBullet, Spike, Impulse, Durability); `0xc6ad0ab5` is not known. A Stalfos takes 0 from the boomerang and hookshot; a pot 100 from a bomb |
 | Attack | `GameParameterTableRef` → `Components.gamebalance_AttackParam` → `GameBalance/AttackParam/...` | `BaseAttackPower` (Octorok 1, Stalfos 2, Ganon 16), `AttackParams[]` |
 | Sight and hearing | `PerceptionReceiverRef` → `Component/PerceptionReceiverParam/...` | `SightParam.DiscoverHorizontalRange` / `AlertHorizontalRange` (Stalfos 50 / 40), `HearingParam.Range` (30) |
-| Drops | `DropRef` → `Component/DropParam/...` → `Drop/DropTable/*` → `Drop/DropSubTable/*` | `DropActorName`, `DropProbability`, `DropCreateCount` (not offered by Blocks yet) |
+| Drops | `DropRef` → `Component/DropParam/...` → `Drop/DropTable/*` → `Drop/DropSubTable/*` | `DropActorName`, `DropProbability`, `DropCreateCount`, `Type` (995674644 for `Obj_Rupee_*`, 126134492 for other actors) (not offered by Blocks yet) |
 
 **Who has life.**
 311 of the 379 `Npc_` actors have a life component, but 310 start invincible (295 share `NpcCommon`, which is kept in `Pack/ResidentCommon.pack.zs`, not in their packs) and name no `LifeParameters`: they cannot be hurt.
@@ -22,6 +22,66 @@ Of the 341 `Enemy_` actors, 139 have one, 133 a `MaxLife`, 8 start invincible (t
 
 **Shared files.**
 The same file is copied into every pack that uses it, byte for byte (`LifeParameters` 110 distinct files in 282 packs, `DamageParameters` 119 in 344, `DropTable` 102 in 1,063): a Longshot patch or pack-member file names it by its path in the pack, so a change reaches all of those actors (`CharacterExport.Carriers` finds them).
+
+## Copies of an actor
+
+Found on 2026-12-26 while making [actors of the author's own](../features/your-own-actors.md) with Longshot's `actor()`.
+All 1,769 `Enemy_`, `Npc_`, `Animal_` and `Obj_` actors were declared as copies with every setting their files allow except looks and pictures.
+Longshot's content code (nightly-1947) applied them to the game's files without a refusal, and the packs it wrote were read back.
+None has been seen in the game.
+
+- **Paths a file does not say itself.**
+  Longshot adds a value or a reference that only the file's `$parent` has to the copy (`"LifeParameters/MaxLife"` of `Enemy_Guay`, whose file has no `LifeParameters`), as its content page says.
+  It refuses a path into a list or a group that only the parent has: `DropTableResourceList/0/SubTableList/0/Items/0/DropActorName` of `Enemy_Moblin_Club`, `Enemy_Gibdo` and `Enemy_Dekubaba_Withered`.
+  Two ways round that were tried, and both are written as asked.
+  - A path **through the parent's name**, as through any reference: `DropTableResourceList/0/$parent/SubTableList/0/Items/0/DropActorName` of `Enemy_Gibdo`.
+    The parent's file is copied and changed, and the copy names it as its parent.
+    Values keep the game's types, and Forge uses this one.
+    Longshot's page does not mention it.
+  - The **whole list** as the value of its path.
+    Its whole numbers are then signed ones where the game's (`Type`, `DropCreateCount`) are unsigned, and whether the game reads them was not tried.
+  - The parent has to be in the actor's own pack, and a path goes through four files at most.
+  - The code for this is the same in v4.3.0.
+- **Health** is in `MaxLife` of the LifeParameters and of the `GameActorInfo` row, which agree for every actor.
+  Which one the game reads is not known, so a copy gets both.
+- **Attack power** is in a file the GameParameterTable names with a reference.
+  Longshot gives a copied file the copy's name only when the table is the copy's own, so it takes two copies: the first gets the table and the changed file, and the second is a copy of the first.
+  From nightly-1992 on, Longshot's `gameParams` (`{ gamebalance_AttackParam: { set: { BaseAttackPower: 16 } } }`) gives a copy its own entry of the table and would replace the first copy.
+  Forge does not use it, as neither v4.3.0 nor nightly-1947 has it, and it was only read, not tried.
+- **Drops** are a list of tables with lists of items; the first table is the usual one.
+  Others are for enemies defeated by light or ice.
+  Some have no items of their own (`Enemy_Amos_AlwaysRespawn`, the Gerudo thieves).
+- **Names.**
+  A character's name is `<actor>_Name` in the characters' texts, an enemy's in `ActorMsg/Enemy.msbt`.
+  The `ActorName` of the `ActorInfo` row says whose name it is, and a variant names the enemy it is a variant of.
+- **Passing through the ground.**
+  Many characters who only stand have a body whose move state is `Free`, in a physics file named `..._ThroughGround`, so a copy somewhere else falls.
+  The packs of the Kokiri, Hylians, Gorons, Zoras, `Npc_Kaepora`, King Zora, the guide Poe and `Npc_DekuTreeChild` also hold a standing one.
+  Those of `Npc_Kakashi_DefaultActor`, `Npc_Bonooru`, `Npc_Pierre` and `Npc_Pierre_CallOcarina` do not.
+- **Conversations.**
+  A character's schedule file has an `OnPlayerTalk` entry in each of its schedules.
+  `Npc_Goron_005_Child`, `Npc_Goron_007_Child`, `Npc_Hylia_Soldier_003` and `Npc_Gerudo_008` have none that can be changed.
+  The files of the first three, and the parent of the last one's, are neither in their packs nor by themselves in the RomFS, where Longshot looks for them.
+  Some objects and animals have one: gossip stones, tombstones, cows and the blue frog.
+
+### What comes back after a defeat
+
+No parameter of a placement says whether an enemy comes back.
+The actor's kind does, through a component that names one of these settings:
+
+| Setting (`ActorGameDataSetting`) | Actors |
+|---|---|
+| `AlwaysRespawn` | 668 |
+| `NoRespawn` | 116 |
+| `BancResetNoItemWarp` | 112 (most enemies) |
+| `BancReset` | 58 |
+| `SupplyObject` | 26 |
+| `Fairy` | not counted |
+
+Those files are in no actor pack and nowhere in the RomFS, so what each does is known only by its name.
+`IsRespawn` of the `GameActorInfo` row is true for all of them but the `AlwaysRespawn` ones.
+The game's placements use flags instead (`Presence`), as a mod can: a condition on a flag that a script or a block turns on when the enemy is defeated.
+Longshot also has `actors.despawn` with `respawn` and counts defeats in `DefeatedEnemyNum.<enemy>`; neither was tried.
 
 ## A model's colour variation
 

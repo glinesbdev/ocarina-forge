@@ -26,6 +26,9 @@ internal sealed record ActorField(string Section, string Name, string Label, str
     /// <summary>A remark, or a warning, in place of a property.</summary>
     public string Note { get; init; } = "";
     public bool Warning { get; init; }
+    /// <summary>It is a button with the label on it, in place of a property. Given what was chosen from its menu, if it has one.</summary>
+    public Action<string>? Press { get; init; }
+    public IReadOnlyList<string> Menu { get; init; } = [];
 
     public string Path => $"{Section}/{Name}";
 
@@ -75,6 +78,8 @@ public partial class ActorSettings : RefCounted
     internal void Edit(IEnumerable<Node> nodes)
     {
         _maps = ActorInspectorData.Maps(out _problem);
+        _own = nodes.Take(2).ToList() is [var root] ? OwnIdOf(root) : null;
+        if (_own is not null) { EditOwn(nodes.First()); return; }
         var scene = new PlacedInScene(EditorInterface.Singleton.GetEditedSceneRoot());
         _actors.Clear();
         _actors.AddRange(nodes.Select(node => new PlacedActor(node, _maps, scene)));
@@ -84,6 +89,7 @@ public partial class ActorSettings : RefCounted
     /// <summary>Reads the actors' metadata again. False when a node is gone.</summary>
     internal bool Read()
     {
+        if (_own is not null) return ReadOwn();
         if (_actors.Count == 0 || _actors.Any(actor => !IsInstanceValid(actor.Node) || !actor.Node.IsInsideTree())) return false;
         foreach (var actor in _actors) actor.Forget();
         var fields = new List<ActorField>();
@@ -140,7 +146,9 @@ public partial class ActorSettings : RefCounted
         }
         else
         {
-            fields.Add(Shown("actor", "Actor", First.Gyaml, "The actor, as the game names it."));
+            fields.Add(Shown("actor", "Actor", OwnActors.IdOf(First.Node.SceneFilePath) ?? First.Gyaml, First.Own is null
+                ? "The actor, as the game names it." : "An actor of your own."));
+            AddOwnPlaced(fields);
             foreach (string age in First.Shared ? First.Ages : [First.Ages[0]])
                 fields.Add(Shown($"{age}placement", First.Shared ? $"{Title(age)} placement" : "Placement", Placement(age),
                     "Which of the game's placements it is. A new one is added to the game by your mod."));
@@ -482,7 +490,7 @@ public partial class ActorSettings : RefCounted
         foreach (var (name, value) in game) Add(name, value, null);
         foreach (var (name, value) in held) Add(name, Empty(value), null);
         // What other placements of this actor have and nothing declares, to set here too.
-        foreach (var (name, value) in _maps.Examples(First.Node.SceneFilePath)) Add(name, Empty(value), null);
+        foreach (var (name, value) in _maps.Examples(OwnActors.IdOf(First.Node.SceneFilePath) is null ? First.Node.SceneFilePath : ProjectPaths.ModelScene(First.Gyaml))) Add(name, Empty(value), null);
         var gone = game.Keys.Where(key => !held.ContainsKey(key) && !covered.Contains(key)).ToArray();
         if (gone.Length > 0)
             fields.Add(Note(section, "left_out", $"Your mod takes out {string.Join(", ", gone)}. The arrow puts it back."));

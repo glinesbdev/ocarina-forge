@@ -39,6 +39,9 @@ public sealed class OwnTalkExport : IModPart
         if (OwnTalkScript.ChangedByHand(mod.ProjectDir))
             mod.Warnings.Add($"{ModOverlay.Folder}/{ModScripts.Folder}/{OwnTalks.Generated} was changed by hand, so Forge leaves it as it is, and it may not know your conversations as they are now. "
                 + "Delete it to have Forge write it again.");
+        if (KeptFlags.ChangedByHand(mod.ProjectDir) && OwnTalkScript.FirstTimes(mod.ProjectDir).Count > 0)
+            mod.Warnings.Add($"{ModOverlay.Folder}/{ModScripts.Folder}/{KeptFlags.Generated} was changed by hand, so Forge leaves it as it is, and it may not keep the \"first times\" of your conversations in the save. "
+                + "Delete it to have Forge write it again.");
         if (ready.Count == 0) return;
 
         void Without(string why) => mod.Warnings.Add($"Your conversations ({OwnTalks.Folder}) are left out: {why}.");

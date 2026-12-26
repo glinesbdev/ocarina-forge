@@ -111,7 +111,7 @@ public partial class MapEditDock : VBoxContainer
 
     internal static bool IsActor(Node node) =>
         node is Node3D && (node.SceneFilePath.StartsWith("res://models/", StringComparison.Ordinal)
-            || OwnProps.IdOf(node.SceneFilePath) is not null);
+            || OwnProps.IdOf(node.SceneFilePath) is not null || OwnActors.IdOf(node.SceneFilePath) is not null);
 
     void ShowRails()
     {

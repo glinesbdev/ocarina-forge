@@ -4,21 +4,33 @@ using System.Text.Json;
 namespace OcarinaForge.Project;
 
 /// <summary>
-/// The mod's flags that are kept in the save (<see cref="ProjectFlag.Kept"/>). The game itself keeps none that a mod adds: it
-/// forgets them when it quits. So Forge writes a script, <c>mod/src/kept-flags.generated.ts</c>, that keeps their values in
-/// Longshot's data for the save slot (<c>storage.save</c>) and gives them back to the game when a save loads. The rules of
-/// Blocks read and set such a flag through it.
+/// The mod's flags that are kept in the save: those the author ticked (<see cref="ProjectFlag.Kept"/>), and those that say that a
+/// "first time" of a conversation was (<see cref="OwnTalkScript.FirstTimes"/>), which no list shows. The game itself keeps none
+/// that a mod adds: it forgets them when it quits. So Forge writes a script, <c>mod/src/kept-flags.generated.ts</c>, that keeps
+/// their values in Longshot's data for the save slot (<c>storage.save</c>) and gives them back to the game when a save loads. The
+/// rules of Blocks read and set such a flag through it.
 /// </summary>
 public static class KeptFlags
 {
     public const string Generated = "kept-flags.generated.ts";
     /// <summary>The first line of the script; the second holds the hash of the rest, so that one changed by hand is left as it is.</summary>
-    public const string Marker = "// Written by Ocarina Forge from mod/flags.json. Do not edit: change the flags in Project flags.";
+    public const string Marker = "// Written by Ocarina Forge from mod/flags.json and mod/talks. Do not edit: change the flags in Project flags, and the conversations in the Dialog tab.";
 
     static string ScriptPath(string projectDir) => System.IO.Path.Combine(ModScripts.Path(projectDir), Generated);
 
-    /// <summary>The project's flags that are kept in the save.</summary>
+    /// <summary>The flags the author keeps in the save.</summary>
     public static List<ProjectFlag> Of(string projectDir) => [.. ProjectFlags.Read(projectDir).Flags.Where(flag => flag.Kept)];
+
+    /// <summary>All that the script keeps.</summary>
+    static List<ProjectFlag> All(string projectDir)
+    {
+        var flags = Of(projectDir);
+        var names = flags.Select(flag => flag.Name).ToHashSet(StringComparer.Ordinal);
+        return [.. flags, .. OwnTalkScript.FirstTimes(projectDir).Where(names.Add).Select(name => new ProjectFlag(name, Kept: true))];
+    }
+
+    /// <summary>Whether anything is kept, so that the script is needed.</summary>
+    public static bool Any(string projectDir) => All(projectDir).Count > 0;
 
     /// <summary>
     /// Writes the script when a flag is kept, or when it is there already and is not what the flags make now. With no flag kept any
@@ -26,7 +38,7 @@ public static class KeptFlags
     /// </summary>
     public static bool Refresh(string projectDir)
     {
-        var flags = Of(projectDir);
+        var flags = All(projectDir);
         string file = ScriptPath(projectDir), code = Compile(flags);
         bool there = File.Exists(file);
         if (!there && flags.Count == 0) return false;
@@ -108,23 +120,26 @@ public static class KeptFlags
         read();
         save.loaded.on(() => read());
         update.on(() => {
-          if (state().mode !== "play") return;
+          const mode = state().mode;
+          if (mode === "title" || mode === "loading") return;
+          const play = mode === "play";
           for (const name of Object.keys(all)) {
             const one = all[name];
             try {
               if (flags.has(name)) {
                 const game = flags.get(name);
                 if (one.given) {
-                  // (a map, a cutscene or another script set it)
+                  // (a map, a conversation, a cutscene or another script set it, and the game may save before play goes on)
                   if (game !== one.now) keep(name, game);
-                } else if (game === one.now) one.given = true;
+                } else if (!play) continue;
+                else if (game === one.now) one.given = true;
                 else if (one.tries++ < 60) flags.set(name, one.now);
                 else if (one.tries === 61) log.warn(`The game does not take the kept value of ${name}.`);
               }
             } catch (err) {
               if (one.tries++ < 1) log.warn(`Cannot give ${name} back to the game: ${err}`);
             }
-            if (one.now === one.heard) continue;
+            if (!play || one.now === one.heard) continue;
             const e = { previous: one.heard, value: one.now };
             one.heard = one.now;
             for (const run of one.run) run(e);

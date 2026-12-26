@@ -66,14 +66,18 @@ internal sealed class PlacedActor
         // Settings kept for one age count even on an actor that is not shared, so they are shown.
         Ages = Shared || node.HasMeta(MapEdits.AgeParametersMeta("child")) || node.HasMeta(MapEdits.AgeParametersMeta("adult"))
             ? ["child", "adult"] : [""];
+        Own = OwnOf(node);
         var source = maps?.PrefabSource(node);
         foreach (string age in Ages) _placements[age] = source ?? maps?.Placement(node, age);
         Gyaml = _placements[Ages[0]]?.Gyaml ?? (node.HasMeta(PrefabPlacer.ActorMeta)
-            ? node.GetMeta(PrefabPlacer.ActorMeta).AsString() : node.SceneFilePath.GetFile().GetBaseName());
+            ? node.GetMeta(PrefabPlacer.ActorMeta).AsString() : Own?.From ?? node.SceneFilePath.GetFile().GetBaseName());
         (New, About) = Identify(scene);
     }
 
     public Node Node { get; }
+
+    /// <summary>The actor of the author's own it is one of, or null. Its settings are then those of what that is made from.</summary>
+    public OwnActor? Own { get; }
 
     /// <summary>The actor, as the game names it.</summary>
     public string Gyaml { get; }
@@ -132,6 +136,14 @@ internal sealed class PlacedActor
             PlacementCondition.TryRead(placement.SourceRecord?.GetValueOrDefault(PlacementCondition.Key), out var condition);
             yield return (age, condition);
         }
+    }
+
+    static OwnActor? OwnOf(Node node)
+    {
+        if (OwnActors.IdOf(node.SceneFilePath) is not { } id) return null;
+        try { return OwnActors.Read(ProjectSettings.GlobalizePath("res://"), id); }
+        // (its scene's Inspector says what is wrong with the file, and the export)
+        catch (InvalidDataException) { return null; }
     }
 
     (bool New, string About) Identify(PlacedInScene scene)

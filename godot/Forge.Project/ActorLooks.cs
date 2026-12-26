@@ -33,16 +33,19 @@ public sealed record ModelFit(string Model, bool Found, IReadOnlyList<string> Mo
 {
     public bool Fits => Found && Moved.Count == 0 && Named.Count == 0;
 
+    /// <summary>Why it does not fit an actor of the game's, and what comes of it, or empty.</summary>
+    public string Why(string actor) => Lacks(actor)
+        + (Found && !Fits ? $" Longshot leaves such a model out, and {actor}'s other changes (your clips) with it." : "");
+
     /// <summary>Why it does not fit, as a sentence, or empty.</summary>
-    public string Why(string actor)
+    public string Lacks(string actor)
     {
         if (!Found) return $"The dump has no model for {Model}: give an actor's name (Enemy_Octorok) or a model's (Octorok).";
         if (Fits) return "";
         var parts = new List<string>();
         if (Moved.Count > 0) parts.Add($"{Moved.Count} that {actor}'s animations move ({List(Moved)})");
         if (Named.Count > 0) parts.Add($"{Named.Count} that its components name ({List(Named)})");
-        return $"{Model}'s skeleton lacks bones {actor} uses: {string.Join(", and ", parts)}. Longshot leaves such a model out, "
-            + $"and {actor}'s other changes (your clips) with it.";
+        return $"{Model}'s skeleton lacks bones {actor} uses: {string.Join(", and ", parts)}.";
     }
 
     static string List(IReadOnlyList<string> bones) => string.Join(", ", bones.Take(5)) + (bones.Count > 5 ? ", ..." : "");
@@ -92,6 +95,12 @@ public static class ActorLooks
         JsonNode? root;
         try { root = JsonNode.Parse(System.IO.File.ReadAllText(file)); }
         catch (JsonException e) { throw new InvalidDataException($"{Folder}/{actor}.json could not be read: {e.Message}"); }
+        return Parse(root);
+    }
+
+    /// <summary>A look as its file says it, which an actor of the author's own keeps in its own file (<see cref="OwnActorEdits"/>).</summary>
+    internal static ActorLook Parse(JsonNode? root)
+    {
         static Dictionary<string, string> Map(JsonNode? node) =>
             node is JsonObject map
                 ? map.Where(pair => pair.Value is JsonValue value && value.TryGetValue<string>(out _))
@@ -114,6 +123,12 @@ public static class ActorLooks
             if (System.IO.File.Exists(file)) System.IO.File.Delete(file);
             return;
         }
+        Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+        System.IO.File.WriteAllText(file, Json(look).ToJsonString(Indented) + "\n");
+    }
+
+    internal static JsonObject Json(ActorLook look)
+    {
         var root = new JsonObject();
         if (look.Model is not null) root["model"] = look.Model;
         else if (look.Mesh is { } mesh)
@@ -131,8 +146,7 @@ public static class ActorLooks
             var fromGame = look.FromGame.Where(pair => look.Skin.ContainsKey(pair.Key)).ToDictionary();
             if (fromGame.Count > 0) root["fromGame"] = Object(fromGame);
         }
-        Directory.CreateDirectory(Path.GetDirectoryName(file)!);
-        System.IO.File.WriteAllText(file, root.ToJsonString(Indented) + "\n");
+        return root;
     }
 
     static JsonObject Object(IEnumerable<KeyValuePair<string, string>> pairs)
@@ -153,22 +167,28 @@ public static class ActorLooks
     /// </summary>
     public static string SetSkin(string projectDir, string actor, string texture, string png, bool fromGame = false)
     {
-        var look = Read(projectDir, actor);
+        var look = Painted(Read(projectDir, actor), Images(projectDir, actor), texture, png, fromGame, out string target);
+        Write(projectDir, actor, look);
+        return target;
+    }
+
+    /// <summary>A look with one more picture, copied into the folder of its pictures.</summary>
+    internal static ActorLook Painted(ActorLook look, string folder, string texture, string png, bool fromGame, out string target)
+    {
         var skin = new Dictionary<string, string>(look.Model is null ? look.Skin : new Dictionary<string, string>(), StringComparer.Ordinal);
         if (!skin.ContainsKey(texture) && skin.Count >= MostTextures)
             throw new InvalidOperationException($"Longshot takes at most {MostTextures} pictures an actor.");
         if (PngProblem(png) is { } problem) throw new InvalidOperationException($"{Path.GetFileName(png)}: {problem}.");
         string name = ProjectPaths.Safe(texture) + ".png";
-        string target = Path.Combine(Images(projectDir, actor), name);
-        Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+        target = Path.Combine(folder, name);
+        Directory.CreateDirectory(folder);
         if (!string.Equals(Path.GetFullPath(png), Path.GetFullPath(target), StringComparison.OrdinalIgnoreCase))
             System.IO.File.Copy(png, target, overwrite: true);
         skin[texture] = name;
         var marks = new Dictionary<string, string>(look.FromGame, StringComparer.Ordinal);
         if (fromGame) marks[texture] = Hash(target);
         else marks.Remove(texture);
-        Write(projectDir, actor, new ActorLook(null, skin, marks));
-        return target;
+        return new ActorLook(null, skin, marks);
     }
 
     /// <summary>Gives a texture back to the game's own picture. The PNG stays in the folder.</summary>
@@ -322,10 +342,11 @@ public static class ActorLooks
     /// not been seen, so each that differs is set; only at paths the actor already has, as Longshot sets a row's fields
     /// where the row has them (and a change it refuses takes the actor's whole change with it).
     /// </summary>
+    /// <param name="copy">For an actor of the mod's own, a copy of <paramref name="actor"/>: Longshot adds to a copy's row what it lacks.</param>
     /// <returns>The components' and rows' paths and values, and what could not be carried.</returns>
     public static (Dictionary<string, IReadOnlyDictionary<string, object>> Components,
         Dictionary<string, IReadOnlyDictionary<string, object>> Rows, List<string> Notes) Variation(DumpFolder dump, string actor,
-        string source)
+        string source, bool copy = false)
     {
         var components = new Dictionary<string, IReadOnlyDictionary<string, object>>(StringComparer.Ordinal);
         var rows = new Dictionary<string, IReadOnlyDictionary<string, object>>(StringComparer.Ordinal);
@@ -363,7 +384,12 @@ public static class ActorLooks
             {
                 object? want = Plain(infoFrom.GetValueOrDefault(key)), have = Plain(infoOwn.GetValueOrDefault(key));
                 if (Equals(want, have) || want is null) continue;
-                if (have is null)
+                if (have is null && copy)
+                {
+                    // (a number the row did not have is a decimal one to Longshot only where it looks like one)
+                    if (want is not 0d) row[key] = want is double frame ? frame - 0.00000001 : want;
+                }
+                else if (have is null)
                     notes.Add($"{actor}'s row of RSDB/ActorInfo has no {key} for {source}'s {want}, and Longshot sets only the "
                         + "fields a row has: if the game reads the colour from there, it stays as it was");
                 else row[key] = want;
@@ -435,16 +461,16 @@ public static class ActorLooks
         return rows.GetValueOrDefault(actor);
     }
 
-    static readonly Dictionary<(string Dump, string Model), (string Path, HashSet<string> Bones)?> Skeletons = [];
+    static readonly Dictionary<(string Dump, string Model), (string Path, HashSet<string> Bones, List<string> Textures)?> Skeletons = [];
 
-    /// <summary>A game model's file and the bone names of its skeleton, null when the dump has none; kept for the session.</summary>
-    static (string Path, HashSet<string> Bones)? Resolved(DumpFolder dump, string model)
+    /// <summary>A game model's file, the bone names of its skeleton and its textures' names, null when the dump has none; kept for the session.</summary>
+    static (string Path, HashSet<string> Bones, List<string> Textures)? Resolved(DumpFolder dump, string model)
     {
         lock (Skeletons)
             if (Skeletons.TryGetValue((dump.Root, model), out var known)) return known;
         var found = ModelLocator.Find(dump, model, []) is { } resolved
-            ? (resolved.Path, resolved.Model.Skeleton.Select(bone => bone.Name).ToHashSet(StringComparer.Ordinal))
-            : ((string, HashSet<string>)?)null;
+            ? (resolved.Path, resolved.Model.Skeleton.Select(bone => bone.Name).ToHashSet(StringComparer.Ordinal), Textures(resolved.Model))
+            : ((string, HashSet<string>, List<string>)?)null;
         lock (Skeletons) Skeletons[(dump.Root, model)] = found;
         return found;
     }
@@ -459,6 +485,12 @@ public static class ActorLooks
         int dot = name.IndexOf('.'), stop = name.LastIndexOf(end, StringComparison.Ordinal);
         return dot > 0 && stop > dot ? (name[..dot], name[(dot + 1)..stop]) : null;
     }
+
+    /// <summary>The bones of a game model, by an actor's or a model's name; null when the dump has none.</summary>
+    internal static IReadOnlySet<string>? BonesOf(DumpFolder dump, string model) => SkeletonOf(dump, model);
+
+    /// <summary>The textures of a game model a skin can name (<see cref="Textures"/>), by an actor's or a model's name.</summary>
+    public static IReadOnlyList<string> TexturesOf(DumpFolder dump, string model) => Resolved(dump, model)?.Textures ?? [];
 
     static HashSet<string>? SkeletonOf(DumpFolder dump, string model) => Resolved(dump, model)?.Bones;
 
@@ -550,37 +582,7 @@ public static class ActorLooks
                 given.Add(actor);
                 continue;
             }
-            var own = ModelLocator.Find(dump, actor, []);
-            var names = own is null ? null : Textures(own.Model).ToHashSet(StringComparer.Ordinal);
-            var skin = new List<(string Texture, string File)>();
-            foreach (var (texture, name) in look.Skin.OrderBy(pair => pair.Key, StringComparer.Ordinal))
-            {
-                string png = Path.Combine(Images(projectDir, actor), name);
-                string at = $"{shown}: {texture}";
-                if (names is not null && !names.Contains(texture))
-                {
-                    warnings.Add($"{at} is left out: {actor}'s model has no texture of that name.");
-                    continue;
-                }
-                if (PngProblem(png) is { } problem)
-                {
-                    warnings.Add($"{at} is left out: {Folder}/{actor}/{name}: {problem}.");
-                    continue;
-                }
-                if (look.FromGame.TryGetValue(texture, out var saved))
-                {
-                    if (string.Equals(saved, Hash(png), StringComparison.OrdinalIgnoreCase))
-                    {
-                        warnings.Add($"{at} is left out: {Folder}/{actor}/{name} is the game's picture as it was saved, unchanged. "
-                            + "Paint over it, then export again.");
-                        continue;
-                    }
-                    fromGame.Add($"{actor}/{texture}");
-                }
-                string path = ModFile(actor, texture);
-                files.Add((path, System.IO.File.ReadAllBytes(png)));
-                skin.Add((texture, path));
-            }
+            var skin = Pictures(dump, actor, look, Images(projectDir, actor), shown, $"{Folder}/{actor}", actor, files, fromGame, warnings);
             if (skin.Count == 0) continue;
             changes.Add(new ActorChange(actor, Skin: skin));
             given.Add(actor);
@@ -594,5 +596,51 @@ public static class ActorLooks
         if (fromGame.Count > 0)
             warnings.Add($"{string.Join(", ", fromGame)} began as the game's pictures painted over: do not share this mod.");
         return (files, changes);
+    }
+
+    /// <summary>
+    /// The pictures of a look that can be in the game, by their textures, with their files put with the mod's. What cannot is
+    /// said.
+    /// </summary>
+    /// <param name="actor">The game's actor whose model they are for.</param>
+    /// <param name="shown">The file that names them, to speak of it.</param>
+    /// <param name="shownFolder">Their folder, to speak of it.</param>
+    /// <param name="id">Whose they are in the mod's folder of pictures.</param>
+    /// <param name="fromGame">Gets those that began as the game's.</param>
+    internal static List<(string Texture, string File)> Pictures(DumpFolder dump, string actor, ActorLook look, string folder, string shown,
+        string shownFolder, string id, List<(string Path, byte[] Data)> files, List<string> fromGame, List<string> warnings)
+    {
+        var own = ModelLocator.Find(dump, actor, []);
+        var names = own is null ? null : Textures(own.Model).ToHashSet(StringComparer.Ordinal);
+        var skin = new List<(string Texture, string File)>();
+        foreach (var (texture, name) in look.Skin.OrderBy(pair => pair.Key, StringComparer.Ordinal))
+        {
+            string png = Path.Combine(folder, name);
+            string at = $"{shown}: {texture}";
+            if (names is not null && !names.Contains(texture))
+            {
+                warnings.Add($"{at} is left out: {actor}'s model has no texture of that name.");
+                continue;
+            }
+            if (PngProblem(png) is { } problem)
+            {
+                warnings.Add($"{at} is left out: {shownFolder}/{name}: {problem}.");
+                continue;
+            }
+            if (look.FromGame.TryGetValue(texture, out var saved))
+            {
+                if (string.Equals(saved, Hash(png), StringComparison.OrdinalIgnoreCase))
+                {
+                    warnings.Add($"{at} is left out: {shownFolder}/{name} is the game's picture as it was saved, unchanged. "
+                        + "Paint over it, then export again.");
+                    continue;
+                }
+                fromGame.Add($"{id}/{texture}");
+            }
+            string path = ModFile(id, texture);
+            files.Add((path, System.IO.File.ReadAllBytes(png)));
+            skin.Add((texture, path));
+        }
+        return skin;
     }
 }

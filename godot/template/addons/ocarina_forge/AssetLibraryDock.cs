@@ -26,6 +26,14 @@ public partial class AssetLibraryDock : VBoxContainer
     };
     public Button ImportButton { get; } = new() { Text = "Import", Disabled = true };
     public Button PlaceButton { get; } = new() { Text = "Add to open map", Disabled = true };
+    /// <summary>Makes an actor of the author's own from the selected one (<see cref="OwnActorDialog"/>).</summary>
+    public Button OwnButton { get; } = new()
+    {
+        Text = "Make my own from this…", Disabled = true,
+        TooltipText = "An actor of your own that begins as a copy of this one, with a name, health, drops and look of its own.",
+    };
+    readonly PopupMenu _menu = new() { Name = "ActorMenu" };
+    const int MenuImport = 0, MenuPlace = 1, MenuOwn = 2;
     public Label Count { get; } = new() { AutowrapMode = TextServer.AutowrapMode.WordSmart };
     public Label Status { get; } = new() { AutowrapMode = TextServer.AutowrapMode.WordSmart };
     /// <summary>Shown while the selected actor is one that no map places.</summary>
@@ -46,9 +54,10 @@ public partial class AssetLibraryDock : VBoxContainer
         Name = "Actors";
         AddChild(Count);
         AddChild(Results);
-        var buttons = new HBoxContainer();
+        var buttons = new HFlowContainer();
         buttons.AddChild(ImportButton);
         buttons.AddChild(PlaceButton);
+        buttons.AddChild(OwnButton);
         AddChild(buttons);
         AddChild(Warning);
         AddChild(Status);
@@ -65,6 +74,19 @@ public partial class AssetLibraryDock : VBoxContainer
         Results.ItemActivated += _ => ImportSelected();
         ImportButton.Pressed += ImportSelected;
         PlaceButton.Pressed += PlaceSelected;
+        OwnButton.Pressed += MakeOwn;
+        _menu.AddItem(ImportButton.Text, MenuImport);
+        _menu.AddItem(PlaceButton.Text, MenuPlace);
+        _menu.AddItem(OwnButton.Text, MenuOwn);
+        AddChild(_menu);
+        Results.AllowRmbSelect = true;
+        Results.ItemClicked += ShowMenu;
+        _menu.IdPressed += id =>
+        {
+            if (id == MenuImport) ImportSelected();
+            else if (id == MenuPlace) PlaceSelected();
+            else MakeOwn();
+        };
     }
 
     static string ProjectDir => ProjectSettings.GlobalizePath("res://");
@@ -166,6 +188,7 @@ public partial class AssetLibraryDock : VBoxContainer
         string? actor = Selected;
         ImportButton.Disabled = actor is null;
         PlaceButton.Disabled = actor is null;
+        OwnButton.Disabled = actor is null;
         Warning.Visible = actor is not null && Unplaced(actor);
         Warning.Text = Warning.Visible ? Caution(actor!) : "";
     }
@@ -198,6 +221,22 @@ public partial class AssetLibraryDock : VBoxContainer
         // The import blocks the editor; show that it started.
         Status.Text = "Importing. The editor waits until it finishes.";
         Callable.From(() => { ImportChosen(); }).CallDeferred();
+    }
+
+    void ShowMenu(long index, Vector2 at, long button)
+    {
+        if (button != (long)MouseButton.Right) return;
+        // (a right click selects without saying so)
+        RefreshButtons();
+        _menu.Position = (Vector2I)(Results.GetScreenPosition() + at);
+        _menu.Popup();
+    }
+
+    void MakeOwn()
+    {
+        if (Selected is not { } actor) return;
+        try { OwnActorDialog.Open(actor, DumpFolder.Open(ManifestStore.LoadRequest(ProjectDir).Dump), UndoRedo); }
+        catch (Exception ex) when (ex is ImportException or IOException or InvalidOperationException) { Status.Text = ex.Message; }
     }
 
     void PlaceSelected()
@@ -271,6 +310,6 @@ public partial class AssetLibraryDock : VBoxContainer
             ? camera.GlobalPosition - camera.GlobalBasis.Z * (float)metres : null;
 
     /// <summary>A random placement hash in the range Forge uses for new placements: bit 62 set, bit 63 clear.</summary>
-    static ulong NewHash() =>
+    internal static ulong NewHash() =>
         (BitConverter.ToUInt64(System.Security.Cryptography.RandomNumberGenerator.GetBytes(8)) & ((1UL << 62) - 1)) | (1UL << 62);
 }
