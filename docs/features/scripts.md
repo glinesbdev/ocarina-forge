@@ -8,6 +8,7 @@ It is a plugin of its own, `addons/ocarina_forge_scripts` (a plugin has one main
   **New script** offers starting points: a blank script, do something when a map loads, react when a flag changes, set a flag, change how a game character behaves (a scripted component for one actor type), and change the damage a hit does.
   The first script is always `src/main.ts`, which the game starts; any other is imported by `main.ts` as it is made (`import "./name.ts";`), since the game runs only what the entry imports, and **Delete** takes that import out again.
   Typing is kept 0.8 seconds after you stop, on Ctrl+S, and when the editor saves.
+  A double click on a script in [the FileSystem dock](mod-in-filesystem.md) opens it here, also one in a folder of `mod/src`, and so do `mod.toml` and other text files of `mod/`, which are not in the list and are deleted in that dock.
 - **Editor:** line numbers, TypeScript highlighting in your editor theme's colours, automatic indent and brackets.
   There is no completion and no type check in the editor itself.
 - **Permissions:** the boxes on the left are what the exported mod asks the player to allow (kept in `mod/.scripts.json`, which is not exported).

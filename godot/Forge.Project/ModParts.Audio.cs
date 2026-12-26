@@ -73,6 +73,6 @@ sealed class MusicPart : IModPart
         var root = new DirectoryInfo(ModOverlay.Path(projectDir));
         var folder = root.Exists ? root.EnumerateDirectories().FirstOrDefault(found => found.Name == Folder) : null;
         return folder is null ? [] : folder.EnumerateFiles().Select(file => file.FullName)
-            .Where(file => !Path.GetFileName(file).StartsWith('.')).Order(StringComparer.Ordinal);
+            .Where(file => !ModFiles.IsSideFile(Path.GetFileName(file))).Order(StringComparer.Ordinal);
     }
 }

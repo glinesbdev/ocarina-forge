@@ -106,7 +106,7 @@ It is saved as `"balloon": true` on the change in `mod/flows/<flow>.edit.json`.
 **Not tried in the game yet.**
 Navi's balloons stay replace-only (her lines are in a table a patch cannot add to).
 A change that always happens has to be last; one that waits for a flag needs a flag declared in the Flags tab.
-**Undo** and **Redo** are buttons at the top (not Ctrl+Z); the history lasts until the editor closes.
+**Undo** and **Redo** are buttons at the top (not Ctrl+Z); the history lasts until the editor closes, or until something else changes the conversation's file.
 A conversation no patch can change (see [Changes a patch cannot say](export.md#changes-a-patch-cannot-say)) shows no **+**.
 
 **Flags in a change.**

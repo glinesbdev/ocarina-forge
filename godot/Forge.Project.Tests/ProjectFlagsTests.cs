@@ -48,7 +48,7 @@ public sealed class ProjectFlagsTests : IDisposable
         var read = ProjectFlags.Read(_project);
         Assert.Empty(read.Problems);
         Assert.Equal([new ProjectFlag("My_Met", Note: "again"), new ProjectFlag("My_Visits", true, -3)], read.Flags);
-        Assert.True(File.Exists(Path.Combine(ModOverlay.Path(_project), ".gdignore")));
+        Assert.True(File.Exists(Path.Combine(ModOverlay.Path(_project), "textures", ".gdignore")));
         Assert.True(ProjectFlags.Remove(_project, "My_Met"));
         Assert.False(ProjectFlags.Remove(_project, "My_Met"));
         Assert.Equal("My_Visits", Assert.Single(ProjectFlags.Read(_project).Flags).Name);

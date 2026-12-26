@@ -41,6 +41,16 @@ public partial class CharacterPlugin : EditorPlugin
     public override Texture2D _GetPluginIcon() =>
         EditorInterface.Singleton.GetEditorTheme().GetIcon("CharacterBody3D", "EditorIcons");
 
+    /// <summary>What an actor of the game does or how it looks, opened in FileSystem.</summary>
+    public override bool _Handles(GodotObject? @object) => _workspace is not null
+        && ModFileInspector.FileOf(@object)?.Kind is ModFileKind.Character or ModFileKind.Look;
+
+    public override void _Edit(GodotObject? @object)
+    {
+        // (later: Godot is still at work bringing the tab up)
+        if (ModFileInspector.FileOf(@object) is { } file) Callable.From(() => _workspace?.OpenActor(file.Name)).CallDeferred();
+    }
+
     public override void _MakeVisible(bool visible)
     {
         if (_workspace is null) return;

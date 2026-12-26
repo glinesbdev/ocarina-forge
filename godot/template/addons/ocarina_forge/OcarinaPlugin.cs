@@ -267,10 +267,10 @@ public partial class OcarinaPlugin : EditorPlugin
         if (!request.ModelsOnly)
         {
             // Beside FileSystem: that is the mod, this is the game.
-            var library = GameLibraryDock.Make(GetUndoRedo());
-            (_maps, _add) = (library.Maps, library.Add);
-            ShowOnce(AddDock("Game Library", "MeshLibrary", EditorDock.DockSlot.LeftBr, library));
-            AddDock("Flags", "bool", EditorDock.DockSlot.RightUl, DockScroll.Around(new FlagDock { Name = "Flags" }));
+            _library = GameLibraryDock.Make(GetUndoRedo());
+            (_maps, _add) = (_library.Maps, _library.Add);
+            ShowOnce(AddDock(LibraryTitle, "MeshLibrary", EditorDock.DockSlot.LeftBr, _library));
+            AddDock(FlagsTitle, "bool", EditorDock.DockSlot.RightUl, DockScroll.Around(_flags = new FlagDock { Name = "Flags" }));
             AddInspectorPlugin(_inspector = new ActorInspector { UndoRedo = GetUndoRedo() });
             // The Dialog tab beside 2D, 3D and Script.
             _dialog = new DialogWorkspace { Visible = false };
@@ -280,6 +280,7 @@ public partial class OcarinaPlugin : EditorPlugin
             EditorInterface.Singleton.GetEditorMainScreen().AddChild(_texts);
             _dialog.ToTexts += () => ShowPage(texts: true);
             _texts.Back += () => ShowPage(texts: false);
+            StartFiles(projectDir);
             // The Scripts tab is a plugin of its own. A project made before it has the files after a refresh but not the
             // switch, which project.godot keeps and a refresh does not replace.
             Callable.From(EnableScriptsTab).CallDeferred();
@@ -535,6 +536,7 @@ public partial class OcarinaPlugin : EditorPlugin
     public override void _ExitTree()
     {
         SceneChanged -= ShowClips;
+        StopFiles();
         EditorFeatures.Release();
         _tabs?.Stop();
         _tabs = null;
@@ -550,7 +552,9 @@ public partial class OcarinaPlugin : EditorPlugin
             dock.QueueFree();
         }
         _docks.Clear();
-        _texts?.Flush();
+        _library = null;
+        _flags = null;
+        _texts?.Close();
         _texts?.QueueFree();
         _texts = null;
         _dialog?.QueueFree();

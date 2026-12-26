@@ -70,6 +70,7 @@ public partial class BlocksPanel : HSplitContainer
     readonly BlocksData _data = new();
     readonly BlocksPalette _palette = new();
     string _project = "";
+    readonly OpenCopy _copy = new();
     List<BlockRow> _rows = [];
     List<DamageBlock> _rules = [];
     List<ActorTuning> _tunings = [];
@@ -166,6 +167,7 @@ public partial class BlocksPanel : HSplitContainer
         // (another version of Forge may have written the script: it is brought up to date with the blocks shown)
         bool refreshed = Blocks.Refresh(project);
         var file = Blocks.Read(project);
+        _copy.Took(Blocks.Path(project));
         _rows = file.Rows;
         _rules = file.AllRules;
         _tunings = file.AllTunings;
@@ -185,6 +187,18 @@ public partial class BlocksPanel : HSplitContainer
         if (Blocks.Serialize(file.Rows, file.AllRules, file.AllTunings) != Blocks.Serialize(_rows, _rules, _tunings)) Load(project);
         else Rewarn();
     });
+
+    /// <summary>
+    /// The blocks' file was changed. By something else than this list, it is read again, once a word typed in a box is kept.
+    /// </summary>
+    public void FileChanged()
+    {
+        if (!_copy.Changed) return;
+        ModFileWatch.Leave(this);
+        if (!_copy.Changed) return;
+        Load(_project);
+        if (!_copy.Changed) _status.Text = "The blocks were changed outside this tab, so they were read again.";
+    }
 
     /// <summary>Adds a row that listens to a flag, for the Character tab's "React with a block".</summary>
     public void AddFlag(string flag) => Try(() =>
@@ -265,7 +279,8 @@ public partial class BlocksPanel : HSplitContainer
 
     void Save()
     {
-        var sync = Blocks.Save(_project, _rows, _rules, _tunings);
+        BlocksSync sync = null!;
+        ModFileWatch.Tell(_copy.Write(_project, () => sync = Blocks.Save(_project, _rows, _rules, _tunings)));
         for (int t = 0; t < _tuningViews.Count && t < _tunings.Count; t++) ShowTuning(t, _tunings[t]);
         ShowCode(sync.Code);
         for (int i = 0; i < _views.Count && i < _rows.Count; i++) ShowProblems(i, sync.Code.Problems[i]);
@@ -288,6 +303,7 @@ public partial class BlocksPanel : HSplitContainer
     {
         string name = _convertName.Text.Trim();
         Blocks.Convert(_project, name);
+        _copy.Took();
         _rows = [];
         _rules = [];
         _tunings = [];

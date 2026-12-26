@@ -11,7 +11,7 @@ namespace OcarinaForge.Generated;
 /// that edits it. The dump is read apart from the editor, so a long read does not stop it.
 /// </summary>
 [Tool]
-public partial class CharacterWorkspace : HSplitContainer
+public partial class CharacterWorkspace : HSplitContainer, IModFileUser
 {
     const int FirstLines = 5;
 
@@ -31,6 +31,10 @@ public partial class CharacterWorkspace : HSplitContainer
     /// <summary>The characters the list shows, in its order.</summary>
     List<string> _shown = [];
     string? _current;
+    /// <summary>The shown character's files, as the page was drawn from them.</summary>
+    readonly OpenCopy _editsFile = new(), _lookFile = new();
+    /// <summary>An actor to show once the characters have been read.</summary>
+    string? _wanted;
     /// <summary>The Look section's search for models that fit, stopped when another character is shown.</summary>
     CancellationTokenSource? _fitSearch;
 
@@ -47,6 +51,7 @@ public partial class CharacterWorkspace : HSplitContainer
         _project = ProjectSettings.GlobalizePath("res://");
         SizeFlagsVertical = SizeFlags.ExpandFill;
         SizeFlagsHorizontal = SizeFlags.ExpandFill;
+        AddToGroup(ModFileWatch.Group);
 
         var left = new VBoxContainer { CustomMinimumSize = new Vector2(240, 0) };
         left.AddChild(new Label { Text = "Characters of the game" });
@@ -72,11 +77,34 @@ public partial class CharacterWorkspace : HSplitContainer
 
     void Try(Action work)
     {
-        try { work(); }
+        try
+        {
+            // (what this tab writes itself is no change from outside)
+            bool edits = !_editsFile.Changed, look = !_lookFile.Changed;
+            work();
+            if (edits) _editsFile.Took();
+            if (look) _lookFile.Took();
+        }
         catch (Exception ex) when (ex is InvalidOperationException or ImportException or IOException)
         {
             _status.Text = ex.Message;
         }
+    }
+
+    /// <summary>
+    /// A file of the shown character was changed by something else than this tab. Each change here is written into the file as it
+    /// is then, so nothing is lost: the page is drawn again, or says so while a word is typed in it.
+    /// </summary>
+    void IModFileUser.ModFileChanged(string path)
+    {
+        if (_current is null || ModFiles.Of(path) is not { Kind: ModFileKind.Character or ModFileKind.Look } file || file.Name != _current) return;
+        if (!_editsFile.Changed && !_lookFile.Changed) return;
+        if (GetViewport()?.GuiGetFocusOwner() is LineEdit or TextEdit && _page.IsAncestorOf(GetViewport().GuiGetFocusOwner()))
+        {
+            _status.Text = $"{file.Path} was changed outside this tab. Choose {_current} again to see it.";
+            return;
+        }
+        Try(() => Choose(_current));
     }
 
     /// <summary>Called as the tab is shown: the characters are read from the maps the first time.</summary>
@@ -123,7 +151,22 @@ public partial class CharacterWorkspace : HSplitContainer
         Fill();
         if (done.Result.Problems.Count > 0)
             _status.Text += $" {done.Result.Problems.Count} maps could not be read: {done.Result.Problems[0]}";
+        if (_wanted is { } wanted) OpenActor(wanted);
     }
+
+    /// <summary>Shows an actor by its name, in the list too when a map of the game places it: a file of the mod names it.</summary>
+    public void OpenActor(string name) => Try(() =>
+    {
+        ReadIndex();
+        _wanted = _index is null ? name : null;
+        if (_index is null) return;
+        _search.Text = "";
+        _kind.Select(Array.FindIndex(Kinds, kind => kind.Category == (_index.Props.Contains(name) ? Props : "")));
+        _current = name;
+        Fill();
+        if (_list.GetSelectedItems() is [var at]) _list.EnsureCurrentIsVisible();
+        Choose(name);
+    });
 
     void Fill()
     {
@@ -146,8 +189,15 @@ public partial class CharacterWorkspace : HSplitContainer
 
     void Choose(int at)
     {
-        if (at < 0 || at >= _shown.Count || _index is null) return;
-        string gyaml = _current = _shown[at];
+        if (at >= 0 && at < _shown.Count) Choose(_shown[at]);
+    }
+
+    void Choose(string gyaml)
+    {
+        if (_index is null) return;
+        _current = gyaml;
+        _editsFile.Took(CharacterEdits.File(_project, gyaml));
+        _lookFile.Took(ActorLooks.File(_project, gyaml));
         var dump = Dump();
         int ask = ++_asked;
         var (index, sources, rows) = (_index, _sources, _rows);

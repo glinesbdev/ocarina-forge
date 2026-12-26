@@ -50,6 +50,7 @@ public static class ProjectScaffold
         RemoveMoved(projectDir);
         AddBuildImport(projectDir);
         CopyLibraries(projectDir);
+        ModFiles.Show(projectDir);
     }
 
     /// <summary>

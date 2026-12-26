@@ -9,7 +9,7 @@ namespace OcarinaForge.Generated;
 /// of the chosen one to tick, and placing it in the open map, by a button or by dragging it into the 3D view.
 /// </summary>
 [Tool]
-public partial class PrefabDock : VBoxContainer
+public partial class PrefabDock : VBoxContainer, IModFileUser
 {
     /// <summary>Models imported between two redraws of the editor, where an import can be cancelled.</summary>
     const int Batch = 4;
@@ -98,6 +98,8 @@ public partial class PrefabDock : VBoxContainer
     readonly Thumbnails _pictures = new();
     /// <summary>Recipes with ticks that are not saved, by file.</summary>
     readonly Dictionary<string, PrefabRecipe> _edited = new(StringComparer.Ordinal);
+    /// <summary>The recipes' files as each was read for what is shown, or for the ticks that are not saved.</summary>
+    readonly Dictionary<string, OpenCopy> _files = new(StringComparer.Ordinal);
     readonly List<Row> _rows = [];
     List<PrefabEntry> _entries = [];
     string _file = "";
@@ -116,6 +118,7 @@ public partial class PrefabDock : VBoxContainer
     public PrefabDock()
     {
         Name = "Buildings";
+        AddToGroup(ModFileWatch.Group);
         var find = new VBoxContainer { Name = "Find buildings" };
         find.AddChild(Row2(Maps, FindButton));
         find.AddChild(Buildings);
@@ -251,12 +254,36 @@ public partial class PrefabDock : VBoxContainer
         if (ProjectDir.Length == 0) return;
         Try(() =>
         {
+            bool stale = _file.Length > 0 && !_edited.ContainsKey(_file) && FileOf(_file).Changed;
             _entries = PrefabLibrary.List(ProjectDir);
+            foreach (var entry in _entries.Where(entry => !_edited.ContainsKey(entry.File))) FileOf(entry.File).Took(entry.File);
             ShowRecipes();
             if (_entries.Count == 0) Status.Text = "No building is saved yet. Look for one under Find buildings.";
             // The chosen file may be gone.
             if (_file.Length > 0 && _entries.All(entry => entry.File != _file)) Clear();
+            else if (stale) Choose(_file);
         });
+    }
+
+    OpenCopy FileOf(string file)
+    {
+        if (_files.TryGetValue(file, out var copy)) return copy;
+        _files[file] = copy = new OpenCopy();
+        copy.Took(file);
+        return copy;
+    }
+
+    /// <summary>A building's file was changed by something else than this list. Ticks that are not saved stay: they are the author's typing.</summary>
+    void IModFileUser.ModFileChanged(string path)
+    {
+        if (ModFiles.Of(path)?.Kind == ModFileKind.Prefab && IsVisibleInTree()) ListRecipes();
+    }
+
+    /// <summary>Shows a recipe by its file's name, for a double click on it in FileSystem.</summary>
+    public void ChooseNamed(string name)
+    {
+        if (_entries.FirstOrDefault(entry => Path.GetFileName(entry.File) == name) is { } entry) Choose(entry.File);
+        else Status.Text = $"{name} is not in the list.";
     }
 
     void ShowRecipes()
@@ -674,7 +701,7 @@ public partial class PrefabDock : VBoxContainer
     public void SaveTicks() => Try(() =>
     {
         if (_recipe is null) return;
-        PrefabRecipes.Replace(_file, _recipe);
+        ModFileWatch.Tell(FileOf(_file).Write(ProjectDir, () => PrefabRecipes.Replace(_file, _recipe)));
         _edited.Remove(_file);
         string file = _file;
         ListRecipes();

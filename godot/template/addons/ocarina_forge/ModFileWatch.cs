@@ -1,0 +1,166 @@
+using Godot;
+using OcarinaForge.Project;
+
+namespace OcarinaForge.Generated;
+
+/// <summary>An editor of Forge's that has files of the mod open. It joins <see cref="ModFileWatch.Group"/> to be told of them.</summary>
+internal interface IModFileUser
+{
+    /// <summary>A file was changed, made or deleted on disk, by this editor itself or by anything else.</summary>
+    void ModFileChanged(string path);
+
+    /// <summary>The author renamed or moved a file in FileSystem, just now.</summary>
+    void ModFileMoved(string from, string to) { }
+
+    /// <summary>The author deleted a file, or a folder (with a <c>/</c> at its end), in FileSystem, just now.</summary>
+    void ModFileRemoved(string path) { }
+}
+
+/// <summary>
+/// Looks at the author's files on disk (<see cref="ModFiles"/>) while the editor runs, whoever writes them: a tab of Forge's,
+/// git or another editor. Godot reads the disk only when its window comes to the front, so a file Forge makes would not be in
+/// FileSystem until then, and Godot would hold on to an old copy of one it has open.
+/// </summary>
+[Tool]
+internal partial class ModFileWatch : Node
+{
+    /// <summary>The group of the editors that have files of the mod open. (A rebuild of the scripts keeps it, unlike an event.)</summary>
+    public const string Group = "forge_mod_files";
+
+    const double Wait = 0.5;
+
+    /// <summary>More new files than this are found by one look at the project: telling Godot of each takes longer.</summary>
+    const int Most = 20, IconsAtOnce = 5;
+
+    static readonly string[] Folders = [ModOverlay.Folder, $"{ModOverlay.Folder}/{Conversations.Folder}",
+        $"{ModOverlay.Folder}/{CharacterEdits.Folder}", $"{ModOverlay.Folder}/{ModScripts.Folder}", ActorLooks.Folder, PrefabRecipes.Folder];
+
+    /// <summary>What Forge's editors keep out of sight, but another program can change too.</summary>
+    static readonly string[] OutOfSight = [$"{ModOverlay.Folder}/{Blocks.Folder}/{Blocks.FileName}", $"{ModOverlay.Folder}/{Cutscenes.Folder}/{Cutscenes.FileName}"];
+
+    /// <summary>The files as they were at the last look.</summary>
+    readonly Dictionary<string, (DateTime Written, long Length)> _seen = new(StringComparer.Ordinal);
+    /// <summary>What Godot was already told of, so that a file it does not list is not told of again and again.</summary>
+    readonly HashSet<string> _told = new(StringComparer.Ordinal);
+    /// <summary>The files that are still to get their icons (<see cref="Icons"/>).</summary>
+    readonly Queue<string> _plain = new();
+    double _waited;
+    bool _first = true, _iconsDone, _scanned;
+
+    public static IEnumerable<IModFileUser> Users(Node from) => from.GetTree().GetNodesInGroup(Group).OfType<IModFileUser>();
+
+    /// <summary>Says something the author has to know wherever they are in the editor.</summary>
+    public static void Tell(string? text)
+    {
+        if (text is not null) EditorInterface.Singleton.GetEditorToaster().PushToast(text, EditorToaster.Severity.Warning);
+    }
+
+    /// <summary>Takes the keyboard from a field of an editor, which keeps what is typed in it as at a click elsewhere.</summary>
+    public static void Leave(Control editor)
+    {
+        if (editor.IsInsideTree() && editor.GetViewport()?.GuiGetFocusOwner() is { } field && editor.IsAncestorOf(field)) field.ReleaseFocus();
+    }
+
+    public override void _Process(double delta)
+    {
+        if ((_waited += delta) < Wait) return;
+        _waited = 0;
+        // Telling Godot of a file draws FileSystem's list again, and a new name being typed in it would be lost.
+        if (!HasWindowOpen(EditorInterface.Singleton.GetFileSystemDock())) Look();
+    }
+
+    /// <summary>Whether a menu, a question or the box for a new name is open in a part of the editor.</summary>
+    static bool HasWindowOpen(Node part) =>
+        part.GetChildren(true).Any(child => child is Window { Visible: true } || HasWindowOpen(child));
+
+    void Look()
+    {
+        var files = EditorInterface.Singleton.GetResourceFilesystem();
+        if (files.IsScanning()) return;
+        string project = ProjectSettings.GlobalizePath("res://");
+        var now = new Dictionary<string, (DateTime Written, long Length)>(StringComparer.Ordinal);
+        var untold = new List<string>();
+        bool newFolder = false;
+        foreach (string folder in Folders)
+        {
+            var on = new DirectoryInfo(Path.Combine(project, folder));
+            if (!on.Exists) continue;
+            var listed = files.GetFilesystemPath($"res://{folder}/");
+            foreach (var file in on.EnumerateFiles())
+            {
+                string path = $"res://{folder}/{file.Name}";
+                if (ModFiles.Of(path) is null) continue;
+                now[path] = (file.LastWriteTimeUtc, file.Length);
+                if (listed is null) newFolder |= _told.Add(folder);
+                else if (listed.FindFileIndex(file.Name) < 0) { if (_told.Add(path)) untold.Add(path); }
+                else _told.Remove(path);
+            }
+            if (listed is null) continue;
+            _told.Remove(folder);
+            for (int i = 0; i < listed.GetFileCount(); i++)
+                if (listed.GetFilePath(i) is var path && !now.ContainsKey(path) && ModFiles.Of(path) is not null && _told.Add(path)) untold.Add(path);
+        }
+        foreach (string path in OutOfSight)
+            if (new FileInfo(Path.Combine(project, path)) is { Exists: true } file) now["res://" + path] = (file.LastWriteTimeUtc, file.Length);
+        if (newFolder || untold.Count > Most) files.Scan();
+        else foreach (string path in untold) files.UpdateFile(path);
+
+        var changed = now.Where(file => !_seen.TryGetValue(file.Key, out var was) || was != file.Value).Select(file => file.Key).ToList();
+        var gone = _seen.Keys.Where(path => !now.ContainsKey(path)).ToList();
+        _seen.Clear();
+        foreach (var (path, stamp) in now) _seen[path] = stamp;
+        if (_first) _first = false;
+        else foreach (string path in changed.Concat(gone))
+            try { Changed(path); }
+            // (the program that writes it still holds it: asked again at the next look)
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { _seen[path] = default; }
+        Icons(files);
+    }
+
+    /// <summary>
+    /// A project's first start with this Forge finds the files before it knows Forge's reader and its icons, and keeps them so.
+    /// Once then, Godot looks at the project again and is told of each file, a few at a time as it takes a moment.
+    /// </summary>
+    void Icons(EditorFileSystem files)
+    {
+        const string section = "ocarina_forge", key = "file_icons";
+        var settings = EditorInterface.Singleton.GetEditorSettings();
+        if (!_iconsDone && _plain.Count == 0)
+        {
+            _iconsDone = (bool)settings.GetProjectMetadata(section, key, false);
+            // (Godot knows the icons' classes only once it has read the project)
+            if (_iconsDone || !ProjectSettings.GetGlobalClassList().Any(known => known["class"].AsString() == "ForgeFileLoader")) return;
+            if (!_scanned)
+            {
+                _scanned = true;
+                files.Scan();
+                return;
+            }
+            foreach (string folder in new[] { ModOverlay.Folder, ActorLooks.Folder, PrefabRecipes.Folder }) Enqueue(files.GetFilesystemPath($"res://{folder}/"));
+            _iconsDone = true;
+            if (_plain.Count == 0) settings.SetProjectMetadata(section, key, true);
+        }
+        if (_plain.Count == 0) return;
+        for (int i = 0; i < IconsAtOnce && _plain.TryDequeue(out string? path); i++)
+            if (Godot.FileAccess.FileExists(path)) files.UpdateFile(path);
+        if (_plain.Count == 0) settings.SetProjectMetadata(section, key, true);
+    }
+
+    void Enqueue(EditorFileSystemDirectory? folder)
+    {
+        if (folder is null) return;
+        for (int i = 0; i < folder.GetFileCount(); i++)
+            if (ModFiles.Of(folder.GetFilePath(i)) is not null) _plain.Enqueue(folder.GetFilePath(i));
+        for (int i = 0; i < folder.GetSubdirCount(); i++) Enqueue(folder.GetSubdir(i));
+    }
+
+    void Changed(string path)
+    {
+        foreach (var user in Users(this)) user.ModFileChanged(path);
+        // Godot's copy of a JSON file is made new in place. Saved as it was, it would put the old text back.
+        if (path.EndsWith(".json", StringComparison.Ordinal) && Godot.FileAccess.FileExists(path) && ResourceLoader.HasCached(path))
+            ResourceLoader.Load(path, "", ResourceLoader.CacheMode.Replace);
+        // What the Inspector says of the file is read again.
+        if (EditorInterface.Singleton.GetInspector().GetEditedObject() is Resource shown && shown.ResourcePath == path) shown.NotifyPropertyListChanged();
+    }
+}

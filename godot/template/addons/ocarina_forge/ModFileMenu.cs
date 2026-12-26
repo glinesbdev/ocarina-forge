@@ -1,0 +1,112 @@
+using Godot;
+using OcarinaForge.Project;
+
+namespace OcarinaForge.Generated;
+
+/// <summary>"Mod Script..." under Create New in the FileSystem dock's menu, for the mod's folders and the project's own.</summary>
+[Tool]
+internal partial class ModFileMenu : EditorContextMenuPlugin
+{
+    const string Item = "Mod Script...";
+
+    public override void _PopupMenu(string[] paths)
+    {
+        // (no path is the project's own folder, where a click beside the files lands)
+        string folder = paths.Length == 0 ? "res://" : paths[0];
+        if (folder != "res://" && !folder.StartsWith($"res://{ModOverlay.Folder}/", StringComparison.Ordinal)) return;
+        AddContextMenuItem(Item, new Callable(this, MethodName.Ask),
+            ResourceLoader.Load<Texture2D>("res://addons/ocarina_forge/files/script.svg"));
+    }
+
+    void Ask(string[] _)
+    {
+        var dialog = new NewScriptDialog();
+        EditorInterface.Singleton.GetBaseControl().AddChild(dialog);
+        dialog.PopupCentered(new Vector2I(ForgeUi.Px(420), 0));
+    }
+}
+
+/// <summary>Asks for a new script's name and what it starts as, makes it in <c>mod/src</c> and opens it.</summary>
+[Tool]
+internal partial class NewScriptDialog : ConfirmationDialog
+{
+    readonly LineEdit _name = new() { Name = "ScriptName", SelectAllOnFocus = true };
+    readonly OptionButton _starts = new() { Name = "StartsAs" };
+    readonly Label _about = new() { AutowrapMode = TextServer.AutowrapMode.WordSmart };
+    readonly Label _problem = new() { AutowrapMode = TextServer.AutowrapMode.WordSmart };
+
+    public override void _Ready()
+    {
+        if (_name.GetParent() is not null) return;
+        Name = "NewModScript";
+        Title = "New mod script";
+        OkButtonText = "Create";
+        var body = new VBoxContainer();
+        body.AddThemeConstantOverride("separation", ForgeUi.Px(ForgeUi.Gap));
+        body.AddChild(new Label { Text = $"Name (in {ModOverlay.Folder}/{ModScripts.Folder})" });
+        body.AddChild(_name);
+        body.AddChild(new Label { Text = "Starts as" });
+        foreach (var template in ModScripts.Templates) _starts.AddItem(template.Title);
+        body.AddChild(_starts);
+        body.AddChild(_about);
+        _problem.Modulate = ForgeUi.ErrorColor;
+        body.AddChild(_problem);
+        AddChild(body);
+        RegisterTextEnter(_name);
+        _starts.ItemSelected += Suggest;
+        _name.TextChanged += Check;
+        Confirmed += Make;
+        VisibilityChanged += Closed;
+        Suggest(0);
+        _name.GrabFocus();
+    }
+
+    static string Project => ProjectSettings.GlobalizePath("res://");
+    ScriptTemplate Template => ModScripts.Templates[Math.Max(_starts.Selected, 0)];
+
+    void Suggest(long _)
+    {
+        // The game starts a mod's scripts at one place, so the first of a mod is that one.
+        bool first = !ModScripts.HasEntry(Project);
+        _name.Text = first ? System.IO.Path.GetFileName(ModScripts.Entry) : ModScripts.FreeName(Project, Template.File);
+        _name.Editable = !first;
+        _about.Text = Template.Description + (first ? $" The game starts your mod's scripts at {ModScripts.Entry}, so the first one has that name."
+            : $" {ModScripts.Entry} imports it, since the game runs only what that script imports.");
+        Check(_name.Text);
+    }
+
+    /// <summary>The name with its ending, which need not be typed.</summary>
+    string FileName => _name.Text.Trim() is var name && name.Contains('.') ? name : name + ".ts";
+
+    void Check(string _)
+    {
+        _problem.Text = _name.Text.Trim().Length == 0 ? "Give it a name."
+            : !ModScripts.ValidName(FileName) ? $"\"{FileName}\" is not a file name for a script: letters, digits, _ and -, then .ts (or .tsx, .mts, .js)."
+            : File.Exists(System.IO.Path.Combine(ModScripts.Path(Project), FileName)) ? $"{FileName} is already there." : "";
+        GetOkButton().Disabled = _problem.Text.Length > 0;
+    }
+
+    void Make()
+    {
+        string path = $"res://{ModOverlay.Folder}/{ModScripts.Folder}/{FileName}";
+        try { ModScripts.Create(Project, Template, FileName); }
+        catch (Exception ex) when (ex is InvalidOperationException or IOException or UnauthorizedAccessException)
+        {
+            EditorInterface.Singleton.GetEditorToaster().PushToast(ex.Message, EditorToaster.Severity.Error);
+            return;
+        }
+        var files = EditorInterface.Singleton.GetResourceFilesystem();
+        // (a folder that is new is found by ModFileWatch)
+        if (files.GetFilesystemPath(path.GetBaseDir()) is not null)
+        {
+            files.UpdateFile(path);
+            EditorInterface.Singleton.SelectFile(path);
+        }
+        EditorInterface.Singleton.EditResource(ResourceLoader.Load(path));
+    }
+
+    void Closed()
+    {
+        if (!Visible) QueueFree();
+    }
+}

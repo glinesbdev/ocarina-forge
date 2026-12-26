@@ -13,14 +13,16 @@ internal partial class ActorInspector : EditorInspectorPlugin
 {
     public EditorUndoRedoManager? UndoRedo { get; set; }
 
-    public override bool _CanHandle(GodotObject @object) => Actors(@object).Any();
+    public override bool _CanHandle(GodotObject? @object) => Actors(@object).Any();
 
     public override void _ParseBegin(GodotObject @object) =>
         AddCustomControl(new ActorInspectorPanel { UndoRedo = UndoRedo, Actors = [.. Actors(@object)] });
 
     /// <summary>The placed actors among what the Inspector shows. For several nodes that is an object of Godot's own.</summary>
-    static IEnumerable<Node> Actors(GodotObject shown) => shown switch
+    /// <remarks>Godot asks about nothing at all too, for each value of a JSON file it shows.</remarks>
+    static IEnumerable<Node> Actors(GodotObject? shown) => shown switch
     {
+        null => [],
         Node node => ActorSettings.IsPlaced(node) ? [node] : [],
         _ when shown.GetClass() == "MultiNodeEdit" =>
             EditorInterface.Singleton.GetSelection().GetSelectedNodes().Where(ActorSettings.IsPlaced),

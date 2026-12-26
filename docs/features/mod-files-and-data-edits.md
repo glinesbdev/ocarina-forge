@@ -2,7 +2,8 @@
 
 ### Files of your mod
 
-**Open mod files folder** makes `res://mod/` (Godot ignores it) and opens it.
+**Open mod files folder** makes `res://mod/` and opens it in your computer's file manager.
+Godot's FileSystem dock shows it too, without the five folders Godot would import from: see [Your mod in the FileSystem dock](mod-in-filesystem.md).
 An export puts its files into the mod:
 
 | In `mod/` | In the mod | Checked by Forge |
@@ -15,7 +16,7 @@ An export puts its files into the mod:
 | `textures/**` | `textures/`, and the permission `gfx.textures` | Image type and size; the texture's name where Forge can find its file |
 | `music/<stream>.ogg` or `.wav` | `music/`, and a content module `src/forge-content.ts` that calls `sound()` | The stream exists; at most 16 MB |
 | `mod.toml` | the manifest, in place of Forge's, with [what Forge's parts need](#your-own-manifest-and-content-module) added | Its ID, and that Forge can read it |
-| anything else, such as `src/` | copied as it is | Not checked |
+| anything else, such as `src/` | copied as it is, without what is Godot's or git's (names that begin with a dot, `*.import`, `*.uid`, `*.translation`) | Not checked |
 
 Put only your own work there.
 A mod must not hold the game's files or images made from them.
@@ -81,6 +82,6 @@ Raw bytes (shown as Base64) and a number changed to `"NaN"`, `"Infinity"`, or `"
 A copy made from another version of the file is not exported.
 
 The copy in your project holds game data, like the rest of the generated project.
-Do not share it.
+Do not share it: git leaves it out (see [Your mod in git](mod-in-filesystem.md#your-mod-in-git)).
 
 See Longshot's [placement patch documentation](https://git.magicbean.dev/MagicBeanDev/Longshot/src/branch/mod-api/docs/modding/files.md) and [package format](https://git.magicbean.dev/MagicBeanDev/Longshot/src/branch/mod-api/docs/modding/packages.md).

@@ -54,7 +54,8 @@ static class GodotRun
         Start(["--headless", "--editor", "--path", project, "--resolution", "1920x1030", "--quit-after", $"{frames}"], minutes, settings);
 
     /// <summary>Opens the project in an editor whose check plugin prints, after its word, what went wrong and that it is done.</summary>
-    public static async Task Checks(string project, string word, int frames = 20000, int minutes = 5, string? settings = null)
+    /// <returns>All that the editor printed.</returns>
+    public static async Task<string> Checks(string project, string word, int frames = 20000, int minutes = 5, string? settings = null)
     {
         var (code, log) = await Editor(project, frames, minutes, settings);
         string[] said = log.Split('\n').Where(line => line.StartsWith(word + " ", StringComparison.Ordinal))
@@ -65,6 +66,7 @@ static class GodotRun
         Assert.DoesNotContain("SCRIPT ERROR", log);
         Assert.DoesNotContain("were leaked at exit", log);
         Assert.True(code == 0, log);
+        return log;
     }
 
     /// <summary>Writes an editor plugin of one script into a project. The project's settings still have to turn it on.</summary>

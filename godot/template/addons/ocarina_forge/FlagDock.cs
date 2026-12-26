@@ -7,7 +7,7 @@ namespace OcarinaForge.Generated;
 /// The flags the project's mod adds. Which flag shows an actor is set in the Inspector (<see cref="ActorInspector"/>).
 /// </summary>
 [Tool]
-public partial class FlagDock : VBoxContainer
+public partial class FlagDock : VBoxContainer, IModFileUser
 {
     readonly ItemList _flags = new()
     {
@@ -27,6 +27,8 @@ public partial class FlagDock : VBoxContainer
 
     string _project = "";
     List<ProjectFlag> _listed = [];
+    /// <summary>The flag chosen in the list, as the fields were filled with it.</summary>
+    ProjectFlag? _chosen;
 
     public override void _Ready()
     {
@@ -62,10 +64,28 @@ public partial class FlagDock : VBoxContainer
         _flags.ItemSelected += at => Choose((int)at);
 
         AddChild(_status);
+        AddToGroup(ModFileWatch.Group);
         Refresh();
     }
 
-    void Refresh()
+    /// <summary>The flags' file was changed, here or by something else. Fields with nothing typed in them follow it.</summary>
+    void IModFileUser.ModFileChanged(string path)
+    {
+        if (path != $"res://{ModOverlay.Folder}/{ProjectFlags.FileName}") return;
+        bool untouched = _chosen is not null && Shown() == _chosen;
+        Refresh();
+        if (untouched && _listed.FindIndex(flag => flag.Name == _chosen!.Name) is >= 0 and var at) Choose(at);
+    }
+
+    /// <summary>The flag as the fields say it.</summary>
+    ProjectFlag Shown()
+    {
+        bool number = _kind.Selected == 1;
+        return new ProjectFlag(_name.Text.Trim(), number, number ? (int)_number.Value : _on.ButtonPressed ? 1 : 0, _note.Text.Trim());
+    }
+
+    /// <summary>Reads the file again.</summary>
+    public void Refresh()
     {
         var content = ProjectFlags.Read(_project);
         _listed = content.Flags;
@@ -83,7 +103,7 @@ public partial class FlagDock : VBoxContainer
     void Choose(int at)
     {
         if (at < 0 || at >= _listed.Count) return;
-        var flag = _listed[at];
+        var flag = _chosen = _listed[at];
         _name.Text = flag.Name;
         _kind.Selected = flag.Number ? 1 : 0;
         _on.ButtonPressed = !flag.Number && flag.Default != 0;
@@ -100,16 +120,21 @@ public partial class FlagDock : VBoxContainer
 
     void SaveFlag()
     {
-        string name = _name.Text.Trim();
-        bool number = _kind.Selected == 1;
         // A number typed and not yet entered counts too.
         _number.Apply();
-        var flag = new ProjectFlag(name, number, number ? (int)_number.Value : _on.ButtonPressed ? 1 : 0,
-            _note.Text.Trim());
+        var flag = Shown();
+        string name = flag.Name;
         string? taken = null;
         if (ProjectFlags.NameProblem(name) is null && GameHas(name))
             taken = " The game has a flag of that name already, so the export will not add this one.";
+        // The flag was changed outside while its fields were typed in: they win, and the other is kept.
+        if (_chosen?.Name == name && ProjectFlags.Read(_project).Flags.FirstOrDefault(held => held.Name == name) is { } held && held != _chosen && held != flag)
+        {
+            string file = ProjectFlags.File(_project);
+            ModFileWatch.Tell($"{name} was changed outside this dock while you typed. What you typed was kept, and the other is in {OpenCopy.Keep(_project, file, File.ReadAllBytes(file))}.");
+        }
         ProjectFlags.Put(_project, flag);
+        _chosen = flag;
         Refresh();
         _status.Text = $"Saved {name} in mod/{ProjectFlags.FileName}. The next export adds it to the game.{taken}";
         EditorInterface.Singleton.GetResourceFilesystem().Scan();

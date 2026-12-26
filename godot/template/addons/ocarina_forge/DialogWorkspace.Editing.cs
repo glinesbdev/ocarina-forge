@@ -58,11 +58,14 @@ public partial class DialogWorkspace
     /// <summary>True while the fields are filled in, so that filling them is not taken for a change.</summary>
     bool _loading;
     readonly List<Edited> _done = [], _undone = [];
+    /// <summary>The files of the conversations shown here, as each was last read or written.</summary>
+    readonly Dictionary<string, OpenCopy> _files = new(StringComparer.Ordinal);
 
     sealed record Edited(string Flow, string Step, string Before, string After);
 
     void BuildEditing(HBoxContainer bar, VBoxContainer right)
     {
+        AddToGroup(ModFileWatch.Group);
         _undo.Disabled = _redo.Disabled = true;
         bar.AddChild(_undo);
         bar.AddChild(_redo);
@@ -232,12 +235,65 @@ public partial class DialogWorkspace
         return style;
     }
 
+    /// <summary>The changes at a step as the cards show them, also when something else changed the file since.</summary>
     List<ConversationChange> Held(string step)
     {
         var (edit, problems) = Conversations.Read(_project, _flow!.Name);
         if (problems.Count > 0) throw new InvalidOperationException(string.Join(" ", problems));
-        return [.. edit.At(step)];
+        return [.. (FileOf(_flow.Name).Changed && _edit is not null ? _edit : edit).At(step)];
     }
+
+    OpenCopy FileOf(string flow)
+    {
+        if (_files.TryGetValue(flow, out var file)) return file;
+        _files[flow] = file = new OpenCopy();
+        file.Took(Conversations.File(_project, flow));
+        return file;
+    }
+
+    /// <summary>
+    /// Writes a change to a conversation's file. Where something else changed the file since it was read, only the step of the
+    /// change goes over it, and the undo ends there: its steps were of the other text.
+    /// </summary>
+    void Keep(string flow, Action write)
+    {
+        string? said = FileOf(flow).Write(_project, write);
+        if (said is not null) ForgetUndo(flow);
+        ModFileWatch.Tell(said);
+    }
+
+    void ForgetUndo(string flow)
+    {
+        _done.RemoveAll(item => item.Flow == flow);
+        _undone.RemoveAll(item => item.Flow == flow);
+        EnableUndo();
+    }
+
+    /// <summary>A conversation's file was changed by something else than this tab: the open one is read again, once what is typed is kept.</summary>
+    void IModFileUser.ModFileChanged(string path)
+    {
+        if (ModFiles.Of(path) is not { Kind: ModFileKind.Conversation } changed || !_files.TryGetValue(changed.Name, out var file) || !file.Changed) return;
+        if (_flow?.Name == changed.Name) ModFileWatch.Leave(this);
+        if (!file.Changed) return;
+        Try(() => ReadAgain(changed.Name));
+    }
+
+    void ReadAgain(string flow)
+    {
+        FileOf(flow).Took();
+        ForgetUndo(flow);
+        if (_flow?.Name != flow) return;
+        string shown = $"mod/{Conversations.Folder}/{flow}{Conversations.Suffix}";
+        // (what cannot be read is not drawn as if the project changed nothing, and nothing is written over it)
+        if (Conversations.Read(_project, flow).Problems is { Count: > 0 } problems)
+        {
+            _status.Text = $"{shown} was changed outside this tab. {string.Join(" ", problems)}";
+            return;
+        }
+        Redraw("", -1);
+        _status.Text = $"{shown} was changed outside this tab, so it was read again.";
+    }
+
 
     /// <summary>The flags a picker offers: the project's, then those the open conversation's own steps set or check.</summary>
     List<string> PickableFlags()
@@ -483,7 +539,7 @@ public partial class DialogWorkspace
             if (fields is not null) Fill(fields);
             return;
         }
-        Conversations.Put(_project, flow.Name, step, after);
+        Keep(flow.Name, () => Conversations.Put(_project, flow.Name, step, after));
         _footer.Saved();
         _done.Add(new Edited(flow.Name, step, was, now));
         _undone.Clear();
@@ -498,8 +554,13 @@ public partial class DialogWorkspace
     {
         if (from.Count == 0 || _flow is null) return;
         var item = from[^1];
+        if (FileOf(item.Flow).Changed)
+        {
+            ReadAgain(item.Flow);
+            return;
+        }
         from.RemoveAt(from.Count - 1);
-        Conversations.Put(_project, item.Flow, item.Step, DialogEditing.Deserialize(undo ? item.Before : item.After));
+        Keep(item.Flow, () => Conversations.Put(_project, item.Flow, item.Step, DialogEditing.Deserialize(undo ? item.Before : item.After)));
         to.Add(item);
         if (_flow.Name == item.Flow) Redraw(item.Step, -1);
         else EnableUndo();

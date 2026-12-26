@@ -11,7 +11,7 @@ namespace OcarinaForge.Generated;
 /// this tab adds to it at the panel's playhead what the game has and Godot does not know: lines, performers from the map,
 /// their animations by the game's names, flags, fades... As the scene is saved it is written as scripts (<see cref="Cutscenes"/>).
 /// </summary>
-public partial class CutscenesWorkspace : HSplitContainer
+public partial class CutscenesWorkspace : HSplitContainer, IModFileUser
 {
     /// <summary>How far ahead of a taken camera the point it looks at is, in metres: about where what it films stands.</summary>
     const float LookAhead = 5;
@@ -76,6 +76,7 @@ public partial class CutscenesWorkspace : HSplitContainer
     CutsceneStage? _stage;
     readonly AudioStreamPlayer _heard = new(); // (a sound of the game's, to hear what it is)
     List<Cutscene> _all = [];
+    readonly OpenCopy _onDisk = new();
     /// <summary>What each scene was when it was last read: an undo of the list never brings an older timeline back.</summary>
     readonly Dictionary<string, CutTimeline> _latest = new(StringComparer.Ordinal);
     readonly List<List<Cutscene>> _done = [], _undone = [];
@@ -121,6 +122,7 @@ public partial class CutscenesWorkspace : HSplitContainer
         foreach (var control in BuildGames()) left.Content.AddChild(control);
         AddChild(_heard);
         AddChild(left);
+        AddToGroup(ModFileWatch.Group);
 
         var rest = new HSplitContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill, SizeFlagsVertical = SizeFlags.ExpandFill };
         AddChild(rest);
@@ -327,6 +329,7 @@ public partial class CutscenesWorkspace : HSplitContainer
         _new.Disabled = true;
         bool refreshed = Cutscenes.Refresh(_project);
         var read = Cutscenes.Read(_project).Scenes;
+        _onDisk.Took(Cutscenes.Path(_project));
         _new.Disabled = false;
         if (_loaded && SameAs(read, _all)) return;
         _done.Clear();
@@ -348,6 +351,21 @@ public partial class CutscenesWorkspace : HSplitContainer
         Rebuild();
         Picture();
     });
+
+    /// <summary>The cutscenes' file was changed. By something else than this tab, it is read again, once a word typed in a box is kept.</summary>
+    void IModFileUser.ModFileChanged(string path)
+    {
+        if (!_loaded || path != $"res://{ModOverlay.Folder}/{Cutscenes.Folder}/{Cutscenes.FileName}" || !_onDisk.Changed) return;
+        Flush();
+        if (!_onDisk.Changed) return;
+        Try(() =>
+        {
+            Load();
+            Rebuild();
+            Picture();
+            _status.Text = "The cutscenes were changed outside this tab, so they were read again.";
+        });
+    }
 
     /// <summary>The mod is about to be exported, perhaps before this tab was ever shown.</summary>
     public void CatchUp() => Try(() =>
@@ -597,7 +615,8 @@ public partial class CutscenesWorkspace : HSplitContainer
 
     void Save()
     {
-        var (written, message) = Cutscenes.Save(_project, _all);
+        var (written, message) = (false, "");
+        ModFileWatch.Tell(_onDisk.Write(_project, () => (written, message) = Cutscenes.Save(_project, _all)));
         _status.Text = message;
         if (written) _footer.Saved(); else _footer.NotSaved(message);
         _behind = false;

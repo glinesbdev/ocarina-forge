@@ -59,6 +59,7 @@ It reads the game's text from the dump, so it does not need **Import game text**
   Typing is kept 0.6 seconds after you stop, when you leave the page or the tab, and when the editor saves.
 - **Kept in** `mod/texts.json`: the message file, the label, your text and the languages' own texts, nothing of the game's text, so it can be shared and committed.
   Importing the game text again does not touch it.
+  When something else changes the file while the page is open, only the texts you typed go over it: see [Changes from outside](mod-in-filesystem.md#changes-from-outside).
 - **Export:** each language archive of the game that has the message file gets a `texts` patch, `patches/forge-texts/<archive code>/<file>.json`, that sets the label to the language's own text or else the text for every language.
   A label a language's file lacks is left out of that language.
   A text Longshot would refuse is left out with a warning, and so is a label no language has.

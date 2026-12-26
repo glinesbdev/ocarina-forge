@@ -9,7 +9,7 @@ namespace OcarinaForge.Generated;
 /// own line. A "+" before a step adds a line of the project's own (see DialogWorkspace.Editing.cs).
 /// </summary>
 [Tool]
-public partial class DialogWorkspace : HSplitContainer
+public partial class DialogWorkspace : HSplitContainer, IModFileUser
 {
     const int CardWidth = 250, ListWidth = 210, DetailWidth = 230, MostFound = 200;
 
@@ -398,6 +398,7 @@ public partial class DialogWorkspace : HSplitContainer
         _detail.Text = "Click a card to read it.";
         if (_flow is null || _entries.ItemCount == 0) return;
         string entry = _entries.GetItemText(_entries.Selected);
+        FileOf(_flow.Name).Took();
         var edit = _edit = Conversations.Read(_project, _flow.Name).Edit;
         var lines = Lines();
         // With the project's changes in it, the flow has steps of theirs, after the game's.
