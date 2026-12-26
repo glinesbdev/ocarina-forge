@@ -235,6 +235,28 @@ public sealed class OwnTalkTests : IDisposable
     }
 
     [Fact]
+    public void ANameThatACutsceneSaysTooIsAddedOnce()
+    {
+        Prepare();
+        // What the cutscenes' part, whose turn is first, has put in for a line "A voice" says there.
+        string voice = "ForgeSpeaker_" + Murmur3.Hash32("A voice").ToString("x8"), somebody = "ForgeSpeaker_" + Murmur3.Hash32("Somebody").ToString("x8");
+        var first = new OwnEvents.Speakers(DumpFolder.Open(_dump));
+        Assert.Equal(voice, first.Of("A voice", "", []));
+        var mod = new ModBuild(DumpFolder.Open(_dump), _project, "local/test", current: true, [.. first.Rows(CutsceneEvents.PatchFolder)], []);
+        Assert.Equal(2, mod.Files.Count);
+        mod.Files.Add(($"{CutsceneEvents.PatchFolder}/texts/USen/names.json", Encoding.UTF8.GetBytes($$"""{ "texts": [{ "op": "set", "label": "{{voice}}_Name", "text": "A voice" }] }""")));
+        new OwnTalkExport().Add(mod);
+        foreach (string table in new[] { "speakers0.json", "speakers1.json" })
+            Assert.Equal([somebody], Json(mod, table).GetProperty("rows").EnumerateArray().Select(row => row.GetProperty("key").GetString()));
+        Assert.Equal([somebody + "_Name"], Json(mod, "texts/USen/names.json").GetProperty("texts").EnumerateArray().Select(op => op.GetProperty("label").GetString()));
+        // With no name of its own left, it adds no patch for names.
+        mod = new ModBuild(DumpFolder.Open(_dump), _project, "local/test", current: true, [.. mod.Files.Where(file => file.Path.Contains("speakers") || file.Path.Contains("names"))
+            .Select(file => (file.Path.Replace(OwnTalkExport.PatchFolder, CutsceneEvents.PatchFolder + "/more"), file.Data))], []);
+        new OwnTalkExport().Add(mod);
+        Assert.DoesNotContain(mod.Files, file => file.Path.StartsWith(OwnTalkExport.PatchFolder) && (file.Path.Contains("speakers") || file.Path.Contains("names")));
+    }
+
+    [Fact]
     public void OneThatIsNotFinishedIsLeftOutAndSaid()
     {
         Prepare();

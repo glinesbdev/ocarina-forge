@@ -965,7 +965,7 @@ internal static class LongshotExport
                     additions, changes, collision, new CollisionSource(source.Bank, source.Actor.Hash), warnings,
                     condition: copy.Condition) == 0)
                 continue;
-            warnings.Add($"{copy.Path}: copied from {source.Bank} into {target} with its parameters. "
+            warnings.Add($"{copy.Path}: copied from {source.Bank} into {StartTable.MapOf(target)} with its parameters. "
                 + "The game's links and rails are not copied.");
         }
 
@@ -987,7 +987,8 @@ internal static class LongshotExport
             if (hash == 0) continue;
             string? own = OwnActors.IdOf(instance.Scene);
             if (own is not null) ownPlaced[hash] = ownActors[own];
-            warnings.Add($"{instance.Path}: added {(own is null ? gyaml : $"your actor {own}")} to {target} as a new actor with "
+            // (the map, not its file: which of the two it ends up in is known only later, ToDynamicLayer)
+            warnings.Add($"{instance.Path}: added {(own is null ? gyaml : $"your actor {own}")} to {StartTable.MapOf(target)} as a new actor with "
                 + (instance.Parameters is { Count: > 0 } ? "your parameters. " : "default settings. ")
                 + (!kinds.ContainsKey(gyaml)
                     ? "No map in the dump places this actor, so it may not work."
