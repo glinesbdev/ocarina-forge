@@ -14,6 +14,7 @@
 - [features/maps-open-and-add.md](features/maps-open-and-add.md): Open maps, add maps in the editor, and how scanning works.
 - [features/new-maps.md](features/new-maps.md): Make maps of your own.
 - [features/exits-and-start-points.md](features/exits-and-start-points.md): Exits, start points and place zones.
+- [features/trigger-areas.md](features/trigger-areas.md): Boxes in a map that start something when Link walks in or out.
 - [features/prefabs.md](features/prefabs.md): Whole buildings as prefabs.
 - [features/assets-and-props.md](features/assets-and-props.md): The model catalog, the asset library and your own props.
 - [features/actor-parameters-links-rails.md](features/actor-parameters-links-rails.md): What the Inspector shows of a placed actor: contents, parameters, links, rails and walking them.

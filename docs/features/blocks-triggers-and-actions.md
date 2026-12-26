@@ -1,5 +1,53 @@
 # Blocks: triggers, actions, items and flags
 
+- **Blocks: areas, time, songs, saves, and what Link has** (all **Preview**: run in Longshot's fake game, not in a game yet).
+  More things **When** can name:
+
+  | When | What to put in the box | When it runs |
+  | --- | --- | --- |
+  | **Link enters an area** / **leaves an area** | One of your maps' trigger areas, from the list | As he steps in or out; a map that loads with him inside counts as entering |
+  | **some seconds have been played** | Seconds, 0.1 or more | Once each start of the game |
+  | **every so many seconds of play** | Seconds, 0.1 or more | Again and again |
+  | **the time of day reaches** | An hour from 0 to 24 (18.5 is half past six in the evening) | Once each day; also when the Sun's Song skips over it |
+  | **a song is played** | A song from the list, or nothing for any | As he plays it right |
+  | **the game is saved** | Nothing | At each save the game is asked for; one it makes for itself may not be told |
+  | **a save has loaded** | Nothing | As play begins; not for a new game |
+  | **Link's hearts / magic / rupees change or reach** | An amount, or nothing for any change | As he gets to the amount from above or from below; not for what a save loads with |
+  | **Link lifts something** / **throws something** | An actor's file, or nothing for anything | At each one |
+
+  Seconds of play do not go on in a conversation, a cutscene, a menu or a load.
+  What each brings can be tested and written: `{area}`, `{map}`, `{seconds}`, `{times}`, `{time}`, `{song}`, `{played}` (`buttons` or `microphone`), `{save}`, `{level}`, `{before}`, `{way}` (`up` or `down`), `{file}`.
+  Three more conditions: **the trigger area Link is in** is or is not an area, **the time of day** (from 6 to 18 is day: at least 6, and less than 18), and **a world state** is on or off.
+  `{timeOfDay}` can stand in any text.
+  A name no map has as an area gets a note: the rule never runs until you place one.
+  Forge writes `mod/src/areas.generated.ts` when a rule names an area.
+- **Blocks: wait, Navi, sounds, messages and travel** (all **Preview**).
+  - **wait** [seconds]: what comes after it in the rule is done that much later in play.
+    A rule can have more than one; the title screen ends them.
+  - **have Navi say** [a line]: one of her own recorded calls, from the list, each with what it sounds like.
+  - **play a sound** [a file] [once / again and again / stop it] [volume in percent]: a `.wav` or `.ogg` file of your own.
+    Put it in the project's `mod` folder with the FileSystem dock, such as `mod/sounds/chime.ogg`, and pick it from the list.
+    The game's music goes on under it.
+  - **show a message** [text] [seconds]: a short line at the top of the screen, up to 200 letters, for 1 to 10 seconds.
+    It takes the same holes as a log line.
+  - **take Link to a map** [a map]: to where he starts in it.
+    The rest of the rule goes on at once.
+
+  Longshot's fake game does not show what a message or a journey does: that they are asked for as Longshot wants is checked, and no more.
+  Navi and the message need Longshot v4.2.0.
+- **Blocks: the mod's own actors and objects** (**Preview**).
+  Every box that takes an actor lists those you made first, marked *this mod's*, by a colon and their name (`:PaleWolf`).
+  The file keeps that name, and the rule finds the actor by the name the game gives it (`own("PaleWolf")` in the helpers), whatever the mod's ID is.
+  One the project no longer has gets a note.
+- **Blocks: a flag that a save keeps.**
+  Tick [Kept in the save](flags.md) for the flag in the Flags dock.
+  Rules use it like any other flag.
+  A rule for its change does not run for what a load brings back.
+- **Blocks: what is left out, and why.**
+  No trigger for a message being shown (Longshot's `textShown` is not there in the build).
+  Nothing sets the time of day, the weather or the camera by one plain action (Longshot has no setter for the first two; a [cutscene](cutscenes.md) moves the camera).
+  The game's own sounds play only in a cutscene.
+  Some of what Longshot's docs still call unconfirmed (falls, heals, bottles, items dropped) waits for a run.
 - **Blocks: which item a hit was dealt with.**
   "What it was hit with" (an actor is hit, Link is hit) and a damage rule's "with" offer Link's items by the names the other blocks use (`BlockEvents.HitItems`): the Kokiri Sword, Master Sword, Giant's Knife (and broken), Biggoron's Sword, Deku Stick, Slingshot, Bow, Fire, Ice and Light Arrows, bomb, Bombchu, Megaton Hammer, Boomerang, Hookshot, Longshot and Din's Fire.
   After them come the game's kinds of damage as before (`smallWeapon` is any one-handed sword, `body` an enemy's blow).

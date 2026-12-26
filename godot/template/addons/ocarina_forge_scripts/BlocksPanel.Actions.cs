@@ -49,7 +49,7 @@ public partial class BlocksPanel : HSplitContainer
         "spawn" => ("actor type", "The game's name for the actor, such as Enemy_Octorok: pick one from the list (enemies, characters, animals, objects, chests, items, weapons).", "", ""),
         "cutscene" => ("cutscene's name", "One of this mod's cutscenes: pick one from the list, or make one in the Cutscenes tab.", "", ""),
         "run" => ("function's name", "One of this mod's functions: pick one from the list, or make one with Add a function.", "", ""),
-        _ => ("", "", "", ""),
+        _ => MoreFields(kind),
     };
 
     /// <summary>
@@ -90,7 +90,11 @@ public partial class BlocksPanel : HSplitContainer
             {
                 "flag" => () => _data.Catalog.Flags.Select(flag => (flag.Name, $"{flag.Kind} · {flag.Group}", !flag.Listenable)),
                 "item" => () => _data.Items.Select(entry => (entry.Name, entry.Note, false)),
-                "actor" => () => _data.Actors.Select(entry => (entry.Name, entry.Note, false)),
+                "actor" => ActorNames,
+                "area" => AreaNames,
+                "sound" => SoundNames,
+                "world" => StateNames,
+                "navi" => () => GameBlocks.NaviLines.Select(entry => (entry.Name, entry.Note, false)),
                 "map" => () => _data.Maps.Select(entry => (entry.Name, entry.Note, false)),
                 "age" => () => [("child", "young Link", false), ("adult", "Link seven years later", false)],
                 "cutscene" => CutsceneNames,
@@ -142,10 +146,10 @@ public partial class BlocksPanel : HSplitContainer
                         : "Set it, or change it from what it is when the rule runs."),
                 Text = new LineEdit
                 {
-                    Text = action.Text, PlaceholderText = "what the line says", SizeFlagsHorizontal = SizeFlags.ExpandFill,
-                    TooltipText = "The holes are filled in: " + string.Join(", ", Blocks.AllHolesOf(host.Kind).Select(hole => "{" + hole + "}"))
+                    Text = action.Text, PlaceholderText = TextWords(action.Kind).Hint, SizeFlagsHorizontal = SizeFlags.ExpandFill,
+                    TooltipText = TextWords(action.Kind).Tip + "The holes are filled in: " + string.Join(", ", Blocks.AllHolesOf(host.Kind).Select(hole => "{" + hole + "}"))
                         + ". The trigger's own come from what happened; the others are read when the line is written.",
-                    Visible = action.Kind == "log",
+                    Visible = Blocks.HasText(action),
                 },
                 Name = new LineEdit
                 {
@@ -175,6 +179,7 @@ public partial class BlocksPanel : HSplitContainer
                 item.Number.TooltipText = $"A whole number from 1 to {Blocks.MostSpawned} (a mod has at most {Blocks.MostSpawned} actors it made at once).";
                 item.Number.Visible = action.Op.Length > 0;
             }
+            if (action.Kind == "sound") SetSound(item, action);
             item.ArgChoice.Visible = world;
             if (value?.Arg == ValueArg.Actor)
             {
@@ -230,12 +235,13 @@ public partial class BlocksPanel : HSplitContainer
                 case ValueArg.Item: AttachItems(item.Name, host.Commit, host.Inputs); break;
                 case ValueArg.Actor:
                     string property = action.Text;
-                    FlagSuggest.AttachNames(item.Name, "ActorList", () => host.Inputs().Concat(_data.ActorsWith(property).Select(entry => (entry.Name, entry.Note, false))), () => Try(host.Commit));
+                    FlagSuggest.AttachNames(item.Name, "ActorList", () => host.Inputs().Concat(_data.ActorsWith(property, own: true).Select(entry => (entry.Name, entry.Note, false))), () => Try(host.Commit));
                     break;
                 default:
                     if (equips) AttachWearable(item.Name, value!.Id, host.Commit, host.Inputs);
                     if (action.Kind == "spawn")
-                        FlagSuggest.AttachNames(item.Name, "ActorList", () => host.Inputs().Concat(_data.Actors.Select(actor => (actor.Name, actor.Note, false))), () => Try(host.Commit));
+                        FlagSuggest.AttachNames(item.Name, "ActorList", () => host.Inputs().Concat(ActorNames()), () => Try(host.Commit));
+                    AttachMore(item, action, host);
                     if (action.Kind == "cutscene")
                         FlagSuggest.AttachNames(item.Name, "CutsceneList", () => host.Inputs().Concat(CutsceneNames()), () => Try(host.Commit));
                     if (action.Kind == "run")
@@ -261,8 +267,8 @@ public partial class BlocksPanel : HSplitContainer
             item.ArgChoice.ItemSelected += _ => Try(host.Commit);
             // (another target shows or hides the metres and makes the file optional: the card is drawn again)
             if (item.Which is { } whichChoice) { whichChoice.ItemSelected += _ => Try(() => host.Change(list => list)); whichChoice.FocusEntered += () => host.Focus(); }
-            // A flag's number box shows only for "to the number", a spawn's only with a limit: draw the card again when that changes.
-            if (value?.Arg == ValueArg.Flag || equips || action.Kind == "spawn") item.Op.ItemSelected += _ => Try(() => host.Change(list => list));
+            // A flag's number box shows only for "to the number", a spawn's only with a limit, a sound's not to stop it: draw the card again when that changes.
+            if (value?.Arg == ValueArg.Flag || equips || action.Kind is "spawn" or "sound") item.Op.ItemSelected += _ => Try(() => host.Change(list => list));
             else item.Op.ItemSelected += _ => Try(host.Commit);
             item.ArgChoice.FocusEntered += () => host.Focus();
             item.Op.FocusEntered += () => host.Focus();
@@ -339,7 +345,7 @@ public partial class BlocksPanel : HSplitContainer
                 then.Add(new BlockAction("run", Name: item.Name.Text.Trim(), Inputs: given is { Count: 0 } ? null : given));
                 continue;
             }
-            then.Add(new BlockAction(old[k].Kind, item.Text.Text, item.Name.Text.Trim(), item.Number.Text.Trim()));
+            then.Add(new BlockAction(old[k].Kind, item.Text.Text, item.Name.Text.Trim(), item.Number.Text.Trim(), old[k].Kind == "sound" ? SoundWay(item) : ""));
         }
         return then;
     }

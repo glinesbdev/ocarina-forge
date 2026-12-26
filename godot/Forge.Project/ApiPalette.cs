@@ -26,7 +26,8 @@ public sealed record PaletteEntry(string Kind, string Title, string Api, string 
 public static class ApiPalette
 {
     /// <summary>Modules whose events and writes a non-coder is offered; the rest of the API is left to scripts.</summary>
-    static readonly string[] Modules = ["longshot/game", "longshot/actors", "longshot/items", "longshot/rules", "longshot/player", "longshot/log"];
+    static readonly string[] Modules = ["longshot/game", "longshot/actors", "longshot/items", "longshot/rules", "longshot/player", "longshot/log",
+        "longshot/navi", "longshot/audio", "longshot/ui", "longshot/world"];
 
     static readonly Dictionary<string, string> Friendly = new()
     {
@@ -42,6 +43,16 @@ public static class ApiPalette
         ["longshot/items.equipmentChanged"] = "Link's equipment changes",
         ["longshot/items.checked"] = "an item is checked",
         ["longshot/log.info"] = "write to the log",
+        ["longshot/game.songPlayed"] = "a song is played",
+        ["longshot/game.saveWriting"] = "the game saves",
+        ["longshot/actors.guarded"] = "a hit is blocked",
+        ["longshot/actors.animated"] = "an animation starts",
+        ["longshot/actors.lifted"] = "something is picked up to carry",
+        ["longshot/actors.thrown"] = "something carried is thrown",
+        ["longshot/navi.say"] = "have Navi say one of her lines",
+        ["longshot/audio.play"] = "play a sound of your mod's",
+        ["longshot/ui.notify"] = "show a short message",
+        ["longshot/world.travel"] = "take Link to a map",
         ["longshot/rules.damageTaken"] = "change the damage Link takes",
         ["longshot/rules.damageDealt"] = "change the damage actors take",
         ["longshot/game.flags.set"] = "set a game flag",
@@ -51,20 +62,24 @@ public static class ApiPalette
         ["longshot/items.clearEquipment"] = "take off equipment",
     };
 
-    /// <summary>
-    /// Members Longshot's own guide marks Preview ("read from the game's code, not confirmed by a run yet") where the generated
-    /// description does not say it.
-    /// </summary>
     /// <summary>What the Blocks editor compiles: the module and the name of each, and which of them a game run has shown working.</summary>
-    static readonly string[] Built =
+    public static readonly string[] Built =
     [
         "longshot/game.flagChanged", "longshot/game.mapLoaded", "longshot/items.granted", "longshot/items.equipmentChanged", "longshot/log.info", "longshot/game.flags.set",
         "longshot/items.grant", "longshot/items.remove", "longshot/items.setEquipment", "longshot/items.clearEquipment", "longshot/items.setEquipmentWorn", "longshot/actors.spawn", "longshot/player.set",
         "longshot/rules.damageTaken", "longshot/rules.damageDealt",
+        "longshot/game.songPlayed", "longshot/game.saveWriting",
+        "longshot/actors.spawned", "longshot/actors.died", "longshot/actors.damaged", "longshot/actors.guarded", "longshot/actors.animated",
+        "longshot/actors.lifted", "longshot/actors.thrown",
+        "longshot/navi.say", "longshot/audio.play", "longshot/ui.notify", "longshot/world.travel",
     ];
 
     static readonly string[] ProvenByRun = ["longshot/game.flagChanged", "longshot/log.info", "longshot/rules.damageTaken"];
 
+    /// <summary>
+    /// Members Longshot's own guide marks Preview ("read from the game's code, not confirmed by a run yet") where the generated
+    /// description does not say it.
+    /// </summary>
     static readonly string[] PreviewByGuide = ["heals.add", "falls.add", "rupees.add", "prices.add", "rewards.add", "skips.add", "bottles.add", "actorLife.add"];
 
     /// <summary>The builds of an editor session: the types are made once, by the builder, and kept.</summary>
@@ -137,8 +152,9 @@ public static class ApiPalette
             string trimmed = line.Trim();
             if (inDoc)
             {
-                if (trimmed.StartsWith("*/", StringComparison.Ordinal)) inDoc = false;
-                else doc.Add(trimmed.TrimStart('*').TrimStart());
+                // (longshot/ui's comments end on a line of their text)
+                if (trimmed.EndsWith("*/", StringComparison.Ordinal)) { inDoc = false; trimmed = trimmed[..^2].TrimEnd(); }
+                doc.Add(trimmed.TrimStart('*').TrimStart());
                 continue;
             }
             if (trimmed.StartsWith("/**", StringComparison.Ordinal))
@@ -202,15 +218,16 @@ public static class ApiPalette
             string plain = Friendly.GetValueOrDefault(key, member.Name + " (" + member.Module["longshot/".Length..] + ")");
             if (member.Kind == "event" && member.Module is ("longshot/game" or "longshot/actors" or "longshot/items"))
             {
-                if (member.Name is "frame" or "update" or "stopping" or "saveWriting") continue;
+                if (member.Name is "frame" or "update" or "stopping") continue;
                 entries.Add(new PaletteEntry("trigger", plain, member.Name + ".on(...)",
                     member.Permission, member.Feature, member.Preview, member.Summary, buildable, proven));
             }
             else if (member.Kind == "function" && (member.Permission is "state.write" or "items.grant" or "actors.write" or "actors.spawn" or "actors.remove"
-                || key == "longshot/log.info"))
+                || buildable))
             {
                 entries.Add(new PaletteEntry("action", plain, member.Name + "(...)",
-                    member.Permission.Length == 0 ? "none" : member.Permission, member.Feature,
+                    // (notify's comment names its permission in its text only)
+                    member.Permission.Length > 0 ? member.Permission : member.Name == "notify" ? "ui.hud" : "none", member.Feature,
                     member.Preview || PreviewByGuide.Contains(member.Name), member.Summary, buildable, proven));
             }
             else if (member.Kind == "value" && member.Declaration.Contains("Rules;", StringComparison.Ordinal) && rules.Count > 0)

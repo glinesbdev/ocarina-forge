@@ -1,0 +1,85 @@
+using System.Text.RegularExpressions;
+
+namespace OcarinaForge.Project;
+
+/// <summary>
+/// What the generated code needs to know of the project it is for.
+/// </summary>
+/// <param name="Kept">The mod's flags that are kept in the save (<see cref="KeptFlags"/>).</param>
+/// <param name="Own">The mod's own actors and objects by their id, with the first word of their name in the game (<c>Enemy</c>).</param>
+public sealed record BlockProject(IReadOnlyCollection<string> Kept, IReadOnlyDictionary<string, string> Own)
+{
+    public static readonly BlockProject None = new([], new Dictionary<string, string>());
+
+    /// <summary>What a project has now. A file of it that cannot be read counts for nothing here: its own editor says so.</summary>
+    public static BlockProject Of(string projectDir)
+    {
+        var kept = new List<string>();
+        try { kept.AddRange(KeptFlags.Of(projectDir).Select(flag => flag.Name)); }
+        catch (Exception ex) when (ex is InvalidOperationException or IOException) { }
+        var own = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var (id, from, _) in Blocks.OwnNames(projectDir)) own.TryAdd(id, from.Split('_') is { Length: > 1 } parts ? parts[0] : "Mod");
+        return new BlockProject(kept, own);
+    }
+}
+
+/// <summary>
+/// The mod's own actors and objects in blocks. The file keeps one as <c>:PaleWolf</c>, the way Longshot's content files name a
+/// thing of the mod itself. Its name in the game has a word made of the mod's id, which the code works out when it runs, so a mod
+/// can change its id without its rules breaking.
+/// </summary>
+public static partial class Blocks
+{
+    /// <summary>An actor by the game's name for it, or one of the mod's own by its id with a colon.</summary>
+    static readonly Regex ActorName = new(@"^(?::[A-Za-z][A-Za-z0-9]{0,23}|[A-Za-z0-9_]{1,63})$", RegexOptions.Compiled);
+    static readonly Regex OwnCall = new(@"(?<![\w.])own\(""(\w+)""\)", RegexOptions.Compiled);
+
+    /// <summary>Whether a name is one of the mod's own (<c>:PaleWolf</c>), and its id.</summary>
+    public static bool IsOwn(string name, out string id)
+    {
+        id = name.Trim() is [':', .. var rest] ? rest : "";
+        return id.Length > 0;
+    }
+
+    /// <summary>A name as a sentence shows it: one of the mod's own without its colon.</summary>
+    public static string Shown(string name) => IsOwn(name, out string id) ? id : name.Trim();
+
+    /// <summary>
+    /// The project's own actors, then its own objects: the id, what it is made from, and the name the modder gave it.
+    /// </summary>
+    public static List<(string Id, string From, string Name)> OwnNames(string projectDir)
+    {
+        var names = new List<(string, string, string)>();
+        try { names.AddRange(OwnActors.All(projectDir).Select(actor => (actor.Id, actor.From, actor.Name))); }
+        catch (Exception ex) when (ex is InvalidOperationException or IOException) { }
+        try { names.AddRange(OwnProps.Ids(projectDir).Select(id => (id, "Obj_" + id, "your own object"))); }
+        catch (Exception ex) when (ex is InvalidOperationException or IOException) { }
+        return names;
+    }
+
+    static string OwnCode(string name) => IsOwn(name, out string id) ? $"own({Quote(id)})" : Quote(name);
+
+    /// <summary>The type an actor is made of: Longshot finds one of the mod's own by its id there.</summary>
+    static string SpawnCode(string name) => IsOwn(name, out _) ? Quote(name.Trim()) : NameCode(name);
+
+    static List<string> OwnNamesIn(IEnumerable<string> code) =>
+        [.. code.SelectMany(line => OwnCall.Matches(line).Select(found => found.Groups[1].Value)).Distinct().Order(StringComparer.Ordinal)];
+
+    /// <summary>The function that makes the game's name of one of the mod's own, as Longshot does.</summary>
+    static List<string> OwnHelper(IReadOnlyList<string> own, BlockProject project, List<string> warnings)
+    {
+        foreach (string id in own.Where(id => !project.Own.ContainsKey(id)))
+            warnings.Add($"This mod has no actor of its own called {id}: a rule for it never runs.");
+        return
+        [
+            "// This mod's own actors by the game's name for them: their first word, a word made of this mod's id, and their own name.",
+            $"const firstWords: Record<string, string> = {{ {string.Join(", ", own.Select(id => $"{id}: {Quote(project.Own.GetValueOrDefault(id, "Mod"))}"))} }};",
+            "function own(name: string): string {",
+            "  let hash = 2166136261;",
+            "  for (let i = 0; i < self.length; i++) hash = Math.imul(hash ^ self.charCodeAt(i), 16777619) >>> 0;",
+            "  return `${firstWords[name]}_M${hash.toString(16).padStart(8, \"0\")}_${name}`;",
+            "}",
+            "",
+        ];
+    }
+}

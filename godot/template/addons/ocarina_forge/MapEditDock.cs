@@ -24,6 +24,7 @@ public partial class MapEditDock : VBoxContainer
     public override void _Ready()
     {
         if (GetChildCount() > 0) return;
+        AddChild(new MapPlacesPanel { Name = "Places", UndoRedo = UndoRedo });
         AddChild(new Label { Text = "Rails" });
         Button("Show this map's rails", "Adds the game's rails of the open map, under Rails.", _ => ShowRails());
         _walk = Button(Preview, "Walks a stand-in along the rail of every actor linked to one, and of the game's "
@@ -213,7 +214,7 @@ internal sealed class ActorMaps
     }
 
     /// <summary>The placement file each of the project's maps was made from.</summary>
-    static IEnumerable<string> Bancs(string projectDir)
+    internal static IEnumerable<string> Bancs(string projectDir)
     {
         var maps = ManifestStore.Load(projectDir)?.Files.Where(pair => pair.Value.Kind == "map")
             .Select(pair => pair.Key).Order(StringComparer.Ordinal) ?? Enumerable.Empty<string>();

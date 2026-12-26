@@ -16,11 +16,11 @@ public static partial class Blocks
         var field = BlockEvents.AnyField(item.Subject);
         string subject = item.Subject switch
         {
-            "flag" => item.Arg.Trim(), "item" => "how many Link holds of " + item.Arg.Trim(),
+            "flag" => item.Arg.Trim(), "world" => item.Arg.Trim(), "item" => "how many Link holds of " + item.Arg.Trim(),
             _ => field?.Words ?? Subjects.FirstOrDefault(entry => entry.Id == item.Subject).Words ?? item.Subject,
         };
         bool named = BlockValues.Named(item.Subject) || field is { Number: false };
-        return $"{subject} {OpWords(item.Subject, item.Op)}{(NeedsNumber(item.Op) || named ? " " + item.Value.Trim() : "")}";
+        return $"{subject} {OpWords(item.Subject, item.Op)}{(NeedsNumber(item.Op) || named ? " " + Shown(item.Value) : "")}";
     }
 
     // ---- words ----
@@ -37,7 +37,7 @@ public static partial class Blocks
             "give" => $"put {action.Name.Trim()} on Link, given if he lacks it",
             _ => $"put {action.Name.Trim()} on Link if he has it",
         },
-        "spawn" => $"make {action.Name.Trim()} appear {PlaceWords(action.At ?? new BlockPlace())}" + action.Op switch
+        "spawn" => $"make {Shown(action.Name)} appear {PlaceWords(action.At ?? new BlockPlace())}" + action.Op switch
         {
             "alive" => $", at most {action.Number.Trim()} at a time",
             "total" => $", at most {action.Number.Trim()} in all",
@@ -55,6 +55,7 @@ public static partial class Blocks
                 + (action.Op == "set" ? $" to {action.Number.Trim()}" : $" by {action.Number.Trim()}"),
         "world" => $"turn {action.Name} {(action.Op == "off" ? "off" : "on")}",
         "cutscene" => $"play the cutscene {action.Name.Trim()}",
+        "wait" or "navi" or "sound" or "message" or "travel" => MorePhrase(action),
         "run" => $"run {action.Name.Trim()}" + (action.Inputs?.Where(entry => entry.Value.Trim().Length > 0).ToList() is { Count: > 0 } given
             ? " with " + string.Join(", ", given.Select(entry => $"{entry.Key} {entry.Value.Trim()}")) : ""),
         _ => action.Kind,
@@ -64,7 +65,7 @@ public static partial class Blocks
     /// nearest Link", "each Enemy_Wolfos within 10 metres of Link".</summary>
     public static string TargetWords(BlockAction action)
     {
-        string file = action.Name.Trim();
+        string file = Shown(action.Name);
         string only = file.Length > 0 ? $" (only {file})" : "";
         return TargetOf(action) switch
         {
@@ -95,7 +96,7 @@ public static partial class Blocks
         string text = row.When.Kind switch
         {
             "map" => arg.Length > 0 ? $"When {arg} has loaded" : "When a map has loaded",
-            "actor" => $"When {arg} appears",
+            "actor" => $"When {Shown(arg)} appears",
             "item" => arg.Length > 0 ? $"When Link gets {arg}" : "When Link gets an item",
             "flag" => $"When {arg} changes",
             "function" => $"When a rule runs {arg}" + (row.AllInputs.Count > 0 ? $" ({string.Join(", ", row.AllInputs.Select(input => input.Name.Trim()))})" : ""),
@@ -115,8 +116,8 @@ public static partial class Blocks
         if (rule.Min.Trim().Length > 0) parts.Add("at least " + rule.Min.Trim());
         if (rule.Max.Trim().Length > 0) parts.Add("at most " + rule.Max.Trim());
         string who = rule.Side == "dealt" ? "a hit others take" : "a hit Link takes";
-        if (rule.From.Trim().Length > 0) who += " from " + rule.From.Trim();
-        if (rule.Target.Trim().Length > 0) who += " on " + rule.Target.Trim();
+        if (rule.From.Trim().Length > 0) who += " from " + Shown(rule.From);
+        if (rule.Target.Trim().Length > 0) who += " on " + Shown(rule.Target);
         if (rule.With.Trim().Length > 0) who += " with " + rule.With.Trim();
         string also = rule.AllThen.Count == 0 ? "" : ", then " + string.Join(", then ", rule.AllThen.Select(Phrase));
         return $"Always, for {who}: {string.Join(", ", parts)}{also}";

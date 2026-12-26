@@ -92,7 +92,7 @@ public partial class LibraryDrag : Control
     }
 
     /// <summary>The nearest point of the map's meshes along a ray. The game's maps show their ground with meshes.</summary>
-    static Vector3? Ground(Node map, Vector3 from, Vector3 along, float far)
+    internal static Vector3? Ground(Node map, Vector3 from, Vector3 along, float far)
     {
         float nearest = far;
         Vector3? found = null;

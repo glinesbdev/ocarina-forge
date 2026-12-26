@@ -38,6 +38,7 @@ public partial class BlocksPanel : HSplitContainer
     /// <summary>An actor name the dump has no actor pack for: the game makes nothing of it.</summary>
     string? UnknownActor(string name)
     {
+        if (Blocks.IsOwn(name, out _)) return UnknownOwn(name);
         if (Blocks.InputOf(name) is not null || !_data.MapsReady || _data.ActorNames.Count == 0 || _data.ActorNames.Contains(name)) return null;
         var like = Blocks.NamesLike(name, _data.Actors.Select(actor => actor.Name));
         return $"Note: the game has no actor called {name}, so nothing would appear (the name must match exactly, case too)."
@@ -45,7 +46,7 @@ public partial class BlocksPanel : HSplitContainer
     }
 
     /// <summary>
-    /// Who can deal a hit, or (<paramref name="what"/>) what can hit: Link, his bombs, his sword at a block, and the enemies. Any
+    /// Who can deal a hit, or (<paramref name="what"/>) what can hit: Link, his bombs, his sword at a block, the mod's own actors and the enemies. Any
     /// other type can be typed: an enemy's shot has a name of its own.
     /// </summary>
     IEnumerable<(string Name, string Note, bool Dim)> Dealers(bool what, string trigger) =>
@@ -53,7 +54,7 @@ public partial class BlocksPanel : HSplitContainer
         ("Player", what && trigger is not ("blocks" or "link-blocks") ? "Link: a blow or a seed" : "Link", false),
         .. !what ? [] : BlockEvents.HitItems.Where(item => item.Source.Length > 0 || (trigger is "blocks" && item.Name.StartsWith("Weapon_Sword_", StringComparison.Ordinal)))
             .Select(item => (item.Name, item.Note, false)),
-        .. _data.Actors.Where(actor => actor.Name.StartsWith("Enemy_", StringComparison.Ordinal)).Select(actor => (actor.Name, actor.Note, false)),
+        .. Fighters(),
     ];
 
     /// <summary>Makes a box a searchable list of the game's items.</summary>

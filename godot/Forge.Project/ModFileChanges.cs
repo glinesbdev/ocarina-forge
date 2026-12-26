@@ -147,6 +147,8 @@ public static class ModFileChanges
             project => TriggerAreas.Read(project).Count > 0 && TriggerAreas.Refresh(project, needed: true)),
         new(OwnTalks.Generated, "conversations", "delete the files in mod/talks",
             project => OwnTalks.Ids(project).Count > 0 && OwnTalkScript.Refresh(project, needed: true)),
+        new(KeptFlags.Generated, "flags kept in the save", "untick Kept in the save for each in Project flags",
+            project => KeptFlags.Of(project).Count > 0 && KeptFlags.Refresh(project)),
     ];
 
     /// <summary>The script that is written with this one: a helper goes with the script that imports it.</summary>

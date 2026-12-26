@@ -141,7 +141,7 @@ public static partial class Blocks
         IReadOnlyList<ActorTuning>? tunings = null)
     {
         rules ??= [];
-        var code = Compile(rows, rules);
+        var code = Compile(rows, rules, BlockProject.Of(projectDir));
         string file = GeneratedPath(projectDir), helpers = HelpersPath(projectDir);
         var previous = Read(projectDir);
         string message;
@@ -189,6 +189,8 @@ public static partial class Blocks
             }
             // (a script it imports that is not there would stop the whole mod)
             if (code.Text.Contains($"\"./{Cutscenes.Generated}\"", StringComparison.Ordinal)) Cutscenes.Refresh(projectDir, needed: true);
+            if (code.Text.Contains($"\"./{TriggerAreas.Generated}\"", StringComparison.Ordinal)) TriggerAreas.Refresh(projectDir, needed: true);
+            if (code.Helpers.Contains($"\"./{KeptFlags.Generated}\"", StringComparison.Ordinal)) KeptFlags.Refresh(projectDir);
             message = $"Saved. The code is {ModScripts.Folder}/{Generated}, which {System.IO.Path.GetFileName(ModScripts.Entry)} imports.";
         }
         string json = System.IO.Path.GetDirectoryName(Path(projectDir))!;
@@ -222,7 +224,7 @@ public static partial class Blocks
         string text = File.ReadAllText(file);
         if (!text.StartsWith(Marker, StringComparison.Ordinal) || kept.Written != Hash(text)
             || ChangedByHand(HelpersPath(projectDir), HelpersMarker, kept.WrittenHelpers)) return false;
-        var now = Compile(kept.Rows, kept.AllRules);
+        var now = Compile(kept.Rows, kept.AllRules, BlockProject.Of(projectDir));
         string helpers = File.Exists(HelpersPath(projectDir)) ? File.ReadAllText(HelpersPath(projectDir)) : "";
         if (now.Text == text && now.Helpers == helpers) return false;
         return Save(projectDir, kept.Rows, kept.AllRules, kept.AllTunings).Written;
@@ -252,7 +254,7 @@ public static partial class Blocks
         else
         {
             var read = Read(projectDir);
-            var made = Compile(read.Rows, read.AllRules);
+            var made = Compile(read.Rows, read.AllRules, BlockProject.Of(projectDir));
             (text, helpers) = (made.Text, made.Helpers);
         }
         text = text.Replace($"\"./{GeneratedHelpers}\"", $"\"./{helpersName}\"", StringComparison.Ordinal);

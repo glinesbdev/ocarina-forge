@@ -32,6 +32,16 @@ A blank map that kept the exit but none of these: walking where the exit was mov
 So a blank map keeps, for each exit, its anchors, that anchor and the group with its area, and Forge shows the area under the exit so it moves with it.
 With them kept, and the exit and its area moved into a Well room in a blank Market, walking into the area led to Hyrule Castle (owner, 2026-12-15, Longshot `main` 4c0213675 test build).
 
+**Every exit of the game** (read on the dump, 2026-12-26): 161 placements, all in `_Static` files, each naming a map for both ages and a start point.
+151 are in a group of that logic file, whose two `References` are the area and then the exit, each with `Id` and `Path` the same: the actor's name and the last four hex digits of its hash.
+The same pair is in the map's `SimultaneousGroups` and `FarDeleteGroups`, which hold hashes alone.
+The other ten, in `FinalBattleField` and four Dream World stages, are in no such group and have no area.
+Seen from the exit, which looks into the map, the middle values are: the area 13 metres lower and 3.25 behind, 5 × 4 × 4.5 in size; `FieldDungeonEntranceGo` 4.3 behind the area; `HorsePos` 8.25 before it; the start point 9.9 before it, all three on the ground.
+51 have no `ChangeBancBeforehandAnchor`, so an exit can do without.
+Doors, shops, houses, grottos and holes use none of this: they change no map.
+Forge's new exits are written so; in Kokiri Forest, with the patches applied by the builder of `nightly-1947`, a new exit had the same keys, links, group and list entries as the map's own (2026-12-26; not walked through in the game yet).
+Only `SRTHash` differs: the game's placements have it, and new ones get none.
+
 **Changed like any map.**
 In the copy: added `Obj_Pot_A_01` placements drew and broke; unbaked mushrooms removed were gone; a removed baked piece (`Land_LostWood_WoodTunnel_A_01`) **stopped being drawn**, the cliff behind it showing (so the lighting bake does not draw pieces of itself), its collision staying in the tile; an added copy of a baked piece (`Land_Kokiri_Rock_B_01`) drew only without `Bakeable` (with it, nothing showed), had no collision, and was solid once `BakedCollisionCopy` gave it the original's body in the copied tile.
 

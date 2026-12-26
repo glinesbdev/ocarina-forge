@@ -125,6 +125,7 @@ public static class ModOverlay
         try { TriggerAreas.Refresh(projectDir); }
         catch (InvalidOperationException) { }
         OwnTalkScript.Refresh(projectDir);
+        KeptFlags.Refresh(projectDir);
         foreach (string file in Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories)
             .Order(StringComparer.Ordinal))
         {
