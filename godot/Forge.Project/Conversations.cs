@@ -54,6 +54,9 @@ public sealed record ConversationEdit(string Flow, IReadOnlyList<ConversationSte
         Steps.FirstOrDefault(item => item.Step == step)?.Changes ?? [];
 
     public TextChange? TextAt(string step) => Texts.FirstOrDefault(item => item.Step == step);
+
+    /// <summary>The names of the steps with a change of any kind.</summary>
+    public IEnumerable<string> Changed => Steps.Select(item => item.Step).Concat(Texts.Select(item => item.Step)).Distinct();
 }
 
 public static class Conversations

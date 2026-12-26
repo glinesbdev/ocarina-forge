@@ -5,7 +5,7 @@ using OcarinaForge.Project;
 namespace OcarinaForge.Generated;
 
 /// <summary>
-/// The Ocarina Forge dock's "Add maps": lists the maps of the project's dump that the project does not hold, imports
+/// The Game Library's "Add maps": lists the maps of the project's dump that the project does not hold, imports
 /// the ones chosen into the open project, and opens the first. It runs the same writer the builder runs in a headless
 /// Godot (<see cref="ProjectEmitter.GenerateSteps"/>), reusing the builder's plan (<see cref="MapAdding"/>) and its
 /// undo (<see cref="RunJournal"/>), so Cancel puts the project back as it was. What the author saves meanwhile stays.
@@ -27,8 +27,10 @@ public partial class MapAddDock : VBoxContainer
     public MapOpenDock? Maps { get; set; }
 
     ItemList? _list;
-    LineEdit? _filter;
-    Button? _find;
+    /// <summary>What the library's search box says.</summary>
+    string _search = "";
+    /// <summary>The project's own new maps, shown when it has any.</summary>
+    FoldableContainer? _own;
     Button? _add;
     Button? _cancel;
     CheckBox? _replace;
@@ -57,31 +59,22 @@ public partial class MapAddDock : VBoxContainer
     public override void _Ready()
     {
         if (GetChildCount() > 0) return;
-        AddChild(new Label { Text = "Add maps from the dump" });
-        _find = new Button
-        {
-            Name = "Find", Text = "Find maps to add",
-            TooltipText = "Lists the maps of the dump this project was made from that it does not hold yet.",
-        };
-        _find.Pressed += Load;
-        AddChild(_find);
-        _filter = new LineEdit { Name = "Filter", PlaceholderText = "Filter", ClearButtonEnabled = true, Visible = false };
-        _filter.TextChanged += _ => ShowList();
-        AddChild(_filter);
+        var page = Fold("AddFold", "Add maps", "The maps of the game that this project does not hold yet.",
+            Load);
         _list = new ItemList
         {
-            Name = "Available", SelectMode = ItemList.SelectModeEnum.Multi, CustomMinimumSize = new Vector2(0, 130),
+            Name = "Available", SelectMode = ItemList.SelectModeEnum.Multi, CustomMinimumSize = new Vector2(0, 110),
             Visible = false,
         };
         _list.MultiSelected += (_, _) => Plan();
         _list.EmptyClicked += (_, _) => Plan();
-        AddChild(_list);
+        page.AddChild(_list);
         _notice = new Label
         {
             Name = "Notice", AutowrapMode = TextServer.AutowrapMode.WordSmart,
             CustomMinimumSize = new Vector2(200, 0), Visible = false,
         };
-        AddChild(_notice);
+        page.AddChild(_notice);
         _replace = new CheckBox
         {
             Name = "Replace", Text = "Replace existing scenes", Visible = false,
@@ -90,23 +83,23 @@ public partial class MapAddDock : VBoxContainer
                 + "Copies of the scenes it replaces go to .ocarina/backups.",
         };
         _replace.Toggled += _ => Plan();
-        AddChild(_replace);
-        var row = new HBoxContainer();
+        page.AddChild(_replace);
         _add = new Button
         {
             Name = "Add", Text = "Add maps", Disabled = true,
             TooltipText = "Imports the chosen maps into this project. The editor waits while each map is written.",
         };
         _add.Pressed += Start;
-        row.AddChild(_add);
+        page.AddChild(_add);
+        AddNewMap();
+        AddOwnMaps();
         _cancel = new Button
         {
             Name = "Cancel", Text = "Cancel", Visible = false,
             TooltipText = "Stops after the map being written and puts the project back as it was.",
         };
         _cancel.Pressed += Cancel;
-        row.AddChild(_cancel);
-        AddChild(row);
+        AddChild(_cancel);
         _progress = new ProgressBar
         {
             Name = "Progress", Visible = false, SizeFlagsVertical = SizeFlags.ShrinkCenter,
@@ -119,31 +112,51 @@ public partial class MapAddDock : VBoxContainer
             CustomMinimumSize = new Vector2(200, 0), Visible = false,
         };
         AddChild(_status);
-        AddNewMap();
         SetProcess(false);
+    }
+
+    /// <summary>A part that stays closed until it is wanted, and only then reads the dump.</summary>
+    VBoxContainer Fold(string name, string title, string tip, Action opened)
+    {
+        var fold = new FoldableContainer { Name = name, Title = title, TooltipText = tip, Folded = true };
+        var page = new VBoxContainer();
+        fold.AddChild(page);
+        fold.FoldingChanged += folded => { if (!folded) opened(); };
+        AddChild(fold);
+        return page;
+    }
+
+    /// <summary>The section is shown.</summary>
+    public void ShowPage() => ShowDeletable();
+
+    /// <summary>Lists only the maps to add whose name or age holds every word.</summary>
+    public void Find(string search)
+    {
+        if (search == _search) return;
+        _search = search;
+        if (_offer is not null) ShowList();
     }
 
     /// <summary>The controls that make a new map: its name, whether it is a copy or blank, and what it is made from.</summary>
     void AddNewMap()
     {
-        AddChild(new HSeparator());
-        AddChild(new Label { Text = "New map" });
+        var page = Fold("NewFold", "New map", "Makes a map of your own from one of the game's.", ListSources);
         _newName = new LineEdit { Name = "NewName", PlaceholderText = "Its name, such as Forge Woods" };
         _newName.TextChanged += _ => NewMapReady();
-        AddChild(_newName);
+        page.AddChild(_newName);
         _newKind = new OptionButton
         {
-            Name = "NewKind",
+            Name = "NewKind", FitToLongestItem = false, ClipText = true,
             TooltipText = "A copy keeps every piece of the map, to change as you like. A blank map keeps only its start "
                 + "points, sky, light and sound, for you to build from the game's pieces.",
         };
         _newKind.AddItem("Copy of a map");
         _newKind.AddItem("Blank map (no terrain)");
         _newKind.ItemSelected += _ => ListSources();
-        AddChild(_newKind);
+        page.AddChild(_newKind);
         _newFrom = new OptionButton { Name = "NewFrom", FitToLongestItem = false, ClipText = true };
         _newFrom.ItemSelected += _ => NewMapReady();
-        AddChild(_newFrom);
+        page.AddChild(_newFrom);
         _make = new Button
         {
             Name = "Make", Text = "Make new map", Disabled = true,
@@ -151,28 +164,35 @@ public partial class MapAddDock : VBoxContainer
                 + "files, so a mod with it works on your PC alone.",
         };
         _make.Pressed += MakeNewMap;
-        AddChild(_make);
+        page.AddChild(_make);
         _newNote = new Label
         {
-            Name = "NewNote", AutowrapMode = TextServer.AutowrapMode.WordSmart, CustomMinimumSize = new Vector2(200, 0),
+            Name = "NewNote", AutowrapMode = TextServer.AutowrapMode.WordSmart, CustomMinimumSize = new Vector2(180, 0),
             Text = "A new map exports as copies of the game's files: do not share a mod that has one.",
         };
-        AddChild(_newNote);
+        page.AddChild(_newNote);
+        _newFrom.Pressed += () => { if (_newFrom.ItemCount == 0) ListSources(); };
+    }
+
+    /// <summary>The controls for the new maps the project has: the dungeon of each, and deleting the newest.</summary>
+    void AddOwnMaps()
+    {
+        var page = Fold("OwnFold", "Your new maps", "The dungeon a new map belongs to, and deleting one.", ShowDeletable);
+        _own = page.GetParent<FoldableContainer>();
+        _own.Visible = false;
+        AddDungeonChoice(page);
         _delete = new Button
         {
-            Name = "DeleteNewMap", Text = "Delete new map", Disabled = true,
+            Name = "DeleteNewMap", Text = "Delete new map", Disabled = true, AutowrapMode = TextServer.AutowrapMode.WordSmart,
             TooltipText = "Deletes the newest new map from this project, after asking. Only the newest can be: "
                 + "deleting another would make saves made in the maps after it load as another map.",
         };
         _delete.Pressed += AskDelete;
-        AddChild(_delete);
+        page.AddChild(_delete);
         _confirmDelete = new ConfirmationDialog { Name = "ConfirmDelete", Title = "Delete new map", OkButtonText = "Delete" };
         _confirmDelete.DialogAutowrap = true;
         _confirmDelete.Confirmed += () => { if (_deleting is not null) DeleteNewMap(_deleting); };
         AddChild(_confirmDelete);
-        AddDungeonChoice();
-        _newFrom.Pressed += () => { if (_newFrom.ItemCount == 0) ListSources(); };
-        ListSources();
     }
 
     OptionButton? _dungeonMap;
@@ -183,17 +203,15 @@ public partial class MapAddDock : VBoxContainer
     (string Dump, IReadOnlyList<string> Dungeons, Dictionary<string, string?> Own)? _dungeonInfo;
 
     /// <summary>The controls that set the dungeon a new map belongs to (<see cref="NewMaps.SetDungeon"/>).</summary>
-    void AddDungeonChoice()
+    void AddDungeonChoice(VBoxContainer page)
     {
-        AddChild(new HSeparator());
-        AddChild(new Label { Text = "Dungeon of a new map" });
         _dungeonMap = new OptionButton
         {
             Name = "DungeonMap", FitToLongestItem = false, ClipText = true,
             TooltipText = "The new map whose dungeon to set.",
         };
         _dungeonMap.ItemSelected += _ => ShowDungeonChoice();
-        AddChild(_dungeonMap);
+        page.AddChild(_dungeonMap);
         _dungeon = new OptionButton
         {
             Name = "Dungeon", FitToLongestItem = false, ClipText = true,
@@ -201,14 +219,18 @@ public partial class MapAddDock : VBoxContainer
                 + "toward that dungeon, and its locked doors take that dungeon's keys. The next export writes it.",
         };
         _dungeon.ItemSelected += SetDungeon;
-        AddChild(_dungeon);
+        page.AddChild(new Label { Text = "Its dungeon" });
+        page.AddChild(_dungeon);
     }
 
     /// <summary>Lists the project's new maps for the dungeon choice, when they or their dungeons have changed.</summary>
     void ShowDungeons(ProjectRequest? request)
     {
-        if (_dungeonMap is null || _dungeon is null) return;
+        if (_dungeonMap is null || _dungeon is null || _own is null) return;
         var maps = request?.NewMaps ?? [];
+        _own.Visible = maps.Count > 0;
+        // The dungeons are read from the dump.
+        if (_own.Folded) return;
         string shown = string.Join("|", maps.Select(entry => $"{entry.Name}:{entry.Dungeon}"));
         if (shown == _dungeonsShown && _dungeonMap.ItemCount == maps.Count) return;
         _dungeonsShown = shown;
@@ -484,20 +506,20 @@ public partial class MapAddDock : VBoxContainer
 
     void ShowList()
     {
-        if (_list is null || _filter is null) return;
+        if (_list is null) return;
         var chosen = Chosen();
         _list.Clear();
-        string needle = _filter.Text.Trim();
+        var words = _search.Split(' ', StringSplitOptions.RemoveEmptyEntries);
         foreach (var map in _offer?.Available ?? [])
         {
             string title = $"{map.Name} ({(map.Age.Length > 0 ? map.Age : "shared")})";
-            if (needle.Length > 0 && !title.Contains(needle, StringComparison.OrdinalIgnoreCase)) continue;
+            if (!words.All(word => title.Contains(word, StringComparison.OrdinalIgnoreCase))) continue;
             int index = _list.AddItem(title);
             _list.SetItemMetadata(index, map.Banc);
             _list.SetItemTooltip(index, map.Banc);
             if (chosen.Contains(map.Banc)) _list.Select(index, single: false);
         }
-        _list.Visible = _filter.Visible = _offer is not null;
+        _list.Visible = _offer is not null;
         Plan();
     }
 
@@ -593,12 +615,11 @@ public partial class MapAddDock : VBoxContainer
 
     void Running(bool running)
     {
-        if (_cancel is null || _progress is null || _list is null || _find is null) return;
+        if (_cancel is null || _progress is null || _list is null) return;
         _cancel.Visible = running;
         _cancel.Disabled = false;
         _progress.Visible = running;
         _progress.Indeterminate = running;
-        _find.Disabled = running;
         if (_add is not null) _add.Disabled = true;
         NewMapReady();
     }

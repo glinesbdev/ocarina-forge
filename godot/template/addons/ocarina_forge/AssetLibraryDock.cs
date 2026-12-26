@@ -5,7 +5,8 @@ using OcarinaForge.Project;
 namespace OcarinaForge.Generated;
 
 /// <summary>
-/// Editor dock that searches the dump's actors, imports the chosen one, and places it in the open map.
+/// The Game Library's Actors: lists the dump's actors, imports the chosen one, and places it in the open map, by a button
+/// or by dragging it into the 3D view.
 /// </summary>
 [Tool]
 public partial class AssetLibraryDock : VBoxContainer
@@ -18,10 +19,9 @@ public partial class AssetLibraryDock : VBoxContainer
     readonly Thumbnails _pictures = new();
 
     public EditorUndoRedoManager? UndoRedo { get; set; }
-    public LineEdit Search { get; } = new() { PlaceholderText = "Search actors, such as npc", ClearButtonEnabled = true };
     public ItemList Results { get; } = new()
     {
-        SizeFlagsVertical = SizeFlags.ExpandFill, CustomMinimumSize = new Vector2(0, 180),
+        Name = "Results", SizeFlagsVertical = SizeFlags.ExpandFill, CustomMinimumSize = new Vector2(0, 110),
         FixedIconSize = new Vector2I(48, 48),
     };
     public Button ImportButton { get; } = new() { Text = "Import", Disabled = true };
@@ -43,8 +43,7 @@ public partial class AssetLibraryDock : VBoxContainer
 
     public AssetLibraryDock()
     {
-        Name = "Forge Assets";
-        AddChild(Search);
+        Name = "Actors";
         AddChild(Count);
         AddChild(Results);
         var buttons = new HBoxContainer();
@@ -55,9 +54,8 @@ public partial class AssetLibraryDock : VBoxContainer
         AddChild(Status);
         AddChild(Props);
         AddChild(_pictures);
-        Count.Text = "Click the search box to list the dump's actors.";
-        Search.FocusEntered += () => ListActors(Search.Text);
-        Search.TextChanged += ListActors;
+        Results.TooltipText = "Drag an actor into the 3D view to place it there.";
+        Results.SetDragForwarding(Callable.From<Vector2, Variant>(Drag), default, default);
         Results.ItemSelected += index =>
         {
             RefreshButtons();
@@ -83,6 +81,29 @@ public partial class AssetLibraryDock : VBoxContainer
 
     static string Caution(string actor) =>
         $"No map in this dump places {actor}. It may not work in the game, or may stand in its default pose.";
+
+    string _search = "";
+    bool _reading;
+
+    /// <summary>The section is shown: the dump's actors are read the first time.</summary>
+    public async void ShowPage()
+    {
+        if (_actors is not null || _reading) return;
+        _reading = true;
+        Count.Text = "Reading the game's actors. The editor waits until it finishes.";
+        // Two frames, so that the editor shows it.
+        for (int frame = 0; frame < 2; frame++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+        if (!IsInstanceValid(this)) return;
+        _reading = false;
+        ListActors(_search);
+    }
+
+    /// <summary>What the library's search box says. Before the actors are read it is only kept.</summary>
+    public void Find(string search)
+    {
+        _search = search;
+        if (_actors is not null) ListActors(search);
+    }
 
     /// <summary>Lists the actors whose name holds every word of the search.</summary>
     public void ListActors(string search)
@@ -150,15 +171,16 @@ public partial class AssetLibraryDock : VBoxContainer
     }
 
     /// <summary>Imports the selected actor. Returns its model scene, or null when it could not be imported.</summary>
-    public string? ImportChosen()
+    public string? ImportChosen() => Selected is { } actor ? Import(actor) : null;
+
+    string? Import(string actor)
     {
-        if (Selected is not { } actor) return null;
         try
         {
             string scene = ProjectEmitter.ImportActor(actor);
             Status.Text = $"{actor} is in {scene}.";
-            int index = Results.GetSelectedItems()[0];
-            Results.SetItemText(index, Row(actor));
+            for (int row = 0; row < Results.ItemCount; row++)
+                if (Results.GetItemMetadata(row).AsString() == actor) Results.SetItemText(row, Row(actor));
             RefreshButtons();
             if (Engine.IsEditorHint()) EditorInterface.Singleton.GetResourceFilesystem().Scan();
             return scene;
@@ -186,17 +208,35 @@ public partial class AssetLibraryDock : VBoxContainer
             Status.Text = "Open a map scene under maps/, then add the actor.";
             return;
         }
-        // Importing again is quick and leaves a current model as it is.
-        if (ImportChosen() is not { } scene) return;
-        Status.Text = Place(scene, actor, UndoRedo);
+        Add(actor, null);
     }
+
+    /// <summary>Places an actor in the open map, imported first.</summary>
+    void Add(string actor, Vector3? at)
+    {
+        // Importing again is quick and leaves a current model as it is.
+        if (Import(actor) is { } scene) Status.Text = Place(scene, actor, UndoRedo, at);
+    }
+
+    /// <summary>The list's drag: the actor under the mouse, to let go of in the 3D view.</summary>
+    Variant Drag(Vector2 from)
+    {
+        int index = Results.GetItemAtPosition(from, exact: true);
+        if (index < 0) return default;
+        string actor = Results.GetItemMetadata(index).AsString();
+        return LibraryDrag.Start(Results, index, actor, Status, point => Add(actor, point(InFront)));
+    }
+
+    /// <summary>How far in front of the camera an actor goes when nothing says where, in metres.</summary>
+    const float InFront = 6;
 
     /// <summary>The map scene open in the editor, or null.</summary>
     internal static Node? OpenMap() =>
         EditorInterface.Singleton.GetEditedSceneRoot() is { } map && map.HasMeta("ocarina_banc") ? map : null;
 
-    /// <summary>Adds a scene to the open map in front of the camera, as one step to undo. Returns what to tell the user.</summary>
-    internal static string Place(string scene, string name, EditorUndoRedoManager? undo)
+    /// <summary>Adds a scene to the open map, as one step to undo. Returns what to tell the user.</summary>
+    /// <param name="at">Where, in the map. Null: in front of the camera, so it is on screen.</param>
+    internal static string Place(string scene, string name, EditorUndoRedoManager? undo, Vector3? at = null)
     {
         if (OpenMap() is not { } map) return "Open a map scene under maps/ first.";
         var packed = ResourceLoader.Load<PackedScene>(scene);
@@ -211,10 +251,8 @@ public partial class AssetLibraryDock : VBoxContainer
         ulong hash = NewHash();
         node.Name = $"{ProjectPaths.Safe(name)}_{hash:x}";
         node.SetMeta(LongshotExport.NewHashMeta, $"{hash:x16}");
-        // In front of the editor camera, so it is on screen.
-        var camera = EditorInterface.Singleton.GetEditorViewport3D(0).GetCamera3D();
-        if (camera is not null && parent is Node3D spatial)
-            node.Position = spatial.GlobalTransform.AffineInverse() * (camera.GlobalPosition - camera.GlobalBasis.Z * 6);
+        if ((at ?? Ahead(InFront)) is { } point && parent is Node3D spatial)
+            node.Position = spatial.GlobalTransform.AffineInverse() * point;
         undo.CreateAction($"Add {name}");
         undo.AddDoMethod(parent, Node.MethodName.AddChild, node, true);
         undo.AddDoProperty(node, Node.PropertyName.Owner, map);
@@ -224,8 +262,13 @@ public partial class AssetLibraryDock : VBoxContainer
         var selection = EditorInterface.Singleton.GetSelection();
         selection.Clear();
         selection.AddNode(node);
-        return $"Added {name} in front of the camera. Save the map, then export the mod.";
+        return $"Added {name} {(at is null ? "in front of the camera" : "where you let it go")}. Save the map, then export the mod.";
     }
+
+    /// <summary>The point so many metres in front of the editor's camera, or null without one.</summary>
+    internal static Vector3? Ahead(double metres) =>
+        EditorInterface.Singleton.GetEditorViewport3D(0).GetCamera3D() is { } camera
+            ? camera.GlobalPosition - camera.GlobalBasis.Z * (float)metres : null;
 
     /// <summary>A random placement hash in the range Forge uses for new placements: bit 62 set, bit 63 clear.</summary>
     static ulong NewHash() =>

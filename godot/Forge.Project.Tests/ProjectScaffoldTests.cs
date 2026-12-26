@@ -105,6 +105,20 @@ public sealed class ProjectScaffoldTests : IDisposable
         Assert.True(File.Exists(Path.Combine(project, "addons", addon, file)));
     }
 
+    [Theory]
+    [InlineData("DropPicker.cs")]
+    [InlineData("ConversationDock.cs")]
+    public void ARefreshTakesAwayAFileForgeNoLongerHas(string file)
+    {
+        string stale = Path.Combine(_root.Path, "addons", "ocarina_forge", file);
+        Directory.CreateDirectory(Path.GetDirectoryName(stale)!);
+        File.WriteAllText(stale, "// an earlier Forge's");
+
+        ProjectScaffold.RefreshAddon(ProjectScaffold.FindTemplate(null), _root.Path);
+
+        Assert.False(File.Exists(stale));
+    }
+
     /// <summary>The project file is the user's: one line is added to an earlier Forge's, once, and the rest stays.</summary>
     [Theory]
     [InlineData("\n")]

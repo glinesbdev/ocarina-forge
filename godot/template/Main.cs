@@ -51,7 +51,7 @@ public partial class Main : Node3D
         }
         if (args.TryGetValue("import-actor", out string? actor))
         {
-            // The same steps as the Forge Assets dock: search, select, import.
+            // The same steps as the Game Library's Actors: search, select, import.
             var dock = new AssetLibraryDock();
             AddChild(dock);
             dock.ListActors(actor);
@@ -66,7 +66,7 @@ public partial class Main : Node3D
         }
         if (args.TryGetValue("new-prop", out string? mesh))
         {
-            // The same step as the Forge Assets dock's "New prop from your mesh…".
+            // The same step as the Game Library's "New prop from your mesh…".
             try
             {
                 var (id, said) = PropMaker.Make(ProjectSettings.GlobalizePath("res://"), mesh, null);

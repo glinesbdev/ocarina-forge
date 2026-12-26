@@ -69,7 +69,7 @@ public sealed class MapAddDockTests : IDisposable
     }
 
     /// <summary>
-    /// An editor plugin that uses the dock as a person would: Find, choose two maps, Add, Cancel once the first is
+    /// An editor plugin that uses the dock as a person would: open Add maps, choose two maps, Add, Cancel once the first is
     /// written (the project must be as it was), then choose one map and Add (it must be in the project and open).
     /// </summary>
     const string Check = """
@@ -124,14 +124,14 @@ public sealed class MapAddDockTests : IDisposable
         		fail("the dock has no Add maps")
         		finish()
         		return
-        	var list = dock.get_node("Available")
-        	var add = dock.get_node("Row/Add") if dock.has_node("Row/Add") else find(dock, "Add")
+        	var list = find(dock, "Available")
+        	var add = find(dock, "Add")
         	var cancel = find(dock, "Cancel")
         	var status = dock.get_node("Status")
         	var progress = dock.get_node("Progress")
-        	if list.visible:
-        		fail("the list shows before the maps were looked for")
-        	dock.get_node("Find").pressed.emit()
+        	if list.visible or list.item_count > 0:
+        		fail("the maps to add were looked for before Add maps was opened")
+        	dock.get_node("AddFold").expand()
         	await wait(2)
         	if not list.visible or list.item_count != 3:
         		fail("the list holds %d maps, not the three the project lacks (the dump's own, and two more)" % list.item_count)
@@ -145,7 +145,7 @@ public sealed class MapAddDockTests : IDisposable
         	select(list, SECOND, true)
         	await wait(2)
         	if add.disabled:
-        		fail("Add maps is off with two maps chosen: " + dock.get_node("Notice").text)
+        		fail("Add maps is off with two maps chosen: " + find(dock, "Notice").text)
         	add.pressed.emit()
         	if not dock.Busy:
         		fail("the dock is not busy after Add maps: " + status.text)

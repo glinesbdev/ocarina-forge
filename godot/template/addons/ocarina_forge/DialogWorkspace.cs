@@ -6,8 +6,7 @@ namespace OcarinaForge.Generated;
 
 /// <summary>
 /// The Dialog tab beside 2D, 3D and Script: a game conversation as cards. Game steps are locked and show the game's
-/// own line. A "+" before a step adds a line of the project's own, which is kept in the same file as the Talk dock's
-/// changes (see DialogWorkspace.Editing.cs).
+/// own line. A "+" before a step adds a line of the project's own (see DialogWorkspace.Editing.cs).
 /// </summary>
 [Tool]
 public partial class DialogWorkspace : HSplitContainer
@@ -18,6 +17,11 @@ public partial class DialogWorkspace : HSplitContainer
     readonly Godot.Button _refresh = ForgeUi.Button(ForgeButtonKind.Secondary, "Look in the open map again", "Reload",
         "Lists the actors of the scene open in the editor that have a conversation.", "LookAgain");
     readonly ForgeFooter _footer = new();
+    readonly CheckBox _result = new()
+    {
+        Name = "Result", Text = "Show with my changes",
+        TooltipText = "The conversation as the exported mod leaves it, to read. Turn it off to go on changing it.",
+    };
     readonly ItemList _actors = new()
     {
         SizeFlagsVertical = SizeFlags.ExpandFill, AllowReselect = true, CustomMinimumSize = new Vector2(0, 120),
@@ -107,6 +111,7 @@ public partial class DialogWorkspace : HSplitContainer
         // The status line and the save state are the shared footer.
         middle.AddChild(_status);
         middle.AddChild(_footer);
+        _footer.Controls.AddChild(_result);
         rest.AddChild(middle);
         var right = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
         right.AddThemeConstantOverride("separation", ForgeUi.Px(ForgeUi.CardGap));
@@ -132,7 +137,8 @@ public partial class DialogWorkspace : HSplitContainer
         _search.TextSubmitted += _ => Try(Search);
         _mine.Pressed += () => Try(Mine);
         _found.ItemSelected += at => Try(() => Open((int)at));
-        _entries.ItemSelected += _ => Try(ShowCards);
+        _entries.ItemSelected += _ => Try(() => { ShowCards(); KeepStart(); });
+        _result.Toggled += _ => Try(() => { CommitEditor(); CommitText(); ShowCards(); });
         _detail.Text = "Click a card to read it.";
     }
 
@@ -183,12 +189,14 @@ public partial class DialogWorkspace : HSplitContainer
             : $"Conversations of {placement.Gyaml}. Choose one.";
     }
 
-    static IEnumerable<(string Flow, string Entry, string Text)> TalkItems(List<CharacterTalk> talks) =>
+    static IEnumerable<(string Flow, string Entry, string Text, string Tip)> TalkItems(List<CharacterTalk> talks) =>
         talks.Select(talk =>
         {
+            string name = talk.Entry.Length > 0 ? $"{talk.Flow} {talk.Entry}" : talk.Flow;
+            // A character often starts one entry in many states of the story; the tooltip names them.
             string[] when = talk.When.Split("; ");
             string first = when.Length > 1 ? $"{when[0]} (and {when.Length - 1} more)" : when[0];
-            return (talk.Flow, talk.Entry, talk.Entry.Length > 0 ? $"{talk.Flow} {talk.Entry}: {first}" : talk.Flow);
+            return (talk.Flow, talk.Entry, $"{name}: {first}", $"{name}: {string.Join('\n', when)}");
         });
 
     /// <summary>Opens a conversation of the game: what the Character tab's links ask for.</summary>
@@ -196,7 +204,8 @@ public partial class DialogWorkspace : HSplitContainer
     public void OpenFlow(string flow, string entry) => Try(() =>
     {
         Dump();
-        Show([(flow, entry, entry.Length > 0 ? $"{flow} {entry}" : flow)]);
+        string name = entry.Length > 0 ? $"{flow} {entry}" : flow;
+        Show([(flow, entry, name, name)]);
         _found.Select(0);
         Open(0);
     });
@@ -300,7 +309,7 @@ public partial class DialogWorkspace : HSplitContainer
         }
         var names = _sources.Select(source => source.Name)
             .Where(name => name.Contains(part, StringComparison.OrdinalIgnoreCase)).ToList();
-        Show(names.Take(MostFound).Select(name => (name, "", name)));
+        Show(names.Take(MostFound).Select(name => (name, "", name, name)));
         _status.Text = names.Count == 0 ? $"No flow has {part} in its name."
             : names.Count > MostFound ? $"The first {MostFound} of {names.Count} flows. Enter more of the name."
             : $"{names.Count} conversations.";
@@ -309,19 +318,19 @@ public partial class DialogWorkspace : HSplitContainer
     void Mine()
     {
         var names = Conversations.Changed(_project);
-        Show(names.Select(name => (name, "", name)));
+        Show(names.Select(name => (name, "", name, name)));
         _status.Text = names.Count == 0 ? "The project changes no conversation yet." : "The conversations you changed.";
     }
 
-    void Show(IEnumerable<(string Flow, string Entry, string Text)> items)
+    void Show(IEnumerable<(string Flow, string Entry, string Text, string Tip)> items)
     {
         _found.Clear();
         _listed = [];
-        foreach (var (flow, entry, text) in items)
+        foreach (var (flow, entry, text, tip) in items)
         {
             _listed.Add((flow, entry));
             _found.AddItem(text);
-            _found.SetItemTooltip(_found.ItemCount - 1, text);
+            _found.SetItemTooltip(_found.ItemCount - 1, tip);
         }
     }
 
@@ -339,11 +348,37 @@ public partial class DialogWorkspace : HSplitContainer
             return;
         }
         foreach (var point in _flow.Chart.EntryPoints) _entries.AddItem(point.Name);
-        int chosen = Enumerable.Range(0, _entries.ItemCount).FirstOrDefault(i => _entries.GetItemText(i) == entry, -1);
-        if (chosen < 0)
-            chosen = Enumerable.Range(0, _entries.ItemCount).FirstOrDefault(i => _entries.GetItemText(i) == "Talk", 0);
-        _entries.Selected = chosen;
+        // The entry asked for, else the one to see the project's change from, else the one for talking.
+        int chosen = EntryAt(entry);
+        var start = chosen < 0 ? StartFor(Conversations.Read(_project, name).Edit, KeptStart(name)) : null;
+        if (start is { } change) chosen = EntryAt(change.Entry);
+        _entries.Selected = chosen >= 0 ? chosen : Math.Max(0, EntryAt("Talk"));
         ShowCards();
+        if (start is not null) GoToChange(start.Value.Step);
+    }
+
+    int EntryAt(string name) =>
+        Enumerable.Range(0, _entries.ItemCount).FirstOrDefault(i => _entries.GetItemText(i) == name, -1);
+
+    (string Entry, int Step)? StartFor(ConversationEdit edit, string kept) => _flow is null ? null
+        : GameFlow.StartFor(_flow.Chart, edit.Changed.Select(_flow.Find).ToHashSet(), kept);
+
+    // Several entries can lead to one change, so the editor keeps the one the author reads it from.
+    const string Settings = "ocarina_forge", StartSetting = "conversation_start ";
+
+    static string KeptStart(string flow) => EditorInterface.Singleton.GetEditorSettings()
+        .GetProjectMetadata(Settings, StartSetting + flow, "").AsString();
+
+    /// <summary>
+    /// Keeps the entry shown as the one the conversation opens at. One that leads to no change is not kept: a look at
+    /// another part of the conversation does not lose the place.
+    /// </summary>
+    void KeepStart()
+    {
+        if (_flow is null || _edit is null || _entries.Selected < 0) return;
+        string entry = _entries.GetItemText(_entries.Selected);
+        if (StartFor(_edit, entry)?.Entry == entry && KeptStart(_flow.Name) != entry)
+            EditorInterface.Singleton.GetEditorSettings().SetProjectMetadata(Settings, StartSetting + _flow.Name, entry);
     }
 
     void ShowCards()
@@ -364,11 +399,21 @@ public partial class DialogWorkspace : HSplitContainer
         if (_flow is null || _entries.ItemCount == 0) return;
         string entry = _entries.GetItemText(_entries.Selected);
         var edit = _edit = Conversations.Read(_project, _flow.Name).Edit;
-        var cards = DialogCards.Build(_flow, entry, Lines().Plain, edit);
+        var lines = Lines();
+        // With the project's changes in it, the flow has steps of theirs, after the game's.
+        var after = _result.ButtonPressed ? DialogEditing.Exported(Dump(), _project, _flow, edit) : null;
+        var cards = _result.ButtonPressed
+            ? DialogCards.Build(after?.Flow ?? _flow, entry, key => after?.Lines.GetValueOrDefault(key) ?? lines.Plain(key),
+                edit with { Steps = [] })
+            : DialogCards.Build(_flow, entry, lines.Plain, edit);
         _canvas.AddChild(Chain(cards));
-        _status.Text = (_flow.CannotChange ?? "Click a + to add a line before a step, or a blue card to change it.")
+        _status.Text = (_result.ButtonPressed ? "This is the conversation with your changes. Turn that off below to go on changing it."
+                : _flow.CannotChange ?? _flow.CannotSet ?? "Click a + to add a line before a step, or a blue card to change it.")
             + $" {DialogCards.Count(cards)} steps from {entry}.";
     }
+
+    /// <summary>Whether a card of the shown result is a step the project's changes add.</summary>
+    bool Added(DialogCard card) => _flow is not null && card.Step >= _flow.Chart.Events.Count;
 
     Control Chain(List<DialogCard> cards)
     {
@@ -432,6 +477,8 @@ public partial class DialogWorkspace : HSplitContainer
     {
         // A shared card (DialogWorkspace.Look.cs): the kind icon and title in its header, a badge for who owns the step.
         var panel = GameCard(card);
+        if (Added(card) && card.Kind != CardKind.Goto)
+            panel.Badge.Set(ForgeStatus.Documented, "Yours", "A step your changes add.", "Edit");
         panel.TooltipText = card.Kind == CardKind.Goto ? "Double-click to go to " + card.Target : card.Name;
         _cards[panel] = card;
         panel.SetMeta(StepMeta, card.Kind == CardKind.Goto ? -1 : card.Step);
@@ -452,23 +499,34 @@ public partial class DialogWorkspace : HSplitContainer
     }
 
     /// <summary>Selects the card of a step and scrolls it into view, opening any fold it is in.</summary>
-    async void GoTo(int step)
+    void GoTo(int step)
     {
-        if (!_byStep.TryGetValue(step, out var panel) || !IsInstanceValid(panel))
-        {
-            _status.Text = "That step is not shown.";
-            return;
-        }
+        if (_byStep.TryGetValue(step, out var panel) && IsInstanceValid(panel)) GoTo(panel, Select);
+        else _status.Text = "That step is not shown.";
+    }
+
+    /// <summary>The same for the first of the project's changes at a step, or for the step when only its text is changed.</summary>
+    void GoToChange(int step)
+    {
+        if (_flow is null) return;
+        string name = _flow.Chart.Events[step].Name;
+        if (_changePanels.FirstOrDefault(pair => pair.Value == (name, 0)).Key is { } change) GoTo(change, ChooseChange);
+        else if (_byStep.ContainsKey(step)) GoTo(step);
+    }
+
+    async void GoTo(PanelContainer panel, Action<PanelContainer> select)
+    {
         for (Node? above = panel.GetParent(); above is not null && above != _canvas; above = above.GetParent())
             if (above is Control control && _folds.TryGetValue(control, out var fold))
                 SetFold(control, fold.Toggle, fold.Title, true);
-        Select(panel);
+        select(panel);
         // The folds just opened have no place, and the scroll area no new size, until a frame or two later.
         for (int frame = 0; frame < 2; frame++)
             await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
         if (!IsInstanceValid(panel)) return;
         var at = panel.GlobalPosition - _canvas.GlobalPosition;
-        _scroll.ScrollVertical = Math.Max(0, (int)(at.Y - _scroll.Size.Y / 3));
+        // (in the middle, so that what is said before it shows too)
+        _scroll.ScrollVertical = Math.Max(0, (int)(at.Y - _scroll.Size.Y / 2));
         _scroll.ScrollHorizontal = Math.Max(0, (int)(at.X + panel.Size.X / 2 - _scroll.Size.X / 2));
     }
 
@@ -515,6 +573,9 @@ public partial class DialogWorkspace : HSplitContainer
                 lines.Add($"[b]Reached from[/b] {string.Join(", ", entries.Take(6))}"
                     + (entries.Count > 6 ? $" and {entries.Count - 6} more" : "")
                     + (entries.Count > 1 ? "\nA change here shows in all of them." : ""));
+            if (CanChange(card))
+                lines.Add(_flow.Template(card.Step) is { } template ? $"A new line here is said as {template.Actor}."
+                    : "No line of this conversation can be copied, so a change here can only set flags.");
         }
         _detail.Text = string.Join('\n', lines);
         ShowText(card);

@@ -4,18 +4,18 @@ using OcarinaForge.Project;
 
 namespace OcarinaForge.Generated;
 
-/// <summary>Editor dock. Reimport reads <c>.ocarina/project.json</c> and runs the same writer as the CLI.</summary>
+/// <summary>
+/// Forge's docks and the Dialog tab. The dock made here reads <c>.ocarina/project.json</c>, and its Reimport runs the
+/// same writer as the CLI.
+/// </summary>
 [Tool]
 public partial class OcarinaPlugin : EditorPlugin
 {
     /// <summary>The mod is about to be exported: what another of the plugins makes of the project's files has to be up to date.</summary>
     internal static event Action? Exporting;
 
-    Control? _dock;
-    Control? _library;
-    Control? _prefabs;
-    Control? _flags;
-    Control? _talk;
+    /// <summary>In a list of Godot's, which a rebuild of the scripts keeps.</summary>
+    Godot.Collections.Array<EditorDock> _docks = [];
     ActorInspector? _inspector;
     MapOpenDock? _maps;
     MapAddDock? _add;
@@ -84,12 +84,7 @@ public partial class OcarinaPlugin : EditorPlugin
             if (code == 0 && !files.IsScanning()) EditorScanCache.Note(projectDir, text => GD.Print(text));
             files.Scan();
         }
-        root.AddChild(new Label { Text = "Ocarina Forge" });
-        if (!request.ModelsOnly)
-        {
-            root.AddChild(_maps = new MapOpenDock { Name = "OpenMap" });
-            root.AddChild(_add = new MapAddDock { Name = "AddMaps", Maps = _maps });
-        }
+        root.AddChild(new Label { Text = "Import from the dump" });
         root.AddChild(path);
         root.AddChild(button);
         var text = new Button { Text = "Import game text", Disabled = request.ModelsOnly };
@@ -246,6 +241,7 @@ public partial class OcarinaPlugin : EditorPlugin
         var mapTools = new MapEditDock { UndoRedo = GetUndoRedo() };
         if (!request.ModelsOnly) root.AddChild(mapTools);
         else mapTools.QueueFree();
+        root.AddChild(new Label { Text = "Export" });
         root.AddChild(remove);
         root.AddChild(collision);
         root.AddChild(copies);
@@ -266,23 +262,16 @@ public partial class OcarinaPlugin : EditorPlugin
         hide.Toggled += on => status.Text = EditorFeatures.Set(on);
         root.AddChild(hide);
         root.AddChild(status);
-        _dock = DockScroll.Around(root);
         Callable.From(() => { if (EditorFeatures.Apply() is { Length: > 0 } note) status.Text = note; }).CallDeferred();
-#pragma warning disable CS0618 // Godot 4.7 prefers EditorDock. This dock still opens on the right.
-        AddControlToDock(DockSlot.RightUl, _dock);
+        AddDock("OcarinaForge", "Tools", EditorDock.DockSlot.RightUl, DockScroll.Around(root));
         if (!request.ModelsOnly)
         {
-            var assets = new AssetLibraryDock { UndoRedo = GetUndoRedo() };
-            assets.Props.UndoRedo = GetUndoRedo();
-            _library = DockScroll.Around(assets);
-            AddControlToDock(DockSlot.RightUl, _library);
-            _prefabs = DockScroll.Around(new PrefabDock { UndoRedo = GetUndoRedo() });
-            AddControlToDock(DockSlot.RightUl, _prefabs);
-            _flags = DockScroll.Around(new FlagDock { Name = "Flags" });
-            AddControlToDock(DockSlot.RightUl, _flags);
+            // Beside FileSystem: that is the mod, this is the game.
+            var library = GameLibraryDock.Make(GetUndoRedo());
+            (_maps, _add) = (library.Maps, library.Add);
+            ShowOnce(AddDock("Game Library", "MeshLibrary", EditorDock.DockSlot.LeftBr, library));
+            AddDock("Flags", "bool", EditorDock.DockSlot.RightUl, DockScroll.Around(new FlagDock { Name = "Flags" }));
             AddInspectorPlugin(_inspector = new ActorInspector { UndoRedo = GetUndoRedo() });
-            _talk = new ConversationDock { Name = "Talk" };
-            AddControlToDock(DockSlot.RightUl, _talk);
             // The Dialog tab beside 2D, 3D and Script.
             _dialog = new DialogWorkspace { Visible = false };
             EditorInterface.Singleton.GetEditorMainScreen().AddChild(_dialog);
@@ -298,7 +287,37 @@ public partial class OcarinaPlugin : EditorPlugin
             Callable.From(EnableCutscenesTab).CallDeferred();
             Callable.From(() => { if (IsInsideTree()) _tabs ??= MainTabs.Start(); }).CallDeferred();
         }
-#pragma warning restore CS0618
+    }
+
+    /// <summary>
+    /// Adds a dock, which Godot lists under Editor > Editor Docks. The editor keeps where a user moves it by its title, which
+    /// for the docks an earlier Forge had too is the name it kept them by.
+    /// </summary>
+    EditorDock AddDock(string title, string icon, EditorDock.DockSlot slot, Control content)
+    {
+        var dock = new EditorDock { Name = title, Title = title, LayoutKey = title, IconName = icon, DefaultSlot = slot };
+        dock.AddChild(content);
+        AddDock(dock);
+        _docks.Add(dock);
+        return dock;
+    }
+
+    /// <summary>
+    /// Brings a dock to the front the first time this project is opened with it: its tab may not fit beside the others,
+    /// and nobody looks for what is not seen. From then on the editor's layout decides.
+    /// </summary>
+    async void ShowOnce(EditorDock dock)
+    {
+        const string section = "ocarina_forge";
+        string key = $"shown {dock.Title}";
+        if ((bool)EditorInterface.Singleton.GetEditorSettings().GetProjectMetadata(section, key, false)) return;
+        // The editor puts its docks as they were once it has read the project.
+        var tree = GetTree();
+        do for (int frame = 0; frame < 10; frame++) await ToSignal(tree, SceneTree.SignalName.ProcessFrame);
+        while (EditorInterface.Singleton.GetResourceFilesystem().IsScanning());
+        if (!IsInstanceValid(dock) || !dock.IsInsideTree()) return;
+        dock.MakeVisible();
+        EditorInterface.Singleton.GetEditorSettings().SetProjectMetadata(section, key, true);
     }
 
     /// <summary>A model's scene, as its tab comes to the front: the Animation panel lists the game's clips.</summary>
@@ -525,23 +544,12 @@ public partial class OcarinaPlugin : EditorPlugin
         _add = null;
         if (_inspector is not null) RemoveInspectorPlugin(_inspector);
         _inspector = null;
-#pragma warning disable CS0618
-        if (_dock is not null) RemoveControlFromDocks(_dock);
-        if (_library is not null) RemoveControlFromDocks(_library);
-        if (_prefabs is not null) RemoveControlFromDocks(_prefabs);
-        if (_flags is not null) RemoveControlFromDocks(_flags);
-        if (_talk is not null) RemoveControlFromDocks(_talk);
-#pragma warning restore CS0618
-        _dock?.QueueFree();
-        _dock = null;
-        _library?.QueueFree();
-        _library = null;
-        _prefabs?.QueueFree();
-        _prefabs = null;
-        _flags?.QueueFree();
-        _flags = null;
-        _talk?.QueueFree();
-        _talk = null;
+        foreach (var dock in _docks)
+        {
+            RemoveDock(dock);
+            dock.QueueFree();
+        }
+        _docks.Clear();
         _texts?.Flush();
         _texts?.QueueFree();
         _texts = null;

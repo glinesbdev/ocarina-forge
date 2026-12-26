@@ -760,7 +760,7 @@ public sealed class PrefabStampTests : IDisposable
     /// <summary>
     /// The synthetic dump with a home map no project holds: a lamp that is the building, a post, and the bed set's like.
     /// </summary>
-    static string HomeDump(string root)
+    internal static string HomeDump(string root)
     {
         string dump = SyntheticDump.Write(root);
         string romfs = Path.Combine(dump, "romfs");
@@ -840,7 +840,7 @@ public sealed class PrefabStampTests : IDisposable
         return dump;
     }
 
-    static PrefabRecipe HomeRecipe()
+    internal static PrefabRecipe HomeRecipe()
     {
         static PrefabPart Part(string actor, ulong hash, string bank, string layer, bool on = true) => new()
         {

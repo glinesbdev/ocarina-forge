@@ -147,6 +147,25 @@ public static class DialogEditing
         return compiled is null ? null : notes;
     }
 
+    /// <summary>
+    /// The conversation as the exported mod leaves it, with the text of each line it adds by its <c>file:label</c>. The
+    /// steps it adds come after the game's own. Null when the export would change nothing in it.
+    /// </summary>
+    public static (GameFlow Flow, IReadOnlyDictionary<string, string> Lines)? Exported(DumpFolder dump, string projectDir,
+        GameFlow flow, ConversationEdit edit)
+    {
+        if (edit.Steps.Count == 0) return null;
+        // A stand-in for the mod ID, which is typed into the export's dock: it only names the added steps and flags.
+        string id = LongshotPackage.DefaultId(projectDir);
+        var book = new FlagBook(ConversationExport.ModFlags(dump, projectDir), ProjectFlags.Game(dump, out _));
+        if (ConversationExport.Compile(flow, edit, id, book, []) is not { } compiled) return null;
+        var lines = compiled.Lines.ToDictionary(line => $"{line.File}:{line.Label}",
+            line => Regex.Replace(line.Text.Replace("{tag:0.4}", "\n\n"), @"\{/?tag:[^{}]*\}", ""), StringComparer.Ordinal);
+        var patched = FlowPatching.Straighten(FlowPatching.Apply(flow.Chart, compiled.Ops, id),
+            ConversationExport.AlwaysFlag(id));
+        return (new GameFlow(flow.Name, flow.Path, patched), lines);
+    }
+
     /// <summary>The change with a flag set after its line (or set the other way, if it already sets that flag).</summary>
     public static ConversationChange WithSet(ConversationChange change, FlagValue value)
     {

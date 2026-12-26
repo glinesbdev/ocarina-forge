@@ -2,8 +2,9 @@
 
 ## Open a map
 
-The top of the **Ocarina Forge** dock lists the project's maps by age (child, adult, shared).
-Choose one and **Open map**.
+**Maps** in the **Game Library** dock lists the project's maps by age (child, adult, shared).
+Double-click one, or choose it and **Open map**.
+The search box at the top narrows the list, and the lists of maps to add.
 
 1. The map's files are first read on Godot's loading threads, many at once, and the editor can be used meanwhile.
    The dock counts the files as they are read.
@@ -97,10 +98,10 @@ Two runs of each, each in a new editor with no scene reopened, V-Sync and the ed
 
 ## Add maps in the editor
 
-Under the map list, the **Ocarina Forge** dock has **Add maps from the dump**: add maps to the project you have open, without the Forge Builder.
+Under the map list, open **Add maps**: it adds maps to the project you have open, without the Forge Builder.
 
-1. **Find maps to add** reads the dump the project was made from (`dump` in `.ocarina/project.json`; for a game taken from a `.nup`, the folder it was extracted into) and lists the maps the project does not hold, by name and age.
-   A filter box narrows the list.
+1. Opening it reads the dump the project was made from (`dump` in `.ocarina/project.json`; for a game taken from a `.nup`, the folder it was extracted into) and lists the maps the project does not hold, by name and age.
+   The search box at the top of the dock narrows the list.
    Select one or more.
 2. Under the list, a note says what adding them would do.
    Adding the other age of a map the project holds writes that map again, because the two ages share actor scenes.

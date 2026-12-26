@@ -54,7 +54,7 @@ public partial class DialogWorkspace
     void ShowText(DialogCard card)
     {
         _textFor = null;
-        bool can = _flow is not null && card.Step >= 0 && card.Kind is CardKind.Say or CardKind.Balloon;
+        bool can = _flow is not null && !_result.ButtonPressed && card.Step >= 0 && card.Kind is CardKind.Say or CardKind.Balloon;
         _textGroup.Visible = can;
         if (!can) return;
         _loading = true;
@@ -167,6 +167,7 @@ public partial class DialogWorkspace
         }
         Conversations.PutText(_project, _flow.Name, card.Name, change);
         RedrawText(card, key);
+        KeepStart();
         _status.Text = $"Saved in mod/{Conversations.Folder}/{_flow.Name}{Conversations.Suffix}. Export the mod to try it. "
             + $"It replaces {key} wherever the game uses it, and drops the game's own tags in it."
             + (sizes.Count > 0 ? "\nNotes: " + string.Join("\n", sizes) : "");

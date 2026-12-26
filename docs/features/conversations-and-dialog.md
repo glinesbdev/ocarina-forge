@@ -2,31 +2,34 @@
 
 ### Conversations
 
-The **Talk** dock adds and replaces a character's lines, and has a conversation check and set your [flags](flags.md#flags).
+The [**Dialog** tab](#the-dialog-tab) adds and replaces a character's lines, and has a conversation check and set your [flags](flags.md#flags).
 The export writes Longshot patches, so the mod holds your lines and the names of the game's steps, and nothing of the game's files.
-A project made before this dock needs a rebuild with the builder, or its addon refreshed, to get it.
+An earlier Forge also had a **Talk** dock for this: the tab reads and writes the same files, so changes made there are kept, and a rebuild or a refresh of the addon takes the dock away.
 
 **Find the conversation.**
-Select a character in a map's `Actors` scene and press **Talks of the selected character**: it lists the entry points the character's schedule starts for talking and for coming near, and the states of the story they belong to (the tooltip names them).
+The tab lists the characters of the open map.
+Or select a character in a map's `Actors` scene and press **Talks of the selected character**: it lists the entry points the character's schedule starts for talking and for coming near, and the states of the story they belong to (the tooltip names them).
 Or enter part of a flow's name and press **Find**; a character's flow usually has the character's name.
 **My changes** lists the flows you changed.
+One opens with your change selected, at the entry point you last picked for it or made a change at.
+Several entry points can lead to the same step: before you picked one, it is the one that comes to your change soonest and shows the steps right before it.
 Events a map's logic or a placement's settings start are not listed under a character.
 
 **Choose a step.**
-Pick an entry point.
-The list shows each step it can reach, with the English text of talk steps, read from your dump.
-Select the step you want to change; the line below shows its whole text, who would say a new line there, and whether other entry points share the step.
+Pick an entry point; a conversation with a change opens at one that reaches it.
+The cards show each step it can reach, with the English text of talk steps, read from your dump.
+Click the step you want to change; the right side shows its whole text, who would say a new line there, and whether other entry points share the step.
 A step shared by several entries changes in all of them.
 A character often says different lines in different states of the story, from different entries or behind the game's own flag checks, so change the step your save will reach.
 
-**Make a change** and press **Add change**:
+**Make a change** with the **+** above the step:
 
 | Field | Choices |
 | --- | --- |
 | When | **Always**, or while one of your on/off flags (or an on/off flag of the game, by name) is on, or off |
-| Line | What the character says. Break lines yourself. A blank line starts a new box. The game's tags work as in the [text files](game-texts.md#text-in-an-exported-mod), so a brace is written twice |
-| Flags to set | On/off flags switched on or off after the line. Search each (the box lists your flags first, then every on/off flag of the game whose name Forge found in the dump, as in Blocks), or type a name, and press **Set this flag** |
-| Then | **In place of the game's step**, **Then the game's step runs** (your line comes first), or **Then the conversation ends** |
+| The line | What the character says. Break lines yourself. A blank line starts a new box. The game's tags work as in the [text files](game-texts.md#text-in-an-exported-mod), so a brace is written twice |
+| Sets these flags | On/off flags switched on or off after the line. Search each (the box lists your flags first, then every on/off flag of the game whose name Forge found in the dump, as in Blocks), or type a name, and press **Set this flag** |
+| After it | In place of the game's step, the game's step runs (your line comes first), or the conversation ends |
 
 A change needs a line, a flag to set, or both.
 A step can have several changes: **the first whose flag fits is the one that happens**, and with none fitting the game's step runs as before.
@@ -34,7 +37,7 @@ A step can have several changes: **the first whose flag fits is the one that hap
 For "first time, then afterwards": add *while Met is off*: say the first line, set `Met` on, in place; then *Always*: say the other line, in place.
 
 The changes are saved in `mod/flows/<flow>.edit.json` as you make them, and a change the export would leave out is refused with the reason.
-**Show with my changes** lists the conversation as the exported mod leaves it, with added steps marked `+`.
+**Show with my changes**, under the cards, shows the conversation as the exported mod leaves it, with added steps marked **Yours**; turn it off to go on changing it.
 The preview player still plays the game's own flow.
 
 **What the export writes:**
@@ -51,7 +54,7 @@ So:
 
 | Not possible | Why |
 | --- | --- |
-| Any change to 291 of the game's 640 conversations | They have no check for the patch to use. The dock says so |
+| Any change to 291 of the game's 640 conversations | They have no check for the patch to use. The tab says so |
 | Lines in 60 of the other 349 | No talk step in them can be copied. Changes there can only set flags |
 | Setting flags in 25 of the 349 | They have no action that sets one |
 | New answers to choose from, or a new question | A patch adds no question. A line put in place of a question keeps the game's answers |
@@ -63,18 +66,18 @@ Only a changed or new flow file could do these.
 Forge writes game files where [patches cannot](export.md#changes-a-patch-cannot-say), and it can write a flow file, but **only for the [Cutscenes tab](cutscenes.md#the-cutscenes-tab)'s own events**, so this option adds nothing for conversations.
 
 **Flags set this way last until the game quits**, like every flag a mod adds.
-A conversation that sets one of the game's own flags changes the story or the save; the dock and the export warn.
+A conversation that sets one of the game's own flags changes the story or the save; the tab and the export warn.
 A flag a conversation sets can show or hide actors at once ([Flags](flags.md#flags)).
 Mods for older builds (`mod.json`) get no conversation changes.
 
 **Two mods, or a patch of your own, on one flow.**
 Longshot applies every patch of a flow in turn.
-A check a later patch puts before a step also moves what earlier ones added that leads there, so two changes to the same step chain, and a hand-written patch in `mod/patches` for the same flow should be tried together with the dock's changes.
-The export warns when your own patches change a flow the dock also changes, and when the steps of a hand-written patch lead round to themselves.
+A check a later patch puts before a step also moves what earlier ones added that leads there, so two changes to the same step chain, and a hand-written patch in `mod/patches` for the same flow should be tried together with the tab's changes.
+The export warns when your own patches change a flow the tab also changes, and when the steps of a hand-written patch lead round to themselves.
 
-Patches of these shapes were applied by Longshot's own code outside the game to every conversation a patch can change, and one exported from this dock passed Longshot's `mod check` ([the checks](../formats/event-flows.md#adding-and-replacing-lines-by-patch)).
-A mod made with this dock was played on 2026-12-01 and reported as working: while a project flag is off, a character says a new line, switches the flag on, and ends the talk ([the notes](../formats/event-flows.md#adding-and-replacing-lines-by-patch)).
-**Then the game's step runs**, several changes at once, and the other forms have not been tried in the game with this dock.
+Patches of these shapes were applied by Longshot's own code outside the game to every conversation a patch can change, and one exported from the Talk dock passed Longshot's `mod check` ([the checks](../formats/event-flows.md#adding-and-replacing-lines-by-patch)).
+A mod made with that dock was played on 2026-12-01 and reported as working: while a project flag is off, a character says a new line, switches the flag on, and ends the talk ([the notes](../formats/event-flows.md#adding-and-replacing-lines-by-patch)).
+A game's step that runs after a change, several changes at once, and the other forms have not been tried in the game.
 
 ### The Dialog tab
 
@@ -91,11 +94,12 @@ A character the game starts no conversation for, or whose conversation is not in
 
 Choose a conversation on the left (a character of the map, the selected character's, a search by flow name, or **My changes**) and the entry it starts at from the top.
 **Changing a line or setting a flag.**
-A **+** above a game step asks for **A line of text**, **A flag to set**, or **A text balloon** (one of the three; a change made in the Talk dock may be both, and then shows both fields).
+A **+** above a game step asks for **A line of text**, **A flag to set**, or **A text balloon**.
+**Also set a flag**, under a line's text, has the same change set flags too.
 A line is added before the step; a flag change is a green card (**Yours: sets a flag**, `flag → on`) that sets the flag on and goes on to the game's step, and its flag is picked from the project's flags and the flags the open conversation's own steps set or check, or typed.
 It shows as a blue card in a frame above the step (**Yours**; with several, **Yours, the first that fits**), starting as "New line" (a text balloon starts as "New text balloon" and its card says **Yours: a text balloon**; a character's own balloon step of the game shows as **Text balloon** instead of **Says**) with the text selected, and goes on to the game's step.
 Click a blue card to change it on the right: **When** (always, or while a project flag is on or off), the **line** (a count says how many boxes it is and its longest line against the game's 73 characters, and warns when a box would hold more than 3 lines), **Sets these flags** (the way the game's own set-flag steps do: pick one of the project's flags or type the name of any on/off flag of the game's, choose on or off, and press **Set this flag**; **Remove selected** takes one out; a change may set flags and say no line; a game flag is allowed with a note, since its story may depend on it; a name the game and the project do not have is refused with the reason), and **After it** (the game's step runs, the conversation ends, or in place of the game's step), with **Move up**, **Move down**, and **Remove**.
-A change is kept when the cursor leaves the line or another field is changed, and is written at once to the same `mod/flows/<flow>.edit.json` the Talk dock uses (Export the mod to try it).
+A change is kept when the cursor leaves the line or another field is changed, and is written at once to `mod/flows/<flow>.edit.json` (Export the mod to try it).
 It is checked first as the export would make it, and not saved with the reason when it cannot be a patch.
 **A text balloon** is the short line over a character's head (a "Near" line), not the dialog box: it exports as an `EventTriggerBalloonMessage` step (the nearest one in the same flow is copied for its settings, else the usual `IsChallenge` false, `DisplayFrame` 180, `IsIgnoreDisplayKeepDepth`, `IsDisplayInTerror` and `NotOverriddenByInterestBalloon` false, when the flow's `Npc_EventStarter` has that action; a flow without either refuses it with the reason), with a new label `Near_ForgeTalk_<hash>_<n>` in the balloon's message file (`EventFlowMsg/<flow>`, created in every language when the dump lacks it), through the same texts patch a new line uses.
 It is saved as `"balloon": true` on the change in `mod/flows/<flow>.edit.json`.
@@ -131,7 +135,6 @@ A step that already has a change that always happens takes no second one: set th
 A game step cannot be skipped without setting something, since a change must say a line or set a flag.
 
 Not in the tab yet: number flags, new questions, and changing a game line in place (a change is added before it; use **After it: in place of the game's step** to replace).
-Changes can also still be made in the Talk dock.
 There is no "play from here": Longshot cannot reload a mod in a running game.
 The design is in [dialogue-editors.md](../research/dialogue-editors.md#design-draft-the-dialog-tab-2026-12-01-for-review-nothing-built).
 

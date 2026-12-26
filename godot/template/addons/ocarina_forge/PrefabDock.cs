@@ -5,8 +5,8 @@ using OcarinaForge.Project;
 namespace OcarinaForge.Generated;
 
 /// <summary>
-/// Editor dock of the project's prefabs: the saved recipes with their pictures, the dump's buildings to make more
-/// from, the parts of the chosen one to tick, and placing it in the open map.
+/// The Game Library's Buildings: the saved recipes with their pictures, the dump's buildings to make more from, the parts
+/// of the chosen one to tick, and placing it in the open map, by a button or by dragging it into the 3D view.
 /// </summary>
 [Tool]
 public partial class PrefabDock : VBoxContainer
@@ -24,22 +24,29 @@ public partial class PrefabDock : VBoxContainer
     /// <summary>The project's recipes, each item's metadata its file.</summary>
     public ItemList Recipes { get; } = new()
     {
-        Name = "Saved", FixedIconSize = new Vector2I(64, 64), CustomMinimumSize = new Vector2(0, 110),
+        Name = "Saved", FixedIconSize = new Vector2I(64, 64), CustomMinimumSize = new Vector2(0, 90),
+        TooltipText = "Drag a building into the 3D view to place it there.",
     };
-    public OptionButton Maps { get; } = new() { ClipText = true, SizeFlagsHorizontal = SizeFlags.ExpandFill };
+    public OptionButton Maps { get; } = new()
+    {
+        ClipText = true, FitToLongestItem = false, SizeFlagsHorizontal = SizeFlags.ExpandFill,
+    };
     public Button FindButton { get; } = new() { Text = "List buildings" };
-    public LineEdit Filter { get; } = new() { PlaceholderText = "Filter, such as house", ClearButtonEnabled = true };
     /// <summary>The listed map's buildings, each item's metadata its place in the list.</summary>
     public ItemList Buildings { get; } = new()
     {
         SizeFlagsVertical = SizeFlags.ExpandFill, FixedIconSize = new Vector2I(64, 64),
-        CustomMinimumSize = new Vector2(0, 80),
+        CustomMinimumSize = new Vector2(0, 90),
+        TooltipText = "Drag a building into the 3D view to save it in the project and place it there.",
     };
     public LineEdit BuildingName { get; } = new()
     {
-        PlaceholderText = "Prefab name", SizeFlagsHorizontal = SizeFlags.ExpandFill,
+        PlaceholderText = "Building name", SizeFlagsHorizontal = SizeFlags.ExpandFill,
     };
-    public Button CreateButton { get; } = new() { Text = "Save as prefab", Disabled = true };
+    public Button CreateButton { get; } = new()
+    {
+        Text = "Save", Disabled = true, TooltipText = "Saves the building in the project, under Saved, to choose its parts.",
+    };
 
     public OptionButton Variants { get; } = new()
     {
@@ -50,7 +57,7 @@ public partial class PrefabDock : VBoxContainer
     public Tree Parts { get; } = new()
     {
         Columns = 2, HideRoot = true, SelectMode = Tree.SelectModeEnum.Row,
-        SizeFlagsVertical = SizeFlags.ExpandFill, CustomMinimumSize = new Vector2(0, 140),
+        SizeFlagsVertical = SizeFlags.ExpandFill, CustomMinimumSize = new Vector2(0, 110),
     };
     /// <summary>The selected part, larger.</summary>
     public TextureRect Picture { get; } = new()
@@ -63,14 +70,14 @@ public partial class PrefabDock : VBoxContainer
     public Button RevertButton { get; } = new() { Text = "Revert", Disabled = true };
     public LineEdit CopyName { get; } = new()
     {
-        PlaceholderText = "Name for a new prefab", SizeFlagsHorizontal = SizeFlags.ExpandFill,
+        PlaceholderText = "Name for a copy", SizeFlagsHorizontal = SizeFlags.ExpandFill,
     };
     public Button SaveAsButton { get; } = new() { Text = "Save as new", Disabled = true };
     const string Conditions = "A part the game shows only before or after a story event keeps that condition. "
         + "Without it, parts the game shows in turns are all there at once.";
     public CheckBox KeepConditions { get; } = new()
     {
-        Text = "Keep story conditions", ButtonPressed = true, TooltipText = Conditions,
+        Text = "Keep story conditions", ButtonPressed = true, TooltipText = Conditions, ClipText = true,
     };
     public CheckBox IndoorAreas { get; } = new()
     {
@@ -85,6 +92,9 @@ public partial class PrefabDock : VBoxContainer
     /// <summary>One line of the part tree: some parts, or a logic group.</summary>
     sealed record Row(TreeItem Item, string Text, PrefabPart[] Parts, string Actor, GroupChoice? Group);
 
+    /// <summary>The chosen building's parts and what is done with them, shown once one is chosen.</summary>
+    readonly VBoxContainer _chosen = new() { Name = "Parts", SizeFlagsVertical = SizeFlags.ExpandFill };
+    string _search = "";
     readonly Thumbnails _pictures = new();
     /// <summary>Recipes with ticks that are not saved, by file.</summary>
     readonly Dictionary<string, PrefabRecipe> _edited = new(StringComparer.Ordinal);
@@ -105,20 +115,22 @@ public partial class PrefabDock : VBoxContainer
 
     public PrefabDock()
     {
-        Name = "Forge Prefabs";
+        Name = "Buildings";
         var find = new VBoxContainer { Name = "Find buildings" };
         find.AddChild(Row2(Maps, FindButton));
-        find.AddChild(Filter);
         find.AddChild(Buildings);
         find.AddChild(Row2(BuildingName, CreateButton));
         Tabs.AddChild(Recipes);
         Tabs.AddChild(find);
 
-        var chosen = new VBoxContainer { SizeFlagsVertical = SizeFlags.ExpandFill };
+        var chosen = _chosen;
         chosen.AddChild(Row2(Variants, Chosen));
         chosen.AddChild(Parts);
         chosen.AddChild(Picture);
-        chosen.AddChild(Row2(UntickButton, SaveButton, RevertButton));
+        // The dock is narrow: what does not fit beside the others goes below them.
+        var ticks = new HFlowContainer();
+        foreach (var button in new[] { UntickButton, SaveButton, RevertButton }) ticks.AddChild(button);
+        chosen.AddChild(ticks);
         chosen.AddChild(Row2(CopyName, SaveAsButton));
         chosen.AddChild(KeepConditions);
         chosen.AddChild(IndoorAreas);
@@ -141,7 +153,9 @@ public partial class PrefabDock : VBoxContainer
         {
             if (IsVisibleInTree()) ListRecipes();
         };
-        TreeEntered += ListRecipes;
+        Recipes.SetDragForwarding(Callable.From<Vector2, Variant>(DragSaved), default, default);
+        Buildings.SetDragForwarding(Callable.From<Vector2, Variant>(DragFound), default, default);
+        Enable();
         Recipes.ItemSelected += index => Choose(Recipes.GetItemMetadata((int)index).AsString());
         Tabs.TabChanged += _ =>
         {
@@ -150,7 +164,6 @@ public partial class PrefabDock : VBoxContainer
             if (Maps.ItemCount == 0 && Tabs.CurrentTab == 1) ListMaps();
         };
         FindButton.Pressed += () => Soon("Reading the map.", ListBuildings);
-        Filter.TextChanged += _ => ShowBuildings();
         Buildings.ItemSelected += index =>
         {
             var building = _candidates[Buildings.GetItemMetadata((int)index).AsInt32()];
@@ -166,7 +179,7 @@ public partial class PrefabDock : VBoxContainer
         SaveButton.Pressed += SaveTicks;
         RevertButton.Pressed += Revert;
         SaveAsButton.Pressed += SaveAsNew;
-        PlaceButton.Pressed += Place;
+        PlaceButton.Pressed += () => PlaceChosen(null);
         CancelButton.Pressed += () => _cancel = true;
     }
 
@@ -215,6 +228,21 @@ public partial class PrefabDock : VBoxContainer
         }
     }
 
+    /// <summary>The section is shown.</summary>
+    public void ShowPage() => ListRecipes();
+
+    /// <summary>What the library's search box says: both lists show only the names that hold every word.</summary>
+    public void Find(string search)
+    {
+        if (search == _search) return;
+        _search = search;
+        ShowRecipes();
+        ShowBuildings();
+    }
+
+    bool Matches(string name) => _search.Split(' ', StringSplitOptions.RemoveEmptyEntries)
+        .All(word => name.Contains(word, StringComparison.OrdinalIgnoreCase));
+
     // The saved recipes.
 
     /// <summary>Lists the recipes in the project's <c>prefabs/</c> folder, with their pictures.</summary>
@@ -224,19 +252,24 @@ public partial class PrefabDock : VBoxContainer
         Try(() =>
         {
             _entries = PrefabLibrary.List(ProjectDir);
-            Recipes.Clear();
-            foreach (var entry in _entries)
-            {
-                int index = Recipes.AddItem(Title(entry));
-                Recipes.SetItemMetadata(index, entry.File);
-                Recipes.SetItemTooltip(index, entry.Problem);
-                if (entry.File == _file) Recipes.Select(index);
-                PicturePrefab(entry);
-            }
-            if (_entries.Count == 0) Status.Text = "No prefab yet. Make one under Find buildings.";
+            ShowRecipes();
+            if (_entries.Count == 0) Status.Text = "No building is saved yet. Look for one under Find buildings.";
             // The chosen file may be gone.
             if (_file.Length > 0 && _entries.All(entry => entry.File != _file)) Clear();
         });
+    }
+
+    void ShowRecipes()
+    {
+        Recipes.Clear();
+        foreach (var entry in _entries.Where(entry => Matches(entry.Name)))
+        {
+            int index = Recipes.AddItem(Title(entry));
+            Recipes.SetItemMetadata(index, entry.File);
+            Recipes.SetItemTooltip(index, entry.Problem);
+            if (entry.File == _file) Recipes.Select(index);
+            PicturePrefab(entry);
+        }
     }
 
     string Title(PrefabEntry entry) => entry.Name + (entry.Recipe is null ? "  (cannot be read)"
@@ -329,12 +362,11 @@ public partial class PrefabDock : VBoxContainer
         CreateButton.Disabled = true;
         _pictures.Drop();
         if (_map is null) return;
-        var words = Filter.Text.Split(' ', StringSplitOptions.RemoveEmptyEntries);
         for (int at = 0; at < _candidates.Count; at++)
         {
             var building = _candidates[at];
             string actor = building.Placement.Actor.Gyaml;
-            if (!words.All(word => actor.Contains(word, StringComparison.OrdinalIgnoreCase))) continue;
+            if (!Matches(actor)) continue;
             int index = Buildings.AddItem(string.Create(System.Globalization.CultureInfo.InvariantCulture,
                 $"{ShortName(actor)}  {building.Width:0} x {building.Height:0} x {building.Depth:0} m"));
             Buildings.SetItemMetadata(index, at);
@@ -372,7 +404,7 @@ public partial class PrefabDock : VBoxContainer
         if (_map is null || Buildings.GetSelectedItems() is not [var index, ..]) return;
         var building = _candidates[Buildings.GetItemMetadata(index).AsInt32()];
         string name = BuildingName.Text.Trim();
-        if (name.Length == 0) throw new InvalidOperationException("Give the prefab a name.");
+        if (name.Length == 0) throw new InvalidOperationException("Give the building a name.");
         var recipe = PrefabLibrary.Create(_map, building.Placement, Boxes(), name,
             PrefabLibrary.OtherAge(Dump(), _map), out var found);
         string file = PrefabRecipes.Save(ProjectDir, recipe);
@@ -477,7 +509,7 @@ public partial class PrefabDock : VBoxContainer
                     {
                         group.Module,
                         group.Missing > 0
-                            ? $"{group.Missing} of its members are not listed in this prefab, so it cannot be added. "
+                            ? $"{group.Missing} of its members are not listed in this building, so it cannot be added. "
                                 + "Save the building again under Find buildings to list them."
                             : group.Shared ? "Added whenever every member is ticked."
                             : "A rule of its own map. Ticking it ticks its members.",
@@ -665,7 +697,7 @@ public partial class PrefabDock : VBoxContainer
     {
         if (_recipe is null) return;
         string name = CopyName.Text.Trim();
-        if (name.Length == 0) throw new InvalidOperationException("Give the new prefab a name.");
+        if (name.Length == 0) throw new InvalidOperationException("Give the copy a name.");
         var copy = PrefabRecipes.Copy(_recipe);
         copy.Name = name;
         string file = PrefabRecipes.Save(ProjectDir, copy);
@@ -680,6 +712,7 @@ public partial class PrefabDock : VBoxContainer
     {
         bool shown = _selection is not null;
         bool edited = _edited.ContainsKey(_file);
+        _chosen.Visible = shown || Busy;
         Variants.Disabled = Busy;
         UntickButton.Disabled = !shown || Busy;
         SaveButton.Disabled = !edited || Busy;
@@ -693,13 +726,56 @@ public partial class PrefabDock : VBoxContainer
 
     // Placing.
 
-    async void Place()
+    /// <summary>A saved building's drag, to let go of in the 3D view.</summary>
+    Variant DragSaved(Vector2 from)
+    {
+        int index = Recipes.GetItemAtPosition(from, exact: true);
+        if (index < 0 || Busy) return default;
+        string file = Recipes.GetItemMetadata(index).AsString();
+        return LibraryDrag.Start(Recipes, index, Path.GetFileNameWithoutExtension(file), Status, point =>
+        {
+            if (_file != file) Choose(file);
+            if (_file == file) PlaceChosen(point);
+        });
+    }
+
+    /// <summary>The drag of one of the game's buildings, which is saved in the project on the way, as Save does.</summary>
+    Variant DragFound(Vector2 from)
+    {
+        int index = Buildings.GetItemAtPosition(from, exact: true);
+        if (index < 0 || Busy || _map is not { } map) return default;
+        var building = _candidates[Buildings.GetItemMetadata(index).AsInt32()].Placement;
+        return LibraryDrag.Start(Buildings, index, ShortName(building.Actor.Gyaml), Status, point => Try(() =>
+        {
+            if (_map != map) return;
+            // One saved before is placed as it is saved, with the parts ticked in it.
+            string hash = PrefabRecipes.Text(building.Actor.Hash);
+            if (_entries.FirstOrDefault(entry => entry.Recipe?.Variants.Any(variant => variant.Map == map.Name
+                && variant.Origin.Hash == hash) == true) is { } saved)
+            {
+                Tabs.CurrentTab = 0;
+                Choose(saved.File);
+            }
+            else
+            {
+                // Another building of the same model can have the name.
+                string name = BuildingName.Text.Trim();
+                for (int at = 2; name.Length > 0 && File.Exists(PrefabRecipes.PathOf(ProjectDir, BuildingName.Text)); at++)
+                    BuildingName.Text = $"{name} {at}";
+                CreatePrefab();
+            }
+            PlaceChosen(point);
+        }));
+    }
+
+    /// <param name="point">Where, for a building that reaches so many metres. Null: in front of the camera.</param>
+    async void PlaceChosen(Func<double, Vector3>? point)
     {
         if (Busy || _recipe is null || Variants.Selected < 0 || !Engine.IsEditorHint()) return;
         var map = EditorInterface.Singleton.GetEditedSceneRoot();
         if (map is null || !map.HasMeta("ocarina_banc"))
         {
-            Status.Text = "Open a map scene under maps/, then add the prefab.";
+            Status.Text = "Open a map scene under maps/, then add the building.";
             return;
         }
         Busy = true;
@@ -712,7 +788,7 @@ public partial class PrefabDock : VBoxContainer
             // What is ticked now is placed, saved or not.
             var recipe = PrefabRecipes.Copy(_recipe);
             string age = recipe.Variants[Variants.Selected].Age;
-            Status.Text = "Reading the prefab.";
+            Status.Text = "Reading the building.";
             await Redraw();
             var prepared = PrefabPlacer.Prepare(ProjectDir, map, recipe, IndoorAreas.ButtonPressed, age);
             var models = prepared.Models;
@@ -736,14 +812,14 @@ public partial class PrefabDock : VBoxContainer
             EditorInterface.Singleton.GetResourceFilesystem().Scan();
             if (UndoRedo is null || !IsInstanceValid(map) || EditorInterface.Singleton.GetEditedSceneRoot() != map)
             {
-                Status.Text = "The prefab was not added, because another scene was opened.";
+                Status.Text = "The building was not added, because another scene was opened.";
                 return;
             }
-            Put(map, PrefabPlacer.Assemble(prepared, scenes, KeepConditions.ButtonPressed));
+            Put(map, PrefabPlacer.Assemble(prepared, scenes, KeepConditions.ButtonPressed), point);
         }
         catch (Exception ex)
         {
-            Status.Text = $"The prefab was not added. {ex.Message}";
+            Status.Text = $"The building was not added. {ex.Message}";
             GD.PushError(ex.ToString());
         }
         finally
@@ -763,16 +839,15 @@ public partial class PrefabDock : VBoxContainer
         for (int frame = 0; frame < 2; frame++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
     }
 
-    void Put(Node map, PrefabPlacer.Built built)
+    void Put(Node map, PrefabPlacer.Built built, Func<double, Vector3>? point)
     {
         var node = built.Node;
         var parent = map.GetNodeOrNull("Actors") ?? map;
-        // Far enough in front of the editor camera for the whole building to be in view.
-        var camera = EditorInterface.Singleton.GetEditorViewport3D(0).GetCamera3D();
-        if (camera is not null && parent is Node3D spatial)
-            node.Position = spatial.GlobalTransform.AffineInverse()
-                * (camera.GlobalPosition - camera.GlobalBasis.Z * (float)Math.Max(10, built.Radius * 2));
-        UndoRedo!.CreateAction($"Add prefab {node.Name}");
+        // In front of the editor camera, far enough for the whole building to be in view.
+        double away = Math.Max(10, built.Radius * 2);
+        if ((point?.Invoke(away) ?? AssetLibraryDock.Ahead(away)) is { } at && parent is Node3D spatial)
+            node.Position = spatial.GlobalTransform.AffineInverse() * at;
+        UndoRedo!.CreateAction($"Add building {node.Name}");
         UndoRedo.AddDoMethod(parent, Node.MethodName.AddChild, node, true);
         foreach (var owned in PrefabPlacer.Owned(node))
             UndoRedo.AddDoProperty(owned, Node.PropertyName.Owner, map);
@@ -783,7 +858,8 @@ public partial class PrefabDock : VBoxContainer
         selection.Clear();
         selection.AddNode(node);
         GD.Print(built.Report);
-        Status.Text = $"{built.Report}\nIt is in front of the camera: move it into place, save the map, then export. "
+        Status.Text = built.Report + (point is null ? "\nIt is in front of the camera: move it into place, save"
+                : "\nIt is where you let it go. Save") + " the map, then export. "
             + "A build that writes this map again keeps it (and a copy in .ocarina/backups).";
     }
 }

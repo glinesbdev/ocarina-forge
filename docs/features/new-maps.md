@@ -28,7 +28,7 @@ Every one sorts after the game's maps and after the new maps made before it.
 A name is never used again.
 
 **Deleting a new map.**
-Under **New map**, **Delete <label> (<name>)** deletes the project's newest new map, after a confirmation that says what goes.
+Under **Your new maps**, **Delete <label> (<name>)** deletes the project's newest new map, after a confirmation that says what goes.
 Only the newest can be deleted: its row is the map table's last, and deleting an earlier map would move the rows after it, so saves made in those maps would load as another map.
 It removes the map's scenes and event scripts (the manifest's files whose sources are the map's own) with Godot's `.uid` files beside them, and their folder once empty, after copying them, `.ocarina/project.json` and the manifest to `.ocarina/backups/delete-<name>-<time>/`.
 It takes the map out of `newMaps` and `selectedBancs` and records its name in `deletedNewMaps`, so its number is not given out again (`NewMaps.Delete`).
@@ -41,7 +41,7 @@ A save made inside a deleted map loads into the next new map made (its row), whi
 Small keys count per dungeon, and so do the map, compass and boss key.
 A map's dungeon is the `DungeonParam` its parameter file names ([how](../formats/new-maps.md#new-maps), "A map's dungeon").
 A new map has its source's: a copy of `Market_Child` has none, so a chest there with `Item_Dungeon_SmallKey` plays the get scene and gives no key.
-Under **Dungeon of a new map** in the Add maps dock, choose the new map, then its dungeon: **As <source>: <its own or none>**, or one of the 14 rows of the game's dungeon table whose keys count toward a dungeon (`BottomOfTheWell`, `ForestTemple`, `GerudoFortress_Adult`, and so on; `NewMaps.Dungeons`).
+Under **Your new maps** in the Game Library's **Maps**, choose the new map, then its dungeon: **As <source>: <its own or none>**, or one of the 14 rows of the game's dungeon table whose keys count toward a dungeon (`BottomOfTheWell`, `ForestTemple`, `GerudoFortress_Adult`, and so on; `NewMaps.Dungeons`).
 The choice is saved at once as `dungeon` on the map's entry in `newMaps` (`NewMaps.SetDungeon`; left out when it is the source's).
 The next export gives the map a dungeon entry of its own, as Gerudo Fortress has (a field map whose keys count): a copy of the dungeon's with its `TargetGameData`, `IsFieldData: true` and one plain room (no lighting, hints or boss room of its own), as the file `Scene/Component/DungeonParam/<map>.game__scene__DungeonParam.bgyml` (`NewMapLayer`; shared, an alias of the dungeon's with a patch) and as a row of `RSDB/DungeonParam` (`patches/forge-new-maps-dungeons.json`).
 The map's `DungeonParam` names that entry.

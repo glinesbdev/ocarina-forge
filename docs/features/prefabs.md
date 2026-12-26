@@ -3,22 +3,23 @@
 A prefab is a building with what belongs to it, placed in a map as ordinary actors.
 A **recipe** names the game's placements that make it up.
 This is part of [the prefab library](../research/prefab-library.md).
-The **Forge Prefabs** dock makes recipes, shows their parts to tick, and places them.
+**Buildings** in the **Game Library** dock makes recipes, shows their parts to tick, and places them.
 One building has been tried whole in the game: the Lon Lon house in Hyrule Castle, where the owner reported on 2026-11-30 that its collision, doors, and sleeping in the bed worked.
 
-A project made before this dock needs a build with this Forge, or its addon refreshed by the builder, to get it.
+A project made before that dock needs a build with this Forge, or its addon refreshed by the builder, to get it.
 Close the editor first.
 
 ## Make a recipe
 
-In the **Forge Prefabs** dock, under **Find buildings**:
+In the Game Library's **Buildings**, under **Find buildings**:
 
 1. Choose a map (the open one is chosen to begin with) and **List buildings**.
    It lists the meshes large enough to be a building, those with a building's word in their name first, with their size.
-   The first 40 listed get a [picture](#pictures); **Filter** narrows the list by name.
-2. Select one, change its name if you like, and choose **Save as prefab**, or double-click it.
+   The first 40 listed get a [picture](#pictures); the search box at the top of the dock narrows both lists by name.
+2. Select one, change its name if you like, and choose **Save**, or double-click it.
    Forge writes `prefabs/<name>.json`, with a variant for each age that has the building where this one stands, and shows it under **Saved**.
    An existing recipe is not replaced.
+   Or drag it into the 3D view of an open map: it is saved the same way and placed where you let go ([how](editor.md#dragging-into-the-3d-view)), and one saved before is placed as it was saved.
 
 The same from a terminal, which also says what is in each layer:
 
@@ -85,7 +86,7 @@ A part's tooltip gives its actor and where it stands beside the actor the recipe
 
 1. A recipe from another project goes in this project's `prefabs/` folder.
 2. Open a map scene under `maps/`.
-   In the **Forge Prefabs** dock, select the recipe under **Saved**.
+   In the Game Library's **Buildings**, select the recipe under **Saved**, or drag it into the 3D view to place it at once with the choices below as they are.
 3. **Variant** is the map's own age to begin with.
    A map both ages share, such as Hyrule Castle, has no age, and shows the recipe's first variant (child, for a recipe saved from a child map).
    What is shown is what is placed.
