@@ -29,6 +29,8 @@ public static partial class ProjectEmitter
         var scenes = new Dictionary<string, string>(StringComparer.Ordinal);
         if (actors.Count == 0) return scenes;
         string projectDir = ProjectSettings.GlobalizePath("res://");
+        // Undone with the maps when one is being added: the list of what the project holds goes back too.
+        using var step = RunJournal.Step(projectDir);
         var request = ManifestStore.LoadRequest(projectDir);
         if (request.ModelsOnly) throw new InvalidOperationException("The asset library needs a map project.");
         var manifest = ManifestStore.Load(projectDir)

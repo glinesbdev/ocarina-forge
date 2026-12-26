@@ -45,9 +45,27 @@ public partial class BlocksData : Node
 
     /// <summary>
     /// The game's maps by the names the game gives them (<c>KokiriForest_Child</c>), each with the words to show beside it
-    /// (<c>Kokiri Forest · child</c>), read from the dump's banc files; empty until read, or when there is no dump.
+    /// (<c>Kokiri Forest · child</c>), read from the dump's banc files, after the maps the author made; empty until read, or
+    /// when there is no dump.
     /// </summary>
-    public IReadOnlyList<(string Name, string Note)> Maps { get; private set; } = [];
+    public IReadOnlyList<(string Name, string Note)> Maps
+    {
+        get
+        {
+            if (!MapsReady) return [];
+            // A map can be made or deleted while this tab is open.
+            var since = File.GetLastWriteTimeUtc(ProjectPaths.Disk(_project, ProjectPaths.Request));
+            if (_maps is not null && since == _mapsSince) return _maps;
+            _mapsSince = since;
+            IReadOnlyList<(string Name, string Note)> own = [];
+            try { own = NewMaps.Named(ManifestStore.LoadRequest(_project)); }
+            catch (Exception ex) when (ex is IOException or InvalidOperationException or System.Text.Json.JsonException) { }
+            return _maps = [.. own, .. _gameMaps];
+        }
+    }
+    IReadOnlyList<(string Name, string Note)> _gameMaps = [];
+    IReadOnlyList<(string Name, string Note)>? _maps;
+    DateTime _mapsSince;
     public bool MapsReady { get; private set; }
 
     /// <summary>
@@ -240,7 +258,7 @@ public partial class BlocksData : Node
     {
         Actors = actors;
         ActorNames = every;
-        Maps = maps;
+        (_gameMaps, _maps) = (maps, null);
         Items = items;
         ItemNames = items.Select(item => item.Name).ToHashSet(StringComparer.Ordinal);
         MapsReady = true;

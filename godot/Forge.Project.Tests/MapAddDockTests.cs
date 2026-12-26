@@ -155,9 +155,25 @@ public sealed class MapAddDockTests : IDisposable
         		fail("the import ended before it could be cancelled: " + status.text)
         	if not FileAccess.file_exists(FIRST_SCENE):
         		fail("the first map was not written before the second began")
+        	# Work saved between the two maps is not the import's to take back.
+        	var flags = find(base, "Flags")
+        	for field in flags.find_children("*", "LineEdit", true, false):
+        		if field.placeholder_text.begins_with("Flag name"):
+        			field.text = "Mine_Meanwhile"
+        			field.text_changed.emit(field.text)
+        			break
+        	for button in flags.find_children("*", "Button", true, false):
+        		if button.text == "Save flag":
+        			button.pressed.emit()
+        	if not FileAccess.get_file_as_string("res://mod/flags.json").contains("Mine_Meanwhile"):
+        		fail("the flag was not saved while the maps were added")
+        	if not dock.Busy:
+        		fail("the import ended before the flag was saved")
         	cancel.pressed.emit()
         	if not await until(func(): return not dock.Busy, 3000):
         		fail("Cancel did not end the import")
+        	if not FileAccess.get_file_as_string("res://mod/flags.json").contains("Mine_Meanwhile"):
+        		fail("Cancel took back a flag saved while the maps were added")
         	if FileAccess.file_exists(FIRST_SCENE) or FileAccess.file_exists(SECOND_SCENE):
         		fail("Cancel left a map behind")
         	if not status.text.contains("as it was"):

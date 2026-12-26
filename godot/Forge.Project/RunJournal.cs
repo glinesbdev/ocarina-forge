@@ -3,7 +3,9 @@ namespace OcarinaForge.Project;
 /// <summary>
 /// What a build changes in a project, so a cancelled build can put the project back as it was. A build starts a
 /// journal in <c>.ocarina/run/</c>, and everything that writes a project file calls <see cref="Writing"/> first, in
-/// whichever process it runs. <see cref="Commit"/> forgets the journal; <see cref="Rollback"/> undoes the run.
+/// whichever process it runs. <see cref="Commit"/> forgets the journal; <see cref="Rollback"/> undoes the run. A run in
+/// the editor leaves the author free to work between its steps, so there only what is written inside a
+/// <see cref="Step"/> is the build's.
 /// </summary>
 public sealed class RunJournal
 {
@@ -11,6 +13,10 @@ public sealed class RunJournal
 
     /// <summary>Godot's cache. Godot writes it on its own, so new files there are found by comparing.</summary>
     const string Cache = ".godot";
+
+    /// <summary>The projects a build is writing to in this process right now, with how many steps are open.</summary>
+    static readonly Dictionary<string, int> Steps =
+        new(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
 
     readonly string _project;
     string Root => Path.Combine(_project, ".ocarina", "run");
@@ -26,7 +32,8 @@ public sealed class RunJournal
     /// <summary>
     /// Starts a journal for a build into this folder, which need not exist yet. <paramref name="inEditor"/> is for a
     /// run inside the Godot editor that has the project open: the editor keeps writing to <c>.godot</c> on its own,
-    /// so a rollback leaves that cache alone, where after a build by the builder it removes what the build added.
+    /// so a rollback leaves that cache alone, where after a build by the builder it removes what the build added. It
+    /// also undoes only what was written inside a <see cref="Step"/>.
     /// </summary>
     public static RunJournal Start(string projectDir, bool inEditor = false)
     {
@@ -52,6 +59,39 @@ public sealed class RunJournal
         return journal;
     }
 
+    /// <summary>
+    /// Until it is disposed, what this process writes to the project is a build's. A run in the editor opens one round
+    /// each of its steps: what the author saves between them stays when the run is undone. Does nothing without a journal.
+    /// </summary>
+    public static IDisposable Step(string projectDir) =>
+        new OpenStep(Path.TrimEndingDirectorySeparator(Path.GetFullPath(projectDir)));
+
+    sealed class OpenStep : IDisposable
+    {
+        string? _project;
+
+        public OpenStep(string project)
+        {
+            _project = project;
+            lock (Steps) Steps[project] = Steps.GetValueOrDefault(project) + 1;
+        }
+
+        public void Dispose()
+        {
+            if (_project is not { } project) return;
+            _project = null;
+            lock (Steps)
+                if (--Steps[project] == 0) Steps.Remove(project);
+        }
+    }
+
+    /// <summary>Whether a write to the project now is the build's own.</summary>
+    bool Writes()
+    {
+        if (!File.Exists(EditorMark)) return true;
+        lock (Steps) return Steps.ContainsKey(_project);
+    }
+
     /// <summary>Call before writing, replacing, or deleting a file. Does nothing outside a journalled project.</summary>
     public static void Writing(string path)
     {
@@ -61,7 +101,7 @@ public sealed class RunJournal
         {
             var journal = new RunJournal(folder);
             if (!File.Exists(journal.State)) continue;
-            journal.Keep(full);
+            if (journal.Writes()) journal.Keep(full);
             return;
         }
     }

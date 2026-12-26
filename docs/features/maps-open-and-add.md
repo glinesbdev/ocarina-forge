@@ -113,6 +113,7 @@ Under the map list, the **Ocarina Forge** dock has **Add maps from the dump**: a
 3. **Add maps** imports them.
    A bar and the text under it show which map is being written.
    **Cancel** stops after the map being written and puts the project back as it was.
+   What you save yourself meanwhile, such as a script, a flag or an export option, stays.
 4. When it ends, the new files are scanned, the maps leave the list, the map list above shows them, and the first one is opened the way **Open map** opens one.
 
 While it runs, **Reimport from dump**, **Export Longshot Mod…** and opening a map wait their turn.
@@ -127,6 +128,7 @@ A map or model the files of which are unchanged is skipped as before, so held ma
 Undo is the builder's `RunJournal`, started with `inEditor: true`.
 Everything the import writes goes through it, so a **Cancel**, or an error in the middle, removes the files the import added and puts back those it replaced, including `.ocarina/project.json` and the manifest.
 Unlike a builder build, a journal started in the editor leaves Godot's own cache under `.godot/` alone on rollback: the open editor writes there itself, and removing what it added would break it.
+The editor stays usable between two maps, so only what is written inside a `RunJournal.Step` is undone; code that writes the project's lists of maps and models opens one.
 An error in the middle puts the project back too, where a failed builder build keeps what it finished; pressing **Add maps** again starts over.
 Closing the editor during an import does the same.
 

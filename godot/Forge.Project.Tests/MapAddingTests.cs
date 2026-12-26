@@ -121,6 +121,7 @@ public sealed class MapAddingTests : IDisposable
         string before = File.ReadAllText(request);
 
         var journal = RunJournal.Start(project, inEditor: true);
+        using var step = RunJournal.Step(project);
         MapAdding.Apply(project, dump, [Kokiri], replaceExisting: false);
         // What the editor wrote on its own while the maps were being added.
         string imported = Path.Combine(project, ".godot", "editor", "added-by-editor.cfg");
@@ -136,5 +137,39 @@ public sealed class MapAddingTests : IDisposable
         Assert.False(File.Exists(scene));
         Assert.True(File.Exists(imported));
         Assert.Equal("before", File.ReadAllText(cache));
+    }
+
+    /// <summary>
+    /// The editor stays usable between two maps, and a script saves itself as it is typed. Cancelling takes back what
+    /// the build did, not that.
+    /// </summary>
+    [Fact]
+    public void ARollbackInTheEditorKeepsWhatTheAuthorSavedMeanwhile()
+    {
+        var dump = Dump();
+        string project = Project(dump, Child);
+        ProjectFlags.Put(project, new ProjectFlag("Mine_Before"));
+
+        string half = Path.Combine(project, "maps", "half.tscn");
+        var journal = RunJournal.Start(project, inEditor: true);
+        using (RunJournal.Step(project)) MapAdding.Apply(project, dump, [Kokiri], replaceExisting: false);
+        ProjectFlags.Put(project, new ProjectFlag("Mine_Meanwhile"));
+        // A box of the export's, which is kept in the same file as the list of maps.
+        var request = ManifestStore.LoadRequest(project);
+        request.RemoveActors = true;
+        ManifestStore.SaveRequest(project, request);
+        using (RunJournal.Step(project))
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(half)!);
+            RunJournal.Writing(half);
+            File.WriteAllText(half, "a map");
+        }
+
+        Assert.Empty(MapAdding.Undo(project, journal));
+
+        Assert.Equal(["Mine_Before", "Mine_Meanwhile"], ProjectFlags.Read(project).Flags.Select(flag => flag.Name));
+        Assert.Equal(new[] { Child }, ManifestStore.LoadRequest(project).SelectedBancs);
+        Assert.True(ManifestStore.LoadRequest(project).RemoveActors);
+        Assert.False(File.Exists(half));
     }
 }

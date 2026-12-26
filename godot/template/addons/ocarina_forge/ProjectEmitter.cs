@@ -177,6 +177,8 @@ public static partial class ProjectEmitter
         string projectDir = ProjectSettings.GlobalizePath("res://");
         try
         {
+            // As the asset library's: undone with the maps when one is being added.
+            using var step = RunJournal.Step(projectDir);
             var dump = NewMaps.Open(ManifestStore.LoadRequest(projectDir));
             var manifest = ManifestStore.Load(projectDir)
                 ?? throw new InvalidOperationException("Generate the project before importing into it.");
