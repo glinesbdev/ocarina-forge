@@ -29,15 +29,14 @@ public sealed class MapAddDockTests : IDisposable
         {
             string path = Path.Combine(dump, "romfs", bank);
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            // The second is large, so that it is still being imported when Cancel is pressed.
             File.WriteAllBytes(path, BymlWriter.Dump(new Dictionary<string, object?>
             {
-                ["Actors"] = new List<object?>
+                ["Actors"] = Enumerable.Range(0, bank == Second ? 20_000 : 1).Select(object? (i) => new Dictionary<string, object?>
                 {
-                    new Dictionary<string, object?>
-                    {
-                        ["Gyaml"] = "Obj_Tree", ["Hash"] = new BymlU64(0xa1), ["Translate"] = new List<object?> { 1f, 0f, 0f },
-                    },
-                },
+                    ["Gyaml"] = "Obj_Tree", ["Hash"] = new BymlU64(0xa1 + (ulong)i),
+                    ["Translate"] = new List<object?> { 1f + i, 0f, 0f },
+                }).ToList(),
             }));
         }
         string project = Path.Combine(_root, "project");
@@ -101,8 +100,9 @@ public sealed class MapAddDockTests : IDisposable
         		pending.append_array(next.get_children(true))
         	return null
 
-        func until(test, frames):
-        	for i in frames:
+        func until(test, seconds):
+        	var end = Time.get_ticks_msec() + seconds * 1000
+        	while Time.get_ticks_msec() < end:
         		if test.call():
         			return true
         		await get_tree().process_frame
@@ -149,13 +149,19 @@ public sealed class MapAddDockTests : IDisposable
         	add.pressed.emit()
         	if not dock.Busy:
         		fail("the dock is not busy after Add maps: " + status.text)
-        	if not await until(func(): return progress.value >= 50.0 or not dock.Busy, 3000):
-        		fail("the import never reached the second map")
+        	var began = Engine.get_process_frames()
+        	if not await until(func(): return progress.value >= 50.0 or not dock.Busy, 120):
+        		fail("the import never reached the second map: " + status.text)
+        	# Another Godot does the import, so the editor draws on; a map took it one frame when it did it itself.
+        	if Engine.get_process_frames() - began < 20:
+        		fail("the editor drew only %d frames during the first map" % (Engine.get_process_frames() - began))
+        	if not status.text.contains("You can go on working"):
+        		fail("the dock does not say that the editor is free: " + status.text)
         	if not dock.Busy:
         		fail("the import ended before it could be cancelled: " + status.text)
         	if not FileAccess.file_exists(FIRST_SCENE):
         		fail("the first map was not written before the second began")
-        	# Work saved between the two maps is not the import's to take back.
+        	# Work saved meanwhile is not the import's to take back.
         	var flags = find(base, "Flags")
         	for field in flags.find_children("*", "LineEdit", true, false):
         		if field.placeholder_text.begins_with("Flag name"):
@@ -170,7 +176,7 @@ public sealed class MapAddDockTests : IDisposable
         	if not dock.Busy:
         		fail("the import ended before the flag was saved")
         	cancel.pressed.emit()
-        	if not await until(func(): return not dock.Busy, 3000):
+        	if not await until(func(): return not dock.Busy, 60):
         		fail("Cancel did not end the import")
         	if not FileAccess.get_file_as_string("res://mod/flags.json").contains("Mine_Meanwhile"):
         		fail("Cancel took back a flag saved while the maps were added")
@@ -187,7 +193,7 @@ public sealed class MapAddDockTests : IDisposable
         	select(list, FIRST, false)
         	await wait(2)
         	add.pressed.emit()
-        	if not await until(func(): return not dock.Busy, 6000):
+        	if not await until(func(): return not dock.Busy, 180):
         		fail("adding a map did not end: " + status.text)
         	if not FileAccess.file_exists(FIRST_SCENE):
         		fail("the map was not written: " + status.text)
@@ -197,7 +203,7 @@ public sealed class MapAddDockTests : IDisposable
         		fail("the added map is still offered: %d" % list.item_count)
         	if not status.text.begins_with("Added 1 map"):
         		fail("the dock did not say what it added: " + status.text)
-        	if not await until(func(): return EditorInterface.get_open_scenes().has(FIRST_SCENE), 1500):
+        	if not await until(func(): return EditorInterface.get_open_scenes().has(FIRST_SCENE), 60):
         		fail("the first added map was not opened")
         	print("ADDMAPS status ", status.text)
         	await double_click_opens_with_the_dock(base)
@@ -253,7 +259,7 @@ public sealed class MapAddDockTests : IDisposable
         		up.double_click = false
         		Input.parse_input_event(up)
         		await wait(3)
-        	if not await until(func(): return EditorInterface.get_open_scenes().has(HELD_SCENE), 1500):
+        	if not await until(func(): return EditorInterface.get_open_scenes().has(HELD_SCENE), 60):
         		fail("a double-click on a map in the FileSystem dock did not open it")
         	elif open_status.text == before or not open_status.text.begins_with("Opened Kokiri Forest"):
         		fail("the map was opened by the editor, not Open map: " + open_status.text)

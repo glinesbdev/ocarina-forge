@@ -111,35 +111,40 @@ Under the map list, open **Add maps**: it adds maps to the project you have open
    Placed prefabs are carried over (see [Prefabs](prefabs.md#prefabs)).
    Actors you moved, added or changed are not carried over, nor are your other edits: copy them across from the backup.
    `maps/` is in the project's `.gitignore`, so your map edits are not in a git repository of the project.
-3. **Add maps** imports them.
-   A bar and the text under it show which map is being written.
-   **Cancel** stops after the map being written and puts the project back as it was.
+3. **Add maps** imports them, one to four minutes for each map, and you can go on working meanwhile.
+   A bar, the text under it and a clock show what it is doing, such as "Kakariko Village (child): converting texture 40 of 310.".
+   **Cancel** stops at once, also in the middle of a map, and puts the project back as it was.
    What you save yourself meanwhile, such as a script, a flag or an export option, stays.
-4. When it ends, the new files are scanned, the maps leave the list, the map list above shows them, and the first one is opened the way **Open map** opens one.
+   Leave an open map alone that is written again; the text names it.
+4. When it ends, the new files are scanned, the maps leave the list, and the map list above shows them.
+   The first one is opened the way **Open map** opens one, unless you have another scene open by then or have changed something you have not saved.
+   The editor still stops for 2 to 6 seconds while it takes over the files and opens a large map, and the text says so before.
+   A map that was written again and is open is loaded anew before that.
+   With unsaved changes of yours it is left as it is, and the text says so.
 
-While it runs, **Reimport from dump**, **Export Longshot Mod…** and opening a map wait their turn.
+While it runs, **Reimport from dump**, **Export Longshot Mod…**, importing the game text or the event flows, and placing a model the project does not hold yet wait for it.
+Building the project's scripts stops it and puts the project back, as Godot then loads Forge anew.
 
 ### What it does underneath
 
 It is the builder's import, not a copy of it.
 `MapAdding` (`Forge.Project`, no Godot types) reads the project and its dump, lists the maps not held, and uses `ProjectUpdate.Plan`, the builder's own plan, to say what is added and what is written again.
-**Add maps** puts the held banks and the new ones in `selectedBancs` of `.ocarina/project.json`, which is exactly what the builder's **Add maps** does, and then runs `ProjectEmitter.GenerateSteps`, the same writer as `--generate` and **Reimport from dump**, as steps.
+**Add maps** puts the held banks and the new ones in `selectedBancs` of `.ocarina/project.json`, which is exactly what the builder's **Add maps** does.
+`ImportRun` then starts a second Godot without a window on the same project with `--generate --steps=<process ID>`, as the builder does, and follows it from the editor's frames without ever waiting for it.
+**New map** and **Reimport from dump** run the same way (`ProjectImport`, one at a time).
+The second Godot says where it is on lines of its output (`ImportStep`), runs at a lower priority than the editor, and ends when the editor does, also when that crashes.
 A map or model the files of which are unchanged is skipped as before, so held maps are only compared, not imported again (`Reuse`); the new map reuses the models and textures the project already holds.
 
 Undo is the builder's `RunJournal`, started with `inEditor: true`.
 Everything the import writes goes through it, so a **Cancel**, or an error in the middle, removes the files the import added and puts back those it replaced, including `.ocarina/project.json` and the manifest.
 Unlike a builder build, a journal started in the editor leaves Godot's own cache under `.godot/` alone on rollback: the open editor writes there itself, and removing what it added would break it.
-The editor stays usable between two maps, so only what is written inside a `RunJournal.Step` is undone; code that writes the project's lists of maps and models opens one.
+You go on working in the editor meanwhile, so only what is written inside a `RunJournal.Step` is undone: the whole of the second Godot, and in the editor only the code that puts the maps in the request.
 An error in the middle puts the project back too, where a failed builder build keeps what it finished; pressing **Add maps** again starts over.
-Closing the editor during an import does the same.
+Closing the editor during an import does the same, and waits for it.
+After a crash of the editor the next start does it, and says so (`RunJournal.Unfinished`).
 
 ### What cannot be done from inside the editor
 
-- **The editor is busy while a map is written.**
-  The writer makes Godot resources, meshes, textures and scenes, which it does on the editor's main thread (a background thread is not safe for what it calls).
-  The dock gets a frame between maps, so the bar and **Cancel** work between them, but one large map, such as Hyrule Field, freezes the editor for as long as it takes.
-  **Cancel** acts after that map.
-  The builder runs the same code in a separate headless Godot and does not have this limit.
 - **It cannot update the addon.**
   The importer that runs is the one compiled into the open project (`addons/ocarina_forge/lib/*.dll`, built by `dotnet build`).
   A project made by a Forge from before this feature has no **Add maps** control and has to be refreshed once by a builder (**Rebuild project**, or the CLI `reimport`).
@@ -161,7 +166,23 @@ Closing the editor during an import does the same.
   A file something else holds open is not undone, and the dock says how many.
 - **No game run.**
   Nothing here starts the game.
-  This was checked in a headless Godot editor with a synthetic dump (see `MapAddDockTests`); it was not played, and a large real map was not added from the dock.
+  This was checked in a headless Godot editor with a synthetic dump (see `MapAddDockTests`) and with real maps; a map added this way was not played.
+
+### Measured
+
+In a headless editor on a project with three maps, 2026-12-25, with the frames of the editor counted while a map was added:
+
+| | Time | Longest stop of the editor |
+| --- | --- | --- |
+| Graveyard (child), on the editor's own thread as before | 1:42 | 92 s |
+| Graveyard (child) | 1:25 | 2.7 s, as the map opened |
+| Kakariko Village (child) | 2:12 | 4.1 s, as the map opened |
+| Market (child) | 4:06 | 2.2 s, as the new files were taken over |
+| Kakariko Village (adult), the child's map open and written again | 2:09 | 6.2 s, as both were loaded |
+| **Cancel** in the middle of a map | 0.4 to 1.1 s | under 0.2 s |
+
+Before, **Cancel** waited for the map to end: 165 s for Kakariko Village.
+The files written are the same either way, but for the IDs Godot makes up.
 
 ## Scanning files
 

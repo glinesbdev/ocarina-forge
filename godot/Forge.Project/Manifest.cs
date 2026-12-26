@@ -181,11 +181,28 @@ public static class ManifestStore
         try
         {
             using (var stream = File.Create(temp)) JsonSerializer.Serialize(stream, document, Json);
-            File.Move(temp, path, overwrite: true);
+            Replace(temp, path);
         }
         finally { File.Delete(temp); }
         // Scenes are saved before the manifest that lists them, so they are whole by now.
         WrittenScenes.Keep(projectDir);
+    }
+
+    /// <summary>Waits a moment for a reader: while maps are added, the editor reads what another Godot writes.</summary>
+    static void Replace(string temp, string path)
+    {
+        for (int attempt = 1; ; attempt++)
+        {
+            try
+            {
+                File.Move(temp, path, overwrite: true);
+                return;
+            }
+            catch (Exception ex) when (attempt < 10 && ex is IOException or UnauthorizedAccessException)
+            {
+                Thread.Sleep(50 * attempt);
+            }
+        }
     }
 
     public static ProjectRequest LoadRequest(string projectDir)

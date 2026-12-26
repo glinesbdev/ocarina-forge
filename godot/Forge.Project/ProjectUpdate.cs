@@ -104,11 +104,10 @@ public static class ProjectUpdate
         || manifest.Files.GetValueOrDefault(map.Scene)?.Version is { } version && !ProjectPlan.MapVersions.Contains(version);
 
     /// <summary>A bank as a person names it: the map and its age.</summary>
-    public static string Describe(string bank)
-    {
-        var paths = MapPaths.ForBanc(bank);
-        return $"{paths.Name} ({paths.Age})";
-    }
+    public static string Describe(string bank) => Describe(MapPaths.ForBanc(bank));
+
+    public static string Describe(MapPaths map) =>
+        $"{MapSelection.DisplayName(map.Name)} ({(map.Age.Length > 0 ? map.Age : "shared")})";
 
     public static bool SamePath(string first, string second) =>
         first.Length > 0 && second.Length > 0

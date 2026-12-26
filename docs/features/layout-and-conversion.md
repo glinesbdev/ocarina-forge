@@ -90,8 +90,9 @@ Before a build writes such a map again, it names the maps with your changes:
 - **Reimport from dump** in the editor, which asks first when a map has your changes, or may have, and then saves the open scenes.
 
 The same writer runs from the CLI and from **Ocarina Forge → Reimport from dump** in the Godot editor.
+In the editor you can go on working while it runs, and its button cancels it (see [Add maps in the editor](maps-open-and-add.md#add-maps-in-the-editor)).
 Run CLI reimport once after updating Forge to install the updated addon and DLLs in an existing project.
-After an editor reimport, reload the open map scene to see the rebuilt terrain.
+After an editor reimport, an open map that was written again is loaded anew, unless it has changes of yours that are not saved.
 Both import every selected map again and write only the outputs whose inputs changed.
 
 **Memory.**

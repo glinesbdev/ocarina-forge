@@ -72,6 +72,13 @@ public sealed record MapPaths(string Name, string Age)
     public string NavigationTile(string name) => $"{Directory}/navigation/{name}.res";
     public string SharedActors(string area) => $"res://maps/shared/{Name}/actors/{area}.scn";
 
+    /// <param name="scene">A <see cref="Scene"/>.</param>
+    public static MapPaths ForScene(string scene)
+    {
+        string[] parts = scene.Split('/');
+        return new(Path.GetFileNameWithoutExtension(parts[^1]), parts[^2]);
+    }
+
     public static MapPaths ForBanc(string banc)
     {
         string stem = Path.GetFileName(banc.Replace('\\', '/')).Split('.')[0];

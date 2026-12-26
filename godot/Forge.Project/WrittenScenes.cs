@@ -122,8 +122,7 @@ public static class WrittenScenes
     public static IReadOnlyList<MapPaths> Maps(string projectDir) =>
         (Manifest(projectDir)?.Files ?? [])
             .Where(pair => pair.Value.Kind == "map" && pair.Key.EndsWith(".tscn", StringComparison.Ordinal))
-            .Select(pair => pair.Key.Split('/'))
-            .Select(parts => new MapPaths(Path.GetFileNameWithoutExtension(parts[^1]), parts[^2]))
+            .Select(pair => MapPaths.ForScene(pair.Key))
             .OrderBy(map => map.Name, StringComparer.Ordinal).ThenBy(map => map.Age, StringComparer.Ordinal)
             .ToList();
 

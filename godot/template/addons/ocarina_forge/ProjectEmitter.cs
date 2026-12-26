@@ -15,13 +15,18 @@ public static partial class ProjectEmitter
     public static int Generate(bool full = false)
     {
         full |= OS.GetCmdlineUserArgs().Contains("--full");
+        s_tells = ImportRun.TellsSteps(OS.GetCmdlineUserArgs());
         string projectDir = ProjectSettings.GlobalizePath("res://");
+        // This does what an import that a crash cut short left undone, so there is nothing to undo any more.
+        if (!s_tells) RunJournal.Unfinished(projectDir)?.Commit();
+        // For the editor's Add maps, which starts this in a Godot of its own and undoes what it wrote (ImportRun).
+        using var step = RunJournal.Step(projectDir);
         try
         {
             var request = ManifestStore.LoadRequest(projectDir);
             var dump = NewMaps.Open(request);
             if (request.ModelsOnly) return GenerateCatalog(projectDir, request, dump);
-            foreach (var _ in Steps(full, projectDir, request, dump)) { }
+            WriteMaps(full, projectDir, request, dump);
             GD.Print("generate done");
             return 0;
         }
@@ -33,33 +38,18 @@ public static partial class ProjectEmitter
         }
     }
 
-    /// <summary>Where a stepped import is: what it is doing, and how many of its maps are finished.</summary>
-    public sealed record GenerateStep(string Message, int Done, int Total);
-
-    /// <summary>
-    /// The same import as <see cref="Generate"/>, one map or model batch at a time, so that a caller can show
-    /// progress and stop between steps. Nothing runs until the first step is asked for, and an error is thrown from
-    /// the step that met it. A map projects only: a model catalog has <see cref="Generate"/>.
-    /// </summary>
-    public static IEnumerable<GenerateStep> GenerateSteps(bool full = false)
-    {
-        string projectDir = ProjectSettings.GlobalizePath("res://");
-        var request = ManifestStore.LoadRequest(projectDir);
-        if (request.ModelsOnly) throw new InvalidOperationException("A model catalog has no maps to add.");
-        return Steps(full, projectDir, request, NewMaps.Open(request));
-    }
-
-    static IEnumerable<GenerateStep> Steps(bool full, string projectDir, ProjectRequest request, DumpFolder dump)
+    static void WriteMaps(bool full, string projectDir, ProjectRequest request, DumpFolder dump)
     {
         {
+            Tell("Reading the game's text and events.", 0, 1);
             WriteLayeredShaders();
             // Text first: scripts and scenes refer to its keys.
             var text = WriteText(dump, ManifestStore.Load(projectDir), projectDir);
             var events = WriteEvents(dump, ManifestStore.Load(projectDir), projectDir);
-            IEnumerable<MapAreas> groups = request.SelectedBancs.Count == 0
+            var selected = request.SelectedBancs.Count == 0 ? [] : MapSelection.Resolve(dump, request.SelectedBancs);
+            IEnumerable<MapAreas> groups = selected.Count == 0
                 ? [MapAreas.Read(dump, request.Banc)]
-                : MapSelection.Resolve(dump, request.SelectedBancs)
-                    .GroupBy(banc => MapPaths.ForBanc(banc).Name)
+                : selected.GroupBy(banc => MapPaths.ForBanc(banc).Name)
                     .Select(group => MapAreas.ReadSelected(dump, group));
             var existing = ManifestStore.Load(projectDir) ?? new ManifestDocument();
             if (MaterialColours.Correct(projectDir, existing) is > 0 and int corrected)
@@ -83,25 +73,33 @@ public static partial class ProjectEmitter
                 existing.Files[path] = entry;
                 manifest.Files[path] = entry;
             }
+            // The maps to count: new ones, and their other ages, which are written again for the actors they share. The
+            // others take a moment each, unless something of them changed.
+            var places = selected.Select(MapPaths.ForBanc).ToList();
+            var writes = places.Where(map => full || !held.ContainsKey(map.Scene)).Select(map => map.Name).ToHashSet(StringComparer.Ordinal);
+            int total = Math.Max(1, places.Count(map => writes.Contains(map.Name))), done = 0;
             // Models of unchanged maps that were rigged differently from how they would be written now.
             var outdated = new SortedSet<string>(StringComparer.Ordinal);
-            int total = Math.Max(1, request.SelectedBancs.Count), done = 0;
-            yield return new GenerateStep("Reading the game's text and events", 0, total);
             foreach (var areas in groups)
             foreach (string banc in areas.Bancs)
             {
                 string scene = MapPaths.ForBanc(banc).Scene;
-                yield return new GenerateStep($"Working on {scene}", done++, total);
+                string looking = $"{ProjectUpdate.Describe(banc)}: looking for changes.";
+                Tell(looking, done, total);
                 var reuse = full ? null : new Reuse(dump, existing, projectDir);
                 if (reuse?.Map(areas, banc) is { } unchanged)
                 {
                     foreach (var (path, entry) in unchanged) manifest.Files[path] = entry;
                     outdated.UnionWith(reuse.Outdated(unchanged));
                     GD.Print($"generate map unchanged {scene}");
+                    // The other age of a new map that shares no actors with it.
+                    if (writes.Contains(MapPaths.ForBanc(banc).Name) && total > done + 1) total--;
                     continue;
                 }
                 GD.Print($"Importing {scene}");
+                if (done == total) Tell(looking, done, ++total);
                 var result = GenerateField(dump, banc, existing, projectDir, textureOwners, areas, run, reuse);
+                done++;
                 if (banc == selectedBanc) manifest.Summary = result.Summary;
                 foreach (var (path, entry) in result.Files)
                 {
@@ -120,6 +118,7 @@ public static partial class ProjectEmitter
                 GD.Print($"generate {outdated.Count} models were written by an older Forge and are imported again");
             foreach (var batch in outdated.Chunk(4))
             {
+                Tell($"Importing {string.Join(", ", batch)} again.", total, total);
                 var updated = WriteLibrary(dump, batch, existing, projectDir, textureOwners, run);
                 foreach (var (path, entry) in updated.Files)
                 {
@@ -136,13 +135,13 @@ public static partial class ProjectEmitter
             // After the maps: an actor one of them places is already written.
             if (request.LibraryActors.Count > 0)
             {
+                Tell("Looking at the models from the Game Library.", total, total);
                 var library = WriteLibrary(dump, request.LibraryActors, existing, projectDir, textureOwners, run, full);
                 foreach (var (path, entry) in library.Files) manifest.Files[path] = entry;
                 foreach (string actor in library.Missing)
                     GD.PushWarning($"Asset library actor {actor} has no model that can be read in this dump.");
             }
             ManifestStore.Save(projectDir, manifest);
-            yield return new GenerateStep("Finished", total, total);
         }
     }
 
@@ -230,10 +229,13 @@ public static partial class ProjectEmitter
         Dictionary<string, string> textureOwners, MapAreas areas, string run, Reuse? reuse)
     {
         var field = FieldLoader.Load(dump, banc, includeAnimations: true, rebakeTerrain: true,
-            inProject: reuse is null ? null : gyaml => reuse.Model(gyaml) is not null);
-        AstcTranscode.Apply(field);
+            inProject: reuse is null ? null : gyaml => reuse.Model(gyaml) is not null,
+            reading: (model, models) => Tell(banc, model < models ? Stage.Reading : Stage.Terrain, model, model < models ? models : 0));
+        AstcTranscode.Apply(field, (texture, textures) => Tell(banc, Stage.Converting, texture, textures));
+        Tell(banc, Stage.Comparing);
         var job = ProjectPlan.Build(dump, field, existing, projectDir, textureOwners, areas: areas, reuse: reuse);
-        var written = WriteModels(job, field, projectDir, run);
+        var written = WriteModels(job, field, projectDir, run, (part, parts) => Tell(banc, Stage.Writing, part, parts));
+        Tell(banc, Stage.Scenes);
         if (job.Map.Current) GD.Print($"generate map skipped {job.Map.Paths.Scene}");
         else
         {
@@ -250,14 +252,17 @@ public static partial class ProjectEmitter
     }
 
     /// <summary>Writes the textures and model scenes a job holds that are not already current.</summary>
+    /// <param name="writing">Told before each how many came before it, and of how many.</param>
     static (HashSet<string> FailedTextures, int TexturesOk) WriteModels(ProjectJob job, ImportedField field,
-        string projectDir, string run)
+        string projectDir, string run, Action<int, int>? writing = null)
     {
         int texturesWritten = 0;
         int texturesSkipped = 0;
         var failedTextures = new HashSet<string>(StringComparer.Ordinal);
+        int parts = job.Textures.Count + job.Models.Count, part = 0;
         foreach (var texture in job.Textures)
         {
+            writing?.Invoke(part++, parts);
             if (texture.Current)
             {
                 texturesSkipped++;
@@ -278,6 +283,7 @@ public static partial class ProjectEmitter
         if (job.Map.HasWater) WriteWater();
         foreach (var model in job.Models)
         {
+            writing?.Invoke(part++, parts);
             if (model.Current && !model.TexturePaths.Values.Any(failedTextures.Contains))
             {
                 modelsSkipped++;
