@@ -11,8 +11,9 @@ namespace OcarinaForge.Generated;
 [Tool]
 public partial class ModelStubLoader : ResourceFormatLoader
 {
-    /// <summary>A scene that maps place as one thing: a model, or a prop of the author's.</summary>
-    static bool Placed(string path) => path.StartsWith("res://models/", StringComparison.Ordinal) || OwnProps.IdOf(path) is not null;
+    /// <summary>A scene that maps place as one thing: a model, or a prop or an actor of the author's.</summary>
+    static bool Placed(string path) => path.StartsWith("res://models/", StringComparison.Ordinal) || OwnProps.IdOf(path) is not null
+        || OwnActors.IdOf(path) is not null;
 
     [ThreadStatic] static ModelStubLoader? _loading;
 

@@ -23,7 +23,7 @@ public sealed class OwnManifest
     /// </summary>
     public static readonly IReadOnlyList<string> Shared = ["actors.remove", "actors.spawn", "content.add", "items.grant", "state.write"];
 
-    static readonly string[] Words = ["api", "content", "entry", "multiplayer", "runtime"], Lists = ["optionalPermissions", "permissions"];
+    static readonly string[] Words = ["api", "content", "entry", "id", "multiplayer", "runtime"], Lists = ["optionalPermissions", "permissions"];
     const string Flags = "saveFlags", FlagsMax = "saveFlagsMax", Bom = "\uFEFF";
 
     readonly byte[] _data;
@@ -35,6 +35,8 @@ public sealed class OwnManifest
     /// <summary>What Forge does not understand of the file, with its line, or null. Then nothing else is known of it.</summary>
     public string? Problem { get; }
 
+    /// <summary>The mod's id. Longshot names what the mod adds to the game with it, whatever id an export is made under.</summary>
+    public string? Id => Word("id");
     public string? Content => Word("content");
     public string? Entry => Word("entry");
     public IReadOnlyList<string> Permissions => List("permissions");

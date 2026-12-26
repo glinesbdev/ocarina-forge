@@ -16,6 +16,7 @@
 - [features/exits-and-start-points.md](features/exits-and-start-points.md): Exits, start points and place zones.
 - [features/prefabs.md](features/prefabs.md): Whole buildings as prefabs.
 - [features/assets-and-props.md](features/assets-and-props.md): The model catalog, the asset library and your own props.
+- [features/your-own-actors.md](features/your-own-actors.md): Characters, enemies and objects of your own, made from the game's.
 - [features/actor-parameters-links-rails.md](features/actor-parameters-links-rails.md): What the Inspector shows of a placed actor: contents, parameters, links, rails and walking them.
 - [features/flags.md](features/flags.md): New flags, and which flag shows an actor.
 - [features/conversations-and-dialog.md](features/conversations-and-dialog.md): Changing the game's conversations in the Dialog tab.

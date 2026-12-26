@@ -175,7 +175,7 @@ public sealed class ModFilesDockTests : IDisposable
     }
 
     /// <summary>What every check uses: the dock's list, and the mouse and the keyboard.</summary>
-    const string Shared = """
+    internal const string Shared = """
         @tool
         extends EditorPlugin
 

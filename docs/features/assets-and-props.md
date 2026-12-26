@@ -59,6 +59,8 @@ No map is read.
    You can also drag the model scene from the FileSystem dock into the map.
    Save the map.
 
+**Make my own from this…**, below the list and in an actor's right-click menu, makes a character, an enemy or an object of your own that begins as a copy of it: see [Your own actors](your-own-actors.md).
+
 The project records the actors in `libraryActors` in `.ocarina/project.json`, and every later build or reimport keeps their models.
 Names are the game's actor names; the dock has no translated names.
 The selected actor gets a [picture](prefabs.md#pictures), as does every row of a search that finds 24 or fewer.
@@ -104,5 +106,6 @@ After changing a picture in the folder by hand, choose it again in the dock to s
 
 The export puts each prop that a map holds in the mod (`props/<Name>/`), declares it in Forge's content module (`src/forge-content.ts`, permission `content.add`), and adds its placements to the map's Dynamic file under the name Longshot gives it, `Obj_<word of the mod's id>_<Name>`.
 So changing the mod's id changes the names.
+The id is the one in your own `mod.toml` when you have one, and else the one you export under.
 A prop whose files cannot be used, or a mod that cannot hold Forge's content module (textures, a `mod.toml` of your own that [Forge cannot add to](mod-files-and-data-edits.md#your-own-manifest-and-content-module), or a Longshot that reads `mod.json`), leaves the prop and its placements out with a warning.
 From the command line: `Godot --headless --path <project> -- --new-prop <mesh file>`.

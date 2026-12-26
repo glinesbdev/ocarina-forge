@@ -18,6 +18,7 @@ public partial class OcarinaPlugin
     ModFileWatch? _watch;
     ModFileMoves? _moves;
     ModFileMenu? _create;
+    OwnActorFiles? _actors;
 
     /// <summary>The main screen now and the one before it, and the frame it changed in.</summary>
     string _screen = "", _screenBefore = "";
@@ -30,6 +31,7 @@ public partial class OcarinaPlugin
         AddInspectorPlugin(_files = new ModFileInspector());
         AddChild(_watch = new ModFileWatch { Name = "ModFileWatch" });
         AddChild(_moves = new ModFileMoves { Name = "ModFileMoves" });
+        AddChild(_actors = new OwnActorFiles { Name = "OwnActorFiles" });
         AddContextMenuPlugin(EditorContextMenuPlugin.ContextMenuSlot.FilesystemCreate, _create = new ModFileMenu());
         MainScreenChanged += Screen;
     }
@@ -42,7 +44,8 @@ public partial class OcarinaPlugin
         _files = null;
         _watch?.QueueFree();
         _moves?.QueueFree();
-        (_watch, _moves) = (null, null);
+        _actors?.QueueFree();
+        (_watch, _moves, _actors) = (null, null, null);
         if (_create is not null) RemoveContextMenuPlugin(_create);
         _create = null;
     }

@@ -26,6 +26,9 @@ public sealed record ModManifest(byte[]? Own = null, bool Textures = false, stri
             .Concat(Entry is null && Theirs is null ? [] : ScriptPermissions ?? [])
             .Concat(ForgePermissions ?? [])
             .Distinct().Order(StringComparer.Ordinal)];
+
+    /// <summary>The id Longshot knows the mod by, of which it makes the names of its actors: the author's own manifest's, or the one it is exported under.</summary>
+    public string IdOr(string exported) => OwnRead?.Id ?? exported;
 }
 
 /// <summary>

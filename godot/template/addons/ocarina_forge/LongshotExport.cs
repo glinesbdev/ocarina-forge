@@ -73,6 +73,10 @@ internal static class LongshotExport
         string? noContent = format != LongshotManifest.Toml
             ? "the Longshot that reads this mods folder takes no content module" : ModOverlay.WhyNoAliases(overlay);
         var props = noContent is null ? OwnProps.Collect(projectDir, warnings) : ([], []);
+        var ownActors = noContent is null ? OwnActorExport.Usable(dump, projectDir, warnings) : [];
+        // The new placements that are own actors, which get their names in the game at the end (OwnActorExport.Rename).
+        var ownPlaced = new Dictionary<ulong, OwnActor>();
+        string named = overlay.Manifest.IdOr(id);
         foreach (string path in maps)
         {
             // Read the just-saved shared and age-specific scenes even when the editor has older instances open.
@@ -96,7 +100,7 @@ internal static class LongshotExport
         }
         // A copy can come from a map that is read later, so match these after every bank is known.
         AddForeignCopies(dump, request, id, known, used, foreign, additions, changes, collision, warnings,
-            props.Props.ToDictionary(prop => OwnProps.Scene(prop.Id), prop => OwnProps.GameName(id, prop.Id)), noContent);
+            props.Props.ToDictionary(prop => OwnProps.Scene(prop.Id), prop => OwnProps.GameName(named, prop.Id)), ownActors, ownPlaced, noContent);
         var placed = AddPrefabs(dump, id, prefabs, used, additions, changes, collision, warnings);
         changes.Finish();
         if (!newMaps)
@@ -131,7 +135,7 @@ internal static class LongshotExport
                 $"your own {OwnManifest.Shown} has {own.SaveFlags.Count} of the {own.MostSaveFlags} it can have"));
         // The author's own objects, those the maps hold: the rest would only make the mod larger.
         var standing = additions.Values.SelectMany(list => list).Select(added => added.Gyaml).ToHashSet(StringComparer.Ordinal);
-        var placedProps = props.Props.Where(prop => standing.Contains(OwnProps.GameName(id, prop.Id))).ToList();
+        var placedProps = props.Props.Where(prop => standing.Contains(OwnProps.GameName(named, prop.Id))).ToList();
         // Counted before any of them moves into a copy of a map's file.
         int count = edits.Values.Sum(list => list.Count) + additions.Values.Sum(list => list.Count)
             + changes.Banks.Values.Sum(bank => bank.Count);
@@ -147,6 +151,8 @@ internal static class LongshotExport
         NewPlacements.ToDynamicLayer(dump, additions, changes.Banks, warnings);
         // Then the named anchors a bare character's events find by name, in the file it ended up in.
         NewPlacements.NamedAnchors(dump, additions, changes.Banks, warnings);
+        // An own actor was one of the game's until here, for all that is done for its kind.
+        OwnActorExport.Rename(additions, ownPlaced, named);
         if (request.RomFsFiles)
         {
             var copies = MapCopies.Take(dump, format, changes.Banks, additions, edits);
@@ -878,7 +884,7 @@ internal static class LongshotExport
     static void AddForeignCopies(DumpFolder dump, ProjectRequest request, string modId, List<Original> known,
         HashSet<ulong> used, List<ForeignCopy> copies, Dictionary<string, List<PlacementAddition>> additions,
         MapEdits changes, Collision collision, List<string> warnings, IReadOnlyDictionary<string, string> props,
-        string? noContent)
+        IReadOnlyDictionary<string, OwnActor> ownActors, Dictionary<ulong, OwnActor> ownPlaced, string? noContent)
     {
         var byHash = known.ToLookup(original => original.Actor.Hash);
         var created = new List<(ForeignCopy Instance, string Gyaml)>();
@@ -892,8 +898,9 @@ internal static class LongshotExport
             if (matched.Length == 0 && !copy.Recorded)
             {
                 if (props.TryGetValue(copy.Scene, out var own)) ownProps.Add((copy, own));
-                else if (OwnProps.IdOf(copy.Scene) is { } left)
-                    warnings.Add($"{copy.Path}: your prop {left} is not in the mod"
+                else if (OwnActors.IdOf(copy.Scene) is { } made && ownActors.TryGetValue(made, out var from)) created.Add((copy, from.From));
+                else if ((OwnProps.IdOf(copy.Scene) ?? OwnActors.IdOf(copy.Scene)) is { } left)
+                    warnings.Add($"{copy.Path}: your {(OwnProps.IdOf(copy.Scene) is null ? "actor" : "prop")} {left} is not in the mod"
                         + (noContent is null ? ", so it is not placed." : $": {noContent}."));
                 else if (actors.TryGetValue(copy.Scene, out var gyaml)) created.Add((copy, gyaml));
                 else warnings.Add($"{copy.Path}: not an actor from the asset library or a generated map, "
@@ -938,10 +945,13 @@ internal static class LongshotExport
             // Only an actor of the static file can follow a rail.
             string? kind = instance.Follows ? "static" : kinds.GetValueOrDefault(gyaml);
             string target = instance.Targets.OrderBy(item => item.Kind == kind ? 0 : 1).First().Path;
-            if (AddCopy(modId, target, new ActorPlacement { Gyaml = gyaml }, instance.Transform, instance.Path,
-                    instance.Key, instance.Parameters, used, additions, changes, collision, null, warnings,
-                    instance.Chosen, condition: instance.Condition) == 0) continue;
-            warnings.Add($"{instance.Path}: added {gyaml} to {target} as a new actor with "
+            ulong hash = AddCopy(modId, target, new ActorPlacement { Gyaml = gyaml }, instance.Transform, instance.Path,
+                instance.Key, instance.Parameters, used, additions, changes, collision, null, warnings,
+                instance.Chosen, condition: instance.Condition);
+            if (hash == 0) continue;
+            string? own = OwnActors.IdOf(instance.Scene);
+            if (own is not null) ownPlaced[hash] = ownActors[own];
+            warnings.Add($"{instance.Path}: added {(own is null ? gyaml : $"your actor {own}")} to {target} as a new actor with "
                 + (instance.Parameters is { Count: > 0 } ? "your parameters. " : "default settings. ")
                 + (!kinds.ContainsKey(gyaml)
                     ? "No map in the dump places this actor, so it may not work."

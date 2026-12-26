@@ -23,7 +23,7 @@ internal partial class ActorInspector : EditorInspectorPlugin
     static IEnumerable<Node> Actors(GodotObject? shown) => shown switch
     {
         null => [],
-        Node node => ActorSettings.IsPlaced(node) ? [node] : [],
+        Node node => ActorSettings.IsPlaced(node) || ActorSettings.OwnIdOf(node) is not null ? [node] : [],
         _ when shown.GetClass() == "MultiNodeEdit" =>
             EditorInterface.Singleton.GetSelection().GetSelectedNodes().Where(ActorSettings.IsPlaced),
         _ => [],
@@ -100,7 +100,7 @@ internal partial class ActorInspectorPanel : VBoxContainer, ISerializationListen
     }
 
     // A change may rebuild the control it came from, so that waits for the change to finish.
-    void Later()
+    internal void Later()
     {
         if (_refreshing) return;
         _refreshing = true;
@@ -135,7 +135,7 @@ internal partial class ActorInspectorPanel : VBoxContainer, ISerializationListen
             var rows = new VBoxContainer();
             fold.AddChild(rows);
             AddChild(fold);
-            foreach (var field in section) rows.AddChild(field.Note.Length > 0 ? Note(field) : Editor(field));
+            foreach (var field in section) rows.AddChild(field.Note.Length > 0 ? Note(field) : field.Press is not null ? new ActorButton(_settings, field) : Editor(field));
         }
         if (IsNodeReady()) _editors.ForEach(Update);
     }
