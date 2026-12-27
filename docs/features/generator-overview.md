@@ -3,7 +3,7 @@
 `ocarina-forge-godot` reads a dump and writes a Godot 4.7 project.
 Models, materials, textures, and Hyrule Field are native scenes and resources.
 The user edits those in Godot.
-The OcarinaForge dock can package saved placement transform edits as a Longshot mod.
+Godot's Project > Export packages saved placement transform edits as a Longshot mod.
 Forge does not launch the game.
 
 This builds on the viewer in [godot-spike.md](../godot-spike.md) (PR #78).

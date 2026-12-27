@@ -43,9 +43,11 @@ public sealed class GoldenExportTests : IDisposable
         var first = Folder(full);
         results.Add(("full", said + Given() + Files(first)));
 
-        // A second export into the same folder writes the same.
+        // A second export into the same folder makes the same, so it writes no file again.
+        var written = Written(full);
         Assert.Equal(said, await Export(mods, "--remove-actors", "--copy-collision"));
         Assert.Equal(Files(first), Files(Folder(full)));
+        Assert.Equal(written, Written(full));
 
         // As one package.
         string package = Path.Combine(_root.Path, "golden.lsmod");
@@ -186,6 +188,9 @@ public sealed class GoldenExportTests : IDisposable
     static List<(string Path, byte[] Data)> Folder(string folder) => [.. Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories)
         .Select(file => (Path: Path.GetRelativePath(folder, file).Replace('\\', '/'), Data: File.ReadAllBytes(file)))
         .OrderBy(file => file.Path, StringComparer.Ordinal)];
+
+    static List<(string File, DateTime Written)> Written(string folder) => [.. Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories)
+        .Order(StringComparer.Ordinal).Select(file => (file, File.GetLastWriteTimeUtc(file)))];
 
     /// <summary>A package's files, in the order it has them.</summary>
     static List<(string Path, byte[] Data)> Zip(string package)

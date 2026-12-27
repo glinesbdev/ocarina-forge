@@ -46,6 +46,7 @@ public partial class MapAddDock : VBoxContainer
     /// <summary>The scene on screen when the import began.</summary>
     string _shown = "";
     /// <summary>Waiting for the editor to scan the new files before it opens one.</summary>
+    // (Empty too when there is none: that is how it comes back after the scripts are built.)
     string? _opening;
     /// <summary>What to say once it is open.</summary>
     string _added = "";
@@ -57,7 +58,7 @@ public partial class MapAddDock : VBoxContainer
     Button? _make;
     Label? _newNote;
 
-    public bool Busy => Import?.Busy == true || _opening is not null;
+    public bool Busy => Import?.Busy == true || _opening is { Length: > 0 };
 
     static string ProjectDir => ProjectSettings.GlobalizePath("res://");
 
@@ -166,15 +167,15 @@ public partial class MapAddDock : VBoxContainer
         _make = new Button
         {
             Name = "Make", Text = "Make new map", Disabled = true,
-            TooltipText = "Adds the new map to this project and imports it. Turn on Share new maps before you share a mod "
-                + "with it.",
+            TooltipText = "Adds the new map to this project and imports it. Turn on Share New Maps in Project > Export before you "
+                + "share a mod with it.",
         };
         _make.Pressed += MakeNewMap;
         page.AddChild(_make);
         _newNote = new Label
         {
             Name = "NewNote", AutowrapMode = TextServer.AutowrapMode.WordSmart, CustomMinimumSize = new Vector2(180, 0),
-            Text = "Turn on Share new maps before you share a mod with a new map. Without it, the mod holds copies of the game's files.",
+            Text = "Turn on Share New Maps in Project > Export before you share a mod with a new map. Without it, the mod holds copies of the game's files.",
         };
         page.AddChild(_newNote);
         _newFrom.Pressed += () => { if (_newFrom.ItemCount == 0) ListSources(); };
@@ -617,7 +618,7 @@ public partial class MapAddDock : VBoxContainer
     public override void _Process(double delta)
     {
         // The text that says so is drawn first, as the editor stops while a map opens.
-        if (_opening is not null && _said-- <= 0 && !EditorInterface.Singleton.GetResourceFilesystem().IsScanning())
+        if (_opening is { Length: > 0 } && _said-- <= 0 && !EditorInterface.Singleton.GetResourceFilesystem().IsScanning())
         {
             string scene = _opening;
             _opening = null;

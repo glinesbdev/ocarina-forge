@@ -32,15 +32,22 @@ public static class LongshotManifest
         return game ? Json : Toml;
     }
 
+    public const string FirstVersion = "0.1.0";
+
+    /// <summary>Longshot takes three whole numbers from 0 to 65535, without zeros in front.</summary>
+    public static bool ValidVersion(string version) => version.Split('.') is { Length: 3 } parts
+        && parts.All(part => ushort.TryParse(part, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out ushort number)
+            && part == number.ToString(System.Globalization.CultureInfo.InvariantCulture));
+
     /// <summary>
     /// The manifest of a mod that only changes files has no code and asks for nothing. A texture pack, or a mod with
     /// the content module Forge writes, says so.
     /// </summary>
-    public static byte[] New(string format, string id, string name, ModManifest? needs = null)
+    public static byte[] New(string format, string id, string name, ModManifest? needs = null, string version = FirstVersion)
     {
         var values = new Dictionary<string, object>
         {
-            ["id"] = id, ["name"] = name, ["version"] = "0.1.0",
+            ["id"] = id, ["name"] = name, ["version"] = version,
         };
         if (needs?.Content is { } module || needs?.Entry is not null)
         {

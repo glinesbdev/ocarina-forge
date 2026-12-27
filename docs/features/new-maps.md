@@ -1,7 +1,7 @@
 # New maps
 
 Under **Add maps from the dump**, **New map** makes a map of your own from one of the game's and imports it like any map.
-To share a mod with a new map, turn on **Share new maps** in the OcarinaForge dock: the mod then holds none of the game's files ([Sharing a new map](#new-maps), below).
+To share a mod with a new map, turn on **Share New Maps** in the [export preset](export.md#the-longshot-mod-preset): the mod then holds none of the game's files ([Sharing a new map](#new-maps), below).
 With it off, as it is unless you turn it on, the map exports as copies of the game's files: **never share that mod.**
 
 1. Give it a name, such as Forge Woods.
@@ -12,7 +12,7 @@ With it off, as it is unless you turn it on, the map exports as copies of the ga
    The map is imported as **Add maps** imports one, with the same bar, **Cancel** and undo, and opened.
    The map list shows it by its name in the game, such as `Zz01 Forge Woods`.
 4. Edit it like any map: move, remove, copy, place prefabs and the asset library's actors.
-   Pieces the game bakes collision for need **Copy baked collision** to be solid.
+   Pieces the game bakes collision for need **Copy Baked Collision** in the export preset to be solid.
 5. Lead an exit to it ([Exits and start points](exits-and-start-points.md#exits-and-start-points)): in another map, select an exit or press **Add exit**, and choose the new map in the Inspector under **Leads to (child)** or **Leads to (adult)**.
    For a copy, leave its start point as it is.
    For a blank map, first press **Add start point** in the new map, stand it on what you built and name it, such as `Start_FromForest`.
@@ -20,7 +20,7 @@ With it off, as it is unless you turn it on, the map exports as copies of the ga
    The start points the map was made with (`Market_Entrance`, `EntrancePos`) stand where the game's map has them, with nothing built there, so choose none of them as they are.
    A blank map keeps its shell's exits, so there is a way out: move one into what you built and point it where you like.
    Its trigger (the box the player walks into, `Trigger_...` under the exit) moves with it; check that the box reaches the floor there.
-6. **Export Longshot Mod…** to a profile's `mods` folder, with **Use game files where patches cannot** on.
+6. [Export the mod](export.md) to a profile's `mods` folder, with **Use Game Files Where Patches Cannot** on.
    The Output panel says once for each new map whether the mod holds copies of the game's files.
 
 **Names.**
@@ -118,7 +118,7 @@ The files are not named one by one in the Output panel.
 Without game files, for a package, or for a build that reads `mod.json`, the new maps, their changes and their start points are left out, with one warning.
 
 **Sharing a new map.**
-With **Share new maps** on in the OcarinaForge dock (`shareNewMaps` in `.ocarina/project.json`, off unless turned on), the mod holds none of the game's files: Longshot makes each one on the player's PC from their own game.
+With **Share New Maps** on in the [export preset](export.md#the-longshot-mod-preset) (off unless turned on), the mod holds none of the game's files: Longshot makes each one on the player's PC from their own game.
 It needs Longshot v4.2.0 or later.
 The export then writes:
 

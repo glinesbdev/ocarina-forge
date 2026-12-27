@@ -2,12 +2,12 @@
 
 - Actors/KokiriForest/Obj/Obj_Tree_a1/Nest: added inside an actor. A mod cannot add parts to an actor.
 - Actors/KokiriForest/Obj/LooseMesh: a mesh on its own is not an actor and is not exported. Copy the whole actor that has it.
-- Actors/KokiriForest/Obj/TheCopy: the actor it copies has collision baked into its map, so the copy has none. Turn on "Copy baked collision" to give it the same.
-- Obj_Tree_a1: its collision is baked into the map and stays where it was. Turn on "Move baked collision" to take it along.
-- Obj_Post_502: its collision is baked into the map and stays where it was. Turn on "Move baked collision" to take it along.
+- Actors/KokiriForest/Obj/TheCopy: the actor it copies has collision baked into its map, so the copy has none. Turn on Copy Baked Collision in Project > Export to give it the same.
+- Obj_Tree_a1: its collision is baked into the map and stays where it was. Turn on Move Baked Collision in Project > Export to take it along.
+- Obj_Post_502: its collision is baked into the map and stays where it was. Turn on Move Baked Collision in Project > Export to take it along.
 - Actors/KokiriForest/Obj/Visitor: copied from Home_Child into KokiriForest_Child with its parameters. The game's links and rails are not copied.
 - Actors/KokiriForest/Obj/LongTable: it is scaled unevenly (2, 1, 1). Its box may not fit it in the game: scale the mesh itself, or every axis the same.
-- Actors/Prefab_Shed/Fixtures/Obj_Post_c000000000000002: the actor it copies has collision baked into its map, so the copy has none. Turn on "Copy baked collision" to give it the same.
+- Actors/Prefab_Shed/Fixtures/Obj_Post_c000000000000002: the actor it copies has collision baked into its map, so the copy has none. Turn on Copy Baked Collision in Project > Export to give it the same.
 - Added 6 prefab parts to Banc/Home/Zz01_GoldenWoods_Child_Static.bcett.byml, Banc/KokiriForest/KokiriForest_Child_Static.bcett.byml, Banc/Market/Zz02_GoldenPool_Child_Static.bcett.byml, with 3 of the game's links and the logic groups Common_Lamp_1a. Parts that depend on story flags: 1 (Home_IsLit). Whether they work in this map is not checked.
 - Banc/KokiriForest/KokiriForest_Child_Static.bcett.byml: the mod removes 2 actors from the game: Obj_Tree x2.
 - Banc/KokiriForest/KokiriForest_Child_Static.bcett.byml: removed actor 0x00000000000000a3 (Obj_Tree) is named by 1 other placements and 0 AI groups. What they do without it is not checked.
@@ -26,7 +26,7 @@
 - Cutscenes: the game reads their events, lines and placements as it starts, so start it again after an export.
 - mod/characters: changes to actors are not exported, because Use game files where patches cannot is off. They are written as a changed copy of the game's behaviour tree.
 - Actors/KokiriForest/Obj/TheCopy: shown by the flag No_Such_Flag, which neither the game nor this mod has. Declare it under Project flags, unless another mod adds it.
-- Banc/KokiriForest/KokiriForest_Child_Static.bcett.byml: 3 new placements stay in the map's static layer with no row in its baked collision, because they are linked or grouped with its placements. The rest of the layer is not affected, but a piece with a model may not show or be solid there without a row: if one does not, turn on "Copy baked collision".
+- Banc/KokiriForest/KokiriForest_Child_Static.bcett.byml: 3 new placements stay in the map's static layer with no row in its baked collision, because they are linked or grouped with its placements. The rest of the layer is not affected, but a piece with a model may not show or be solid there without a row: if one does not, turn on Copy Baked Collision in Project > Export.
 - New maps (Zz01_GoldenWoods_Child ("Golden Woods", a copy of Home_Child), Zz02_GoldenPool_Child ("Golden Pool", a blank map of Market_Child)) are not exported: a new map is made of copies of the game's files, so it needs "Use game files where patches cannot" on and a mod folder for a current Longshot build, not a package. The rest of the mod is exported.
 - The start point the player arrives at by default is moved in KokiriForest_Child, so the mod's patch writes that map's list of start points anew. One that a mod higher in Longshot's list adds to the same map is lost: put this mod above it.
 - looks/Obj_Pot_A_01.json: your mesh is left out: Obj_Pot_A_01's model has no part with vertices on a single bone to copy the mesh's from.

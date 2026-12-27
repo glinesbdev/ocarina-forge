@@ -169,7 +169,7 @@ They are made with Godot's own animation tools; Forge adds only what Godot lacks
 
 The list shows each clip's length, whether it loops, and two marks: **not a clip the game plays** (it is left out of the mod) and **from the game's** (not to share).
 
-**In an export** (Export Longshot Mod…, a current build's mods folder), for each actor with clips: Forge rebuilds the actor's skeleton in the game's bone names and rest pose (read from the dump, mapped from the Godot names by their place), keeps each clip's bone tracks, and writes them with Godot's glTF exporter.
+**In an export** (a current build's mods folder), for each actor with clips: Forge rebuilds the actor's skeleton in the game's bone names and rest pose (read from the dump, mapped from the Godot names by their place), keeps each clip's bone tracks, and writes them with Godot's glTF exporter.
 Longshot's builder (`mod anim`, the one the Scripts tab uses, or one Forge finds that has the command) writes the game's animation files from that glTF: `anims/<actor>.loop.anim.bfres` for the looping clips and `anims/<actor>.anim.bfres` for the rest.
 The file holds only your curves and bone names.
 Forge reads each file back and warns of a clip or a bone it lacks.

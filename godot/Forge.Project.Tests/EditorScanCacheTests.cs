@@ -80,6 +80,9 @@ public sealed class EditorScanCacheTests : IDisposable
         foreach (string kind in new[] { ".tscn", ".tres", ".res" })
             Assert.Contains(noted.Keys, path => path.EndsWith(kind, StringComparison.Ordinal));
 
+        // (the add-on makes it at its first start, after the editor has looked for files)
+        Assert.True(ExportPreset.MakeOnce(project));
+
         // With Forge's list, then with none, where the editor reads every file itself.
         await GodotRun.Passes(project, "--import");
         var used = Lines(cache);

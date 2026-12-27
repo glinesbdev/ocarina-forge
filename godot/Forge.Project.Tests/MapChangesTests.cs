@@ -463,7 +463,7 @@ public sealed class MapChangesTests
             Assert.Equal([3f, 0, 0], CompoundFixture.Position(taken, 1));
             // A copy of it goes without unless that is asked for.
             Assert.Equal(bake.Length, taken.Length);
-            Assert.Contains("so the copy has none. Turn on \"Copy baked collision\"", log);
+            Assert.Contains("so the copy has none. Turn on Copy Baked Collision in Project > Export", log);
             Assert.Contains("Moved the baked collision of 1 actor.", log);
             Assert.Contains("Changed files of the game are in the mod as patches", log);
             Assert.DoesNotContain("do not share this mod", log);

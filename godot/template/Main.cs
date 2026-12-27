@@ -141,7 +141,7 @@ public partial class Main : Node3D
             try
             {
                 var result = LongshotExport.Export(project, output,
-                    args.GetValueOrDefault("mod-id") ?? LongshotPackage.DefaultId(project),
+                    args.GetValueOrDefault("mod-id") ?? ExportOptions.ModId(project),
                     args.ContainsKey("remove-actors") ? true : null,
                     args.ContainsKey("keep-collision") ? false : null,
                     args.ContainsKey("patches-only") ? false : null,
@@ -151,6 +151,7 @@ public partial class Main : Node3D
                 GD.Print($"exported {result.TextLines} text lines in {result.Languages} languages");
                 GD.Print($"exported {result.ModFiles} files from the mod folder");
                 if (result.Wrote) GD.Print($"wrote {result.Output}");
+                if (result.Files is { } files) GD.Print(files.ToString());
                 GetTree().Quit(0);
             }
             catch (Exception ex)

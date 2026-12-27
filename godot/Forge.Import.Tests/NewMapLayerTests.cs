@@ -15,6 +15,24 @@ public sealed class NewMapLayerTests : IDisposable
     const string Box = "Game/VolumeStatsAABB/Town_Child.game__VolumeStatsAABB.bgyml";
     const string NewName = "Zz01_Square_Child";
 
+    [Fact]
+    public void KeepsWhatItUnpacksWhileAskedToAndGivesEachReaderItsOwn()
+    {
+        const string file = "Game/Kept.bin";
+        Write(file, [1, 2, 3]);
+        var dump = DumpFolder.Open(_dump).WithNewMaps([new NewMapSource(NewName, "Town_Child", Blank: false)]);
+        byte[] made = dump.Read($"Banc/Town/{NewName}_Static.bcett.byml.zs");
+        using (dump.KeepReads())
+        {
+            dump.Read(file)[0] = 9;
+            Write(file, [7, 8, 9]);
+            Assert.Equal([1, 2, 3], dump.Read(file));
+            for (int time = 0; time < 2; time++) Assert.Equal(made, dump.Read($"Banc/Town/{NewName}_Static.bcett.byml.zs"));
+            Assert.Throws<ImportException>(() => dump.Read("Game/Missing.bin"));
+        }
+        Assert.Equal([7, 8, 9], dump.Read(file));
+    }
+
     readonly string _root = Path.Combine(Path.GetTempPath(), "forge-newmap-" + Guid.NewGuid().ToString("N"));
     readonly string _dump;
 

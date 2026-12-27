@@ -255,9 +255,20 @@ public static class ActorLooks
     /// animations move (each clip's tracks) and the bones its components name (any value under a key with <c>Bone</c> in
     /// it, through each component file's <c>$parent</c> chain), each only when the actor's own model has it (Longshot
     /// does not count a bone the game already does without). Null when the actor's own model is not known, as Longshot
-    /// then lets any model through.
+    /// then lets any model through. Kept for the session, as reading every animation of an actor takes a second or two.
     /// </summary>
     public static (IReadOnlySet<string> Moved, IReadOnlySet<string> Named)? UsedBones(DumpFolder dump, string actor)
+    {
+        lock (Used)
+            if (Used.TryGetValue((dump.Root, actor), out var known)) return known;
+        var found = FindUsedBones(dump, actor);
+        lock (Used) Used[(dump.Root, actor)] = found;
+        return found;
+    }
+
+    static readonly Dictionary<(string Dump, string Actor), (IReadOnlySet<string> Moved, IReadOnlySet<string> Named)?> Used = [];
+
+    static (IReadOnlySet<string> Moved, IReadOnlySet<string> Named)? FindUsedBones(DumpFolder dump, string actor)
     {
         var notes = new List<string>();
         var own = ModelLocator.Find(dump, actor, notes);
