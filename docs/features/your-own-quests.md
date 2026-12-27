@@ -1,9 +1,7 @@
 # Your own quests
 
-**Preview.**
-A quest written by hand in the same form was played on 2026-12-25 (Longshot nightly-1947): it was in the game's quest log, a conversation moved it through its steps to its end, and after a load it was complete again.
-No quest made in Forge has been seen in the game yet.
-What was checked, and how, is [at the end](#what-was-checked).
+Seen in the game on 2026-12-27 (Longshot nightly-1947): two quests made in Forge, from their first step to the end, over saves and loads.
+What was checked, how, and what is still Preview, is [at the end](#what-was-checked).
 
 A quest of your own is in **Threads of Time**, the game's quest log, with a title and steps.
 Each step says what has happened and what Link is to do next.
@@ -126,7 +124,8 @@ A game begun before the mod was there stays where it is, if it has been played f
 - **Outside the game** (December 2026): a quest of three steps and a conversation that begins, moves and ends it were exported from a project with the game's data, accepted by `mod check` of nightly-1947, and compared with the mod above.
 - The script was run against a made-up game: a save and a load at each step, a load of an older save, a finished quest, and a game that does not move it.
 - **In the game** (owner, 2026-12-27, nightly-1947), with a mod made in Forge: two small quests from their first step to the end, each on a row of its own in the log and with nothing over one another on the tapestry; moved by conversations and by rules in Blocks; an actor there from a step on; and a load at a step in between, after which the rule of that step does not run again.
-- **Not seen in the game:** one of the story's kind, one that a script of your own moves, and a new game that starts elsewhere.
+- A new game that starts elsewhere (the same day): a start point in Kokiri Forest, with a mod that skips the opening's scenes; an older save stayed where it was.
+- **Preview, not seen in the game:** a quest of the story's kind, one that a script of your own moves, a new game that starts in another map, and one after the whole opening.
 
 How the game keeps a quest: [formats/quests.md](../formats/quests.md).
 Code: `Forge.Project/OwnQuest.cs` (the file), `OwnQuests.cs`, `OwnQuestCheck.cs` (what is wrong, in words), `OwnQuestExport.cs`, `OwnQuestScript.cs`, `OwnQuestUsers.cs` (what asks for one, and follows its name), `Blocks.Quests.cs` (its blocks), `NewGame.cs`; in `addons/ocarina_forge`, `QuestInspector.cs`, `NewQuestDialog.cs`, `NewGameInspector.cs` and `files/quest.gd`.

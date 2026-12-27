@@ -26,9 +26,9 @@ One whose file cannot be read has a red mark in the list of open documents, and 
 | **A line of text** | Somebody says it. Name nobody, and it is the character Link talks to |
 | **A question with answers** | It is asked, and Link has 2 to 4 answers. Each answer is a way of its own, side by side |
 | **The first time, and after that** | Goes one way the first time and another way every time after. It is kept with the save |
-| **One way or another, by a flag or a quest** | Goes one way while a flag of your mod's or an on/off flag of the game's is on, another way while it is off. It can go by a [quest of your own](your-own-quests.md) instead: not begun, before, at or after a step, or done (Preview) |
+| **One way or another, by a flag or a quest** | Goes one way while a flag of your mod's or an on/off flag of the game's is on, another way while it is off. It can go by a [quest of your own](your-own-quests.md) instead: not begun, before, at or after a step, or done (seen in the game: at a step, and done) |
 | **A flag to turn on or off** | Turns a [flag](flags.md) of your mod's on or off |
-| **A quest to move on** | Takes [a quest of your own](your-own-quests.md) to a step, or ends it (Preview) |
+| **A quest to move on** | Takes [a quest of your own](your-own-quests.md) to a step, or ends it |
 | **An item for Link** | Link gets it, holds it up and reads its text, as the game's own characters give things |
 | **A cutscene, which ends it** | The conversation is over, and a [cutscene](cutscenes.md) of your mod's plays |
 | **Go on at another step** | Goes on at the step you choose: back to the question, say |

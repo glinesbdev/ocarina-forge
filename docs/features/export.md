@@ -22,7 +22,7 @@ When something has to be set first, it opens the export window and says what.
 
 ## The Longshot Mod preset
 
-Preview: the export writes the files it wrote before, but the window and the button have not been used by the owner yet.
+Used by the owner on 2026-12-27, the window and the button, and what they exported was played (Longshot nightly-1947).
 
 | Option | What it is |
 | --- | --- |
