@@ -53,7 +53,7 @@ What does not fit is said on the right as you type it, and marked on the card.
 - **A question** has 2 to 4 answers: the game has no box for more.
   The button that goes back chooses the last answer, so make that the "no".
 - **An item** is one that Link's bag has a place for, as in the list.
-  [Your own items](your-own-items.md) come first there (Preview: one given by a conversation is not seen in the game yet).
+  [Your own items](your-own-items.md) come first there (one given by a conversation was seen in the game on 2026-12-27).
   One that is gone or cannot be made is said at the step, and an export leaves the conversation out until you choose another.
   What is in a bottle cannot be given: nothing says which bottle.
   A few items make the game save by itself, and that is said.
@@ -163,7 +163,8 @@ Two mods that give the same character of the game's a conversation are: the late
 - The script was run against a made-up game: starting, refusing, the end, a cutscene after it, a map left in the middle, and the save.
 - The step of a line, the step of a question and the row are of the kind a hand-made test mod had that the owner played.
 - In the game (owner, 2026-12-26, nightly-1947): the box opened with the right name, each answer went its way, a long answer among three, the item was held up, the cutscene followed, the "first time" was kept over a save, quitting and a load, and a Blocks rule started one with nobody there.
-- **Not seen in the game:** a quest moved or asked for by a step made in Forge, an item of your own, one of the game's characters saying one, and whether one that starts by itself does so in every part of a big map.
+- In the game (owner, 2026-12-27, nightly-1947): conversations that ask for a quest's step, move it on and give an item of your own.
+- **Not seen in the game:** one of the game's characters saying one, and whether one that starts by itself does so in every part of a big map.
 
 Code: `Forge.Project/OwnTalk.cs` (the file and its steps), `OwnTalkGraph.cs`, `OwnTalkCheck.cs` (what is wrong, in words), `OwnTalkFlow.cs` (the event flow), `OwnTalkExport.cs`, `OwnTalkCharacters.cs` (the game's characters), `OwnTalkScript.cs`, `OwnTalkCards.cs`, `OwnTalkUsers.cs` (what asks for one, and follows its name), `Blocks.Talks.cs` (its blocks), `OwnEvents.cs` (shared with the cutscenes); in `addons/ocarina_forge`, `DialogWorkspace.Own.cs`, `DialogWorkspace.OwnFields.cs`, `NewTalkDialog.cs` and `files/talk.gd`.
 Tests: `OwnTalkTests.cs` (what is exported, and the script), `OwnTalkFilesTests.cs`, `TalkBlocksTests.cs` (its blocks), and `OwnTalkWorkspaceTests.cs`, which makes, changes, renames and deletes one in a headless editor.

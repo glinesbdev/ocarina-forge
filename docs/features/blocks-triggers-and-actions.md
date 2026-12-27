@@ -53,7 +53,7 @@
   The rule is made all the same, and the rest of it works.
   Forge writes `mod/src/talks.generated.ts` when a rule names one.
   A conversation that gets [another name](your-own-conversations.md#rename-and-delete) in FileSystem has it in your rules too.
-- **Blocks: your own quests** (**Preview**: run in Longshot's fake game, not in a game yet).
+- **Blocks: your own quests** (**Preview**; [what a game showed](blocks.md)).
   They are [the quests you make](your-own-quests.md); the game's own are not told of here.
   Quest and step are chosen from lists, with the words a conversation uses, and never typed.
   - **When a quest gets to a step** [one of yours, or **any quest**] [a step, **Done**, or any step]: whether a conversation, a script or another rule moved it.

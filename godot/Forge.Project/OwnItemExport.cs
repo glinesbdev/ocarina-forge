@@ -222,7 +222,7 @@ sealed class OwnItemPart : IModPart
             OwnItemExport.Module(mod.Dump, mod.ProjectDir, mod.Manifest.IdOr(mod.Id), items, mod.Files, mod.Warnings));
         mod.Manifest = OwnItemExport.Keep(mod.Manifest, mod.Warnings, [OwnItemExport.Permission], items.Count == 1 ? $"Your item {items.Keys.First()}" : "What Link has of your items");
         if (items.Values.Where(own => !OwnItemFacter.Read(mod.Dump, own.From).Seen).Select(own => own.Id).ToList() is { Count: > 0 } unseen)
-            mod.Warnings.Add($"Preview: {string.Join(", ", unseen)}: only an item made from Item_Boomerang was seen to work in the game so far.");
+            mod.Warnings.Add($"Preview: {string.Join(", ", unseen)}: no item made from the same one of the game's was seen in the game yet.");
         foreach (var own in items.Values)
             if (OwnItemFacter.Read(mod.Dump, own.From).CannotBeUsed is { } why) mod.Warnings.Add($"{own.Id}: {why}");
         if (items.Keys.Where(id => OwnItemEdits.Read(mod.ProjectDir, id).Bag == OwnItemEdits.OwnSquare

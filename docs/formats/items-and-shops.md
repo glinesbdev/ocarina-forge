@@ -56,6 +56,8 @@ The shop asks for the text `<ActorName>_ShopCaption`, which only things a shop o
 The shopkeeper's placement names them by `Links` called `ForSale`, eight for each.
 What stands on the shelf is that placement's actor, and what is bought is the list's: a change of the goods changes both.
 
+**What Link has already** the shop does not sell him again when it is a thing he does not count: it says that he has no room for it (a mod's copy of `Item_Boomerang`, seen 2026-12-27).
+
 **In the save**, `Shop_SoldNum.<shopkeeper>.<number>` counts what was bought of each shelf.
 It stays when the goods are others, so with a stock, what is put in the place of something Link bought can be sold out from the start.
 That it is compared with `StockNum` is how the numbers read, and was not looked for in the game's code.

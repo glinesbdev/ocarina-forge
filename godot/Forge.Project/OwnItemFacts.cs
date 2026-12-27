@@ -14,7 +14,7 @@ namespace OcarinaForge.Project;
 /// <param name="OwnSquare">Whether a copy can have a square to itself: only the items Link uses can.</param>
 /// <param name="UsedUp">Using it takes one away. The game finds what to take out by the button, which knows only its own item, so a copy cannot be used.</param>
 /// <param name="GivesItself">Its file says by name what Link gets, so a copy has to say its own.</param>
-/// <param name="Seen">A copy of it was seen working in the game.</param>
+/// <param name="Seen">A copy of it was seen in the game.</param>
 public sealed record OwnItemFacts(string From, string? Problem, string Name, string Description, string GetMessage, int BuyPrice, int SellPrice,
     int? Carry, string CarriedIn, bool OwnSquare, bool UsedUp, bool GivesItself, bool Seen)
 {
@@ -34,6 +34,9 @@ public static class OwnItemFacter
 
     /// <summary>The lists of <see cref="Squares"/> an own item can be in: what Link uses, and what he collects.</summary>
     const string Used = "ItemArray", Collected = "CollectArray";
+
+    /// <summary>The items a copy was seen of in the game: one Link throws, one he uses up and one he only has.</summary>
+    static readonly HashSet<string> SeenCopied = ["Item_Boomerang", "Item_Bomb", "Item_Token_Gerudo"];
 
     static readonly Dictionary<(string Dump, string Item), OwnItemFacts> Known = [];
     static readonly Dictionary<string, Dictionary<string, string>> KnownTexts = [];
@@ -72,7 +75,7 @@ public static class OwnItemFacter
         return new OwnItemFacts(from, null, NameOf(dump, from), Text(dump, from, "Caption"), Text(dump, from, "GetMessage"),
             Whole(row.GetValueOrDefault("BuyingPrice")), Whole(row.GetValueOrDefault("SellingPrice")), carry > 0 ? carry : null, bag, list == Used,
             list == Used && row.GetValueOrDefault("PouchStockable") is true,
-            content?.GetValueOrDefault("PouchActor") is string { Length: > 0 }, from == "Item_Boomerang");
+            content?.GetValueOrDefault("PouchActor") is string { Length: > 0 }, SeenCopied.Contains(from));
     }
 
     /// <summary>What of Link's a thing is by its name in the bag, or null for one he only has.</summary>

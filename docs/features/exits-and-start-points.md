@@ -83,7 +83,7 @@ When you move one of the game's start points far away, move the exit of the same
 
 A moved or added start point goes into the mod as a patch of the game's table (`patches/00-new-maps/Banc/BancBasedResource/StartPos.byml.zs.json`), in a folder or a package, with **Use game files where patches cannot** on or off.
 Two mods that add start points both work, in the same map too, as long as their names differ.
-Preview: a start point from this patch has not been seen in the game yet.
+Seen in the game on 2026-12-27 (Longshot nightly-1947): Link arrives at added start points of a new map and of Kokiri Forest from this patch.
 
 - A mod with the whole table in its `romfs/`, as Forge wrote before, takes the place of the patches of mods above it in Longshot's list: the export names such a mod.
 - **The start point the player arrives at by default** is the one with no name.

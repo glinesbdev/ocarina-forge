@@ -2,8 +2,9 @@
 
 What a shopkeeper of the game sells, what it costs and how many there are, changed in the Inspector.
 
-**What was seen in the game** (2026-12-25 and 2026-12-26, Longshot nightly-1947), with a mod written by hand that holds the same lines: [an item of your own](your-own-items.md) made from the boomerang, on a shelf of the Kokiri shop, sold for 30 rupees.
-**Preview:** the rest is not seen in the game yet: a price or a stock alone, other goods of the game's on a shelf, an item no shop of the game sells, and any other shop.
+**What was seen in the game** (2026-12-25 to 2026-12-27, Longshot nightly-1947), in the Kokiri shop: [items of your own](your-own-items.md) on a shelf, with a price and a stock that sells out and stays so after a load, words of your own at a sale, and another price for the game's Deku Shield.
+Link cannot buy an item of yours that he has and does not count, such as one made from the boomerang: the shop says that he has no room for it.
+**Preview:** the rest is not seen in the game yet: other goods of the game's on a shelf, an item no shop of the game sells, and any other shop.
 
 ## Changing one
 
