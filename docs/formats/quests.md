@@ -27,6 +27,8 @@ The step's flag is read by its value, the MurmurHash3 of the step's name: a mod'
 **When the log opens.**
 Two Bool flags open it to the player: `UI_IsFinishChallengeMenuOpenEvent`, which the flow `Goto_HyruleCastle` sets at its entry `KokiriForest_ArriveLostWood`, and `UI_IsOpenChallengeMenuOnce`, which no flow sets.
 With both on, a new game could open it (seen 2026-12-25).
+Without a mod the player gets it later than that entry: after the talk with the owl in Hyrule Field (owner, 2026-12-27).
+What turns the second flag on is not known.
 
 ## What Forge writes
 

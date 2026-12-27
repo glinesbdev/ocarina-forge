@@ -35,7 +35,7 @@ Every change is one step to undo.
 
 ### Before the log is open
 
-**In a new game the player cannot open Threads of Time until the story opens it**, a little after the talk with the Great Deku Tree, as Link first comes to the Lost Woods.
+**In a new game the player cannot open Threads of Time until the story opens it**: after the Great Deku Tree is beaten, once Link has talked with the owl in Hyrule Field.
 Until then your quest moves on all the same, and shows once the log opens.
 Tick **Opens the quest log** when yours can begin before that.
 The log then has the game's own quests in it too.
