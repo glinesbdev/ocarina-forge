@@ -2,7 +2,7 @@ namespace OcarinaForge.Project;
 
 public static partial class ModParts
 {
-    static readonly IModPart[] Items = [new DataEditsPart()];
+    static readonly IModPart[] Items = [new DataEditsPart(), new OwnItemPart(), new ShopPart()];
 }
 
 /// <summary>The game's data files the author edited (<c>mod/data</c>).</summary>

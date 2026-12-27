@@ -52,6 +52,10 @@ public sealed class ModFilesTests : IDisposable
     [InlineData("res://mod/characters/Npc_Mido.edit.json", ModFileKind.Character, "Npc_Mido")]
     [InlineData("looks/Npc_Mido.json", ModFileKind.Look, "Npc_Mido")]
     [InlineData("actors/PaleWolf/actor.json", ModFileKind.Actor, "PaleWolf")]
+    [InlineData("items/MoonDisc/item.json", ModFileKind.Item, "MoonDisc")]
+    [InlineData("mod/quests/LostSword.json", ModFileKind.Quest, "LostSword")]
+    [InlineData("mod/shops/Npc_Zz_Shop.json", ModFileKind.Shop, "Npc_Zz_Shop")]
+    [InlineData("mod/shops/zz shop.json", ModFileKind.TextFile, "shops/zz shop.json")]
     [InlineData("prefabs/lonlon-house.json", ModFileKind.Prefab, "lonlon-house")]
     [InlineData("mod/flags.json", ModFileKind.Flags, "flags.json")]
     [InlineData("mod/texts.json", ModFileKind.Texts, "texts.json")]
@@ -71,7 +75,7 @@ public sealed class ModFilesTests : IDisposable
     {
         var file = ModFiles.Of(path)!;
         Assert.Equal((kind, name), (file.Kind, file.Name));
-        Assert.StartsWith(path.Contains("mod/") ? "mod/" : kind == ModFileKind.Look ? "looks/" : kind == ModFileKind.Actor ? "actors/" : "prefabs/", file.Path);
+        Assert.StartsWith(path.Contains("mod/") ? "mod/" : kind == ModFileKind.Look ? "looks/" : kind == ModFileKind.Actor ? "actors/" : kind == ModFileKind.Item ? "items/" : "prefabs/", file.Path);
     }
 
     [Theory]

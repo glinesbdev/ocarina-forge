@@ -33,7 +33,7 @@ internal partial class ModFileWatch : Node
     const int Most = 20, IconsAtOnce = 5;
 
     static readonly string[] Folders = [ModOverlay.Folder, $"{ModOverlay.Folder}/{Conversations.Folder}",
-        $"{ModOverlay.Folder}/{OwnTalks.Folder}",
+        $"{ModOverlay.Folder}/{OwnTalks.Folder}", $"{ModOverlay.Folder}/{ModFiles.Quests}", $"{ModOverlay.Folder}/{Shops.Folder}",
         $"{ModOverlay.Folder}/{CharacterEdits.Folder}", $"{ModOverlay.Folder}/{ModScripts.Folder}", ActorLooks.Folder, PrefabRecipes.Folder];
 
     /// <summary>What Forge's editors keep out of sight, but another program can change too.</summary>
@@ -47,6 +47,74 @@ internal partial class ModFileWatch : Node
     readonly Queue<string> _plain = new();
     double _waited;
     bool _first = true, _iconsDone, _scanned;
+
+    const string Itself = "forge_mod_file_watch";
+
+    public static ModFileWatch? Current => EditorInterface.Singleton.GetBaseControl().GetTree()?.GetFirstNodeInGroup(Itself) as ModFileWatch;
+
+    public override void _EnterTree() => AddToGroup(Itself);
+
+    // ---- what the rows in the Inspector change (FileSettings)
+
+    /// <summary>The files changed there, each as the last change, undo or redo left it.</summary>
+    readonly Dictionary<string, string> _put = new(StringComparer.Ordinal);
+
+    /// <summary>A change of the author's in the Inspector left a file with this text.</summary>
+    internal void Keep(string path, string text) => _put[path] = text;
+
+    /// <summary>Undoes or redoes such a change, unless something else has written the file since: that is not to be lost.</summary>
+    /// <param name="path">Below the project's folder.</param>
+    public void Put(string path, string text)
+    {
+        string disk = Path.Combine(ProjectSettings.GlobalizePath("res://"), path);
+        try
+        {
+            // (a shop without changes has no file: it is kept here as an empty text)
+            string now = Text(disk);
+            bool kept = _put.TryGetValue(path, out string? known);
+            if (now.Length == 0 && known is not "") { Tell($"{path} is not there any more, so nothing was undone in it."); return; }
+            if (kept && now != known)
+            {
+                Tell($"{path} was changed by something else since, so it is left as it is.");
+                return;
+            }
+            RunJournal.Writing(disk);
+            if (text.Length == 0) File.Delete(disk);
+            else
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(disk)!);
+                File.WriteAllText(disk, text);
+            }
+            Keep(path, text);
+            // (a placed shopkeeper shows the rows of a file too)
+            foreach (var rows in Users(this).OfType<FieldsPanel>()) rows.Later();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Tell($"{path}: {ex.Message}"); }
+    }
+
+    static string Text(string disk) => File.Exists(disk) ? File.ReadAllText(disk) : "";
+
+    /// <summary>
+    /// Makes a change to a file as one step to undo. Steps of one name right after each other are one: a number that is
+    /// dragged, a text that is typed. The file may come with the change, or go with it.
+    /// </summary>
+    /// <param name="path">Below the project's folder.</param>
+    /// <param name="change">Writes the file, by the part of Forge that owns it.</param>
+    /// <exception cref="InvalidOperationException">It cannot be, and why.</exception>
+    internal static void Step(EditorUndoRedoManager? undo, string action, string path, Action change)
+    {
+        if (undo is null || Current is not { } watch) return;
+        string disk = Path.Combine(ProjectSettings.GlobalizePath("res://"), path), before = Text(disk);
+        try { change(); }
+        catch (Exception ex) when (ex is InvalidDataException or IOException or UnauthorizedAccessException) { throw new InvalidOperationException(ex.Message, ex); }
+        string after = Text(disk);
+        if (after == before) return;
+        undo.CreateAction(action, UndoRedo.MergeMode.Ends, watch);
+        undo.AddDoMethod(watch, MethodName.Put, path, after);
+        undo.AddUndoMethod(watch, MethodName.Put, path, before);
+        watch.Keep(path, after);
+        undo.CommitAction(execute: false);
+    }
 
     public static IEnumerable<IModFileUser> Users(Node from) => from.GetTree().GetNodesInGroup(Group).OfType<IModFileUser>();
 
@@ -104,10 +172,11 @@ internal partial class ModFileWatch : Node
         }
         foreach (string path in OutOfSight)
             if (new FileInfo(Path.Combine(project, path)) is { Exists: true } file) now["res://" + path] = (file.LastWriteTimeUtc, file.Length);
-        if (new DirectoryInfo(Path.Combine(project, OwnActors.Folder)) is { Exists: true } actors)
-            foreach (var actor in actors.EnumerateDirectories())
-                if (new FileInfo(Path.Combine(actor.FullName, OwnActors.File)) is { Exists: true } file)
-                    now[$"res://{OwnActors.Folder}/{actor.Name}/{OwnActors.File}"] = (file.LastWriteTimeUtc, file.Length);
+        foreach (var (folder, name) in new[] { (OwnActors.Folder, OwnActors.File), (OwnItems.Folder, OwnItems.File) })
+            if (new DirectoryInfo(Path.Combine(project, folder)) is { Exists: true } all)
+                foreach (var own in all.EnumerateDirectories())
+                    if (new FileInfo(Path.Combine(own.FullName, name)) is { Exists: true } file)
+                        now[$"res://{folder}/{own.Name}/{name}"] = (file.LastWriteTimeUtc, file.Length);
         if (newFolder || untold.Count > Most) files.Scan();
         else foreach (string path in untold) files.UpdateFile(path);
 
@@ -142,7 +211,7 @@ internal partial class ModFileWatch : Node
                 files.Scan();
                 return;
             }
-            foreach (string folder in new[] { ModOverlay.Folder, ActorLooks.Folder, PrefabRecipes.Folder, OwnActors.Folder }) Enqueue(files.GetFilesystemPath($"res://{folder}/"));
+            foreach (string folder in new[] { ModOverlay.Folder, ActorLooks.Folder, PrefabRecipes.Folder, OwnActors.Folder, OwnItems.Folder }) Enqueue(files.GetFilesystemPath($"res://{folder}/"));
             _iconsDone = true;
             if (_plain.Count == 0) settings.SetProjectMetadata(section, key, true);
         }
@@ -183,7 +252,8 @@ internal partial class ModFileWatch : Node
     {
         foreach (var user in Users(this)) user.ModFileChanged(path);
         if (path.EndsWith(".json", StringComparison.Ordinal) && ResourceLoader.HasCached(path) && ResourceLoader.GetCachedRef(path) is Json held) Renew(held);
-        // What the Inspector says of the file is read again.
-        if (EditorInterface.Singleton.GetInspector().GetEditedObject() is Resource shown && shown.ResourcePath == path) shown.NotifyPropertyListChanged();
+        // What the Inspector says of the file is read again. (Rows to change there see to that themselves, or a text being typed would be lost.)
+        if (EditorInterface.Singleton.GetInspector().GetEditedObject() is Resource shown && shown.ResourcePath == path
+            && !Users(this).OfType<FileFieldsPanel>().Any(rows => rows.Shows(path))) shown.NotifyPropertyListChanged();
     }
 }

@@ -106,6 +106,21 @@ public sealed class ModFilesDockTests : IDisposable
     }
 
     [GodotFact]
+    public async Task AFileWithRowsIsEditedInTheInspectorAndEachChangeIsAStepToUndo()
+    {
+        Make(Rows);
+        OwnItems.Set(Project, "MoonDisc", OwnItems.From, "Item_Boomerang");
+        OwnItems.Set(Project, "MoonDisc", "price", 40);
+
+        string log = await GodotRun.Checks(Project, "FILES");
+
+        Assert.True(Errors(log).Length == 0, string.Join('\n', Errors(log)));
+        Assert.Contains("the end", log);
+        // What something else wrote is what is left.
+        Assert.Equal("{ \"from\": \"Item_Bomb\" }", File.ReadAllText(OwnItems.Disk(Project, "MoonDisc", OwnItems.File)));
+    }
+
+    [GodotFact]
     public async Task TheFilesAreThereWhileTheProjectsCodeIsNotBuilt()
     {
         Make(Lists[..Lists.IndexOf("func run", StringComparison.Ordinal)] + """
@@ -139,6 +154,7 @@ public sealed class ModFilesDockTests : IDisposable
             "mod/src/a.js", "mod/src/a.cjs", "mod/src/deep/a.ts", "mod/lib/a.ts", "mod/src/blocks-main.generated.ts", "mod/src/blocks-helpers.generated.ts", "mod/src/cutscenes.generated.ts",
             "mod/src/cutscenes-player.generated.tsx", "mod/flags.json", "mod/texts.json", "mod/deep/flags.json", "mod/mod.toml", "mod/README.md", "mod/notes/a.txt", "mod/a.png", "mod/a",
             "actors/Wolf/actor.json", "actors/pale_wolf/actor.json", "actors/actor.json", "actors/Wolf/deep/actor.json", "actors/Wolf/other.json", "mod/actors/Wolf/actor.json",
+            "items/Disc/item.json", "items/moon_disc/item.json", "items/Disc/actor.json", "items/Disc/icon.png", "mod/quests/Lost.json", "mod/quests/lost_sword.json", "mod/quests/deep/Lost.json", "quests/Lost.json", "mod/shops/Npc_Zz_Shop.json", "mod/shops/zz_shop.json", "mod/shops/Npc_Zz-Shop.json", "mod/shops/deep/Shop.json", "shops/Shop.json",
             "looks/A.json", "looks/A/b.png", "looks/deep/A.json", "prefabs/A.json", "prefabs/A.txt", "scenes/a.ts", "README.md", "mod.ts", "maps/a.json", "addons/ocarina_forge/a.toml",
         ];
         File.WriteAllLines(Path.Combine(Project, "expected.txt"), paths.Select(path => $"{path} {(ModFiles.Of(path) is { } file ? ModFiles.ClassOf(file) : "")}"));
@@ -798,6 +814,71 @@ public sealed class ModFilesDockTests : IDisposable
         """;
 
     /// <summary>Opens a file of each kind with the mouse and the keyboard, and reads what came up and what the Inspector says.</summary>
+    const string Rows = """
+        const DISC = "res://items/MoonDisc/item.json"
+
+        func on_disk():
+        	return JSON.parse_string(FileAccess.get_file_as_string(PROJECT + "/items/MoonDisc/item.json"))
+
+        func field():
+        	for node in walk(EditorInterface.get_inspector()):
+        		if node is EditorProperty and node.label == "Name":
+        			return walk(node).filter(func(part): return part is LineEdit)[0]
+        	return null
+
+        func type(text):
+        	field().text = text
+        	field().text_changed.emit(text)
+        	await wait(5)
+
+        func run():
+        	EditorInterface.set_main_screen_editor("3D")
+        	await wait(5)
+        	var three = screen()
+        	await double_click(DISC)
+        	expect("it leaves the 3D view for " + screen(), screen() == three)
+        	# (a first start gives the files their icons a few at a time)
+        	var until = Time.get_ticks_msec() + 20000
+        	while not item(DISC).get_icon(0).resource_path.ends_with("/files/item.svg") and Time.get_ticks_msec() < until:
+        		await wait(5)
+        	expect("it has no icon of its own", item(DISC).get_icon(0).resource_path.ends_with("/files/item.svg"))
+        	await bring_up("Inspector")
+        	expect("it has no row for its name", field() != null)
+        	expect("it has the button of a file with an editor", not says(EditorInterface.get_inspector(), "Open in"))
+        	var history = EditorInterface.get_editor_undo_redo().get_history_undo_redo(EditorUndoRedoManager.GLOBAL_HISTORY)
+
+        	# A space is there before the word that follows it.
+        	field().grab_focus()
+        	await type("Moon")
+        	await type("Moon ")
+        	expect("the space is gone: \"%s\"" % field().text, field().text == "Moon ")
+        	await type("Moon Plate")
+        	expect("the name is not kept: %s" % on_disk(), on_disk().get("name") == "Moon Plate" and on_disk()["price"] == 40)
+        	expect("the step has another name: " + history.get_current_action_name(), history.get_current_action_name() == "Change name: MoonDisc")
+        	history.undo()
+        	await wait(5)
+        	expect("one undo does not take the name out: %s" % on_disk(), not on_disk().has("name") and on_disk()["price"] == 40)
+        	# (not given one, it is called by its folder's name)
+        	expect("the row shows \"%s\" after it" % field().text, field().text == "Moon Disc")
+        	history.redo()
+        	await wait(5)
+        	expect("redo does not bring it back: %s" % on_disk(), on_disk().get("name") == "Moon Plate" and field().text == "Moon Plate")
+
+        	# Something else writes the file: it is shown, and an undo leaves it.
+        	field().release_focus()
+        	var other = FileAccess.open(PROJECT + "/items/MoonDisc/item.json", FileAccess.WRITE)
+        	other.store_string("{ \"from\": \"Item_Bomb\" }")
+        	other.close()
+        	await get_tree().create_timer(1.5).timeout
+        	await wait(5)
+        	expect("the row still shows \"%s\"" % field().text, field().text == "Moon Disc")
+        	history.undo()
+        	await wait(5)
+        	expect("nothing says that it was changed by something else", told("changed by something else"))
+        	print("FILES the end")
+
+        """;
+
     const string Opens = """
         func rows():
         	return walk(EditorInterface.get_inspector()).filter(func(node): return (node is EditorProperty or node.get_class() in ["EditorInspectorCategory", "EditorInspectorSection"] or node is Button and node.text == "Add Metadata") and node.is_visible_in_tree()).size()

@@ -20,15 +20,15 @@ public partial class OcarinaPlugin
     ModFileMenu? _create;
     OwnActorFiles? _actors;
 
-    /// <summary>The main screen now and the one before it, and the frame it changed in.</summary>
-    string _screen = "", _screenBefore = "";
+    /// <summary>The main screen now and the one before it, and the frame it changed in. Godot starts with 3D and does not say so.</summary>
+    string _screen = "3D", _screenBefore = "3D";
     ulong _screenFrame;
 
     void StartFiles(string projectDir)
     {
         // An earlier Forge hides the folder again when it opens the project.
         ModFiles.Show(projectDir);
-        AddInspectorPlugin(_files = new ModFileInspector());
+        AddInspectorPlugin(_files = new ModFileInspector { UndoRedo = GetUndoRedo() });
         AddChild(_watch = new ModFileWatch { Name = "ModFileWatch" });
         AddChild(_moves = new ModFileMoves { Name = "ModFileMoves" });
         AddChild(_actors = new OwnActorFiles { Name = "OwnActorFiles" });
@@ -54,13 +54,14 @@ public partial class OcarinaPlugin
 
     public override bool _Handles(GodotObject? @object) => _dialog is not null
         && ModFileInspector.FileOf(@object)?.Kind is ModFileKind.Conversation or ModFileKind.Talk or ModFileKind.Texts or ModFileKind.Flags or ModFileKind.Prefab
-            or ModFileKind.Actor;
+            or ModFileKind.Actor or ModFileKind.Item or ModFileKind.Quest or ModFileKind.Shop;
 
     public override void _Edit(GodotObject? @object)
     {
         if (ModFileInspector.FileOf(@object) is not { } file) return;
-        // Godot has brought up this plugin's tab for it. A file that opens in a dock leaves the author where they were.
-        string back = file.Kind is ModFileKind.Flags or ModFileKind.Prefab && _screenFrame == Engine.GetProcessFrames() ? _screenBefore : "";
+        // Godot has brought up this plugin's tab for it. A file that opens in a dock or in the Inspector leaves the author where they were.
+        string back = file.Kind is ModFileKind.Flags or ModFileKind.Prefab or ModFileKind.Item or ModFileKind.Quest or ModFileKind.Shop
+            && _screenFrame == Engine.GetProcessFrames() ? _screenBefore : "";
         // (later: Godot is still at work bringing the tab up)
         Callable.From(() => OpenFile(file, back)).CallDeferred();
     }

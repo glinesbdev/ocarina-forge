@@ -4,39 +4,6 @@ using OcarinaForge.Project;
 
 namespace OcarinaForge.Generated;
 
-/// <summary>One line of a section of the Inspector: a property, or a remark.</summary>
-/// <param name="Section">The section's title.</param>
-/// <param name="Name">The property's name within its section.</param>
-internal sealed record ActorField(string Section, string Name, string Label, string Tip)
-{
-    public Variant.Type Type { get; init; } = Variant.Type.String;
-    public PropertyHint Hint { get; init; }
-    public string HintText { get; init; } = "";
-    public Func<Variant> Get { get; init; } = () => default;
-    /// <summary>Changes it, or is null when it can only be read.</summary>
-    public Action<Variant>? Set { get; init; }
-    /// <summary>Goes back to the game's value.</summary>
-    public Action? Revert { get; init; }
-    /// <summary>Whether it differs from the game's value.</summary>
-    public Func<bool> Changed { get; init; } = () => false;
-    /// <summary>The values of a list, in groups with a heading each.</summary>
-    public IReadOnlyList<(string Heading, IReadOnlyList<string> Values)>? Choices { get; init; }
-    /// <summary>It names a flag, so the box offers them.</summary>
-    public bool Flag { get; init; }
-    /// <summary>A remark, or a warning, in place of a property.</summary>
-    public string Note { get; init; } = "";
-    public bool Warning { get; init; }
-    /// <summary>It is a button with the label on it, in place of a property. Given what was chosen from its menu, if it has one.</summary>
-    public Action<string>? Press { get; init; }
-    public IReadOnlyList<string> Menu { get; init; } = [];
-
-    public string Path => $"{Section}/{Name}";
-
-    /// <summary>A text that can only be read. It may be longer than the Inspector is wide, so its tooltip has it whole.</summary>
-    public static ActorField Fixed(string section, string name, string label, string text, string tip) =>
-        new(section, name, label, $"{text}\n{tip}") { Get = () => text };
-}
-
 /// <summary>
 /// What the Inspector shows of the selected placed actors, and how each value changes. Every value is read from and
 /// written to the actors' metadata, which the scene saves and <see cref="MapEdits"/> exports, through the scene's undo
@@ -44,7 +11,7 @@ internal sealed record ActorField(string Section, string Name, string Label, str
 /// </summary>
 /// <remarks>Godot's property editors ask it for the values, so it is an object of Godot's.</remarks>
 [Tool]
-public partial class ActorSettings : RefCounted
+public partial class ActorSettings : FieldSettings
 {
     const string About = "Actor", Contents = "Contents", Condition = "Condition", Connections = "Connections";
 
@@ -52,17 +19,10 @@ public partial class ActorSettings : RefCounted
     const int AsInGame = 0, WhileOn = 1, WhileOff = 2, Always = 3;
 
     readonly List<PlacedActor> _actors = [];
-    // Why the last change of a section was not made. The next one clears it.
-    readonly Dictionary<string, string> _refused = new(StringComparer.Ordinal);
-    Dictionary<string, ActorField> _fields = new(StringComparer.Ordinal);
     ActorMaps? _maps;
     string _problem = "";
     // "While flag is on" was chosen with no flag named yet, which the metadata cannot hold.
     int? _waiting;
-
-    internal EditorUndoRedoManager? UndoRedo { get; set; }
-
-    internal IEnumerable<ActorField> Fields => _fields.Values;
 
     /// <summary>Whether a node is something a map places: an actor, one of the author's props, or a building's part.</summary>
     internal static bool IsPlaced(Node node)
@@ -87,55 +47,30 @@ public partial class ActorSettings : RefCounted
     }
 
     /// <summary>Reads the actors' metadata again. False when a node is gone.</summary>
-    internal bool Read()
+    internal override bool Read()
     {
         if (_own is not null) return ReadOwn();
         if (_actors.Count == 0 || _actors.Any(actor => !IsInstanceValid(actor.Node) || !actor.Node.IsInsideTree())) return false;
         foreach (var actor in _actors) actor.Forget();
-        var fields = new List<ActorField>();
+        var fields = new List<InspectorField>();
         AddActor(fields);
         // Actors of one kind have the same contents and parameters to set.
         bool alike = _maps is not null
             && _actors.All(actor => actor.Gyaml == First.Gyaml && actor.Ages.SequenceEqual(First.Ages));
         var covered = alike ? AddContents(fields) : [];
+        AddShop(fields);
         AddCondition(fields);
         AddConnections(fields);
         if (alike) foreach (string age in First.Ages) AddParameters(fields, age, covered);
-        _fields = fields.ToDictionary(field => field.Path, StringComparer.Ordinal);
+        Show(fields);
         return true;
     }
 
     PlacedActor First => _actors[0];
 
-    public override Variant _Get(StringName property) =>
-        _fields.TryGetValue(property.ToString(), out var field) ? field.Get() : default;
-
-    public override bool _PropertyCanRevert(StringName property) =>
-        _fields.TryGetValue(property.ToString(), out var field) && field.Revert is not null && field.Changed();
-
-    /// <summary>No value stands for the game's: each actor, and each age, goes back to its own (<see cref="Change"/>).</summary>
-    public override Variant _PropertyGetRevert(StringName property) => default;
-
-    /// <summary>A property editor's new value. None at all is what its revert arrow gives.</summary>
-    internal void Change(string path, Variant value)
-    {
-        if (!_fields.TryGetValue(path, out var field)) return;
-        _refused.Remove(field.Section);
-        try
-        {
-            // An empty node field says the same as the arrow: what was set here goes.
-            if (value.VariantType == Variant.Type.Nil) field.Revert?.Invoke();
-            else field.Set?.Invoke(value);
-        }
-        catch (InvalidOperationException ex)
-        {
-            _refused[field.Section] = ex.Message;
-        }
-    }
-
     // ---- Actor
 
-    void AddActor(List<ActorField> fields)
+    void AddActor(List<InspectorField> fields)
     {
         if (_actors.Count > 1)
         {
@@ -158,8 +93,8 @@ public partial class ActorSettings : RefCounted
             fields.Add(Note(About, "dump", "The game dump cannot be read, so contents and parameters are not shown.",
                 warning: true) with { Tip = _problem });
 
-        static ActorField Shown(string name, string label, string text, string tip) =>
-            ActorField.Fixed(About, name, label, text, tip);
+        static InspectorField Shown(string name, string label, string text, string tip) =>
+            InspectorField.Fixed(About, name, label, text, tip);
 
         string Placement(string age)
         {
@@ -174,18 +109,10 @@ public partial class ActorSettings : RefCounted
 
     static string File(string bank) => bank[(bank.LastIndexOf('/') + 1)..].Split('.')[0];
 
-    static ActorField Note(string section, string name, string text, bool warning = false) =>
-        new(section, name, "", "") { Note = text, Warning = warning };
-
-    void AddRefused(List<ActorField> fields, string section)
-    {
-        if (_refused.TryGetValue(section, out string? why)) fields.Add(Note(section, "refused", why, warning: true));
-    }
-
     // ---- Contents
 
     /// <summary>What the actors hold or drop, chosen from what the game's actors do. Returns the parameters it covers.</summary>
-    HashSet<string> AddContents(List<ActorField> fields)
+    HashSet<string> AddContents(List<InspectorField> fields)
     {
         var contents = ActorInspectorData.Contents(_maps!.Dump);
         string gyaml = First.Gyaml;
@@ -197,11 +124,12 @@ public partial class ActorSettings : RefCounted
             string current = held.GetValueOrDefault(key) as string ?? "";
             bool holds = key == DropContents.Actor;
             var (own, others) = contents.Choices(gyaml, key);
-            fields.Add(new ActorField(Contents, holds ? "holds" : "drops_from", holds ? "Holds" : "Drops from", holds
+            fields.Add(new InspectorField(Contents, holds ? "holds" : "drops_from", holds ? "Holds" : "Drops from", holds
                 ? "The one thing it holds or drops: an item, rupees, a key. What this kind of actor holds in the game is listed first."
                 : "The table it picks a drop from. Those this kind of actor uses in the game are listed first.")
             {
-                Choices = [("", own), ("Other actors use", others), ("The game's pickups", contents.Pickups(gyaml, key))],
+                Choices = [("", own), (ItemChoices.Yours, holds ? ItemChoices.Own(Project) : []), ("Other actors use", others), ("The game's pickups", contents.Pickups(gyaml, key)),
+                    (ItemChoices.Games, holds && DropContents.IsChest(gyaml) ? [.. ItemChoices.Game(_maps.Dump).Except(own).Except(others)] : [])],
                 Get = () => First.Held(First.Ages[0]).GetValueOrDefault(key) as string ?? "",
                 Set = value => Write("Change contents", (actor, age) =>
                     contents.Choose(actor.Held(age), key, value.AsString())),
@@ -214,10 +142,13 @@ public partial class ActorSettings : RefCounted
                 fields.Add(Note(Contents, "chest_only", $"Only chests hold {current} in the game. The export drops a pickup of it instead: the "
                     + "game's own where it has one (Obj_Rupee_Red for TBox_Rupee_Red), else a copy of the fire arrow's "
                     + "pickup that gives it, which Longshot makes as the game starts."));
+            if (holds && ItemChoices.Problem(_maps.Dump, Project, current) is { } missing) fields.Add(Note(Contents, "own_item", missing, warning: true));
+            else if (holds && OwnItems.IdOf(current) is not null && !DropContents.IsChest(gyaml))
+                fields.Add(Note(Contents, "own_item", "What it drops is a pickup that looks like your item and gives it, which Longshot makes as the game starts."));
             if (holds && contents.PlaysScenes(gyaml))
             {
                 covered.Add(DropContents.Scene);
-                fields.Add(new ActorField(Contents, "opening_scene", "Opening scene",
+                fields.Add(new InspectorField(Contents, "opening_scene", "Opening scene",
                     "The scene it plays as it is opened, which may set the item's story flags. None gives the item without one.")
                 {
                     Choices = [("", [NoScene, .. contents.Scenes(current)])],
@@ -241,10 +172,10 @@ public partial class ActorSettings : RefCounted
 
     // ---- Condition
 
-    void AddCondition(List<ActorField> fields)
+    void AddCondition(List<InspectorField> fields)
     {
         bool game = _actors.Any(actor => !actor.New);
-        fields.Add(new ActorField(Condition, "shown", "Shown", game
+        fields.Add(new InspectorField(Condition, "shown", "Shown", game
             ? "When the actor is there. \"As in the game\" leaves it the game's own condition."
             : "When the actor is there. A new one is always there unless you say otherwise.")
         {
@@ -256,7 +187,7 @@ public partial class ActorSettings : RefCounted
             Revert = () => { _waiting = null; Forget(); },
             Changed = () => _waiting is not null || _actors.Any(actor => actor.Node.HasMeta(PrefabPlacer.PresenceMeta)),
         });
-        fields.Add(new ActorField(Condition, "flag", "Flag",
+        fields.Add(new InspectorField(Condition, "flag", "Flag",
             "The flag it waits for: one of your project's, or any on/off flag of the game by its name.")
         {
             Flag = true,
@@ -274,7 +205,7 @@ public partial class ActorSettings : RefCounted
             {
                 string text = said.Select(item => item.Text).Distinct().Count() == 1 ? said[0].Text
                     : string.Join(", ", said.Select(item => $"{Title(item.Age)}: {item.Text}"));
-                fields.Add(ActorField.Fixed(Condition, "in_the_game", "In the game", text, First.New
+                fields.Add(InspectorField.Fixed(Condition, "in_the_game", "In the game", text, First.New
                     ? "When the game shows the actor this one is made from. The new one does not take it over by itself."
                     : "When the game shows this actor."));
             }
@@ -343,7 +274,7 @@ public partial class ActorSettings : RefCounted
 
     // ---- Connections
 
-    void AddConnections(List<ActorField> fields)
+    void AddConnections(List<InspectorField> fields)
     {
         if (_actors.Count == 1)
         {
@@ -363,13 +294,13 @@ public partial class ActorSettings : RefCounted
             fields.Add(Note(Connections, $"warning_{number++}", warning, warning: true));
     }
 
-    ActorField Reference(string name, string label, int index, string meta, string type, string tip)
+    InspectorField Reference(string name, string label, int index, string meta, string type, string tip)
     {
         string held = Paths(First.Node, meta).ElementAtOrDefault(index) ?? "";
         var reached = held.Length > 0 ? First.Node.GetNodeOrNull(held) : null;
         // A node field shows nothing for a node that is gone, so what is kept is shown as text, to clear or correct.
         bool broken = held.Length > 0 && reached is null;
-        return new ActorField(Connections, index == 0 ? name : $"{name}_{index + 1}", index == 0 ? label : $"{label} ({index + 1})", tip)
+        return new InspectorField(Connections, index == 0 ? name : $"{name}_{index + 1}", index == 0 ? label : $"{label} ({index + 1})", tip)
         {
             Type = broken ? Variant.Type.String : Variant.Type.Object,
             Hint = broken ? PropertyHint.None : PropertyHint.NodeType, HintText = broken ? "" : type,
@@ -478,7 +409,7 @@ public partial class ActorSettings : RefCounted
 
     // ---- Parameters
 
-    void AddParameters(List<ActorField> fields, string age, HashSet<string> covered)
+    void AddParameters(List<InspectorField> fields, string age, HashSet<string> covered)
     {
         string section = age.Length == 0 ? "Parameters" : $"{Title(age)} parameters";
         var game = First.Game(age);
@@ -511,7 +442,7 @@ public partial class ActorSettings : RefCounted
             if (type == Variant.Type.Nil) return;
             // With its age, or a change of the child's and one of the adult's right after it would be one step to undo.
             string action = age.Length == 0 ? $"Set {name}" : $"Set {age} {name}";
-            fields.Add(new ActorField(section, name, name.Capitalize(), declared?.Enum is null
+            fields.Add(new InspectorField(section, name, name.Capitalize(), declared?.Enum is null
                 ? $"The game calls it {name}." : $"The game calls it {name}. It is one of a list whose names the dump does not have.")
             {
                 Type = type, Hint = hint, HintText = text,

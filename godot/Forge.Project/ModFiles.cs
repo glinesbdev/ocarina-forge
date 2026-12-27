@@ -13,6 +13,12 @@ public enum ModFileKind
     Look,
     /// <summary>What is different of an actor of the author's own: its scene.</summary>
     Actor,
+    /// <summary>An item of the author's own: the Inspector.</summary>
+    Item,
+    /// <summary>A quest of the author's own: the Inspector.</summary>
+    Quest,
+    /// <summary>Changes to what one of the game's shops sells: the Inspector.</summary>
+    Shop,
     Script,
     /// <summary>A script Forge makes from the mod's blocks: the Scripts tab's Blocks.</summary>
     Blocks,
@@ -51,7 +57,10 @@ public static class ModFiles
     public static readonly string[] Hidden = ["patches", DataEdits.Folder, "romfs", "textures", MusicPart.Folder];
 
     /// <summary>The folders of <c>mod/</c> that Forge's editors write, which are never hidden.</summary>
-    static readonly string[] Shown = [ModScripts.Folder, Conversations.Folder, CharacterEdits.Folder, OwnTalks.Folder];
+    static readonly string[] Shown = [ModScripts.Folder, Conversations.Folder, CharacterEdits.Folder, OwnTalks.Folder, Quests, Shops.Folder];
+
+    /// <summary>The author's own quests, in <c>mod/</c>: <c>&lt;id&gt;.json</c> each.</summary>
+    public const string Quests = "quests";
 
     /// <summary>What Godot itself takes for text.</summary>
     static readonly string[] Texts = [".json", ".md", ".txt", ".toml", ".cfg", ".ini", ".log", ".yml", ".yaml", ".xml"];
@@ -79,6 +88,7 @@ public static class ModFiles
             if (parts[0] == PrefabRecipes.Folder) return Is(ModFileKind.Prefab, name);
         }
         if (parts is [OwnActors.Folder, var actor, OwnActors.File] && OwnIds.Valid(actor)) return Is(ModFileKind.Actor, actor);
+        if (parts is [OwnItems.Folder, var item, OwnItems.File] && OwnIds.Valid(item)) return Is(ModFileKind.Item, item);
         if (parts[0] != ModOverlay.Folder || parts.Length < 2) return null;
         if (parts.Length == 2)
             switch (file)
@@ -91,6 +101,8 @@ public static class ModFiles
             if (parts[1] == Conversations.Folder && file.EndsWith(Conversations.Suffix, StringComparison.Ordinal))
                 return Is(ModFileKind.Conversation, file[..^Conversations.Suffix.Length]);
             if (OwnTalks.IdOf(string.Join('/', parts[1..])) is { } talk) return Is(ModFileKind.Talk, talk);
+            if (Shops.IdOf(string.Join('/', parts[1..])) is { } shop) return Is(ModFileKind.Shop, shop);
+            if (parts[1] == Quests && ending == ".json" && OwnIds.Valid(file[..^ending.Length])) return Is(ModFileKind.Quest, file[..^ending.Length]);
             if (parts[1] == CharacterEdits.Folder && file.EndsWith(CharacterEdits.Suffix, StringComparison.Ordinal))
                 return Is(ModFileKind.Character, file[..^CharacterEdits.Suffix.Length]);
             if (parts[1] == ModScripts.Folder && file is Blocks.Generated or Blocks.GeneratedHelpers) return Is(ModFileKind.Blocks, file);
@@ -107,6 +119,7 @@ public static class ModFiles
         ModFileKind.Texts => "Game texts",
         ModFileKind.Character or ModFileKind.Look => "Character",
         ModFileKind.Actor => "3D",
+        ModFileKind.Item or ModFileKind.Quest or ModFileKind.Shop => "Inspector",
         ModFileKind.Blocks => "Blocks",
         ModFileKind.Cutscenes => "Cutscenes",
         ModFileKind.Flags => "Flags",

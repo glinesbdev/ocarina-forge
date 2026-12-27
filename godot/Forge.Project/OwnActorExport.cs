@@ -94,10 +94,10 @@ public static class OwnActorExport
             // Its name.
             string? kept = ActorLooks.Row(dump, "ActorInfo", own.From)?.GetValueOrDefault("ActorName") as string;
             if (own.Name.Length > 0 && facts.Named is null) LeftOut("its name", $"the player never reads the name of a copy of {own.From}");
-            else if (own.Name.Length > 0 && facts.Named == OwnActorNaming.Character) fields.Add($"name: {Quote(own.Name)}");
+            else if (own.Name.Length > 0 && facts.Named == OwnActorNaming.Character) fields.Add($"name: {OwnItemExport.Said(own.Name)}");
             else if (own.Name.Length > 0)
             {
-                after.Add($"ownActorText({{ file: {Quote(OwnActorFacter.EnemyFile)}, label: {Quote(game + "_Name")}, text: {Quote(own.Name)} }});");
+                after.Add($"ownActorText({{ file: {Quote(OwnActorFacter.EnemyFile)}, label: {Quote(game + "_Name")}, text: {OwnItemExport.Said(own.Name)} }});");
                 // (the row of a variant names the enemy it is a variant of, and its copy's would too)
                 if (kept is not null && kept != own.From) Set(rows, "ActorInfo", "ActorName", game);
             }
@@ -129,7 +129,7 @@ public static class OwnActorExport
 
             if (edits.Drops.Length > 0)
                 if (facts.DropItems is not { } items) LeftOut("what it drops", $"{own.From} has no list of drops of its own to change");
-                else if (edits.Drops != OwnActorEdits.Nothing && Dropped(dump, edits.Drops) is { } no) LeftOut("what it drops", no);
+                else if (edits.Drops != OwnActorEdits.Nothing && Dropped(dump, projectDir, edits.Drops) is { } no) LeftOut("what it drops", no);
                 else
                 {
                     for (int item = 0; item < items; item++)
@@ -137,7 +137,7 @@ public static class OwnActorExport
                     if (edits.Drops != OwnActorEdits.Nothing)
                     {
                         string item = facts.DropsAt + "/0/";
-                        Set(components, "Drop", item + "DropActorName", $"Work/Actor/{edits.Drops}.engine__actor__ActorParam.gyml");
+                        Set(components, "Drop", item + "DropActorName", $"Work/Actor/{(OwnItems.IdOf(edits.Drops) is { } mine ? OwnItemDrops.PickupName(projectDir, modId, mine) : edits.Drops)}.engine__actor__ActorParam.gyml");
                         Set(components, "Drop", item + "DropCreateCount", edits.DropCount);
                         Set(components, "Drop", item + "Type", edits.Drops.StartsWith("Obj_Rupee_", StringComparison.Ordinal) ? RupeeDrop : ActorDrop);
                     }
@@ -225,7 +225,8 @@ public static class OwnActorExport
             ? $"Longshot changes what a character holds and cannot take all of it away, so it holds what {facts.From} holds" : null;
 
     /// <summary>Why an actor cannot be what another drops, or null.</summary>
-    public static string? Dropped(DumpFolder dump, string actor) => GroundPickups.ChestOnly(actor)
+    public static string? Dropped(DumpFolder dump, string projectDir, string actor) => OwnItems.IdOf(actor) is { } own ? OwnItemExport.Problem(dump, projectDir, own)
+        : GroundPickups.ChestOnly(actor)
         ? $"only chests give {actor} (a placed one can drop it: choose it there, under Contents)"
         : OwnActorFacter.Read(dump, actor).Problem;
 

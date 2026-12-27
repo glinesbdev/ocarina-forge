@@ -86,6 +86,18 @@ public sealed record ModFileSummary(IReadOnlyList<string> Lines, IReadOnlyList<s
                 lines.Add("Open its scene and select its root to change it in the Inspector.");
                 if (!File.Exists(OwnActors.Disk(projectDir, file.Name, file.Name + ".tscn"))) problems.Add(NoScene(file.Name));
                 break;
+            case ModFileKind.Item:
+                var item = OwnItems.Read(projectDir, file.Name);
+                lines.Add($"An item of your own, made from the game's {item.From}. Its name in Forge and in scripts is {file.Name}, as its folder's.");
+                if (item.Name.Length > 0) lines.Add($"The player reads its name as {item.Name}.");
+                break;
+            case ModFileKind.Shop:
+                lines.Add($"Your changes to what the game's shop {file.Name} sells: {Count(Shops.Read(projectDir, file.Name, problems).Count, "of its goods", "of its goods")}. They are the shop's, so "
+                    + "every placement of its shopkeeper has them. You also find them on a shopkeeper placed in a map.");
+                break;
+            case ModFileKind.Quest:
+                lines.Add($"A quest of your own. Its name in Forge and in scripts is {file.Name}, as its file's.");
+                break;
             case ModFileKind.Script:
                 TellScript(projectDir, file, lines, problems);
                 break;
@@ -146,6 +158,9 @@ public sealed record ModFileSummary(IReadOnlyList<string> Lines, IReadOnlyList<s
         else if (folder == OwnTalks.Folder)
             problems.Add($"Forge does not read this file, and an export leaves it out. A conversation of your own is "
                 + $"{ModOverlay.Folder}/{OwnTalks.Folder}/<name>{OwnTalks.Suffix}, directly in that folder: {OwnTalkUsers.NameRule}.");
+        else if (folder == Shops.Folder)
+            problems.Add($"Forge does not read this file, and an export leaves it out. The changes of a shop are "
+                + $"{ModOverlay.Folder}/{Shops.Folder}/<shop>.json, directly in that folder: Forge makes the file as you change a shop on its shopkeeper.");
         else lines.Add(file.Name switch
         {
             LongshotManifest.Toml => "Your own manifest. The mod's copy of it also gets what Forge's parts of the mod need; this file is never changed.",
@@ -156,5 +171,5 @@ public sealed record ModFileSummary(IReadOnlyList<string> Lines, IReadOnlyList<s
         });
     }
 
-    static string Count(int count, string what) => $"{count} {what}{(count == 1 ? "" : "s")}";
+    static string Count(int count, string what, string? many = null) => $"{count} {(count == 1 ? what : many ?? what + "s")}";
 }

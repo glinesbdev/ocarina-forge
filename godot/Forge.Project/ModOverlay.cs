@@ -80,6 +80,7 @@ public static class ModOverlay
             - `flags.json`: the on/off and number flags your mod adds ("Flags" in the dock writes it).
             - `flows/`: your changes to the game's conversations (the Dialog tab writes them).
             - `talks/`: conversations of your own (the Dialog tab writes them).
+            - `quests/`: quests of your own (the Inspector writes them).
             - `characters/`: your changes to what a game character does ("Character" tab, Behaviour section, writes them).
             - `data/`: copies of the game's data files to edit ("Edit a game file" in the dock). The mod gets only what
               you changed.
@@ -142,7 +143,7 @@ public static class ModOverlay
             if (path == ProjectFlags.FileName || path == TextEdits.FileName || (parts.Length == 2 && parts[0] == Conversations.Folder
                     && path.EndsWith(Conversations.Suffix, StringComparison.Ordinal)
                     && Conversations.ValidName(parts[1][..^Conversations.Suffix.Length]))) continue;
-            if (OwnTalks.IdOf(path) is not null) continue;
+            if (OwnTalks.IdOf(path) is not null || Shops.IdOf(path) is not null) continue;
             if (path is LongshotManifest.Toml or LongshotManifest.Json)
             {
                 if (path != format)
