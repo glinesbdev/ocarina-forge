@@ -58,8 +58,8 @@ public static partial class Blocks
         BlockCondition Test(BlockCondition item)
         {
             if (item.IsGroup) return item with { Items = [.. item.Children.Select(Test)] };
-            string arg = item.Subject is "flag" or "item" ? change(item.Arg, new InputUse(item.Subject)) : item.Arg;
-            if (item.Subject is "map" or "age" or "cutscene") return item with { Value = change(item.Value, new InputUse(item.Subject)) };
+            string arg = item.Subject is "flag" or "item" or "world" ? change(item.Arg, new InputUse(item.Subject)) : item.Arg;
+            if (item.Subject is "map" or "age" or "cutscene" or "area") return item with { Value = change(item.Value, new InputUse(item.Subject)) };
             if (BlockValues.SlotOf(item.Subject) is not null) return item with { Value = change(item.Value, new InputUse("worn", item.Subject)) };
             return item with { Arg = arg, Value = NeedsNumber(item.Op) ? change(item.Value, item.Subject is "hearts" or "max-hearts" ? hearts : number) : item.Value };
         }
@@ -83,6 +83,10 @@ public static partial class Blocks
             },
             "link" => action with { Number = change(action.Number, action.Name == "hearts" ? hearts : number) },
             "cutscene" => action with { Name = change(action.Name, new InputUse("cutscene")) },
+            "travel" => action with { Name = change(action.Name, new InputUse("map")) },
+            "navi" => action with { Name = change(action.Name, new InputUse("navi")) },
+            "sound" => action with { Name = change(action.Name, new InputUse("sound")), Number = change(action.Number, number) },
+            "wait" or "message" => action with { Number = change(action.Number, number) },
             "run" => action with { Inputs = action.Inputs?.ToDictionary(entry => entry.Key, entry => change(entry.Value, new InputUse("passed", action.Name + "\n" + entry.Key))) },
             _ => action,
         };
@@ -230,7 +234,10 @@ public static partial class Blocks
     {
         if (InputOf(text) is not { } name || use.Kind == "passed") return text;
         if (row.When.Kind == "function" && FindInput(row, name)?.Value.Trim() is { Length: > 0 } value && InputOf(value) is null) return value;
-        return use.Kind switch { "number" => "1", "age" => "child", _ => "Some_Name" };
+        return use.Kind switch
+        {
+            "number" => "1", "age" => "child", "world" => "openForest", "sound" => "some.ogg", "navi" => GameBlocks.NaviLines[0].Name, _ => "Some_Name",
+        };
     });
 
     /// <summary>What is wrong with the values a row's actions give the functions they run.</summary>
@@ -303,7 +310,7 @@ public static partial class Blocks
 
     static EventField? EventHole(string kind, string hole) => BlockEvents.For(kind).Fields.FirstOrDefault(field => field.Hole == hole);
 
-    static bool LiveNumber(string kind, string hole) => EventHole(kind, hole)?.Number ?? hole is "hearts" or "maxHearts" or "rupees" or "magic";
+    static bool LiveNumber(string kind, string hole) => EventHole(kind, hole)?.Number ?? hole is "hearts" or "maxHearts" or "rupees" or "magic" or "timeOfDay";
 
     /// <summary>Whether a live number counts life points, 4 to one of Link's hearts.</summary>
     static bool LifePoints(string kind, string hole) => EventHole(kind, hole) is not null && hole is "amount" or "life";
@@ -315,6 +322,7 @@ public static partial class Blocks
         "sword" or "shield" or "tunic" or "mask" or "boots" => use.Kind == "item" || use == new InputUse("worn", hole),
         "file" or "source" or "owner" => use.Kind == "actor",
         "map" or "from" => use.Kind == "map",
+        "area" => use.Kind == "area",
         "flag" or "age" or "cutscene" => use.Kind == hole,
         "playing" => use.Kind == "cutscene",
         _ => false,
@@ -335,6 +343,7 @@ public static partial class Blocks
     static string UseWords(InputUse use) => use.Kind switch
     {
         "item" => "an item", "actor" => "an actor's file", "flag" => "a flag", "map" => "a map", "age" => "Link's age", "cutscene" => "a cutscene",
+        "area" => "a trigger area", "world" => "a world state", "navi" => "one of Navi's lines", "sound" => "a sound",
         "worn" => $"Link's {use.Of}", _ => "a number",
     };
 
@@ -348,7 +357,8 @@ public static partial class Blocks
         string words = field.Words.Length > 0 ? field.Words : hole switch
         {
             "value" => "the flag's new value", "previous" => "the flag's value before", "flag" => "the flag", "map" => "the map",
-            "from" => "the map Link came from", "item" => "the item", "count" => "how many", "file" => "the actor's file", "key" => "the actor's key", "cutscene" => kind == "cutscene" ? "the cutscene that ended" : "the cutscene", _ => hole,
+            "from" => "the map Link came from", "item" => "the item", "count" => "how many", "file" => "the actor's file", "key" => "the actor's key", "cutscene" => kind == "cutscene" ? "the cutscene that ended" : "the cutscene", "area" => "the area",
+            "seconds" => "the seconds played", "time" => "the time of day", "save" => "the save's number", _ => hole,
         };
         return !LifePoints(kind, hole) ? words : words + (uses.Any(use => use.Of == "hearts") ? ", in hearts" : ", in life points");
     }
@@ -376,7 +386,7 @@ public static partial class Blocks
         : (double.Parse(hearts.Trim(), System.Globalization.CultureInfo.InvariantCulture) * 4).ToString("R", System.Globalization.CultureInfo.InvariantCulture);
 
     /// <summary>A name as the code has it: a text, or the input the box holds.</summary>
-    static string NameCode(string text) => InputOf(text) is { } name ? InputId(name) : Quote(text.Trim());
+    static string NameCode(string text) => InputOf(text) is { } name ? InputId(name) : OwnCode(text.Trim());
 
     /// <summary>Words for the game's log, with the inputs in them filled in.</summary>
     static string WordsCode(string text) => Regex.IsMatch(text, @"\{\w+\}")
@@ -419,7 +429,7 @@ public static partial class Blocks
             var boxes = MapBoxes(row, (text, _) => InputOf(text) is { } name && InputId(name) == id ? "{" + to + "}" : text);
             return boxes with
             {
-                Then = [.. boxes.Then.Select(action => action.Kind != "log" ? action
+                Then = [.. boxes.Then.Select(action => !HasText(action) ? action
                     : action with { Text = Regex.Replace(action.Text, @"\{(\w+)\}", hole => InputId(hole.Groups[1].Value) == id ? "{" + to + "}" : hole.Value) })],
             };
         }

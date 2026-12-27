@@ -23,7 +23,8 @@ public static partial class Blocks
     [
         "when", "listen", "read", "stat", "magic", "worn", "putOnNow", "ready", "onlyWhile", "held", "setFlag", "giveItem", "takeItem", "putOn", "giveAndPutOn",
         "takeOff", "near", "at", "spawnAt", "actorsByKey", "actorsNear", "changeActors", "showActors", "setWorld", "giveRupees",
-        "changeLink",
+        "changeLink", "wait", "afterPlay", "everyPlay", "whenLoaded", "clock", "atTime", "reaches", "worldIs", "naviSays", "playSound", "stopSound", "showMessage",
+        "goTo", "own",
     ];
 
     /// <summary>What a script imports from Longshot: the name, how its use reads in the code, and the module (a default export has no braces).</summary>
@@ -31,10 +32,14 @@ public static partial class Blocks
     [
         ("flags", @"flags\.", "longshot/game", false), ("flagChanged", @"flagChanged\.", "longshot/game", false),
         ("mapLoaded", @"mapLoaded\.", "longshot/game", false), ("state", @"state\(\)", "longshot/game", false),
-        ("update", @"update\.", "longshot/game", false), ("log", @"log\.", "longshot/log", true),
+        ("update", @"update\.", "longshot/game", false), ("after", @"after\(", "longshot/game", false),
+        ("songPlayed", @"songPlayed\.", "longshot/game", false), ("saveWriting", @"saveWriting\.", "longshot/game", false), ("save", @"save\.", "longshot/storage", false),
+        ("navi", @"navi\.", "longshot/navi", true), ("audio", @"audio\.", "longshot/audio", true), ("notify", @"notify\(", "longshot/ui", false), ("self", @"self\b", "longshot/mods", false),
+        ("log", @"log\.", "longshot/log", true),
         ("items", @"items\.", "longshot/items", true), ("player", @"player\b", "longshot/player", true),
         ("actors", @"actors\.", "longshot/actors", true), ("world", @"world\.", "longshot/world", true),
         ("cutscenes", @"cutscenes\.", "./" + Cutscenes.Generated, false),
+        ("areas", @"areas\.", "./" + TriggerAreas.Generated, false), ("kept", @"kept\.", "./" + KeptFlags.Generated, false),
         ("damageDealt", @"damageDealt\.", "longshot/rules", false), ("damageTaken", @"damageTaken\.", "longshot/rules", false),
     ];
 

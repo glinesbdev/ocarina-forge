@@ -1,0 +1,67 @@
+namespace OcarinaForge.Project;
+
+/// <summary>Trigger areas, time, songs, saves and what Link has, as triggers (<see cref="GameBlocks"/>).</summary>
+public static partial class BlockEvents
+{
+    const string AreaTip = "One of the trigger areas of your maps: pick one from the list. An area is a box with a name that you place in a map's Actors scene.";
+
+    static EventField[] Levels(string what) =>
+    [
+        new("level", "e.level", $"{what} now", true, Module: ""), new("before", "e.before", $"{what} before", true, Module: ""),
+        new("way", "e.way", "which way it went", false, "up, down", "up: he has more than before; down: he has less.", Choices: [("up", "he has more than before"), ("down", "he has less than before")], Module: ""),
+    ];
+
+    static BlockEvent Reaches(string kind, string words, BlockKind block, string title, string change, string example) =>
+        new(kind, words, block, kind, false, $"reaches(\"{kind}\", {{0}}, (e) => {{", "", "", "", title, change, "any change",
+            $"The rule runs as it gets to this number or passes it, up or down, such as {example}. Empty means every change.",
+            "{before} -> {level}", Levels("how many"));
+
+    static BlockEvent[] More() =>
+    [
+        new("enter", "Link enters an area", GameBlocks.EntersArea, "area", true, "areas.onEnter({0}, (e) => {", "", "", "",
+            "When Link enters {0}", "When Link enters an area", "area", AreaTip, "Link entered {area}",
+            [new("area", "e.area", Module: ""), new("map", "e.map", Module: "")]),
+        new("leave", "Link leaves an area", GameBlocks.LeavesArea, "area", true, "areas.onLeave({0}, (e) => {", "", "", "",
+            "When Link leaves {0}", "When Link leaves an area", "area", AreaTip, "Link left {area}",
+            [new("area", "e.area", Module: ""), new("map", "e.map", Module: "")]),
+        new("after", "some seconds have been played", GameBlocks.AfterSeconds, "seconds", true, "afterPlay({0}, (e) => {", "", "", "",
+            "After {0} seconds of play", "After some seconds of play", "seconds",
+            "Seconds of play since the game was started. Conversations, cutscenes, menus and loads do not count. To do something some time after "
+            + "something else, put the action \"wait\" in that rule.",
+            "{seconds} seconds played", [new("seconds", "e.seconds", Number: true, Module: "")]),
+        new("every", "every so many seconds of play", GameBlocks.EverySeconds, "seconds", true, "everyPlay({0}, (e) => {", "", "", "",
+            "Every {0} seconds of play", "Every so many seconds of play", "seconds",
+            "Seconds of play from one time to the next. Conversations, cutscenes, menus and loads do not count.",
+            "time {times}", [new("times", "e.times", "how many times it has run", true, Module: "")]),
+        new("time", "the time of day reaches", GameBlocks.TimeReaches, "hour", true, "atTime({0}, (e) => {", "", "", "",
+            "When the time reaches {0}", "When the time reaches an hour", "hour",
+            "The hour of the game's day, from 0 to 24: 6 is six in the morning, 18.5 half past six in the evening.",
+            "it is {time}", [new("time", "e.time", Number: true, Module: "")]),
+        new("song", "a song is played", GameBlocks.SongIsPlayed, "song", false, "songPlayed.on((e) => {", "{ song: {0} }", "", "",
+            "When {0} is played", "When a song is played", "any song", "One of the ocarina's songs: pick one from the list. Empty means every song.",
+            "{song} was played",
+            [
+                new("song", "e.song", "which song", false, "sariasSong ...", "One of the ocarina's songs: pick one from the list.", Choices: GameBlocks.Songs, Module: "game"),
+                new("played", "e.source", "how it was played", false, "buttons, microphone", "buttons: on the buttons; microphone: sung or played into the microphone.",
+                    Choices: [("buttons", "on the buttons"), ("microphone", "into the microphone")], Module: "game"),
+            ]),
+        new("saved", "the game is saved", GameBlocks.GameSaved, "", false, "saveWriting.on((e) => {", "", "", "", "", "When the game is saved", "", "",
+            "the game is saved", []),
+        new("loaded", "a save has loaded", GameBlocks.SaveLoads, "", false, "whenLoaded((e) => {", "", "", "", "", "When a save has loaded", "", "",
+            "save {save} loaded", [new("save", "e.slot", Number: true, Module: "")]),
+        Reaches("hearts", "Link's hearts change or reach", GameBlocks.HeartsReach, "When Link's hearts reach {0}", "When Link's hearts change", "3 or 0.5"),
+        Reaches("magic", "Link's magic changes or reaches", GameBlocks.MagicReaches, "When Link's magic reaches {0}", "When Link's magic changes", "0 or 240 (a full meter read 480)"),
+        Reaches("rupees", "Link's rupees change or reach", GameBlocks.RupeesReach, "When Link's rupees reach {0}", "When Link's rupees change", "100"),
+        new("lifted", "Link lifts something", GameBlocks.ActorLifted, "actor", false, "actors.lifted.on((e) => {", "{ file: {0} }", "", "",
+            "When Link lifts {0}", "When Link lifts something", "anything", AnyActor, "{file} was lifted", [new("file", "e.file"), new("key", "e.key")]),
+        new("thrown", "Link throws something", GameBlocks.ActorThrown, "actor", false, "actors.thrown.on((e) => {", "{ file: {0} }", "", "",
+            "When Link throws {0}", "When Link throws something", "anything", AnyActor, "{file} was thrown", [new("file", "e.file"), new("key", "e.key")]),
+    ];
+
+    /// <summary>What a name box holds is a number (seconds, an hour, how many Link has) and not a name.</summary>
+    public static bool NumberArg(string arg) => arg is "seconds" or "hour" or "hearts" or "magic" or "rupees";
+
+    /// <summary>What a trigger's name box holds, in words for a title: a song by its name in the game, an actor of the mod's own without its colon.</summary>
+    public static string ArgWords(BlockEvent when, string arg) => when.Arg == "song"
+        ? GameBlocks.Songs.FirstOrDefault(song => song.Name == arg).Note ?? arg : Blocks.Shown(arg);
+}

@@ -399,7 +399,10 @@ public sealed class BlocksTests : IDisposable
         Assert.Contains("at most 3 deep", Say(BlockCondition.Of("any", BlockCondition.Of("all", BlockCondition.Of("any", BlockCondition.Of("all", Blocks.NewTest("age")))))));
         Assert.Contains("At most 12 conditions", Say([.. Enumerable.Range(0, 13).Select(_ => Blocks.NewTest("age"))]));
         Assert.Contains("Condition 2: name the flag", Say(Blocks.NewTest("age"), BlockCondition.Of("any", new BlockCondition("flag", "", "eq", "1"))));
-        Assert.All(Blocks.Subjects, subject => Assert.Empty(Say(Blocks.NewTest(subject.Id) with { Arg = subject.Id == "flag" ? "A" : Blocks.NewTest(subject.Id).Arg })));
+        Assert.All(Blocks.Subjects, subject => Assert.Empty(Say(Blocks.NewTest(subject.Id) with
+        {
+            Arg = subject.Id == "flag" ? "A" : Blocks.NewTest(subject.Id).Arg, Value = subject.Id == "area" ? "Gate" : Blocks.NewTest(subject.Id).Value,
+        })));
     }
 
     [Fact]

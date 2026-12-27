@@ -99,9 +99,20 @@ public partial class BlocksData : Node
     public IReadOnlyDictionary<string, ActorFacts> Facts { get; private set; } = new Dictionary<string, ActorFacts>();
     public bool FactsReady { get; private set; }
 
+    /// <summary>
+    /// The mod's own actors and objects as the blocks name them (<c>:PaleWolf</c>), each with what it is made from. They are read
+    /// again each time, so one made while the panel is open is offered at once.
+    /// </summary>
+    public IReadOnlyList<(string Name, string Note)> Own => _project.Length == 0 ? []
+        : [.. Blocks.OwnNames(_project).Select(own => (":" + own.Id, "this mod's · " + (own.Name.Length > 0 ? own.Name : own.From)))];
+
+    /// <summary>The game's actor to read about for a name: for one of the mod's own, the one it is made from.</summary>
+    string Real(string actor) => !Blocks.IsOwn(actor, out string id) ? actor : Blocks.OwnNames(_project).FirstOrDefault(own => own.Id == id).From ?? "";
+
     /// <summary>The facts of one actor: from the list read, else read now from its pack. Null without a dump.</summary>
     public ActorFacts? FactsOf(string actor)
     {
+        actor = Real(actor);
         if (Facts.TryGetValue(actor, out var facts)) return facts;
         if (_dump is null || !CharacterEdits.ValidName(actor)) return null;
         try { return ActorFacter.Read(_dump, actor); }
@@ -111,16 +122,21 @@ public partial class BlocksData : Node
     /// <summary>The animations an actor's own behaviour asks for by name, read from its pack when asked. Empty without a dump.</summary>
     public IReadOnlyList<string> AnimationsOf(string actor)
     {
+        actor = Real(actor);
         if (_dump is null || !CharacterEdits.ValidName(actor)) return [];
         try { return PlayedAnimations.Of(_dump, actor); }
         catch (Exception ex) when (ex is IOException or ImportException or InvalidOperationException) { return []; }
     }
 
-    /// <summary>The actors of the list that have <paramref name="property"/> (with a damage rate's weapon), each with its value now.</summary>
-    public IEnumerable<(string Name, string Note)> ActorsWith(string property, string arg = "") =>
-        Actors.Where(actor => !Facts.TryGetValue(actor.Name, out var facts) || BlockProperties.Missing(facts, property, arg) is null)
+    /// <summary>
+    /// The actors of the list that have <paramref name="property"/> (with a damage rate's weapon), each with its value now. The mod's
+    /// own come first, where a rule can change them (<paramref name="own"/>), by what the one each is made from has.
+    /// </summary>
+    public IEnumerable<(string Name, string Note)> ActorsWith(string property, string arg = "", bool own = false) =>
+        (own ? Own.Where(actor => !Facts.TryGetValue(Real(actor.Name), out var facts) || BlockProperties.Missing(facts, property, arg) is null) : [])
+        .Concat(Actors.Where(actor => !Facts.TryGetValue(actor.Name, out var facts) || BlockProperties.Missing(facts, property, arg) is null)
             .Select(actor => Facts.TryGetValue(actor.Name, out var facts) && BlockProperties.Now(facts, property, arg) is { } now
-                ? (actor.Name, $"{actor.Note} · {now.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture)}") : actor);
+                ? (actor.Name, $"{actor.Note} · {now.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture)}") : actor));
 
     string _project = "";
 

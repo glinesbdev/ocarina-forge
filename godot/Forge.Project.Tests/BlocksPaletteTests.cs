@@ -164,6 +164,23 @@ public sealed class BlocksPaletteTests : IDisposable
         // A damage rate in the game's files is named by the same kinds.
         Assert.Equal(Names("DamageType"), ActorFacter.Weapons.Select(name => char.ToLowerInvariant(name[0]) + name[1..]).Order());
         Assert.Contains($"a mod has at most {Blocks.MostRules} of them at once", types);
+        Assert.Equal(Names("Song"), GameBlocks.Songs.Select(item => item.Name).Order());
+        // Every call the editor says it builds is there, and every trigger listens to an event that is, with the permission it says.
+        Assert.All(ApiPalette.Built, key => Assert.Contains(members, item => item.Module + "." + item.Name == key || item.Module + "." + item.Name == key[..key.LastIndexOf('.')]));
+        Assert.All(BlockEvents.All, when =>
+        {
+            var on = System.Text.RegularExpressions.Regex.Match(when.Listen, @"^(?:(actors)\.)?(\w+)\.on\(");
+            if (!on.Success) return;
+            string module = on.Groups[1].Length > 0 ? "longshot/actors" : members.First(item => item.Name == on.Groups[2].Value && item.Kind == "event").Module;
+            Assert.Equal(when.Block.Permission, ApiPalette.PermissionOf(members, module, on.Groups[2].Value));
+        });
+        // What the other new blocks call.
+        foreach (var (module, name, kind) in new[]
+                 {
+                     ("longshot/navi", "say", GameBlocks.NaviSays), ("longshot/audio", "play", GameBlocks.PlaySound),
+                     ("longshot/world", "travel", GameBlocks.Travel), ("longshot/game", "state", GameBlocks.TimeIs),
+                 })
+            Assert.Equal(kind.Permission, ApiPalette.PermissionOf(members, module, name));
     }
 
     // ---- the flags of the game ----
