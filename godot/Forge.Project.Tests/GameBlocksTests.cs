@@ -45,7 +45,7 @@ public sealed class GameBlocksTests : IDisposable
     {
         string Words(BlockRow row) { Assert.Empty(Blocks.ProblemsOf(row)); return Blocks.Describe(row); }
         Assert.Equal("When Link enters Gate, write to the log", Words(When("enter", "Gate", Say("x"))));
-        Assert.Equal("When Saria's Song is played, have Navi say Happy_01", Words(When("song", "sariasSong", new BlockAction("navi", Name: "Happy_01"))));
+        Assert.Equal("When Saria's Song is played, have Navi call out Happy_01", Words(When("song", "sariasSong", new BlockAction("navi", Name: "Happy_01"))));
         Assert.Equal("Every 2.5 seconds of play, play sounds/a.ogg again and again", Words(When("every", "2.5", new BlockAction("sound", Name: "sounds/a.ogg", Op: "loop"))));
         Assert.Equal("When Link's hearts reach 0.5, wait 2 seconds, then show a message",
             Words(When("hearts", "0.5", Wait("2"), new BlockAction("message", "Low"))));

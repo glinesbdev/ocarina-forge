@@ -24,7 +24,9 @@
 - **Blocks: wait, Navi, sounds, messages and travel** (all **Preview**).
   - **wait** [seconds]: what comes after it in the rule is done that much later in play.
     A rule can have more than one; the title screen ends them.
-  - **have Navi say** [a line]: one of her own recorded calls, from the list, each with what it sounds like.
+  - **have Navi call out** [a call]: one of her own recorded calls, from the list, each with what it sounds like.
+    Only her voice is heard: no text shows.
+    For words on the screen, use **show a message** or start a conversation.
   - **play a sound** [a file] [once / again and again / stop it] [volume in percent]: a `.wav` or `.ogg` file of your own.
     Put it in the project's `mod` folder with the FileSystem dock, such as `mod/sounds/chime.ogg`, and pick it from the list.
     The game's music goes on under it.

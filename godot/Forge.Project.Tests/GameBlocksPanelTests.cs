@@ -206,7 +206,7 @@ public sealed class GameBlocksPanelTests : IDisposable
         	await write(hinted(card(), "what the message says"), "Hello {hearts}")
         	await press(card(), "AddAction")
         	await choose(card(), "wait", -1)
-        	for action in [["have Navi say", "NaviList", "Happy_01"], ["play a sound", "SoundList", "sounds/chime.wav"], ["take Link to a map", "MapList", "HyruleField_Child"], ["make an actor appear", "ActorList", ":PaleWolf"]]:
+        	for action in [["have Navi call out", "NaviList", "Happy_01"], ["play a sound", "SoundList", "sounds/chime.wav"], ["take Link to a map", "MapList", "HyruleField_Child"], ["make an actor appear", "ActorList", ":PaleWolf"]]:
         		await press(card(), "AddAction")
         		await choose(card(), action[0], -1)
         		var last = card().find_children(action[1], "PanelContainer", true, false).size() - 1

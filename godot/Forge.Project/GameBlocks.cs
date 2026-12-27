@@ -59,8 +59,8 @@ public static class GameBlocks
     public static readonly BlockKind Wait = Kind("wait", "wait",
         "after(seconds, fn) of longshot/game around what comes next", "state.read",
         "What comes after it in the rule is done that many seconds of play later. The title screen ends every wait.");
-    public static readonly BlockKind NaviSays = Kind("navi-says", "have Navi say a line",
-        "navi.say(line) of longshot/navi", "navi", "Needs Longshot v4.2.0. The lines are her own recorded calls. The game drops one asked for while she speaks.");
+    public static readonly BlockKind NaviSays = Kind("navi-says", "have Navi call out",
+        "navi.say(line) of longshot/navi", "navi", "Needs Longshot v4.2.0. Only her voice, one of her own recorded calls: no text shows. The game drops one asked for while she speaks.");
     public static readonly BlockKind PlaySound = Kind("play-sound", "play a sound",
         "audio.load(file) and audio.play(sound, { volume, loop }) of longshot/audio", "audio",
         "A .wav or .ogg file of your mod. The game's own music goes on under it.");
@@ -76,7 +76,7 @@ public static class GameBlocks
 
     /// <summary>What the new actions are called in a rule: the kind the file keeps, the words, the block.</summary>
     public static readonly (string Kind, string Words, BlockKind Block)[] ActionKinds =
-        [("wait", "wait", Wait), ("navi", "have Navi say", NaviSays), ("sound", "play a sound", PlaySound), ("message", "show a message", ShowMessage), ("travel", "take Link to a map", Travel)];
+        [("wait", "wait", Wait), ("navi", "have Navi call out", NaviSays), ("sound", "play a sound", PlaySound), ("message", "show a message", ShowMessage), ("travel", "take Link to a map", Travel)];
 
     // ---- names ----
 

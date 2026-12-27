@@ -85,7 +85,7 @@ public static partial class Blocks
     static string MorePhrase(BlockAction action) => action.Kind switch
     {
         "wait" => $"wait {action.Number.Trim()} seconds",
-        "navi" => $"have Navi say {action.Name.Trim()}",
+        "navi" => $"have Navi call out {action.Name.Trim()}",
         "sound" => action.Op switch
         {
             "stop" => $"stop the sound {action.Name.Trim()}",
