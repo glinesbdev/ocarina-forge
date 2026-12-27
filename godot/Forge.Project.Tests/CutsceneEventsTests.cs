@@ -157,7 +157,7 @@ public sealed class CutsceneEventsTests : IDisposable
 
         // The project's own new groups make the list too: the cutscenes' then go to its end.
         var files = result.Files.Append(($"patches/{Bank}.groups.json", Encoding.UTF8.GetBytes($$"""{"target":"{{Bank}}","ops":[{"op":"add","path":"AiGroups","value":[]}]}"""))).ToList();
-        CutsceneEvents.JoinGroups(files);
+        OwnEvents.JoinGroups(files);
         Assert.Equal(["AiGroups/-", "AiGroups/-"], Json(result with { Files = files }, Bank + ".groups.json").GetProperty("ops").EnumerateArray().Select(item => item.GetProperty("path").GetString()));
     }
 

@@ -233,7 +233,32 @@ The layout was read from the game's files, and checked by building each of them 
 ### The talk step that takes any speaker
 
 `EventTalkWithSpeakerName` of `GameSystemActor` opens the game's text box without a character being there.
-`SpeakerActor` is an actor's name, and the game's names of people are the labels `<actor>_Name` of `ActorMsg/Npc` (inferred to be what is shown; in the owner's run a made-up actor with such a label added got no name in the box) and `MessageId` is `<message file>:<label>`.
+`SpeakerActor` is an actor's name, and the game's names of people are the labels `<actor>_Name` of `ActorMsg/Npc` (for [an actor with a name to show](texts-and-ui.md#the-name-over-the-text-box); in the owner's run a made-up actor with only such a label added got no name in the box) and `MessageId` is `<message file>:<label>`.
 The game uses it once, in the flow `Npc_Hylia_MN_0XX_Default_GoBackHome`.
 `GameSystemActor` also has `EventWait` (`Frames`, `IsWaitEnd`), and `GameDataActor` has `EventTriggerSetGameDataBool` and `EventTriggerSetGameDataInt` (`GameDataName`, `Value`, `Index` -1).
 **In the game** (owner, 2026-12-24, nightly-1759): the box opened with a mod's own text, the event waited for the button, and the count flag reached the script; the check before the flow's first step skipped its `InitTalk` without harm seen.
+
+### A conversation written from nothing
+
+What a conversation of the mod's own is made of ([the feature](../features/your-own-conversations.md)), read from the game's flows on 2026-12-26.
+**Not seen in the game as a whole**; the parts marked "played" were in a hand-made test mod the owner played.
+
+- A talk is a row of `EventSetting` (`FlowchartFileName`, `EntryPointName`) and the row of the same name in `GameAnalyzedEventInfo`; a character's schedule names the row ([registering events](registering-events.md)).
+  Copied from `Npc_Kokiri_010_Child_C1_T`, a plain talk (played).
+- **`SubFlowList`** of `GameAnalyzedEventInfo` names every flow the event can lead to through its calls, and the flows those call in turn, without its own; sorted by name.
+  Checked against the game: of 2,380 rows of `EventSetting`, 2,037 have a list and a readable flow, and following the calls from the row's entry point gives the same list for all 2,037 (4,633 names).
+- `Npc_EventStarter` is whoever Link talks to.
+  An event waits for every actor its flow names, so a flow that a script starts must not name it: such a conversation is a second file.
+- **Beginning:** a call of `InitTalk` / `InitTalk` with `Arg_Turn` 4 and `Arg_Greeting` 4, as most of the game's talks have, turns the two to each other.
+  The test mod called `InitTalk_KokiriOnly` there, so the general one is unseen in a mod.
+  Without a character it is `Common` / `AirStartUp`, as in a [cutscene](../features/cutscenes.md#the-event-behind-a-cutscene).
+- **A question:** `EventTalk` with `ChoiceNumber` and `ChoiceLabel1` to `ChoiceLabel4` (numbers of texts in the same message file, under the label in four digits), then a switch of `EventSystemActor` named `EventQueryTalkChoice2`, `3` or `4`; case 0 is the first answer (played with two).
+  There is no query for more than four.
+  `ChoiceCancelNo` is the answer for the button that goes back, counted from 0 (inferred: the game's two-answer questions have 1, the "no").
+  The longest answers of the game in `USen` have 24, 25 and 26 characters beside one, two and three others.
+- **Giving an item:** a call of `Dm_SY_GetInEvent`, entry `GetInEvent_NotTurn` with a character and `GetInEvent_NotTurn_NotNpc` without, with the item's actor name.
+  The item is a row of `PouchActorInfo`.
+  A row with `BottleItem` is what is in a bottle, and nothing in the call says which; one with `IsAutoSaveAfterGet` saves the game.
+- **Flags** are set by `GameDataActor`'s `EventTriggerSetGameDataBool` (played) and `EventTriggerSetGameDataInt`.
+- **Starting by itself** is as with a cutscene: an `EventRequestActor` in the map and a [logic module](behaviour-and-logic.md#a-logic-module-written-from-nothing) that asks for the event while a flag is on.
+  A big map is loaded in pieces of 160 m, so each piece with actors in it gets one; the first to ask turns the flag off.

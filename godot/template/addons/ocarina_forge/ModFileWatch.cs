@@ -33,6 +33,7 @@ internal partial class ModFileWatch : Node
     const int Most = 20, IconsAtOnce = 5;
 
     static readonly string[] Folders = [ModOverlay.Folder, $"{ModOverlay.Folder}/{Conversations.Folder}",
+        $"{ModOverlay.Folder}/{OwnTalks.Folder}",
         $"{ModOverlay.Folder}/{CharacterEdits.Folder}", $"{ModOverlay.Folder}/{ModScripts.Folder}", ActorLooks.Folder, PrefabRecipes.Folder];
 
     /// <summary>What Forge's editors keep out of sight, but another program can change too.</summary>

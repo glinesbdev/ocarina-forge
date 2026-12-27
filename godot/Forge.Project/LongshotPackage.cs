@@ -687,7 +687,7 @@ public static class LongshotPackage
         if (files.Count == 0 && patches is not { Count: > 0 } && manifest?.Own is null) return files;
         files.Insert(0, (format, manifest?.OwnRead?.With(manifest) ?? manifest?.Own ?? LongshotManifest.New(format, id, name, manifest)));
         files.AddRange(patches ?? []);
-        CutsceneEvents.JoinGroups(files);
+        OwnEvents.JoinGroups(files);
         return files;
 
         static int Position(int index) => index >= 0 ? index

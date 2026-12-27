@@ -131,7 +131,8 @@ public sealed class ModFilesDockTests : IDisposable
         Make(Lists[..Lists.IndexOf("func run", StringComparison.Ordinal)] + Rules);
         string[] paths =
         [
-            "mod/flows/A.edit.json", "mod/flows/A.json", "mod/flows/deep/A.edit.json", "mod/flows/.edit.json", "mod/characters/A.edit.json", "mod/src/a.ts", "mod/src/a.tsx", "mod/src/a.mts",
+            "mod/flows/A.edit.json", "mod/flows/A.json", "mod/flows/deep/A.edit.json", "mod/flows/.edit.json", "mod/characters/A.edit.json", "mod/talks/Lost2.json", "mod/talks/lost_sword.json", "mod/talks/2Lost.json", "mod/talks/ALongerNameThanLongshotTakes.json", "mod/talks/deep/Lost.json", "mod/talks/Lost.txt",
+            "mod/src/a.ts", "mod/src/a.tsx", "mod/src/a.mts",
             "mod/src/a.js", "mod/src/a.cjs", "mod/src/deep/a.ts", "mod/lib/a.ts", "mod/src/blocks-main.generated.ts", "mod/src/blocks-helpers.generated.ts", "mod/src/cutscenes.generated.ts",
             "mod/src/cutscenes-player.generated.tsx", "mod/flags.json", "mod/texts.json", "mod/deep/flags.json", "mod/mod.toml", "mod/README.md", "mod/notes/a.txt", "mod/a.png", "mod/a",
             "looks/A.json", "looks/A/b.png", "looks/deep/A.json", "prefabs/A.json", "prefabs/A.txt", "scenes/a.ts", "README.md", "mod.ts", "maps/a.json", "addons/ocarina_forge/a.toml",
@@ -175,7 +176,7 @@ public sealed class ModFilesDockTests : IDisposable
     }
 
     /// <summary>What every check uses: the dock's list, and the mouse and the keyboard.</summary>
-    const string Shared = """
+    internal const string Shared = """
         @tool
         extends EditorPlugin
 
