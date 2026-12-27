@@ -47,7 +47,7 @@ public sealed class AssemblyUnloadTests
         if (register)
             library.GetType("OcarinaForge.Project.AssemblyUnload")!.GetMethod("Register")!.Invoke(null, null);
         var action = library.GetType("OcarinaForge.Project.Blocks")!.GetMethod("NewAction", BindingFlags.Public | BindingFlags.Static)!
-            .Invoke(null, ["log"])!;
+            .Invoke(null, ["log", "flag"])!;
         Assert.NotEmpty(JsonSerializer.Serialize(action, action.GetType()));
         context.Unload();
         return new WeakReference(context);
