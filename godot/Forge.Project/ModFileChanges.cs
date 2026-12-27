@@ -80,6 +80,10 @@ public static class ModFileChanges
                     return $"Forge reads a conversation's changes only from {mod}{Conversations.Folder}/<conversation>{Conversations.Suffix}, so an export leaves these out.";
                 case ModFileKind.Talk when now?.Kind != ModFileKind.Talk:
                     return $"Forge reads your own conversations only from {mod}{OwnTalks.Folder}/<name>{OwnTalks.Suffix}, {OwnTalkUsers.NameRule}, so an export leaves this one out.";
+                case ModFileKind.Quest when now?.Kind != ModFileKind.Quest:
+                    return $"Forge reads your own quests only from {mod}{ModFiles.Quests}/<name>.json, {OwnTalkUsers.NameRule}, so an export leaves this one out.";
+                case ModFileKind.Item when now?.Kind != ModFileKind.Item:
+                    return $"Forge reads your own items only from {OwnItems.Folder}/<name>/{OwnItems.File}, {OwnTalkUsers.NameRule}, so an export leaves this one out.";
                 case ModFileKind.Character when now?.Kind != ModFileKind.Character:
                     return $"Forge reads a character's changes only from {mod}{CharacterEdits.Folder}/<actor>{CharacterEdits.Suffix}, so an export leaves these out.";
                 case ModFileKind.Look when now?.Kind != ModFileKind.Look:

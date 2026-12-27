@@ -12,6 +12,8 @@ namespace OcarinaForge.Generated;
 [Tool]
 internal partial class ModFileInspector : EditorInspectorPlugin
 {
+    public EditorUndoRedoManager? UndoRedo { get; set; }
+
     /// <summary>The file of the author's work that an object of Godot's stands for, or null.</summary>
     public static ModFile? FileOf(GodotObject? shown) => shown is Resource { ResourcePath: { Length: > 0 } path } ? ModFiles.Of(path) : null;
 
@@ -19,7 +21,7 @@ internal partial class ModFileInspector : EditorInspectorPlugin
 
     public override void _ParseBegin(GodotObject? @object)
     {
-        if (FileOf(@object) is { } file) AddCustomControl(new ModFilePanel { File = "res://" + file.Path });
+        if (FileOf(@object) is { } file) AddCustomControl(new ModFilePanel { File = "res://" + file.Path, UndoRedo = UndoRedo });
     }
 
     public override bool _ParseProperty(GodotObject? @object, Variant.Type type, string name, PropertyHint hintType, string hintString,
@@ -32,6 +34,7 @@ internal partial class ModFilePanel : VBoxContainer
 {
     /// <summary>The file, as <c>res://</c>.</summary>
     [Export] public string File { get; set; } = "";
+    public EditorUndoRedoManager? UndoRedo { get; set; }
 
     public override void _Ready()
     {
@@ -41,6 +44,19 @@ internal partial class ModFilePanel : VBoxContainer
         var title = ForgeUi.Title(file.File);
         title.AutowrapMode = TextServer.AutowrapMode.Arbitrary;
         AddChild(title);
+        if (FileSettings.Of(file) is not null) AddChild(new FileFieldsPanel { File = File, Name = "Rows", UndoRedo = UndoRedo });
+        else AddSummary(project, file);
+        // (Godot adds its last ones after this)
+        CallDeferred(MethodName.HideHeadings);
+        if (ModFileMoves.Former(File) is not { } was) return;
+        var back = ForgeUi.Button(ForgeButtonKind.Secondary, "Rename back", "UndoRedo", $"To {was["res://".Length..]}", "RenameBack");
+        back.Pressed += PutBack;
+        AddChild(back);
+    }
+
+    /// <summary>What a file with an editor of its own holds, in a few words, and the way into that editor.</summary>
+    void AddSummary(string project, ModFile file)
+    {
         var said = ModFileSummary.Of(project, file, Dump(project));
         foreach (string line in said.Lines) AddChild(new Label { Text = line, AutowrapMode = TextServer.AutowrapMode.WordSmart });
         if (said.Problems.Count > 0)
@@ -52,12 +68,6 @@ internal partial class ModFilePanel : VBoxContainer
         var open = ForgeUi.Button(ForgeButtonKind.Primary, $"Open in {ModFiles.EditorOf(file.Kind)}", "ExternalLink", "", "OpenModFile");
         open.Pressed += Open;
         AddChild(open);
-        // (Godot adds its last ones after this)
-        CallDeferred(MethodName.HideHeadings);
-        if (ModFileMoves.Former(File) is not { } was) return;
-        var back = ForgeUi.Button(ForgeButtonKind.Secondary, "Rename back", "UndoRedo", $"To {was["res://".Length..]}", "RenameBack");
-        back.Pressed += PutBack;
-        AddChild(back);
     }
 
     /// <summary>

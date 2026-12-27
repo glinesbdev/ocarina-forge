@@ -24,6 +24,8 @@ static func kind(path: String) -> String:
 			return "Prefab"
 	if parts.size() == 3 and parts[0] == "actors" and file == "actor.json" and _is_id(parts[1]):
 		return "Actor"
+	if parts.size() == 3 and parts[0] == "items" and file == "item.json" and _is_id(parts[1]):
+		return "Item"
 	if parts[0] != "mod" or parts.size() < 2:
 		return ""
 	if parts.size() == 2:
@@ -36,6 +38,8 @@ static func kind(path: String) -> String:
 			return "Conversation"
 		if parts[1] == "talks" and ending == "json" and _is_id(file.get_basename()):
 			return "Talk"
+		if parts[1] == "quests" and ending == "json" and _is_id(file.get_basename()):
+			return "Quest"
 		if parts[1] == "characters" and file.ends_with(".edit.json"):
 			return "Character"
 		if parts[1] == "src" and file in ["blocks-main.generated.ts", "blocks-helpers.generated.ts"]:
@@ -47,7 +51,7 @@ static func kind(path: String) -> String:
 	return "TextFile" if ending == "json" or ending in TEXTS else ""
 
 
-## Whether a name is one of a conversation or an own actor: letters and digits, a letter first (OwnIds.Valid).
+## Whether a name is one of a conversation, a quest, an own actor or an own item: letters and digits, a letter first (OwnIds.Valid).
 static func _is_id(name: String) -> bool:
 	return name.length() <= 24 and name.is_valid_ascii_identifier() and not name.contains("_")
 

@@ -35,19 +35,19 @@ public partial class ActorSettings
     bool ReadOwn()
     {
         if (_root is null || !IsInstanceValid(_root) || !_root.IsInsideTree()) return false;
-        var fields = new List<ActorField>();
+        var fields = new List<InspectorField>();
         try { AddOwn(fields, OwnActors.Read(Project, _own!)); }
         catch (Exception ex) when (ex is InvalidDataException or ImportException or IOException)
         {
             fields.Add(Note(Yours, "problem", $"{ex.Message.TrimEnd('.')}. It is not in your mod.", warning: true));
         }
-        _fields = fields.ToDictionary(field => field.Path, StringComparer.Ordinal);
+        Show(fields);
         return true;
     }
 
-    void AddOwn(List<ActorField> fields, OwnActor own)
+    void AddOwn(List<InspectorField> fields, OwnActor own)
     {
-        fields.Add(ActorField.Fixed(Yours, "made_from", "Made from", own.From, "The game's actor this one is a copy of. All that is not set here is as that one has it."));
+        fields.Add(InspectorField.Fixed(Yours, "made_from", "Made from", own.From, "The game's actor this one is a copy of. All that is not set here is as that one has it."));
         if (_maps is null)
         {
             fields.Add(Note(Yours, "dump", "The game dump cannot be read, so its settings are not shown.", warning: true) with { Tip = _problem });
@@ -64,7 +64,7 @@ public partial class ActorSettings
         var edits = OwnActorEdits.Read(Project, own.Id, notes);
 
         if (facts.Named is not null)
-            fields.Add(new ActorField(Yours, "name", "Name", facts.Named == OwnActorNaming.Character
+            fields.Add(new InspectorField(Yours, "name", "Name", facts.Named == OwnActorNaming.Character
                 ? "What the player reads over what it says, in every language." : "What the player reads as its name, in every language.")
             {
                 Get = () => own.Name.Length > 0 ? own.Name : facts.Name,
@@ -91,7 +91,7 @@ public partial class ActorSettings
         void Number(string section, string name, string label, string tip, string key, int? now, int? game, int least, int most, string more = "")
         {
             if (game is not { } usual) return;
-            fields.Add(new ActorField(section, name, label, tip)
+            fields.Add(new InspectorField(section, name, label, tip)
             {
                 Type = Variant.Type.Int, Hint = PropertyHint.Range, HintText = $"{least},{most}{more}",
                 Get = () => now ?? usual,
@@ -102,13 +102,13 @@ public partial class ActorSettings
         }
     }
 
-    void AddDrops(List<ActorField> fields, OwnActor own, OwnActorFacts facts, OwnActorEdits edits, int items)
+    void AddDrops(List<InspectorField> fields, OwnActor own, OwnActorFacts facts, OwnActorEdits edits, int items)
     {
         var contents = ActorInspectorData.Contents(_maps!.Dump);
         string usual = facts.Drops is { } always ? $"{InGame} ({always.Actor}{(always.Count > 1 ? $" x{always.Count}" : "")})"
             : items > 1 ? $"{InGame} (one of {items} things)" : InGame;
         var (used, others) = contents.Choices(own.From, DropContents.Actor);
-        fields.Add(new ActorField(Drops, "drops", "Drops", "What falls when it is defeated. What only chests hold in the game is not listed: "
+        fields.Add(new InspectorField(Drops, "drops", "Drops", "What falls when it is defeated. What only chests hold in the game is not listed: "
             + "choose that on a placed one, under Contents. Defeated by ice or light, some enemies drop what they do in the game.")
         {
             Choices = [("", [usual, Empty_]), ("Things to pick up", [.. used.Concat(others).Concat(contents.Pickups(own.From, DropContents.Actor))
@@ -125,7 +125,7 @@ public partial class ActorSettings
             Changed = () => edits.Drops.Length > 0,
         });
         if (edits.Drops is not ("" or OwnActorEdits.Nothing))
-            fields.Add(new ActorField(Drops, "drop_count", "How many", "How many of it fall at once.")
+            fields.Add(new InspectorField(Drops, "drop_count", "How many", "How many of it fall at once.")
             {
                 Type = Variant.Type.Int, Hint = PropertyHint.Range, HintText = $"1,{OwnActorEdits.MostDrops}",
                 Get = () => edits.DropCount,
@@ -136,11 +136,11 @@ public partial class ActorSettings
         AddRefused(fields, Drops);
     }
 
-    void AddLook(List<ActorField> fields, OwnActor own, OwnActorEdits edits, DumpFolder dump)
+    void AddLook(List<InspectorField> fields, OwnActor own, OwnActorEdits edits, DumpFolder dump)
     {
         var (same, others) = OwnActorFacter.Looks(dump, own.From);
         if (same.Count + others.Count > 0)
-            fields.Add(new ActorField(Look, "looks_like", "Looks like", "Another of the game's models, with its colours. One whose skeleton lacks a bone "
+            fields.Add(new InspectorField(Look, "looks_like", "Looks like", "Another of the game's models, with its colours. One whose skeleton lacks a bone "
                 + $"{own.From} moves cannot be worn, which is looked up as you choose. The editor waits meanwhile.")
             {
                 Choices = [("", [InGame]), ("The same body, other colours", same), ("Another body", others)],
@@ -155,7 +155,7 @@ public partial class ActorSettings
         var textures = ActorLooks.TexturesOf(dump, own.From);
         var shown = textures.Where(name => ActorLooks.Kind(name) == "colour" || edits.Look.Skin.ContainsKey(name)).ToList();
         foreach (string texture in shown)
-            fields.Add(new ActorField(Pictures, ProjectPaths.Safe(texture), texture, $"The picture {texture} of its model. Give it a PNG of yours: it is copied into "
+            fields.Add(new InspectorField(Pictures, ProjectPaths.Safe(texture), texture, $"The picture {texture} of its model. Give it a PNG of yours: it is copied into "
                 + $"{OwnActors.Folder}/{own.Id}.")
             {
                 Type = Variant.Type.Object, Hint = PropertyHint.ResourceType, HintText = nameof(Texture2D),
@@ -173,7 +173,7 @@ public partial class ActorSettings
                 Changed = () => edits.Look.Skin.ContainsKey(texture),
             });
         if (shown.Where(name => !edits.Look.Skin.ContainsKey(name) && OwnActorMaker.GamePicture(name) is not null).ToList() is { Count: > 0 } left)
-            fields.Add(new ActorField(Pictures, "paint_over", "Paint over the game's picture", "Saves the game's picture as a PNG in the actor's folder, to paint "
+            fields.Add(new InspectorField(Pictures, "paint_over", "Paint over the game's picture", "Saves the game's picture as a PNG in the actor's folder, to paint "
                 + "over in a program of yours. It is your game's: a mod with it, even painted over, is not to share, and left unchanged it is left out.")
             {
                 Menu = left,
@@ -220,7 +220,7 @@ public partial class ActorSettings
         }, (OwnActorEdits.LookKey, OwnActorEdits.LookNode(look)));
     }
 
-    void AddHands(List<ActorField> fields, OwnActor own, OwnActorFacts facts, OwnActorEdits edits, DumpFolder dump)
+    void AddHands(List<InspectorField> fields, OwnActor own, OwnActorFacts facts, OwnActorEdits edits, DumpFolder dump)
     {
         var (right, left) = OwnActorFacter.Hands(dump, edits.Look.Model ?? own.From);
         if (right) Hand("right_hand", "Right hand", OwnActorEdits.RightKey, edits.Right, facts.Right, to => edits with { Right = to });
@@ -230,7 +230,7 @@ public partial class ActorSettings
         void Hand(string name, string label, string key, string? now, string game, Func<string?, OwnActorEdits> with)
         {
             string usual = $"{InGame} ({(game.Length > 0 ? game : "nothing")})";
-            fields.Add(new ActorField(Holds, name, label, "What it holds: the game's things for a character's hand.")
+            fields.Add(new InspectorField(Holds, name, label, "What it holds: the game's things for a character's hand.")
             {
                 Choices = [("", game.Length > 0 ? [usual, Empty_] : [usual]), ("The game's things for a hand", OwnActorFacter.HandActors(dump))],
                 Get = () => now is null ? usual : now == OwnActorEdits.Nothing ? Empty_ : now,
@@ -246,10 +246,10 @@ public partial class ActorSettings
         }
     }
 
-    void AddTalk(List<ActorField> fields, OwnActor own)
+    void AddTalk(List<InspectorField> fields, OwnActor own)
     {
         var talks = OwnTalks.Ids(Project);
-        fields.Add(new ActorField(Talk, "talk", "Says", "The conversation of your mod it has when the player talks to it, in place of all it says in the game.")
+        fields.Add(new InspectorField(Talk, "talk", "Says", "The conversation of your mod it has when the player talks to it, in place of all it says in the game.")
         {
             Choices = [("", [InGame]), ("Your conversations", talks)],
             Get = () => own.Talk.Length > 0 ? own.Talk : InGame,
@@ -282,7 +282,7 @@ public partial class ActorSettings
     // ---- A placed actor
 
     /// <summary>What a placed actor has to do with the author's own: the scene it is of, or the button that makes one of it.</summary>
-    void AddOwnPlaced(List<ActorField> fields)
+    void AddOwnPlaced(List<InspectorField> fields)
     {
         if (OwnActors.IdOf(First.Node.SceneFilePath) is { } id)
         {
@@ -290,63 +290,16 @@ public partial class ActorSettings
             {
                 fields.Add(Note(About, "own_problem", $"{id} is not in your mod, so it is not placed: open its scene to see why.", warning: true));
             }
-            else fields.Add(ActorField.Fixed(About, "made_from", "Made from", First.Own.From, $"The game's actor {id} is a copy of."));
-            fields.Add(new ActorField(About, "open_own", $"Open {id}", "Its scene, where its name, health, look and the rest are set, for every one that is placed.")
+            else fields.Add(InspectorField.Fixed(About, "made_from", "Made from", First.Own.From, $"The game's actor {id} is a copy of."));
+            fields.Add(new InspectorField(About, "open_own", $"Open {id}", "Its scene, where its name, health, look and the rest are set, for every one that is placed.")
                 { Press = _ => EditorInterface.Singleton.OpenSceneFromPath(OwnActors.Scene(id)) });
         }
         else if (_maps is not null && OwnProps.IdOf(First.Node.SceneFilePath) is null && OwnActorFacter.Read(_maps.Dump, First.Gyaml).Problem is null)
-            fields.Add(new ActorField(About, "make_own", "Make my own from this…",
+            fields.Add(new InspectorField(About, "make_own", "Make my own from this…",
                 "Makes an actor of your own that begins as a copy of this one, with a name, health, look and more of its own.")
             {
                 Press = _ => OwnActorDialog.Open(First.Gyaml, _maps.Dump, UndoRedo, First.Node as Node3D),
             });
         AddRefused(fields, About);
-    }
-
-    /// <summary>A button of a section is pressed, with what was chosen from its menu.</summary>
-    internal void Press(string path, string chosen)
-    {
-        if (!_fields.TryGetValue(path, out var field)) return;
-        _refused.Remove(field.Section);
-        try { field.Press?.Invoke(chosen); }
-        catch (Exception ex) when (ex is InvalidOperationException or IOException) { _refused[field.Section] = ex.Message; }
-    }
-}
-
-/// <summary>A button among the properties of the Inspector, or one with a menu.</summary>
-[Tool]
-internal partial class ActorButton : MarginContainer
-{
-    readonly ActorSettings? _settings;
-    readonly string _path = "";
-
-    public ActorButton() { }
-
-    public ActorButton(ActorSettings settings, ActorField field)
-    {
-        (_settings, _path, Name) = (settings, field.Path, field.Name);
-        if (field.Menu.Count == 0)
-        {
-            var button = new Godot.Button { Name = "Button", Text = field.Label, TooltipText = field.Tip, ClipText = true };
-            button.Pressed += Pressed;
-            AddChild(button);
-            return;
-        }
-        var menu = new MenuButton { Name = "Button", Text = field.Label, TooltipText = field.Tip, ClipText = true, Flat = false };
-        foreach (string item in field.Menu) menu.GetPopup().AddItem(item);
-        menu.GetPopup().IndexPressed += Chosen;
-        AddChild(menu);
-    }
-
-    void Pressed() => Say("");
-    void Chosen(long index) => Say(GetNode<MenuButton>("Button").GetPopup().GetItemText((int)index));
-
-    void Say(string chosen)
-    {
-        Node? at = GetParent();
-        while (at is not null and not ActorInspectorPanel) at = at.GetParent();
-        _settings?.Press(_path, chosen);
-        // A refused press changes no history, and shows why. (One that opens another scene takes the Inspector's rows along.)
-        if (at is ActorInspectorPanel panel && IsInstanceValid(panel)) panel.Later();
     }
 }

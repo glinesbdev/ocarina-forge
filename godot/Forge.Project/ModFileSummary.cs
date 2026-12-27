@@ -86,6 +86,14 @@ public sealed record ModFileSummary(IReadOnlyList<string> Lines, IReadOnlyList<s
                 lines.Add("Open its scene and select its root to change it in the Inspector.");
                 if (!File.Exists(OwnActors.Disk(projectDir, file.Name, file.Name + ".tscn"))) problems.Add(NoScene(file.Name));
                 break;
+            case ModFileKind.Item:
+                var item = OwnItems.Read(projectDir, file.Name);
+                lines.Add($"An item of your own, made from the game's {item.From}. Its name in Forge and in scripts is {file.Name}, as its folder's.");
+                if (item.Name.Length > 0) lines.Add($"The player reads its name as {item.Name}.");
+                break;
+            case ModFileKind.Quest:
+                lines.Add($"A quest of your own. Its name in Forge and in scripts is {file.Name}, as its file's.");
+                break;
             case ModFileKind.Script:
                 TellScript(projectDir, file, lines, problems);
                 break;

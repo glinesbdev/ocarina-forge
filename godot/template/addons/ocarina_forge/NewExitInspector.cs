@@ -148,7 +148,7 @@ internal partial class NewExitPanel : VBoxContainer, ISerializationListener
 
     void Row(string key, string label, string tip, IReadOnlyList<(string Heading, IReadOnlyList<string> Values)> values)
     {
-        var editor = new ActorListProperty { Name = key, Choices = values, Label = label, TooltipText = tip };
+        var editor = new ListProperty { Name = key, Choices = values, Label = label, TooltipText = tip };
         editor.SetObjectAndProperty(Settings, key);
         editor.PropertyChanged += Changed;
         AddChild(editor);
