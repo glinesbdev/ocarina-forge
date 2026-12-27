@@ -33,7 +33,7 @@ The exit is a request for the map change; the player sets it off by walking into
 Forge shows that box as `Trigger_<hash>` under the exit, beside its anchors: it moves with the exit, and it can be moved or scaled on its own (scaling the marker scales the box) to fit where you put the exit.
 A map made by a Forge from before 2026-12-15 has no trigger markers until it is built again; its exits still fire from their triggers where the game has them.
 
-**Add an exit** (Preview: not seen in the game yet):
+**Add an exit** (Preview: a new exit takes Link out of the map in the game; the arrival at a new start point is not seen yet):
 
 1. Open the map's scene (under `maps/`) and look at the place it goes.
 2. Press **Add exit** under **Add to the open map** in the OcarinaForge dock.
@@ -63,6 +63,16 @@ Where the player arrives is in the game's start point table (`Banc/BancBasedReso
 - **Add** one: press **Add start point** under **Add to the open map** in the OcarinaForge dock, or duplicate a start point's marker (Ctrl+D), and name the new one `Start_<name>`, with a name of letters, digits and underscores the map does not have yet.
   The export adds a placement of that name and a table entry.
   An exit's **Start point there** then lists it once the map is saved.
+  Turn it so that its blue arrow (Z) points the way Link walks as he arrives.
+
+**Keep a start point out of an exit's box.**
+Link would leave again as soon as he arrives: the game's own stand about 10 metres before the box.
+The export says when one stands in the box of an exit you added.
+
+**What Link arrives at.**
+The game shows a map only once it finds an exit there with the start point's name ([why](../formats/new-maps.md#new-maps)); without one the screen stays black.
+You need not add it: the export puts an exit of that name, which leads nowhere and has no box, above each start point you add, and above one of the game's that has none when an exit of yours leads there.
+When you move one of the game's start points far away, move the exit of the same name with it: the export says when the two are more than 25 metres apart, the furthest the game has them.
 
 The table is one whole file, so a moved or added start point puts a copy of the game's file in the mod's `romfs/` (**Use game files where patches cannot** on, a folder for a current build): do not share the mod.
 Another mod with the same file replaces it or is replaced.

@@ -41,10 +41,21 @@ The other ten, in `FinalBattleField` and four Dream World stages, are in no such
 Seen from the exit, which looks into the map, the middle values are: the area 13 metres lower and 3.25 behind, 5 × 4 × 4.5 in size; `FieldDungeonEntranceGo` 4.3 behind the area; `HorsePos` 8.25 before it; the start point 9.9 before it, all three on the ground.
 51 have no `ChangeBancBeforehandAnchor`, so an exit can do without.
 Doors, shops, houses, grottos and holes use none of this: they change no map.
-Forge's new exits are written so; in Kokiri Forest, with the patches applied by the builder of `nightly-1947`, a new exit had the same keys, links and list entries as the map's own (2026-12-26; not walked through in the game yet).
+Forge's new exits are written so; in Kokiri Forest, with the patches applied by the builder of `nightly-1947`, a new exit had the same keys, links and list entries as the map's own, and walking into its area left the map (owner, 2026-12-26).
 What differs: the game's placements have `SRTHash` and `Phive/Placement/ID`, and new ones get neither.
 All 4,820 `Area` placements of the game that were counted, exits' boxes among them, also have a row in the map's collision file that says they have no body, and new ones have no row.
 An `Area` makes its own sensor from its pack (`Phive/RigidBodySensorParam/Area`), as a pot does, and new pots work without a row.
+
+**Arriving: what lifts the loading screen** (read on the dump, 2026-12-26).
+A map opens behind the loading screen, and the arrival event is what waits for that screen to clear (`UISystemActor.EventWaitCloseLoadingFade`, the last step of `Dm_SY_BancChangeArrive`).
+The game asks for that event with a starter: the `FieldAndDungeonEntranceEventRequestActor` of the arrived map whose `Name` is the start point's (`Sequence/AfterChangeBanc.module.ainb`; `Dm_SY_BancChangeGo` hands the start point's name on as the starter's).
+The `StartPos` placement is not the starter.
+Without such an exit the graph waits 120 frames and then asks for the event with no starter, but in the game the screen stayed black: a new map with a start point `FromForest` and no exit of that name opened, its sounds and the menu could be heard, and nothing showed (owner, 2026-12-26, `nightly-1947`).
+Every arrival of the game's own exits has one: 309 of 309, counting each exit once for each age.
+It is most often the exit that leads back, 14 metres from its start point in the middle case and 25 at most.
+Where no way leads back the game places one bare, in the `_Dynamic` file, 5 metres above the start point: a `Name`, `Dynamic/IsNoDisplayMapIcon`, and no destination, link, group or area (`FinalBattleField_Entrance`).
+Of the 370 named start points in the game's table 225 have no exit of their name, and no exit leads to them: events take Link there, and the one looked at names a starter itself (`SubEvent_AllBossBattle`, `DreamRematch` in the boss stages).
+Forge adds such a bare exit for each start point that a project adds, for each that one of its exits leads to and that has none, and for one whose exit was taken out (`Arrivals`; Preview: not seen in the game yet).
 
 **Changed like any map.**
 In the copy: added `Obj_Pot_A_01` placements drew and broke; unbaked mushrooms removed were gone; a removed baked piece (`Land_LostWood_WoodTunnel_A_01`) **stopped being drawn**, the cliff behind it showing (so the lighting bake does not draw pieces of itself), its collision staying in the tile; an added copy of a baked piece (`Land_Kokiri_Rock_B_01`) drew only without `Bakeable` (with it, nothing showed), had no collision, and was solid once `BakedCollisionCopy` gave it the original's body in the copied tile.

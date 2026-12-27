@@ -15,7 +15,7 @@ It exports only as copies of the game's files, so **a mod with a new map works o
 5. Lead an exit to it ([Exits and start points](exits-and-start-points.md#exits-and-start-points)): in another map, select an exit or press **Add exit**, and choose the new map in the Inspector under **Leads to (child)** or **Leads to (adult)**.
    For a copy, leave its start point as it is.
    For a blank map, choose one of the shell's start points under **Start point there**, such as `Market_Entrance` or `EntrancePos`, and the plain **Arrival** (`Dm_SY_BancChangeArrive`).
-   Move that start point (`Actors/<area>/StartPoints`) onto what you built, or add one.
+   Move that start point (`Actors/<area>/StartPoints`) onto what you built together with the exit of the same name, or add one ([why](exits-and-start-points.md#exits-and-start-points)).
    A blank map keeps its shell's exits, so there is a way out: move one into what you built and point it where you like.
    Its trigger (the box the player walks into, `Trigger_...` under the exit) moves with it; check that the box reaches the floor there.
 6. **Export Longshot Mod…** to a profile's `mods` folder, with **Use game files where patches cannot** on.
