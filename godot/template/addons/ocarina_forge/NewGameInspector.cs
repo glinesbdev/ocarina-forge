@@ -84,7 +84,11 @@ public partial class NewGameSettings : FileSettings
             },
         };
         if (held is not null && held != here) fields.Add(Note(Section, "other", $"It starts at {held.Start} in {held.Map} now."));
-        if (held == here) fields.Add(Note(Section, "preview", "Preview: not seen in the game yet. The story goes on from its beginning: what Link would have got and done in the forest he has not."));
+        if (held == here)
+        {
+            fields.Add(Note(Section, "story", "The story goes on from its beginning: what Link would have got and done in the forest he has not."));
+            if (NewGame.Unseen(map) is { } unseen) fields.Add(Note(Section, "preview", unseen));
+        }
         AddRefused(fields, Section);
         return fields;
     }
