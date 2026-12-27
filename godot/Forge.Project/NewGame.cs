@@ -6,9 +6,9 @@ namespace OcarinaForge.Project;
 
 /// <summary>
 /// Where a new game starts, when it is not where the game has it: a map and one of its start points (<c>mod/new-game.json</c>).
-/// The game's own opening is left as it is. As soon as Link can play, an event of the mod's own takes him there, with the step the
-/// game's minigames take him to their places with, which asks for no exit there. The start-up sequence itself could only be changed
-/// as whole files of the game's.
+/// The game's own opening is left as it is. When it is over and Link can play, an event of the mod's own takes him there, with the
+/// step the game's minigames take him to their places with, which asks for no exit there. The start-up sequence itself could only be
+/// changed as whole files of the game's.
 /// </summary>
 /// <param name="Map">The map's name in the game: <c>HyruleField_Child</c>.</param>
 /// <param name="Start">The start point's name.</param>
@@ -18,6 +18,9 @@ public sealed record NewGame(string Map, string Start)
 
     /// <summary>The map every new game begins in, after its opening.</summary>
     public const string Opening = "KokiriForest_Child";
+
+    /// <summary>What to say of a start in this map that the game has not shown yet, or null: one in the map the game begins in was seen.</summary>
+    public static string? Unseen(string map) => map == Opening ? null : $"Preview: a start in another map than {Opening} was not seen in the game yet.";
 
     /// <summary>In the order Longshot applies them it comes after the others that add logic groups (<see cref="OwnEvents.JoinGroups"/>).</summary>
     public const string PatchFolder = "patches/forge-travel";
@@ -64,7 +67,7 @@ public sealed record NewGame(string Map, string Start)
         [
             new SwitchEvent("Event0", 0, FlowPatching.FlagQuery, [index, flag], [new SwitchCase(0, 1), new SwitchCase(1, -1)]),
             new ActionEvent("Event1", 2, 0, GameFlow.SetFlag, [flag, new("Value", false), index]),
-            // (as the game has it where it begins a minigame: its own fade, and nothing that plays as he arrives)
+            // (none is named to play there: the game then opens the map as it does one from a loaded save)
             new ActionEvent("Event2", -1, 1, Travel,
             [
                 new("FadePattern", 1), new("IsWaitEnd", true), new("NextPosition", new[] { 0f, 0f, 0f }), new("NextStartRot", new[] { 0f, 0f, 0f }), new("BootEventName", ""),
@@ -128,7 +131,7 @@ public sealed class NewGameExport : IModPart
         }
         Patch(bank, new JsonObject { ["target"] = bank, ["placements"] = placements });
         Patch(bank + OwnEvents.Groups, OwnEvents.GroupsPatch(dump, bank, groups));
-        mod.Warnings.Add($"{Shown}: at {to.Start} in {to.Map}, after the game's own opening. Preview: not seen in the game yet.");
+        mod.Warnings.Add($"{Shown}: at {to.Start} in {to.Map}, after the game's own opening.{(NewGame.Unseen(to.Map) is { } unseen ? $" {unseen}" : "")}");
 
         void Patch(string name, JsonObject patch) => mod.Files.Add(($"{NewGame.PatchFolder}/{name}.json", OwnEvents.Bytes(patch)));
     }
@@ -197,34 +200,49 @@ public static class NewGameScript
         /** A game with more seconds of play than this is not a new one: the mod came to it later. */
         const NEW = 600;
 
+        /** Where every new game begins. */
+        const FOREST = "KokiriForest_Child";
+        /**
+         * The game's first quest, and its steps from before the opening. The opening is two events, with a moment of play between
+         * them, and the second sets the next step while its screen is black. A trip before it is over cuts it off: the screen stays black.
+         */
+        const QUEST = "Step_Meet_DekuTree", BEFORE = ["NotReady", "Ready"];
+        /** The seconds of play in a row after which the opening is over: with the quest begun (the game saves as it ends), and without (another opening). */
+        const CALM = 1, CALM_WITHOUT = 10;
         /** The seconds of play a flag that is asked for may take to be on. Then it is asked for again. */
         const PATIENCE = 5;
 
-        /** The flag was asked for, that many seconds ago, and has been on. Less than 0: it was not. */
-        let asked = -1, lit = false;
-        function forget(): void { asked = -1; lit = false; }
+        /** The flag was asked for, that many seconds ago, and has been on. Less than 0: it was not. And the seconds of play in a row. */
+        let asked = -1, lit = false, calm = 0;
+        function forget(): void { asked = -1; lit = false; calm = 0; }
+        function over(): boolean {
+          const step = flags.has(QUEST) ? flags.enumValue(QUEST) : null;
+          return calm >= (step !== null && !BEFORE.includes(step) ? CALM : CALM_WITHOUT);
+        }
         function done(): void {
           forget();
           save.set(KEPT_NAME, "done");
           log.info("A new game: Link is taken to where it starts.");
         }
         save.loaded.on(forget);
-        mapLoaded.on(() => { if (asked >= 0) done(); });
+        // (the event turned the flag off as it took him away)
+        mapLoaded.on(() => { if (asked >= 0 && flags.get(GO) !== 1) done(); });
         update.on((f) => {
           const now = state();
           if (now.mode === "title") forget();
+          calm = now.mode === "play" ? calm + f.dt : 0;
           if (GO === "" || now.mode !== "play") return;
           let kept = save.get(KEPT_NAME);
           if (kept === undefined || kept === null) {
             const played = flags.has("PlayReport_PlaySecond") ? flags.get("PlayReport_PlaySecond") : 0;
-            kept = now.map === "KokiriForest_Child" && played < NEW ? "go" : "old";
+            kept = now.map === FOREST && played < NEW ? "go" : "old";
             save.set(KEPT_NAME, kept);
           }
           if (kept !== "go" || !flags.has(GO)) return;
           if (flags.get(GO) === 1) { lit = true; asked = Math.max(asked, 0); }
           else if (lit) done();
-          else if (asked < 0 || asked > PATIENCE) asked = flags.set(GO, 1) ? 0 : -1;
-          else asked += f.dt;
+          else if (asked >= 0 && asked <= PATIENCE) asked += f.dt;
+          else if (now.map === FOREST && over()) asked = flags.set(GO, 1) ? 0 : -1;
         });
 
         """;

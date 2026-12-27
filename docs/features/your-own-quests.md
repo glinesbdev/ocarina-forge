@@ -93,14 +93,16 @@ Do not remove or rename a step in a mod that people play: a save that is at that
 
 ## Where a new game starts
 
-**Preview: not seen in the game yet.**
+Seen in the game on 2026-12-27 (Longshot nightly-1947), with a start point in Kokiri Forest and a mod that skips the opening's scenes (`skips.add`): a new game went there once, and the save did not go there again after a restart.
+**Preview:** a start in another map, and the opening played in full.
 
 Select a start point in a map's `Actors` scene ([Exits and start points](exits-and-start-points.md)), and tick **A new game starts here** in the Inspector.
 There is one such place in a mod, and it is kept in `mod/new-game.json`.
 Untick it, or delete the file, to go back to the game's own.
 
 A new game first plays the game's own opening.
-As soon as Link can move in Kokiri Forest, he is taken to your start point.
+When it is over and Link has been able to move in Kokiri Forest for a second, he is taken to your start point.
+If another mod has an opening that does not begin the game's first quest, it takes ten seconds.
 It happens once in a save.
 A game begun before the mod was there stays where it is, if it has been played for ten minutes or more.
 

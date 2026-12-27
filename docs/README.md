@@ -33,7 +33,7 @@
 - [features/characters.md](features/characters.md): The Character tab, a character's look, meshes and clips.
 - [features/cutscenes.md](features/cutscenes.md): The Cutscenes tab.
 - [features/the-games-cutscenes.md](features/the-games-cutscenes.md): The game's own cutscenes and changing their cameras.
-- [features/export.md](features/export.md): Export a Longshot mod.
+- [features/export.md](features/export.md): Export a Longshot mod from Godot's Project > Export, by one button, or from a terminal.
 - [features/mod-in-filesystem.md](features/mod-in-filesystem.md): Your mod's files in Godot's FileSystem dock: open, rename, delete, and changes from outside.
 - [features/mod-files-and-data-edits.md](features/mod-files-and-data-edits.md): Your own files in a mod, and data file edits.
 - [features/editor.md](features/editor.md): Forge's three docks, hidden Godot features and the design language.

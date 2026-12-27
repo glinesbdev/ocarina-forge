@@ -23,7 +23,7 @@ A model catalog gets no text.
 
 ## Text in an exported mod
 
-Edit a `msgstr` in a `.po` file, in a text editor or a `.po` editor, and choose **Export Longshot Mod…**.
+Edit a `msgstr` in a `.po` file, in a text editor or a `.po` editor, and [export the mod](export.md).
 Forge compares each imported locale file with the dump and writes a Longshot `texts` patch for the changed lines only, under `patches/text/<archive>/`.
 A new key `<message file>:<label>` adds that label, and a message file the archive lacks is created.
 Control tags are kept: `{3:0:010000}` becomes `{tag:3.0:010000}`.

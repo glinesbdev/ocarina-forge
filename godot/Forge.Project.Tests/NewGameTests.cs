@@ -53,11 +53,19 @@ public sealed class NewGameTests : IDisposable
         string key = NewGame.Key(_project);
         var chart = EventFlowReader.Read(mod.Files.Single(file => file.Path == $"romfs/Event/EventFlow/{key}.bfevfl").Data).Flowcharts.Single();
         var go = Assert.IsType<ActionEvent>(chart.Events[2]);
-        Assert.Equal(("Field_Child", "Gate", ""), (Value("NextBanc"), Value("NextStartPos"), Value("BootEventName")));
+        Assert.Equal(("Field_Child", "Gate"), (Value("NextBanc"), Value("NextStartPos")));
+        // The map opens as from a loaded save: nothing is named that plays there, and no exit of that map is.
+        Assert.Equal((-1, "", ""), (go.Next, Value("BootEventName"), Value("EventStarterName")));
         Assert.Equal(NewGame.GoFlag(_project), ((ActionEvent)chart.Events[1]).Parameters.Single(item => item.Name == "GameDataName").Value);
         string placed = Encoding.UTF8.GetString(mod.Files.Single(file => file.Path.EndsWith($"{NewGame.Opening}_Static.bcett.byml.json")).Data);
         Assert.Contains($"\"RequestEventName\": \"{key}\"", placed);
         Assert.Equal(2, mod.Files.Count(file => file.Path.Contains("/events")));
+
+        // A start in the map the game begins in was seen in the game.
+        NewGame.Set(_project, new NewGame(NewGame.Opening, "Gate"));
+        string note = Assert.Single(Export(("patches/00-new-maps/Banc/BancBasedResource/StartPos.byml.zs.json", """{ "value": "Gate" }"""u8.ToArray())).Warnings);
+        Assert.Contains("after the game's own opening", note);
+        Assert.DoesNotContain("Preview", note);
 
         object? Value(string name) => go.Parameters.Single(item => item.Name == name).Value;
     }
@@ -92,7 +100,10 @@ public sealed class NewGameTests : IDisposable
         FakeGame.Run(LongshotFactAttribute.Program(), _project, """
             import type { FakeGame, Tests } from "longshot/testing";
             const GO = "GO_FLAG";
-            const begin = (game: FakeGame, played: number) => {
+            const QUEST = "Step_Meet_DekuTree";
+            const begin = (game: FakeGame, played: number, step = "Step01") => {
+              game.setGameDataList({ enums: { [QUEST]: ["NotReady", "Ready", "Step01", "Step02", "Step03", "Complete"] } });
+              game.setFlag(QUEST, step, { kind: "enum" });
               game.setFlag(GO, 0, { kind: "bool" });
               game.setFlag("PlayReport_PlaySecond", played, { kind: "int" });
               game.enterMap("KokiriForest_Child", { age: "child" }).setPlayer({ position: { x: 0, y: 0, z: 0 }, life: 12 });
@@ -102,7 +113,7 @@ public sealed class NewGameTests : IDisposable
               "a new game goes there once": { fake: true, run: async (game, assert) => {
                 await game.start();
                 begin(game, 3);
-                await game.frames(5);
+                await game.frames(90);
                 assert.equal(game.flag(GO), 1);
                 // (the event turns it off)
                 game.setFlag(GO, 0, { kind: "bool" });
@@ -117,6 +128,54 @@ public sealed class NewGameTests : IDisposable
                 begin(game, 30);
                 await game.frames(400);
                 assert.equal(game.flag(GO), 0);
+              } },
+              "the opening is played to its end first": { fake: true, run: async (game, assert) => {
+                await game.start();
+                // Its first event has loaded the forest, and Link can play for a moment.
+                begin(game, 3, "Ready");
+                await game.frames(120);
+                assert.equal(game.flag(GO), 0);
+                // Its second one: it begins the quest, and goes on.
+                game.setState({ mode: "movie" });
+                await game.frames(60);
+                game.setFlag(QUEST, "Step01", { kind: "enum" });
+                await game.frames(300);
+                assert.equal(game.flag(GO), 0);
+                game.setState({ mode: "play" });
+                await game.frames(30);
+                assert.equal(game.flag(GO), 0);
+                // A map that has loaded before the trip was asked for is not the trip.
+                assert.equal(taken(game), 0);
+                await game.frames(60);
+                assert.equal(game.flag(GO), 1);
+                // The event takes him: off, a load, and he is there.
+                game.setFlag(GO, 0, { kind: "bool" }).setState({ mode: "loading" });
+                await game.frames(30);
+                game.enterMap("Field_Child", { age: "child" });
+                await game.frames(400);
+                assert.equal(game.flag(GO), 0);
+                assert.equal(taken(game), 1);
+              } },
+              "the save the opening ends with still goes there": { fake: true, run: async (game, assert) => {
+                await game.start();
+                begin(game, 3);
+                await game.frames(10);
+                game.saveGame(0);
+                await game.frames(5);
+                game.fresh();
+                await game.frames(5);
+                game.loadSlot(0);
+                begin(game, 700);
+                await game.frames(90);
+                assert.equal(game.flag(GO), 1);
+              } },
+              "an opening that begins no quest is waited for too": { fake: true, run: async (game, assert) => {
+                await game.start();
+                begin(game, 3, "NotReady");
+                await game.frames(500);
+                assert.equal(game.flag(GO), 0);
+                await game.frames(200);
+                assert.equal(game.flag(GO), 1);
               } },
               "a game from before the mod stays where it is": { fake: true, run: async (game, assert) => {
                 await game.start();

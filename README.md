@@ -1,6 +1,6 @@
 # Ocarina Forge
 
-Ocarina Forge builds Godot 4.7 mod projects from a dump you own. Select the map versions you want to edit, then use the generated project's OcarinaForge dock to export a Longshot mod.
+Ocarina Forge builds Godot 4.7 mod projects from a dump you own. Select the map versions you want to edit, then export a Longshot mod from Project > Export in Godot.
 
 ## Desktop builder
 

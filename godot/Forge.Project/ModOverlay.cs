@@ -69,7 +69,7 @@ public static class ModOverlay
         Write("README.md", """
             # Files of your mod
 
-            `Export Longshot Mod` puts what is here into the mod. Put only your own work here: a mod never holds the
+            An export (Project > Export) puts what is here into the mod. Put only your own work here: a mod never holds the
             game's files, or images made from them.
 
             Godot's FileSystem dock shows this folder, and a double click opens a file in the Forge editor it belongs to.

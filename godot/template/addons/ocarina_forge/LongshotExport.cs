@@ -18,8 +18,9 @@ internal static class LongshotExport
     /// Whether there was anything to put in a mod. The counts do not tell: looks, clips and changes of the game's
     /// cutscenes are in none of them.
     /// </param>
+    /// <param name="Files">What was done to the files of the mod's folder, or null for a package, which is always written whole.</param>
     internal sealed record Result(int Changes, int Banks, int TextLines, int Languages, int ModFiles,
-        List<string> Warnings, string Output, bool Wrote);
+        List<string> Warnings, string Output, bool Wrote, FileCount? Files);
 
     /// <summary>
     /// Exports into Longshot's mods folder <paramref name="output"/>, or into one package file when it ends in .lsmod.
@@ -35,12 +36,23 @@ internal static class LongshotExport
     public static Result Export(string projectDir, string output, string id, bool? removeActors = null,
         bool? moveCollision = null, bool? gameFiles = null, bool? copyCollision = null)
     {
+        var options = ExportOptions.Of(projectDir) with { Id = id };
+        return Export(projectDir, output, options with
+        {
+            RemoveActors = removeActors ?? options.RemoveActors,
+            MoveCollision = moveCollision ?? options.MoveCollision,
+            GameFiles = gameFiles ?? options.GameFiles,
+            CopyCollision = copyCollision ?? options.CopyCollision,
+        });
+    }
+
+    /// <summary>Exports with these options, whatever the project's preset has.</summary>
+    public static Result Export(string projectDir, string output, ExportOptions options)
+    {
+        string id = options.Id;
         if (!ValidId(id)) throw new InvalidOperationException("Use a Longshot mod ID such as local/my-map-mod.");
         var request = ManifestStore.LoadRequest(projectDir);
-        request.RemoveActors = removeActors ?? request.RemoveActors;
-        request.MoveCollision = moveCollision ?? request.MoveCollision;
-        request.RomFsFiles = gameFiles ?? request.RomFsFiles;
-        request.CopyCollision = copyCollision ?? request.CopyCollision;
+        options.Into(request);
         // What the Longshot that reads the mod can be told depends on its build. A package is for current ones.
         bool package = Path.GetExtension(output).Equals(".lsmod", StringComparison.OrdinalIgnoreCase);
         string format = package ? LongshotManifest.Toml : LongshotManifest.For(output);
@@ -52,6 +64,7 @@ internal static class LongshotExport
 
         // The project's new maps are served under their own names, so their scenes export like any map's.
         var dump = NewMaps.Open(request);
+        using var reads = dump.KeepReads();
         // A new map is copies of the game's files: only a mod folder for a current build that may hold them takes it.
         bool newMaps = request.RomFsFiles && !package && format == LongshotManifest.Toml;
         var edits = new Dictionary<string, List<PlacementEdit>>(StringComparer.Ordinal);
@@ -61,7 +74,8 @@ internal static class LongshotExport
         var used = new HashSet<ulong>();
         var foreign = new List<ForeignCopy>();
         var prefabs = new PrefabNodes([], []);
-        var changes = new MapEdits(dump, request.RemoveActors, request.RomFsFiles, id,
+        // A long rail is patches for a current build (LongRails), and a copy of its map's file for one before profiles.
+        var changes = new MapEdits(dump, request.RemoveActors, request.RomFsFiles || format == LongshotManifest.Toml, id,
             new ProjectSchedules(dump, projectDir), warnings);
         using var parts = new PartCheck();
         // A build from before profiles is not known to make room for a file larger than the game's own.
@@ -117,6 +131,7 @@ internal static class LongshotExport
                 edits.Remove(bank);
                 additions.Remove(bank);
                 changes.Banks.Remove(bank);
+                collision.Leave(bank);
             }
         }
         // Once every new placement has the links it is going to have.
@@ -153,8 +168,12 @@ internal static class LongshotExport
         if (request.RomFsFiles && format == LongshotManifest.Json) collision.Sink(changes);
         var files = text.Files.Concat(overlay.Files).ToList();
         string? folder = package ? null : ModFolder(output, id);
-        files.AddRange(collision.Files(files.Select(file => file.Path), folder, changes, additions)
-            .Where(file => newMaps || dump.NewMapOf(file.Path["romfs/".Length..]) is null));
+        // The game's files changed whole become patches of them at the end, where the build takes one.
+        var whole = new GameFileChanges(dump, format == LongshotManifest.Toml, folder, warnings);
+        var grown = collision.Files(files.Select(file => file.Path), changes, additions)
+            .Where(file => newMaps || dump.NewMapOf(file.Path["romfs/".Length..]) is null).ToList();
+        files.AddRange(grown);
+        whole.Add(grown.Select(file => file.Path), GameFileChanges.Collision);
         // Once baked collision has given rows to what it could: the rest cannot be in a static layer.
         NewPlacements.ToDynamicLayer(dump, additions, changes.Banks, warnings, exits.Hashes);
         // Then the named anchors a bare character's events find by name, in the file it ended up in.
@@ -163,12 +182,13 @@ internal static class LongshotExport
         OwnActorExport.Rename(additions, ownPlaced, named);
         ownItems.Rename(additions, changes.Banks, noContent, warnings);
         if (noContent is null) ShopExport.Place(dump, ShopExport.Plan(dump, projectDir, named, items, null), additions);
+        if (format == LongshotManifest.Toml) files.AddRange(LongRails.Take(changes.Banks, request.RomFsFiles, warnings));
         if (request.RomFsFiles)
         {
             var copies = MapCopies.Take(dump, format, changes.Banks, additions, edits);
             copies.AddRange(text.Copies);
             copies.AddRange(overlay.Copies);
-            files.AddRange(Held(copies, files.Select(file => file.Path), folder, warnings));
+            files.AddRange(whole.Take(copies, files.Select(file => file.Path)));
         }
         // Last, so that a collision file grown for a new map replaces its plain copy.
         var waters = newMaps ? PrefabWaters.Of(dump, placed, warnings) : [];
@@ -180,7 +200,7 @@ internal static class LongshotExport
             share = false;
         }
         var mapFiles = NewMapExport.Collect(dump, request, newMaps, files.Select(file => file.Path), warnings, starts,
-            share, projectDir, overlay.Manifest.Module);
+            share, projectDir, overlay.Manifest.Module, format == LongshotManifest.Toml, whole.Made);
         files.AddRange(mapFiles.Files);
         var theirs = OwnContent.Of(files, overlay.Manifest);
         if (theirs is not null && mapFiles.Aliases.Where(alias => theirs.Says("alias", alias.To)).Select(alias => alias.To).ToList() is { Count: > 0 } both)
@@ -220,62 +240,20 @@ internal static class LongshotExport
         // The water the placement groups carried with the prefabs move stays in its moving body.
         PrefabWaters.AddBoxes(dump, waters, files, warnings, changes.Banks.SelectMany(pair =>
             pair.Value.PlacementGroups.Select(group => (pair.Key, group))));
-        if (folder is not null)
-            foreach (var (path, _) in mapFiles.Files.Where(file => file.Path.StartsWith("romfs/Banc/BancBasedResource/",
-                StringComparison.Ordinal)))
-                Others(folder, path, warnings);
-        string name = id.Split('/')[1].Replace('-', ' ');
-        bool wrote = package ? Write(output, id, name, edits, additions, files, warnings, changes.Banks, modManifest)
-            : WriteFolder(output, id, name, edits, additions, files, warnings, changes.Banks, modManifest);
+        // Once nothing changes them any more: what is made from the game's files goes in as patches of them.
+        whole.Finish(files, mapFiles);
+        string name = options.ShownName;
+        var written = package ? null : new FileCount();
+        bool wrote = package ? Write(output, id, name, edits, additions, files, warnings, changes.Banks, modManifest, options.Version)
+            : WriteFolder(output, id, name, edits, additions, files, warnings, changes.Banks, modManifest, options.Version, written);
         // A shared actor scene is read once for each map that holds it.
         return new Result(count, banks, text.Lines, text.Languages,
             overlay.Files.Count + overlay.Copies.Count + (overlay.Manifest.Own is null ? 0 : 1) + mapFiles.Files.Count,
             [.. warnings.Distinct()],
-            package ? Path.GetFullPath(output) : ModFolder(output, id), wrote);
+            package ? Path.GetFullPath(output) : ModFolder(output, id), wrote, wrote ? written : null);
     }
 
     sealed record Instance(Node3D Node, Transform3D Transform, string Path, string Key);
-
-    /// <summary>The copies of game files that go in the mod, with what the user should know about them.</summary>
-    /// <param name="taken">The mod's other files. One of the user's own wins over Forge's.</param>
-    /// <param name="folder">The mod's folder, or null for a package.</param>
-    static List<(string Path, byte[] Data)> Held(IEnumerable<GameCopy> copies, IEnumerable<string> taken, string? folder,
-        List<string> warnings)
-    {
-        var own = taken.ToHashSet(StringComparer.OrdinalIgnoreCase);
-        var files = new List<(string Path, byte[] Data)>();
-        var held = new List<string>();
-        foreach (var copy in copies.OrderBy(copy => copy.Path, StringComparer.Ordinal))
-        {
-            if (!own.Add(copy.Path))
-            {
-                warnings.Add($"{copy.Path}: your mod folder has this file, so {copy.Why} it would hold "
-                    + "are not exported.");
-                continue;
-            }
-            files.Add((copy.Path, copy.Data));
-            held.Add($"{copy.Path} ({copy.Why})");
-            if (folder is not null) Others(folder, copy.Path, warnings);
-        }
-        if (held.Count > 0)
-            warnings.Add($"The mod holds changed copies of the game's files for what patches cannot say: "
-                + $"{string.Join("; ", held)}. They are made from your game files, so do not share this mod. Longshot "
-                + "uses one mod's copy of a file, and a whole file also replaces the patches of it from mods higher in "
-                + "Longshot's list.");
-        return files;
-    }
-
-    /// <summary>Warns about another mod beside this one that has the same file.</summary>
-    static void Others(string folder, string file, List<string> warnings)
-    {
-        string? mods = System.IO.Path.GetDirectoryName(folder);
-        if (mods is null || !Directory.Exists(mods)) return;
-        foreach (string other in Directory.EnumerateDirectories(mods))
-            if (!other.Equals(folder, StringComparison.OrdinalIgnoreCase)
-                && File.Exists(System.IO.Path.Combine(other, file)))
-                warnings.Add($"{System.IO.Path.GetFileName(other)} also changes {file}. Only one of the two is "
-                    + "used: the one lower in Longshot's list.");
-    }
 
     /// <summary>
     /// The moved and added actors whose collision is baked into their map, and the changed map files for them.
@@ -310,6 +288,14 @@ internal static class LongshotExport
                 }
         }
 
+        /// <summary>Forgets the actors of a map that is not exported.</summary>
+        public void Leave(string bank)
+        {
+            foreach (var key in _moves.Keys.Where(key => key.Bank == bank).ToList()) _moves.Remove(key);
+            foreach (ulong hash in _copies.Where(pair => pair.Value.Copy.Bank == bank).Select(pair => pair.Key).ToList())
+                _copies.Remove(hash);
+        }
+
         /// <param name="changed">The placement's changed position, rotation, and scale.</param>
         public void Moved(string bank, string name, ActorPlacement actor, IReadOnlyList<PlacementEdit> changed)
         {
@@ -321,7 +307,7 @@ internal static class LongshotExport
             if (!move)
             {
                 warnings.Add($"{name}: its collision is baked into the map and stays where it was. Turn on "
-                    + "\"Move baked collision\" to take it along.");
+                    + "Move Baked Collision in Project > Export to take it along.");
                 return;
             }
             var from = CollisionPose.Of(actor);
@@ -353,7 +339,7 @@ internal static class LongshotExport
                     without = "the actor it copies has collision baked into its map, so the copy has none.";
                 }
                 warnings.Add($"{path}: {without} "
-                    + (grows ? "Turn on \"Copy baked collision\" to give it the same."
+                    + (grows ? "Turn on Copy Baked Collision in Project > Export to give it the same."
                         : "Forge adds collision only to a mod for a current Longshot build."));
                 return;
             }
@@ -365,11 +351,10 @@ internal static class LongshotExport
 
         /// <summary>The changed collision files, as files of the mod.</summary>
         /// <param name="taken">The mod's other files. One of the user's own wins over Forge's.</param>
-        /// <param name="folder">The mod's folder, or null for a package.</param>
         /// <param name="changes">An actor whose collision is out of reach is then simply removed.</param>
         /// <param name="additions">An actor given collision gets the <c>SRTHash</c> its row holds.</param>
-        public IReadOnlyList<(string Path, byte[] Data)> Files(IEnumerable<string> taken, string? folder,
-            MapEdits changes, Dictionary<string, List<PlacementAddition>> additions)
+        public IReadOnlyList<(string Path, byte[] Data)> Files(IEnumerable<string> taken, MapEdits changes,
+            Dictionary<string, List<PlacementAddition>> additions)
         {
             if (_moves.Count == 0 && _copies.Count == 0) return [];
             var result = BakedCollisionCopy.Build(dump, _moves.Values, _copies.Values.Select(item => item.Copy));
@@ -384,7 +369,7 @@ internal static class LongshotExport
                 int at = list.FindIndex(placed => placed.Hash == item.Hash);
                 list[at] = list[at] with { SrtHash = item.SrtHash };
             }
-            var own = taken.ToHashSet(StringComparer.OrdinalIgnoreCase);
+            var own = GameFileChanges.Taken(taken);
             var files = new List<(string Path, byte[] Data)>();
             bool kept = false;
             foreach (var (path, data) in result.Files)
@@ -398,7 +383,6 @@ internal static class LongshotExport
                     continue;
                 }
                 files.Add((inside, data));
-                if (folder is not null) Others(folder, inside, warnings);
             }
             int moved = 0, sunk = 0;
             foreach (var item in result.Moved)
@@ -423,12 +407,13 @@ internal static class LongshotExport
                             + $"actor{(sunk == 1 ? "" : "s")} by moving it far below the map.",
                         copied == 0 ? null : $"Added baked collision for {copied} new actor{(copied == 1 ? "" : "s")}"
                             + (result.Brought.Count == 0 ? "."
-                                : $", {result.Brought.Count} with shapes from another map or part of one."),
+                                : $", {result.Brought.Count} with shapes from another map or part of one."
+                                    + (grows ? " Those shapes are the game's, and the mod holds them." : "")),
                     }.Where(part => part is not null))
-                    + " The mod now holds a changed copy of "
+                    + (grows ? "" : " The mod now holds a changed copy of "
                     + $"{string.Join(", ", files.Select(file => file.Path[(file.Path.LastIndexOf('/') + 1)..]))}, made "
                     + "from your game's files, so do not share this mod. Longshot uses one mod's copy of a file: "
-                    + "another mod with the same file would replace this one, or be replaced.");
+                    + "another mod with the same file would replace this one, or be replaced."));
             return files;
         }
     }

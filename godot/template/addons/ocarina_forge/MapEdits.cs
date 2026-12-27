@@ -16,7 +16,7 @@ namespace OcarinaForge.Generated;
 internal sealed class MapEdits(DumpFolder dump, bool removeActors, bool gameFiles, string modId,
     ProjectSchedules schedules, List<string> warnings)
 {
-    /// <summary>The most points of a rail that goes into a copy of the game's file, since no patch takes it.</summary>
+    /// <summary>The most points of a rail that is not one <c>add</c>: a long patch, or a copy of the game's file (<see cref="LongRails"/>).</summary>
     const int MostInFile = ushort.MaxValue;
 
     /// <summary>The actor's own settings, a dictionary in place of the game's <c>Dynamic</c>.</summary>

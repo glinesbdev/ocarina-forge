@@ -600,7 +600,7 @@ public partial class ScriptsWorkspace : HSplitContainer, IModFileUser
         }
         _checking = true;
         _status.Text = "Checking...";
-        string project = _project, id = LongshotPackage.DefaultId(_project);
+        string project = _project, id = ExportOptions.ModId(_project);
         Task.Run(() => ScriptCheck.Run(program, project, id))
             .ContinueWith(task => Callable.From(() => Checked(task.Result)).CallDeferred());
     }

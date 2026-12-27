@@ -70,7 +70,7 @@ Where the player arrives is in the game's start point table (`Banc/BancBasedReso
   An exit's **Start point there** then lists it once the map is saved.
   Turn it so that its blue arrow (Z) points the way Link walks as he arrives.
 
-**A new game starts here** makes a start point the place [a new game](your-own-quests.md#where-a-new-game-starts) of your mod goes to (Preview: not seen in the game yet).
+**A new game starts here** makes a start point the place [a new game](your-own-quests.md#where-a-new-game-starts) of your mod goes to (seen in the game in Kokiri Forest; in another map it is Preview).
 
 **Keep a start point out of an exit's box.**
 Link would leave again as soon as he arrives: the game's own stand about 10 metres before the box.
@@ -81,9 +81,16 @@ The game shows a map only once it finds an exit there with the start point's nam
 You need not add it: the export puts an exit of that name, which leads nowhere and has no box, above each start point you add, and above one of the game's that has none when an exit of yours leads there.
 When you move one of the game's start points far away, move the exit of the same name with it: the export says when the two are more than 25 metres apart, the furthest the game has them.
 
-The table is one whole file, so a moved or added start point puts a copy of the game's file in the mod's `romfs/` (**Use game files where patches cannot** on, a folder for a current build): do not share the mod.
-Another mod with the same file replaces it or is replaced.
-The export says so once.
+A moved or added start point goes into the mod as a patch of the game's table (`patches/00-new-maps/Banc/BancBasedResource/StartPos.byml.zs.json`), in a folder or a package, with **Use game files where patches cannot** on or off.
+Two mods that add start points both work, in the same map too, as long as their names differ.
+Preview: a start point from this patch has not been seen in the game yet.
+
+- A mod with the whole table in its `romfs/`, as Forge wrote before, takes the place of the patches of mods above it in Longshot's list: the export names such a mod.
+- **The start point the player arrives at by default** is the one with no name.
+  Longshot's patches cannot name it, so moving it writes that map's list of start points anew.
+  One that a mod higher in the list adds to the same map is then lost: put your mod above it.
+  In a map with other start points the patch needs Longshot v4.3.0 or later, and the export says so.
+- A build that reads `mod.json` has no patch for the table: the markers move, and where the player arrives does not.
 
 **Place zones** are under `Actors/<area>/Places`, named `Zone_`, the place they name and their hash (`Zone_Market_38e29f7bb4867cbf`).
 A zone is a `LocationArea` placement: a box that, when the player walks into it, shows its place's name on a small card, and that names the place a save made inside it is listed as.

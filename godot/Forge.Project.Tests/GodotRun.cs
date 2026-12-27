@@ -53,6 +53,11 @@ static class GodotRun
     public static Task<(int Code, string Output)> Editor(string project, int frames = 20000, int minutes = 5, string? settings = null) =>
         Start(["--headless", "--editor", "--path", project, "--resolution", "1920x1030", "--quit-after", $"{frames}"], minutes, settings);
 
+    /// <summary>Godot's own <c>--export-release</c> of a preset, with a path or without.</summary>
+    /// <param name="settings">A folder for the editor's settings, as in <see cref="Editor"/>.</param>
+    public static Task<(int Code, string Output)> Export(string project, string settings, params string[] arguments) =>
+        Start(["--headless", "--path", project, "--export-release", .. arguments], 5, settings);
+
     /// <summary>Opens the project in an editor whose check plugin prints, after its word, what went wrong and that it is done.</summary>
     /// <returns>All that the editor printed.</returns>
     public static async Task<string> Checks(string project, string word, int frames = 20000, int minutes = 5, string? settings = null)

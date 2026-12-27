@@ -16,7 +16,7 @@ The Inspector says so on an item that is not made from the boomerang.
 
 It is made as `items/<id>/item.json`, with an id made of the name, and the Inspector shows it.
 
-A new item is used as the one it is made from is.
+A new item is used as the one it is made from is, except what Link uses up (below).
 The list has only the items one can be made from, and the dialog says why another cannot:
 
 - Swords, shields and other weapons, clothes, boots, masks and gauntlets: the game puts these on Link in ways of its own, and no copy of one was seen working.
@@ -24,8 +24,11 @@ The list has only the items one can be made from, and the dialog says why anothe
 - What the game counts for its story.
 - What has no place among Link's items.
 
-What Link counts in a bag, such as nuts, can be copied.
-How many he can carry is then said by the game's bag, so it is the same as for the game's; a new bag has a number of its own to change.
+What Link uses up can be copied, but **he cannot use the copy**: bombs, Bombchus, Deku Sticks, Deku Nuts, arrows, Magic Beans and the Business Scrub's seeds.
+Its button takes out the game's own, and with none of those Link puts it away again at once (seen with a bomb, 2026-12-27).
+He can still find, buy, collect and be asked for it, and the dialog, the Inspector and the export say so.
+What he uses and keeps, such as the boomerang, does not have this limit.
+How many he can carry is said by the game's bag, so it is the same as for the game's; a new bag has a number of its own to change.
 
 ## Changing it
 

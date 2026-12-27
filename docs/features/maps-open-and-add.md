@@ -17,7 +17,7 @@ One map is opened at a time: asking for another meanwhile says so, and switching
 If you open the map being read from the file list, the read stops there.
 **Open the usual way** stops reading ahead and opens the map as the file list does, keeping what was read by then.
 A read that fails also ends in the usual opening, with a message in the dock.
-While a map is being opened, **Reimport from dump** and **Export Longshot Mod…** wait their turn.
+While a map is being opened, **Reimport from dump** and an export wait their turn.
 Closing the editor or switching the addon off during a read waits for the files on their way and opens nothing.
 The addon does the same when the scripts are rebuilt.
 
@@ -122,7 +122,7 @@ Under the map list, open **Add maps**: it adds maps to the project you have open
    A map that was written again and is open is loaded anew before that.
    With unsaved changes of yours it is left as it is, and the text says so.
 
-While it runs, **Reimport from dump**, **Export Longshot Mod…**, importing the game text or the event flows, and placing a model the project does not hold yet wait for it.
+While it runs, **Reimport from dump**, an export, importing the game text or the event flows, and placing a model the project does not hold yet wait for it.
 Building the project's scripts stops it and puts the project back, as Godot then loads Forge anew.
 
 ### What it does underneath
