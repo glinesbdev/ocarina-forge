@@ -47,7 +47,7 @@ public static class ModScripts
         new("content.add", "Can add new items, characters and places"),
         new("content.read", "Can read the names and data of the game's actors"),
         new("audio", "Can play its own sounds"),
-        new("navi", "Can have Navi say her lines"),
+        new("navi", "Can have Navi call out"),
         new("ui.hud", "Can draw on your screen over the game"),
         new("gfx.world", "Can draw its own shapes and labels in the world"),
     ];

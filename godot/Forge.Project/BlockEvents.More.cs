@@ -58,6 +58,22 @@ public static partial class BlockEvents
             "When Link throws {0}", "When Link throws something", "anything", AnyActor, "{file} was thrown", [new("file", "e.file"), new("key", "e.key")]),
     ];
 
+    /// <summary>The mod's own conversations (<see cref="TalkBlocks"/>): its own script says it, not an event of the game.</summary>
+    static BlockEvent[] Talks()
+    {
+        const string any = "any conversation", tip = "One of this mod's conversations: pick one from the list, or make one in the Dialog tab. Empty means any of them.";
+        EventField which = new("talk", "e.talk", "which conversation", false, "name", "One of this mod's conversations: pick one from the list.",
+            BlockStatus.Preview, "Run in Longshot's fake game, not in a game yet.", Module: "");
+        return
+        [
+            new("talk-begins", "a conversation begins", TalkBlocks.Begins, "talk", false, "talks.onStart({0}, (e) => {", "", "", "",
+                "When the conversation {0} begins", "When a conversation begins", any, tip, "{talk} begins", [which]),
+            new("talk-ends", "a conversation ends", TalkBlocks.Ends, "talk", false, "talks.onEnd({0}, (e) => {", "", "", "",
+                "When the conversation {0} ends", "When a conversation ends", any, tip, "{talk} is over",
+                [which, new("cutscene", "(e.cutscene || \"none\")", Module: "")]),
+        ];
+    }
+
     /// <summary>What a name box holds is a number (seconds, an hour, how many Link has) and not a name.</summary>
     public static bool NumberArg(string arg) => arg is "seconds" or "hour" or "hearts" or "magic" or "rupees";
 

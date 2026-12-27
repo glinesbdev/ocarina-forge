@@ -1,6 +1,8 @@
 # Your own conversations
 
-**Preview: not seen in the game yet.** What was checked, and how, is [at the end](#what-was-checked).
+**Preview:** seen in the game on 2026-12-26 (Longshot nightly-1947): a conversation of an actor of your own with questions of two and three answers, going back to a question, "the first time", a flag, an item and a cutscene after it, and one that a Blocks rule started with nobody there.
+One of the game's characters saying yours, and one that starts by itself in a map, are not seen yet.
+What else was checked, and how, is [at the end](#what-was-checked).
 
 A conversation of your own has lines, questions with answers, and things that happen: a flag, an item, a cutscene.
 A character of yours can say it, one of the game's characters can say it, and it can start by itself, with nobody to talk to.
@@ -17,6 +19,7 @@ To change what the game's own conversations say instead, see [Conversations and 
 4. Press the **+** where something should come, and choose what.
 
 **Your conversations** on the left lists them, before the game's.
+One whose file cannot be read has a red mark there, and its tooltip says why: it is not in the mod until that is put right.
 A double click on the file opens it there too.
 
 | Step | What it does |
@@ -76,7 +79,7 @@ Some of the game's characters share what they say, and then all of them say your
 
 **Nobody.**
 Under **Can start by itself in**, add each map it should be able to start in.
-A script then starts it there ([below](#start-it-from-a-script)), with nobody to talk to: a sign, a voice, something that happens as Link opens a door.
+A rule in [Blocks](blocks-triggers-and-actions.md) (**start a conversation**) or a script ([below](#start-it-from-a-script)) then starts it there, with nobody to talk to: a sign, a voice, something that happens as Link opens a door.
 **Who speaks then** is the name over the box for the lines that name nobody.
 
 ### The name over the box
@@ -84,9 +87,11 @@ A script then starts it there ([below](#start-it-from-a-script)), with nobody to
 A line's **Who says it** can be one of the game's characters or any name of your own.
 The game shows a name only for an actor its tables say has one, so the export adds an actor for each name of your own.
 That is also why [a cutscene's](cutscenes.md) own names were not shown, and it is mended for both.
-**Preview:** found in the game's files, not seen in the game yet.
+Seen in the game on 2026-12-26 (Longshot nightly-1947) over the lines of a conversation.
 
 ## Start it from a script
+
+Without a script, [Blocks](blocks-triggers-and-actions.md) starts one, and does something when one begins or ends.
 
 With at least one conversation, Forge writes `mod/src/talks.generated.ts` and has the mod's first script load it.
 
@@ -104,7 +109,7 @@ talks.onEnd("LostSword", ({ cutscene }) => { /* Also when a character said it. *
 | `talks.start(name)` | Starts it where Link is. Tells `"ended"` when it is over, or `"refused"` when it could not start; the log says why: another one is open, the map is not one it can start in, or the game is busy |
 | `talks.running()` | The name of the one that is open, or nothing |
 | `talks.isOpen(name)` | Whether that one is open; without a name, whether any is |
-| `talks.onStart(name, then)`, `talks.onEnd(name, then)` | Calls you as it begins and ends, whoever says it. An empty name is any conversation. The end tells which cutscene follows, if one does |
+| `talks.onStart(name, then)`, `talks.onEnd(name, then)` | Calls you as it begins and ends, whoever says it. An empty name is any conversation. The end tells which cutscene follows, if one does. From `onEnd` you can start the next one, or the same again |
 
 That a "first time" was is kept with the save by another script Forge writes, `mod/src/kept-flags.generated.ts`, together with your [flags kept in the save](flags.md).
 You have nothing to tick for it, and its flag is in no list of flags.
@@ -114,8 +119,9 @@ Forge writes both files again with every change; one you changed yourself stays 
 ## Rename and delete
 
 Both are done in FileSystem; **Show in FileSystem** on the right side goes there.
-Forge then says what still asks for the old name: a character of yours, a script, or your blocks.
-Nothing of those is changed for you: **Put back** undoes the rename.
+At a new name, your blocks and the characters of yours that say it follow, and Forge says which it changed.
+A script of yours stays as it is: Forge says which still asks for the old name, and **Put back** undoes the rename, in the blocks and characters too.
+When one is deleted, Forge says what still asks for it, and changes nothing.
 A renamed conversation is a new one to the game, so its "first time" comes again in a save that had it.
 
 ## What an export writes
@@ -152,8 +158,8 @@ Two mods that give the same character of the game's a conversation are: the late
 - The list of flows a conversation calls is made by the rule that gives the game's own list for 2,037 of the 2,037 events that can be compared.
 - The script was run against a made-up game: starting, refusing, the end, a cutscene after it, a map left in the middle, and the save.
 - The step of a line, the step of a question and the row are of the kind a hand-made test mod had that the owner played.
-- **Not seen in the game:** all of it as Forge exports it.
-  To look at first: whether the box opens with the right name, whether each answer goes its way, whether the item is held up, whether it starts by itself in every part of a big map, and whether the character turns back afterwards.
+- In the game (owner, 2026-12-26, nightly-1947): the box opened with the right name, each answer went its way, a long answer among three, the item was held up, the cutscene followed, the "first time" was kept over a save, quitting and a load, and a Blocks rule started one with nobody there.
+- **Not seen in the game:** one of the game's characters saying one, and whether one that starts by itself does so in every part of a big map.
 
-Code: `Forge.Project/OwnTalk.cs` (the file and its steps), `OwnTalkGraph.cs`, `OwnTalkCheck.cs` (what is wrong, in words), `OwnTalkFlow.cs` (the event flow), `OwnTalkExport.cs`, `OwnTalkCharacters.cs` (the game's characters), `OwnTalkScript.cs`, `OwnTalkCards.cs`, `OwnTalkUsers.cs` (what asks for one), `OwnEvents.cs` (shared with the cutscenes); in `addons/ocarina_forge`, `DialogWorkspace.Own.cs`, `DialogWorkspace.OwnFields.cs`, `NewTalkDialog.cs` and `files/talk.gd`.
-Tests: `OwnTalkTests.cs` (what is exported, and the script), `OwnTalkFilesTests.cs`, and `OwnTalkWorkspaceTests.cs`, which makes, changes, renames and deletes one in a headless editor.
+Code: `Forge.Project/OwnTalk.cs` (the file and its steps), `OwnTalkGraph.cs`, `OwnTalkCheck.cs` (what is wrong, in words), `OwnTalkFlow.cs` (the event flow), `OwnTalkExport.cs`, `OwnTalkCharacters.cs` (the game's characters), `OwnTalkScript.cs`, `OwnTalkCards.cs`, `OwnTalkUsers.cs` (what asks for one, and follows its name), `Blocks.Talks.cs` (its blocks), `OwnEvents.cs` (shared with the cutscenes); in `addons/ocarina_forge`, `DialogWorkspace.Own.cs`, `DialogWorkspace.OwnFields.cs`, `NewTalkDialog.cs` and `files/talk.gd`.
+Tests: `OwnTalkTests.cs` (what is exported, and the script), `OwnTalkFilesTests.cs`, `TalkBlocksTests.cs` (its blocks), and `OwnTalkWorkspaceTests.cs`, which makes, changes, renames and deletes one in a headless editor.

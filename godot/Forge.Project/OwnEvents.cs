@@ -173,7 +173,11 @@ public static class OwnEvents
     public static string Literal(string text) => text.Replace("{", "{{").Replace("}", "}}");
 
     /// <summary>The names over the text box that are the mod's own, gathered from the lines of all its events.</summary>
-    public sealed class Speakers(DumpFolder dump)
+    /// <param name="files">
+    /// The mod's files so far. A name another part has put in (a speaker of a cutscene and of a conversation) is there already,
+    /// and Longshot refuses a second row of one key.
+    /// </param>
+    public sealed class Speakers(DumpFolder dump, IReadOnlyList<(string Path, byte[] Data)>? files = null)
     {
         readonly Dictionary<string, ConversationLine> _names = new(StringComparer.Ordinal);
 
@@ -194,9 +198,19 @@ public static class OwnEvents
         }
 
         /// <summary>The texts of the names in one language, when the game has the file they go into.</summary>
-        internal (string Path, byte[] Data)? Texts(string folder, (string Source, string Code, HashSet<string> Members) language) =>
-            _names.Count > 0 && language.Members.Contains(NameFile + ".msbt")
-                ? ($"{folder}/texts/{language.Code}/names.json", ConversationExport.Texts(language.Source, NameFile + ".msbt", create: false, _names.Values)) : null;
+        internal (string Path, byte[] Data)? Texts(string folder, (string Source, string Code, HashSet<string> Members) language)
+        {
+            string file = $"texts/{language.Code}/names.json";
+            var there = There(file, "texts", "label");
+            var lines = _names.Values.Where(line => !there.Contains(line.Label)).ToList();
+            return lines.Count > 0 && language.Members.Contains(NameFile + ".msbt")
+                ? ($"{folder}/{file}", ConversationExport.Texts(language.Source, NameFile + ".msbt", create: false, lines)) : null;
+        }
+
+        /// <summary>What the mod's patches of this name have already: the <paramref name="key"/> of each entry of their list.</summary>
+        HashSet<string> There(string file, string list, string key) =>
+            [.. (files ?? []).Where(item => item.Path.StartsWith("patches/forge-", StringComparison.Ordinal) && item.Path.EndsWith("/" + file, StringComparison.Ordinal))
+                .SelectMany(item => JsonNode.Parse(item.Data)![list]!.AsArray()).Select(entry => (string)entry![key]!)];
 
         /// <summary>The actor whose rows are copied: one the game has only to speak a line, with no body.</summary>
         const string Copied = "SystemTextNPC";
@@ -210,13 +224,17 @@ public static class OwnEvents
             if (_names.Count == 0) yield break;
             string? info = Table(dump, "ActorInfo"), game = Table(dump, "GameActorInfo");
             if (info is null || game is null || !HasRow(dump.ReadByml(info), Copied) || !HasRow(dump.ReadByml(game), Copied)) yield break;
+            // (each name is in both tables or in neither)
+            var there = There("speakers0.json", "rows", "key");
+            var names = _names.Keys.Where(name => !there.Contains(name)).Order(StringComparer.Ordinal).ToList();
+            if (names.Count == 0) yield break;
             yield return ($"{folder}/speakers0.json", Patch(info, name => new JsonObject { ["ActorName"] = name }));
             yield return ($"{folder}/speakers1.json", Patch(game, _ => new JsonObject { ["HasSpeakerName"] = true }));
 
             byte[] Patch(string table, Func<string, JsonObject> set) => Bytes(new JsonObject
             {
                 ["target"] = table,
-                ["rows"] = new JsonArray([.. _names.Keys.Order(StringComparer.Ordinal).Select(name =>
+                ["rows"] = new JsonArray([.. names.Select(name =>
                     (JsonNode?)new JsonObject { ["op"] = "add", ["key"] = name, ["from"] = Copied, ["set"] = set(name) })]),
             });
         }

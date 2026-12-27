@@ -166,7 +166,8 @@ public partial class OcarinaPlugin : EditorPlugin
                 }
                 if (!wrote && Directory.Exists(result.Output))
                     status.Text += $"\nThe mod folder was left as it is: {result.Output}";
-                if (result.Warnings.Count > 0) status.Text += "\nSee the Output panel for export warnings.";
+                if (ExportNotes.Shown(result.Warnings) is { Length: > 0 } missing) status.Text += $"\n\n{missing}";
+                if (result.Warnings.Count > 0) status.Text += "\nSee the Output panel for all of the export's notes.";
             }
             catch (Exception ex)
             {

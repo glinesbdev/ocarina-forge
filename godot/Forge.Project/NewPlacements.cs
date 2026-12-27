@@ -116,16 +116,17 @@ public static class NewPlacements
     /// </summary>
     /// <param name="additions">The new placements, by file, once each is in the file it goes to.</param>
     /// <param name="changes">The links added to those files.</param>
+    /// <param name="exits">The new exits' parts: an exit has its own anchors, and one that only receives Link has none.</param>
     /// <returns>How many anchors were added.</returns>
     public static int NamedAnchors(DumpFolder dump, Dictionary<string, List<PlacementAddition>> additions,
-        IReadOnlyDictionary<string, BankChanges> changes, ICollection<string> warnings)
+        IReadOnlyDictionary<string, BankChanges> changes, ICollection<string> warnings, IReadOnlySet<ulong>? exits = null)
     {
         var bare = new List<(string Bank, PlacementAddition Placed)>();
         foreach (var (bank, added) in additions)
         {
             var linking = (changes.GetValueOrDefault(bank)?.Links ?? []).Where(link => !link.Rail).Select(link => link.Hash)
                 .ToHashSet();
-            bare.AddRange(added.Where(placed => !linking.Contains(placed.Hash)
+            bare.AddRange(added.Where(placed => exits?.Contains(placed.Hash) != true && !linking.Contains(placed.Hash)
                 && !Entries(placed.Extra?.GetValueOrDefault("Links")).Any()).Select(placed => (bank, placed)));
         }
         if (bare.Count == 0) return 0;

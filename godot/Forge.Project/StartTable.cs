@@ -15,6 +15,7 @@ public sealed class StartTable
 
     readonly Dictionary<string, List<(double[] From, Entry To)>> _moved = new(StringComparer.Ordinal);
     readonly Dictionary<string, Dictionary<string, Entry>> _added = new(StringComparer.Ordinal);
+    readonly HashSet<(string Map, string Name)> _placed = [];
 
     public bool Any => _moved.Count > 0 || _added.Count > 0;
 
@@ -39,8 +40,10 @@ public sealed class StartTable
     }
 
     /// <summary>A start point moved: every entry of its map that stood where it stood moves with it.</summary>
-    public void Moved(string map, double[] from, Entry to)
+    /// <param name="name">Its name, or empty.</param>
+    public void Moved(string map, double[] from, Entry to, string name = "")
     {
+        if (name.Length > 0) _placed.Add((map, name));
         if (!_moved.TryGetValue(map, out var list)) _moved.Add(map, list = []);
         list.Add((from, to));
     }
@@ -50,13 +53,14 @@ public sealed class StartTable
     {
         if (!_added.TryGetValue(map, out var entries)) _added.Add(map, entries = new(StringComparer.Ordinal));
         entries[name] = to;
+        _placed.Add((map, name));
     }
 
     /// <summary>Whether a name is taken by a start point added in this export.</summary>
     public bool Adds(string map, string name) => _added.GetValueOrDefault(map)?.ContainsKey(name) == true;
 
-    /// <summary>The names of the start points added to a map in this export.</summary>
-    public IEnumerable<string> Added(string map) => _added.GetValueOrDefault(map)?.Keys ?? Enumerable.Empty<string>();
+    /// <summary>The names of the start points of a map that the author placed: those added, and those moved.</summary>
+    public IEnumerable<string> Placed(string map) => _placed.Where(item => item.Map == map).Select(item => item.Name);
 
     /// <summary>Puts the changes in the table. Returns whether anything changed.</summary>
     public bool Apply(Dictionary<string, object?> root)

@@ -21,9 +21,10 @@ public static partial class Blocks
     /// 4 has conditions of many kinds and groups of them (3's <c>{ flag, op, value }</c> is a test of a flag); 5 makes an actor
     /// appear at a place (4's spawn, a number of metres from Link along x, is that place); 7 has functions (a row whose
     /// trigger is <c>function</c>, with its <c>inputs</c>) and the <c>run</c> action, and reads 6's files unchanged; 8 has trigger areas, time, songs, saves and the
-    /// mod's own actors (<c>:PaleWolf</c>), and the actions wait, sound, message, Navi and travel, and reads 7's files unchanged.
+    /// mod's own actors (<c>:PaleWolf</c>), and the actions wait, sound, message, Navi and travel, and reads 7's files unchanged;
+    /// 9 has the mod's own conversations (the triggers <c>talk-begins</c> and <c>talk-ends</c>, the test and the action <c>talk</c>), and reads 8's files unchanged.
     /// </summary>
-    public const int Format = 8;
+    public const int Format = 9;
     /// <summary>The line every generated file starts with. A file that lacks it is not Forge's to overwrite.</summary>
     public const string Marker = "// Written by Ocarina Forge from mod/.blocks/main.json. Do not edit: change the blocks.";
     /// <summary>The first line of the helpers' file.</summary>
@@ -234,10 +235,10 @@ public static partial class Blocks
 
     /// <summary>
     /// The export's lines for the blocks that use what no game run has confirmed: one line naming each such rule and what
-    /// in it, so the build output says it as the panel's badges do. Rules that are not complete are left out of the code
-    /// and are not named here.
+    /// in it, so the build output says it as the panel's badges do, and what the panel says under the code. Rules that are
+    /// not complete are left out of the code and are not named here.
     /// </summary>
-    public static void ExportWarnings(string projectDir, ICollection<string> warnings)
+    public static void ExportWarnings(string projectDir, List<string> warnings)
     {
         BlockFile file;
         try { file = Read(projectDir); }
@@ -259,6 +260,8 @@ public static partial class Blocks
         if (said.Count > 0)
             warnings.Add("Blocks: these rules use what no game run has confirmed yet, so they may not work as their words say: "
                 + string.Join("; ", said) + ".");
+        // (what the panel says under the code: a rule that starts a conversation the mod has not got, and the like)
+        warnings.AddRange(Compile(file.Rows, file.AllRules, BlockProject.Of(projectDir)).Warnings.Select(note => $"Blocks: {note}"));
     }
 
     public static BlockAction Log(string text) => new("log", Text: text);
@@ -280,7 +283,7 @@ public static partial class Blocks
         "link" => new BlockAction(kind, Name: "hearts", Number: "1", Op: "add"),
         "actor" => new BlockAction(kind, Name: "", Text: "health", Number: "1", Op: "sub"),
         "world" => new BlockAction(kind, Name: "openForest", Op: "on"),
-        "run" or "cutscene" or "travel" => new BlockAction(kind),
+        "run" or "cutscene" or "talk" or "travel" => new BlockAction(kind),
         "wait" => new BlockAction(kind, Number: "2"),
         "navi" => new BlockAction(kind, Name: GameBlocks.NaviLines[0].Name),
         "sound" => new BlockAction(kind),
@@ -393,7 +396,7 @@ public static partial class Blocks
     {
         _ when BlockEvents.AnyField(subject) is { } field => field.Number ? new(subject, "", "ge", "1") : new(subject, "", "eq", ""),
         "map" => new("map", "", "eq", "KokiriForest_Child"),
-        "cutscene" => new("cutscene", "", "eq", BlockValues.NoEquipment),
+        "cutscene" or "talk" => new(subject, "", "eq", BlockValues.NoEquipment),
         "age" => new("age", "", "eq", "child"),
         "area" => new("area", "", "eq", ""),
         "time" => new("time", "", "ge", "18"),

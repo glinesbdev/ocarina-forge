@@ -11,6 +11,8 @@ public enum ModFileKind
     Character,
     /// <summary>How an actor of the game looks: the Character tab.</summary>
     Look,
+    /// <summary>What is different of an actor of the author's own: its scene.</summary>
+    Actor,
     Script,
     /// <summary>A script Forge makes from the mod's blocks: the Scripts tab's Blocks.</summary>
     Blocks,
@@ -76,6 +78,7 @@ public static class ModFiles
             if (parts[0] == ActorLooks.Folder) return Is(ModFileKind.Look, name);
             if (parts[0] == PrefabRecipes.Folder) return Is(ModFileKind.Prefab, name);
         }
+        if (parts is [OwnActors.Folder, var actor, OwnActors.File] && OwnIds.Valid(actor)) return Is(ModFileKind.Actor, actor);
         if (parts[0] != ModOverlay.Folder || parts.Length < 2) return null;
         if (parts.Length == 2)
             switch (file)
@@ -103,6 +106,7 @@ public static class ModFiles
         ModFileKind.Conversation or ModFileKind.Talk => "Dialog",
         ModFileKind.Texts => "Game texts",
         ModFileKind.Character or ModFileKind.Look => "Character",
+        ModFileKind.Actor => "3D",
         ModFileKind.Blocks => "Blocks",
         ModFileKind.Cutscenes => "Cutscenes",
         ModFileKind.Flags => "Flags",

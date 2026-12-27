@@ -1,6 +1,7 @@
 # Your own actors
 
-**Preview: not seen in the game yet.**
+**Preview:** seen in the game on 2026-12-26 (Longshot nightly-1947) with a Kokiri (name, another look, something in the hand, a conversation) and a Wolfos (health, attack power, drops, the white look, and one that a Blocks rule made appear).
+The other settings, and other kinds of actor, are not seen yet.
 A character, an enemy or an object of your own, made from one of the game's: a Kokiri with a name and a conversation of its own, a Wolfos with more health that drops red rupees.
 The game's own actor stays as it is, wherever the game places it.
 The mod needs Longshot v4.3.0 or newer, whose `actor()` makes the copy on the player's PC.
@@ -26,10 +27,12 @@ Nearly every actor of the game can be copied; the dialog says why one cannot.
 An own actor is a folder in your project: `actors/<id>/<id>.tscn`, the scene, and `actors/<id>/actor.json`, all that is different of it.
 
 - Double-click the scene to edit the actor.
+  A double click on `actor.json` opens it too, and the Inspector says in a few words what the actor is.
 - Drag the scene into a map to place one, as often as you like.
 - Rename the folder to rename the actor's id: letters and digits, a letter first, 24 at most.
   Its scene is renamed with it, and its placements in every map go along.
-  Files that still say the old id (a script, a block) are named, for you to change.
+  Your [blocks](blocks-triggers-and-actions.md) say the new id in every box that holds the actor.
+  Your scripts and content files stay as they are: Forge names those that still say the old id, for you to change.
   A name that is no id is asked about: rename it to one that is, or keep the folder, which is then not in your mod.
 - Duplicate the folder to have a second one like it.
 - Delete the folder to remove the actor.

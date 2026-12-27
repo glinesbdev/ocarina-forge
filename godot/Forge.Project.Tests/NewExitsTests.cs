@@ -88,7 +88,10 @@ public sealed class NewExitsTests : IDisposable
 
         var group = Assert.Single(Of(Full).Groups);
         Assert.False(group.Creates);
-        Assert.Equal([parts[3].Hash, hash], Entries(group.Group["References"]).Select(member => Number(member["Reference"])));
+        // The logic file finds the two by these names, so they are the same for every exit and are not made from its hashes.
+        Assert.Equal([("Area_6674", "Area_6674", parts[3].Hash),
+            ("FieldAndDungeonEntranceEventRequestActor_57cf", "FieldAndDungeonEntranceEventRequestActor_57cf", hash)],
+            Entries(group.Group["References"]).Select(member => (member["Id"], member["Path"], Number(member["Reference"]))));
         Assert.Equal(["SimultaneousGroups", "FarDeleteGroups"], Of(Full).Lists.Select(list => list.Key));
         Assert.All(Of(Full).Lists, list =>
         {
@@ -174,12 +177,34 @@ public sealed class NewExitsTests : IDisposable
     public void WhatIsWrongWithADestinationIsSaid()
     {
         var choices = new NewExitChoices(_dump, []);
-        Assert.Empty(choices.Problems(NewExits.Settings("Field_Child", "Field_Adult", "FromShrine")));
-        Assert.Empty(choices.Problems(NewExits.Settings("Field_Child", "Field_Adult", "Mine"), _ => ["Mine"]));
+        Assert.Empty(choices.Problems(NewExits.Settings("Field_Child", "Field_Adult", "FromShrine"), "Shrine"));
+        Assert.Empty(choices.Problems(NewExits.Settings("Field_Child", "Field_Adult", "Mine"), "Shrine", _ => ["Mine"]));
         Assert.Equal(["Field_Child has no start point named Door."],
-            choices.Problems(NewExits.Settings("Field_Child", "Shrine", "Door")));
+            choices.Problems(NewExits.Settings("Field_Child", "Shrine", "Door"), "Shrine"));
         Assert.Equal(["There is no map named Feild_Child, in the game or in this project.", "It leads nowhere for Link as an adult."],
-            choices.Problems(NewExits.Settings("Feild_Child", "", "Door")));
-        Assert.Contains("No start point is chosen in Shrine", Assert.Single(choices.Problems(NewExits.Settings("Shrine", "Shrine"))));
+            choices.Problems(NewExits.Settings("Feild_Child", "", "Door"), "Shrine"));
+        Assert.Contains("No start point is chosen in Shrine", Assert.Single(choices.Problems(NewExits.Settings("Shrine", "Shrine"), "Shrine")));
+    }
+
+    [Fact]
+    public void AMapOfOneAgeLeadsNowhereForTheOther()
+    {
+        var choices = new NewExitChoices(_dump, []);
+        Assert.Empty(choices.Problems(NewExits.Settings("Field_Child", "", "FromShrine"), "Field_Child"));
+        // (nor is what stands there for the other looked at)
+        Assert.Empty(choices.Problems(NewExits.Settings("Field_Child", "Feild_Adult", "FromShrine"), "Field_Child"));
+        Assert.Equal(["It leads nowhere for Link as an adult."], choices.Problems(NewExits.Settings("Field_Child", "", "FromShrine"), "Field_Adult"));
+    }
+
+    [Fact]
+    public void AStartPointOfABlankMapThatNobodyPlacedIsSaid()
+    {
+        var choices = new NewExitChoices(_dump, [new NewMapEntry { Name = "Zz01_Cave_Child", From = "Shrine", Kind = NewMaps.BlankKind },
+            new NewMapEntry { Name = "Zz02_Copy_Child", From = "Shrine" }]);
+        IReadOnlyList<string> Said(string map, params string[] placed) => choices.Problems(NewExits.Settings(map, "", "Door"), "Field_Child", _ => placed);
+
+        Assert.StartsWith("Door in Zz01_Cave_Child is still where Shrine had it, and nothing is built there", Assert.Single(Said("Zz01_Cave_Child", "Mine")));
+        Assert.Empty(Said("Zz01_Cave_Child", "Door"));
+        Assert.Empty(Said("Zz02_Copy_Child"));
     }
 }

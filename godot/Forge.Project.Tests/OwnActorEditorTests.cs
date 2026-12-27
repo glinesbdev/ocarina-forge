@@ -50,7 +50,8 @@ public sealed class OwnActorEditorTests : IDisposable
         const string forge = "\"res://addons/ocarina_forge/plugin.cfg\"";
         File.WriteAllText(shell, File.ReadAllText(shell).Replace(forge, forge + ", \"res://addons/own_check/plugin.cfg\""));
         await GodotRun.Checks(project, "OWN");
-        // Then their folders, in an editor that has none of the maps open yet.
+        // Then their folders, in an editor that has none of the maps open yet. A rule names one of them.
+        Blocks.Save(project, [Blocks.NewRow("hit", ":ZeldaOne", null) with { Then = [Blocks.Log("hit")] }]);
         GodotRun.AddPlugin(project, "own_check", (ModFilesDockTests.Shared + Folders).Replace("__ACTORS__", maps.Actors).Replace("__MAP__", maps.Scene));
         await GodotRun.Checks(project, "FILES");
 
@@ -59,7 +60,8 @@ public sealed class OwnActorEditorTests : IDisposable
         string all = string.Join('\n', Directory.GetFiles(Path.Combine(mods, "other"), "*", SearchOption.AllDirectories)
             .Where(file => Path.GetExtension(file) is ".ts" or ".json").Select(File.ReadAllText));
         string girl = OwnActors.GameName(Mod, new OwnActor("Zelma", SyntheticActors.Girl)), wolf = OwnActors.GameName(Mod, new OwnActor("SnowFang", SyntheticActors.Wolf));
-        foreach (string part in new[] { "id: \"Zelma\"", $"from: \"{SyntheticActors.Girl}\"", "name: \"Zuri\"", $"\"{girl}\"" }) Assert.Contains(part, all);
+        foreach (string part in new[] { "id: \"Zelma\"", $"from: \"{SyntheticActors.Girl}\"", "name: \"Zuri\"", $"\"{girl}\"", "own(\"Zelma\")" }) Assert.Contains(part, all);
+        Assert.DoesNotContain("ZeldaOne", all);
         // The wolf's folder was deleted, and its placement is the game's wolf again.
         Assert.DoesNotContain(wolf, all);
         Assert.DoesNotContain("SnowFang", all);
@@ -340,7 +342,7 @@ public sealed class OwnActorEditorTests : IDisposable
         	await rename("res://actors/ZeldaOne/", "Zelda")
         	await settled()
         	expect("the scene is not named for its folder", FileAccess.file_exists("res://actors/Zelda/Zelda.tscn") and not FileAccess.file_exists("res://actors/Zelda/ZeldaOne.tscn"))
-        	expect("nothing says that its placement went along", told("ZeldaOne is now Zelda. 1 placement went with it."))
+        	expect("nothing says that its placement went along", told("ZeldaOne is now Zelda. 1 placement went with it. Your blocks say the new name."))
         	expect("the closed map does not need the renamed one", needs(ACTORS, "Zelda"))
         	expect("the renamed one is not placed", await placed(ACTORS, "Zelda") == 1)
 

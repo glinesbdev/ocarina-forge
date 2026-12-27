@@ -74,6 +74,9 @@ public static partial class Blocks
             case "cutscene" or "moment":
                 if (arg.Length > 0 && !Cutscenes.IsName(arg)) problems.Add("A cutscene's name has letters, digits, _ and spaces only (or leave it empty for any cutscene).");
                 break;
+            case "talk-begins" or "talk-ends":
+                if (arg.Length > 0 && TalkNameProblem(arg) is { } unnamed) problems.Add($"{char.ToUpperInvariant(unnamed[0])}{unnamed[1..].TrimEnd('.')} (or leave it empty for any conversation).");
+                break;
             case "function":
                 if (arg.Length == 0) problems.Add("Name the function.");
                 else if (!FunctionName.IsMatch(arg)) problems.Add("A function's name starts with a letter and has letters, digits, _ and spaces only, such as heal Link.");
@@ -193,6 +196,9 @@ public static partial class Blocks
                     if (action.Name.Trim().Length == 0) Say("name the cutscene to play.");
                     else if (!Cutscenes.IsName(action.Name.Trim())) Say("a cutscene's name has letters, digits, _ and spaces only.");
                     break;
+                case "talk":
+                    if (TalkNameProblem(action.Name.Trim()) is { } unnamed) Say(unnamed);
+                    break;
                 case "world":
                     if (BlockProperties.World(action.Name) is not { } state) Say("choose the world's state.");
                     else if (state.Status == BlockStatus.LeftOut) Say($"\"{state.Words}\" is left out: {state.Note}");
@@ -276,6 +282,9 @@ public static partial class Blocks
                 return problems;
             case "cutscene":
                 if (value != BlockValues.NoEquipment && !Cutscenes.IsName(value)) problems.Add("name the cutscene, or none.");
+                return problems;
+            case "talk":
+                if (TalkNameProblem(value) is not null) problems.Add("name the conversation, or none.");
                 return problems;
             case "area":
                 if (!TriggerAreas.IsName(value)) problems.Add("name the trigger area: pick one from the list.");

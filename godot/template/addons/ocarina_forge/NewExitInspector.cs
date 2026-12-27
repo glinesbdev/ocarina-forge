@@ -114,16 +114,17 @@ internal partial class NewExitPanel : VBoxContainer, ISerializationListener
             string project = ProjectSettings.GlobalizePath("res://");
             var choices = Choices(project);
             var held = Settings!.Held();
-            string child = held.GetValueOrDefault(NewExits.ChildMap) as string ?? "", adult = held.GetValueOrDefault(NewExits.AdultMap) as string ?? "";
-            Row(NewExits.ChildMap, "Leads to (child)", "The map Link comes to as a child.", choices.Maps("child"));
-            Row(NewExits.AdultMap, "Leads to (adult)", "The map Link comes to as an adult.", choices.Maps("adult"));
+            string from = From(project);
+            var ages = NewExitChoices.Ages(from);
+            if (ages.Contains("child")) Row(NewExits.ChildMap, "Leads to (child)", "The map Link comes to as a child.", choices.Maps("child"));
+            if (ages.Contains("adult")) Row(NewExits.AdultMap, "Leads to (adult)", "The map Link comes to as an adult.", choices.Maps("adult"));
             Row(NewExits.StartPoint, "Start point there", "Where he stands as he arrives: a start point of that map, by its name.",
-                Starts(choices, project, [.. new[] { child, adult }.Where(map => map.Length > 0).Distinct()]));
+                Starts(choices, project, [.. ages.Select(age => held.GetValueOrDefault(age == "child" ? NewExits.ChildMap : NewExits.AdultMap) as string ?? "")
+                    .Where(map => map.Length > 0).Distinct()]));
             Row(NewExits.Arrive, "Arrival", "What the game plays as he arrives. The first is the plain one, for a place he walks into.",
                 [("", choices.Arrivals())]);
-            foreach (string problem in choices.Problems(held, map => Added(project, map))) Say(problem, warning: true);
+            foreach (string problem in choices.Problems(held, from, map => Placed(project, map))) Say(problem, warning: true);
             Say("Link leaves by the box under this exit, and walks toward its Anchor_FieldDungeonEntranceGo.");
-            if (New()) Say("A new exit. Preview: not seen in the game yet.");
         }
         catch (Exception ex) when (ex is ImportException or IOException or InvalidOperationException or ArgumentException or UnauthorizedAccessException)
         {
@@ -131,8 +132,9 @@ internal partial class NewExitPanel : VBoxContainer, ISerializationListener
         }
     }
 
-    /// <summary>Whether it is none of the game's: added, or a copy, which the import gave no name.</summary>
-    bool New() => Settings!.Exit is Node3D exit && LongshotExport.PlacementHash(exit, "child") == 0;
+    /// <summary>The map the exit is in, or empty for one that stands for the exit of a map of each age.</summary>
+    string From(string project) => Settings!.Exit is { } exit && !(exit.HasMeta("ocarina_child_hash") && exit.HasMeta("ocarina_adult_hash"))
+        && EditorInterface.Singleton.GetEditedSceneRoot() is { } open && ActorMaps.Banc(project, open) is { } banc ? Blocks.GameMapName(banc) : "";
 
     static NewExitChoices Choices(string project)
     {
@@ -164,33 +166,46 @@ internal partial class NewExitPanel : VBoxContainer, ISerializationListener
         Settings!.Set(UndoRedo!, $"Change where {Settings.Exit!.Name} leads", [.. values]);
     }
 
-    /// <summary>The start points of the maps an exit leads to: those that both ages' maps have come first.</summary>
+    /// <summary>
+    /// The start points of the maps an exit leads to: those that both ages' maps have come first, and those the author placed
+    /// in a blank map before the ones that stand where the map it was made from has them.
+    /// </summary>
     static IReadOnlyList<(string Heading, IReadOnlyList<string> Values)> Starts(NewExitChoices choices, string project, List<string> maps)
     {
         if (maps.Count == 0) return [];
-        var each = maps.Select(map => (Map: map, Names: choices.StartPoints(map, name => Added(project, name)))).ToList();
-        if (each.Count == 1) return [("", Sorted(each[0].Names))];
+        var each = maps.Select(map => (Map: map, Names: choices.StartPoints(map, name => Placed(project, name)))).ToList();
+        if (each.Count == 1)
+        {
+            if (choices.BlankFrom(maps[0]) is not { } shell) return [("", Sorted(each[0].Names))];
+            var own = Placed(project, maps[0]).ToHashSet(StringComparer.Ordinal);
+            return [("Yours", Sorted(own)), ($"Where {shell} has them, with nothing built there", Sorted(each[0].Names.Except(own)))];
+        }
         var both = each[0].Names.Intersect(each[1].Names).ToList();
         return [($"In {each[0].Map} and {each[1].Map}", Sorted(both)), .. each.Select(item => ($"Only in {item.Map}", Sorted(item.Names.Except(both))))];
 
         static IReadOnlyList<string> Sorted(IEnumerable<string> names) => [.. names.Order(StringComparer.Ordinal)];
     }
 
-    /// <summary>The start points the project adds to a map, by its saved scene and the open one.</summary>
-    static IEnumerable<string> Added(string project, string map)
+    /// <summary>The start points of a map that its author placed, by its saved scene and the open one: those added, and the game's that were moved.</summary>
+    static IReadOnlySet<string> Placed(string project, string map)
     {
         var found = new HashSet<string>(StringComparer.Ordinal);
         foreach (string banc in ActorMaps.Bancs(project).Where(banc => Blocks.GameMapName(banc) == map))
         {
             string scene = MapPaths.ForBanc(banc).Scene, file = ProjectPaths.Disk(project, scene);
             if (AssetLibraryDock.OpenMap() is { } open && open.SceneFilePath == scene)
-                foreach (var marker in open.FindChildren(MapGroups.StartPrefix + "*", nameof(Marker3D)))
-                    found.Add(marker.Name.ToString()[MapGroups.StartPrefix.Length..]);
+                found.UnionWith(open.FindChildren(MapGroups.StartPrefix + "*", nameof(Marker3D)).Cast<Marker3D>()
+                    .Where(marker => marker.Owner == open || Moved(marker)).Select(marker => marker.Name.ToString()[MapGroups.StartPrefix.Length..]));
+            // (one of the scene inside it has no type here, and a transform when it was moved)
             else if (File.Exists(file))
-                foreach (Match match in Regex.Matches(File.ReadAllText(file), $"^\\[node name=\"{MapGroups.StartPrefix}([^\"]+)\" type=\"Marker3D\"", RegexOptions.Multiline))
-                    found.Add(match.Groups[1].Value);
+                found.UnionWith(Regex.Matches(File.ReadAllText(file),
+                    $"^\\[node name=\"{MapGroups.StartPrefix}([^\"]+)\"(?: type=\"Marker3D\"|[^\\]\\r\\n]*\\]\\r?\\ntransform = )", RegexOptions.Multiline)
+                    .Select(match => match.Groups[1].Value));
         }
         return found;
+
+        static bool Moved(Marker3D marker) => ActorInspectorData.Maps(out _)?.StartPoint(marker) is { } game
+            && marker.GlobalPosition.DistanceTo(new Vector3((float)game.X, (float)game.Y, (float)game.Z)) > 0.05f;
     }
 
     void Say(string text, bool warning = false)

@@ -93,7 +93,7 @@ public partial class BlocksPanel : HSplitContainer
                 {
                     Text = item.Value, SizeFlagsHorizontal = subject.Arg.Length > 0 ? SizeFlags.Fill : SizeFlags.ExpandFill,
                     CustomMinimumSize = new Vector2(ForgeUi.Px(90), 0),
-                    PlaceholderText = field?.Hint ?? subject.Id switch { "map" => "map", "cutscene" => "cutscene, or none", "area" => "area", "time" => "hour", "age" => "child or adult", "hearts" or "max-hearts" => "hearts", "sword" or "shield" or "tunic" or "mask" or "boots" => "name, or none", _ => "number" },
+                    PlaceholderText = field?.Hint ?? subject.Id switch { "map" => "map", "cutscene" => "cutscene, or none", "talk" => "conversation, or none", "area" => "area", "time" => "hour", "age" => "child or adult", "hearts" or "max-hearts" => "hearts", "sword" or "shield" or "tunic" or "mask" or "boots" => "name, or none", _ => "number" },
                     TooltipText = field?.Tip ?? subject.Id switch
                     {
                         "map" => "The game's name for a map, such as KokiriForest_Child: pick one from the list.",
@@ -101,6 +101,7 @@ public partial class BlocksPanel : HSplitContainer
                         "area" => "One of the trigger areas of your maps: pick one from the list.",
                         "time" => "The hour of the game's day, from 0 to 24: 6 is six in the morning, 18.5 half past six in the evening.",
                         "cutscene" => "One of this mod's cutscenes: pick one from the list. none is no cutscene of this mod playing.",
+                        "talk" => "One of this mod's conversations: pick one from the list. none is no conversation of this mod open.",
                         "hearts" or "max-hearts" => "In hearts, by quarters (2.5 is two and a half).",
                         "magic" => "In the game's magic points: a full meter read 480.",
                         "tunic" => "The game's name for his tunic, such as Armor_Adult_Goron: pick one from the list. none is his own, the Kokiri Tunic.",
@@ -131,6 +132,8 @@ public partial class BlocksPanel : HSplitContainer
                 FlagSuggest.AttachNames(condition.Value, "AgeList", () => [.. inputs(), ("child", "young Link", false), ("adult", "Link seven years later", false)], () => Try(() => Commit(at)));
             else if (subject.Id == "cutscene")
                 FlagSuggest.AttachNames(condition.Value, "CutsceneList", () => [.. inputs(), .. CutsceneNames(), (BlockValues.NoEquipment, "no cutscene of this mod", false)], () => Try(() => Commit(at)));
+            else if (subject.Id is "talk" or "event.talk")
+                AttachTalks(condition.Value, () => [.. inputs(), .. TalkNames(), .. subject.Id == "talk" ? [(BlockValues.NoEquipment, "no conversation of this mod", false)] : Array.Empty<(string, string, bool)>()], () => Commit(at));
             else if (BlockValues.EquipmentFor(subject.Id) is not null) AttachEquipment(condition.Value, subject.Id, () => Commit(at), inputs);
             else if (field?.Choices is { } choices)
                 FlagSuggest.AttachNames(condition.Value, "ChoiceList", () => choices.Select(choice => (choice.Name, choice.Note, false)), () => Try(() => Commit(at)));

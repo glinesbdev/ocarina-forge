@@ -13,23 +13,101 @@ public sealed class OwnTalkWorkspaceTests : IDisposable
 
     public void Dispose() => _root.Dispose();
 
-    [GodotFact]
-    public async Task AConversationIsMadeChangedUndoneRenamedAndDeleted()
+    /// <summary>A project with the real add-ons.</summary>
+    /// <returns>The dump it is of.</returns>
+    string Make()
     {
         string dump = SyntheticDump.Write(Path.Combine(_root.Path, "dump"));
         SyntheticTalks.Add(dump);
         Assert.Equal(0, GodotRun.Forge("new", dump, Project, "--template", ProjectScaffold.FindTemplate(null), "--map", SyntheticTalks.Map));
-        ProjectFlags.Put(Project, new ProjectFlag("Helped"));
-        Cutscenes.Save(Project, [new Cutscene("View", "", false, true, [new CutShot(1, new CutView(new CutPoint(0, 1, 2), new CutPoint(0, 1, 0)))])]);
-        OwnActors.Set(Project, "Robin", OwnActors.From, SyntheticTalks.Who);
-        OwnActors.Set(Project, "Robin", OwnActors.Talk, "LostSword");
-        GodotRun.AddPlugin(Project, "talk_check", ModFilesDockTests.Shared.Replace("__PROJECT__", Project.Replace('\\', '/')) + Check);
+        return dump;
+    }
+
+    async Task<string> Run(string check)
+    {
+        GodotRun.AddPlugin(Project, "talk_check", ModFilesDockTests.Shared.Replace("__PROJECT__", Project.Replace('\\', '/')) + check);
         string shell = Path.Combine(Project, "project.godot"), settings = File.ReadAllText(shell);
         const string last = "\"res://addons/ocarina_forge_cutscenes/plugin.cfg\"";
         Assert.Contains(last, settings);
         File.WriteAllText(shell, settings.Replace(last, last + ", \"res://addons/talk_check/plugin.cfg\""));
+        return await GodotRun.Checks(Project, "FILES");
+    }
 
-        string log = await GodotRun.Checks(Project, "FILES");
+    [GodotFact]
+    public async Task OpeningOneAfterAnotherChangesNoneOfThem()
+    {
+        Make();
+        foreach (var (id, who, words) in new[] { ("Fern", "Fern", "I lost my sword."), ("Hello", "Some rando", "What are you doing here?"), ("Voice", "A voice", "Boo.") })
+            OwnTalks.Save(Project, id, new OwnTalk { Speaker = who, Steps = [new TalkStep { Id = 1, Do = TalkDo.Say, Text = words, Speaker = who + "?" }] });
+
+        string log = await Run(Check[..Check.IndexOf("func run", StringComparison.Ordinal)] + """
+            const NAMES = ["Fern", "Hello", "Voice"]
+
+            # The Inspector's own button to save the file it shows.
+            func press_save():
+            	for node in walk(EditorInterface.get_base_control()):
+            		if node is MenuButton and node.tooltip_text.begins_with("Save the currently edited resource"):
+            			expect("the button saves nothing", not node.disabled and node.get_popup().get_item_text(0) == "Save")
+            			node.get_popup().id_pressed.emit(node.get_popup().get_item_id(0))
+            			await wait(20)
+            			return
+            	fail("the Inspector has no button to save")
+
+            func texts():
+            	return NAMES.map(func(id): return text_of("res://mod/talks/%s.json" % id))
+
+            func run():
+            	EditorInterface.set_main_screen_editor("Dialog")
+            	await wait(20)
+            	var was = texts()
+            	for id in ["Hello", "Voice", "Fern", "Voice", "Hello"]:
+            		dialog().OpenTalk(id)
+            		await wait(10)
+            		expect("%s does not show its own words" % id, part("Text").text == talk(id).steps[0].text)
+            		expect("opening %s changed one: %s" % [id, texts()], texts() == was)
+
+            	# What is typed goes to the one it was typed in, also when another is opened from the field.
+            	part("Text").grab_focus()
+            	part("Text").text = "Who said you could come here?"
+            	dialog().OpenTalk("Voice")
+            	await wait(10)
+            	expect("what was typed is lost", talk("Hello").steps[0].text == "Who said you could come here?")
+            	expect("it went to another too: " + str(texts()), texts()[0] == was[0] and texts()[2] == was[2])
+
+            	# One of the game's in between.
+            	dialog().OpenFlow("Test", "Free")
+            	await wait(10)
+            	dialog().OpenTalk("Fern")
+            	await wait(10)
+            	expect("another was changed by way of the game's: " + str(texts()), texts()[0] == was[0] and texts()[2] == was[2])
+
+            	# Opened from FileSystem, Godot has a copy of its own, which the Inspector's button saves.
+            	await double_click("res://mod/talks/Fern.json")
+            	expect("the file does not open", screen() == "Dialog" and shown("OwnTalk"))
+            	await fill("Text", "I lost my shield.")
+            	await noticed()
+            	var written = text_of("res://mod/talks/Fern.json")
+            	expect("the Inspector does not show it", EditorInterface.get_inspector().get_edited_object().resource_path == "res://mod/talks/Fern.json")
+            	await press_save()
+            	expect("Godot wrote over it: " + text_of("res://mod/talks/Fern.json"), written.contains("shield") and text_of("res://mod/talks/Fern.json") == written)
+            	print("FILES the end")
+
+            """);
+
+        Assert.Contains("the end", log);
+        Assert.DoesNotContain("Exception", log);
+    }
+
+    [GodotFact]
+    public async Task AConversationIsMadeChangedUndoneRenamedAndDeleted()
+    {
+        string dump = Make();
+        ProjectFlags.Put(Project, new ProjectFlag("Helped"));
+        Cutscenes.Save(Project, [new Cutscene("View", "", false, true, [new CutShot(1, new CutView(new CutPoint(0, 1, 2), new CutPoint(0, 1, 0)))])]);
+        OwnActors.Set(Project, "Robin", OwnActors.From, SyntheticTalks.Who);
+        OwnActors.Set(Project, "Robin", OwnActors.Talk, "LostSword");
+
+        string log = await Run(Check);
 
         Assert.Contains("the end", log);
         Assert.DoesNotContain("Exception", log);
@@ -233,14 +311,14 @@ public sealed class OwnTalkWorkspaceTests : IDisposable
         	expect("the tab does not read it again", status("Somebody took it."))
         	expect("the undo is of another text", part("Undo").disabled)
 
-        	# Renamed in FileSystem: the tab goes with it, and what asks for the old name is said.
+        	# Renamed in FileSystem: the tab goes with it, and so does the character that says it, with nothing to ask.
         	await rename("res://mod/talks/LostSword.json", "Kept.json")
         	var said = null
         	for node in walk(get_tree().root):
         		if node is ConfirmationDialog and node.name == "ModFilesMoved":
         			said = node
-        	expect("nothing says that Robin asks for it: " + said.dialog_text, said.visible and said.dialog_text.contains("actors/Robin/actor.json"))
-        	said.get_cancel_button().pressed.emit()
+        	expect("it is asked about: " + said.dialog_text, not said.visible)
+        	expect("Robin does not follow", text_of("res://actors/Robin/actor.json").contains("\"Kept\""))
         	await wait(5)
         	EditorInterface.set_main_screen_editor("Dialog")
         	await wait(5)

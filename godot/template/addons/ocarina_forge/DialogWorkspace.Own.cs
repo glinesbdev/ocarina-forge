@@ -55,7 +55,6 @@ public partial class DialogWorkspace
     ForgeCard BuildOwnList()
     {
         var card = new ForgeCard("Your conversations", editable: false) { Name = "OwnConversations" };
-        card.Badge.Set(ForgeStatus.Preview, "Preview", "Conversations of your own were not seen in the game yet.");
         var add = ForgeUi.Button(ForgeButtonKind.Secondary, "New conversation...", "Add", "A conversation of your own, for any character", "NewConversation");
         add.Pressed += NewTalkDialog.Ask;
         card.Body.AddChild(add);
@@ -86,12 +85,18 @@ public partial class DialogWorkspace
     void ListOwn()
     {
         var ids = OwnTalks.Ids(_project);
-        if (Enumerable.Range(0, _ownList.ItemCount).Select(_ownList.GetItemText).SequenceEqual(ids)) { MarkOwn(); return; }
-        _ownList.Clear();
-        foreach (string id in ids)
+        if (!Enumerable.Range(0, _ownList.ItemCount).Select(_ownList.GetItemText).SequenceEqual(ids))
         {
-            _ownList.AddItem(id);
-            _ownList.SetItemTooltip(_ownList.ItemCount - 1, OwnTalks.Shown(id));
+            _ownList.Clear();
+            foreach (string id in ids) _ownList.AddItem(id);
+        }
+        for (int i = 0; i < _ownList.ItemCount; i++)
+        {
+            string id = _ownList.GetItemText(i), problem = "";
+            try { OwnTalks.Read(_project, id); }
+            catch (Exception ex) when (ex is InvalidOperationException or IOException) { problem = ex.Message; }
+            _ownList.SetItemIcon(i, problem.Length > 0 ? ForgeUi.Icon("StatusError") : null);
+            _ownList.SetItemTooltip(i, problem.Length > 0 ? $"{problem}\nIt is not in the mod until it can be read." : OwnTalks.Shown(id));
         }
         MarkOwn();
     }
@@ -127,6 +132,8 @@ public partial class DialogWorkspace
         CommitEditor();
         CommitText();
         var talk = OwnTalks.Read(_project, id);
+        // (the fields still hold what the one shown before says, which is written: none of it is this one's)
+        _ownTake = null;
         // The game's is put away: what belongs to it does nothing without a flow.
         _flow = null;
         _edit = null;

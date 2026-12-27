@@ -14,8 +14,9 @@ It exports only as copies of the game's files, so **a mod with a new map works o
    Pieces the game bakes collision for need **Copy baked collision** to be solid.
 5. Lead an exit to it ([Exits and start points](exits-and-start-points.md#exits-and-start-points)): in another map, select an exit or press **Add exit**, and choose the new map in the Inspector under **Leads to (child)** or **Leads to (adult)**.
    For a copy, leave its start point as it is.
-   For a blank map, choose one of the shell's start points under **Start point there**, such as `Market_Entrance` or `EntrancePos`, and the plain **Arrival** (`Dm_SY_BancChangeArrive`).
-   Move that start point (`Actors/<area>/StartPoints`) onto what you built, or add one.
+   For a blank map, first press **Add start point** in the new map, stand it on what you built and name it, such as `Start_FromForest`.
+   Save the map, then choose that name under **Start point there** in the other map's exit, with the plain **Arrival** (`Dm_SY_BancChangeArrive`).
+   The start points the map was made with (`Market_Entrance`, `EntrancePos`) stand where the game's map has them, with nothing built there, so choose none of them as they are.
    A blank map keeps its shell's exits, so there is a way out: move one into what you built and point it where you like.
    Its trigger (the box the player walks into, `Trigger_...` under the exit) moves with it; check that the box reaches the floor there.
 6. **Export Longshot Mod…** to a profile's `mods` folder, with **Use game files where patches cannot** on.

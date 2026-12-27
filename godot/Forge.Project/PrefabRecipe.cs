@@ -172,7 +172,7 @@ public static class PrefabRecipes
     public static PrefabRecipe Load(string path)
     {
         PrefabRecipe? recipe;
-        try { recipe = JsonSerializer.Deserialize<PrefabRecipe>(File.ReadAllText(path), Json); }
+        try { recipe = JsonSerializer.Deserialize<PrefabRecipe>(GodotJson.Read(path), Json); }
         catch (JsonException exc) { throw new InvalidOperationException($"{path} is not a recipe: {exc.Message}"); }
         if (recipe is null) throw new InvalidOperationException($"{path} is not a recipe.");
         if (recipe.Format != PrefabRecipe.CurrentFormat)

@@ -65,20 +65,25 @@ public sealed class OwnTalkFilesTests : IDisposable
         OwnActors.Set(Project, "Robin", OwnActors.Talk, "Lost");
         File.WriteAllText(Path.Combine(ModScripts.Path(Project), "door.ts"), "import { talks } from \"./talks.generated\";\ntalks.start('Lost');\n");
         File.WriteAllText(Path.Combine(ModScripts.Path(Project), "else.ts"), "const name = \"Lost\";\n");
-        string blocks = Path.Combine(ModOverlay.Path(Project), Blocks.Folder);
-        Directory.CreateDirectory(blocks);
-        File.WriteAllText(Path.Combine(blocks, Blocks.FileName), "{ \"rows\": [{ \"arg\": \"Lost\" }] }");
+        // (a log line and a flag that are only called the same)
+        Blocks.Save(Project, [Blocks.NewRow("talk-ends", "Lost", null) with { Then = [Blocks.Log("Lost"), new("set-flag", Name: "Lost", Number: "1")] }]);
         Assert.Equal(["actors/Robin/actor.json", "mod/src/door.ts", "your blocks (the Blocks tab)"], OwnTalkUsers.Of(Project, "Lost"));
         Assert.Empty(OwnTalkUsers.Of(Project, "Other"));
+        string blocks = File.ReadAllText(Blocks.Path(Project));
         string file = OwnTalks.File(Project, "Lost"), found = OwnTalks.File(Project, "Found");
 
         File.Move(file, found);
         var outcome = ModFileChanges.Moved(Project, [("mod/talks/Lost.json", "mod/talks/Found.json")], null);
 
         var (why, files) = Assert.Single(outcome.Problems);
-        Assert.Contains("still asked for as Lost by actors/Robin/actor.json, mod/src/door.ts, your blocks", why);
+        Assert.StartsWith("It is still asked for as Lost by mod/src/door.ts.", why);
         Assert.Equal(["mod/talks/Found.json"], files);
-        Assert.Contains("its first time comes again", Assert.Single(outcome.Done));
+        Assert.Equal("Your blocks, actors/Robin/actor.json follow the new name.", outcome.Done[0]);
+        Assert.Contains("its first time comes again", outcome.Done[1]);
+        Assert.Equal("Found", OwnActors.All(Project)[0].Talk);
+        var row = Assert.Single(Blocks.Read(Project).Rows);
+        Assert.Equal(("Found", "Lost", "Lost"), (row.When.Arg, row.Then[0].Text, row.Then[1].Name));
+        Assert.Contains("talks.onEnd(\"Found\"", File.ReadAllText(Blocks.GeneratedPath(Project)));
         string script = File.ReadAllText(OwnTalkScript.Path(Project));
         Assert.Contains("Found", script);
         Assert.DoesNotContain("Lost", script);
@@ -87,7 +92,9 @@ public sealed class OwnTalkFilesTests : IDisposable
         Assert.Contains(OwnTalks.Key(Project, "Found"), Kept());
         Assert.DoesNotContain(OwnTalks.Key(Project, "Lost"), Kept());
 
-        ModFileChanges.PutBack(Project, outcome.Back);
+        Assert.Empty(ModFileChanges.PutBack(Project, outcome.Back).Problems);
+        Assert.Equal("Lost", OwnActors.All(Project)[0].Talk);
+        Assert.Equal(blocks, File.ReadAllText(Blocks.Path(Project)));
         Assert.True(File.Exists(file));
         Assert.Contains("Lost", File.ReadAllText(OwnTalkScript.Path(Project)));
         Assert.Contains(OwnTalks.Key(Project, "Lost"), Kept());
@@ -100,6 +107,22 @@ public sealed class OwnTalkFilesTests : IDisposable
         // One nobody asks for goes without a word.
         File.Delete(OwnTalks.File(Project, "Other"));
         Assert.Empty(ModFileChanges.Deleted(Project, ["mod/talks/Other.json"]).Problems);
+    }
+
+    [Fact]
+    public void TwoCanSwapTheirNamesAndBlocksThatCannotBeReadAreSaid()
+    {
+        foreach (string id in new[] { "Lost", "Found" }) OwnTalks.Save(Project, id, OwnTalk.New());
+        Blocks.Save(Project, [Blocks.NewRow("talk-ends", "Lost", null) with { Then = [new("talk", Name: "Found")] }]);
+        var swapped = ModFileChanges.Moved(Project, [("mod/talks/Lost.json", "mod/talks/Found.json"), ("mod/talks/Found.json", "mod/talks/Lost.json")], null);
+        Assert.Equal("Your blocks follow the new names.", Assert.Single(swapped.Done));
+        Assert.Empty(swapped.Problems);
+        var row = Assert.Single(Blocks.Read(Project).Rows);
+        Assert.Equal(("Found", "Lost"), (row.When.Arg, row.Then[0].Name));
+
+        File.WriteAllText(Blocks.Path(Project), "{ \"format\": 999, \"rows\": [{ \"arg\": \"Lost\" }] }");
+        Assert.Contains("newer Forge", Assert.Single(ModFileChanges.Moved(Project, [("mod/talks/Lost.json", "mod/talks/New.json")], null).Problems).Why);
+        Assert.Empty(ModFileChanges.Moved(Project, [("mod/talks/Else.json", "mod/talks/New.json")], null).Problems);
     }
 
     [Fact]

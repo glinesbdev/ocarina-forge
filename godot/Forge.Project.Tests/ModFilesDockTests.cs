@@ -67,6 +67,9 @@ public sealed class ModFilesDockTests : IDisposable
             new PrefabVariant { Age = "child", Map = "Banc/KokiriForest/KokiriForest_Child", Origin = new PrefabSource { Bank = Bank, Hash = "00000000000000a1", Actor = Actor },
                 Parts = [new PrefabPart { Bank = Bank, Hash = "00000000000000a1", Actor = Actor, Layer = "logic", On = true }] },
         ] });
+        OwnActors.Set(Project, "Sapling", OwnActors.From, Actor);
+        OwnActors.Set(Project, "NoScene", OwnActors.From, Actor);
+        File.WriteAllText(OwnActors.Disk(Project, "Sapling", "Sapling.tscn"), "[gd_scene format=3]\n\n[node name=\"Sapling\" type=\"Node3D\"]\n");
         Put("mod.toml", "id = \"local/files\"\nname = \"Files\"\nentry = \"src/main.ts\"\n");
         Put("romfs/picture.png", "not a picture");
         Put("src/parts/key.ts", "export const key = 1;\n");
@@ -135,6 +138,7 @@ public sealed class ModFilesDockTests : IDisposable
             "mod/src/a.ts", "mod/src/a.tsx", "mod/src/a.mts",
             "mod/src/a.js", "mod/src/a.cjs", "mod/src/deep/a.ts", "mod/lib/a.ts", "mod/src/blocks-main.generated.ts", "mod/src/blocks-helpers.generated.ts", "mod/src/cutscenes.generated.ts",
             "mod/src/cutscenes-player.generated.tsx", "mod/flags.json", "mod/texts.json", "mod/deep/flags.json", "mod/mod.toml", "mod/README.md", "mod/notes/a.txt", "mod/a.png", "mod/a",
+            "actors/Wolf/actor.json", "actors/pale_wolf/actor.json", "actors/actor.json", "actors/Wolf/deep/actor.json", "actors/Wolf/other.json", "mod/actors/Wolf/actor.json",
             "looks/A.json", "looks/A/b.png", "looks/deep/A.json", "prefabs/A.json", "prefabs/A.txt", "scenes/a.ts", "README.md", "mod.ts", "maps/a.json", "addons/ocarina_forge/a.toml",
         ];
         File.WriteAllLines(Path.Combine(Project, "expected.txt"), paths.Select(path => $"{path} {(ModFiles.Of(path) is { } file ? ModFiles.ClassOf(file) : "")}"));
@@ -157,6 +161,48 @@ public sealed class ModFilesDockTests : IDisposable
         Assert.Contains("the end", log);
         Assert.Equal(["Test_Other.edit.json"], Directory.GetFiles(Path.Combine(Mod, "flows")).Select(Path.GetFileName));
         Assert.True(File.Exists(Path.Combine(Mod, "characters", Actor + ".edit.json")));
+    }
+
+    [GodotFact]
+    public async Task GodotsOwnCopyOfAFileIsNotWrittenOverIt()
+    {
+        Make("""
+            func run():
+            	var files = ["mod/talks/Hello.json", "mod/flows/Test_Talk.edit.json", "mod/characters/Obj_Tree.edit.json", "mod/flags.json", "mod/texts.json",
+            		"looks/Obj_Tree.json", "prefabs/Shed.json", "actors/Sapling/actor.json", "mod/notes/numbers.json"].map(func(path): return "res://" + path)
+            	var held = files.map(func(path): return load(path))
+            	for i in files.size():
+            		expect("%s is no JSON to Godot" % files[i], held[i] is JSON)
+            	await noticed()
+            	# Changed on disk, by Forge or by another program.
+            	for path in files:
+            		write(path, text_of(path) + "\n\n")
+            	await noticed()
+            	for i in files.size():
+            		var text = text_of(files[i])
+            		if files[i] != "res://mod/notes/numbers.json":
+            			expect("Godot has the old text of " + files[i], held[i].get_parsed_text() == text)
+            		# As Godot itself reads a changed file again when its window comes to the front.
+            		ResourceLoader.load(files[i], "", ResourceLoader.CACHE_MODE_REPLACE)
+            		expect("Godot keeps the text now", held[i].get_parsed_text() == "")
+            		EditorInterface.get_inspector().edit(held[i])
+            		await noticed()
+            		expect("%s cannot be saved" % files[i], ResourceSaver.save(held[i]) == OK)
+            		expect("Godot wrote %s in its own form: %s" % [files[i], text_of(files[i])], text_of(files[i]) == text)
+            	# What was edited as text is saved.
+            	held[8].parse("{ \"a\": 2 }", true)
+            	ResourceSaver.save(held[8])
+            	expect("an edited text is not saved", text_of(files[8]) == "{ \"a\": 2 }")
+            	print("FILES the end")
+
+            """);
+        OwnTalks.Save(Project, "Hello", OwnTalk.New());
+        Put("notes/numbers.json", "{ \"a\": 1 }\n");
+
+        string log = await GodotRun.Checks(Project, "FILES");
+
+        Assert.True(Errors(log).Length == 0, string.Join('\n', Errors(log)));
+        Assert.Contains("the end", log);
     }
 
     [GodotFact]
@@ -847,6 +893,16 @@ public sealed class ModFilesDockTests : IDisposable
         	EditorInterface.edit_node(EditorInterface.get_edited_scene_root())
         	await wait(10)
         	expect("a node has %d of its %d rows after the files" % [rows(), usual], rows() == usual)
+
+        	# An own actor's file opens its scene.
+        	await double_click("res://actors/Sapling/actor.json")
+        	var opened = EditorInterface.get_edited_scene_root()
+        	print("FILES actor: ", screen(), " ", opened.scene_file_path, " ", EditorInterface.get_inspector().get_edited_object(), " ", says(EditorInterface.get_inspector(), "An actor of your own"))
+        	expect("the actor's file shows " + screen(), screen() == three)
+        	expect("the actor's file opens " + opened.scene_file_path, opened.scene_file_path == "res://actors/Sapling/Sapling.tscn")
+        	await double_click("res://actors/NoScene/actor.json")
+        	expect("nothing says that the scene is not there", told("NoScene.tscn is not there"))
+        	print("FILES actor: ", screen(), " ", says(EditorInterface.get_inspector(), "An actor of your own"))
 
         """;
 }

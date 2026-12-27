@@ -26,8 +26,14 @@ public sealed class GameBlocksPanelTests : IDisposable
         string sounds = Path.Combine(ModOverlay.Path(project), "sounds");
         Directory.CreateDirectory(sounds);
         File.WriteAllBytes(Path.Combine(sounds, "chime.wav"), []);
+        foreach (var (id, maps) in new[] { ("Alone", Array.Empty<string>()), ("Lost", new[] { "KokiriForest_Child" }), ("Other", ["KokiriForest_Child"]) })
+        {
+            var talk = OwnTalk.New();
+            talk.Maps = [.. maps];
+            OwnTalks.Save(project, id, talk);
+        }
         // One of each new kind, to be read into the panel and written back as it was; then the card the check builds on.
-        var before = GameBlocksTests.OneOfEach();
+        List<BlockRow> before = [.. GameBlocksTests.OneOfEach(), .. TalkBlocksTests.OneOfEach()];
         Blocks.Save(project, [Blocks.NewRow("map", "KokiriForest_Child", null), .. before]);
         ProjectFlags.Put(project, new ProjectFlag("Try_Met"));
 
@@ -41,7 +47,8 @@ public sealed class GameBlocksPanelTests : IDisposable
         // What was read into the boxes and written again by the changes to the first card is what it was.
         var after = Blocks.Read(project).Rows;
         Assert.Equal(before.Count + 1, after.Count);
-        Assert.Equal(Blocks.Serialize(before), Blocks.Serialize(after.Skip(1).ToList()));
+        // (the conversation Lost was then given another name)
+        Assert.Equal(Blocks.Serialize([.. before]).Replace("\"Lost\"", "\"Found\""), Blocks.Serialize(after.Skip(1).ToList()));
         Assert.True(Assert.Single(ProjectFlags.Read(project).Flags).Kept);
         Assert.True(File.Exists(Path.Combine(ModScripts.Path(project), KeptFlags.Generated)));
     }
@@ -199,7 +206,7 @@ public sealed class GameBlocksPanelTests : IDisposable
         	await write(hinted(card(), "what the message says"), "Hello {hearts}")
         	await press(card(), "AddAction")
         	await choose(card(), "wait", -1)
-        	for action in [["have Navi say", "NaviList", "Happy_01"], ["play a sound", "SoundList", "sounds/chime.wav"], ["take Link to a map", "MapList", "HyruleField_Child"], ["make an actor appear", "ActorList", ":PaleWolf"]]:
+        	for action in [["have Navi call out", "NaviList", "Happy_01"], ["play a sound", "SoundList", "sounds/chime.wav"], ["take Link to a map", "MapList", "HyruleField_Child"], ["make an actor appear", "ActorList", ":PaleWolf"]]:
         		await press(card(), "AddAction")
         		await choose(card(), action[0], -1)
         		var last = card().find_children(action[1], "PanelContainer", true, false).size() - 1
@@ -240,7 +247,7 @@ public sealed class GameBlocksPanelTests : IDisposable
         				await wait(1)
         				break
         		n += 1
-        	if n != 21:
+        	if n != 28:
         		fail("there are %d cards" % n)
         	# Read again, the first card shows what was made.
         	for button in EditorInterface.get_editor_main_screen().find_children("*", "Button", true, false):
@@ -257,7 +264,55 @@ public sealed class GameBlocksPanelTests : IDisposable
         		if not shown.has(want):
         			fail("read again, no box shows %s: %s" % [want, shown])
         	await flags()
+        	await talks()
         	finish()
+
+        # The mod's own conversations: heard, tested and started, and one that gets another name in the FileSystem dock.
+        func talks():
+        	await choose(card(), "a conversation ends")
+        	var heard = offers(card(), "TalkList")
+        	if heard != ["    [any conversation]", "Alone    [this mod's]", "Lost    [this mod's]", "Other    [this mod's]"]:
+        		fail("the conversations offered to the trigger are %s" % [heard])
+        	await pick(card(), "TalkList", "Lost")
+        	if first()["when"] != {"kind": "talk-ends", "arg": "Lost"}:
+        		fail("the conversation was not kept: %s" % [first()["when"]])
+        	await pick(card(), "TalkList", "    [any")
+        	if first()["when"]["arg"] != "":
+        		fail("any conversation was not kept: %s" % [first()["when"]])
+        	await pick(card(), "TalkList", "Lost")
+        	await press(card(), "AddCondition")
+        	await choose(card(), "which conversation", -1)
+        	await pick(card(), "TalkList", "Other", 1)
+        	await press(card(), "AddCondition")
+        	await choose(card(), "the conversation open", -1)
+        	var open = offers(card(), "TalkList", 2)
+        	if open.is_empty() or open[-1] != "none    [no conversation of this mod]":
+        		fail("the condition offers %s" % [open])
+        	await pick(card(), "TalkList", "none", 2)
+        	await choose(card(), "start a conversation")
+        	var starts = offers(card(), "TalkList", 3)
+        	if starts != ["Lost    [in KokiriForest_Child]", "Other    [in KokiriForest_Child]", "Alone    [needs \"Can start by itself in\", in the Dialog tab]"]:
+        		fail("the conversations offered to start are %s" % [starts])
+        	await pick(card(), "TalkList", "Alone", 3)
+        	print("MORE talks ", first())
+        	if first()["then"][0]["kind"] != "talk" or first()["then"][0]["name"] != "Alone":
+        		fail("the start was not kept: %s" % [first()["then"][0]])
+        	if not said(card()).contains("Note: the conversation Alone cannot start by itself"):
+        		fail("a conversation with no map is not said: " + said(card()))
+        	await pick(card(), "TalkList", "Lost", 3)
+        	if said(card()).contains("cannot start by itself"):
+        		fail("the note stays")
+        	# (what the dock does at a rename)
+        	DirAccess.rename_absolute(MOD + "/talks/Lost.json", MOD + "/talks/Found.json")
+        	EditorInterface.get_file_system_dock().files_moved.emit("res://mod/talks/Lost.json", "res://mod/talks/Found.json")
+        	await wait(150)
+        	if first()["when"]["arg"] != "Found" or first()["then"][0]["name"] != "Found":
+        		fail("the blocks do not follow the new name: %s" % [first()])
+        	var shown = []
+        	for box in card().find_children("*", "LineEdit", true, false):
+        		shown.append(box.text)
+        	if shown.count("Found") != 2 or shown.has("Lost"):
+        		fail("the card does not show the new name: %s" % [shown])
 
         func flags():
         	var dock = null

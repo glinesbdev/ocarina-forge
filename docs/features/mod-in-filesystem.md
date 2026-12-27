@@ -9,6 +9,7 @@ A double click or Enter opens a file in the Forge editor it belongs to, and the 
 | `mod/talks/<name>.json` | [A conversation of your own](your-own-conversations.md) | Dialog |
 | `mod/characters/<actor>.edit.json` | Your changes to what a character does | Character |
 | `looks/<actor>.json` | A character's or prop's look | Character |
+| `actors/<id>/actor.json` | [An actor of your own](your-own-actors.md) | 3D, its scene |
 | `mod/src/blocks-main.generated.ts`, `blocks-helpers.generated.ts` | The script made from your blocks | Blocks |
 | `mod/src/cutscenes.generated.ts`, `cutscenes-player.generated.tsx` | The scripts made from your cutscenes | Cutscenes |
 | `mod/src/talks.generated.ts` | The script that starts your conversations | Scripts |
@@ -20,6 +21,8 @@ A double click or Enter opens a file in the Forge editor it belongs to, and the 
 
 The names are the files' own: a conversation's file ends in `.edit.json`.
 Godot's own rows are not shown in the Inspector for these files, as Godot would write its old copy back over the file.
+The Inspector's own save button writes the copy that Godot holds, so Forge keeps that copy the same as the file.
+Godot writes whole numbers with a point (`1.0`) when it saves a JSON file itself, and Forge reads those too.
 
 ## What is not shown
 
@@ -56,8 +59,9 @@ Choose **Keep** to leave it so: the Inspector then goes on saying what is wrong,
   A name the game does not have is said, and an export leaves the file out.
   A look's pictures are in the folder `looks/<actor>/`, which you rename too.
 - **A conversation of your own** can have any name of letters and digits that begins with a letter, directly in `mod/talks`.
-  What asks for it by its old name is said: a character of yours, a script, your blocks.
+  Your blocks and the characters that say it follow, and a script that still asks for the old name is said.
   Its "first time" comes again under a new name.
+- **An actor of your own** is renamed by [its folder](your-own-actors.md#in-filesystem), not by its `actor.json`.
 - **A script** can have any name.
   The imports of it in your other scripts follow a rename or a move.
   The script the game starts (`src/main.ts`, or the `entry` of your `mod.toml`) and your content module are said, as nothing starts them under another name.
@@ -118,7 +122,9 @@ Seen in Godot 4.7.2:
 - The dock learns of a new file when the editor's window comes to the front.
   `ModFileWatch.cs` looks at the folders every half second and tells it of those files alone.
 - Godot keeps the JSON files it has opened.
-  When one changes on disk, `ModFileWatch.cs` loads it again in place (`CacheMode.Replace`).
+  When one changes on disk, `ModFileWatch.cs` reads the file into the copy that Godot has, text and all.
+  A load in place (`CacheMode.Replace`), or Godot's own when its window comes to the front, leaves the text out, and Godot then writes the file anew from its values: tabs, and `1.0` for 1.
+  So `ModFileWatch.cs` gives the copy shown in the Inspector its text back when it is gone, and `GodotJson.cs` reads what Godot wrote.
 
 Code: `Forge.Project/ModFiles.cs` (what each file is, what is hidden), `ModFileSummary.cs` (the Inspector's words), `ModFileChanges.cs` and `ScriptImports.cs` (renames and deletes), `OpenCopy.cs` (a file that is open while it changes); in `addons/ocarina_forge`, `OcarinaPlugin.Files.cs`, `ModFileInspector.cs`, `ModFileWatch.cs`, `ModFileMoves.cs`, `ModFileMenu.cs` and `files/`.
 Tests: `ModFilesTests.cs`, `ModFileChangesTests.cs`, `ScriptImportsTests.cs`, `OpenCopyTests.cs`, and `ModFilesDockTests.cs`, which uses the dock with the mouse and the keyboard in a headless editor.

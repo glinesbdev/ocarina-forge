@@ -162,15 +162,15 @@ public partial class BlocksPanel : HSplitContainer
         var rules = new List<DamageBlock>(_rules) { [at] = ReadRule(at) };
         var code = Blocks.Compile(_rows, rules, BlockProject.Of(_project));
         ShowCode(code);
-        ShowRuleProblems(at, code.Problems[_rows.Count + at]);
+        ShowRuleProblems(at, code.Problems[_rows.Count + at], rules[at]);
         _ruleViews[at].Name.PlaceholderText = Blocks.NameOf(rules[at] with { Name = null });
         RuleBadge(at, rules[at], code.Problems[_rows.Count + at]);
     }
 
-    void ShowRuleProblems(int at, IReadOnlyList<string> problems)
+    void ShowRuleProblems(int at, IReadOnlyList<string> problems, DamageBlock? typed = null)
     {
-        if (at >= _ruleViews.Count) return;
+        if (at >= _ruleViews.Count || at >= _rules.Count) return;
         _ruleViews[at].Error.Say([.. problems, .. new[] { _ruleViews[at].From.Text, _ruleViews[at].Side.Selected == 1 ? _ruleViews[at].Target.Text : "" }
-            .Select(UnknownOwn).OfType<string>().Distinct()]);
+            .Select(UnknownOwn).OfType<string>().Distinct(), .. Blocks.OtherActions(typed ?? _rules[at]) is { } then ? TalkNotes(then) : []]);
     }
 }

@@ -66,6 +66,7 @@ internal partial class ModFileWatch : Node
     {
         if ((_waited += delta) < Wait) return;
         _waited = 0;
+        KeepText();
         // Telling Godot of a file draws FileSystem's list again, and a new name being typed in it would be lost.
         if (!HasWindowOpen(EditorInterface.Singleton.GetFileSystemDock())) Look();
     }
@@ -103,6 +104,10 @@ internal partial class ModFileWatch : Node
         }
         foreach (string path in OutOfSight)
             if (new FileInfo(Path.Combine(project, path)) is { Exists: true } file) now["res://" + path] = (file.LastWriteTimeUtc, file.Length);
+        if (new DirectoryInfo(Path.Combine(project, OwnActors.Folder)) is { Exists: true } actors)
+            foreach (var actor in actors.EnumerateDirectories())
+                if (new FileInfo(Path.Combine(actor.FullName, OwnActors.File)) is { Exists: true } file)
+                    now[$"res://{OwnActors.Folder}/{actor.Name}/{OwnActors.File}"] = (file.LastWriteTimeUtc, file.Length);
         if (newFolder || untold.Count > Most) files.Scan();
         else foreach (string path in untold) files.UpdateFile(path);
 
@@ -137,7 +142,7 @@ internal partial class ModFileWatch : Node
                 files.Scan();
                 return;
             }
-            foreach (string folder in new[] { ModOverlay.Folder, ActorLooks.Folder, PrefabRecipes.Folder }) Enqueue(files.GetFilesystemPath($"res://{folder}/"));
+            foreach (string folder in new[] { ModOverlay.Folder, ActorLooks.Folder, PrefabRecipes.Folder, OwnActors.Folder }) Enqueue(files.GetFilesystemPath($"res://{folder}/"));
             _iconsDone = true;
             if (_plain.Count == 0) settings.SetProjectMetadata(section, key, true);
         }
@@ -155,12 +160,29 @@ internal partial class ModFileWatch : Node
         for (int i = 0; i < folder.GetSubdirCount(); i++) Enqueue(folder.GetSubdir(i));
     }
 
+    /// <summary>
+    /// Makes Godot's copy of a JSON file new in place, with its text. The Inspector has a button that saves the file it shows:
+    /// an old copy would put the old text back, and one without its text is written in Godot's own form, each number as 1.0.
+    /// </summary>
+    static void Renew(Json held)
+    {
+        string file = ProjectSettings.GlobalizePath(held.ResourcePath);
+        if (File.Exists(file)) held.Parse(File.ReadAllText(file), keepText: true);
+    }
+
+    /// <summary>Godot reads a changed file again itself when its window comes to the front, and its copy loses the text.</summary>
+    static void KeepText()
+    {
+        if (EditorInterface.Singleton.GetInspector().GetEditedObject() is not Json held || held.GetParsedText().Length > 0 || ModFileInspector.FileOf(held) is null) return;
+        try { Renew(held); }
+        // (asked again at the next look)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+    }
+
     void Changed(string path)
     {
         foreach (var user in Users(this)) user.ModFileChanged(path);
-        // Godot's copy of a JSON file is made new in place. Saved as it was, it would put the old text back.
-        if (path.EndsWith(".json", StringComparison.Ordinal) && Godot.FileAccess.FileExists(path) && ResourceLoader.HasCached(path))
-            ResourceLoader.Load(path, "", ResourceLoader.CacheMode.Replace);
+        if (path.EndsWith(".json", StringComparison.Ordinal) && ResourceLoader.HasCached(path) && ResourceLoader.GetCachedRef(path) is Json held) Renew(held);
         // What the Inspector says of the file is read again.
         if (EditorInterface.Singleton.GetInspector().GetEditedObject() is Resource shown && shown.ResourcePath == path) shown.NotifyPropertyListChanged();
     }

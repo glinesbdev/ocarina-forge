@@ -55,6 +55,7 @@ public static partial class Blocks
                 + (action.Op == "set" ? $" to {action.Number.Trim()}" : $" by {action.Number.Trim()}"),
         "world" => $"turn {action.Name} {(action.Op == "off" ? "off" : "on")}",
         "cutscene" => $"play the cutscene {action.Name.Trim()}",
+        "talk" => $"start the conversation {action.Name.Trim()}",
         "wait" or "navi" or "sound" or "message" or "travel" => MorePhrase(action),
         "run" => $"run {action.Name.Trim()}" + (action.Inputs?.Where(entry => entry.Value.Trim().Length > 0).ToList() is { Count: > 0 } given
             ? " with " + string.Join(", ", given.Select(entry => $"{entry.Key} {entry.Value.Trim()}")) : ""),

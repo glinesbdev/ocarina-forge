@@ -90,7 +90,8 @@ The export warns about model changes it cannot include:
 - a placed actor that was made local.
 
 Edits inside mesh, material, and texture files, and to skeleton poses or animations, are not detected.
-The warnings are in the Output panel.
+What is not in the mod, or cannot work in it, is listed under the button: a file that could not be read, a start point or an exit that was left out, an exit that leads nowhere.
+All of the export's notes are in the Output panel.
 
 Terrain, lighting, and baked collision are outside what the export reads from your scenes.
 Editing a model's mesh or material in Godot does not change the game either: see [files of your mod](mod-files-and-data-edits.md#files-of-your-mod) for what a mod can replace.

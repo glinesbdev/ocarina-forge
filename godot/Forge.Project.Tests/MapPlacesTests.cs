@@ -246,12 +246,14 @@ public sealed class MapPlacesTests : IDisposable
         	await show(exit)
         	expect(panel("Exit") != null, "the exit's lists are not shown")
         	expect(says(panel("Exit"), "leads nowhere for Link as a child"), "nothing says that it leads nowhere")
+        	# Link leaves a child's map as a child, so there is nothing to choose for the other age.
+        	expect(not says(panel("Exit"), "as an adult") and not panel("Exit").has_node("NextBancParamNameAdult"), "the other age is asked for")
         	same(offered("NextBancParamNameChild"), ["The game's maps", "HyruleField_Child", "KokiriForest_Child"], "the maps for a child")
         	same(offered("NextEventName")[0], "Dm_SY_BancChangeArrive", "the first arrival")
         	await choose("NextBancParamNameChild", "HyruleField_Child")
         	same(exit.get_meta("ocarina_params")["NextBancParamNameAdult"], "HyruleField_Adult", "the map for an adult")
         	expect(says(panel("Exit"), "No start point is chosen"), "nothing says that a start point is missing")
-        	same(offered("NextStartPosName"), ["In HyruleField_Child and HyruleField_Adult", "FromForest"], "the start points")
+        	same(offered("NextStartPosName"), ["FromForest"], "the start points")
         	await choose("NextStartPosName", "FromForest")
         	same(exit.get_meta("ocarina_params"), {"FirstEventName": "Dm_SY_BancChangeGo", "NextBancParamNameChild": "HyruleField_Child", "NextBancParamNameAdult": "HyruleField_Adult", "NextEventName": "Dm_SY_BancChangeArrive", "NextStartPosName": "FromForest"}, "the exit's settings")
         	await undo()
@@ -268,7 +270,7 @@ public sealed class MapPlacesTests : IDisposable
         	var start = await press("Start point")
         	start.name = "Start_Fresh"
         	await show(exit)
-        	await choose("NextBancParamNameAdult", "KokiriForest_Child")
+        	await choose("NextBancParamNameChild", "KokiriForest_Child")
         	expect("Fresh" in offered("NextStartPosName"), "a new start point is not offered: %s" % [offered("NextStartPosName")])
         	await undo()
 

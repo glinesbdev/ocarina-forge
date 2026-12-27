@@ -49,7 +49,7 @@ public static class ApiPalette
         ["longshot/actors.animated"] = "an animation starts",
         ["longshot/actors.lifted"] = "something is picked up to carry",
         ["longshot/actors.thrown"] = "something carried is thrown",
-        ["longshot/navi.say"] = "have Navi say one of her lines",
+        ["longshot/navi.say"] = "have Navi call out, with her voice only",
         ["longshot/audio.play"] = "play a sound of your mod's",
         ["longshot/ui.notify"] = "show a short message",
         ["longshot/world.travel"] = "take Link to a map",

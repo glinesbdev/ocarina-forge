@@ -26,7 +26,6 @@ internal partial class TriggerAreaPanel : VBoxContainer
         Say("Something of your mod starts when Link walks into this box or out of it. In Blocks, choose \"when Link enters an "
             + $"area\" or \"when Link leaves an area\" and this area's name, once the map is saved. Its size is that of the box under it.");
         _used = Say("");
-        Say("Preview: not seen in the game yet.");
         Area.Renamed += Look;
         Look();
     }

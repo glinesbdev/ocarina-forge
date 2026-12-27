@@ -21,9 +21,11 @@ Select an exit, and the top of the Inspector has lists to choose from:
 | **Start point there** | The start points of the chosen maps by name, those that both maps have first, your new ones too |
 | **Arrival** | What the game plays as he arrives: the plain one first, then every one the game's exits use |
 
+A map with `Child` or `Adult` in its name is only ever left at that age, so an exit in it has the list of that age alone.
 Choosing a map for one age fills in the same place for the other age when that one is empty.
-A yellow line says what is missing: no map, or a start point that the map does not have.
-The export says the same in the Output panel.
+For a blank map, **Start point there** has your own start points first, then those that stand where the game's map has them, with nothing built there.
+A yellow line says what is missing: no map, a start point that the map does not have, or one of a blank map that nobody placed.
+The export says the same, beside its button and in the Output panel.
 Each choice is one step to undo, and the mod gets a patch of those settings.
 Move the marker to move the exit; its anchors move with it, or move one of them on its own.
 A deleted marker leaves the exit as the game has it.
@@ -33,7 +35,7 @@ The exit is a request for the map change; the player sets it off by walking into
 Forge shows that box as `Trigger_<hash>` under the exit, beside its anchors: it moves with the exit, and it can be moved or scaled on its own (scaling the marker scales the box) to fit where you put the exit.
 A map made by a Forge from before 2026-12-15 has no trigger markers until it is built again; its exits still fire from their triggers where the game has them.
 
-**Add an exit** (Preview: not seen in the game yet):
+**Add an exit** (seen in the game on 2026-12-26 (Longshot nightly-1947), from Kokiri Forest as a child into a blank new map and back, each time to an added start point; exits as an adult are Preview):
 
 1. Open the map's scene (under `maps/`) and look at the place it goes.
 2. Press **Add exit** under **Add to the open map** in the OcarinaForge dock.
@@ -61,8 +63,21 @@ Where the player arrives is in the game's start point table (`Banc/BancBasedReso
 
 - **Move** the marker: the placement moves, and every entry of the table that stood where it stood (often both its name and `''`) moves with it.
 - **Add** one: press **Add start point** under **Add to the open map** in the OcarinaForge dock, or duplicate a start point's marker (Ctrl+D), and name the new one `Start_<name>`, with a name of letters, digits and underscores the map does not have yet.
+  In a blank map it can have the name of one that the map was made with, such as `Start_EntrancePos`: yours is then where Link arrives, and the map's own of that name goes there too (seen in the game on 2026-12-26, Longshot nightly-1947).
+  Not the name of one that an exit of the map has as well (`Market_Entrance`): move that start point and its exit, or choose another name.
+  A start point that cannot be used is not exported, and the export says why.
   The export adds a placement of that name and a table entry.
   An exit's **Start point there** then lists it once the map is saved.
+  Turn it so that its blue arrow (Z) points the way Link walks as he arrives.
+
+**Keep a start point out of an exit's box.**
+Link would leave again as soon as he arrives: the game's own stand about 10 metres before the box.
+The export says when one stands in the box of an exit you added.
+
+**What Link arrives at.**
+The game shows a map only once it finds an exit there with the start point's name ([why](../formats/new-maps.md#new-maps)); without one the screen stays black.
+You need not add it: the export puts an exit of that name, which leads nowhere and has no box, above each start point you add, and above one of the game's that has none when an exit of yours leads there.
+When you move one of the game's start points far away, move the exit of the same name with it: the export says when the two are more than 25 metres apart, the furthest the game has them.
 
 The table is one whole file, so a moved or added start point puts a copy of the game's file in the mod's `romfs/` (**Use game files where patches cannot** on, a folder for a current build): do not share the mod.
 Another mod with the same file replaces it or is replaced.

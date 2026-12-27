@@ -1,11 +1,8 @@
-using System.Text.Json;
-using System.Text.Json.Nodes;
-
 namespace OcarinaForge.Project;
 
 /// <summary>
 /// What of the project names an own conversation: its own actors, and the scripts and blocks that start it. They go by its
-/// name, so they are said when its file is renamed or deleted (<see cref="ModFileChanges"/>).
+/// name, so they follow or are said when its file is renamed or deleted (<see cref="ModFileChanges"/>).
 /// </summary>
 public static class OwnTalkUsers
 {
@@ -16,6 +13,16 @@ public static class OwnTalkUsers
     public static List<string> Of(string projectDir, string id)
     {
         var users = OwnActors.All(projectDir).Where(actor => actor.Talk == id).Select(actor => $"{OwnActors.Folder}/{actor.Id}/{OwnActors.File}").ToList();
+        users.AddRange(Scripts(projectDir, id));
+        try { if (Blocks.NamesTalk(projectDir, id)) users.Add("your blocks (the Blocks tab)"); }
+        catch (InvalidOperationException) { }
+        return users;
+    }
+
+    /// <summary>The author's scripts that name one.</summary>
+    static List<string> Scripts(string projectDir, string id)
+    {
+        var users = new List<string>();
         foreach (string script in ModScripts.Files(projectDir))
         {
             string path = $"{ModScripts.Folder}/{script}";
@@ -24,7 +31,6 @@ public static class OwnTalkUsers
             if (code.Contains(Path.GetFileNameWithoutExtension(OwnTalks.Generated), StringComparison.Ordinal)
                 && new[] { '"', '\'', '`' }.Any(quote => code.Contains($"{quote}{id}{quote}", StringComparison.Ordinal))) users.Add($"{ModOverlay.Folder}/{path}");
         }
-        if (Text(Path.Combine(ModOverlay.Path(projectDir), Blocks.Folder, Blocks.FileName), out string blocks) && Names(blocks, id)) users.Add("your blocks (the Blocks tab)");
         return users;
     }
 
@@ -36,32 +42,61 @@ public static class OwnTalkUsers
         return text.Length > 0;
     }
 
-    /// <summary>Whether a value of a JSON text is a name.</summary>
-    static bool Names(string json, string name)
+    /// <summary>
+    /// Has the mod's blocks and its own actors ask for conversations by their new names. All at once, so that two can swap theirs.
+    /// </summary>
+    /// <param name="names">The new name of each, by its old one.</param>
+    /// <returns>What was changed, and what could not be and why.</returns>
+    internal static (List<string> Changed, List<string> Problems) Follow(string projectDir, IReadOnlyDictionary<string, string> names)
     {
-        try { return JsonNode.Parse(json) is { } root && In(root); }
-        catch (JsonException) { return false; }
-
-        bool In(JsonNode? node) => node switch
+        var changed = new List<string>();
+        var problems = new List<string>();
+        if (names.Count == 0) return (changed, problems);
+        try
         {
-            JsonObject item => item.Any(pair => In(pair.Value)),
-            JsonArray list => list.Any(In),
-            JsonValue value => value.TryGetValue<string>(out string? text) && text == name,
-            _ => false,
-        };
+            if (Blocks.RenameTalks(projectDir, names) is { } sync)
+            {
+                changed.Add("Your blocks");
+                if (!sync.Written) problems.Add(sync.Message);
+            }
+        }
+        catch (InvalidOperationException ex) when (Text(Blocks.Path(projectDir), out string kept) && names.Keys.Any(name => kept.Contains($"\"{name}\"", StringComparison.Ordinal)))
+        {
+            problems.Add($"Any block that asks for it still has the old name: {ex.Message}");
+        }
+        catch (InvalidOperationException) { }
+        foreach (var actor in OwnActors.All(projectDir).Where(actor => names.ContainsKey(actor.Talk)))
+        {
+            string file = $"{OwnActors.Folder}/{actor.Id}/{OwnActors.File}";
+            try
+            {
+                OwnActors.Set(projectDir, actor.Id, OwnActors.Talk, names[actor.Talk]);
+                changed.Add(file);
+            }
+            catch (Exception ex) when (ex is InvalidDataException or IOException or UnauthorizedAccessException) { problems.Add($"{file} still has the old name: {ex.Message}"); }
+        }
+        return (changed, problems);
     }
 
-    /// <summary>Follows conversations whose files were renamed, and says what still asks for the old name.</summary>
+    /// <summary>
+    /// Follows conversations whose files were renamed: the blocks and the mod's own actors ask for the new name, and the
+    /// author's scripts, which are left as they are, are said.
+    /// </summary>
     internal static void Moved(string projectDir, IReadOnlyList<(string From, string To)> files, ModFileOutcome outcome)
     {
         var moved = files.Select(file => (file.To, Was: IdOf(file.From), Now: IdOf(file.To), file.From)).Where(file => file.Was is not null || file.Now is not null).ToList();
         if (moved.Count == 0) return;
         OwnTalkScript.Refresh(projectDir);
-        foreach (var (to, was, now, from) in moved)
+        var renamed = moved.Where(file => file.Was is not null && file.Now is not null && file.Was != file.Now).ToList();
+        var (changed, problems) = Follow(projectDir, renamed.ToDictionary(file => file.Was!, file => file.Now!, StringComparer.Ordinal));
+        if (changed.Count > 0)
+            outcome.Done.Add($"{string.Join(", ", changed)} {(changed is [var only] && only.EndsWith(OwnActors.File, StringComparison.Ordinal) ? "follows" : "follow")} the new {(renamed.Count == 1 ? "name" : "names")}.");
+        foreach (string problem in problems)
+            foreach (var file in renamed) outcome.Add(problem, file.To, file.From);
+        foreach (var (to, was, now, from) in renamed)
         {
-            if (was is null || now is null) continue;
-            if (Of(projectDir, was) is { Count: > 0 } users) outcome.Add($"{(users.Count == 1 ? "It is" : "They are")} still asked for as {was} by {string.Join(", ", users)}. Change the name there too, or put it back.", to, from);
-            if (Remembers(projectDir, now)) outcome.Done.Add($"To the game {now} is a new conversation: in a save that knows {was}, its first time comes again.");
+            if (Scripts(projectDir, was!) is { Count: > 0 } users) outcome.Add($"{(users.Count == 1 ? "It is" : "They are")} still asked for as {was} by {string.Join(", ", users)}. Change the name there too, or put it back.", to, from);
+            if (Remembers(projectDir, now!)) outcome.Done.Add($"To the game {now} is a new conversation: in a save that knows {was}, its first time comes again.");
         }
     }
 

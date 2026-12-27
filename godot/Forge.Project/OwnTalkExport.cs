@@ -58,7 +58,7 @@ public sealed class OwnTalkExport : IModPart
 
         var flags = new JsonArray();
         var rows = new JsonArray[] { [], [] };
-        var speakers = new OwnEvents.Speakers(dump);
+        var speakers = new OwnEvents.Speakers(dump, mod.Files);
         var used = new SubFlows(dump, sources);
         var calls = new Dictionary<string, List<string>>(StringComparer.Ordinal);
         var placed = new Dictionary<string, (List<JsonObject> Placements, List<JsonObject> Groups)>(StringComparer.Ordinal);

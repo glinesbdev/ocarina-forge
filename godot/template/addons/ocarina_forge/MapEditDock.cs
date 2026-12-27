@@ -256,6 +256,11 @@ internal sealed class ActorMaps
         return null;
     }
 
+    /// <summary>The game's start point that a marker stands for, or null for one that was added.</summary>
+    public ActorPlacement? StartPoint(Node3D marker) =>
+        new[] { "child", "adult" }.Select(age => LongshotExport.PlacementHash(marker, age)).FirstOrDefault(hash => hash != 0) is var known and not 0
+            ? _banks.SelectMany(Read).FirstOrDefault(found => found.Hash == known && MapGroups.IsStart(found)) : null;
+
     /// <summary>The game's placement a prefab's part is made from, or null for any other node.</summary>
     public ActorPlacement? PrefabSource(Node node) => node.HasMeta(PrefabPlacer.SourceMeta)
         && PrefabStamps.TryParseSource(node.GetMeta(PrefabPlacer.SourceMeta).AsString(), out string bank,

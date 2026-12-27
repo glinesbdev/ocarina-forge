@@ -9,6 +9,9 @@ namespace OcarinaForge.Project;
 /// <param name="Own">The mod's own actors and objects by their id, with the first word of their name in the game (<c>Enemy</c>).</param>
 public sealed record BlockProject(IReadOnlyCollection<string> Kept, IReadOnlyDictionary<string, string> Own)
 {
+    /// <summary>The mod's own conversations, looked at only when a rule names one. Null when the project is not known, and then nothing is said of them.</summary>
+    public Lazy<IReadOnlyDictionary<string, BlockTalk>>? Talks { get; init; }
+
     public static readonly BlockProject None = new([], new Dictionary<string, string>());
 
     /// <summary>What a project has now. A file of it that cannot be read counts for nothing here: its own editor says so.</summary>
@@ -19,7 +22,7 @@ public sealed record BlockProject(IReadOnlyCollection<string> Kept, IReadOnlyDic
         catch (Exception ex) when (ex is InvalidOperationException or IOException) { }
         var own = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (var (id, from, _) in Blocks.OwnNames(projectDir)) own.TryAdd(id, from.Split('_') is { Length: > 1 } parts ? parts[0] : "Mod");
-        return new BlockProject(kept, own);
+        return new BlockProject(kept, own) { Talks = new(() => BlockTalk.Of(projectDir)) };
     }
 }
 
@@ -56,6 +59,20 @@ public static partial class Blocks
         catch (Exception ex) when (ex is InvalidOperationException or IOException) { }
         return names;
     }
+
+    /// <summary>Whether a rule names an actor of the mod's own, by its colon or by its whole name in the game.</summary>
+    public static bool NamesOwn(string projectDir, string id)
+    {
+        string file = Path(projectDir), text = File.Exists(file) ? File.ReadAllText(file) : "";
+        if (Regex.IsMatch(text, $"_M[0-9a-f]{{8}}_{Regex.Escape(id)}(?![A-Za-z0-9])")) return true;
+        try { return NamesOne(projectDir, "actor", ":" + id); }
+        catch (InvalidOperationException) { return text.Contains($"\":{id}\"", StringComparison.Ordinal); }
+    }
+
+    /// <summary>Has the mod's blocks say an own actor's new id, in every box that holds an actor. Null when none named it.</summary>
+    /// <exception cref="InvalidOperationException">The blocks cannot be read, and are left as they are.</exception>
+    public static BlocksSync? RenameOwn(string projectDir, string from, string to) =>
+        RenameIn(projectDir, "actor", new Dictionary<string, string> { [":" + from] = ":" + to });
 
     static string OwnCode(string name) => IsOwn(name, out string id) ? $"own({Quote(id)})" : Quote(name);
 

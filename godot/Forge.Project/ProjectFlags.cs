@@ -50,7 +50,7 @@ public static class ProjectFlags
         string shown = $"{ModOverlay.Folder}/{FileName}";
         try
         {
-            using var document = JsonDocument.Parse(System.IO.File.ReadAllBytes(path),
+            using var document = JsonDocument.Parse(GodotJson.Read(path),
                 new JsonDocumentOptions { AllowTrailingCommas = true, CommentHandling = JsonCommentHandling.Skip });
             var root = document.RootElement;
             if (root.ValueKind != JsonValueKind.Object || !root.TryGetProperty("flags", out var list)

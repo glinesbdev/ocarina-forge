@@ -31,14 +31,35 @@ public static class OwnActorPlaces
     /// <summary>The project's scenes in Godot's binary form, below its folder (a map's <c>Actors.scn</c>). Only Godot can read those.</summary>
     public static IEnumerable<string> Binary(string projectDir) => Files(projectDir, [".scn"], "").Select(file => Below(projectDir, file));
 
-    /// <summary>The files of the mod and the event scripts that name an actor by its id or by its name in the game.</summary>
+    /// <summary>
+    /// What names an actor by its id, alone or after a colon, or by its name in the game: the files of the mod, the event
+    /// scripts, and the mod's blocks.
+    /// </summary>
     public static List<string> Names(string projectDir, string id)
     {
-        var named = new Regex($@"""{Regex.Escape(id)}""|_M[0-9a-f]{{8}}_{Regex.Escape(id)}(?![A-Za-z0-9])", RegexOptions.CultureInvariant);
+        var named = new Regex($@"([""'`]):?{Regex.Escape(id)}\1|_M[0-9a-f]{{8}}_{Regex.Escape(id)}(?![A-Za-z0-9])", RegexOptions.CultureInvariant);
         return [.. new[] { ModOverlay.Folder, "events" }.SelectMany(folder => Files(projectDir, Named, folder))
             // (what Forge writes itself is written anew with what it is made of)
             .Where(file => !Path.GetFileName(file).Contains(".generated.", StringComparison.Ordinal) && named.IsMatch(File.ReadAllText(file)))
-            .Select(file => Below(projectDir, file)).Order(StringComparer.Ordinal)];
+            .Select(file => Below(projectDir, file)).Order(StringComparer.Ordinal), .. Blocks.NamesOwn(projectDir, id) ? new[] { "a rule in Blocks" } : []];
+    }
+
+    /// <summary>Has the mod's blocks follow an actor to its new id. Returns what to say of it, or an empty text when no rule names it.</summary>
+    /// <param name="wrong">Whether it says what is left for the author to do.</param>
+    public static string Follow(string projectDir, string from, string to, out bool wrong)
+    {
+        wrong = false;
+        try
+        {
+            if (Blocks.RenameOwn(projectDir, from, to) is not { } sync) return "";
+            wrong = !sync.Written;
+            return "Your blocks say the new name." + (wrong ? " " + sync.Message : "");
+        }
+        catch (InvalidOperationException ex)
+        {
+            wrong = Blocks.NamesOwn(projectDir, from);
+            return wrong ? $"Your blocks still have the old name: {ex.Message}" : "";
+        }
     }
 
     /// <summary>

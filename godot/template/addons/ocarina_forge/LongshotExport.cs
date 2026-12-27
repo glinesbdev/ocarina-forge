@@ -119,6 +119,8 @@ internal static class LongshotExport
         }
         // Once every new placement has the links it is going to have.
         NewPlacements.Check(dump, additions, changes.Banks, warnings);
+        // With every start point and exit in its place: what the maps have for Link to arrive at.
+        exits.Receive(changes, edits, additions, used, newMaps);
         // A new map that belongs to a dungeon has no rooms, so what it is given waits for none.
         NewMapExport.DropRooms(dump, additions, warnings);
         warnings.AddRange(ModelEdits.Check(projectDir, manifest!));
@@ -154,7 +156,7 @@ internal static class LongshotExport
         // Once baked collision has given rows to what it could: the rest cannot be in a static layer.
         NewPlacements.ToDynamicLayer(dump, additions, changes.Banks, warnings, exits.Hashes);
         // Then the named anchors a bare character's events find by name, in the file it ended up in.
-        NewPlacements.NamedAnchors(dump, additions, changes.Banks, warnings);
+        NewPlacements.NamedAnchors(dump, additions, changes.Banks, warnings, exits.Hashes);
         // An own actor was one of the game's until here, for all that is done for its kind.
         OwnActorExport.Rename(additions, ownPlaced, named);
         if (request.RomFsFiles)
@@ -732,8 +734,9 @@ internal static class LongshotExport
     /// <summary>
     /// Exports the markers of a map: a moved one moves its placement; an exit's changed settings change it; a start
     /// point moved or copied changes the start point table too, where the player arrives. A copy of a start point is a
-    /// new one named for its node (<c>Start_Name</c>), and so is one that was added; a copy of an exit is a new exit
-    /// with parts of its own (<see cref="NewExitNodes"/>).
+    /// new one named for its node (<c>Start_Name</c>), and so is one that was added. In a blank map it takes the place of
+    /// one that stands where the map it was made from had it. A copy of an exit is a new exit with parts of its own
+    /// (<see cref="NewExitNodes"/>).
     /// </summary>
     static void Markers(DumpFolder dump, string modId, string age, IReadOnlyList<(string Path, string Kind)> sources,
         ILookup<ulong, (ActorPlacement actor, string Path)> placements, List<Marker> markers,
@@ -743,6 +746,8 @@ internal static class LongshotExport
         // Where a new marker goes: the game has its exits in the static file and most start points in the other.
         string fixedFile = sources.OrderBy(source => source.Kind == "static" ? 0 : 1).First().Path;
         string looseFile = sources.OrderBy(source => source.Kind == "dynamic" ? 0 : 1).First().Path;
+        // The map's own start points whose place an added one takes.
+        var replaced = new HashSet<ulong>();
         foreach (var group in markers.GroupBy(marker => marker.Hash).OrderBy(group => group.Key))
         {
             var found = placements[group.Key].ToList();
@@ -779,18 +784,19 @@ internal static class LongshotExport
             }
             if (!edits.TryGetValue(target, out var list)) edits.Add(target, list = []);
             int before = list.Count;
-            AddPoseChanges(original.Path, actor, original.Transform, list, warnings, original.Node);
+            if (!replaced.Contains(actor.Hash)) AddPoseChanges(original.Path, actor, original.Transform, list, warnings, original.Node);
             bool moved = list.Count > before;
             if (kind is MapGroups.Exit or MapGroups.Zone)
             {
                 int had = changes.Banks.GetValueOrDefault(target)?.Values.Count ?? 0;
                 changes.ChangeParameters(original.Node, actor, target, age, original.Path);
                 if (kind == MapGroups.Exit && (changes.Banks.GetValueOrDefault(target)?.Values.Count ?? 0) > had)
-                    exits.Changed(original.Node, actor, age, original.Path);
+                    exits.Changed(original.Node, actor, target, age, original.Path);
             }
             string map = StartTable.MapOf(target);
+            if (moved && kind is MapGroups.Exit or MapGroups.Start) exits.Moved(map);
             if (kind == MapGroups.Start && moved && Entry(original.Transform, actor) is { } entry)
-                starts.Moved(map, [actor.X, actor.Y, actor.Z], entry);
+                starts.Moved(map, [actor.X, actor.Y, actor.Z], entry, actor.Name);
             foreach (var copy in instances.Where(item => item != original))
                 if (kind == MapGroups.Start) NewStart(copy, actor, target);
                 else if (kind == MapGroups.Exit) NewExit(copy, actor, target);
@@ -821,13 +827,37 @@ internal static class LongshotExport
             string name = copy.Node.Name.ToString();
             if (name.StartsWith(MapGroups.StartPrefix, StringComparison.Ordinal))
                 name = name[MapGroups.StartPrefix.Length..];
-            string source = dump.NewMapOf(target)?.From ?? map;
-            if (!System.Text.RegularExpressions.Regex.IsMatch(name, @"\A[A-Za-z][A-Za-z0-9_]{0,63}\z")
-                || StartTable.Names(dump, source).Contains(name) || starts.Adds(map, name))
+            void Refuse(string why) => warnings.Add($"{copy.Path}: this new start point is not exported: {why}.");
+            string rename = $"Name its node {MapGroups.StartPrefix}<name>, with a name of its own, and choose that name in the exits that lead here";
+            if (!System.Text.RegularExpressions.Regex.IsMatch(name, @"\A[A-Za-z][A-Za-z0-9_]{0,63}\z"))
             {
-                warnings.Add($"{copy.Path}: name the new start point's node {MapGroups.StartPrefix}<name>, with a "
-                    + "name of letters, digits and underscores that the map has no start point by. It is not "
-                    + "exported.");
+                Refuse($"{name} is no name for one. {rename}. A name has letters, digits and underscores, a letter first");
+                return;
+            }
+            if (starts.Adds(map, name))
+            {
+                Refuse($"another one you added is named {name} too. {rename}");
+                return;
+            }
+            var made = dump.NewMapOf(target);
+            if (StartTable.Names(dump, made?.From ?? map).Contains(name))
+            {
+                // Those of the map a blank one was made from stand over nothing. (One that an exit of the same name receives
+                // Link at stays as it is: the exit has its box and its links where that map has them.)
+                var own = placements.SelectMany(group => group).Where(item => item.actor.Name == name).ToList();
+                if (made?.Blank != true || own.Any(item => MapGroups.IsExit(item.actor)) || Entry(copy.Transform, new ActorPlacement()) is not { } here)
+                {
+                    Refuse($"the map has a start point named {name} already. {rename}");
+                    return;
+                }
+                foreach (var (held, bank) in own.Where(item => MapGroups.IsStart(item.actor)))
+                {
+                    if (!edits.TryGetValue(bank, out var moves)) edits.Add(bank, moves = []);
+                    AddPoseChanges(copy.Path, held, copy.Transform, moves, warnings, copy.Node);
+                    replaced.Add(held.Hash);
+                }
+                starts.Added(map, name, here);
+                exits.Arrival(map, name);
                 return;
             }
             if (Entry(copy.Transform, actor) is not { } added) return;
@@ -965,7 +995,7 @@ internal static class LongshotExport
                     additions, changes, collision, new CollisionSource(source.Bank, source.Actor.Hash), warnings,
                     condition: copy.Condition) == 0)
                 continue;
-            warnings.Add($"{copy.Path}: copied from {source.Bank} into {target} with its parameters. "
+            warnings.Add($"{copy.Path}: copied from {StartTable.MapOf(source.Bank)} into {StartTable.MapOf(target)} with its parameters. "
                 + "The game's links and rails are not copied.");
         }
 
@@ -987,7 +1017,8 @@ internal static class LongshotExport
             if (hash == 0) continue;
             string? own = OwnActors.IdOf(instance.Scene);
             if (own is not null) ownPlaced[hash] = ownActors[own];
-            warnings.Add($"{instance.Path}: added {(own is null ? gyaml : $"your actor {own}")} to {target} as a new actor with "
+            // (the map, not its file: which of the two it ends up in is known only later, ToDynamicLayer)
+            warnings.Add($"{instance.Path}: added {(own is null ? gyaml : $"your actor {own}")} to {StartTable.MapOf(target)} as a new actor with "
                 + (instance.Parameters is { Count: > 0 } ? "your parameters. " : "default settings. ")
                 + (!kinds.ContainsKey(gyaml)
                     ? "No map in the dump places this actor, so it may not work."
