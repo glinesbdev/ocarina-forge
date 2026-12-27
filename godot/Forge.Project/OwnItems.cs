@@ -5,7 +5,7 @@ namespace OcarinaForge.Project;
 /// <summary>An item of the author's own, made from one of the game's (<see cref="OwnItems"/>).</summary>
 /// <param name="Id">Its id: its folder's name, and its id in the mod.</param>
 /// <param name="From">The game's item it is a copy of, which it is used like.</param>
-/// <param name="Name">What the player reads as its name, or empty for the name of the one it is made from.</param>
+/// <param name="Name">What the player reads as its name, or empty for its id in words (<see cref="OwnItemEdits.NameOf"/>).</param>
 public sealed record OwnItem(string Id, string From, string Name = "");
 
 /// <summary>
@@ -36,8 +36,12 @@ public static class OwnItems
     /// <summary>The project's own items, by their ids: the folders with an <c>item.json</c>.</summary>
     public static List<string> Ids(string projectDir) => Files.Ids(projectDir);
 
-    /// <summary>An id made of a name (<c>moon disc</c>: <c>MoonDisc</c>) that no item of the project has yet.</summary>
-    public static string NewId(string projectDir, string name) => Files.NewId(projectDir, name);
+    /// <summary>An id made of a name (<c>moon disc</c>: <c>MoonDisc</c>) that no item, actor or object of the author's has: a mod has one list of them.</summary>
+    public static string NewId(string projectDir, string name)
+    {
+        var others = OwnActors.Ids(projectDir).Concat(OwnProps.Ids(projectDir)).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        return OwnIds.New(name, "Item", id => others.Contains(id) || Directory.Exists(Path.Combine(projectDir, Folder, id)));
+    }
 
     /// <exception cref="InvalidDataException">Its file could not be read, or does not say what it is made from.</exception>
     public static OwnItem Read(string projectDir, string id)

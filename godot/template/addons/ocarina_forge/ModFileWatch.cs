@@ -33,7 +33,7 @@ internal partial class ModFileWatch : Node
     const int Most = 20, IconsAtOnce = 5;
 
     static readonly string[] Folders = [ModOverlay.Folder, $"{ModOverlay.Folder}/{Conversations.Folder}",
-        $"{ModOverlay.Folder}/{OwnTalks.Folder}", $"{ModOverlay.Folder}/{ModFiles.Quests}",
+        $"{ModOverlay.Folder}/{OwnTalks.Folder}", $"{ModOverlay.Folder}/{ModFiles.Quests}", $"{ModOverlay.Folder}/{Shops.Folder}",
         $"{ModOverlay.Folder}/{CharacterEdits.Folder}", $"{ModOverlay.Folder}/{ModScripts.Folder}", ActorLooks.Folder, PrefabRecipes.Folder];
 
     /// <summary>What Forge's editors keep out of sight, but another program can change too.</summary>
@@ -69,18 +69,51 @@ internal partial class ModFileWatch : Node
         string disk = Path.Combine(ProjectSettings.GlobalizePath("res://"), path);
         try
         {
-            if (!File.Exists(disk)) { Tell($"{path} is not there any more, so nothing was undone in it."); return; }
-            if (_put.TryGetValue(path, out string? known) && File.ReadAllText(disk) != known)
+            // (a shop without changes has no file: it is kept here as an empty text)
+            string now = Text(disk);
+            bool kept = _put.TryGetValue(path, out string? known);
+            if (now.Length == 0 && known is not "") { Tell($"{path} is not there any more, so nothing was undone in it."); return; }
+            if (kept && now != known)
             {
                 Tell($"{path} was changed by something else since, so it is left as it is.");
                 return;
             }
             RunJournal.Writing(disk);
-            File.WriteAllText(disk, text);
+            if (text.Length == 0) File.Delete(disk);
+            else
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(disk)!);
+                File.WriteAllText(disk, text);
+            }
             Keep(path, text);
-            foreach (var rows in Users(this).OfType<FileFieldsPanel>()) rows.Later();
+            // (a placed shopkeeper shows the rows of a file too)
+            foreach (var rows in Users(this).OfType<FieldsPanel>()) rows.Later();
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Tell($"{path}: {ex.Message}"); }
+    }
+
+    static string Text(string disk) => File.Exists(disk) ? File.ReadAllText(disk) : "";
+
+    /// <summary>
+    /// Makes a change to a file as one step to undo. Steps of one name right after each other are one: a number that is
+    /// dragged, a text that is typed. The file may come with the change, or go with it.
+    /// </summary>
+    /// <param name="path">Below the project's folder.</param>
+    /// <param name="change">Writes the file, by the part of Forge that owns it.</param>
+    /// <exception cref="InvalidOperationException">It cannot be, and why.</exception>
+    internal static void Step(EditorUndoRedoManager? undo, string action, string path, Action change)
+    {
+        if (undo is null || Current is not { } watch) return;
+        string disk = Path.Combine(ProjectSettings.GlobalizePath("res://"), path), before = Text(disk);
+        try { change(); }
+        catch (Exception ex) when (ex is InvalidDataException or IOException or UnauthorizedAccessException) { throw new InvalidOperationException(ex.Message, ex); }
+        string after = Text(disk);
+        if (after == before) return;
+        undo.CreateAction(action, UndoRedo.MergeMode.Ends, watch);
+        undo.AddDoMethod(watch, MethodName.Put, path, after);
+        undo.AddUndoMethod(watch, MethodName.Put, path, before);
+        watch.Keep(path, after);
+        undo.CommitAction(execute: false);
     }
 
     public static IEnumerable<IModFileUser> Users(Node from) => from.GetTree().GetNodesInGroup(Group).OfType<IModFileUser>();

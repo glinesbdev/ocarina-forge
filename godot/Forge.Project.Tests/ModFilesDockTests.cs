@@ -154,7 +154,7 @@ public sealed class ModFilesDockTests : IDisposable
             "mod/src/a.js", "mod/src/a.cjs", "mod/src/deep/a.ts", "mod/lib/a.ts", "mod/src/blocks-main.generated.ts", "mod/src/blocks-helpers.generated.ts", "mod/src/cutscenes.generated.ts",
             "mod/src/cutscenes-player.generated.tsx", "mod/flags.json", "mod/texts.json", "mod/deep/flags.json", "mod/mod.toml", "mod/README.md", "mod/notes/a.txt", "mod/a.png", "mod/a",
             "actors/Wolf/actor.json", "actors/pale_wolf/actor.json", "actors/actor.json", "actors/Wolf/deep/actor.json", "actors/Wolf/other.json", "mod/actors/Wolf/actor.json",
-            "items/Disc/item.json", "items/moon_disc/item.json", "items/Disc/actor.json", "items/Disc/icon.png", "mod/quests/Lost.json", "mod/quests/lost_sword.json", "mod/quests/deep/Lost.json", "quests/Lost.json",
+            "items/Disc/item.json", "items/moon_disc/item.json", "items/Disc/actor.json", "items/Disc/icon.png", "mod/quests/Lost.json", "mod/quests/lost_sword.json", "mod/quests/deep/Lost.json", "quests/Lost.json", "mod/shops/Npc_Zz_Shop.json", "mod/shops/zz_shop.json", "mod/shops/Npc_Zz-Shop.json", "mod/shops/deep/Shop.json", "shops/Shop.json",
             "looks/A.json", "looks/A/b.png", "looks/deep/A.json", "prefabs/A.json", "prefabs/A.txt", "scenes/a.ts", "README.md", "mod.ts", "maps/a.json", "addons/ocarina_forge/a.toml",
         ];
         File.WriteAllLines(Path.Combine(Project, "expected.txt"), paths.Select(path => $"{path} {(ModFiles.Of(path) is { } file ? ModFiles.ClassOf(file) : "")}"));
@@ -852,16 +852,17 @@ public sealed class ModFilesDockTests : IDisposable
         	await type("Moon")
         	await type("Moon ")
         	expect("the space is gone: \"%s\"" % field().text, field().text == "Moon ")
-        	await type("Moon Disc")
-        	expect("the name is not kept: %s" % on_disk(), on_disk().get("name") == "Moon Disc" and on_disk()["price"] == 40)
+        	await type("Moon Plate")
+        	expect("the name is not kept: %s" % on_disk(), on_disk().get("name") == "Moon Plate" and on_disk()["price"] == 40)
         	expect("the step has another name: " + history.get_current_action_name(), history.get_current_action_name() == "Change name: MoonDisc")
         	history.undo()
         	await wait(5)
         	expect("one undo does not take the name out: %s" % on_disk(), not on_disk().has("name") and on_disk()["price"] == 40)
-        	expect("the row shows \"%s\" after it" % field().text, field().text == "")
+        	# (not given one, it is called by its folder's name)
+        	expect("the row shows \"%s\" after it" % field().text, field().text == "Moon Disc")
         	history.redo()
         	await wait(5)
-        	expect("redo does not bring it back: %s" % on_disk(), on_disk().get("name") == "Moon Disc" and field().text == "Moon Disc")
+        	expect("redo does not bring it back: %s" % on_disk(), on_disk().get("name") == "Moon Plate" and field().text == "Moon Plate")
 
         	# Something else writes the file: it is shown, and an undo leaves it.
         	field().release_focus()
@@ -870,7 +871,7 @@ public sealed class ModFilesDockTests : IDisposable
         	other.close()
         	await get_tree().create_timer(1.5).timeout
         	await wait(5)
-        	expect("the row still shows \"%s\"" % field().text, field().text == "")
+        	expect("the row still shows \"%s\"" % field().text, field().text == "Moon Disc")
         	history.undo()
         	await wait(5)
         	expect("nothing says that it was changed by something else", told("changed by something else"))

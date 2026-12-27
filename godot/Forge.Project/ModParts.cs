@@ -51,6 +51,9 @@ public sealed class ModBuild(DumpFolder dump, string projectDir, string id, bool
     /// </summary>
     public Dictionary<string, string> Talks { get; init; } = new(StringComparer.Ordinal);
 
+    /// <summary>What the mod changes in each of the game's maps, by the map's file. Known after the maps.</summary>
+    public IReadOnlyDictionary<string, LongshotPackage.BankChanges> Banks { get; init; } = new Dictionary<string, LongshotPackage.BankChanges>();
+
     /// <summary>What the manifest has to say. <see cref="ModOverlay.AddContent"/> and <see cref="ModOverlay.AddScript"/> return the next one.</summary>
     public ModManifest Manifest { get; set; } = new();
 

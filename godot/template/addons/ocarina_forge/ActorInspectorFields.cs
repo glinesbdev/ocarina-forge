@@ -58,6 +58,7 @@ public partial class ActorSettings : FieldSettings
         bool alike = _maps is not null
             && _actors.All(actor => actor.Gyaml == First.Gyaml && actor.Ages.SequenceEqual(First.Ages));
         var covered = alike ? AddContents(fields) : [];
+        AddShop(fields);
         AddCondition(fields);
         AddConnections(fields);
         if (alike) foreach (string age in First.Ages) AddParameters(fields, age, covered);
@@ -127,7 +128,8 @@ public partial class ActorSettings : FieldSettings
                 ? "The one thing it holds or drops: an item, rupees, a key. What this kind of actor holds in the game is listed first."
                 : "The table it picks a drop from. Those this kind of actor uses in the game are listed first.")
             {
-                Choices = [("", own), ("Other actors use", others), ("The game's pickups", contents.Pickups(gyaml, key))],
+                Choices = [("", own), (ItemChoices.Yours, holds ? ItemChoices.Own(Project) : []), ("Other actors use", others), ("The game's pickups", contents.Pickups(gyaml, key)),
+                    (ItemChoices.Games, holds && DropContents.IsChest(gyaml) ? [.. ItemChoices.Game(_maps.Dump).Except(own).Except(others)] : [])],
                 Get = () => First.Held(First.Ages[0]).GetValueOrDefault(key) as string ?? "",
                 Set = value => Write("Change contents", (actor, age) =>
                     contents.Choose(actor.Held(age), key, value.AsString())),
@@ -140,6 +142,9 @@ public partial class ActorSettings : FieldSettings
                 fields.Add(Note(Contents, "chest_only", $"Only chests hold {current} in the game. The export drops a pickup of it instead: the "
                     + "game's own where it has one (Obj_Rupee_Red for TBox_Rupee_Red), else a copy of the fire arrow's "
                     + "pickup that gives it, which Longshot makes as the game starts."));
+            if (holds && ItemChoices.Problem(_maps.Dump, Project, current) is { } missing) fields.Add(Note(Contents, "own_item", missing, warning: true));
+            else if (holds && OwnItems.IdOf(current) is not null && !DropContents.IsChest(gyaml))
+                fields.Add(Note(Contents, "own_item", "What it drops is a pickup that looks like your item and gives it, which Longshot makes as the game starts."));
             if (holds && contents.PlaysScenes(gyaml))
             {
                 covered.Add(DropContents.Scene);

@@ -75,6 +75,17 @@ public sealed class OwnActorExportTests : IDisposable
         Assert.DoesNotContain("ActorName", module);
     }
 
+    /// <summary>What is in braces is a control tag to Longshot, which refuses one it does not know, and with it every actor.</summary>
+    [Fact]
+    public void ANameWithBracesIsReadAsItIsWritten()
+    {
+        Make("Robin", Girl, (OwnActors.Name, "{Robin}\tR"));
+        Make("SnowFang", Wolf, (OwnActors.Name, "Snow {Fang}"));
+        string module = Module();
+        Assert.Contains("name: \"{{Robin}} R\"", module);
+        Assert.Contains("text: \"Snow {{Fang}}\"", module);
+    }
+
     [Fact]
     public void AConversationTheModDoesNotHaveIsSaidAndTheOriginalsStays()
     {

@@ -55,16 +55,27 @@ public sealed class OwnTalkCards
         {
             TalkDo.Say => (CardKind.Say, step.Speaker is { Length: > 0 } who ? $"{who} says" : "Says", OwnTalkCheck.Wrapped(step.Text ?? "")),
             TalkDo.Ask => (CardKind.Ask, step.Speaker is { Length: > 0 } who ? $"{who} asks" : "Asks", OwnTalkCheck.Wrapped(step.Text ?? "")),
+            TalkDo.If when step.Quest is not null => (CardKind.CheckFlag, $"Is {Asked(step)}?", ""),
             TalkDo.If => (CardKind.CheckFlag, step.Flag is { Length: > 0 } flag ? $"Is {flag} on?" : "Is a flag on?", ""),
             TalkDo.Once => (CardKind.Switch, "The first time, or after that", ""),
             TalkDo.Set => (CardKind.SetFlag, "Sets a flag", $"{(step.Flag is { Length: > 0 } flag ? flag : "(no flag yet)")} → {(step.Off ? "off" : "on")}"),
             TalkDo.Give => (CardKind.Action, "Gives an item", step.Item is { Length: > 0 } item ? Blocks.ItemWords(item) : "(no item yet)"),
+            TalkDo.Quest => (CardKind.Action, "Moves a quest on", Moved(step)),
             TalkDo.Cutscene => (CardKind.Action, "Ends, and plays a cutscene", step.Cutscene is { Length: > 0 } scene ? scene : "(no cutscene yet)"),
             TalkDo.Goto => (CardKind.Goto, "Goes on at another step", step.To is { } to && _talk.Find(to) is not null ? Name(_talk, to) : "(no step yet)"),
             _ => (CardKind.End, "The conversation ends", ""),
         };
         return new DialogCard { Kind = kind, Step = step.Id, Name = title, Title = title, Text = text, Flag = step.Flag ?? "", Target = step.Do == TalkDo.Goto ? text : "" };
     }
+
+    static string Moved(TalkStep step) => step.Quest is { Length: > 0 } quest ? $"{quest} → {(step.Step is { Length: > 0 } to ? to : "done")}" : "(no quest yet)";
+
+    static string Asked(TalkStep step) => step.Quest is not { Length: > 0 } quest ? "a quest at a step" : step.When switch
+    {
+        QuestWhen.NotStarted => $"{quest} not begun",
+        QuestWhen.Done => $"{quest} done",
+        var at => $"{quest} {at.ToString().ToLowerInvariant()} {(step.Step is { Length: > 0 } to ? to : "(no step yet)")}",
+    };
 
     /// <summary>A step by its place in the conversation and its first words, for a list to choose one in.</summary>
     public static string Name(OwnTalk talk, int id)
@@ -76,10 +87,12 @@ public sealed class OwnTalkCards
         string text = step.Do switch
         {
             TalkDo.Say or TalkDo.Ask => (step.Text ?? "").Replace('\n', ' ').Trim(),
+            TalkDo.If when step.Quest is not null => $"is {Asked(step)}?",
             TalkDo.If => $"is {step.Flag} on?",
             TalkDo.Once => "the first time, or after that",
             TalkDo.Set => $"{step.Flag} {(step.Off ? "off" : "on")}",
             TalkDo.Give => Blocks.ItemWords(step.Item ?? ""),
+            TalkDo.Quest => Moved(step),
             TalkDo.Cutscene => step.Cutscene ?? "",
             TalkDo.Goto => "goes on elsewhere",
             _ => "ends",
