@@ -128,6 +128,8 @@ public static class ModOverlay
         catch (InvalidOperationException) { }
         try { TriggerAreas.Refresh(projectDir); }
         catch (InvalidOperationException) { }
+        OwnQuestScript.Refresh(projectDir);
+        NewGameScript.Refresh(projectDir);
         OwnTalkScript.Refresh(projectDir);
         KeptFlags.Refresh(projectDir);
         foreach (string file in Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories)
@@ -140,10 +142,10 @@ public static class ModOverlay
             // Written as patches below.
             if (parts.Length == 2 && parts[0] == CharacterEdits.Folder && path.EndsWith(CharacterEdits.Suffix, StringComparison.Ordinal)
                 && CharacterEdits.ValidName(parts[1][..^CharacterEdits.Suffix.Length])) continue;
-            if (path == ProjectFlags.FileName || path == TextEdits.FileName || (parts.Length == 2 && parts[0] == Conversations.Folder
+            if (path == ProjectFlags.FileName || path == TextEdits.FileName || path == NewGame.FileName || (parts.Length == 2 && parts[0] == Conversations.Folder
                     && path.EndsWith(Conversations.Suffix, StringComparison.Ordinal)
                     && Conversations.ValidName(parts[1][..^Conversations.Suffix.Length]))) continue;
-            if (OwnTalks.IdOf(path) is not null) continue;
+            if (OwnTalks.IdOf(path) is not null || OwnQuests.IdOf(path) is not null) continue;
             if (path is LongshotManifest.Toml or LongshotManifest.Json)
             {
                 if (path != format)
@@ -190,6 +192,10 @@ public static class ModOverlay
                     warnings.Add($"{shown}: not exported. This folder holds your own conversations, as <name>{OwnTalks.Suffix}, with "
                         + $"a name of letters and digits, a letter first, at most {OwnIds.Longest}.");
                     break;
+                case OwnQuests.Folder:
+                    warnings.Add($"{shown}: not exported. This folder holds your own quests, as <name>{OwnQuests.Suffix}, with "
+                        + $"a name of letters and digits, a letter first, at most {OwnIds.Longest}.");
+                    break;
                 case "romfs":
                     if (parts.Length < 2) continue;
                     byte[] replaced = File.ReadAllBytes(file);
@@ -218,6 +224,7 @@ public static class ModOverlay
             foreach (var (hash, kind) in PatchCheck.AddedFlags(added.Data)) flags.TryAdd(hash, kind);
         }
 
+        if (current) foreach (var (flag, _) in OwnQuests.Conditions(projectDir)) flags.TryAdd(Murmur3.Hash32(flag), "bool");
         ModParts.Add(mod, ModTurn.AfterOwnFiles);
 
         if (current)

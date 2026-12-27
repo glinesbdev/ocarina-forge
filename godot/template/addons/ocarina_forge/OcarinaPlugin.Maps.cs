@@ -9,7 +9,7 @@ public partial class OcarinaPlugin
 
     void StartMaps()
     {
-        _mapInspectors.AddRange([new TriggerAreaInspector(), new NewExitInspector { UndoRedo = GetUndoRedo() },
+        _mapInspectors.AddRange([new TriggerAreaInspector(), new NewExitInspector { UndoRedo = GetUndoRedo() }, new NewGameInspector { UndoRedo = GetUndoRedo() },
             new KeptInspector { UndoRedo = GetUndoRedo() }]);
         foreach (var inspector in _mapInspectors) AddInspectorPlugin(inspector);
         SceneSaved += MapSaved;

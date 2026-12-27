@@ -12,7 +12,7 @@ public enum TalkDo
     Say,
     /// <summary>Somebody asks Link something, and each answer has steps of its own.</summary>
     Ask,
-    /// <summary>One way when a flag is on, another when it is off.</summary>
+    /// <summary>One way when a flag is on, another when it is off. Or one when a quest is at a step (<see cref="TalkStep.When"/>), another when it is not.</summary>
     If,
     /// <summary>One way the first time Link comes here, another every time after that. Forge keeps the flag for it.</summary>
     Once,
@@ -25,7 +25,12 @@ public enum TalkDo
     /// <summary>Goes on at another step.</summary>
     Goto,
     End,
+    /// <summary>Moves one of the mod's quests on to a step, or ends it.</summary>
+    Quest,
 }
+
+/// <summary>Where a quest is, as a conversation asks for it. The words are those of its file.</summary>
+public enum QuestWhen { At, Before, After, NotStarted, Done }
 
 /// <summary>An answer Link can give, and what comes of it. After that the conversation goes on behind the question.</summary>
 public sealed class TalkAnswer
@@ -57,6 +62,14 @@ public sealed class TalkStep
     /// <summary>The steps when it is not, or for every time after the first.</summary>
     public List<TalkStep>? Else { get; set; }
 
+    /// <summary>The quest that is moved on, or looked at in place of a flag, by its id (<see cref="OwnQuests"/>).</summary>
+    public string? Quest { get; set; }
+    /// <summary>The step of the quest. For <see cref="TalkDo.Quest"/>, null is its end.</summary>
+    public string? Step { get; set; }
+    /// <summary>For <see cref="TalkDo.If"/> with a quest: where that is.</summary>
+    public QuestWhen When { get; set; }
+
+    /// <summary>What is given: one of the game's items, or one of the mod's own (<see cref="OwnItems.Named"/>).</summary>
     public string? Item { get; set; }
     public string? Cutscene { get; set; }
     /// <summary>The step to go on at.</summary>
@@ -67,6 +80,7 @@ public sealed class TalkStep
     public List<(string Label, List<TalkStep> Steps)> Lanes => Do switch
     {
         TalkDo.Ask => [.. (Answers ??= []).Select(answer => (answer.Text, answer.Steps))],
+        TalkDo.If when Quest is not null => [("It is", Then ??= []), ("It is not", Else ??= [])],
         TalkDo.If => [(Off ? "It is off" : "It is on", Then ??= []), (Off ? "It is on" : "It is off", Else ??= [])],
         TalkDo.Once => [("The first time", Then ??= []), ("After that", Else ??= [])],
         _ => [],
@@ -195,6 +209,7 @@ public sealed class OwnTalk
             case TalkDo.If: step.Flag = ""; step.Then = []; step.Else = []; break;
             case TalkDo.Set: step.Flag = ""; break;
             case TalkDo.Give: step.Item = ""; break;
+            case TalkDo.Quest: step.Quest = ""; break;
             case TalkDo.Cutscene: step.Cutscene = ""; break;
         }
         return step;

@@ -3,21 +3,25 @@ using OcarinaForge.Project;
 
 namespace OcarinaForge.Generated;
 
-/// <summary>"Mod Script..." and "Conversation..." under Create New in the FileSystem dock's menu, for the mod's folders and the project's own.</summary>
+/// <summary>"Mod Script...", "Conversation..." and "Quest..." under Create New in the FileSystem dock's menu, for the mod's folders and the project's own.</summary>
 [Tool]
 internal partial class ModFileMenu : EditorContextMenuPlugin
 {
-    const string Item = "Mod Script...", Talk = "Conversation...";
+    const string Item = "Mod Script...", Talk = "Conversation...", Quest = "Quest...";
 
     public override void _PopupMenu(string[] paths)
     {
         // (no path is the project's own folder, where a click beside the files lands)
         string folder = paths.Length == 0 ? "res://" : paths[0];
-        if (folder != "res://" && !folder.StartsWith($"res://{ModOverlay.Folder}/", StringComparison.Ordinal)) return;
+        // (Godot gives some folders without the slash at their end)
+        if (folder != "res://" && !(folder.TrimEnd('/') + "/").StartsWith($"res://{ModOverlay.Folder}/", StringComparison.Ordinal)) return;
         AddContextMenuItem(Item, new Callable(this, MethodName.Ask),
             ResourceLoader.Load<Texture2D>("res://addons/ocarina_forge/files/script.svg"));
         AddContextMenuItem(Talk, new Callable(this, MethodName.AskTalk), ResourceLoader.Load<Texture2D>("res://addons/ocarina_forge/files/talk.svg"));
+        AddContextMenuItem(Quest, new Callable(this, MethodName.AskQuest), ResourceLoader.Load<Texture2D>("res://addons/ocarina_forge/files/quest.svg"));
     }
+
+    void AskQuest(string[] _) => NewQuestDialog.Ask();
 
     void AskTalk(string[] _) => NewTalkDialog.Ask();
 

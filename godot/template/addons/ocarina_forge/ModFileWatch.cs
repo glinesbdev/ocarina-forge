@@ -78,7 +78,7 @@ internal partial class ModFileWatch : Node
             RunJournal.Writing(disk);
             File.WriteAllText(disk, text);
             Keep(path, text);
-            foreach (var rows in Users(this).OfType<FileFieldsPanel>()) rows.Later();
+            foreach (var rows in Users(this).OfType<FieldsPanel>()) rows.Later();
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Tell($"{path}: {ex.Message}"); }
     }

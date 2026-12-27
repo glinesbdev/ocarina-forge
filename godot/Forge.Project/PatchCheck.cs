@@ -118,7 +118,7 @@ public static class PatchCheck
         if (op.ValueKind != JsonValueKind.Object) return "it is not an object.";
         string[] keys = kind switch
         {
-            "ops" => ["op", "path", "value", "type"],
+            "ops" => ["op", "path", "value", "from", "set", "type"],
             "rows" => ["op", "key", "path", "value", "from", "set", "type"],
             "placements" => ["op", "hash", "path", "value", "type", "rail", "link"],
             "rails" => ["op", "hash", "path", "value", "type"],
@@ -160,7 +160,8 @@ public static class PatchCheck
         {
             case "ops":
                 if (Text(op, "path") is null) return "it needs a \"path\".";
-                return name != "remove" && !Has(op, "value") ? "it needs a \"value\"." : null;
+                return name == "add" && Has(op, "from") ? Has(op, "value") ? "an add op has \"value\" or \"from\", one of them." : null
+                    : name != "remove" && !Has(op, "value") ? "it needs a \"value\"." : null;
             case "rows":
                 if (Text(op, "key") is null) return "it needs the row's \"key\".";
                 if (name == "set") return Text(op, "path") is null || !Has(op, "value")
@@ -205,6 +206,11 @@ public static class PatchCheck
                     string op = Text(ops[i], "op")!, path = Text(ops[i], "path")!;
                     // A later op can go into what this one puts in.
                     object? value = ops[i].TryGetProperty("value", out var given) ? Plain(given) : null;
+                    if (Text(ops[i], "from") is { } copied && !At(document, copied, out value))
+                    {
+                        warnings.Add($"op {i + 1}: the file has nothing at {copied} to copy.");
+                        continue;
+                    }
                     if (Apply(document, op, path, value) is { } why) warnings.Add($"op {i + 1} ({path}): {why}");
                 }
                 break;
@@ -264,7 +270,8 @@ public static class PatchCheck
         for (int i = 0; i < ops.Count; i++)
         {
             string op = Text(ops[i], "op")!, name = key(ops[i]);
-            if (op == "add")
+            // (with a path, it adds something within the entry)
+            if (op == "add" && Text(ops[i], "path") is null)
             {
                 if (!now.Add(name)) warnings.Add($"op {i + 1}: the file has the {noun} {name} already.");
             }
@@ -341,6 +348,14 @@ public static class PatchCheck
         JsonValueKind.Null => null,
         _ => value.ToString(),
     };
+
+    static bool At(object? root, string path, out object? value)
+    {
+        value = root;
+        foreach (string part in path.Split('/').Select(part => part.Replace("~1", "/").Replace("~0", "~")))
+            if (!Child(value, part, out value)) return false;
+        return true;
+    }
 
     static void Remove(object? parent, string part)
     {

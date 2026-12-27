@@ -27,8 +27,9 @@ A double click on the file opens it there too.
 | **A line of text** | Somebody says it. Name nobody, and it is the character Link talks to |
 | **A question with answers** | It is asked, and Link has 2 to 4 answers. Each answer is a way of its own, side by side |
 | **The first time, and after that** | Goes one way the first time and another way every time after. It is kept with the save |
-| **One way or another, by a flag** | Goes one way while a flag of your mod's or an on/off flag of the game's is on, another way while it is off |
+| **One way or another, by a flag or a quest** | Goes one way while a flag of your mod's or an on/off flag of the game's is on, another way while it is off. It can go by a [quest of your own](your-own-quests.md) instead: not begun, before, at or after a step, or done (Preview) |
 | **A flag to turn on or off** | Turns a [flag](flags.md) of your mod's on or off |
+| **A quest to move on** | Takes [a quest of your own](your-own-quests.md) to a step, or ends it (Preview) |
 | **An item for Link** | Link gets it, holds it up and reads its text, as the game's own characters give things |
 | **A cutscene, which ends it** | The conversation is over, and a [cutscene](cutscenes.md) of your mod's plays |
 | **Go on at another step** | Goes on at the step you choose: back to the question, say |
@@ -53,10 +54,12 @@ What does not fit is said on the right as you type it, and marked on the card.
 - **A question** has 2 to 4 answers: the game has no box for more.
   The button that goes back chooses the last answer, so make that the "no".
 - **An item** is one that Link's bag has a place for, as in the list.
+  Your own items come first there (Preview: one given by a conversation is not seen in the game yet).
   What is in a bottle cannot be given: nothing says which bottle.
   A few items make the game save by itself, and that is said.
 - **A flag** you turn on or off is one of your mod's.
   The game's own can only be looked at, since its story and its saves go by them.
+- **A quest** is one of your mod's, and never goes back to an earlier step: one that is further already stays where it is.
 - **A cutscene** ends the conversation.
   One that belongs to a map plays in that map only.
 
@@ -159,7 +162,7 @@ Two mods that give the same character of the game's a conversation are: the late
 - The script was run against a made-up game: starting, refusing, the end, a cutscene after it, a map left in the middle, and the save.
 - The step of a line, the step of a question and the row are of the kind a hand-made test mod had that the owner played.
 - In the game (owner, 2026-12-26, nightly-1947): the box opened with the right name, each answer went its way, a long answer among three, the item was held up, the cutscene followed, the "first time" was kept over a save, quitting and a load, and a Blocks rule started one with nobody there.
-- **Not seen in the game:** one of the game's characters saying one, and whether one that starts by itself does so in every part of a big map.
+- **Not seen in the game:** a quest moved or asked for by a step made in Forge, an item of your own, one of the game's characters saying one, and whether one that starts by itself does so in every part of a big map.
 
 Code: `Forge.Project/OwnTalk.cs` (the file and its steps), `OwnTalkGraph.cs`, `OwnTalkCheck.cs` (what is wrong, in words), `OwnTalkFlow.cs` (the event flow), `OwnTalkExport.cs`, `OwnTalkCharacters.cs` (the game's characters), `OwnTalkScript.cs`, `OwnTalkCards.cs`, `OwnTalkUsers.cs` (what asks for one, and follows its name), `Blocks.Talks.cs` (its blocks), `OwnEvents.cs` (shared with the cutscenes); in `addons/ocarina_forge`, `DialogWorkspace.Own.cs`, `DialogWorkspace.OwnFields.cs`, `NewTalkDialog.cs` and `files/talk.gd`.
 Tests: `OwnTalkTests.cs` (what is exported, and the script), `OwnTalkFilesTests.cs`, `TalkBlocksTests.cs` (its blocks), and `OwnTalkWorkspaceTests.cs`, which makes, changes, renames and deletes one in a headless editor.
