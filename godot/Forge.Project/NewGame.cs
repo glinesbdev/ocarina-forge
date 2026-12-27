@@ -128,7 +128,8 @@ public sealed class NewGameExport : IModPart
         }
         Patch(bank, new JsonObject { ["target"] = bank, ["placements"] = placements });
         Patch(bank + OwnEvents.Groups, OwnEvents.GroupsPatch(dump, bank, groups));
-        mod.Warnings.Add($"{Shown}: at {to.Start} in {to.Map}, after the game's own opening. Preview: not seen in the game yet.");
+        // (seen in the game with a start point of the map the game begins in)
+        mod.Warnings.Add($"{Shown}: at {to.Start} in {to.Map}, after the game's own opening.{(to.Map == NewGame.Opening ? "" : " Preview: a start in another map than " + NewGame.Opening + " was not seen in the game yet.")}");
 
         void Patch(string name, JsonObject patch) => mod.Files.Add(($"{NewGame.PatchFolder}/{name}.json", OwnEvents.Bytes(patch)));
     }

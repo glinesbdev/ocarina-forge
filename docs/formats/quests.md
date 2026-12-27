@@ -45,10 +45,10 @@ The last three kinds are for the condition of a placed actor, which goes by a Bo
 ## Where a new game begins
 
 Every new game begins in `KokiriForest_Child`: the start-up sequence (`Sequence/.../FormalSequence/NormalTitle/Opening`) names the map, and its files could only be changed as whole copies of the game's.
-So [a start of one's own](../features/your-own-quests.md#where-a-new-game-starts) (Preview) is a trip from there: an event flow of the mod's with `GameSystemActor`'s `EventReserveBancChange`, which names the map (`NextBanc`) and the start point (`NextStartPos`), and nothing that plays there (`BootEventName`; [what the game does then](new-maps.md#new-maps)).
+So [a start of one's own](../features/your-own-quests.md#where-a-new-game-starts) is a trip from there: an event flow of the mod's with `GameSystemActor`'s `EventReserveBancChange`, which names the map (`NextBanc`) and the start point (`NextStartPos`), and nothing that plays there (`BootEventName`; [what the game does then](new-maps.md#new-maps)).
 
 **The opening is two events, and the trip must wait for the end of the second.**
 `Opening_LoadingKokiriForest` ends when the forest is loaded, and for some frames Link can play. Then `Opening_Introduction` starts: it turns the screen black, moves `Step_Meet_DekuTree` to `Step01`, plays the forest's scene, fades in, and asks for an autosave as its last step.
 A trip in the moment between the two cut the second one off: the screen stayed black, the menu could be heard, and the opening's autosave never came (owner, 2026-12-27, `nightly-1947`, twice).
-So the script asks when the quest is past `Ready` and Link has been able to play for a second in a row.
+So the script asks when the quest is past `Ready` and Link has been able to play for a second in a row. With that the autosave came first, then the trip, and the start showed (owner, 2026-12-27, `nightly-1947`).
 `mod/src/new-game.generated.ts` asks for it, once, in a save that has nothing kept yet and less than 600 in `PlayReport_PlaySecond`.

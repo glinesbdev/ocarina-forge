@@ -70,7 +70,7 @@ Where the player arrives is in the game's start point table (`Banc/BancBasedReso
   An exit's **Start point there** then lists it once the map is saved.
   Turn it so that its blue arrow (Z) points the way Link walks as he arrives.
 
-**A new game starts here** makes a start point the place [a new game](your-own-quests.md#where-a-new-game-starts) of your mod goes to (Preview: not seen in the game yet).
+**A new game starts here** makes a start point the place [a new game](your-own-quests.md#where-a-new-game-starts) of your mod goes to (seen in the game in Kokiri Forest; in another map it is Preview).
 
 **Keep a start point out of an exit's box.**
 Link would leave again as soon as he arrives: the game's own stand about 10 metres before the box.
