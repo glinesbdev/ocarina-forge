@@ -22,6 +22,7 @@ public partial class BlocksPanel : HSplitContainer
         "travel" => ("map", "The game's name for a map, such as KokiriForest_Child: pick one from the list. Link stands where he starts in that map.", "", ""),
         "talk" => ("conversation's name", "One of this mod's conversations: pick one from the list, or make one with New conversation. It starts where Link is, "
             + "with nobody to talk to, in a map chosen for it there. The actions under this one are done when it is over; if it cannot start, they are not done and the log says why.", "", ""),
+        "quest" => ("quest", QuestTip, "", ""),
         _ => ("", "", "", ""),
     };
 
@@ -96,8 +97,8 @@ public partial class BlocksPanel : HSplitContainer
 
     // ---- the notes ----
 
-    /// <summary>A name with a colon that is none of the mod's own actors or objects.</summary>
-    string? UnknownOwn(string name) => !Blocks.IsOwn(name, out string id) || _data.Own.Any(own => own.Name == ":" + id) ? null
+    /// <summary>A name with a colon that is none of the mod's own actors or objects. (An item's is told apart by the rule's own check.)</summary>
+    string? UnknownOwn(string name) => !Blocks.IsOwn(name, out string id) || _data.Own.Any(own => own.Name == ":" + id) || OwnItems.Ids(_project).Contains(id) ? null
         : $"Note: this mod has no actor of its own called {id}, so this never happens. Pick one from the list.";
 
     /// <summary>An area no map of the project has: it may still be placed, so this is a warning and not an error.</summary>

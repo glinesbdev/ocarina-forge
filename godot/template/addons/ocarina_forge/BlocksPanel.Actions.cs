@@ -23,6 +23,8 @@ public partial class BlocksPanel : HSplitContainer
         public string[] Targets = [];
         public LineEdit? Distance;
         public ForgeButton Remove = null!;
+        /// <summary>Shows again the quest and step its boxes hold; null for another action.</summary>
+        public Action? ShowQuest;
         /// <summary>Under an action that runs a function: a row for each of its inputs, with the box of the value given.</summary>
         public VBoxContainer? Given;
         public List<(string Name, LineEdit Value)> Inputs = [];
@@ -89,7 +91,7 @@ public partial class BlocksPanel : HSplitContainer
             Func<IEnumerable<(string, string, bool)>> names = use?.Kind switch
             {
                 "flag" => () => _data.Catalog.Flags.Select(flag => (flag.Name, $"{flag.Kind} · {flag.Group}", !flag.Listenable)),
-                "item" => () => _data.Items.Select(entry => (entry.Name, entry.Note, false)),
+                "item" => ItemNames,
                 "actor" => ActorNames,
                 "area" => AreaNames,
                 "sound" => SoundNames,
@@ -99,6 +101,7 @@ public partial class BlocksPanel : HSplitContainer
                 "age" => () => [("child", "young Link", false), ("adult", "Link seven years later", false)],
                 "cutscene" => CutsceneNames,
                 "talk" => StartableTalks,
+                "quest" => QuestNames,
                 "worn" => () => BlockValues.WearableFor(use.Of).Select(entry => (entry.Name, entry.Note, false)),
                 _ => () => [],
             };
@@ -243,6 +246,7 @@ public partial class BlocksPanel : HSplitContainer
                     if (action.Kind == "spawn")
                         FlagSuggest.AttachNames(item.Name, "ActorList", () => host.Inputs().Concat(ActorNames()), () => Try(host.Commit));
                     AttachMore(item, action, host);
+                    if (action.Kind == "quest") item.ShowQuest = PickQuest(item.Name, item.Text, StepChoice.MovesTo, host.Inputs, host.Commit, host.Focus);
                     if (action.Kind == "cutscene")
                         FlagSuggest.AttachNames(item.Name, "CutsceneList", () => host.Inputs().Concat(CutsceneNames()), () => Try(host.Commit));
                     if (action.Kind == "run")

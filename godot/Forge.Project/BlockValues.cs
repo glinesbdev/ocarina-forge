@@ -1,7 +1,7 @@
 namespace OcarinaForge.Project;
 
-/// <summary>What names the one thing a value is of: nothing (Link's hearts), a flag, an item, an actor's file, or a world state.</summary>
-public enum ValueArg { None, Flag, Item, Actor, WorldState }
+/// <summary>What names the one thing a value is of: nothing (Link's hearts), a flag, an item, an actor's file, a world state, or a quest.</summary>
+public enum ValueArg { None, Flag, Item, Actor, WorldState, Quest }
 
 /// <summary>
 /// A value of the game a rule can test or change: Link's hearts, a flag, how many of an item he holds, an actor's health,
@@ -35,7 +35,7 @@ public static class BlockValues
     const string EquipTip = "The game's own name: pick one from the list. \"If he has it\" does nothing (the log says why) when Link lacks it or cannot "
         + "use it at his age, as in the game's own menu. \"Given if he lacks it\" gives it to him to keep first; at the wrong age he keeps it and does not put it on.";
     const string WornTip = "The game's own name: pick one from the list. Nothing happens (the log says why) when Link lacks it or cannot use it at his age.";
-    const string ItemTip = "The game's own name for the item, such as Item_Bomb.";
+    const string ItemTip = "The game's own name for the item, such as Item_Bomb, or an item of yours: pick one from the list.";
     const string ActorTip = "The actor's file, such as Enemy_Octorok: every one of them that is there when the rule runs changes. "
         + "The list offers only the actors that have what is chosen (a town character has no health), with the value they start with.";
 
@@ -73,6 +73,7 @@ public static class BlockValues
         new("actor-shown", "whether an actor is shown", ValueArg.Actor, [], ["on", "off"], "", "actor's file", ActorTip, "", ""),
         new("cutscene", "the cutscene playing", ValueArg.None, ["eq", "ne"], [], "playing", "", "", "", ""),
         new("talk", "the conversation open", ValueArg.None, ["eq", "ne"], [], "talking", "", "", "", ""),
+        new("quest", "a quest", ValueArg.Quest, [.. QuestBlocks.Asks.Select(ask => ask.Op)], [], "", "quest", "One of this mod's quests, and where it is.", "", ""),
         new("world", "a world state", ValueArg.WorldState, ["true", "false"], ["on", "off"], "", "state", "One of the world's states: pick one from the list.", "", ""),
         // (its number is an hour with its part of one, so nothing is ever equal to it)
         new("time", "the time of day", ValueArg.None, ["ge", "gt", "le", "lt"], [], "timeOfDay", "", "", "", ""),
@@ -81,7 +82,7 @@ public static class BlockValues
 
     /// <summary>The values a condition can test, in the order the condition's choice shows them.</summary>
     public static readonly BlockValue[] Readable =
-        [.. new[] { "flag", "map", "age", "hearts", "max-hearts", "rupees", "magic", "sword", "shield", "tunic", "mask", "boots", "item", "cutscene", "talk", "area", "time", "world" }.Select(id => All.First(value => value.Id == id))];
+        [.. new[] { "flag", "map", "age", "hearts", "max-hearts", "rupees", "magic", "sword", "shield", "tunic", "mask", "boots", "item", "cutscene", "talk", "quest", "area", "time", "world" }.Select(id => All.First(value => value.Id == id))];
 
     /// <summary>The values the change action can change.</summary>
     public static readonly BlockValue[] Changeable = [.. All.Where(value => value.Changeable)];

@@ -18,6 +18,8 @@ public partial class BlocksPanel : HSplitContainer
         /// <summary>A test's own; a group has none.</summary>
         public LineEdit Arg = null!, Value = null!;
         public ForgeButton Remove = null!;
+        /// <summary>Shows again the quest and step its boxes hold; null for a test of another thing.</summary>
+        public Action? ShowQuest;
     }
 
     /// <summary>
@@ -86,7 +88,7 @@ public partial class BlocksPanel : HSplitContainer
                 Arg = new LineEdit
                 {
                     Text = item.Arg, PlaceholderText = subject.Arg, SizeFlagsHorizontal = SizeFlags.ExpandFill, Visible = subject.Arg.Length > 0,
-                    TooltipText = subject.Id == "world" ? "One of the world's states: pick one from the list." : subject.Id == "item" ? "The game's name for the item, such as Item_Bomb." : "A flag to read when the rule runs. A flag the game does not have reads as 0.",
+                    TooltipText = subject.Id == "world" ? "One of the world's states: pick one from the list." : subject.Id == "item" ? "The game's name for the item, such as Item_Bomb, or an item of yours, such as :MoonDisc." : "A flag to read when the rule runs. A flag the game does not have reads as 0.",
                 },
                 Op = Choice(ops.Select(op => Blocks.OpWords(subject.Id, op)), Math.Max(0, Array.IndexOf(ops, item.Op)), subject.Block.Api),
                 Value = new LineEdit
@@ -123,8 +125,15 @@ public partial class BlocksPanel : HSplitContainer
             Func<IEnumerable<(string Name, string Note, bool Dim)>> inputs = () => InputNames(at);
             if (subject.Id == "flag") FlagSuggest.Attach(condition.Arg, () => _data.Catalog, () => Try(() => Commit(at)), inputs);
             else if (subject.Id == "item") AttachItems(condition.Arg, () => Commit(at), inputs);
+            else if (subject.Id == "quest")
+            {
+                bool asks = QuestBlocks.NeedsStep(ops[condition.Op.Selected]);
+                condition.Value.Visible = false;
+                condition.ShowQuest = PickQuest(condition.Arg, asks ? condition.Value : null, StepChoice.IsAt, inputs, () => Commit(at), () => Select(at));
+            }
             else if (subject.Id == "world") FlagSuggest.AttachNames(condition.Arg, "StateList", () => inputs().Concat(StateNames()), () => Try(() => Commit(at)));
-            if (subject.Id == "area")
+            if (subject.Id == "quest") { }
+            else if (subject.Id == "area")
                 FlagSuggest.AttachNames(condition.Value, "AreaList", () => inputs().Concat(AreaNames()), () => Try(() => Commit(at)));
             else if (subject.Id == "map")
                 FlagSuggest.AttachNames(condition.Value, "MapList", () => inputs().Concat(_data.Maps.Select(map => (map.Name, map.Note, false))), () => Try(() => Commit(at)));

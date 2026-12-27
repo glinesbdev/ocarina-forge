@@ -22,9 +22,10 @@ public sealed record BlockKind(string Id, string Title, string Api, string Permi
 /// <summary>
 /// What a rule waits for. <c>Kind</c> is <c>flag</c> (a game flag changes; <c>Arg</c> is its name), <c>map</c> (a map has
 /// loaded; <c>Arg</c> the map's name, or empty for any), <c>item</c> (an item reached Link; <c>Arg</c> the item, or empty for any),
+/// <c>quest</c> (a quest gets to a step; <c>Arg</c> the quest and <c>Step</c> the step, each empty for any, or <c>done</c>),
 /// an event of <see cref="BlockEvents"/>, or <c>function</c> (a <c>run</c> action runs it; <c>Arg</c> is the function's name).
 /// </summary>
-public sealed record BlockTrigger(string Kind, string Arg);
+public sealed record BlockTrigger(string Kind, string Arg, string? Step = null);
 
 /// <summary>"If the new value is more than 0." <c>Op</c> is <c>any</c> (no condition), <c>gt</c>, <c>lt</c> or <c>eq</c>. For a flag trigger only.</summary>
 public sealed record ValueCondition(string Op, string Value);
@@ -32,7 +33,8 @@ public sealed record ValueCondition(string Op, string Value);
 /// <summary>
 /// A condition read when the rule runs: a test, or a group of conditions. A test is <c>Subject</c> (<c>flag</c> with
 /// <c>Arg</c> the flag, <c>map</c>, <c>age</c>, <c>hearts</c>, <c>max-hearts</c>, <c>rupees</c>, <c>magic</c>, or <c>item</c> with
-/// <c>Arg</c> the item: how many Link holds) compared by <c>Op</c> (<c>eq</c>, <c>ne</c>, <c>gt</c>, <c>ge</c>, <c>lt</c>,
+/// <c>Arg</c> the item: how many Link holds, or <c>quest</c> with <c>Arg</c> the quest, <c>Op</c> one of <see cref="QuestBlocks.Asks"/>
+/// and <c>Value</c> the step) compared by <c>Op</c> (<c>eq</c>, <c>ne</c>, <c>gt</c>, <c>ge</c>, <c>lt</c>,
 /// <c>le</c>, and for a flag <c>true</c> / <c>false</c>) with <c>Value</c>. A group has <c>Group</c> <c>any</c> (or) or
 /// <c>all</c> (and) and its <c>Items</c>. Format 3 had only flag tests (<c>{ flag, op, value }</c>); they are read as these.
 /// </summary>
@@ -58,6 +60,7 @@ public sealed record BlockCondition(string Subject = "flag", string Arg = "", st
 /// </summary>
 /// A spawn's <c>Number</c> is how many it makes at most (empty: as many as asked), and its <c>Op</c> how they are counted:
 /// <c>alive</c> (at most that many of this action's at a time) or <c>total</c> (at most that many in all while the mod runs).
+/// <c>quest</c> moves the quest <c>Name</c> on to the step <c>Text</c>, or ends it (<c>done</c>).
 /// <c>run</c> runs the function <c>Name</c>, giving its inputs the values <c>Inputs</c> has by their names (one not there or empty
 /// takes the function's own).
 /// An actor change's <c>Which</c> says which actors it changes (<see cref="Blocks.ActorTargets"/>): null or <c>every</c> (every

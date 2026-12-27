@@ -17,6 +17,7 @@ public sealed class OwnQuestTests : IDisposable
         Directory.CreateDirectory(_project);
         _dump = SyntheticDump.Write(Path.Combine(_root.Path, "dump"));
         SyntheticQuests.Add(_dump);
+        SyntheticItems.Write(_dump);
     }
 
     public void Dispose() => _root.Dispose();
@@ -51,14 +52,14 @@ public sealed class OwnQuestTests : IDisposable
 
     void Prepare()
     {
-        OwnItems.Set(_project, "Hat", OwnItems.From, "Obj_Rupee");
+        OwnItems.Set(_project, "Hat", OwnItems.From, SyntheticItems.Stone);
         OwnQuests.Save(_project, "Errand", Errand());
         OwnTalks.Save(_project, "Wren", Wren());
     }
 
-    ModBuild Export()
+    ModBuild Export(ModManifest? manifest = null)
     {
-        var mod = new ModBuild(DumpFolder.Open(_dump), _project, "local/test", current: true, [], []);
+        var mod = new ModBuild(DumpFolder.Open(_dump), _project, "local/test", current: true, [], []) { Manifest = manifest ?? new() };
         new OwnQuestExport().Add(mod);
         new OwnTalkExport().Add(mod);
         return mod;
@@ -230,11 +231,28 @@ public sealed class OwnQuestTests : IDisposable
         Assert.Equal(["Talk_015", hat, "to Complete"], Talk(chart, "Thanks"));
         Assert.Equal(["Talk_002"], Talk(chart, "Complete"));
 
+        // The game's name for the item is by the id of the project's own mod.toml, when it has one: the export keeps that id.
+        byte[] own = "id = \"local/mine\"\nname = \"Mine\"\n"u8.ToArray();
+        chart = Assert.Single(EventFlowReader.Read(Export(new(Own: own, OwnRead: new OwnManifest(own))).Files.Single(file => file.Path == $"romfs/Event/EventFlow/{key}.bfevfl").Data).Flowcharts);
+        Assert.Equal(["Talk_015", OwnItems.GameName("local/mine", OwnItems.Read(_project, "Hat")), "to Complete"], Talk(chart, "Thanks"));
+
         // A quest is never moved back, and "after" is every step behind one.
         OwnTalks.Save(_project, "Wren", new OwnTalk { Steps = [Move(1, "Found"), Ask(2, QuestWhen.After, "Seek", [Say(3, "yes")], Say(4, "no"))] });
         chart = Assert.Single(EventFlowReader.Read(Export().Files.Single(file => file.Path == $"romfs/Event/EventFlow/{key}.bfevfl").Data).Flowcharts);
         Assert.Equal(["to Found", "Talk_003"], Talk(chart, "Ready"));
         foreach (string held in new[] { "Found", "Thanks", "Complete" }) Assert.Equal(["Talk_003"], Talk(chart, held));
+    }
+
+    [Fact]
+    public void ATextWithATabOrAnOldLineBreakIsWrittenWithoutAndABraceHasToBeOneOfTwo()
+    {
+        var quest = Errand();
+        (quest.Title, quest.Steps[0].Text, quest.Steps[0].Next, quest.End) = ("The\tErrand", "One\r\ntwo\rthree", "A {{hat}}\u0007", "\tIt was done.\r\n");
+        OwnQuests.Save(_project, "Errand", quest);
+        string file = System.Text.Encoding.UTF8.GetString(Export().Files.Single(file => file.Path == $"{OwnQuestExport.PatchFolder}/texts/USen/Errand.json").Data);
+        foreach (string text in new[] { "\"The Errand\"", "\"One\\ntwo\\nthree\"", "\"A {{hat}}\"", "\"It was done.\"" }) Assert.Contains(text, file);
+        quest.Steps[0].Next = "A {hat";
+        Assert.Contains("write {{ for a brace", Assert.Single(OwnQuestCheck.Problems(quest)).Text);
     }
 
     [Fact]
@@ -252,7 +270,7 @@ public sealed class OwnQuestTests : IDisposable
         Wrong("no quest called Other", talk => talk.Find(1)!.Quest = "Other", 1);
         Wrong("has no step Lost any more", talk => talk.Find(8)!.Step = "Lost", 8);
         Wrong("Choose a step of the quest", talk => talk.Find(8)!.Step = null, 8);
-        Wrong("no item of its own called Cap", talk => talk.Find(16)!.Item = ":Cap", 16);
+        Wrong("your project has no item Cap", talk => talk.Find(16)!.Item = ":Cap", 16);
         // A quest's flags are to look at only: the script writes them.
         string flag = OwnQuests.DoneFlag("SubEvent_FTest");
         Wrong("Move the quest on in place of it", talk => talk.Steps.Insert(0, new() { Id = 30, Do = TalkDo.Set, Flag = flag }), 30);
@@ -261,8 +279,8 @@ public sealed class OwnQuestTests : IDisposable
         Assert.DoesNotContain(OwnTalkCheck.Problems(looks, World), problem => problem.Stops);
         Assert.Contains(Murmur3.Hash32(flag), ConversationExport.ModFlags(DumpFolder.Open(_dump), _project).Keys);
 
-        OwnItems.Set(_project, "Hat", OwnItems.From, "Item_Soup");
-        Wrong("made from Soup, which is in a bottle", _ => { }, 16);
+        OwnItems.Set(_project, "Hat", OwnItems.From, SyntheticItems.Bottle);
+        Wrong("bottle", _ => { }, 16);
         var quest = Errand();
         quest.Title = "";
         OwnQuests.Save(_project, "Errand", quest);

@@ -22,9 +22,10 @@ public static partial class Blocks
     /// appear at a place (4's spawn, a number of metres from Link along x, is that place); 7 has functions (a row whose
     /// trigger is <c>function</c>, with its <c>inputs</c>) and the <c>run</c> action, and reads 6's files unchanged; 8 has trigger areas, time, songs, saves and the
     /// mod's own actors (<c>:PaleWolf</c>), and the actions wait, sound, message, Navi and travel, and reads 7's files unchanged;
-    /// 9 has the mod's own conversations (the triggers <c>talk-begins</c> and <c>talk-ends</c>, the test and the action <c>talk</c>), and reads 8's files unchanged.
+    /// 9 has the mod's own conversations (the triggers <c>talk-begins</c> and <c>talk-ends</c>, the test and the action <c>talk</c>), and reads 8's files unchanged;
+    /// 10 has the mod's own quests (the trigger, the test and the action <c>quest</c>) and its own items (<c>:MoonDisc</c>), and reads 9's files unchanged.
     /// </summary>
-    public const int Format = 9;
+    public const int Format = 10;
     /// <summary>The line every generated file starts with. A file that lacks it is not Forge's to overwrite.</summary>
     public const string Marker = "// Written by Ocarina Forge from mod/.blocks/main.json. Do not edit: change the blocks.";
     /// <summary>The first line of the helpers' file.</summary>
@@ -57,6 +58,7 @@ public static partial class Blocks
     public static string NameOf(BlockRow row)
     {
         if (CleanName(row.Name) is { Length: > 0 } name) return name;
+        if (row.When.Kind == "quest") return QuestTitle(row.When);
         string arg = row.When.Arg.Trim();
         var when = BlockEvents.For(row.When.Kind);
         return arg.Length > 0 && when.Title.Length > 0 ? when.Title.Replace("{0}", BlockEvents.ArgWords(when, arg), StringComparison.Ordinal) : when.AnyTitle;
@@ -160,6 +162,8 @@ public static partial class Blocks
                 return (BlockStatus.Proven, "decrease Link's rupees", "Run in games by the owner (said 2026-12-07): his rupees went down.");
             case "link" when action is { Name: "hearts", Op: "sub" }:
                 return (BlockStatus.Proven, "decrease Link's hearts", "Run in a game by the owner (2026-12-04): Link's hearts went down at each hit on a Tektite.");
+            case "give-item" when IsOwn(action.Name, out _):
+                return (BlockStatus.Preview, "give Link an item of yours", "Run in Longshot's fake game, which takes its name; not in a game yet.");
             case "spawn" when action.Op == "alive":
                 return (BlockStatus.Proven, "make at most a number of actors appear at a time",
                     "Run in a game by the owner (2026-12-04): at most 1 at a time, made again once the last was gone.");
@@ -244,7 +248,8 @@ public static partial class Blocks
         try { file = Read(projectDir); }
         catch (InvalidOperationException) { return; }
         var said = new List<string>();
-        var problems = AllProblems(file.Rows, file.AllRules);
+        var project = BlockProject.Of(projectDir);
+        var problems = AllProblems(file.Rows, file.AllRules, project);
         foreach (var (row, i) in file.Rows.Select((row, i) => (row, i)))
         {
             if (problems[i].Count > 0) continue;
@@ -261,7 +266,7 @@ public static partial class Blocks
             warnings.Add("Blocks: these rules use what no game run has confirmed yet, so they may not work as their words say: "
                 + string.Join("; ", said) + ".");
         // (what the panel says under the code: a rule that starts a conversation the mod has not got, and the like)
-        warnings.AddRange(Compile(file.Rows, file.AllRules, BlockProject.Of(projectDir)).Warnings.Select(note => $"Blocks: {note}"));
+        warnings.AddRange(LeftOut(file.Rows, file.AllRules, project).Concat(Compile(file.Rows, file.AllRules, project).Warnings).Select(note => $"Blocks: {note}"));
     }
 
     public static BlockAction Log(string text) => new("log", Text: text);
@@ -283,7 +288,7 @@ public static partial class Blocks
         "link" => new BlockAction(kind, Name: "hearts", Number: "1", Op: "add"),
         "actor" => new BlockAction(kind, Name: "", Text: "health", Number: "1", Op: "sub"),
         "world" => new BlockAction(kind, Name: "openForest", Op: "on"),
-        "run" or "cutscene" or "talk" or "travel" => new BlockAction(kind),
+        "run" or "cutscene" or "talk" or "quest" or "travel" => new BlockAction(kind),
         "wait" => new BlockAction(kind, Number: "2"),
         "navi" => new BlockAction(kind, Name: GameBlocks.NaviLines[0].Name),
         "sound" => new BlockAction(kind),
@@ -381,7 +386,7 @@ public static partial class Blocks
         .ToDictionary(item => item.Item1, item => item.Item2, StringComparer.Ordinal);
 
     /// <summary>The words shown beside an item's name: <c>Item_BombBag_Large</c> is "Bomb Bag Large".</summary>
-    public static string ItemWords(string item) => HeldGear.TryGetValue(item, out string? gear) ? gear : MapSelection.DisplayName(item.StartsWith("Item_", StringComparison.Ordinal) ? item[5..] : item);
+    public static string ItemWords(string item) => IsOwn(item, out string own) ? own : HeldGear.TryGetValue(item, out string? gear) ? gear : MapSelection.DisplayName(item.StartsWith("Item_", StringComparison.Ordinal) ? item[5..] : item);
 
     /// <summary>
     /// Whether a name is one of the items: the item itself, or a dungeon's item named with its dungeon after it, as the
@@ -397,6 +402,7 @@ public static partial class Blocks
         _ when BlockEvents.AnyField(subject) is { } field => field.Number ? new(subject, "", "ge", "1") : new(subject, "", "eq", ""),
         "map" => new("map", "", "eq", "KokiriForest_Child"),
         "cutscene" or "talk" => new(subject, "", "eq", BlockValues.NoEquipment),
+        "quest" => new("quest", "", "done"),
         "age" => new("age", "", "eq", "child"),
         "area" => new("area", "", "eq", ""),
         "time" => new("time", "", "ge", "18"),

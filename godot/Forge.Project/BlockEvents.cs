@@ -334,7 +334,7 @@ public static partial class BlockEvents
                 "The moment's name, as it is on the cutscene's timeline: pick one from the list.",
                 BlockStatus.Preview, "Run in Longshot's fake game, not in a game yet.", Module: ""),
              new("cutscene", "e.cutscene")]),
-        .. Talks(),
+        .. Talks(), Quest(),
         .. More(),
         // (not an event of the game: a function of the mod's, made by Blocks.Compile and run by the "run" action)
         new("function", "a rule runs this function", Blocks.FunctionRuns, "function", true, "", "", "", "",

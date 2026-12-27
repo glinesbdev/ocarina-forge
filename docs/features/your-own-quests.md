@@ -48,6 +48,10 @@ Steps between are passed.
 A conversation can also go one way or another by a quest: not begun, before, at or after a step, or done.
 So one character can say something else at each step: put the question about the last step first, and end each way with **The end**.
 
+**A rule in [Blocks](blocks-triggers-and-actions.md).**
+**move a quest on** takes it to a step or ends it, as a conversation does.
+A rule can also wait for a quest to get to a step, and ask where one is: when the quest is done, give Link an item.
+
 **A script.**
 Forge writes `mod/src/quests.generated.ts` and has the mod's first script load it.
 
@@ -76,12 +80,12 @@ There is one for "at" each step, one for "at or after" each, and one for "done";
 They are conditions for the game's own conversations as well, and nothing but the quest should set them.
 
 The Forge tab moves a quest in conversations of your own only.
-In one of the game's, a flag can be set, and a script can move the quest by it.
+In one of the game's, a flag can be set, and a rule in Blocks or a script can move the quest by it.
 
 ## Rename and delete
 
 Both are done in FileSystem.
-At a new name, your conversations follow, and Forge says which it changed.
+At a new name, your conversations and your rules in Blocks follow, and Forge says which it changed.
 A script stays as it is: Forge says which still asks for the old name.
 To the game and its saves it is the same quest, since those go by the `key` in the file.
 When one is deleted, Forge says what still asks for it, and changes nothing.
@@ -118,9 +122,9 @@ A game begun before the mod was there stays where it is, if it has been played f
 - **In the game** (owner, 2026-12-25, nightly-1947), with the mod written by hand: the quest was in the log, a conversation moved it Ready, Seek, Return, Complete, and after a load the game walked it to Complete by itself.
 - **Outside the game** (December 2026): a quest of three steps and a conversation that begins, moves and ends it were exported from a project with the game's data, accepted by `mod check` of nightly-1947, and compared with the mod above.
 - The script was run against a made-up game: a save and a load at each step, a load of an older save, a finished quest, and a game that does not move it.
-- **Not seen in the game:** a load at a step in between, more than one quest, one of the story's kind, one that a script moves, an actor there by a step, and a new game that starts elsewhere.
+- **Not seen in the game:** a load at a step in between, more than one quest, one of the story's kind, one that a script or a rule in Blocks moves, an actor there by a step, and a new game that starts elsewhere.
   That a script can move a quest was read from the game's code, which goes on from a step while its flag is on.
 
 How the game keeps a quest: [formats/quests.md](../formats/quests.md).
-Code: `Forge.Project/OwnQuest.cs` (the file), `OwnQuests.cs`, `OwnQuestCheck.cs` (what is wrong, in words), `OwnQuestExport.cs`, `OwnQuestScript.cs`, `OwnQuestUsers.cs` (what asks for one, and follows its name), `NewGame.cs`; in `addons/ocarina_forge`, `QuestInspector.cs`, `NewQuestDialog.cs`, `NewGameInspector.cs` and `files/quest.gd`.
-Tests: `OwnQuestTests.cs` and `NewGameTests.cs` (the files, the exports and the scripts), and `OwnQuestEditorTests.cs`, which does all of it in a headless editor.
+Code: `Forge.Project/OwnQuest.cs` (the file), `OwnQuests.cs`, `OwnQuestCheck.cs` (what is wrong, in words), `OwnQuestExport.cs`, `OwnQuestScript.cs`, `OwnQuestUsers.cs` (what asks for one, and follows its name), `Blocks.Quests.cs` (its blocks), `NewGame.cs`; in `addons/ocarina_forge`, `QuestInspector.cs`, `NewQuestDialog.cs`, `NewGameInspector.cs` and `files/quest.gd`.
+Tests: `OwnQuestTests.cs` and `NewGameTests.cs` (the files, the exports and the scripts), `QuestBlocksTests.cs` and `QuestBlocksPanelTests.cs` (its blocks), and `OwnQuestEditorTests.cs`, which does all of it in a headless editor.

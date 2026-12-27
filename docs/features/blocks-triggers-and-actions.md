@@ -53,6 +53,27 @@
   The rule is made all the same, and the rest of it works.
   Forge writes `mod/src/talks.generated.ts` when a rule names one.
   A conversation that gets [another name](your-own-conversations.md#rename-and-delete) in FileSystem has it in your rules too.
+- **Blocks: your own quests** (**Preview**: run in Longshot's fake game, not in a game yet).
+  They are [the quests you make](your-own-quests.md); the game's own are not told of here.
+  Quest and step are chosen from lists, with the words a conversation uses, and never typed.
+  - **When a quest gets to a step** [one of yours, or **any quest**] [a step, **Done**, or any step]: whether a conversation, a script or another rule moved it.
+    A save that is loaded does not count.
+    `{quest}` and `{step}` write what it was and where it is now, and `{previous}` where it was.
+  - The condition **a quest** [one of yours] is not begun yet, is before, at or after a step, or is done.
+  - **move a quest on** [one of yours] [to a step, or **Done**]: it begins one that has not begun, and passes the steps between.
+    A quest never goes back: one that is there or further stays where it is.
+
+  A quest that is gone, one that is not finished, or a step it no longer has is said on the card, and an export leaves that rule out with a warning.
+  A function's input can be a quest: such a function can ask whether it is not begun or done, and end it.
+  It cannot name a step, since each quest has its own.
+  A quest that gets [another name](your-own-quests.md#rename-and-delete) in FileSystem has it in your rules too.
+- **Blocks: the mod's own items** (**Preview**).
+  Every box that takes an item lists [those you made](your-own-items.md) first, marked *this mod's*, by a colon and their name (`:MoonDisc`): Link gets an item, how many Link holds of, give, take, and a function's input.
+  One the project does not have, or one that cannot be made, is said on the card, and an export leaves that rule out.
+  An item whose folder gets another name has it in your rules too.
+  - What Link wears or holds as sword, shield, tunic, mask or boots lists none, since no item of your own can be made from those.
+  - **What it was hit with** lists none: Longshot tells the kind of damage, which is that of the item yours is made from.
+  - An actor's box takes actors only.
 - **Blocks: the mod's own actors and objects** (**Preview**).
   Every box that takes an actor lists those you made first, marked *this mod's*, by a colon and their name (`:PaleWolf`).
   The file keeps that name, and the rule finds the actor by the name the game gives it (`own("PaleWolf")` in the helpers), whatever the mod's ID is.

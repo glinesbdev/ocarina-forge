@@ -100,7 +100,7 @@ public sealed record ModFileSummary(IReadOnlyList<string> Lines, IReadOnlyList<s
                 lines.Add($"A quest of your own, with {Count(quest.Steps.Count, "step")}. Its name in Forge and in scripts is {file.Name}, as its file's.");
                 var movers = OwnQuestUsers.Of(projectDir, file.Name);
                 lines.Add(movers.Count > 0 ? $"Named by {string.Join(", ", movers)}."
-                    : $"Nothing moves it yet: add \"A quest to move on\" to a conversation, or call quests.advance(\"{file.Name}\", \"a step\") in a script.");
+                    : $"Nothing moves it yet: add \"A quest to move on\" to a conversation or \"move a quest on\" to a rule in Blocks, or call quests.advance(\"{file.Name}\", \"a step\") in a script.");
                 problems.AddRange(OwnQuestCheck.Problems(projectDir, file.Name, quest, OwnQuests.All(projectDir)).Where(problem => problem.Stops)
                     .Select(problem => $"An export leaves it out: {OwnQuestCheck.Where(quest, problem.Step)}{problem.Text}"));
                 break;

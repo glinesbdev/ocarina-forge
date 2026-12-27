@@ -74,6 +74,11 @@ public static partial class BlockEvents
         ];
     }
 
+    /// <summary>The mod's own quests (<see cref="QuestBlocks"/>). Its rule names a step besides, which the title and the code have (<see cref="BlockTrigger.Step"/>).</summary>
+    static BlockEvent Quest() => new("quest", "a quest gets to a step", QuestBlocks.GetsTo, "quest", false, "quests.onStep({0}, {1}, (e) => {", "", "", "",
+        "", "When a quest gets to a step", "any quest", "One of this mod's quests: right click in FileSystem, Create New, Quest... makes one.", "{quest} is at {step}",
+        [new("quest", "e.quest", Module: ""), new("step", "e.step", Module: ""), new("previous", "(e.previous || \"not begun\")", Module: "")]);
+
     /// <summary>What a name box holds is a number (seconds, an hour, how many Link has) and not a name.</summary>
     public static bool NumberArg(string arg) => arg is "seconds" or "hour" or "hearts" or "magic" or "rupees";
 

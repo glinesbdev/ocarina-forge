@@ -127,6 +127,7 @@ public static partial class Blocks
             : $"changeActors({WordsCode(TargetWords(action))}, {TargetCode(action)}, {Quote(action.Op)}, {Number(action.Number)});",
         "cutscene" => $"cutscenes.play({NameCode(action.Name)});",
         "talk" => $"startTalk({NameCode(action.Name)});",
+        "quest" => QuestCode(action),
         "navi" or "sound" or "message" or "travel" => MoreCode(action, row, flag),
         "run" => RunCode(action, row, rows, flag),
         "world" => $"setWorld({Quote(action.Name)}, {(action.Op == "off" ? "false" : "true")});",
@@ -151,6 +152,7 @@ public static partial class Blocks
             "map" => $"state().map {(item.Op == "ne" ? "!==" : "===")} {NameCode(value)}",
             "cutscene" => $"{BlockValues.HoleCode("playing")} {(item.Op == "ne" ? "!==" : "===")} {NameCode(value)}",
             "talk" => $"{BlockValues.HoleCode("talking")} {(item.Op == "ne" ? "!==" : "===")} {NameCode(value)}",
+            "quest" => QuestCode(item),
             "area" => $"{(item.Op == "ne" ? "!" : "")}areas.isInside({NameCode(value)})",
             "time" => Check("clock()", item.Op, value),
             "world" => $"{(item.Op == "false" ? "!" : "")}worldIs({NameCode(item.Arg)})",
@@ -175,7 +177,7 @@ public static partial class Blocks
     {
         rules ??= [];
         project ??= BlockProject.None;
-        var problems = AllProblems(rows, rules);
+        var problems = AllProblems(rows, rules, project);
         var lines = new List<(int From, int To)?>(Enumerable.Repeat<(int, int)?>(null, rows.Count + rules.Count));
         var warnings = new List<string>();
         var complete = Enumerable.Range(0, rows.Count).Where(i => problems[i].Count == 0).ToList();
@@ -839,7 +841,8 @@ public static partial class Blocks
             if (GivesItself(row, done)) checks.Add("!e.mod");
             bool beside = row.And.Count > 1 || checks.Count > 0;
             checks.AddRange([.. row.And.Select(item => Expression(item, beside))]);
-            code.Add(function ? FunctionCode(row, rows) : when.Listen.Replace("{0}", ArgCode(when, arg), StringComparison.Ordinal));
+            code.Add(function ? FunctionCode(row, rows) : when.Listen.Replace("{0}", ArgCode(when, arg), StringComparison.Ordinal)
+                .Replace("{1}", Quote((row.When.Step ?? "").Trim()), StringComparison.Ordinal));
             string indent = checks.Count > 0 ? "    " : "  ";
             if (checks.Count > 0) code.Add($"  if ({string.Join(" && ", checks)}) {{");
             code.AddRange(ThenCode(row, rows, arg, $"{i + 1}", indent));

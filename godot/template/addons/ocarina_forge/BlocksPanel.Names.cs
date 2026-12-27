@@ -57,9 +57,9 @@ public partial class BlocksPanel : HSplitContainer
         .. Fighters(),
     ];
 
-    /// <summary>Makes a box a searchable list of the game's items.</summary>
+    /// <summary>Makes a box a searchable list of the items: the author's own, then the game's.</summary>
     void AttachItems(LineEdit box, Action commit, Func<IEnumerable<(string Name, string Note, bool Dim)>>? first = null) =>
-        FlagSuggest.AttachNames(box, "ItemList", () => (first?.Invoke() ?? []).Concat(_data.Items.Select(item => (item.Name, item.Note, false))), () => Try(commit));
+        FlagSuggest.AttachNames(box, "ItemList", () => (first?.Invoke() ?? []).Concat(ItemNames()), () => Try(commit));
 
     /// <summary>
     /// An item name the dump has no item for: the game compares the name exactly, so such a rule never runs and such a
@@ -67,7 +67,8 @@ public partial class BlocksPanel : HSplitContainer
     /// </summary>
     string? UnknownItem(string name)
     {
-        if (Blocks.InputOf(name) is not null || !_data.MapsReady || _data.ItemNames.Count == 0 || Blocks.KnownItem(name, (IReadOnlyCollection<string>)_data.ItemNames)) return null;
+        // (what is wrong with one of the author's own, the rule's own check says)
+        if (Blocks.InputOf(name) is not null || Blocks.IsOwn(name, out _) || !_data.MapsReady || _data.ItemNames.Count == 0 || Blocks.KnownItem(name, (IReadOnlyCollection<string>)_data.ItemNames)) return null;
         var like = Blocks.NamesLike(name, _data.ItemNames);
         return $"Note: the game has no item called {name} (the name must match exactly, case too)."
             + (like.Count > 0 ? " Did you mean " + string.Join(" or ", like) + "?" : " Pick one from the list.");
@@ -84,7 +85,7 @@ public partial class BlocksPanel : HSplitContainer
     /// <summary>A name the game has no equipment for. A note only: a mod's own copy of an item is not in the dump.</summary>
     string? UnknownEquipment(string name)
     {
-        if (name.Length == 0 || Blocks.InputOf(name) is not null || name is BlockValues.NoEquipment or BlockValues.NayrusLove || !_data.MapsReady || _data.ActorNames.Count == 0 || _data.ActorNames.Contains(name)) return null;
+        if (name.Length == 0 || Blocks.InputOf(name) is not null || Blocks.IsOwn(name, out _) || name is BlockValues.NoEquipment or BlockValues.NayrusLove || !_data.MapsReady || _data.ActorNames.Count == 0 || _data.ActorNames.Contains(name)) return null;
         var like = Blocks.NamesLike(name, BlockValues.Equipment.Select(item => item.Name));
         return $"Note: the game has nothing called {name} (the name must match exactly, case too; a mod's own copy is not known here)."
             + (like.Count > 0 ? " Did you mean " + string.Join(" or ", like) + "?" : " Pick one from the list.");

@@ -39,7 +39,7 @@ public static partial class Blocks
         ("items", @"items\.", "longshot/items", true), ("player", @"player\b", "longshot/player", true),
         ("actors", @"actors\.", "longshot/actors", true), ("world", @"world\.", "longshot/world", true),
         ("cutscenes", @"cutscenes\.", "./" + Cutscenes.Generated, false),
-        ("talks", @"talks\.", "./" + OwnTalks.Generated, false),
+        ("talks", @"talks\.", "./" + OwnTalks.Generated, false), ("quests", @"quests\.", "./" + OwnQuests.Generated, false),
         ("areas", @"areas\.", "./" + TriggerAreas.Generated, false), ("kept", @"kept\.", "./" + KeptFlags.Generated, false),
         ("damageDealt", @"damageDealt\.", "longshot/rules", false), ("damageTaken", @"damageTaken\.", "longshot/rules", false),
     ];
@@ -140,9 +140,10 @@ public static partial class Blocks
 
     /// <summary>
     /// What is wrong with each row and rule, the rows first: its own problems, then what only the others show (a function that
-    /// is not there, is not complete, has another's name, or runs itself).
+    /// is not there, is not complete, has another's name, or runs itself), then what the project has not got.
     /// </summary>
-    public static List<IReadOnlyList<string>> AllProblems(IReadOnlyList<BlockRow> rows, IReadOnlyList<DamageBlock>? rules = null)
+    /// <param name="project">The project they are of. Null when it is not known, and then only the rules themselves are looked at.</param>
+    public static List<IReadOnlyList<string>> AllProblems(IReadOnlyList<BlockRow> rows, IReadOnlyList<DamageBlock>? rules = null, BlockProject? project = null)
     {
         rules ??= [];
         var all = rows.Select(ProblemsOf).Concat(rules.Select(ProblemsOf)).ToList();
@@ -164,6 +165,9 @@ public static partial class Blocks
         for (int i = 0; i < all.Count; i++)
             if ((i < rows.Count ? rows[i] : ActionsOf(rules[i - rows.Count])) is { } from)
                 all[i].AddRange(RunProblems(from, rows, sick.Contains));
+        if (project is not null)
+            for (int i = 0; i < all.Count; i++)
+                all[i].AddRange(i < rows.Count ? ProjectProblems(rows[i], rows, project) : ProjectProblems(rules[i - rows.Count], rows, project));
         // What runs a function that is left out is left out too, and so on until nothing changes.
         var broken = new HashSet<(int, string)>();
         for (bool again = true; again;)

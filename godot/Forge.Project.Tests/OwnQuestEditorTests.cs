@@ -18,8 +18,9 @@ public sealed class OwnQuestEditorTests : IDisposable
     {
         string dump = SyntheticDump.Write(Path.Combine(_root.Path, "dump"));
         SyntheticQuests.Add(dump);
+        SyntheticItems.Write(dump);
         Assert.Equal(0, GodotRun.Forge("new", dump, Project, "--template", ProjectScaffold.FindTemplate(null), "--map", SyntheticTalks.Map));
-        OwnItems.Set(Project, "Hat", OwnItems.From, "Obj_Rupee");
+        OwnItems.Set(Project, "Hat", OwnItems.From, SyntheticItems.Stone);
         OwnTalks.Save(Project, "Wren", OwnTalk.New());
         string shared = OwnTalkWorkspaceTests.Check;
         GodotRun.AddPlugin(Project, "quest_check", ModFilesDockTests.Shared.Replace("__PROJECT__", Project.Replace('\\', '/'))
@@ -201,7 +202,7 @@ public sealed class OwnQuestEditorTests : IDisposable
         	expect("it does not end: %s" % talk("Wren").steps[-1], not talk("Wren").steps[-1].has("step") and problem() == "" and says(dialog(), "TheLostHat → done"))
         	await add("OwnEnd", 5)
         	await fill("Item", ":Cap")
-        	expect("an item the mod does not have is good: " + problem(), problem().contains("no item of its own called Cap"))
+        	expect("an item the mod does not have is good: " + problem(), problem().contains("your project has no item Cap"))
         	await fill("Item", ":Hat")
         	expect("the mod's item is not good: " + problem(), problem() == "")
 

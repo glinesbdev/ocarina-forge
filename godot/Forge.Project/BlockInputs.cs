@@ -58,7 +58,7 @@ public static partial class Blocks
         BlockCondition Test(BlockCondition item)
         {
             if (item.IsGroup) return item with { Items = [.. item.Children.Select(Test)] };
-            string arg = item.Subject is "flag" or "item" or "world" ? change(item.Arg, new InputUse(item.Subject)) : item.Arg;
+            string arg = item.Subject is "flag" or "item" or "world" or "quest" ? change(item.Arg, new InputUse(item.Subject)) : item.Arg;
             if (item.Subject is "map" or "age" or "cutscene" or "area") return item with { Value = change(item.Value, new InputUse(item.Subject)) };
             if (item.Subject is "event.source" or "event.owner") return item with { Value = change(item.Value, new InputUse("actor")) };
             if (item.Subject is "talk" or "event.talk") return item with { Value = change(item.Value, new InputUse("talk", item.Subject == "talk" ? "open" : "")) };
@@ -84,7 +84,7 @@ public static partial class Blocks
                 Within = action is { Which: "near", Within: { } within } ? change(within, number) : action.Within,
             },
             "link" => action with { Number = change(action.Number, action.Name == "hearts" ? hearts : number) },
-            "cutscene" or "talk" => action with { Name = change(action.Name, new InputUse(action.Kind)) },
+            "cutscene" or "talk" or "quest" => action with { Name = change(action.Name, new InputUse(action.Kind)) },
             "travel" => action with { Name = change(action.Name, new InputUse("map")) },
             "navi" => action with { Name = change(action.Name, new InputUse("navi")) },
             "sound" => action with { Name = change(action.Name, new InputUse("sound")), Number = change(action.Number, number) },
@@ -95,7 +95,7 @@ public static partial class Blocks
     }
 
     /// <summary>
-    /// The blocks with the new names of cutscenes, conversations or actors wherever their old ones are: what waits for one, tests
+    /// The blocks with the new names of cutscenes, conversations, quests, items or actors wherever their old ones are: what waits for one, tests
     /// it or does something with it, and what a function that does is given.
     /// </summary>
     /// <param name="kind">The kind of box that holds one (<see cref="InputUse.Kind"/>, and of a trigger <see cref="BlockEvent.Arg"/>).</param>
@@ -141,11 +141,14 @@ public static partial class Blocks
         && RenameIn(projectDir, "cutscene", new Dictionary<string, string> { [from.Trim()] = to.Trim() }) is not null;
 
     /// <summary>Has the mod's blocks say new names (<see cref="WithNames"/>). Null when none of them had an old one.</summary>
-    static BlocksSync? RenameIn(string projectDir, string kind, IReadOnlyDictionary<string, string> names)
+    static BlocksSync? RenameIn(string projectDir, string kind, IReadOnlyDictionary<string, string> names) => RenameIn(projectDir, [kind], names);
+
+    /// <param name="kinds">The kinds of box looked in.</param>
+    static BlocksSync? RenameIn(string projectDir, IReadOnlyList<string> kinds, IReadOnlyDictionary<string, string> names)
     {
         if (!File.Exists(Path(projectDir))) return null;
         var kept = Read(projectDir);
-        var named = WithNames(kept, kind, names);
+        var named = kinds.Aggregate(kept, (blocks, kind) => WithNames(blocks, kind, names));
         return Same(kept, named) ? null : Save(projectDir, named.Rows, named.AllRules, named.AllTunings);
     }
 
@@ -259,7 +262,8 @@ public static partial class Blocks
     /// </summary>
     static BlockRow WithSamples(BlockRow row) => MapBoxes(row, (text, use) =>
     {
-        if (InputOf(text) is not { } name || use.Kind == "passed") return text;
+        // (a quest's box is looked at as it is: an input there has no steps to choose from)
+        if (InputOf(text) is not { } name || use.Kind is "passed" or "quest") return text;
         if (row.When.Kind == "function" && FindInput(row, name)?.Value.Trim() is { Length: > 0 } value && InputOf(value) is null) return value;
         return use.Kind switch
         {
@@ -350,7 +354,7 @@ public static partial class Blocks
         "file" or "source" or "owner" => use.Kind == "actor",
         "map" or "from" => use.Kind == "map",
         "area" => use.Kind == "area",
-        "flag" or "age" or "cutscene" or "talk" => use.Kind == hole,
+        "flag" or "age" or "cutscene" or "talk" or "quest" => use.Kind == hole,
         "playing" => use.Kind == "cutscene",
         "talking" => use.Kind == "talk",
         _ => false,
@@ -370,7 +374,7 @@ public static partial class Blocks
 
     static string UseWords(InputUse use) => use.Kind switch
     {
-        "item" => "an item", "actor" => "an actor's file", "flag" => "a flag", "map" => "a map", "age" => "Link's age", "cutscene" => "a cutscene", "talk" => "a conversation",
+        "item" => "an item", "actor" => "an actor's file", "flag" => "a flag", "map" => "a map", "age" => "Link's age", "cutscene" => "a cutscene", "talk" => "a conversation", "quest" => "a quest",
         "area" => "a trigger area", "world" => "a world state", "navi" => "one of Navi's lines", "sound" => "a sound",
         "worn" => $"Link's {use.Of}", _ => "a number",
     };
@@ -386,7 +390,7 @@ public static partial class Blocks
         {
             "value" => "the flag's new value", "previous" => "the flag's value before", "flag" => "the flag", "map" => "the map",
             "from" => "the map Link came from", "item" => "the item", "count" => "how many", "file" => "the actor's file", "key" => "the actor's key", "cutscene" => kind switch { "cutscene" => "the cutscene that ended", "talk-ends" => "the cutscene that follows", _ => "the cutscene" }, "area" => "the area",
-            "seconds" => "the seconds played", "time" => "the time of day", "save" => "the save's number", _ => hole,
+            "quest" => "the quest", "seconds" => "the seconds played", "time" => "the time of day", "save" => "the save's number", _ => hole,
         };
         return !LifePoints(kind, hole) ? words : words + (uses.Any(use => use.Of == "hearts") ? ", in hearts" : ", in life points");
     }

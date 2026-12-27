@@ -69,7 +69,7 @@ public partial class QuestSettings : FileSettings
 
         var users = OwnQuestUsers.Of(Project, File.Name);
         fields.Add(Note(Used, "users", users.Count > 0 ? $"Named by {string.Join(", ", users)}."
-            : $"Nothing moves it yet. Add \"A quest to move on\" to a conversation, or write quests.advance(\"{File.Name}\", \"a step\") in a script."));
+            : $"Nothing moves it yet. Add \"A quest to move on\" to a conversation or \"move a quest on\" to a rule in Blocks, or write quests.advance(\"{File.Name}\", \"a step\") in a script."));
         fields.Add(Note(Used, "preview", "Preview: not seen in the game yet. One written by hand in the same form was: in the log, moved by a conversation, and complete again after a load."));
         return fields;
     }

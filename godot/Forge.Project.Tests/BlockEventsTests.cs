@@ -26,7 +26,7 @@ public sealed class BlockEventsTests : IDisposable
     [Fact]
     public void EveryTriggerComesFromTheCatalogAndANewRuleOfEachIsComplete()
     {
-        Assert.Equal(["flag", "map", "item", "equipment", "actor", "hit", "link-hit", "blocks", "link-blocks", "died", "animation", "cutscene", "moment", "talk-begins", "talk-ends",
+        Assert.Equal(["flag", "map", "item", "equipment", "actor", "hit", "link-hit", "blocks", "link-blocks", "died", "animation", "cutscene", "moment", "talk-begins", "talk-ends", "quest",
             "enter", "leave", "after", "every", "time", "song", "saved", "loaded", "hearts", "magic", "rupees", "lifted", "thrown", "function"], Blocks.TriggerKinds.Select(item => item.Kind));
         Assert.Equal(Blocks.Triggers, BlockEvents.All.Select(item => item.Block));
         foreach (var when in BlockEvents.All)
@@ -107,8 +107,8 @@ public sealed class BlockEventsTests : IDisposable
     [Fact]
     public void WhatLinkBlockedWithIsOneConditionForAShieldOrNayrusLove()
     {
-        // Only a flag and an item are named beside the choice: what Link wears is named after "is", in one box.
-        Assert.Equal(["flag", "item", "world"], Blocks.Subjects.Where(subject => subject.Arg.Length > 0).Select(subject => subject.Id).Order());
+        // Only these are named beside the choice: what Link wears is named after "is", in one box.
+        Assert.Equal(["flag", "item", "quest", "world"], Blocks.Subjects.Where(subject => subject.Arg.Length > 0).Select(subject => subject.Id).Order());
         BlockRow With(string value, string kind = "link-blocks") => Blocks.NewRow(kind, "", null) with
             { And = [new BlockCondition("event.blocker", "", "eq", value)], Then = [Blocks.Log("yes")] };
         Assert.Empty(Blocks.ProblemsOf(With("Weapon_Shield_Mirror")));

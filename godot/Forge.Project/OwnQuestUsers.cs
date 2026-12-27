@@ -3,7 +3,7 @@ using System.Text.RegularExpressions;
 namespace OcarinaForge.Project;
 
 /// <summary>
-/// What of the project names an own quest: conversations and scripts by its id, and actors and changed conversations of the game
+/// What of the project names an own quest: conversations, blocks and scripts by its id, and actors and changed conversations of the game
 /// by its flags. The first follow or are said when its file is renamed or deleted (<see cref="ModFileChanges"/>). The flags are
 /// made of a name the file keeps, so they stay as they are.
 /// </summary>
@@ -21,7 +21,10 @@ public static class OwnQuestUsers
 
     static List<string> Of(string projectDir, string id, string? key, bool maps)
     {
-        var users = Talks(projectDir).Where(talk => Named(talk.Talk).Any(step => step.Quest == id)).Select(talk => OwnTalks.Shown(talk.Id)).ToList();
+        var users = new List<string>();
+        try { if (Blocks.NamesQuest(projectDir, id)) users.Add("a rule in Blocks"); }
+        catch (InvalidOperationException) { if (Text(Blocks.Path(projectDir)).Contains($"\"{id}\"", StringComparison.Ordinal)) users.Add("a rule in Blocks"); }
+        users.AddRange(Talks(projectDir).Where(talk => Named(talk.Talk).Any(step => step.Quest == id)).Select(talk => OwnTalks.Shown(talk.Id)));
         users.AddRange(Scripts(projectDir, id));
         if (key is null) return users;
         string changed = Path.Combine(ModOverlay.Path(projectDir), Conversations.Folder);
@@ -60,13 +63,27 @@ public static class OwnQuestUsers
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return ""; }
     }
 
-    /// <summary>Has the mod's conversations name quests by their new ids. All at once, so that two can swap theirs.</summary>
+    /// <summary>Has the mod's blocks and conversations name quests by their new ids. All at once, so that two can swap theirs.</summary>
     /// <param name="names">The new id of each, by its old one.</param>
-    /// <returns>The conversations that were changed.</returns>
-    static List<string> Follow(string projectDir, IReadOnlyDictionary<string, string> names)
+    /// <returns>What was changed, and what could not be and why.</returns>
+    static (List<string> Changed, List<string> Problems) Follow(string projectDir, IReadOnlyDictionary<string, string> names)
     {
         var changed = new List<string>();
-        if (names.Count == 0) return changed;
+        var problems = new List<string>();
+        if (names.Count == 0) return (changed, problems);
+        try
+        {
+            if (Blocks.RenameQuests(projectDir, names) is { } sync)
+            {
+                changed.Add("Your blocks");
+                if (!sync.Written) problems.Add(sync.Message);
+            }
+        }
+        catch (InvalidOperationException ex)
+        {
+            if (names.Keys.Any(name => Text(Blocks.Path(projectDir)).Contains($"\"{name}\"", StringComparison.Ordinal)))
+                problems.Add($"Any block that asks for it still has the old name: {ex.Message}");
+        }
         foreach (var (id, talk) in Talks(projectDir))
         {
             var steps = Named(talk).Where(step => names.ContainsKey(step.Quest!)).ToList();
@@ -75,7 +92,7 @@ public static class OwnQuestUsers
             OwnTalks.Save(projectDir, id, talk.Write());
             changed.Add(OwnTalks.Shown(id));
         }
-        return changed;
+        return (changed, problems);
     }
 
     internal static void Moved(string projectDir, IReadOnlyList<(string From, string To)> files, ModFileOutcome outcome)
@@ -94,8 +111,10 @@ public static class OwnQuestUsers
             }
             catch (InvalidOperationException) { } // (said with the file)
         OwnQuestScript.Refresh(projectDir);
-        var changed = Follow(projectDir, renamed.ToDictionary(file => file.Was!, file => file.Now!, StringComparer.Ordinal));
-        if (changed.Count > 0) outcome.Done.Add($"{string.Join(", ", changed)} {(changed.Count == 1 ? "follows" : "follow")} the new {(renamed.Count == 1 ? "name" : "names")}.");
+        var (changed, problems) = Follow(projectDir, renamed.ToDictionary(file => file.Was!, file => file.Now!, StringComparer.Ordinal));
+        if (changed.Count > 0) outcome.Done.Add($"{string.Join(", ", changed)} {(changed is [var only] && only.EndsWith(OwnTalks.Suffix, StringComparison.Ordinal) ? "follows" : "follow")} the new {(renamed.Count == 1 ? "name" : "names")}.");
+        foreach (string problem in problems)
+            foreach (var file in renamed) outcome.Add(problem, file.To, file.From);
         foreach (var (to, was, _, from) in renamed)
             if (Scripts(projectDir, was!) is { Count: > 0 } users)
                 outcome.Add($"{(users.Count == 1 ? "It is" : "They are")} still asked for as {was} by {string.Join(", ", users)}. Change the name there too, or put it back.", to, from);
