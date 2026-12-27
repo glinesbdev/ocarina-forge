@@ -221,8 +221,8 @@ public sealed class GameBlocksTests : IDisposable
         Blocks.Refresh(Project);
         Assert.Equal(old, File.ReadAllText(file));
         Blocks.Save(Project, kept.Rows, kept.AllRules, kept.AllTunings);
-        Assert.Equal(9, Blocks.Format);
-        Assert.Contains("9", File.ReadAllText(file).Split('\n')[1]);
+        Assert.Equal(10, Blocks.Format);
+        Assert.Contains("10", File.ReadAllText(file).Split('\n')[1]);
     }
 
     [Fact]

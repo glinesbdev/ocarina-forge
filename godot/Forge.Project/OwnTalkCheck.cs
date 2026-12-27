@@ -30,17 +30,24 @@ public sealed record TalkWorld(IReadOnlyDictionary<string, bool> Flags, IReadOnl
     /// <summary>The mod's own items, by their ids: the game's item each is made from.</summary>
     public IReadOnlyDictionary<string, OwnItem> OwnItems { get; init; } = new Dictionary<string, OwnItem>();
 
+    /// <summary>What is wrong with an own item (<c>:MoonDisc</c>), or null.</summary>
+    public Func<string, string?> ItemProblem { get; init; } = _ => null;
+
+    DumpFolder? Dump { get; init; }
+
     public static TalkWorld Of(string projectDir, DumpFolder? dump) => new TalkWorld(new Dictionary<string, bool>(), dump is null ? null : GameFlagsOf(dump),
-        dump is null ? null : ItemsOf(dump), new Dictionary<string, (string, bool)>()).Again(projectDir);
+        dump is null ? null : ItemsOf(dump), new Dictionary<string, (string, bool)>()) { Dump = dump }.Again(projectDir);
 
     /// <summary>The same with what the project's own files say now. The game's do not change.</summary>
     public TalkWorld Again(string projectDir) => this with
     {
         Flags = OwnFlags(projectDir), Scenes = ScenesOf(projectDir), Quests = QuestsOf(projectDir),
         OwnItems = Project.OwnItems.All(projectDir).ToDictionary(item => item.Id, StringComparer.Ordinal),
+        ItemProblem = ItemChoices.Problems(new(Dump), projectDir),
     };
 
-    static Dictionary<string, TalkQuest> QuestsOf(string projectDir)
+    /// <summary>The project's quests by their ids, for whatever names one.</summary>
+    public static IReadOnlyDictionary<string, TalkQuest> QuestsOf(string projectDir)
     {
         var all = OwnQuests.All(projectDir);
         return all.ToDictionary(item => item.Id, item => new TalkQuest(OwnQuests.Key(projectDir, item.Id, item.Quest), item.Quest.Title, item.Quest.StepIds,
@@ -147,8 +154,8 @@ public static class OwnTalkCheck
                 if (step.Item is not { Length: > 0 } item) yield return Stop("Choose what Link gets.");
                 else if (item[0] == ':')
                 {
-                    if (!world.OwnItems.TryGetValue(item[1..], out var own)) yield return Stop($"The mod has no item of its own called {item[1..]}. Choose another.");
-                    else if (world.Items?.GetValueOrDefault(own.From) is { Bottled: true })
+                    if (world.ItemProblem(item) is { } problem) yield return Stop(problem);
+                    else if (world.OwnItems.TryGetValue(item[1..], out var own) && world.Items?.GetValueOrDefault(own.From) is { Bottled: true })
                         yield return Stop($"{own.Id} is made from {Blocks.ItemWords(own.From)}, which is in a bottle, and nothing here says which bottle it goes into. Give an item that is not in a bottle.");
                 }
                 else if (world.Items is { } items)

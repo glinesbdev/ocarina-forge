@@ -100,7 +100,7 @@ public sealed class OwnQuestExport : IModPart
                 flags.Add(OwnEvents.Flag(flag, number: false));
 
             string file = $"ChallengeMsg/Info_{key}";
-            var lines = Texts(quest).Select(text => new ConversationLine(text.Label, file, GameTextEdits.ToPatchText(text.Text.Trim(), out _)!)).ToList();
+            var lines = Texts(quest).Select(text => new ConversationLine(text.Label, file, GameTextEdits.ToPatchText(OwnQuestCheck.Plain(text.Text), out _)!)).ToList();
             foreach (var (source, code, members) in languages)
                 mod.Files.Add(($"{PatchFolder}/texts/{code}/{id}.json", ConversationExport.Texts(source, file + ".msbt", !members.Contains(file + ".msbt"), lines)));
         }

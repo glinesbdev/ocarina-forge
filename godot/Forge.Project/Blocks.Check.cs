@@ -22,6 +22,7 @@ public static partial class Blocks
     }
 
     static readonly Regex TypeName = new(@"^[A-Za-z0-9_]{1,63}$", RegexOptions.Compiled);
+    const string NoOwnWorn = "an item of yours cannot be named here: none can be made from what Link holds or wears.";
     static readonly Regex MapName = new(@"^[A-Za-z0-9_.\-]{1,63}$", RegexOptions.Compiled);
 
     static void CheckNumber(List<string> problems, string label, string text, double least, double most, bool whole = false, bool quarters = false)
@@ -56,10 +57,11 @@ public static partial class Blocks
                 if (arg.Length > 0 && !MapName.IsMatch(arg)) problems.Add("A map's name has letters, digits, _, . and - only (or leave it empty for any map).");
                 break;
             case "item":
-                if (arg.Length > 0 && !TypeName.IsMatch(arg)) problems.Add("An item's name has letters, digits and _ only, such as Item_Bomb (or leave it empty for any item).");
+                if (arg.Length > 0 && !ActorName.IsMatch(arg)) problems.Add("An item's name has letters, digits and _ only, such as Item_Bomb (or leave it empty for any item).");
                 break;
             case "equipment":
-                if (arg.Length > 0 && !TypeName.IsMatch(arg)) problems.Add("What he puts on has letters, digits and _ only, such as Weapon_Shield_Hylian (or leave it empty for any change).");
+                if (IsOwn(arg, out _)) problems.Add(char.ToUpperInvariant(NoOwnWorn[0]) + NoOwnWorn[1..]);
+                else if (arg.Length > 0 && !TypeName.IsMatch(arg)) problems.Add("What he puts on has letters, digits and _ only, such as Weapon_Shield_Hylian (or leave it empty for any change).");
                 break;
             case "enter" or "leave" or "after" or "every" or "time" or "song" or "saved" or "loaded" or "hearts" or "magic" or "rupees":
                 if (ArgProblem(row.When.Kind, arg) is { } wrong) problems.Add(wrong);
@@ -76,6 +78,9 @@ public static partial class Blocks
                 break;
             case "talk-begins" or "talk-ends":
                 if (arg.Length > 0 && TalkNameProblem(arg) is { } unnamed) problems.Add($"{char.ToUpperInvariant(unnamed[0])}{unnamed[1..].TrimEnd('.')} (or leave it empty for any conversation).");
+                break;
+            case "quest":
+                if (QuestProblem(row.When) is { } lacks) problems.Add(char.ToUpperInvariant(lacks[0]) + lacks[1..]);
                 break;
             case "function":
                 if (arg.Length == 0) problems.Add("Name the function.");
@@ -135,7 +140,7 @@ public static partial class Blocks
                     if (!ValidWhole(action.Number, int.MinValue, int.MaxValue, out _)) Say($"the value is a whole number (1 turns a switch on, 0 off).");
                     break;
                 case "give-item" or "take-item":
-                    if (!TypeName.IsMatch(action.Name.Trim())) Say($"name the item, such as Item_Bomb (letters, digits and _).");
+                    if (!ActorName.IsMatch(action.Name.Trim())) Say($"name the item, such as Item_Bomb (letters, digits and _).");
                     if (!ValidWhole(action.Number, 1, 999, out _)) Say($"how many is a whole number from 1 to 999.");
                     break;
                 case "equip":
@@ -144,6 +149,7 @@ public static partial class Blocks
                     if (action.Op == "off") break;
                     string wear = action.Name.Trim();
                     if (wear is BlockValues.NoEquipment or "Armor_Adult_Normal") Say("to wear nothing there (for the tunic: the Kokiri Tunic), choose take off.");
+                    else if (IsOwn(wear, out _)) Say(NoOwnWorn);
                     else if (!TypeName.IsMatch(wear)) Say($"name what he puts on, such as {BlockValues.EquipmentFor(slot.Id)![0].Name} (letters, digits and _).");
                     else if (BlockValues.Equipment.FirstOrDefault(item => item.Name == wear) is { Name: not null } other && other.Slot != BlockValues.SlotOf(slot.Id))
                         Say($"{wear} is {other.Note}, which does not go there ({slot.Words}).");
@@ -198,6 +204,9 @@ public static partial class Blocks
                     break;
                 case "talk":
                     if (TalkNameProblem(action.Name.Trim()) is { } unnamed) Say(unnamed);
+                    break;
+                case "quest":
+                    if (QuestProblem(action) is { } lacks) Say(lacks);
                     break;
                 case "world":
                     if (BlockProperties.World(action.Name) is not { } state) Say("choose the world's state.");
@@ -262,6 +271,7 @@ public static partial class Blocks
                 problems.Add($"{field.Words} is an item or a kind of damage from the list, such as Weapon_Sword_Master or smallWeapon, not {value}.");
             else if (!field.Number && !field.Allows(value))
                 problems.Add($"{field.Words} is one of {string.Join(", ", field.Choices!.Select(choice => choice.Name))}, not {value}.");
+            else if (test.Subject is "event.now" or "event.was" or "event.blocker" && IsOwn(value, out _)) problems.Add(NoOwnWorn);
             else if (test.Subject == "event.blocker" && BlockValues.Equipment.FirstOrDefault(item => item.Name == value) is { Name: not null, Slot: not "shield" } other)
                 problems.Add($"{value} is {other.Note}, which is no shield.");
             return problems;
@@ -275,7 +285,7 @@ public static partial class Blocks
                 else if (!FlagHooks.ValidFlag(arg)) problems.Add("a flag's name has letters, digits, _ and . only.");
                 break;
             case "item":
-                if (!TypeName.IsMatch(arg)) problems.Add("name the item, such as Item_Bomb (letters, digits and _).");
+                if (!ActorName.IsMatch(arg)) problems.Add("name the item, such as Item_Bomb (letters, digits and _).");
                 break;
             case "map":
                 if (!MapName.IsMatch(value)) problems.Add("name the map, such as KokiriForest_Child.");
@@ -285,6 +295,9 @@ public static partial class Blocks
                 return problems;
             case "talk":
                 if (TalkNameProblem(value) is not null) problems.Add("name the conversation, or none.");
+                return problems;
+            case "quest":
+                if (QuestProblem(test) is { } lacks) problems.Add(lacks);
                 return problems;
             case "area":
                 if (!TriggerAreas.IsName(value)) problems.Add("name the trigger area: pick one from the list.");
@@ -300,7 +313,8 @@ public static partial class Blocks
                 return problems;
             case "sword" or "shield" or "tunic" or "mask" or "boots":
                 string example = BlockValues.EquipmentFor(test.Subject)![0].Name;
-                if (!TypeName.IsMatch(value)) problems.Add($"name the {test.Subject}, such as {example}, or none.");
+                if (IsOwn(value, out _)) problems.Add(NoOwnWorn);
+                else if (!TypeName.IsMatch(value)) problems.Add($"name the {test.Subject}, such as {example}, or none.");
                 else if (BlockValues.Equipment.FirstOrDefault(item => item.Name == value) is { Name: not null } known && known.Slot != BlockValues.SlotOf(test.Subject))
                     problems.Add($"{value} is {known.Note}, which is never Link's {test.Subject}.");
                 return problems;

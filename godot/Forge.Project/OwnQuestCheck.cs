@@ -46,11 +46,14 @@ public static class OwnQuestCheck
         void Say(int step, string what, string text, string missing, int longest, int note = 0)
         {
             if (text.Trim().Length == 0) found.Add(new(step, missing));
-            else if (GameTextEdits.ToPatchText(text.Trim(), out string problem) is null) found.Add(new(step, $"Its {what} cannot be written, because of {problem}."));
+            else if (GameTextEdits.ToPatchText(Plain(text), out string problem) is null) found.Add(new(step, $"Its {what} cannot be written, because of {problem}."));
             else if (OwnTalkCheck.Seen(text.Trim()) is var length && length > longest)
                 found.Add(new(step, $"Its {what} has {length} characters, and the game's own have at most {(note > 0 ? note : longest)}: see in the game whether it fits.", Stops: false));
         }
     }
+
+    /// <summary>A text as an export writes it: Longshot refuses a control character other than a new line, with every quest in the file.</summary>
+    internal static string Plain(string text) => string.Concat(text.ReplaceLineEndings("\n").Select(c => char.IsControl(c) && c != '\n' ? ' ' : c)).Trim();
 
     /// <summary>What a problem is about, for a message that is read away from the Inspector.</summary>
     public static string Where(OwnQuest quest, int step) =>

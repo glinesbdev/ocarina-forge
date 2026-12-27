@@ -6,8 +6,8 @@ namespace OcarinaForge.Project;
 /// What the generated code needs to know of the project it is for.
 /// </summary>
 /// <param name="Kept">The mod's flags that are kept in the save (<see cref="KeptFlags"/>).</param>
-/// <param name="Own">The mod's own actors and objects by their id, with the first word of their name in the game (<c>Enemy</c>).</param>
-public sealed record BlockProject(IReadOnlyCollection<string> Kept, IReadOnlyDictionary<string, string> Own)
+/// <param name="Own">The mod's own actors, objects and items by their id, with the first word of their name in the game (<c>Enemy</c>).</param>
+public sealed partial record BlockProject(IReadOnlyCollection<string> Kept, IReadOnlyDictionary<string, string> Own)
 {
     /// <summary>The mod's own conversations, looked at only when a rule names one. Null when the project is not known, and then nothing is said of them.</summary>
     public Lazy<IReadOnlyDictionary<string, BlockTalk>>? Talks { get; init; }
@@ -21,13 +21,19 @@ public sealed record BlockProject(IReadOnlyCollection<string> Kept, IReadOnlyDic
         try { kept.AddRange(KeptFlags.Of(projectDir).Select(flag => flag.Name)); }
         catch (Exception ex) when (ex is InvalidOperationException or IOException) { }
         var own = new Dictionary<string, string>(StringComparer.Ordinal);
-        foreach (var (id, from, _) in Blocks.OwnNames(projectDir)) own.TryAdd(id, from.Split('_') is { Length: > 1 } parts ? parts[0] : "Mod");
-        return new BlockProject(kept, own) { Talks = new(() => BlockTalk.Of(projectDir)) };
+        void Add(string id, string from) => own.TryAdd(id, from.Split('_') is { Length: > 1 } parts ? parts[0] : "Mod");
+        foreach (var (id, from, _) in Blocks.OwnNames(projectDir)) Add(id, from);
+        var items = OwnItems.Ids(projectDir).Where(id => !own.ContainsKey(id)).ToHashSet(StringComparer.Ordinal);
+        foreach (var item in OwnItems.All(projectDir)) Add(item.Id, item.From);
+        return new BlockProject(kept, own)
+        {
+            Talks = new(() => BlockTalk.Of(projectDir)), Quests = new(() => TalkWorld.QuestsOf(projectDir)), Items = items, ItemProblem = ItemProblems(projectDir),
+        };
     }
 }
 
 /// <summary>
-/// The mod's own actors and objects in blocks. The file keeps one as <c>:PaleWolf</c>, the way Longshot's content files name a
+/// The mod's own actors, objects and items in blocks. The file keeps one as <c>:PaleWolf</c>, the way Longshot's content files name a
 /// thing of the mod itself. Its name in the game has a word made of the mod's id, which the code works out when it runs, so a mod
 /// can change its id without its rules breaking.
 /// </summary>
@@ -60,19 +66,26 @@ public static partial class Blocks
         return names;
     }
 
-    /// <summary>Whether a rule names an actor of the mod's own, by its colon or by its whole name in the game.</summary>
+    /// <summary>Whether a rule names an actor, an object or an item of the mod's own, by its colon or by its whole name in the game.</summary>
     public static bool NamesOwn(string projectDir, string id)
     {
         string file = Path(projectDir), text = File.Exists(file) ? File.ReadAllText(file) : "";
         if (Regex.IsMatch(text, $"_M[0-9a-f]{{8}}_{Regex.Escape(id)}(?![A-Za-z0-9])")) return true;
-        try { return NamesOne(projectDir, "actor", ":" + id); }
+        try { return NamesOne(projectDir, "actor", ":" + id) || NamesOne(projectDir, "item", ":" + id); }
         catch (InvalidOperationException) { return text.Contains($"\":{id}\"", StringComparison.Ordinal); }
     }
 
-    /// <summary>Has the mod's blocks say an own actor's new id, in every box that holds an actor. Null when none named it.</summary>
+    /// <summary>
+    /// Has the mod's blocks say the new id of an own actor or object in every box that holds an actor, or of an own item in
+    /// every box that holds an item. Null when none named it.
+    /// </summary>
     /// <exception cref="InvalidOperationException">The blocks cannot be read, and are left as they are.</exception>
     public static BlocksSync? RenameOwn(string projectDir, string from, string to) =>
-        RenameIn(projectDir, "actor", new Dictionary<string, string> { [":" + from] = ":" + to });
+        RenameIn(projectDir, KindsOf(projectDir, to), new Dictionary<string, string> { [":" + from] = ":" + to });
+
+    /// <summary>The boxes a thing of the mod's own goes in, by what has its id now (both, when an actor and an item have the same one by mistake).</summary>
+    static string[] KindsOf(string projectDir, string id) => !OwnItems.Ids(projectDir).Contains(id) ? ["actor"]
+        : OwnNames(projectDir).Any(own => own.Id == id) ? ["actor", "item"] : ["item"];
 
     static string OwnCode(string name) => IsOwn(name, out string id) ? $"own({Quote(id)})" : Quote(name);
 

@@ -54,7 +54,7 @@ public sealed class GameBlocksPanelTests : IDisposable
     }
 
     /// <summary>An editor plugin that turns the first card into one that uses the new blocks, by the boxes and lists a modder uses.</summary>
-    const string Check = """
+    internal const string Check = """
         @tool
         extends EditorPlugin
 

@@ -13,10 +13,11 @@ public static partial class Blocks
             string inner = string.Join(item.Group == "any" ? " or " : " and ", item.Children.Select(child => Words(child)));
             return top || item.Children.Count < 2 ? inner : "(" + inner + ")";
         }
+        if (item.Subject == "quest") return QuestWords(item);
         var field = BlockEvents.AnyField(item.Subject);
         string subject = item.Subject switch
         {
-            "flag" => item.Arg.Trim(), "world" => item.Arg.Trim(), "item" => "how many Link holds of " + item.Arg.Trim(),
+            "flag" => item.Arg.Trim(), "world" => item.Arg.Trim(), "item" => "how many Link holds of " + Shown(item.Arg),
             _ => field?.Words ?? Subjects.FirstOrDefault(entry => entry.Id == item.Subject).Words ?? item.Subject,
         };
         bool named = BlockValues.Named(item.Subject) || field is { Number: false };
@@ -29,8 +30,8 @@ public static partial class Blocks
     {
         "log" => "write to the log",
         "set-flag" => $"set {action.Name.Trim()} to {action.Number.Trim()}",
-        "give-item" => $"give Link {action.Number.Trim()} of {action.Name.Trim()}",
-        "take-item" => $"take {action.Number.Trim()} of {action.Name.Trim()} from Link",
+        "give-item" => $"give Link {action.Number.Trim()} of {Shown(action.Name)}",
+        "take-item" => $"take {action.Number.Trim()} of {Shown(action.Name)} from Link",
         "equip" => action.Op switch
         {
             "off" => $"take off Link's {action.Text}",
@@ -56,9 +57,10 @@ public static partial class Blocks
         "world" => $"turn {action.Name} {(action.Op == "off" ? "off" : "on")}",
         "cutscene" => $"play the cutscene {action.Name.Trim()}",
         "talk" => $"start the conversation {action.Name.Trim()}",
+        "quest" => QuestPhrase(action),
         "wait" or "navi" or "sound" or "message" or "travel" => MorePhrase(action),
         "run" => $"run {action.Name.Trim()}" + (action.Inputs?.Where(entry => entry.Value.Trim().Length > 0).ToList() is { Count: > 0 } given
-            ? " with " + string.Join(", ", given.Select(entry => $"{entry.Key} {entry.Value.Trim()}")) : ""),
+            ? " with " + string.Join(", ", given.Select(entry => $"{entry.Key} {Shown(entry.Value)}")) : ""),
         _ => action.Kind,
     };
 
@@ -98,7 +100,7 @@ public static partial class Blocks
         {
             "map" => arg.Length > 0 ? $"When {arg} has loaded" : "When a map has loaded",
             "actor" => $"When {Shown(arg)} appears",
-            "item" => arg.Length > 0 ? $"When Link gets {arg}" : "When Link gets an item",
+            "item" => arg.Length > 0 ? $"When Link gets {Shown(arg)}" : "When Link gets an item",
             "flag" => $"When {arg} changes",
             "function" => $"When a rule runs {arg}" + (row.AllInputs.Count > 0 ? $" ({string.Join(", ", row.AllInputs.Select(input => input.Name.Trim()))})" : ""),
             _ => NameOf(row with { Name = null }),
