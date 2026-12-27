@@ -48,9 +48,9 @@ An `Area` makes its own sensor from its pack (`Phive/RigidBodySensorParam/Area`)
 
 **Arriving: what lifts the loading screen** (read on the dump, 2026-12-26 and 2026-12-27).
 After a map change that an event asked for, two things alone lift it (`Sequence/AfterChangeBanc.module.ainb`): an event that starts in the new map, or the events' own black screen (`EventFade_00`) being fully up.
-So an event that takes Link away and ends there must name the one that plays there (`BootEventName`): each of the game's does.
-The eleven trips that name none, most of them back to a minigame's start, belong to events that go on after them, and those whose fades were found fade out before the trip and in after it.
-`DefaultBootEvent` is the game's own for a map without an arrival, and needs no starter.
+The one that starts is the trip's `BootEventName`. When that is empty the game asks for the map's own (`BootEvent` of its `GameBancParam`), as it does for every save that is loaded.
+None of the game's 80 maps sets `BootEvent`, so that is a default of the game's code; it is most likely `DefaultBootEvent`, which no trip names (not confirmed).
+A trip that names none and is the last step of its event was seen opening its map (owner, 2026-12-27, `nightly-1947`, after loading a save).
 A map opens behind the loading screen, and the arrival event is what waits for that screen to clear (`UISystemActor.EventWaitCloseLoadingFade`, the last step of `Dm_SY_BancChangeArrive`).
 The game asks for that event with a starter: the `FieldAndDungeonEntranceEventRequestActor` of the arrived map whose `Name` is the start point's (`Sequence/AfterChangeBanc.module.ainb`; `Dm_SY_BancChangeGo` hands the start point's name on as the starter's).
 The `StartPos` placement is not the starter.
