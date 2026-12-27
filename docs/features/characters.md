@@ -57,6 +57,9 @@ Tests: `CharacterProfileTests.cs`, `ActorBehaviourTests.cs`, `CharacterEditsTest
 
 ### A character's look
 
+This changes the game's own character everywhere.
+For a character of your own that begins as a copy of one, see [Your own actors](your-own-actors.md).
+
 The Character tab's **Look** section changes how every one of a game actor looks, through Longshot's `changeActor` (the game's own actor, wherever the game places it; after the game's next start):
 
 - **Another character's model:** type a character's name (the box suggests the characters the maps place) or a model's (`Octorok`, or `<project>.<fmdb>`), then **Use this model**.
