@@ -5,7 +5,7 @@ namespace OcarinaForge.Project;
 
 /// <summary>A starting point for a script of the mod, with what it needs the player to allow.</summary>
 /// <param name="Id">A short name for the template.</param>
-/// <param name="Title">What the Scripts tab calls it.</param>
+/// <param name="Title">What the Forge tab calls it.</param>
 /// <param name="Permissions">The permissions its code uses, which the mod's manifest has to ask for.</param>
 public sealed record ScriptTemplate(string Id, string Title, string Description, string File,
     IReadOnlyList<string> Permissions, string Text);
@@ -87,7 +87,7 @@ public static class ModScripts
     /// <summary>The permissions the mod's scripts ask for, as the user ticked them.</summary>
     public static List<string> Permissions(string projectDir) => Read(projectDir, "permissions");
 
-    /// <summary>The Longshot program the Scripts tab checks with, or empty.</summary>
+    /// <summary>The Longshot program the Forge tab checks with, or empty.</summary>
     public static string Program(string projectDir) => Read(projectDir, "program").FirstOrDefault() ?? "";
 
     public static void SetPermissions(string projectDir, IEnumerable<string> permissions) =>
@@ -131,7 +131,7 @@ public static class ModScripts
     /// <summary>A permission added because a script needs it, and the first script that does.</summary>
     public sealed record AddedPermission(string Permission, string File);
 
-    /// <summary>What the latest automatic addition added, for the note in the Scripts tab (with an undo).</summary>
+    /// <summary>What the latest automatic addition added, for the note in the Forge tab (with an undo).</summary>
     public static List<AddedPermission> Added(string projectDir) =>
         [.. Read(projectDir, "added").Select(item => item.Split('|', 2)).Where(parts => parts.Length == 2)
             .Select(parts => new AddedPermission(parts[0], parts[1]))];

@@ -68,7 +68,7 @@ public sealed class TextsWorkspaceTests : IDisposable
     }
 
     /// <summary>
-    /// An editor plugin that opens the Dialog tab's Game texts page, renames Kokiri Forest for every language and gives German its own
+    /// An editor plugin that opens the Forge tab's Game texts page, renames Kokiri Forest for every language and gives German its own
     /// name, lists the changed texts, then puts the game's text back.
     /// </summary>
     const string Check = """
@@ -102,20 +102,20 @@ public sealed class TextsWorkspaceTests : IDisposable
         func run():
         	await wait(120)
         	var main = EditorInterface.get_editor_main_screen()
-        	var dialog = main.get_node_or_null("Dialog")
-        	var tab = main.get_node_or_null("TextsWorkspace")
-        	if tab == null or dialog == null:
-        		fail("the Dialog tab's pages are not in the main screen")
+        	var start = main.get_node_or_null("Forge/View/Pages/StartPage")
+        	var tab = main.get_node_or_null("Forge/View/Pages/TextsWorkspace")
+        	if tab == null or start == null:
+        		fail("the Forge tab's pages are not in the main screen")
         		finish()
         		return
-        	EditorInterface.set_main_screen_editor("Dialog")
+        	EditorInterface.set_main_screen_editor("Forge")
         	await wait(20)
-        	if not dialog.is_visible_in_tree() or tab.is_visible_in_tree():
-        		fail("the Dialog tab did not open on its conversations")
-        	named(dialog, "GameTexts").pressed.emit()
+        	if not start.is_visible_in_tree() or tab.is_visible_in_tree():
+        		fail("the Forge tab did not open on its start page")
+        	named(start, "OpenTexts").pressed.emit()
         	await wait(10)
-        	if not tab.is_visible_in_tree() or dialog.is_visible_in_tree():
-        		fail("Game texts did not show the texts page in the Dialog page's place")
+        	if not tab.is_visible_in_tree() or start.is_visible_in_tree():
+        		fail("Game texts did not show the texts in the start page's place")
         	var restart = named(tab, "RestartNote")
         	if restart == null or not restart.is_visible_in_tree() or not restart.text.contains("started again"):
         		fail("the page does not say that changed texts need the game started again")
@@ -202,17 +202,17 @@ public sealed class TextsWorkspaceTests : IDisposable
         		fail("the coloured text was not written: " + file_text())
         	named(tab, "Restore").pressed.emit()
         	await wait(5)
-        	# Leaving the tab and coming back keeps the page; Conversations goes back.
+        	# Leaving the tab and coming back keeps the page; closing the texts goes back.
         	EditorInterface.set_main_screen_editor("3D")
         	await wait(5)
-        	EditorInterface.set_main_screen_editor("Dialog")
+        	EditorInterface.set_main_screen_editor("Forge")
         	await wait(10)
         	if not tab.is_visible_in_tree():
-        		fail("coming back to Dialog did not keep the texts page")
-        	named(tab, "Conversations").pressed.emit()
+        		fail("coming back to the tab did not keep the texts page")
+        	named(main.get_node("Forge"), "FileMenu").get_popup().id_pressed.emit(5)
         	await wait(10)
-        	if tab.is_visible_in_tree() or not dialog.is_visible_in_tree():
-        		fail("Conversations did not go back to the Dialog page")
+        	if tab.is_visible_in_tree() or not start.is_visible_in_tree():
+        		fail("Close did not go back to the start page")
         	finish()
 
         func finish():

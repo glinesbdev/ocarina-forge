@@ -4,7 +4,7 @@ using OcarinaForge.Project;
 namespace OcarinaForge.Generated;
 
 /// <summary>
-/// How the Dialog tab looks, in the shared design language (docs/research/editor-design-language.md): a card of the game's
+/// How a conversation looks, in the shared design language (docs/research/editor-design-language.md): a card of the game's
 /// flow is a <see cref="ForgeCard"/> (kind icon and name in the header, a badge for who owns it, a hover and selected
 /// border), a change of the project's wears the same header, the "+" insert points are small icon buttons, and the side
 /// groups are cards. This file holds all the drawing so that the files that hold the behaviour (DialogWorkspace.cs,
@@ -161,7 +161,7 @@ public partial class DialogWorkspace
         card.Body.AddChild(group);
         // The editing code shows and hides the group; the card follows (the group's own flag, so there is no loop).
         card.Visible = group.Visible;
-        group.VisibilityChanged += () => card.Visible = group.Visible;
+        group.VisibilityChanged += new NotKept(() => card.Visible = group.Visible).Do;
         column.AddChild(card);
         column.MoveChild(card, at);
     }

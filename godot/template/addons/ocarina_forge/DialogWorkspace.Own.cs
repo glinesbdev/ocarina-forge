@@ -5,8 +5,8 @@ using OcarinaForge.Project;
 namespace OcarinaForge.Generated;
 
 /// <summary>
-/// The author's own conversations in the Dialog tab (<see cref="OwnTalks"/>): listed first on the left, drawn as the same
-/// cards as the game's, and changed on the right (DialogWorkspace.OwnFields.cs). Every change is written to
+/// The author's own conversations in the Forge tab (<see cref="OwnTalks"/>): drawn as the same cards as the game's, and changed
+/// on the right (DialogWorkspace.OwnFields.cs). Every change is written to
 /// <c>mod/talks/&lt;id&gt;.json</c> as it is made, and Undo writes the text from before it.
 /// </summary>
 public partial class DialogWorkspace
@@ -23,11 +23,7 @@ public partial class DialogWorkspace
         (TalkDo.End, "The end", "Stop"),
     ];
 
-    readonly ItemList _ownList = new()
-    {
-        Name = "OwnList", SizeFlagsVertical = SizeFlags.ExpandFill, AllowReselect = true, AllowRmbSelect = true, CustomMinimumSize = new Vector2(0, 60),
-    };
-    readonly PopupMenu _ownMenu = new() { Name = "OwnMenu" }, _stepMenu = new() { Name = "StepMenu" };
+    readonly PopupMenu _stepMenu = new() { Name = "StepMenu" };
 
     /// <summary>The own conversation shown, or null while one of the game's is.</summary>
     string? _own;
@@ -51,84 +47,33 @@ public partial class DialogWorkspace
     bool _naming;
     TalkWorld? _world;
 
-    // ---- the list ----
-
-    ForgeCard BuildOwnList()
-    {
-        var card = new ForgeCard("Your conversations", editable: false) { Name = "OwnConversations" };
-        var add = ForgeUi.Button(ForgeButtonKind.Secondary, "New conversation...", "Add", "A conversation of your own, for any character", "NewConversation");
-        add.Pressed += NewTalkDialog.Ask;
-        card.Body.AddChild(add);
-        card.Body.AddChild(_ownList);
-        card.Fill();
-        _ownList.ItemSelected += at => Try(() => OpenOwn(_ownList.GetItemText((int)at)));
-        _ownList.ItemClicked += (at, _, button) =>
-        {
-            if (button != (long)MouseButton.Right) return;
-            _ownMenu.Position = DisplayServer.MouseGetPosition();
-            _ownMenu.Popup();
-        };
-        _ownMenu.AddItem("Show in FileSystem (to rename or delete it)", 0);
-        _ownMenu.AddItem("Duplicate", 1);
-        _ownMenu.IdPressed += id => Try(() =>
-        {
-            if (_own is null) return;
-            if (id == 0) ShowInFileSystem();
-            else DuplicateTalk();
-        });
-        card.AddChild(_ownMenu);
-        card.AddChild(_stepMenu);
-        _stepMenu.IdPressed += id => Try(() => StepAction((int)id));
-        ListOwn();
-        return card;
-    }
-
-    void ListOwn()
-    {
-        var ids = OwnTalks.Ids(_project);
-        if (!Enumerable.Range(0, _ownList.ItemCount).Select(_ownList.GetItemText).SequenceEqual(ids))
-        {
-            _ownList.Clear();
-            foreach (string id in ids) _ownList.AddItem(id);
-        }
-        for (int i = 0; i < _ownList.ItemCount; i++)
-        {
-            string id = _ownList.GetItemText(i), problem = "";
-            try { OwnTalks.Read(_project, id); }
-            catch (Exception ex) when (ex is InvalidOperationException or IOException) { problem = ex.Message; }
-            _ownList.SetItemIcon(i, problem.Length > 0 ? ForgeUi.Icon("StatusError") : null);
-            _ownList.SetItemTooltip(i, problem.Length > 0 ? $"{problem}\nIt is not in the mod until it can be read." : OwnTalks.Shown(id));
-        }
-        MarkOwn();
-    }
-
-    void MarkOwn()
-    {
-        _ownList.DeselectAll();
-        for (int i = 0; i < _ownList.ItemCount; i++) if (_ownList.GetItemText(i) == _own) _ownList.Select(i);
-    }
-
     void ShowInFileSystem() => EditorInterface.Singleton.SelectFile("res://" + OwnTalks.Shown(_own!));
 
-    void DuplicateTalk()
+    /// <summary>Makes a copy of the own conversation shown, and opens it.</summary>
+    internal void DuplicateTalk() => Try(() =>
     {
+        if (_own is null) return;
         CommitOwn();
-        string id = OwnTalks.NewId(_project, _own!);
+        string id = OwnTalks.NewId(_project, _own);
         // (the characters go on saying the one that is copied)
-        var copy = OwnTalks.Read(_project, _own!);
+        var copy = OwnTalks.Read(_project, _own);
         copy.Characters = null;
         OwnTalks.Save(_project, id, copy);
-        ListOwn();
         OpenOwn(id);
-    }
+    });
 
     // ---- opening and leaving ----
 
     /// <summary>Opens a conversation of the author's own: what FileSystem and the other editors ask for.</summary>
-    public void OpenTalk(string id) => Try(() => { ListOwn(); OpenOwn(id); });
+    public void OpenTalk(string id)
+    {
+        try { OpenOwn(id); }
+        catch (Exception ex) when (ex is InvalidOperationException or ImportException or IOException) { Cannot(id, $"{ex.Message}\nIt is not in the mod until it can be read."); }
+    }
 
     void OpenOwn(string id)
     {
+        RememberPlace();
         CommitOwn();
         CommitEditor();
         CommitText();
@@ -139,7 +84,7 @@ public partial class DialogWorkspace
         _flow = null;
         _edit = null;
         _entries.Clear();
-        _found.DeselectAll();
+        MarkFound();
         ShowCards();
         // (the cards of the one open before are gone with it)
         _ownPanels.Clear();
@@ -147,11 +92,11 @@ public partial class DialogWorkspace
         _ownFile.Took(OwnTalks.File(_project, id));
         _title.Text = id;
         OwnShown(true);
-        MarkOwn();
         LoadNames();
         ChooseOwn(talk.Steps.FirstOrDefault()?.Id ?? 0);
         EnableUndo();
         _status.Text = Standing();
+        Turned?.Invoke(Document!);
     }
 
     /// <summary>Goes back to the game's conversations. What is typed is kept first, unless the file is gone.</summary>
@@ -163,8 +108,7 @@ public partial class DialogWorkspace
         _ownFile.Close();
         _ownPanels.Clear();
         OwnShown(false);
-        MarkOwn();
-        _title.Text = "Choose a conversation on the left.";
+        _title.Text = NoneShown;
         ShowCards();
         EnableUndo();
     }
@@ -301,7 +245,7 @@ public partial class DialogWorkspace
         panel.TooltipText = card.Kind == CardKind.Goto ? "Double-click to go to that step" : card.Name;
         panel.FocusMode = FocusModeEnum.Click;
         int step = card.Step;
-        panel.GuiInput += input => Try(() => OwnInput(panel, step, input));
+        panel.GuiInput += new NotKept<InputEvent>(input => Try(() => OwnInput(panel, step, input))).Do;
         return panel;
     }
 
@@ -516,7 +460,6 @@ public partial class DialogWorkspace
         var file = ModFiles.Of(path);
         if (file?.Kind == ModFileKind.Talk)
         {
-            ListOwn();
             if (file.Name != _own || !_ownFile.Changed) return true;
             if (!File.Exists(OwnTalks.File(_project, _own))) { GoneOwn(); return true; }
             ModFileWatch.Leave(this);
@@ -548,7 +491,8 @@ public partial class DialogWorkspace
         {
             // (what cannot be read is not shown as it was, and nothing is written over it)
             LeaveOwn(keep: false);
-            _status.Text = $"{OwnTalks.Shown(id)} was changed outside this tab. {ex.Message}";
+            _title.Text = id;
+            _status.Text = $"{OwnTalks.Shown(id)} was changed outside this tab. {ex.Message}\nIt is not in the mod until it can be read.";
             return;
         }
         _talk = talk;
@@ -562,19 +506,17 @@ public partial class DialogWorkspace
     void GoneOwn()
     {
         string id = _own!;
+        var gone = Document!;
         _ownHistory.Remove(id);
         LeaveOwn(keep: false);
         _status.Text = $"{OwnTalks.Shown(id)} was deleted.";
+        Gone?.Invoke(gone);
     }
 
     void IModFileUser.ModFileMoved(string from, string to)
     {
-        if (ModFiles.Of(from) is not { Kind: ModFileKind.Talk } was)
-        {
-            if (ModFiles.Of(to)?.Kind == ModFileKind.Talk) ListOwn();
-            return;
-        }
-        if (ModFiles.Of(to) is not { Kind: ModFileKind.Talk } now) { if (was.Name == _own) GoneOwn(); ListOwn(); return; }
+        if (ModFiles.Of(from) is not { Kind: ModFileKind.Talk } was) return;
+        if (ModFiles.Of(to) is not { Kind: ModFileKind.Talk } now) { if (was.Name == _own) GoneOwn(); return; }
         if (_ownHistory.Remove(was.Name, out var history)) _ownHistory[now.Name] = history;
         if (was.Name == _own)
         {
@@ -583,13 +525,11 @@ public partial class DialogWorkspace
             _title.Text = _own;
             FillOwn();
         }
-        ListOwn();
     }
 
     void IModFileUser.ModFileRemoved(string path)
     {
         string mine = _own is null ? "" : "res://" + OwnTalks.Shown(_own);
         if (_own is not null && (path == mine || path.EndsWith('/') && mine.StartsWith(path, StringComparison.Ordinal))) GoneOwn();
-        ListOwn();
     }
 }

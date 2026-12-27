@@ -157,9 +157,10 @@ public partial class BlocksData : Node
             Changed?.Invoke();
             return;
         }
+        string entered = BuilderSetting.Entered(project);
         var work = Task.Run(() =>
         {
-            string builder = ModScripts.Program(project);
+            string builder = entered;
             if (builder.Length == 0)
                 builder = LongshotBuilder.Find(accept: found => LongshotBuilder.Has(found, "mod check"))?.Program ?? "";
             string? types = null;

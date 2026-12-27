@@ -192,7 +192,7 @@ public partial class CutscenesWorkspace
         card.Badge.Set(ForgeStatus.Preview, "Preview", "Seen in the game: a view held for a whole shot. A shot that moves by changed keys was not yet.");
         if (Game is { } info)
             card.Body.AddChild(ForgeUi.Hint($"One of the game's: {Where(info)}, {Length(info.Seconds)}, {info.Shots} shots. Each shot is a camera with the game's own keys, as Bezier tracks. "
-                + "Change those and save: the mod gets only what you changed of the cameras. The words are changed in the Dialog tab, under Game texts."));
+                + "Change those and save: the mod gets only what you changed of the cameras. The words are changed in the Forge tab, under Game texts."));
         if (_making is not null) return card;
         if (Open is null)
         {
@@ -219,7 +219,7 @@ public partial class CutscenesWorkspace
 
     void FreeGameTools()
     {
-        foreach (var control in new Control[] { _shot, _hold, _putBack, _putAllBack }) if (control.GetParent() is null) control.QueueFree();
+        foreach (var control in new Control[] { _shot, _hold, _putBack, _putAllBack }) if (IsInstanceValid(control) && control.GetParent() is null) control.Free();
     }
 
     /// <summary>Says which shot is at the playhead.</summary>

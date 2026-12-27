@@ -1,4 +1,61 @@
-# Editor docks
+# The Forge tab and the docks
+
+## The Forge tab
+
+The **Forge** tab beside 2D and 3D is where a mod is written: conversations, scripts, blocks and the game's texts.
+It works as Godot's own Script editor does.
+What is open is listed on the left, and the one you choose is on the right.
+**Character** and **Cutscenes** are tabs of their own.
+
+What can be open:
+
+- [a conversation of the game](conversations-and-dialog.md), with your changes or without
+- [a conversation of your own](your-own-conversations.md)
+- [the game's texts](game-texts.md#game-texts)
+- [a script](scripts.md), or a text file of `mod/`
+- your mod's [Blocks](blocks.md)
+
+With nothing open, a start page has a button for each.
+The **File** menu above the list has the same, and the menu of the list (a right click) has what can be done with one.
+
+- **Open one:** a double click in [FileSystem](mod-in-filesystem.md), the **File** menu, or a link elsewhere in Forge.
+  One that is open already is chosen, not opened twice.
+- **Close one:** the middle mouse button, or **Close**, **Close Others** and **Close All** in the menu.
+  Closing deletes nothing.
+- **Show in FileSystem** goes to its file.
+- **(*)** after a name marks what is typed and not written yet.
+  Everything is written by itself as you pause, as you choose another one, on Ctrl+S, and as the editor saves or closes.
+  A file that cannot be written stays open with what you typed, and Forge says why.
+- **A file you rename** in FileSystem has its new name in the list.
+  One that is deleted is closed, and a message says so.
+- **From 10 on**, a box above the list filters it.
+- **The next time** the project is opened, the same ones are open and the same one is chosen.
+  That is kept with the editor's settings on your PC, not in the project.
+
+In a small window a page may be wider than its place, and is scrolled sideways.
+Drag the edge of a dock to give it more room.
+
+Under the list are panels that fold, as the outline of methods in the Script editor does:
+
+- **Game conversations** finds a conversation of the game: see [Find the conversation](conversations-and-dialog.md#the-games-conversations-in-the-forge-tab).
+  Beside a script, the blocks or the texts it is folded until you open it.
+- **Asks the player to allow** is there while a script is chosen: see [Scripts](scripts.md).
+
+## After a Build
+
+Godot's **Build** button puts the code of a plugin in again while the editor is open.
+Forge writes what you typed, takes its docks and tabs down, and puts them up again with the same documents open.
+What a dock had chosen or searched for is empty again.
+A Build may write a few red lines to Output about "a custom script" or "variable to bytes".
+Godot tries to keep a copy of controls that Forge then makes anew; nothing is lost.
+
+A project of an earlier Forge had **Dialog** and **Scripts** tabs, and the second was a plugin of its own, `ocarina_forge_scripts`.
+A refresh of the addon takes it out of the project, and out of the project's list of plugins; your own plugins stay in that list.
+
+Code: `ForgeWorkspace.cs` (the tab), `ForgeStartPage.cs`, `Forge.Project/OpenDocuments.cs` (which are open), `OcarinaPlugin.cs` and `OcarinaPlugin.Rebuild.cs` (a Build).
+Tests: `OpenDocumentsTests.cs`, and `ForgeTabTests.cs`, which opens, closes, renames and deletes documents in a headless editor, starts it again, and builds the addon twice while the editor runs.
+
+## Editor docks
 
 Forge has three docks:
 
@@ -49,7 +106,7 @@ The picture and name follow the mouse, but the model itself is not shown in the 
 
 ## Features of Godot that are hidden
 
-Longshot's game runs none of Godot, so Forge hides what cannot work with it, using an **editor feature profile** named *Ocarina Forge*: **Script** (GDScript and C# never run in the game; write TypeScript in the Scripts tab), **Game** (it runs the project in Godot, not Longshot's game; Forge has no bridge to Longshot's game (its docs mention a control bridge in dev mode, which Forge does not use), so the game is not played from the editor) and **Asset Store** (nothing there is made for the game).
+Longshot's game runs none of Godot, so Forge hides what cannot work with it, using an **editor feature profile** named *Ocarina Forge*: **Script** (GDScript and C# never run in the game; write TypeScript in the Forge tab), **Game** (it runs the project in Godot, not Longshot's game; Forge has no bridge to Longshot's game (its docs mention a control bridge in dev mode, which Forge does not use), so the game is not played from the editor) and **Asset Store** (nothing there is made for the game).
 The Play buttons stay, and the 2D and 3D views are untouched.
 A checkbox in the Ocarina Forge dock, **Hide Script, Game and Asset Store**, turns it off for the project.
 
@@ -84,9 +141,9 @@ Seen in Godot 4.7.2 while making it:
 
 ## The editors' design language
 
-Every editor of the Forge plugins (Blocks, Dialog and its Game texts page, Scripts, Character, the dock) follows one design language, set from the owner's mockup of the Blocks tab: [docs/research/editor-design-language.md](../research/editor-design-language.md) (tokens, building blocks, how each editor maps onto them, how it follows Godot's theme).
+Every editor of the Forge plugins (Blocks, conversations, Game texts, scripts, Character, the dock) follows one design language, set from the owner's mockup of Blocks: [docs/research/editor-design-language.md](../research/editor-design-language.md) (tokens, building blocks, how each editor maps onto them, how it follows Godot's theme).
 The pieces are built once in `addons/ocarina_forge/ForgeUi.cs`, which the other addons use (all addons compile into one assembly, and `ocarina_forge` is always copied): `ForgeUi` (colour, spacing and icon tokens read from the editor theme and `EditorScale`, with plain fallbacks outside the editor), `ForgeButton` (primary, secondary, icon, danger), `ForgeBadge` (icon, word and tooltip: Proven, Documented, Preview, error, saved), `ForgeCard` (a name, editable or fixed, a badge and icon-button actions, a body of rows), `ForgeRow` (a coloured icon and word, then a first and a second column, with the thin line joining rows), `ForgeFooter` (the save state on the left, the controls on the right), `ForgePanel` (a title with tools, a body, a footer) and `ForgeError` (an inline error).
 Icons are Godot's own (`GetEditorTheme().GetIcon(name, "EditorIcons")`), colours its theme colours, sizes times `GetEditorScale()`.
 **Using it:** an editor builds its controls through these pieces and does not set colours or pixel sizes itself.
-Moved over so far: Blocks (all of it), Scripts (cards for the permissions and the builder, button kinds, a footer that says Autosaved or Unsaved changes), Character (each section of a character is a card), Dialog (the flow's cards are shared cards with a kind icon and a Game / yours badge, the + points are icon buttons, the side column, the lists and the top bar are cards and bars, a footer; drawing in `DialogWorkspace.Look.cs`) the Flags dock (button kinds), and Game texts (built on them: cards for the game's text and yours, a footer).
+Moved over so far: Blocks (all of it), scripts (button kinds, a footer that says Autosaved or Unsaved changes), Character (each section of a character is a card), conversations (the flow's cards are shared cards with a kind icon and a Game / yours badge, the + points are icon buttons, the side column, the lists and the top bar are cards and bars, a footer; drawing in `DialogWorkspace.Look.cs`) the Flags dock (button kinds), and Game texts (built on them: cards for the game's text and yours, a footer).
 The node names a test can rely on: `Row<n>` (a block's card), `CardName`, `Badge`, `Up`, `Down`, `Delete`, `When`/`If`/`Then`, `Undo`, `Redo`, `AddRow`, `Footer`, `Convert`.

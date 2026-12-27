@@ -2,7 +2,7 @@
 
 ### The Character tab
 
-A **Character** tab beside 2D, 3D, Script, Dialog and Scripts outlines what one character of the game can do, in one place.
+A **Character** tab beside 2D, 3D and Forge outlines what one character of the game can do, in one place.
 It is read only: each section links to the tab that edits it.
 It is a plugin of its own, `addons/ocarina_forge_characters` (a plugin has one main screen); Ocarina Forge's plugin switches it on in a project that lacks it, and a refresh of the addon copies it.
 A project with no maps (a models-only project) has no tab.
@@ -10,8 +10,8 @@ A project with no maps (a models-only project) has no tab.
 - **List:** every person (`Npc_`, `Shop_`), enemy and animal that some map of the dump places, found by reading the placements of every map once (about 2 seconds for the full game, off the editor's thread).
   Filter by name or by kind.
 - **Maps:** each map that places the character, its age (child, adult, shared) and how many times.
-- **Dialog:** the conversations the game starts for it (the same lookup as the Dialog tab's "Talks of the selected character": its schedule's events, and the flow of its own name), when each starts, how many lines it says, and the first lines in English in the order they are said.
-  **Open in Dialog** shows the conversation in the Dialog tab.
+- **Dialog:** the conversations the game starts for it (the same lookup as **Selected actor** in the [Forge tab](conversations-and-dialog.md#the-games-conversations-in-the-forge-tab): its schedule's events, and the flow of its own name), when each starts, how many lines it says, and the first lines in English in the order they are said.
+  **Open conversation** shows it in the Forge tab.
   A conversation your project changes (`mod/flows`) says so.
 - **Behaviour:** what the dump says the actor does besides talking: the behaviour trees (AINB files) its components name (main action, special action, brain, utility) and the ones its pack carries (event actions, modules, action sequences).
   Each tree folds open to show where it can start (its commands: for a person Wait, Walk, Sleep, Turn, Talk and so on), a count of what its nodes do in plain words ("one shot: set non struct game data bool") and the flags and numbers it names.
@@ -34,11 +34,11 @@ A project with no maps (a models-only project) has no tab.
   It makes a script of its own in the mod, `mod/src/hook-<flag>.ts`, which listens with `flagChanged.on(fn, { flag })` (guarded by `flags.has`, and asked again at each map load, since the game's flags exist only after the first map) and calls a `react(previous, value)` function that logs the change: replace its body with what should happen.
   `main.ts` gets one `import` line for it (and is made when the mod has none); `state.read` is ticked.
   A hook that exists is shown, never overwritten, so a script you changed is safe.
-  The Scripts tab opens on it.
+  It opens in the Forge tab.
   The game's own flags were heard in the game for the Kokiri shop (`Shop_IsUpdatableStockNumDisplay`, `Shop_SelectItemIndex`, `Shop_SelectItemPrice`) and `PlayerStatus.*`; another name may not be one the game's flag table has, in which case the hook only waits (and `flags.has` says so).
   It reads the flag; it does not change the tree.
-- **React with a block:** the button beside it adds a rule for the flag to the mod's [Blocks](scripts.md#the-scripts-tab) and shows it in the Scripts tab.
-- **Scripts:** the lines of `mod/src` that name the character or one of its flows as a whole word (at most 60), each a link that opens the file at that line in the Scripts tab.
+- **React with a block:** the button beside it adds a rule for the flag to the mod's [Blocks](blocks.md) and shows it in the Forge tab.
+- **Scripts:** the lines of `mod/src` that name the character or one of its flows as a whole word (at most 60), each a link that opens the file at that line in the Forge tab.
   It is a text search, so a script that reaches the character another way (by a prefix, say) is not listed.
 - **Animations:** the clips of its model, as the importer reads them (the model's own and the animation files the actor names), with length in frames and seconds at the game's 60 frames a second, and whether the clip loops; a filter box narrows the list.
   **Play in Godot's animation editor** (and double-clicking a clip) opens the actor's model scene (`res://models/<actor>/<actor>.tscn`, which exists when a map of the project places the actor) and selects its AnimationPlayer, so the editor's own Animation panel plays the clip; Forge draws no player of its own.
@@ -170,7 +170,7 @@ They are made with Godot's own animation tools; Forge adds only what Godot lacks
 The list shows each clip's length, whether it loops, and two marks: **not a clip the game plays** (it is left out of the mod) and **from the game's** (not to share).
 
 **In an export** (a current build's mods folder), for each actor with clips: Forge rebuilds the actor's skeleton in the game's bone names and rest pose (read from the dump, mapped from the Godot names by their place), keeps each clip's bone tracks, and writes them with Godot's glTF exporter.
-Longshot's builder (`mod anim`, the one the Scripts tab uses, or one Forge finds that has the command) writes the game's animation files from that glTF: `anims/<actor>.loop.anim.bfres` for the looping clips and `anims/<actor>.anim.bfres` for the rest.
+Longshot's builder (`mod anim`, the one the check of scripts uses, or one Forge finds that has the command) writes the game's animation files from that glTF: `anims/<actor>.loop.anim.bfres` for the looping clips and `anims/<actor>.anim.bfres` for the rest.
 The file holds only your curves and bone names.
 Forge reads each file back and warns of a clip or a bone it lacks.
 Forge marks each bone of the file whose rotation is a quaternion (bit `0x00100000`; `ActorAnimations.MarkQuaternions`), which Longshot's `mod anim` leaves out until MagicBeanDev/Longshot#4344: without it the game reads the rotations as Euler angles and the character tips over.

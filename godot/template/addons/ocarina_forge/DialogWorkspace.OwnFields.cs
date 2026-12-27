@@ -5,7 +5,7 @@ using OcarinaForge.Project;
 namespace OcarinaForge.Generated;
 
 /// <summary>
-/// The fields of an own conversation on the right of the Dialog tab: those of the chosen step, and those of the conversation
+/// The fields of an own conversation on the right of the Forge tab: those of the chosen step, and those of the conversation
 /// itself (who says it, and where it can start). What is wrong is said beside them while they are typed in.
 /// </summary>
 public partial class DialogWorkspace

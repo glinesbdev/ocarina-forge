@@ -23,7 +23,7 @@ That takes seconds, or minutes when models have to be read, and the line below t
 - **A shot moved in another way** (a 3D Position Track, a node over it) is taken too, frame by frame, when its scene is open as it is saved.
 - **What stays in the scene:** who is where, what they play, when a shot begins and the lines.
   A note says so when one of them was changed.
-  The game's words are changed under [Game texts](game-texts.md#game-texts-a-page-of-the-dialog-tab).
+  The game's words are changed under [Game texts](game-texts.md#game-texts).
   A shot that the game shows twice has one set of keys, and is changed where it is first.
 - **Kept** in `mod/.game-cutscenes/<name>.json` as the scene is saved: only the keys that are other than the game's, and the frames of those taken out.
   It can be shared and committed.

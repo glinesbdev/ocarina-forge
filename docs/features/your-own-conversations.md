@@ -10,7 +10,7 @@ To change what the game's own conversations say instead, see [Conversations and 
 
 ## Make one
 
-1. Open the **Dialog** tab and press **New conversation...**, at the top of the left side.
+1. Open the [**Forge** tab](editor.md#the-forge-tab) and press **New conversation...**, on its start page or in its **File** menu.
    In FileSystem it is **Create New > Conversation...** in the menu of a folder.
 2. Give it a name and press **Create**.
    It begins with one line and opens as cards, as the game's conversations do.
@@ -18,9 +18,8 @@ To change what the game's own conversations say instead, see [Conversations and 
 3. Click a card, and change what it says or does on the right.
 4. Press the **+** where something should come, and choose what.
 
-**Your conversations** on the left lists them, before the game's.
-One whose file cannot be read has a red mark there, and its tooltip says why: it is not in the mod until that is put right.
-A double click on the file opens it there too.
+They are all in `mod/talks` in FileSystem, and a double click opens one.
+One whose file cannot be read has a red mark in the list of open documents, and its tooltip says why: it is not in the mod until that is put right.
 
 | Step | What it does |
 | --- | --- |
@@ -122,6 +121,7 @@ Forge writes both files again with every change; one you changed yourself stays 
 ## Rename and delete
 
 Both are done in FileSystem; **Show in FileSystem** on the right side goes there.
+**Duplicate**, in the menu of the open documents, makes a copy under another name.
 At a new name, your blocks and the characters of yours that say it follow, and Forge says which it changed.
 A script of yours stays as it is: Forge says which still asks for the old name, and **Put back** undoes the rename, in the blocks and characters too.
 When one is deleted, Forge says what still asks for it, and changes nothing.

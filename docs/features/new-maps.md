@@ -51,7 +51,7 @@ Its placements, its source's and those added to it (a prefab of a dungeon room b
 
 **Its place.**
 A new map starts as its source's place: a copy of `Market_Child` saves as "Hyrule Castle Town", and its area zones are the Market's.
-To make it a place of its own, open the Dialog tab's **Game texts** page, choose **Area names**, and pick the new map's line at the end of the list (`Zz01_ForgeTownTest: (new map) as Hyrule Castle Town`).
+To make it a place of its own, open [**Game texts**](game-texts.md#game-texts) in the Forge tab, choose **Area names**, and pick the new map's line at the end of the list (`Zz01_ForgeTownTest: (new map) as Hyrule Castle Town`).
 Its name is the map's name without its age, so both ages of one place share it.
 The name you type there, in every language or one, is the place's name, and naming it makes the map a place of its own (`place: true` on its entry in `newMaps`; `NewMaps.SetPlace`); **Use the game's text again** makes it its source's place again.
 The next export points the map's `BaseLocation` and the area zones that named its source's place (not others, such as the Temple of Time's door in the Market) at the new place, adds its row to the game's place table (`patches/forge-new-maps-places.json`, a row with no settings) and its name to `LocationMsg/Location` in every language (`patches/forge-texts/<archive>/LocationMsg.Location.places.json`; a language with no name of its own gets the source's).

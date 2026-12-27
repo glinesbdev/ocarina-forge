@@ -6,8 +6,8 @@ namespace OcarinaForge.Generated;
 
 /// <summary>
 /// The Character tab: pick a character of the game and read what it can do in one place. Its animations, the
-/// conversations the game starts for it (with a link into the Dialog tab), the lines of the mod's scripts that name it
-/// (with a link into the Scripts tab), and the maps that place it. Nothing here is edited: each section links to the tab
+/// conversations the game starts for it (with a link into the Forge tab), the lines of the mod's scripts that name it
+/// (with a link there too), and the maps that place it. Nothing here is edited: each section links to the tab
 /// that edits it. The dump is read apart from the editor, so a long read does not stop it.
 /// </summary>
 [Tool]
@@ -246,20 +246,20 @@ public partial class CharacterWorkspace : HSplitContainer, IModFileUser
 
         Section($"Dialog ({profile.Conversations.Count} conversations)");
         if (profile.Conversations.Count == 0)
-            Into.AddChild(Wrapped("The game names no conversation for this character. Search for a flow by name in the Dialog tab."));
+            Into.AddChild(Wrapped("The game names no conversation for this character. Search for one by name in the Forge tab, under Game conversations."));
         foreach (var talk in profile.Conversations) DrawConversation(talk);
 
         Section($"Scripts ({profile.Scripts.Count} places in your mod)");
         if (profile.Scripts.Count == 0)
-            Into.AddChild(Wrapped("No script of your mod names this character or its conversations. The Scripts tab makes one."));
+            Into.AddChild(Wrapped("No script of your mod names this character or its conversations. The Forge tab makes one: New script."));
         foreach (var mention in profile.Scripts)
         {
             var open = new Godot.Button
             {
                 Text = $"{mention.File}:{mention.Line}   {mention.Text}", Flat = true, Alignment = HorizontalAlignment.Left,
-                ClipText = true, TooltipText = "Open in the Scripts tab",
+                ClipText = true, TooltipText = "Open in the Forge tab",
             };
-            open.Pressed += () => OpenIn("Scripts", "OpenScript", mention.File, mention.Line);
+            open.Pressed += () => OpenIn("OpenScript", mention.File, mention.Line);
             Into.AddChild(open);
         }
 
@@ -274,8 +274,8 @@ public partial class CharacterWorkspace : HSplitContainer, IModFileUser
         var bar = new HBoxContainer();
         string title = talk.Talk.Entry.Length > 0 ? $"{talk.Talk.Flow}  {talk.Talk.Entry}" : talk.Talk.Flow;
         bar.AddChild(new Label { Text = title });
-        var open = new Godot.Button { Text = "Open in Dialog" };
-        open.Pressed += () => OpenIn("Dialog", "OpenFlow", talk.Talk.Flow, talk.Talk.Entry);
+        var open = new Godot.Button { Text = "Open conversation" };
+        open.Pressed += () => OpenIn("OpenFlow", talk.Talk.Flow, talk.Talk.Entry);
         bar.AddChild(open);
         if (talk.Changed) bar.AddChild(new Label { Text = "changed by your project" });
         Into.AddChild(bar);
@@ -352,7 +352,7 @@ public partial class CharacterWorkspace : HSplitContainer, IModFileUser
                     var react = new Button
                     {
                         Text = "React in a script",
-                        TooltipText = $"Makes a script in the Scripts tab that runs when the game's flag {item.Name} changes. "
+                        TooltipText = $"Makes a script that runs when the game's flag {item.Name} changes. "
                             + "A script of yours is never changed.",
                     };
                     string flag = item.Name;
@@ -360,7 +360,7 @@ public partial class CharacterWorkspace : HSplitContainer, IModFileUser
                     var block = new Button
                     {
                         Text = "React with a block",
-                        TooltipText = $"Adds a row to the Blocks of the Scripts tab: when the game's flag {item.Name} changes, write to the log. "
+                        TooltipText = $"Adds a row to your mod's Blocks: when the game's flag {item.Name} changes, write to the log. "
                             + "A block is edited as a sentence, and Forge writes the code.",
                     };
                     block.Pressed += () => ReactWithBlock(flag);
@@ -1202,29 +1202,28 @@ public partial class CharacterWorkspace : HSplitContainer, IModFileUser
         CustomMinimumSize = new Vector2(300, 0),
     };
 
-    /// <summary>Adds a row for a flag to the Blocks list and shows the list, in the Scripts tab.</summary>
-    void ReactWithBlock(string flag) => Try(() => OpenIn("Scripts", "AddBlock", flag));
+    /// <summary>Adds a row for a flag to the Blocks list and shows the list, in the Forge tab.</summary>
+    void ReactWithBlock(string flag) => Try(() => OpenIn("AddBlock", flag));
 
-    /// <summary>Makes (or finds) the script that reacts to a flag, and shows it in the Scripts tab.</summary>
+    /// <summary>Makes (or finds) the script that reacts to a flag, and shows it in the Forge tab.</summary>
     void React(string flag) => Try(() =>
     {
         var (name, created) = FlagHooks.Add(_project, flag);
         _status.Text = created ? $"Made {name}: change react() in it. The game runs it when {flag} changes."
             : $"{name} is already there: it is shown, not changed.";
-        OpenIn("Scripts", "OpenScript", name, 0);
+        OpenIn("OpenScript", name, 0);
     });
 
-    /// <summary>Shows another tab of Ocarina Forge and asks it to open something. Does nothing when the tab is not there.</summary>
-    void OpenIn(string tab, string method, params Variant[] what)
+    /// <summary>Shows the Forge tab and asks it to open something. Does nothing when the tab is not there.</summary>
+    void OpenIn(string method, params Variant[] what)
     {
-        var main = EditorInterface.Singleton.GetEditorMainScreen();
-        var target = main.GetChildren().FirstOrDefault(node => node.HasMethod(method));
+        var target = EditorInterface.Singleton.GetEditorMainScreen().GetChildren().FirstOrDefault(node => node.HasMethod(method));
         if (target is null)
         {
-            _status.Text = $"The {tab} tab is not in this project.";
+            _status.Text = $"The {ModFiles.ForgeTab} tab is not in this project.";
             return;
         }
-        EditorInterface.Singleton.SetMainScreenEditor(tab);
+        EditorInterface.Singleton.SetMainScreenEditor(ModFiles.ForgeTab);
         target.Call(method, what);
     }
 }

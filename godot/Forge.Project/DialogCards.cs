@@ -2,7 +2,7 @@ using OcarinaForge.Import;
 
 namespace OcarinaForge.Project;
 
-/// <summary>What a card of the Dialog tab shows.</summary>
+/// <summary>What a card of the Forge tab shows.</summary>
 public enum CardKind
 {
     /// <summary>A line a character says.</summary>

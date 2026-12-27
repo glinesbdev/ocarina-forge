@@ -248,7 +248,7 @@ internal static class AnimationExport
             if (builder.Length == 0)
             {
                 warnings.Add($"{shown}: Longshot's builder with {ActorAnimations.Command} was not found, so these clips are left out. "
-                    + "Set it on the Scripts tab.");
+                    + "Set it in Editor > Editor Settings > Ocarina Forge.");
                 continue;
             }
             var notes = new List<string>();
@@ -313,7 +313,7 @@ internal static class AnimationExport
                     // (mod anim before MagicBeanDev/Longshot#4341 refuses a file past 64 KiB: a few seconds of a body's clips)
                     string hint = said.Contains("too large", StringComparison.Ordinal)
                         ? " Longshot's builders before MagicBeanDev/Longshot#4341 (merged 2026-12-20) write no animation file "
-                            + "past 64 KiB: use a newer one (the Scripts tab's builder), or make the clips shorter."
+                            + "past 64 KiB: use a newer one (Editor > Editor Settings > Ocarina Forge), or make the clips shorter."
                         : "";
                     warnings.Add($"{shown}: Longshot's builder did not write {path}, so {string.Join(", ", clips.Select(c => c.Name))} "
                         + $"{(clips.Count == 1 ? "is" : "are")} left out. It said: {said}{hint}");

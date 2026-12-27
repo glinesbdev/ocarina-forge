@@ -143,7 +143,7 @@ public sealed class DockHeightTests : IDisposable
         		fail("a wide window does not name the tabs: %s" % [clipped.call()])
         	await resize(Vector2i(1280, 720))
         	# The editor's top row fits: Forge's tabs show their pictures there, and are still found by name.
-        	if tabs.get_parent().get_combined_minimum_size().x > 1280 or clipped.call() != ["Dialog", "Scripts", "Character", "Cutscenes"]:
+        	if tabs.get_parent().get_combined_minimum_size().x > 1280 or clipped.call() != ["Forge", "Character", "Cutscenes"]:
         		fail("the top row is %d wide, with %s as pictures" % [tabs.get_parent().get_combined_minimum_size().x, clipped.call()])
         	for title in DOCKS:
         		columns[title].current_tab = tab_of(title)

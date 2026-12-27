@@ -252,7 +252,11 @@ public partial class CutscenesWorkspace : HSplitContainer, IModFileUser
     static void FillIn() => Callable.From(() => EditorInterface.Singleton.SetMainScreenEditor(CutscenesPlugin.TabName)).CallDeferred();
 
     /// <summary>Looks for the Animation panel's + button, to offer there what a cutscene can do.</summary>
-    void OfferInPanel() => (_menu ??= new CutsceneTrackMenu(Offers)).Attach();
+    void OfferInPanel()
+    {
+        if (_menu is null) AddChild(_menu = new CutsceneTrackMenu { Name = "TrackMenu", Offers = Offers });
+        _menu.Attach();
+    }
 
     public override void _ExitTree()
     {

@@ -38,7 +38,7 @@
   Longshot's fake game does not show what a message or a journey does: that they are asked for as Longshot wants is checked, and no more.
   Navi and the message need Longshot v4.2.0.
 - **Blocks: your own conversations** (**Preview**; [what a game showed](blocks.md)).
-  They are those you make in the [Dialog tab](your-own-conversations.md); the game's own are not told of here.
+  They are those you make in the [Forge tab](your-own-conversations.md); the game's own are not told of here.
   - **When a conversation begins** / **ends** [one from the list, or **any conversation**]: whoever says it, and also one that starts by itself.
     **Which conversation** can be tested, `{talk}` writes its name, and at the end `{cutscene}` is the cutscene that follows, or `none`.
     One that a new map cuts short does not say that it ended.
@@ -143,9 +143,9 @@
 - **Blocks: every game flag, and the palette from Longshot's API.**
   The flag box of a row is a searchable list: type and it shows the flags whose name holds the text, each as `name [kind · group]` (kinds `bool`, `int`, `enum`, and others of the game's list in grey as not tried; groups `game`, a struct such as `PlayerStatus`, and `this mod`), the mod's own flags first.
   Any other name can still be typed: the row says in amber that it is not among the flags Forge found names for (a warning, the code is still made, and a flag the game does not have is refused when the mod starts listening, which the log says).
-  **Every game flag can be listened to from any map**: the game's flags are one global table, not one per map (a name the game does not have is refused once the game's flags exist, after the first map); the Dialog tab's list is only the flags the open map's conversations use.
+  **Every game flag can be listened to from any map**: the game's flags are one global table, not one per map (a name the game does not have is refused once the game's flags exist, after the first map); a conversation's list is only the flags the open map's conversations use.
   **What "every" is:** the dump's `GameData/GameDataList` holds only the *hash* of each name, 14,997 flags with a 32-bit hash (11,292 bool, 1,259 int, 884 bool expressions, 874 structs, 156 int arrays, 130 enums, 97 uint, 89 float, 54 text, and smaller parts), plus 11,657 bools with a 64-bit key that have no name in any file.
   Forge offers the names it can *find* in the dump (event flows, behaviour trees of every actor and the shared AI pack, map placements, schedules) whose hash is in the list: **3,126 of the 14,997** on the real dump (2,446 bool, 158 int, 14 enum...), read in about 4 seconds in the background, plus the documented struct paths read from Longshot's types (`PlayerStatus.Life`, `PlayerStatus.MaxLife`, `PlayerStatus.CurrentRupee`) and the mod's own flags.
   The rest have no name to offer: Longshot ships its own name list game-side.
-  The palette is read from the builder's `longshot.d.ts` (a list under the rows, "Blocks from Longshot's API", each with the permission its tag names, `[Preview]` where the API says so, `[Proven]` for what ran, and "not buildable yet" for what the editor cannot compile yet; the toggle **Show Preview blocks** is on by default).
+  The palette is read from the builder's `longshot.d.ts` (a list under the rows, **What Longshot's API offers**, folded until you open it, each with the permission its tag names, `[Preview]` where the API says so, `[Proven]` for what ran, and "not buildable yet" for what the editor cannot compile yet; the toggle **Show Preview blocks** is on by default).
   With no builder the palette is the three built-in blocks and says why.

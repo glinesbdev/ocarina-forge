@@ -5,7 +5,7 @@ To make one of your own, with questions and answers, see [Your own conversations
 
 ### Conversations
 
-The [**Dialog** tab](#the-dialog-tab) adds and replaces a character's lines, and has a conversation check and set your [flags](flags.md#flags).
+The [**Forge** tab](#the-games-conversations-in-the-forge-tab) adds and replaces a character's lines, and has a conversation check and set your [flags](flags.md#flags).
 The export writes Longshot patches, so the mod holds your lines and the names of the game's steps, and nothing of the game's files.
 An earlier Forge also had a **Talk** dock for this: the tab reads and writes the same files, so changes made there are kept, and a rebuild or a refresh of the addon takes the dock away.
 
@@ -82,22 +82,25 @@ Patches of these shapes were applied by Longshot's own code outside the game to 
 A mod made with that dock was played on 2026-12-01 and reported as working: while a project flag is off, a character says a new line, switches the flag on, and ends the talk ([the notes](../formats/event-flows.md#adding-and-replacing-lines-by-patch)).
 A game's step that runs after a change, several changes at once, and the other forms have not been tried in the game.
 
-### The Dialog tab
+### The game's conversations in the Forge tab
 
-A **Dialog** tab sits in the editor's top row beside 2D, 3D, Script, and Game (projects made with game data only).
+A conversation of the game opens in the [**Forge** tab](editor.md#the-forge-tab) (projects made with game data only).
 It shows one entry point of a game conversation as cards instead of a list: each step below the one before it, a question split into a lane for each answer ("Yes, it is on" and "No, it is off" for a flag check), a step several routes reach shown once with a "Goes on at ..." link from the others (**double-click the link** to select that step and scroll it into view, opening the fold it is in), and runs of steps that are not lines (camera, animation, waiting) folded into one "N game steps" card.
-Game cards are locked and show the game's own line, read from the dump when the tab opens and never saved.
+Game cards are locked and show the game's own line, read from the dump when it opens and never saved.
 A card shows how many changes the project has there; clicking one shows its step name and the entry points that reach it on the right.
 
-**Characters in the open map** is at the top of the left side.
-As the tab is shown, Forge looks at the actors of the scene open in the editor (a map, or its Actors scene), works out which of the game's actors each is, and lists those that have a conversation (several of one kind show as "x3", and the tooltip names them).
+**Find it** under **Game conversations**, on the left below the open documents.
+Search it by the name of its flow, press **My changes** for those you changed, or **Selected actor** for those of what is selected in the scene.
+
+**Characters** in the same place lists who is in the open map.
+As the panel is shown, Forge looks at the actors of the scene open in the editor (a map, or its Actors scene), works out which of the game's actors each is, and lists those that have a conversation (several of one kind show as "x3", and the tooltip names them).
 Choosing one lists its conversations and opens the first.
 The schedules are read in the background, so the editor stays usable; the list is made again when another scene is open, or with **Look in the open map again** (after adding or removing actors).
 A character the game starts no conversation for, or whose conversation is not in its schedule, is not listed; search for its flow by name.
 
-**Your conversations**, first on the left, are [the ones you make yourself](your-own-conversations.md); they open in the same cards.
+[The ones you make yourself](your-own-conversations.md) open in the same cards.
 
-Choose a conversation on the left (a character of the map, the selected character's, a search by flow name, or **My changes**) and the entry it starts at from the top.
+Choose the entry the conversation starts at from the top.
 **Changing a line or setting a flag.**
 A **+** above a game step asks for **A line of text**, **A flag to set**, or **A text balloon**.
 **Also set a flag**, under a line's text, has the same change set flags too.
@@ -139,9 +142,9 @@ It adds a change of yours in place of the game's step that sets the same flag th
 A step that already has a change that always happens takes no second one: set that change's **After it** to "In place of the game's step".
 A game step cannot be skipped without setting something, since a change must say a line or set a flag.
 
-Not in the tab yet for the game's conversations: number flags, new questions, and changing a game line in place (a change is added before it; use **After it: in place of the game's step** to replace).
+Not there yet for the game's conversations: number flags, new questions, and changing a game line in place (a change is added before it; use **After it: in place of the game's step** to replace).
 There is no "play from here": Longshot cannot reload a mod in a running game.
 The design is in [dialogue-editors.md](../research/dialogue-editors.md#design-draft-the-dialog-tab-2026-12-01-for-review-nothing-built).
 
-Code: `Forge.Project/DialogCards.cs` (the cards) and `DialogEditing.cs` (adding, replacing, moving, and checking changes), no Godot types; addon `DialogWorkspace.cs` and `DialogWorkspace.Editing.cs`, `OcarinaPlugin.cs` (`_HasMainScreen`).
-Tests: `DialogCardsTests.cs`, `DialogEditingTests.cs`, and `DialogWorkspaceTests.cs`, which opens the tab in a headless editor, adds and changes a line, and undoes and redoes it.
+Code: `Forge.Project/DialogCards.cs` (the cards) and `DialogEditing.cs` (adding, replacing, moving, and checking changes), no Godot types; addon `DialogWorkspace.cs` and `DialogWorkspace.Editing.cs`, `DialogWorkspace.Finder.cs` (the search on the left).
+Tests: `DialogCardsTests.cs`, `DialogEditingTests.cs`, and `DialogWorkspaceTests.cs`, which opens one in a headless editor, adds and changes a line, and undoes and redoes it.

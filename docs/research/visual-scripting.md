@@ -1,5 +1,7 @@
 # Visual scripting in the Character tab: a design (2026-12-02)
 
+The Dialog and Scripts tabs named here are one [Forge tab](../features/editor.md#the-forge-tab) now.
+
 Status: **design only, nothing built.** Written for the owner's ask: people who do not code should make mod behaviour
 with blocks, built into the Character tab, so they see what an actor does and change it. Read from Longshot's
 `longshot-mod-api-next` docs and from the types the builder itself writes (`longshot-builder mod types`). No Longshot

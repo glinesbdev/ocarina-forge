@@ -140,7 +140,7 @@ Replacing a line is a texts patch `set` on its label in `EventFlowMsg/NaviChat.m
 
 Read on 2026-12-02 from the generated `events/Npc_Kokiri_013_Child.cs`: the short "Near" line a character shows over their head is the flow action `Npc_EventStarter.EventTriggerBalloonMessage` (parameters `IsChallenge` false, `DisplayFrame` 180, `IsIgnoreDisplayKeepDepth` false, `IsDisplayInTerror` false, `NotOverriddenByInterestBalloon` false, `MessageID` `EventFlowMsg/<flow>:Near_01`), not `EventTalk`, which opens the dialog box.
 Its steps end the flow (`Next` -1).
-Forge's Dialog tab adds one as a patch `action` step with a new label in a texts patch; whether the game shows a balloon step that Longshot added, and what it does when the step is followed by a talk step, **has not been tried**.
+Forge adds one as a patch `action` step with a new label in a texts patch; whether the game shows a balloon step that Longshot added, and what it does when the step is followed by a talk step, **has not been tried**.
 
 ### Sizes and shapes seen
 

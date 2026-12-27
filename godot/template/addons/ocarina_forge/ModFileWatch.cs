@@ -22,7 +22,7 @@ internal interface IModFileUser
 /// FileSystem until then, and Godot would hold on to an old copy of one it has open.
 /// </summary>
 [Tool]
-internal partial class ModFileWatch : Node
+internal partial class ModFileWatch : Node, ISerializationListener
 {
     /// <summary>The group of the editors that have files of the mod open. (A rebuild of the scripts keeps it, unlike an event.)</summary>
     public const string Group = "forge_mod_files";
@@ -57,7 +57,12 @@ internal partial class ModFileWatch : Node
     // ---- what the rows in the Inspector change (FileSettings)
 
     /// <summary>The files changed there, each as the last change, undo or redo left it.</summary>
-    readonly Dictionary<string, string> _put = new(StringComparer.Ordinal);
+    Godot.Collections.Dictionary<string, string> _put = [];
+
+    // A build keeps this node, for the steps to undo that are its, and what is above of Godot's kind. The files are looked at as at the start.
+    public void OnBeforeSerialize() { }
+
+    public void OnAfterDeserialize() => _first = true;
 
     /// <summary>A change of the author's in the Inspector left a file with this text.</summary>
     internal void Keep(string path, string text) => _put[path] = text;

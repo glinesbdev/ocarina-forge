@@ -180,12 +180,19 @@ public partial class BlocksPanel : HSplitContainer
             + (refreshed ? "\nThe script was made by another version of Forge, so it was written again from these blocks. Export the mod to play it." : "");
     });
 
+    /// <summary>Whether they were read.</summary>
+    public bool Loaded => _project.Length > 0;
+
     /// <summary>Reads the blocks again when their file is not what is shown: a cutscene they play was given another name.</summary>
     public void Reload(string project) => Try(() =>
     {
         var file = Blocks.Read(project);
         if (Blocks.Serialize(file.Rows, file.AllRules, file.AllTunings) != Blocks.Serialize(_rows, _rules, _tunings)) Load(project);
-        else Rewarn();
+        else
+        {
+            _data.Load(project);
+            Rewarn();
+        }
     });
 
     /// <summary>
@@ -311,7 +318,7 @@ public partial class BlocksPanel : HSplitContainer
         _undone.Clear();
         Rebuild();
         ShowCode(Blocks.Compile(_rows, _rules, BlockProject.Of(_project)));
-        _status.Text = $"Made src/{name} from the blocks and took the blocks away. It is your script now: the Scripts tab edits it. "
+        _status.Text = $"Made src/{name} from the blocks and took the blocks away. It is your script now: open it in FileSystem. "
             + $"The blocks are kept in mod/.blocks/main.json.bak.";
         _undo.Disabled = _redo.Disabled = true;
         Written?.Invoke();

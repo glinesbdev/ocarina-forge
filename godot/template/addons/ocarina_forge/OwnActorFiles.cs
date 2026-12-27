@@ -35,17 +35,17 @@ internal partial class OwnActorFiles : Node, ISerializationListener
     public override void _EnterTree()
     {
         AddToGroup(Group);
+        Connect();
+    }
+
+    void Connect()
+    {
         if (_ask.GetParent() is null)
         {
             AddChild(_ask);
             _out.Pressed += TakeOutAsked;
             _ask.GetOkButton().GetParent().AddChild(_out);
         }
-        Connect();
-    }
-
-    void Connect()
-    {
         var dock = EditorInterface.Singleton.GetFileSystemDock();
         dock.FolderRemoved += Removed;
         dock.FileRemoved += RemovedFile;
@@ -71,7 +71,14 @@ internal partial class OwnActorFiles : Node, ISerializationListener
 
     public override void _ExitTree() => Disconnect();
 
-    public void OnBeforeSerialize() { if (IsInsideTree()) Disconnect(); }
+    // (this node stays through a build, for the steps to undo that are its, and makes its question anew)
+    public void OnBeforeSerialize()
+    {
+        if (!IsInsideTree()) return;
+        Disconnect();
+        RemoveChild(_ask);
+        _ask.Free();
+    }
 
     public void OnAfterDeserialize() => Callable.From(() => { if (IsInsideTree()) Connect(); }).CallDeferred();
 

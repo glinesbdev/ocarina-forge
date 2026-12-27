@@ -87,9 +87,12 @@ public sealed class ModFilesDockTests : IDisposable
         File.WriteAllText(shell, settings.Replace(last, last + ", \"res://addons/files_check/plugin.cfg\""));
     }
 
-    /// <summary>What Godot or an add-on complained of, without what every headless editor says.</summary>
+    /// <summary>
+    /// What Godot or an add-on complained of, without what every headless editor says. Now and then Godot's last words, when
+    /// all is written and it closes, are that it was asked for an object it no longer has ("slot_max"): it says no more than that.
+    /// </summary>
     static string[] Errors(string log) => [.. log.Split('\n').Where(line => line.StartsWith("ERROR", StringComparison.Ordinal)
-        && !line.Contains("RID allocations of type", StringComparison.Ordinal)
+        && !line.Contains("RID allocations of type", StringComparison.Ordinal) && !line.Contains("\"slot >= slot_max\" is true", StringComparison.Ordinal)
         || line.Contains("Exception", StringComparison.Ordinal)).Select(line => line.Trim()).Distinct()];
 
     [GodotFact]
@@ -304,9 +307,14 @@ public sealed class ModFilesDockTests : IDisposable
         func listed(path):
         	return EditorInterface.get_resource_filesystem().get_file_type(path) != ""
 
+        # The part of the editor that is shown, and in the Forge tab the editor of the document.
         func screen():
         	for node in EditorInterface.get_editor_main_screen().get_children():
         		if node is Control and node.visible:
+        			if node.name == "Forge":
+        				for page in node.get_node("View/Pages").get_children():
+        					if page.visible:
+        						return str(page.name)
         			return str(node.name)
         	return ""
 
@@ -338,6 +346,11 @@ public sealed class ModFilesDockTests : IDisposable
         	if not await choose(path):
         		return
         	var at = tree().get_global_transform_with_canvas() * tree().get_item_area_rect(item(path), 0).get_center()
+        	# (a message of Godot's may lie over the dock in so small a window, and goes by itself)
+        	for i in 100:
+        		if not walk(EditorInterface.get_editor_toaster()).any(func(node): return node is PanelContainer and node.is_visible_in_tree() and node.get_global_rect().has_point(at)):
+        			break
+        		await get_tree().create_timer(0.1).timeout
         	for step in [[true, false], [false, false], [true, true], [false, false]]:
         		var event = InputEventMouseButton.new()
         		event.button_index = MOUSE_BUTTON_LEFT
@@ -509,9 +522,7 @@ public sealed class ModFilesDockTests : IDisposable
         	return null
 
         func scripts_tab():
-        	for node in EditorInterface.get_editor_main_screen().get_children():
-        		if node.has_method("OpenScript"):
-        			return node
+        	return EditorInterface.get_editor_main_screen().get_node("Forge/View/Pages/ScriptsWorkspace")
 
         func code():
         	for node in walk(scripts_tab()):
@@ -911,10 +922,7 @@ public sealed class ModFilesDockTests : IDisposable
         		fail("the Inspector does not say \"%s\" of %s" % [inspector, path])
 
         func run():
-        	var scripts = ""
-        	for node in EditorInterface.get_editor_main_screen().get_children():
-        		if node.has_method("OpenScript"):
-        			scripts = str(node.name)
+        	var scripts = "ScriptsWorkspace"
         	# (what the summaries hide is there for anything else)
         	EditorInterface.edit_node(EditorInterface.get_edited_scene_root())
         	await wait(10)
@@ -932,7 +940,7 @@ public sealed class ModFilesDockTests : IDisposable
         		["res://mod/flows/Test_Talk.edit.json", "Dialog", "Test_Talk", "1 text written over", "conversation"],
         		["res://mod/src/main.ts", scripts, "main.ts  (the game starts here)", "starts your mod's scripts here", "script"],
         		["res://mod/src/door.ts", scripts, "door.ts", "Imported by src/main.ts", "script"],
-        		["res://mod/src/blocks-main.generated.ts", scripts, "", "(1 rule)", "blocks"],
+        		["res://mod/src/blocks-main.generated.ts", "BlocksPage", "", "(1 rule)", "blocks"],
         		["res://mod/src/cutscenes.generated.ts", "Cutscenes", "", "the mod's cutscenes (1)", "cutscenes"],
         		["res://mod/mod.toml", scripts, "mod/mod.toml", "Your own manifest", "text_file"],
         		["res://mod/README.md", scripts, "mod/README.md", "What each folder here is for", "text_file"],

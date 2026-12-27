@@ -3,7 +3,7 @@ using Xunit;
 
 namespace OcarinaForge.Project.Tests;
 
-/// <summary>Making a quest in FileSystem and the Inspector, and moving it on in the Dialog tab, in a whole editor with the real add-ons.</summary>
+/// <summary>Making a quest in FileSystem and the Inspector, and moving it on in the Forge tab, in a whole editor with the real add-ons.</summary>
 [Collection("Headless editor")]
 [Trait("Area", "Quests")]
 public sealed class OwnQuestEditorTests : IDisposable
@@ -178,8 +178,8 @@ public sealed class OwnQuestEditorTests : IDisposable
         	await noticed()
 
         	# A conversation goes by it and moves it on.
-        	dialog().OpenTalk("Wren")
-        	EditorInterface.set_main_screen_editor("Dialog")
+        	tab().OpenTalk("Wren")
+        	EditorInterface.set_main_screen_editor("Forge")
         	await wait(10)
         	await add("OwnCard1", 2)
         	await pick("GoesBy", "Where one of your quests is")

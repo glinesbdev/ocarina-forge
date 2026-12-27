@@ -14,7 +14,7 @@ public static class OwnTalkUsers
     {
         var users = OwnActors.All(projectDir).Where(actor => actor.Talk == id).Select(actor => $"{OwnActors.Folder}/{actor.Id}/{OwnActors.File}").ToList();
         users.AddRange(Scripts(projectDir, id));
-        try { if (Blocks.NamesTalk(projectDir, id)) users.Add("your blocks (the Blocks tab)"); }
+        try { if (Blocks.NamesTalk(projectDir, id)) users.Add("your blocks (Forge tab)"); }
         catch (InvalidOperationException) { }
         return users;
     }

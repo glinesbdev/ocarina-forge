@@ -39,7 +39,7 @@ public sealed class GameBlocksPanelTests : IDisposable
 
         GodotRun.AddPlugin(project, "more_check", Check.Replace("__MOD__", ModOverlay.Path(project).Replace('\\', '/')));
         string shell = Path.Combine(project, "project.godot");
-        const string scripts = "\"res://addons/ocarina_forge_scripts/plugin.cfg\"";
+        const string scripts = "\"res://addons/ocarina_forge/plugin.cfg\"";
         File.WriteAllText(shell, File.ReadAllText(shell).Replace(scripts, scripts + ", \"res://addons/more_check/plugin.cfg\""));
 
         await GodotRun.Checks(project, "MORE");
@@ -145,12 +145,10 @@ public sealed class GameBlocksPanelTests : IDisposable
 
         func run():
         	await wait(120)
-        	EditorInterface.set_main_screen_editor("Scripts")
+        	EditorInterface.set_main_screen_editor("Forge")
         	await wait()
         	blocks = EditorInterface.get_editor_main_screen().find_child("Blocks", true, false)
-        	for button in EditorInterface.get_editor_main_screen().find_children("*", "Button", true, false):
-        		if button.text == "Blocks":
-        			button.button_pressed = true
+        	EditorInterface.get_editor_main_screen().find_child("OpenBlocks", true, false).pressed.emit()
         	await wait(20)
         	if card() == null:
         		fail("the cards are not shown")
@@ -250,11 +248,7 @@ public sealed class GameBlocksPanelTests : IDisposable
         	if n != 28:
         		fail("there are %d cards" % n)
         	# Read again, the first card shows what was made.
-        	for button in EditorInterface.get_editor_main_screen().find_children("*", "Button", true, false):
-        		if button.text == "Blocks":
-        			button.button_pressed = false
-        			await wait()
-        			button.button_pressed = true
+        	blocks.call("Load", ProjectSettings.globalize_path("res://"))
         	await wait(20)
         	var shown = []
         	for box in card().find_children("*", "LineEdit", true, false):
@@ -291,7 +285,7 @@ public sealed class GameBlocksPanelTests : IDisposable
         	await pick(card(), "TalkList", "none", 2)
         	await choose(card(), "start a conversation")
         	var starts = offers(card(), "TalkList", 3)
-        	if starts != ["Lost    [in KokiriForest_Child]", "Other    [in KokiriForest_Child]", "Alone    [needs \"Can start by itself in\", in the Dialog tab]"]:
+        	if starts != ["Lost    [in KokiriForest_Child]", "Other    [in KokiriForest_Child]", "Alone    [needs \"Can start by itself in\", in the conversation]"]:
         		fail("the conversations offered to start are %s" % [starts])
         	await pick(card(), "TalkList", "Alone", 3)
         	print("MORE talks ", first())

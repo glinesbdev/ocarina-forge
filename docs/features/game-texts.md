@@ -30,7 +30,7 @@ Control tags are kept: `{3:0:010000}` becomes `{tag:3.0:010000}`.
 You can also type Longshot's own forms, such as `{page}` or `{color:highlight}`, which its documentation marks as preview.
 `{{` and `}}` are braces.
 
-As with the Game texts page, a changed line shows after the game is started again.
+As with [Game texts](#game-texts) below, a changed line shows after the game is started again.
 A line is left out, with a warning, when it is empty, fuzzy, not a valid tag or brace, or holds a tab or another control character.
 A line over Longshot's limits (16384 bytes, 255 parameter bytes in a tag), and for an older build a line with a tag or brace, goes into [a copy of its message file](export.md#changes-a-patch-cannot-say); with that turned off, the long one is left out with a warning.
 A line deleted from a file is not removed from the game.
@@ -41,11 +41,9 @@ The `mod-api` branch at `5c1cd9f5b` does.
 The `editor-mod` build `806715ede` does not: from its source, it would show `{tag:...}` as written, so for a `mod.json` mod Forge puts such lines in a copy of the message file instead.
 See [formats.md](../formats/longshot-patches-and-manifest.md#longshot-text-patches).
 
-## Game texts (a page of the Dialog tab)
+## Game texts
 
-**Game texts**, at the top of the Dialog tab's left column, opens a page that writes over the game's own texts: the areas' names (the card shown on entering an area, `LocationMsg/Location`), the screens' fixed texts (`LayoutMsg/<screen>`, such as `GameOver_00`), or any other text of the game.
-**Conversations** goes back.
-It is a page of the Dialog tab rather than a tab of its own because a fifth Forge tab button made the editor too wide for a 1280-pixel window (the right docks were cut off).
+**Game texts**, on the start page and in the **File** menu of the [Forge tab](editor.md#the-forge-tab), writes over the game's own texts: the areas' names (the card shown on entering an area, `LocationMsg/Location`), the screens' fixed texts (`LayoutMsg/<screen>`, such as `GameOver_00`), or any other text of the game.
 It reads the game's text from the dump, so it does not need **Import game text**.
 
 - **The list:** choose **Area names** (the game's, then the project's new maps' places: naming one makes the map a place of its own, see [New maps](new-maps.md#new-maps), "Its place"), **Screen texts** (then a screen), **All texts** (every message file of the language; at most 1,000 are listed, so search to narrow them) or **Changed** (yours).
@@ -56,7 +54,7 @@ It reads the game's text from the dump, so it does not need **Import game text**
   **A language's own text** gives one language a text of its own, which wins over the one for every language; the line under it lists the languages that have one.
   A note says when a text has something Longshot would not take (a `}` that ends no tag, an unknown tag) or is longer than any of the game's texts in that file, so it may not fit.
   **Use the game's text again** takes the label's text out in every language.
-  Typing is kept 0.6 seconds after you stop, when you leave the page or the tab, and when the editor saves.
+  Typing is kept 0.6 seconds after you stop, when you choose another document or leave the tab, and when the editor saves.
 - **Kept in** `mod/texts.json`: the message file, the label, your text and the languages' own texts, nothing of the game's text, so it can be shared and committed.
   Importing the game text again does not touch it.
   When something else changes the file while the page is open, only the texts you typed go over it: see [Changes from outside](mod-in-filesystem.md#changes-from-outside).
@@ -65,7 +63,7 @@ It reads the game's text from the dump, so it does not need **Import game text**
   A text Longshot would refuse is left out with a warning, and so is a label no language has.
   For a `mod.json` build, which shows tags as written, a text with a tag or brace is left out with a warning.
   A text with a line break keeps it; Forge does not split boxes here.
-- **Colours:** the game's text is drawn with its colours (the key-word colour the game gives places and items, such as "Ganondorf's Castle" in a Threads of Time step, in orange-red; its other colours in blue, as the Dialog tab's cards do).
+- **Colours:** the game's text is drawn with its colours (the key-word colour the game gives places and items, such as "Ganondorf's Castle" in a Threads of Time step, in orange-red; its other colours in blue, as a conversation's cards do).
   **Start from the game's text** puts the game's text, with its tags, in the box you last typed in, so you change its words and keep its colours.
   The key-word colour reads `{color:highlight}`...`{/color}` there; the game's other colours and tags stay as Forge's markers (`{0:3:0100}`, `{0:4:}` a new box), which you keep where they are.
   **Key word colour** puts the selected words in that colour.
@@ -85,5 +83,5 @@ It reads the game's text from the dump, so it does not need **Import game text**
   A text for one language only (en_GB in that run) was not looked at, since the game ran in US English.
   `DoCommand_00:Talk` was in the run but not reached.
 
-Code: `Forge.Project/TextEdits.cs` (the file, its export), `GameLines` in `GameFlow.cs` (a language's text, its message files), `ModParts.Dialogue.cs` (export); `addons/ocarina_forge/TextsWorkspace.cs` (the page) and `OcarinaPlugin.cs` (it and the Dialog page share the Dialog tab).
-Tests: `TextEditsTests.cs` and `TextsWorkspaceTests.cs` (a headless editor opens the page from the Dialog tab, renames an area in every language and in one, lists the changed texts and a screen's, puts the game's text back, and goes back to the conversations).
+Code: `Forge.Project/TextEdits.cs` (the file, its export), `GameLines` in `GameFlow.cs` (a language's text, its message files), `ModParts.Dialogue.cs` (export); `addons/ocarina_forge/TextsWorkspace.cs` (the page) in the Forge tab (`ForgeWorkspace.cs`).
+Tests: `TextEditsTests.cs` and `TextsWorkspaceTests.cs` (a headless editor opens it from the start page, renames an area in every language and in one, lists the changed texts and a screen's, puts the game's text back, and closes it).

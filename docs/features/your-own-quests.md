@@ -16,7 +16,7 @@ Conversations and scripts move it on, and a save keeps where it is.
    It is the file `mod/quests/<name>.json`, and it opens in the Inspector.
 3. Write **What has happened** and **What to do next** for each step, and **What the log says** at the end.
    The list of a step moves it up or down, removes it, or adds another one below it.
-4. In the [Dialog tab](your-own-conversations.md), add **A quest to move on** to a conversation, and choose the quest and its step.
+4. In the [Forge tab](your-own-conversations.md), add **A quest to move on** to a conversation, and choose the quest and its step.
 5. Export, and start the game again: it reads its quests only as it starts.
 
 What is missing or does not fit is said in the Inspector, at the step it is about.
@@ -75,7 +75,7 @@ Select it, and choose the flag of the quest under **Condition** in the Inspector
 There is one for "at" each step, one for "at or after" each, and one for "done"; the list names them by the quest's title.
 They are conditions for the game's own conversations as well, and nothing but the quest should set them.
 
-The Dialog tab moves a quest in conversations of your own only.
+The Forge tab moves a quest in conversations of your own only.
 In one of the game's, a flag can be set, and a script can move the quest by it.
 
 ## Rename and delete

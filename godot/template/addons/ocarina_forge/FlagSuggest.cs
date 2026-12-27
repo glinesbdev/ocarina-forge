@@ -79,7 +79,8 @@ public static class FlagSuggest
         box.TextChanged += _ => Show();
         box.FocusEntered += Show;
         box.FocusExited += panel.Hide;
-        box.VisibilityChanged += () => { if (!box.IsVisibleInTree()) panel.Hide(); };
+        // (by its name, without code of ours: at a build the Inspector takes the box away when that code is gone already)
+        box.Connect(CanvasItem.SignalName.VisibilityChanged, new Callable(panel, CanvasItem.MethodName.Hide));
         list.ItemSelected += Pick;
         list.ItemActivated += Pick;
         box.GuiInput += input =>

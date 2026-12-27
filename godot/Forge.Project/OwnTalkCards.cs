@@ -6,7 +6,7 @@ namespace OcarinaForge.Project;
 public sealed record TalkSlot(int After, int Lane = -1);
 
 /// <summary>
-/// An own conversation as the cards the Dialog tab draws a game's with (<see cref="DialogCard"/>): each step one, with the
+/// An own conversation as the cards the Forge tab draws a game's with (<see cref="DialogCard"/>): each step one, with the
 /// step's number, and at the end of each list one that says how it goes on. Before every card there is a place for a new step.
 /// </summary>
 public sealed class OwnTalkCards

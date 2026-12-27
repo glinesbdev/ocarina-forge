@@ -24,7 +24,7 @@ public sealed record OwnText(string File, string Label, string Text = "", IReadO
 }
 
 /// <summary>
-/// The Dialog tab's Game texts page: its changes to the game's own texts, in <c>mod/texts.json</c>: the project's words only, by message file
+/// Game texts in the Forge tab: its changes to the game's own texts, in <c>mod/texts.json</c>: the project's words only, by message file
 /// and label. They are exported as Longshot <c>texts</c> patches that set each existing label in every language that has
 /// it. They do not depend on the imported <c>.po</c> files, so they survive importing the game text again.
 /// </summary>
@@ -326,7 +326,7 @@ public static class TextEdits
                 })));
         }
         foreach (string place in nameless)
-            warnings.Add($"{place}: the new map's place has no name. Give it one on the Dialog tab's Game texts page "
+            warnings.Add($"{place}: the new map's place has no name. Give it one under Game texts in the Forge tab "
                 + "(Area names).");
         if (files.Count > 0) warnings.Add(RestartNote);
         return files;

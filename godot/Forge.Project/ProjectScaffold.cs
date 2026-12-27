@@ -32,6 +32,7 @@ public static class ProjectScaffold
     {
         RenameProjectFile(projectDir);
         CopyTemplate(templateDir, projectDir);
+        RemoveMoved(projectDir);
         CopyLibraries(projectDir);
         ManifestStore.SaveRequest(projectDir, new ProjectRequest { Dump = Path.GetFullPath(dump), Banc = banc,
             ModelsOnly = modelsOnly, ModelPrefix = modelPrefix, SelectedBancs = selectedBancs ?? [] });
@@ -40,14 +41,15 @@ public static class ProjectScaffold
     public static void RefreshAddon(string templateDir, string projectDir)
     {
         RenameProjectFile(projectDir);
-        // The Scripts, Character and Cutscenes tabs are plugins of their own (a plugin has one main screen).
-        foreach (string name in new[] { "ocarina_forge", "ocarina_forge_scripts", "ocarina_forge_characters", "ocarina_forge_cutscenes" })
+        // The Character and Cutscenes tabs are plugins of their own (a plugin has one main screen).
+        foreach (string name in new[] { "ocarina_forge", "ocarina_forge_characters", "ocarina_forge_cutscenes" })
         {
             string addon = Path.Combine("addons", name);
             if (Directory.Exists(Path.Combine(templateDir, addon)))
                 CopyTemplate(Path.Combine(templateDir, addon), Path.Combine(projectDir, addon));
         }
         RemoveMoved(projectDir);
+        SwitchOff(projectDir, FormerAddon);
         AddBuildImport(projectDir);
         CopyLibraries(projectDir);
         ModFiles.Show(projectDir);
@@ -65,9 +67,19 @@ public static class ProjectScaffold
         "addons/ocarina_forge_characters/BlocksPanel.cs",
         // What an actor holds is a section of the Inspector now.
         "addons/ocarina_forge/DropPicker.cs",
-        // The Dialog tab does what the Talk dock did.
+        // The Forge tab does what the Talk dock did.
         "addons/ocarina_forge/ConversationDock.cs",
+        // The Scripts tab was an addon of its own, and is part of the Forge tab now.
+        .. new[]
+        {
+            "BlocksData.cs", "BlocksPalette.cs", "BlocksPanel.cs", "BlocksPanel.Actions.cs", "BlocksPanel.Conditions.cs", "BlocksPanel.More.cs",
+            "BlocksPanel.Names.cs", "BlocksPanel.Rules.cs", "BlocksPanel.Talks.cs", "BlocksPanel.Tunings.cs", "ScriptsPlugin.cs",
+            "ScriptsWorkspace.cs", "plugin.cfg",
+        }.Select(file => $"addons/{FormerAddon}/{file}"),
     ];
+
+    /// <summary>The addon that an earlier Forge had for its Scripts tab.</summary>
+    const string FormerAddon = "ocarina_forge_scripts";
 
     static void RemoveMoved(string projectDir)
     {
@@ -79,6 +91,34 @@ public static class ProjectScaffold
                 RunJournal.Writing(path);
                 File.Delete(path);
             }
+        // (a file of the author's own in it stays, and so does the folder then)
+        string former = Path.Combine(projectDir, "addons", FormerAddon);
+        if (Directory.Exists(former) && !Directory.EnumerateFileSystemEntries(former).Any()) Directory.Delete(former);
+    }
+
+    /// <summary>
+    /// Takes an addon that Forge no longer has out of the project's list of plugins, which a refresh otherwise leaves to the
+    /// author: Godot says at each start that it cannot find it. The other plugins stay, in their order.
+    /// </summary>
+    static void SwitchOff(string projectDir, string addon)
+    {
+        string file = Path.Combine(projectDir, "project.godot"), entry = $"\"res://addons/{addon}/plugin.cfg\"";
+        if (!File.Exists(file)) return;
+        string text = File.ReadAllText(file);
+        int at = text.IndexOf(entry, StringComparison.Ordinal);
+        if (at < 0) return;
+        // With the comma after it, or as the last one the comma before it.
+        int end = at + entry.Length;
+        while (end < text.Length && text[end] == ' ') end++;
+        if (end < text.Length && text[end] == ',')
+            do end++; while (end < text.Length && text[end] == ' ');
+        else
+        {
+            int before = text[..at].TrimEnd().Length - 1;
+            if (text[before] == ',') at = before;
+        }
+        RunJournal.Writing(file);
+        File.WriteAllText(file, text[..at] + text[end..]);
     }
 
     /// <summary>

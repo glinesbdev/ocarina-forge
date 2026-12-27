@@ -61,7 +61,7 @@ public static partial class BlockEvents
     /// <summary>The mod's own conversations (<see cref="TalkBlocks"/>): its own script says it, not an event of the game.</summary>
     static BlockEvent[] Talks()
     {
-        const string any = "any conversation", tip = "One of this mod's conversations: pick one from the list, or make one in the Dialog tab. Empty means any of them.";
+        const string any = "any conversation", tip = "One of this mod's conversations: pick one from the list, or make one in the Forge tab. Empty means any of them.";
         EventField which = new("talk", "e.talk", "which conversation", false, "name", "One of this mod's conversations: pick one from the list.",
             BlockStatus.Preview, "Run in Longshot's fake game, not in a game yet.", Module: "");
         return

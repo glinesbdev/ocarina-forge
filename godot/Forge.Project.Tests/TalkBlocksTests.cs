@@ -87,7 +87,7 @@ public sealed class TalkBlocksTests : IDisposable
         Assert.Contains("no conversation called None, so this rule never runs", Note(When("talk-ends", "None", Say("x"))));
         Assert.Contains("no conversation called None, so it is never open", Note(If(When("saved", "", Say("x")), new BlockCondition("talk", "", "eq", "None"))));
         Assert.Contains("Half is not finished, so it does not start", Note(When("saved", "", Start("Half"))));
-        Assert.Contains("\"Can start by itself in\" in the Dialog tab", Note(When("saved", "", Start("Quiet"))));
+        Assert.Contains("\"Can start by itself in\" in the Forge tab", Note(When("saved", "", Start("Quiet"))));
         // One that only has to be heard needs no map.
         Assert.Empty(Notes(When("talk-ends", "Quiet", Say("x"))));
         Assert.Empty(Notes(When("talk-ends", "", Say("x"))));

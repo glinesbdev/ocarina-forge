@@ -171,7 +171,7 @@ public sealed record ModFileSummary(IReadOnlyList<string> Lines, IReadOnlyList<s
         {
             LongshotManifest.Toml => "Your own manifest. The mod's copy of it also gets what Forge's parts of the mod need; this file is never changed.",
             LongshotManifest.Json => "Your own manifest, for a Longshot that reads mod.json.",
-            ModScripts.SettingsFile => "What the Scripts tab keeps: the permissions ticked there. An export writes them into the manifest, not this file.",
+            ModScripts.SettingsFile => "What the Forge tab keeps: the permissions ticked there. An export writes them into the manifest, not this file.",
             "README.md" => "What each folder here is for. It is not in the mod.",
             _ => "An export copies it into the mod as it is.",
         });

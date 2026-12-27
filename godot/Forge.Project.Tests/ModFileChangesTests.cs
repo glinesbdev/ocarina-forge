@@ -131,7 +131,7 @@ public sealed class ModFileChangesTests : IDisposable
         Assert.Contains("src/main.ts", Assert.Single(outcome.Done));
         Assert.Equal("import \"./gate.ts\";\n", Text("mod/src/main.ts"));
 
-        // Into a folder: it runs, and the Scripts tab does not list it.
+        // Into a folder: it runs, and the Forge tab does not list it.
         outcome = Move(("mod/src/gate.ts", "mod/src/parts/gate.ts"));
         Assert.Contains("runs it as before", Assert.Single(outcome.Problems).Why);
         Assert.Equal("import \"./parts/gate.ts\";\n", Text("mod/src/main.ts"));

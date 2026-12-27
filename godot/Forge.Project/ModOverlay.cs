@@ -78,8 +78,8 @@ public static class ModOverlay
 
             - `patches/`: Longshot typed patches (`*.json`): `flow`, `flags`, `ops`, `rows`, `placements`, `texts`, `rails`.
             - `flags.json`: the on/off and number flags your mod adds ("Flags" in the dock writes it).
-            - `flows/`: your changes to the game's conversations (the Dialog tab writes them).
-            - `talks/`: conversations of your own (the Dialog tab writes them).
+            - `flows/`: your changes to the game's conversations (the Forge tab writes them).
+            - `talks/`: conversations of your own (the Forge tab writes them).
             - `quests/`: quests of your own (the Inspector writes them).
             - `characters/`: your changes to what a game character does ("Character" tab, Behaviour section, writes them).
             - `data/`: copies of the game's data files to edit ("Edit a game file" in the dock). The mod gets only what
@@ -89,7 +89,7 @@ public static class ModOverlay
             - `music/`: `<stream>.ogg` or `.wav`, replacing the game's stream of that name.
             - `mod.toml`: your own manifest, used in place of the one Forge writes. The mod's copy of it also gets what
               Forge's parts of the mod need, and the export says what. This file is never changed.
-            - `src/`: your scripts (TypeScript or JavaScript). The Scripts tab writes them; the manifest names `src/main.ts` as its entry.
+            - `src/`: your scripts (TypeScript or JavaScript). The Forge tab writes them; the manifest names `src/main.ts` as its entry.
             - Any other file is copied into the mod as it is.
 
             """);
@@ -257,7 +257,7 @@ public static class ModOverlay
             && !Encoding.UTF8.GetString(mod.Manifest.Own).Contains("gfx.textures", StringComparison.Ordinal))
             warnings.Add($"{Folder}/{format}: add the permission gfx.textures, or Longshot ignores the textures.");
         // The user's scripts: a mod.toml of their own says what they need, else Forge's manifest names the entry module
-        // and the permissions ticked in the Scripts tab.
+        // and the permissions ticked in the Forge tab.
         if (current) mod.Manifest = Scripts(projectDir, files, mod.Manifest, warnings);
         else if (!current && ModScripts.HasEntry(projectDir))
             warnings.Add($"{Folder}/{ModScripts.Folder}: the scripts are copied, but the Longshot that reads this mods "
@@ -301,7 +301,7 @@ public static class ModOverlay
     /// <summary>
     /// The scripts of a mod for a current Longshot. With a manifest of the user's own, the scripts Forge generated get the
     /// permissions they need and it does not ask for; what the user's own scripts seem to need, and what the user took back
-    /// on the Scripts tab, is only said.
+    /// in the Forge tab, is only said.
     /// </summary>
     internal static ModManifest Scripts(string projectDir, IReadOnlyList<(string Path, byte[] Data)> files, ModManifest manifest,
         List<string> warnings)
@@ -334,7 +334,7 @@ public static class ModOverlay
                 warnings.Add($"{OwnManifest.Shown}: {path} seems to need {string.Join(", ", asks)}, which the permissions there do not have"
                     + (!forges ? "." : own.Local && asks.Any(OwnManifest.Shared.Contains)
                         ? ". Forge does not add what a mod with multiplayer = \"local\" cannot ask for (write \"all\" or \"host\")."
-                        : ". Forge does not add what you took back on the Scripts tab."));
+                        : ". Forge does not add what you took back in the Forge tab."));
         }
         return manifest with { Entry = start, ForgePermissions = needed };
     }
@@ -438,7 +438,7 @@ public static class ModOverlay
 
     /// <summary>
     /// Adds a script Forge writes (<c>src/forge-pickups.ts</c>) to the mod: the entry the game starts from when the
-    /// user has no script of their own, else imported by theirs (in the mod's copy of it, as the Scripts tab imports a
+    /// user has no script of their own, else imported by theirs (in the mod's copy of it, as the Forge tab imports a
     /// script beside the entry). Returns the manifest with its permissions and save flags, or the one given when there
     /// is no script.
     /// </summary>

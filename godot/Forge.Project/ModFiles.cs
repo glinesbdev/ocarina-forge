@@ -3,9 +3,9 @@ namespace OcarinaForge.Project;
 /// <summary>What a file of the author's work is, which says which of Forge's editors opens it.</summary>
 public enum ModFileKind
 {
-    /// <summary>Changes to one of the game's conversations: the Dialog tab.</summary>
+    /// <summary>Changes to one of the game's conversations: the Forge tab.</summary>
     Conversation,
-    /// <summary>A conversation of the author's own: the Dialog tab.</summary>
+    /// <summary>A conversation of the author's own: the Forge tab.</summary>
     Talk,
     /// <summary>Changes to what an actor of the game does: the Character tab.</summary>
     Character,
@@ -19,18 +19,19 @@ public enum ModFileKind
     Quest,
     /// <summary>Changes to what one of the game's shops sells: the Inspector.</summary>
     Shop,
+    /// <summary>A script of the mod: the Forge tab.</summary>
     Script,
-    /// <summary>A script Forge makes from the mod's blocks: the Scripts tab's Blocks.</summary>
+    /// <summary>A script Forge makes from the mod's blocks: Blocks, in the Forge tab.</summary>
     Blocks,
     /// <summary>A script Forge makes from the mod's cutscenes: the Cutscenes tab.</summary>
     Cutscenes,
     /// <summary>The Flags dock.</summary>
     Flags,
-    /// <summary>The Dialog tab's Game texts.</summary>
+    /// <summary>The game's texts, in the Forge tab.</summary>
     Texts,
     /// <summary>A building's recipe: the Game Library dock.</summary>
     Prefab,
-    /// <summary>A text file of the mod with no editor of its own: the Scripts tab.</summary>
+    /// <summary>A text file of the mod with no editor of its own: the Forge tab.</summary>
     TextFile,
 }
 
@@ -112,19 +113,19 @@ public static class ModFiles
         return ModScripts.Extensions.Contains(ending) ? Is(ModFileKind.Script, below) : Texts.Contains(ending) ? Is(ModFileKind.TextFile, below) : null;
     }
 
+    /// <summary>The main tab that opens conversations, texts, scripts and blocks.</summary>
+    public const string ForgeTab = "Forge";
+
     /// <summary>What the editor that opens a file is called.</summary>
     public static string EditorOf(ModFileKind kind) => kind switch
     {
-        ModFileKind.Conversation or ModFileKind.Talk => "Dialog",
-        ModFileKind.Texts => "Game texts",
         ModFileKind.Character or ModFileKind.Look => "Character",
         ModFileKind.Actor => "3D",
         ModFileKind.Item or ModFileKind.Quest or ModFileKind.Shop => "Inspector",
-        ModFileKind.Blocks => "Blocks",
         ModFileKind.Cutscenes => "Cutscenes",
         ModFileKind.Flags => "Flags",
         ModFileKind.Prefab => "Game Library",
-        _ => "Scripts",
+        _ => ForgeTab,
     };
 
     /// <summary>The class in the add-on's <c>files/</c> whose icon the FileSystem dock shows for a file.</summary>

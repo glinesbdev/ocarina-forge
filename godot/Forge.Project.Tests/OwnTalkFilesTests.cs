@@ -3,7 +3,7 @@ using Xunit;
 
 namespace OcarinaForge.Project.Tests;
 
-/// <summary>An own conversation as the Dialog tab's cards, and as a file that is renamed and deleted in FileSystem.</summary>
+/// <summary>An own conversation as the Forge tab's cards, and as a file that is renamed and deleted in FileSystem.</summary>
 [Trait("Area", "Dialogue")]
 public sealed class OwnTalkFilesTests : IDisposable
 {
@@ -67,7 +67,7 @@ public sealed class OwnTalkFilesTests : IDisposable
         File.WriteAllText(Path.Combine(ModScripts.Path(Project), "else.ts"), "const name = \"Lost\";\n");
         // (a log line and a flag that are only called the same)
         Blocks.Save(Project, [Blocks.NewRow("talk-ends", "Lost", null) with { Then = [Blocks.Log("Lost"), new("set-flag", Name: "Lost", Number: "1")] }]);
-        Assert.Equal(["actors/Robin/actor.json", "mod/src/door.ts", "your blocks (the Blocks tab)"], OwnTalkUsers.Of(Project, "Lost"));
+        Assert.Equal(["actors/Robin/actor.json", "mod/src/door.ts", "your blocks (Forge tab)"], OwnTalkUsers.Of(Project, "Lost"));
         Assert.Empty(OwnTalkUsers.Of(Project, "Other"));
         string blocks = File.ReadAllText(Blocks.Path(Project));
         string file = OwnTalks.File(Project, "Lost"), found = OwnTalks.File(Project, "Found");

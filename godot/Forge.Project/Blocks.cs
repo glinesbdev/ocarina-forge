@@ -3,7 +3,7 @@ using System.Text.RegularExpressions;
 namespace OcarinaForge.Project;
 
 /// <summary>
-/// Blocks: "when / if / and / then" rows and "always" damage rules made in the Scripts tab, kept in
+/// Blocks: "when / if / and / then" rows and "always" damage rules made in the Forge tab, kept in
 /// <c>mod/.blocks/main.json</c> (Forge's own, not exported) and compiled one way to <c>mod/src/blocks-main.generated.ts</c>,
 /// a script the entry module imports. The permissions follow the code like any script's. Nothing reads hand-written code
 /// back into blocks.
