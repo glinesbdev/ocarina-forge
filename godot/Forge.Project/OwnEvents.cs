@@ -28,7 +28,7 @@ public static class OwnEvents
     public const string Groups = ".groups"; // (the end of the patch that adds logic groups)
 
     /// <summary>The folders whose patches add logic groups to a map, in the order Longshot applies them.</summary>
-    static readonly string[] Folders = [CutsceneEvents.PatchFolder, OwnTalkExport.PatchFolder];
+    static readonly string[] Folders = [CutsceneEvents.PatchFolder, OwnTalkExport.PatchFolder, NewGame.PatchFolder];
 
     /// <summary>
     /// The game's tables of events: the first table's rows say what an event is made of, the second's what it uses, which the

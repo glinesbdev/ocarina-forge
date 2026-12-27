@@ -76,6 +76,7 @@ public static class ConversationExport
             uint hash = Murmur3.Hash32(flag.Name);
             if (!game.ContainsKey(hash)) flags.TryAdd(hash, flag.Number ? "int" : "bool");
         }
+        foreach (var (flag, _) in OwnQuests.Conditions(projectDir)) flags.TryAdd(Murmur3.Hash32(flag), "bool");
         return flags;
     }
 

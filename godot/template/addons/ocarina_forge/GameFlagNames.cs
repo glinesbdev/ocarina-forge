@@ -40,10 +40,12 @@ public static class GameFlagNames
     public static bool Ready => s_game is not null;
 
     /// <summary>The on/off flags a conversation can name: the project's own first, then the game's.</summary>
-    public static FlagCatalog Bools(string project)
+    /// <param name="quests">Those that say where the mod's quests are, too. Only to look at: the quests' script writes them.</param>
+    public static FlagCatalog Bools(string project, bool quests = true)
     {
         var mine = ProjectFlags.Read(project).Flags.Where(flag => !flag.Number)
             .Select(flag => new GameFlag(flag.Name, "bool", "this mod", true)).OrderBy(flag => flag.Name, StringComparer.Ordinal).ToList();
+        if (quests) mine.AddRange(OwnQuests.Conditions(project).Select(flag => new GameFlag(flag.Flag, "bool", flag.Says, true)));
         var names = mine.Select(flag => flag.Name).ToHashSet();
         var game = s_game?.Flags.Where(flag => flag.Kind == "bool" && flag.Group == "game" && !names.Contains(flag.Name)) ?? [];
         return new FlagCatalog([.. mine, .. game], new Dictionary<string, int>(), s_game?.TableTotal ?? 0, s_game?.Named ?? 0);

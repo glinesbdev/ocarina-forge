@@ -51,6 +51,7 @@ public static class ModFileChanges
         if (ScriptImports.Follow(projectDir, followed) is { Count: > 0 } changed)
             outcome.Done.Add($"The imports in {string.Join(", ", changed)} follow the new {(files.Count == 1 ? "name" : "names")}.");
         WriteAgain(projectDir, forges.Select(file => file.From), outcome);
+        OwnQuestUsers.Moved(projectDir, others, outcome);
         OwnTalkUsers.Moved(projectDir, others, outcome);
         OwnItemUsers.Moved(projectDir, others, outcome, open);
 
@@ -128,6 +129,7 @@ public static class ModFileChanges
         if (changed.Count > 0) outcome.Done.Add($"{string.Join(", ", changed)} no longer {(changed.Count == 1 ? "imports" : "import")} what was deleted.");
         foreach (string name in broken)
             outcome.Add(Missing, mod + name);
+        OwnQuestUsers.Deleted(projectDir, gone, outcome);
         OwnTalkUsers.Deleted(projectDir, gone, outcome);
         OwnItemUsers.Deleted(projectDir, gone, outcome);
         if (ModScripts.EntryOf(projectDir) is { } entry && Gone(mod + entry) && ModScripts.Files(projectDir).Count > 0)
@@ -156,6 +158,8 @@ public static class ModFileChanges
             project => TriggerAreas.Read(project).Count > 0 && TriggerAreas.Refresh(project, needed: true)),
         new(OwnTalks.Generated, "conversations", "delete the files in mod/talks",
             project => OwnTalks.Ids(project).Count > 0 && OwnTalkScript.Refresh(project, needed: true)),
+        new(OwnQuests.Generated, "quests", "delete the files in mod/quests",
+            project => OwnQuests.Ids(project).Count > 0 && OwnQuestScript.Refresh(project, needed: true)),
         new(KeptFlags.Generated, "flags kept in the save", "untick Kept in the save for each in Project flags, and take each \"first time\" out of your conversations", project =>
         {
             if (!KeptFlags.Any(project)) return false;
@@ -223,6 +227,7 @@ public static class ModFileChanges
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { problems.Add($"{now}: {ex.Message}"); }
         }
         ScriptImports.Follow(projectDir, moved);
+        OwnQuestUsers.PutBack(projectDir, moved);
         if (moved.Values.Any(was => OwnTalks.IdOf(was) is not null)) OwnTalkScript.Refresh(projectDir);
         problems.AddRange(OwnTalkUsers.Follow(projectDir, moved.Select(pair => (Now: OwnTalks.IdOf(pair.Key), Was: OwnTalks.IdOf(pair.Value)))
             .Where(talk => talk.Now is not null && talk.Was is not null).ToDictionary(talk => talk.Now!, talk => talk.Was!, StringComparer.Ordinal)).Problems);

@@ -12,6 +12,10 @@ public sealed record TalkProblem(int Step, string Text, bool Stops = true);
 /// <param name="Saves">The game saves by itself when Link gets it.</param>
 public sealed record TalkItem(string Name, bool Bottled = false, bool Saves = false);
 
+/// <summary>A quest of the mod's a conversation can move on or look at.</summary>
+/// <param name="Finished">It has nothing wrong, so an export has it.</param>
+public sealed record TalkQuest(string Key, string Title, IReadOnlyList<string> Steps, bool Finished);
+
 /// <summary>What the steps of a conversation can name: the mod's flags and cutscenes, and the game's flags and items.</summary>
 /// <param name="Flags">The mod's own flags, and whether each is a number.</param>
 /// <param name="GameFlags">The game's, by the hash of their names. Null without a dump, and then nothing is said of them.</param>
@@ -20,11 +24,28 @@ public sealed record TalkItem(string Name, bool Bottled = false, bool Saves = fa
 public sealed record TalkWorld(IReadOnlyDictionary<string, bool> Flags, IReadOnlyDictionary<uint, string>? GameFlags,
     IReadOnlyDictionary<string, TalkItem>? Items, IReadOnlyDictionary<string, (string Map, bool Plays)> Scenes)
 {
-    public static TalkWorld Of(string projectDir, DumpFolder? dump) => new(OwnFlags(projectDir), dump is null ? null : GameFlagsOf(dump),
-        dump is null ? null : ItemsOf(dump), ScenesOf(projectDir));
+    /// <summary>The mod's quests, by their ids. Their on/off flags are among <see cref="Flags"/>, to look at only.</summary>
+    public IReadOnlyDictionary<string, TalkQuest> Quests { get; init; } = new Dictionary<string, TalkQuest>();
+
+    /// <summary>The mod's own items, by their ids: the game's item each is made from.</summary>
+    public IReadOnlyDictionary<string, OwnItem> OwnItems { get; init; } = new Dictionary<string, OwnItem>();
+
+    public static TalkWorld Of(string projectDir, DumpFolder? dump) => new TalkWorld(new Dictionary<string, bool>(), dump is null ? null : GameFlagsOf(dump),
+        dump is null ? null : ItemsOf(dump), new Dictionary<string, (string, bool)>()).Again(projectDir);
 
     /// <summary>The same with what the project's own files say now. The game's do not change.</summary>
-    public TalkWorld Again(string projectDir) => this with { Flags = OwnFlags(projectDir), Scenes = ScenesOf(projectDir) };
+    public TalkWorld Again(string projectDir) => this with
+    {
+        Flags = OwnFlags(projectDir), Scenes = ScenesOf(projectDir), Quests = QuestsOf(projectDir),
+        OwnItems = Project.OwnItems.All(projectDir).ToDictionary(item => item.Id, StringComparer.Ordinal),
+    };
+
+    static Dictionary<string, TalkQuest> QuestsOf(string projectDir)
+    {
+        var all = OwnQuests.All(projectDir);
+        return all.ToDictionary(item => item.Id, item => new TalkQuest(OwnQuests.Key(projectDir, item.Id, item.Quest), item.Quest.Title, item.Quest.StepIds,
+            !OwnQuestCheck.Problems(projectDir, item.Id, item.Quest, all).Any(problem => problem.Stops)), StringComparer.Ordinal);
+    }
 
     static Dictionary<uint, string>? GameFlagsOf(DumpFolder dump)
     {
@@ -36,6 +57,7 @@ public sealed record TalkWorld(IReadOnlyDictionary<string, bool> Flags, IReadOnl
     {
         var flags = new Dictionary<string, bool>(StringComparer.Ordinal);
         foreach (var flag in ProjectFlags.Read(projectDir).Flags) flags.TryAdd(flag.Name, flag.Number);
+        foreach (var (flag, _) in OwnQuests.Conditions(projectDir)) flags.TryAdd(flag, false);
         return flags;
     }
 
@@ -112,11 +134,23 @@ public static class OwnTalkCheck
                     else if (Seen(answers[i].Text) > LongestOfGame)
                         yield return Note($"Answer {i + 1} has {Seen(answers[i].Text)} characters, and the game's own have at most {LongestOfGame}: see in the game whether it fits.");
                 break;
+            case TalkDo.Quest:
+                if (QuestProblem(step, world, step.Step is not null) is { } lacks) yield return Stop(lacks);
+                break;
+            case TalkDo.If when step.Quest is not null:
+                if (QuestProblem(step, world, step.When is not (QuestWhen.NotStarted or QuestWhen.Done)) is { } gone) yield return Stop(gone);
+                break;
             case TalkDo.If or TalkDo.Set:
                 if (FlagProblem(step, world) is { } unknown) yield return Stop(unknown);
                 break;
             case TalkDo.Give:
                 if (step.Item is not { Length: > 0 } item) yield return Stop("Choose what Link gets.");
+                else if (item[0] == ':')
+                {
+                    if (!world.OwnItems.TryGetValue(item[1..], out var own)) yield return Stop($"The mod has no item of its own called {item[1..]}. Choose another.");
+                    else if (world.Items?.GetValueOrDefault(own.From) is { Bottled: true })
+                        yield return Stop($"{own.Id} is made from {Blocks.ItemWords(own.From)}, which is in a bottle, and nothing here says which bottle it goes into. Give an item that is not in a bottle.");
+                }
                 else if (world.Items is { } items)
                 {
                     if (!items.TryGetValue(item, out var known)) yield return Stop($"The game has no item {item} that Link can carry.");
@@ -137,9 +171,21 @@ public static class OwnTalkCheck
         }
     }
 
+    static string? QuestProblem(TalkStep step, TalkWorld world, bool needsStep)
+    {
+        if (step.Quest is not { Length: > 0 } id) return step.Do == TalkDo.Quest ? "Choose which of the mod's quests it moves on." : "Choose the quest to look at.";
+        if (!world.Quests.TryGetValue(id, out var quest)) return $"The mod has no quest called {id}. Choose another.";
+        if (!quest.Finished) return $"The quest {id} is not finished: select its file, and the Inspector says what it lacks.";
+        if (!needsStep) return null;
+        if (step.Step is not { Length: > 0 } at) return "Choose a step of the quest.";
+        return quest.Steps.Contains(at) ? null : $"The quest {id} has no step {at} any more. Choose another.";
+    }
+
     static string? FlagProblem(TalkStep step, TalkWorld world)
     {
         if (step.Flag is not { Length: > 0 } flag) return step.Do == TalkDo.Set ? "Choose which of the mod's flags it turns on or off." : "Choose the flag to look at.";
+        if (step.Do == TalkDo.Set && world.Quests.Values.Any(quest => flag.StartsWith(quest.Key + "_", StringComparison.Ordinal)))
+            return $"{flag} says where a quest is. Move the quest on in place of it.";
         if (world.Flags.TryGetValue(flag, out bool number)) return number ? $"{flag} is a number, and a conversation can only look at or change what is on or off." : null;
         if (ProjectFlags.NameProblem(flag) is { } bad) return bad;
         if (world.GameFlags is not { } game) return step.Do == TalkDo.Set ? $"The mod has no flag {flag}. Add it on the Flags tab." : null;

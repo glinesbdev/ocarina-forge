@@ -17,6 +17,7 @@ public abstract partial class FileSettings : FieldSettings
     internal static FileSettings? Of(ModFile file) => file.Kind switch
     {
         ModFileKind.Item => new ItemSettings { File = file },
+        ModFileKind.Quest => new QuestSettings { File = file },
         ModFileKind.Shop => new ShopSettings { File = file },
         _ => null,
     };

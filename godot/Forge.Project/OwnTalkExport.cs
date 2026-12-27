@@ -110,7 +110,10 @@ public sealed class OwnTalkExport : IModPart
                 bool can = gives && used.Has(OwnTalkFlow.GiveFlow, give);
                 if (gives && !can) mod.Warnings.Add($"{shown}: Link gets nothing in it. The dump has no flow {OwnTalkFlow.GiveFlow} with {give}, which gives an item.");
                 var told = new List<string>();
-                var chart = OwnTalkFlow.Write(talk, new OwnTalkMake(key, byItself, begins, can, said.Parameters, who => speakers.Of(who, shown, told)));
+                var chart = OwnTalkFlow.Write(talk, new OwnTalkMake(key, byItself, begins, can, said.Parameters, who => speakers.Of(who, shown, told))
+                {
+                    Quests = world.Quests, ItemOf = item => OwnItems.InGame(mod.Id, world.OwnItems.Values, item) ?? item,
+                });
                 // (once, though more than one line and flow has the speaker)
                 foreach (string word in told.Distinct()) if (!mod.Warnings.Contains(word)) mod.Warnings.Add(word);
                 mod.Files.Add(($"romfs/{model.Path.Replace(CutsceneEvents.Flow, chart.Name, StringComparison.Ordinal)}", dump.Pack(model.Path, EventFlowWriter.Write(chart))));

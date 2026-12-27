@@ -24,6 +24,7 @@
 - [features/flags.md](features/flags.md): New flags, and which flag shows an actor.
 - [features/conversations-and-dialog.md](features/conversations-and-dialog.md): Changing the game's conversations in the Dialog tab.
 - [features/your-own-conversations.md](features/your-own-conversations.md): Conversations of your own, with choices, for any character.
+- [features/your-own-quests.md](features/your-own-quests.md): Quests of your own in the quest log, and where a new game starts.
 - [features/game-texts.md](features/game-texts.md): Game text, locale files and the Game texts page.
 - [features/event-scripts-and-play.md](features/event-scripts-and-play.md): Event scripts in C# and playing a conversation.
 - [features/scripts.md](features/scripts.md): The Scripts tab.
@@ -50,6 +51,7 @@
 - [formats/items-and-shops.md](formats/items-and-shops.md): What makes an item, and a shop's goods, prices, stock and shelves.
 - [formats/flags.md](formats/flags.md): Game data flags, their names, saving and what was seen in game.
 - [formats/event-flows.md](formats/event-flows.md): Event flow files, dialogue calls, balloons and flow patches.
+- [formats/quests.md](formats/quests.md): Quests: their table, their log, what moves one and what a save keeps.
 - [formats/registering-events.md](formats/registering-events.md): Event tables, what starts an event and schedules.
 - [formats/behaviour-and-logic.md](formats/behaviour-and-logic.md): Behaviour and logic files.
 - [formats/buildings-and-logic-groups.md](formats/buildings-and-logic-groups.md): Which placements make a building, logic groups and boss rooms.

@@ -186,10 +186,27 @@ internal abstract partial class FieldsPanel : VBoxContainer, ISerializationListe
         Try(() =>
         {
             if (!Settings.Read()) return;
-            if (Shape() != _shape) Build();
+            if (Shape() != _shape) BuildAround();
             else foreach (var editor in _editors) Update(editor);
             Shown();
         });
+    }
+
+    /// <summary>Makes the controls anew, and the keyboard stays in the text that is typed: a remark beside it may come or go with a letter.</summary>
+    void BuildAround()
+    {
+        var typed = GetViewport().GuiGetFocusOwner();
+        string? at = typed is null ? null : _editors.Find(editor => editor.IsAncestorOf(typed))?.GetEditedProperty().ToString();
+        var (line, column) = typed switch { TextEdit text => (text.GetCaretLine(), text.GetCaretColumn()), LineEdit text => (0, text.CaretColumn), _ => (0, -1) };
+        Build();
+        if (at is null || column < 0 || _editors.Find(editor => editor.GetEditedProperty().ToString() == at) is not { } same) return;
+        foreach (var child in same.FindChildren("*", "Control", true, false))
+        {
+            if (child is TextEdit text) { text.GrabFocus(); text.SetCaretLine(line); text.SetCaretColumn(column); }
+            else if (child is LineEdit field) { field.GrabFocus(); field.CaretColumn = column; }
+            else continue;
+            return;
+        }
     }
 
     /// <summary>What decides which controls there are. The values are read by the controls.</summary>
