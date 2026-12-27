@@ -5,7 +5,7 @@ namespace OcarinaForge.Project.Tests;
 
 /// <summary>
 /// Items of a made-up game, and a shop that sells some: one Link uses (<see cref="Disc"/>, whose file says its own name), one he uses
-/// that is counted in a bag (<see cref="Seeds"/>), one he only has (<see cref="Stone"/>), a bag, a bottle and a shield. The shop has a list
+/// up that is counted in a bag (<see cref="Seeds"/>), one he only has (<see cref="Stone"/>), a bag, a bottle and a shield. The shop has a list
 /// for before a point of the story too (<see cref="Early"/>), and its shelves stand in <see cref="Bank"/>.
 /// </summary>
 static class SyntheticItems
@@ -52,7 +52,7 @@ static class SyntheticItems
 
         Rows("ActorInfo", [.. new[] { Disc, Seeds, Stone, Bag, Bottle, Shield, GroundPickups.Template, Chest, "Obj_Pot_Zz", ShopExport.Template, Nuts, Dear, Keeper, Early, Masks }
             .Select(actor => (actor, new Dictionary<string, object?> { ["ActorName"] = actor == Nuts ? "Item_Zz_Nuts" : actor, ["ModelProjectName"] = "Thing", ["FmdbName"] = "Thing" }))]);
-        Rows("PouchActorInfo", (Disc, new() { ["PouchTabCategory"] = "Item" }), (Seeds, new() { ["PouchTabCategory"] = "Item", ["BuyingPrice"] = 7, ["SellingPrice"] = 2 }), (Stone, []),
+        Rows("PouchActorInfo", (Disc, new() { ["PouchTabCategory"] = "Item" }), (Seeds, new() { ["PouchTabCategory"] = "Item", ["BuyingPrice"] = 7, ["SellingPrice"] = 2, ["PouchStockable"] = true }), (Stone, new() { ["PouchStockable"] = true }),
             (Bag, new() { ["AfterExpansionMaxNum"] = 20 }), (Bottle, new() { ["AssignableItem"] = "BottleZz" }), (Shield, []), (GroundPickups.Template, []),
             (ShopExport.Template, new() { ["BuyingPrice"] = 15 }), (Nuts, new() { ["BuyingPrice"] = 10 }), (Dear, new() { ["BuyingPrice"] = 80 }));
         Put(OwnItemFacter.Squares, BymlWriter.Dump(new Dictionary<string, object?>

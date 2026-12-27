@@ -154,12 +154,17 @@ public sealed class OwnItemEditorTests : IDisposable
         	if not list.is_anything_selected():
         		expect("one made of nothing can be made", ask.get_ok_button().disabled)
         		expect("the list has %d items" % list.item_count, list.item_count == 4)
+        		var said = func(): return ask.find_children("*", "Label", true, false).any(func(label): return "cannot use it" in label.text)
+        		list.select(1)
+        		list.item_selected.emit(1)
+        		expect("nothing says that Link cannot use what he uses up", said.call())
         		var search = ask.find_child("Search", true, false)
         		search.text = "flat"
         		search.text_changed.emit("flat")
         		expect("the search leaves %d" % list.item_count, list.item_count == 1)
         		list.select(0)
         		list.item_selected.emit(0)
+        		expect("the flat thing is said to be of no use", not said.call())
         	expect("the dialog has another item chosen", list.get_item_metadata(list.get_selected_items()[0]) == from)
         	expect("%s cannot be made" % called, not ask.get_ok_button().disabled)
         	ask.get_ok_button().pressed.emit()
@@ -230,21 +235,28 @@ public sealed class OwnItemEditorTests : IDisposable
         		dock = dock.get_parent()
         	dock.ShowPage()
         	await wait(20)
-        	dock.Find("Item_Zz_Stone")
-        	await wait(10)
-        	for list in dock.find_children("*", "ItemList", true, false):
-        		for at in list.item_count:
-        			if list.get_item_metadata(at) is String and list.get_item_metadata(at) == "Item_Zz_Stone":
-        				list.select(at)
-        				list.item_selected.emit(at)
-        	await wait(5)
-        	expect("the library's button cannot be pressed", not button.disabled)
-        	button.pressed.emit()
-        	await wait(10)
+        	var choose = func(item):
+        		dock.Find(item)
+        		await wait(10)
+        		for list in dock.find_children("*", "ItemList", true, false):
+        			for at in list.item_count:
+        				if list.get_item_metadata(at) is String and list.get_item_metadata(at) == item:
+        					list.select(at)
+        					list.item_selected.emit(at)
+        		await wait(5)
+        		expect("the library's button cannot be pressed", not button.disabled)
+        		button.pressed.emit()
+        		await wait(10)
+        	await choose.call("Item_Zz_Seeds")
+        	await make("Pebbles", "Item_Zz_Seeds")
+        	await bring_up("Inspector")
+        	expect("nothing says that Link cannot use it", noted("Item", "cannot use it"))
+        	await choose.call("Item_Zz_Stone")
         	await make("Second", "Item_Zz_Stone")
         	same(read("res://items/Second/item.json"), {"from": "Item_Zz_Stone"}, "the file of the library's")
         	await bring_up("Inspector")
         	expect("nothing says that it was not seen in the game", noted("Item", "Preview"))
+        	expect("a thing Link does not use is said to be of no use", not noted("Item", "cannot use it"))
 
         	# In a chest and a pot.
         	await open_scene(ACTORS)

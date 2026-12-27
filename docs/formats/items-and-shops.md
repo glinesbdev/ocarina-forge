@@ -13,6 +13,11 @@ An item in no square is in the save but not shown.
 Only some items name themselves there, the boomerang among them: a copy that keeps it gives the game's item.
 What is counted names its bag there too, `SmallBagActor`, and the bag's row says how many fit, `AfterExpansionMaxNum`.
 
+**What a button does** is found by the `AssignableItem` of the item's row, such as `Bomb`, and not by the item: the game takes out its own item of that value.
+`PouchStockable` says that Link has a number of it, and for one in `ItemArray` that using it takes one away.
+That number is the game's own item's too, so a copy with the same value shows in Quick Select Items but cannot be used: with no Bombs of the game's, Link takes out a copy of `Item_Bomb` and puts it away at once (seen 2026-12-27).
+A copy of `Item_Boomerang`, which has no number, works.
+
 **Its texts** are in `ActorMsg/PouchContent.msbt`: `<name>_Name`, `_Caption`, `_GetMessage` and `_GetCaption`.
 The name is the `ActorName` of its row in `RSDB/ActorInfo`, which is not always the actor: goods and chests' contents have that of what is in them.
 Longshot's notes say that the box around a thing Link gets waits for ever for a text no file has, so an item of a mod always has all four.

@@ -61,6 +61,7 @@ public partial class ItemSettings : FileSettings
         else if (facts.Problem is null)
         {
             if (!facts.Seen) fields.Add(Note(Item, "preview", $"Preview: an item made from {own.From} was not seen in the game yet."));
+            if (facts.CannotBeUsed is { } unused) fields.Add(Note(Item, "used_up", unused, warning: true));
             AddBag(fields, own, edits, facts, Dump);
             AddLook(fields, own, edits, Dump);
         }
