@@ -17,9 +17,9 @@ static class SyntheticTalks
         string romfs = DumpFolder.Open(dump).Romfs;
         var list = new List<object?> { new Dictionary<string, object?> { ["Hash"] = new BymlU32(Murmur3.Hash32("Story")) } };
         Game("GameData/GameDataList.Product.110.byml", BymlWriter.Dump(new Dictionary<string, object?> { ["Data"] = new Dictionary<string, object?> { ["Bool"] = list, ["Int"] = new List<object?>() } }));
-        Table("EventSetting", Line(CutsceneEvents.Event), Line(Row), Line("Test_Free", ("FlowchartFileName", "Work/Event/EventFlow/Test.evfc"), ("EntryPointName", "Free")),
+        Table("EventSetting", Line(CutsceneEvents.Event), Line(Row), Line(NewGame.Arrive), Line("Test_Free", ("FlowchartFileName", "Work/Event/EventFlow/Test.evfc"), ("EntryPointName", "Free")),
             Line("Test_Story", ("FlowchartFileName", "Work/Event/EventFlow/Test.evfc"), ("EntryPointName", "Story")));
-        Table("GameAnalyzedEventInfo", Line(CutsceneEvents.Event), Line(Row), Line("Test_Free"), Line("Test_Story"));
+        Table("GameAnalyzedEventInfo", Line(CutsceneEvents.Event), Line(Row), Line("Test_Free"), Line("Test_Story"), Line(NewGame.Arrive));
         Table("PouchActorInfo", Line("Obj_Rupee"), Line("Item_Soup", ("BottleItem", "Item_Bottle")));
         foreach (string table in new[] { "ActorInfo", "GameActorInfo" }) Table(table, Line("SystemTextNPC"));
         Flow(CutsceneEvents.Flow, [new FlowActor("GameSystemActor", "", "", ["EventTalkWithSpeakerName"], [], [])],

@@ -6,9 +6,9 @@ namespace OcarinaForge.Project;
 
 /// <summary>
 /// Where a new game starts, when it is not where the game has it: a map and one of its start points (<c>mod/new-game.json</c>).
-/// The game's own opening is left as it is. As soon as Link can play, an event of the mod's own takes him there, with the step the
-/// game's minigames take him to their places with, which asks for no exit there. The start-up sequence itself could only be changed
-/// as whole files of the game's.
+/// The game's own opening is left as it is. As soon as Link can play, an event of the mod's own takes him there, and there the
+/// game's own <see cref="Arrive"/> plays, which needs nothing of the map. The start-up sequence itself could only be changed as whole
+/// files of the game's.
 /// </summary>
 /// <param name="Map">The map's name in the game: <c>HyruleField_Child</c>.</param>
 /// <param name="Start">The start point's name.</param>
@@ -64,16 +64,20 @@ public sealed record NewGame(string Map, string Start)
         [
             new SwitchEvent("Event0", 0, FlowPatching.FlagQuery, [index, flag], [new SwitchCase(0, 1), new SwitchCase(1, -1)]),
             new ActionEvent("Event1", 2, 0, GameFlow.SetFlag, [flag, new("Value", false), index]),
-            // (as the game has it where it begins a minigame: its own fade, and nothing that plays as he arrives)
+            // (the event ends here, so one must be named that plays there: the loading screen is lifted as it starts. With none it stays,
+            // and the game goes on behind it. It is asked for with no starter: one that is named must be an exit of that map.)
             new ActionEvent("Event2", -1, 1, Travel,
             [
-                new("FadePattern", 1), new("IsWaitEnd", true), new("NextPosition", new[] { 0f, 0f, 0f }), new("NextStartRot", new[] { 0f, 0f, 0f }), new("BootEventName", ""),
+                new("FadePattern", 1), new("IsWaitEnd", true), new("NextPosition", new[] { 0f, 0f, 0f }), new("NextStartRot", new[] { 0f, 0f, 0f }), new("BootEventName", Arrive),
                 new("IsStartOnEvent", false), new("NextBanc", to.Map), new("EventStarterName", ""), new("NextStartPos", to.Start), new("IsItemWarp", false),
             ]),
         ], [new FlowEntryPoint(Entry, 0, [])]);
     }
 
     public const string Entry = "Start", Travel = "EventReserveBancChange";
+
+    /// <summary>The game's own event for a map that opens with no arrival of its own: Link stands, the camera goes behind him, and the loading screen clears.</summary>
+    public const string Arrive = "DefaultBootEvent";
 }
 
 /// <summary>Puts where a new game starts into the mod: the event, its rows and its flag, and in the first map what asks for it.</summary>
@@ -108,6 +112,7 @@ public sealed class NewGameExport : IModPart
         if (flagList is null) { Without("the dump has no GameData/GameDataList to add a flag to"); return; }
         if (OwnEvents.Tables(dump, CutsceneEvents.Event, out string without) is not { } tables) { Without($"the dump's {without} table has no event {CutsceneEvents.Event}"); return; }
         if (OwnTalkExport.Load(dump, CutsceneEvents.Flow, EventScripts.Discover(dump)) is not { } model) { Without($"the dump's flow {CutsceneEvents.Flow} is not the one Forge knows"); return; }
+        if (OwnEvents.Tables(dump, NewGame.Arrive, out without) is null) { Without($"the dump's {without} table has no event {NewGame.Arrive}, which he arrives with"); return; }
         if (OwnEvents.Bank(dump, NewGame.Opening) is not { } bank) { Without($"the dump has no map {NewGame.Opening}, where the game begins"); return; }
 
         string key = NewGame.Key(mod.ProjectDir), go = NewGame.GoFlag(mod.ProjectDir), module = "ForgeStart_" + key[^8..];
