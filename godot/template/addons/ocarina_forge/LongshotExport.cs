@@ -18,8 +18,9 @@ internal static class LongshotExport
     /// Whether there was anything to put in a mod. The counts do not tell: looks, clips and changes of the game's
     /// cutscenes are in none of them.
     /// </param>
+    /// <param name="Files">What was done to the files of the mod's folder, or null for a package, which is always written whole.</param>
     internal sealed record Result(int Changes, int Banks, int TextLines, int Languages, int ModFiles,
-        List<string> Warnings, string Output, bool Wrote);
+        List<string> Warnings, string Output, bool Wrote, FileCount? Files);
 
     /// <summary>
     /// Exports into Longshot's mods folder <paramref name="output"/>, or into one package file when it ends in .lsmod.
@@ -63,6 +64,7 @@ internal static class LongshotExport
 
         // The project's new maps are served under their own names, so their scenes export like any map's.
         var dump = NewMaps.Open(request);
+        using var reads = dump.KeepReads();
         // A new map is copies of the game's files: only a mod folder for a current build that may hold them takes it.
         bool newMaps = request.RomFsFiles && !package && format == LongshotManifest.Toml;
         var edits = new Dictionary<string, List<PlacementEdit>>(StringComparer.Ordinal);
@@ -241,13 +243,14 @@ internal static class LongshotExport
         // Once nothing changes them any more: what is made from the game's files goes in as patches of them.
         whole.Finish(files, mapFiles);
         string name = options.ShownName;
+        var written = package ? null : new FileCount();
         bool wrote = package ? Write(output, id, name, edits, additions, files, warnings, changes.Banks, modManifest, options.Version)
-            : WriteFolder(output, id, name, edits, additions, files, warnings, changes.Banks, modManifest, options.Version);
+            : WriteFolder(output, id, name, edits, additions, files, warnings, changes.Banks, modManifest, options.Version, written);
         // A shared actor scene is read once for each map that holds it.
         return new Result(count, banks, text.Lines, text.Languages,
             overlay.Files.Count + overlay.Copies.Count + (overlay.Manifest.Own is null ? 0 : 1) + mapFiles.Files.Count,
             [.. warnings.Distinct()],
-            package ? Path.GetFullPath(output) : ModFolder(output, id), wrote);
+            package ? Path.GetFullPath(output) : ModFolder(output, id), wrote, wrote ? written : null);
     }
 
     sealed record Instance(Node3D Node, Transform3D Transform, string Path, string Key);

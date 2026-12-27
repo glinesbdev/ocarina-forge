@@ -179,6 +179,9 @@ internal sealed class NewMapLayer
     readonly Dictionary<string, byte[]?> _served = new(StringComparer.Ordinal);
     string[]? _all;
 
+    /// <summary><see cref="DumpFolder.KeepReads"/> of the game's files the new maps are made from.</summary>
+    public IDisposable KeepReads() => _game.KeepReads();
+
     public NewMapLayer(DumpFolder game, IEnumerable<NewMapSource> maps)
     {
         _game = game;
