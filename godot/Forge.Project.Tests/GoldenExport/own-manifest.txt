@@ -47,7 +47,7 @@
 - 1 deleted actor has collision baked into the map, so the mod hides it instead of removing it, which takes the collision away too. Hiding goes by the actor's position in the map's list. A mod that removes actors from the same map, higher in the list, would move it to another actor.
 - 1 scale or rotation value is added by the actor's position in the map's list, because this Longshot cannot add one by the actor's ID. A mod that removes actors from the same map, higher in the list, would move it to another actor.
 - 5 actor settings are added or removed by the actor's position in the map's list, because Longshot cannot do that by the actor's ID. A mod that removes actors from the same map, higher in the list, would move it to another actor.
-exported 32 placement changes across 4 banks
+exported 34 placement changes across 4 banks
 exported 2 text lines in 1 languages
 exported 42 files from the mod folder
 wrote <here>/own-manifest/mods/golden

@@ -53,6 +53,9 @@ public sealed class NewExits(DumpFolder dump, string modId, ICollection<string> 
     /// <summary>Every placement added for an exit.</summary>
     public HashSet<ulong> Hashes { get; } = [];
 
+    /// <summary>The box of each exit added, by the file it is in and the exit's node.</summary>
+    public List<(string Bank, string Path, ExitPose Box)> Boxes { get; } = [];
+
     /// <summary>The settings of an exit that leads nowhere yet.</summary>
     public static Dictionary<string, object?> Settings(string child = "", string adult = "", string start = "") =>
         new(StringComparer.Ordinal)
@@ -110,6 +113,7 @@ public sealed class NewExits(DumpFolder dump, string modId, ICollection<string> 
             Extra: new Dictionary<string, object?>(StringComparer.Ordinal) { ["Name"] = exit.Name, ["Links"] = links }));
         list.Add(new PlacementAddition(box, MapGroups.TriggerActor, exit.Box!.Translate, exit.Box.Rotate, exit.Box.Scale, null));
         _pairs.Add((target, exit.Path, box, own));
+        Boxes.Add((target, exit.Path, exit.Box));
         return own;
 
         ulong Hash(string part)

@@ -11,6 +11,7 @@ internal sealed class NewExitNodes(DumpFolder dump, ProjectRequest request, stri
     readonly NewExits _exits = new(dump, modId, warnings);
     readonly List<(string Path, IReadOnlyDictionary<string, object?> Settings, IReadOnlyDictionary<string, object?>? Had)> _leads = [];
     readonly HashSet<(string Bank, string Name)> _names = [];
+    readonly HashSet<string> _moved = new(StringComparer.Ordinal);
 
     public IReadOnlySet<ulong> Hashes => _exits.Hashes;
 
@@ -63,6 +64,24 @@ internal sealed class NewExitNodes(DumpFolder dump, ProjectRequest request, stri
     {
         // (its problems were said as it was read)
         if (MapEdits.Parameters(node, age, path, []) is { } settings) _leads.Add((path, settings, PlacementParameters.Of(original)));
+    }
+
+    /// <summary>One of the game's exits or start points of a map was moved.</summary>
+    public void Moved(string map) => _moved.Add(map);
+
+    /// <summary>Adds the exits that receive Link at the project's start points (<see cref="Arrivals"/>).</summary>
+    /// <param name="newMaps">Whether the mod has the project's new maps.</param>
+    public void Receive(MapEdits changes, IReadOnlyDictionary<string, List<PlacementEdit>> edits,
+        Dictionary<string, List<PlacementAddition>> additions, HashSet<ulong> used, bool newMaps)
+    {
+        var left = newMaps ? [] : request.NewMaps.Select(entry => entry.Name).ToHashSet(StringComparer.Ordinal);
+        var leads = _leads.SelectMany(lead => new[] { NewExits.ChildMap, NewExits.AdultMap }.Select(key =>
+            (Map: Text(lead.Settings, key), Start: Text(lead.Settings, NewExits.StartPoint))));
+        _exits.Hashes.UnionWith(Arrivals.Add(dump, modId, leads.Where(lead => !left.Contains(lead.Map)),
+            _moved.Where(map => !left.Contains(map)), [.. _exits.Boxes.Where(box => !left.Contains(StartTable.MapOf(box.Bank)))],
+            edits, additions, changes.Banks, used, warnings));
+
+        static string Text(IReadOnlyDictionary<string, object?> settings, string key) => settings.GetValueOrDefault(key) as string ?? "";
     }
 
     /// <summary>

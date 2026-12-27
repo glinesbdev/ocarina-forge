@@ -119,6 +119,8 @@ internal static class LongshotExport
         }
         // Once every new placement has the links it is going to have.
         NewPlacements.Check(dump, additions, changes.Banks, warnings);
+        // With every start point and exit in its place: what the maps have for Link to arrive at.
+        exits.Receive(changes, edits, additions, used, newMaps);
         // A new map that belongs to a dungeon has no rooms, so what it is given waits for none.
         NewMapExport.DropRooms(dump, additions, warnings);
         warnings.AddRange(ModelEdits.Check(projectDir, manifest!));
@@ -154,7 +156,7 @@ internal static class LongshotExport
         // Once baked collision has given rows to what it could: the rest cannot be in a static layer.
         NewPlacements.ToDynamicLayer(dump, additions, changes.Banks, warnings, exits.Hashes);
         // Then the named anchors a bare character's events find by name, in the file it ended up in.
-        NewPlacements.NamedAnchors(dump, additions, changes.Banks, warnings);
+        NewPlacements.NamedAnchors(dump, additions, changes.Banks, warnings, exits.Hashes);
         // An own actor was one of the game's until here, for all that is done for its kind.
         OwnActorExport.Rename(additions, ownPlaced, named);
         if (request.RomFsFiles)
@@ -789,6 +791,7 @@ internal static class LongshotExport
                     exits.Changed(original.Node, actor, age, original.Path);
             }
             string map = StartTable.MapOf(target);
+            if (moved && kind is MapGroups.Exit or MapGroups.Start) exits.Moved(map);
             if (kind == MapGroups.Start && moved && Entry(original.Transform, actor) is { } entry)
                 starts.Moved(map, [actor.X, actor.Y, actor.Z], entry);
             foreach (var copy in instances.Where(item => item != original))
