@@ -62,8 +62,9 @@ public static class NewPlacements
     /// followed one (the Market shop's talk and door, 2026-12-16).
     /// </summary>
     /// <param name="additions">The new placements, by file, after baked collision gave some of them rows.</param>
+    /// <param name="plain">Placements that need no row, as they have no model (a new exit's parts): not counted in the warning.</param>
     public static void ToDynamicLayer(DumpFolder dump, Dictionary<string, List<PlacementAddition>> additions,
-        IReadOnlyDictionary<string, BankChanges> changes, ICollection<string> warnings)
+        IReadOnlyDictionary<string, BankChanges> changes, ICollection<string> warnings, IReadOnlySet<ulong>? plain = null)
     {
         foreach (string bank in additions.Keys.Where(bank => bank.Contains("_Static.bcett", StringComparison.Ordinal))
             .Order(StringComparer.Ordinal).ToList())
@@ -94,7 +95,7 @@ public static class NewPlacements
                 if (!additions.TryGetValue(dynamic, out var target)) additions.Add(dynamic, target = []);
                 target.AddRange(moving);
             }
-            int staying = bare.Count - moving.Count;
+            int staying = bare.Except(moving).Count(placed => plain?.Contains(placed.Hash) != true);
             if (staying > 0)
                 warnings.Add($"{bank}: {staying} new placement{(staying == 1 ? " stays" : "s stay")} in the map's static "
                     + "layer with no row in its baked collision, because "
@@ -236,8 +237,8 @@ public static class NewPlacements
         return [.. Enumerable.Range(0, 3).Select(i => i < values.Count ? values[i] : fallback)];
     }
 
-    /// <summary>A hash for a new anchor, the same at every export.</summary>
-    static ulong NewHash(string of, HashSet<ulong> used)
+    /// <summary>A hash for a new placement, the same at every export.</summary>
+    internal static ulong NewHash(string of, HashSet<ulong> used)
     {
         for (int retry = 0; ; retry++)
         {

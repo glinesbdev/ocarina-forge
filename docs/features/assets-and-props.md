@@ -69,6 +69,13 @@ The actor goes in the Static or Dynamic bank according to how the maps place it.
 It has default settings: no parameters or links, and baked collision only as [Copy baked collision](export.md#export-a-longshot-placement-mod) gives it.
 The owner reported on 2026-11-30 that an enemy added to Hyrule Castle, where the game never places it (`Enemy_Peahat_Larva`), had its animations and collision, could hurt the player, behaved normally, and could be killed.
 That is one actor: another may need parameters, or something its usual map provides.
+
+**Chests, hearts and gold Skulltulas stay opened, taken or beaten.**
+A new one, or a copy of one, is remembered with the save, as the game's own are, with nothing for you to set.
+The mod then changes what the game saves, so Longshot keeps the saves made with it in a folder of their own: the player starts without the saves made before, and has them again without the mod.
+The export says so once.
+Turn on **Comes back after a load** at the top of the Inspector for one that is to be there each time; a mod where all of them have it on needs no saves of its own.
+Chests were seen to stay open in the game (2026-12-25); the others are Preview ([how it works](../formats/flags.md#what-a-placement-remembers)).
 A model scene you made yourself, or one from a model catalog, is not an actor and is not exported.
 
 Instances placed by hand live in the map scene.

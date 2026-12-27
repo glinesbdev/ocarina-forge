@@ -293,6 +293,7 @@ public partial class OcarinaPlugin : EditorPlugin
             _dialog.ToTexts += () => ShowPage(texts: true);
             _texts.Back += () => ShowPage(texts: false);
             StartFiles(projectDir);
+            StartMaps();
             // The Scripts tab is a plugin of its own. A project made before it has the files after a refresh but not the
             // switch, which project.godot keeps and a refresh does not replace.
             Callable.From(EnableScriptsTab).CallDeferred();
@@ -552,6 +553,7 @@ public partial class OcarinaPlugin : EditorPlugin
     {
         SceneChanged -= ShowClips;
         StopFiles();
+        StopMaps();
         EditorFeatures.Release();
         _tabs?.Stop();
         _tabs = null;

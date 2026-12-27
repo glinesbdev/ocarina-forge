@@ -20,9 +20,15 @@ static class FakeGame
         if (content is not null) File.WriteAllText(Path.Combine(mod, ModOverlay.ContentModule), content);
         more?.Invoke(mod);
         File.WriteAllText(Path.Combine(mod, "test", "worn.test.ts"), script);
+        Test(program, mod, Path.Combine(project, "fake-cache"));
+    }
+
+    /// <summary>Runs the tests of a mod's folder.</summary>
+    public static void Test(string program, string mod, string cache)
+    {
         var start = new System.Diagnostics.ProcessStartInfo(program) { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false };
         foreach (string argument in new[] { "mod", "test", mod }) start.ArgumentList.Add(argument);
-        start.Environment["LONGSHOT_CACHE"] = Path.Combine(project, "fake-cache");
+        start.Environment["LONGSHOT_CACHE"] = cache;
         using var process = System.Diagnostics.Process.Start(start)!;
         var errors = process.StandardError.ReadToEndAsync();
         string output = process.StandardOutput.ReadToEnd();

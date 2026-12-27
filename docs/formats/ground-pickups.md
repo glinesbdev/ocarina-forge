@@ -42,7 +42,7 @@ In the fifth in-game run (2026-12-17) a Skulltula dropped the bow's copy and it 
 Left the map and come back, the enemy dropped the bow again, and that pickup played no get scene (a drop is not remembered as taken).
 
 **Kept taken.**
-A drop has no placement, so no `bool64` flag of the game's can remember it.
+A drop has no placement, so no `bool64` flag of the game's can remember it, and Forge's [switches for new placements](flags.md#what-a-placement-remembers) cannot do this either.
 The export adds a script, `src/forge-pickups.ts`: when Link picks up a copy (`granted` of `longshot/items`, reason `pickedUp`, which names the copy itself, `Obj_<word>_ItemRangeSlingShot`, as an `item()` has its own pouch row; or what it gives), it sets that copy's switch (`pickup.<id>`, a `switch` in mod.toml's `saveFlags`, kept with the save by `save.flags` of `longshot/storage`), and a copy that appears while its switch is set is taken away (`despawn`, on `spawned` filtered by its file).
 It logs `pickups: <item> picked up: ...` and `pickups: <copy> taken away: picked up before`.
 The script is the mod's entry when the project has no script of its own; else the mod's copy of `src/main.ts` imports it.
@@ -62,5 +62,5 @@ What to watch for:
 - The copy keeps the fire arrow's `PouchContentParam` keys other than `PouchActor` (category, get offset, the `Item_PickedUp_Arrow_Fire` effect), and its physics, sized for an arrow.
 - The pickup is picked up with the A button (`PickUpItem`), as the fire arrow is.
 - A drop has no placement of its own, so nothing remembers it was taken: an enemy that comes back drops it again.
-  A pickup *placed* in a map would need a `bool64` saved row for its placement hash, as the game's heart pieces have (`Bool64bitKey`, `ResetTypeValue` 24); Forge does not place pickups yet.
+  A pickup *placed* in a map needs a `bool64` saved row for its placement hash, as the game's heart pieces have (`Bool64bitKey`, `ResetTypeValue` 24); the export adds one for each ([What a placement remembers](flags.md#what-a-placement-remembers)).
 - `Obj_Dungeon_SmallKey` counts only in a map with a dungeon (`DungeonParam`).
