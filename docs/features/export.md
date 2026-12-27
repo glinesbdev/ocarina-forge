@@ -234,6 +234,7 @@ A feature is a part: a class with the interface `IModPart` (`Forge.Project/ModPa
 | Declarations for Forge's content module | `Manifest = ModOverlay.AddContent(Files, Manifest, text)` |
 | A script | `Manifest = ModOverlay.AddScript(...)`, with the permissions and save flags it needs |
 | Changed copies of the game's files | `Copies`, which is null when the mod is to hold none |
+| A conversation of the mod's own | `Talks`, before the maps, so that a part after them can give it to an actor |
 
 - A part's turn is after the maps unless it says another `Turn`.
   Forge knows only then whether the mod can hold its content module, so a part that needs it, or that changes actors, keeps that turn.

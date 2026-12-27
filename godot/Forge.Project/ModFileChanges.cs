@@ -109,7 +109,7 @@ public static class ModFileChanges
         string mod = ModOverlay.Folder + "/", scripts = $"{mod}{ModScripts.Folder}/";
         // (a folder stands for what was in it)
         bool Gone(string path) => gone.Contains(path) || gone.Any(folder => folder.EndsWith('/') && path.StartsWith(folder, StringComparison.Ordinal));
-        WriteAgain(projectDir, new[] { Blocks.Generated, Blocks.GeneratedHelpers, Cutscenes.Generated, Cutscenes.GeneratedPlayer }
+        WriteAgain(projectDir, GeneratedScripts.Names
             .Select(name => scripts + name).Where(Gone), outcome);
 
         var names = gone.Where(path => path.StartsWith(mod, StringComparison.Ordinal) && path.Length > mod.Length).Select(path => path[mod.Length..]).ToList();
@@ -122,27 +122,46 @@ public static class ModFileChanges
         return outcome;
     }
 
+    /// <summary>What Forge makes scripts of.</summary>
+    /// <param name="Script">The script the others import.</param>
+    /// <param name="From">What it is made from, as said to the author, and how to be rid of it.</param>
+    /// <param name="Again">Writes it again. False when the project has none of it, so that nothing needs the script.</param>
+    sealed record Maker(string Script, string From, string ToBeRid, Func<string, bool> Again);
+
+    static readonly Maker[] Makers =
+    [
+        new(Blocks.Generated, "blocks", "take the rules out in Blocks", project =>
+        {
+            var kept = Blocks.Read(project);
+            if (kept.Rows.Count + kept.AllRules.Count == 0) return false;
+            Blocks.Save(project, kept.Rows, kept.AllRules, kept.AllTunings);
+            return true;
+        }),
+        new(Cutscenes.Generated, "cutscenes", "take the cutscenes out in the Cutscenes tab",
+            project => Cutscenes.Read(project).Scenes.Count > 0 && Cutscenes.Refresh(project, needed: true)),
+        new(TriggerAreas.Generated, "maps' trigger areas", "take the areas out of the maps",
+            project => TriggerAreas.Read(project).Count > 0 && TriggerAreas.Refresh(project, needed: true)),
+    ];
+
+    /// <summary>The script that is written with this one: a helper goes with the script that imports it.</summary>
+    static string MainOf(string script) => script == Blocks.GeneratedHelpers ? Blocks.Generated
+        : script == Cutscenes.GeneratedPlayer ? Cutscenes.Generated : script;
+
     /// <summary>
-    /// Writes a script again that Forge makes from the mod's blocks or cutscenes and that is no longer at its place: other
-    /// scripts import it, and the game stops the whole mod at one that is not there. A mod that has no blocks has no need of it.
+    /// Writes a script again that Forge makes from something of the project (<see cref="Makers"/>) and that is no longer at
+    /// its place: other scripts import it, and the game stops the whole mod at one that is not there. A mod that has no
+    /// blocks has no need of it.
     /// </summary>
     static void WriteAgain(string projectDir, IEnumerable<string> gone, ModFileOutcome outcome)
     {
-        foreach (var kind in gone.Select(path => ModFiles.Of(path)!.Kind).Distinct())
+        var scripts = gone.Select(path => MainOf(path[(path.LastIndexOf('/') + 1)..])).ToHashSet(StringComparer.Ordinal);
+        foreach (var maker in Makers.Where(maker => scripts.Contains(maker.Script)))
         {
-            bool blocks = kind == ModFileKind.Blocks;
-            string script = $"{ModScripts.Folder}/{(blocks ? Blocks.Generated : Cutscenes.Generated)}";
+            string script = $"{ModScripts.Folder}/{maker.Script}";
             try
             {
-                if (blocks)
-                {
-                    var kept = Blocks.Read(projectDir);
-                    if (kept.Rows.Count + kept.AllRules.Count == 0) continue;
-                    Blocks.Save(projectDir, kept.Rows, kept.AllRules, kept.AllTunings);
-                }
-                else if (Cutscenes.Read(projectDir).Scenes.Count == 0 || !Cutscenes.Refresh(projectDir, needed: true)) continue;
-                outcome.Done.Add($"Forge makes {script} from the mod's {(blocks ? "blocks" : "cutscenes")}, so it wrote it again. "
-                    + $"To be rid of it, take the {(blocks ? "rules out in Blocks" : "cutscenes out in the Cutscenes tab")}.");
+                if (maker.Again(projectDir))
+                    outcome.Done.Add($"Forge makes {script} from the mod's {maker.From}, so it wrote it again. To be rid of it, {maker.ToBeRid}.");
             }
             catch (InvalidOperationException ex) { outcome.Add($"Forge cannot write it again: {ex.Message}", $"{ModOverlay.Folder}/{script}"); }
         }

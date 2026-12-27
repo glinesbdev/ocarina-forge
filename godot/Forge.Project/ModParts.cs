@@ -45,6 +45,12 @@ public sealed class ModBuild(DumpFolder dump, string projectDir, string id, bool
     /// <summary>Changes of the game's actors: all that is said of one actor becomes one <c>changeActor</c>.</summary>
     public List<ActorChange> Actors { get; } = [];
 
+    /// <summary>
+    /// The mod's own conversations (<see cref="OwnTalks"/>), each with the name of the row that starts it in the game's
+    /// table of events. They are in before the maps, so a part whose turn is after can give an actor one.
+    /// </summary>
+    public Dictionary<string, string> Talks { get; init; } = new(StringComparer.Ordinal);
+
     /// <summary>What the manifest has to say. <see cref="ModOverlay.AddContent"/> and <see cref="ModOverlay.AddScript"/> return the next one.</summary>
     public ModManifest Manifest { get; set; } = new();
 
