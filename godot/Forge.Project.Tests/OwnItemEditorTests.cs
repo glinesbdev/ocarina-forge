@@ -219,6 +219,7 @@ public sealed class OwnItemEditorTests : IDisposable
         	await edit("Link's bag", "square", "A square of its own")
         	same(read(DISC).get("bag"), "own", "its square in the file")
         	expect("nothing says where the bag shows it", noted("Link's bag", "Quick Select Items"))
+        	same(value("Look", "looks_like"), "As in the game (Item_Boomerang)", "what it looks like")
         	await edit("Item", "icon", load("res://wide.png"))
         	expect("a wide picture is an icon: %s" % read(DISC), not read(DISC).has("icon") and noted("Item", "wide"))
         	await edit("Item", "icon", load("res://disc.png"))

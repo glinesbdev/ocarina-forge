@@ -51,7 +51,8 @@ Each shows the game's value until you change it, can be undone, and has an arrow
   It can share the square of the item it is made from, or of another on the same page: while Link has both, the square and the button show the game's.
   **A square of its own** shows it whatever else he has, but only in Quick Select Items, not on the page of the + menu.
   Something Link only has and does not use cannot have one.
-- **Looks like** refuses a model whose skeleton lacks a bone the item moves, and names the bones.
+- **Looks like** begins with **As in the game** and the item yours is made from, which is how it looks until you choose another; that item is not in the lists below it.
+  It refuses a model whose skeleton lacks a bone the item moves, and names the bones.
   A look and pictures do not go together: Longshot takes another model or new pictures.
 - **Pictures** are on the item itself.
   On a shop's shelf, and lying on the ground, it has its model but not your pictures.
