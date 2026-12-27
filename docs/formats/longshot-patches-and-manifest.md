@@ -87,8 +87,8 @@ Read on 2026-11-30 from `mod-api` `816d23549` (`game/crates/content/src/merge.rs
 ## A binary patch of a game file (`.lspatch`)
 
 Read on 2026-12-26 and 2026-12-27 from v4.2.0, v4.3.1 and nightly-1947 `79fb28a8`: `docs/modding/lspatch.md`, `game/crates/content/src/binpatch.rs`, `asset_patch.rs` (nightly), `merge.rs`, and `game/crates/api/src/loader/mod.rs`.
-**Seen in the game:** camera files patched this way (nightly-1759), and a model as an alias with a patch over it (2026-12-20).
-**Not seen in the game:** everything else here, and collision (`.bphsc`) by such a patch in particular.
+**Seen in the game:** camera files patched this way (nightly-1759), a model as an alias with a patch over it (2026-12-20), and a game map's collision (`.bphsc`) by such a patch (2026-12-27, nightly-1947).
+**Not seen in the game:** everything else here.
 
 **What it patches.**
 
@@ -162,7 +162,7 @@ An entry that another mod's patch added to the list before is not copied back, s
 ## A rail of more than 256 points
 
 Read from v4.2.0, v4.3.1 and nightly-1947 (`patch/parse.rs`, `patch/apply.rs`), and tried with nightly-1947's builder outside the game on a rail of 300 points.
-Not seen in the game.
+Seen in the game with one of that length (2026-12-27).
 
 A `rails` `add` is refused with more than 256 points, but a `set` of the rail's `Points` has no such limit, and the types of the points are put right after either.
 So a longer rail is an `add` with its first 256 points and then `{ "op": "set", "hash", "path": "Points", "value": [every point] }`.

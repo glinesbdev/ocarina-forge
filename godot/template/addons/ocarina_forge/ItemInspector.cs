@@ -122,14 +122,15 @@ public partial class ItemSettings : FileSettings
     void AddLook(List<InspectorField> fields, OwnItem own, OwnItemEdits edits, DumpFolder dump)
     {
         var (same, others) = OwnActorFacter.Looks(dump, own.From);
+        string usual = $"{InGame} ({own.From})";
         fields.Add(new InspectorField(Look, "looks_like", "Looks like", $"Another of the game's items, with its colours. One whose skeleton lacks a bone {own.From} moves cannot be, "
             + "which is looked up as you choose. The editor waits meanwhile.")
         {
-            Choices = [("", [InGame]), ("The same shape, other colours", same), ("Another shape", others)],
-            Get = () => edits.Look.Model ?? InGame,
+            Choices = [("", [usual]), ("The same shape, other colours", same), ("Another shape", others)],
+            Get = () => edits.Look.Model ?? usual,
             Set = value =>
             {
-                string? model = value.AsString() == InGame ? null : value.AsString();
+                string? model = value.AsString() == usual ? null : value.AsString();
                 if (model is not null && ActorLooks.Fit(dump, own.From, model) is { Fits: false } fit) throw new InvalidOperationException(fit.Lacks(own.From));
                 // (Longshot takes another model or pictures, not both)
                 KeepLook("Change look", model is null ? ActorLook.None : ActorLook.None with { Model = model });

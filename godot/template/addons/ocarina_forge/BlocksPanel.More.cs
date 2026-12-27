@@ -20,7 +20,7 @@ public partial class BlocksPanel : HSplitContainer
             "volume", "How loud, in percent: 0 to 200. Empty means 100."),
         "message" => ("", "", "seconds", "How many seconds it shows: 1 to 10. Empty means 3."),
         "travel" => ("map", "The game's name for a map, such as KokiriForest_Child: pick one from the list. Link stands where he starts in that map.", "", ""),
-        "talk" => ("conversation's name", "One of this mod's conversations: pick one from the list, or make one in the Dialog tab. It starts where Link is, "
+        "talk" => ("conversation's name", "One of this mod's conversations: pick one from the list, or make one with New conversation. It starts where Link is, "
             + "with nobody to talk to, in a map chosen for it there. The actions under this one are done when it is over; if it cannot start, they are not done and the log says why.", "", ""),
         "quest" => ("quest", QuestTip, "", ""),
         _ => ("", "", "", ""),

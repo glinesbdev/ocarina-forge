@@ -5,7 +5,7 @@ using OcarinaForge.Project;
 namespace OcarinaForge.Generated;
 
 /// <summary>
-/// Forge's docks and the Dialog tab. The dock made here reads <c>.ocarina/project.json</c>, and its Reimport runs the
+/// Forge's docks and the Forge tab. The dock made here reads <c>.ocarina/project.json</c>, and its Reimport runs the
 /// same writer as the CLI.
 /// </summary>
 [Tool]
@@ -20,17 +20,20 @@ public partial class OcarinaPlugin : EditorPlugin
     MapOpenDock? _maps;
     MapAddDock? _add;
     ProjectImport? _import;
-    DialogWorkspace? _dialog;
-    /// <summary>The Dialog tab's Game texts page, shown in the Dialog page's place.</summary>
-    TextsWorkspace? _texts;
-    bool _onTexts;
+    ForgeWorkspace? _forge;
+    /// <summary>Whether the Forge tab is the one shown.</summary>
+    bool _shown;
 
     MainTabs? _tabs;
 
-    public override void _EnterTree()
+    public override void _EnterTree() => Start(rebuilt: false);
+
+    /// <summary>Puts up all of Forge, at the editor's start and after a build (<see cref="OnAfterDeserialize"/>).</summary>
+    void Start(bool rebuilt)
     {
-        // (so a build in the editor can unload this code: OcarinaForge.Project.AssemblyUnload)
+        // (so the next build in the editor can unload this code: OcarinaForge.Project.AssemblyUnload)
         OcarinaForge.Project.AssemblyUnload.Register();
+        BuilderSetting.Declare();
         SceneChanged += ShowClips;
         Callable.From(() => ShowClips(EditorInterface.Singleton.GetEditedSceneRoot())).CallDeferred();
         AddChild(_import = new ProjectImport { Name = "ProjectImport" });
@@ -55,13 +58,13 @@ public partial class OcarinaPlugin : EditorPlugin
             Name = "ConfirmReimport", Title = "Reimport from dump", OkButtonText = "Reimport", DialogAutowrap = true,
         };
         root.AddChild(replace);
-        replace.Confirmed += () =>
+        replace.Confirmed += new NotKept(() =>
         {
             // So the copies of replaced scenes hold what the editor had not saved yet.
             EditorInterface.Singleton.SaveAllScenes();
             Reimport();
-        };
-        button.Pressed += () =>
+        }).Do;
+        button.Pressed += new NotKept(() =>
         {
             if (reimporting) { _import?.Cancel(); return; }
             // Maps an older Forge wrote, or whose game files differ, are written again without the author's changes.
@@ -70,7 +73,7 @@ public partial class OcarinaPlugin : EditorPlugin
             if (warnings.Count == 0) { Reimport(); return; }
             replace.DialogText = string.Join("\n\n", warnings);
             replace.PopupCentered(new Vector2I(520, 0));
-        };
+        }).Do;
         void Reimport()
         {
             if (_import is null) return;
@@ -98,24 +101,24 @@ public partial class OcarinaPlugin : EditorPlugin
         root.AddChild(path);
         root.AddChild(button);
         var text = new Button { Text = "Import game text", Disabled = request.ModelsOnly };
-        text.Pressed += () =>
+        text.Pressed += new NotKept(() =>
         {
             if (Importing()) { status.Text = MapAddDock.Wait; return; }
             status.Text = ProjectEmitter.ImportText() == 0
                 ? "Game text is in res://locale."
                 : "Text import failed. The Output panel has the reason.";
             EditorInterface.Singleton.GetResourceFilesystem().Scan();
-        };
+        }).Do;
         root.AddChild(text);
         var events = new Button { Text = "Import event flows", Disabled = request.ModelsOnly };
-        events.Pressed += () =>
+        events.Pressed += new NotKept(() =>
         {
             if (Importing()) { status.Text = MapAddDock.Wait; return; }
             status.Text = ProjectEmitter.ImportEvents() == 0
                 ? "Event scripts are in res://events. Build the project to compile them."
                 : "Event import failed. The Output panel has the reason.";
             EditorInterface.Singleton.GetResourceFilesystem().Scan();
-        };
+        }).Do;
         root.AddChild(events);
         var mapTools = new MapEditDock { UndoRedo = GetUndoRedo() };
         if (!request.ModelsOnly) root.AddChild(mapTools);
@@ -129,10 +132,11 @@ public partial class OcarinaPlugin : EditorPlugin
                 + "the Game view runs the project in Godot, not the game, and the Asset Store's content is not made for it. "
                 + "Uses an editor feature profile, and puts yours back when the project closes.",
         };
-        hide.Toggled += on => status.Text = EditorFeatures.Set(on);
+        hide.Toggled += new NotKept<bool>(on => status.Text = EditorFeatures.Set(on)).Do;
         root.AddChild(hide);
         root.AddChild(status);
-        Callable.From(() => { if (EditorFeatures.Apply() is { Length: > 0 } note) status.Text = note; }).CallDeferred();
+        // (a build leaves what is hidden as it is)
+        if (!rebuilt) Callable.From(() => { if (EditorFeatures.Apply() is { Length: > 0 } note) status.Text = note; }).CallDeferred();
         AddDock("OcarinaForge", "Tools", EditorDock.DockSlot.RightUl, DockScroll.Around(root));
         if (!request.ModelsOnly)
         {
@@ -142,23 +146,17 @@ public partial class OcarinaPlugin : EditorPlugin
             ShowOnce(AddDock(LibraryTitle, "MeshLibrary", EditorDock.DockSlot.LeftBr, _library));
             AddDock(FlagsTitle, "bool", EditorDock.DockSlot.RightUl, DockScroll.Around(_flags = new FlagDock { Name = "Flags" }));
             AddInspectorPlugin(_inspector = new ActorInspector { UndoRedo = GetUndoRedo() });
-            // The Dialog tab beside 2D, 3D and Script.
-            _dialog = new DialogWorkspace { Visible = false };
-            EditorInterface.Singleton.GetEditorMainScreen().AddChild(_dialog);
-            // Its Game texts page is a second control of the same tab: another tab button would not fit a small window.
-            _texts = new TextsWorkspace { Name = "TextsWorkspace", Visible = false };
-            EditorInterface.Singleton.GetEditorMainScreen().AddChild(_texts);
-            _dialog.ToTexts += () => ShowPage(texts: true);
-            _texts.Back += () => ShowPage(texts: false);
+            // The Forge tab beside 2D, 3D and Script.
+            _forge = new ForgeWorkspace { Visible = false };
+            EditorInterface.Singleton.GetEditorMainScreen().AddChild(_forge);
             StartFiles(projectDir);
             StartMaps();
             StartExport(projectDir);
-            // The Scripts tab is a plugin of its own. A project made before it has the files after a refresh but not the
-            // switch, which project.godot keeps and a refresh does not replace.
-            Callable.From(EnableScriptsTab).CallDeferred();
             Callable.From(EnableCharacterTab).CallDeferred();
             Callable.From(EnableCutscenesTab).CallDeferred();
-            Callable.From(() => { if (IsInsideTree()) _tabs ??= MainTabs.Start(); }).CallDeferred();
+            AddChild(_tabs = new MainTabs { Name = "MainTabs" });
+            // (later: the other plugins' tabs come after this one's)
+            Callable.From(() => { if (IsInstanceValid(_tabs)) _tabs!.Start(); }).CallDeferred();
         }
     }
 
@@ -168,6 +166,12 @@ public partial class OcarinaPlugin : EditorPlugin
     /// </summary>
     EditorDock AddDock(string title, string icon, EditorDock.DockSlot slot, Control content)
     {
+        // (after a build it is still there, where the author put it, and empty)
+        if (_docks.FirstOrDefault(kept => IsInstanceValid(kept) && kept.Title == title) is { } there)
+        {
+            there.AddChild(content);
+            return there;
+        }
         var dock = new EditorDock { Name = title, Title = title, LayoutKey = title, IconName = icon, DefaultSlot = slot };
         dock.AddChild(content);
         AddDock(dock);
@@ -196,9 +200,7 @@ public partial class OcarinaPlugin : EditorPlugin
     /// <summary>A model's scene, as its tab comes to the front: the Animation panel lists the game's clips.</summary>
     static void ShowClips(Node? root) => GameClips.Show(root);
 
-    static void EnableScriptsTab() => EnableTab("ocarina_forge_scripts");
-
-    /// <summary>The Character tab is a plugin of its own too, and a project made before it lacks the switch.</summary>
+    /// <summary>The Character tab is a plugin of its own, as a plugin has one main screen. A project made before it lacks the switch, which a refresh of the add-on leaves alone.</summary>
     static void EnableCharacterTab() => EnableTab("ocarina_forge_characters");
 
     /// <summary>So is the Cutscenes tab.</summary>
@@ -215,50 +217,28 @@ public partial class OcarinaPlugin : EditorPlugin
     /// The editor asks this as it adds the plugin, before <see cref="_EnterTree"/> runs, so the answer cannot depend on
     /// what that built. A project with no game data has no conversations to show.
     /// </summary>
-    public override bool _HasMainScreen()
-    {
-        try
-        {
-            return !ManifestStore.LoadRequest(ProjectSettings.GlobalizePath("res://")).ModelsOnly;
-        }
-        catch (InvalidOperationException)
-        {
-            return false;
-        }
-    }
+    public override bool _HasMainScreen() => PluginParts.HasMaps();
 
-    public override string _GetPluginName() => "Dialog";
+    public override string _GetPluginName() => ModFiles.ForgeTab;
 
     public override Texture2D _GetPluginIcon() =>
-        EditorInterface.Singleton.GetEditorTheme().GetIcon("RichTextLabel", "EditorIcons");
+        EditorInterface.Singleton.GetEditorTheme().GetIcon("Edit", "EditorIcons");
 
     public override void _MakeVisible(bool visible)
     {
-        if (_dialog is null) return;
-        if (!visible)
-        {
-            _texts?.Flush();
-            _dialog.Visible = false;
-            if (_texts is not null) _texts.Visible = false;
-            return;
-        }
-        ShowPage(_onTexts);
+        _shown = visible;
+        if (_forge is null) return;
+        if (!visible) _forge.Write();
+        _forge.Visible = visible;
+        if (visible) _forge.Shown();
     }
 
-    /// <summary>Shows the Dialog tab's conversations or its Game texts page.</summary>
-    void ShowPage(bool texts)
-    {
-        if (_dialog is null) return;
-        _onTexts = texts && _texts is not null;
-        if (!_onTexts) _texts?.Flush();
-        _dialog.Visible = !_onTexts;
-        if (_texts is not null) _texts.Visible = _onTexts;
-        if (_onTexts) _texts!.Shown();
-        else _dialog.Shown();
-    }
+    /// <summary>Called as the editor saves: what is typed in the Forge tab and not yet written goes to disk.</summary>
+    public override void _SaveExternalData() => _forge?.Write();
 
-    /// <summary>Called as the editor saves: what is typed on the Game texts page and not yet written goes to disk.</summary>
-    public override void _SaveExternalData() => _texts?.Flush();
+    /// <summary>Asked before the editor closes: what the Forge tab could not write.</summary>
+    public override string _GetUnsavedStatus(string forScene) =>
+        forScene.Length == 0 && _forge?.NotWritten() is { Length: > 0 } files ? $"Forge could not write {files}. Close anyway?" : "";
 
     /// <summary>The layout section that keeps the maps the editor had open, for Forge to reopen.</summary>
     const string LayoutSection = "OcarinaForge", OpenMaps = "open_maps", CurrentScene = "current_scene";
@@ -410,36 +390,47 @@ public partial class OcarinaPlugin : EditorPlugin
 
     public override void _ExitTree()
     {
-        SceneChanged -= ShowClips;
-        StopFiles();
-        StopMaps();
-        StopExport();
-        EditorFeatures.Release();
-        _tabs?.Stop();
-        _tabs = null;
-        _maps?.Close();
-        _maps = null;
-        _import?.Close();
-        _import?.QueueFree();
-        (_import, _add) = (null, null);
-        if (_inspector is not null) RemoveInspectorPlugin(_inspector);
-        _inspector = null;
+        // (not put up again since a build that has just ended)
+        if (!_rebuilt) Stop(rebuild: false);
         foreach (var dock in _docks)
         {
             RemoveDock(dock);
             dock.QueueFree();
         }
         _docks.Clear();
-        _library = null;
-        _flags = null;
-        _texts?.Close();
-        _texts?.QueueFree();
-        _texts = null;
-        _dialog?.QueueFree();
-        _dialog = null;
         // C# lets go of what is no longer used on a thread of its own, whenever it likes. While Godot closes, that can
         // be after what it needs is gone, which crashes. Forge's other plugins have closed by now.
         GC.Collect();
         GC.WaitForPendingFinalizers();
+    }
+
+    /// <summary>Takes all of it down.</summary>
+    /// <param name="rebuild">For a build, after which it is put up again: the docks stay, empty.</param>
+    void Stop(bool rebuild)
+    {
+        // (first: what is typed is written while everything is there)
+        _forge?.Close();
+        PluginParts.Drop(_forge, rebuild);
+        _forge = null;
+        SceneChanged -= ShowClips;
+        StopFiles(rebuild);
+        StopMaps();
+        StopExport(rebuild);
+        if (!rebuild) EditorFeatures.Release();
+        _tabs?.Stop();
+        PluginParts.Drop(_tabs, rebuild);
+        _tabs = null;
+        _maps?.Close();
+        _maps = null;
+        _import?.Close();
+        PluginParts.Drop(_import, rebuild);
+        (_import, _add) = (null, null);
+        if (_inspector is not null) RemoveInspectorPlugin(_inspector);
+        _inspector = null;
+        if (rebuild)
+            foreach (var dock in _docks)
+                foreach (var content in dock.GetChildren()) PluginParts.Drop(content, rebuild);
+        _library = null;
+        _flags = null;
     }
 }

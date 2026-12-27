@@ -5,7 +5,7 @@ using OcarinaForge.Project;
 namespace OcarinaForge.Generated;
 
 /// <summary>
-/// The on/off flags of the game that a conversation can check or set, by name, for the Dialog tab's search boxes. The dump
+/// The on/off flags of the game that a conversation can check or set, by name, for a conversation's search boxes. The dump
 /// holds only the hash of each flag's name, so the names are the ones found in its text (see <see cref="GameFlagCatalog"/>):
 /// read once in the background, away from the editor's thread, and kept for the session. The project's own on/off flags are
 /// read each time, so one made a moment ago is offered.

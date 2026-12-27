@@ -5,22 +5,22 @@ A double click or Enter opens a file in the Forge editor it belongs to, and the 
 
 | File | What it is | Opens in |
 | --- | --- | --- |
-| `mod/flows/<conversation>.edit.json` | Your changes to a conversation | Dialog |
-| `mod/talks/<name>.json` | [A conversation of your own](your-own-conversations.md) | Dialog |
+| `mod/flows/<conversation>.edit.json` | Your changes to a conversation | Forge |
+| `mod/talks/<name>.json` | [A conversation of your own](your-own-conversations.md) | Forge |
 | `mod/characters/<actor>.edit.json` | Your changes to what a character does | Character |
 | `looks/<actor>.json` | A character's or prop's look | Character |
 | `actors/<id>/actor.json` | [An actor of your own](your-own-actors.md) | 3D, its scene |
 | `items/<id>/item.json` | [An item of your own](your-own-items.md) | the Inspector |
 | `mod/quests/<name>.json` | [A quest of your own](your-own-quests.md) | the Inspector |
 | `mod/shops/<shop>.json` | [Your changes to a shop](shops.md) | the Inspector |
-| `mod/src/blocks-main.generated.ts`, `blocks-helpers.generated.ts` | The script made from your blocks | Blocks |
+| `mod/src/blocks-main.generated.ts`, `blocks-helpers.generated.ts` | The script made from your blocks | Forge |
 | `mod/src/cutscenes.generated.ts`, `cutscenes-player.generated.tsx` | The scripts made from your cutscenes | Cutscenes |
-| `mod/src/talks.generated.ts` | The script that starts your conversations | Scripts |
-| any other `.ts`, `.tsx`, `.mts` or `.js` in `mod/` | A script | Scripts |
+| `mod/src/talks.generated.ts` | The script that starts your conversations | Forge |
+| any other `.ts`, `.tsx`, `.mts` or `.js` in `mod/` | A script | Forge |
 | `mod/flags.json` | Your flags | the Flags dock |
-| `mod/texts.json` | The game's texts you changed | Dialog, its Game texts page |
+| `mod/texts.json` | The game's texts you changed | Forge, as Game texts |
 | `prefabs/<name>.json` | A saved building | the Game Library, Buildings |
-| `mod/mod.toml` and other text files in `mod/` | Your own manifest, notes and settings | Scripts, as plain text |
+| `mod/mod.toml` and other text files in `mod/` | Your own manifest, notes and settings | Forge, as plain text |
 
 The names are the files' own: a conversation's file ends in `.edit.json`.
 Godot's own rows are not shown in the Inspector for these files, as Godot would write its old copy back over the file.
@@ -35,7 +35,7 @@ An empty file `.gdignore` in each tells Godot to pass over it.
 **Open mod files folder** in the OcarinaForge dock opens `mod/` in your computer's file manager, with everything in it.
 
 The blocks (`mod/.blocks/`), the cutscenes (`mod/.cutscenes/`) and the list of trigger areas (`mod/.areas/`) are not shown either, as Godot passes over folders whose name begins with a dot: the script made from them stands for them.
-`mod/.scripts.json`, where the Scripts tab keeps the permissions you ticked, is a file and is shown.
+`mod/.scripts.json`, where the Forge tab keeps the permissions you ticked, is a file and is shown.
 
 A folder you make yourself in `mod/` is shown.
 What you drop in it is imported by Godot when it is a picture, a sound, a model, a font or a table, and Godot then writes `.import` files beside it.
@@ -71,7 +71,7 @@ Choose **Keep** to leave it so: the Inspector then goes on saying what is wrong,
 - **A script** can have any name.
   The imports of it in your other scripts follow a rename or a move.
   The script the game starts (`src/main.ts`, or the `entry` of your `mod.toml`) and your content module are said, as nothing starts them under another name.
-  The Scripts tab lists only the scripts directly in `mod/src`, and the permissions follow only those: a script moved to a folder in it still runs.
+  The permissions follow only the scripts directly in `mod/src`: a script moved to a folder in it still runs.
 - **A script made from blocks, cutscenes or conversations** is written again under its own name, and the renamed one is a script of yours from then on.
 - **A deleted script** is taken out of the scripts that only import it.
   One that uses something from it is named, as the game stops the whole mod at an import that is not there.
@@ -95,13 +95,13 @@ Which part your typing goes over:
 - **A character or a look:** only the value you set.
 - **A script, the blocks, the cutscenes, a conversation of your own, a building's ticks:** the whole file.
 
-A file that cannot be read, such as one git left half merged, is not written over by the Dialog tab, the Game texts page and the Flags dock: correct it, and what you typed on the Game texts page is written then.
+A file that cannot be read, such as one git left half merged, is not written over by the Forge tab and the Flags dock: correct it, and what you typed in Game texts is written then.
 
 ## New scripts
 
 **Create New > Mod Script...** in the dock's menu, on `res://` or a folder of `mod/`, asks for a name and a starting point.
-The script goes to `mod/src`, is imported by `src/main.ts`, and opens in the Scripts tab, as with **New script** there.
-**Create New > Conversation...** asks for a name, makes [a conversation of your own](your-own-conversations.md) in `mod/talks`, and opens it in the Dialog tab.
+The script goes to `mod/src`, is imported by `src/main.ts`, and opens in the Forge tab, as with **New script** there.
+**Create New > Conversation...** asks for a name, makes [a conversation of your own](your-own-conversations.md) in `mod/talks`, and opens it in the Forge tab.
 **Create New > Item...** asks what [an item of your own](your-own-items.md) is made from, makes it in `items/`, and shows it in the Inspector.
 Changes to the game's conversations and characters are not in that menu: begin them in their tabs.
 

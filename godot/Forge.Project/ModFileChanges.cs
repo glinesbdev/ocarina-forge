@@ -78,7 +78,7 @@ public static class ModFileChanges
                 case ModFileKind.Script when now?.Kind != ModFileKind.Script:
                     return "It is no longer a script of the mod: one is a .ts, .tsx, .mts or .js file in mod/src.";
                 case ModFileKind.Script when InFolder(name) && !InFolder(now.Name):
-                    return "The game runs it as before, but the Scripts tab lists only the scripts directly in mod/src, and only those tick the permissions they need.";
+                    return "The game runs it as before, but the Forge tab opens only the scripts directly in mod/src, and only those tick the permissions they need.";
                 case ModFileKind.Conversation when now?.Kind != ModFileKind.Conversation:
                     return $"Forge reads a conversation's changes only from {mod}{Conversations.Folder}/<conversation>{Conversations.Suffix}, so an export leaves these out.";
                 case ModFileKind.Talk when now?.Kind != ModFileKind.Talk:
@@ -102,7 +102,7 @@ public static class ModFileChanges
                 case ModFileKind.TextFile when name == LongshotManifest.Toml:
                     return $"An export uses only {OwnManifest.Shown} as your own manifest. Without it Forge writes one.";
                 case ModFileKind.TextFile when name == ModScripts.SettingsFile:
-                    return $"The Scripts tab keeps the permissions you ticked in {was.Path}, so none are ticked now.";
+                    return $"The Forge tab keeps the permissions you ticked in {was.Path}, so none are ticked now.";
                 default:
                     return null;
             }

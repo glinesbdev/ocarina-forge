@@ -140,13 +140,14 @@ public partial class ActorSettings
     void AddLook(List<InspectorField> fields, OwnActor own, OwnActorEdits edits, DumpFolder dump)
     {
         var (same, others) = OwnActorFacter.Looks(dump, own.From);
+        string usual = $"{InGame} ({own.From})";
         if (same.Count + others.Count > 0)
             fields.Add(new InspectorField(Look, "looks_like", "Looks like", "Another of the game's models, with its colours. One whose skeleton lacks a bone "
                 + $"{own.From} moves cannot be worn, which is looked up as you choose. The editor waits meanwhile.")
             {
-                Choices = [("", [InGame]), ("The same body, other colours", same), ("Another body", others)],
-                Get = () => edits.Look.Model ?? InGame,
-                Set = value => Wear(own, edits, value.AsString() == InGame ? null : value.AsString(), dump),
+                Choices = [("", [usual]), ("The same body, other colours", same), ("Another body", others)],
+                Get = () => edits.Look.Model ?? usual,
+                Set = value => Wear(own, edits, value.AsString() == usual ? null : value.AsString(), dump),
                 Revert = () => Wear(own, edits, null, dump),
                 Changed = () => edits.Look.Model is not null,
             });

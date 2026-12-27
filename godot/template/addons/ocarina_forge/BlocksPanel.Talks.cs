@@ -16,7 +16,7 @@ public partial class BlocksPanel : HSplitContainer
     IEnumerable<(string Name, string Note, bool Dim)> StartableTalks() => BlockTalk.Of(_project)
         .Select(talk => (Name: talk.Key, Talk: talk.Value, Can: talk.Value.Unfinished is null && talk.Value.Maps.Count > 0))
         .OrderByDescending(item => item.Can).ThenBy(item => item.Name, StringComparer.Ordinal)
-        .Select(item => (item.Name, TalkNote(item.Talk, item.Can ? "in " + string.Join(", ", item.Talk.Maps) : "needs \"Can start by itself in\", in the Dialog tab"), !item.Can));
+        .Select(item => (item.Name, TalkNote(item.Talk, item.Can ? "in " + string.Join(", ", item.Talk.Maps) : "needs \"Can start by itself in\", in the conversation"), !item.Can));
 
     void AttachTalks(LineEdit box, Func<IEnumerable<(string Name, string Note, bool Dim)>> names, Action commit) =>
         FlagSuggest.AttachNames(box, "TalkList", names, () => Try(commit));

@@ -3,7 +3,7 @@ using OcarinaForge.Project;
 
 namespace OcarinaForge.Generated;
 
-/// <summary>Asks for a new conversation's name, makes it in <c>mod/talks</c> and opens it in the Dialog tab.</summary>
+/// <summary>Asks for a new conversation's name, makes it in <c>mod/talks</c> and opens it in the Forge tab.</summary>
 [Tool]
 internal partial class NewTalkDialog : ConfirmationDialog
 {
@@ -62,7 +62,7 @@ internal partial class NewTalkDialog : ConfirmationDialog
             files.UpdateFile(path);
             EditorInterface.Singleton.SelectFile(path);
         }
-        // (as a double click in FileSystem: the Dialog tab comes up with it)
+        // (as a double click in FileSystem: the Forge tab comes up with it)
         EditorInterface.Singleton.EditResource(ResourceLoader.Load(path));
     }
 

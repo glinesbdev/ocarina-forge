@@ -67,7 +67,7 @@ public sealed class ProjectScaffoldTests : IDisposable
         string template = ProjectScaffold.FindTemplate(null);
         string project = _root.Path;
         ProjectScaffold.RefreshAddon(template, project);
-        string changed = Path.Combine(project, "addons", "ocarina_forge_scripts", "BlocksPanel.cs");
+        string changed = Path.Combine(project, "addons", "ocarina_forge", "BlocksPanel.cs");
         string same = Path.Combine(project, "addons", "ocarina_forge", "FlagSuggest.cs");
         var longAgo = new DateTime(2020, 1, 1, 0, 0, 0, DateTimeKind.Utc);
         File.WriteAllText(changed, "// an older add-on");
@@ -78,7 +78,7 @@ public sealed class ProjectScaffoldTests : IDisposable
 
         ProjectScaffold.RefreshAddon(template, project);
 
-        Assert.Equal(File.ReadAllText(Path.Combine(template, "addons", "ocarina_forge_scripts", "BlocksPanel.cs")),
+        Assert.Equal(File.ReadAllText(Path.Combine(template, "addons", "ocarina_forge", "BlocksPanel.cs")),
             File.ReadAllText(changed));
         Assert.True(File.GetLastWriteTimeUtc(changed) >= built, "a changed file is newer than the last build");
         Assert.Equal(longAgo, File.GetLastWriteTimeUtc(same));
@@ -86,11 +86,11 @@ public sealed class ProjectScaffoldTests : IDisposable
     }
 
     [Theory]
-    [InlineData("FlagSuggest.cs", "ocarina_forge")]
-    [InlineData("BlocksData.cs", "ocarina_forge_scripts")]
-    [InlineData("BlocksPalette.cs", "ocarina_forge_scripts")]
-    [InlineData("BlocksPanel.cs", "ocarina_forge_scripts")]
-    public void ARefreshTakesAwayAFileThatMovedToAnotherAddon(string file, string addon)
+    [InlineData("FlagSuggest.cs")]
+    [InlineData("BlocksData.cs")]
+    [InlineData("BlocksPalette.cs")]
+    [InlineData("BlocksPanel.cs")]
+    public void ARefreshTakesAwayAFileThatMovedToAnotherAddon(string file)
     {
         string project = _root.Path;
         string stale = Path.Combine(project, "addons", "ocarina_forge_characters", file);
@@ -102,7 +102,7 @@ public sealed class ProjectScaffoldTests : IDisposable
 
         Assert.False(File.Exists(stale));
         Assert.False(File.Exists(stale + ".uid"));
-        Assert.True(File.Exists(Path.Combine(project, "addons", addon, file)));
+        Assert.True(File.Exists(Path.Combine(project, "addons", "ocarina_forge", file)));
     }
 
     [Theory]
@@ -117,6 +117,58 @@ public sealed class ProjectScaffoldTests : IDisposable
         ProjectScaffold.RefreshAddon(ProjectScaffold.FindTemplate(null), _root.Path);
 
         Assert.False(File.Exists(stale));
+    }
+
+    /// <summary>
+    /// The Scripts tab was an addon of its own. Its folder goes, and its line in the list of plugins, which is otherwise the
+    /// author's: their own plugins and those they switched off stay as they are.
+    /// </summary>
+    [Theory]
+    [InlineData("\"res://addons/ocarina_forge/plugin.cfg\", {0}, \"res://addons/mine/plugin.cfg\"", "\"res://addons/ocarina_forge/plugin.cfg\", \"res://addons/mine/plugin.cfg\"")]
+    [InlineData("{0}, \"res://addons/mine/plugin.cfg\"", "\"res://addons/mine/plugin.cfg\"")]
+    [InlineData("\"res://addons/mine/plugin.cfg\", {0}", "\"res://addons/mine/plugin.cfg\"")]
+    [InlineData("{0}", "")]
+    [InlineData("\"res://addons/mine/plugin.cfg\"", "\"res://addons/mine/plugin.cfg\"")]
+    public void ARefreshTakesAwayTheScriptsAddonAndNoOther(string before, string after)
+    {
+        string project = _root.Path, former = Path.Combine(project, "addons", "ocarina_forge_scripts"), settings = Path.Combine(project, "project.godot");
+        Directory.CreateDirectory(former);
+        foreach (string file in new[] { "ScriptsPlugin.cs", "ScriptsWorkspace.cs", "BlocksPanel.cs", "BlocksPanel.Talks.cs" })
+        {
+            File.WriteAllText(Path.Combine(former, file), "// an earlier Forge's");
+            File.WriteAllText(Path.Combine(former, file + ".uid"), "uid://x");
+        }
+        File.WriteAllText(Path.Combine(former, "plugin.cfg"), "[plugin]");
+        const string around = "[editor_plugins]\n\nenabled=PackedStringArray({0})\n\n[mine]\n\na=1\n";
+        File.WriteAllText(settings, string.Format(around, string.Format(before, "\"res://addons/ocarina_forge_scripts/plugin.cfg\"")));
+
+        ProjectScaffold.RefreshAddon(ProjectScaffold.FindTemplate(null), project);
+
+        Assert.False(Directory.Exists(former));
+        Assert.Equal(string.Format(around, after), File.ReadAllText(settings));
+        Assert.True(File.Exists(Path.Combine(project, "addons", "ocarina_forge", "ScriptsWorkspace.cs")));
+    }
+
+    [Fact]
+    public void ARefreshLeavesAFileOfTheAuthorsInTheScriptsAddonsFolder()
+    {
+        string mine = Path.Combine(_root.Path, "addons", "ocarina_forge_scripts", "notes.txt");
+        Directory.CreateDirectory(Path.GetDirectoryName(mine)!);
+        File.WriteAllText(mine, "mine");
+
+        ProjectScaffold.RefreshAddon(ProjectScaffold.FindTemplate(null), _root.Path);
+
+        Assert.Equal("mine", File.ReadAllText(mine));
+    }
+
+    /// <summary>What the project lists as its plugins is there: Godot says so of each that is not.</summary>
+    [Fact]
+    public void ThePluginsOfTheTemplateAreThere()
+    {
+        string template = ProjectScaffold.FindTemplate(null);
+        var listed = Regex.Matches(File.ReadAllText(Path.Combine(template, "project.godot")), "\"res://(addons/[^\"]+/plugin.cfg)\"").Select(match => match.Groups[1].Value).ToList();
+        Assert.Equal(3, listed.Count);
+        Assert.All(listed, plugin => Assert.True(File.Exists(Path.Combine(template, plugin)), plugin));
     }
 
     /// <summary>The project file is the user's: one line is added to an earlier Forge's, once, and the rest stays.</summary>

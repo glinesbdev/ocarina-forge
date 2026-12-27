@@ -100,15 +100,25 @@ public partial class ProjectImport : Node, ISerializationListener
     }
 
     /// <summary>The scripts are about to be reloaded, which forgets what is running.</summary>
-    public void OnBeforeSerialize()
+    public void OnBeforeSerialize() => StopForBuild();
+
+    /// <summary>Stops the import that is running, for a build of the scripts.</summary>
+    /// <returns>What became of it, or null when none was running.</returns>
+    internal string? StopForBuild()
     {
-        if (_run is not { } run) return;
+        if (_run is not { } run) return null;
         var ended = _ended;
         Close();
         // It may have been over but for the last notes.
-        if (run.End == ImportEnd.Done) ended?.Invoke("\nScene > Reload Saved Scene shows a map that was open and is written again.", true);
-        else ended?.Invoke("The project's scripts were built, which stopped the import. The project is as it was; start it again.", false);
+        bool done = run.End == ImportEnd.Done;
+        string text = done ? "\nScene > Reload Saved Scene shows a map that was open and is written again."
+            : "The project's scripts were built, which stopped the import. The project is as it was; start it again.";
+        ended?.Invoke(text, done);
+        return done ? "The import is finished." + text : text;
     }
+
+    /// <summary>Whether Godot is still to be told of the files an import left.</summary>
+    internal bool Scans => _after != After.Nothing;
 
     public void OnAfterDeserialize()
     {

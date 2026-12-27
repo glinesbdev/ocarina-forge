@@ -3,7 +3,7 @@ using Xunit;
 
 namespace OcarinaForge.Project.Tests;
 
-/// <summary>Making a conversation of the author's own in the Dialog tab and in FileSystem, in a whole editor with the real add-ons.</summary>
+/// <summary>Making a conversation of the author's own in the Forge tab and in FileSystem, in a whole editor with the real add-ons.</summary>
 [Collection("Headless editor")]
 [Trait("Area", "Dialogue")]
 public sealed class OwnTalkWorkspaceTests : IDisposable
@@ -57,11 +57,11 @@ public sealed class OwnTalkWorkspaceTests : IDisposable
             	return NAMES.map(func(id): return text_of("res://mod/talks/%s.json" % id))
 
             func run():
-            	EditorInterface.set_main_screen_editor("Dialog")
+            	EditorInterface.set_main_screen_editor("Forge")
             	await wait(20)
             	var was = texts()
             	for id in ["Hello", "Voice", "Fern", "Voice", "Hello"]:
-            		dialog().OpenTalk(id)
+            		tab().OpenTalk(id)
             		await wait(10)
             		expect("%s does not show its own words" % id, part("Text").text == talk(id).steps[0].text)
             		expect("opening %s changed one: %s" % [id, texts()], texts() == was)
@@ -69,15 +69,15 @@ public sealed class OwnTalkWorkspaceTests : IDisposable
             	# What is typed goes to the one it was typed in, also when another is opened from the field.
             	part("Text").grab_focus()
             	part("Text").text = "Who said you could come here?"
-            	dialog().OpenTalk("Voice")
+            	tab().OpenTalk("Voice")
             	await wait(10)
             	expect("what was typed is lost", talk("Hello").steps[0].text == "Who said you could come here?")
             	expect("it went to another too: " + str(texts()), texts()[0] == was[0] and texts()[2] == was[2])
 
             	# One of the game's in between.
-            	dialog().OpenFlow("Test", "Free")
+            	tab().OpenFlow("Test", "Free")
             	await wait(10)
-            	dialog().OpenTalk("Fern")
+            	tab().OpenTalk("Fern")
             	await wait(10)
             	expect("another was changed by way of the game's: " + str(texts()), texts()[0] == was[0] and texts()[2] == was[2])
 
@@ -121,8 +121,16 @@ public sealed class OwnTalkWorkspaceTests : IDisposable
     }
 
     internal const string Check = """
+        func tab():
+        	return EditorInterface.get_editor_main_screen().get_node("Forge")
+
         func dialog():
-        	return EditorInterface.get_editor_main_screen().get_node("Dialog")
+        	return tab().get_node("View/Pages/Dialog")
+
+        # The names in the list of open documents.
+        func documents():
+        	var list = part("DocumentList", tab())
+        	return range(list.item_count).map(func(i): return list.get_item_text(i))
 
         func part(name, root = null):
         	for node in walk(dialog() if root == null else root):
@@ -194,11 +202,12 @@ public sealed class OwnTalkWorkspaceTests : IDisposable
         	return says(dialog(), text)
 
         func run():
-        	EditorInterface.set_main_screen_editor("Dialog")
+        	EditorInterface.set_main_screen_editor("Forge")
         	await wait(20)
 
         	# A new one, by its name.
-        	await press("NewConversation")
+        	part("NewConversation", tab()).pressed.emit()
+        	await wait(6)
         	var ask = null
         	for node in walk(EditorInterface.get_base_control()):
         		if node is ConfirmationDialog and node.name == "NewConversation":
@@ -211,9 +220,8 @@ public sealed class OwnTalkWorkspaceTests : IDisposable
         	ask.get_ok_button().pressed.emit()
         	await wait(40)
         	expect("no file was made", FileAccess.file_exists("res://mod/talks/LostSword.json"))
-        	expect("the Dialog tab does not show it", screen() == "Dialog" and says(dialog(), "Hello there!"))
-        	var list = part("OwnList")
-        	expect("it is not listed", list.item_count == 1 and list.get_item_text(0) == "LostSword" and list.is_selected(0))
+        	expect("the Forge tab does not show it", screen() == "Dialog" and says(dialog(), "Hello there!"))
+        	expect("it is not listed: %s" % [documents()], documents() == ["LostSword"] and part("DocumentList", tab()).is_selected(0))
         	expect("the game's fields still show", not shown("SelectedCard") and not shown("Result"))
         	expect("a script that starts it was not made", FileAccess.file_exists("res://mod/src/talks.generated.ts") and text_of("res://mod/src/main.ts").contains("talks.generated"))
         	await get_tree().create_timer(3).timeout
@@ -320,16 +328,16 @@ public sealed class OwnTalkWorkspaceTests : IDisposable
         	expect("it is asked about: " + said.dialog_text, not said.visible)
         	expect("Robin does not follow", text_of("res://actors/Robin/actor.json").contains("\"Kept\""))
         	await wait(5)
-        	EditorInterface.set_main_screen_editor("Dialog")
+        	EditorInterface.set_main_screen_editor("Forge")
         	await wait(5)
-        	expect("the list does not follow", part("OwnList").item_count == 1 and part("OwnList").get_item_text(0) == "Kept")
+        	expect("the list does not follow", documents() == ["Kept"])
         	await click(1)
         	await fill("Text", "Somebody has it.")
         	expect("a change goes to the old file", not FileAccess.file_exists("res://mod/talks/LostSword.json") and talk("Kept").steps[0].text == "Somebody has it.")
         	expect("the script does not follow", text_of("res://mod/src/talks.generated.ts").contains("Kept") and not text_of("res://mod/src/talks.generated.ts").contains("LostSword"))
 
         	# One of the game's opens beside it as before, and a double click in FileSystem brings it back.
-        	dialog().OpenFlow("Test", "Free")
+        	tab().OpenFlow("Test", "Free")
         	await wait(10)
         	expect("the game's conversation does not show", shown("SelectedCard") and shown("Result") and not shown("OwnStep") and not shown("OwnTalk"))
         	expect("its steps can be taken out", not shown("Delete"))
@@ -337,9 +345,9 @@ public sealed class OwnTalkWorkspaceTests : IDisposable
         	expect("the file does not open its conversation", screen() == "Dialog" and status("Somebody has it.") and shown("OwnTalk"))
 
         	# A second one, deleted in FileSystem while it is open.
-        	part("OwnMenu").id_pressed.emit(1)
+        	tab().find_child("DocumentMenu", true, false).id_pressed.emit(9)
         	await wait(20)
-        	expect("no copy was made", FileAccess.file_exists("res://mod/talks/Kept2.json") and part("OwnList").item_count == 2)
+        	expect("no copy was made", FileAccess.file_exists("res://mod/talks/Kept2.json") and documents() == ["Kept", "Test", "Kept2"])
         	expect("the copy has the character too", not talk("Kept2").has("characters"))
         	await noticed()
         	await menu("res://mod/talks/Kept2.json", "Delete")
@@ -348,9 +356,9 @@ public sealed class OwnTalkWorkspaceTests : IDisposable
         			node.get_ok_button().pressed.emit()
         	await wait(30)
         	expect("the file is still there", not FileAccess.file_exists("res://mod/talks/Kept2.json"))
-        	EditorInterface.set_main_screen_editor("Dialog")
+        	EditorInterface.set_main_screen_editor("Forge")
         	await wait(5)
-        	expect("the tab still shows it", part("OwnList").item_count == 1 and not shown("OwnTalk") and status("was deleted"))
+        	expect("the tab still shows it: %s" % [documents()], documents() == ["Kept", "Test"] and not shown("OwnTalk"))
         	print("FILES the end")
 
         func mouse(pressed, at):
@@ -372,9 +380,11 @@ public sealed class OwnTalkWorkspaceTests : IDisposable
         	pane.ensure_control_visible(part(from))
         	await wait(5)
         	pane.ensure_control_visible(part(to))
-        	pane.scroll_horizontal = 130
         	await wait(5)
-        	var seen = pane.get_global_rect()
+        	var middle = (part(from).get_global_rect().get_center().x + part(to).get_global_rect().get_center().x) / 2
+        	pane.scroll_horizontal += int(middle - pane.get_global_rect().get_center().x)
+        	await wait(5)
+        	var seen = pane.get_global_rect().intersection(tab().get_node("View").get_global_rect())
         	var start = part(from).get_global_rect().intersection(seen).get_center()
         	var end = part(to).get_global_rect().intersection(seen).get_center()
         	await mouse(true, start)

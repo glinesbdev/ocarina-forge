@@ -65,7 +65,7 @@ public sealed class EditorFeatureTests : IDisposable
         // Second start: the three tabs are hidden, ours and the 3D view are not, and the profile is the one on.
         var second = await Start(project);
         Assert.Contains("FEATURES profile Ocarina Forge", second);
-        Assert.Contains("FEATURES tabs 2D=true 3D=true Script=false Game=false Store=false Dialog=true Scripts=true", second);
+        Assert.Contains("FEATURES tabs 2D=true 3D=true Script=false Game=false Store=false Forge=true", second);
         Assert.DoesNotContain("SCRIPT ERROR", second);
         // Closing the project put back the profile the user had, which was none.
         string saved = File.ReadAllText(Directory.EnumerateFiles(Path.Combine(_root, "config", "Godot"), "editor_settings-*.tres").First());
@@ -113,12 +113,12 @@ public sealed class EditorFeatureTests : IDisposable
         	await wait(150)
         	var shown = {}
         	for node in walk(EditorInterface.get_base_control()):
-        		if node is Button and node.text in ["2D", "3D", "Script", "Game", "Asset Store", "Dialog", "Scripts"]:
+        		if node is Button and node.text in ["2D", "3D", "Script", "Game", "Asset Store", "Forge"]:
         			shown[node.text] = node.visible
         	print("FEATURES profile ", EditorInterface.get_current_feature_profile())
         	print("FEATURES tabs 2D=%s 3D=%s Script=%s Game=%s Store=%s%s" % [shown.get("2D"), shown.get("3D"), shown.get("Script"),
         		shown.get("Game"), shown.get("Asset Store"),
-        		"" if not shown.has("Dialog") else " Dialog=%s Scripts=%s" % [shown.get("Dialog"), shown.get("Scripts")]])
+        		"" if not shown.has("Forge") else " Forge=%s" % shown.get("Forge")])
         	get_tree().quit()
         """;
 }

@@ -196,7 +196,7 @@ public sealed class OwnModuleTests : IDisposable
         ModScripts.SetTicked(_project, ["actors.read", "state.read", "state.write"]);
         Assert.Equal(["actors.spawn", "camera.write"], ModScripts.Declined(_project));
         (_, warnings) = Export(forges: false);
-        Assert.Contains(warnings, line => line == $"mod/mod.toml: {blocks} seems to need actors.spawn, which the permissions there do not have. Forge does not add what you took back on the Scripts tab.");
+        Assert.Contains(warnings, line => line == $"mod/mod.toml: {blocks} seems to need actors.spawn, which the permissions there do not have. Forge does not add what you took back in the Forge tab.");
         Mod("mod.toml", File.ReadAllText(Own("mod.toml")) + "multiplayer = \"local\"\noptionalPermissions = [\"actors.read\"]\n");
         (folder, warnings) = Export(forges: false);
         Assert.Equal(File.ReadAllText(Own("mod.toml")), Read(folder)["mod.toml"]);
@@ -299,7 +299,7 @@ public sealed class OwnModuleTests : IDisposable
         Directory.Delete(folder, true);
         check = ScriptCheck.Parse(Run("mod", "--output", "json", "check", Export().Folder).Output);
         Assert.True(check.Ran && check.Ok, string.Join("; ", check.Problems));
-        // And the Scripts tab's own check reads the merged one.
+        // And the Forge tab's own check reads the merged one.
         Mod("src/main.ts", $"import \"./{Blocks.Generated}\";\n");
         Mod($"src/{Blocks.Generated}", "import { flags } from \"longshot/game\";\nflags.set(\"A\", 1);\n");
         Mod("mod.toml", $"id = \"{Id}\"\nname = \"Mine\"\nversion = \"1.0.0\"\napi = \"0.1\"\nruntime = \"js\"\nentry = \"src/main.ts\"\n");

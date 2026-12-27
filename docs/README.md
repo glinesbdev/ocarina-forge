@@ -22,12 +22,12 @@
 - [features/shops.md](features/shops.md): What the game's shops sell, prices and stock.
 - [features/actor-parameters-links-rails.md](features/actor-parameters-links-rails.md): What the Inspector shows of a placed actor: contents, parameters, links, rails and walking them.
 - [features/flags.md](features/flags.md): New flags, and which flag shows an actor.
-- [features/conversations-and-dialog.md](features/conversations-and-dialog.md): Changing the game's conversations in the Dialog tab.
+- [features/conversations-and-dialog.md](features/conversations-and-dialog.md): Changing the game's conversations in the Forge tab.
 - [features/your-own-conversations.md](features/your-own-conversations.md): Conversations of your own, with choices, for any character.
 - [features/your-own-quests.md](features/your-own-quests.md): Quests of your own in the quest log, and where a new game starts.
-- [features/game-texts.md](features/game-texts.md): Game text, locale files and the Game texts page.
+- [features/game-texts.md](features/game-texts.md): Game text, locale files, and changing the game's texts in the Forge tab.
 - [features/event-scripts-and-play.md](features/event-scripts-and-play.md): Event scripts in C# and playing a conversation.
-- [features/scripts.md](features/scripts.md): The Scripts tab.
+- [features/scripts.md](features/scripts.md): Scripts in the Forge tab, their check and their permissions.
 - [features/blocks.md](features/blocks.md): Blocks: rules, conditions, functions and what is proven.
 - [features/blocks-triggers-and-actions.md](features/blocks-triggers-and-actions.md): Blocks: equipment, spawning, damage rules, properties and flags.
 - [features/characters.md](features/characters.md): The Character tab, a character's look, meshes and clips.
@@ -36,7 +36,7 @@
 - [features/export.md](features/export.md): Export a Longshot mod from Godot's Project > Export, by one button, or from a terminal.
 - [features/mod-in-filesystem.md](features/mod-in-filesystem.md): Your mod's files in Godot's FileSystem dock: open, rename, delete, and changes from outside.
 - [features/mod-files-and-data-edits.md](features/mod-files-and-data-edits.md): Your own files in a mod, and data file edits.
-- [features/editor.md](features/editor.md): Forge's three docks, hidden Godot features and the design language.
+- [features/editor.md](features/editor.md): The Forge tab, Forge's three docks, hidden Godot features and the design language.
 - [features/layout-and-conversion.md](features/layout-and-conversion.md): The generated project's layout, and what is and is not converted.
 
 ## File formats

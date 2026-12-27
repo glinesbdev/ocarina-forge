@@ -10,7 +10,7 @@ To change what the game's own conversations say instead, see [Conversations and 
 
 ## Make one
 
-1. Open the **Dialog** tab and press **New conversation...**, at the top of the left side.
+1. Open the [**Forge** tab](editor.md#the-forge-tab) and press **New conversation...**, on its start page or in its **File** menu.
    In FileSystem it is **Create New > Conversation...** in the menu of a folder.
 2. Give it a name and press **Create**.
    It begins with one line and opens as cards, as the game's conversations do.
@@ -18,18 +18,17 @@ To change what the game's own conversations say instead, see [Conversations and 
 3. Click a card, and change what it says or does on the right.
 4. Press the **+** where something should come, and choose what.
 
-**Your conversations** on the left lists them, before the game's.
-One whose file cannot be read has a red mark there, and its tooltip says why: it is not in the mod until that is put right.
-A double click on the file opens it there too.
+They are all in `mod/talks` in FileSystem, and a double click opens one.
+One whose file cannot be read has a red mark in the list of open documents, and its tooltip says why: it is not in the mod until that is put right.
 
 | Step | What it does |
 | --- | --- |
 | **A line of text** | Somebody says it. Name nobody, and it is the character Link talks to |
 | **A question with answers** | It is asked, and Link has 2 to 4 answers. Each answer is a way of its own, side by side |
 | **The first time, and after that** | Goes one way the first time and another way every time after. It is kept with the save |
-| **One way or another, by a flag or a quest** | Goes one way while a flag of your mod's or an on/off flag of the game's is on, another way while it is off. It can go by a [quest of your own](your-own-quests.md) instead: not begun, before, at or after a step, or done (Preview) |
+| **One way or another, by a flag or a quest** | Goes one way while a flag of your mod's or an on/off flag of the game's is on, another way while it is off. It can go by a [quest of your own](your-own-quests.md) instead: not begun, before, at or after a step, or done (seen in the game: at a step, and done) |
 | **A flag to turn on or off** | Turns a [flag](flags.md) of your mod's on or off |
-| **A quest to move on** | Takes [a quest of your own](your-own-quests.md) to a step, or ends it (Preview) |
+| **A quest to move on** | Takes [a quest of your own](your-own-quests.md) to a step, or ends it |
 | **An item for Link** | Link gets it, holds it up and reads its text, as the game's own characters give things |
 | **A cutscene, which ends it** | The conversation is over, and a [cutscene](cutscenes.md) of your mod's plays |
 | **Go on at another step** | Goes on at the step you choose: back to the question, say |
@@ -54,7 +53,7 @@ What does not fit is said on the right as you type it, and marked on the card.
 - **A question** has 2 to 4 answers: the game has no box for more.
   The button that goes back chooses the last answer, so make that the "no".
 - **An item** is one that Link's bag has a place for, as in the list.
-  [Your own items](your-own-items.md) come first there (Preview: one given by a conversation is not seen in the game yet).
+  [Your own items](your-own-items.md) come first there (one given by a conversation was seen in the game on 2026-12-27).
   One that is gone or cannot be made is said at the step, and an export leaves the conversation out until you choose another.
   What is in a bottle cannot be given: nothing says which bottle.
   A few items make the game save by itself, and that is said.
@@ -123,6 +122,7 @@ Forge writes both files again with every change; one you changed yourself stays 
 ## Rename and delete
 
 Both are done in FileSystem; **Show in FileSystem** on the right side goes there.
+**Duplicate**, in the menu of the open documents, makes a copy under another name.
 At a new name, your blocks and the characters of yours that say it follow, and Forge says which it changed.
 A script of yours stays as it is: Forge says which still asks for the old name, and **Put back** undoes the rename, in the blocks and characters too.
 When one is deleted, Forge says what still asks for it, and changes nothing.
@@ -163,7 +163,8 @@ Two mods that give the same character of the game's a conversation are: the late
 - The script was run against a made-up game: starting, refusing, the end, a cutscene after it, a map left in the middle, and the save.
 - The step of a line, the step of a question and the row are of the kind a hand-made test mod had that the owner played.
 - In the game (owner, 2026-12-26, nightly-1947): the box opened with the right name, each answer went its way, a long answer among three, the item was held up, the cutscene followed, the "first time" was kept over a save, quitting and a load, and a Blocks rule started one with nobody there.
-- **Not seen in the game:** a quest moved or asked for by a step made in Forge, an item of your own, one of the game's characters saying one, and whether one that starts by itself does so in every part of a big map.
+- In the game (owner, 2026-12-27, nightly-1947): conversations that ask for a quest's step, move it on and give an item of your own.
+- **Not seen in the game:** one of the game's characters saying one, and whether one that starts by itself does so in every part of a big map.
 
 Code: `Forge.Project/OwnTalk.cs` (the file and its steps), `OwnTalkGraph.cs`, `OwnTalkCheck.cs` (what is wrong, in words), `OwnTalkFlow.cs` (the event flow), `OwnTalkExport.cs`, `OwnTalkCharacters.cs` (the game's characters), `OwnTalkScript.cs`, `OwnTalkCards.cs`, `OwnTalkUsers.cs` (what asks for one, and follows its name), `Blocks.Talks.cs` (its blocks), `OwnEvents.cs` (shared with the cutscenes); in `addons/ocarina_forge`, `DialogWorkspace.Own.cs`, `DialogWorkspace.OwnFields.cs`, `NewTalkDialog.cs` and `files/talk.gd`.
 Tests: `OwnTalkTests.cs` (what is exported, and the script), `OwnTalkFilesTests.cs`, `TalkBlocksTests.cs` (its blocks), and `OwnTalkWorkspaceTests.cs`, which makes, changes, renames and deletes one in a headless editor.

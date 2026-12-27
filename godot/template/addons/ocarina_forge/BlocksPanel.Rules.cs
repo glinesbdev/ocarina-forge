@@ -100,7 +100,7 @@ public partial class BlocksPanel : HSplitContainer
         var more = new HBoxContainer { Name = "More" };
         more.AddChild(view.AddAction);
         view.Panel.Body.AddChild(more);
-        view.AddAction.Pressed += () => Try(() => RuleHost(at).Change(list => [.. list, Blocks.NewAction("log")]));
+        view.AddAction.Pressed += () => Try(() => RuleHost(at).Change(list => [.. list, Blocks.NewAction("log", RuleHost(at).Kind)]));
 
         view.Error = new ForgeError();
         view.Panel.Body.AddChild(view.Error);

@@ -1,9 +1,7 @@
 # Your own quests
 
-**Preview.**
-A quest written by hand in the same form was played on 2026-12-25 (Longshot nightly-1947): it was in the game's quest log, a conversation moved it through its steps to its end, and after a load it was complete again.
-No quest made in Forge has been seen in the game yet.
-What was checked, and how, is [at the end](#what-was-checked).
+Seen in the game on 2026-12-27 (Longshot nightly-1947): two quests made in Forge, from their first step to the end, over saves and loads.
+What was checked, how, and what is still Preview, is [at the end](#what-was-checked).
 
 A quest of your own is in **Threads of Time**, the game's quest log, with a title and steps.
 Each step says what has happened and what Link is to do next.
@@ -16,7 +14,7 @@ Conversations and scripts move it on, and a save keeps where it is.
    It is the file `mod/quests/<name>.json`, and it opens in the Inspector.
 3. Write **What has happened** and **What to do next** for each step, and **What the log says** at the end.
    The list of a step moves it up or down, removes it, or adds another one below it.
-4. In the [Dialog tab](your-own-conversations.md), add **A quest to move on** to a conversation, and choose the quest and its step.
+4. In the [Forge tab](your-own-conversations.md), add **A quest to move on** to a conversation, and choose the quest and its step.
 5. Export, and start the game again: it reads its quests only as it starts.
 
 What is missing or does not fit is said in the Inspector, at the step it is about.
@@ -35,7 +33,7 @@ Every change is one step to undo.
 
 ### Before the log is open
 
-**In a new game the player cannot open Threads of Time until the story opens it**, a little after the talk with the Great Deku Tree, as Link first comes to the Lost Woods.
+**In a new game the player cannot open Threads of Time until the story opens it**: after the Great Deku Tree is beaten, once Link has talked with the owl in Hyrule Field.
 Until then your quest moves on all the same, and shows once the log opens.
 Tick **Opens the quest log** when yours can begin before that.
 The log then has the game's own quests in it too.
@@ -79,7 +77,7 @@ Select it, and choose the flag of the quest under **Condition** in the Inspector
 There is one for "at" each step, one for "at or after" each, and one for "done"; the list names them by the quest's title.
 They are conditions for the game's own conversations as well, and nothing but the quest should set them.
 
-The Dialog tab moves a quest in conversations of your own only.
+The Forge tab moves a quest in conversations of your own only.
 In one of the game's, a flag can be set, and a rule in Blocks or a script can move the quest by it.
 
 ## Rename and delete
@@ -117,6 +115,7 @@ A game begun before the mod was there stays where it is, if it has been played f
 - A place on the map that the quest points to.
 - Its place in Threads of Time: the first small one takes the place of one of the game's (**Song of the Sun**), so the two overlap if both show.
   Forge knows ten other places.
+- A picture of its own on the tapestry: at its place there is only the cloth.
 - Another text in each language: every language gets the words you wrote.
 
 ## What was checked
@@ -124,8 +123,9 @@ A game begun before the mod was there stays where it is, if it has been played f
 - **In the game** (owner, 2026-12-25, nightly-1947), with the mod written by hand: the quest was in the log, a conversation moved it Ready, Seek, Return, Complete, and after a load the game walked it to Complete by itself.
 - **Outside the game** (December 2026): a quest of three steps and a conversation that begins, moves and ends it were exported from a project with the game's data, accepted by `mod check` of nightly-1947, and compared with the mod above.
 - The script was run against a made-up game: a save and a load at each step, a load of an older save, a finished quest, and a game that does not move it.
-- **Not seen in the game:** a load at a step in between, more than one quest, one of the story's kind, one that a script or a rule in Blocks moves, an actor there by a step, and a new game that starts elsewhere.
-  That a script can move a quest was read from the game's code, which goes on from a step while its flag is on.
+- **In the game** (owner, 2026-12-27, nightly-1947), with a mod made in Forge: two small quests from their first step to the end, each on a row of its own in the log and with nothing over one another on the tapestry; moved by conversations and by rules in Blocks; an actor there from a step on; and a load at a step in between, after which the rule of that step does not run again.
+- A new game that starts elsewhere (the same day): a start point in Kokiri Forest, with a mod that skips the opening's scenes; an older save stayed where it was.
+- **Preview, not seen in the game:** a quest of the story's kind, one that a script of your own moves, a new game that starts in another map, and one after the whole opening.
 
 How the game keeps a quest: [formats/quests.md](../formats/quests.md).
 Code: `Forge.Project/OwnQuest.cs` (the file), `OwnQuests.cs`, `OwnQuestCheck.cs` (what is wrong, in words), `OwnQuestExport.cs`, `OwnQuestScript.cs`, `OwnQuestUsers.cs` (what asks for one, and follows its name), `Blocks.Quests.cs` (its blocks), `NewGame.cs`; in `addons/ocarina_forge`, `QuestInspector.cs`, `NewQuestDialog.cs`, `NewGameInspector.cs` and `files/quest.gd`.

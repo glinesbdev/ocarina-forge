@@ -3,7 +3,7 @@ using System.Text.RegularExpressions;
 namespace OcarinaForge.Project;
 
 /// <summary>
-/// Blocks: "when / if / and / then" rows and "always" damage rules made in the Scripts tab, kept in
+/// Blocks: "when / if / and / then" rows and "always" damage rules made in the Forge tab, kept in
 /// <c>mod/.blocks/main.json</c> (Forge's own, not exported) and compiled one way to <c>mod/src/blocks-main.generated.ts</c>,
 /// a script the entry module imports. The permissions follow the code like any script's. Nothing reads hand-written code
 /// back into blocks.
@@ -279,9 +279,10 @@ public static partial class Blocks
         new(new BlockTrigger(kind, arg), new ValueCondition("any", "0"), [],
             [Log(BlockEvents.For(kind).Log)], name);
 
-    public static BlockAction NewAction(string kind) => kind switch
+    /// <summary>A new action of the kind. A log line is one that suits the rule's trigger, as a new rule's is.</summary>
+    public static BlockAction NewAction(string kind, string trigger = "flag") => kind switch
     {
-        "log" => Log("{flag}: {previous} -> {value}"),
+        "log" => Log(BlockEvents.For(trigger).Log),
         "set-flag" => new BlockAction(kind, Name: "", Number: "1"),
         "give-item" or "take-item" => new BlockAction(kind, Name: "Item_Bomb", Number: "1"),
         "spawn" => new BlockAction(kind, Name: "", At: new BlockPlace()),

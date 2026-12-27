@@ -5,7 +5,7 @@ using OcarinaForge.Project;
 namespace OcarinaForge.Generated;
 
 /// <summary>
-/// Writing over the game's own text in the Dialog tab: the line a character says at a card, or one of Navi's balloon
+/// Writing over the game's own text in the Forge tab: the line a character says at a card, or one of Navi's balloon
 /// lines. It is kept in the conversation's <c>mod/flows/&lt;flow&gt;.edit.json</c> and exported as a texts patch that
 /// sets the game's existing label.
 /// </summary>

@@ -5,31 +5,22 @@ using OcarinaForge.Project;
 namespace OcarinaForge.Generated;
 
 /// <summary>
-/// The Dialog tab beside 2D, 3D and Script: a game conversation as cards. Game steps are locked and show the game's
-/// own line. A "+" before a step adds a line of the project's own (see DialogWorkspace.Editing.cs).
+/// The Forge tab's page for a conversation (<see cref="ForgeWorkspace"/>): a game conversation as cards. Game steps are locked
+/// and show the game's own line. A "+" before a step adds a line of the project's own (see DialogWorkspace.Editing.cs).
+/// What finds a conversation of the game is in DialogWorkspace.Finder.cs.
 /// </summary>
 [Tool]
 public partial class DialogWorkspace : HSplitContainer, IModFileUser
 {
-    const int CardWidth = 250, ListWidth = 210, DetailWidth = 230, MostFound = 200;
+    const int CardWidth = 250, DetailWidth = 230;
 
-    readonly Godot.Button _character = ForgeUi.Button(ForgeButtonKind.Secondary, "Talks of the selected character", "Node", "", "TalksOfSelected");
-    readonly Godot.Button _refresh = ForgeUi.Button(ForgeButtonKind.Secondary, "Look in the open map again", "Reload",
-        "Lists the actors of the scene open in the editor that have a conversation.", "LookAgain");
     readonly ForgeFooter _footer = new();
     readonly CheckBox _result = new()
     {
         Name = "Result", Text = "Show with my changes",
         TooltipText = "The conversation as the exported mod leaves it, to read. Turn it off to go on changing it.",
     };
-    readonly ItemList _actors = new()
-    {
-        SizeFlagsVertical = SizeFlags.ExpandFill, AllowReselect = true, CustomMinimumSize = new Vector2(0, 120),
-    };
-    readonly LineEdit _search = new() { PlaceholderText = "Part of a flow's name" };
-    readonly Godot.Button _mine = ForgeUi.Button(ForgeButtonKind.Secondary, "My changes", "Edit", "The conversations your project changes", "MyChanges");
-    readonly ItemList _found = new() { SizeFlagsVertical = SizeFlags.ExpandFill, AllowReselect = true };
-    readonly Label _title = new() { Text = "Choose a conversation on the left." };
+    readonly Label _title = new() { Text = NoneShown };
     readonly Label _startsAt = new() { Text = "Starts at" };
     readonly OptionButton _entries = new() { FitToLongestItem = false, ClipText = true, CustomMinimumSize = new Vector2(180, 0) };
     readonly Label _status = new() { AutowrapMode = TextServer.AutowrapMode.WordSmart, CustomMinimumSize = new Vector2(200, 0) };
@@ -39,17 +30,10 @@ public partial class DialogWorkspace : HSplitContainer, IModFileUser
         BbcodeEnabled = true, FitContent = true, CustomMinimumSize = new Vector2(DetailWidth, 0),
     };
 
-    /// <summary>The characters of the open map with conversations, and the conversations of each.</summary>
-    List<(string Gyaml, List<CharacterTalk> Talks)> _characters = [];
-    /// <summary>The scene the list was made for, so that it is made again only when another opens.</summary>
-    string? _scanned;
-    bool _scanning;
-
     string _project = "", _dumpPath = "";
     DumpFolder? _dump;
     GameLines? _lines;
     List<EventScripts.Source> _sources = [];
-    List<(string Flow, string Entry)> _listed = [];
     GameFlow? _flow;
     PanelContainer? _selected;
     readonly Dictionary<PanelContainer, DialogCard> _cards = [];
@@ -57,10 +41,18 @@ public partial class DialogWorkspace : HSplitContainer, IModFileUser
     readonly Dictionary<int, PanelContainer> _byStep = [];
     /// <summary>The folded steps of each fold, with the button that opens it.</summary>
     readonly Dictionary<Control, (Godot.Button Toggle, string Title)> _folds = [];
-    readonly ScrollContainer _scroll = new() { SizeFlagsVertical = SizeFlags.ExpandFill, CustomMinimumSize = new Vector2(200, 200) };
+    readonly ScrollContainer _scroll = new() { SizeFlagsVertical = SizeFlags.ExpandFill, CustomMinimumSize = new Vector2(ForgeUi.Px(CardWidth + 40), 200) };
 
-    /// <summary>Game texts was pressed: the plugin shows the Texts page in this one's place.</summary>
-    public event Action? ToTexts;
+    const string NoneShown = "Choose a conversation on the left.";
+
+    /// <summary>The conversation shown, or null.</summary>
+    internal ForgeDocument? Document => _own is not null ? new(DocumentKind.Talk, _own) : _flow is not null ? new(DocumentKind.Flow, _flow.Name) : null;
+
+    /// <summary>Another conversation was opened from here: found on the left, or a copy of the one shown.</summary>
+    internal event Action<ForgeDocument>? Turned;
+
+    /// <summary>An own conversation's file is gone, and it is shown no more.</summary>
+    internal event Action<ForgeDocument>? Gone;
 
     public override void _Ready()
     {
@@ -70,41 +62,17 @@ public partial class DialogWorkspace : HSplitContainer, IModFileUser
         SizeFlagsVertical = SizeFlags.ExpandFill;
         SizeFlagsHorizontal = SizeFlags.ExpandFill;
 
-        // The lists are cards of the design language (see DialogWorkspace.Look.cs).
-        var left = new VBoxContainer { CustomMinimumSize = new Vector2(ForgeUi.Px(ListWidth), 0) };
-        left.AddThemeConstantOverride("separation", ForgeUi.Px(ForgeUi.CardGap));
-        // The Dialog tab's other page: the game's own texts (an area's name, a screen's text), TextsWorkspace.
-        var texts = ForgeUi.Button(ForgeButtonKind.Secondary, "Game texts", "Translation",
-            "Rename areas and write over the game's screen texts and other texts", "GameTexts");
-        texts.Pressed += () => ToTexts?.Invoke();
-        left.AddChild(texts);
-        left.AddChild(BuildOwnList());
-        var characters = new ForgeCard("Characters in the open map", editable: false) { Name = "Characters" };
-        characters.Body.AddChild(_actors);
-        characters.Body.AddChild(_refresh);
-        characters.Fill();
-        left.AddChild(characters);
-        var conversations = new ForgeCard("Conversations", editable: false) { Name = "Conversations" };
-        conversations.Body.AddChild(_character);
-        conversations.Body.AddChild(_search);
-        conversations.Body.AddChild(_mine);
-        conversations.Body.AddChild(_found);
-        conversations.Fill();
-        left.AddChild(conversations);
-        // (three lists are taller than a small window, and would push the panel at the bottom out of it)
-        (left.SizeFlagsHorizontal, left.SizeFlagsVertical) = (SizeFlags.ExpandFill, SizeFlags.ExpandFill);
-        AddChild(new ScrollContainer { Name = "Lists", HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled, FollowFocus = true }.WithChild(left));
-
-        var rest = new HSplitContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
-        AddChild(rest);
+        BuildFinder();
+        AddChild(_stepMenu);
+        _stepMenu.IdPressed += id => Try(() => StepAction((int)id));
         var middle = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
-        var bar = new HBoxContainer();
-        bar.AddThemeConstantOverride("separation", ForgeUi.Px(ForgeUi.Gap));
+        // (what has no room beside the name goes below it)
+        var bar = new HFlowContainer();
+        foreach (string gap in new[] { "h_separation", "v_separation" }) bar.AddThemeConstantOverride(gap, ForgeUi.Px(ForgeUi.Gap));
+        _title.SizeFlagsHorizontal = SizeFlags.ExpandFill;
         _title.AddThemeFontSizeOverride("font_size", Math.Max(12, ForgeUi.Px(16)));
         bar.AddChild(_title);
-        bar.AddChild(new Control { SizeFlagsHorizontal = SizeFlags.ExpandFill });
-        bar.AddChild(_startsAt);
-        bar.AddChild(_entries);
+        bar.AddChild(new HBoxContainer { Name = "Start" }.WithChild(_startsAt).WithChild(_entries));
         var top = new PanelContainer { Name = "TopBar" };
         top.AddThemeStyleboxOverride("panel", ForgeUi.Box(ForgeUi.PanelFill, ForgeUi.Line, pad: ForgeUi.Gap));
         top.AddChild(bar);
@@ -116,7 +84,7 @@ public partial class DialogWorkspace : HSplitContainer, IModFileUser
         middle.AddChild(_status);
         middle.AddChild(_footer);
         _footer.Controls.AddChild(_result);
-        rest.AddChild(middle);
+        AddChild(middle);
         var right = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
         right.AddThemeConstantOverride("separation", ForgeUi.Px(ForgeUi.CardGap));
         var selectedCard = new ForgeCard("Selected card", editable: false) { Name = "SelectedCard" };
@@ -134,14 +102,8 @@ public partial class DialogWorkspace : HSplitContainer, IModFileUser
             HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled, CustomMinimumSize = new Vector2(DetailWidth, 0),
         };
         side.AddChild(right);
-        rest.AddChild(side);
+        AddChild(side);
 
-        _character.Pressed += () => Try(FindCharacter);
-        _refresh.Pressed += () => Try(() => ScanMap(force: true));
-        _actors.ItemSelected += at => Try(() => ChooseCharacter((int)at));
-        _search.TextSubmitted += _ => Try(Search);
-        _mine.Pressed += () => Try(Mine);
-        _found.ItemSelected += at => Try(() => Open((int)at));
         _entries.ItemSelected += _ => Try(() => { ShowCards(); KeepStart(); });
         _result.Toggled += _ => Try(() => { CommitEditor(); CommitText(); ShowCards(); });
         _detail.Text = "Click a card to read it.";
@@ -170,189 +132,83 @@ public partial class DialogWorkspace : HSplitContainer, IModFileUser
 
     GameLines Lines() => _lines ??= new GameLines(Dump());
 
-    void FindCharacter()
-    {
-        var node = EditorInterface.Singleton.GetSelection().GetSelectedNodes().FirstOrDefault(node =>
-            MapEditDock.IsActor(node) || node.HasMeta(PrefabPlacer.SourceMeta));
-        if (node is null)
-        {
-            _status.Text = "Select a character in a map's Actors scene.";
-            return;
-        }
-        var dump = Dump();
-        var maps = ActorMaps.Open(_project);
-        var placement = maps.PrefabSource(node) ?? maps.Placement(node);
-        if (placement is null)
-        {
-            _status.Text = $"{node.Name}: its actor could not be told. Search for its flow by name.";
-            return;
-        }
-        var talks = CharacterTalks.Find(dump, placement.Gyaml, _sources);
-        Show(TalkItems(talks));
-        _status.Text = talks.Count == 0
-            ? $"The game names no conversation for {placement.Gyaml}. Search for a flow by name."
-            : $"Conversations of {placement.Gyaml}. Choose one.";
-    }
-
-    static IEnumerable<(string Flow, string Entry, string Text, string Tip)> TalkItems(List<CharacterTalk> talks) =>
-        talks.Select(talk =>
-        {
-            string name = talk.Entry.Length > 0 ? $"{talk.Flow} {talk.Entry}" : talk.Flow;
-            // A character often starts one entry in many states of the story; the tooltip names them.
-            string[] when = talk.When.Split("; ");
-            string first = when.Length > 1 ? $"{when[0]} (and {when.Length - 1} more)" : when[0];
-            return (talk.Flow, talk.Entry, $"{name}: {first}", $"{name}: {string.Join('\n', when)}");
-        });
-
-    /// <summary>Opens a conversation of the game: what the Character tab's links ask for.</summary>
+    /// <summary>Opens a conversation of the game: what the Character tab's links and the list on the left ask for.</summary>
     /// <param name="entry">The entry point to start at, or empty for the usual one.</param>
-    public void OpenFlow(string flow, string entry) => Try(() =>
+    public void OpenFlow(string flow, string entry)
     {
-        Dump();
-        string name = entry.Length > 0 ? $"{flow} {entry}" : flow;
-        Show([(flow, entry, name, name)]);
-        _found.Select(0);
-        Open(0);
-    });
-
-    /// <summary>Called as the tab is shown: the open map's characters are listed when another scene is open.</summary>
-    public void Shown() => Try(() => ScanMap(force: false));
-
-    /// <summary>
-    /// Finds the actors of the open scene, which a map or its Actors scene, and lists those the game gives a
-    /// conversation. Which actor a node stands for is told here; the schedules are read apart from the editor.
-    /// </summary>
-    void ScanMap(bool force)
-    {
-        var root = EditorInterface.Singleton.GetEditedSceneRoot();
-        string key = root?.SceneFilePath ?? "";
-        if (_scanning || (!force && key == _scanned)) return;
-        _scanned = key;
-        _actors.Clear();
-        _characters = [];
-        if (root is null)
-        {
-            _status.Text = "Open a map's scene to list its characters.";
-            return;
-        }
-        var dump = Dump();
-        var maps = ActorMaps.Open(_project);
-        var named = new SortedDictionary<string, List<string>>(StringComparer.Ordinal);
-        var pending = new Stack<Node>();
-        pending.Push(root);
-        while (pending.TryPop(out var node))
-        {
-            if (MapEditDock.IsActor(node) || node.HasMeta(PrefabPlacer.SourceMeta))
-            {
-                if ((maps.PrefabSource(node) ?? maps.Placement(node)) is { } placement)
-                {
-                    if (!named.TryGetValue(placement.Gyaml, out var nodes)) named.Add(placement.Gyaml, nodes = []);
-                    nodes.Add(node.Name);
-                }
-                continue;
-            }
-            foreach (var child in node.GetChildren()) pending.Push(child);
-        }
-        if (named.Count == 0)
-        {
-            _status.Text = "No actor of the game is in the open scene.";
-            return;
-        }
-        _scanning = true;
-        _status.Text = $"Looking for the conversations of {named.Count} kinds of actor in {root.Name}...";
-        var sources = _sources;
-        var work = Task.Run(() =>
-        {
-            var rows = CharacterTalks.EventRows(dump);
-            return named.Keys.Select(gyaml => (Gyaml: gyaml, Talks: CharacterTalks.Find(dump, gyaml, sources, rows)))
-                .Where(item => item.Talks.Count > 0).ToList();
-        });
-        work.ContinueWith(done => Callable.From(() => Scanned(done, named, root.Name)).CallDeferred());
+        try { OpenGame(flow, entry); }
+        catch (Exception ex) when (ex is InvalidOperationException or ImportException or IOException) { Cannot(flow, ex.Message); }
     }
 
-    void Scanned(Task<List<(string Gyaml, List<CharacterTalk> Talks)>> done, SortedDictionary<string, List<string>> named,
-        string map)
+    /// <summary>Shows a conversation again as it was left: at the same entry point or step, scrolled to the same place.</summary>
+    internal void Return(ForgeDocument document)
     {
-        _scanning = false;
-        if (done.IsFaulted)
-        {
-            _scanned = null;
-            _status.Text = "The characters could not be listed. " + done.Exception?.GetBaseException().Message;
-            return;
-        }
-        _characters = done.Result;
-        foreach (var (gyaml, _) in _characters)
-        {
-            var nodes = named[gyaml];
-            _actors.AddItem(nodes.Count > 1 ? $"{gyaml} (x{nodes.Count})" : gyaml);
-            _actors.SetItemTooltip(_actors.ItemCount - 1,
-                string.Join(", ", nodes.Take(8)) + (nodes.Count > 8 ? $" and {nodes.Count - 8} more" : ""));
-        }
-        _status.Text = _characters.Count == 0
-            ? $"None of the {named.Count} kinds of actor in {map} has a conversation. Search for a flow by name."
-            : $"{_characters.Count} of the {named.Count} kinds of actor in {map} have conversations. Choose one.";
+        if (Document == document) return;
+        _places.TryGetValue(document, out var place);
+        if (document.Kind == DocumentKind.Talk) OpenTalk(document.Name);
+        else OpenFlow(document.Name, place?.Entry ?? "");
+        if (place is null || Document != document) return;
+        if (_own is not null && _talk?.Find(place.Step) is not null) ChooseOwn(place.Step);
+        ScrollTo(place);
     }
 
-    /// <summary>Lists a character's conversations and opens the first, the one for talking to them.</summary>
-    void ChooseCharacter(int at)
+    /// <summary>Where a conversation was when another was opened.</summary>
+    sealed record Place(string Entry, int Step, int Down, int Across);
+    readonly Dictionary<ForgeDocument, Place> _places = [];
+
+    void RememberPlace()
     {
-        if (at < 0 || at >= _characters.Count) return;
-        Show(TalkItems(_characters[at].Talks));
-        if (_found.ItemCount == 0) return;
-        _found.Select(0);
-        Open(0);
+        if (Document is { } document)
+            _places[document] = new(_flow is not null && _entries.Selected >= 0 ? _entries.GetItemText(_entries.Selected) : "", _ownStep, _scroll.ScrollVertical, _scroll.ScrollHorizontal);
     }
 
-    void Search()
+    async void ScrollTo(Place place)
     {
-        Dump();
-        string part = _search.Text.Trim();
-        if (part.Length == 0)
-        {
-            _status.Text = "Enter part of a flow's name. A character's flow usually has the character's name.";
-            return;
-        }
-        var names = _sources.Select(source => source.Name)
-            .Where(name => name.Contains(part, StringComparison.OrdinalIgnoreCase)).ToList();
-        Show(names.Take(MostFound).Select(name => (name, "", name, name)));
-        _status.Text = names.Count == 0 ? $"No flow has {part} in its name."
-            : names.Count > MostFound ? $"The first {MostFound} of {names.Count} flows. Enter more of the name."
-            : $"{names.Count} conversations.";
+        // (the cards have their places two frames after they are drawn, and those of an own one are drawn at the end of this)
+        for (int frame = 0; frame < 4; frame++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+        if (!IsInstanceValid(this)) return;
+        (_scroll.ScrollVertical, _scroll.ScrollHorizontal) = (place.Down, place.Across);
     }
 
-    void Mine()
+    /// <summary>Puts the conversation shown away. What is typed is written first.</summary>
+    internal void CloseConversation()
     {
-        var names = Conversations.Changed(_project);
-        Show(names.Select(name => (name, "", name, name)));
-        _status.Text = names.Count == 0 ? "The project changes no conversation yet." : "The conversations you changed.";
+        ModFileWatch.Leave(this);
+        Try(PutAway);
+        _title.Text = NoneShown;
+        _status.Text = "";
     }
 
-    void Show(IEnumerable<(string Flow, string Entry, string Text, string Tip)> items)
+    void PutAway()
     {
-        _found.Clear();
-        _listed = [];
-        foreach (var (flow, entry, text, tip) in items)
-        {
-            _listed.Add((flow, entry));
-            _found.AddItem(text);
-            _found.SetItemTooltip(_found.ItemCount - 1, tip);
-        }
-    }
-
-    void Open(int at)
-    {
-        if (at < 0 || at >= _listed.Count) return;
+        CommitEditor();
+        CommitText();
         LeaveOwn();
-        var (name, entry) = _listed[at];
-        _flow = GameFlow.Load(Dump(), name, _sources);
+        _flow = null;
+        _edit = null;
+        _entries.Clear();
+        ShowCards();
+        MarkFound();
+    }
+
+    /// <summary>Says in the place of a conversation why it cannot be shown.</summary>
+    void Cannot(string name, string why)
+    {
+        Try(PutAway);
+        _title.Text = name;
+        _status.Text = why;
+    }
+
+    void OpenGame(string name, string entry)
+    {
+        var flow = GameFlow.Load(Dump(), name, _sources) ?? throw new InvalidOperationException($"{name} holds no conversation.");
+        RememberPlace();
+        CommitEditor();
+        CommitText();
+        LeaveOwn();
+        _flow = flow;
         _entries.Clear();
         _title.Text = name;
-        if (_flow is null)
-        {
-            _status.Text = $"{name} holds no conversation.";
-            ShowCards();
-            return;
-        }
         foreach (var point in _flow.Chart.EntryPoints) _entries.AddItem(point.Name);
         // The entry asked for, else the one to see the project's change from, else the one for talking.
         int chosen = EntryAt(entry);
@@ -360,7 +216,9 @@ public partial class DialogWorkspace : HSplitContainer, IModFileUser
         if (start is { } change) chosen = EntryAt(change.Entry);
         _entries.Selected = chosen >= 0 ? chosen : Math.Max(0, EntryAt("Talk"));
         ShowCards();
+        MarkFound();
         if (start is not null) GoToChange(start.Value.Step);
+        Turned?.Invoke(Document!);
     }
 
     int EntryAt(string name) =>
@@ -491,12 +349,12 @@ public partial class DialogWorkspace : HSplitContainer, IModFileUser
         _cards[panel] = card;
         panel.SetMeta(StepMeta, card.Kind == CardKind.Goto ? -1 : card.Step);
         if (card.Kind != CardKind.Goto && card.Step >= 0) _byStep.TryAdd(card.Step, panel);
-        panel.GuiInput += input =>
+        panel.GuiInput += new NotKept<InputEvent>(input =>
         {
             if (input is not InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Left } click) return;
             Select(panel);
             if (click.DoubleClick && card.Kind == CardKind.Goto) GoTo(card.Step);
-        };
+        }).Do;
         return panel;
     }
 

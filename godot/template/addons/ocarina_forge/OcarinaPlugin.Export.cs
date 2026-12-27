@@ -4,7 +4,7 @@ using OcarinaForge.Project;
 namespace OcarinaForge.Generated;
 
 /// <summary>The export of the mod: Project > Export, the button beside Godot's play buttons, and the way there from the dock.</summary>
-public partial class OcarinaPlugin : ISerializationListener
+public partial class OcarinaPlugin
 {
     const string ExportGroup = "ocarina_forge_export";
 
@@ -19,25 +19,6 @@ public partial class OcarinaPlugin : ISerializationListener
 
     /// <summary>Why nothing can be exported at the moment, or null.</summary>
     internal string? WhyNoExport() => _maps?.Busy == true ? MapOpenDock.Wait : Importing() ? MapAddDock.Wait : null;
-
-    /// <summary>
-    /// Build puts the add-on's scripts in again on the nodes that are there, and Godot does not bring all of what they held
-    /// over. So the export is taken out before, and put in as at the start after.
-    /// </summary>
-    public void OnBeforeSerialize()
-    {
-        if (_platform is null) return;
-        StopExport();
-        _rebuilt = true;
-    }
-
-    public void OnAfterDeserialize()
-    {
-        if (_rebuilt) Callable.From(() => { if (IsInsideTree()) StartExport(ProjectSettings.GlobalizePath("res://")); }).CallDeferred();
-        _rebuilt = false;
-    }
-
-    bool _rebuilt;
 
     void StartExport(string projectDir)
     {
@@ -62,7 +43,7 @@ public partial class OcarinaPlugin : ISerializationListener
         if (IsInstanceValid(_open)) _open!.Pressed += OpenExport;
     }
 
-    void StopExport()
+    void StopExport(bool rebuild)
     {
         if (_platform is null) return;
         RemoveFromGroup(ExportGroup);
@@ -71,11 +52,11 @@ public partial class OcarinaPlugin : ISerializationListener
         {
             _again.Pressed -= ExportAgain;
             RemoveControlFromContainer(CustomControlContainer.Toolbar, _again);
-            _again.QueueFree();
+            PluginParts.Drop(_again, rebuild);
         }
-        _exportWindow?.QueueFree();
+        PluginParts.Drop(_exportWindow, rebuild);
         RemoveExportPlatform(_platform);
-        (_platform, _exportWindow, _again) = (null, null, null);
+        (_platform, _exportWindow, _again, _open) = (null, null, null, null);
     }
 
     /// <summary>The dock's line about the export.</summary>

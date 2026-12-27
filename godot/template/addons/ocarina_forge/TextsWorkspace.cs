@@ -5,11 +5,9 @@ using OcarinaForge.Project;
 namespace OcarinaForge.Generated;
 
 /// <summary>
-/// The Dialog tab's Game texts page: the game's own texts (the areas' names on the card shown on entering one, the screens' fixed texts,
+/// The Forge tab's page of the game's texts (<see cref="ForgeWorkspace"/>): the game's own texts (the areas' names on the card shown on entering one, the screens' fixed texts,
 /// any other text), each with a box for the project's words. A text written here goes to every language, unless a
 /// language is given its own. Kept in <c>mod/texts.json</c> (<see cref="TextEdits"/>) and exported as texts patches.
-/// It sits beside the Dialog page in the main screen, not in a tab of its own: another tab button would make the editor
-/// too wide for a 1280-pixel window.
 /// </summary>
 [Tool]
 public partial class TextsWorkspace : HSplitContainer, IModFileUser
@@ -38,7 +36,7 @@ public partial class TextsWorkspace : HSplitContainer, IModFileUser
     readonly Label _count = new() { AutowrapMode = TextServer.AutowrapMode.WordSmart, CustomMinimumSize = new Vector2(200, 0) };
 
     readonly Label _key = new() { Text = "Pick a text", AutowrapMode = TextServer.AutowrapMode.Arbitrary };
-    /// <summary>The game's text with its colours drawn (MessageMarkup's colours, as the Dialog tab's cards).</summary>
+    /// <summary>The game's text with its colours drawn (MessageMarkup's colours, as a conversation's cards).</summary>
     readonly RichTextLabel _game = new() { Name = "GameText", BbcodeEnabled = true, FitContent = true,
         CustomMinimumSize = new Vector2(200, 0) };
     readonly Godot.Button _fromGame = ForgeUi.Button(ForgeButtonKind.Secondary, "Start from the game's text", "Duplicate",
@@ -88,8 +86,11 @@ public partial class TextsWorkspace : HSplitContainer, IModFileUser
     Dictionary<string, string?> _places = new(StringComparer.Ordinal);
     TextEdit? _typing;
 
-    /// <summary>Conversations was pressed: the plugin shows the Dialog page in this one's place.</summary>
-    public event Action? Back;
+    /// <summary>Whether something typed is not written yet.</summary>
+    internal bool Unsaved => _typed.Count > 0;
+
+    /// <summary>That may have changed.</summary>
+    internal event Action? Marked;
 
     public override void _Ready()
     {
@@ -100,10 +101,6 @@ public partial class TextsWorkspace : HSplitContainer, IModFileUser
 
         var left = new VBoxContainer { CustomMinimumSize = new Vector2(ForgeUi.Px(250), 0) };
         left.AddThemeConstantOverride("separation", ForgeUi.Px(ForgeUi.Gap));
-        var back = ForgeUi.Button(ForgeButtonKind.Secondary, "Conversations", "RichTextLabel",
-            "Back to the game's conversations", "Conversations");
-        back.Pressed += () => { Try(Flush); Back?.Invoke(); };
-        left.AddChild(back);
         left.AddChild(ForgeUi.Title("The game's texts"));
         foreach (string name in new[] { "Area names", "Screen texts", "All texts", "Changed" }) _view.AddItem(name);
         left.AddChild(_view);
@@ -458,6 +455,7 @@ public partial class TextsWorkspace : HSplitContainer, IModFileUser
         else _edits[edit.Key] = edit;
         _typed[edit.Key] = edit.Empty ? null : edit;
         _later.Start();
+        Marked?.Invoke();
         Describe();
     }
 
@@ -487,6 +485,7 @@ public partial class TextsWorkspace : HSplitContainer, IModFileUser
                 NewMaps.SetPlace(_project, place, _edits.TryGetValue(TextEdits.PlaceKey(place), out var named) && !named.Empty);
             _typed.Clear();
             _footer.Saved(tip: "Written to mod/texts.json");
+            Marked?.Invoke();
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
         {

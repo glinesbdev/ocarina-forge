@@ -46,7 +46,7 @@ Added is only what Forge's parts need and your file does not have:
   An `entry` is added for a script of Forge's own (the pickups).
   When `mod/src/main.ts` is there and your file names no entry, the export says that it does not run.
 
-What your own scripts seem to need is only said, not added, and so is a permission you took back with **Undo** on the Scripts tab.
+What your own scripts seem to need is only said, not added, and so is a permission you took back with **Undo** in the Forge tab.
 
 **Your content module**, the file your `mod.toml` names in `content`, is imported by Forge's, so it runs first.
 Where both declare the same thing, yours stays:

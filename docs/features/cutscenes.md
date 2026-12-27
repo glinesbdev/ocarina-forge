@@ -4,7 +4,7 @@ A **Cutscenes** tab beside Scripts and Character makes cutscenes of the mod's ow
 A cutscene is a scene in `cutscenes/`, and its timeline is **Godot's own Animation panel**: the camera, the performers, and everything that happens at a time are keys there.
 The tab adds what the game has and Godot does not know.
 As the scene is saved, it is written for the mod.
-It is a plugin of its own, `addons/ocarina_forge_cutscenes`, switched on as the Scripts tab is.
+It is a plugin of its own, `addons/ocarina_forge_cutscenes`, as a plugin has one tab.
 
 **Seen in the game** (owner, 2026-12-24, nightly-1759): the camera, cuts, and lines in the game's own text box, and, made on the Animation panel, a cutscene with Link put at a place and a character turning to him while lines are said, Link moving, a sound of the game's, a camera that goes and turns with a character, and shots of different fields of view.
 **Preview** (never seen in the game): everything else a timeline can do, the [live values](#live-values-in-a-cutscene) but for turning to `{link_position}`, the mod's own box in a game not restarted, cutscenes without lines, and stopping one.
@@ -72,7 +72,7 @@ It is a plugin of its own, `addons/ocarina_forge_cutscenes`, switched on as the 
   For a question with answers, end [a conversation of your own](your-own-conversations.md) with the cutscene.
   How it is done is under [the event behind a cutscene](#the-event-behind-a-cutscene).
   A cutscene of no map has its lines in a box the mod draws, which goes on by itself, and nobody moves in it.
-  Changing the game's own conversations is the [Dialog tab](conversations-and-dialog.md#the-dialog-tab)'s work.
+  The game's own conversations are changed in the [Forge tab](conversations-and-dialog.md#the-games-conversations-in-the-forge-tab).
 - **Preview** on the right shows what the cutscene's camera sees at the playhead, with the bars and the line.
   **Show the 3D tab's view** shows what **Key the camera** would take.
   The box there is the mod's own, so lines look different in the game.

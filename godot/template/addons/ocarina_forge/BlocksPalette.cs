@@ -6,9 +6,10 @@ namespace OcarinaForge.Generated;
 /// <summary>
 /// The blocks Longshot's API offers, read from its generated types: each with the permission it needs and a Preview mark
 /// where the API says so. Only what the editor can build yet is marked as buildable; the rest is shown so people see
-/// what is coming. "Show Preview blocks" hides the ones Longshot marks Preview.
+/// what is coming. "Show Preview blocks" hides the ones Longshot marks Preview. It is there to look things up in, so it is
+/// folded until it is asked for: the rules have the room.
 /// </summary>
-public partial class BlocksPalette : VBoxContainer
+public partial class BlocksPalette : FoldableContainer
 {
     readonly CheckButton _preview = new() { Text = "Show Preview blocks", ButtonPressed = true,
         TooltipText = "Preview blocks are read from the game's code and not confirmed by a game run yet." };
@@ -19,10 +20,12 @@ public partial class BlocksPalette : VBoxContainer
     public override void _Ready()
     {
         if (GetChildCount() > 0) return;
-        AddChild(new Label { Text = "Blocks from Longshot's API" });
-        AddChild(_preview);
-        AddChild(_items);
-        AddChild(_note);
+        (Name, Title, Folded) = ("ApiList", "What Longshot's API offers", true);
+        var body = new VBoxContainer();
+        body.AddChild(_preview);
+        body.AddChild(_items);
+        body.AddChild(_note);
+        AddChild(body);
         _preview.Toggled += _ => Fill();
     }
 

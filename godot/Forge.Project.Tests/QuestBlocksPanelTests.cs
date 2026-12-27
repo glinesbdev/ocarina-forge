@@ -42,7 +42,7 @@ public sealed class QuestBlocksPanelTests : IDisposable
         string shared = GameBlocksPanelTests.Check;
         GodotRun.AddPlugin(project, "more_check", (shared[..shared.IndexOf("func run()", StringComparison.Ordinal)] + Check).Replace("__MOD__", ModOverlay.Path(project).Replace('\\', '/')));
         string shell = Path.Combine(project, "project.godot");
-        const string scripts = "\"res://addons/ocarina_forge_scripts/plugin.cfg\"";
+        const string scripts = "\"res://addons/ocarina_forge/plugin.cfg\"";
         File.WriteAllText(shell, File.ReadAllText(shell).Replace(scripts, scripts + ", \"res://addons/more_check/plugin.cfg\""));
 
         await GodotRun.Checks(project, "MORE");
@@ -60,12 +60,10 @@ public sealed class QuestBlocksPanelTests : IDisposable
 
         func run():
         	await wait(120)
-        	EditorInterface.set_main_screen_editor("Scripts")
+        	EditorInterface.set_main_screen_editor("Forge")
         	await wait()
         	blocks = EditorInterface.get_editor_main_screen().find_child("Blocks", true, false)
-        	for button in EditorInterface.get_editor_main_screen().find_children("*", "Button", true, false):
-        		if button.text == "Blocks":
-        			button.button_pressed = true
+        	EditorInterface.get_editor_main_screen().find_child("OpenBlocks", true, false).pressed.emit()
         	await wait(20)
         	if card() == null:
         		fail("the cards are not shown")

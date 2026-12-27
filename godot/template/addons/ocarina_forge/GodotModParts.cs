@@ -15,7 +15,7 @@ internal sealed class ClipsPart : IModPart
     public bool Any(string projectDir) => ActorAnimations.Actors(projectDir).Count > 0;
     public void Add(ModBuild mod)
     {
-        string builder = ModScripts.Program(mod.ProjectDir);
+        string builder = BuilderSetting.Entered(mod.ProjectDir);
         if (builder.Length == 0 || !LongshotBuilder.Has(builder, ActorAnimations.Command))
             builder = LongshotBuilder.Find(accept: found => LongshotBuilder.Has(found, ActorAnimations.Command))?.Program ?? "";
         var clips = AnimationExport.Collect(mod.Dump, mod.ProjectDir, builder, mod.Warnings);

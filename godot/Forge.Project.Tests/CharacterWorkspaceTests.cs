@@ -164,9 +164,9 @@ public sealed class CharacterWorkspaceTests : IDisposable
         		return
         	list.select(0)
         	list.item_selected.emit(0)
-        	var open_dialog = await wait_for(tab, "Button", "Open in Dialog")
+        	var open_dialog = await wait_for(tab, "Button", "Open conversation")
         	if open_dialog == null:
-        		fail("the conversation has no link to the Dialog tab")
+        		fail("the conversation has no link to the Forge tab")
         		finish()
         		return
         	if find(tab, "Label", "Kokiri Forest") == null:
@@ -189,9 +189,9 @@ public sealed class CharacterWorkspaceTests : IDisposable
         				scripts = child
         		var code = find(scripts, "CodeEdit")
         		if code == null or not code.text.contains("actors.on"):
-        			fail("the Scripts tab did not open the script")
+        			fail("the Forge tab did not open the script")
         		elif code.get_caret_line() != 1:
-        			fail("the Scripts tab did not go to the line: %d" % code.get_caret_line())
+        			fail("the Forge tab did not go to the line: %d" % code.get_caret_line())
         	open_dialog.pressed.emit()
         	await wait(30)
         	var dialog = null
@@ -199,9 +199,9 @@ public sealed class CharacterWorkspaceTests : IDisposable
         		if child.has_method("OpenFlow"):
         			dialog = child
         	if dialog == null or not dialog.is_visible_in_tree():
-        		fail("the Dialog tab did not show")
+        		fail("the Forge tab did not show")
         	elif find(dialog, "Label", "__NPC__") == null:
-        		fail("the Dialog tab did not open the conversation")
+        		fail("the Forge tab did not open the conversation")
         	# A constant of the actor's own event tree is changed and kept in the project.
         	var fold = await wait_for(tab, "Button", "T.event.root.ainb")
         	if fold == null:
@@ -232,7 +232,7 @@ public sealed class CharacterWorkspaceTests : IDisposable
         				var kept = "__PROJECT__/mod/characters/__NPC__.edit.json"
         				if not FileAccess.file_exists(kept) or not FileAccess.get_file_as_string(kept).contains('"value": "9"'):
         					fail("the change was not kept in the project: " + kept)
-        	# A flag the tree sets can be reacted to: the button makes a script of its own and shows it in the Scripts tab.
+        	# A flag the tree sets can be reacted to: the button makes a script of its own and shows it in the Forge tab.
         	var react = find(tab, "Button", "React in a script")
         	if react == null:
         		fail("the flag has no React in a script button")
@@ -251,7 +251,7 @@ public sealed class CharacterWorkspaceTests : IDisposable
         				shown = child
         		var editor = find(shown, "CodeEdit")
         		if editor == null or not editor.text.contains("Shop_Flag"):
-        			fail("the Scripts tab did not show the hook")
+        			fail("the Forge tab did not show the hook")
         		# A second press changes nothing.
         		var before = FileAccess.get_file_as_string(hook)
         		react.pressed.emit()

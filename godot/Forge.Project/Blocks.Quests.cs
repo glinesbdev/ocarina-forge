@@ -19,7 +19,7 @@ public static class QuestBlocks
     public static readonly BlockKind MovesOn = Kind("move-quest", "move a quest on", "quests.advance(quest, step)", "state.write",
         Own + " It begins one that has not begun, and passes the steps between. A quest never goes back: one that is there or further stays.");
 
-    /// <summary>The questions a condition asks of a quest, with the words a conversation's have in the Dialog tab.</summary>
+    /// <summary>The questions a condition asks of a quest, with the words a conversation has for them.</summary>
     public static readonly (string Op, string Words)[] Asks =
         [("notStarted", "is not begun yet"), ("before", "is before"), ("at", "is at"), ("after", "is after"), ("done", "is done")];
 

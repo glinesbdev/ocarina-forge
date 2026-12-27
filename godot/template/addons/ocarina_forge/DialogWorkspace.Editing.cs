@@ -4,7 +4,7 @@ using OcarinaForge.Project;
 namespace OcarinaForge.Generated;
 
 /// <summary>
-/// Changing a conversation in the Dialog tab: a "+" before each step of the game's adds a line, and the changes at a
+/// Changing a conversation in the Forge tab: a "+" before each step of the game's adds a line, and the changes at a
 /// step show above it as blue cards. They are saved in <c>mod/flows/&lt;flow&gt;.edit.json</c> as they are made.
 /// </summary>
 public partial class DialogWorkspace
@@ -63,7 +63,7 @@ public partial class DialogWorkspace
 
     sealed record Edited(string Flow, string Step, string Before, string After);
 
-    void BuildEditing(HBoxContainer bar, VBoxContainer right)
+    void BuildEditing(HFlowContainer bar, VBoxContainer right)
     {
         AddToGroup(ModFileWatch.Group);
         _undo.Disabled = _redo.Disabled = true;
@@ -215,10 +215,10 @@ public partial class DialogWorkspace
         panel.AddChild(inside);
         _changePanels[panel] = (step, index);
         if (flagOnly) _greens.Add(panel);
-        panel.GuiInput += input =>
+        panel.GuiInput += new NotKept<InputEvent>(input =>
         {
             if (input is InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Left }) Try(() => ChooseChange(panel));
-        };
+        }).Do;
         return panel;
     }
 

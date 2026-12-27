@@ -1,5 +1,7 @@
 # One design language for Forge's editors
 
+The Dialog and Scripts tabs named here are one [Forge tab](../features/editor.md#the-forge-tab) now, with Blocks and the game's texts in it.
+
 Settled 2026-12-02 from the owner's mockup of the Blocks tab ("Blocks of your mod"). The owner's words: "The mockup groups each
 rule into a named card, with color-coded When, If, and Then rows that read top to bottom. The aligned fields leave room for the
 full flag name, and the footer puts autosave status beside the script conversion controls. Let's settle on this design language

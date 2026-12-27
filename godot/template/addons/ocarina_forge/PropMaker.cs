@@ -57,7 +57,7 @@ public static class PropMaker
 
     static string Builder(string project)
     {
-        string set = ModScripts.Program(project);
+        string set = BuilderSetting.Entered(project);
         return set.Length > 0 && LongshotBuilder.Has(set, OwnProps.Command) ? set
             : LongshotBuilder.Find(accept: found => LongshotBuilder.Has(found, OwnProps.Command))?.Program ?? "";
     }

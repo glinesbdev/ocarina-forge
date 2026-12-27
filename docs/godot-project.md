@@ -150,7 +150,7 @@ Moved to [features/conversations-and-dialog.md](features/conversations-and-dialo
 
 ### The Dialog tab
 
-Moved to [features/conversations-and-dialog.md](features/conversations-and-dialog.md#the-dialog-tab).
+Now part of the Forge tab: [features/conversations-and-dialog.md](features/conversations-and-dialog.md#the-games-conversations-in-the-forge-tab).
 
 ### Features of Godot that are hidden
 
@@ -158,7 +158,7 @@ Moved to [features/editor.md](features/editor.md#features-of-godot-that-are-hidd
 
 ### The Scripts tab
 
-Moved to [features/scripts.md](features/scripts.md#the-scripts-tab), [features/blocks.md](features/blocks.md), [features/blocks-triggers-and-actions.md](features/blocks-triggers-and-actions.md).
+Now part of the Forge tab: [features/scripts.md](features/scripts.md), [features/blocks.md](features/blocks.md), [features/blocks-triggers-and-actions.md](features/blocks-triggers-and-actions.md).
 
 ### The Cutscenes tab
 
@@ -190,7 +190,7 @@ Moved to [features/cutscenes.md](features/cutscenes.md#the-event-behind-a-cutsce
 
 ### Game texts (a page of the Dialog tab)
 
-Moved to [features/game-texts.md](features/game-texts.md#game-texts-a-page-of-the-dialog-tab).
+Moved to [features/game-texts.md](features/game-texts.md#game-texts).
 
 ### The editors' design language
 

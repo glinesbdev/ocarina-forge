@@ -12,11 +12,14 @@ The game calls a quest a challenge, and its log Threads of Time.
 `Category` is 460120899 for a quest of the story and 1200733368 for another.
 A quest begins at the first step after `Ready`; `NotReady` and `Ready` are not in the log.
 
+**On the tapestry** `ActorPos` is counted from the emblem of the sages in the middle, X to the right and Y up.
+An entry that is added has a place there and no picture: the cloth looks as it does without it (seen 2026-12-27).
+
 **What moves one.**
 A flow does it with `ChallengeSystemActor`'s `EventExecuteProgressChallengeStep` (`ChallengeName`, `StepName`).
 A step's `ForceProgressGameData` names a Bool flag: while the quest is at that step and the flag is on, the game goes to the next step by itself (5 of the 45 quests use it; `Meet_DekuTree` leaves `Ready` by `HavePlayedEvent.Dm_Kokiri_0030`).
 The game's code looks at it in every frame, for each quest that is neither `NotReady` nor `Complete`.
-Seen in the game over a load only (2026-12-25).
+Seen in the game over a load (2026-12-25) and while playing (2026-12-27).
 `flags.set` of nightly-1947 refuses an enum, so this flag is the one way for a script, and there is none back.
 
 **What a save keeps.**
@@ -27,6 +30,8 @@ The step's flag is read by its value, the MurmurHash3 of the step's name: a mod'
 **When the log opens.**
 Two Bool flags open it to the player: `UI_IsFinishChallengeMenuOpenEvent`, which the flow `Goto_HyruleCastle` sets at its entry `KokiriForest_ArriveLostWood`, and `UI_IsOpenChallengeMenuOnce`, which no flow sets.
 With both on, a new game could open it (seen 2026-12-25).
+Without a mod the player gets it later than that entry: after the talk with the owl in Hyrule Field (owner, 2026-12-27).
+What turns the second flag on is not known.
 
 ## What Forge writes
 

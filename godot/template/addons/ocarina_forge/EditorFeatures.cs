@@ -4,7 +4,7 @@ namespace OcarinaForge.Generated;
 
 /// <summary>
 /// Hides the parts of Godot that Longshot's game cannot take part in: the Script editor (GDScript and C# never run in
-/// the game; Forge's Scripts tab writes its TypeScript), the Game view (it runs the project in Godot, not Longshot's
+/// the game; the Forge tab writes its TypeScript), the Game view (it runs the project in Godot, not Longshot's
 /// game), and the Asset Store. It uses an editor feature profile, which the editor keeps for every project: the profile
 /// is put on when a Forge project opens and the one the user had is put back when it closes.
 /// </summary>

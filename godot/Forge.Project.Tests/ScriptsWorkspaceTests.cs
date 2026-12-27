@@ -20,7 +20,7 @@ public sealed class ScriptsWorkspaceTests : IDisposable
     }
 
     [GodotFact]
-    public async Task TheScriptsTabMakesEditsAndDeletesScripts()
+    public async Task TheForgeTabMakesEditsAndDeletesScripts()
     {
         string dump = SyntheticDump.Write(Path.Combine(_root, "dump"));
         string bank = Path.Combine(dump, "romfs", Bank);
@@ -42,12 +42,10 @@ public sealed class ScriptsWorkspaceTests : IDisposable
         GodotRun.AddPlugin(project, "scripts_check",
             Check.Replace("__SRC__", Path.Combine(project, "mod", "src").Replace('\\', '/')));
         string shell = Path.Combine(project, "project.godot");
-        const string scripts = "\"res://addons/ocarina_forge_scripts/plugin.cfg\"";
+        const string forge = "\"res://addons/ocarina_forge/plugin.cfg\"";
         string settings = File.ReadAllText(shell);
-        Assert.Contains(scripts, settings);
-        // A project made before the Scripts tab has the files after a refresh but not the switch: Ocarina Forge's own
-        // plugin has to turn it on.
-        File.WriteAllText(shell, settings.Replace(scripts, "\"res://addons/scripts_check/plugin.cfg\""));
+        Assert.Contains(forge, settings);
+        File.WriteAllText(shell, settings.Replace(forge, forge + ", \"res://addons/scripts_check/plugin.cfg\""));
 
         await GodotRun.Checks(project, "SCRIPTS");
     }
@@ -66,8 +64,8 @@ public sealed class ScriptsWorkspaceTests : IDisposable
         ManifestStore.SaveRequest(project, request);
         GodotRun.AddPlugin(project, "maps_check", MapsCheck);
         string shell = Path.Combine(project, "project.godot");
-        const string scripts = "\"res://addons/ocarina_forge_scripts/plugin.cfg\"";
-        File.WriteAllText(shell, File.ReadAllText(shell).Replace(scripts, scripts + ", \"res://addons/maps_check/plugin.cfg\""));
+        const string forge = "\"res://addons/ocarina_forge/plugin.cfg\"";
+        File.WriteAllText(shell, File.ReadAllText(shell).Replace(forge, forge + ", \"res://addons/maps_check/plugin.cfg\""));
 
         await GodotRun.Checks(project, "MAPS");
     }
@@ -90,11 +88,9 @@ public sealed class ScriptsWorkspaceTests : IDisposable
         func run():
         	for i in 120:
         		await get_tree().process_frame
-        	EditorInterface.set_main_screen_editor("Scripts")
+        	EditorInterface.set_main_screen_editor("Forge")
         	var blocks = EditorInterface.get_editor_main_screen().find_child("Blocks", true, false)
-        	for button in EditorInterface.get_editor_main_screen().find_children("*", "Button", true, false):
-        		if button.text == "Blocks":
-        			button.button_pressed = true
+        	EditorInterface.get_editor_main_screen().find_child("OpenBlocks", true, false).pressed.emit()
         	for i in 1200:
         		await get_tree().process_frame
         		if notes(blocks) != "":
@@ -108,7 +104,7 @@ public sealed class ScriptsWorkspaceTests : IDisposable
         	get_tree().quit()
         """;
 
-    /// <summary>An editor plugin that opens the Scripts tab, makes two scripts, types in one, and deletes one.</summary>
+    /// <summary>An editor plugin that opens the Forge tab, makes two scripts, types in one, and deletes one.</summary>
     const string Check = """
         @tool
         extends EditorPlugin
@@ -154,30 +150,37 @@ public sealed class ScriptsWorkspaceTests : IDisposable
         	var path = SRC + "/" + name
         	return FileAccess.get_file_as_string(path) if FileAccess.file_exists(path) else ""
 
+        # A new script, by the window that asks for its name and what it starts as.
+        func make(tab, template):
+        	tab.find_child("FileMenu", true, false).get_popup().id_pressed.emit(1)
+        	await wait(5)
+        	for node in walk(EditorInterface.get_base_control()):
+        		if node is ConfirmationDialog and node.name == "NewModScript":
+        			var starts = node.find_child("StartsAs", true, false)
+        			starts.select(template)
+        			starts.item_selected.emit(template)
+        			node.get_ok_button().pressed.emit()
+        			break
+        	await wait(30)
+
         func run():
         	await wait(120)
         	var main = EditorInterface.get_editor_main_screen()
-        	var tab = main.get_node_or_null("ScriptsWorkspace")
+        	var tab = main.get_node_or_null("Forge")
         	if tab == null:
-        		for child in main.get_children():
-        			if child.get_class() == "HSplitContainer" and find(child, "MenuButton", "New script") != null:
-        				tab = child
-        	if tab == null:
-        		fail("the Scripts tab is not in the main screen")
+        		fail("the Forge tab is not in the main screen")
         		finish()
         		return
-        	EditorInterface.set_main_screen_editor("Scripts")
+        	EditorInterface.set_main_screen_editor("Forge")
         	await wait(20)
         	if not tab.is_visible_in_tree():
-        		fail("the Scripts tab did not show")
-        	var make = find(tab, "MenuButton", "New script")
-        	var code = find(tab, "CodeEdit")
-        	var popup = make.get_popup()
+        		fail("the Forge tab did not show")
+        	var page = tab.get_node("View/Pages/ScriptsWorkspace")
+        	var code = find(page, "CodeEdit")
         	if code.editable:
         		fail("the code field is open with no script")
         	# The first script is the entry, whatever the template.
-        	popup.id_pressed.emit(1)
-        	await wait(10)
+        	await make(tab, 1)
         	if not file_text("main.ts").begins_with("import { mapLoaded }"):
         		fail("the first script is not src/main.ts from the template: " + file_text("main.ts"))
         	if not code.editable or not code.text.contains("mapLoaded.on"):
@@ -194,8 +197,7 @@ public sealed class ScriptsWorkspaceTests : IDisposable
         	if not file_text("main.ts").contains("// typed here"):
         		fail("what was typed was not written")
         	# A second script is imported by the entry, so that the game runs it.
-        	popup.id_pressed.emit(4)
-        	await wait(10)
+        	await make(tab, 4)
         	if not FileAccess.file_exists(SRC + "/behaviour.ts"):
         		fail("the behaviour script was not made")
         	if not file_text("main.ts").contains('import "./behaviour.ts";'):
@@ -203,7 +205,7 @@ public sealed class ScriptsWorkspaceTests : IDisposable
         	if not (find(tab, "CheckBox", "actors.write").button_pressed):
         		fail("actors.write was not ticked for the behaviour template")
         	# The list shows both, and choosing the first opens it.
-        	var files = find(tab, "ItemList")
+        	var files = tab.find_child("DocumentList", true, false)
         	if files.item_count != 2 or files.get_item_text(0) != "main.ts":
         		fail("the file list is wrong: %d items" % files.item_count)
         	files.item_selected.emit(0)
@@ -213,12 +215,14 @@ public sealed class ScriptsWorkspaceTests : IDisposable
         	# Deleting the second takes its import out of the entry.
         	files.item_selected.emit(1)
         	await wait(5)
-        	find(tab, "Button", "Delete").pressed.emit()
+        	find(page, "Button", "Delete").pressed.emit()
         	await wait(5)
-        	find(tab, "ConfirmationDialog").confirmed.emit()
+        	find(page, "ConfirmationDialog").confirmed.emit()
         	await wait(10)
         	if FileAccess.file_exists(SRC + "/behaviour.ts"):
         		fail("the script was not deleted")
+        	if files.item_count != 1:
+        		fail("the deleted script is still open")
         	if file_text("main.ts").contains("behaviour.ts"):
         		fail("the import of the deleted script stayed in the entry")
         	# The permissions follow the code: typing code that needs one ticks it, says so, and Undo takes it back.
@@ -236,7 +240,7 @@ public sealed class ScriptsWorkspaceTests : IDisposable
         			note = node
         	if note == null:
         		fail("the tab did not say what it added")
-        	var undo = find(tab, "Button", "Undo")
+        	var undo = tab.find_child("PermissionsPanel", true, false).find_children("*", "Button", true, false).filter(func(node): return node.text == "Undo")[0]
         	if undo == null or not undo.visible:
         		fail("there is no Undo for what was added")
         	else:
@@ -268,29 +272,29 @@ public sealed class ScriptsWorkspaceTests : IDisposable
         	await wait(5)
         	code.text = code.text + "\n// typed before blocks\n"
         	code.text_changed.emit()
-        	var button = find(tab, "Button", "Blocks")
+        	var show_blocks = func():
+        		tab.find_child("FileMenu", true, false).get_popup().id_pressed.emit(2)
+        		await wait(10)
         	var blocks = tab.find_child("Blocks", true, false)
-        	if button == null or blocks == null:
-        		fail("the Scripts tab has no Blocks")
+        	if blocks == null:
+        		fail("the Forge tab has no Blocks")
         		finish()
         		return
-        	if blocks.visible:
-        		fail("Blocks shows before its button is pressed")
-        	button.button_pressed = true
-        	await wait(10)
+        	if blocks.is_visible_in_tree():
+        		fail("Blocks shows before it is opened")
+        	await show_blocks.call()
         	if not blocks.is_visible_in_tree() or code.is_visible_in_tree():
         		fail("Blocks did not take the place of the editor")
-        	if not find(tab, "Button", "Delete").disabled or files.get_selected_items().size() != 0:
+        	if find(page, "Button", "Delete").is_visible_in_tree() or files.item_count != 2 or not files.is_selected(1) or files.get_item_text(1) != "Blocks":
         		fail("a script can be deleted while Blocks is shown")
         	if not file_text("main.ts").contains("// typed before blocks"):
         		fail("what was typed was not written before Blocks was shown")
         	# With no rows the page says what to do: again when it is shown again, and when its last row is taken away.
         	if not says_empty(blocks):
         		fail("Blocks does not say that it has no rows")
-        	button.button_pressed = false
+        	files.item_selected.emit(0)
         	await wait(5)
-        	button.button_pressed = true
-        	await wait(5)
+        	await show_blocks.call()
         	if not says_empty(blocks):
         		fail("Blocks shown again does not say that it has no rows")
         	for turn in 2:
@@ -305,30 +309,25 @@ public sealed class ScriptsWorkspaceTests : IDisposable
         			fail("Blocks does not say that its last row is gone")
         	tab.call("AddBlock", "Shop_Flag")
         	await wait(10)
-        	var listed = -1
-        	for index in files.item_count:
-        		if files.get_item_text(index) == "blocks-main.generated.ts":
-        			listed = index
-        	if listed < 0:
-        		fail("the script the blocks make is not in the file list")
-        	button.button_pressed = false
+        	if not FileAccess.file_exists(SRC + "/blocks-main.generated.ts"):
+        		fail("the script the blocks make is not there")
+        	files.item_selected.emit(0)
         	await wait(10)
-        	if blocks.visible or not code.is_visible_in_tree():
-        		fail("pressing Blocks again did not bring the editor back")
+        	if blocks.is_visible_in_tree() or not code.is_visible_in_tree():
+        		fail("choosing the script did not bring the editor back")
         	if not code.text.contains('import "./blocks-main.generated.ts";') or not code.text.contains("// typed before blocks"):
         		fail("the open script does not show what Blocks wrote")
         	# Choosing a script goes back to the editor, and the tab keeps Blocks when it is left and shown again.
-        	button.button_pressed = true
-        	await wait(10)
+        	await show_blocks.call()
         	EditorInterface.set_main_screen_editor("3D")
         	await wait(5)
-        	EditorInterface.set_main_screen_editor("Scripts")
+        	EditorInterface.set_main_screen_editor("Forge")
         	await wait(5)
         	if not blocks.is_visible_in_tree() or code.is_visible_in_tree():
         		fail("Blocks did not stay when the tab was shown again")
         	files.item_selected.emit(0)
         	await wait(5)
-        	if blocks.visible or button.button_pressed or not code.is_visible_in_tree():
+        	if blocks.is_visible_in_tree() or not code.is_visible_in_tree():
         		fail("choosing a script did not bring the editor back")
         	finish()
 

@@ -4,9 +4,10 @@ An item of your own, made from one of the game's: a boomerang with another name,
 The game's own item stays as it is.
 What Longshot needs for each part is [below](#what-it-needs).
 
-**What was seen in the game** (2026-12-25 and 2026-12-26, Longshot nightly-1947), with mods written by hand that hold the same lines: an item made from the boomerang, with its name, texts and icon, given by a chest and sold in a shop, one sharing the boomerang's square and one with a square of its own, both kept with the save.
-**Preview:** everything else here is not seen in the game yet: items made from anything but the boomerang, a price, another look or pictures, how many Link can carry, and an item an enemy or a pot drops.
-The Inspector says so on an item that is not made from the boomerang.
+**What was seen in the game** (2026-12-25 to 2026-12-27, Longshot nightly-1947): items made from the boomerang, from the bomb and from the Gerudo's token, with their names, texts, icons and prices; given by a chest, a pot, an enemy of your own, a conversation and a rule in Blocks, and sold in a shop; one sharing the boomerang's square and some with a square of their own; all kept with the save.
+The one from the bomb is only to have: [Link cannot use it](#making-one).
+**Preview:** everything else here is not seen in the game yet: items made from any other, another look or pictures, and how many Link can carry.
+The Inspector says so on an item made from another.
 
 ## Making one
 
@@ -50,7 +51,8 @@ Each shows the game's value until you change it, can be undone, and has an arrow
   It can share the square of the item it is made from, or of another on the same page: while Link has both, the square and the button show the game's.
   **A square of its own** shows it whatever else he has, but only in Quick Select Items, not on the page of the + menu.
   Something Link only has and does not use cannot have one.
-- **Looks like** refuses a model whose skeleton lacks a bone the item moves, and names the bones.
+- **Looks like** begins with **As in the game** and the item yours is made from, which is how it looks until you choose another; that item is not in the lists below it.
+  It refuses a model whose skeleton lacks a bone the item moves, and names the bones.
   A look and pictures do not go together: Longshot takes another model or new pictures.
 - **Pictures** are on the item itself.
   On a shop's shelf, and lying on the ground, it has its model but not your pictures.

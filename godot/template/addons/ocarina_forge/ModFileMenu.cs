@@ -32,12 +32,7 @@ internal partial class ModFileMenu : EditorContextMenuPlugin
 
     void AskTalk(string[] _) => NewTalkDialog.Ask();
 
-    void Ask(string[] _)
-    {
-        var dialog = new NewScriptDialog();
-        EditorInterface.Singleton.GetBaseControl().AddChild(dialog);
-        dialog.PopupCentered(new Vector2I(ForgeUi.Px(420), 0));
-    }
+    void Ask(string[] _) => NewScriptDialog.Ask();
 }
 
 /// <summary>Asks for a new script's name and what it starts as, makes it in <c>mod/src</c> and opens it.</summary>
@@ -48,6 +43,13 @@ internal partial class NewScriptDialog : ConfirmationDialog
     readonly OptionButton _starts = new() { Name = "StartsAs" };
     readonly Label _about = new() { AutowrapMode = TextServer.AutowrapMode.WordSmart };
     readonly Label _problem = new() { AutowrapMode = TextServer.AutowrapMode.WordSmart };
+
+    public static void Ask()
+    {
+        var dialog = new NewScriptDialog();
+        EditorInterface.Singleton.GetBaseControl().AddChild(dialog);
+        dialog.PopupCentered(new Vector2I(ForgeUi.Px(420), 0));
+    }
 
     public override void _Ready()
     {

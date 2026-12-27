@@ -278,6 +278,7 @@ public sealed class OwnActorEditorTests : IDisposable
         	await edit("Drops", "drop_count", 3)
         	same(value("Your actor", "health"), 60, "its own health")
         	var body = root.get_node("Model").scene_file_path
+        	same(value("Look", "looks_like"), "As in the game (Enemy_Zz_Wolf)", "the game's look")
         	await edit("Look", "looks_like", "Enemy_Zz_Wolf_Pale")
         	same(told("SnowFang").get("look"), {"model": "Enemy_Zz_Wolf_Pale"}, "its look")
         	expect(root.get_node("Model").scene_file_path.get_file() == "Enemy_Zz_Wolf_Pale.tscn", "the scene does not show its look")
@@ -285,6 +286,9 @@ public sealed class OwnActorEditorTests : IDisposable
         	expect(not told("SnowFang").has("look") and root.get_node("Model").scene_file_path == body, "an undo left the look")
         	await undo(true)
         	expect(told("SnowFang").has("look") and root.get_node("Model").scene_file_path != body, "a redo did not bring the look")
+        	await edit("Look", "looks_like", "As in the game (Enemy_Zz_Wolf)")
+        	expect(not told("SnowFang").has("look") and root.get_node("Model").scene_file_path == body, "the game's look is not back")
+        	await undo()
         	await revert("Your actor", "health")
         	expect(not told("SnowFang").has("health"), "the arrow left the health")
         	EditorInterface.save_scene()

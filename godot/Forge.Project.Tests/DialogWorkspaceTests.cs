@@ -94,7 +94,7 @@ public sealed class DialogWorkspaceTests : IDisposable
     }
 
     /// <summary>
-    /// An editor plugin that opens the Dialog tab, searches for the flow, chooses it, and reads the cards it drew. The
+    /// An editor plugin that opens the Forge tab, searches for the flow, chooses it, and reads the cards it drew. The
     /// tab must also leave the bottom panel inside the window.
     /// </summary>
     const string Check = """
@@ -102,6 +102,7 @@ public sealed class DialogWorkspaceTests : IDisposable
         extends EditorPlugin
 
         var failed = false
+        var tab
 
         func _enter_tree():
         	run.call_deferred()
@@ -132,19 +133,20 @@ public sealed class DialogWorkspaceTests : IDisposable
         func run():
         	await wait(90)
         	var main = EditorInterface.get_editor_main_screen()
-        	var dialog = main.get_node_or_null("Dialog")
+        	tab = main.get_node_or_null("Forge")
+        	var dialog = main.get_node_or_null("Forge/View/Pages/Dialog")
         	if dialog == null:
-        		fail("the Dialog tab is not in the main screen")
+        		fail("the Forge tab is not in the main screen")
         		finish()
         		return
-        	EditorInterface.set_main_screen_editor("Dialog")
+        	EditorInterface.set_main_screen_editor("Forge")
         	await wait(20)
-        	if not dialog.is_visible_in_tree():
-        		fail("the Dialog tab did not show")
+        	if not tab.is_visible_in_tree():
+        		fail("the Forge tab did not show")
         	var search
         	var lists = []
         	for card in ["Characters", "Conversations"]:
-        		for node in walk(dialog.find_child(card, true, false)):
+        		for node in walk(tab.find_child(card, true, false)):
         			if node is LineEdit and search == null:
         				search = node
         			if node is ItemList:
@@ -164,6 +166,8 @@ public sealed class DialogWorkspaceTests : IDisposable
         		return
         	list.item_selected.emit(0)
         	await wait(10)
+        	if not dialog.is_visible_in_tree():
+        		fail("the conversation did not come up")
         	var titles = []
         	var shown = []
         	for node in walk(dialog):
@@ -204,10 +208,10 @@ public sealed class DialogWorkspaceTests : IDisposable
         	if inserts.is_empty() or inserts[0].text != "" or inserts[0].icon == null:
         		fail("the + insert points are not icon buttons")
         	for name in ["SelectedCard", "Characters", "Conversations", "TopBar"]:
-        		if dialog.find_child(name, true, false) == null:
-        			fail("the Dialog tab has no " + name + " card or bar")
+        		if tab.find_child(name, true, false) == null:
+        			fail("the Forge tab has no " + name + " card or bar")
         	if dialog.find_child("Footer", true, false) == null:
-        		fail("the Dialog tab has no footer")
+        		fail("the conversation has no footer")
         	await go_to_folded(dialog)
         	await change_a_line(dialog)
         	await change_a_balloon(dialog)
@@ -222,7 +226,7 @@ public sealed class DialogWorkspaceTests : IDisposable
         			bottom = node
         	var window = get_tree().root.size
         	if bottom == null or bottom.get_global_rect().end.y > window.y + 1:
-        		fail("the bottom panel is not inside the window with the Dialog tab shown")
+        		fail("the bottom panel is not inside the window with the Forge tab shown")
         	finish()
 
         func panel_of(dialog, title, tip_start):
@@ -511,7 +515,7 @@ public sealed class DialogWorkspaceTests : IDisposable
         	await wait(5)
         	button_of(dialog, "", "Add a line, a text balloon").get_popup().id_pressed.emit(0)
         	await wait(5)
-        	button_of(dialog, "My changes").pressed.emit()
+        	button_of(tab, "My changes").pressed.emit()
         	await wait(5)
         	entries.select(0)
         	list.item_selected.emit(0)
@@ -554,7 +558,7 @@ public sealed class DialogWorkspaceTests : IDisposable
         				entries.item_selected.emit(index)
         		await wait(5)
         	var opens_at = func(name, what):
-        		button_of(dialog, "My changes").pressed.emit()
+        		button_of(tab, "My changes").pressed.emit()
         		await wait(5)
         		list.item_selected.emit(0)
         		await wait(5)
@@ -667,7 +671,7 @@ public sealed class DialogWorkspaceTests : IDisposable
         	await wait(30)
         	EditorInterface.set_main_screen_editor("2D")
         	await wait(10)
-        	EditorInterface.set_main_screen_editor("Dialog")
+        	EditorInterface.set_main_screen_editor("Forge")
         	# The schedules are read apart from the editor.
         	for i in 200:
         		if actors.item_count > 0:

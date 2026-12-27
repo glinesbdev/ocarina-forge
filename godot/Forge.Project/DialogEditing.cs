@@ -6,7 +6,7 @@ using OcarinaForge.Import;
 namespace OcarinaForge.Project;
 
 /// <summary>
-/// What the Dialog tab does to the changes at one step of a conversation. The changes are tried in order and the first
+/// What the Forge tab does to the changes at one step of a conversation. The changes are tried in order and the first
 /// whose flag fits happens, so one that always happens has to be last. Nothing here reads or writes a file.
 /// </summary>
 public static class DialogEditing

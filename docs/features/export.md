@@ -22,7 +22,7 @@ When something has to be set first, it opens the export window and says what.
 
 ## The Longshot Mod preset
 
-Preview: the export writes the files it wrote before, but the window and the button have not been used by the owner yet.
+Used by the owner on 2026-12-27, the window and the button, and what they exported was played (Longshot nightly-1947).
 
 | Option | What it is |
 | --- | --- |
@@ -213,7 +213,8 @@ Neither was tried in the game.
 **Moving an actor with baked collision.**
 With **Move Baked Collision** on in the [preset](#the-longshot-mod-preset), as it is unless you turn it off (from a terminal `--keep-collision` leaves it off for one export), a moved, turned, or resized actor takes its baked collision along.
 The mod carries a patch of each of the map's collision files that holds the actor, `romfs/Phive/StaticCompoundBody/<map>/<file>.lspatch`, and Longshot v4.2.0 or later makes the changed file on the player's PC from their own copy of the game ([how](../formats/longshot-patches-and-manifest.md#a-binary-patch-of-a-game-file-lspatch)).
-**Preview:** the collision these patches make has not been seen in the game yet; checked outside it, they make byte for byte the files earlier exports held whole.
+Seen in the game on 2026-12-27 (Longshot nightly-1947): a moved rock and a copied one in Kokiri Forest stop Link, and nothing does where the moved one was.
+Checked outside it, the patches make byte for byte the files earlier exports held whole.
 Only the actor's transforms in the file and the boxes of its search tree change ([the layout](../formats/collision.md#static-compound-bakes)).
 
 - The mod holds none of the game's files for this, only what changes in them.
@@ -275,7 +276,7 @@ Everything a typed patch can say stays one, which Longshot applies to the mod's 
 | Changed raw bytes, or `NaN` and `Infinity`, in a data file | All | `romfs/<the file>.lspatch`, or the whole file inside its pack |
 
 For a current build a rail of more than 256 points is a patch, with this option on or off: `patches/01-long-rails/` adds it with its first 256 points and then sets the whole list ([how](../formats/longshot-patches-and-manifest.md#a-rail-of-more-than-256-points)).
-Preview: not seen in the game yet.
+Seen in the game on 2026-12-27: a Zora walked round on a rail of 300 points.
 
 - **Do not share a mod that holds a whole file.**
   The files are the game's, edited.

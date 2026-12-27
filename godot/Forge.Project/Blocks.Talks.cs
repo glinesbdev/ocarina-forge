@@ -12,7 +12,7 @@ public static class TalkBlocks
     const string Own = "For this mod's own conversations, not the game's.";
 
     public static readonly BlockKind Start = Kind("start-talk", "start a conversation", "talks.start(name)", "state.write",
-        "Where Link is, with nobody to talk to, in one of the maps chosen for it in the Dialog tab. What comes after it in the rule is done when it is over; "
+        "Where Link is, with nobody to talk to, in one of the maps chosen for it in the Forge tab. What comes after it in the rule is done when it is over; "
         + "when it cannot start, the rule ends there, and the log says why.");
     public static readonly BlockKind Begins = Kind("talk-begins", "a conversation begins", "talks.onStart(name, fn)", "state.read", Own + " Whoever says it, and also one that starts by itself.");
     public static readonly BlockKind Ends = Kind("talk-ends", "a conversation ends", "talks.onEnd(name, fn)", "state.read", Own + " Whoever says it. One that a new map cuts short does not say that it ended.");
@@ -47,7 +47,7 @@ public sealed record BlockTalk(string? Unfinished, IReadOnlyList<string> Maps)
 public static partial class Blocks
 {
     /// <summary>What is wrong with a conversation's name in a box, or null.</summary>
-    static string? TalkNameProblem(string name) => name.Length == 0 ? "name the conversation: pick one from the list, or make one in the Dialog tab."
+    static string? TalkNameProblem(string name) => name.Length == 0 ? "name the conversation: pick one from the list, or make one in the Forge tab."
         : OwnIds.Valid(name) ? null : $"a conversation's name is letters and digits, a letter first, not {name}.";
 
     /// <summary>
@@ -80,8 +80,8 @@ public static partial class Blocks
             string name = text.Trim();
             if (InputOf(name) is not null || TalkNameProblem(name) is not null) return null;
             known ??= talks();
-            if (known.GetValueOrDefault(name) is not { } talk) notes.Add($"this mod has no conversation called {name}, {so}. Make it in the Dialog tab, or pick one from the list.");
-            else if (talk.Unfinished is { } why) notes.Add($"the conversation {name} is not finished, {so}. In the Dialog tab: {why}");
+            if (known.GetValueOrDefault(name) is not { } talk) notes.Add($"this mod has no conversation called {name}, {so}. Make it in the Forge tab, or pick one from the list.");
+            else if (talk.Unfinished is { } why) notes.Add($"the conversation {name} is not finished, {so}. In the Forge tab: {why}");
             else return talk;
             return null;
         }
@@ -89,9 +89,9 @@ public static partial class Blocks
         void Starts(string name, bool here)
         {
             if (Named(name, "so it does not start, and nothing after it in the rule is done") is not { } talk) return;
-            if (talk.Maps.Count == 0) notes.Add($"the conversation {name.Trim()} cannot start by itself, so the game script refuses it. Add a map under \"Can start by itself in\" in the Dialog tab.");
+            if (talk.Maps.Count == 0) notes.Add($"the conversation {name.Trim()} cannot start by itself, so the game script refuses it. Add a map under \"Can start by itself in\" in the Forge tab.");
             else if (here && !talk.Maps.Any(map => MayRunIn(row, map)))
-                notes.Add($"the conversation {name.Trim()} can start by itself in {string.Join(", ", talk.Maps)}, and this rule never runs there. Add this rule's map under \"Can start by itself in\" in the Dialog tab.");
+                notes.Add($"the conversation {name.Trim()} can start by itself in {string.Join(", ", talk.Maps)}, and this rule never runs there. Add this rule's map under \"Can start by itself in\" in the Forge tab.");
         }
     }
 
