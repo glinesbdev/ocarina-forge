@@ -54,7 +54,8 @@ What does not fit is said on the right as you type it, and marked on the card.
 - **A question** has 2 to 4 answers: the game has no box for more.
   The button that goes back chooses the last answer, so make that the "no".
 - **An item** is one that Link's bag has a place for, as in the list.
-  Your own items come first there (Preview: one given by a conversation is not seen in the game yet).
+  [Your own items](your-own-items.md) come first there (Preview: one given by a conversation is not seen in the game yet).
+  One that is gone or cannot be made is said at the step, and an export leaves the conversation out until you choose another.
   What is in a bottle cannot be given: nothing says which bottle.
   A few items make the game save by itself, and that is said.
 - **A flag** you turn on or off is one of your mod's.

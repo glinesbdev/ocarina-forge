@@ -17,6 +17,8 @@ public partial class BlocksPanel : HSplitContainer
         public ForgeCard Panel = null!;
         public OptionButton Trigger = null!;
         public LineEdit Arg = null!, Name = null!;
+        /// <summary>The step a quest's rule waits for; null for a rule of another kind.</summary>
+        public LineEdit? Step;
         /// <summary>What a flag's rule compares the new value with; null for a rule of another kind.</summary>
         public OptionButton? Op;
         public LineEdit? Value;
@@ -467,6 +469,11 @@ public partial class BlocksPanel : HSplitContainer
             PlaceholderText = trigger.ArgHint, TooltipText = trigger.ArgTip, Visible = trigger.Arg.Length > 0,
         };
         when.Second.AddChild(view.Arg);
+        if (trigger.Arg == "quest")
+        {
+            when.Second.AddChild(view.Step = new LineEdit { Text = row.When.Step ?? "" });
+            PickQuest(view.Arg, view.Step, StepChoice.Any, () => [], () => Commit(at), () => Select(at));
+        }
         view.Panel.Body.AddChild(when);
         if (row.When.Kind == "function") BuildInputs(view, at);
 
@@ -492,7 +499,7 @@ public partial class BlocksPanel : HSplitContainer
         more.AddThemeConstantOverride("separation", ForgeUi.Px(ForgeUi.Gap));
         bool full = Blocks.Tests(row.And).Count() >= Blocks.MostConditions;
         view.AddCondition = ForgeUi.Button(ForgeButtonKind.Secondary, "Add a condition", "Add",
-            "Also needs something to be true when the rule runs: a flag, the map, Link's age, hearts, rupees, magic, what he wears, an item he holds, the trigger area he is in, the time of day, or a state of the world.", "AddCondition");
+            "Also needs something to be true when the rule runs: a flag, the map, Link's age, hearts, rupees, magic, what he wears, an item he holds, where a quest of yours is, the trigger area he is in, the time of day, or a state of the world.", "AddCondition");
         view.AddCondition.Disabled = full;
         view.AddGroup = ForgeUi.Button(ForgeButtonKind.Secondary, "Add an either / or", "Add",
             "A group that is true when any one of its conditions is (or, if you choose, when all of them are): (A or B).", "AddGroup");
@@ -603,7 +610,7 @@ public partial class BlocksPanel : HSplitContainer
                 });
         var then = ReadActions(view.Actions, old.Then);
         string name = Blocks.CleanName(view.Name.Text);
-        return new BlockRow(new BlockTrigger(kind, view.Arg.Text.Trim()), new ValueCondition(op, value), ands, then, name.Length == 0 ? null : name,
+        return new BlockRow(new BlockTrigger(kind, view.Arg.Text.Trim(), view.Step?.Text.Trim() is { Length: > 0 } step ? step : null), new ValueCondition(op, value), ands, then, name.Length == 0 ? null : name,
             view.Inputs.Count == 0 ? old.Inputs : [.. view.Inputs.Select(input => new BlockInput(input.Name.Text.Trim(), input.Value.Text.Trim()))]);
     }
 
@@ -660,6 +667,7 @@ public partial class BlocksPanel : HSplitContainer
             Put(item.Within, action.Within);
             if (Blocks.HasText(action)) Put(item.Text, action.Text);
             foreach (var (name, value) in item.Inputs) Put(value, action.Inputs?.GetValueOrDefault(name));
+            item.ShowQuest?.Invoke();
         }
         foreach (var condition in view.Ands.Where(condition => condition.Group is null))
         {
@@ -667,6 +675,7 @@ public partial class BlocksPanel : HSplitContainer
             foreach (int step in condition.Path.SkipLast(1)) items = items[step].Children;
             Put(condition.Arg, items[condition.Path[^1]].Arg);
             Put(condition.Value, items[condition.Path[^1]].Value);
+            condition.ShowQuest?.Invoke();
         }
     }
 
@@ -747,7 +756,7 @@ public partial class BlocksPanel : HSplitContainer
     /// <summary>The flag names arrived: rows are checked again.</summary>
     void Rewarn()
     {
-        var problems = Blocks.AllProblems(_rows, _rules);
+        var problems = Blocks.AllProblems(_rows, _rules, BlockProject.Of(_project));
         for (int i = 0; i < _views.Count && i < _rows.Count; i++) ShowProblems(i, problems[i]);
         for (int j = 0; j < _ruleViews.Count && j < _rules.Count; j++) ShowRuleProblems(j, problems[_rows.Count + j]);
         for (int t = 0; t < _tuningViews.Count && t < _tunings.Count; t++) ShowTuning(t, _tunings[t]);

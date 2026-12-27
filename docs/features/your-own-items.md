@@ -63,16 +63,19 @@ Your items are in the same lists as the game's, under **Your items**, and are ke
 - **A chest or a pot**, or anything else that holds or drops something: **Contents > Holds** of the placed actor.
 - **An actor of your own**: **Drops** in its scene's Inspector.
 - **A shop**: [the shopkeeper's goods](shops.md).
+- **A conversation of your own**: [**An item for Link**](your-own-conversations.md).
+- **A rule in Blocks**: [give, take, "Link gets an item" and "how many Link holds of"](blocks-triggers-and-actions.md).
 
 What drops it drops a pickup that looks like it and gives it, as with [the game's own items](actor-parameters-links-rails.md#what-an-actor-holds).
 Once Link took it, nothing drops it again, except what he counts, such as nuts: that comes each time.
 A chest and a shop still give it.
 A name with no item in the project is said in the Inspector, and an export leaves it out there with a warning: the chest holds what it does in the game.
+A conversation or a rule in Blocks that names it is left out whole.
 
 ## Rename and delete
 
 Rename the item's folder to rename its id: letters and digits, a letter first, 24 at most.
-The chests, pots, actors and shops that name it follow, in open and closed maps.
+The chests, pots, actors, shops, conversations and rules in Blocks that name it follow, in open and closed maps.
 Your scripts are not changed.
 Renaming only `item.json` is said, with a button to put it back.
 
@@ -120,5 +123,5 @@ Other keys: `sellPrice`, `carry`, `look.model`, and `look.skin` with a picture's
 `bag` is `own` or one of the game's items; without it the item shares the square of `from`.
 
 Code: `Forge.Project/OwnItems.cs` (the folder and its file), `OwnItemFacts.cs` (what a game's item has, and which can be copied), `OwnItemEdits.cs`, `OwnItemExport.cs`, `OwnItemDrops.cs` (chests and pickups), `OwnItemUsers.cs` (who names it), `ItemChoices.cs` (the list for anything that names an item); add-on `ItemInspector.cs`, `NewItemDialog.cs`, `OwnItemFiles.cs`.
-Tests: `OwnItemsTests.cs`, `OwnItemExportTests.cs` and, with Godot, `OwnItemEditorTests.cs`.
+Tests: `OwnItemsTests.cs`, `OwnItemExportTests.cs` and, with Godot, `OwnItemEditorTests.cs`; in Blocks and conversations, `OwnItemBlocksTests.cs`.
 The game's side: [Items and shops](../formats/items-and-shops.md).

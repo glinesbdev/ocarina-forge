@@ -138,7 +138,7 @@ public partial class DialogWorkspace
             case TalkDo.Give:
                 Heading(body, "What Link gets");
                 var item = Field(body, "Item", step.Item ?? "", "Search your items and the game's", "");
-                FlagSuggest.AttachNames(item, "ItemList", () => (_world?.OwnItems.Values ?? []).Select(own => (OwnItems.Named(own.Id), own.Name.Length > 0 ? $"your {own.Name}" : "your own", false))
+                FlagSuggest.AttachNames(item, "ItemList", () => ItemChoices.Own(_project).Select(own => (own, $"this mod's · {ItemChoices.Shown(null, _project, own)}", _world?.ItemProblem(own) is not null))
                     .Concat((_names?.World.Items?.Values ?? []).Where(known => !known.Bottled).OrderBy(known => known.Name, StringComparer.Ordinal)
                         .Select(known => (known.Name, Blocks.ItemWords(known.Name), false))), () => Try(CommitOwn), Blocks.ItemWords);
                 _ownFirst = item;

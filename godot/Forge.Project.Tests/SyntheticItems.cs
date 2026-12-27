@@ -120,10 +120,12 @@ static class SyntheticItems
         // (a table that is there keeps its rows)
         void Rows(string name, params (string Actor, Dictionary<string, object?> Row)[] rows)
         {
-            string path = $"RSDB/{name}.Product.110.rstbl.byml.zs", file = Path.Combine(romfs, path);
+            string path = $"RSDB/{name}.Product.110.rstbl.byml";
+            bool plain = File.Exists(Path.Combine(romfs, path));
+            string file = Path.Combine(romfs, path += plain ? "" : ".zs");
             var all = File.Exists(file) ? (List<object?>)DumpFolder.Open(dump).ReadByml(path)! : [];
             all.AddRange(rows.Select(row => (object?)new Dictionary<string, object?>(row.Row) { ["__RowId"] = row.Actor }));
-            Put(path, ZstdFrames.Compress(BymlWriter.Dump(all)));
+            Put(path, plain ? BymlWriter.Dump(all) : ZstdFrames.Compress(BymlWriter.Dump(all)));
         }
 
         void Put(string path, byte[] data)

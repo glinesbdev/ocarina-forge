@@ -48,6 +48,14 @@ public static class ItemChoices
         return OwnItemExport.Problem(dump, projectDir, said) is { } problem ? $"An export leaves this out: {problem}." : null;
     }
 
+    /// <summary>The same for a list or a card that asks again and again: each item is looked at once.</summary>
+    /// <param name="dump">Opened when the first own item is asked about.</param>
+    public static Func<string, string?> Problems(Lazy<DumpFolder?> dump, string projectDir)
+    {
+        var known = new Dictionary<string, string?>(StringComparer.Ordinal);
+        return named => known.TryGetValue(named, out string? said) ? said : known[named] = Problem(dump.Value, projectDir, named);
+    }
+
     /// <summary>What an item is called on the screen: the name the player reads where there is one, else its own.</summary>
     public static string Shown(DumpFolder? dump, string projectDir, string named)
     {
