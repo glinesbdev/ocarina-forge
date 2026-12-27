@@ -229,6 +229,10 @@ public sealed class PrefabWaterTests : IDisposable
         parts[1] = parts[1] with { Position = [parts[1].Position[0] + 3, parts[1].Position[1], parts[1].Position[2] - 1] };
         Assert.Empty(PrefabWaters.Of(dump, parts, warnings));
         Assert.Contains(warnings, warning => warning.Contains("turned"));
+        // One that had no water loses none.
+        var dry = new List<string>();
+        Assert.Empty(PrefabWaters.Of(dump, [parts[0], parts[1] with { Source = parts[0].Source }], dry));
+        Assert.Empty(dry);
 
         var copy = Open(blank: false);
         var waters = PrefabWaters.Of(copy, Placed(copy, 0, 0, 0), warnings);

@@ -29,10 +29,13 @@ internal static class CompoundFixture
 
     public static byte[] File(params Actor[] actors) => Make(false, actors);
 
+    /// <summary>A file whose shape has its mass, bytes of 0xCC, after a second shape: 8 bytes into it is the distance there.</summary>
+    public static byte[] WithMass(params Actor[] actors) => Make(false, actors, mass: true);
+
     /// <summary>A file whose shape ends in an item of raw bytes, from 0x20 into it.</summary>
     public static byte[] WithRawData(params Actor[] actors) => Make(true, actors);
 
-    static byte[] Make(bool raw, Actor[] actors)
+    static byte[] Make(bool raw, Actor[] actors, bool mass = false)
     {
         var at = actors.SelectMany(actor => actor.At).ToList();
         int count = at.Count;
@@ -52,7 +55,8 @@ internal static class CompoundFixture
         }
 
         int nodeStart = CompoundLength + count * 0x40, shapeAt = nodeStart + nodes.Count * 128;
-        var data = new byte[shapeAt + 0x40];
+        int secondAt = shapeAt + 0x40, massAt = secondAt + 0x10;
+        var data = new byte[mass ? massAt + 0x40 : secondAt];
         Put(data, 0x1C, (uint)(32 - System.Numerics.BitOperations.LeadingZeroCount((uint)count)));
         Put(data, 0x38, CompoundLength - 0x38);
         Put(data, 0x40, (uint)count);
@@ -82,24 +86,33 @@ internal static class CompoundFixture
         }
         for (int i = 0; i < nodes.Count; i++) nodes[i].CopyTo(data, nodeStart + i * 128);
         data.AsSpan(shapeAt, 0x40).Fill(0xAB);
+        if (mass)
+        {
+            BinaryPrimitives.WriteInt64LittleEndian(data.AsSpan(shapeAt + 8), massAt - (shapeAt + 8));
+            data.AsSpan(massAt, 0x40).Fill(0xCC);
+        }
 
         string[] names =
         [
             "hknpCompoundShape", "hkFreeListArrayElement", "hkcdSimdTreeNamespace::Node", "hknpBoxShape", "hkUint8",
+            .. mass ? ["hknpShapeMassProperties"] : Array.Empty<string>(),
         ];
         var strings = Chunk("TST1", Encoding.ASCII.GetBytes(string.Join('\0', names) + "\0"));
-        var types = Chunk("TYPE", [.. strings, .. Chunk("TNA1", [6, 0, 0, 1, 0, 2, 0, 3, 0, 4, 0])]);
+        var types = Chunk("TYPE", [.. strings, .. Chunk("TNA1",
+            [(byte)(names.Length + 1), .. names.SelectMany((_, i) => new byte[] { (byte)i, 0 })])]);
         var listed = new List<(int, int, int)>
         {
             (1, 0, 1), (2, CompoundLength, count), (3, nodeStart, nodes.Count), (4, shapeAt, 1),
         };
         if (raw) listed.Add((5, shapeAt + 0x20, 0x20));
+        if (mass) listed.AddRange([(4, secondAt, 1), (6, massAt, 1)]);
         var items = new byte[(listed.Count + 1) * 12];
-        foreach (var (item, offset, number) in listed)
+        for (int i = 0; i < listed.Count; i++)
         {
-            Put(items, item * 12, (uint)item);
-            Put(items, item * 12 + 4, (uint)offset);
-            Put(items, item * 12 + 8, (uint)number);
+            var (kind, offset, number) = listed[i];
+            Put(items, (i + 1) * 12, (uint)kind);
+            Put(items, (i + 1) * 12 + 4, (uint)offset);
+            Put(items, (i + 1) * 12 + 8, (uint)number);
         }
         var tag = Chunk("TAG0", [.. Chunk("SDKV", "20250200"u8.ToArray()), .. Chunk("DATA", data, 0x40000000),
             .. types, .. Chunk("INDX", Chunk("ITEM", items))]);

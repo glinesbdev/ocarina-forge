@@ -8,17 +8,23 @@ namespace OcarinaForge.Import;
 /// </summary>
 internal sealed partial class CompoundFile
 {
+    /// <summary>What a shape weighs. Havok writes it after the shapes that follow its own, so mostly outside its shape's block.</summary>
+    const string Mass = "hknpShapeMassProperties";
+
     /// <summary>
-    /// Items that hold a mesh's raw data: vertices, indices, and quantised boxes. Nothing in them refers anywhere, and
-    /// their bytes can read as anything.
+    /// Items that hold raw data: a mesh's vertices, indices, and quantised boxes, a hull's edges, packed masses. Nothing in
+    /// them refers anywhere, and their bytes can read as anything.
     /// </summary>
     static readonly HashSet<string> Raw = new(StringComparer.Ordinal)
     {
-        "hkUint8", "hkUint16", "hkUint32", "hknpMeshShape::GeometrySection::Primitive", "hknpAabb8TreeNode",
+        "hkUint8", "hkUint16", "hkUint32", "hknpMeshShape::GeometrySection::Primitive", "hknpAabb8TreeNode", "hknpConvexHull::Edge", Mass,
     };
 
-    /// <summary>A shape's block: where it is in its compound's data, and its items.</summary>
-    sealed record Block(int Start, int Length, IReadOnlyList<(string Type, int Flags, int Offset, int Count)> Items);
+    /// <summary>A shape's block: where it is in its compound's data, its items, and what it refers to that is written after it.</summary>
+    sealed record Block(int Start, int Length, IReadOnlyList<(string Type, int Flags, int Offset, int Count)> Items, IReadOnlyList<Later> Later);
+
+    /// <summary>An item of a shape outside its block, and where in the data the distance to it is.</summary>
+    sealed record Later((string Type, int Flags, int Offset, int Count) Item, int Length, int From);
 
     /// <summary>Shapes and material runs already brought over, so that several new bodies share them.</summary>
     readonly Dictionary<(CompoundFile Source, int Compound, long Shape, int Into), long> _shapes = [];
@@ -44,7 +50,7 @@ internal sealed partial class CompoundFile
                     + "nowhere to put that");
             var block = source.BlockOf(body.Compound, body.Shape);
             var known = Types(_compounds[into]);
-            foreach (string type in block.Items.Select(item => item.Type).Distinct())
+            foreach (string type in block.Items.Concat(block.Later.Select(later => later.Item)).Select(item => item.Type).Distinct())
                 if (known.Count(name => name == type) != 1)
                     throw new ImportException($"this part of the map does not describe the data of its shape ({type})");
             uint first = U32(body.Record, 0x0C), count = U32(body.Record, 0x10);
@@ -75,7 +81,7 @@ internal sealed partial class CompoundFile
 
     /// <summary>
     /// A shape runs from its own item to the next shape's. It can be brought elsewhere when nothing in it reaches
-    /// outside it: everything in the data refers to other places by the distance to them.
+    /// outside it but to its mass: everything in the data refers to other places by the distance to them.
     /// </summary>
     Block BlockOf(int compound, long shape)
     {
@@ -89,6 +95,7 @@ internal sealed partial class CompoundFile
             .DefaultIfEmpty(from.DataLength).Min();
         var inside = items.Where(item => item.Offset >= start && item.Offset < end && item.Count > 0).ToList();
         var starts = items.Where(item => item.Count > 0).Select(item => (long)item.Offset).ToHashSet();
+        var later = new List<Later>();
         var ordered = inside.OrderBy(item => item.Offset).ToList();
         var data = _sections[from.Section].AsSpan(from.DataAt, from.DataLength);
         for (int at = start, next = 0; at + 8 <= end; at += 8)
@@ -98,38 +105,51 @@ internal sealed partial class CompoundFile
             long distance = unchecked((long)Bin.U64(data, at));
             if (distance == 0 || distance < -data.Length || distance > data.Length) continue;
             long to = at + distance;
-            if ((to < start || to >= end) && starts.Contains(to))
-                throw new ImportException($"its shape, a {type}, uses data it shares with others");
+            if ((to >= start && to < end) || !starts.Contains(to)) continue;
+            var item = items.First(other => other.Offset == to && other.Count > 0);
+            if (item.Type != Mass) throw new ImportException($"its shape, a {type}, uses data it shares with others");
+            later.Add(new Later(item, checked((int)(starts.Where(other => other > to).DefaultIfEmpty(data.Length).Min() - to)), at));
         }
-        return new Block(start, end - start, inside);
+        return new Block(start, end - start, inside, later);
 
         static bool IsShape(string name) => name.StartsWith("hknp", StringComparison.Ordinal)
             && name.EndsWith("Shape", StringComparison.Ordinal) && !name.Contains("::", StringComparison.Ordinal);
     }
 
-    /// <summary>Puts a copy of a block at the end of a compound's data and lists its items. Returns its place.</summary>
+    /// <summary>
+    /// Puts a copy of a block at the end of a compound's data, with what it refers to after it, and lists their items. Returns
+    /// its place.
+    /// </summary>
     long Append(CompoundFile source, int sourceCompound, Block block, int into)
     {
         var from = source._compounds[sourceCompound];
-        var bytes = source._sections[from.Section].AsSpan(from.DataAt + block.Start, block.Length);
+        var data = source._sections[from.Section].AsSpan(from.DataAt, from.DataLength);
         var to = _compounds[into];
         var section = _sections[to.Section];
 
-        // The block keeps its place within 16 bytes, which what is in it was laid out for.
-        int start = to.DataLength;
-        while (((start - block.Start) & 15) != 0) start++;
-        int length = checked((int)Aligned(start + (long)block.Length));
+        int start = Place(to.DataLength, block.Start), end = checked(start + block.Length);
+        var bytes = data.Slice(block.Start, block.Length).ToArray();
+        var parts = new List<(int At, byte[] Bytes)> { (start, bytes) };
+        var items = block.Items.Select(item => (item.Type, item.Flags, Offset: item.Offset - block.Start + start, item.Count)).ToList();
+        foreach (var later in block.Later)
+        {
+            int at = Place(end, later.Item.Offset);
+            BinaryPrimitives.WriteInt64LittleEndian(bytes.AsSpan(later.From - block.Start), at - (later.From - block.Start + (long)start));
+            parts.Add((at, data.Slice(later.Item.Offset, later.Length).ToArray()));
+            items.Add(later.Item with { Offset = at });
+            end = checked(at + later.Length);
+        }
+        int length = checked((int)Aligned((long)end));
 
         var names = Types(to);
-        var added = new byte[block.Items.Count * 12];
-        for (int i = 0; i < block.Items.Count; i++)
+        var added = new byte[items.Count * 12];
+        for (int i = 0; i < items.Count; i++)
         {
-            var (type, flags, offset, count) = block.Items[i];
-            int moved = offset - block.Start + start;
+            var (type, flags, offset, count) = items[i];
             Put(added, i * 12, (uint)names.IndexOf(type) | ((uint)flags << 24));
-            Put(added, i * 12 + 4, (uint)moved);
+            Put(added, i * 12 + 4, (uint)offset);
             Put(added, i * 12 + 8, (uint)count);
-            to.Items[moved] = type;
+            to.Items[offset] = type;
         }
 
         var suffix = section.AsSpan((to.DataAt + to.DataLength)..to.TagLength).ToArray();
@@ -146,7 +166,7 @@ internal sealed partial class CompoundFile
         int size = to.DataAt + length + listed.Length;
         var output = new byte[Aligned(size)];
         section.AsSpan(0, to.DataAt + to.DataLength).CopyTo(output);
-        bytes.CopyTo(output.AsSpan(to.DataAt + start));
+        foreach (var (at, part) in parts) part.CopyTo(output, to.DataAt + at);
         listed.CopyTo(output.AsSpan(to.DataAt + length));
         ChunkLength(output, 0, size);
         ChunkLength(output, to.DataAt - 8, 8 + length);
@@ -156,6 +176,9 @@ internal sealed partial class CompoundFile
         to.Imported.Add(start);
         to.Grown = true;
         return start;
+
+        // It keeps its place within 16 bytes, which what is in it was laid out for.
+        static int Place(int from, int like) => from + ((like - from) & 15);
     }
 
     /// <summary>Appends a run of material entries to both lists. Returns where it now starts.</summary>

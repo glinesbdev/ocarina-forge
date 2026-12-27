@@ -60,18 +60,25 @@ Longshot's modding docs at `e58f22d68` were searched first: nothing there gives 
   The house's four blocks are 62,768, 1,744, 992, and 832 bytes.
   Nothing refers into one from outside but its instance.
   Out of one, a single 4-byte word reads as a distance to an item, inside vertex bytes, taken as chance.
-  Nested compounds and some convex shapes do refer outside their blocks.
+  Nested compounds do refer outside their blocks, and most shapes with a mass do.
+- **A shape's mass is written later.**
+  Of the 17,948 shapes that the game's bodies use, nested compounds aside, 910 refer outside their blocks, all of them `hknpConvexShape` (of 1,025), and all to one thing: the entry of their properties (`hknpShapeProperties::Entry`, `+0x00`) names an `hknpShapeMassProperties` that stands after one or more later shapes.
+  Nothing is shared: the files have 4,458 of these entries and as many masses, 64 bytes each, with no reference in them.
+  A brought shape takes its mass along, put right after its block, and the entry's distance is written anew.
 - **Materials go along.**
   A body's run of entries in the two material sections is appended to the destination's, and the seventh and eighth counts at `0xC510`, which equal those sections' lengths over 16, grow with them.
 - **The prototype** appends the block to the destination compound's data, at the same offset modulo 16, and its item records to the item list, then adds the body as [for a copy](#added-bodies-for-new-placements).
   It gave the added house its four bodies in the castle's file, which held a duplicated tree already: the file passed the strict reader, the 444 earlier bodies were unchanged, the brought bytes and items matched the source's, and `longshot-builder mod check` found no problems.
 - **In the export**, the donor of a copy is the placement copied; of a new library actor, one of up to six of the game's placements of it, looked for in the file covering each, whose bodies stand at their actor.
-  A shape is taken as its block up to the next item that is a shape, and refused when an 8-byte word in it, outside the raw data items (`hkUint8`, mesh primitives, quantised tree nodes), reads as the distance to an item outside the block.
+  A shape is taken as its block up to the next item that is a shape, and refused when an 8-byte word in it, outside the raw data items (`hkUint8`, mesh primitives, quantised tree nodes, a hull's edges, masses), reads as the distance to an item outside the block that is not its mass.
   Counting the raw items too refused the house itself, by chance bytes among its vertices.
 - **Checked** on 2026-11-30: the export of a copy of the owner's project gave the house the same shapes, materials, flags, and transforms (to seven digits) as the file tried in the game.
-  150 baked actors into each of Hyrule Castle, the Market, and Kokiri Forest: 135, 142, and 136 added; the others refused for a nested compound, a convex shape sharing data, a missing layer, or a type the destination does not describe.
+  150 baked actors into each of Hyrule Castle, the Market, and Kokiri Forest: 135, 142, and 136 added; the others refused for a nested compound, a convex shape whose mass stands outside its block, a missing layer, or a type the destination does not describe.
   Each written file passed the strict reader with its earlier bodies unchanged.
   Only the one house has been tried in the game.
+- **Checked again** on 2026-12-27, with the masses: every shape of the game brought into the Market's file, the Deku Tree's and the Forest Temple's, written, and read back the same as in its own file.
+  Into the Market's, 893 of the 1,025 convex shapes could be brought, 52 before; the Market's types do not describe the rest.
+  Not seen in the game yet.
 - **Open:** a layer the destination file has no compound for; shapes other than meshes; a shape that reaches past the destination tile; what the material entries mean.
 
 **A furnished house, copied by hand** (owner, 2026-11-30): 11 placements of the child Lon Lon house pasted from Hyrule Field into Hyrule Castle in Godot (the three meshes at its origin, both doors and their hinges, both beds, two barrels), under one parent turned 165 degrees, and exported with **Copy baked collision**.

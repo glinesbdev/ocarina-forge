@@ -64,7 +64,7 @@ public static class PrefabWaters
             string sourceMap = MapOf(parts[0].Bank);
             if (common.Count() * 2 <= parts.Count && parts.Count > 1)
             {
-                if (HasWater(dump, sourceMap))
+                if (parts.Any(part => IsWaterPlane(part.Source.Gyaml)) && HasWater(dump, sourceMap))
                     warnings.Add($"{prefab.Key.Scope}: its water from {sourceMap} is not swimmable in {map.Name}: "
                         + "the prefab is turned, and only a prefab moved without turning keeps its water.");
                 continue;
@@ -135,7 +135,7 @@ public static class PrefabWaters
         {
             if (dump.NewMaps.FirstOrDefault(item => item.Name == map.Key) is not { Blank: true } newMap)
             {
-                foreach (var water in map.Where(water => HasWater(dump, water.Source)))
+                foreach (var water in map.Where(water => water.Planes is not { Count: 0 } && HasWater(dump, water.Source)))
                     warnings.Add($"{water.Prefab}: its water from {water.Source} is not swimmable in {map.Key}: only a "
                         + "blank map takes a prefab's water, a copy keeps its source's.");
                 continue;
