@@ -53,7 +53,9 @@ public sealed class NewGameTests : IDisposable
         string key = NewGame.Key(_project);
         var chart = EventFlowReader.Read(mod.Files.Single(file => file.Path == $"romfs/Event/EventFlow/{key}.bfevfl").Data).Flowcharts.Single();
         var go = Assert.IsType<ActionEvent>(chart.Events[2]);
-        Assert.Equal(("Field_Child", "Gate", ""), (Value("NextBanc"), Value("NextStartPos"), Value("BootEventName")));
+        Assert.Equal(("Field_Child", "Gate"), (Value("NextBanc"), Value("NextStartPos")));
+        // The event ends at the trip, so the one that lifts the loading screen there is named, and no exit of that map is.
+        Assert.Equal((-1, NewGame.Arrive, ""), (go.Next, Value("BootEventName"), Value("EventStarterName")));
         Assert.Equal(NewGame.GoFlag(_project), ((ActionEvent)chart.Events[1]).Parameters.Single(item => item.Name == "GameDataName").Value);
         string placed = Encoding.UTF8.GetString(mod.Files.Single(file => file.Path.EndsWith($"{NewGame.Opening}_Static.bcett.byml.json")).Data);
         Assert.Contains($"\"RequestEventName\": \"{key}\"", placed);

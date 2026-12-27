@@ -46,7 +46,11 @@ What differs: the game's placements have `SRTHash` and `Phive/Placement/ID`, and
 All 4,820 `Area` placements of the game that were counted, exits' boxes among them, also have a row in the map's collision file that says they have no body, and new ones have no row.
 An `Area` makes its own sensor from its pack (`Phive/RigidBodySensorParam/Area`), as a pot does, and new pots work without a row.
 
-**Arriving: what lifts the loading screen** (read on the dump, 2026-12-26).
+**Arriving: what lifts the loading screen** (read on the dump, 2026-12-26 and 2026-12-27).
+After a map change that an event asked for, two things alone lift it (`Sequence/AfterChangeBanc.module.ainb`): an event that starts in the new map, or the events' own black screen (`EventFade_00`) being fully up.
+So an event that takes Link away and ends there must name the one that plays there (`BootEventName`): each of the game's does.
+The eleven trips that name none, most of them back to a minigame's start, belong to events that go on after them, and those whose fades were found fade out before the trip and in after it.
+`DefaultBootEvent` is the game's own for a map without an arrival, and needs no starter.
 A map opens behind the loading screen, and the arrival event is what waits for that screen to clear (`UISystemActor.EventWaitCloseLoadingFade`, the last step of `Dm_SY_BancChangeArrive`).
 The game asks for that event with a starter: the `FieldAndDungeonEntranceEventRequestActor` of the arrived map whose `Name` is the start point's (`Sequence/AfterChangeBanc.module.ainb`; `Dm_SY_BancChangeGo` hands the start point's name on as the starter's).
 The `StartPos` placement is not the starter.

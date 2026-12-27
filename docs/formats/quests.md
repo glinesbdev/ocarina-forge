@@ -45,5 +45,7 @@ The last three kinds are for the condition of a placed actor, which goes by a Bo
 ## Where a new game begins
 
 Every new game begins in `KokiriForest_Child`: the start-up sequence (`Sequence/.../FormalSequence/NormalTitle/Opening`) names the map, and its files could only be changed as whole copies of the game's.
-So [a start of one's own](../features/your-own-quests.md#where-a-new-game-starts) (Preview) is a trip from there: an event flow of the mod's with `GameSystemActor`'s `EventReserveBancChange`, which names the map (`NextBanc`) and the start point (`NextStartPos`), with the settings the game's minigames use it with.
+So [a start of one's own](../features/your-own-quests.md#where-a-new-game-starts) (Preview) is a trip from there: an event flow of the mod's with `GameSystemActor`'s `EventReserveBancChange`, which names the map (`NextBanc`), the start point (`NextStartPos`) and what plays there (`BootEventName`).
+That is the game's own `DefaultBootEvent`, asked for with no starter: Link stands, the camera goes behind him, and it waits for the loading screen to clear.
+**It must name one** ([why](new-maps.md#new-maps)): with an empty `BootEventName` and the event ending there, the loading screen stayed, and the menu could be heard behind it (owner, 2026-12-27, `nightly-1947`).
 `mod/src/new-game.generated.ts` asks for it, once, in a save that has nothing kept yet and less than 600 in `PlayReport_PlaySecond`.

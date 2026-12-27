@@ -89,7 +89,7 @@ Do not remove or rename a step in a mod that people play: a save that is at that
 
 ## Where a new game starts
 
-**Preview: not seen in the game yet.**
+**Preview: not seen working in the game yet.** The first try (owner, 2026-12-27, nightly-1947) took Link away and stayed at the loading screen; it was changed since.
 
 Select a start point in a map's `Actors` scene ([Exits and start points](exits-and-start-points.md)), and tick **A new game starts here** in the Inspector.
 There is one such place in a mod, and it is kept in `mod/new-game.json`.
@@ -97,6 +97,7 @@ Untick it, or delete the file, to go back to the game's own.
 
 A new game first plays the game's own opening.
 As soon as Link can move in Kokiri Forest, he is taken to your start point.
+There the game's own event for a map without an arrival plays: he stands at the start point and the camera goes behind him.
 It happens once in a save.
 A game begun before the mod was there stays where it is, if it has been played for ten minutes or more.
 
