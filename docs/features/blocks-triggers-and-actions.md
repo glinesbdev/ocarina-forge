@@ -1,6 +1,6 @@
 # Blocks: triggers, actions, items and flags
 
-- **Blocks: areas, time, songs, saves, and what Link has** (all **Preview**: run in Longshot's fake game, not in a game yet).
+- **Blocks: areas, time, songs, saves, and what Link has** (all **Preview**; [which of them a game showed](blocks.md)).
   More things **When** can name:
 
   | When | What to put in the box | When it runs |
@@ -37,7 +37,7 @@
 
   Longshot's fake game does not show what a message or a journey does: that they are asked for as Longshot wants is checked, and no more.
   Navi and the message need Longshot v4.2.0.
-- **Blocks: your own conversations** (**Preview**: run in Longshot's fake game, not in a game yet).
+- **Blocks: your own conversations** (**Preview**; [what a game showed](blocks.md)).
   They are those you make in the [Dialog tab](your-own-conversations.md); the game's own are not told of here.
   - **When a conversation begins** / **ends** [one from the list, or **any conversation**]: whoever says it, and also one that starts by itself.
     **Which conversation** can be tested, `{talk}` writes its name, and at the end `{cutscene}` is the cutscene that follows, or `none`.

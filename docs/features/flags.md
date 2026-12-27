@@ -14,7 +14,7 @@ The export leaves out, with a warning, a name the game has already and one your 
 **A flag lasts from the game's start until it quits, unless you tick "Kept in the save".**
 It is not cleared by loading a save without quitting ([seen in the game](../formats/flags.md#a-flag-over-a-save-and-a-load)).
 
-**Kept in the save** (Preview: run in Longshot's fake game, not in a game yet; that Longshot keeps a mod's values in the save was seen in a game on nightly-1947).
+**Kept in the save** (seen in the game on 2026-12-26, Longshot nightly-1947: a flag set by a conversation was still on after a save, quitting the game and a load; a new game beside it and a second save slot are Preview).
 Each save slot then keeps the flag's value as it was at that save, and a new game starts with what the flag starts as.
 The game itself still forgets a mod's flags when it quits, so Forge writes a script for this, `mod/src/kept-flags.generated.ts` (`KeptFlags`): it keeps the values in Longshot's data for the save slot, gives them back to the game as play begins after a load, and keeps every change, whoever made it (a rule of Blocks, a conversation, a script).
 The same script keeps that a "first time" of [your own conversations](your-own-conversations.md) was, with nothing to tick.

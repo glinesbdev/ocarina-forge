@@ -1,7 +1,7 @@
 # Trigger areas
 
 A trigger area is a box in a map that starts something of your mod when Link walks into it or out of it.
-Preview: not seen in the game yet.
+Seen in the game on 2026-12-26 (Longshot nightly-1947): a turned area in Kokiri Forest started its Blocks rules as Link walked in and out.
 
 1. Open a map's scene (under `maps/`) and look at the place.
 2. Press **Add trigger area** under **Add to the open map** in the OcarinaForge dock.

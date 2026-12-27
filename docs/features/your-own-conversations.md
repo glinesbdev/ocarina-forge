@@ -1,6 +1,8 @@
 # Your own conversations
 
-**Preview: not seen in the game yet.** What was checked, and how, is [at the end](#what-was-checked).
+**Preview:** seen in the game on 2026-12-26 (Longshot nightly-1947): a conversation of an actor of your own with questions of two and three answers, going back to a question, "the first time", a flag, an item and a cutscene after it, and one that a Blocks rule started with nobody there.
+One of the game's characters saying yours, and one that starts by itself in a map, are not seen yet.
+What else was checked, and how, is [at the end](#what-was-checked).
 
 A conversation of your own has lines, questions with answers, and things that happen: a flag, an item, a cutscene.
 A character of yours can say it, one of the game's characters can say it, and it can start by itself, with nobody to talk to.
@@ -84,7 +86,7 @@ A rule in [Blocks](blocks-triggers-and-actions.md) (**start a conversation**) or
 A line's **Who says it** can be one of the game's characters or any name of your own.
 The game shows a name only for an actor its tables say has one, so the export adds an actor for each name of your own.
 That is also why [a cutscene's](cutscenes.md) own names were not shown, and it is mended for both.
-**Preview:** found in the game's files, not seen in the game yet.
+Seen in the game on 2026-12-26 (Longshot nightly-1947) over the lines of a conversation.
 
 ## Start it from a script
 
@@ -155,8 +157,8 @@ Two mods that give the same character of the game's a conversation are: the late
 - The list of flows a conversation calls is made by the rule that gives the game's own list for 2,037 of the 2,037 events that can be compared.
 - The script was run against a made-up game: starting, refusing, the end, a cutscene after it, a map left in the middle, and the save.
 - The step of a line, the step of a question and the row are of the kind a hand-made test mod had that the owner played.
-- **Not seen in the game:** all of it as Forge exports it.
-  To look at first: whether the box opens with the right name, whether each answer goes its way, whether the item is held up, whether it starts by itself in every part of a big map, and whether the character turns back afterwards.
+- In the game (owner, 2026-12-26, nightly-1947): the box opened with the right name, each answer went its way, a long answer among three, the item was held up, the cutscene followed, the "first time" was kept over a save, quitting and a load, and a Blocks rule started one with nobody there.
+- **Not seen in the game:** one of the game's characters saying one, and whether one that starts by itself does so in every part of a big map.
 
 Code: `Forge.Project/OwnTalk.cs` (the file and its steps), `OwnTalkGraph.cs`, `OwnTalkCheck.cs` (what is wrong, in words), `OwnTalkFlow.cs` (the event flow), `OwnTalkExport.cs`, `OwnTalkCharacters.cs` (the game's characters), `OwnTalkScript.cs`, `OwnTalkCards.cs`, `OwnTalkUsers.cs` (what asks for one, and follows its name), `Blocks.Talks.cs` (its blocks), `OwnEvents.cs` (shared with the cutscenes); in `addons/ocarina_forge`, `DialogWorkspace.Own.cs`, `DialogWorkspace.OwnFields.cs`, `NewTalkDialog.cs` and `files/talk.gd`.
 Tests: `OwnTalkTests.cs` (what is exported, and the script), `OwnTalkFilesTests.cs`, `TalkBlocksTests.cs` (its blocks), and `OwnTalkWorkspaceTests.cs`, which makes, changes, renames and deletes one in a headless editor.

@@ -1,6 +1,7 @@
 # Your own actors
 
-**Preview: not seen in the game yet.**
+**Preview:** seen in the game on 2026-12-26 (Longshot nightly-1947) with a Kokiri (name, another look, something in the hand, a conversation) and a Wolfos (health, attack power, drops, the white look, and one that a Blocks rule made appear).
+The other settings, and other kinds of actor, are not seen yet.
 A character, an enemy or an object of your own, made from one of the game's: a Kokiri with a name and a conversation of its own, a Wolfos with more health that drops red rupees.
 The game's own actor stays as it is, wherever the game places it.
 The mod needs Longshot v4.3.0 or newer, whose `actor()` makes the copy on the player's PC.

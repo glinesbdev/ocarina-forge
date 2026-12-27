@@ -77,7 +77,7 @@ A new one, or a copy of one, is remembered with the save, as the game's own are,
 The mod then changes what the game saves, so Longshot keeps the saves made with it in a folder of their own: the player starts without the saves made before, and has them again without the mod.
 The export says so once.
 Turn on **Comes back after a load** at the top of the Inspector for one that is to be there each time; a mod where all of them have it on needs no saves of its own.
-Chests were seen to stay open in the game (2026-12-25); the others are Preview ([how it works](../formats/flags.md#what-a-placement-remembers)).
+Chests, a piece of heart and a gold Skulltula were seen in the game to stay as they were left (2026-12-25 and 2026-12-26); the others are Preview ([how it works](../formats/flags.md#what-a-placement-remembers)).
 A model scene you made yourself, or one from a model catalog, is not an actor and is not exported.
 
 Instances placed by hand live in the map scene.

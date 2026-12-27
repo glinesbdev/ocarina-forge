@@ -33,7 +33,7 @@ The exit is a request for the map change; the player sets it off by walking into
 Forge shows that box as `Trigger_<hash>` under the exit, beside its anchors: it moves with the exit, and it can be moved or scaled on its own (scaling the marker scales the box) to fit where you put the exit.
 A map made by a Forge from before 2026-12-15 has no trigger markers until it is built again; its exits still fire from their triggers where the game has them.
 
-**Add an exit** (Preview: a new exit takes Link out of the map in the game; the arrival at a new start point is not seen yet):
+**Add an exit** (seen in the game on 2026-12-26 (Longshot nightly-1947), from Kokiri Forest as a child into a blank new map and back, each time to an added start point; exits as an adult are Preview):
 
 1. Open the map's scene (under `maps/`) and look at the place it goes.
 2. Press **Add exit** under **Add to the open map** in the OcarinaForge dock.
