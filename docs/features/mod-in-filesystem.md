@@ -10,8 +10,9 @@ A double click or Enter opens a file in the Forge editor it belongs to, and the 
 | `mod/characters/<actor>.edit.json` | Your changes to what a character does | Character |
 | `looks/<actor>.json` | A character's or prop's look | Character |
 | `actors/<id>/actor.json` | [An actor of your own](your-own-actors.md) | 3D, its scene |
-| `items/<id>/item.json` | An item of your own | the Inspector |
+| `items/<id>/item.json` | [An item of your own](your-own-items.md) | the Inspector |
 | `mod/quests/<name>.json` | A quest of your own | the Inspector |
+| `mod/shops/<shop>.json` | [Your changes to a shop](shops.md) | the Inspector |
 | `mod/src/blocks-main.generated.ts`, `blocks-helpers.generated.ts` | The script made from your blocks | Blocks |
 | `mod/src/cutscenes.generated.ts`, `cutscenes-player.generated.tsx` | The scripts made from your cutscenes | Cutscenes |
 | `mod/src/talks.generated.ts` | The script that starts your conversations | Scripts |
@@ -64,8 +65,9 @@ Choose **Keep** to leave it so: the Inspector then goes on saying what is wrong,
   Your blocks and the characters that say it follow, and a script that still asks for the old name is said.
   Its "first time" comes again under a new name.
 - **An actor of your own** is renamed by [its folder](your-own-actors.md#in-filesystem), not by its `actor.json`.
-- **An item of your own** is renamed by its folder in `items/` too, not by its `item.json`.
+- **An item of your own** is renamed by [its folder](your-own-items.md#rename-and-delete) in `items/` too, not by its `item.json`.
 - **A quest of your own** can have any name of letters and digits that begins with a letter, directly in `mod/quests`.
+- **The changes of a shop** are named for the shop: under another name they are that one's, or nobody's.
 - **A script** can have any name.
   The imports of it in your other scripts follow a rename or a move.
   The script the game starts (`src/main.ts`, or the `entry` of your `mod.toml`) and your content module are said, as nothing starts them under another name.
@@ -75,7 +77,7 @@ Choose **Keep** to leave it so: the Inspector then goes on saying what is wrong,
   One that uses something from it is named, as the game stops the whole mod at an import that is not there.
 - **`flags.json`, `texts.json` and `mod.toml`** are read only under that name, directly in `mod/`.
 - **A building** can have any name, and is listed only in `prefabs/`.
-- **A subfolder** of `mod/flows`, `mod/talks`, `mod/quests`, `mod/characters`, `looks` or `prefabs` is not read by Forge.
+- **A subfolder** of `mod/flows`, `mod/talks`, `mod/quests`, `mod/shops`, `mod/characters`, `looks` or `prefabs` is not read by Forge.
 
 Godot's Delete puts a file in your computer's bin.
 
@@ -100,6 +102,7 @@ A file that cannot be read, such as one git left half merged, is not written ove
 **Create New > Mod Script...** in the dock's menu, on `res://` or a folder of `mod/`, asks for a name and a starting point.
 The script goes to `mod/src`, is imported by `src/main.ts`, and opens in the Scripts tab, as with **New script** there.
 **Create New > Conversation...** asks for a name, makes [a conversation of your own](your-own-conversations.md) in `mod/talks`, and opens it in the Dialog tab.
+**Create New > Item...** asks what [an item of your own](your-own-items.md) is made from, makes it in `items/`, and shows it in the Inspector.
 Changes to the game's conversations and characters are not in that menu: begin them in their tabs.
 
 ## Your mod in git

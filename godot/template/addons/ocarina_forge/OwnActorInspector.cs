@@ -111,19 +111,20 @@ public partial class ActorSettings
         fields.Add(new InspectorField(Drops, "drops", "Drops", "What falls when it is defeated. What only chests hold in the game is not listed: "
             + "choose that on a placed one, under Contents. Defeated by ice or light, some enemies drop what they do in the game.")
         {
-            Choices = [("", [usual, Empty_]), ("Things to pick up", [.. used.Concat(others).Concat(contents.Pickups(own.From, DropContents.Actor))
+            Choices = [("", [usual, Empty_]), (ItemChoices.Yours, ItemChoices.Own(Project)), ("Things to pick up", [.. used.Concat(others).Concat(contents.Pickups(own.From, DropContents.Actor))
                 .Where(item => !GroundPickups.ChestOnly(item)).Distinct().Order(StringComparer.Ordinal)])],
             Get = () => edits.Drops.Length == 0 ? usual : edits.Drops == OwnActorEdits.Nothing ? Empty_ : edits.Drops,
             Set = value =>
             {
                 string chosen = value.AsString() == usual ? "" : value.AsString() == Empty_ ? OwnActorEdits.Nothing : value.AsString();
-                if (chosen is not ("" or OwnActorEdits.Nothing) && OwnActorExport.Dropped(_maps.Dump, chosen) is { } why)
+                if (chosen is not ("" or OwnActorEdits.Nothing) && OwnActorExport.Dropped(_maps.Dump, Project, chosen) is { } why)
                     throw new InvalidOperationException($"It cannot drop {chosen}: {why}.");
                 Keep("Change drops", (OwnActorEdits.DropsKey, chosen), (OwnActorEdits.DropCountKey, chosen is "" or OwnActorEdits.Nothing || edits.DropCount == 1 ? null : edits.DropCount));
             },
             Revert = () => Keep("Change drops", (OwnActorEdits.DropsKey, null), (OwnActorEdits.DropCountKey, null)),
             Changed = () => edits.Drops.Length > 0,
         });
+        if (ItemChoices.Problem(_maps.Dump, Project, edits.Drops) is { } missing) fields.Add(Note(Drops, "own_item", missing, warning: true));
         if (edits.Drops is not ("" or OwnActorEdits.Nothing))
             fields.Add(new InspectorField(Drops, "drop_count", "How many", "How many of it fall at once.")
             {

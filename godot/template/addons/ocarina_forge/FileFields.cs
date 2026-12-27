@@ -17,6 +17,7 @@ public abstract partial class FileSettings : FieldSettings
     internal static FileSettings? Of(ModFile file) => file.Kind switch
     {
         ModFileKind.Item => new ItemSettings { File = file },
+        ModFileKind.Shop => new ShopSettings { File = file },
         _ => null,
     };
 
@@ -49,20 +50,7 @@ public abstract partial class FileSettings : FieldSettings
     /// dragged, a text that is typed.
     /// </summary>
     /// <param name="change">Writes the file, by the part of Forge that owns it.</param>
-    private protected void Keep(string action, Action change)
-    {
-        if (UndoRedo is null || ModFileWatch.Current is not { } watch) return;
-        string before = System.IO.File.ReadAllText(Disk);
-        try { change(); }
-        catch (Exception ex) when (ex is InvalidDataException or IOException or UnauthorizedAccessException) { throw new InvalidOperationException(ex.Message, ex); }
-        string after = System.IO.File.ReadAllText(Disk);
-        if (after == before) return;
-        UndoRedo.CreateAction($"{action}: {File.Name}", Godot.UndoRedo.MergeMode.Ends, watch);
-        UndoRedo.AddDoMethod(watch, ModFileWatch.MethodName.Put, File.Path, after);
-        UndoRedo.AddUndoMethod(watch, ModFileWatch.MethodName.Put, File.Path, before);
-        watch.Keep(File.Path, after);
-        UndoRedo.CommitAction(execute: false);
-    }
+    private protected void Keep(string action, Action change) => ModFileWatch.Step(UndoRedo, $"{action}: {File.Name}", File.Path, change);
 }
 
 /// <summary>The rows of a file in the Inspector.</summary>

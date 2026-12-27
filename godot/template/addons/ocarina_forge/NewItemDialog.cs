@@ -1,0 +1,114 @@
+using Godot;
+using OcarinaForge.Import;
+using OcarinaForge.Project;
+
+namespace OcarinaForge.Generated;
+
+/// <summary>Asks which of the game's items a new one is made from and what it is called, makes it in <c>items/</c> and shows it in the Inspector.</summary>
+[Tool]
+internal partial class NewItemDialog : ConfirmationDialog
+{
+    readonly LineEdit _name = new() { Name = "ItemName", PlaceholderText = "Moon Disc" };
+    readonly LineEdit _search = new() { Name = "Search", PlaceholderText = "Search the game's items", ClearButtonEnabled = true };
+    readonly ItemList _items = new() { Name = "MadeFrom", SizeFlagsVertical = Control.SizeFlags.ExpandFill };
+    readonly Label _about = new() { AutowrapMode = TextServer.AutowrapMode.WordSmart };
+    DumpFolder? _dump;
+    string? _from;
+
+    static string Project => ProjectSettings.GlobalizePath("res://");
+
+    /// <param name="from">The game's item it is made from, when it was chosen already.</param>
+    public static void Ask(string? from = null)
+    {
+        var dialog = new NewItemDialog { _from = from };
+        EditorInterface.Singleton.GetBaseControl().AddChild(dialog);
+        dialog.PopupCentered(new Vector2I(ForgeUi.Px(460), ForgeUi.Px(480)));
+    }
+
+    public override void _Ready()
+    {
+        if (_name.GetParent() is not null) return;
+        Name = "NewItem";
+        Title = "New item";
+        OkButtonText = "Create";
+        var body = new VBoxContainer();
+        body.AddThemeConstantOverride("separation", ForgeUi.Px(ForgeUi.Gap));
+        body.AddChild(new Label { Text = "Its name in the game" });
+        body.AddChild(_name);
+        body.AddChild(new Label { Text = "Made from, and used like" });
+        body.AddChild(_search);
+        body.AddChild(_items);
+        body.AddChild(_about);
+        AddChild(body);
+        RegisterTextEnter(_name);
+        _dump = ModFilePanel.Dump(Project);
+        List();
+        _name.TextChanged += _ => Check();
+        _search.TextChanged += _ => List();
+        _items.ItemSelected += Choose;
+        Confirmed += Make;
+        VisibilityChanged += Closed;
+        Check();
+        _name.GrabFocus();
+    }
+
+    void Choose(long index)
+    {
+        _from = _items.GetItemMetadata((int)index).AsString();
+        Check();
+    }
+
+    /// <summary>The game's items with the words searched for in their name, or in the name the player reads.</summary>
+    void List()
+    {
+        _items.Clear();
+        if (_dump is null) return;
+        string[] words = _search.Text.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        foreach (string item in OwnItemFacter.Donors(_dump))
+        {
+            string shown = OwnItemFacter.NameOf(_dump, item) is { Length: > 0 } name ? $"{name} ({item})" : item;
+            if (!words.All(word => shown.Contains(word, StringComparison.OrdinalIgnoreCase))) continue;
+            int at = _items.AddItem(shown);
+            _items.SetItemMetadata(at, item);
+            if (item != _from) continue;
+            _items.Select(at);
+            _items.EnsureCurrentIsVisible();
+        }
+    }
+
+    void Check()
+    {
+        bool named = _name.Text.Any(char.IsAsciiLetterOrDigit);
+        // (one chosen in the Game Library may be none an item can be made from)
+        string? wrong = _dump is null ? "The game dump cannot be read, so the game's items are not known."
+            : _from is null ? "Choose the game's item it is made from."
+            : OwnItemFacter.Read(_dump, _from).Problem is { } problem ? $"No item can be made from it: {problem}."
+            : named ? null : "Give it a name with letters or digits.";
+        _about.Text = wrong ?? $"It is the file {OwnItems.Shown(OwnItems.NewId(Project, _name.Text))}. What is different of it you change in the Inspector.";
+        GetOkButton().Disabled = wrong is not null;
+    }
+
+    void Make()
+    {
+        if (_from is null) return;
+        string name = _name.Text.Trim(), id = OwnItems.NewId(Project, name), path = "res://" + OwnItems.Shown(id);
+        try
+        {
+            OwnItems.Set(Project, id, OwnItems.From, _from);
+            if (name != OwnItemEdits.Words(id)) OwnItems.Set(Project, id, OwnItems.Name, name);
+        }
+        catch (Exception ex) when (ex is InvalidDataException or InvalidOperationException or IOException or UnauthorizedAccessException)
+        {
+            EditorInterface.Singleton.GetEditorToaster().PushToast(ex.Message, EditorToaster.Severity.Error);
+            return;
+        }
+        // (its folder is new, so Godot has to look for it)
+        EditorInterface.Singleton.GetResourceFilesystem().Scan();
+        EditorInterface.Singleton.EditResource(ResourceLoader.Load(path));
+    }
+
+    void Closed()
+    {
+        if (!Visible) QueueFree();
+    }
+}

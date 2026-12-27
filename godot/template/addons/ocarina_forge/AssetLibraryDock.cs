@@ -235,6 +235,7 @@ public partial class AssetLibraryDock : VBoxContainer
     void MakeOwn()
     {
         if (Selected is not { } actor) return;
+        if (actor.StartsWith("Item_", StringComparison.Ordinal)) { NewItemDialog.Ask(actor); return; }
         try { OwnActorDialog.Open(actor, DumpFolder.Open(ManifestStore.LoadRequest(ProjectDir).Dump), UndoRedo); }
         catch (Exception ex) when (ex is ImportException or IOException or InvalidOperationException) { Status.Text = ex.Message; }
     }

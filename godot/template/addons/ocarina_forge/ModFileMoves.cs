@@ -60,7 +60,7 @@ internal partial class ModFileMoves : Node
     void RemovedFolder(string folder)
     {
         folder = folder.TrimEnd('/') + "/";
-        if (!InMod(folder)) return;
+        if (!InMod(folder) && !folder.StartsWith($"res://{OwnItems.Folder}/", StringComparison.Ordinal)) return;
         foreach (var user in ModFileWatch.Users(this)) user.ModFileRemoved(folder);
         _gone.Add(Below(folder));
         Later();
@@ -88,7 +88,9 @@ internal partial class ModFileMoves : Node
         {
             if (moved.Count > 0)
             {
-                var outcome = ModFileChanges.Moved(project, moved, ModFilePanel.Dump(project));
+                var open = OwnItemFiles.OpenScenes();
+                var outcome = ModFileChanges.Moved(project, moved, ModFilePanel.Dump(project), open);
+                FollowItems(moved, open);
                 foreach (var (_, to) in moved)
                     if (!outcome.Back.ContainsKey(to)) s_former.Remove("res://" + to);
                 Say(outcome, "Renamed files of your mod");
@@ -99,6 +101,14 @@ internal partial class ModFileMoves : Node
         {
             Toast(ex.Message, EditorToaster.Severity.Error);
         }
+    }
+
+    /// <summary>The scenes Forge cannot change on the disk follow items that were renamed.</summary>
+    static void FollowItems(IEnumerable<(string From, string To)> files, IReadOnlySet<string> open)
+    {
+        foreach (var (from, to) in OwnItemUsers.Renamed(files))
+            if (!OwnItems.Ids(ProjectSettings.GlobalizePath("res://")).Contains(from) && OwnItemFiles.Follow(from, to, open) is { Count: > 0 } scenes)
+                Toast($"{string.Join(", ", scenes)} {(scenes.Count == 1 ? "follows" : "follow")} your item's new name.", EditorToaster.Severity.Info);
     }
 
     void Say(ModFileOutcome outcome, string title)
@@ -135,7 +145,9 @@ internal partial class ModFileMoves : Node
     static void PutBack(IReadOnlyDictionary<string, string> back)
     {
         if (back.Count == 0) return;
-        var (done, problems) = ModFileChanges.PutBack(ProjectSettings.GlobalizePath("res://"), back);
+        var open = OwnItemFiles.OpenScenes();
+        var (done, problems) = ModFileChanges.PutBack(ProjectSettings.GlobalizePath("res://"), back, open);
+        FollowItems(done.Select(now => (now, back[now])), open);
         var files = EditorInterface.Singleton.GetResourceFilesystem();
         foreach (string now in done)
         {

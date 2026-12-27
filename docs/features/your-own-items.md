@@ -1,0 +1,121 @@
+# Your own items
+
+An item of your own, made from one of the game's: a boomerang with another name, icon and look, given in a chest, by a character, by an enemy or [in a shop](shops.md).
+The game's own item stays as it is.
+What Longshot needs for each part is [below](#what-it-needs).
+
+**What was seen in the game** (2026-12-25 and 2026-12-26, Longshot nightly-1947), with mods written by hand that hold the same lines: an item made from the boomerang, with its name, texts and icon, given by a chest and sold in a shop, one sharing the boomerang's square and one with a square of its own, both kept with the save.
+**Preview:** everything else here is not seen in the game yet: items made from anything but the boomerang, a price, another look or pictures, how many Link can carry, and an item an enemy or a pot drops.
+The Inspector says so on an item that is not made from the boomerang.
+
+## Making one
+
+- In FileSystem, right-click `res://`, `items/` or a folder of `mod/`, and choose **Create New > Item...**.
+  Give it a name, and choose the game's item it is made from: the list can be searched by the game's name for it or the name the player reads.
+- Or choose an item in the **Game Library** (its name begins with `Item_`) and use **Make my own from this…**.
+
+It is made as `items/<id>/item.json`, with an id made of the name, and the Inspector shows it.
+
+A new item is used as the one it is made from is.
+The list has only the items one can be made from, and the dialog says why another cannot:
+
+- Swords, shields and other weapons, clothes, boots, masks and gauntlets: the game puts these on Link in ways of its own, and no copy of one was seen working.
+- Bottles and what is in them: the game keeps those in Link's four bottles, not by their names.
+- What the game counts for its story.
+- What has no place among Link's items.
+
+What Link counts in a bag, such as nuts, can be copied.
+How many he can carry is then said by the game's bag, so it is the same as for the game's; a new bag has a number of its own to change.
+
+## Changing it
+
+Select or double-click `item.json`: the Inspector has its rows.
+Each shows the game's value until you change it, can be undone, and has an arrow that puts the game's back.
+
+| Section | Rows |
+| --- | --- |
+| **Item** | **Made from** (cannot be changed), **Name**, **Description**, **When Link gets it**, **Icon** |
+| **Link's bag** | **Square**, **Price in a shop**, **Worth** (what the game's table has as the price Link gets for it), **How many he can carry** for a bag |
+| **Look** | **Looks like**: another of the game's items, with its colours |
+| **Pictures** | A PNG of yours for each colour picture of its model, and **Paint over the game's picture** |
+
+- **Texts** are the same in every language.
+  The game's own are only shown: they cannot go into a mod, so without a text of yours it says the item's name.
+- **Icon** is a PNG as wide as it is high; the game's are 341 x 341.
+  It is copied into the item's folder.
+- **Square** is where Link's bag shows it.
+  It can share the square of the item it is made from, or of another on the same page: while Link has both, the square and the button show the game's.
+  **A square of its own** shows it whatever else he has, but only in Quick Select Items, not on the page of the + menu.
+  Something Link only has and does not use cannot have one.
+- **Looks like** refuses a model whose skeleton lacks a bone the item moves, and names the bones.
+  A look and pictures do not go together: Longshot takes another model or new pictures.
+- **Pictures** are on the item itself.
+  On a shop's shelf, and lying on the ground, it has its model but not your pictures.
+- A model of your own cannot be its look yet.
+
+## Giving it to Link
+
+Your items are in the same lists as the game's, under **Your items**, and are kept as `:<id>`:
+
+- **A chest or a pot**, or anything else that holds or drops something: **Contents > Holds** of the placed actor.
+- **An actor of your own**: **Drops** in its scene's Inspector.
+- **A shop**: [the shopkeeper's goods](shops.md).
+
+What drops it drops a pickup that looks like it and gives it, as with [the game's own items](actor-parameters-links-rails.md#what-an-actor-holds).
+Once Link took it, nothing drops it again, except what he counts, such as nuts: that comes each time.
+A chest and a shop still give it.
+A name with no item in the project is said in the Inspector, and an export leaves it out there with a warning: the chest holds what it does in the game.
+
+## Rename and delete
+
+Rename the item's folder to rename its id: letters and digits, a letter first, 24 at most.
+The chests, pots, actors and shops that name it follow, in open and closed maps.
+Your scripts are not changed.
+Renaming only `item.json` is said, with a button to put it back.
+
+After a delete Forge says what still names the item.
+
+A new id is a new item for the game: what Link had of the old one in a save is not there any more.
+
+## In the mod
+
+Every item that can be made is in the mod, also one that nothing gives: a script can give it by its name.
+Each is one line of Forge's content module (`src/forge-content.ts`, permission `content.add`): Longshot's `item()` with what is different.
+Its name in the game is made of the first word of what it is made from, a word made of the mod's id, and its id, such as `Item_M00ea1cb1_MoonDisc`.
+Two mods that each have a `MoonDisc` do not meet.
+Changing the mod's id changes the names.
+
+An item with the same id as [an actor](your-own-actors.md) or prop of yours is left out with a warning, and so is one whose file cannot be read.
+A single setting that cannot be used is left out with a warning, and the rest stays.
+
+### What it needs
+
+- What Link has of your items is kept with the save.
+  For that the mod asks for `save.flags`, and Longshot keeps the saves made with it in a folder of their own: the game starts without your earlier saves, and has them again without the mod.
+- It needs a Longshot with `content.patch.flagItem` (nightly-1947 has it).
+  Longshot 4.3.1 has none, and Link's bag does not take the item there.
+- A square of its own needs `content.item.independentSlot`.
+  The mod asks for it as it starts, and an older Longshot puts the item in the square of the one it is made from.
+
+## Files and code
+
+`item.json` holds only what is different:
+
+```json
+{
+  "from": "Item_Boomerang",
+  "name": "Moon Disc",
+  "description": "A disc of pale stone.",
+  "getMessage": "You got the Moon Disc!",
+  "icon": "moon.png",
+  "bag": "own",
+  "buyPrice": 30
+}
+```
+
+Other keys: `sellPrice`, `carry`, `look.model`, and `look.skin` with a picture's file by its texture.
+`bag` is `own` or one of the game's items; without it the item shares the square of `from`.
+
+Code: `Forge.Project/OwnItems.cs` (the folder and its file), `OwnItemFacts.cs` (what a game's item has, and which can be copied), `OwnItemEdits.cs`, `OwnItemExport.cs`, `OwnItemDrops.cs` (chests and pickups), `OwnItemUsers.cs` (who names it), `ItemChoices.cs` (the list for anything that names an item); add-on `ItemInspector.cs`, `NewItemDialog.cs`, `OwnItemFiles.cs`.
+Tests: `OwnItemsTests.cs`, `OwnItemExportTests.cs` and, with Godot, `OwnItemEditorTests.cs`.
+The game's side: [Items and shops](../formats/items-and-shops.md).

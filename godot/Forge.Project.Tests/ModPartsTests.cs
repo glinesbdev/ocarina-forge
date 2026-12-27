@@ -21,7 +21,7 @@ public sealed class ModPartsTests : IDisposable
             "BeforeOwnFiles: DataEditsPart, BlockTuningsPart",
             "AfterOwnFiles: TextsPart",
             "AfterTalk: OwnTalkExport, BehaviourPart, MusicPart",
-            "AfterMaps: LooksPart, OwnActorPart, Part, GameCutscenesPart",
+            "AfterMaps: OwnItemPart, ShopPart, LooksPart, OwnActorPart, Part, GameCutscenesPart",
         ], ModParts.All([new Part("Your clips")]).GroupBy(part => part.Turn).OrderBy(turn => turn.Key)
             .Select(turn => $"{turn.Key}: {string.Join(", ", turn.Select(part => part.GetType().Name))}"));
     }

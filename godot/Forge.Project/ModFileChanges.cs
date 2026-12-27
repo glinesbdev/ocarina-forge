@@ -34,7 +34,8 @@ public sealed class ModFileOutcome
 public static class ModFileChanges
 {
     /// <param name="files">Where each file was and is now, below the project's folder.</param>
-    public static ModFileOutcome Moved(string projectDir, IReadOnlyList<(string From, string To)> files, DumpFolder? dump)
+    /// <param name="open">The scenes (<c>res://</c>) the editor has open and changes itself.</param>
+    public static ModFileOutcome Moved(string projectDir, IReadOnlyList<(string From, string To)> files, DumpFolder? dump, IReadOnlySet<string>? open = null)
     {
         var outcome = new ModFileOutcome();
         string? entry = ModScripts.EntryOf(projectDir);
@@ -51,6 +52,7 @@ public static class ModFileChanges
             outcome.Done.Add($"The imports in {string.Join(", ", changed)} follow the new {(files.Count == 1 ? "name" : "names")}.");
         WriteAgain(projectDir, forges.Select(file => file.From), outcome);
         OwnTalkUsers.Moved(projectDir, others, outcome);
+        OwnItemUsers.Moved(projectDir, others, outcome, open);
 
         foreach (var (from, to) in others)
         {
@@ -82,6 +84,8 @@ public static class ModFileChanges
                     return $"Forge reads your own conversations only from {mod}{OwnTalks.Folder}/<name>{OwnTalks.Suffix}, {OwnTalkUsers.NameRule}, so an export leaves this one out.";
                 case ModFileKind.Quest when now?.Kind != ModFileKind.Quest:
                     return $"Forge reads your own quests only from {mod}{ModFiles.Quests}/<name>.json, {OwnTalkUsers.NameRule}, so an export leaves this one out.";
+                case ModFileKind.Shop when now?.Kind != ModFileKind.Shop || now.Name != was.Name:
+                    return $"The changes of a shop are named for it, so the shop {was.Name} is as in the game now.";
                 case ModFileKind.Item when now?.Kind != ModFileKind.Item:
                     return $"Forge reads your own items only from {OwnItems.Folder}/<name>/{OwnItems.File}, {OwnTalkUsers.NameRule}, so an export leaves this one out.";
                 case ModFileKind.Character when now?.Kind != ModFileKind.Character:
@@ -125,6 +129,7 @@ public static class ModFileChanges
         foreach (string name in broken)
             outcome.Add(Missing, mod + name);
         OwnTalkUsers.Deleted(projectDir, gone, outcome);
+        OwnItemUsers.Deleted(projectDir, gone, outcome);
         if (ModScripts.EntryOf(projectDir) is { } entry && Gone(mod + entry) && ModScripts.Files(projectDir).Count > 0)
             outcome.Add($"The game starts your mod's scripts at {entry}, so without it none of them run.", mod + entry);
         return outcome;
@@ -187,7 +192,8 @@ public static class ModFileChanges
     /// <summary>Puts files back where they were, and the imports with them. One whose old place is taken stays.</summary>
     /// <param name="back">Where each was, by where it is now.</param>
     /// <returns>Those that were put back, and why others were not.</returns>
-    public static (List<string> Back, List<string> Problems) PutBack(string projectDir, IReadOnlyDictionary<string, string> back)
+    /// <param name="open">As for <see cref="Moved"/>.</param>
+    public static (List<string> Back, List<string> Problems) PutBack(string projectDir, IReadOnlyDictionary<string, string> back, IReadOnlySet<string>? open = null)
     {
         var done = new List<string>();
         var problems = new List<string>();
@@ -201,10 +207,16 @@ public static class ModFileChanges
             else
                 try
                 {
-                    Directory.CreateDirectory(Path.GetDirectoryName(to)!);
                     RunJournal.Writing(from);
                     RunJournal.Writing(to);
-                    File.Move(from, to);
+                    // (an item's pictures are beside its file, and its folder has its name)
+                    if (ModFiles.Of(was)?.Kind == ModFileKind.Item && Path.GetFileName(now) == OwnItems.File && !Directory.Exists(Path.GetDirectoryName(to)))
+                        Directory.Move(Path.GetDirectoryName(from)!, Path.GetDirectoryName(to)!);
+                    else
+                    {
+                        Directory.CreateDirectory(Path.GetDirectoryName(to)!);
+                        File.Move(from, to);
+                    }
                     done.Add(now);
                     if (now.StartsWith(mod, StringComparison.Ordinal) && was.StartsWith(mod, StringComparison.Ordinal)) moved[now[mod.Length..]] = was[mod.Length..];
                 }
@@ -214,6 +226,7 @@ public static class ModFileChanges
         if (moved.Values.Any(was => OwnTalks.IdOf(was) is not null)) OwnTalkScript.Refresh(projectDir);
         problems.AddRange(OwnTalkUsers.Follow(projectDir, moved.Select(pair => (Now: OwnTalks.IdOf(pair.Key), Was: OwnTalks.IdOf(pair.Value)))
             .Where(talk => talk.Now is not null && talk.Was is not null).ToDictionary(talk => talk.Now!, talk => talk.Was!, StringComparer.Ordinal)).Problems);
+        foreach (var (now, was) in OwnItemUsers.Renamed(done.Select(file => (file, back[file])))) problems.AddRange(OwnItemUsers.Follow(projectDir, now, was, open).Problems);
         return (done, problems);
     }
 }

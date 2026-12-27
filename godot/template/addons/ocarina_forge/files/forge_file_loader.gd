@@ -40,6 +40,8 @@ static func kind(path: String) -> String:
 			return "Talk"
 		if parts[1] == "quests" and ending == "json" and _is_id(file.get_basename()):
 			return "Quest"
+		if parts[1] == "shops" and ending == "json" and _is_shop(file.get_basename()):
+			return "Shop"
 		if parts[1] == "characters" and file.ends_with(".edit.json"):
 			return "Character"
 		if parts[1] == "src" and file in ["blocks-main.generated.ts", "blocks-helpers.generated.ts"]:
@@ -54,6 +56,11 @@ static func kind(path: String) -> String:
 ## Whether a name is one of a conversation, a quest, an own actor or an own item: letters and digits, a letter first (OwnIds.Valid).
 static func _is_id(name: String) -> bool:
 	return name.length() <= 24 and name.is_valid_ascii_identifier() and not name.contains("_")
+
+
+## Whether a name is one of the game's lists of goods (Shops.IdOf).
+static func _is_shop(name: String) -> bool:
+	return name.length() <= 120 and name.begins_with("Npc_") and name.is_valid_ascii_identifier()
 
 
 func _reads(path: String) -> bool:
