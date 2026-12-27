@@ -87,6 +87,33 @@ public partial class DialogWorkspace
                 break;
             case TalkDo.If or TalkDo.Set:
                 bool sets = step.Do == TalkDo.Set;
+                if (!sets)
+                {
+                    Heading(body, "What it goes by");
+                    var by = new OptionButton { Name = "GoesBy" };
+                    by.AddItem("A flag");
+                    by.AddItem("Where one of your quests is");
+                    by.Selected = step.Quest is null ? 0 : 1;
+                    by.ItemSelected += at => Try(() => ChangeOwn(talk =>
+                    {
+                        var there = talk.Find(id)!;
+                        (there.Flag, there.Quest, there.Step, there.When) = (at == 0 ? "" : null, at == 0 ? null : OnlyQuest(), null, QuestWhen.At);
+                        return id;
+                    }));
+                    body.AddChild(by);
+                }
+                if (step.Quest is not null)
+                {
+                    FillQuest(step.Quest);
+                    Heading(body, "The left way when the quest is");
+                    Choice("When", s_whens.Select(when => (when.Text, when.When.ToString())).ToList(), step.When.ToString(), (there, when) =>
+                    {
+                        there.When = Enum.Parse<QuestWhen>(when);
+                        if (there.When is QuestWhen.NotStarted or QuestWhen.Done) there.Step = null;
+                    }, "", anew: true);
+                    if (step.When is not (QuestWhen.NotStarted or QuestWhen.Done)) Choice("Step", QuestSteps(step.Quest), step.Step ?? "", PutStep, "Choose the step");
+                    break;
+                }
                 Heading(body, sets ? "The flag, one of your mod's" : "The flag, your mod's or the game's");
                 var flag = Field(body, "Flag", step.Flag ?? "", sets ? "Search your flags" : "Search your flags and the game's", "");
                 FlagSuggest.Attach(flag, () => sets ? OwnFlagNames() : GameFlagNames.Bools(_project), () => Try(CommitOwn));
@@ -102,11 +129,18 @@ public partial class DialogWorkspace
                 Take(there => there.Off = value.Selected == 1);
                 Say(body, "To have it remembered with the save, tick \"Kept in the save\" for this flag in the Flags dock.");
                 break;
+            case TalkDo.Quest:
+                FillQuest(step.Quest ?? "");
+                Heading(body, "It goes on to");
+                Choice("Step", [.. QuestSteps(step.Quest), ("Done: the quest is over", OwnQuests.Done)], step.Step ?? OwnQuests.Done, PutStep, "");
+                Say(body, "A quest that has not begun begins with it. One that is there already, or further, stays where it is. The game shows it at the edge of the screen.");
+                break;
             case TalkDo.Give:
                 Heading(body, "What Link gets");
-                var item = Field(body, "Item", step.Item ?? "", "Search the game's items", "");
-                FlagSuggest.AttachNames(item, "ItemList", () => (_names?.World.Items?.Values ?? []).Where(known => !known.Bottled).OrderBy(known => known.Name, StringComparer.Ordinal)
-                    .Select(known => (known.Name, Blocks.ItemWords(known.Name), false)), () => Try(CommitOwn), Blocks.ItemWords);
+                var item = Field(body, "Item", step.Item ?? "", "Search your items and the game's", "");
+                FlagSuggest.AttachNames(item, "ItemList", () => (_world?.OwnItems.Values ?? []).Select(own => (OwnItems.Named(own.Id), own.Name.Length > 0 ? $"your {own.Name}" : "your own", false))
+                    .Concat((_names?.World.Items?.Values ?? []).Where(known => !known.Bottled).OrderBy(known => known.Name, StringComparer.Ordinal)
+                        .Select(known => (known.Name, Blocks.ItemWords(known.Name), false))), () => Try(CommitOwn), Blocks.ItemWords);
                 _ownFirst = item;
                 Take(there => there.Item = item.Text.Trim());
                 break;
@@ -137,19 +171,51 @@ public partial class DialogWorkspace
         }
         body.AddChild(row);
 
+        // (the list holds a step of the quest that was chosen before, or one that is asked for no more)
+        void PutStep(TalkStep there, string to)
+        {
+            if (there.Quest == step.Quest && there.When is not (QuestWhen.NotStarted or QuestWhen.Done)) there.Step = to == OwnQuests.Done ? null : Filled(to);
+        }
+
+        // Which quest it is about. Another one has other steps to choose from.
+        void FillQuest(string held)
+        {
+            var quests = (_world?.Quests ?? new Dictionary<string, TalkQuest>()).OrderBy(quest => quest.Key, StringComparer.Ordinal)
+                .Select(quest => ($"{quest.Key}: {quest.Value.Title}", quest.Key)).ToList();
+            Heading(body, "The quest, one of your mod's");
+            Choice("Quest", quests, held, (there, name) =>
+            {
+                // (a new one is moved to its first step, not ended)
+                if (there.Quest != name) there.Step = there.Do == TalkDo.Quest ? _world?.Quests.GetValueOrDefault(name)?.Steps.FirstOrDefault() : null;
+                there.Quest = name;
+            }, quests.Count == 0 ? "The mod has none: right click in FileSystem, Create New, Quest..." : "Choose one", anew: true);
+        }
+
         // A list to choose from. What is no longer in it stays chosen, so that it is seen and not lost.
-        void Choice(string name, List<(string Shown, string Value)> offers, string held, Action<TalkStep, string> put, string none)
+        void Choice(string name, List<(string Shown, string Value)> offers, string held, Action<TalkStep, string> put, string none, bool anew = false)
         {
             var pick = new OptionButton { Name = name, FitToLongestItem = false, ClipText = true };
             if (held.Length == 0 || offers.All(offer => offer.Value != held)) offers.Insert(0, (held.Length == 0 ? none : $"{held} (gone)", held));
             foreach (var (shown, _) in offers) pick.AddItem(shown);
             pick.Selected = offers.FindIndex(offer => offer.Value == held);
-            pick.ItemSelected += _ => Try(CommitOwn);
+            // (with "anew", the fields after it depend on it)
+            pick.ItemSelected += _ => Try(() => { CommitOwn(); if (anew) FillOwn(); });
             body.AddChild(pick);
-            _ownFirst = pick;
+            _ownFirst ??= pick;
             Take(there => { if (pick.Selected >= 0) put(there, offers[pick.Selected].Value); });
         }
     }
+
+    static readonly (QuestWhen When, string Text)[] s_whens =
+    [
+        (QuestWhen.NotStarted, "not begun yet"), (QuestWhen.Before, "before a step"), (QuestWhen.At, "at a step"), (QuestWhen.After, "after a step"), (QuestWhen.Done, "done"),
+    ];
+
+    /// <summary>The mod's quest when it has only one, as there is nothing to choose then.</summary>
+    string OnlyQuest() => _world?.Quests.Keys.ToList() is [var only] ? only : "";
+
+    List<(string Shown, string Value)> QuestSteps(string? quest) =>
+        [.. (quest is not null && _world?.Quests.GetValueOrDefault(quest) is { } known ? known.Steps : []).Select((step, i) => ($"{i + 1}: {step}", step))];
 
     void FillAnswers(Container body, TalkStep step, Action<Action<TalkStep>> take)
     {

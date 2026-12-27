@@ -50,6 +50,7 @@ Select a chest, pot, plant, rock, enemy or any actor whose kind holds or drops s
   Dropped as they are, they lie on the ground and cannot be picked up (a bow dropped by an enemy, tried 2026-12-17), so the export drops a pickup in their place: the game's own where it has one (`Obj_Rupee_Red` for `TBox_Rupee_Red`, `Obj_Dungeon_SmallKey` for `Item_Dungeon_SmallKey`), else a copy of the fire arrow's pickup that gives the item, with its model and animations (the fire arrow's name stays: the game keeps item names outside any actor's pack), declared in Forge's content module (`src/forge-content.ts`, so the mod asks for `content.add`).
   A mod that cannot hold Forge's content module (textures, a `mod.toml` of your own that [Forge cannot add to](mod-files-and-data-edits.md#your-own-manifest-and-content-module), or a Longshot that reads `mod.json`) keeps the item and the export warns.
   The section notes it when a dropper holds one.
+  [Items of your own](your-own-items.md#giving-it-to-link) are in the list too.
   The copies are not run in the game yet; see docs/formats/ground-pickups.md, "Ground pickups".
 - **Drops from** sets `Drop__DropTable`, the table a pot, plant or enemy picks a random drop from.
 - **Opening scene**, for a chest, sets `GetEventName`, the scene it plays as it opens.

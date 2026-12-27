@@ -117,7 +117,7 @@ public partial class DialogWorkspace
 
         _when.ItemSelected += _ => Try(CommitEditor);
         _flagPick.ItemSelected += _ => Try(CommitEditor);
-        FlagSuggest.Attach(_setName, () => GameFlagNames.Bools(_project), () => { });
+        FlagSuggest.Attach(_setName, () => GameFlagNames.Bools(_project, quests: false), () => { });
         FlagSuggest.Attach(_whenName, () => GameFlagNames.Bools(_project), () => Try(PickWhenFlag));
         _whenName.TextSubmitted += _ => Try(PickWhenFlag);
         _then.ItemSelected += _ => Try(CommitEditor);

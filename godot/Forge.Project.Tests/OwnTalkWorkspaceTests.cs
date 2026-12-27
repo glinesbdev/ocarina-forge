@@ -120,7 +120,7 @@ public sealed class OwnTalkWorkspaceTests : IDisposable
         Assert.Equal(["Yes, of course", "No"], talk.All().First(step => step.Do == TalkDo.Ask).Answers!.Select(answer => answer.Text));
     }
 
-    const string Check = """
+    internal const string Check = """
         func dialog():
         	return EditorInterface.get_editor_main_screen().get_node("Dialog")
 

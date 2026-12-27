@@ -54,13 +54,13 @@ public partial class OcarinaPlugin
 
     public override bool _Handles(GodotObject? @object) => _dialog is not null
         && ModFileInspector.FileOf(@object)?.Kind is ModFileKind.Conversation or ModFileKind.Talk or ModFileKind.Texts or ModFileKind.Flags or ModFileKind.Prefab
-            or ModFileKind.Actor or ModFileKind.Item or ModFileKind.Quest;
+            or ModFileKind.Actor or ModFileKind.Item or ModFileKind.Quest or ModFileKind.Shop;
 
     public override void _Edit(GodotObject? @object)
     {
         if (ModFileInspector.FileOf(@object) is not { } file) return;
         // Godot has brought up this plugin's tab for it. A file that opens in a dock or in the Inspector leaves the author where they were.
-        string back = file.Kind is ModFileKind.Flags or ModFileKind.Prefab or ModFileKind.Item or ModFileKind.Quest
+        string back = file.Kind is ModFileKind.Flags or ModFileKind.Prefab or ModFileKind.Item or ModFileKind.Quest or ModFileKind.Shop
             && _screenFrame == Engine.GetProcessFrames() ? _screenBefore : "";
         // (later: Godot is still at work bringing the tab up)
         Callable.From(() => OpenFile(file, back)).CallDeferred();

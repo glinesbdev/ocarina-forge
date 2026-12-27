@@ -9,7 +9,14 @@ namespace OcarinaForge.Project;
 /// <param name="Gives">The dump has the game's way to give an item.</param>
 /// <param name="Talk">The settings of the game's talk step that takes any speaker.</param>
 /// <param name="SpeakerOf">The actor for a speaker's name.</param>
-public sealed record OwnTalkMake(string Key, bool ByItself, bool Begins, bool Gives, IReadOnlyList<FlowParameter> Talk, Func<string, string> SpeakerOf);
+public sealed record OwnTalkMake(string Key, bool ByItself, bool Begins, bool Gives, IReadOnlyList<FlowParameter> Talk, Func<string, string> SpeakerOf)
+{
+    /// <summary>The name in the game of an item a step names (<see cref="OwnItems.InGame"/>).</summary>
+    public Func<string, string> ItemOf { get; init; } = item => item;
+
+    /// <summary>The mod's quests, by their ids.</summary>
+    public IReadOnlyDictionary<string, TalkQuest> Quests { get; init; } = new Dictionary<string, TalkQuest>();
+}
 
 /// <summary>
 /// The event flow of an own conversation: a file of the mod's own, made of the steps the game's own conversations have
@@ -29,6 +36,9 @@ public static class OwnTalkFlow
 
     /// <summary>What the state flag holds besides 0, which it has until the conversation first runs. From <see cref="Plays"/> on, it is over and a cutscene follows.</summary>
     public const int Running = 1, Over = 2, Plays = 3;
+
+    /// <summary>What moves the game's quests, and its answer to which step one is at: 0 when it is at the one asked for.</summary>
+    public const string QuestActor = "ChallengeSystemActor", MoveQuest = "EventExecuteProgressChallengeStep", StepQuery = "EventQueryIsGameDataEnum";
 
     public const string Entry = "Talk";
 
@@ -114,6 +124,31 @@ public static class OwnTalkFlow
             ActionEvent one => one with { Next = next }, SubFlowEvent one => one with { Next = next }, var other => other,
         };
         void ToStep(int at, int step) => links.Add(() => Then(at, starts[step]));
+        // Asks a quest for its step, one after the other, as the game can only ask whether it is at one. Leads to one place when it
+        // is at one of the steps, and to another when it is not. The places are asked for once all steps have theirs.
+        int AtOneOf(TalkQuest quest, Func<int, bool> wanted, Func<int> yes, Func<int> no)
+        {
+            string[] names = [OwnQuests.NotReady, OwnQuests.Ready, .. quest.Steps, OwnQuests.Complete];
+            var among = names.Where((_, i) => wanted(i)).ToList();
+            var others = names.Except(among).ToList();
+            bool turned = others.Count < among.Count;
+            var asked = turned ? others : among;
+            int first = events.Count;
+            foreach (string name in asked)
+                events.Add(new SwitchEvent(Name(), Actor(FlowPatching.FlagActor, query: StepQuery), StepQuery,
+                    [new("GameDataName", OwnQuests.StepFlag(quest.Key)), new("Index", -1), new("Value", name)], []));
+            links.Add(() =>
+            {
+                for (int i = 0; i < asked.Count; i++)
+                    events[first + i] = (SwitchEvent)events[first + i] with
+                    {
+                        Cases = [new SwitchCase(0, turned ? no() : yes()), new SwitchCase(1, i + 1 < asked.Count ? first + i + 1 : turned ? yes() : no())],
+                    };
+            });
+            return first;
+        }
+        // (the first two are the game's own steps of a quest that has not begun)
+        int PlaceOf(TalkQuest quest, string? step) => step is null ? quest.Steps.Count + 2 : quest.Steps.ToList().IndexOf(step) + 2;
         void Split(int at, params int[] ways) => links.Add(() => events[at] = (SwitchEvent)events[at] with
         {
             Cases = [.. ways.Select((step, i) => new SwitchCase((uint)i, starts[step]))],
@@ -188,6 +223,24 @@ public static class OwnTalkFlow
                     Then(at, events.Count - 1);
                     Split(events.Count - 1, [.. step.Answers.Select((_, i) => graph.Lane(step, i))]);
                     break;
+                case TalkDo.If when step.Quest is not null:
+                    var seen = make.Quests[step.Quest];
+                    int place = PlaceOf(seen, step.Step), its = graph.Lane(step, 0), isNot = graph.Lane(step, 1);
+                    at = AtOneOf(seen, i => step.When switch
+                    {
+                        QuestWhen.NotStarted => i < 2, QuestWhen.Done => i == seen.Steps.Count + 2,
+                        QuestWhen.Before => i < place, QuestWhen.After => i > place, _ => i == place,
+                    }, () => starts[its], () => starts[isNot]);
+                    break;
+                case TalkDo.Quest:
+                    // A quest that is there or further stays: the game would take it back.
+                    var quest = make.Quests[step.Quest!];
+                    int goal = PlaceOf(quest, step.Step), behind = graph.After(step);
+                    int move = Do(QuestActor, MoveQuest, new("ChallengeName", quest.Key), new("StepName", step.Step ?? OwnQuests.Complete), new("IsWaitEnd", true),
+                        new("IsIgnoreCompletedChallenge", false), new("IsIgnoreChallengeProgressUI", false));
+                    ToStep(move, behind);
+                    at = AtOneOf(quest, i => i < goal, () => move, () => starts[behind]);
+                    break;
                 case TalkDo.If:
                     // (the game's answer 0 is "on")
                     at = Is(step.Flag!);
@@ -204,8 +257,8 @@ public static class OwnTalkFlow
                     ToStep(at = Set(step.Flag!, !step.Off), graph.After(step));
                     break;
                 case TalkDo.Give when make.Gives:
-                    at = make.ByItself ? Call(GiveFlow, GiveByNobody, new("ActorName", step.Item!), new("IsNpcEventStarter", false))
-                        : Call(GiveFlow, GiveByCharacter, new("ActorName", step.Item!), new("ASName", "Wait"), new(Partner, new FlowActorReference(Partner, "")),
+                    at = make.ByItself ? Call(GiveFlow, GiveByNobody, new("ActorName", make.ItemOf(step.Item!)), new("IsNpcEventStarter", false))
+                        : Call(GiveFlow, GiveByCharacter, new("ActorName", make.ItemOf(step.Item!)), new("ASName", "Wait"), new(Partner, new FlowActorReference(Partner, "")),
                             new("Target", 3), new("NpcActorName", Partner), new("NpcInstanceName", ""));
                     ToStep(at, graph.After(step));
                     break;

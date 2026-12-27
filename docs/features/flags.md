@@ -36,6 +36,7 @@ The Inspector's **Condition** section says when they are there:
 | **Always** | Have no condition, even where the game gives them one |
 
 **Flag** takes one of your project's flags or any on/off flag of the game, and offers both as you type.
+Those that say where [a quest of your own](your-own-quests.md#what-it-changes-in-the-world) is are among them.
 A copy, a new actor, or a building's part has no condition of the game's, so it is always there until you say otherwise.
 The arrow beside **Shown** takes your condition away.
 A change goes to all the selected actors and is one step to undo.

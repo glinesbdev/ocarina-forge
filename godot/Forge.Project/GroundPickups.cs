@@ -22,12 +22,18 @@ namespace OcarinaForge.Project;
 /// table (<c>ActorInfo</c>'s <c>ActorName</c>), <c>Weapon_Range_Bow</c> for <c>Item_Range_Bow</c>.</param>
 /// <param name="PouchRow">The copy's row in the pouch's table (<c>PouchActorInfo</c>), as an <c>item()</c> declares it:
 /// the values of what it gives, or null when the dump has no row for it (an <c>actor()</c>, with none).</param>
+/// <param name="Model">The actor whose model the copy has, or null for the item's: an item of the author's own is none of the
+/// game's (<see cref="OwnItemDrops"/>).</param>
+/// <param name="Again">It is dropped again after it was picked up, as what Link has many of is.</param>
 public sealed record GroundPickup(string Item, string Gyaml, string? Id = null, string? Name = null,
     string? Table = null, string? Animation = null, string? Gives = null,
-    IReadOnlyDictionary<string, object?>? PouchRow = null)
+    IReadOnlyDictionary<string, object?>? PouchRow = null, string? Model = null, bool Again = false)
 {
     /// <summary>The actor the pickup gives: <see cref="Gives"/>, else the item.</summary>
     public string Pouch => Gives ?? Item;
+
+    /// <summary>Whether it is a copy that is dropped only until it is picked up, which a switch in the save keeps.</summary>
+    public bool Once => Id is not null && !Again;
 }
 
 /// <summary>
@@ -201,7 +207,7 @@ public static class GroundPickups
         return null;
     }
 
-    static SarcArchive? Pack(DumpFolder dump, string gyaml)
+    internal static SarcArchive? Pack(DumpFolder dump, string gyaml)
     {
         string path = $"Pack/Actor/{gyaml}.pack.zs";
         if (gyaml.Contains('/') || gyaml.Contains('\\')) return null;
@@ -216,9 +222,10 @@ public static class GroundPickups
     /// <param name="canCopy">Whether the mod can hold Forge's content module, which a copy needs.</param>
     /// <param name="why">Why it cannot, for the warning.</param>
     /// <param name="room">How many copies the author's own manifest has save flags left for, and what to say of more. Null for no limit.</param>
+    /// <param name="own">The author's own items, which a map names as <c>:MoonDisc</c>. What a chest holds is left for <see cref="OwnItemDrops.Rename"/>.</param>
     public static List<GroundPickup> Replace(DumpFolder dump, string modId,
         Dictionary<string, List<PlacementAddition>> additions, IReadOnlyDictionary<string, BankChanges> banks,
-        bool canCopy, string why, List<string> warnings, (int Most, string Why)? room = null)
+        bool canCopy, string why, List<string> warnings, (int Most, string Why)? room = null, OwnItemDrops? own = null)
     {
         var used = new Dictionary<string, GroundPickup?>(StringComparer.Ordinal);
         Dictionary<string, string>? names = null;
@@ -236,7 +243,7 @@ public static class GroundPickups
                 if (edit.Change == ValueChange.Remove) continue;
                 bool whole = edit.Path == PlacementParameters.Key && edit.Value is IReadOnlyDictionary<string, object?>;
                 if (!whole && !(edit.Path == $"{PlacementParameters.Key}/{DropContents.Actor}"
-                        && edit.Value is string value && ChestOnly(value))) continue;
+                        && edit.Value is string value && Handed(value))) continue;
                 kinds ??= Kinds(dump, bank);
                 string gyaml = kinds.GetValueOrDefault(edit.Hash, "");
                 if (whole)
@@ -248,12 +255,13 @@ public static class GroundPickups
                     changes.Values[i] = edit with { Value = pickup };
             }
         }
+        foreach (var (actor, item) in own?.ByActors ?? []) Pickup($"{OwnActors.Folder}/{actor}/{OwnActors.File}", actor, item);
         return [.. used.Values.OfType<GroundPickup>().DistinctBy(pickup => pickup.Item).OrderBy(pickup => pickup.Item,
             StringComparer.Ordinal)];
 
         Dictionary<string, object?>? New(string bank, string gyaml, IReadOnlyDictionary<string, object?> parameters)
         {
-            if (parameters.GetValueOrDefault(DropContents.Actor) is not string value || !ChestOnly(value)
+            if (parameters.GetValueOrDefault(DropContents.Actor) is not string value || !Handed(value)
                 || Pickup(bank, gyaml, value) is not { } pickup) return null;
             return new Dictionary<string, object?>(parameters, StringComparer.Ordinal) { [DropContents.Actor] = pickup };
         }
@@ -262,6 +270,7 @@ public static class GroundPickups
         string? Pickup(string bank, string gyaml, string value)
         {
             if (gyaml.Length == 0 || DropContents.IsChest(gyaml)) return null;
+            if (OwnItems.IdOf(value) is not null) return Own(bank, gyaml, value);
             if (!used.TryGetValue(value, out var pickup))
             {
                 names ??= ActorNames(dump);
@@ -271,7 +280,7 @@ public static class GroundPickups
                     warnings.Add($"{bank}: the game has no actor {value}, so nothing can be picked up where "
                         + $"{gyaml} drops it.");
                 // (each copy has a switch of its own kept with the save)
-                else if (pickup.Id is not null && canCopy && room is { } left && used.Values.Count(had => had?.Id is not null) > left.Most)
+                else if (pickup.Id is not null && canCopy && room is { } left && used.Values.Count(had => had?.Once == true) > left.Most)
                 {
                     warnings.Add($"{bank}: {gyaml} drops {value}, which only chests give in the game. A pickup of it needs a save "
                         + $"flag, and {left.Why}, so it lies on the ground and cannot be picked up.");
@@ -286,6 +295,23 @@ public static class GroundPickups
             }
             return pickup?.Gyaml;
         }
+
+        // The pickup of one of the author's own items. Without a switch in the save it is only dropped again.
+        string? Own(string bank, string gyaml, string value)
+        {
+            if (used.TryGetValue(value, out var pickup) || own?.Pickup(value) is not { } made) return pickup?.Gyaml;
+            used[value] = made;
+            string? always = !made.Once ? null : !canCopy ? why : room is { } left && used.Values.Count(had => had?.Once == true) > left.Most ? left.Why : null;
+            if (always is not null)
+            {
+                warnings.Add($"{bank}: {gyaml} drops your item {value[1..]} again each time, also when Link has it: that he took it is kept by a save flag, and {always}.");
+                used[value] = made with { Again = true };
+            }
+            return made.Gyaml;
+        }
+
+        // What only a chest hands over as it is: an item of the game's, or one of the author's own.
+        static bool Handed(string value) => ChestOnly(value) || OwnItems.IdOf(value) is not null;
     }
 
     // Each placement of a map's file by its hash, with its actor.
@@ -317,7 +343,7 @@ public static class GroundPickups
             // An item(), with a row in the pouch's table as each of the game's pickups has: an actor() copy has none,
             // and the bow's gave nothing (the owner's run, 2026-12-17: the Insert menu's inv_bow stayed 0).
             module.Append($"{(pickup.PouchRow is null ? "actor" : "item")}({{\n  id: \"{pickup.Id}\",\n  from: \"{Template}\",\n")
-                .Append($"  model: modelOf(\"{pickup.Item}\"),\n")
+                .Append($"  model: modelOf(\"{pickup.Model ?? pickup.Item}\"),\n")
                 .Append($"  components: {{ PouchContent: {{ PouchActor: \"Work/Actor/{pickup.Pouch}.engine__actor__ActorParam.gyml\" }} }}");
             // Named in the actor table as what it gives, as the game's pickups are: the fire arrow's row, copied, names
             // the fire arrow, whose text the get scene showed (the owner's run, 2026-12-17).
@@ -358,7 +384,7 @@ public static class GroundPickups
     /// </summary>
     public static string Script(IEnumerable<GroundPickup> pickups)
     {
-        var copies = pickups.Where(pickup => pickup.Id is not null).ToList();
+        var copies = pickups.Where(pickup => pickup.Once).ToList();
         if (copies.Count == 0) return "";
         var script = new StringBuilder()
             .Append("// Written by Ocarina Forge. Keeps each item a dropper drops in place of a chest's taken once it is picked\n")

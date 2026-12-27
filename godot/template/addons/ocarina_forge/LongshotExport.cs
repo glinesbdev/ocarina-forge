@@ -92,6 +92,8 @@ internal static class LongshotExport
         // The new placements that are own actors, which get their names in the game at the end (OwnActorExport.Rename).
         var ownPlaced = new Dictionary<ulong, OwnActor>();
         string named = overlay.Manifest.IdOr(id);
+        var items = noContent is null ? OwnItemExport.Usable(dump, projectDir, warnings) : [];
+        var ownItems = new OwnItemDrops(dump, projectDir, named, items, ownActors.Values);
         foreach (string path in maps)
         {
             // Read the just-saved shared and age-specific scenes even when the editor has older instances open.
@@ -151,7 +153,7 @@ internal static class LongshotExport
         string? noScript = noContent ?? ModOverlay.WhyNoScript(overlay, GroundPickups.ScriptPermissions);
         var pickups = GroundPickups.Replace(dump, id, additions, changes.Banks, noScript is null, noScript ?? "",
             warnings, overlay.Manifest.OwnRead is not { } own ? null : (own.MostSaveFlags - own.SaveFlags.Count,
-                $"your own {OwnManifest.Shown} has {own.SaveFlags.Count} of the {own.MostSaveFlags} it can have"));
+                $"your own {OwnManifest.Shown} has {own.SaveFlags.Count} of the {own.MostSaveFlags} it can have"), ownItems);
         // The author's own objects, those the maps hold: the rest would only make the mod larger.
         var standing = additions.Values.SelectMany(list => list).Select(added => added.Gyaml).ToHashSet(StringComparer.Ordinal);
         var placedProps = props.Props.Where(prop => standing.Contains(OwnProps.GameName(named, prop.Id))).ToList();
@@ -176,6 +178,8 @@ internal static class LongshotExport
         NewPlacements.NamedAnchors(dump, additions, changes.Banks, warnings, exits.Hashes);
         // An own actor was one of the game's until here, for all that is done for its kind.
         OwnActorExport.Rename(additions, ownPlaced, named);
+        ownItems.Rename(additions, changes.Banks, noContent, warnings);
+        if (noContent is null) ShopExport.Place(dump, ShopExport.Plan(dump, projectDir, named, items, null), additions);
         if (format == LongshotManifest.Toml) files.AddRange(LongRails.Take(changes.Banks, request.RomFsFiles, warnings));
         if (request.RomFsFiles)
         {
@@ -209,7 +213,7 @@ internal static class LongshotExport
         // What else the project puts in the mod, a part a feature (ModParts): looks, clips, the game's cutscenes.
         var mod = new ModBuild(dump, projectDir, id, format == LongshotManifest.Toml, files, warnings)
         {
-            Manifest = modManifest, NoContent = noContent, Talks = overlay.Talks,
+            Manifest = modManifest, NoContent = noContent, Talks = overlay.Talks, Banks = changes.Banks,
         };
         ModParts.Add(mod, ModTurn.AfterMaps, GodotModParts.All);
         // Characters placed away from their own map whose talk and targeting wait on a flag only that map's logic sets.
@@ -228,7 +232,7 @@ internal static class LongshotExport
         }
         // Each copy, once picked up, is not dropped again.
         modManifest = ModOverlay.AddScript(files, mod.Manifest, GroundPickups.ScriptPath, GroundPickups.Script(pickups),
-            GroundPickups.ScriptPermissions, [.. pickups.Where(pickup => pickup.Id is not null).Select(GroundPickups.Flag)]);
+            GroundPickups.ScriptPermissions, [.. pickups.Where(pickup => pickup.Once).Select(GroundPickups.Flag)]);
         modManifest = ModOverlay.Finish(modManifest, warnings);
         // Once the new maps' collision files are among the mod's, grown or plain.
         // The water the placement groups carried with the prefabs move stays in its moving body.
