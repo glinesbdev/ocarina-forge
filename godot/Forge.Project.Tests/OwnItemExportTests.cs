@@ -50,6 +50,10 @@ public sealed class OwnItemExportTests : IDisposable
         var seeds = OwnItemFacter.Read(_dump, Seeds);
         Assert.Equal((null, 7, 2, Bag, false, false), (seeds.Problem, seeds.BuyPrice, seeds.SellPrice, seeds.CarriedIn, seeds.GivesItself, seeds.Seen));
         Assert.Equal((20, false), (OwnItemFacter.Read(_dump, Bag).Carry, OwnItemFacter.Read(_dump, Bag).OwnSquare));
+        // Only what Link uses can be used up: he has many stones too, and does nothing with them.
+        Assert.Equal((false, true, false), (disc.UsedUp, seeds.UsedUp, OwnItemFacter.Read(_dump, Stone).UsedUp));
+        Assert.Null(disc.CannotBeUsed);
+        Assert.Contains("the game's own Seeds", seeds.CannotBeUsed);
         Assert.Contains("bottle", OwnItemFacter.Read(_dump, Bottle).Problem);
         Assert.Contains("a shield", OwnItemFacter.Read(_dump, Shield).Problem);
         Assert.Contains("no item Item_None", OwnItemFacter.Read(_dump, "Item_None").Problem);
@@ -241,6 +245,9 @@ public sealed class OwnItemExportTests : IDisposable
         var both = Export();
         Assert.Equal(["content.patch", "save.flags"], both.Manifest.ForgePermissions!.Order());
         Assert.Contains(both.Warnings, warning => warning.Contains("kept with the save"));
+        Assert.DoesNotContain(both.Warnings, warning => warning.Contains("cannot use it"));
+        Make("Pebbles", Seeds);
+        Assert.Contains("Pebbles: Link cannot use it", Assert.Single(Export().Warnings, warning => warning.Contains("cannot use it")));
         Assert.Contains(both.Files, file => file.Path == ModOverlay.ContentModule);
     }
 

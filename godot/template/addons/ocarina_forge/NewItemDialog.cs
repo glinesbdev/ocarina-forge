@@ -84,7 +84,11 @@ internal partial class NewItemDialog : ConfirmationDialog
             : _from is null ? "Choose the game's item it is made from."
             : OwnItemFacter.Read(_dump, _from).Problem is { } problem ? $"No item can be made from it: {problem}."
             : named ? null : "Give it a name with letters or digits.";
-        _about.Text = wrong ?? $"It is the file {OwnItems.Shown(OwnItems.NewId(Project, _name.Text))}. What is different of it you change in the Inspector.";
+        string? unused = _dump is null || _from is null ? null : OwnItemFacter.Read(_dump, _from).CannotBeUsed;
+        _about.Text = string.Join("\n", new[]
+        {
+            wrong ?? $"It is the file {OwnItems.Shown(OwnItems.NewId(Project, _name.Text))}. What is different of it you change in the Inspector.", unused,
+        }.OfType<string>());
         GetOkButton().Disabled = wrong is not null;
     }
 

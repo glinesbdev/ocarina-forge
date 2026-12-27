@@ -223,6 +223,8 @@ sealed class OwnItemPart : IModPart
         mod.Manifest = OwnItemExport.Keep(mod.Manifest, mod.Warnings, [OwnItemExport.Permission], items.Count == 1 ? $"Your item {items.Keys.First()}" : "What Link has of your items");
         if (items.Values.Where(own => !OwnItemFacter.Read(mod.Dump, own.From).Seen).Select(own => own.Id).ToList() is { Count: > 0 } unseen)
             mod.Warnings.Add($"Preview: {string.Join(", ", unseen)}: only an item made from Item_Boomerang was seen to work in the game so far.");
+        foreach (var own in items.Values)
+            if (OwnItemFacter.Read(mod.Dump, own.From).CannotBeUsed is { } why) mod.Warnings.Add($"{own.Id}: {why}");
         if (items.Keys.Where(id => OwnItemEdits.Read(mod.ProjectDir, id).Bag == OwnItemEdits.OwnSquare
                 && OwnItemFacter.Read(mod.Dump, items[id].From).OwnSquare).ToList() is { Count: > 0 } alone)
             mod.Warnings.Add($"{string.Join(", ", alone)}: an item with a square of its own is in the game's Quick Select Items, and not on the page of the + menu.");
