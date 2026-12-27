@@ -151,6 +151,7 @@ public partial class Main : Node3D
                 GD.Print($"exported {result.TextLines} text lines in {result.Languages} languages");
                 GD.Print($"exported {result.ModFiles} files from the mod folder");
                 if (result.Wrote) GD.Print($"wrote {result.Output}");
+                if (result.Files is { } files) GD.Print(files.ToString());
                 GetTree().Quit(0);
             }
             catch (Exception ex)

@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Globalization;
 using System.Text;
 using System.Text.Encodings.Web;
@@ -39,6 +40,12 @@ public static class GameTextEdits
     /// <summary>A changed line, and what a patch would hold of it: null when Longshot takes no patch of it.</summary>
     sealed record Line(string Key, string Label, string Text, bool Known, string? Patched, string Problem);
 
+    /// <summary>
+    /// The locale files last found to say what the game says, by the archive's hash: an export compares some hundred
+    /// thousand lines, and those of a file that is still the same need no comparing again.
+    /// </summary>
+    static readonly ConcurrentDictionary<string, (long Length, DateTime Written, string Archive)> Unchanged = new(StringComparer.Ordinal);
+
     /// <summary>Compares each imported locale file with the dump it came from.</summary>
     /// <param name="gameFiles">Whether a line no patch can say goes into a copy of its message file.</param>
     /// <param name="tags">Whether the target build writes the control tags and braces of a patched text.</param>
@@ -61,6 +68,10 @@ public static class GameTextEdits
                     + "or by another version of Forge. Back up your edits, then import the game text again.");
                 continue;
             }
+            var info = new FileInfo(path);
+            var state = (info.Length, info.LastWriteTimeUtc, $"{dump.Root}|{entry.Hash}");
+            if (Unchanged.TryGetValue(path, out var known) && known == state) continue;
+            int warned = warnings.Count;
             var found = new List<string>();
             Dictionary<string, string> edited;
             try
@@ -79,12 +90,12 @@ public static class GameTextEdits
             var changes = new SortedDictionary<string, List<Line>>(StringComparer.Ordinal);
             foreach (var (key, text) in edited.OrderBy(pair => pair.Key, StringComparer.Ordinal))
             {
-                bool known = original.TryGetValue(key, out var before);
-                if (known && before == text) continue;
+                bool inGame = original.TryGetValue(key, out var before);
+                if (inGame && before == text) continue;
                 // An empty msgstr means untranslated to gettext, and Godot shows the key for it.
                 if (text.Length == 0)
                 {
-                    if (known && before!.Length > 0) warnings.Add($"{archive.ResPath}: {key} is empty and is not exported");
+                    if (inGame && before!.Length > 0) warnings.Add($"{archive.ResPath}: {key} is empty and is not exported");
                     continue;
                 }
                 int colon = key.IndexOf(':');
@@ -97,11 +108,13 @@ public static class GameTextEdits
                 }
                 string? patched = ToPatchText(text, out string problem);
                 if (!changes.TryGetValue(member, out var list)) changes.Add(member, list = []);
-                list.Add(new Line(key, label, text, known, patched, problem));
+                list.Add(new Line(key, label, text, inGame, patched, problem));
             }
             int removed = original.Keys.Count(key => !edited.ContainsKey(key));
             if (removed > 0)
                 warnings.Add($"{archive.ResPath}: {removed} lines are missing from the file and stay as the game has them");
+            if (changes.Count == 0 && warnings.Count == warned) Unchanged[path] = state;
+            else Unchanged.TryRemove(path, out _);
             int linesBefore = lines;
             string code = Path.GetFileName(archive.Source).Split('.')[0];
             foreach (var (member, changed) in changes)

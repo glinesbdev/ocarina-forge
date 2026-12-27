@@ -116,9 +116,11 @@ public partial class OcarinaPlugin : ISerializationListener
         if (platform.ExportProject(preset, false, path) != Error.Ok)
             ExportToast($"The export failed. {platform.Summary}", EditorToaster.Severity.Error);
         else if (platform.Missing > 0)
-            ExportToast($"Exported to {platform.Output}, without all of it: see the Output panel.", EditorToaster.Severity.Warning, platform.Summary);
-        else ExportToast(platform.Wrote ? $"Exported to {platform.Output}" : platform.Summary, EditorToaster.Severity.Info, platform.Summary);
+            ExportToast($"Exported to {platform.Output}, without all of it: see the Output panel.{Files(platform)}", EditorToaster.Severity.Warning, platform.Summary);
+        else ExportToast(platform.Wrote ? $"Exported to {platform.Output}{(platform.Files is null ? "" : ".")}{Files(platform)}" : platform.Summary, EditorToaster.Severity.Info, platform.Summary);
     }
+
+    static string Files(LongshotPlatform platform) => platform.Files is { } files ? $"\n{files}" : "";
 
     static void ExportToast(string text, EditorToaster.Severity severity, string more = "") =>
         EditorInterface.Singleton.GetEditorToaster().PushToast(text, severity, more);

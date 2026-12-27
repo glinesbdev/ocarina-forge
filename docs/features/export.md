@@ -16,7 +16,7 @@
    In `mod-api` `816d23549` the in-game Mods tab does not save the switch for a mod that `profile.json` does not list yet (see [the format notes](../formats/longshot-patches-and-manifest.md#switching-a-mod-on)); switch a new mod on from the launcher.
    On Windows, **Restart now** there makes the builder build the game again before it starts it, which can take minutes with a builder made from source.
 
-After that, the button beside Godot's play buttons (**Export the mod again**) exports with the same preset to the same place, without a window, and says where the mod went.
+After that, the button beside Godot's play buttons (**Export the mod again**) exports with the same preset to the same place, without a window, and says where the mod went and how many of its files it wrote.
 It never starts the game.
 When something has to be set first, it opens the export window and says what.
 
@@ -91,7 +91,12 @@ Export saves open scenes and compares the generated maps with the original dump.
 It reads each map with an empty node standing in for every model, and loads a model only when the map adds or changes something inside an instance of it, so meshes and textures are not read.
 Longshot addresses each changed placement by its original bank and 64-bit hash.
 The mod folder holds the manifest, the patch files, an empty `romfs/`, and `.ocarina-forge.json`, which lists the patches Forge wrote.
-A later export replaces those patches and removes the ones no longer needed.
+A later export writes only the files that are new or changed, removes the ones no longer needed, and leaves every other file alone, its time with it.
+It says how many: "3 of 226 files were new or changed", or that nothing changed.
+It still goes through the whole project each time, as a change in one place can change a file made for another; it only writes what comes out differently.
+The first export after opening the project takes longest, as Forge keeps what it found out about the game and about unchanged texts for the next ones.
+A file that something else changed or deleted since is put right.
+A `.lsmod` package is one file, so it is always written whole.
 It keeps an existing manifest and other files you added.
 Where an earlier export left a `mod.json` and the folder now takes `mod.toml`, the export writes the same fields as `mod.toml` and renames the old file to `mod.json.bak`.
 Forge refuses a non-empty mod folder that has no `.ocarina-forge.json`; move or delete it first.

@@ -1,4 +1,5 @@
 using System.IO.Compression;
+using System.Text;
 using System.Text.Json;
 using OcarinaForge.Import;
 using Xunit;
@@ -91,6 +92,70 @@ public sealed class LongshotPackageTests
         {
             Directory.Delete(root, true);
         }
+    }
+
+    [Fact]
+    public void WritesOnlyTheFilesThatChanged()
+    {
+        const string child = "Banc/HyruleField/HyruleField_Child_Static.bcett.byml.zs";
+        const string adult = "Banc/HyruleField/HyruleField_Adult_Static.bcett.byml.zs";
+        const string id = "local/field-edits";
+        var old = new DateTime(2020, 1, 2, 3, 4, 6, DateTimeKind.Utc);
+        using var root = new TempFolder("forge-only-changed");
+        string mods = Path.Combine(root.Path, "mods");
+        Directory.CreateDirectory(mods);
+        string folder = LongshotPackage.ModFolder(mods, id);
+
+        // (the manifest and two patches of maps, and two files made elsewhere)
+        var count = Export(Edits(child, adult), "one", "two");
+        Assert.Equal((5, 0, 0), (count.Written, count.Same, count.Removed));
+        Assert.Equal("5 of 5 files were new or changed.", count.ToString());
+
+        // Nothing changed: not even Forge's own list of the files is touched.
+        Age();
+        count = Export(Edits(child, adult), "one", "two");
+        Assert.Equal((0, 5, 0), (count.Written, count.Same, count.Removed));
+        Assert.Equal("Nothing changed: all 5 files were up to date.", count.ToString());
+        Assert.Empty(Touched());
+
+        // One of them has other bytes, as many as before.
+        count = Export(Edits(child, adult), "one", "TWO");
+        Assert.Equal((1, 4, 0), (count.Written, count.Same, count.Removed));
+        Assert.Equal("1 of 5 files was new or changed.", count.ToString());
+        Assert.Equal(["romfs/b.bin"], Touched());
+        Assert.Equal("TWO", File.ReadAllText(Path.Combine(folder, "romfs", "b.bin")));
+
+        // One is no longer in the mod.
+        Age();
+        count = Export(Edits(child), "one", "TWO");
+        Assert.Equal((0, 4, 1), (count.Written, count.Same, count.Removed));
+        Assert.Equal("No file was written, and 1 no longer needed was removed.", count.ToString());
+        Assert.Equal([LongshotPackage.Marker], Touched());
+        Assert.False(File.Exists(Path.Combine(folder, "patches", adult + ".json")));
+
+        // One that something else changed or took away since is put right.
+        File.WriteAllText(Path.Combine(folder, "romfs", "a.bin"), "not");
+        File.Delete(Path.Combine(folder, "romfs", "b.bin"));
+        Age();
+        count = Export(Edits(child), "one", "TWO");
+        Assert.Equal((2, 2, 0), (count.Written, count.Same, count.Removed));
+        Assert.Equal(["romfs/a.bin", "romfs/b.bin"], Touched());
+        Assert.Equal("one", File.ReadAllText(Path.Combine(folder, "romfs", "a.bin")));
+
+        LongshotPackage.FileCount Export(Dictionary<string, List<LongshotPackage.PlacementEdit>> edits, string a, string b)
+        {
+            var written = new LongshotPackage.FileCount();
+            Assert.True(LongshotPackage.WriteFolder(mods, id, "Field edits", edits,
+                patches: [("romfs/a.bin", Encoding.UTF8.GetBytes(a)), ("romfs/b.bin", Encoding.UTF8.GetBytes(b))], count: written));
+            return written;
+        }
+        IEnumerable<string> All() => Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories);
+        void Age()
+        {
+            foreach (string file in All()) File.SetLastWriteTimeUtc(file, old);
+        }
+        string[] Touched() => [.. All().Where(file => File.GetLastWriteTimeUtc(file) != old)
+            .Select(file => Path.GetRelativePath(folder, file).Replace('\\', '/')).Order(StringComparer.Ordinal)];
     }
 
     [Fact]

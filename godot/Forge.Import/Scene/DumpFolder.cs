@@ -1,3 +1,5 @@
+using System.Collections.Concurrent;
+
 namespace OcarinaForge.Import;
 
 /// <summary>A dump root: the folder that contains <c>romfs/</c>, or <c>romfs</c> itself.</summary>
@@ -9,6 +11,9 @@ public sealed class DumpFolder
 
     /// <summary>The user's new maps, served from the game's maps they are made from, or null.</summary>
     readonly NewMapLayer? _newMaps;
+
+    /// <summary>The unpacked files read since <see cref="KeepReads"/>, or null while none are kept.</summary>
+    ConcurrentDictionary<string, byte[]>? _kept;
 
     DumpFolder(string root, string romfs, ZstdDictionaries? dictionaries, IEnumerable<NewMapSource>? newMaps = null)
     {
@@ -64,7 +69,34 @@ public sealed class DumpFolder
 
     bool OnDisk(string relative) => File.Exists(Path.Combine(Romfs, relative.Replace('/', Path.DirectorySeparatorChar)));
 
+    /// <summary>
+    /// Keeps each file this dump unpacks until the result is disposed: an export reads some of them a hundred times.
+    /// Each reader still gets bytes of its own, so none sees what another did to them.
+    /// </summary>
+    public IDisposable KeepReads()
+    {
+        var kept = _kept = new ConcurrentDictionary<string, byte[]>(StringComparer.Ordinal);
+        var below = _newMaps?.KeepReads();
+        return new Kept(() =>
+        {
+            Interlocked.CompareExchange(ref _kept, null, kept);
+            below?.Dispose();
+        });
+    }
+
+    sealed class Kept(Action end) : IDisposable
+    {
+        public void Dispose() => end();
+    }
+
     public byte[] Read(string relative)
+    {
+        if (_kept is not { } kept) return Unpack(relative);
+        if (!kept.TryGetValue(relative, out var data)) kept[relative] = data = Unpack(relative);
+        return (byte[])data.Clone();
+    }
+
+    byte[] Unpack(string relative)
     {
         string path = Path.Combine(Romfs, relative.Replace('/', Path.DirectorySeparatorChar));
         if (!File.Exists(path))

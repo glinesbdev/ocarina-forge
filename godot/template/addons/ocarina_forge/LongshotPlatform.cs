@@ -45,6 +45,9 @@ internal partial class LongshotPlatform : EditorExportPlatformExtension
     /// <summary>How many of its notes say that something is not in the mod.</summary>
     public int Missing { get; private set; }
 
+    /// <summary>What the last export did to the files in the mod's folder; null for a package, or when nothing was written.</summary>
+    public LongshotPackage.FileCount? Files { get; private set; }
+
     static string Project => ProjectSettings.GlobalizePath("res://");
 
     public static string Tip(string option) => Tips.FirstOrDefault(tip => tip.Key == option).Tip ?? "";
@@ -168,7 +171,7 @@ internal partial class LongshotPlatform : EditorExportPlatformExtension
 
     public override Error _ExportProject(EditorExportPreset preset, bool debug, string path, EditorExportPlatform.DebugFlags flags)
     {
-        (Output, Summary, Wrote, Missing) = ("", "", false, 0);
+        (Output, Summary, Wrote, Missing, Files) = ("", "", false, 0, null);
         try
         {
             // First, whatever comes of the export: a path chosen in the window is in the preset by now.
@@ -204,10 +207,10 @@ internal partial class LongshotPlatform : EditorExportPlatformExtension
     void Tell(LongshotExport.Result result)
     {
         var missing = ExportNotes.Missing(result.Warnings);
-        (Output, Wrote, Missing) = (result.Output, result.Wrote, missing.Count);
+        (Output, Wrote, Missing, Files) = (result.Output, result.Wrote, missing.Count, result.Files);
         Summary = result.Wrote
             ? $"Exported {result.Changes} map changes across {result.Banks} banks, {result.TextLines} text lines in {result.Languages} languages, "
-                + $"and {result.ModFiles} files from the mod folder.\n{result.Output}\nTurn the mod on in Longshot if it is off."
+                + $"and {result.ModFiles} files from the mod folder.\n{(result.Files is null ? "" : $"{result.Files}\n")}{result.Output}\nTurn the mod on in Longshot if it is off."
             : "No changes to export." + (Directory.Exists(result.Output) ? $"\nThe mod folder was left as it is: {result.Output}" : "");
         AddMessage(ExportMessageType.Info, "Longshot Mod", Summary);
         foreach (string note in missing) AddMessage(ExportMessageType.Warning, "Not in the mod, or not working in it", note);

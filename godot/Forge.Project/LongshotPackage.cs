@@ -145,18 +145,42 @@ public static class LongshotPackage
         return Directory.Exists(mods) ? mods : null;
     }
 
-    /// <summary>Writes the mod as a folder Longshot loads in place. Returns false when there is nothing to write.</summary>
+    /// <summary>What an export did to the files in the mod's folder.</summary>
+    public sealed class FileCount
+    {
+        /// <summary>The files that were new or had other bytes.</summary>
+        public int Written { get; internal set; }
+        /// <summary>The files left alone, as they were already what the export makes.</summary>
+        public int Same { get; internal set; }
+        /// <summary>The files of an earlier export the mod no longer has.</summary>
+        public int Removed { get; internal set; }
+
+        /// <summary>The count, as a sentence.</summary>
+        public override string ToString()
+        {
+            string removed = Removed == 0 ? "" : $"{Removed} no longer needed {(Removed == 1 ? "was" : "were")} removed";
+            if (Written == 0) return Removed == 0 ? $"Nothing changed: all {Same} files were up to date." : $"No file was written, and {removed}.";
+            return $"{Written} of {Written + Same} files {(Written == 1 ? "was" : "were")} new or changed{(removed.Length == 0 ? "" : ", and " + removed)}.";
+        }
+    }
+
+    /// <summary>
+    /// Writes the mod as a folder Longshot loads in place. A file that already has the right bytes is not written again.
+    /// Returns false when there is nothing to write.
+    /// </summary>
     /// <param name="patches">Patches made elsewhere, such as the changed text, by their path in the mod.</param>
     /// <param name="notes">Gets a line for anything the user should know about the manifest.</param>
     /// <param name="version">The version in the manifest Forge writes.</param>
+    /// <param name="count">Gets how many files were written, left alone and removed.</param>
     public static bool WriteFolder(string modsDir, string id, string name,
         IReadOnlyDictionary<string, List<PlacementEdit>> banks,
         IReadOnlyDictionary<string, List<PlacementAddition>>? additions = null,
         IReadOnlyList<(string Path, byte[] Data)>? patches = null, ICollection<string>? notes = null,
         IReadOnlyDictionary<string, BankChanges>? changes = null, ModManifest? manifest = null,
-        string version = LongshotManifest.FirstVersion)
+        string version = LongshotManifest.FirstVersion, FileCount? count = null)
     {
         if (!ValidId(id)) throw new ArgumentException("Use a Longshot mod ID such as local/my-map-mod.");
+        count ??= new FileCount();
         // Longshot refuses a nested mod folder that does not end in its ID, so a mod goes directly under mods.
         modsDir = Path.TrimEndingDirectorySeparator(Path.GetFullPath(modsDir));
         if (!Path.GetFileName(modsDir).Equals("mods", StringComparison.OrdinalIgnoreCase))
@@ -199,12 +223,15 @@ public static class LongshotPackage
         {
             if (path == format)
             {
+                string own = Path.Combine(folder, format);
+                byte[]? had = File.Exists(own) ? File.ReadAllBytes(own) : null;
                 written = WriteManifest(folder, format, data, written, manifest, notes);
+                if (File.Exists(own)) Tell(had is null || !File.ReadAllBytes(own).AsSpan().SequenceEqual(had));
                 continue;
             }
             string target = Path.Combine(folder, path);
             Directory.CreateDirectory(Path.GetDirectoryName(target)!);
-            Replace(target, data);
+            Tell(Replace(target, data));
         }
         string inside = Path.GetFullPath(folder) + Path.DirectorySeparatorChar;
         foreach (string stale in previous.Except(current))
@@ -214,6 +241,7 @@ public static class LongshotPackage
             if (!target.StartsWith(inside, StringComparison.Ordinal) || !File.Exists(target)
                 || stale is LongshotManifest.Toml or LongshotManifest.Json or Marker) continue;
             File.Delete(target);
+            count.Removed++;
             // A folder left empty would still say the mod has such files.
             for (string? parent = Path.GetDirectoryName(target);
                 parent is not null && parent.StartsWith(inside, StringComparison.Ordinal)
@@ -227,6 +255,7 @@ public static class LongshotPackage
             && File.ReadLines(oldModule).FirstOrDefault() == "// Written by Ocarina Forge from the files of mod/characters.")
         {
             File.Delete(oldModule);
+            count.Removed++;
             notes?.Add($"{oldModule} was written by an earlier export for changes to actors, so it is removed.");
         }
         Record(current, written);
@@ -238,6 +267,12 @@ public static class LongshotPackage
                 + "made in the game for a mod the profile does not list yet: if the mod is off again after a restart, "
                 + "switch it on from the launcher.");
         return true;
+
+        void Tell(bool changed)
+        {
+            if (changed) count.Written++;
+            else count.Same++;
+        }
 
         void Record(IEnumerable<string> paths, string? manifestHash) => Replace(marker,
             JsonSerializer.SerializeToUtf8Bytes(
@@ -380,11 +415,18 @@ public static class LongshotPackage
     static string Fingerprint(byte[] data) =>
         ManifestEntry + Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(data)).ToLowerInvariant();
 
-    static void Replace(string path, byte[] data)
+    /// <summary>
+    /// Puts these bytes in a file, by way of another so that it is never half written. One that has them already is left
+    /// alone, its time with it, so that Longshot and backups see only what changed.
+    /// </summary>
+    /// <returns>Whether the file was written.</returns>
+    static bool Replace(string path, byte[] data)
     {
+        if (new FileInfo(path) is { Exists: true } had && had.Length == data.Length && File.ReadAllBytes(path).AsSpan().SequenceEqual(data)) return false;
         string staging = path + ".forge-tmp";
         File.WriteAllBytes(staging, data);
         File.Move(staging, path, overwrite: true);
+        return true;
     }
 
     /// <summary>Writes the same mod as one <c>.lsmod</c> file. Returns false when there is nothing to write.</summary>

@@ -60,7 +60,9 @@ public sealed class GameTextEditsTests
             string project = Path.Combine(basePath, "project");
             var manifest = new ManifestDocument { Files = GameText.Export(dump, null, project).Files };
             Assert.Empty(GameTextEdits.Collect(dump, manifest, project).Files);
+            Assert.Empty(GameTextEdits.Collect(dump, manifest, project).Files);
 
+            // (a file found unchanged is compared again once it is written, which the changes below are found by)
             string po = ProjectPaths.Disk(project, "res://locale/en_US.po");
             File.WriteAllText(po, GameText.Po("en_US", new Dictionary<string, string>
             {
@@ -85,6 +87,15 @@ public sealed class GameTextEditsTests
             Assert.All(operations, item => Assert.Equal("set", item.GetProperty("op").GetString()));
             using var signs = JsonDocument.Parse(result.Files[1].Data);
             Assert.True(signs.RootElement.GetProperty("create").GetBoolean());
+
+            // Found again by the next export, and gone once the file is as it was.
+            var again = GameTextEdits.Collect(dump, manifest, project);
+            Assert.Equal(result.Warnings, again.Warnings);
+            Assert.Equal(result.Files.Select(file => Convert.ToHexString(file.Data)), again.Files.Select(file => Convert.ToHexString(file.Data)));
+            string edited = File.ReadAllText(po);
+            GameText.Export(dump, null, project);
+            Assert.Empty(GameTextEdits.Collect(dump, manifest, project).Files);
+            File.WriteAllText(po, edited);
 
             // A text patch alone is a mod.
             string mods = Path.Combine(basePath, "mods");
