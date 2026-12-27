@@ -12,10 +12,16 @@ namespace OcarinaForge.Project;
 /// <param name="Carry">How many Link can carry with it, for a bag. Null for anything else.</param>
 /// <param name="CarriedIn">The bag of Link's that says how many of it he can carry, or empty for one that is not counted.</param>
 /// <param name="OwnSquare">Whether a copy can have a square to itself: only the items Link uses can.</param>
+/// <param name="UsedUp">Using it takes one away. The game finds what to take out by the button, which knows only its own item, so a copy cannot be used.</param>
 /// <param name="GivesItself">Its file says by name what Link gets, so a copy has to say its own.</param>
 /// <param name="Seen">A copy of it was seen working in the game.</param>
 public sealed record OwnItemFacts(string From, string? Problem, string Name, string Description, string GetMessage, int BuyPrice, int SellPrice,
-    int? Carry, string CarriedIn, bool OwnSquare, bool GivesItself, bool Seen);
+    int? Carry, string CarriedIn, bool OwnSquare, bool UsedUp, bool GivesItself, bool Seen)
+{
+    /// <summary>What to say of an item that cannot be used, or null for one that can.</summary>
+    public string? CannotBeUsed => !UsedUp ? null
+        : $"Link cannot use it: its button takes out the game's own {(Name.Length > 0 ? Name : From)}, and nothing when he has none of those. He can still find, buy and collect it.";
+}
 
 /// <summary>Reads <see cref="OwnItemFacts"/>, each once a session.</summary>
 public static class OwnItemFacter
@@ -46,7 +52,7 @@ public static class OwnItemFacter
 
     static OwnItemFacts ReadNow(DumpFolder dump, string from)
     {
-        OwnItemFacts None(string why) => new(from, why, NameOf(dump, from), Text(dump, from, "Caption"), Text(dump, from, "GetMessage"), 0, 0, null, "", false, false, false);
+        OwnItemFacts None(string why) => new(from, why, NameOf(dump, from), Text(dump, from, "Caption"), Text(dump, from, "GetMessage"), 0, 0, null, "", false, false, false, false);
         if (!ActorLooks.ValidName(from) || GroundPickups.Pack(dump, from) is not { } files) return None($"the game has no item {from}");
         if (ActorLooks.Row(dump, "PouchActorInfo", from) is not { } row) return None($"{from} is not one of the things Link's bag knows");
         string kind = row.GetValueOrDefault("AssignableItem") as string ?? "";
@@ -65,6 +71,7 @@ public static class OwnItemFacter
         string bag = content?.GetValueOrDefault("SmallBagActor") is string small ? Path.GetFileName(small).Split('.')[0] : "";
         return new OwnItemFacts(from, null, NameOf(dump, from), Text(dump, from, "Caption"), Text(dump, from, "GetMessage"),
             Whole(row.GetValueOrDefault("BuyingPrice")), Whole(row.GetValueOrDefault("SellingPrice")), carry > 0 ? carry : null, bag, list == Used,
+            list == Used && row.GetValueOrDefault("PouchStockable") is true,
             content?.GetValueOrDefault("PouchActor") is string { Length: > 0 }, from == "Item_Boomerang");
     }
 
