@@ -63,7 +63,7 @@ Where the player arrives is in the game's start point table (`Banc/BancBasedReso
 
 - **Move** the marker: the placement moves, and every entry of the table that stood where it stood (often both its name and `''`) moves with it.
 - **Add** one: press **Add start point** under **Add to the open map** in the OcarinaForge dock, or duplicate a start point's marker (Ctrl+D), and name the new one `Start_<name>`, with a name of letters, digits and underscores the map does not have yet.
-  In a blank map it can have the name of one that the map was made with, such as `Start_EntrancePos`: yours is then where Link arrives, and the map's own of that name goes there too.
+  In a blank map it can have the name of one that the map was made with, such as `Start_EntrancePos`: yours is then where Link arrives, and the map's own of that name goes there too (seen in the game on 2026-12-26, Longshot nightly-1947).
   Not the name of one that an exit of the map has as well (`Market_Entrance`): move that start point and its exit, or choose another name.
   A start point that cannot be used is not exported, and the export says why.
   The export adds a placement of that name and a table entry.
