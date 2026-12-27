@@ -19,6 +19,9 @@ public sealed record NewGame(string Map, string Start)
     /// <summary>The map every new game begins in, after its opening.</summary>
     public const string Opening = "KokiriForest_Child";
 
+    /// <summary>What to say of a start in this map that the game has not shown yet, or null: one in the map the game begins in was seen.</summary>
+    public static string? Unseen(string map) => map == Opening ? null : $"Preview: a start in another map than {Opening} was not seen in the game yet.";
+
     /// <summary>In the order Longshot applies them it comes after the others that add logic groups (<see cref="OwnEvents.JoinGroups"/>).</summary>
     public const string PatchFolder = "patches/forge-travel";
 
@@ -128,7 +131,7 @@ public sealed class NewGameExport : IModPart
         }
         Patch(bank, new JsonObject { ["target"] = bank, ["placements"] = placements });
         Patch(bank + OwnEvents.Groups, OwnEvents.GroupsPatch(dump, bank, groups));
-        mod.Warnings.Add($"{Shown}: at {to.Start} in {to.Map}, after the game's own opening. Preview: not seen in the game yet.");
+        mod.Warnings.Add($"{Shown}: at {to.Start} in {to.Map}, after the game's own opening.{(NewGame.Unseen(to.Map) is { } unseen ? $" {unseen}" : "")}");
 
         void Patch(string name, JsonObject patch) => mod.Files.Add(($"{NewGame.PatchFolder}/{name}.json", OwnEvents.Bytes(patch)));
     }

@@ -61,6 +61,12 @@ public sealed class NewGameTests : IDisposable
         Assert.Contains($"\"RequestEventName\": \"{key}\"", placed);
         Assert.Equal(2, mod.Files.Count(file => file.Path.Contains("/events")));
 
+        // A start in the map the game begins in was seen in the game.
+        NewGame.Set(_project, new NewGame(NewGame.Opening, "Gate"));
+        string note = Assert.Single(Export(("patches/00-new-maps/Banc/BancBasedResource/StartPos.byml.zs.json", """{ "value": "Gate" }"""u8.ToArray())).Warnings);
+        Assert.Contains("after the game's own opening", note);
+        Assert.DoesNotContain("Preview", note);
+
         object? Value(string name) => go.Parameters.Single(item => item.Name == name).Value;
     }
 
