@@ -167,15 +167,15 @@ public partial class MapAddDock : VBoxContainer
         _make = new Button
         {
             Name = "Make", Text = "Make new map", Disabled = true,
-            TooltipText = "Adds the new map to this project and imports it. It exports only as copies of the game's "
-                + "files, so a mod with it works on your PC alone.",
+            TooltipText = "Adds the new map to this project and imports it. Turn on Share New Maps in Project > Export before you "
+                + "share a mod with it.",
         };
         _make.Pressed += MakeNewMap;
         page.AddChild(_make);
         _newNote = new Label
         {
             Name = "NewNote", AutowrapMode = TextServer.AutowrapMode.WordSmart, CustomMinimumSize = new Vector2(180, 0),
-            Text = "A new map exports as copies of the game's files: do not share a mod that has one.",
+            Text = "Turn on Share New Maps in Project > Export before you share a mod with a new map. Without it, the mod holds copies of the game's files.",
         };
         page.AddChild(_newNote);
         _newFrom.Pressed += () => { if (_newFrom.ItemCount == 0) ListSources(); };

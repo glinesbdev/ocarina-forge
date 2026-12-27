@@ -209,7 +209,7 @@ public static class PrefabWaters
             }
             files[at] = (files[at].Path, dump.Pack(path, changed));
             warnings.Add($"{map.Key}: the water boxes of {string.Join(", ", told)} are copied from the game's into "
-                + $"romfs/{path}, so the player swims in them, at the level their source has before any story change"
+                + "the map's collision, so the player swims in them, at the level their source has before any story change"
                 + (bodies.Count == 0 ? ". " : $"; {bodies.Count} of their water bodies move with the placement groups "
                     + "carried with them. ")
                 + "Whether it all works in the new map is not checked.");

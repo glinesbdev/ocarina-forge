@@ -13,12 +13,19 @@ public sealed record NewMapFiles(IReadOnlyList<(string Path, byte[] Data)> Files
     /// the new maps are exported to be shared.
     /// </summary>
     public IReadOnlyList<(string From, string To)> Aliases { get; init; } = [];
+
+    /// <summary>
+    /// The files among <see cref="Files"/> that are changed files of the game no typed patch can say, which
+    /// <see cref="GameFileChanges"/> turns into patches of the file.
+    /// </summary>
+    public IReadOnlySet<string> Changed { get; init; } = new HashSet<string>();
 }
 
 /// <summary>
-/// Exports the project's new maps. A new map is made of the game's files under its own name, so it goes in the mod
-/// as copies of them in <c>romfs/</c>: such a mod works for its author and is never to be shared. The user's changes
-/// to a new map are ordinary patches of its placement files, which Longshot applies to the mod's own copies.
+/// Exports the project's new maps, and the start points moved or added in any map. A new map is made of the game's files
+/// under its own name. To be shared, the mod names them for Longshot to copy on the player's PC; otherwise it holds
+/// copies of them in <c>romfs/</c>, works for its author and is never to be shared. The user's changes to a new map are
+/// ordinary patches of its placement files, which Longshot applies to either.
 /// </summary>
 public static class NewMapExport
 {
@@ -39,10 +46,13 @@ public static class NewMapExport
     public const int MostAliases = 1000;
 
     /// <summary>Longshot's limits on one patch file: its bytes and its ops.</summary>
-    const int PatchBytes = 1 << 20, PatchOps = 10000;
+    internal const int PatchBytes = 1 << 20, PatchOps = 10000;
 
     /// <summary>The game's tables with an entry for each map, which a new map needs too.</summary>
     const string PerMapTables = "Banc/BancBasedResource";
+
+    /// <summary>The folder of the patches of those tables.</summary>
+    internal const string TablePatches = $"{Patches}/{PerMapTables}/";
 
     /// <summary>
     /// The mod's files for the project's new maps. Says once for each map what it holds, never for each of its files.
@@ -50,17 +60,19 @@ public static class NewMapExport
     /// <param name="dump">The project's dump, serving its new maps (<see cref="NewMaps.Open"/>).</param>
     /// <param name="allowed">The mod can hold game files: a folder for a current Longshot, with game files allowed.</param>
     /// <param name="taken">The mod's other files. One already there wins, such as a collision file the export grew.</param>
-    /// <param name="starts">Start points moved or added, which change the start point table.</param>
+    /// <param name="starts">Start points moved or added, which change the start point table: they need no game files.</param>
     /// <param name="share">
     /// Write each new map so that it can be shared: the game's files it serves unchanged as aliases, copied on the
-    /// player's PC, and its changed data files as aliases with patches. Only what neither can say stays a copy.
+    /// player's PC, and its changed files as aliases with patches.
     /// </param>
     /// <param name="projectDir">
     /// The project, whose Game texts page names the new maps that are places of their own; null leaves their names out.
     /// </param>
+    /// <param name="patches">The mod is for a build that takes patches of the per-map tables: any that reads mod.toml.</param>
+    /// <param name="made">The files among <paramref name="taken"/> that Forge made, not the user.</param>
     public static NewMapFiles Collect(DumpFolder dump, ProjectRequest request, bool allowed, IEnumerable<string> taken,
         List<string> warnings, StartTable? starts = null, bool share = false, string? projectDir = null,
-        string module = ModOverlay.ContentModule)
+        string module = ModOverlay.ContentModule, bool patches = true, IReadOnlyCollection<string>? made = null)
     {
         var entries = request.NewMaps;
         bool moved = starts?.Any == true;
@@ -73,14 +85,19 @@ public static class NewMapExport
                 warnings.Add($"New maps ({string.Join(", ", entries.Select(Describe))}) are not exported: a new map is "
                     + "made of copies of the game's files, so it needs \"Use game files where patches cannot\" on and a "
                     + "mod folder for a current Longshot build, not a package. The rest of the mod is exported.");
-            if (moved)
+            if (moved && !patches)
                 warnings.Add("Start points moved or added are exported only as placements: where the player arrives is "
-                    + "in the game's start point table, a whole file, which needs \"Use game files where patches "
-                    + "cannot\" on and a mod folder for a current Longshot build.");
-            return new([], left);
+                    + "in the game's start point table, and the Longshot that reads this mods folder takes no patch of "
+                    + "it. They need a current Longshot build.");
+            if (!moved || !patches) return new([], left);
+            var alone = new List<(string Path, byte[] Data)>();
+            var over = Tables(dump, [], starts, entries.Select(entry => entry.Name).ToHashSet(StringComparer.Ordinal), alone, warnings);
+            return new(alone, left) { Changed = over };
         }
 
-        var own = taken.ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var own = GameFileChanges.Taken(taken);
+        var forges = (made ?? []).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var changed = new HashSet<string>(StringComparer.Ordinal);
         var files = new List<(string Path, byte[] Data)>();
         var aliases = new List<(string From, string To)>();
         var rows = new JsonArray();
@@ -96,31 +113,35 @@ public static class NewMapExport
             foreach (string path in dump.NewMapFiles(map))
             {
                 count++;
-                if (!own.Add("romfs/" + path))
+                bool mine = forges.Contains("romfs/" + path);
+                if (!own.Add("romfs/" + path) && !mine)
                 {
-                    // A file the export has already written, such as collision grown for new pieces, or the water's.
-                    if (!held.Contains(path)) held.Add(path);
+                    // One of the user's own, in mod/romfs.
+                    held.Add(path);
                     continue;
                 }
                 if (share && dump.NewMapSourceOf(path) is { } found)
                 {
-                    if (!found.Changed)
+                    if (!mine && !found.Changed)
                     {
                         aliases.Add((found.Source, path));
                         aliased++;
                         continue;
                     }
+                    aliases.Add((found.Source, path));
+                    aliased++;
+                    patched++;
+                    // Collision the export has grown for new pieces is among the mod's files already.
+                    if (mine) continue;
                     if (Patch(dump, found.Source, path) is { } patch)
                     {
-                        aliases.Add((found.Source, path));
                         if (patch.Length > 0) files.Add(($"{Patches}/{path}.json", patch));
-                        aliased++;
-                        patched++;
                         continue;
                     }
+                    changed.Add("romfs/" + path);
                 }
+                else if (mine) continue;
                 files.Add(("romfs/" + path, dump.Stored(path)));
-                held.Add(path);
             }
             var source = tableRows.FirstOrDefault(row => row.GetValueOrDefault("__RowId") as string == entry.From);
             string main = source?.GetValueOrDefault("BancMain") as string ?? "";
@@ -142,10 +163,10 @@ public static class NewMapExport
                     + "game files, so this mod works only on your PC: do not share it." + navigation);
             else
                 warnings.Add($"{Describe(entry)}: {aliased} of its files are the game's, made on the player's PC from their "
-                    + $"own game (named in {module}; {SinceBuild}){(patched > 0 ? $", {patched} of them changed by patches in {Patches}/" : "")}. "
+                    + $"own game (named in {module}; {SinceBuild}){(patched > 0 ? $", {patched} of them changed by patches" : "")}. "
                     + (held.Count == 0 ? "It holds none of the game's files."
-                        : $"{held.Count} {(held.Count == 1 ? "is" : "are")} still a changed copy of a game file in romfs/, "
-                            + $"which Longshot cannot patch yet, so do not share it: {string.Join(", ", held)}.")
+                        : $"{held.Count} {(held.Count == 1 ? "is" : "are")} your own, from {ModOverlay.Folder}/romfs: "
+                            + $"{string.Join(", ", held)}.")
                     + navigation);
         }
         if (table is not null && entries.Count > 0)
@@ -157,11 +178,10 @@ public static class NewMapExport
         if (DungeonRows(dump, entries) is { } dungeons) files.Add((DungeonTablePatch, dungeons));
         files.AddRange(Places(dump, entries, projectDir, warnings));
         int before = files.Count;
+        changed.UnionWith(Tables(dump, entries, starts, null, files, warnings));
         if (share)
         {
-            var tables = TablePatches(dump, entries, starts).ToList();
-            files.AddRange(tables);
-            if (tables.Count > 0 && entries.Count > 0)
+            if (files.Count > before && entries.Count > 0)
                 warnings.Add($"The new maps' entries in the game's per-map tables ({PerMapTables}) are patches in {Patches}/, "
                     + "copied from the maps they are made from: they hold those maps' settings (start points, map screen, "
                     + "areas), the only game data left in them.");
@@ -170,43 +190,8 @@ public static class NewMapExport
                     + "export fewer new maps in one mod.");
             if (aliases.Count > 0)
                 warnings.Add(RestartNote);
-            return new(files, left) { Aliases = aliases };
         }
-        files.AddRange(Tables(dump, entries, own, starts));
-        if (moved && files.Count > before)
-            warnings.Add($"Start points moved or added: where the player arrives is in romfs/{StartTable.File(dump)}, a copy of "
-                + "the game's file in romfs/, so do not share this mod. Another mod with the same file replaces it or is "
-                + "replaced.");
-        return new(files, left);
-    }
-
-    /// <summary>
-    /// The game's per-map tables, each with the source's entry under every new map's name. They are whole files, as
-    /// Longshot has no patch for them, so another mod with one of them replaces this one's or is replaced.
-    /// </summary>
-    static IEnumerable<(string Path, byte[] Data)> Tables(DumpFolder dump, List<NewMapEntry> entries, HashSet<string> own,
-        StartTable? starts)
-    {
-        foreach (string path in dump.Files(PerMapTables, "*.byml*").Order(StringComparer.Ordinal))
-        {
-            if (dump.NewMapOf(path) is not null) continue;
-            byte[] plain = dump.Read(path);
-            if (Byml.Load(plain) is not Dictionary<string, object?> root) continue;
-            bool changed = false;
-            foreach (var entry in entries)
-            {
-                if (!root.TryGetValue(entry.From, out var value) || root.ContainsKey(entry.Name)) continue;
-                // A copy of its own: a start point moved in the new map stays where it was in the source.
-                root[entry.Name] = OwnPlace(dump, path, entry, Copy(value));
-                changed = true;
-            }
-            if (starts is not null && path == StartTable.File(dump) && starts.Apply(root)) changed = true;
-            if (!changed || !own.Add("romfs/" + path)) continue;
-            var sorted = root.OrderBy(pair => pair.Key, StringComparer.Ordinal)
-                .ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.Ordinal);
-            yield return ("romfs/" + path, dump.Pack(path, BymlWriter.Dump(sorted, BymlWriter.Version(plain),
-                BymlWriter.IsBigEndian(plain))));
-        }
+        return new(files, left) { Aliases = aliases, Changed = changed };
     }
 
     /// <summary>
@@ -218,7 +203,7 @@ public static class NewMapExport
         + "entering a new map, or its loading never ends.";
 
     /// <summary>How a shared new map's game files reach the player, for the export's notes.</summary>
-    const string SinceBuild = "Longshot nightly-1427 (2026-12-10) or later";
+    const string SinceBuild = "Longshot v4.2.0 or later";
 
     /// <summary>
     /// The patch that turns the game's file into the new map's, as a mod's patch file; empty when they are the same, and
@@ -236,42 +221,65 @@ public static class NewMapExport
         {
             return null;
         }
-        if (ops.Count == 0) return [];
+        return ops.Count == 0 ? [] : Write(path, "A new map's file, made from " + source, ops);
+    }
+
+    /// <summary>A mod's patch file, or null when Longshot takes none so large.</summary>
+    static byte[]? Write(string target, string description, JsonArray ops)
+    {
         if (ops.Count > PatchOps) return null;
         byte[] data = JsonSerializer.SerializeToUtf8Bytes(new JsonObject
         {
-            ["target"] = path,
-            ["description"] = "A new map's file, made from " + source,
+            ["target"] = target,
+            ["description"] = description,
             ["ops"] = ops,
         }, new JsonSerializerOptions { WriteIndented = true });
         return data.Length < PatchBytes ? data : null;
     }
 
     /// <summary>
-    /// The game's per-map tables as patches: each new map's entry added as a copy of its source's, and the start points
-    /// moved or added. Patches of these files merge with other mods' rather than replace them.
+    /// Adds the game's per-map tables as patches: each new map's entry added as a copy of its source's, and the start
+    /// points moved or added. Patches of these files add up with other mods' rather than replace them.
     /// </summary>
-    static IEnumerable<(string Path, byte[] Data)> TablePatches(DumpFolder dump, List<NewMapEntry> entries, StartTable? starts)
+    /// <param name="without">Maps the mod does not have, whose start points are left out.</param>
+    /// <returns>The files added whole, for changes no typed patch can say.</returns>
+    static HashSet<string> Tables(DumpFolder dump, List<NewMapEntry> entries, StartTable? starts, IReadOnlySet<string>? without,
+        List<(string Path, byte[] Data)> files, List<string> warnings)
     {
+        var whole = new HashSet<string>(StringComparer.Ordinal);
         foreach (string path in dump.Files(PerMapTables, "*.byml*").Order(StringComparer.Ordinal))
         {
             if (dump.NewMapOf(path) is not null) continue;
-            object? original = dump.ReadByml(path);
-            if (Byml.Load(dump.Read(path)) is not Dictionary<string, object?> root) continue;
+            byte[] plain = dump.Read(path);
+            object? original = Byml.Load(plain);
+            if (Byml.Load(plain) is not Dictionary<string, object?> root) continue;
             foreach (var entry in entries)
                 if (root.TryGetValue(entry.From, out var value) && !root.ContainsKey(entry.Name))
                     root[entry.Name] = OwnPlace(dump, path, entry, Copy(value));
-            if (starts is not null && path == StartTable.File(dump)) starts.Apply(root);
-            var ops = PatchDiff.Ops(original, root);
-            if (ops.Count == 0) continue;
-            string name = path[(path.LastIndexOf('/') + 1)..];
-            yield return ($"{Patches}/{PerMapTables}/{name}.json", JsonSerializer.SerializeToUtf8Bytes(new JsonObject
+            if (starts is not null && path == StartTable.File(dump)) starts.Apply(root, without);
+            JsonArray? ops = null;
+            try { ops = PatchDiff.Ops(original, root); }
+            catch (InvalidOperationException) { }
+            if (ops?.Count == 0) continue;
+            if (ops is not null && Write(path, "The new maps' entries, and start points moved or added", ops) is { } patch)
             {
-                ["target"] = path,
-                ["description"] = "The new maps' entries, and start points moved or added",
-                ["ops"] = ops,
-            }, new JsonSerializerOptions { WriteIndented = true }));
+                files.Add(($"{Patches}/{path}.json", patch));
+                // (a map's default start point has no name to patch it by, so the map's whole entry is set: PatchDiff)
+                var anew = ops.OfType<JsonObject>().Where(op => (string?)op["op"] == "set").Select(op => ((string)op["path"]!)[1..])
+                    .Where(at => !at.Contains('/')).ToList();
+                if (anew.Count > 0)
+                    warnings.Add($"The start point the player arrives at by default is moved in {string.Join(", ", anew)}, so the "
+                        + "mod's patch writes that map's list of start points anew. One that a mod higher in Longshot's list "
+                        + "adds to the same map is lost: put this mod above it."
+                        + (ops.OfType<JsonObject>().Any(op => op.ContainsKey("from")) ? " The patch needs Longshot v4.3.0 or later." : ""));
+                continue;
+            }
+            files.Add(("romfs/" + path, dump.Pack(path, BymlWriter.Dump(root.OrderBy(pair => pair.Key, StringComparer.Ordinal)
+                .ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.Ordinal), BymlWriter.Version(plain),
+                BymlWriter.IsBigEndian(plain)))));
+            whole.Add("romfs/" + path);
         }
+        return whole;
     }
 
     /// <summary>

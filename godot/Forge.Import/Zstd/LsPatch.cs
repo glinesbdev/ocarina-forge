@@ -75,6 +75,20 @@ public static class LsPatch
         }
     }
 
+    /// <summary>How many bytes of the result a patch holds itself, rather than copies from the original.</summary>
+    public static int Added(byte[] patch)
+    {
+        byte[] body = ZstdFrames.Decompress(patch[Head..], null);
+        int at = 0, shift = 0;
+        ulong ops = 0;
+        for (byte part = 0x80; (part & 0x80) != 0; shift += 7)
+        {
+            part = body[at++];
+            ops |= (ulong)(part & 0x7f) << shift;
+        }
+        return body.Length - at - (int)ops;
+    }
+
     /// <summary>The file a patch makes of <paramref name="original"/>, with every check Longshot makes; throws when one fails.</summary>
     public static byte[] Apply(byte[] original, byte[] patch)
     {

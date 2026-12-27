@@ -24,6 +24,11 @@ public static class PatchDiff
         switch (before, after)
         {
             case (IReadOnlyDictionary<string, object?> old, IReadOnlyDictionary<string, object?> now):
+                if (Unnamed(old, now))
+                {
+                    Replace(path, old, now, ops);
+                    return;
+                }
                 foreach (string key in old.Keys.Where(key => !now.ContainsKey(key)).Order(StringComparer.Ordinal))
                     ops.Add(Op("remove", Join(path, key)));
                 foreach (var (key, value) in now.OrderBy(pair => pair.Key, StringComparer.Ordinal))
@@ -49,6 +54,54 @@ public static class PatchDiff
                 return;
         }
     }
+
+    /// <summary>
+    /// Whether the entry with no name is changed, added or taken out, as a map's default start point is one: Longshot
+    /// refuses a whole patch file for one path with an empty part in it.
+    /// </summary>
+    static bool Unnamed(IReadOnlyDictionary<string, object?> old, IReadOnlyDictionary<string, object?> now)
+    {
+        bool had = old.TryGetValue("", out var before), has = now.TryGetValue("", out var after);
+        return had != has || (had && !PatchValues.Same(before, after));
+    }
+
+    /// <summary>
+    /// Changes a dictionary whose entry with no name changes: it is put aside, a new one takes its place with that entry
+    /// and the others that change, and those that do not are copied back from the one put aside, so the patch holds none
+    /// of their values. An <c>add</c> takes <c>from</c> since Longshot v4.3.0.
+    /// </summary>
+    static void Replace(string path, IReadOnlyDictionary<string, object?> old, IReadOnlyDictionary<string, object?> now,
+        JsonArray ops)
+    {
+        if (path.Length == 0 || (now.TryGetValue("", out var unnamed) && !PatchValues.Inferred(unnamed)))
+            throw new InvalidOperationException($"A patch cannot say the entry with no name of {(path.Length == 0 ? "a file" : path)}.");
+        var same = now.Where(pair => pair.Key.Length > 0 && old.TryGetValue(pair.Key, out var had)
+            && PatchValues.Same(had, pair.Value)).Select(pair => pair.Key).Order(StringComparer.Ordinal).ToList();
+        var changed = now.Where(pair => !same.Contains(pair.Key)).ToDictionary(pair => pair.Key, pair => pair.Value,
+            StringComparer.Ordinal);
+        // (one in a list has no name to put a second one beside it by, so it is written whole)
+        bool listed = path[(path.LastIndexOf('/') + 1)..].All(char.IsAsciiDigit);
+        if (listed || same.Count == 0)
+        {
+            Set(path, now, ops);
+            return;
+        }
+        string aside = path + Aside;
+        ops.Add(Copy(aside, path));
+        Set(path, changed, ops);
+        foreach (string key in same) ops.Add(Copy(Join(path, key), Join(aside, key)));
+        ops.Add(Op("remove", aside));
+
+        static JsonObject Copy(string to, string from)
+        {
+            var op = Op("add", to);
+            op["from"] = from;
+            return op;
+        }
+    }
+
+    /// <summary>What a dictionary is called while it is put aside.</summary>
+    const string Aside = ".forge";
 
     /// <summary>
     /// The indices of <paramref name="old"/> that <paramref name="now"/> keeps, in order, when every item of both is

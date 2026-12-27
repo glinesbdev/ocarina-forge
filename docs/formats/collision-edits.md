@@ -111,7 +111,8 @@ Checked the same day on a scratch copy of `Market_Child`'s file, without the gam
   Each instance's position equals the placement's `Translate`.
 - The Python patcher in Git history (`a6e425e^:ocarina_forge/formats/phive.py`, `patch_compound_transform`, see [`collisionFollow`](#what-collisionfollow-writes)) moves both instances and refits the tree.
   The file keeps its length and about 20 bytes change for each banner.
-- A mod would carry the whole file under `romfs/`, so two mods changing one map's file conflict, and the mod then holds data made from the game's.
+- A mod carries a binary patch of the file, `romfs/<path>.lspatch`, on Longshot v4.2.0 or later ([how](longshot-patches-and-manifest.md#a-binary-patch-of-a-game-file-lspatch)), and the whole changed file on older ones.
+  Two mods changing one map's file conflict either way.
   At a start with mod files, `mod-api` `816d23549` fits the resource size table itself (its `docs/modding/files.md`, "The resource size table"), so the mod need not ship one.
 
 The Godot export does this since the same day ([Move baked collision](../features/export.md#export-a-longshot-placement-mod)), in `Forge.Import/Scene/BakedCollisionMove.cs`, a C# port of that patcher.
