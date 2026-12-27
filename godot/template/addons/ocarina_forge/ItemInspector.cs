@@ -1,26 +1,179 @@
+using System.Text.Json.Nodes;
 using Godot;
+using OcarinaForge.Import;
 using OcarinaForge.Project;
 
 namespace OcarinaForge.Generated;
 
-/// <summary>The rows of an item of the author's own in the Inspector, when its <c>item.json</c> is selected or opened.</summary>
+/// <summary>
+/// The rows of an item of the author's own in the Inspector, when its <c>item.json</c> is selected or opened. What is not set
+/// is as the game's item it is made from has it, and is shown so.
+/// </summary>
 [Tool]
 public partial class ItemSettings : FileSettings
 {
-    const string Item = "Item";
+    const string Item = "Item", Look = "Look", Pictures = "Pictures", Bag = "Link's bag";
+    const string InGame = "As in the game", Alone = "A square of its own";
+
+    List<string>? _users;
 
     private protected override IEnumerable<InspectorField> Rows()
     {
         var own = OwnItems.Read(Project, File.Name);
-        yield return InspectorField.Fixed(Item, "from", "Made from", own.From, "The game's item it is a copy of, and is used like.");
-        yield return new InspectorField(Item, "name", "Name", "What the player reads as its name. Empty: as the one it is made from.")
+        var notes = new List<string>();
+        var edits = OwnItemEdits.Read(Project, File.Name, notes);
+        var fields = new List<InspectorField>
         {
-            Get = () => own.Name,
-            Set = value => Set("Change name", OwnItems.Name, value.AsString().Trim()),
+            InspectorField.Fixed(Item, "from", "Made from", own.From, "The game's item it is a copy of, and is used like."),
+        };
+        if (OwnItemExport.Problem(Dump, Project, own) is { } problem)
+            fields.Add(Note(Item, "problem", $"It is not in your mod: {problem}.", warning: true));
+        var facts = Dump is null ? null : OwnItemFacter.Read(Dump, own.From);
+
+        fields.Add(new InspectorField(Item, "name", "Name", "What the player reads as its name, in every language. Not given one, it is called by its folder's name.")
+        {
+            Get = () => OwnItemEdits.NameOf(own),
+            Set = value => Set("Change name", OwnItems.Name, value.AsString().Trim() is var name && name != OwnItemEdits.Words(own.Id) ? name : null),
             Revert = () => Set("Change name", OwnItems.Name, null),
             Changed = () => own.Name.Length > 0,
-        };
+        });
+        Words("description", "Description", "What the bag says of it. The box around it when Link gets it says it too. Empty: its name.", OwnItemEdits.DescriptionKey, edits.Description, facts?.Description);
+        Words("get_message", "When Link gets it", "What is said when Link gets it. Empty: its name.", OwnItemEdits.GetMessageKey, edits.GetMessage, facts?.GetMessage);
+        fields.Add(new InspectorField(Item, "icon", "Icon", $"Its picture in Link's bag and on the buttons: a PNG as wide as it is high, copied into {OwnItems.Folder}/{own.Id}. "
+            + $"The game's are 341 x 341. Empty: that of {own.From}.")
+        {
+            Type = Variant.Type.Object, Hint = PropertyHint.ResourceType, HintText = nameof(Texture2D),
+            Get = () => edits.Icon.Length > 0 && OwnActorMaker.Picture($"res://{OwnItems.Folder}/{own.Id}/{edits.Icon}") is { } picture ? Variant.From(picture) : default,
+            Set = value =>
+            {
+                string icon = OwnItemEdits.TakeIcon(Project, own.Id, Png(value));
+                Set("Change icon", OwnItemEdits.IconKey, icon);
+                EditorInterface.Singleton.GetResourceFilesystem().Scan();
+            },
+            Revert = () => Set("Change icon", OwnItemEdits.IconKey, null),
+            Changed = () => edits.Icon.Length > 0,
+        });
+        if (edits.Icon.Length > 0 && OwnItemEdits.IconProblem(OwnItems.Disk(Project, own.Id, edits.Icon)) is { } wrong)
+            fields.Add(Note(Item, "icon_problem", $"{edits.Icon} is left out: {wrong}.", warning: true));
+        for (int at = 0; at < notes.Count; at++) fields.Add(Note(Item, $"unread_{at}", notes[at], warning: true));
+        AddRefused(fields, Item);
+        if (Dump is null || facts is null) fields.Add(Note(Item, "dump", "The game dump cannot be read, so its other settings are not shown.", warning: true));
+        else if (facts.Problem is null)
+        {
+            if (!facts.Seen) fields.Add(Note(Item, "preview", $"Preview: an item made from {own.From} was not seen in the game yet."));
+            AddBag(fields, own, edits, facts, Dump);
+            AddLook(fields, own, edits, Dump);
+        }
+        // (every map is gone through for it, so once for as long as it is shown)
+        _users ??= OwnItemUsers.Of(Project, own.Id);
+        if (_users is { Count: > 0 } users) fields.Add(Note(Item, "users", $"Named by {string.Join(", ", users.Take(8))}{(users.Count > 8 ? $" and {users.Count - 8} more" : "")}."));
+        else fields.Add(Note(Item, "nobody", "Nothing gives it yet: choose it in a chest, for what an enemy drops, or in a shop."));
+        return fields;
+
+        // (the game's own texts cannot go in a mod, so they are only shown)
+        void Words(string name, string label, string tip, string key, string now, string? game) =>
+            fields.Add(new InspectorField(Item, name, label, tip + (string.IsNullOrEmpty(game) ? "" : $"\n{own.From} has: {game}"))
+            {
+                Hint = PropertyHint.MultilineText,
+                Get = () => now,
+                Set = value => Set($"Change {name.Replace('_', ' ')}", key, value.AsString().Trim()),
+                Revert = () => Set($"Change {name.Replace('_', ' ')}", key, null),
+                Changed = () => now.Length > 0,
+            });
     }
 
-    void Set(string action, string key, System.Text.Json.Nodes.JsonNode? value) => Keep(action, () => OwnItems.Set(Project, File.Name, key, value));
+    void AddBag(List<InspectorField> fields, OwnItem own, OwnItemEdits edits, OwnItemFacts facts, DumpFolder dump)
+    {
+        string usual = $"With {own.From}";
+        var squares = OwnItemFacter.SquaresFor(dump, own.From);
+        fields.Add(new InspectorField(Bag, "square", "Square", "Where the bag shows it.")
+        {
+            Choices = [("", facts.OwnSquare ? [usual, Alone] : [usual]), ("With another of the game's items", [.. squares.Where(item => item != own.From)])],
+            Get = () => edits.Bag == OwnItemEdits.OwnSquare ? Alone : edits.Bag.Length == 0 ? usual : edits.Bag,
+            Set = value => Set("Change square", OwnItemEdits.BagKey, value.AsString() == usual ? null : value.AsString() == Alone ? OwnItemEdits.OwnSquare : value.AsString()),
+            Revert = () => Set("Change square", OwnItemEdits.BagKey, null),
+            Changed = () => edits.Bag.Length > 0,
+        });
+        string with = edits.Bag.Length > 0 && edits.Bag != OwnItemEdits.OwnSquare ? edits.Bag : own.From;
+        if (edits.Bag == OwnItemEdits.OwnSquare && facts.OwnSquare)
+            fields.Add(Note(Bag, "alone", "Link finds it in Quick Select Items, whatever else he has. It is not on the page of the + menu: only an item that shares a square is."));
+        else if (with != own.From && !squares.Contains(with))
+            fields.Add(Note(Bag, "no_square", $"It cannot be in the square of {with}, so it is in that of {own.From}.", warning: true));
+        else fields.Add(Note(Bag, "shared", $"While Link has {with} too, the square and the button show that one."));
+        Number("buy_price", "Price in a shop", "What a shop asks for it, in rupees, unless the shop says another price.", OwnItemEdits.BuyPriceKey, edits.BuyPrice, facts.BuyPrice, 0, OwnItemEdits.MostPrice);
+        Number("sell_price", "Worth", "What the game's table has as the price Link gets for it.", OwnItemEdits.SellPriceKey, edits.SellPrice, facts.SellPrice, 0, OwnItemEdits.MostPrice);
+        if (facts.Carry is { } carry)
+            Number("carry", "How many he can carry", "How many of what goes in it Link can have.", OwnItemEdits.CarryKey, edits.Carry, carry, 1, OwnItemEdits.MostCarry);
+        else if (facts.CarriedIn.Length > 0)
+            fields.Add(Note(Bag, "carried_in", $"How many Link can carry is said by his {facts.CarriedIn}, and is the same as for {own.From}."));
+        AddRefused(fields, Bag);
+
+        void Number(string name, string label, string tip, string key, int? now, int game, int least, int most) => fields.Add(new InspectorField(Bag, name, label, tip)
+        {
+            Type = Variant.Type.Int, Hint = PropertyHint.Range, HintText = $"{least},{most}",
+            Get = () => now ?? game,
+            Set = value => Set($"Change {label.ToLowerInvariant()}", key, value.AsInt32() is var given && given != game ? given : null),
+            Revert = () => Set($"Change {label.ToLowerInvariant()}", key, null),
+            Changed = () => now is not null,
+        });
+    }
+
+    void AddLook(List<InspectorField> fields, OwnItem own, OwnItemEdits edits, DumpFolder dump)
+    {
+        var (same, others) = OwnActorFacter.Looks(dump, own.From);
+        fields.Add(new InspectorField(Look, "looks_like", "Looks like", $"Another of the game's items, with its colours. One whose skeleton lacks a bone {own.From} moves cannot be, "
+            + "which is looked up as you choose. The editor waits meanwhile.")
+        {
+            Choices = [("", [InGame]), ("The same shape, other colours", same), ("Another shape", others)],
+            Get = () => edits.Look.Model ?? InGame,
+            Set = value =>
+            {
+                string? model = value.AsString() == InGame ? null : value.AsString();
+                if (model is not null && ActorLooks.Fit(dump, own.From, model) is { Fits: false } fit) throw new InvalidOperationException(fit.Lacks(own.From));
+                // (Longshot takes another model or pictures, not both)
+                KeepLook("Change look", model is null ? ActorLook.None : ActorLook.None with { Model = model });
+            },
+            Revert = () => KeepLook("Change look", ActorLook.None),
+            Changed = () => edits.Look.Model is not null,
+        });
+        AddRefused(fields, Look);
+        if (edits.Look.Model is not null) return;
+        var shown = ActorLooks.TexturesOf(dump, own.From).Where(name => ActorLooks.Kind(name) == "colour" || edits.Look.Skin.ContainsKey(name)).ToList();
+        foreach (string texture in shown)
+            fields.Add(new InspectorField(Pictures, ProjectPaths.Safe(texture), texture, $"The picture {texture} of its model. Give it a PNG of yours: it is copied into {OwnItems.Folder}/{own.Id}.")
+            {
+                Type = Variant.Type.Object, Hint = PropertyHint.ResourceType, HintText = nameof(Texture2D),
+                Get = () => (edits.Look.Skin.TryGetValue(texture, out var file) ? OwnActorMaker.Picture($"res://{OwnItems.Folder}/{own.Id}/{file}")
+                    : OwnActorMaker.GamePicture(texture)) is { } picture ? Variant.From(picture) : default,
+                Set = value => Paint(own, texture, Png(value), fromGame: false),
+                Revert = () => KeepLook("Change picture", edits.Look with { Skin = edits.Look.Skin.Where(pair => pair.Key != texture).ToDictionary(StringComparer.Ordinal) }),
+                Changed = () => edits.Look.Skin.ContainsKey(texture),
+            });
+        if (shown.Where(name => !edits.Look.Skin.ContainsKey(name) && OwnActorMaker.GamePicture(name) is not null).ToList() is { Count: > 0 } left)
+            fields.Add(new InspectorField(Pictures, "paint_over", "Paint over the game's picture", "Saves the game's picture as a PNG in the item's folder, to paint "
+                + "over in a program of yours. It is your game's: a mod with it, even painted over, is not to share, and left unchanged it is left out.")
+            {
+                Menu = left,
+                Press = texture =>
+                {
+                    string png = OwnActorMaker.SaveGamePicture(texture);
+                    try { Paint(own, texture, png, fromGame: true); }
+                    finally { System.IO.File.Delete(png); }
+                },
+            });
+        AddRefused(fields, Pictures);
+    }
+
+    static string Png(Variant value) => value.As<Texture2D>()?.ResourcePath is { } path && path.EndsWith(".png", StringComparison.OrdinalIgnoreCase)
+        ? ProjectSettings.GlobalizePath(path) : throw new InvalidOperationException("Give it a PNG file of your project.");
+
+    void Paint(OwnItem own, string texture, string png, bool fromGame)
+    {
+        KeepLook("Change picture", OwnItemEdits.Painted(Project, own.Id, texture, png, fromGame));
+        EditorInterface.Singleton.GetResourceFilesystem().Scan();
+    }
+
+    void KeepLook(string action, ActorLook look) => Set(action, OwnItemEdits.LookKey, OwnItemEdits.LookNode(look));
+
+    void Set(string action, string key, JsonNode? value) => Keep(action, () => OwnItems.Set(Project, File.Name, key, value));
 }

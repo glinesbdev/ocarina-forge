@@ -28,6 +28,9 @@ public static class OwnActorPlaces
         return found;
     }
 
+    /// <summary>The project's scenes in Godot's text form, below its folder.</summary>
+    public static IEnumerable<string> TextScenes(string projectDir) => Files(projectDir, [".tscn"], "").Select(file => Below(projectDir, file));
+
     /// <summary>The project's scenes in Godot's binary form, below its folder (a map's <c>Actors.scn</c>). Only Godot can read those.</summary>
     public static IEnumerable<string> Binary(string projectDir) => Files(projectDir, [".scn"], "").Select(file => Below(projectDir, file));
 

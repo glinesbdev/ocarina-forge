@@ -66,6 +66,7 @@ public sealed class ModFileChangesTests : IDisposable
     [InlineData("mod/characters/Npc_Mido.edit.json", "mod/flows/Npc_Mido.edit.json", "only from mod/characters/")]
     [InlineData("mod/talks/Lost.json", "mod/talks/lost sword.json", "only from mod/talks/")]
     [InlineData("mod/talks/Lost.json", "mod/talks/Found.json", null)]
+    [InlineData("mod/shops/Npc_Zz_Shop.json", "mod/shops/Npc_Zz_Store.json", "the shop Npc_Zz_Shop is as in the game now")]
     [InlineData("looks/Npc_Mido.json", "looks/Npc_Saria.json", null)]
     [InlineData("looks/Npc_Mido.json", "looks/Mido.json", "no actor called Mido")]
     [InlineData("looks/Npc_Mido.json", "looks/old/Npc_Mido.json", "only from looks/")]

@@ -18,6 +18,8 @@
 - [features/prefabs.md](features/prefabs.md): Whole buildings as prefabs.
 - [features/assets-and-props.md](features/assets-and-props.md): The model catalog, the asset library and your own props.
 - [features/your-own-actors.md](features/your-own-actors.md): Characters, enemies and objects of your own, made from the game's.
+- [features/your-own-items.md](features/your-own-items.md): Items of your own, made from the game's, and where Link gets them.
+- [features/shops.md](features/shops.md): What the game's shops sell, prices and stock.
 - [features/actor-parameters-links-rails.md](features/actor-parameters-links-rails.md): What the Inspector shows of a placed actor: contents, parameters, links, rails and walking them.
 - [features/flags.md](features/flags.md): New flags, and which flag shows an actor.
 - [features/conversations-and-dialog.md](features/conversations-and-dialog.md): Changing the game's conversations in the Dialog tab.
@@ -46,6 +48,7 @@
 - [formats/actors-and-parameters.md](formats/actors-and-parameters.md): Actor gameplay parameters and colour variations.
 - [formats/actor-files-and-changes.md](formats/actor-files-and-changes.md): Prop collision, and actor files that other packs hold.
 - [formats/ground-pickups.md](formats/ground-pickups.md): Items lying on the ground.
+- [formats/items-and-shops.md](formats/items-and-shops.md): What makes an item, and a shop's goods, prices, stock and shelves.
 - [formats/flags.md](formats/flags.md): Game data flags, their names, saving and what was seen in game.
 - [formats/event-flows.md](formats/event-flows.md): Event flow files, dialogue calls, balloons and flow patches.
 - [formats/quests.md](formats/quests.md): Quests: their table, their log, what moves one and what a save keeps.

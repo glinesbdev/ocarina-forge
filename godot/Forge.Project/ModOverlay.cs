@@ -145,7 +145,7 @@ public static class ModOverlay
             if (path == ProjectFlags.FileName || path == TextEdits.FileName || path == NewGame.FileName || (parts.Length == 2 && parts[0] == Conversations.Folder
                     && path.EndsWith(Conversations.Suffix, StringComparison.Ordinal)
                     && Conversations.ValidName(parts[1][..^Conversations.Suffix.Length]))) continue;
-            if (OwnTalks.IdOf(path) is not null || OwnQuests.IdOf(path) is not null) continue;
+            if (OwnTalks.IdOf(path) is not null || OwnQuests.IdOf(path) is not null || Shops.IdOf(path) is not null) continue;
             if (path is LongshotManifest.Toml or LongshotManifest.Json)
             {
                 if (path != format)

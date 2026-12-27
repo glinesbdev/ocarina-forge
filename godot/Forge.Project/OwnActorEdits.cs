@@ -6,7 +6,7 @@ namespace OcarinaForge.Project;
 /// What is different of an actor of the author's own beside its name and its conversation (<see cref="OwnActor"/>). A value
 /// that is null, or empty, is as the game's actor has it.
 /// </summary>
-/// <param name="Drops">The actor that falls when it is defeated, or <see cref="Nothing"/>.</param>
+/// <param name="Drops">The actor that falls when it is defeated, an item of the author's own (<c>:MoonDisc</c>), or <see cref="Nothing"/>.</param>
 /// <param name="DropCount">How many fall at once.</param>
 /// <param name="Range">How near the player must be for it to be there.</param>
 /// <param name="Right">The actor in its right hand, or <see cref="Nothing"/>.</param>
@@ -43,7 +43,7 @@ public sealed record OwnActorEdits(int? Health, int? Attack, string Drops, int D
             if (root[key] is not JsonValue value || !value.TryGetValue<string>(out var text)) return null;
             text = text.Trim();
             if (text.Length == 0) return null;
-            if (ActorLooks.ValidName(text)) return text;
+            if (ActorLooks.ValidName(text) || key == DropsKey && OwnItems.IdOf(text) is not null) return text;
             warnings?.Add($"{OwnActors.Folder}/{id}/{OwnActors.File}: \"{key}\" names no actor, so it is left out.");
             return null;
         }

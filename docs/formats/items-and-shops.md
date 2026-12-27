@@ -1,0 +1,56 @@
+# Items and shops
+
+Read from the game's files (2026-12-26).
+What was seen in the game says so.
+
+## Items
+
+**What makes an actor an item of Link's** is a row in `RSDB/PouchActorInfo`, with `PouchTabCategory`, `BuyingPrice`, `SellingPrice` and more, and a place in a list of the bag's page: `ItemArray` (what he uses) or `CollectArray` (what he only has), each a square with one or more `Actor`.
+An item in no square is in the save but not shown.
+`Item_Boomerang`'s row has no prices.
+
+**What it gives** is `PouchActor` in its `PouchContent` component.
+Only some items name themselves there, the boomerang among them: a copy that keeps it gives the game's item.
+What is counted names its bag there too, `SmallBagActor`, and the bag's row says how many fit, `AfterExpansionMaxNum`.
+
+**Its texts** are in `ActorMsg/PouchContent.msbt`: `<name>_Name`, `_Caption`, `_GetMessage` and `_GetCaption`.
+The name is the `ActorName` of its row in `RSDB/ActorInfo`, which is not always the actor: goods and chests' contents have that of what is in them.
+Longshot's notes say that the box around a thing Link gets waits for ever for a text no file has, so an item of a mod always has all four.
+
+**Icons** are 341 x 341.
+
+**In the save** an item is kept by its name, in lists made as the game starts.
+A mod's item needs a place in them, which Longshot adds (`content.patch.flagItem`).
+
+## Shops
+
+**The shopkeeper** has a component `ShopRef`, a file in `Component/ShopParam/`.
+Its `GoodsList` has an entry for each shelf:
+
+| Key | What |
+| --- | --- |
+| `Actor` | The goods, a `Shop_*` actor |
+| `StockNum` | How many there are; -1 is never sold out. Not in every entry |
+| `PriceOffset` | Rupees added to the goods' own price. Not in every entry |
+| `ConditionalPriceOffsetList` | The same while a flag is on, for a price the story changes |
+| `Release` | The flags that put it on sale (`ReleaseGameData`) and take it off (`SoldOutGameData`), each with whether it is looked at |
+| `IsDefaultFocus` | Where the shop begins |
+
+A list whose `$parent` is another shop's says all of its entries again.
+`IsBottleShop` is a shop that fills bottles from a list of its own.
+The mask shop lends its goods, which the story counts.
+
+**Two shopkeepers can be one shop**, as the Kokiri one for both ages (`Npc_Kokiri_001_Shop_Child`), and one can have two: `Npc_Kokiri_001_Shop_Child_ShortStock` stands there until the flag `Meet_DekuTree_IsAfter_Step02_Exp`.
+
+**The goods** are actors with the look of what they sell.
+Their price is `BuyingPrice` in the file their `GameParameterTable` names as `PriceParam`, and in their row of `RSDB/PouchActorInfo`.
+What they give is `PouchActor` of their `PouchContent`, and their `ActorName` in `RSDB/ActorInfo` is what they give: with a name of their own, the shop took the rupees and gave nothing (the first run of 2026-12-25).
+The shop asks for the text `<ActorName>_ShopCaption`, which only things a shop of the game sells have.
+
+**The shelves** are placements in the map's `_Static` file, each with the goods as its actor and its number in `Dynamic.ShopItemIndex` (none is 0).
+The shopkeeper's placement names them by `Links` called `ForSale`, eight for each.
+What stands on the shelf is that placement's actor, and what is bought is the list's: a change of the goods changes both.
+
+**In the save**, `Shop_SoldNum.<shopkeeper>.<number>` counts what was bought of each shelf.
+It stays when the goods are others, so with a stock, what is put in the place of something Link bought can be sold out from the start.
+That it is compared with `StockNum` is how the numbers read, and was not looked for in the game's code.
