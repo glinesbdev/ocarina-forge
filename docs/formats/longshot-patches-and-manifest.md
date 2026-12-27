@@ -78,11 +78,96 @@ Read on 2026-11-30 from `mod-api` `816d23549` (`game/crates/content/src/merge.rs
   Both versions test `patch layer < file's layer`.
 - `romfs/<archive>.zs/<member>` puts one member into that archive, and into every other pack under `Pack/` that carries a member of that path.
   Archives outside `Pack/`, such as `Mals`, are not searched, so a message file goes only into the language named.
-- A `rails` patch holds 2 to 256 points a rail (`patch/parse.rs`, `RAIL_POINTS`).
+- A `rails` patch adds 2 to 256 points a rail (`patch/parse.rs`, `RAIL_POINTS`); for more, see [below](#a-rail-of-more-than-256-points).
   Whether the game itself has a limit is not known.
 - Longshot's `mod check` on a mod with a message file under `romfs/` reports no problems and warns that such a file must never be shared.
 - The map copy Forge wrote for a `mod.json` mod (a grown rail and the walker's reference to it) held the same 552 list entries as Longshot's patch code made from the `mod.toml` export of the same edit.
   No game run has loaded one of Forge's copies.
+
+## A binary patch of a game file (`.lspatch`)
+
+Read on 2026-12-26 and 2026-12-27 from v4.2.0, v4.3.1 and nightly-1947 `79fb28a8`: `docs/modding/lspatch.md`, `game/crates/content/src/binpatch.rs`, `asset_patch.rs` (nightly), `merge.rs`, and `game/crates/api/src/loader/mod.rs`.
+**Seen in the game:** camera files patched this way (nightly-1759), and a model as an alias with a patch over it (2026-12-20).
+**Not seen in the game:** everything else here, and collision (`.bphsc`) by such a patch in particular.
+
+**What it patches.**
+
+- `romfs/<game path>.lspatch` makes the file at that path; a `.zs` in the path stays in the name.
+- For a `.zs` file the difference is of the **decompressed** bytes, for any other of the bytes as they are.
+  Longshot writes the result as a zstd frame of raw blocks into `modcache/files/`.
+- The file must lie directly in the RomFS.
+  One file of a pack (`romfs/<pack>.zs/<member>`) cannot be patched, only the whole pack.
+- It is applied first, onto **the game's own file**, never onto what another mod serves.
+  The length and SHA-256 of the original and of the result are checked at each start.
+  With another original the patch is not applied, the log says so, and the path is served as without it.
+- The result may be up to 256 MiB, and the resource size table is fitted after it.
+
+**What it does beside other mods.**
+
+- The result is the mod's version of the file, as if the mod held it whole.
+  Of a plain file, the mod last in the list wins; archives that several mods have are merged member by member.
+- Typed patches (`patches/*.json`), the mod's own and other mods', go onto the result.
+  A mod lower in the list whose version is whole or an `.lspatch` drops the typed patches of the mods above it.
+- With both the whole file and its `.lspatch` in one mod, the whole file is served, and the log says so.
+
+**Over an alias.**
+`alias({ from, to })` with `romfs/<to>.lspatch` applies the patch to the alias's copy, so the patch is made against the game's file `from`.
+The game need not have a file at `to`: this is how a new map's changed collision needs no whole file.
+Typed patches of `to` apply after it.
+
+**Versions.**
+
+| What | First in |
+| --- | --- |
+| `alias` | nightly-1427 |
+| `.lspatch`, and over an alias | v4.2.0 (nightly-1446, over an alias nightly-1669) |
+| Version 2, with 1 to 16 named sources (feature `content.patch.assetSources`) | nightly-1921; in no stable release |
+
+Forge writes version 1.
+For the collision of a blank map with one room of the Well, version 2 with the Well's file as a second source would save little: 67,139 bytes in place of 83,968.
+
+**A pack or a message archive** is not patched by Forge though it could be, as a whole file:
+
+- From v4.3 a mod's change of a whole pack also goes to the other packs that hold the same members, all of it or nothing.
+- Longshot serves its own PC wording of a text archive (`texts.rs`) only where no mod has a file of its own at that path, and an `.lspatch` of it is one.
+
+**A data file** (`.byml`) is better patched with `ops`.
+Of 32 of the game's files that Forge read and wrote again unchanged, 18 came out byte for byte; the map files (`.bcett.byml`) did not, and an `.lspatch` of one held 38 to 54% of the file.
+
+**Checking one without the game** (nightly-1947's builder, each run on Forge's own patches on 2026-12-27):
+
+- `mod check <folder>` checks the head of each patch.
+- `mod --profile <profile> asset status --mod <folder>` says whether each fits the owner's file.
+  Over an alias it says "no game file", as it does not look at aliases.
+- `mod --profile <profile> asset extract <path> --patch <patch.json> --mod <folder>` writes what a typed patch makes of the owner's file.
+  The `profile.json` must name the game's folder (`"game"`).
+
+## An entry with no name in an `ops` patch
+
+Read from the same sources; the refusal was also seen from nightly-1947's `mod check`.
+
+A path with an empty part is refused, and one refused op refuses the whole patch file.
+So an entry whose key is the empty string cannot be named, such as a map's default start point in `StartPos` (`/<map>//Trans/0`).
+Forge writes such a map's list anew (`PatchDiff.cs`):
+
+1. `add` `/<map>.forge` `from` `/<map>`, a copy of the list put aside.
+2. `set` `/<map>` to the changed entries, the one with no name among them.
+3. `add` `/<map>/<name>` `from` `/<map>.forge/<name>` for each other entry.
+4. `remove` `/<map>.forge`.
+
+`from` is first in v4.3.0; an older Longshot refuses the file.
+Longshot's own code (nightly-1947, `mod asset extract`) made the same values and types of it as the whole table Forge wrote before, with the default start point moved in 45 maps.
+An entry that another mod's patch added to the list before is not copied back, so it is lost.
+
+## A rail of more than 256 points
+
+Read from v4.2.0, v4.3.1 and nightly-1947 (`patch/parse.rs`, `patch/apply.rs`), and tried with nightly-1947's builder outside the game on a rail of 300 points.
+Not seen in the game.
+
+A `rails` `add` is refused with more than 256 points, but a `set` of the rail's `Points` has no such limit, and the types of the points are put right after either.
+So a longer rail is an `add` with its first 256 points and then `{ "op": "set", "hash", "path": "Points", "value": [every point] }`.
+The patch file must stay under 1 MiB.
+The result had the same values and types as the whole file that Forge wrote before.
 
 ## How Longshot applies patches
 

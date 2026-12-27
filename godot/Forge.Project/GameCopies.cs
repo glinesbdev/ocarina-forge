@@ -13,8 +13,9 @@ public sealed record GameCopy(string Path, byte[] Data, string Why);
 
 /// <summary>
 /// The changes to maps that the Longshot reading a mod has no patch for, written into copies of the maps' files: links
-/// and rails for builds from before profiles, and a rail longer than Longshot takes for any build. Longshot applies the
-/// mod's own patches of a file to the mod's copy of it, so everything a patch can say stays a patch.
+/// and rails for builds from before profiles, and a rail too long for a patch file (<see cref="LongRails"/>) for any
+/// build. Longshot applies the mod's own patches of a file to the mod's copy of it, so everything a patch can say stays
+/// a patch.
 /// </summary>
 public static class MapCopies
 {
@@ -82,7 +83,7 @@ public static class MapCopies
         }.Where(part => part is not null));
     }
 
-    static int Points(IReadOnlyDictionary<string, object?> rail) =>
+    internal static int Points(IReadOnlyDictionary<string, object?> rail) =>
         rail.GetValueOrDefault("Points") is IList<object?> points ? points.Count : 0;
 
     /// <summary>Adds a rail in the game's types, or puts it in place of the one of its hash.</summary>

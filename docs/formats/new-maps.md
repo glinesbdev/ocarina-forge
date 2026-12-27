@@ -130,7 +130,8 @@ Facts that matter:
   The grant is saved in `profile.json` (`"granted": ["content.add"]`), and the next start makes them.
 - A mod's patch files apply in the byte order of their paths, folder by folder (`add_patches`, `game/crates/api/src/loader/mod.rs`: each folder's entries sorted by name, depth first), so `patches/00-...` comes before `patches/Banc/...`.
   A `set` of a whole list applied after another patch's `add` to that list (`.../-`) replaces what it added.
-- An asset patch (`.lspatch`) applies only to the game's own file at the same path, so the changed collision file of a new map still ships whole.
+- An asset patch (`.lspatch`) applied only to the game's own file at the same path in that build.
+  From v4.2.0 it also applies to an `alias`'s copy ([how](longshot-patches-and-manifest.md#a-binary-patch-of-a-game-file-lspatch)), so the changed collision file of a new map is a patch now.
 
 **Static layers** (KeroJester's map notes, §80j, §86): a static placement is drawn only through its row in the compound file (not checked here), and one static placement without `SRTHash` hides the whole static layer.
 **The game did not show the second (2026-12-16):** a blank Market's static file held 186 new placements without `SRTHash` (areas, anchors, shutters, water planes, enemies) beside the Well room's, which had a row; the room drew, was solid and its water lowered.

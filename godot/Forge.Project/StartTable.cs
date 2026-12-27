@@ -3,8 +3,8 @@ namespace OcarinaForge.Project;
 /// <summary>
 /// Changes to the game's start point table, <c>Banc/BancBasedResource/StartPos.byml.zs</c>: for each map, each start
 /// point's position and rotation by its name (<c>''</c> for the map's default). The player arrives where the table
-/// says, so a moved or new start point changes it as well as its placement. The table is one whole file: a mod with it
-/// holds a copy of the game's.
+/// says, so a moved or new start point changes it as well as its placement. The export writes the changes as a patch of
+/// the table, which adds up with other mods' (<see cref="NewMapExport"/>).
 /// </summary>
 public sealed class StartTable
 {
@@ -63,7 +63,8 @@ public sealed class StartTable
     public IEnumerable<string> Placed(string map) => _placed.Where(item => item.Map == map).Select(item => item.Name);
 
     /// <summary>Puts the changes in the table. Returns whether anything changed.</summary>
-    public bool Apply(Dictionary<string, object?> root)
+    /// <param name="without">Maps the mod does not have, whose start points stay out of the table.</param>
+    public bool Apply(Dictionary<string, object?> root, IReadOnlySet<string>? without = null)
     {
         bool changed = false;
         foreach (var (map, moves) in _moved)
@@ -84,6 +85,7 @@ public sealed class StartTable
         }
         foreach (var (map, added) in _added)
         {
+            if (without?.Contains(map) == true) continue;
             if (root.GetValueOrDefault(map) is not Dictionary<string, object?> entries)
                 root[map] = entries = new Dictionary<string, object?>(StringComparer.Ordinal);
             foreach (var (name, to) in added)

@@ -130,14 +130,16 @@ Neither was tried in the game.
 
 **Moving an actor with baked collision.**
 With **Move baked collision** on, as it is unless you turn it off (saved as `moveCollision` in `.ocarina/project.json`; from a terminal `--keep-collision` leaves it off for one export), a moved, turned, or resized actor takes its baked collision along.
-Longshot has no patch for that collision, so the mod carries a changed copy of each of the map's collision files that holds the actor, under `romfs/Phive/StaticCompoundBody/`.
+The mod carries a patch of each of the map's collision files that holds the actor, `romfs/Phive/StaticCompoundBody/<map>/<file>.lspatch`, and Longshot v4.2.0 or later makes the changed file on the player's PC from their own copy of the game ([how](../formats/longshot-patches-and-manifest.md#a-binary-patch-of-a-game-file-lspatch)).
+**Preview:** the collision these patches make has not been seen in the game yet; checked outside it, they make byte for byte the files earlier exports held whole.
 Only the actor's transforms in the file and the boxes of its search tree change ([the layout](../formats/collision.md#static-compound-bakes)).
 
-- **Do not share such a mod.**
-  The file is the game's, edited.
-  Longshot's `mod check` warns about it.
-- Longshot serves one mod's copy of a file, the one lower in its list.
-  Two mods that move actors in the same map cannot both keep their collision, and the export warns when another mod beside this one has the file.
+- The mod holds none of the game's files for this, only what changes in them.
+  For a build that reads `mod.json`, which has no such patches, it still holds whole changed files: do not share that one.
+- A patch fits one version of the game's file: the one in your dump.
+  A player whose game has another keeps the game's collision, and Longshot's log says so.
+- Longshot serves one mod's version of such a file, the one lower in its list.
+  Two mods that move actors in the same map cannot both keep their collision, and the export warns when another mod beside this one has the file or a patch of it.
 - A file in your project's `mod/romfs` at the same path wins over Forge's, and Forge leaves alone a file you put in the exported mod yourself.
   Both are warned about.
 - A later export replaces the files Forge wrote and removes the ones no longer needed.
@@ -170,33 +172,61 @@ The export says how many got collision and how many had shapes brought, and name
 A map that places the actor without collision gives a new one none.
 Looking through other maps adds some seconds to an export.
 
-The same warnings about sharing and one mod's copy of a file apply.
+It goes into the same patches, and one mod's version of a file is used here too.
+A shape brought from another map is the game's, and the patch holds it: the export says so.
 With the option off, the export names each copy that goes without.
 Water planes have records of their own in these files, which are not copied.
 
 ## Changes a patch cannot say
 
-With **Use game files where patches cannot** on, as it is unless you turn it off (saved as `romfsFiles` in `.ocarina/project.json`; from a terminal, a project created by this version also takes `--patches-only`), a change that Longshot has no patch for goes into the mod as a changed copy of the game's file, under `romfs/`.
-Everything a patch can say stays a patch, which Longshot applies to the mod's copy ([how](../formats/longshot-patches-and-manifest.md#a-mods-own-files-and-its-patches)).
+With **Use game files where patches cannot** on, as it is unless you turn it off (saved as `romfsFiles` in `.ocarina/project.json`; from a terminal, a project created by this version also takes `--patches-only`), a change that none of Longshot's typed patches can say is made in the game's file itself, under `romfs/`.
+For a current build that file goes into the mod as a patch of the game's (`<file>.lspatch`) wherever Longshot can apply one, and whole where it cannot: the next section lists those.
+Everything a typed patch can say stays one, which Longshot applies to the mod's file ([how](../formats/longshot-patches-and-manifest.md#a-mods-own-files-and-its-patches)).
 
 | Change | Builds | In the mod |
 | --- | --- | --- |
 | Links between actors, and rails | `mod.json` (older builds) | `romfs/Banc/...` with the links and rails in it, and any new actor a link needs |
-| A rail of more than 256 points | All | `romfs/Banc/...` with that rail |
+| A rail of more than 256 points | `mod.json`; others only when it is too long for a patch file of 1 MiB | `romfs/Banc/...` with that rail |
 | Collision of a removed actor | `mod.json` | The map's `.bphsc.zs` files, that collision moved below the map |
 | A line of text over Longshot's limits | All | `romfs/Mals/<archive>/<message file>.msbt` |
 | A line with a tag or brace | `mod.json` | The same |
-| Changed raw bytes, or `NaN` and `Infinity`, in a data file | All | `romfs/<the file>`, or the file inside its pack |
+| Changed raw bytes, or `NaN` and `Infinity`, in a data file | All | `romfs/<the file>.lspatch`, or the whole file inside its pack |
 
-- **Do not share such a mod.**
+For a current build a rail of more than 256 points is a patch, with this option on or off: `patches/01-long-rails/` adds it with its first 256 points and then sets the whole list ([how](../formats/longshot-patches-and-manifest.md#a-rail-of-more-than-256-points)).
+Preview: not seen in the game yet.
+
+- **Do not share a mod that holds a whole file.**
   The files are the game's, edited.
-  The export names each one and what it holds.
+  The export names each one and what it holds, and says apart which files are in the mod as patches.
 - Longshot serves one mod's copy of a file, the one lower in its list.
   A whole file there also replaces the patches of it from mods higher in the list.
   The export warns when another mod beside this one has the file.
 - A file in your project's `mod/romfs` at the same path wins over Forge's, and the export says what is then missing.
 - A text copy is made from your dump's message file.
   Longshot's own PC wording of a line in the same file, if any, is not in it.
+
+### Whole game files in a mod
+
+For a current build of Longshot these are the only files of the game that an export puts in the mod whole.
+
+| File | Why no patch |
+| --- | --- |
+| A file inside a pack: an actor's behaviour tree or parameter file, under `romfs/Pack/...pack.zs/` | Longshot has no patch for one file of a pack. A patch of the whole pack would also replace what other mods change in it. |
+| A message file, under `romfs/Mals/...sarc/` | It is a file inside an archive too. With a patch of the whole archive, Longshot would no longer put its own PC wording in it. |
+| Every file of a new map, with **Share new maps** off | That option decides it: with it on the mod holds [none of them](new-maps.md#new-maps). |
+
+A mod for a build that reads `mod.json` holds all of them whole, as those builds have no such patches.
+
+Your own files in the project's `mod/romfs` go in as they are.
+
+**A patch can still hold much of the game's file.**
+Forge writes some data files in another order than the game does, and the patch then holds the parts that moved.
+When more than a quarter of the file is in the patch, the export names it and says not to share the mod.
+
+**An export over an older one** removes the whole files that the older export wrote and that are patches now.
+A file you put in the exported mod yourself stays, and Longshot reads it, not a patch beside it; the export then leaves its patch out and says so.
+
+### Changes that are not exported
 
 **Still not exported,** because Forge has no writer for the file, with or without this option:
 
@@ -210,7 +240,7 @@ Everything a patch can say stays a patch, which Longshot applies to the mod's co
 
 You can still put such a file you made with another tool in `mod/romfs/`.
 
-None of the copies have been tried in the game.
+None of the copies, whole or as patches, have been tried in the game.
 
 ## How a feature puts something in the mod
 
@@ -234,7 +264,7 @@ A feature is a part: a class with the interface `IModPart` (`Forge.Project/ModPa
 | Changes of the game's actors | `Actors`: all changes of one actor become one `changeActor` |
 | Declarations for Forge's content module | `Manifest = ModOverlay.AddContent(Files, Manifest, text)` |
 | A script | `Manifest = ModOverlay.AddScript(...)`, with the permissions and save flags it needs |
-| Changed copies of the game's files | `Copies`, which is null when the mod is to hold none |
+| Changed copies of the game's files | `Copies`, which is null when the mod is to hold none; the export makes a patch of each one it can (`GameFileChanges`) |
 | A conversation of the mod's own | `Talks`, before the maps, so that a part after them can give it to an actor |
 
 - A part's turn is after the maps unless it says another `Turn`.
