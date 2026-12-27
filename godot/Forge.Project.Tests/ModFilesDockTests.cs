@@ -164,6 +164,48 @@ public sealed class ModFilesDockTests : IDisposable
     }
 
     [GodotFact]
+    public async Task GodotsOwnCopyOfAFileIsNotWrittenOverIt()
+    {
+        Make("""
+            func run():
+            	var files = ["mod/talks/Hello.json", "mod/flows/Test_Talk.edit.json", "mod/characters/Obj_Tree.edit.json", "mod/flags.json", "mod/texts.json",
+            		"looks/Obj_Tree.json", "prefabs/Shed.json", "actors/Sapling/actor.json", "mod/notes/numbers.json"].map(func(path): return "res://" + path)
+            	var held = files.map(func(path): return load(path))
+            	for i in files.size():
+            		expect("%s is no JSON to Godot" % files[i], held[i] is JSON)
+            	await noticed()
+            	# Changed on disk, by Forge or by another program.
+            	for path in files:
+            		write(path, text_of(path) + "\n\n")
+            	await noticed()
+            	for i in files.size():
+            		var text = text_of(files[i])
+            		if files[i] != "res://mod/notes/numbers.json":
+            			expect("Godot has the old text of " + files[i], held[i].get_parsed_text() == text)
+            		# As Godot itself reads a changed file again when its window comes to the front.
+            		ResourceLoader.load(files[i], "", ResourceLoader.CACHE_MODE_REPLACE)
+            		expect("Godot keeps the text now", held[i].get_parsed_text() == "")
+            		EditorInterface.get_inspector().edit(held[i])
+            		await noticed()
+            		expect("%s cannot be saved" % files[i], ResourceSaver.save(held[i]) == OK)
+            		expect("Godot wrote %s in its own form: %s" % [files[i], text_of(files[i])], text_of(files[i]) == text)
+            	# What was edited as text is saved.
+            	held[8].parse("{ \"a\": 2 }", true)
+            	ResourceSaver.save(held[8])
+            	expect("an edited text is not saved", text_of(files[8]) == "{ \"a\": 2 }")
+            	print("FILES the end")
+
+            """);
+        OwnTalks.Save(Project, "Hello", OwnTalk.New());
+        Put("notes/numbers.json", "{ \"a\": 1 }\n");
+
+        string log = await GodotRun.Checks(Project, "FILES");
+
+        Assert.True(Errors(log).Length == 0, string.Join('\n', Errors(log)));
+        Assert.Contains("the end", log);
+    }
+
+    [GodotFact]
     public async Task ChangesFromOutsideWinUnlessSomethingIsTyped()
     {
         Make(Outside);

@@ -21,6 +21,8 @@ A double click or Enter opens a file in the Forge editor it belongs to, and the 
 
 The names are the files' own: a conversation's file ends in `.edit.json`.
 Godot's own rows are not shown in the Inspector for these files, as Godot would write its old copy back over the file.
+The Inspector's own save button writes the copy that Godot holds, so Forge keeps that copy the same as the file.
+Godot writes whole numbers with a point (`1.0`) when it saves a JSON file itself, and Forge reads those too.
 
 ## What is not shown
 
@@ -120,7 +122,9 @@ Seen in Godot 4.7.2:
 - The dock learns of a new file when the editor's window comes to the front.
   `ModFileWatch.cs` looks at the folders every half second and tells it of those files alone.
 - Godot keeps the JSON files it has opened.
-  When one changes on disk, `ModFileWatch.cs` loads it again in place (`CacheMode.Replace`).
+  When one changes on disk, `ModFileWatch.cs` reads the file into the copy that Godot has, text and all.
+  A load in place (`CacheMode.Replace`), or Godot's own when its window comes to the front, leaves the text out, and Godot then writes the file anew from its values: tabs, and `1.0` for 1.
+  So `ModFileWatch.cs` gives the copy shown in the Inspector its text back when it is gone, and `GodotJson.cs` reads what Godot wrote.
 
 Code: `Forge.Project/ModFiles.cs` (what each file is, what is hidden), `ModFileSummary.cs` (the Inspector's words), `ModFileChanges.cs` and `ScriptImports.cs` (renames and deletes), `OpenCopy.cs` (a file that is open while it changes); in `addons/ocarina_forge`, `OcarinaPlugin.Files.cs`, `ModFileInspector.cs`, `ModFileWatch.cs`, `ModFileMoves.cs`, `ModFileMenu.cs` and `files/`.
 Tests: `ModFilesTests.cs`, `ModFileChangesTests.cs`, `ScriptImportsTests.cs`, `OpenCopyTests.cs`, and `ModFilesDockTests.cs`, which uses the dock with the mouse and the keyboard in a headless editor.

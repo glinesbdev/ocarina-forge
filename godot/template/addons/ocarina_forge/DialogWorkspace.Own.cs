@@ -127,6 +127,8 @@ public partial class DialogWorkspace
         CommitEditor();
         CommitText();
         var talk = OwnTalks.Read(_project, id);
+        // (the fields still hold what the one shown before says, which is written: none of it is this one's)
+        _ownTake = null;
         // The game's is put away: what belongs to it does nothing without a flow.
         _flow = null;
         _edit = null;

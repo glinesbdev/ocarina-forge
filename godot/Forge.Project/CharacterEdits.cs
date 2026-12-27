@@ -51,7 +51,7 @@ public static class CharacterEdits
         if (!ValidName(actor) || !System.IO.File.Exists(file)) return (edits, problems);
         try
         {
-            if (JsonNode.Parse(System.IO.File.ReadAllText(file)) is not JsonObject root || root["trees"] is not JsonArray trees)
+            if (JsonNode.Parse(GodotJson.Read(file)) is not JsonObject root || root["trees"] is not JsonArray trees)
                 throw new JsonException("it has no list of trees");
             foreach (var item in trees.OfType<JsonObject>())
             {

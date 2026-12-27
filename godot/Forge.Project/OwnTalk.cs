@@ -122,6 +122,7 @@ public sealed class OwnTalk
     public static OwnTalk Read(string text, string shown)
     {
         OwnTalk? talk;
+        text = GodotJson.Whole(text);
         try
         {
             using (var document = JsonDocument.Parse(text))
