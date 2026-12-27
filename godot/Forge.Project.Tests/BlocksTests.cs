@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using OcarinaForge.Import;
 using OcarinaForge.Project;
 using Xunit;
@@ -546,6 +547,17 @@ public sealed class BlocksTests : IDisposable
     }
 
     static BlockAction Link(string property, string op, string number) => new("link", Name: property, Number: number, Op: op);
+
+    [Fact]
+    public void AnAddedLogLineSuitsTheRulesTrigger()
+    {
+        foreach (var trigger in Blocks.TriggerKinds)
+        {
+            var added = Blocks.NewAction("log", trigger.Kind);
+            Assert.Equal(Blocks.NewRow(trigger.Kind, "", null).Then[0], added);
+            Assert.All(Regex.Matches(added.Text, @"\{(\w+)\}"), hole => Assert.Contains(hole.Groups[1].Value, Blocks.HolesOf(trigger.Kind)));
+        }
+    }
 
     [Fact]
     public void AChangeOfLinkReadsLikeCodeAndAFormatTwoSetIsReadAsOne()

@@ -255,7 +255,7 @@ public partial class BlocksPanel : HSplitContainer
                     break;
             }
             item.Kind.ItemSelected += chosen => Try(() => host.Change(list =>
-                [.. list.Select((entry, idx) => idx == index ? Blocks.NewAction(Blocks.ActionChoices[(int)chosen].Kind) : entry)]));
+                [.. list.Select((entry, idx) => idx == index ? Blocks.NewAction(Blocks.ActionChoices[(int)chosen].Kind, host.Kind) : entry)]));
             // Another value takes other names, changes and amounts: draw the card again. What it is of stays when it is the same kind of thing.
             item.Property.ItemSelected += chosen => Try(() => host.Change(list =>
                 [.. list.Select((entry, idx) =>

@@ -540,7 +540,7 @@ public partial class BlocksPanel : HSplitContainer
         {
             And = Blocks.AddAt(Read(at).And, [], BlockCondition.Of("any", Blocks.NewTest("map"), Blocks.NewTest("map"))),
         }));
-        view.AddAction.Pressed += () => Try(() => ChangeRow(at, r => r with { Then = [.. r.Then, Blocks.NewAction("log")] }));
+        view.AddAction.Pressed += () => Try(() => ChangeRow(at, r => r with { Then = [.. r.Then, Blocks.NewAction("log", r.When.Kind)] }));
         // What the box offers follows the trigger: the game's flags, its maps, or its items.
         if (row.When.Kind == "flag") FlagSuggest.Attach(view.Arg, () => _data.Catalog, () => Try(() => Commit(at)));
         else if (row.When.Kind == "map")

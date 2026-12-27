@@ -31,6 +31,7 @@ Longshot's game compiles `.ts` files itself when it loads them, with no build st
   Longshot's check still passes on the manifest made from the ticked boxes (tested with the real builder).
 - **Check:** set the path of Longshot's **builder** (`longshot-builder.exe`) in **Editor > Editor Settings > Ocarina Forge**, or leave it empty: Forge then looks where Longshot's docs install it (see [Game from a .nup](../builder.md#game-from-a-nup)) and takes the first builder that has the `mod check` command (the launcher's older `Longshot.exe` may not).
   It is one setting for all your projects; one that an earlier Forge kept in a project still counts there while the setting is empty.
+  An export from the command line has no Editor Settings to read: name the builder in the environment variable `LONGSHOT_BUILDER_EXE` there, unless it is where Forge looks.
   If none is found the status lists the places looked in.
   Forge runs only a program whose name has "builder" in it and that is not in a game folder (beside a `romfs` folder): `longshot.exe`, `Longshot.exe` and `longshot-game.exe` can start the game, so they are refused.
   Forge puts the scripts and the manifest it would export into a temporary folder and runs `mod check --output json` on it: the game's compiler reads each module and links it, and Longshot compares the permissions the code uses with those the manifest asks for.

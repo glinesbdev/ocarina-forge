@@ -279,9 +279,10 @@ public static partial class Blocks
         new(new BlockTrigger(kind, arg), new ValueCondition("any", "0"), [],
             [Log(BlockEvents.For(kind).Log)], name);
 
-    public static BlockAction NewAction(string kind) => kind switch
+    /// <summary>A new action of the kind. A log line is one that suits the rule's trigger, as a new rule's is.</summary>
+    public static BlockAction NewAction(string kind, string trigger = "flag") => kind switch
     {
-        "log" => Log("{flag}: {previous} -> {value}"),
+        "log" => Log(BlockEvents.For(trigger).Log),
         "set-flag" => new BlockAction(kind, Name: "", Number: "1"),
         "give-item" or "take-item" => new BlockAction(kind, Name: "Item_Bomb", Number: "1"),
         "spawn" => new BlockAction(kind, Name: "", At: new BlockPlace()),
