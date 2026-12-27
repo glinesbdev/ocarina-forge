@@ -165,8 +165,10 @@ public sealed class NewMapsTests : IDisposable
         Assert.Equal(("add", "Zz01_ForgeWoods_Child", "KokiriForest_Child"),
             ((string?)row["op"], (string?)row["key"], (string?)row["from"]));
         Assert.Equal("Work/Banc/Scene/KokiriForest/Zz01_ForgeWoods_Child.bcett.json", (string?)row["set"]!["BancMain"]);
-        // The start points of its source, under its own name, beside every map's.
-        var table = (Dictionary<string, object?>)Byml.Load(result.Files.Single(file => file.Path == "romfs/" + StartPos).Data)!;
+        // The start points of its source, under its own name, beside every map's: a patch of the table, never a copy.
+        Assert.DoesNotContain("romfs/" + StartPos, paths);
+        var table = (Dictionary<string, object?>)Apply(dump.ReadByml(StartPos), JsonNode.Parse(result.Files.Single(file =>
+            file.Path == $"{NewMapExport.Patches}/{StartPos}.json").Data)!["ops"]!.AsArray())!;
         Assert.Equal(["HyruleField_Child", "KokiriForest_Child", "Zz01_ForgeWoods_Child"], table.Keys);
         Assert.Equal(["", "Forest"], ((Dictionary<string, object?>)table["Zz01_ForgeWoods_Child"]!).Keys);
 
@@ -421,10 +423,12 @@ public sealed class NewMapsTests : IDisposable
         Assert.Contains("Zz01_ForgeWoods_Child_Static", moved);
         // The start point, the exit, its anchors and its trigger moved in the new map's file.
         foreach (string hash in new[] { "a01\"", "e01\"", "e02\"", "e03\"", "e04\"" }) Assert.Contains(hash, moved);
-        string added = Assert.Single(patches, text => text.Contains("\"Arrive\""));
+        string added = Assert.Single(patches, text => text.Contains("\"Arrive\"") && text.Contains("placements"));
         Assert.Contains("Zz01_ForgeWoods_Child", added);
         // Where the player arrives: the new map's moved start, under every name that stood there, and the new one.
-        var table = (Dictionary<string, object?>)Byml.Load(File.ReadAllBytes(Path.Combine(mod, "romfs", StartPos)))!;
+        Assert.False(File.Exists(Path.Combine(mod, "romfs", StartPos)));
+        var table = (Dictionary<string, object?>)Apply(DumpFolder.Open(_dump).ReadByml(StartPos), JsonNode.Parse(
+            File.ReadAllText(Path.Combine(mod, NewMapExport.Patches, StartPos + ".json")))!["ops"]!.AsArray())!;
         float[] Trans(string map, string name) => [.. ((List<object?>)((Dictionary<string, object?>)
             ((Dictionary<string, object?>)table[map]!)[name]!)["Trans"]!).Select(Convert.ToSingle)];
         Assert.Equal([20f, 0, 20], Trans("Zz01_ForgeWoods_Child", ""));
@@ -499,7 +503,9 @@ public sealed class NewMapsTests : IDisposable
         string log = await GodotRun.Passes(project, "--", "--export-longshot", mods, "--mod-id", "local/blank");
 
         string romfs = Path.Combine(mods, "blank", "romfs");
-        var table = (Dictionary<string, object?>)((Dictionary<string, object?>)Byml.Load(File.ReadAllBytes(Path.Combine(romfs, StartPos)))!)[entry.Name]!;
+        Assert.False(File.Exists(Path.Combine(romfs, StartPos)));
+        var ops = JsonNode.Parse(File.ReadAllText(Path.Combine(mods, "blank", NewMapExport.Patches, StartPos + ".json")))!["ops"]!.AsArray();
+        var table = (Dictionary<string, object?>)((Dictionary<string, object?>)Apply(DumpFolder.Open(_dump).ReadByml(StartPos), ops)!)[entry.Name]!;
         float X(string name) => Convert.ToSingle(((List<object?>)((Dictionary<string, object?>)table[name]!)["Trans"]!)[0]);
         Assert.Equal((3f, 71f, 5f), (X("Spot"), X("Way"), X("Mine")));
         Assert.DoesNotContain("No name", table.Keys);
@@ -695,6 +701,33 @@ public sealed class NewMapsTests : IDisposable
         Assert.StartsWith("sound({});", module);
         Assert.Contains("import { alias } from \"longshot/content\";", module);
         Assert.Contains($"[\"{Bank}\", \"Banc/KokiriForest/Zz02_Empty_Child_Static.bcett.byml\"],", module);
+    }
+
+    [Fact]
+    public void ASharedNewMapsGrownCollisionIsMadeFromTheGamesOnThePlayersPc()
+    {
+        const string source = "Phive/StaticCompoundBody/KokiriForest/KokiriForest_Child.bphsc";
+        const string own = "Phive/StaticCompoundBody/KokiriForest/Zz01_ForgeWoods_Child.bphsc";
+        Game(source, [1, 2, 3]);
+        var request = new ProjectRequest
+        {
+            Dump = _dump,
+            NewMaps = [new NewMapEntry { Name = "Zz01_ForgeWoods_Child", Label = "Forge Woods", From = "KokiriForest_Child" }],
+        };
+        var dump = NewMaps.Open(request);
+        var warnings = new List<string>();
+
+        // The export grew it: the game's file is named for it, and the patch goes over that (GameFileChanges).
+        var result = NewMapExport.Collect(dump, request, allowed: true, ["romfs/" + own], warnings, share: true, made: ["romfs/" + own]);
+        Assert.Contains((source, own), result.Aliases);
+        Assert.DoesNotContain(result.Files, file => file.Path.StartsWith("romfs/", StringComparison.Ordinal));
+        Assert.Contains("changed by patches. It holds none of the game's files.", warnings[0]);
+
+        // One of the author's own is theirs: nothing is served in its place.
+        warnings.Clear();
+        result = NewMapExport.Collect(dump, request, allowed: true, ["romfs/" + own], warnings, share: true);
+        Assert.DoesNotContain((source, own), result.Aliases);
+        Assert.Contains($"1 is your own, from mod/romfs: {own}.", warnings[0]);
     }
 
     [Fact]
@@ -956,20 +989,23 @@ public sealed class NewMapsTests : IDisposable
         Assert.Empty(PatchDiff.Ops(after, after));
     }
 
-    /// <summary>Longshot's ops, as its files.md says: a path from the root, a dictionary's key or a list's index.</summary>
-    static object? Apply(object? root, JsonArray ops)
+    /// <summary>
+    /// Longshot's ops, as its files.md says: a path from the root, a dictionary's key or a list's index. A path with an
+    /// empty part is refused.
+    /// </summary>
+    internal static object? Apply(object? root, JsonArray ops)
     {
         foreach (var op in ops)
         {
-            string[] parts = ((string)op!["path"]!).TrimStart('/').Split('/')
-                .Select(part => part.Replace("~1", "/").Replace("~0", "~")).ToArray();
-            object? parent = root;
-            foreach (string part in parts[..^1])
-                parent = parent is Dictionary<string, object?> map ? map[part] : ((List<object?>)parent!)[int.Parse(part)];
+            string[] parts = Parts((string)op!["path"]!);
+            object? parent = At(parts[..^1]);
             string last = parts[^1];
-            object? value = op["value"] is { } json ? FromJson(json, (string?)op["type"]) : null;
+            object? value = op["value"] is { } json ? FromJson(json, (string?)op["type"])
+                : (string?)op["from"] is { } from ? Byml.Load(BymlWriter.Dump(At(Parts(from))!)) : null;
             switch ((string)op["op"]!, parent)
             {
+                case ("add", Dictionary<string, object?> map) when map.ContainsKey(last):
+                    throw new InvalidOperationException($"{op["path"]} is there already");
                 case ("remove", Dictionary<string, object?> map): map.Remove(last); break;
                 case ("remove", List<object?> list): list.RemoveAt(int.Parse(last)); break;
                 case (_, Dictionary<string, object?> map): map[last] = value; break;
@@ -978,6 +1014,20 @@ public sealed class NewMapsTests : IDisposable
             }
         }
         return root;
+
+        object? At(string[] parts)
+        {
+            object? at = root;
+            foreach (string part in parts)
+                at = at is Dictionary<string, object?> map ? map[part] : ((List<object?>)at!)[int.Parse(part)];
+            return at;
+        }
+
+        static string[] Parts(string path)
+        {
+            string[] parts = path[1..].Split('/').Select(part => part.Replace("~1", "/").Replace("~0", "~")).ToArray();
+            return parts.All(part => part.Length > 0) ? parts : throw new InvalidOperationException($"{path} has an empty part");
+        }
     }
 
     static object? FromJson(JsonNode node, string? type) => node switch

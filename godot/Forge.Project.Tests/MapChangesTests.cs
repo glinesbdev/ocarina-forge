@@ -456,14 +456,17 @@ public sealed class MapChangesTests
             // The moved actor's baked collision goes with it, without being asked.
             string bakedPath = Path.Combine(mods, "changes", "romfs", "Phive", "StaticCompoundBody", "KokiriForest",
                 "KokiriForest_Child.Nin_Ounce_NVN2.bphsc");
-            var taken = File.ReadAllBytes(bakedPath);
+            Assert.False(File.Exists(bakedPath));
+            bakedPath += ".lspatch";
+            var taken = LsPatch.Apply(bake, File.ReadAllBytes(bakedPath));
             Assert.Equal([1f, 0, 9], CompoundFixture.Position(taken, 0));
             Assert.Equal([3f, 0, 0], CompoundFixture.Position(taken, 1));
             // A copy of it goes without unless that is asked for.
             Assert.Equal(bake.Length, taken.Length);
             Assert.Contains("so the copy has none. Turn on \"Copy baked collision\"", log);
             Assert.Contains("Moved the baked collision of 1 actor.", log);
-            Assert.Contains("do not share this mod", log);
+            Assert.Contains("Changed files of the game are in the mod as patches", log);
+            Assert.DoesNotContain("do not share this mod", log);
             Assert.DoesNotContain("stays where it was", log);
             var added = Assert.Single(main, op => op.GetProperty("op").GetString() == "add");
             Assert.False(added.GetProperty("value").TryGetProperty("SRTHash", out _));
@@ -557,7 +560,7 @@ public sealed class MapChangesTests
             var twice = Assert.Single(Ops("", "placements"), op => op.GetProperty("op").GetString() == "add");
             ulong copy = Convert.ToUInt64(twice.GetProperty("hash").GetString(), 16);
             Assert.Equal((uint)copy, twice.GetProperty("value").GetProperty("SRTHash").GetUInt32());
-            var grown = CompoundFixture.Read(File.ReadAllBytes(bakedPath));
+            var grown = CompoundFixture.Read(LsPatch.Apply(bake, File.ReadAllBytes(bakedPath)));
             Assert.Equal((uint)copy, grown.SrtHashes[copy]);
             // Where the actor stood when it was copied, though the one copied has moved since.
             Assert.Equal([1f, 0, 0], Assert.Single(grown.Bodies[copy]).Position);
