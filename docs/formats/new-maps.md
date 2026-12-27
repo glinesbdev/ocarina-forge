@@ -33,14 +33,18 @@ So a blank map keeps, for each exit, its anchors, that anchor and the group with
 With them kept, and the exit and its area moved into a Well room in a blank Market, walking into the area led to Hyrule Castle (owner, 2026-12-15, Longshot `main` 4c0213675 test build).
 
 **Every exit of the game** (read on the dump, 2026-12-26): 161 placements, all in `_Static` files, each naming a map for both ages and a start point.
-151 are in a group of that logic file, whose two `References` are the area and then the exit, each with `Id` and `Path` the same: the actor's name and the last four hex digits of its hash.
+151 are in a group of that logic file, whose two `References` are the area and then the exit, with `Id` and `Path` always `Area_6674` and `FieldAndDungeonEntranceEventRequestActor_57cf`.
+Those are fixed names, not made from the placements' hashes: they are written in the logic file itself (`Logic/Common_FieldDungeonEntranceSet_bad1.logic.module.ainb`), which finds its two placements by them.
+With names made from the new placements' hashes instead, walking into the area did nothing (owner, 2026-12-26, `nightly-1947`).
 The same pair is in the map's `SimultaneousGroups` and `FarDeleteGroups`, which hold hashes alone.
 The other ten, in `FinalBattleField` and four Dream World stages, are in no such group and have no area.
 Seen from the exit, which looks into the map, the middle values are: the area 13 metres lower and 3.25 behind, 5 × 4 × 4.5 in size; `FieldDungeonEntranceGo` 4.3 behind the area; `HorsePos` 8.25 before it; the start point 9.9 before it, all three on the ground.
 51 have no `ChangeBancBeforehandAnchor`, so an exit can do without.
 Doors, shops, houses, grottos and holes use none of this: they change no map.
-Forge's new exits are written so; in Kokiri Forest, with the patches applied by the builder of `nightly-1947`, a new exit had the same keys, links, group and list entries as the map's own (2026-12-26; not walked through in the game yet).
-Only `SRTHash` differs: the game's placements have it, and new ones get none.
+Forge's new exits are written so; in Kokiri Forest, with the patches applied by the builder of `nightly-1947`, a new exit had the same keys, links and list entries as the map's own (2026-12-26; not walked through in the game yet).
+What differs: the game's placements have `SRTHash` and `Phive/Placement/ID`, and new ones get neither.
+All 4,820 `Area` placements of the game that were counted, exits' boxes among them, also have a row in the map's collision file that says they have no body, and new ones have no row.
+An `Area` makes its own sensor from its pack (`Phive/RigidBodySensorParam/Area`), as a pot does, and new pots work without a row.
 
 **Changed like any map.**
 In the copy: added `Obj_Pot_A_01` placements drew and broke; unbaked mushrooms removed were gone; a removed baked piece (`Land_LostWood_WoodTunnel_A_01`) **stopped being drawn**, the cliff behind it showing (so the lighting bake does not draw pieces of itself), its collision staying in the tile; an added copy of a baked piece (`Land_Kokiri_Rock_B_01`) drew only without `Bakeable` (with it, nothing showed), had no collision, and was solid once `BakedCollisionCopy` gave it the original's body in the copied tile.
@@ -100,7 +104,7 @@ Such a map is all placed pieces.
 
 **Sinking a whole tile.**
 Moving every instance of a compound down by one distance and every box of its search tree by the same keeps the file valid: no box changes size, so no node needs another.
-Forge's `CompoundFile.Sink` does this for a blank map (10 km down), but for the bodies of the placements the map keeps: an area such as an exit takes its trigger from its body (KeroJester's map notes: music zones' areas did not play on new maps for this reason).
+Forge's `CompoundFile.Sink` does this for a blank map (10 km down), but for the bodies of the placements the map keeps: KeroJester's map notes say an area takes its trigger from its body, as music zones' areas did not play on new maps, but no `Area` of the game has a body there (**Every exit of the game**).
 With some bodies kept, the sunk instances' leaf boxes move and every inner node is made again from its children.
 Played on 2026-12-14 (below): a blank Market with its bodies 10 km down, outside the ±1000 m world box, plays.
 A piece of the source map placed in its blank map again (a prefab of Market in a blank Market) takes its own sunk bodies, moved to where it now stands: bringing them from the game's file instead failed for `Land_HrlCity_Shop_Inside_C`, whose `hknpConvexShape` shares its data with others, and the shop had no floor (owner, 2026-12-15).

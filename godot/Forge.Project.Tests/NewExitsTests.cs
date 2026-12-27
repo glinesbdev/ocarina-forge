@@ -88,7 +88,10 @@ public sealed class NewExitsTests : IDisposable
 
         var group = Assert.Single(Of(Full).Groups);
         Assert.False(group.Creates);
-        Assert.Equal([parts[3].Hash, hash], Entries(group.Group["References"]).Select(member => Number(member["Reference"])));
+        // The logic file finds the two by these names, so they are the same for every exit and are not made from its hashes.
+        Assert.Equal([("Area_6674", "Area_6674", parts[3].Hash),
+            ("FieldAndDungeonEntranceEventRequestActor_57cf", "FieldAndDungeonEntranceEventRequestActor_57cf", hash)],
+            Entries(group.Group["References"]).Select(member => (member["Id"], member["Path"], Number(member["Reference"]))));
         Assert.Equal(["SimultaneousGroups", "FarDeleteGroups"], Of(Full).Lists.Select(list => list.Key));
         Assert.All(Of(Full).Lists, list =>
         {

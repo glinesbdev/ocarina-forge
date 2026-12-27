@@ -42,6 +42,12 @@ public sealed class NewExits(DumpFolder dump, string modId, ICollection<string> 
     const string Module = "Common_FieldDungeonEntranceSet_bad1";
     const string Logic = $"Logic/Module/Common_FieldDungeonEntranceSet/{Module}.logic.module.ain";
 
+    /// <summary>
+    /// The names the logic finds its two placements by. They are written in the logic file itself, so every exit's group
+    /// uses them, whatever its placements' hashes: with any others the exit does nothing (seen in the game, 2026-12-26).
+    /// </summary>
+    public const string BoxId = "Area_6674", ExitId = "FieldAndDungeonEntranceEventRequestActor_57cf";
+
     readonly List<(string Bank, string Path, ulong Box, ulong Exit)> _pairs = [];
 
     /// <summary>Every placement added for an exit.</summary>
@@ -133,7 +139,7 @@ public sealed class NewExits(DumpFolder dump, string modId, ICollection<string> 
                 {
                     ["Hash"] = new BymlU64(hash),
                     ["Logic"] = Logic,
-                    ["References"] = new List<object?> { Member(MapGroups.TriggerActor, box), Member(Actor, exit) },
+                    ["References"] = new List<object?> { Member(BoxId, box), Member(ExitId, exit) },
                 }, root?.ContainsKey("AiGroups") != true && change.Groups.Count == 0));
                 foreach (string key in new[] { "SimultaneousGroups", "FarDeleteGroups" })
                     change.Lists.Add(new ListAddition(key, [box, exit],
@@ -141,11 +147,7 @@ public sealed class NewExits(DumpFolder dump, string modId, ICollection<string> 
             }
         }
 
-        // A member is named by its actor and four digits, which are its own within the group and say nothing else.
-        static Dictionary<string, object?> Member(string actor, ulong hash)
-        {
-            string id = $"{actor}_{hash & 0xffff:x4}";
-            return new(StringComparer.Ordinal) { ["Id"] = id, ["Path"] = id, ["Reference"] = new BymlU64(hash) };
-        }
+        static Dictionary<string, object?> Member(string id, ulong hash) =>
+            new(StringComparer.Ordinal) { ["Id"] = id, ["Path"] = id, ["Reference"] = new BymlU64(hash) };
     }
 }
