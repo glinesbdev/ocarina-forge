@@ -16,7 +16,7 @@ What a shopkeeper of the game sells, what it costs and how many there are, chang
 | **Sells** | Goods of any of the game's shops, one of your items, or an item no shop of the game sells |
 | **Price** | What it costs here, 1 to 999 rupees |
 | **Never sold out** | There are always more of it |
-| **Stock** | How many Link can buy before it is sold out |
+| **Stock** | How many Link can buy before it is sold out. "Not said" is where the game's list gives no number |
 | **The shop says** | For what no shop of the game sells: what is read of it on the shelf. Empty, it is the item's name and description |
 
 Each shows the game's until you change it, can be undone, and has an arrow that puts the game's back.

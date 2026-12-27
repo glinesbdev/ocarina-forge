@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json.Nodes;
 using Godot;
 using OcarinaForge.Import;
@@ -89,9 +90,23 @@ internal static class ShopRows
             Revert = () => Set("Change stock", Shops.Stock, null),
             Changed = () => now.Stock is not null && (now.Stock == Shops.Always) != (was.Stock == Shops.Always),
         });
-        if (stock != Shops.Always)
+        if (was.Stock is null && stock != Shops.Always)
         {
-            fields.Add(new InspectorField(section, "stock", "Stock", "How many Link can buy before it is sold out." + (was.Stock is null ? " The game's list does not say it here." : ""))
+            // (a number box would say 0, which reads as sold out)
+            fields.Add(new InspectorField(section, "stock", "Stock", "How many Link can buy before it is sold out. The game's list does not say it here. Empty leaves it so.")
+            {
+                Hint = PropertyHint.PlaceholderText, HintText = "Not said",
+                Get = () => now.Stock?.ToString(CultureInfo.InvariantCulture) ?? "",
+                Set = value => Set("Change stock", Shops.Stock, value.AsString().Trim() is not { Length: > 0 } text ? null
+                    : int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out int count) && count <= Shops.MostStock ? count
+                    : throw new InvalidOperationException($"A stock is a number from 0 to {Shops.MostStock}.")),
+                Revert = () => Set("Change stock", Shops.Stock, null),
+                Changed = () => now.Stock is not null,
+            });
+        }
+        else if (stock != Shops.Always)
+        {
+            fields.Add(new InspectorField(section, "stock", "Stock", "How many Link can buy before it is sold out.")
             {
                 Type = Variant.Type.Int, Hint = PropertyHint.Range, HintText = $"0,{Shops.MostStock}",
                 Get = () => stock ?? 0,
