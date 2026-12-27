@@ -25,7 +25,7 @@ public static class Arrivals
     }
 
     /// <summary>Adds an exit to receive Link to each start point that the project makes an arrival and that has none.</summary>
-    /// <param name="leads">Where the project's exits lead: the map, and the start point in it.</param>
+    /// <param name="leads">Where the project's exits lead, and what else it makes an arrival: the map, and the start point in it.</param>
     /// <param name="touched">Maps where a start point or an exit was moved.</param>
     /// <param name="boxes">The boxes of the project's new exits, by the file each is in and the exit's node.</param>
     /// <param name="edits">The placements that are moved, by file.</param>

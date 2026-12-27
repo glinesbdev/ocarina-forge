@@ -11,16 +11,28 @@ public sealed class NewExitChoices
     readonly DumpFolder _dump;
     readonly HashSet<string> _game;
     readonly Dictionary<string, string> _own;
+    readonly HashSet<string> _blank;
     readonly Dictionary<string, IReadOnlySet<string>> _starts = new(StringComparer.Ordinal);
     IReadOnlyList<string>? _arrivals;
 
     /// <param name="own">The project's new maps.</param>
-    public NewExitChoices(DumpFolder dump, IEnumerable<NewMapEntry> own)
+    public NewExitChoices(DumpFolder dump, IReadOnlyCollection<NewMapEntry> own)
     {
         _dump = dump;
         _own = own.ToDictionary(entry => entry.Name, entry => entry.From, StringComparer.Ordinal);
+        _blank = own.Where(entry => entry.Blank).Select(entry => entry.Name).ToHashSet(StringComparer.Ordinal);
         _game = GameMapTable.Names(dump).Where(name => !_own.ContainsKey(name)).ToHashSet(StringComparer.Ordinal);
     }
+
+    /// <summary>The ages Link can leave a map at. The game has many a map once for each, and he is in one of them at its age alone.</summary>
+    public static IReadOnlyList<string> Ages(string map)
+    {
+        var parts = map.Split('_');
+        return parts.Contains("Child") ? ["child"] : parts.Contains("Adult") ? ["adult"] : ["child", "adult"];
+    }
+
+    /// <summary>The project's map of this name that has only what the author places, by the game's map it was made from. Null for any other.</summary>
+    public string? BlankFrom(string map) => _blank.Contains(map) ? _own[map] : null;
 
     /// <summary>The maps an exit can lead to for Link as a child or as an adult, by heading.</summary>
     /// <param name="age"><c>child</c> or <c>adult</c>: a map of the other age alone is left out.</param>
@@ -39,7 +51,7 @@ public sealed class NewExitChoices
     }
 
     /// <summary>The names of a map's start points, the project's added ones too.</summary>
-    /// <param name="added">The start points the project adds, by map.</param>
+    /// <param name="added">The start points the author placed, by map.</param>
     public IReadOnlySet<string> StartPoints(string map, Func<string, IEnumerable<string>>? added = null)
     {
         if (!_starts.TryGetValue(map, out var found))
@@ -87,13 +99,15 @@ public sealed class NewExitChoices
 
     /// <summary>What is wrong with where an exit leads, a sentence each.</summary>
     /// <param name="settings">The exit's settings.</param>
-    public IReadOnlyList<string> Problems(IReadOnlyDictionary<string, object?> settings,
-        Func<string, IEnumerable<string>>? added = null)
+    /// <param name="from">The map the exit is in, which says at what age Link leaves by it (<see cref="Ages"/>).</param>
+    /// <param name="placed">The start points the author placed, by map: those added, and those moved.</param>
+    public IReadOnlyList<string> Problems(IReadOnlyDictionary<string, object?> settings, string from,
+        Func<string, IEnumerable<string>>? placed = null)
     {
         var problems = new List<string>();
         string start = Text(NewExits.StartPoint);
         var maps = new[] { (Key: NewExits.ChildMap, Age: "child"), (Key: NewExits.AdultMap, Age: "adult") }
-            .Select(item => (Map: Text(item.Key), item.Age)).ToList();
+            .Where(item => Ages(from).Contains(item.Age)).Select(item => (Map: Text(item.Key), item.Age)).ToList();
         foreach (var (map, age) in maps)
         {
             if (map.Length == 0) problems.Add($"It leads nowhere for Link as {(age == "child" ? "a child" : "an adult")}.");
@@ -103,9 +117,12 @@ public sealed class NewExitChoices
         }
         foreach (string map in maps.Select(item => item.Map).Where(map => _game.Contains(map) || _own.ContainsKey(map)).Distinct())
         {
-            var names = StartPoints(map, added);
+            var names = StartPoints(map, placed);
             if (start.Length == 0) problems.Add($"No start point is chosen in {map}, so where Link arrives there is not known.");
             else if (names.Count > 0 && !names.Contains(start)) problems.Add($"{map} has no start point named {start}.");
+            else if (BlankFrom(map) is { } shell && placed?.Invoke(map).Contains(start) != true)
+                problems.Add($"{start} in {map} is still where {shell} had it, and nothing is built there unless you did. "
+                    + "Add one where Link should stand (Add start point in the OcarinaForge dock), and choose that.");
         }
         return problems;
 

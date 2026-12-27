@@ -86,7 +86,7 @@ public partial class ActorSettings
         if (facts.Person) AddHands(fields, own, facts, edits, dump);
         if (facts.Schedules is not null) AddTalk(fields, own);
         for (int at = 0; at < notes.Count; at++) fields.Add(Note(Yours, $"unread_{at}", notes[at], warning: true));
-        fields.Add(Note(Yours, "preview", "Preview: not seen in the game yet. Drag its scene from FileSystem into a map to place it."));
+        fields.Add(Note(Yours, "place", "Drag its scene from FileSystem into a map to place it."));
 
         void Number(string section, string name, string label, string tip, string key, int? now, int? game, int least, int most, string more = "")
         {

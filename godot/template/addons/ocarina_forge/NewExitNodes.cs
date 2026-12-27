@@ -9,9 +9,10 @@ namespace OcarinaForge.Generated;
 internal sealed class NewExitNodes(DumpFolder dump, ProjectRequest request, string modId, StartTable starts, List<string> warnings)
 {
     readonly NewExits _exits = new(dump, modId, warnings);
-    readonly List<(string Path, IReadOnlyDictionary<string, object?> Settings, IReadOnlyDictionary<string, object?>? Had)> _leads = [];
+    readonly List<(string Path, string From, IReadOnlyDictionary<string, object?> Settings, IReadOnlyDictionary<string, object?>? Had)> _leads = [];
     readonly HashSet<(string Bank, string Name)> _names = [];
     readonly HashSet<string> _moved = new(StringComparer.Ordinal);
+    readonly List<(string Map, string Start)> _arrivals = [];
 
     public IReadOnlySet<ulong> Hashes => _exits.Hashes;
 
@@ -55,19 +56,23 @@ internal sealed class NewExitNodes(DumpFolder dump, ProjectRequest request, stri
             return;
         }
         if (_exits.Add(target, new NewExit(marker.Path, name, settings, pose, box, anchors), used, additions) != 0)
-            _leads.Add((marker.Path, settings, null));
+            _leads.Add((marker.Path, StartTable.MapOf(target), settings, null));
     }
 
     /// <summary>One of the game's exits was given other settings.</summary>
     /// <param name="original">It as the game has it: what is wrong with that already is not said.</param>
-    public void Changed(Node node, ActorPlacement original, string age, string path)
+    /// <param name="target">The file it is in.</param>
+    public void Changed(Node node, ActorPlacement original, string target, string age, string path)
     {
         // (its problems were said as it was read)
-        if (MapEdits.Parameters(node, age, path, []) is { } settings) _leads.Add((path, settings, PlacementParameters.Of(original)));
+        if (MapEdits.Parameters(node, age, path, []) is { } settings) _leads.Add((path, StartTable.MapOf(target), settings, PlacementParameters.Of(original)));
     }
 
     /// <summary>One of the game's exits or start points of a map was moved.</summary>
     public void Moved(string map) => _moved.Add(map);
+
+    /// <summary>A start point the author added in the place of the map's own of the same name.</summary>
+    public void Arrival(string map, string name) => _arrivals.Add((map, name));
 
     /// <summary>Adds the exits that receive Link at the project's start points (<see cref="Arrivals"/>).</summary>
     /// <param name="newMaps">Whether the mod has the project's new maps.</param>
@@ -75,8 +80,9 @@ internal sealed class NewExitNodes(DumpFolder dump, ProjectRequest request, stri
         Dictionary<string, List<PlacementAddition>> additions, HashSet<ulong> used, bool newMaps)
     {
         var left = newMaps ? [] : request.NewMaps.Select(entry => entry.Name).ToHashSet(StringComparer.Ordinal);
-        var leads = _leads.SelectMany(lead => new[] { NewExits.ChildMap, NewExits.AdultMap }.Select(key =>
-            (Map: Text(lead.Settings, key), Start: Text(lead.Settings, NewExits.StartPoint))));
+        var leads = _leads.SelectMany(lead => NewExitChoices.Ages(lead.From).Select(age =>
+            (Map: Text(lead.Settings, age == "child" ? NewExits.ChildMap : NewExits.AdultMap), Start: Text(lead.Settings, NewExits.StartPoint))))
+            .Concat(_arrivals);
         _exits.Hashes.UnionWith(Arrivals.Add(dump, modId, leads.Where(lead => !left.Contains(lead.Map)),
             _moved.Where(map => !left.Contains(map)), [.. _exits.Boxes.Where(box => !left.Contains(StartTable.MapOf(box.Bank)))],
             edits, additions, changes.Banks, used, warnings));
@@ -92,9 +98,9 @@ internal sealed class NewExitNodes(DumpFolder dump, ProjectRequest request, stri
         _exits.Finish(changes.Bank);
         if (_leads.Count == 0) return;
         var choices = new NewExitChoices(dump, request.NewMaps);
-        foreach (var (path, settings, had) in _leads)
-            warnings.AddRange(choices.Problems(settings, starts.Added)
-                .Except(had is null ? [] : choices.Problems(had, starts.Added)).Select(problem => $"{path}: {problem}"));
+        foreach (var (path, from, settings, had) in _leads)
+            warnings.AddRange(choices.Problems(settings, from, starts.Placed)
+                .Except(had is null ? [] : choices.Problems(had, from, starts.Placed)).Select(problem => $"{path}: {problem}"));
     }
 
     ExitPose? Pose(LongshotExport.Marker marker)

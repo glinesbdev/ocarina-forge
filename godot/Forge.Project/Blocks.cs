@@ -235,10 +235,10 @@ public static partial class Blocks
 
     /// <summary>
     /// The export's lines for the blocks that use what no game run has confirmed: one line naming each such rule and what
-    /// in it, so the build output says it as the panel's badges do. Rules that are not complete are left out of the code
-    /// and are not named here.
+    /// in it, so the build output says it as the panel's badges do, and what the panel says under the code. Rules that are
+    /// not complete are left out of the code and are not named here.
     /// </summary>
-    public static void ExportWarnings(string projectDir, ICollection<string> warnings)
+    public static void ExportWarnings(string projectDir, List<string> warnings)
     {
         BlockFile file;
         try { file = Read(projectDir); }
@@ -260,6 +260,8 @@ public static partial class Blocks
         if (said.Count > 0)
             warnings.Add("Blocks: these rules use what no game run has confirmed yet, so they may not work as their words say: "
                 + string.Join("; ", said) + ".");
+        // (what the panel says under the code: a rule that starts a conversation the mod has not got, and the like)
+        warnings.AddRange(Compile(file.Rows, file.AllRules, BlockProject.Of(projectDir)).Warnings.Select(note => $"Blocks: {note}"));
     }
 
     public static BlockAction Log(string text) => new("log", Text: text);

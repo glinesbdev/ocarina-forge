@@ -19,6 +19,7 @@ To change what the game's own conversations say instead, see [Conversations and 
 4. Press the **+** where something should come, and choose what.
 
 **Your conversations** on the left lists them, before the game's.
+One whose file cannot be read has a red mark there, and its tooltip says why: it is not in the mod until that is put right.
 A double click on the file opens it there too.
 
 | Step | What it does |

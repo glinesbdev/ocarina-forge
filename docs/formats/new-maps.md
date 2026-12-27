@@ -55,6 +55,7 @@ Every arrival of the game's own exits has one: 309 of 309, counting each exit on
 It is most often the exit that leads back, 14 metres from its start point in the middle case and 25 at most.
 Where no way leads back the game places one bare, in the `_Dynamic` file, 5 metres above the start point: a `Name`, `Dynamic/IsNoDisplayMapIcon`, and no destination, link, group or area (`FinalBattleField_Entrance`).
 Of the 370 named start points in the game's table 225 have no exit of their name, and no exit leads to them: events take Link there, and the one looked at names a starter itself (`SubEvent_AllBossBattle`, `DreamRematch` in the boss stages).
+A name can have more than one placement: `Market_Child` has two `StartPos` named `EntrancePos`, 90 metres apart, and its row in the table is the second (read on the dump, 2026-12-26).
 Forge adds such a bare exit for each start point that a project adds, for each that one of its exits leads to and that has none, and for one whose exit was taken out (`Arrivals`).
 With them the same map showed, and Link went in, back out by its own exit to an added start point in Kokiri Forest, and in again (owner, 2026-12-26, `nightly-1947`).
 

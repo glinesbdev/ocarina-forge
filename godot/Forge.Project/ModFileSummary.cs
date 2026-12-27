@@ -65,7 +65,6 @@ public sealed record ModFileSummary(IReadOnlyList<string> Lines, IReadOnlyList<s
                 var users = OwnTalkUsers.Of(projectDir, file.Name);
                 if (users.Count > 0) lines.Add($"Named by {string.Join(", ", users)}.");
                 else if (own.Characters is not { Count: > 0 }) lines.Add("Nobody says it yet: give it to a character, or start it from a script or a block.");
-                lines.Add("Preview: conversations of your own were not seen in the game yet.");
                 problems.AddRange(OwnTalkCheck.Problems(own, TalkWorld.Of(projectDir, dump)).Where(problem => problem.Stops)
                     .Select(problem => $"An export leaves it out: {OwnTalkExport.Where(own, problem.Step)}{problem.Text}"));
                 break;
@@ -85,7 +84,6 @@ public sealed record ModFileSummary(IReadOnlyList<string> Lines, IReadOnlyList<s
                 if (actor.Name.Length > 0) lines.Add($"The player reads its name as {actor.Name}.");
                 if (actor.Talk.Length > 0) lines.Add($"Says your conversation {actor.Talk}.");
                 lines.Add("Open its scene and select its root to change it in the Inspector.");
-                lines.Add("Preview: actors of your own were not seen in the game yet.");
                 if (!File.Exists(OwnActors.Disk(projectDir, file.Name, file.Name + ".tscn"))) problems.Add(NoScene(file.Name));
                 break;
             case ModFileKind.Script:

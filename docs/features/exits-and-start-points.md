@@ -21,9 +21,11 @@ Select an exit, and the top of the Inspector has lists to choose from:
 | **Start point there** | The start points of the chosen maps by name, those that both maps have first, your new ones too |
 | **Arrival** | What the game plays as he arrives: the plain one first, then every one the game's exits use |
 
+A map with `Child` or `Adult` in its name is only ever left at that age, so an exit in it has the list of that age alone.
 Choosing a map for one age fills in the same place for the other age when that one is empty.
-A yellow line says what is missing: no map, or a start point that the map does not have.
-The export says the same in the Output panel.
+For a blank map, **Start point there** has your own start points first, then those that stand where the game's map has them, with nothing built there.
+A yellow line says what is missing: no map, a start point that the map does not have, or one of a blank map that nobody placed.
+The export says the same, beside its button and in the Output panel.
 Each choice is one step to undo, and the mod gets a patch of those settings.
 Move the marker to move the exit; its anchors move with it, or move one of them on its own.
 A deleted marker leaves the exit as the game has it.
@@ -61,6 +63,9 @@ Where the player arrives is in the game's start point table (`Banc/BancBasedReso
 
 - **Move** the marker: the placement moves, and every entry of the table that stood where it stood (often both its name and `''`) moves with it.
 - **Add** one: press **Add start point** under **Add to the open map** in the OcarinaForge dock, or duplicate a start point's marker (Ctrl+D), and name the new one `Start_<name>`, with a name of letters, digits and underscores the map does not have yet.
+  In a blank map it can have the name of one that the map was made with, such as `Start_EntrancePos`: yours is then where Link arrives, and the map's own of that name goes there too.
+  Not the name of one that an exit of the map has as well (`Market_Entrance`): move that start point and its exit, or choose another name.
+  A start point that cannot be used is not exported, and the export says why.
   The export adds a placement of that name and a table entry.
   An exit's **Start point there** then lists it once the map is saved.
   Turn it so that its blue arrow (Z) points the way Link walks as he arrives.

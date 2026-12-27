@@ -441,6 +441,89 @@ public sealed class NewMapsTests : IDisposable
         Assert.DoesNotContain("duplicate exported", log);
     }
 
+    /// <summary>A blank map keeps the start points of the map it was made from, over nothing: an added one of the same name is where Link arrives.</summary>
+    [GodotFact]
+    public async Task HeadlessAnAddedStartPointTakesThePlaceOfABlankMapsOwn()
+    {
+        Game("Banc/Market/Market_Child_Static.bcett.byml", BymlWriter.Dump(new Dictionary<string, object?>
+        {
+            // (this one the game's exit of the same name receives Link at)
+            ["Actors"] = new List<object?> { Placed("FieldAndDungeonEntranceEventRequestActor", 0xb01, 70, "Way", NewExits.Settings("HyruleField_Child", "", "A")) },
+        }));
+        Game("Banc/Market/Market_Child_Dynamic.bcett.byml", BymlWriter.Dump(new Dictionary<string, object?>
+        {
+            // The game has two of one name here, and its table the second.
+            ["Actors"] = new List<object?> { Placed("StartPos", 0xb11, 71, "Way"), Placed("StartPos", 0xb12, 80, "Spot"), Placed("StartPos", 0xb13, 90, "Spot") },
+        }));
+        Game("Banc/GameBancParam/Market_Child.game__banc__GameBancParam.bgyml", BymlWriter.Dump(new Dictionary<string, object?>
+        {
+            ["Banc"] = new Dictionary<string, object?> { ["Main"] = "Work/Banc/Scene/Market/Market_Child.bcett.json" },
+        }));
+        Game(StartPos, BymlWriter.Dump(new Dictionary<string, object?>
+        {
+            ["HyruleField_Child"] = new Dictionary<string, object?> { ["A"] = Spot(5, 0, 5) },
+            ["KokiriForest_Child"] = new Dictionary<string, object?> { ["Forest"] = Spot(1, 0, 0) },
+            ["Market_Child"] = new Dictionary<string, object?> { ["Spot"] = Spot(90, 0, 0), ["Way"] = Spot(71, 0, 0) },
+        }));
+        string project = Path.Combine(_root, "blank");
+        Assert.Equal(0, GodotRun.Forge("new", _dump, project, "--template", ProjectScaffold.FindTemplate(null), "--map", Bank));
+        var (entry, bank) = NewMaps.Add(project, "Cave", "Market_Child", blank: true);
+        MapAdding.Apply(project, NewMaps.Open(ManifestStore.LoadRequest(project)), [bank], replaceExisting: false);
+        Assert.Equal(0, GodotRun.Forge("reimport", project));
+
+        // Start points of the author's own: a name the map has, one that an exit has too, one twice, and what is no name.
+        File.WriteAllText(Path.Combine(project, "edit.gd"), $$"""
+            extends SceneTree
+
+            func _init():
+            	var path = "{{MapPaths.ForBanc(bank).Scene}}"
+            	var root = load(path).instantiate(PackedScene.GEN_EDIT_STATE_MAIN)
+            	var group = Node3D.new()
+            	group.name = "StartPoints"
+            	root.add_child(group)
+            	group.owner = root
+            	for item in [["Start_Spot", 3], ["Start_Way", 4], ["Start_Mine", 5], ["Start_No name", 6]]:
+            		var start = Marker3D.new()
+            		start.name = item[0]
+            		start.set_meta("ocarina_marker", "start")
+            		start.position = Vector3(item[1], 0, 0)
+            		group.add_child(start)
+            		start.owner = root
+            	var scene = PackedScene.new()
+            	scene.pack(root)
+            	ResourceSaver.save(scene, path)
+            	quit()
+            """);
+        await GodotRun.Passes(project, "--script", "res://edit.gd");
+        string mods = Path.Combine(_root, "mods");
+        string log = await GodotRun.Passes(project, "--", "--export-longshot", mods, "--mod-id", "local/blank");
+
+        string romfs = Path.Combine(mods, "blank", "romfs");
+        var table = (Dictionary<string, object?>)((Dictionary<string, object?>)Byml.Load(File.ReadAllBytes(Path.Combine(romfs, StartPos)))!)[entry.Name]!;
+        float X(string name) => Convert.ToSingle(((List<object?>)((Dictionary<string, object?>)table[name]!)["Trans"]!)[0]);
+        Assert.Equal((3f, 71f, 5f), (X("Spot"), X("Way"), X("Mine")));
+        Assert.DoesNotContain("No name", table.Keys);
+        Assert.Contains("Start_Way: this new start point is not exported: the map has a start point named Way already. Name its node Start_<name>", log);
+        Assert.Contains("this new start point is not exported: No name is no name for one.", log);
+        Assert.DoesNotContain("Start_Spot: this new start point", log);
+        // Both of the map's own of that name stand where the author's does.
+        string moved = string.Join('\n', Directory.EnumerateFiles(Path.Combine(mods, "blank", "patches"), "*.json", SearchOption.AllDirectories).Select(File.ReadAllText));
+        Assert.Contains("b12\"", moved);
+        Assert.Contains("b13\"", moved);
+        Assert.DoesNotContain("b11\"", moved);
+        // The game shows the map once it finds an exit of the start point's name, so each has one.
+        Assert.Contains("\"Spot\"", moved);
+        Assert.Contains("\"Mine\"", moved);
+
+        static object Placed(string actor, ulong hash, float x, string name, Dictionary<string, object?>? settings = null)
+        {
+            var placed = new Dictionary<string, object?>
+                { ["Gyaml"] = actor, ["Hash"] = new BymlU64(hash), ["Name"] = name, ["Translate"] = new List<object?> { x, 0f, 0f } };
+            if (settings is not null) placed["Dynamic"] = settings;
+            return placed;
+        }
+    }
+
     string Project()
     {
         string project = Path.Combine(_root, "plain");

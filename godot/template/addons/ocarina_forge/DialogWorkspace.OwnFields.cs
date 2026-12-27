@@ -24,7 +24,6 @@ public partial class DialogWorkspace
     {
         right.AddChild(_ownStepCard);
         right.AddChild(_ownTalkCard);
-        _ownTalkCard.Badge.Set(ForgeStatus.Preview, "Preview", "Conversations of your own were not seen in the game yet.");
     }
 
     void ClearFields(ForgeCard card)

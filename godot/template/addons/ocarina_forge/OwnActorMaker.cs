@@ -206,7 +206,8 @@ internal partial class OwnActorDialog : ConfirmationDialog
         }
         // (never part of the dialog, so nothing else would free it)
         else _turn.Free();
-        _about.Text = (facts.Falls is { } falls ? falls + " " : "") + "Preview: not seen in the game yet.";
+        _about.Text = facts.Falls ?? "";
+        _about.Visible = _about.Text.Length > 0;
         body.AddChild(_about);
         _problem.Modulate = ForgeUi.ErrorColor;
         body.AddChild(_problem);

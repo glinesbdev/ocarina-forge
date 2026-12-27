@@ -16,11 +16,11 @@ public partial class MapPlacesPanel : VBoxContainer
         if (GetChildCount() > 0) return;
         AddChild(new Label { Text = "Add to the open map" });
         Button("Exit", "A way out of this map that Link walks into: the exit with the box he walks into, the place he walks to and "
-            + "the place his horse waits. Choose where it leads in the Inspector. Preview: not seen in the game yet.", MethodName.AddExit);
+            + "the place his horse waits. Choose where it leads in the Inspector.", MethodName.AddExit);
         Button("Start point", "A place where Link arrives in this map. Name its node Start_ and a name, by which exits choose it.",
             MethodName.AddStart);
-        Button("Trigger area", "A named box that starts something of your mod when Link walks into it or out of it. "
-            + "Preview: not seen in the game yet.", MethodName.AddArea);
+        Button("Trigger area", "A named box that starts something of your mod when Link walks into it or out of it.",
+            MethodName.AddArea);
         AddChild(_status = new Label { Name = "PlacesStatus", AutowrapMode = TextServer.AutowrapMode.WordSmart });
     }
 
