@@ -110,6 +110,10 @@ public static class LongshotPackage
             && parts.All(part => part.Length <= 64 && Regex.IsMatch(part, @"\A" + IdPart + @"\z", RegexOptions.CultureInvariant));
     }
 
+    /// <summary>
+    /// An ID made of the project's folder. It also names the flags and events Forge makes for a project, some of which are in
+    /// saves, so it does not follow the ID the mod is exported under: that is <see cref="ExportOptions.ModId"/>.
+    /// </summary>
     public static string DefaultId(string projectDir)
     {
         string name = Path.GetFileName(Path.TrimEndingDirectorySeparator(projectDir)).ToLowerInvariant();
@@ -144,11 +148,13 @@ public static class LongshotPackage
     /// <summary>Writes the mod as a folder Longshot loads in place. Returns false when there is nothing to write.</summary>
     /// <param name="patches">Patches made elsewhere, such as the changed text, by their path in the mod.</param>
     /// <param name="notes">Gets a line for anything the user should know about the manifest.</param>
+    /// <param name="version">The version in the manifest Forge writes.</param>
     public static bool WriteFolder(string modsDir, string id, string name,
         IReadOnlyDictionary<string, List<PlacementEdit>> banks,
         IReadOnlyDictionary<string, List<PlacementAddition>>? additions = null,
         IReadOnlyList<(string Path, byte[] Data)>? patches = null, ICollection<string>? notes = null,
-        IReadOnlyDictionary<string, BankChanges>? changes = null, ModManifest? manifest = null)
+        IReadOnlyDictionary<string, BankChanges>? changes = null, ModManifest? manifest = null,
+        string version = LongshotManifest.FirstVersion)
     {
         if (!ValidId(id)) throw new ArgumentException("Use a Longshot mod ID such as local/my-map-mod.");
         // Longshot refuses a nested mod folder that does not end in its ID, so a mod goes directly under mods.
@@ -156,7 +162,7 @@ public static class LongshotPackage
         if (!Path.GetFileName(modsDir).Equals("mods", StringComparison.OrdinalIgnoreCase))
             throw new ArgumentException($"Choose Longshot's mods folder. This folder is not named mods: {modsDir}");
         string format = LongshotManifest.For(modsDir);
-        var files = Files(format, id, name, banks, additions, changes, patches, notes, manifest);
+        var files = Files(format, id, name, banks, additions, changes, patches, notes, manifest, version);
         if (files.Count == 0) return false;
 
         string folder = ModFolder(modsDir, id);
@@ -165,8 +171,9 @@ public static class LongshotPackage
         if (!File.Exists(marker) && Directory.Exists(folder) && Directory.EnumerateFileSystemEntries(folder).Any())
             throw new InvalidOperationException(
                 $"{folder} holds a mod that Forge did not export. Move or delete that folder, or use another mod ID.");
-        // Two IDs can share a name, and so a folder.
-        if (File.Exists(marker) && FolderId(folder) is { } held && held != id)
+        // Two IDs can share a name, and so a folder. (The author's own manifest has the mod's ID, whatever it is exported as.)
+        string real = manifest?.IdOr(id) ?? id;
+        if (File.Exists(marker) && FolderId(folder) is { } held && held != id && held != real)
             throw new InvalidOperationException(
                 $"{folder} holds the mod {held}. Use a mod ID with another name, or move that folder.");
         string[] previous = File.Exists(marker)
@@ -223,6 +230,9 @@ public static class LongshotPackage
             notes?.Add($"{oldModule} was written by an earlier export for changes to actors, so it is removed.");
         }
         Record(current, written);
+        foreach (string other in Twins(modsDir, folder, real))
+            notes?.Add($"{other} is an earlier export of this mod, and {folder} is used now. Delete the earlier folder: "
+                + "Longshot takes only one of two mods with the same ID.");
         if (Unlisted(modsDir, folder))
             notes?.Add($"{id} is new to this profile. Some Longshot builds, 816d23549 among them, do not save a switch "
                 + "made in the game for a mod the profile does not list yet: if the mod is off again after a restart, "
@@ -233,6 +243,11 @@ public static class LongshotPackage
             JsonSerializer.SerializeToUtf8Bytes(
                 manifestHash is null ? paths.ToArray() : paths.Append(manifestHash).ToArray(), Json));
     }
+
+    /// <summary>The other folders beside a mod's that Forge exported under the same ID.</summary>
+    static IEnumerable<string> Twins(string modsDir, string folder, string id) => Directory.EnumerateDirectories(modsDir)
+        .Where(other => !other.Equals(folder, StringComparison.OrdinalIgnoreCase) && File.Exists(Path.Combine(other, Marker)) && FolderId(other) == id)
+        .Order(StringComparer.Ordinal);
 
     /// <summary>Moves a mod an earlier export put two folders deep to where it can be switched on.</summary>
     static void MoveEarlier(string earlier, string folder, ICollection<string>? notes)
@@ -377,13 +392,14 @@ public static class LongshotPackage
         IReadOnlyDictionary<string, List<PlacementEdit>> banks,
         IReadOnlyDictionary<string, List<PlacementAddition>>? additions = null,
         IReadOnlyList<(string Path, byte[] Data)>? patches = null, ICollection<string>? notes = null,
-        IReadOnlyDictionary<string, BankChanges>? changes = null, ModManifest? manifest = null)
+        IReadOnlyDictionary<string, BankChanges>? changes = null, ModManifest? manifest = null,
+        string version = LongshotManifest.FirstVersion)
     {
         if (!ValidId(id)) throw new ArgumentException("Use a Longshot mod ID such as local/my-map-mod.");
         if (!Path.GetExtension(output).Equals(".lsmod", StringComparison.OrdinalIgnoreCase))
             throw new ArgumentException("The mod package must use the .lsmod extension.");
         // Only current builds are known to apply a package's patches, so a package is made for them.
-        var files = Files(LongshotManifest.Toml, id, name, banks, additions, changes, patches, notes, manifest);
+        var files = Files(LongshotManifest.Toml, id, name, banks, additions, changes, patches, notes, manifest, version);
         if (files.Count == 0) return false;
 
         output = Path.GetFullPath(output);
@@ -418,7 +434,7 @@ public static class LongshotPackage
         IReadOnlyDictionary<string, List<PlacementEdit>> banks,
         IReadOnlyDictionary<string, List<PlacementAddition>>? additions,
         IReadOnlyDictionary<string, BankChanges>? changes,
-        IReadOnlyList<(string Path, byte[] Data)>? patches, ICollection<string>? notes, ModManifest? manifest)
+        IReadOnlyList<(string Path, byte[] Data)>? patches, ICollection<string>? notes, ModManifest? manifest, string version)
     {
         var files = new List<(string Path, byte[] Data)>();
         var changed = banks.Where(pair => pair.Value.Count > 0).Select(pair => pair.Key)
@@ -685,7 +701,7 @@ public static class LongshotPackage
                 + "mod for a current Longshot build.");
 
         if (files.Count == 0 && patches is not { Count: > 0 } && manifest?.Own is null) return files;
-        files.Insert(0, (format, manifest?.OwnRead?.With(manifest) ?? manifest?.Own ?? LongshotManifest.New(format, id, name, manifest)));
+        files.Insert(0, (format, manifest?.OwnRead?.With(manifest) ?? manifest?.Own ?? LongshotManifest.New(format, id, name, manifest, version)));
         files.AddRange(patches ?? []);
         OwnEvents.JoinGroups(files);
         return files;

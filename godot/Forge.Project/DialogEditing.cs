@@ -155,7 +155,7 @@ public static class DialogEditing
         GameFlow flow, ConversationEdit edit)
     {
         if (edit.Steps.Count == 0) return null;
-        // A stand-in for the mod ID, which is typed into the export's dock: it only names the added steps and flags.
+        // A stand-in for the mod ID, which the export's preset has: it only names the added steps and flags.
         string id = LongshotPackage.DefaultId(projectDir);
         var book = new FlagBook(ConversationExport.ModFlags(dump, projectDir), ProjectFlags.Game(dump, out _));
         if (ConversationExport.Compile(flow, edit, id, book, []) is not { } compiled) return null;

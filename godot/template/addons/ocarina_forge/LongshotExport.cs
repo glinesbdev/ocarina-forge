@@ -35,12 +35,23 @@ internal static class LongshotExport
     public static Result Export(string projectDir, string output, string id, bool? removeActors = null,
         bool? moveCollision = null, bool? gameFiles = null, bool? copyCollision = null)
     {
+        var options = ExportOptions.Of(projectDir) with { Id = id };
+        return Export(projectDir, output, options with
+        {
+            RemoveActors = removeActors ?? options.RemoveActors,
+            MoveCollision = moveCollision ?? options.MoveCollision,
+            GameFiles = gameFiles ?? options.GameFiles,
+            CopyCollision = copyCollision ?? options.CopyCollision,
+        });
+    }
+
+    /// <summary>Exports with these options, whatever the project's preset has.</summary>
+    public static Result Export(string projectDir, string output, ExportOptions options)
+    {
+        string id = options.Id;
         if (!ValidId(id)) throw new InvalidOperationException("Use a Longshot mod ID such as local/my-map-mod.");
         var request = ManifestStore.LoadRequest(projectDir);
-        request.RemoveActors = removeActors ?? request.RemoveActors;
-        request.MoveCollision = moveCollision ?? request.MoveCollision;
-        request.RomFsFiles = gameFiles ?? request.RomFsFiles;
-        request.CopyCollision = copyCollision ?? request.CopyCollision;
+        options.Into(request);
         // What the Longshot that reads the mod can be told depends on its build. A package is for current ones.
         bool package = Path.GetExtension(output).Equals(".lsmod", StringComparison.OrdinalIgnoreCase);
         string format = package ? LongshotManifest.Toml : LongshotManifest.For(output);
@@ -220,9 +231,9 @@ internal static class LongshotExport
             foreach (var (path, _) in mapFiles.Files.Where(file => file.Path.StartsWith("romfs/Banc/BancBasedResource/",
                 StringComparison.Ordinal)))
                 Others(folder, path, warnings);
-        string name = id.Split('/')[1].Replace('-', ' ');
-        bool wrote = package ? Write(output, id, name, edits, additions, files, warnings, changes.Banks, modManifest)
-            : WriteFolder(output, id, name, edits, additions, files, warnings, changes.Banks, modManifest);
+        string name = options.ShownName;
+        bool wrote = package ? Write(output, id, name, edits, additions, files, warnings, changes.Banks, modManifest, options.Version)
+            : WriteFolder(output, id, name, edits, additions, files, warnings, changes.Banks, modManifest, options.Version);
         // A shared actor scene is read once for each map that holds it.
         return new Result(count, banks, text.Lines, text.Languages,
             overlay.Files.Count + overlay.Copies.Count + (overlay.Manifest.Own is null ? 0 : 1) + mapFiles.Files.Count,

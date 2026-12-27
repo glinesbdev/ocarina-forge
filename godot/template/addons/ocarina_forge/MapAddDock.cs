@@ -46,6 +46,7 @@ public partial class MapAddDock : VBoxContainer
     /// <summary>The scene on screen when the import began.</summary>
     string _shown = "";
     /// <summary>Waiting for the editor to scan the new files before it opens one.</summary>
+    // (Empty too when there is none: that is how it comes back after the scripts are built.)
     string? _opening;
     /// <summary>What to say once it is open.</summary>
     string _added = "";
@@ -57,7 +58,7 @@ public partial class MapAddDock : VBoxContainer
     Button? _make;
     Label? _newNote;
 
-    public bool Busy => Import?.Busy == true || _opening is not null;
+    public bool Busy => Import?.Busy == true || _opening is { Length: > 0 };
 
     static string ProjectDir => ProjectSettings.GlobalizePath("res://");
 
@@ -617,7 +618,7 @@ public partial class MapAddDock : VBoxContainer
     public override void _Process(double delta)
     {
         // The text that says so is drawn first, as the editor stops while a map opens.
-        if (_opening is not null && _said-- <= 0 && !EditorInterface.Singleton.GetResourceFilesystem().IsScanning())
+        if (_opening is { Length: > 0 } && _said-- <= 0 && !EditorInterface.Singleton.GetResourceFilesystem().IsScanning())
         {
             string scene = _opening;
             _opening = null;

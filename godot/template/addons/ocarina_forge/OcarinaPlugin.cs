@@ -117,154 +117,11 @@ public partial class OcarinaPlugin : EditorPlugin
             EditorInterface.Singleton.GetResourceFilesystem().Scan();
         };
         root.AddChild(events);
-        var modId = new LineEdit
-        {
-            PlaceholderText = "Mod ID (owner/name)",
-            Text = LongshotPackage.DefaultId(projectDir),
-        };
-        var export = new Button { Text = "Export Longshot Mod…", Disabled = request.ModelsOnly };
-        var dialog = new EditorFileDialog
-        {
-            Title = "Choose Longshot's mods folder (newer builds: the profile's)",
-            Access = EditorFileDialog.AccessEnum.Filesystem,
-            FileMode = EditorFileDialog.FileModeEnum.OpenDir,
-        };
-        export.Pressed += () =>
-        {
-            // Exporting changes how scenes load, which must not happen while loading threads are at work.
-            if (_maps?.Busy == true) { status.Text = MapOpenDock.Wait; return; }
-            if (Importing()) { status.Text = MapAddDock.Wait; return; }
-            string id = modId.Text.Trim();
-            if (!LongshotPackage.ValidId(id))
-            {
-                status.Text = "Enter a mod ID such as local/my-map-mod.";
-                return;
-            }
-            dialog.CurrentDir = Directory.Exists(request.ModsFolder) ? request.ModsFolder
-                : LongshotPackage.FindModsFolder(path.Text.Trim()) ?? projectDir;
-            dialog.PopupCenteredRatio(0.65f);
-        };
-        dialog.DirSelected += output =>
-        {
-            try
-            {
-                EditorInterface.Singleton.SaveAllScenes();
-                Exporting?.Invoke();
-                var result = LongshotExport.Export(projectDir, output, modId.Text.Trim());
-                foreach (string warning in result.Warnings) GD.PushWarning(warning);
-                bool wrote = result.Wrote;
-                status.Text = wrote
-                    ? $"Exported {result.Changes} map changes across {result.Banks} banks, "
-                        + $"{result.TextLines} text lines in {result.Languages} languages, and {result.ModFiles} "
-                        + $"files from the mod folder.\n{result.Output}\nTurn the mod on in Longshot if it is off."
-                    : "No changes to export.";
-                if (wrote)
-                {
-                    request = ManifestStore.LoadRequest(projectDir);
-                    request.ModsFolder = output;
-                    ManifestStore.SaveRequest(projectDir, request);
-                }
-                if (!wrote && Directory.Exists(result.Output))
-                    status.Text += $"\nThe mod folder was left as it is: {result.Output}";
-                if (ExportNotes.Shown(result.Warnings) is { Length: > 0 } missing) status.Text += $"\n\n{missing}";
-                if (result.Warnings.Count > 0) status.Text += "\nSee the Output panel for all of the export's notes.";
-            }
-            catch (Exception ex)
-            {
-                status.Text = $"Export failed. {ex.Message}";
-                GD.PushError(ex.ToString());
-            }
-        };
-        var remove = new CheckBox
-        {
-            Text = "Remove deleted actors",
-            TooltipText = "An actor deleted from a map is taken out of the game by the mod.",
-            ButtonPressed = request.RemoveActors,
-            Disabled = request.ModelsOnly,
-        };
-        remove.Toggled += on =>
-        {
-            // The asset library writes the same file, so read it again before changing it.
-            request = ManifestStore.LoadRequest(projectDir);
-            request.RemoveActors = on;
-            ManifestStore.SaveRequest(projectDir, request);
-        };
-        var collision = new CheckBox
-        {
-            Text = "Move baked collision",
-            TooltipText = "A moved actor takes along the collision built into its map. The mod then holds a changed "
-                + "copy of that map file, made from your game, so do not share it.",
-            ButtonPressed = request.MoveCollision,
-            Disabled = request.ModelsOnly,
-        };
-        collision.Toggled += on =>
-        {
-            // The asset library writes the same file, so read it again before changing it.
-            request = ManifestStore.LoadRequest(projectDir);
-            request.MoveCollision = on;
-            ManifestStore.SaveRequest(projectDir, request);
-        };
-        var copies = new CheckBox
-        {
-            Text = "Copy baked collision",
-            TooltipText = "A copied or newly placed actor gets collision built into its map, like the actor it "
-                + "copies or the game's own placement of it, from another map if need be. The mod then holds a changed "
-                + "copy of that map file, made from your game, so do not share it.",
-            ButtonPressed = request.CopyCollision,
-            Disabled = request.ModelsOnly,
-        };
-        copies.Toggled += on =>
-        {
-            // The asset library writes the same file, so read it again before changing it.
-            request = ManifestStore.LoadRequest(projectDir);
-            request.CopyCollision = on;
-            ManifestStore.SaveRequest(projectDir, request);
-        };
-        var gameFiles = new CheckBox
-        {
-            Text = "Use game files where patches cannot",
-            TooltipText = "For a change Longshot has no patch for, the mod holds a changed copy of the game's file, "
-                + "made from your game, so do not share such a mod. The export names each one.",
-            ButtonPressed = request.RomFsFiles,
-            Disabled = request.ModelsOnly,
-        };
-        gameFiles.Toggled += on =>
-        {
-            // The asset library writes the same file, so read it again before changing it.
-            request = ManifestStore.LoadRequest(projectDir);
-            request.RomFsFiles = on;
-            ManifestStore.SaveRequest(projectDir, request);
-        };
-        var share = new CheckBox
-        {
-            Text = "Share new maps",
-            TooltipText = "New maps hold none of the game's files they can do without: Longshot copies them from each "
-                + "player's own game. Needs Longshot nightly-1427 (2026-12-10) or later. The export names what is still "
-                + "a copy of a game file.",
-            ButtonPressed = request.ShareNewMaps,
-            Disabled = request.ModelsOnly,
-        };
-        share.Toggled += on =>
-        {
-            // The asset library writes the same file, so read it again before changing it.
-            request = ManifestStore.LoadRequest(projectDir);
-            request.ShareNewMaps = on;
-            ManifestStore.SaveRequest(projectDir, request);
-        };
         var mapTools = new MapEditDock { UndoRedo = GetUndoRedo() };
         if (!request.ModelsOnly) root.AddChild(mapTools);
         else mapTools.QueueFree();
-        root.AddChild(new Label { Text = "Export" });
-        root.AddChild(remove);
-        root.AddChild(collision);
-        root.AddChild(copies);
-        root.AddChild(gameFiles);
-        root.AddChild(share);
+        AddExport(root, request.ModelsOnly);
         if (!request.ModelsOnly) AddModFiles(root, status, projectDir);
-        root.AddChild(new Label { Text = "Longshot mod ID" });
-        root.AddChild(modId);
-        root.AddChild(export);
-        root.AddChild(dialog);
         var hide = new CheckBox
         {
             Text = "Hide Script, Game and Asset Store", ButtonPressed = EditorFeatures.IsWanted(),
@@ -295,6 +152,7 @@ public partial class OcarinaPlugin : EditorPlugin
             _texts.Back += () => ShowPage(texts: false);
             StartFiles(projectDir);
             StartMaps();
+            StartExport(projectDir);
             // The Scripts tab is a plugin of its own. A project made before it has the files after a refresh but not the
             // switch, which project.godot keeps and a refresh does not replace.
             Callable.From(EnableScriptsTab).CallDeferred();
@@ -555,6 +413,7 @@ public partial class OcarinaPlugin : EditorPlugin
         SceneChanged -= ShowClips;
         StopFiles();
         StopMaps();
+        StopExport();
         EditorFeatures.Release();
         _tabs?.Stop();
         _tabs = null;

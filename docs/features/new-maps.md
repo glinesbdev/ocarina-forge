@@ -19,7 +19,7 @@ It exports only as copies of the game's files, so **a mod with a new map works o
    The start points the map was made with (`Market_Entrance`, `EntrancePos`) stand where the game's map has them, with nothing built there, so choose none of them as they are.
    A blank map keeps its shell's exits, so there is a way out: move one into what you built and point it where you like.
    Its trigger (the box the player walks into, `Trigger_...` under the exit) moves with it; check that the box reaches the floor there.
-6. **Export Longshot Mod…** to a profile's `mods` folder, with **Use game files where patches cannot** on.
+6. [Export the mod](export.md) to a profile's `mods` folder, with **Use game files where patches cannot** on.
    The Output panel says once for each new map that it was written as copies of the game's files.
 
 **Names.**
@@ -116,7 +116,7 @@ The files are not named one by one in the Output panel.
 Without game files, for a package, or for a build that reads `mod.json`, the new maps and their changes are left out, with one warning.
 
 **Sharing a new map.**
-With **Share new maps** on in the OcarinaForge dock (`shareNewMaps` in `.ocarina/project.json`, off unless turned on), the mod holds none of the game's files that Longshot can make itself.
+With **Share New Maps** on in the [export preset](export.md#the-longshot-mod-preset) (off unless turned on), the mod holds none of the game's files that Longshot can make itself.
 It needs Longshot nightly-1427 (2026-12-10) or later, which has `alias`; no stable release has it yet.
 The export then writes:
 

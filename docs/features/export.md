@@ -5,7 +5,9 @@
    Edit the shared area scene to change a common placement in both ages.
    For an age-only override, edit the instance in that age's scene with **Editable Children**.
    On scenes imported before this exporter was added, preserve the actor name so Forge can recover its original hash.
-3. In the **OcarinaForge** dock, enter a mod ID such as `local/my-field-edits`, then choose **Export Longshot Mod…** and select Longshot's `mods` folder.
+3. Open **Project > Export...**, or press **Export...** in the **OcarinaForge** dock, and choose the preset **Longshot Mod**.
+   Its options are the mod's ID, such as `local/my-field-edits`, and [the others](#the-longshot-mod-preset).
+4. Press **Export Project...**, go into Longshot's `mods` folder and press **Save**, with the file name as it is.
    Builds from the `mod-api` branch read only the profile's `mods` folder, beside its `profile.json`.
    Older builds read the game folder's.
    The dialog starts in the folder last exported to, else in the game folder's.
@@ -13,6 +15,68 @@
    A current profile can list a mod added by hand only as `mods/<name>`, so an earlier export two folders deep is moved there.
    In `mod-api` `816d23549` the in-game Mods tab does not save the switch for a mod that `profile.json` does not list yet (see [the format notes](../formats/longshot-patches-and-manifest.md#switching-a-mod-on)); switch a new mod on from the launcher.
    On Windows, **Restart now** there makes the builder build the game again before it starts it, which can take minutes with a builder made from source.
+
+After that, the button beside Godot's play buttons (**Export the mod again**) exports with the same preset to the same place, without a window, and says where the mod went.
+It never starts the game.
+When something has to be set first, it opens the export window and says what.
+
+## The Longshot Mod preset
+
+Preview: the export writes the files it wrote before, but the window and the button have not been used by the owner yet.
+
+| Option | What it is |
+| --- | --- |
+| **Mod > Id** | `owner/name`. The mod's folder has the name |
+| **Mod > Name** | What Longshot shows. When it is empty, the name in the ID |
+| **Mod > Version** | Three whole numbers, such as `0.1.0` |
+| **Maps > Remove Deleted Actors** | See [Remove actors](#remove-actors) |
+| **Maps > Move Baked Collision**, **Copy Baked Collision** | See [Baked collision](#remove-actors) |
+| **Maps > Use Game Files Where Patches Cannot** | See [Changes a patch cannot say](#changes-a-patch-cannot-say) |
+| **Maps > Share New Maps** | See [Share new maps](new-maps.md#new-maps) |
+| **Longshot > Mods Folder** | Where the mod goes, on this computer only |
+
+- With a [`mod/mod.toml` of your own](mod-files-and-data-edits.md#your-own-manifest-and-content-module), its `id`, name and version are the mod's.
+  The three options are not used then, and a yellow mark beside each says so.
+- The red text at the bottom of the window says what stops an export: an ID, a name or a version Longshot does not take, or a dump that is not where the project has it.
+- The export window shows the export's notes when it is done, what is not in the mod first.
+  They are in the Output panel too.
+- **Export PCK/ZIP...** and the sections Resources, Patching, Features, Encryption and Scripts are for games made with Godot.
+  They are hidden for this preset, and whatever they hold changes nothing in the mod.
+- A project can have more than one Longshot Mod preset.
+  Without a preset named, Forge's own commands use the first one.
+
+**Where the values are.**
+The preset is in `export_presets.cfg`, which has the say over them.
+A project without such a preset is exported with what `.ocarina/project.json` has, as before.
+Every export from the editor writes its options there too, so that an older Forge goes on with the same.
+
+**The mods folder is not in the preset.**
+`export_presets.cfg` goes with a project you give to somebody else, and the folder is a path on your computer.
+So Godot keeps it in `.godot/export_credentials.cfg`, and the preset's own export path stays `mod.toml`, which means "in the Mods Folder".
+A path inside the project, such as `out/my-mod.lsmod`, is the same everywhere and stays in the preset.
+The folder is also in `.ocarina/project.json`, where Forge has always kept it, beside the path of your dump.
+You can choose the `mods` folder, a mod in it, or the profile folder it is in.
+Any other folder is refused, and nothing is written there.
+
+**A project from before** gets the preset the first time it is opened, with the options it was exported with.
+That happens once: a preset you delete is not made again (`.ocarina/export-preset` says that it was made).
+Add one with **Add... > Longshot Mod**.
+Your other presets stay as they are.
+
+**If the preset is gone:** Godot writes only the presets whose platform it knows.
+When a preset is changed while Forge's plugin is off, or its scripts are not built, Godot leaves the Longshot Mod preset out of the file.
+A new one starts with the options of the last export, but not its ID, name and version.
+
+**After Build** with Godot open, the export goes on working (tested with one build).
+Other parts of Forge do not all come back, and after a second build Godot asks for a restart.
+
+**Earlier exports under another ID.**
+Without an ID given, a mod with its own `mod/mod.toml` is now exported under the `id` in it, not one made of the project's folder.
+Its folder in `mods` can have another name than before.
+The export names the earlier folder, for you to delete: Longshot takes only one of two mods with the same ID.
+Forge makes the numbers of some things it adds, such as exits and prefab groups, from the ID, so a save from before can take them for new ones (not checked in the game).
+
+## Where the mod goes
 
 The folder you choose decides the manifest.
 A game folder's `mods` (one beside `romfs/` or the game's program) gets `mod.json`, which is all that builds from before profiles read.
@@ -90,26 +154,39 @@ The export warns about model changes it cannot include:
 - a placed actor that was made local.
 
 Edits inside mesh, material, and texture files, and to skeleton poses or animations, are not detected.
-What is not in the mod, or cannot work in it, is listed under the button: a file that could not be read, a start point or an exit that was left out, an exit that leads nowhere.
+What is not in the mod, or cannot work in it, comes first in the export window's report: a file that could not be read, a start point or an exit that was left out, an exit that leads nowhere.
 All of the export's notes are in the Output panel.
 
 Terrain, lighting, and baked collision are outside what the export reads from your scenes.
 Editing a model's mesh or material in Godot does not change the game either: see [files of your mod](mod-files-and-data-edits.md#files-of-your-mod) for what a mod can replace.
 
 Use a Longshot build that supports placement patches.
-If verifying from a terminal, Godot can run the same exporter.
-`$output` is the `mods` folder:
+From a terminal, Godot exports a preset by its name:
+
+```powershell
+& $godot --headless --path $project --export-release "Longshot Mod" $output
+```
+
+`$output` is the `mods` folder.
+Without it, the mod goes in the preset's Mods Folder.
+The command fails (its exit code is not 0) when there is no mod to use at the end.
+Notes on what is not in the mod do not make it fail.
+
+Forge's own command does the same, and takes other values for one export:
 
 ```powershell
 & $godot --headless --path $project -- --export-longshot $output --mod-id local/my-field-edits
 ```
+
+What it is not told is as in the preset.
+In a project made by an earlier Forge, always give `--mod-id`: its `Main.cs`, which a refresh of the add-on leaves alone, makes the ID of the project's folder.
 
 A path ending in `.lsmod` writes one package file instead, with a `mod.toml`, for current Longshot.
 Longshot's documentation says a package can carry placement patches; the older build checked in [formats.md](../formats/longshot-patches-and-manifest.md#a-nightly-build-that-did-not-apply-typed-patches) did not apply them, and no newer build has been tried.
 
 ## Remove actors
 
-Deleting an actor from a map leaves it in the game unless you turn on **Remove deleted actors** in the dock (saved as `removeActors` in `.ocarina/project.json`; from a terminal, a project created by this version also takes `--remove-actors`).
+Deleting an actor from a map leaves it in the game unless you turn on **Remove Deleted Actors** in the preset (from a terminal, a project created by this version also takes `--remove-actors`).
 The export then writes a `remove` for each placement that the map's scenes no longer hold, and lists them by actor name.
 Check that list: anything you deleted only to see better is removed too.
 It warns when a remaining placement links to a removed one, or an AI group of the file names it; what they do without it is not checked.
