@@ -380,6 +380,30 @@ public static class OwnScreens
             .Where(picture => picture.Item is null && picture.Path.Length > 0 && !IsGames(picture.Path)).Select(picture => picture.Path)
             .Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal)];
 
+    /// <summary>What Longshot has room for: a picture's longest side, its bytes as it is shown (four a dot), and those of all of a mod's at once, and how many.</summary>
+    public const int LongestPicture = 2048, PictureBytes = 4 << 20, AllPictureBytes = 16 << 20, MostPictures = 64;
+
+    /// <summary>The dots a picture has for one px of the project's: Longshot's px, twice, for a screen of 4K.</summary>
+    const double Sharp = ScreenScript.Scale * 2;
+
+    /// <summary>
+    /// How large a picture is in the mod: no larger than the screens show it, since a few that are would take all the room Longshot
+    /// has for a mod's, and never larger than Longshot takes one.
+    /// </summary>
+    public static (int Width, int Height) PictureSize(IEnumerable<OwnScreen> screens, string path, int width, int height)
+    {
+        double part = 0;
+        foreach (var node in screens.SelectMany(screen => All(screen.Root)).Where(node => node.Picture is { Item: null } picture && picture.Path == path))
+        {
+            double across = node.Size[0] * Sharp / width, down = node.Size[1] * Sharp / height;
+            // (2 and 3 show it as large as it is; 4 and 5 all of it, and the others fill the node)
+            part = Math.Max(part, node.Picture!.Mode is 2 or 3 || across <= 0 || down <= 0 ? 1 : node.Picture.Mode is 4 or 5 ? Math.Min(across, down) : Math.Max(across, down));
+        }
+        if (part == 0) part = 1;
+        part = new[] { part, 1, (double)LongestPicture / Math.Max(width, height), Math.Sqrt(PictureBytes / 4.0 / ((double)width * height)) }.Min();
+        return part == 1 ? (width, height) : (Math.Max(1, (int)(width * part)), Math.Max(1, (int)(height * part)));
+    }
+
     /// <summary>Where a picture is in the mod: a PNG with the name of the author's, and what tells two of one name apart.</summary>
     public static string PictureFile(string picture)
     {
@@ -398,8 +422,12 @@ public static class OwnScreens
         catch (InvalidOperationException) { return; } // (the refresh of their script says it)
         foreach (var screen in screens) warnings.AddRange(Problems(screen).Concat(Missing(projectDir, screen)).Select(problem => $"{screen.Scene}: {problem}"));
         int always = screens.Count(screen => screen is { Kind: Hud, ByRule: false });
+        if (screens.Count > 0) warnings.Add($"{Unseen} (yours: {string.Join(", ", screens.Select(screen => screen.Name))})");
         if (always > MostHud) warnings.Add($"Longshot shows at most {MostHud} HUD pieces of a mod at once, and {always} of res://{Folder} are always there. Join some in one scene.");
     }
+
+    /// <summary>What is said of every screen until one was seen in the game.</summary>
+    public const string Unseen = "Preview: a screen laid out in Godot was not seen in the game yet, only in Longshot's test game.";
 
     /// <summary>The same of one screen, in sentences.</summary>
     public static List<string> Problems(OwnScreen screen)

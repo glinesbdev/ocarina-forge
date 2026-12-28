@@ -7,6 +7,8 @@ It works as Godot's own Script editor does.
 What is open is listed on the left, and the one you choose is on the right.
 **Character** and **Cutscenes** are tabs of their own.
 
+[A screen of your own](your-own-screens.md) is a scene, so it is laid out in Godot's 2D view.
+
 What can be open:
 
 - [a conversation of the game](conversations-and-dialog.md), with your changes or without

@@ -109,6 +109,7 @@ internal partial class ScreenSettings : FieldSettings
                 if (ScreenMeta.Text(root, ScreenMeta.Over).Length == 0) fields.Add(Note(Screen, "nobody", "Choose who it is over. Until then it is not in the game.", true));
                 break;
         }
+        if (kind is not null) fields.Add(Note(Screen, "preview", OwnScreens.Unseen));
         AddRefused(fields, Screen);
     }
 
@@ -143,6 +144,7 @@ internal partial class ScreenSettings : FieldSettings
                 fields.Add(Note(InGame, "class", $"The game will not have this node, nor what is in it: Forge carries no {name} over.", true));
                 return;
             }
+            if (!control.Visible) fields.Add(Note(InGame, "hidden", "The eye beside it is closed, so the game will not have it. To show it at some time only, open the eye and use the two rows below.", true));
             const string how = "A flag, or a value of the game that is not 0. Nothing here is always.";
             fields.Add(Value("while", "Shown while", how, ScreenMeta.While, label, true));
             fields.Add(Value("unless", "Hidden while", how, ScreenMeta.Unless, label, true));
@@ -176,7 +178,7 @@ internal partial class ScreenSettings : FieldSettings
             fields.Add(Note(InGame, "class", $"The game will not have this node, nor what is in it: Forge carries no {node.GetClass()} over.", true));
             return;
         }
-        else fields.Add(Note(InGame, "plays", $"The game plays \"{ScreenReader.EnterName}\" as the screen comes and \"{ScreenReader.ExitName}\" as it goes: the modulate, the position and the scale of its nodes."));
+        else fields.Add(Note(InGame, "plays", $"The game plays \"{ScreenReader.EnterName}\" as the screen comes, and \"{ScreenReader.ExitName}\" as a piece of the HUD or a window goes: the modulate, the position and the scale of its nodes, and of the topmost one alone as it goes."));
         foreach (string left in ScreenReader.LeftOutOf(node) ?? []) fields.Add(Note(InGame, $"left {fields.Count}", $"Not in the game: {left}.", true));
         AddRefused(fields, InGame);
     }

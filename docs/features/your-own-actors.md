@@ -32,6 +32,7 @@ An own actor is a folder in your project: `actors/<id>/<id>.tscn`, the scene, an
 - Rename the folder to rename the actor's id: letters and digits, a letter first, 24 at most.
   Its scene is renamed with it, and its placements in every map go along.
   Your [blocks](blocks-triggers-and-actions.md) say the new id in every box that holds the actor.
+  A [label of your own](your-own-screens.md) over it stays over it.
   Your scripts and content files stay as they are: Forge names those that still say the old id, for you to change.
   A name that is no id is asked about: rename it to one that is, or keep the folder, which is then not in your mod.
 - Duplicate the folder to have a second one like it.

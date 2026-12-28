@@ -121,7 +121,7 @@ A conversation or a rule in Blocks that names it is left out whole.
 ## Rename and delete
 
 Rename the item's folder to rename its id: letters and digits, a letter first, 24 at most.
-The chests, pots, actors, shops, conversations and rules in Blocks that name it follow, in open and closed maps.
+The chests, pots, actors, shops, conversations, [screens](your-own-screens.md) and rules in Blocks that name it follow, in open and closed scenes.
 Your scripts are not changed.
 Renaming only `item.json` is said, with a button to put it back.
 

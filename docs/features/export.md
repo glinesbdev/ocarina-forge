@@ -159,6 +159,8 @@ The export warns about model changes it cannot include:
 - a placed actor that was made local.
 
 Edits inside mesh, material, and texture files, and to skeleton poses or animations, are not detected.
+For [a screen of your own](your-own-screens.md) the export names each thing of Godot's in it that the game will not have.
+
 What is not in the mod, or cannot work in it, comes first in the export window's report: a file that could not be read, a start point or an exit that was left out, an exit that leads nowhere.
 All of the export's notes are in the Output panel.
 

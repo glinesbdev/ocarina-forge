@@ -83,7 +83,10 @@ internal static class ScreenReader
         if (ScreenMeta.KindOf(root) is not { } kind) return null;
         if (root is not Control control) throw new InvalidOperationException($"{scene} is left out: the topmost node of a screen is a Control, and this is a {root.GetClass()}.");
         var motions = Motions(root);
-        return new OwnScreen(scene, kind, Made(control, root, motions), ScreenMeta.On(root, ScreenMeta.ByRule), !ScreenMeta.On(root, ScreenMeta.Always),
+        var made = Made(control, root, motions);
+        List<string> still = [.. Players(root).SelectMany(player => OfPlayer(player, root)).Select(said => $"its animation {said}")];
+        if (still.Count > 0) made = made with { LeftOut = [.. made.LeftOut ?? [], .. still] };
+        return new OwnScreen(scene, kind, made, ScreenMeta.On(root, ScreenMeta.ByRule), !ScreenMeta.On(root, ScreenMeta.Always),
             ScreenMeta.Text(root, ScreenMeta.Tab), ScreenMeta.Text(root, ScreenMeta.After) is { Length: > 0 } after ? after : "items", ScreenMeta.Text(root, ScreenMeta.Over),
             ScreenMeta.Number(root, ScreenMeta.Above, 1.8), ScreenMeta.Number(root, ScreenMeta.Within, 20), ScreenMeta.On(root, ScreenMeta.Through));
     }
@@ -91,7 +94,7 @@ internal static class ScreenReader
     /// <summary>What of a node of an open scene the game will not have, as the Inspector says it. Null for one that is not there at all.</summary>
     public static List<string>? LeftOutOf(Node node)
     {
-        if (node is not Control control) return node is AnimationPlayer player ? OfPlayer(player) : null;
+        if (node is not Control control) return node is AnimationPlayer player && ScreenInspector.RootOf(node) is { } root ? [.. OfPlayer(player, root).Select(said => $"the animation {said}")] : null;
         if (!ScreenScript.Known.Contains(ClassOf(control))) return null;
         return LeftOut(control);
     }
@@ -120,7 +123,6 @@ internal static class ScreenReader
         var children = control.GetChildren().Where(child => child is not (Control { Visible: false } or Node2D { Visible: false } or AnimationPlayer)).Select(child => child is Control inner
             ? Made(inner, root, motions) : new ScreenNode { Name = child.Name, Class = child.GetClass() }).ToList();
         var said = LeftOut(control);
-        if (exit is not null && control != root) said.Add("its exit: only the whole screen's topmost node can go with one");
         var node = new ScreenNode
         {
             Name = control.Name, Class = kind,
@@ -231,12 +233,10 @@ internal static class ScreenReader
         return new ScreenPicture(PathOf(texture), size.X, size.Y, (int)rect.StretchMode);
     }
 
-    /// <summary>The largest side a picture has in the mod: Longshot takes none that is larger.</summary>
-    const int Largest = 2048;
-
     /// <summary>The pictures of the project's screens as PNG files, by the paths their scenes name them by.</summary>
-    public static Dictionary<string, byte[]> Pictures(IEnumerable<OwnScreen> screens, List<string> warnings)
+    public static Dictionary<string, byte[]> Pictures(IReadOnlyCollection<OwnScreen> screens, List<string> warnings)
     {
+        long bytes = 0;
         var found = new Dictionary<string, byte[]>(StringComparer.Ordinal);
         foreach (var screen in screens)
         {
@@ -255,6 +255,8 @@ internal static class ScreenReader
             }
             finally { root.Free(); }
         }
+        if (bytes > OwnScreens.AllPictureBytes || found.Count > OwnScreens.MostPictures)
+            warnings.Add($"The {found.Count} pictures of the screens take {bytes / 1048576.0:0.#} MB when all are shown at once, and Longshot has room for {OwnScreens.AllPictureBytes >> 20} MB and {OwnScreens.MostPictures} pictures of a mod: some may be missing. Show fewer or smaller ones at a time.");
         return found;
 
         void Keep(string path, Image? image)
@@ -265,8 +267,9 @@ internal static class ScreenReader
                 return;
             }
             if (image.IsCompressed()) image.Decompress();
-            int longest = Math.Max(image.GetWidth(), image.GetHeight());
-            if (longest > Largest) image.Resize(Math.Max(1, image.GetWidth() * Largest / longest), Math.Max(1, image.GetHeight() * Largest / longest), Image.Interpolation.Lanczos);
+            var (width, height) = OwnScreens.PictureSize(screens, path, image.GetWidth(), image.GetHeight());
+            if (width != image.GetWidth() || height != image.GetHeight()) image.Resize(width, height, Image.Interpolation.Lanczos);
+            bytes += width * height * 4L;
             found[path] = image.SavePngToBuffer();
         }
     }
@@ -369,10 +372,12 @@ internal static class ScreenReader
 
     public const string EnterName = "enter", ExitName = "exit";
 
+    static IEnumerable<AnimationPlayer> Players(Node root) => root.FindChildren("*", "AnimationPlayer", true, false).OfType<AnimationPlayer>();
+
     static Dictionary<Node, (ScreenMotion? Enter, ScreenMotion? Exit)> Motions(Node root)
     {
         var found = new Dictionary<Node, (ScreenMotion?, ScreenMotion?)>();
-        foreach (var player in root.FindChildren("*", "AnimationPlayer", true, false).OfType<AnimationPlayer>())
+        foreach (var player in Players(root))
         {
             var from = player.GetNodeOrNull(player.RootNode);
             if (from is null) continue;
@@ -432,9 +437,10 @@ internal static class ScreenReader
     }
 
     /// <summary>What of a scene's animations the game will not have.</summary>
-    static List<string> OfPlayer(AnimationPlayer player)
+    static List<string> OfPlayer(AnimationPlayer player, Node root)
     {
         var said = new List<string>();
+        var from = player.GetNodeOrNull(player.RootNode);
         foreach (string name in player.GetAnimationList())
         {
             if (name is not (EnterName or ExitName))
@@ -442,11 +448,18 @@ internal static class ScreenReader
                 if (name != "RESET") said.Add($"\"{name}\": only \"{EnterName}\" and \"{ExitName}\" are played");
                 continue;
             }
+            if (name == ExitName && ScreenMeta.KindOf(root) is OwnScreens.Page or OwnScreens.Label)
+            {
+                said.Add($"\"{name}\": a page or a label is gone at once");
+                continue;
+            }
             var animation = player.GetAnimation(name);
             for (int track = 0; track < animation.GetTrackCount(); track++)
             {
                 string path = animation.TrackGetPath(track).GetConcatenatedSubNames();
-                if (animation.TrackGetType(track) != Animation.TrackType.Value || path is not ("modulate" or "modulate:a" or "position" or "position:x" or "position:y" or "scale" or "scale:x" or "scale:y"))
+                if (name == ExitName && from?.GetNodeOrNull(new NodePath(animation.TrackGetPath(track).GetConcatenatedNames())) is { } moves && moves != root)
+                    said.Add($"\"{name}\", the track {animation.TrackGetPath(track)}: only a screen's topmost node moves as it goes");
+                else if (animation.TrackGetType(track) != Animation.TrackType.Value || path is not ("modulate" or "modulate:a" or "position" or "position:x" or "position:y" or "scale" or "scale:x" or "scale:y"))
                     said.Add($"\"{name}\", the track {animation.TrackGetPath(track)}: only modulate, position and scale move");
                 else if (animation.TrackGetKeyCount(track) > 2) said.Add($"\"{name}\", the track {animation.TrackGetPath(track)}: only its first and its last key count");
             }

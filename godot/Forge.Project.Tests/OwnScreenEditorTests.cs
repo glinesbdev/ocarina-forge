@@ -56,8 +56,11 @@ public sealed class OwnScreenEditorTests : IDisposable
         string picture = Assert.Single(Directory.GetFiles(Path.Combine(mod, OwnScreens.Pictures)));
         Assert.Contains($"src={{\"{OwnScreens.Pictures}/{Path.GetFileName(picture)}\"}}", script);
         var (_, width, height) = PngImage.Decode(File.ReadAllBytes(picture));
-        Assert.Equal((64, 32), (width, height));
+        Assert.Equal((192, 96), (width, height)); // (shown at 64 x 32, and Longshot has little room for a mod's pictures)
+        Assert.Contains("(yours: Ask, Layout, Notes, Purse, Tag)", said);
         Assert.Contains("\"Odd\" is in the game without its rotation", said);
+        Assert.Contains("its animation \"exit\", the track Odd:modulate: only a screen's topmost node moves as it goes", said);
+        Assert.Contains("its animation \"wobble\": only \"enter\" and \"exit\" are played", said);
         Assert.Contains("\"Tick\" is not in the game, with all that is in it: Forge carries no CheckBox over", said);
         Assert.Contains("\"Taken\" is in the game without its picture: it was taken from your game", said);
 
@@ -365,10 +368,22 @@ public sealed class OwnScreenEditorTests : IDisposable
         	var odd = at(add(root, "Odd", ColorRect.new(), root), 1100, 500, 50, 50)
         	odd.rotation = 0.2
         	at(add(root, "Tick", CheckBox.new(), root), 1100, 600, 100, 30)
-        	var shown = at(add(root, "Shown", TextureRect.new(), root), 900, 200, 64, 32)
+        	var shown = add(root, "Shown", TextureRect.new(), root)
+        	shown.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
         	shown.texture = load("res://shown.png")
+        	at(shown, 900, 200, 64, 32)
         	var taken = at(add(root, "Taken", TextureRect.new(), root), 1000, 200, 64, 32)
         	taken.texture = load("res://textures/taken.png")
+        	add(root, "Shut", ColorRect.new(), root).visible = false
+        	var library = AnimationLibrary.new()
+        	for item in ["exit", "wobble"]:
+        		var animation = Animation.new()
+        		var track = animation.add_track(Animation.TYPE_VALUE)
+        		animation.track_set_path(track, "Odd:modulate")
+        		animation.track_insert_key(track, 0.0, Color.WHITE)
+        		animation.track_insert_key(track, 0.2, Color.TRANSPARENT)
+        		library.add_animation(item, animation)
+        	add(root, "Plays", AnimationPlayer.new(), root).add_animation_library("", library)
         	write_scene(root, "res://ui/Layout.tscn")
 
         # Where Godot's own layout has the buttons, with its own theme.
@@ -464,7 +479,7 @@ public sealed class OwnScreenEditorTests : IDisposable
         	await save()
 
         	# One made by hand, with a part in it. The part is no screen, and saving it keeps what it is in.
-        	Image.create(64, 32, false, Image.FORMAT_RGBA8).save_png("res://shown.png")
+        	Image.create(640, 320, false, Image.FORMAT_RGBA8).save_png("res://shown.png")
         	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("res://textures"))
         	Image.create(64, 32, false, Image.FORMAT_RGBA8).save_png("res://textures/taken.png")
         	EditorInterface.get_resource_filesystem().scan()
@@ -480,6 +495,10 @@ public sealed class OwnScreenEditorTests : IDisposable
         	expect("nothing says that there is no such node", noted("In the game", "CheckBox"))
         	await select(named("Taken"))
         	expect("nothing says whose picture it is", noted("In the game", "taken from your game"))
+        	await select(named("Shut"))
+        	expect("nothing says that it is hidden", noted("In the game", "The eye beside it is closed"))
+        	await select(named("Plays"))
+        	expect("nothing says what does not move", noted("In the game", "only a screen's topmost node moves") and noted("In the game", "the animation \"wobble\""))
         	await save()
         	var list = "res://mod/.screens/main.json"
         	expect("the part is not in the list", "In a part" in text_of(list))

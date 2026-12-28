@@ -13,10 +13,12 @@ A double click or Enter opens a file in the Forge editor it belongs to, and the 
 | `items/<id>/item.json` | [An item of your own](your-own-items.md) | the Inspector |
 | `items/page.json` | The name of [your items' page](your-own-items.md#the-mods-own-page) | the Inspector, at any item on it |
 | `mod/quests/<name>.json` | [A quest of your own](your-own-quests.md) | the Inspector |
+| `ui/<name>.tscn` | [A screen of your own](your-own-screens.md) | 2D, as a scene |
 | `mod/shops/<shop>.json` | [Your changes to a shop](shops.md) | the Inspector |
 | `mod/src/blocks-main.generated.ts`, `blocks-helpers.generated.ts` | The script made from your blocks | Forge |
 | `mod/src/cutscenes.generated.ts`, `cutscenes-player.generated.tsx` | The scripts made from your cutscenes | Cutscenes |
 | `mod/src/talks.generated.ts` | The script that starts your conversations | Forge |
+| `mod/src/screens.generated.tsx` | The script made from your screens | Forge |
 | any other `.ts`, `.tsx`, `.mts` or `.js` in `mod/` | A script | Forge |
 | `mod/flags.json` | Your flags | the Flags dock |
 | `mod/texts.json` | The game's texts you changed | Forge, as Game texts |
@@ -35,7 +37,7 @@ Godot would import the pictures, models and sounds in them, make files of its ow
 An empty file `.gdignore` in each tells Godot to pass over it.
 **Open mod files folder** in the OcarinaForge dock opens `mod/` in your computer's file manager, with everything in it.
 
-The blocks (`mod/.blocks/`), the cutscenes (`mod/.cutscenes/`) and the list of trigger areas (`mod/.areas/`) are not shown either, as Godot passes over folders whose name begins with a dot: the script made from them stands for them.
+The blocks (`mod/.blocks/`), the cutscenes (`mod/.cutscenes/`) and the lists of trigger areas (`mod/.areas/`) and of screens (`mod/.screens/`) are not shown either, as Godot passes over folders whose name begins with a dot: the script made from them stands for them.
 `mod/.scripts.json`, where the Forge tab keeps the permissions you ticked, is a file and is shown.
 
 A folder you make yourself in `mod/` is shown.
@@ -68,12 +70,14 @@ Choose **Keep** to leave it so: the Inspector then goes on saying what is wrong,
 - **An actor of your own** is renamed by [its folder](your-own-actors.md#in-filesystem), not by its `actor.json`.
 - **An item of your own** is renamed by [its folder](your-own-items.md#rename-and-delete) in `items/` too, not by its `item.json`.
 - **A quest of your own** can have any name of letters and digits that begins with a letter, directly in `mod/quests`.
+- **A screen of your own** has [the name of its scene](your-own-screens.md#rename-and-delete), directly in `ui/`: letters, digits, spaces and `_`, a letter first.
+  Your blocks follow.
 - **The changes of a shop** are named for the shop: under another name they are that one's, or nobody's.
 - **A script** can have any name.
   The imports of it in your other scripts follow a rename or a move.
   The script the game starts (`src/main.ts`, or the `entry` of your `mod.toml`) and your content module are said, as nothing starts them under another name.
   The permissions follow only the scripts directly in `mod/src`: a script moved to a folder in it still runs.
-- **A script made from blocks, cutscenes or conversations** is written again under its own name, and the renamed one is a script of yours from then on.
+- **A script made from blocks, cutscenes, conversations or screens** is written again under its own name, and the renamed one is a script of yours from then on.
 - **A deleted script** is taken out of the scripts that only import it.
   One that uses something from it is named, as the game stops the whole mod at an import that is not there.
 - **`flags.json`, `texts.json` and `mod.toml`** are read only under that name, directly in `mod/`.
@@ -104,6 +108,7 @@ A file that cannot be read, such as one git left half merged, is not written ove
 The script goes to `mod/src`, is imported by `src/main.ts`, and opens in the Forge tab, as with **New script** there.
 **Create New > Conversation...** asks for a name, makes [a conversation of your own](your-own-conversations.md) in `mod/talks`, and opens it in the Forge tab.
 **Create New > Item...** asks what [an item of your own](your-own-items.md) is made from, makes it in `items/`, and shows it in the Inspector.
+**Create New > Screen...** asks for a name and what [a screen of your own](your-own-screens.md) is, makes its scene in `ui/`, and opens it in the 2D view.
 Changes to the game's conversations and characters are not in that menu: begin them in their tabs.
 
 ## Your mod in git

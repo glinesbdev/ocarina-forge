@@ -61,6 +61,25 @@ public sealed class OwnScreensTests : IDisposable
         Assert.DoesNotContain("Purse", File.ReadAllText(Script));
     }
 
+    /// <summary>Longshot takes no picture of more than 4 MB as it is shown, and 16 MB of a mod's at once.</summary>
+    [Theory]
+    [InlineData(1920, 1080, 1280, 720, 0, 1365, 768)] // the whole screen, by the bytes
+    [InlineData(4096, 64, 4096, 64, 2, 2048, 32)] // by its side
+    [InlineData(1024, 1024, 64, 64, 0, 192, 192)] // no larger than it is shown, for a screen of 4K
+    [InlineData(1000, 500, 100, 100, 5, 300, 150)] // all of it in the node
+    [InlineData(1000, 500, 100, 100, 6, 600, 300)] // the node full of it
+    [InlineData(600, 300, 100, 100, 3, 600, 300)] // as large as it is
+    [InlineData(32, 32, 640, 640, 0, 32, 32)] // never made larger
+    [InlineData(300, 200, 0, 0, 0, 300, 200)] // shown in no size that is known
+    public void APictureIsAsLargeAsLongshotTakesItAndTheScreenShowsIt(int width, int height, float across, float down, int mode, int wide, int high)
+    {
+        ScreenNode Shows(string name, float x, float y) => new() { Name = name, Class = "TextureRect", Size = [x, y], Picture = new("res://a.png", width, height, mode) };
+        Assert.Equal((wide, high), OwnScreens.PictureSize([Hud("One", Shows("A", across, down))], "res://a.png", width, height));
+        // The largest of those that show it counts.
+        if (across > 0) Assert.Equal((wide, high), OwnScreens.PictureSize([Hud("One", Shows("B", 1, 1), Shows("A", across, down))], "res://a.png", width, height));
+        Assert.True((long)wide * high * 4 <= OwnScreens.PictureBytes);
+    }
+
     [Fact]
     public void AScriptChangedByHandIsLeftAlone()
     {

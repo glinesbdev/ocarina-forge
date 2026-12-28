@@ -25,6 +25,7 @@
 - [features/conversations-and-dialog.md](features/conversations-and-dialog.md): Changing the game's conversations in the Forge tab.
 - [features/your-own-conversations.md](features/your-own-conversations.md): Conversations of your own, with choices, for any character.
 - [features/your-own-quests.md](features/your-own-quests.md): Quests of your own in the quest log, and where a new game starts.
+- [features/your-own-screens.md](features/your-own-screens.md): Screens of your own, laid out with Godot's UI nodes: the HUD, windows, menu pages and labels.
 - [features/game-texts.md](features/game-texts.md): Game text, locale files, and changing the game's texts in the Forge tab.
 - [features/event-scripts-and-play.md](features/event-scripts-and-play.md): Event scripts in C# and playing a conversation.
 - [features/scripts.md](features/scripts.md): Scripts in the Forge tab, their check and their permissions.

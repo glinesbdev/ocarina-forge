@@ -84,6 +84,20 @@
   A function's input can be a quest: such a function can ask whether it is not begun or done, and end it.
   It cannot name a step, since each quest has its own.
   A quest that gets [another name](your-own-quests.md#rename-and-delete) in FileSystem has it in your rules too.
+- **Blocks: your own screens** (**Preview**).
+  They are [the screens you lay out](your-own-screens.md) with Godot's UI nodes; the game's own menus are not told of here.
+  - **When a button of a screen is pressed** [a window or a page from the list; empty is any]: **which button** can be tested, with that screen's buttons in the list, and **which screen**.
+    `{button}` and `{screen}` write them in any text.
+    A window that is closed with B tells no rule.
+  - The condition **a screen** [one from the list] is shown or is not shown.
+  - **show or hide a screen** [one from the list] [show it, for some seconds or, when that is empty, until it is hidden; or hide it].
+    A piece of the HUD or a label that is always there can be hidden and shown again.
+    A page is in the + menu and cannot be shown by a rule.
+
+  A note on the card says when the mod has no screen of that name, when it is a page that is to be shown, and when no screen has a button of that name.
+  The rule is made all the same, and the rest of it works.
+  A function's input can be a screen, or a list of them, which one action then shows or hides together.
+  A screen whose scene gets another name has it in your rules too.
 - **Blocks: the mod's own items** (**Preview**).
   Every box that takes an item lists [those you made](your-own-items.md) first, marked *this mod's*, by a colon and their name (`:MoonDisc`): Link gets an item, how many Link holds of, give, take, and a function's input.
   One the project does not have, or one that cannot be made, is said on the card, and an export leaves that rule out.
