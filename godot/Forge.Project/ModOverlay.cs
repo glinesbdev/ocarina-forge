@@ -343,18 +343,24 @@ public static class ModOverlay
     /// Why the mod cannot also name game files for Longshot to copy (<c>alias</c>), or anything else that needs Forge's
     /// content module, or null when it can.
     /// </summary>
-    public static string? WhyNoAliases(Result overlay) => overlay.Manifest.Textures ? NoRoom
+    public static string? WhyNoAliases(Result overlay) => WhyNoContent(overlay.Manifest);
+
+    static string? WhyNoContent(ModManifest manifest) => manifest.Textures ? NoRoom
         // (a mod.toml that was not read is one Forge adds nothing to)
-        : overlay.Manifest.Own is null ? null : overlay.Manifest.OwnRead is { } own ? own.WhyNoContent : $"Forge cannot add to your own {OwnManifest.Shown}";
+        : manifest.Own is null ? null : manifest.OwnRead is { } own ? own.WhyNoContent : $"Forge cannot add to your own {OwnManifest.Shown}";
 
     /// <summary>
     /// Why the mod cannot have a script of Forge's beside the user's (<see cref="AddScript"/>) that asks for these
     /// permissions, or null when it can.
     /// </summary>
-    public static string? WhyNoScript(Result overlay, IReadOnlyList<string> permissions) =>
-        WhyNoAliases(overlay) is { } why ? why
-        : overlay.Manifest.OwnRead is not { } own ? null
-        : own.Entry is { } entry && !overlay.Files.Any(file => file.Path == entry)
+    public static string? WhyNoScript(Result overlay, IReadOnlyList<string> permissions) => WhyNoScript(overlay.Files, overlay.Manifest, permissions);
+
+    /// <param name="files">The mod's files so far, with the author's own.</param>
+    /// <param name="manifest">What the mod's manifest says so far.</param>
+    public static string? WhyNoScript(IReadOnlyList<(string Path, byte[] Data)> files, ModManifest manifest, IReadOnlyList<string> permissions) =>
+        WhyNoContent(manifest) is { } why ? why
+        : manifest.OwnRead is not { } own ? null
+        : own.Entry is { } entry && !files.Any(file => file.Path == entry)
             ? $"your own {OwnManifest.Shown} names the entry {entry}, which {Folder}/ does not have"
         : own.OptionalPermissions.Intersect(permissions).ToList() is { Count: > 0 } optional
             ? $"your own {OwnManifest.Shown} has {string.Join(", ", optional)} in optionalPermissions, and Forge's script needs it in permissions" : null;

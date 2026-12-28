@@ -105,6 +105,9 @@ public static class OwnItemFacter
         return donors;
     }
 
+    /// <summary>The game's items that Link can have in his hand from the bag.</summary>
+    public static IReadOnlyList<string> Held(DumpFolder dump) => [.. Lists(dump).Where(entry => entry.List == Used).Select(entry => entry.Actor).Distinct()];
+
     /// <summary>The game's items whose square a copy of one can be in too: those of the same page of the bag whose square shows a mod's item.</summary>
     public static IReadOnlyList<string> SquaresFor(DumpFolder dump, string from) => Read(dump, from) is { Problem: null } facts
         ? [.. Donors(dump).Where(item => Read(dump, item).OwnSquare == facts.OwnSquare && Square(dump, item) is { GamesOnly: false })] : [];
@@ -112,15 +115,16 @@ public static class OwnItemFacter
     /// <summary>The square one of the game's items is in, or null when it is in none.</summary>
     public static BagSquare? Square(DumpFolder dump, string item) => Lists(dump).FirstOrDefault(entry => entry.Actor == item).Square;
 
-    /// <summary>The game's item whose square one of the author's own is in, or null when it has one to itself.</summary>
+    /// <summary>The game's item whose square one of the author's own is in, or null when it is in none of the game's.</summary>
     /// <param name="from">The game's item it is made from.</param>
     /// <param name="bag">What it says of its square (<see cref="OwnItemEdits.Bag"/>). One it cannot be in counts as nothing said.</param>
-    public static string? SharedWith(DumpFolder dump, string from, string bag) => bag == OwnItemEdits.OwnSquare && Read(dump, from).OwnSquare ? null
+    public static string? SharedWith(DumpFolder dump, string from, string bag) =>
+        bag == OwnItemEdits.OwnPage || bag == OwnItemEdits.OwnSquare && Read(dump, from).OwnSquare ? null
         : SquaresFor(dump, from).Contains(bag) ? bag : from;
 
     /// <summary>
-    /// What a new item says of its square: nothing, or for an arrow, whose own square never shows it, the first of the game's items
-    /// whose square shows it at either age. (Not one Link uses up: he has those early, and the square then shows them.)
+    /// For an arrow, whose own square never shows it, the first of the game's items whose square shows it at either age. (Not one
+    /// Link uses up: he has those early, and the square then shows them.) Empty for any other.
     /// </summary>
     public static string FirstBag(DumpFolder dump, string from) => Square(dump, from) is not { GamesOnly: true } ? ""
         : SquaresFor(dump, from).FirstOrDefault(item => Square(dump, item) is { Grown: true, Young: true } && !Read(dump, item).UsedUp) ?? "";
@@ -130,7 +134,9 @@ public static class OwnItemFacter
     {
         // (the game asks for its own arrow by the button's value, which a copy has too)
         bool arrow = Square(dump, from) is { GamesOnly: true };
-        string other = FirstBag(dump, from) is { Length: > 0 } first ? $" Choose the square of another item, such as {first}." : "";
+        if (bag == OwnItemEdits.OwnPage)
+            return arrow ? ($"Link can hold it only while he has the game's own {from} too.", false) : null;
+        string other = $" Choose your mod's own page{(FirstBag(dump, from) is { Length: > 0 } first ? $", or the square of another item, such as {first}" : "")}.";
         if (SharedWith(dump, from, bag) is not { } with)
             return arrow ? ($"Link's bag shows it only while he has the game's own {from} too: with a square of its own it is in Quick Select Items alone, which asks for that one.{other}", true) : null;
         if (Square(dump, with) is not { } square) return null;

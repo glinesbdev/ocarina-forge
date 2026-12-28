@@ -217,7 +217,7 @@ internal static class LongshotExport
         // What else the project puts in the mod, a part a feature (ModParts): looks, clips, the game's cutscenes.
         var mod = new ModBuild(dump, projectDir, id, format == LongshotManifest.Toml, files, warnings)
         {
-            Manifest = modManifest, NoContent = noContent, Talks = overlay.Talks, Banks = changes.Banks, OwnShops = ownShops,
+            Name = overlay.Manifest.OwnRead?.Name ?? options.ShownName, Manifest = modManifest, NoContent = noContent, Talks = overlay.Talks, Banks = changes.Banks, OwnShops = ownShops,
         };
         ModParts.Add(mod, ModTurn.AfterMaps, GodotModParts.All);
         // Characters placed away from their own map whose talk and targeting wait on a flag only that map's logic sets.

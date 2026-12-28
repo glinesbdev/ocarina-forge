@@ -21,6 +21,10 @@ The + menu's pages and Quick Select Items ask the same function, for `CollectArr
 A copy of the light arrow that young Link bought was not in the arrow's square, and was in Din's Fire's with its own icon, name and description (both seen 2026-12-27).
 The rest is read from the code only.
 
+**A page of a mod's own** is a script's (`createPausePage` of `longshot/ui`), so nothing above decides what it shows.
+What the game lets Link hold is still asked of the game: `nativeItemEligible` of `longshot/items` goes by the rules of Quick Select Items, and `selectNativeItem` puts it in his hand, in play only.
+Both read from Longshot's source (nightly-1947) and tried in its test game.
+
 **The model at the right of the page** is the one `PouchActorShort` of the entry names, such as `Pouch_DinFire`.
 Longshot's `slot` copies the entry of the item whose square it is, so the model is that item's.
 With `slot: { id }` it copies the one of the item yours is made from.

@@ -10,8 +10,8 @@ namespace OcarinaForge.Project;
 /// <param name="Description">What the bag and the box around it when Link gets it say of it.</param>
 /// <param name="GetMessage">What is said when Link gets it.</param>
 /// <param name="Icon">The PNG in the item's folder that is its icon.</param>
-/// <param name="Bag">Where the bag shows it: <see cref="OwnSquare"/>, or the game's item whose square it is in too. Empty: that of
-/// the item it is made from.</param>
+/// <param name="Bag">Where the bag shows it: <see cref="OwnPage"/>, <see cref="OwnSquare"/>, or the game's item whose square it is
+/// in too. Empty: that of the item it is made from.</param>
 /// <param name="Carry">How many Link can carry with it, for an item that is a bag.</param>
 /// <param name="Look">Another game model, or the author's pictures, which lie in the item's folder.</param>
 public sealed record OwnItemEdits(string Description, string GetMessage, string Icon, string Bag, int? BuyPrice, int? SellPrice, int? Carry, ActorLook Look)
@@ -22,6 +22,9 @@ public sealed record OwnItemEdits(string Description, string GetMessage, string 
 
     /// <summary>What <see cref="Bag"/> says of an item with a square to itself.</summary>
     public const string OwnSquare = "own";
+
+    /// <summary>What <see cref="Bag"/> says of an item on the mod's own page of the + menu (<see cref="OwnItemPage"/>). A new item is there.</summary>
+    public const string OwnPage = "page";
 
     public const int MostPrice = 999, MostCarry = 999;
 

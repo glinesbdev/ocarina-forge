@@ -30,6 +30,9 @@ public sealed class ModBuild(DumpFolder dump, string projectDir, string id, bool
     public string Id => id;
     public bool Current => current;
 
+    /// <summary>What the player reads as the mod's name. Its ID in words when the export gives no other.</summary>
+    public string Name { get; init; } = ExportOptions.Words(id);
+
     /// <summary>The mod's files so far. A part sees which paths are taken, and adds its own.</summary>
     public List<(string Path, byte[] Data)> Files => files;
 

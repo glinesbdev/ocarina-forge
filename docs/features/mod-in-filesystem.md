@@ -11,6 +11,7 @@ A double click or Enter opens a file in the Forge editor it belongs to, and the 
 | `looks/<actor>.json` | A character's or prop's look | Character |
 | `actors/<id>/actor.json` | [An actor of your own](your-own-actors.md) | 3D, its scene |
 | `items/<id>/item.json` | [An item of your own](your-own-items.md) | the Inspector |
+| `items/page.json` | The name of [your items' page](your-own-items.md#the-mods-own-page) | the Inspector, at any item on it |
 | `mod/quests/<name>.json` | [A quest of your own](your-own-quests.md) | the Inspector |
 | `mod/shops/<shop>.json` | [Your changes to a shop](shops.md) | the Inspector |
 | `mod/src/blocks-main.generated.ts`, `blocks-helpers.generated.ts` | The script made from your blocks | Forge |

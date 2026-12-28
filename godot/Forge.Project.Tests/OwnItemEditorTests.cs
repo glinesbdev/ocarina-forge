@@ -50,6 +50,10 @@ public sealed class OwnItemEditorTests : IDisposable
             .Where(file => Path.GetExtension(file) is ".ts" or ".json").Select(File.ReadAllText));
         // Longshot makes the names of the id in the mod's own manifest, not of the one it is exported under.
         string disc = OwnItems.GameName(Mod, new OwnItem("SunDisc", Disc));
+        // The page of the items is in the mod, by the name it was given, with the item under its new name.
+        string page = File.ReadAllText(Path.Combine(mods, "other", OwnItemPage.ScriptPath));
+        foreach (string part in new[] { "const title = \"Odds and ends\";", "id: \":SunDisc\", name: \"Pale \\u0022Moon\\u0022\", text: \"\", icon: \"items/SunDisc/icon.png\"" }) Assert.Contains(part, page);
+        Assert.DoesNotContain("Shiny", page);
         foreach (string part in new[] { "ownItem({ id: \"SunDisc\"", "name: \"Pale \\u0022Moon\\u0022\"", "icon: \"items/SunDisc/icon.png\"", $"\"{disc}\"", "PickupSunDisc", "OfferSunDisc",
             "\"Components/PriceParam/BuyingPrice\": 45", "path: \"GoodsList/0/PriceOffset\", value: -3 }" }) Assert.Contains(part, all);
         Assert.DoesNotContain("MoonDisc", all);
@@ -202,7 +206,7 @@ public sealed class OwnItemEditorTests : IDisposable
         	await make("Moon disc", "Item_Boomerang")
         	for menu in open_menus():
         		menu.hide()
-        	same(read(DISC), {"from": "Item_Boomerang", "name": "Moon disc"}, "the new item's file")
+        	same(read(DISC), {"from": "Item_Boomerang", "name": "Moon disc", "bag": "page"}, "the new item's file")
         	expect("the new item is not in FileSystem", listed(DISC))
         	await bring_up("Inspector")
 
@@ -223,10 +227,33 @@ public sealed class OwnItemEditorTests : IDisposable
         	await edit("Link's bag", "sell_price", 3)
         	await revert("Link's bag", "sell_price")
         	expect("the arrow left a price", not read(DISC).has("sellPrice"))
-        	same(value("Link's bag", "square"), "With Item_Boomerang", "its square")
+
+        	# A new one is on the mod's own page, which has the mod's name until it is given another.
+        	const PAGE = "res://items/page.json"
+        	same(value("Link's bag", "square"), "The mod's own page", "its square")
+        	expect("the page is a change of the square", not row("Link's bag", "square").get_edited_object().property_can_revert(row("Link's bag", "square").get_edited_property()))
+        	expect("nothing says what the page does", noted("Link's bag", "Hold puts it in Link's hand"))
+        	same(value("Link's bag", "page_name"), "Own", "the page's name")
+        	await edit("Link's bag", "page_name", "Odds and ends")
+        	same(read(PAGE), {"name": "Odds and ends"}, "the page's file")
+        	history().undo()
+        	await wait(6)
+        	expect("an undo left the page's file", not FileAccess.file_exists(PAGE))
+        	same(value("Link's bag", "page_name"), "Own", "the page's name after an undo")
+        	history().redo()
+        	await wait(6)
+        	same(value("Link's bag", "page_name"), "Odds and ends", "the page's name after a redo")
+        	await edit("Link's bag", "page_name", "a".repeat(49))
+        	expect("a name can be too long", value("Link's bag", "page_name") == "Odds and ends" and noted("Link's bag", "48 letters"))
+        	await edit("Link's bag", "square", "With Item_Boomerang")
+        	expect("the square is still in the file", not read(DISC).has("bag"))
+        	expect("the page is still spoken of", row("Link's bag", "page_name") == null and not noted("Link's bag", "Hold puts it"))
+        	expect("the ages of the square are not said", noted("Link's bag", "Only young Link"))
         	await edit("Link's bag", "square", "A square of its own")
         	same(read(DISC).get("bag"), "own", "its square in the file")
         	expect("nothing says where the bag shows it", noted("Link's bag", "Quick Select Items"))
+        	await revert("Link's bag", "square")
+        	same(read(DISC).get("bag"), "page", "its square after the arrow")
         	same(value("Look", "looks_like"), "As in the game (Item_Boomerang)", "what it looks like")
         	await edit("Item", "icon", load("res://wide.png"))
         	expect("a wide picture is an icon: %s" % read(DISC), not read(DISC).has("icon") and noted("Item", "wide"))
@@ -262,20 +289,26 @@ public sealed class OwnItemEditorTests : IDisposable
         	expect("nothing says that Link cannot use it", noted("Item", "cannot use it"))
         	await choose.call("Item_Zz_Stone")
         	await make("Second", "Item_Zz_Stone")
-        	same(read("res://items/Second/item.json"), {"from": "Item_Zz_Stone"}, "the file of the library's")
+        	same(read("res://items/Second/item.json"), {"from": "Item_Zz_Stone", "bag": "page"}, "the file of the library's")
         	await bring_up("Inspector")
         	expect("nothing says that it was not seen in the game", noted("Item", "Preview"))
         	expect("a thing Link does not use is said to be of no use", not noted("Item", "cannot use it"))
+        	expect("a thing he only has can be held", noted("Link's bag", "on this page") and not noted("Link's bag", "Hold"))
+        	await edit("Link's bag", "square", "With Item_Zz_Stone")
         	expect("nothing says that only a grown-up Link sees it", noted("Link's bag", "Only grown-up Link"))
+        	await revert("Link's bag", "square")
 
-        	# An arrow's own square never shows it, so a new one is in another.
+        	# An arrow's own square never shows it. The page does, and another's square.
         	await choose.call("Item_Zz_Arrow")
         	await make("Shiny", "Item_Zz_Arrow")
-        	same(read("res://items/Shiny/item.json"), {"from": "Item_Zz_Arrow", "bag": "Item_Zz_Light"}, "the new arrow's file")
+        	same(read("res://items/Shiny/item.json"), {"from": "Item_Zz_Arrow", "bag": "page"}, "the new arrow's file")
         	await bring_up("Inspector")
-        	same(value("Link's bag", "square"), "Item_Zz_Light", "the arrow's square")
+        	same(value("Link's bag", "square"), "The mod's own page", "the arrow's square")
+        	same(value("Link's bag", "page_name"), "Odds and ends", "the page's name at another item")
+        	expect("nothing says that he needs the game's to hold it", noted("Link's bag", "hold it only while he has the game's own Item_Zz_Arrow"))
+        	await edit("Link's bag", "square", "Item_Zz_Light")
         	expect("it is not said where the arrow is shown", noted("Link's bag", "page of the + menu") and not noted("Link's bag", "nowhere"))
-        	await revert("Link's bag", "square")
+        	await edit("Link's bag", "square", "With Item_Zz_Arrow")
         	expect("nothing says that the arrow is shown nowhere", noted("Link's bag", "nowhere"))
         	await edit("Link's bag", "square", "A square of its own")
         	expect("nothing says that the arrow needs the game's", noted("Link's bag", "the game's own Item_Zz_Arrow too"))

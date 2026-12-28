@@ -112,17 +112,57 @@ public static class PngImage
     public static byte[] Plain(byte r, byte g, byte b)
     {
         const int side = 4;
+        return Write([.. Enumerable.Repeat(new[] { r, g, b }, side * side).SelectMany(pixel => pixel)], side, side, 3);
+    }
+
+    /// <summary>A PNG of RGBA8 pixels, rows top first.</summary>
+    public static byte[] Encode(byte[] rgba, int width, int height) => Write(rgba, width, height, 4);
+
+    /// <summary>
+    /// An RGBA8 picture made smaller: each new pixel is the mean of those it covers, by how much of each it does. What is
+    /// clear has no say in the colour.
+    /// </summary>
+    public static byte[] Shrunk(byte[] rgba, int width, int height, int toWidth, int toHeight)
+    {
+        if (toWidth > width || toHeight > height) throw new ArgumentException($"{toWidth} by {toHeight} is larger than {width} by {height}");
+        var small = new byte[toWidth * toHeight * 4];
+        for (int y = 0; y < toHeight; y++)
+            for (int x = 0; x < toWidth; x++)
+            {
+                double left = (double)x * width / toWidth, right = (double)(x + 1) * width / toWidth, top = (double)y * height / toHeight, bottom = (double)(y + 1) * height / toHeight;
+                double r = 0, g = 0, b = 0, a = 0;
+                for (int row = (int)top; row < Math.Min(height, (int)Math.Ceiling(bottom)); row++)
+                    for (int column = (int)left; column < Math.Min(width, (int)Math.Ceiling(right)); column++)
+                    {
+                        double part = (Math.Min(right, column + 1) - Math.Max(left, column)) * (Math.Min(bottom, row + 1) - Math.Max(top, row));
+                        int from = (row * width + column) * 4;
+                        double alpha = part * rgba[from + 3];
+                        r += alpha * rgba[from]; g += alpha * rgba[from + 1]; b += alpha * rgba[from + 2]; a += alpha;
+                    }
+                int at = (y * toWidth + x) * 4;
+                if (a <= 0) continue;
+                small[at] = (byte)Math.Round(r / a); small[at + 1] = (byte)Math.Round(g / a); small[at + 2] = (byte)Math.Round(b / a);
+                small[at + 3] = (byte)Math.Round(a / ((right - left) * (bottom - top)));
+            }
+        return small;
+    }
+
+    static byte[] Write(byte[] pixels, int width, int height, int samples)
+    {
         var rows = new MemoryStream();
-        for (int y = 0; y < side; y++)
+        for (int y = 0; y < height; y++)
         {
             rows.WriteByte(0);
-            for (int x = 0; x < side; x++) rows.Write([r, g, b]);
+            rows.Write(pixels, y * width * samples, width * samples);
         }
         var packed = new MemoryStream();
         using (var zlib = new ZLibStream(packed, CompressionLevel.Optimal, leaveOpen: true)) zlib.Write(rows.ToArray());
         var png = new MemoryStream();
         png.Write(Signature);
-        Chunk("IHDR", [0, 0, 0, side, 0, 0, 0, side, 8, 2, 0, 0, 0]);
+        byte[] head = [0, 0, 0, 0, 0, 0, 0, 0, 8, (byte)(samples == 4 ? 6 : 2), 0, 0, 0];
+        BinaryPrimitives.WriteInt32BigEndian(head, width);
+        BinaryPrimitives.WriteInt32BigEndian(head.AsSpan(4), height);
+        Chunk("IHDR", head);
         Chunk("IDAT", packed.ToArray());
         Chunk("IEND", []);
         return png.ToArray();

@@ -88,9 +88,7 @@ internal partial class NewItemDialog : ConfirmationDialog
         if (_dump is not null && _from is not null && OwnItemFacter.Read(_dump, _from) is { Problem: null } facts)
         {
             unused = facts.CannotBeUsed;
-            string bag = OwnItemFacter.FirstBag(_dump, _from);
-            square = string.Join(" ", new[] { bag.Length > 0 ? $"It is in the square of {bag}: those of the bow and the arrows only ever show the game's own." : null,
-                OwnItemFacter.WhenShown(_dump, _from, bag)?.Text }.OfType<string>());
+            square = $"It is on your mod's own page of the + menu. {OwnItemFacter.WhenShown(_dump, _from, OwnItemEdits.OwnPage)?.Text}".TrimEnd();
         }
         _about.Text = string.Join("\n", new[]
         {
@@ -107,7 +105,7 @@ internal partial class NewItemDialog : ConfirmationDialog
         {
             OwnItems.Set(Project, id, OwnItems.From, _from);
             if (name != OwnItemEdits.Words(id)) OwnItems.Set(Project, id, OwnItems.Name, name);
-            if (_dump is not null && OwnItemFacter.FirstBag(_dump, _from) is { Length: > 0 } bag) OwnItems.Set(Project, id, OwnItemEdits.BagKey, bag);
+            OwnItems.Set(Project, id, OwnItemEdits.BagKey, OwnItemEdits.OwnPage);
         }
         catch (Exception ex) when (ex is InvalidDataException or InvalidOperationException or IOException or UnauthorizedAccessException)
         {

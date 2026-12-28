@@ -13,7 +13,7 @@ namespace OcarinaForge.Generated;
 public partial class ItemSettings : FileSettings
 {
     const string Item = "Item", Look = "Look", Pictures = "Pictures", Bag = "Link's bag";
-    const string InGame = "As in the game", Alone = "A square of its own";
+    const string InGame = "As in the game", Alone = "A square of its own", Page = "The mod's own page";
 
     List<string>? _users;
 
@@ -88,21 +88,23 @@ public partial class ItemSettings : FileSettings
         string usual = $"With {own.From}";
         var squares = OwnItemFacter.SquaresFor(dump, own.From);
         List<string> At(bool grown, bool young) => [.. squares.Where(item => item != own.From && OwnItemFacter.Square(dump, item) is { } square && square.Grown == grown && square.Young == young)];
-        fields.Add(new InspectorField(Bag, "square", "Square", "Where the bag shows it.")
+        fields.Add(new InspectorField(Bag, "square", "Square", "Where the bag shows it. The mod's own page is one of the + menu, for all the items you put on it.")
         {
-            Choices = [("", facts.OwnSquare ? [usual, Alone] : [usual]), ("With another of the game's items", At(true, true)), ("The same, shown to grown-up Link only", At(true, false)),
+            Choices = [("", facts.OwnSquare ? [Page, usual, Alone] : [Page, usual]), ("With another of the game's items", At(true, true)), ("The same, shown to grown-up Link only", At(true, false)),
                 ("The same, shown to young Link only", At(false, true))],
-            Get = () => edits.Bag == OwnItemEdits.OwnSquare ? Alone : edits.Bag.Length == 0 ? usual : edits.Bag,
-            Set = value => Set("Change square", OwnItemEdits.BagKey, value.AsString() == usual ? null : value.AsString() == Alone ? OwnItemEdits.OwnSquare : value.AsString()),
-            Revert = () => Set("Change square", OwnItemEdits.BagKey, null),
-            Changed = () => edits.Bag.Length > 0,
+            Get = () => edits.Bag switch { OwnItemEdits.OwnPage => Page, OwnItemEdits.OwnSquare => Alone, "" => usual, var other => other },
+            Set = value => Set("Change square", OwnItemEdits.BagKey, value.AsString() is var to && to == usual ? null : to == Page ? OwnItemEdits.OwnPage : to == Alone ? OwnItemEdits.OwnSquare : to),
+            // (where a new item is: one from before there was such a page is with the item it is made from)
+            Revert = () => Set("Change square", OwnItemEdits.BagKey, OwnItemEdits.OwnPage),
+            Changed = () => edits.Bag != OwnItemEdits.OwnPage,
         });
+        if (edits.Bag == OwnItemEdits.OwnPage) AddPage(fields, facts);
         string? with = OwnItemFacter.SharedWith(dump, own.From, edits.Bag);
         var when = OwnItemFacter.WhenShown(dump, own.From, edits.Bag);
-        if (edits.Bag.Length > 0 && edits.Bag != OwnItemEdits.OwnSquare && with != edits.Bag)
+        if (edits.Bag is not ("" or OwnItemEdits.OwnSquare or OwnItemEdits.OwnPage) && with != edits.Bag)
             fields.Add(Note(Bag, "no_square", $"It cannot be in the square of {edits.Bag}, so it is in that of {own.From}.", warning: true));
         if (when is var (said, hidden)) fields.Add(Note(Bag, "when_shown", said, warning: hidden));
-        if (when is not { Hidden: true })
+        if (when is not { Hidden: true } && edits.Bag != OwnItemEdits.OwnPage)
         {
             if (with is null) fields.Add(Note(Bag, "alone", "Link finds it in Quick Select Items, whatever else he has. It is not on the page of the + menu: only an item that shares a square is."));
             else fields.Add(Note(Bag, "shared", $"While Link has {with} too, the square and the button show that one."));
@@ -125,6 +127,24 @@ public partial class ItemSettings : FileSettings
             Revert = () => Set($"Change {label.ToLowerInvariant()}", key, null),
             Changed = () => now is not null,
         });
+    }
+
+    /// <summary>What there is to say of the mod's own page: its name, which is one for all the items on it.</summary>
+    void AddPage(List<InspectorField> fields, OwnItemFacts facts)
+    {
+        string name = "", usual = OwnItemPage.Title("", ExportOptions.ModName(Project));
+        try { name = OwnItemPage.NameOf(Project); }
+        catch (InvalidDataException e) { fields.Add(Note(Bag, "page_problem", $"{e.Message.TrimEnd('.')}. The page has your mod's name.", warning: true)); }
+        void Name(string? to) => ModFileWatch.Step(UndoRedo, "Change page's name", OwnItemPage.Shown, () => OwnItemPage.SetName(Project, to));
+        fields.Add(new InspectorField(Bag, "page_name", "Page's name", "What the page's tab says, for all the items on it. Empty: your mod's name.")
+        {
+            Get = () => name.Length > 0 ? name : usual,
+            Set = value => Name(value.AsString().Trim() is var to && to != usual ? to : null),
+            Revert = () => Name(null),
+            Changed = () => name.Length > 0,
+        });
+        fields.Add(Note(Bag, "on_page", "It is on this page of the + menu, right after Items, with its picture, its name and what is said of it."
+            + (!facts.OwnSquare ? "" : facts.UsedUp ? " Quick Select Items has it too." : " Hold puts it in Link's hand there, and Quick Select Items has it too.")));
     }
 
     void AddLook(List<InspectorField> fields, OwnItem own, OwnItemEdits edits, DumpFolder dump)
