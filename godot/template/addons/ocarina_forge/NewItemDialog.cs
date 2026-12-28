@@ -84,11 +84,18 @@ internal partial class NewItemDialog : ConfirmationDialog
             : _from is null ? "Choose the game's item it is made from."
             : OwnItemFacter.Read(_dump, _from).Problem is { } problem ? $"No item can be made from it: {problem}."
             : named ? null : "Give it a name with letters or digits.";
-        string? unused = _dump is null || _from is null ? null : OwnItemFacter.Read(_dump, _from).CannotBeUsed;
+        string? unused = null, square = null;
+        if (_dump is not null && _from is not null && OwnItemFacter.Read(_dump, _from) is { Problem: null } facts)
+        {
+            unused = facts.CannotBeUsed;
+            string bag = OwnItemFacter.FirstBag(_dump, _from);
+            square = string.Join(" ", new[] { bag.Length > 0 ? $"It is in the square of {bag}: those of the bow and the arrows only ever show the game's own." : null,
+                OwnItemFacter.WhenShown(_dump, _from, bag)?.Text }.OfType<string>());
+        }
         _about.Text = string.Join("\n", new[]
         {
-            wrong ?? $"It is the file {OwnItems.Shown(OwnItems.NewId(Project, _name.Text))}. What is different of it you change in the Inspector.", unused,
-        }.OfType<string>());
+            wrong ?? $"It is the file {OwnItems.Shown(OwnItems.NewId(Project, _name.Text))}. What is different of it you change in the Inspector.", unused, square,
+        }.Where(line => !string.IsNullOrEmpty(line)));
         GetOkButton().Disabled = wrong is not null;
     }
 
@@ -100,6 +107,7 @@ internal partial class NewItemDialog : ConfirmationDialog
         {
             OwnItems.Set(Project, id, OwnItems.From, _from);
             if (name != OwnItemEdits.Words(id)) OwnItems.Set(Project, id, OwnItems.Name, name);
+            if (_dump is not null && OwnItemFacter.FirstBag(_dump, _from) is { Length: > 0 } bag) OwnItems.Set(Project, id, OwnItemEdits.BagKey, bag);
         }
         catch (Exception ex) when (ex is InvalidDataException or InvalidOperationException or IOException or UnauthorizedAccessException)
         {

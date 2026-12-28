@@ -9,6 +9,18 @@ What was seen in the game says so.
 An item in no square is in the save but not shown.
 `Item_Boomerang`'s row has no prices.
 
+**Which item a square shows** (read from the code of nightly-1947's game, 2026-12-27) is the first `Actor` that Link has and that his age may use, `IsUsableAdult` or `IsUsableChild`; one that is not written is off.
+With none it is the first, which is then not shown as he has not got it.
+The + menu's pages and Quick Select Items ask the same function, for `CollectArray` too.
+
+- A square with `IsChangeActorEquipState` is another matter: in `ItemArray` those of the normal, fire, ice and light arrow.
+  There the game takes the first or the second `Actor` by what is on the bow's button, and never looks at a third, so what a mod adds to it is not shown at any age.
+- Quick Select Items leaves out what `AssignableItem` says is the bow or an arrow (`Bow`, `FireArrow`, `IceArrow`, `LightArrow`) unless Link has the game's own one of that value.
+  A copy of an arrow has the same value, so in a square of its own it is not shown before he has the game's.
+
+A copy of the light arrow that young Link bought was not in the arrow's square (seen 2026-12-27).
+The rest is read from the code only.
+
 **What it gives** is `PouchActor` in its `PouchContent` component.
 Only some items name themselves there, the boomerang among them: a copy that keeps it gives the game's item.
 What is counted names its bag there too, `SmallBagActor`, and the bag's row says how many fit, `AfterExpansionMaxNum`.

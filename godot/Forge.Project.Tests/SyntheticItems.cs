@@ -5,12 +5,14 @@ namespace OcarinaForge.Project.Tests;
 
 /// <summary>
 /// Items of a made-up game, and a shop that sells some: one Link uses (<see cref="Disc"/>, whose file says its own name), one he uses
-/// up that is counted in a bag (<see cref="Seeds"/>), one he only has (<see cref="Stone"/>), a bag, a bottle and a shield. The shop has a list
+/// up that is counted in a bag (<see cref="Seeds"/>), one for the bow (<see cref="Arrow"/>), one he uses at either age (<see cref="Light"/>), one he
+/// only has (<see cref="Stone"/>), a bag, a bottle and a shield. The shop has a list
 /// for before a point of the story too (<see cref="Early"/>), and its shelves stand in <see cref="Bank"/>.
 /// </summary>
 static class SyntheticItems
 {
-    public const string Disc = "Item_Boomerang", Seeds = "Item_Zz_Seeds", Stone = "Item_Zz_Stone", Bag = "Item_Zz_Bag", Bottle = "Item_Bottle_Zz", Shield = "Weapon_Shield_Zz";
+    public const string Disc = "Item_Boomerang", Seeds = "Item_Zz_Seeds", Stone = "Item_Zz_Stone", Bag = "Item_Zz_Bag", Bottle = "Item_Bottle_Zz", Shield = "Weapon_Shield_Zz",
+        Arrow = "Item_Zz_Arrow", Light = "Item_Zz_Light";
     public const string Keeper = "Npc_Zz_Shop", Early = "Npc_Zz_Shop_Early", Masks = "Npc_Zz_Masks", Chest = "Obj_TBox_Zz";
     public const string Nuts = "Shop_Zz_Nuts", Dear = "Shop_Zz_Dear";
     public const string Bank = "Banc/KokiriForest/KokiriForest_Child_Static.bcett.byml.zs";
@@ -26,7 +28,7 @@ static class SyntheticItems
 
         Item(Disc, new() { ["PouchActor"] = Work(Disc) });
         Item(Seeds, new() { ["SmallBagActor"] = Work(Bag) });
-        foreach (string item in new[] { Stone, Bag, Bottle, Shield }) Item(item, []);
+        foreach (string item in new[] { Stone, Bag, Bottle, Shield, Arrow, Light }) Item(item, []);
         foreach (string actor in new[] { GroundPickups.Template, Chest, "Obj_Pot_Zz", Masks }) Pack(actor, [], []);
         foreach (string offer in new[] { ShopExport.Template, Nuts, Dear })
             Pack(offer, new()
@@ -50,14 +52,16 @@ static class SyntheticItems
         Shop(Keeper, new() { ["GoodsList"] = goods });
         Shop(Early, new() { ["$parent"] = $"Work/Component/ShopParam/{Keeper}.game__component__ShopParam.gyml", ["GoodsList"] = goods });
 
-        Rows("ActorInfo", [.. new[] { Disc, Seeds, Stone, Bag, Bottle, Shield, GroundPickups.Template, Chest, "Obj_Pot_Zz", ShopExport.Template, Nuts, Dear, Keeper, Early, Masks }
+        Rows("ActorInfo", [.. new[] { Disc, Seeds, Stone, Bag, Bottle, Shield, Arrow, Light, GroundPickups.Template, Chest, "Obj_Pot_Zz", ShopExport.Template, Nuts, Dear, Keeper, Early, Masks }
             .Select(actor => (actor, new Dictionary<string, object?> { ["ActorName"] = actor == Nuts ? "Item_Zz_Nuts" : actor, ["ModelProjectName"] = "Thing", ["FmdbName"] = "Thing" }))]);
         Rows("PouchActorInfo", (Disc, new() { ["PouchTabCategory"] = "Item" }), (Seeds, new() { ["PouchTabCategory"] = "Item", ["BuyingPrice"] = 7, ["SellingPrice"] = 2, ["PouchStockable"] = true }), (Stone, new() { ["PouchStockable"] = true }),
-            (Bag, new() { ["AfterExpansionMaxNum"] = 20 }), (Bottle, new() { ["AssignableItem"] = "BottleZz" }), (Shield, []), (GroundPickups.Template, []),
+            (Bag, new() { ["AfterExpansionMaxNum"] = 20 }), (Bottle, new() { ["AssignableItem"] = "BottleZz" }), (Shield, []), (Arrow, new() { ["AssignableItem"] = "ZzArrow" }), (Light, new() { ["AssignableItem"] = "ZzLight" }), (GroundPickups.Template, []),
             (ShopExport.Template, new() { ["BuyingPrice"] = 15 }), (Nuts, new() { ["BuyingPrice"] = 10 }), (Dear, new() { ["BuyingPrice"] = 80 }));
         Put(OwnItemFacter.Squares, BymlWriter.Dump(new Dictionary<string, object?>
         {
-            ["ItemArray"] = new List<object?> { Square(Disc), Square(Seeds), Square(Bottle) }, ["CollectArray"] = new List<object?> { Square(Stone), Square(Bag) },
+            // (as the game has them: an age that is not said is none, and the arrow's square is what is on the bow)
+            ["ItemArray"] = new List<object?> { Square(Disc, grown: false), Square(Seeds), Square(Bottle), Square(Arrow, young: false, bow: true), Square(Light) },
+            ["CollectArray"] = new List<object?> { Square(Stone, young: false), Square(Bag) },
         }));
         string texts = Path.Combine(romfs, "Mals", "USen.Product.110.sarc");
         var held = File.Exists(texts) ? new SarcArchive(File.ReadAllBytes(texts)) : null;
@@ -81,7 +85,15 @@ static class SyntheticItems
 
         static string Work(string actor) => $"Work/Actor/{actor}.engine__actor__ActorParam.gyml";
 
-        static Dictionary<string, object?> Square(string actor) => new() { ["Actor"] = new List<object?> { new Dictionary<string, object?> { ["ActorShort"] = actor } } };
+        static Dictionary<string, object?> Square(string actor, bool grown = true, bool young = true, bool bow = false)
+        {
+            var entry = new Dictionary<string, object?> { ["ActorShort"] = actor };
+            if (grown) entry["IsUsableAdult"] = true;
+            if (young) entry["IsUsableChild"] = true;
+            var square = new Dictionary<string, object?> { ["Actor"] = new List<object?> { entry } };
+            if (bow) square["IsChangeActorEquipState"] = true;
+            return square;
+        }
 
         static Dictionary<string, object?> Good(string offer, params (string Key, object? Value)[] more) =>
             more.Prepend(("Actor", Work(offer))).ToDictionary(pair => pair.Item1, pair => pair.Item2);

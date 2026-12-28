@@ -6,7 +6,8 @@ What Longshot needs for each part is [below](#what-it-needs).
 
 **What was seen in the game** (2026-12-25 to 2026-12-27, Longshot nightly-1947): items made from the boomerang, from the bomb and from the Gerudo's token, with their names, texts, icons and prices; given by a chest, a pot, an enemy of your own, a conversation and a rule in Blocks, and sold in a shop; one sharing the boomerang's square and some with a square of their own; all kept with the save.
 The one from the bomb is only to have: [Link cannot use it](#making-one).
-**Preview:** everything else here is not seen in the game yet: items made from any other, another look or pictures, and how many Link can carry.
+One made from the light arrow was sold in a shop, but [the arrow's square never showed it](#where-the-bag-shows-it).
+**Preview:** everything else here is not seen in the game yet: items made from any other, an arrow of yours in another item's square, another look or pictures, and how many Link can carry.
 The Inspector says so on an item made from another.
 
 ## Making one
@@ -47,16 +48,32 @@ Each shows the game's value until you change it, can be undone, and has an arrow
   The game's own are only shown: they cannot go into a mod, so without a text of yours it says the item's name.
 - **Icon** is a PNG as wide as it is high; the game's are 341 x 341.
   It is copied into the item's folder.
-- **Square** is where Link's bag shows it.
-  It can share the square of the item it is made from, or of another on the same page: while Link has both, the square and the button show the game's.
-  **A square of its own** shows it whatever else he has, but only in Quick Select Items, not on the page of the + menu.
-  Something Link only has and does not use cannot have one.
+- **Square** is [where Link's bag shows it](#where-the-bag-shows-it).
 - **Looks like** begins with **As in the game** and the item yours is made from, which is how it looks until you choose another; that item is not in the lists below it.
   It refuses a model whose skeleton lacks a bone the item moves, and names the bones.
   A look and pictures do not go together: Longshot takes another model or new pictures.
 - **Pictures** are on the item itself.
   On a shop's shelf, and lying on the ground, it has its model but not your pictures.
 - A model of your own cannot be its look yet.
+
+## Where the bag shows it
+
+**Square** in the Inspector says where.
+The rows below it say when it is shown there, and warn when it may never be; the export warns of that too.
+
+- **It shares the square** of the item it is made from, or of another on the same page.
+  The square shows the first of its items that Link has and can use at his age, and the game's come first: while Link has both, the square and the button show the game's.
+  Of several items of yours in one square it shows one at a time.
+- **The ages are the square's.**
+  That of the boomerang, the Deku Stick or the Magic Beans is young Link's only, that of the hammer, the Hookshot or the Gerudo's token grown-up Link's only.
+  The list puts the squares of either age first.
+- **A square of its own** shows it at either age whatever else he has, but only in Quick Select Items, not on the page of the + menu.
+  Something Link only has and does not use cannot have one.
+- **The squares of the bow and the arrows** only ever show the game's own, so they are not in the list.
+  An arrow of yours needs another square: a new one begins in that of Din's Fire, which is shown at either age.
+  It is then on the page of the + menu, and Quick Select Items has it only while Link has the game's arrow too.
+  With a square of its own, which is in Quick Select Items alone, it is shown nowhere until he has.
+  One made with an older Forge stays as it was, with a warning in its Inspector: choose another **Square** there.
 
 ## Giving it to Link
 
@@ -123,6 +140,7 @@ A single setting that cannot be used is left out with a warning, and the rest st
 
 Other keys: `sellPrice`, `carry`, `look.model`, and `look.skin` with a picture's file by its texture.
 `bag` is `own` or one of the game's items; without it the item shares the square of `from`.
+A new arrow is made with a `bag`.
 
 Code: `Forge.Project/OwnItems.cs` (the folder and its file), `OwnItemFacts.cs` (what a game's item has, and which can be copied), `OwnItemEdits.cs`, `OwnItemExport.cs`, `OwnItemDrops.cs` (chests and pickups), `OwnItemUsers.cs` (who names it), `ItemChoices.cs` (the list for anything that names an item); add-on `ItemInspector.cs`, `NewItemDialog.cs`, `OwnItemFiles.cs`.
 Tests: `OwnItemsTests.cs`, `OwnItemExportTests.cs` and, with Godot, `OwnItemEditorTests.cs`; in Blocks and conversations, `OwnItemBlocksTests.cs`.

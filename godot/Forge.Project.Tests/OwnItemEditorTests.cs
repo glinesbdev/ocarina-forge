@@ -161,7 +161,7 @@ public sealed class OwnItemEditorTests : IDisposable
         	var list = ask.find_child("MadeFrom", true, false)
         	if not list.is_anything_selected():
         		expect("one made of nothing can be made", ask.get_ok_button().disabled)
-        		expect("the list has %d items" % list.item_count, list.item_count == 4)
+        		expect("the list has %d items" % list.item_count, list.item_count == 6)
         		var said = func(): return ask.find_children("*", "Label", true, false).any(func(label): return "cannot use it" in label.text)
         		list.select(1)
         		list.item_selected.emit(1)
@@ -266,6 +266,20 @@ public sealed class OwnItemEditorTests : IDisposable
         	await bring_up("Inspector")
         	expect("nothing says that it was not seen in the game", noted("Item", "Preview"))
         	expect("a thing Link does not use is said to be of no use", not noted("Item", "cannot use it"))
+        	expect("nothing says that only a grown-up Link sees it", noted("Link's bag", "Only grown-up Link"))
+
+        	# An arrow's own square never shows it, so a new one is in another.
+        	await choose.call("Item_Zz_Arrow")
+        	await make("Shiny", "Item_Zz_Arrow")
+        	same(read("res://items/Shiny/item.json"), {"from": "Item_Zz_Arrow", "bag": "Item_Zz_Light"}, "the new arrow's file")
+        	await bring_up("Inspector")
+        	same(value("Link's bag", "square"), "Item_Zz_Light", "the arrow's square")
+        	expect("it is not said where the arrow is shown", noted("Link's bag", "page of the + menu") and not noted("Link's bag", "nowhere"))
+        	await revert("Link's bag", "square")
+        	expect("nothing says that the arrow is shown nowhere", noted("Link's bag", "nowhere"))
+        	await edit("Link's bag", "square", "A square of its own")
+        	expect("nothing says that the arrow needs the game's", noted("Link's bag", "the game's own Item_Zz_Arrow too"))
+        	await edit("Link's bag", "square", "Item_Zz_Light")
 
         	# In a chest and a pot.
         	await open_scene(ACTORS)

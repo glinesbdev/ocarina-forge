@@ -87,20 +87,28 @@ public partial class ItemSettings : FileSettings
     {
         string usual = $"With {own.From}";
         var squares = OwnItemFacter.SquaresFor(dump, own.From);
+        List<string> At(bool grown, bool young) => [.. squares.Where(item => item != own.From && OwnItemFacter.Square(dump, item) is { } square && square.Grown == grown && square.Young == young)];
         fields.Add(new InspectorField(Bag, "square", "Square", "Where the bag shows it.")
         {
-            Choices = [("", facts.OwnSquare ? [usual, Alone] : [usual]), ("With another of the game's items", [.. squares.Where(item => item != own.From)])],
+            Choices = [("", facts.OwnSquare ? [usual, Alone] : [usual]), ("With another of the game's items", At(true, true)), ("The same, shown to grown-up Link only", At(true, false)),
+                ("The same, shown to young Link only", At(false, true))],
             Get = () => edits.Bag == OwnItemEdits.OwnSquare ? Alone : edits.Bag.Length == 0 ? usual : edits.Bag,
             Set = value => Set("Change square", OwnItemEdits.BagKey, value.AsString() == usual ? null : value.AsString() == Alone ? OwnItemEdits.OwnSquare : value.AsString()),
             Revert = () => Set("Change square", OwnItemEdits.BagKey, null),
             Changed = () => edits.Bag.Length > 0,
         });
-        string with = edits.Bag.Length > 0 && edits.Bag != OwnItemEdits.OwnSquare ? edits.Bag : own.From;
-        if (edits.Bag == OwnItemEdits.OwnSquare && facts.OwnSquare)
-            fields.Add(Note(Bag, "alone", "Link finds it in Quick Select Items, whatever else he has. It is not on the page of the + menu: only an item that shares a square is."));
-        else if (with != own.From && !squares.Contains(with))
-            fields.Add(Note(Bag, "no_square", $"It cannot be in the square of {with}, so it is in that of {own.From}.", warning: true));
-        else fields.Add(Note(Bag, "shared", $"While Link has {with} too, the square and the button show that one."));
+        string? with = OwnItemFacter.SharedWith(dump, own.From, edits.Bag);
+        var when = OwnItemFacter.WhenShown(dump, own.From, edits.Bag);
+        if (edits.Bag.Length > 0 && edits.Bag != OwnItemEdits.OwnSquare && with != edits.Bag)
+            fields.Add(Note(Bag, "no_square", $"It cannot be in the square of {edits.Bag}, so it is in that of {own.From}.", warning: true));
+        if (when is var (said, hidden)) fields.Add(Note(Bag, "when_shown", said, warning: hidden));
+        if (when is not { Hidden: true })
+        {
+            if (with is null) fields.Add(Note(Bag, "alone", "Link finds it in Quick Select Items, whatever else he has. It is not on the page of the + menu: only an item that shares a square is."));
+            else fields.Add(Note(Bag, "shared", $"While Link has {with} too, the square and the button show that one."));
+            if (OwnItemExport.Crowded(dump, Project, OwnItemExport.Usable(dump, Project, null)).FirstOrDefault(square => square.Ids.Contains(own.Id)).Ids is { } ids)
+                fields.Add(Note(Bag, "crowded", $"{string.Join(", ", ids.Where(id => id != own.Id))} of yours {(ids.Count > 2 ? "are" : "is")} in the same square, which shows one of them at a time."));
+        }
         Number("buy_price", "Price in a shop", "What a shop asks for it, in rupees, unless the shop says another price.", OwnItemEdits.BuyPriceKey, edits.BuyPrice, facts.BuyPrice, 0, OwnItemEdits.MostPrice);
         Number("sell_price", "Worth", "What the game's table has as the price Link gets for it.", OwnItemEdits.SellPriceKey, edits.SellPrice, facts.SellPrice, 0, OwnItemEdits.MostPrice);
         if (facts.Carry is { } carry)

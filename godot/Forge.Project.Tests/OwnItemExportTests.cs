@@ -40,6 +40,12 @@ public sealed class OwnItemExportTests : IDisposable
 
     SortedDictionary<string, OwnItem> Usable() => OwnItemExport.Usable(_dump, Project, _warnings);
     string Module() => OwnItemExport.Module(_dump, Project, Mod, Usable(), _files, _warnings);
+    ModBuild Export()
+    {
+        var mod = new ModBuild(_dump, Project, Mod, current: true, [], []);
+        foreach (var part in ModParts.All([]).Where(part => part.GetType().Name is "OwnItemPart" or "ShopPart" && part.Any(Project))) part.Add(mod);
+        return mod;
+    }
     static string Named(string id, string from = Disc) => OwnItems.GameName(Mod, new OwnItem(id, from));
 
     [Fact]
@@ -57,9 +63,48 @@ public sealed class OwnItemExportTests : IDisposable
         Assert.Contains("bottle", OwnItemFacter.Read(_dump, Bottle).Problem);
         Assert.Contains("a shield", OwnItemFacter.Read(_dump, Shield).Problem);
         Assert.Contains("no item Item_None", OwnItemFacter.Read(_dump, "Item_None").Problem);
-        Assert.Equal([Disc, Seeds, Stone, Bag], OwnItemFacter.Donors(_dump));
-        // An item goes in a square of its own page only.
-        Assert.Equal([Disc, Seeds], OwnItemFacter.SquaresFor(_dump, Disc));
+        Assert.Equal([Disc, Seeds, Arrow, Light, Stone, Bag], OwnItemFacter.Donors(_dump));
+        // An item goes in a square of its own page only, and not in the arrow's, which would never show it.
+        Assert.Equal([Disc, Seeds, Light], OwnItemFacter.SquaresFor(_dump, Disc));
+    }
+
+    [Fact]
+    public void KnowsWhenTheBagShowsAnItem()
+    {
+        (string Text, bool Hidden)? When(string from, string bag = "") => OwnItemFacter.WhenShown(_dump, from, bag);
+        // The ages are those of the square it shares. One of its own is for both.
+        Assert.Equal(($"Only young Link's bag shows it, as it does {Disc}.", false), When(Disc));
+        Assert.Equal(($"Only grown-up Link's bag shows it, as it does {Stone}.", false), When(Stone));
+        Assert.Null(When(Disc, Seeds));
+        Assert.Null(When(Disc, OwnItemEdits.OwnSquare));
+        Assert.Null(When(Seeds));
+        // The game never looks for a mod's arrow in the arrow's square, and Quick Select asks for its own.
+        Assert.True(When(Arrow) is ({ } nowhere, true) && nowhere.Contains("nowhere") && nowhere.Contains($"such as {Light}"));
+        Assert.True(When(Arrow, OwnItemEdits.OwnSquare) is ({ } alone, true) && alone.Contains($"the game's own {Arrow} too"));
+        Assert.True(When(Arrow, Light) is ({ } shown, false) && shown.Contains("page of the + menu"));
+        // So a new one begins in a square that shows it, and not in that of the seeds, which Link has early.
+        Assert.Equal((Light, "", ""), (OwnItemFacter.FirstBag(_dump, Arrow), OwnItemFacter.FirstBag(_dump, Disc), OwnItemFacter.FirstBag(_dump, Stone)));
+        Assert.Equal((Light, Disc, null), (OwnItemFacter.SharedWith(_dump, Arrow, Light), OwnItemFacter.SharedWith(_dump, Disc, Arrow), OwnItemFacter.SharedWith(_dump, Disc, OwnItemEdits.OwnSquare)));
+        Assert.Equal(Stone, OwnItemFacter.SharedWith(_dump, Stone, OwnItemEdits.OwnSquare));
+    }
+
+    [Fact]
+    public void AnExportSaysWhatTheBagDoesNotShow()
+    {
+        Make("Shiny", Arrow);
+        Make("Alone", Arrow, (OwnItemEdits.BagKey, OwnItemEdits.OwnSquare));
+        Make("Shown", Arrow, (OwnItemEdits.BagKey, Light));
+        Make("MoonDisc", Disc);
+        Make("StarDisc", Disc);
+        Make("SunDisc", Disc, (OwnItemEdits.BagKey, OwnItemEdits.OwnSquare));
+        Make("Wrong", Seeds, (OwnItemEdits.BagKey, Arrow));
+        var warnings = Export().Warnings;
+        Assert.Single(warnings, warning => warning.StartsWith("Shiny: Link's bag shows it nowhere", StringComparison.Ordinal));
+        Assert.Single(warnings, warning => warning.StartsWith("Alone: Link's bag shows it only while", StringComparison.Ordinal));
+        Assert.DoesNotContain(warnings, warning => warning.StartsWith("Shown: ", StringComparison.Ordinal) || warning.StartsWith("SunDisc: ", StringComparison.Ordinal));
+        Assert.Contains(warnings, warning => warning.Contains($"{Arrow} is not one of the game's items whose square it can be in"));
+        // Two in one square: one at a time. What is shown nowhere is not counted.
+        Assert.Equal($"MoonDisc, StarDisc are all in the square of {Disc}: Link's bag shows one of them at a time.", Assert.Single(warnings, warning => warning.Contains("at a time")));
     }
 
     [Fact]
@@ -229,12 +274,6 @@ public sealed class OwnItemExportTests : IDisposable
     [Fact]
     public void TheModAsksForWhatItemsAndShopsNeed()
     {
-        ModBuild Export()
-        {
-            var mod = new ModBuild(_dump, Project, Mod, current: true, [], []);
-            foreach (var part in ModParts.All([]).Where(part => part.GetType().Name is "OwnItemPart" or "ShopPart" && part.Any(Project))) part.Add(mod);
-            return mod;
-        }
         var none = Export();
         Assert.Empty(none.Files);
         Assert.Empty(none.Warnings);

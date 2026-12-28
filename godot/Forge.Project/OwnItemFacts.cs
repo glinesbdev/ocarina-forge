@@ -23,6 +23,13 @@ public sealed record OwnItemFacts(string From, string? Problem, string Name, str
         : $"Link cannot use it: its button takes out the game's own {(Name.Length > 0 ? Name : From)}, and nothing when he has none of those. He can still find, buy and collect it.";
 }
 
+/// <summary>The square of Link's bag that one of the game's items is in. A mod's item that shares it is shown at the same ages.</summary>
+/// <param name="Place">Its list and its number there: two items with the same are in one square.</param>
+/// <param name="Grown">Grown-up Link's bag shows the item.</param>
+/// <param name="Young">Young Link's bag shows it.</param>
+/// <param name="GamesOnly">One of the bow and the arrows. The game takes the first or the second item of it by what is on the bow, and looks for no other, so it never shows a mod's.</param>
+public sealed record BagSquare(string Place, bool Grown, bool Young, bool GamesOnly);
+
 /// <summary>Reads <see cref="OwnItemFacts"/>, each once a session.</summary>
 public static class OwnItemFacter
 {
@@ -40,7 +47,7 @@ public static class OwnItemFacter
 
     static readonly Dictionary<(string Dump, string Item), OwnItemFacts> Known = [];
     static readonly Dictionary<string, Dictionary<string, string>> KnownTexts = [];
-    static readonly Dictionary<string, List<(string List, string Actor)>> KnownSquares = [];
+    static readonly Dictionary<string, List<(string List, string Actor, BagSquare Square)>> KnownSquares = [];
     static readonly Dictionary<string, List<string>> KnownDonors = [];
 
     /// <summary>The facts of one of the game's items, by its actor's name.</summary>
@@ -98,23 +105,58 @@ public static class OwnItemFacter
         return donors;
     }
 
-    /// <summary>The game's items whose square a copy of one can be in too: those of the same page of the bag.</summary>
+    /// <summary>The game's items whose square a copy of one can be in too: those of the same page of the bag whose square shows a mod's item.</summary>
     public static IReadOnlyList<string> SquaresFor(DumpFolder dump, string from) => Read(dump, from) is { Problem: null } facts
-        ? [.. Donors(dump).Where(item => Read(dump, item).OwnSquare == facts.OwnSquare)] : [];
+        ? [.. Donors(dump).Where(item => Read(dump, item).OwnSquare == facts.OwnSquare && Square(dump, item) is { GamesOnly: false })] : [];
 
-    /// <summary>The actors the bag shows, each with the list it is in, in their order.</summary>
-    static List<(string List, string Actor)> Lists(DumpFolder dump)
+    /// <summary>The square one of the game's items is in, or null when it is in none.</summary>
+    public static BagSquare? Square(DumpFolder dump, string item) => Lists(dump).FirstOrDefault(entry => entry.Actor == item).Square;
+
+    /// <summary>The game's item whose square one of the author's own is in, or null when it has one to itself.</summary>
+    /// <param name="from">The game's item it is made from.</param>
+    /// <param name="bag">What it says of its square (<see cref="OwnItemEdits.Bag"/>). One it cannot be in counts as nothing said.</param>
+    public static string? SharedWith(DumpFolder dump, string from, string bag) => bag == OwnItemEdits.OwnSquare && Read(dump, from).OwnSquare ? null
+        : SquaresFor(dump, from).Contains(bag) ? bag : from;
+
+    /// <summary>
+    /// What a new item says of its square: nothing, or for an arrow, whose own square never shows it, the first of the game's items
+    /// whose square shows it at either age. (Not one Link uses up: he has those early, and the square then shows them.)
+    /// </summary>
+    public static string FirstBag(DumpFolder dump, string from) => Square(dump, from) is not { GamesOnly: true } ? ""
+        : SquaresFor(dump, from).FirstOrDefault(item => Square(dump, item) is { Grown: true, Young: true } && !Read(dump, item).UsedUp) ?? "";
+
+    /// <summary>What to say of when the bag shows an item of the author's own, and whether it may never do. Null when it always does while Link has it.</summary>
+    public static (string Text, bool Hidden)? WhenShown(DumpFolder dump, string from, string bag)
+    {
+        // (the game asks for its own arrow by the button's value, which a copy has too)
+        bool arrow = Square(dump, from) is { GamesOnly: true };
+        string other = FirstBag(dump, from) is { Length: > 0 } first ? $" Choose the square of another item, such as {first}." : "";
+        if (SharedWith(dump, from, bag) is not { } with)
+            return arrow ? ($"Link's bag shows it only while he has the game's own {from} too: with a square of its own it is in Quick Select Items alone, which asks for that one.{other}", true) : null;
+        if (Square(dump, with) is not { } square) return null;
+        if (square.GamesOnly) return ($"Link's bag shows it nowhere: the squares of the bow and the arrows only ever show the game's own.{other}", true);
+        var said = new List<string>();
+        if (square.Grown != square.Young) said.Add($"Only {(square.Grown ? "grown-up" : "young")} Link's bag shows it, as it does {with}.");
+        if (arrow) said.Add($"It is on the page of the + menu. Quick Select Items has it only while Link has the game's own {from} too.");
+        return said.Count > 0 ? (string.Join(" ", said), false) : null;
+    }
+
+    /// <summary>The actors the bag shows, each with the list and the square it is in, in their order.</summary>
+    static List<(string List, string Actor, BagSquare Square)> Lists(DumpFolder dump)
     {
         lock (KnownSquares)
             if (KnownSquares.TryGetValue(dump.Root, out var known)) return known;
-        var found = new List<(string, string)>();
+        var found = new List<(string, string, BagSquare)>();
         try
         {
             if (dump.Exists(Squares) && dump.ReadByml(Squares) is Dictionary<string, object?> table)
                 foreach (var (list, value) in table.OrderBy(pair => pair.Key is Used ? 0 : 1))
-                    foreach (var square in (value as List<object?> ?? []).OfType<Dictionary<string, object?>>())
+                    foreach (var (square, at) in (value as List<object?> ?? []).OfType<Dictionary<string, object?>>().Select((square, at) => (square, at)))
                         foreach (var entry in (square.GetValueOrDefault("Actor") as List<object?> ?? []).OfType<Dictionary<string, object?>>())
-                            if (entry.GetValueOrDefault("ActorShort") is string { Length: > 0 } actor) found.Add((list, actor));
+                            if (entry.GetValueOrDefault("ActorShort") is string { Length: > 0 } actor)
+                                // (what is not said is off)
+                                found.Add((list, actor, new BagSquare($"{list}/{at}", entry.GetValueOrDefault("IsUsableAdult") is true, entry.GetValueOrDefault("IsUsableChild") is true,
+                                    square.GetValueOrDefault("IsChangeActorEquipState") is true)));
         }
         catch (ImportException) { }
         lock (KnownSquares) KnownSquares[dump.Root] = found;
