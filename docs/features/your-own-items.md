@@ -7,7 +7,8 @@ What Longshot needs for each part is [below](#what-it-needs).
 **What was seen in the game** (2026-12-25 to 2026-12-27, Longshot nightly-1947): items made from the boomerang, from the bomb and from the Gerudo's token, with their names, texts, icons and prices; given by a chest, a pot, an enemy of your own, a conversation and a rule in Blocks, and sold in a shop; one sharing the boomerang's square and some with a square of their own; all kept with the save.
 The one from the bomb is only to have: [Link cannot use it](#making-one).
 One made from the light arrow was sold in a shop; [the arrow's square never showed it](#where-the-bag-shows-it), and that of Din's Fire did.
-**Preview:** everything else here is not seen in the game yet: [the page of your mod's own](#the-mods-own-page) (seen in Longshot's test game only), items made from any other, another look or pictures, and how many Link can carry.
+[The page of the mod's own](#the-mods-own-page) showed two items, one of them in Link's hand.
+**Preview:** everything else here is not seen in the game yet: items made from any other, another look or pictures, and how many Link can carry.
 The Inspector says so on an item made from another.
 
 ## Making one
@@ -81,7 +82,8 @@ The rows below it say when it is shown there, and warn when it may never be; the
 
 ### The mod's own page
 
-**Preview:** it was seen in Longshot's test game (nightly-1947), not in the game itself.
+**Preview.** Seen in the game (2026-12-27, Longshot nightly-1947) with a name of its own and two items: their icons, a name and a description, the gold square and "In Link's hand".
+The counts, a page long enough to scroll, and an icon of your own on it were seen in Longshot's test game only.
 
 The + menu has a page more, right after **Items**, once one of your items is on it.
 Forge makes it: there is nothing to place or to draw.
