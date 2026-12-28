@@ -98,9 +98,9 @@ public partial class ActorSettings : FieldSettings
 
         string Placement(string age)
         {
-            string where = First.Placement(age) is { } placement ? $"0x{placement.Hash:x} in {File(placement.Source)}"
+            string where = First.Placement(age) is { } placement ? $"0x{placement.Hash:x16} in {File(placement.Source)}"
                 : First.Node is Node3D node && LongshotExport.PlacementHash(node, age) is var hash and not 0 && !First.New
-                    ? $"0x{hash:x}" : "";
+                    ? $"0x{hash:x16}" : "";
             return First.About == "New" ? First.About : First.About + where;
         }
     }
