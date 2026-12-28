@@ -25,7 +25,7 @@
   **When actors are defeated** has a box for each actor, and says which way it counts:
   - **any of these**: the rule runs each time one of them is defeated.
     With one actor, or none for every actor, this is what "an actor is defeated" was, and rules made with that are the same as before.
-  - **all of these** (**Preview**: run in Longshot's fake game, not in a game yet): the rule runs once, as the last of them falls.
+  - **all of these** (**Preview**, seen in the game on 2026-12-27 with own enemies): the rule runs once, as the last of them falls.
     After that all of them have to fall again before it runs again.
 
   The condition **these actors** [are all defeated / any of them is defeated / are not all defeated / none of them is defeated] asks the same in any rule or function (**Preview**).
