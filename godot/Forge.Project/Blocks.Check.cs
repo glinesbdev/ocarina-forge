@@ -54,10 +54,10 @@ public static partial class Blocks
                 }
                 break;
             case "map":
-                if (arg.Length > 0 && !MapName.IsMatch(arg)) problems.Add("A map's name has letters, digits, _, . and - only (or leave it empty for any map).");
+                if (ListProblem(arg, MapName.IsMatch, "A map's name has letters, digits, _, . and - only (or leave it empty for any map).") is { } noMap) problems.Add(noMap);
                 break;
             case "item":
-                if (arg.Length > 0 && !ActorName.IsMatch(arg)) problems.Add("An item's name has letters, digits and _ only, such as Item_Bomb (or leave it empty for any item).");
+                if (ListProblem(arg, ActorName.IsMatch, "An item's name has letters, digits and _ only, such as Item_Bomb (or leave it empty for any item).") is { } noItem) problems.Add(noItem);
                 break;
             case "equipment":
                 if (IsOwn(arg, out _)) problems.Add(char.ToUpperInvariant(NoOwnWorn[0]) + NoOwnWorn[1..]);
@@ -68,10 +68,12 @@ public static partial class Blocks
                 break;
             case "actor" or "animation":
                 // Every actor of the game would be hundreds a map: the rule names one actor file.
-                if (!ActorName.IsMatch(arg)) problems.Add("Name the actor's file, such as Enemy_Octorok (letters, digits and _).");
+                const string nameIt = "Name the actor's file, such as Enemy_Octorok (letters, digits and _).";
+                if ((NamesOf(arg).Count == 0 ? nameIt : ListProblem(arg, ActorName.IsMatch, nameIt)) is { } noActor) problems.Add(noActor);
                 break;
             case "hit" or "link-hit" or "blocks" or "link-blocks" or "died" or "lifted" or "thrown":
-                if (arg.Length > 0 && !ActorName.IsMatch(arg)) problems.Add("An actor's file has letters, digits and _ only, such as Enemy_Octorok (or leave it empty for every actor).");
+                if (WaitsForAll(row.When) && NamesOf(arg).Count == 0) problems.Add("Name the actors that all have to be defeated, or choose any of these.");
+                else if (ListProblem(arg, ActorName.IsMatch, "An actor's file has letters, digits and _ only, such as Enemy_Octorok (or leave it empty for every actor).") is { } noFile) problems.Add(noFile);
                 break;
             case "cutscene" or "moment":
                 if (arg.Length > 0 && !Cutscenes.IsName(arg)) problems.Add("A cutscene's name has letters, digits, _ and spaces only (or leave it empty for any cutscene).");
@@ -301,6 +303,10 @@ public static partial class Blocks
                 return problems;
             case "area":
                 if (!TriggerAreas.IsName(value)) problems.Add("name the trigger area: pick one from the list.");
+                return problems;
+            case "defeated":
+                if (NamesOf(arg).Count == 0) problems.Add("name the actors.");
+                else if (ListProblem(arg, ActorName.IsMatch, "an actor's file has letters, digits and _ only, such as Enemy_Octorok.") is { } unlike) problems.Add(unlike);
                 return problems;
             case "world":
                 if (BlockProperties.World(arg) is null) problems.Add("choose the world's state.");

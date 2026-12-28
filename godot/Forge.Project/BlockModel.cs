@@ -24,8 +24,10 @@ public sealed record BlockKind(string Id, string Title, string Api, string Permi
 /// loaded; <c>Arg</c> the map's name, or empty for any), <c>item</c> (an item reached Link; <c>Arg</c> the item, or empty for any),
 /// <c>quest</c> (a quest gets to a step; <c>Arg</c> the quest and <c>Step</c> the step, each empty for any, or <c>done</c>),
 /// an event of <see cref="BlockEvents"/>, or <c>function</c> (a <c>run</c> action runs it; <c>Arg</c> is the function's name).
+/// An <c>Arg</c> of actors, items, maps or areas can be several, with commas (<see cref="Blocks.NamesOf"/>): any one of them. For
+/// <c>died</c>, <c>Which</c> <c>all</c> waits until every one of them is defeated (null: any).
 /// </summary>
-public sealed record BlockTrigger(string Kind, string Arg, string? Step = null);
+public sealed record BlockTrigger(string Kind, string Arg, string? Step = null, string? Which = null);
 
 /// <summary>"If the new value is more than 0." <c>Op</c> is <c>any</c> (no condition), <c>gt</c>, <c>lt</c> or <c>eq</c>. For a flag trigger only.</summary>
 public sealed record ValueCondition(string Op, string Value);
@@ -34,7 +36,7 @@ public sealed record ValueCondition(string Op, string Value);
 /// A condition read when the rule runs: a test, or a group of conditions. A test is <c>Subject</c> (<c>flag</c> with
 /// <c>Arg</c> the flag, <c>map</c>, <c>age</c>, <c>hearts</c>, <c>max-hearts</c>, <c>rupees</c>, <c>magic</c>, or <c>item</c> with
 /// <c>Arg</c> the item: how many Link holds, or <c>quest</c> with <c>Arg</c> the quest, <c>Op</c> one of <see cref="QuestBlocks.Asks"/>
-/// and <c>Value</c> the step) compared by <c>Op</c> (<c>eq</c>, <c>ne</c>, <c>gt</c>, <c>ge</c>, <c>lt</c>,
+/// and <c>Value</c> the step, or <c>defeated</c> with <c>Arg</c> the actors, with commas, and <c>Op</c> <c>all</c>, <c>any</c>, <c>notAll</c> or <c>none</c>) compared by <c>Op</c> (<c>eq</c>, <c>ne</c>, <c>gt</c>, <c>ge</c>, <c>lt</c>,
 /// <c>le</c>, and for a flag <c>true</c> / <c>false</c>) with <c>Value</c>. A group has <c>Group</c> <c>any</c> (or) or
 /// <c>all</c> (and) and its <c>Items</c>. Format 3 had only flag tests (<c>{ flag, op, value }</c>); they are read as these.
 /// </summary>
@@ -70,8 +72,11 @@ public sealed record BlockCondition(string Subject = "flag", string Arg = "", st
 public sealed record BlockAction(string Kind, string Text = "", string Name = "", string Number = "", string Op = "", BlockPlace? At = null,
     string? Which = null, string? Within = null, Dictionary<string, string>? Inputs = null);
 
-/// <summary>An input of a function: its name, used in the function's boxes as <c>{name}</c>, and what it is when a rule gives it no value (empty: a rule has to).</summary>
-public sealed record BlockInput(string Name, string Value = "");
+/// <summary>
+/// An input of a function: its name, used in the function's boxes as <c>{name}</c>, and what it is when a rule gives it no value (empty: a rule has to).
+/// <c>List</c> is what it is a list of (<see cref="Blocks.ListKinds"/>), null for one value; a list's names are one text with commas.
+/// </summary>
+public sealed record BlockInput(string Name, string Value = "", string? List = null);
 
 /// <summary>
 /// Where something happens. <c>Kind</c> <c>link</c>: <c>Distance</c> metres to Link's <c>Side</c> (<c>front</c>, <c>behind</c>,

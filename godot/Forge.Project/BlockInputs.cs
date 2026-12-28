@@ -49,6 +49,7 @@ public static partial class Blocks
     /// <summary>
     /// The row with every box that can hold an input put through <paramref name="change"/>, told what the box is of. A log
     /// line's text is no such box (its input stands among words), and a <c>run</c> action's values have the kind <c>passed</c>.
+    /// A box of several names is gone through one name at a time.
     /// </summary>
     static BlockRow MapBoxes(BlockRow row, Func<string, InputUse, string> change)
     {
@@ -59,6 +60,7 @@ public static partial class Blocks
         {
             if (item.IsGroup) return item with { Items = [.. item.Children.Select(Test)] };
             string arg = item.Subject is "flag" or "item" or "world" or "quest" ? change(item.Arg, new InputUse(item.Subject)) : item.Arg;
+            if (item.Subject == "defeated") return item with { Arg = EachName(item.Arg, name => change(name, new InputUse("actor", Several))) };
             if (item.Subject is "map" or "age" or "cutscene" or "area") return item with { Value = change(item.Value, new InputUse(item.Subject)) };
             if (item.Subject is "event.source" or "event.owner") return item with { Value = change(item.Value, new InputUse("actor")) };
             if (item.Subject is "talk" or "event.talk") return item with { Value = change(item.Value, new InputUse("talk", item.Subject == "talk" ? "open" : "")) };
@@ -85,11 +87,11 @@ public static partial class Blocks
             },
             "link" => action with { Number = change(action.Number, action.Name == "hearts" ? hearts : number) },
             "cutscene" or "talk" or "quest" => action with { Name = change(action.Name, new InputUse(action.Kind)) },
-            "travel" => action with { Name = change(action.Name, new InputUse("map")) },
+            "travel" => action with { Name = change(action.Name, new InputUse("map", OnlyOne)) },
             "navi" => action with { Name = change(action.Name, new InputUse("navi")) },
             "sound" => action with { Name = change(action.Name, new InputUse("sound")), Number = change(action.Number, number) },
             "wait" or "message" => action with { Number = change(action.Number, number) },
-            "run" => action with { Inputs = action.Inputs?.ToDictionary(entry => entry.Key, entry => change(entry.Value, new InputUse("passed", action.Name + "\n" + entry.Key))) },
+            "run" => action with { Inputs = action.Inputs?.ToDictionary(entry => entry.Key, entry => EachName(entry.Value, name => change(name, new InputUse("passed", action.Name + "\n" + entry.Key)))) },
             _ => action,
         };
     }
@@ -111,9 +113,9 @@ public static partial class Blocks
             // ("the conversation open is none" is that none is open, whatever a conversation is called)
             var made = MapBoxes(row, (text, use) => use.Kind == kind && !(use.Of == "open" && text.Trim() == BlockValues.NoEquipment)
                 || (use.Kind == "passed" && IsOne(use.Of.Split('\n')[0], use.Of.Split('\n')[1])) ? New(text) : text);
-            if (BlockEvents.Of(row.When.Kind)?.Arg == kind) made = made with { When = row.When with { Arg = New(row.When.Arg) } };
+            if (BlockEvents.Of(row.When.Kind) is { } when && when.Arg == kind) made = made with { When = row.When with { Arg = when.TakesList ? EachName(row.When.Arg, New) : New(row.When.Arg) } };
             if (row.When.Kind == "function" && row.Inputs is { } inputs)
-                made = made with { Inputs = [.. inputs.Select(input => IsOne(row.When.Arg, input.Name) ? input with { Value = New(input.Value) } : input)] };
+                made = made with { Inputs = [.. inputs.Select(input => !IsOne(row.When.Arg, input.Name) ? input : input with { Value = IsList(input) ? EachName(input.Value, New) : New(input.Value) })] };
             return made;
         }
         DamageBlock Rule(DamageBlock rule)
@@ -152,7 +154,10 @@ public static partial class Blocks
         return Same(kept, named) ? null : Save(projectDir, named.Rows, named.AllRules, named.AllTunings);
     }
 
-    /// <summary>What a function uses one of its inputs for, each once: in its own boxes, and in those of the functions it passes it on to.</summary>
+    /// <summary>
+    /// What a function uses one of its inputs for, each once: what it is a list of, in its own boxes, and in those of the
+    /// functions it passes it on to.
+    /// </summary>
     public static List<InputUse> UsesOf(BlockRow function, string input, IReadOnlyList<BlockRow> rows)
     {
         var uses = new List<InputUse>();
@@ -160,6 +165,7 @@ public static partial class Blocks
         void Look(BlockRow row, string name)
         {
             if (!seen.Add((FunctionId(row.When.Arg), InputId(name)))) return;
+            if (FindInput(row, name) is { List: { Length: > 0 } kind } && !uses.Any(use => use == new InputUse(kind))) uses.Add(new InputUse(kind));
             MapBoxes(row, (text, use) =>
             {
                 if (InputOf(text) is not { } held || InputId(held) != InputId(name)) return text;
@@ -187,10 +193,6 @@ public static partial class Blocks
         return values;
     }
 
-    /// <summary>A function with values in place of its inputs, as if they had been typed in its boxes.</summary>
-    static BlockRow Filled(BlockRow function, IReadOnlyDictionary<string, string> values) =>
-        MapBoxes(function, (text, _) => InputOf(text) is { } name && values.TryGetValue(InputId(name), out string? value) ? value : text);
-
     /// <summary>Some actions with those of every function they run, with the values it is run with.</summary>
     static List<BlockAction> Unfold(IEnumerable<BlockAction> actions, IReadOnlyList<BlockRow> rows, Action<BlockAction, BlockRow>? ran = null)
     {
@@ -205,9 +207,11 @@ public static partial class Blocks
                 if (action.Kind != "run" || FunctionOf(rows, action.Name) is not { } function) continue;
                 var values = ValuesOf(action, function);
                 if (!seen.Add(FunctionId(action.Name) + "\n" + string.Join("\n", values.Select(entry => entry.Key + "=" + entry.Value)))) continue;
-                var filled = Filled(function, values);
-                ran?.Invoke(action, filled);
-                Go(filled.Then);
+                foreach (var filled in Fillings(function, values, rows))
+                {
+                    ran?.Invoke(action, filled);
+                    Go(filled.Then);
+                }
             }
         }
         Go(actions);
@@ -234,6 +238,7 @@ public static partial class Blocks
                 else if (BlockValues.Holes.Contains(name)) problems.Add($"{{{name}}} is read from the game already: give the input another name, such as new{char.ToUpperInvariant(name[0])}{name[1..]}.");
                 else if (!seen.Add(InputId(name))) problems.Add($"Two inputs are called {name}.");
                 if (input.Value.Contains('{') || input.Value.Contains('}')) problems.Add($"What {name} is when a rule leaves it empty is a value itself, with no {{ }}.");
+                else if (ListProblem(input) is { } unlike) problems.Add(unlike);
                 if (row.Then.Any(action => action.Kind == "run" && FunctionId(action.Name) == InputId(name) && name.Length > 0))
                     problems.Add($"The input {name} has the name of a function this one runs: give it another.");
             }
@@ -264,7 +269,8 @@ public static partial class Blocks
     {
         // (a quest's box is looked at as it is: an input there has no steps to choose from)
         if (InputOf(text) is not { } name || use.Kind is "passed" or "quest") return text;
-        if (row.When.Kind == "function" && FindInput(row, name)?.Value.Trim() is { Length: > 0 } value && InputOf(value) is null) return value;
+        if (row.When.Kind == "function" && FindInput(row, name)?.Value.Trim() is { Length: > 0 } value && InputOf(value) is null)
+            return IsList(FindInput(row, name)) && use.Of != Several ? NamesOf(value).FirstOrDefault() ?? "" : value;
         return use.Kind switch
         {
             "number" => "1", "age" => "child", "world" => "openForest", "sound" => "some.ogg", "navi" => GameBlocks.NaviLines[0].Name, "talk" => "SomeTalk", _ => "Some_Name",
@@ -279,32 +285,10 @@ public static partial class Blocks
         {
             if (FunctionOf(rows, action.Name) is not { } function || broken(function)) continue;
             var values = ValuesOf(action, function);
-            bool sound = true;
-            foreach (var input in function.AllInputs)
-            {
-                string value = values[InputId(input.Name)];
-                if (IsLive(value, row))
-                {
-                    if (LiveProblem(row.When.Kind, InputOf(value)!, UsesOf(function, input.Name, rows), input.Name.Trim()) is { } wrong)
-                    {
-                        problems.Add($"{input.Name.Trim()} for {function.When.Arg.Trim()}: {wrong}");
-                        sound = false;
-                    }
-                }
-                else if (value.Length == 0) { problems.Add($"Say what {input.Name.Trim()} is for {function.When.Arg.Trim()}."); sound = false; }
-                else if (InputOf(value) is null && (value.Contains('{') || value.Contains('}')))
-                {
-                    problems.Add($"{input.Name.Trim()} for {function.When.Arg.Trim()}: write one value, or one input of this function alone, such as {{amount}}.");
-                    sound = false;
-                }
-                else if (InputOf(value) is null && IsNumber(function, input.Name, rows) && !ValidNumber(value, out _))
-                {
-                    problems.Add($"{input.Name.Trim()} for {function.When.Arg.Trim()} is a number, not {value}.");
-                    sound = false;
-                }
-            }
+            var wrong = function.AllInputs.Select(input => GivenProblem(row, function, input, values[InputId(input.Name)], rows)).OfType<string>().ToList();
+            problems.AddRange(wrong);
             // (an input passed on has its value only where a rule runs this one: it is checked there)
-            if (!sound || values.Values.Any(value => InputOf(value) is not null && !IsLive(value, row))) continue;
+            if (wrong.Count > 0 || values.Values.SelectMany(NamesOf).Any(value => InputOf(value) is not null && !IsLive(value, row))) continue;
             Unfold([action], rows, (run, filled) =>
             {
                 if (FunctionOf(rows, run.Name) is { } there && broken(there)) return;
@@ -315,6 +299,25 @@ public static partial class Blocks
         return [.. problems.Distinct()];
     }
 
+    /// <summary>What is wrong with the value a row gives one input of a function, or with one name of the list it gives; null when nothing is.</summary>
+    static string? GivenProblem(BlockRow row, BlockRow function, BlockInput input, string value, IReadOnlyList<BlockRow> rows)
+    {
+        string name = input.Name.Trim(), to = function.When.Arg.Trim();
+        bool list = IsList(input);
+        var uses = UsesOf(function, input.Name, rows);
+        var parts = list ? NamesOf(value) : [value];
+        if (parts.Count == 0) return $"Add {ListWordsOf(input.List)} to {name} for {to}.";
+        return parts.Count > MostNames ? $"{name} for {to}: {char.ToLowerInvariant(TooMany[0])}{TooMany[1..]}" : parts.Select(Problem).OfType<string>().FirstOrDefault();
+
+        string? Problem(string one) =>
+            IsLive(one, row) ? LiveProblem(row.When.Kind, InputOf(one)!, uses, name) is { } wrong ? $"{name} for {to}: {wrong}" : null
+            : one.Length == 0 ? $"Say what {name} is for {to}."
+            : InputOf(one) is not null ? null
+            : one.Contains('{') || one.Contains('}') ? $"{name} for {to}: write one {(list ? "name in each box" : "value")}, or one input of this function alone, such as {{{(list ? "actors" : "amount")}}}."
+            : !list && uses.Any(use => use.Number) && !ValidNumber(one, out _) ? $"{name} for {to} is a number, not {one}."
+            : list && !FitsList(input.List!, one) ? $"{name} for {to}: {one} cannot be the name of {ListKinds.First(item => item.Kind == input.List).One}." : null;
+    }
+
     /// <summary>What is wrong with what a function uses its inputs for, which only the functions it passes them on to show.</summary>
     static List<string> UseProblems(BlockRow function, IReadOnlyList<BlockRow> rows)
     {
@@ -322,7 +325,13 @@ public static partial class Blocks
         foreach (var input in function.AllInputs.Where(input => InputName.IsMatch(input.Name.Trim())))
         {
             var uses = UsesOf(function, input.Name, rows);
-            if (uses.Any(use => use.Number) && uses.Any(use => !use.Number)) problems.Add($"{input.Name.Trim()} is used both as a number and as a name: make it two inputs.");
+            if (IsList(input))
+            {
+                string list = $"{input.Name.Trim()} is a list of {ListWordsOf(input.List)}";
+                if (uses.FirstOrDefault(use => use.Kind != input.List) is { } other) problems.Add($"{list}, and is used as {UseWords(other)}.");
+                else if (uses.Any(use => use.Of == OnlyOne)) problems.Add($"{list}, and Link can be taken to only one: make it one value.");
+            }
+            else if (uses.Any(use => use.Number) && uses.Any(use => !use.Number)) problems.Add($"{input.Name.Trim()} is used both as a number and as a name: make it two inputs.");
             else if (uses.Any(use => use.Number) && input.Value.Trim().Length > 0 && !ValidNumber(input.Value, out _)) problems.Add($"{input.Name.Trim()} is a number, not {input.Value.Trim()}.");
         }
         return problems;
@@ -337,7 +346,7 @@ public static partial class Blocks
     /// <summary>The live values a row gives the functions it runs, each once.</summary>
     static List<string> LiveIn(BlockRow row) =>
         [.. row.Then.Where(action => action.Kind == "run").SelectMany(action => action.Inputs?.Values ?? Enumerable.Empty<string>())
-            .Where(value => IsLive(value, row)).Select(value => InputOf(value)!).Distinct()];
+            .SelectMany(NamesOf).Where(value => IsLive(value, row)).Select(value => InputOf(value)!).Distinct()];
 
     static EventField? EventHole(string kind, string hole) => BlockEvents.For(kind).Fields.FirstOrDefault(field => field.Hole == hole);
 
@@ -426,7 +435,7 @@ public static partial class Blocks
 
     /// <summary>The first line of a function: its name, and its inputs with what they are.</summary>
     static string FunctionCode(BlockRow function, IReadOnlyList<BlockRow> rows) =>
-        $"function {FunctionId(function.When.Arg)}({string.Join(", ", function.AllInputs.Select(input => $"{InputId(input.Name)}: {(IsNumber(function, input.Name, rows) ? "number" : UsesOf(function, input.Name, rows).Count > 0 ? "string" : "string | number")}"))}) {{";
+        $"function {FunctionId(function.When.Arg)}({string.Join(", ", function.AllInputs.Select(input => $"{InputId(input.Name)}: {(IsList(input) ? "string[]" : IsNumber(function, input.Name, rows) ? "number" : UsesOf(function, input.Name, rows).Count > 0 ? "string" : "string | number")}"))}) {{";
 
     /// <summary>The call of a function, its values in the order of its inputs.</summary>
     static string RunCode(BlockAction run, BlockRow row, IReadOnlyList<BlockRow> rows, string flag)
@@ -438,7 +447,9 @@ public static partial class Blocks
         string Value(BlockInput input)
         {
             string value = values[InputId(input.Name)];
-            if (IsLive(value, row)) return LiveCode(row.When.Kind, InputOf(value)!, UsesOf(function, input.Name, rows), flag);
+            string Live(string one) => LiveCode(row.When.Kind, InputOf(one)!, UsesOf(function, input.Name, rows), flag);
+            if (IsList(input)) return ListCode(value, row, one => IsLive(one, row) ? Live(one) : null);
+            if (IsLive(value, row)) return Live(value);
             return IsNumber(function, input.Name, rows) ? Number(value) : NameCode(value);
         }
     }

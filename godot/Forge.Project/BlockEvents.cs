@@ -36,7 +36,7 @@ public sealed record EventField(string Hole, string Code, string Words = "", boo
 /// its log holes and the conditions on it. One catalog (<see cref="BlockEvents"/>) for every trigger, so a new event is one
 /// entry, and a field of an event ("what hit it") is tested by the same condition rows as any value.
 /// </summary>
-/// <param name="Arg">What the name box names: <c>flag</c>, <c>map</c>, <c>item</c>, <c>equipment</c>, <c>area</c>, <c>song</c>, a number (<see cref="BlockEvents.NumberArg"/>) or <c>actor</c> (an actor's file); empty for none.</param>
+/// <param name="Arg">What the name box names: <c>flag</c>, <c>map</c>, <c>item</c>, <c>equipment</c>, <c>area</c>, <c>song</c>, a number (<see cref="BlockEvents.NumberArg"/>) or <c>actor</c> (an actor's file); empty for none. Some can be several names (<see cref="TakesList"/>).</param>
 /// <param name="ArgNeeded">The rule needs a name (a flag, an actor's file); otherwise empty means any.</param>
 /// <param name="Listen">The code that starts listening, up to the handler's <c>(e) =&gt; {</c>.</param>
 /// <param name="Filter">The listen's filter for the name, with <c>{0}</c> for it (<c>{ file: {0} }</c>); empty when the name is tested in the handler.</param>
@@ -48,6 +48,9 @@ public sealed record BlockEvent(string Kind, string Words, BlockKind Block, stri
     string Fixed, string Test, string Title, string AnyTitle, string ArgHint, string ArgTip, string Log, EventField[] Fields)
 {
     public string[] Holes => [.. Fields.Select(item => item.Hole)];
+
+    /// <summary>Whether the name box takes several names (<see cref="Blocks.NamesOf"/>), any one of which the rule is for.</summary>
+    public bool TakesList => Arg is "actor" or "item" or "map" or "area";
 }
 
 /// <summary>
@@ -302,8 +305,11 @@ public static partial class BlockEvents
             + "from the list); empty means every block. Needs a Longshot with MagicBeanDev/Longshot#3442.",
             "Link blocked a hit: {reaction}, taken by {took}",
             [Blocker, .. BlockFields]),
-        new("died", "an actor is defeated", Blocks.ActorDefeated, "actor", false, "actors.died.on((e) => {", "{ file: {0} }", "", "",
-            "When {0} is defeated", "When an actor is defeated", "any actor", AnyActor,
+        new("died", "actors are defeated", Blocks.ActorDefeated, "actor", false, "actors.died.on((e) => {", "{ file: {0} }", "", "",
+            "When {0} is defeated", "When an actor is defeated", "any actor",
+            "The actor's file, such as Enemy_Octorok (pick one from the list); empty means every actor. Add more with the +. Any of these: the rule "
+            + "runs each time one of them is defeated. All of these: it runs once, as the last of them falls and none is left standing here. "
+            + "Two placed actors with the same file are the same here: an actor of your own for each tells them apart.",
             "{file} was defeated",
             [new("file", "e.file"), new("key", "e.key")]),
         // (what is heard of a hit on something that cannot be hurt: its hit animation, see PlayedAnimations)

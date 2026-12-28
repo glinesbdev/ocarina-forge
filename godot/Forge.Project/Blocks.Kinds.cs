@@ -124,10 +124,16 @@ public static partial class Blocks
         "actors.damaged.on(fn, { type: \"Player\" }) of longshot/actors", "actors.read", BlockStatus.Proven,
         "Run in a game by the owner (2026-12-04): a hit on Link (71 -> 61) made the rule's actor appear behind him. Once a hit on Link, "
         + "in quarter hearts, before the Insert menu's damage setting scales it.");
-    public static readonly BlockKind ActorDefeated = new("actor-defeated", "an actor is defeated",
+    public static readonly BlockKind ActorDefeated = new("actor-defeated", "actors are defeated",
         "actors.died.on(fn, { file }) of longshot/actors", "actors.read", BlockStatus.Proven,
         "Seen in a game run (2026-12-07, Longshot main f11da3bc8, the guard-test mod driven over the control bridge): \"When Enemy_Wolfos is defeated\" ran as a rule's decrease took its health to 0. "
         + "Once when an actor's life goes from above 0 to 0, until it comes back.");
+
+    /// <summary>Whether some actors are defeated, asked when the rule runs: every one of them, any, or none.</summary>
+    public static readonly BlockKind ActorsDefeated = new("actors-defeated", "whether actors are defeated",
+        "actors.died.on(fn) and actors.list({ file }) of longshot/actors, read when the rule runs", "actors.read", BlockStatus.Preview,
+        "Run in Longshot's fake game, not in a game yet. An actor's file is defeated when one of it has fallen since the map loaded and none of it is left standing "
+        + "here. A map that loads (a save too) begins again: set a flag of your own to remember it.");
 
     /// <summary>An actor blocks a hit (Link's shield or Nayru's Love, an enemy's guard): once a block, with what it did to it.</summary>
     public static readonly BlockKind ActorBlocks = new("actor-blocks", "an actor blocks a hit",
@@ -196,7 +202,7 @@ public static partial class Blocks
 
     public static IReadOnlyList<BlockKind> Triggers { get; } =
         [FlagChanges, MapLoads, ItemGranted, EquipmentChanges, ActorAppears, ActorHit, LinkHit, ActorBlocks, LinkBlocks, ActorDefeated, ActorAnimates, CutsceneEnds, CutsceneReaches, TalkBlocks.Begins, TalkBlocks.Ends, QuestBlocks.GetsTo, .. GameBlocks.Triggers, FunctionRuns];
-    public static IReadOnlyList<BlockKind> Conditions { get; } = [NewValue, FlagIs, GameIs, LinkIs, MagicIs, EquipmentIs, WornNow, ItemHeld, CutsceneIs, TalkBlocks.IsOpen, QuestBlocks.Is, .. GameBlocks.Conditions];
+    public static IReadOnlyList<BlockKind> Conditions { get; } = [NewValue, FlagIs, GameIs, LinkIs, MagicIs, EquipmentIs, WornNow, ItemHeld, CutsceneIs, TalkBlocks.IsOpen, QuestBlocks.Is, ActorsDefeated, .. GameBlocks.Conditions];
     /// <summary>
     /// An actor's health or whether it is shown, on every actor of one actor file that is there when the rule runs
     /// (<c>actors.list({ file })</c>), within what the actor has: see <see cref="BlockProperties"/>.
@@ -318,6 +324,7 @@ public static partial class Blocks
         "cutscene" => CutsceneIs,
         "talk" => TalkBlocks.IsOpen,
         "quest" => QuestBlocks.Is,
+        "defeated" => ActorsDefeated,
         "area" => GameBlocks.InArea,
         "time" => GameBlocks.TimeIs,
         "world" => GameBlocks.WorldIs,
@@ -333,6 +340,7 @@ public static partial class Blocks
     public static string OpWords(string subject, string op) => (subject, op) switch
     {
         ("quest", _) => QuestBlocks.Asks.FirstOrDefault(ask => ask.Op == op).Words ?? op,
+        ("defeated", _) => BlockValues.DefeatedAsks.FirstOrDefault(ask => ask.Op == op).Words ?? op,
         (_, "eq") when BlockValues.Named(subject) => "is",
         (_, "ne") when BlockValues.Named(subject) => "is not",
         (_, "eq") when BlockEvents.AnyField(subject) is { Number: false } => "is",

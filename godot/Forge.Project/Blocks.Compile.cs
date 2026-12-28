@@ -46,7 +46,7 @@ public static partial class Blocks
                 }
                 if (hole.Success && FindInput(row, hole.Groups[1].Value) is { } input)
                 {
-                    sb.Append("${" + InputId(input.Name) + "}");
+                    sb.Append("${" + InputId(input.Name) + (IsList(input) ? ".join(\", \")" : "") + "}");
                     i += hole.Length - 1;
                     continue;
                 }
@@ -102,12 +102,13 @@ public static partial class Blocks
     /// </summary>
     static bool GivesItself(BlockRow row, IReadOnlyList<BlockRow> rows)
     {
-        string arg = row.When.Arg.Trim();
-        return row.When.Kind == "item" && Unfold(row.Then, rows).Any(action => GivesRupees(action) ? arg.Length == 0 || arg.StartsWith("Obj_Rupee_", StringComparison.Ordinal)
-            : (action.Kind == "give-item" || action is { Kind: "equip", Op: "give" }) && (arg.Length == 0 || arg == action.Name.Trim() || InputOf(action.Name) is not null));
+        var got = WaitsFor(row.When);
+        return row.When.Kind == "item" && Unfold(row.Then, rows).Any(action => GivesRupees(action) ? got.Count == 0 || got.Any(item => item.StartsWith("Obj_Rupee_", StringComparison.Ordinal))
+            : (action.Kind == "give-item" || action is { Kind: "equip", Op: "give" }) && (got.Count == 0 || got.Contains(action.Name.Trim()) || InputOf(action.Name) is not null));
     }
 
     /// <summary>The code of one thing a rule does.</summary>
+    /// <param name="slot">The code of the text that tells a spawn with a limit from the others.</param>
     static string ActionCode(BlockAction action, BlockRow row, IReadOnlyList<BlockRow> rows, string flag, string slot) => action.Kind switch
     {
         "log" => $"log.info({Template(action.Text, row.When.Kind, flag, row)});",
@@ -117,7 +118,7 @@ public static partial class Blocks
         "equip" => action.Op == "off" ? $"takeOff({Quote(BlockValues.SlotOf(action.Text)!)});"
             : $"{(action.Op == "give" ? "giveAndPutOn" : "putOn")}({Quote(BlockValues.SlotOf(action.Text)!)}, {NameCode(action.Name)});",
         "spawn" => action.Op is "alive" or "total"
-            ? $"spawnAt({SpawnCode(action.Name)}, () => {PlaceCode(action.At ?? new BlockPlace())}, {Quote(slot)}, {Number(action.Number)}, {(action.Op == "alive" ? "true" : "false")});"
+            ? $"spawnAt({SpawnCode(action.Name)}, () => {PlaceCode(action.At ?? new BlockPlace())}, {slot}, {Number(action.Number)}, {(action.Op == "alive" ? "true" : "false")});"
             : $"spawnAt({SpawnCode(action.Name)}, () => {PlaceCode(action.At ?? new BlockPlace())});",
         "link" when GivesRupees(action) => $"giveRupees({Number(action.Number)});",
         "link" => $"changeLink({Quote(action.Name switch { "hearts" => "life", "magic" => "magic", _ => "rupees" })}, {Quote(action.Op)}, "
@@ -135,13 +136,15 @@ public static partial class Blocks
     };
 
     /// <summary>The code of a condition: a test, or a group in brackets when it stands beside others.</summary>
-    static string Expression(BlockCondition item, bool inner)
+    /// <param name="row">The card it is on: a function has inputs that are lists.</param>
+    static string Expression(BlockCondition item, bool inner, BlockRow row)
     {
         if (item.IsGroup)
         {
-            string text = string.Join(item.Group == "any" ? " || " : " && ", item.Children.Select(child => Expression(child, item.Children.Count > 1)));
+            string text = string.Join(item.Group == "any" ? " || " : " && ", item.Children.Select(child => Expression(child, item.Children.Count > 1, row)));
             return inner && item.Children.Count > 1 ? "(" + text + ")" : text;
         }
+        if (ListTest(item, row) is { } each) return each;
         string value = item.Value.Trim();
         if (item.Subject == "event.with" && BlockEvents.HitItemOf(value) is { } dealt) return (item.Op == "ne" ? "!" : "") + "(" + dealt.Code + ")";
         if (BlockEvents.AnyField(item.Subject) is { } field)
@@ -153,6 +156,7 @@ public static partial class Blocks
             "cutscene" => $"{BlockValues.HoleCode("playing")} {(item.Op == "ne" ? "!==" : "===")} {NameCode(value)}",
             "talk" => $"{BlockValues.HoleCode("talking")} {(item.Op == "ne" ? "!==" : "===")} {NameCode(value)}",
             "quest" => QuestCode(item),
+            "defeated" => $"defeated({Quote(item.Op)}, {ListCode(item.Arg, row)})",
             "area" => $"{(item.Op == "ne" ? "!" : "")}areas.isInside({NameCode(value)})",
             "time" => Check("clock()", item.Op, value),
             "world" => $"{(item.Op == "false" ? "!" : "")}worldIs({NameCode(item.Arg)})",
@@ -828,7 +832,9 @@ public static partial class Blocks
         foreach (int i in complete.OrderBy(i => rows[i].When.Kind == "function" ? 0 : 1))
         {
             var row = rows[i];
-            string kind = row.When.Kind, arg = row.When.Arg.Trim();
+            string kind = row.When.Kind;
+            var names = WaitsFor(row.When);
+            string arg = Joined(names);
             int from = code.Count + 1;
             code.Add(CleanName(row.Name) is { Length: > 0 } name
                 ? $"// Row {i + 1}, {name}: {Describe(row)}." : $"// Row {i + 1}: {Describe(row)}.");
@@ -836,18 +842,22 @@ public static partial class Blocks
             var checks = new List<string>();
             if (kind == "flag" && row.If.Op != "any") checks.Add(Check("e.value", row.If.Op, row.If.Value));
             var when = BlockEvents.For(kind);
-            if (when.Test.Length > 0 && arg.Length > 0) checks.Add(when.Test.Replace("{0}", NameCode(arg), StringComparison.Ordinal));
+            // (Longshot's own filter takes one name: any of several is a test of what the event brought)
+            bool all = WaitsForAll(row.When), each = when.Listen.Contains("{0}") && names.Count > 1;
+            if (names.Count > 0 && !all && !each && (when.Test.Length > 0 || (when.Filter.Length > 0 && names.Count > 1))) checks.Add(NamesTest(when, names));
             // (what this rule gives is an item Link gets too: it does not run for that)
             if (GivesItself(row, done)) checks.Add("!e.mod");
             bool beside = row.And.Count > 1 || checks.Count > 0;
-            checks.AddRange([.. row.And.Select(item => Expression(item, beside))]);
-            code.Add(function ? FunctionCode(row, rows) : when.Listen.Replace("{0}", ArgCode(when, arg), StringComparison.Ordinal)
+            checks.AddRange([.. row.And.Select(item => Expression(item, beside, row))]);
+            code.Add(function ? FunctionCode(row, rows) : all ? $"allDefeated({ListCode(arg, row)}, (e) => {{"
+                : each ? $"for (const one of {ListCode(arg, row)}) {when.Listen.Replace("{0}", "one", StringComparison.Ordinal)}"
+                : when.Listen.Replace("{0}", ArgCode(when, arg), StringComparison.Ordinal)
                 .Replace("{1}", Quote((row.When.Step ?? "").Trim()), StringComparison.Ordinal));
             string indent = checks.Count > 0 ? "    " : "  ";
             if (checks.Count > 0) code.Add($"  if ({string.Join(" && ", checks)}) {{");
             code.AddRange(ThenCode(row, rows, arg, $"{i + 1}", indent));
             if (checks.Count > 0) code.Add("  }");
-            string filter = when.Filter.Length > 0 && arg.Length > 0 ? when.Filter.Replace("{0}", NameCode(arg), StringComparison.Ordinal) : when.Fixed;
+            string filter = all ? "" : when.Filter.Length > 0 && names.Count == 1 ? when.Filter.Replace("{0}", NameCode(names[0]), StringComparison.Ordinal) : when.Fixed;
             code.Add(function ? "}" : filter.Length > 0 ? $"}}, {filter});" : "});");
             lines[i] = (from, code.Count);
             code.Add("");

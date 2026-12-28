@@ -39,6 +39,10 @@ public static class BlockValues
     const string ActorTip = "The actor's file, such as Enemy_Octorok: every one of them that is there when the rule runs changes. "
         + "The list offers only the actors that have what is chosen (a town character has no health), with the value they start with.";
 
+    /// <summary>What a condition asks of some actors, with its words after their names.</summary>
+    public static readonly (string Op, string Words)[] DefeatedAsks =
+        [("all", "are all defeated"), ("any", "any of them is defeated"), ("notAll", "are not all defeated"), ("none", "none of them is defeated")];
+
     /// <summary>Every value, in the order the editor's lists show them.</summary>
     public static readonly BlockValue[] All =
     [
@@ -74,6 +78,9 @@ public static class BlockValues
         new("cutscene", "the cutscene playing", ValueArg.None, ["eq", "ne"], [], "playing", "", "", "", ""),
         new("talk", "the conversation open", ValueArg.None, ["eq", "ne"], [], "talking", "", "", "", ""),
         new("quest", "a quest", ValueArg.Quest, [.. QuestBlocks.Asks.Select(ask => ask.Op)], [], "", "quest", "One of this mod's quests, and where it is.", "", ""),
+        new("defeated", "these actors", ValueArg.Actor, [.. DefeatedAsks.Select(ask => ask.Op)], [], "", "actor's file",
+            "The actor's file, such as Enemy_Octorok, or an actor of your own: pick one from the list, and add more with the +. It is defeated when one of it has fallen "
+            + "since the map loaded and none of it is left standing here. (The game makes actors far from Link only as he comes near: one not made yet does not count.)", "", ""),
         new("world", "a world state", ValueArg.WorldState, ["true", "false"], ["on", "off"], "", "state", "One of the world's states: pick one from the list.", "", ""),
         // (its number is an hour with its part of one, so nothing is ever equal to it)
         new("time", "the time of day", ValueArg.None, ["ge", "gt", "le", "lt"], [], "timeOfDay", "", "", "", ""),
@@ -82,7 +89,7 @@ public static class BlockValues
 
     /// <summary>The values a condition can test, in the order the condition's choice shows them.</summary>
     public static readonly BlockValue[] Readable =
-        [.. new[] { "flag", "map", "age", "hearts", "max-hearts", "rupees", "magic", "sword", "shield", "tunic", "mask", "boots", "item", "cutscene", "talk", "quest", "area", "time", "world" }.Select(id => All.First(value => value.Id == id))];
+        [.. new[] { "flag", "map", "age", "hearts", "max-hearts", "rupees", "magic", "sword", "shield", "tunic", "mask", "boots", "item", "cutscene", "talk", "quest", "defeated", "area", "time", "world" }.Select(id => All.First(value => value.Id == id))];
 
     /// <summary>The values the change action can change.</summary>
     public static readonly BlockValue[] Changeable = [.. All.Where(value => value.Changeable)];

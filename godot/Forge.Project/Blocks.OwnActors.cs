@@ -72,7 +72,7 @@ public static partial class Blocks
         string file = Path(projectDir), text = File.Exists(file) ? File.ReadAllText(file) : "";
         if (Regex.IsMatch(text, $"_M[0-9a-f]{{8}}_{Regex.Escape(id)}(?![A-Za-z0-9])")) return true;
         try { return NamesOne(projectDir, "actor", ":" + id) || NamesOne(projectDir, "item", ":" + id); }
-        catch (InvalidOperationException) { return text.Contains($"\":{id}\"", StringComparison.Ordinal); }
+        catch (InvalidOperationException) { return Regex.IsMatch(text, $"[\", ]:{Regex.Escape(id)}(?![A-Za-z0-9])"); }
     }
 
     /// <summary>

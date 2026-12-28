@@ -21,6 +21,23 @@
   `{timeOfDay}` can stand in any text.
   A name no map has as an area gets a note: the rule never runs until you place one.
   Forge writes `mod/src/areas.generated.ts` when a rule names an area.
+- **Blocks: some actors are defeated, any or all.**
+  **When actors are defeated** has a box for each actor, and says which way it counts:
+  - **any of these**: the rule runs each time one of them is defeated.
+    With one actor, or none for every actor, this is what "an actor is defeated" was, and rules made with that are the same as before.
+  - **all of these** (**Preview**: run in Longshot's fake game, not in a game yet): the rule runs once, as the last of them falls.
+    After that all of them have to fall again before it runs again.
+
+  The condition **these actors** [are all defeated / any of them is defeated / are not all defeated / none of them is defeated] asks the same in any rule or function (**Preview**).
+
+  How it counts:
+  - A name is a kind of actor, not one you placed: with two of the same kind in the room, it is defeated when both are, that is when none is left standing.
+    To tell two of a kind apart, make [an actor of your own](your-own-actors.md) for each.
+    Longshot has no way yet to say which placed one fell.
+  - It begins again with each map that loads, and a save that is loaded: what was beaten before does not count.
+    To remember it, turn on a flag that is [kept in the save](flags.md).
+  - The game makes an actor only as Link comes near.
+    A name none of which has fallen yet is not defeated, so "all" waits for it; a second one of the same kind that is still far away does not hold it back.
 - **Blocks: wait, Navi, sounds, messages and travel** (all **Preview**).
   - **wait** [seconds]: what comes after it in the rule is done that much later in play.
     A rule can have more than one; the title screen ends them.

@@ -19,12 +19,14 @@ public partial class BlocksPanel : HSplitContainer
         public LineEdit Arg = null!, Name = null!;
         /// <summary>The step a quest's rule waits for; null for a rule of another kind.</summary>
         public LineEdit? Step;
+        /// <summary>Whether a rule on defeated actors waits for any of them or for all; null for a rule of another kind.</summary>
+        public OptionButton? Which;
         /// <summary>What a flag's rule compares the new value with; null for a rule of another kind.</summary>
         public OptionButton? Op;
         public LineEdit? Value;
         public List<ConditionView> Ands = [];
-        /// <summary>A function's inputs: the name, and what it is when a rule gives none.</summary>
-        public List<(LineEdit Name, LineEdit Value)> Inputs = [];
+        /// <summary>A function's inputs: the name, what it is when a rule gives none, and what it is a list of (null for one value).</summary>
+        public List<(LineEdit Name, LineEdit Value, string? List)> Inputs = [];
         public Label? InputHint;
         public List<ActionView> Actions = [];
         public ForgeError Error = null!;
@@ -390,21 +392,28 @@ public partial class BlocksPanel : HSplitContainer
                 Text = inputs[k].Name, PlaceholderText = "input's name", SizeFlagsHorizontal = SizeFlags.ExpandFill,
                 TooltipText = "A name of your own, such as amount. Write it as {amount} in a box of this card (a number, a name) or in a log line.",
             };
-            var value = new LineEdit
-            {
-                Text = inputs[k].Value, PlaceholderText = "none: each rule has to say", SizeFlagsHorizontal = SizeFlags.ExpandFill,
-                TooltipText = "What it is when a rule leaves it empty. With nothing here, a rule that runs the function has to give a value.",
-            };
+            string? list = inputs[k].List;
+            const string none = "none: each rule has to say", emptyTip = "What it is when a rule leaves it empty. With nothing here, a rule that runs the function has to give a value.";
+            var several = list is null ? null : new NameList(inputs[k].Value, "none", emptyTip, (box, chosen) => SuggestNames(box, list, () => [], chosen));
+            var value = several?.Store ?? new LineEdit { Text = inputs[k].Value, PlaceholderText = none, SizeFlagsHorizontal = SizeFlags.ExpandFill, TooltipText = emptyTip };
+            // (one value, or a list of a kind of thing; a kind this Forge does not know shows none chosen)
+            var kind = Choice(["one value", .. Blocks.ListKinds.Select(item => "a list of " + item.Words)], list is null ? 0 : Array.FindIndex(Blocks.ListKinds, item => item.Kind == list) + 1,
+                "One value, such as a number or a name; or a list, such as the enemies of an encounter. An action whose box takes one thing does it for each of a list.");
+            kind.Name = "InputKind";
+            kind.ItemSelected += chosen => Try(() => ChangeRow(at, _ => Blocks.InputAs(Read(at), index, chosen == 0 ? null : Blocks.ListKinds[(int)chosen - 1].Kind, _rows, _rules)));
+            kind.FocusEntered += () => Select(at);
             var copy = CopyButton("Duplicate this input, under a name of its own", "CopyInput");
             copy.Disabled = inputs.Count >= Blocks.MostInputs;
             var remove = ForgeUi.Button(ForgeButtonKind.Icon, "", "Remove", "Take this input away", "RemoveInput");
             line.First.AddChild(name);
+            line.Second.AddChild(kind);
             line.Second.AddChild(new Label { Text = "or, if left empty," });
-            line.Second.AddChild(value);
+            line.Second.AddChild(several ?? (Control)value);
             line.Second.AddChild(copy);
             line.Second.AddChild(remove);
             view.Panel.Body.AddChild(line);
-            view.Inputs.Add((name, value));
+            if (several is not null) line.KeepAtTop(kind);
+            view.Inputs.Add((name, value, list));
             copy.Pressed += () => Try(() => ChangeRow(at, _ =>
             {
                 var now = Read(at);
@@ -428,7 +437,8 @@ public partial class BlocksPanel : HSplitContainer
     }
 
     static string InputWords(IEnumerable<BlockInput> inputs) =>
-        $"Use {string.Join(", ", inputs.Select(input => "{" + input.Name.Trim() + "}"))} in the boxes below in place of a value, or in a log line.";
+        $"Use {string.Join(", ", inputs.Select(input => "{" + input.Name.Trim() + "}"))} in the boxes below in place of a value, or in a log line."
+        + (inputs.Any(input => input.List is not null) ? " An action given a list does it for each of the list." : "");
 
     void WireBox(LineEdit edit, Action commit, Action preview, Action focus)
     {
@@ -470,12 +480,24 @@ public partial class BlocksPanel : HSplitContainer
         view.Trigger = Choice(Blocks.TriggerKinds.Select(item => item.Words), kindAt, Blocks.TriggerKinds[kindAt].Block.Api);
         when.First.AddChild(view.Trigger);
         var trigger = BlockEvents.For(row.When.Kind);
-        view.Arg = new LineEdit
+        if (row.When.Kind == "died")
+        {
+            view.Which = Choice(["any of these", "all of these"], row.When.Which == "all" ? 1 : 0,
+                "Any of these: the rule runs each time one of them is defeated. All of these: it runs once, as the last of them falls and none is left standing here.");
+            view.Which.Name = "AnyOrAll";
+            view.Which.ItemSelected += _ => Try(() => Commit(at));
+            view.Which.FocusEntered += () => Select(at);
+            when.Second.AddChild(view.Which);
+        }
+        // (a trigger that takes several names has a box for each, and keeps them in the one box the others have)
+        var names = !trigger.TakesList ? null : new NameList(row.When.Arg, trigger.ArgHint, trigger.Kind == "died" ? trigger.ArgTip : trigger.ArgTip + " Add more with the +: the rule then runs for any of them.", (box, chosen) => SuggestNames(box, trigger.Arg, () => [], chosen));
+        view.Arg = names?.Store ?? new LineEdit
         {
             Text = row.When.Arg, SizeFlagsHorizontal = SizeFlags.ExpandFill,
             PlaceholderText = trigger.ArgHint, TooltipText = trigger.ArgTip, Visible = trigger.Arg.Length > 0,
         };
-        when.Second.AddChild(view.Arg);
+        when.Second.AddChild(names ?? (Control)view.Arg);
+        if (names is not null) when.KeepAtTop(view.Trigger);
         if (trigger.Arg == "quest")
         {
             when.Second.AddChild(view.Step = new LineEdit { Text = row.When.Step ?? "" });
@@ -519,7 +541,7 @@ public partial class BlocksPanel : HSplitContainer
         if (row.When.Kind == "function")
         {
             var addInput = ForgeUi.Button(ForgeButtonKind.Secondary, "Add an input", "Add",
-                "A value each rule gives when it runs this function, such as how many hearts. Use it in a box, or in a log line, as {amount}.", "AddInput");
+                "A value each rule gives when it runs this function, such as how many hearts, or a list, such as the enemies of an encounter. Use it in a box, or in a log line, as {amount}.", "AddInput");
             addInput.Disabled = row.AllInputs.Count >= Blocks.MostInputs;
             addInput.Pressed += () => Try(() => ChangeRow(at, _ => { var now = Read(at); return now with { Inputs = [.. now.AllInputs, new BlockInput(Blocks.FreeInputName(now.AllInputs), "1")] }; }));
             more.AddChild(addInput);
@@ -543,14 +565,9 @@ public partial class BlocksPanel : HSplitContainer
         view.AddAction.Pressed += () => Try(() => ChangeRow(at, r => r with { Then = [.. r.Then, Blocks.NewAction("log", r.When.Kind)] }));
         // What the box offers follows the trigger: the game's flags, its maps, or its items.
         if (row.When.Kind == "flag") FlagSuggest.Attach(view.Arg, () => _data.Catalog, () => Try(() => Commit(at)));
-        else if (row.When.Kind == "map")
-            FlagSuggest.AttachNames(view.Arg, "MapList", () => _data.Maps.Select(map => (map.Name, map.Note, false)), () => Try(() => Commit(at)));
-        else if (row.When.Kind == "item") AttachItems(view.Arg, () => Commit(at));
         else if (trigger.Arg == "cutscene") FlagSuggest.AttachNames(view.Arg, "CutsceneList", CutsceneNames, () => Try(() => Commit(at)));
         else if (trigger.Arg == "equipment") AttachEquipment(view.Arg, trigger.Arg, () => Commit(at));
-        else if (trigger.Arg == "actor")
-            FlagSuggest.AttachNames(view.Arg, "ActorList", ActorNames, () => Try(() => Commit(at)));
-        else AttachMore(view.Arg, trigger.Arg, () => Commit(at));
+        else if (!trigger.TakesList) AttachMore(view.Arg, trigger.Arg, () => Commit(at));
         foreach (var edit in new[] { view.Arg, view.Value, view.Name }.OfType<LineEdit>())
         {
             edit.TextSubmitted += _ => Try(() => Commit(at));
@@ -617,8 +634,8 @@ public partial class BlocksPanel : HSplitContainer
                 });
         var then = ReadActions(view.Actions, old.Then);
         string name = Blocks.CleanName(view.Name.Text);
-        return new BlockRow(new BlockTrigger(kind, view.Arg.Text.Trim(), view.Step?.Text.Trim() is { Length: > 0 } step ? step : null), new ValueCondition(op, value), ands, then, name.Length == 0 ? null : name,
-            view.Inputs.Count == 0 ? old.Inputs : [.. view.Inputs.Select(input => new BlockInput(input.Name.Text.Trim(), input.Value.Text.Trim()))]);
+        return new BlockRow(new BlockTrigger(kind, view.Arg.Text.Trim(), view.Step?.Text.Trim() is { Length: > 0 } step ? step : null, view.Which?.Selected == 1 ? "all" : null), new ValueCondition(op, value), ands, then, name.Length == 0 ? null : name,
+            view.Inputs.Count == 0 ? old.Inputs : [.. view.Inputs.Select(input => new BlockInput(input.Name.Text.Trim(), input.Value.Text.Trim(), input.List))]);
     }
 
     /// <summary>A field was finished: the row is kept (with an undo step) and saved.</summary>
@@ -673,7 +690,7 @@ public partial class BlocksPanel : HSplitContainer
             Put(item.Distance, action.At?.Distance);
             Put(item.Within, action.Within);
             if (Blocks.HasText(action)) Put(item.Text, action.Text);
-            foreach (var (name, value) in item.Inputs) Put(value, action.Inputs?.GetValueOrDefault(name));
+            foreach (var (name, value, _) in item.Inputs) Put(value, action.Inputs?.GetValueOrDefault(name));
             item.ShowQuest?.Invoke();
         }
         foreach (var condition in view.Ands.Where(condition => condition.Group is null))
@@ -703,15 +720,18 @@ public partial class BlocksPanel : HSplitContainer
     {
         if (at >= _views.Count) return;
         var lines = new List<string>(problems);
-        if (_views[at].Arg.Text.Trim() is { Length: > 0 } flag && _rows.Count > at && _rows[at].When.Kind == "flag" && UnknownFlag(flag) is { } note) lines.Add(note);
-        if (_views[at].Arg.Text.Trim() is { Length: > 0 } map && _rows.Count > at && _rows[at].When.Kind == "map" && UnknownMap(map) is { } mapNote) lines.Add(mapNote);
-        if (_views[at].Arg.Text.Trim() is { Length: > 0 } got && _rows.Count > at && _rows[at].When.Kind == "item" && UnknownItem(got) is { } gotNote) lines.Add(gotNote);
-        if (_views[at].Arg.Text.Trim() is { Length: > 0 } appears && _rows.Count > at && _rows[at].When.Kind is "actor" or "animation" && UnknownActor(appears) is { } appearsNote) lines.Add(appearsNote);
         if (_rows.Count > at)
         {
-            lines.AddRange(MoreNotes(_rows[at], _views[at].Arg.Text.Trim()).Distinct());
-            if (_rows[at].When.Kind is "hit" or "died" && _views[at].Arg.Text.Trim() is { Length: > 0 } struck && _data.FactsOf(struck) is { } struckFacts
-                && PlayedAnimations.NeverHurt(struckFacts, _rows[at].When.Kind, _data.AnimationsOf(struck)) is { } hurtNote) lines.Add(hurtNote);
+            string kind = _rows[at].When.Kind;
+            // (each name of a box that has several)
+            var waits = Blocks.WaitsFor(_rows[at].When with { Arg = _views[at].Arg.Text });
+            lines.AddRange(waits.Select(name => kind switch
+            {
+                "flag" => UnknownFlag(name), "map" => UnknownMap(name), "item" => UnknownItem(name), "actor" or "animation" => UnknownActor(name), "died" => NeverFalls(name), _ => null,
+            }).OfType<string>());
+            foreach (string name in waits.DefaultIfEmpty("")) lines.AddRange(MoreNotes(_rows[at], name).Where(note => !lines.Contains(note)).Distinct());
+            foreach (string struck in kind is "hit" or "died" ? waits : [])
+                if (_data.FactsOf(struck) is { } struckFacts && PlayedAnimations.NeverHurt(struckFacts, kind, _data.AnimationsOf(struck)) is { } hurtNote) lines.Add(hurtNote);
             if (_rows[at].When.Kind == "animation" && !Blocks.Tests(_rows[at].And).Any(test => test.Subject == "event.animation"))
                 lines.Add("Note: with no \"which animation\" condition, this runs at every animation it plays, its waiting too.");
             if (_rows[at].When.Kind is "cutscene" or "moment" && UnknownCutscene(_views[at].Arg.Text) is { } endsNote) lines.Add(endsNote);
@@ -747,7 +767,7 @@ public partial class BlocksPanel : HSplitContainer
         // A name this rule gives a function's input, checked as the box that uses it is.
         for (int k = 0; k < _views[at].Actions.Count && _rows.Count > at && k < _rows[at].Then.Count; k++)
             if (_rows[at].Then[k] is { Kind: "run", Inputs: { } given } run)
-                lines.AddRange(Blocks.DoneThrough(run, _rows).Where(action => given.ContainsValue(action.Name)).Select(action => action.Kind switch
+                lines.AddRange(Blocks.DoneThrough(run, _rows).Where(action => given.Values.Any(value => Blocks.NamesOf(value).Contains(action.Name))).Select(action => action.Kind switch
                 {
                     "give-item" or "take-item" => UnknownItem(action.Name),
                     "equip" => UnknownEquipment(action.Name),

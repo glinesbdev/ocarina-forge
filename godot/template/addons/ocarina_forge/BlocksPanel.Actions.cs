@@ -27,7 +27,7 @@ public partial class BlocksPanel : HSplitContainer
         public Action? ShowQuest;
         /// <summary>Under an action that runs a function: a row for each of its inputs, with the box of the value given.</summary>
         public VBoxContainer? Given;
-        public List<(string Name, LineEdit Value)> Inputs = [];
+        public List<(string Name, LineEdit Value, string? List)> Inputs = [];
         /// <summary>Whether another action follows, which the thin line goes on to.</summary>
         public bool More;
     }
@@ -61,11 +61,15 @@ public partial class BlocksPanel : HSplitContainer
     void DrawGiven(ActionView item, BlockAction action, ActionHost host)
     {
         if (item.Given is not { } box) return;
+        // (a box that loses the focus by being taken away has nothing to keep)
+        bool building = _building;
+        _building = true;
         foreach (var child in box.GetChildren())
         {
             box.RemoveChild(child);
             child.QueueFree();
         }
+        _building = building;
         item.Inputs.Clear();
         var function = Blocks.FunctionOf(_rows, action.Name);
         box.Visible = function?.AllInputs.Count > 0;
@@ -73,20 +77,15 @@ public partial class BlocksPanel : HSplitContainer
         {
             string name = input.Name.Trim();
             var line = new ForgeRow(ForgeRole.Then, "with") { JoinNext = true };
-            line.First.AddChild(new Label { Text = name });
+            var called = new Label { Text = name, VerticalAlignment = VerticalAlignment.Center };
+            line.First.AddChild(called);
             var uses = Blocks.UsesOf(function!, name, _rows);
             var use = uses.FirstOrDefault();
-            var value = new LineEdit
-            {
-                Text = action.Inputs?.GetValueOrDefault(input.Name) ?? "", Name = "Given", SizeFlagsHorizontal = SizeFlags.ExpandFill,
-                PlaceholderText = input.Value.Trim().Length > 0 ? $"{input.Value.Trim()}, if left empty" : use?.Number == true ? "a number" : "a value",
-                TooltipText = $"What {name} is when this runs {function!.When.Arg.Trim()}: a value, or one read then, such as what the rule's event brought. "
-                    + "Type {{ to see those that fit.",
-            };
-            line.Second.AddChild(value);
-            box.AddChild(line);
-            item.Inputs.Add((input.Name, value));
-            line.JoinNext = item.More || item.Inputs.Count < function.AllInputs.Count;
+            string given = action.Inputs?.GetValueOrDefault(input.Name) ?? "";
+            string? list = input.List is null ? null : Blocks.ListKinds.FirstOrDefault(kind => kind.Kind == input.List).One ?? "a name";
+            string hint = input.Value.Trim().Length > 0 ? $"{input.Value.Trim()}, if left empty" : list ?? (use?.Number == true ? "a number" : "a value");
+            string tip = $"What {name} is when this runs {function!.When.Arg.Trim()}: {(list is null ? "a value" : "a name in each box, with the + for one more")}, or one read then, such as what the "
+                + "rule's event brought. Type { to see those that fit.";
             // (what the function uses it for says what to offer, after the inputs of the function this card is)
             Func<IEnumerable<(string, string, bool)>> names = use?.Kind switch
             {
@@ -105,7 +104,16 @@ public partial class BlocksPanel : HSplitContainer
                 "worn" => () => BlockValues.WearableFor(use.Of).Select(entry => (entry.Name, entry.Note, false)),
                 _ => () => [],
             };
-            FlagSuggest.AttachNames(value, "GivenList", () => host.Inputs().Concat(Blocks.LiveFor(host.Kind, uses).Select(live => ("{" + live.Hole + "}", live.Words, false))).Concat(names()), () => Try(host.Commit));
+            void Suggest(LineEdit edit, Action chosen) => FlagSuggest.AttachNames(edit, "GivenList",
+                () => host.Inputs().Concat(Blocks.LiveFor(host.Kind, uses).Select(live => ("{" + live.Hole + "}", live.Words, false))).Concat(names()), chosen);
+            var several = list is null ? null : new NameList(given, hint, tip, Suggest);
+            var value = several?.Store ?? new LineEdit { Text = given, Name = "Given", SizeFlagsHorizontal = SizeFlags.ExpandFill, PlaceholderText = hint, TooltipText = tip };
+            if (several is null) Suggest(value, () => Try(host.Commit));
+            line.Second.AddChild(several ?? (Control)value);
+            if (several is not null) line.KeepAtTop(several.First);
+            box.AddChild(line);
+            item.Inputs.Add((input.Name, value, input.List));
+            line.JoinNext = item.More || item.Inputs.Count < function.AllInputs.Count;
             WireBox(value, host.Commit, host.Preview, host.Focus);
         }
     }
@@ -369,13 +377,15 @@ public partial class BlocksPanel : HSplitContainer
             if (then[k].Kind != "run") continue;
             Put(views[k].Name, then[k].Name);
             var inputs = Blocks.FunctionOf(_rows, then[k].Name)?.AllInputs ?? [];
-            if (!inputs.Select(input => input.Name).SequenceEqual(views[k].Inputs.Select(input => input.Name))) DrawGiven(views[k], then[k], host);
+            if (!inputs.Select(input => (input.Name, input.List)).SequenceEqual(views[k].Inputs.Select(input => (input.Name, input.List)))) DrawGiven(views[k], then[k], host);
         }
     }
 
     static void Put(LineEdit? box, string? text)
     {
-        if (box is not null && text is not null && box.Text.Trim() != text.Trim()) box.Text = text;
+        if (box is null || text is null || box.Text.Trim() == text.Trim()) return;
+        if (box.GetParent() is NameList names) names.Show(text);
+        else box.Text = text;
     }
 
     /// <summary>

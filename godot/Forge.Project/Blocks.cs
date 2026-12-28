@@ -23,9 +23,10 @@ public static partial class Blocks
     /// trigger is <c>function</c>, with its <c>inputs</c>) and the <c>run</c> action, and reads 6's files unchanged; 8 has trigger areas, time, songs, saves and the
     /// mod's own actors (<c>:PaleWolf</c>), and the actions wait, sound, message, Navi and travel, and reads 7's files unchanged;
     /// 9 has the mod's own conversations (the triggers <c>talk-begins</c> and <c>talk-ends</c>, the test and the action <c>talk</c>), and reads 8's files unchanged;
-    /// 10 has the mod's own quests (the trigger, the test and the action <c>quest</c>) and its own items (<c>:MoonDisc</c>), and reads 9's files unchanged.
+    /// 10 has the mod's own quests (the trigger, the test and the action <c>quest</c>) and its own items (<c>:MoonDisc</c>), and reads 9's files unchanged;
+    /// 11 has boxes of several names (a trigger's, with <c>which</c>, the test <c>defeated</c>, and a function's inputs with <c>list</c>), and reads 10's files unchanged.
     /// </summary>
-    public const int Format = 10;
+    public const int Format = 11;
     /// <summary>The line every generated file starts with. A file that lacks it is not Forge's to overwrite.</summary>
     public const string Marker = "// Written by Ocarina Forge from mod/.blocks/main.json. Do not edit: change the blocks.";
     /// <summary>The first line of the helpers' file.</summary>
@@ -40,6 +41,14 @@ public static partial class Blocks
     /// <summary>The tests of conditions (groups not counted), in order.</summary>
     public static IEnumerable<BlockCondition> Tests(IEnumerable<BlockCondition> conditions) =>
         conditions.SelectMany(item => item.IsGroup ? Tests(item.Children) : [item]);
+
+    /// <summary>The names a rule's name box holds, each once: the one, or any of several where it takes them (<see cref="BlockEvent.TakesList"/>). None for any.</summary>
+    public static List<string> WaitsFor(BlockTrigger when) => BlockEvents.For(when.Kind).TakesList ? [.. NamesOf(when.Arg).Distinct(StringComparer.Ordinal)] : when.Arg.Trim() is { Length: > 0 } one ? [one] : [];
+
+    /// <summary>Whether a rule waits until every one of its actors is defeated.</summary>
+    static bool WaitsForAll(BlockTrigger when) => when is { Kind: "died", Which: "all" };
+
+    const string ListNote = "Run in Longshot's fake game; not run in a game yet.";
 
     // ---- names and badges ----
 
@@ -61,6 +70,7 @@ public static partial class Blocks
         if (row.When.Kind == "quest") return QuestTitle(row.When);
         string arg = row.When.Arg.Trim();
         var when = BlockEvents.For(row.When.Kind);
+        if (WaitsForAll(row.When) && NamesOf(arg) is { Count: > 0 } all) return all.Count < 2 ? $"When every {ListWords(arg, "and")} is defeated" : $"When {ListWords(arg, "and")} are all defeated";
         return arg.Length > 0 && when.Title.Length > 0 ? when.Title.Replace("{0}", BlockEvents.ArgWords(when, arg), StringComparison.Ordinal) : when.AnyTitle;
     }
 
@@ -84,6 +94,9 @@ public static partial class Blocks
         yield return (trigger.Status, trigger.Title, trigger.Note);
         if (row.When.Kind == "link-blocks" && row.When.Arg.Trim().Length > 0)
             yield return (BlockStatus.Proven, "Link blocks a hit from an actor", BlockEvents.NeedsGuardSource);
+        if (BlockEvents.For(row.When.Kind).TakesList && (WaitsForAll(row.When) || WaitsFor(row.When).Count > 1))
+            yield return (BlockStatus.Preview, WaitsForAll(row.When) ? "all of some actors are defeated" : "a rule for any of several names", ListNote);
+        if (row.AllInputs.Any(IsList)) yield return (BlockStatus.Preview, "a function's input that is a list", ListNote);
         if (row.When.Kind == "flag" && row.If.Op != "any") yield return (NewValue.Status, NewValue.Title, NewValue.Note);
         foreach (var test in Tests(row.And))
             if (SubjectsFor(row.When.Kind).FirstOrDefault(item => item.Id == test.Subject).Block is { } block)
@@ -404,6 +417,7 @@ public static partial class Blocks
         "map" => new("map", "", "eq", "KokiriForest_Child"),
         "cutscene" or "talk" => new(subject, "", "eq", BlockValues.NoEquipment),
         "quest" => new("quest", "", "done"),
+        "defeated" => new("defeated", Op: "all"),
         "age" => new("age", "", "eq", "child"),
         "area" => new("area", "", "eq", ""),
         "time" => new("time", "", "ge", "18"),

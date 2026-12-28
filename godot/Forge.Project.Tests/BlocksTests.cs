@@ -402,7 +402,7 @@ public sealed class BlocksTests : IDisposable
         Assert.Contains("Condition 2: name the flag", Say(Blocks.NewTest("age"), BlockCondition.Of("any", new BlockCondition("flag", "", "eq", "1"))));
         Assert.All(Blocks.Subjects, subject => Assert.Empty(Say(Blocks.NewTest(subject.Id) with
         {
-            Arg = subject.Id is "flag" or "quest" ? "A" : Blocks.NewTest(subject.Id).Arg, Value = subject.Id == "area" ? "Gate" : Blocks.NewTest(subject.Id).Value,
+            Arg = subject.Id is "flag" or "quest" or "defeated" ? "A" : Blocks.NewTest(subject.Id).Arg, Value = subject.Id == "area" ? "Gate" : Blocks.NewTest(subject.Id).Value,
         })));
     }
 

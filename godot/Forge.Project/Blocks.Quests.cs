@@ -108,7 +108,7 @@ public static partial class Blocks
     {
         var problems = new List<string>();
         if (row.When.Kind == "quest") Quest(row.When.Arg, (row.When.Step ?? "").Trim());
-        else Box(row.When.Arg, new InputUse(BlockEvents.For(row.When.Kind).Arg));
+        else foreach (string name in WaitsFor(row.When)) Box(name, new InputUse(BlockEvents.For(row.When.Kind).Arg));
         MapBoxes(row, (text, use) =>
         {
             // (what a function is given is of what the function uses it for)
@@ -124,7 +124,8 @@ public static partial class Blocks
         foreach (var test in Tests(row.And).Where(test => test.Subject == "quest" && QuestBlocks.NeedsStep(test.Op))) Quest(test.Arg, test.Value.Trim());
         foreach (var action in row.Then.Where(action => action.Kind == "quest")) Quest(action.Name, action.Text.Trim());
         foreach (var input in row.AllInputs)
-            foreach (var use in UsesOf(row, input.Name, rows)) Box(input.Value, use);
+            foreach (var use in UsesOf(row, input.Name, rows))
+                foreach (string name in IsList(input) ? NamesOf(input.Value) : [input.Value]) Box(name, use);
         return [.. problems.Distinct()];
 
         void Box(string text, InputUse use)

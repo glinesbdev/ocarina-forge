@@ -67,6 +67,18 @@ public partial class BlocksPanel : HSplitContainer
         if (arg == "song") FlagSuggest.AttachNames(box, "SongList", SongNames, () => Try(commit), song => GameBlocks.Songs.FirstOrDefault(entry => entry.Name == song).Note ?? "");
     }
 
+    /// <summary>Gives one box of a list of names (<see cref="NameList"/>) what to offer: names of the list's kind, after <paramref name="first"/>.</summary>
+    void SuggestNames(LineEdit box, string kind, Func<IEnumerable<(string Name, string Note, bool Dim)>> first, Action chosen)
+    {
+        if (kind == "flag") FlagSuggest.Attach(box, () => _data.Catalog, chosen, first);
+        else if (kind == "item") AttachItems(box, chosen, first);
+        else
+            FlagSuggest.AttachNames(box, kind switch { "map" => "MapList", "area" => "AreaList", "quest" => "QuestList", "sound" => "SoundList", _ => "ActorList" }, () => first().Concat(kind switch
+            {
+                "map" => _data.Maps.Select(map => (map.Name, map.Note, false)), "area" => AreaNames(), "quest" => QuestNames(), "sound" => SoundNames(), _ => ActorNames(),
+            }), chosen);
+    }
+
     // ---- the names ----
 
     /// <summary>The actors a box offers: the mod's own first, then the game's.</summary>
@@ -101,6 +113,9 @@ public partial class BlocksPanel : HSplitContainer
     string? UnknownOwn(string name) => !Blocks.IsOwn(name, out string id) || _data.Own.Any(own => own.Name == ":" + id) || OwnItems.Ids(_project).Contains(id) ? null
         : $"Note: this mod has no actor of its own called {id}, so this never happens. Pick one from the list.";
 
+    /// <summary>An actor that is waited for to be defeated, and that the game has not got.</summary>
+    string? NeverFalls(string name) => UnknownActor(name)?.Replace("so nothing would appear", "so it is never defeated", StringComparison.Ordinal);
+
     /// <summary>An area no map of the project has: it may still be placed, so this is a warning and not an error.</summary>
     string? UnknownArea(string name) => name.Trim().Length == 0 || Blocks.InputOf(name) is not null || Areas().Any(area => area.Name == name.Trim()) ? null
         : $"Note: no map has a trigger area called {name.Trim()}, so Link is never in it. Place one in a map's Actors scene and save the map, or pick one from the list.";
@@ -115,10 +130,12 @@ public partial class BlocksPanel : HSplitContainer
         string kind = BlockEvents.For(row.When.Kind).Arg;
         if (kind == "area" && UnknownArea(arg) is { } area) yield return area;
         // (the triggers that need an actor's file say this themselves)
-        if (kind == "actor" && row.When.Kind is not ("actor" or "animation") && UnknownOwn(arg) is { } own) yield return own;
+        if (kind == "actor" && row.When.Kind is not ("actor" or "animation" or "died") && UnknownOwn(arg) is { } own) yield return own;
         foreach (var test in Blocks.Tests(row.And))
         {
             if (test.Subject == "area" && UnknownArea(test.Value) is { } inside) yield return inside;
+            if (test.Subject == "defeated")
+                foreach (string note in Blocks.NamesOf(test.Arg).Select(NeverFalls).OfType<string>()) yield return note;
             if (test.Subject is "event.source" or "event.owner" && UnknownOwn(test.Value) is { } dealer) yield return dealer;
         }
     }

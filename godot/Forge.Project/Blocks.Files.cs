@@ -61,7 +61,7 @@ public static partial class Blocks
     static BlockRow Fill(BlockRow row) => row with
     {
         And = row.And ?? [], Then = row.Then ?? [],
-        Inputs = row.Inputs?.Where(input => input is not null).Select(input => new BlockInput(input.Name ?? "", input.Value ?? "")).ToList(),
+        Inputs = row.Inputs?.Where(input => input is not null).Select(input => new BlockInput(input.Name ?? "", input.Value ?? "", input.List is { Length: > 0 } list ? list : null)).ToList(),
     };
 
     /// <summary>

@@ -101,7 +101,7 @@ public static partial class Blocks
     /// <summary>Whether a rule's trigger and conditions leave it a chance to run in a map.</summary>
     static bool MayRunIn(BlockRow row, string map)
     {
-        return (row.When.Kind != "map" || row.When.Arg.Trim() is not { Length: > 0 } arg || InputOf(arg) is not null || arg == map) && row.And.All(May);
+        return (row.When.Kind != "map" || WaitsFor(row.When) is not { Count: > 0 } maps || maps.Any(name => InputOf(name) is not null || name == map)) && row.And.All(May);
 
         bool May(BlockCondition item) => item.IsGroup ? (item.Group == "any" ? item.Children.Count == 0 || item.Children.Any(May) : item.Children.All(May))
             : item.Subject != "map" || InputOf(item.Value) is not null || (item.Value.Trim() == map) == (item.Op != "ne");

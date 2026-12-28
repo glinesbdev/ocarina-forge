@@ -24,7 +24,7 @@ public static partial class Blocks
         "when", "listen", "read", "stat", "magic", "worn", "putOnNow", "ready", "onlyWhile", "held", "setFlag", "giveItem", "takeItem", "putOn", "giveAndPutOn",
         "takeOff", "near", "at", "spawnAt", "actorsByKey", "actorsNear", "changeActors", "showActors", "setWorld", "giveRupees",
         "changeLink", "wait", "afterPlay", "everyPlay", "whenLoaded", "clock", "atTime", "reaches", "worldIs", "naviSays", "playSound", "stopSound", "showMessage",
-        "goTo", "own", "startTalk",
+        "goTo", "own", "startTalk", "defeated", "allDefeated",
     ];
 
     /// <summary>What a script imports from Longshot: the name, how its use reads in the code, and the module (a default export has no braces).</summary>

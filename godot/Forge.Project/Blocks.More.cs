@@ -26,8 +26,8 @@ public static partial class Blocks
         switch (kind)
         {
             case "enter" or "leave":
-                if (!TriggerAreas.IsName(arg)) return "Name the trigger area: pick one from the list, or make one in a map's Actors scene.";
-                break;
+                const string nameIt = "Name the trigger area: pick one from the list, or make one in a map's Actors scene.";
+                return NamesOf(arg).Count == 0 ? nameIt : ListProblem(arg, TriggerAreas.IsName, nameIt);
             case "after" or "every":
                 CheckNumber(problems, "Seconds", arg, 0.1, LongestTimer);
                 break;
@@ -110,7 +110,13 @@ public static partial class Blocks
         for (int k = 0; k < row.Then.Count; k++)
         {
             string at = indent + new string(' ', waits * 2);
-            if (k == row.Then.Count - 1 || BeforeRest(row.Then[k]) is not { } before) { code.Add(at + ActionCode(row.Then[k], row, rows, arg, $"{slot}.{k + 1}")); continue; }
+            if (k == row.Then.Count - 1 || BeforeRest(row.Then[k]) is not { } before)
+            {
+                // (what does one thing does it for each of a list)
+                var (loops, action) = ForEach(row.Then[k], row, rows);
+                code.Add(at + string.Concat(loops.Select(loop => $"for (const {loop.One} of {loop.List}) ")) + ActionCode(action, row, rows, arg, SlotCode($"{slot}.{k + 1}", loops)));
+                continue;
+            }
             code.Add(at + before);
             waits++;
         }
@@ -251,6 +257,7 @@ public static partial class Blocks
                 "",
             ]);
         }
+        if (tested.Contains("defeated") || done.Any(row => WaitsForAll(row.When))) help.AddRange(DefeatedHelpers(done.Any(row => WaitsForAll(row.When))));
         if (tested.Contains("world"))
             help.AddRange(
             [

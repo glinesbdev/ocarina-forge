@@ -84,5 +84,5 @@ public static partial class BlockEvents
 
     /// <summary>What a trigger's name box holds, in words for a title: a song by its name in the game, an actor of the mod's own without its colon.</summary>
     public static string ArgWords(BlockEvent when, string arg) => when.Arg == "song"
-        ? GameBlocks.Songs.FirstOrDefault(song => song.Name == arg).Note ?? arg : Blocks.Shown(arg);
+        ? GameBlocks.Songs.FirstOrDefault(song => song.Name == arg).Note ?? arg : when.TakesList ? Blocks.ListWords(arg, "or") : Blocks.Shown(arg);
 }

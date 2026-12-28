@@ -509,6 +509,21 @@ public partial class ForgeRow : HBoxContainer
 
     public ForgeRole Role => _role;
 
+    /// <summary>For a row that can be several lines high: its icon, word and other fields stay beside the first line.</summary>
+    /// <param name="like">A field of one line, whose height the first line has.</param>
+    public void KeepAtTop(Control like)
+    {
+        foreach (var field in First.GetChildren().Concat(Second.GetChildren()).OfType<Control>().Where(field => field is not NameList))
+            field.SizeFlagsVertical = SizeFlags.ShrinkBegin;
+        _icon.SizeFlagsVertical = _word.SizeFlagsVertical = SizeFlags.ShrinkBegin;
+        void Match()
+        {
+            _icon.CustomMinimumSize = _icon.CustomMinimumSize with { Y = like.Size.Y };
+            _word.CustomMinimumSize = _word.CustomMinimumSize with { Y = like.Size.Y };
+        }
+        like.Resized += Match;
+    }
+
     public override void _Notification(int what)
     {
         if (what == NotificationThemeChanged || what == NotificationEnterTree) Paint();

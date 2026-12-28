@@ -115,14 +115,21 @@ public partial class BlocksPanel : HSplitContainer
                 },
                 Remove = remove,
             };
+            Func<IEnumerable<(string Name, string Note, bool Dim)>> inputs = () => InputNames(at);
+            var several = subject.Id != "defeated" ? null : new NameList(item.Arg, subject.Arg, BlockValues.Of("defeated")!.ArgTip, (box, chosen) => SuggestNames(box, "actor", inputs, chosen));
+            if (several is not null)
+            {
+                condition.Arg.Free();
+                condition.Arg = several.Store;
+            }
             line.First.AddChild(condition.Subject);
-            line.Second.AddChild(condition.Arg);
+            line.Second.AddChild(several ?? (Control)condition.Arg);
             line.Second.AddChild(condition.Op);
             line.Second.AddChild(condition.Value);
             line.Second.AddChild(copy);
             line.Second.AddChild(condition.Remove);
+            if (several is not null) line.KeepAtTop(condition.Subject);
             view.Ands.Add(condition);
-            Func<IEnumerable<(string Name, string Note, bool Dim)>> inputs = () => InputNames(at);
             if (subject.Id == "flag") FlagSuggest.Attach(condition.Arg, () => _data.Catalog, () => Try(() => Commit(at)), inputs);
             else if (subject.Id == "item") AttachItems(condition.Arg, () => Commit(at), inputs);
             else if (subject.Id == "quest")
@@ -149,7 +156,7 @@ public partial class BlocksPanel : HSplitContainer
             else if (subject.Id is "event.source" or "event.owner")
                 FlagSuggest.AttachNames(condition.Value, "DealerList", () => inputs().Concat(Dealers(subject.Id == "event.source", _rows[at].When.Kind)), () => Try(() => Commit(at)));
             else if (subject.Id == "event.animation")
-                FlagSuggest.AttachNames(condition.Value, "AnimationList", () => inputs().Concat(_data.AnimationsOf(_rows[at].When.Arg.Trim())
+                FlagSuggest.AttachNames(condition.Value, "AnimationList", () => inputs().Concat(Blocks.WaitsFor(_rows[at].When).SelectMany(_data.AnimationsOf).Distinct()
                     .Select(name => (name, PlayedAnimations.OfAHit([name]).Count > 0 ? "as it is hit" : "", false))), () => Try(() => Commit(at)));
             else if (subject.Id == "event.moment")
                 FlagSuggest.AttachNames(condition.Value, "MomentList", () => inputs().Concat(Cutscenes.Moments(_project, _rows[at].When.Arg).Select(item => (item.Name, item.Note, false))), () => Try(() => Commit(at)));
