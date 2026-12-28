@@ -83,8 +83,9 @@ internal static class LongshotExport
             format == LongshotManifest.Toml, warnings);
         var starts = new StartTable();
         var exits = new NewExitNodes(dump, request, id, starts, warnings);
-        // Before the mod's own files are read, as the script of the areas is one of them.
+        // Before the mod's own files are read, as the scripts of the areas and the screens are of them.
         TriggerAreaMaps.Refresh(projectDir, warnings);
+        ScreenReader.Refresh(projectDir, warnings);
         // Whether the mod can declare anything has to be known before the maps' own props are placed.
         var overlay = ModOverlay.Collect(dump, projectDir, format, id, request.RomFsFiles);
         string? noContent = format != LongshotManifest.Toml

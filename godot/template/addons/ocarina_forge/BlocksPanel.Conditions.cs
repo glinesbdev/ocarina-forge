@@ -88,7 +88,7 @@ public partial class BlocksPanel : HSplitContainer
                 Arg = new LineEdit
                 {
                     Text = item.Arg, PlaceholderText = subject.Arg, SizeFlagsHorizontal = SizeFlags.ExpandFill, Visible = subject.Arg.Length > 0,
-                    TooltipText = subject.Id == "world" ? "One of the world's states: pick one from the list." : subject.Id == "item" ? "The game's name for the item, such as Item_Bomb, or an item of yours, such as :MoonDisc." : "A flag to read when the rule runs. A flag the game does not have reads as 0.",
+                    TooltipText = subject.Id == "world" ? "One of the world's states: pick one from the list." : subject.Id == "screen" ? BlockValues.Of("screen")!.ArgTip : subject.Id == "item" ? "The game's name for the item, such as Item_Bomb, or an item of yours, such as :MoonDisc." : "A flag to read when the rule runs. A flag the game does not have reads as 0.",
                 },
                 Op = Choice(ops.Select(op => Blocks.OpWords(subject.Id, op)), Math.Max(0, Array.IndexOf(ops, item.Op)), subject.Block.Api),
                 Value = new LineEdit
@@ -139,6 +139,7 @@ public partial class BlocksPanel : HSplitContainer
                 condition.ShowQuest = PickQuest(condition.Arg, asks ? condition.Value : null, StepChoice.IsAt, inputs, () => Commit(at), () => Select(at));
             }
             else if (subject.Id == "world") FlagSuggest.AttachNames(condition.Arg, "StateList", () => inputs().Concat(StateNames()), () => Try(() => Commit(at)));
+            else if (subject.Id == "screen") FlagSuggest.AttachNames(condition.Arg, "ScreenList", () => inputs().Concat(ScreenNames()), () => Try(() => Commit(at)));
             if (subject.Id == "quest") { }
             else if (subject.Id == "area")
                 FlagSuggest.AttachNames(condition.Value, "AreaList", () => inputs().Concat(AreaNames()), () => Try(() => Commit(at)));
@@ -160,6 +161,10 @@ public partial class BlocksPanel : HSplitContainer
                     .Select(name => (name, PlayedAnimations.OfAHit([name]).Count > 0 ? "as it is hit" : "", false))), () => Try(() => Commit(at)));
             else if (subject.Id == "event.moment")
                 FlagSuggest.AttachNames(condition.Value, "MomentList", () => inputs().Concat(Cutscenes.Moments(_project, _rows[at].When.Arg).Select(item => (item.Name, item.Note, false))), () => Try(() => Commit(at)));
+            else if (subject.Id == "event.button")
+                FlagSuggest.AttachNames(condition.Value, "ButtonList", () => ScreenButtons(_rows[at].When.Arg), () => Try(() => Commit(at)));
+            else if (subject.Id == "event.screen")
+                FlagSuggest.AttachNames(condition.Value, "ScreenList", PressableScreens, () => Try(() => Commit(at)));
             else if (inputs().Any()) FlagSuggest.AttachNames(condition.Value, "InputList", inputs, () => Try(() => Commit(at)));
             // A new subject takes other comparisons and values, and a comparison may or may not take a number: draw again.
             condition.Subject.ItemSelected += chosen => Try(() => ChangeRow(at, r => r with

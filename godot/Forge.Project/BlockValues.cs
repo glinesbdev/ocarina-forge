@@ -1,7 +1,7 @@
 namespace OcarinaForge.Project;
 
-/// <summary>What names the one thing a value is of: nothing (Link's hearts), a flag, an item, an actor's file, a world state, or a quest.</summary>
-public enum ValueArg { None, Flag, Item, Actor, WorldState, Quest }
+/// <summary>What names the one thing a value is of: nothing (Link's hearts), a flag, an item, an actor's file, a world state, a quest, or a screen.</summary>
+public enum ValueArg { None, Flag, Item, Actor, WorldState, Quest, Screen }
 
 /// <summary>
 /// A value of the game a rule can test or change: Link's hearts, a flag, how many of an item he holds, an actor's health,
@@ -78,6 +78,7 @@ public static class BlockValues
         new("cutscene", "the cutscene playing", ValueArg.None, ["eq", "ne"], [], "playing", "", "", "", ""),
         new("talk", "the conversation open", ValueArg.None, ["eq", "ne"], [], "talking", "", "", "", ""),
         new("quest", "a quest", ValueArg.Quest, [.. QuestBlocks.Asks.Select(ask => ask.Op)], [], "", "quest", "One of this mod's quests, and where it is.", "", ""),
+        new("screen", "a screen", ValueArg.Screen, ["true", "false"], [], "", "screen", "One of this mod's screens: pick one from the list. A window that is open, or a HUD piece or a label that is on.", "", ""),
         new("defeated", "these actors", ValueArg.Actor, [.. DefeatedAsks.Select(ask => ask.Op)], [], "", "actor's file",
             "The actor's file, such as Enemy_Octorok, or an actor of your own: pick one from the list, and add more with the +. It is defeated when one of it has fallen "
             + "since the map loaded and none of it is left standing here. (The game makes actors far from Link only as he comes near: one not made yet does not count.)", "", ""),
@@ -89,7 +90,7 @@ public static class BlockValues
 
     /// <summary>The values a condition can test, in the order the condition's choice shows them.</summary>
     public static readonly BlockValue[] Readable =
-        [.. new[] { "flag", "map", "age", "hearts", "max-hearts", "rupees", "magic", "sword", "shield", "tunic", "mask", "boots", "item", "cutscene", "talk", "quest", "defeated", "area", "time", "world" }.Select(id => All.First(value => value.Id == id))];
+        [.. new[] { "flag", "map", "age", "hearts", "max-hearts", "rupees", "magic", "sword", "shield", "tunic", "mask", "boots", "item", "cutscene", "talk", "quest", "screen", "defeated", "area", "time", "world" }.Select(id => All.First(value => value.Id == id))];
 
     /// <summary>The values the change action can change.</summary>
     public static readonly BlockValue[] Changeable = [.. All.Where(value => value.Changeable)];

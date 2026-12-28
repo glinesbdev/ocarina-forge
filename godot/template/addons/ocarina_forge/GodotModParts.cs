@@ -5,7 +5,7 @@ namespace OcarinaForge.Generated;
 /// <summary>The parts of a mod that are read from Godot's own files, which only the add-on can: <see cref="ModParts.All"/> has their place.</summary>
 internal static class GodotModParts
 {
-    public static readonly IModPart[] All = [new ClipsPart()];
+    public static readonly IModPart[] All = [new ClipsPart(), new ScreenPicturesPart()];
 }
 
 /// <summary>The clips made in Godot's animation editor, as the game's animation files.</summary>

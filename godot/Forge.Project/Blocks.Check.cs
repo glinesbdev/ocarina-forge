@@ -84,6 +84,9 @@ public static partial class Blocks
             case "quest":
                 if (QuestProblem(row.When) is { } lacks) problems.Add(char.ToUpperInvariant(lacks[0]) + lacks[1..]);
                 break;
+            case "screen-button":
+                if (arg.Length > 0 && ScreenNameProblem(arg) is { } unlike) problems.Add($"{char.ToUpperInvariant(unlike[0])}{unlike[1..].TrimEnd('.')} (or leave it empty for any screen).");
+                break;
             case "function":
                 if (arg.Length == 0) problems.Add("Name the function.");
                 else if (!FunctionName.IsMatch(arg)) problems.Add("A function's name starts with a letter and has letters, digits, _ and spaces only, such as heal Link.");
@@ -210,6 +213,9 @@ public static partial class Blocks
                 case "quest":
                     if (QuestProblem(action) is { } lacks) Say(lacks);
                     break;
+                case "screen":
+                    foreach (string text in ScreenProblems(action)) Say(text);
+                    break;
                 case "world":
                     if (BlockProperties.World(action.Name) is not { } state) Say("choose the world's state.");
                     else if (state.Status == BlockStatus.LeftOut) Say($"\"{state.Words}\" is left out: {state.Note}");
@@ -300,6 +306,9 @@ public static partial class Blocks
                 return problems;
             case "quest":
                 if (QuestProblem(test) is { } lacks) problems.Add(lacks);
+                return problems;
+            case "screen":
+                if (ScreenNameProblem(arg) is { } unshown) problems.Add(unshown);
                 return problems;
             case "area":
                 if (!TriggerAreas.IsName(value)) problems.Add("name the trigger area: pick one from the list.");

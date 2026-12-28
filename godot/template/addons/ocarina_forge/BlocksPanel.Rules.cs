@@ -171,6 +171,6 @@ public partial class BlocksPanel : HSplitContainer
     {
         if (at >= _ruleViews.Count || at >= _rules.Count) return;
         _ruleViews[at].Error.Say([.. problems, .. new[] { _ruleViews[at].From.Text, _ruleViews[at].Side.Selected == 1 ? _ruleViews[at].Target.Text : "" }
-            .Select(UnknownOwn).OfType<string>().Distinct(), .. Blocks.OtherActions(typed ?? _rules[at]) is { } then ? TalkNotes(then) : []]);
+            .Select(UnknownOwn).OfType<string>().Distinct(), .. Blocks.OtherActions(typed ?? _rules[at]) is { } then ? TalkNotes(then).Concat(ScreenNotes(then)) : []]);
     }
 }

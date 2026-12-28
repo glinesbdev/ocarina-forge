@@ -1,0 +1,867 @@
+using System.Globalization;
+using System.Text;
+using System.Text.Json;
+using System.Text.RegularExpressions;
+using static OcarinaForge.Project.OwnScreens;
+
+namespace OcarinaForge.Project;
+
+/// <summary>
+/// <see cref="OwnScreens.Generated"/>: the mod's screens for Longshot's UI. Its layout is that of CSS, so a container of Godot's
+/// is a flex box or a grid, and a node with anchors is a box with a place of its own. Longshot's screen is 1920x1080 and the
+/// project's 1280x720, so all lengths are <see cref="Scale"/> as large.
+/// </summary>
+public static class ScreenScript
+{
+    /// <summary>Longshot's px for one of the project's, whose window is 1280 wide (<c>project.godot</c>).</summary>
+    public const float Scale = 1.5f;
+
+    /// <summary>The size of a page of the + menu in the project's px, and where it is on the screen: 1914x899 of Longshot's at 3, 111.</summary>
+    public static readonly (int Width, int Height, int X, int Y) PageArea = (1276, 599, 2, 74);
+
+    /// <summary>The smallest and the largest letters Longshot has, and the tracks of a grid, all in its own px.</summary>
+    const float SmallestText = 6, LargestText = 160;
+    public const int MostColumns = 32;
+
+    /// <summary>The classes of Godot's this knows.</summary>
+    public static readonly IReadOnlySet<string> Known = new HashSet<string>(StringComparer.Ordinal)
+    {
+        "Control", "Panel", "ColorRect", "Label", "Button", "TextureRect", "ProgressBar", "HSeparator", "VSeparator",
+        "HBoxContainer", "VBoxContainer", "GridContainer", "HFlowContainer", "VFlowContainer", "MarginContainer", "PanelContainer", "CenterContainer", "ScrollContainer",
+    };
+
+    const int Fill = 1, Expand = 2, ShrinkCenter = 4, ShrinkEnd = 8;
+
+    // ---- a style, as Longshot's UI has it ----
+
+    sealed class Style
+    {
+        readonly List<(string Key, string Code)> _set = [];
+        public Style Set(string key, string code)
+        {
+            int at = _set.FindIndex(item => item.Key == key);
+            if (at >= 0) _set[at] = (key, code);
+            else _set.Add((key, code));
+            return this;
+        }
+        public bool Has(string key) => _set.Any(item => item.Key == key);
+        public string Code => "{ " + string.Join(", ", _set.Select(item => $"{item.Key}: {item.Code}")) + " }";
+        public bool Empty => _set.Count == 0;
+    }
+
+    static string Px(double godot) => Number(godot * Scale);
+    static string Percent(double part) => part == 0 ? "0" : $"\"{Number(part * 100, 4)}%\"";
+    static string Quote(string text) => JsonSerializer.Serialize(text);
+
+    /// <summary>Four sides, one number when they are the same.</summary>
+    static string Sides(IReadOnlyList<float> sides) => sides.All(side => side == sides[0]) ? Px(sides[0])
+        : $"{{ left: {Px(sides[0])}, top: {Px(sides[1])}, right: {Px(sides[2])}, bottom: {Px(sides[3])} }}";
+
+    static string Corners(IReadOnlyList<float> corners) => corners.All(corner => corner == corners[0]) ? Px(corners[0])
+        : $"{{ topLeft: {Px(corners[0])}, topRight: {Px(corners[1])}, bottomRight: {Px(corners[2])}, bottomLeft: {Px(corners[3])} }}";
+
+    // ---- colours: Godot multiplies them on the way down, so they are multiplied here ----
+
+    static float[] Channels(string? colour)
+    {
+        if (colour is null || !Regex.IsMatch(colour, "^#([0-9a-fA-F]{6}|[0-9a-fA-F]{8})$")) return [1, 1, 1, 1];
+        float At(int at) => at < colour.Length ? int.Parse(colour.AsSpan(at, 2), NumberStyles.HexNumber, CultureInfo.InvariantCulture) / 255f : 1;
+        return [At(1), At(3), At(5), At(7)];
+    }
+
+    static string Colour(float[] channels)
+    {
+        string text = "#" + string.Concat(channels.Select(channel => ((int)MathF.Round(Math.Clamp(channel, 0, 1) * 255)).ToString("x2", CultureInfo.InvariantCulture)));
+        return text.EndsWith("ff", StringComparison.Ordinal) ? text[..7] : text;
+    }
+
+    static float[] Times(float[] one, float[] other) => [.. one.Zip(other, (a, b) => a * b)];
+    static string Tinted(string? colour, float[] tint) => Quote(Colour(Times(Channels(colour), tint)));
+
+    static float[] Sum(float[]? sides) => sides is { Length: 4 } ? sides : [0, 0, 0, 0];
+    static bool Any(float[]? sides) => sides is not null && sides.Any(side => side > 0);
+
+    /// <summary>Puts what a style box draws into a style.</summary>
+    static void Face(Style style, ScreenLook look, float[] tint)
+    {
+        if (look.Fill is not null) style.Set("background", Tinted(look.Fill, tint));
+        if (Any(look.Border)) style.Set("border", Sides(look.Border!)).Set("borderColor", Tinted(look.BorderColor, tint));
+        if (Any(look.Radius)) style.Set("borderRadius", Corners(look.Radius!));
+        if (look.Shadow is not null && look.ShadowSize > 0)
+            style.Set("boxShadow", $"{{ x: {Px(look.ShadowX)}, y: {Px(look.ShadowY)}, blur: {Px(look.ShadowSize)}, spread: {Px(look.ShadowSize / 2)}, color: {Tinted(look.Shadow, tint)} }}");
+    }
+
+    /// <summary>How a node comes, or how the whole screen goes.</summary>
+    static string Motion(ScreenMotion motion)
+    {
+        var style = new Style();
+        static string Pair(float[] pair, Func<double, string> number) => $"[{number(pair[0])}, {number(pair[1])}]";
+        if (motion.Opacity is { } opacity) style.Set("opacity", Pair(opacity, value => Number(Math.Clamp(value, 0, 1), 3)));
+        if (motion.X is not null || motion.Y is not null)
+        {
+            string At(int at) => "{ x: " + Px(motion.X?[at] ?? 0) + ", y: " + Px(motion.Y?[at] ?? 0) + " }";
+            style.Set("translate", $"[{At(0)}, {At(1)}]");
+        }
+        if (motion.Scale is { } scale) style.Set("scale", Pair(scale, value => Number(value, 3)));
+        style.Set("duration", Number(Math.Clamp(motion.Duration, 0, 60), 3));
+        if (motion.Delay > 0) style.Set("delay", Number(Math.Min(motion.Delay, 60), 3));
+        return style.Set("easing", Quote(motion.Easing)).Code;
+    }
+
+    // ---- one screen ----
+
+    /// <summary>What a node is in, which says how it gets its place.</summary>
+    enum In { Free, Row, Column, Grid, Cell, Centre, FlowRow, FlowColumn, Scroll, World }
+
+    /// <summary>What is used of the game, over all screens, so that the script reads no more.</summary>
+    sealed class Used
+    {
+        public SortedSet<string> Values { get; } = new(StringComparer.Ordinal);
+        public SortedSet<string> Flags { get; } = new(StringComparer.Ordinal);
+        public SortedSet<string> Items { get; } = new(StringComparer.Ordinal);
+    }
+
+    sealed class Writer(OwnScreen screen, int number, Used used, IReadOnlySet<string> ownItems)
+    {
+        readonly StringBuilder _styles = new(), _hooks = new();
+        readonly HashSet<string> _names = new(StringComparer.Ordinal) { "constructor", "toString", "valueOf", "hasOwnProperty" };
+        int _texts, _conditions, _bars;
+        bool _focused;
+
+        bool Label => screen.Kind == OwnScreens.Label;
+        string S => $"s{number}";
+
+        /// <summary>Keeps a style under a name of its own, and gives how a node names it.</summary>
+        string Keep(string name, Style style)
+        {
+            string plain = Regex.Replace(name, "[^A-Za-z0-9]+(.)?", match => match.Groups[1].Value.ToUpperInvariant());
+            plain = plain.Length == 0 || char.IsAsciiDigit(plain[0]) ? "n" + plain : char.ToLowerInvariant(plain[0]) + plain[1..];
+            string given = plain;
+            for (int i = 2; !_names.Add(given); i++) given = $"{plain}{i}";
+            _styles.Append($"  {given}: {style.Code},\n");
+            return $" style={{{S}.{given}}}";
+        }
+
+        /// <summary>The code that reads a value, from what the script last saw of the game.</summary>
+        string Read(string name)
+        {
+            if (name.StartsWith(ScreenValues.FlagStart, StringComparison.Ordinal))
+            {
+                used.Flags.Add(name[ScreenValues.FlagStart.Length..]);
+                return $"marks[{Quote(name[ScreenValues.FlagStart.Length..])}]";
+            }
+            if (name.StartsWith(ScreenValues.ItemStart, StringComparison.Ordinal))
+            {
+                string item = name[ScreenValues.ItemStart.Length..];
+                if (ownItems.Contains(item)) item = OwnItems.Named(item);
+                used.Items.Add(item);
+                return $"bag[{Quote(item)}]";
+            }
+            if (ScreenValues.Find(name) is { Label: true }) return name == "actorHearts" ? "life" : "maxLife";
+            used.Values.Add(name);
+            return $"seen.{name}";
+        }
+
+        /// <summary>A text in braces for JSX: as it is, or one that follows the game.</summary>
+        string Words(string text)
+        {
+            var pieces = ScreenValues.Pieces(text, Label);
+            if (!pieces.Any(piece => piece.Value)) return $"{{{Quote(text)}}}";
+            string code = "`" + string.Concat(pieces.Select(piece => piece.Value ? $"${{{Read(piece.Text)}}}"
+                : piece.Text.Replace("\\", "\\\\").Replace("`", "\\`").Replace("$", "\\$").Replace("\r", "").Replace("\n", "\\n"))) + "`";
+            string name = $"text{++_texts}";
+            _hooks.Append($"  const {name} = useGame(() => {code});\n");
+            return $"{{{name}}}";
+        }
+
+        /// <summary>What a node waits for, or null when it is always there.</summary>
+        string? Condition(ScreenNode node)
+        {
+            string? Test(string? name, string is_) => name is null || name.Trim().Length == 0 || !ScreenValues.Known(ScreenValues.Whole(name.Trim()), Label) ? null
+                : $"{Read(ScreenValues.Whole(name.Trim()))} {is_} 0";
+            var tests = new[] { Test(node.While, "!=="), Test(node.Unless, "===") }.OfType<string>().ToList();
+            if (tests.Count == 0) return null;
+            string given = $"shown{++_conditions}";
+            _hooks.Append($"  const {given} = useGame(() => {string.Join(" && ", tests)});\n");
+            return given;
+        }
+
+        // ---- places ----
+
+        static bool Wraps(ScreenNode node) => node.Text is { Wraps: true };
+
+        /// <summary>Whether a node is as large as what is in it, across or down, and not as the author made it.</summary>
+        static bool Follows(ScreenNode node, int axis) => node.Offsets[axis + 2] - node.Offsets[axis] <= node.Needs[axis] + 0.5f && !(axis == 0 && Wraps(node));
+
+        /// <summary>Puts a node with anchors into its place in its parent. True, for each way, when it is round a point and has to be put in a box there.</summary>
+        static (bool X, bool Y) Free(Style style, ScreenNode node)
+        {
+            var inset = new List<string>();
+            var margin = new List<string>();
+            var size = new List<string>();
+            bool Axis(int axis, string start, string end, string length)
+            {
+                float a = node.Anchors[axis], b = node.Anchors[axis + 2], from = node.Offsets[axis], to = node.Offsets[axis + 2];
+                void Edge(string side, float part, float px)
+                {
+                    if (part == 0) inset.Add($"{side}: {Px(px)}");
+                    else
+                    {
+                        inset.Add($"{side}: {Percent(part)}");
+                        if (px != 0) margin.Add($"{side}: {Px(px)}");
+                    }
+                }
+                if (Math.Abs(b - a) > 0.0001f)
+                {
+                    Edge(start, a, from);
+                    Edge(end, 1 - b, -to);
+                    return false;
+                }
+                if (!Follows(node, axis))
+                {
+                    // (from the nearer side, so that a corner stays a corner)
+                    if (a == 1) Edge(end, 0, -to);
+                    else Edge(start, a, from);
+                    size.Add($"{length}: {Px(to - from)}");
+                    return false;
+                }
+                switch (node.Grow[axis])
+                {
+                    case 0: Edge(end, 1 - a, -to); return false;
+                    case 2: Edge(start, a, (from + to) / 2); size.Add($"{length}: 0"); return true;
+                    default: Edge(start, a, from); return false;
+                }
+            }
+            var round = (Axis(0, "left", "right", "width"), Axis(1, "top", "bottom", "height"));
+            style.Set("position", "\"absolute\"").Set("inset", $"{{ {string.Join(", ", inset)} }}");
+            if (margin.Count > 0) style.Set("margin", $"{{ {string.Join(", ", margin)} }}");
+            if (size.Count > 0) style.Set("size", $"{{ {string.Join(", ", size)} }}");
+            return round;
+        }
+
+        static string Aligned(int flags) => (flags & Fill) != 0 ? "\"stretch\"" : (flags & ShrinkCenter) != 0 ? "\"center\"" : (flags & ShrinkEnd) != 0 ? "\"end\"" : "\"start\"";
+
+        /// <summary>The least a node takes: what the author gave it, or for a picture and the like all it needs, since nothing in it takes room.</summary>
+        static void Least(Style style, ScreenNode node)
+        {
+            bool empty = node.Class is "TextureRect" or "ProgressBar" or "HSeparator" or "VSeparator" or "ColorRect" or "Panel" or "Control";
+            float[] least = empty ? node.Needs : node.Least;
+            var parts = new List<string>();
+            if (least[0] > 0) parts.Add($"width: {Px(least[0])}");
+            if (least[1] > 0) parts.Add($"height: {Px(least[1])}");
+            if (parts.Count > 0) style.Set("minSize", $"{{ {string.Join(", ", parts)} }}");
+        }
+
+        /// <summary>
+        /// Gives a node its place in what it is in. What comes back is the style of a box round it, when it needs one: round a point
+        /// it grows from both ways, or in the room it is given and does not fill.
+        /// </summary>
+        /// <param name="shares">Others in the row or column take of its free room too.</param>
+        Style? Place(Style style, ScreenNode node, In place, bool shares)
+        {
+            Least(style, node);
+            if (Wraps(node) && place != In.Free) style.Set("size", $"{{ width: {Px(Math.Max(node.Size[0], node.Least[0]))} }}").Set("maxSize", "{ width: \"100%\" }");
+            int across = node.Flags[0], down = node.Flags[1];
+            switch (place)
+            {
+                case In.Free:
+                {
+                    var at = new Style();
+                    var (x, y) = Free(at, node);
+                    if (!x && !y)
+                    {
+                        Free(style, node);
+                        return null;
+                    }
+                    style.Set("flexShrink", "0");
+                    return at.Set("display", "\"flex\"").Set("flexDirection", "\"row\"").Set("justifyContent", x ? "\"center\"" : "\"start\"")
+                        .Set("alignItems", y ? "\"center\"" : "\"stretch\"");
+                }
+                case In.Row or In.Column or In.FlowRow or In.FlowColumn:
+                {
+                    bool row = place is In.Row or In.FlowRow;
+                    int main = row ? across : down, cross = row ? down : across;
+                    if ((main & Expand) == 0)
+                    {
+                        style.Set("flexShrink", "0").Set("alignSelf", Aligned(cross));
+                        return null;
+                    }
+                    // (what is shared starts from nothing, and a node's own padding would be more than that)
+                    var room = (main & Fill) != 0 && !shares ? style : new Style();
+                    room.Set("flexGrow", Number(Math.Max(node.Ratio, 0.001), 3)).Set("flexShrink", "0").Set("flexBasis", place is In.Row or In.Column ? "0" : "\"auto\"");
+                    if (room == style)
+                    {
+                        style.Set("alignSelf", Aligned(cross));
+                        return null;
+                    }
+                    room.Set("alignSelf", "\"stretch\"");
+                    return Cell(style, room, across, down);
+                }
+                case In.Grid:
+                    style.Set("justifySelf", Aligned(across)).Set("alignSelf", Aligned(down));
+                    return null;
+                case In.Cell:
+                    style.Set("gridRow", "{ start: 1, end: 2 }").Set("gridColumn", "{ start: 1, end: 2 }").Set("justifySelf", Aligned(across)).Set("alignSelf", Aligned(down));
+                    return null;
+                case In.Centre:
+                    style.Set("gridRow", "{ start: 1, end: 2 }").Set("gridColumn", "{ start: 1, end: 2 }").Set("justifySelf", "\"center\"").Set("alignSelf", "\"center\"");
+                    return null;
+                case In.Scroll:
+                    // (as wide as the view only when it expands, as in Godot)
+                    style.Set("flexShrink", "0").Set("alignSelf", (across & Expand) != 0 ? Aligned(across) : "\"start\"");
+                    return null;
+                default:
+                    var size = new List<string>();
+                    if (!Follows(node, 0)) size.Add($"width: {Px(node.Size[0])}");
+                    if (!Follows(node, 1)) size.Add($"height: {Px(node.Size[1])}");
+                    if (size.Count > 0) style.Set("size", $"{{ {string.Join(", ", size)} }}");
+                    style.Set("position", "\"relative\"");
+                    return null;
+            }
+
+            static Style Cell(Style style, Style room, int across, int down)
+            {
+                style.Set("justifySelf", Aligned(across & ~Expand)).Set("alignSelf", Aligned(down & ~Expand));
+                return room.Set("display", "\"grid\"").Set("gridTemplateColumns", "[\"1fr\"]").Set("gridTemplateRows", "[\"1fr\"]");
+            }
+        }
+
+        // ---- nodes ----
+
+        /// <summary>A node with all that is in it, as JSX. Empty for one that is left out.</summary>
+        public string Node(ScreenNode node, In place, float[] tint, string indent, bool shares = false)
+        {
+            if (!Known.Contains(node.Class)) return "";
+            string? shown = Condition(node);
+            tint = Times(tint, Channels(node.Tint));
+            var own = Times(tint, Channels(node.OwnTint));
+            var style = new Style();
+            var round = Place(style, node, place, shares);
+            if (node.Clips) style.Set("overflow", "\"hidden\"");
+            if (node.Enter is { } enter) style.Set("enter", Motion(enter));
+            string inner = indent + (shown is null ? "" : "  ") + (round is null ? "" : "  ");
+            string code = Element(node, style, tint, own, inner);
+            if (round is not null)
+            {
+                string outer = indent + (shown is null ? "" : "  ");
+                code = $"{outer}<Box{Keep(node.Name + " place", round)}>\n{code}{outer}</Box>\n";
+            }
+            return shown is null ? code : $"{indent}{{{shown} ? (\n{code}{indent}) : null}}\n";
+        }
+
+        string Under(ScreenNode node, In place, float[] tint, string indent)
+        {
+            bool shares = place is In.Row or In.Column && node.Under.Count(child => (child.Flags[place == In.Row ? 0 : 1] & Expand) != 0) > 1;
+            return string.Concat(node.Under.Select(child => Node(child, place, tint, indent, shares)));
+        }
+
+        static string Whole(string indent, string open, string tag, string inside) =>
+            inside.Length == 0 ? $"{indent}<{open} />\n" : $"{indent}<{open}>\n{inside}{indent}</{tag}>\n";
+
+        string Element(ScreenNode node, Style style, float[] tint, float[] own, string indent)
+        {
+            string deeper = indent + "  ";
+            switch (node.Class)
+            {
+                case "Label": return Text(node, style, tint, own, indent);
+                case "Button": return Button(node, style, tint, own, indent);
+                case "TextureRect":
+                    string picture = Picture(node, own, deeper);
+                    return Whole(indent, "Box" + Keep(node.Name, style), "Box", picture + Under(node, In.Free, tint, deeper));
+                case "ProgressBar":
+                    string bar = Bar(node, own, deeper);
+                    if (node.Look is { } back) bar = Backing(node, back, own, deeper) + bar;
+                    return Whole(indent, "Box" + Keep(node.Name, style), "Box", bar + Under(node, In.Free, tint, deeper));
+                case "HSeparator" or "VSeparator":
+                {
+                    bool level = node.Class == "HSeparator";
+                    float thick = Math.Max(node.Line, 1);
+                    var line = new Style().Set("position", "\"absolute\"").Set("background", Tinted(node.LineColor, own))
+                        .Set("inset", level ? "{ left: 0, right: 0, top: \"50%\" }" : "{ top: 0, bottom: 0, left: \"50%\" }")
+                        .Set("margin", level ? $"{{ top: {Px(-thick / 2)} }}" : $"{{ left: {Px(-thick / 2)} }}")
+                        .Set("size", level ? $"{{ height: {Px(thick)} }}" : $"{{ width: {Px(thick)} }}");
+                    if (!style.Has("position")) style.Set("position", "\"relative\"");
+                    return Whole(indent, "Box" + Keep(node.Name, style), "Box", $"{deeper}<Box{Keep(node.Name + " line", line)} />\n");
+                }
+            }
+
+            var place = node.Class switch
+            {
+                "HBoxContainer" => In.Row, "VBoxContainer" => In.Column, "GridContainer" => In.Grid, "HFlowContainer" => In.FlowRow, "VFlowContainer" => In.FlowColumn,
+                "MarginContainer" or "PanelContainer" => In.Cell, "CenterContainer" => In.Centre, "ScrollContainer" => In.Scroll, _ => In.Free,
+            };
+            string gapsAre = $"{{ width: {Px(node.Gaps?[0] ?? 0)}, height: {Px(node.Gaps?[1] ?? 0)} }}";
+            string aligned = node.Align switch { 1 => "\"center\"", 2 => "\"end\"", _ => "\"start\"" };
+            string inside = "";
+            string tag = "Box", more = "";
+            switch (place)
+            {
+                case In.Row or In.Column or In.FlowRow or In.FlowColumn:
+                    style.Set("display", "\"flex\"").Set("flexDirection", place is In.Row or In.FlowRow ? "\"row\"" : "\"column\"").Set("gap", gapsAre).Set("justifyContent", aligned);
+                    if (place is In.FlowRow or In.FlowColumn) style.Set("flexWrap", "\"wrap\"").Set("alignContent", "\"start\"");
+                    break;
+                case In.Grid:
+                {
+                    int columns = Math.Clamp(node.Columns, 1, MostColumns);
+                    bool Wide(int column) => node.Under.Where((child, at) => at % columns == column).Any(child => (child.Flags[0] & Expand) != 0);
+                    int rows = (node.Under.Count + columns - 1) / columns;
+                    bool Tall(int row) => node.Under.Skip(row * columns).Take(columns).Any(child => (child.Flags[1] & Expand) != 0);
+                    style.Set("display", "\"grid\"").Set("gridTemplateColumns", $"[{string.Join(", ", Enumerable.Range(0, columns).Select(column => Wide(column) ? "\"1fr\"" : "\"auto\""))}]");
+                    if (rows is > 0 and <= MostColumns && Enumerable.Range(0, rows).Any(Tall))
+                        style.Set("gridTemplateRows", $"[{string.Join(", ", Enumerable.Range(0, rows).Select(row => Tall(row) ? "\"1fr\"" : "\"auto\""))}]");
+                    // (what is left over stays at the end)
+                    style.Set("gap", gapsAre).Set("justifyContent", "\"start\"").Set("alignContent", "\"start\"");
+                    if (Enumerable.Range(0, columns).Any(Wide)) style.Set("justifyContent", "\"stretch\"");
+                    if (style.Has("gridTemplateRows")) style.Set("alignContent", "\"stretch\"");
+                    break;
+                }
+                case In.Cell or In.Centre:
+                    style.Set("display", "\"grid\"").Set("gridTemplateColumns", "[\"1fr\"]").Set("gridTemplateRows", "[\"1fr\"]");
+                    if (node.Class == "MarginContainer" && Any(node.Margins)) style.Set("padding", Sides(node.Margins!));
+                    break;
+                case In.Scroll:
+                    tag = "Scroll";
+                    if (node.Sideways) more = " axis=\"inline\"";
+                    break;
+                default:
+                    if (!style.Has("position")) style.Set("position", "\"relative\"");
+                    break;
+            }
+            if (node.Look is { } look)
+            {
+                // (a border takes room from what has a place of its own, as it does not in Godot)
+                if (place == In.Free && Any(look.Border) && node.Under.Count > 0) inside = Backing(node, look, own, deeper);
+                else
+                {
+                    Face(style, look, own);
+                    if (place != In.Free) Inside(style, look);
+                }
+            }
+            return Whole(indent, tag + Keep(node.Name, style) + more, tag, inside + Under(node, place, tint, deeper));
+        }
+
+        /// <summary>The room a style box keeps free round what is in it. Longshot adds its border to it, and Godot does not.</summary>
+        static void Inside(Style style, ScreenLook look)
+        {
+            var border = Sum(look.Border);
+            float[] room = [.. Sum(look.Padding).Select((side, at) => Math.Max(0, side - border[at]))];
+            if (Any(room)) style.Set("padding", Sides(room));
+        }
+
+        /// <summary>A node's look as a box of its own behind what is in it.</summary>
+        string Backing(ScreenNode node, ScreenLook look, float[] tint, string indent)
+        {
+            var back = new Style().Set("position", "\"absolute\"").Set("inset", "0");
+            Face(back, look, tint);
+            return $"{indent}<Box{Keep(node.Name + " back", back)} />\n";
+        }
+
+        /// <summary>The style of a text's letters.</summary>
+        Style Letters(Style style, ScreenText text, string colour, float[] tint)
+        {
+            float size = Math.Clamp(text.Size * Scale, SmallestText, LargestText);
+            style.Set("font", "\"game\"").Set("fontSize", Number(size)).Set("lineHeight", $"{{ px: {Number(Math.Max(text.LineHeight * Scale, size))} }}").Set("color", Tinted(colour, tint));
+            if (!text.Wraps) style.Set("textWrapMode", "\"noWrap\"");
+            style.Set("textAlign", text.AlignX switch { 1 => "\"center\"", 2 => "\"right\"", 3 => "\"justify\"", _ => "\"left\"" });
+            return style;
+        }
+
+        static string Cut(ScreenText text) => text.Lines > 0 ? $" maxLines={{{text.Lines}}}" : "";
+
+        string Text(ScreenNode node, Style style, float[] tint, float[] own, string indent)
+        {
+            var text = node.Text ?? new ScreenText("", 16, 23, "#ffffff");
+            if (node.Look is null && node.Under.Count == 0 && text.AlignY is 0 or 3)
+                return $"{indent}<Text{Keep(node.Name, Letters(style, text, text.Color, own))}{Cut(text)}>{Words(text.Text)}</Text>\n";
+            string deeper = indent + "  ";
+            style.Set("display", "\"flex\"").Set("flexDirection", "\"column\"").Set("alignItems", "\"stretch\"")
+                .Set("justifyContent", text.AlignY switch { 1 => "\"center\"", 2 => "\"end\"", _ => "\"start\"" });
+            if (!style.Has("position")) style.Set("position", "\"relative\"");
+            string inside = "";
+            if (node.Look is { } look)
+            {
+                if (Any(look.Border) && node.Under.Count > 0) inside = Backing(node, look, own, deeper);
+                else Face(style, look, own);
+                Inside(style, inside.Length > 0 ? look with { Border = null } : look);
+            }
+            var letters = Letters(new Style(), text, text.Color, own).Set("flexShrink", "0");
+            return Whole(indent, "Box" + Keep(node.Name, style), "Box",
+                inside + $"{deeper}<Text{Keep(node.Name + " text", letters)}{Cut(text)}>{Words(text.Text)}</Text>\n" + Under(node, In.Free, tint, deeper));
+        }
+
+        static readonly string[] States = ["hover", "focus", "press", "disabled"];
+
+        string Button(ScreenNode node, Style style, float[] tint, float[] own, string indent)
+        {
+            string deeper = indent + "  ";
+            var text = node.Text ?? new ScreenText("", 16, 23, "#ffffff", 1, 1);
+            style.Set("display", "\"flex\"").Set("flexDirection", "\"row\"").Set("alignItems", "\"center\"")
+                .Set("justifyContent", text.AlignX switch { 0 => "\"start\"", 2 => "\"end\"", _ => "\"center\"" });
+            if (!style.Has("position")) style.Set("position", "\"relative\"");
+            Inside(style, (node.Look ?? new ScreenLook()) with { Border = null });
+            // (Longshot has a look of its own for what the player is at, which the author's is instead of)
+            string none = new Style().Set("background", "\"transparent\"").Code;
+            style.Set("background", "\"transparent\"").Set("hover", none).Set("focus", none).Set("press", none);
+
+            var looks = node.Looks ?? [];
+            var normal = node.Look ?? new ScreenLook();
+            // The looks are boxes behind the words with nothing in them, so that no border moves anything.
+            // (the edge Longshot lights round what the player is at has the corners of the button itself)
+            if (Any(normal.Radius)) style.Set("borderRadius", Corners(normal.Radius!));
+            var back = new Style().Set("position", "\"absolute\"").Set("inset", "0");
+            Face(back, normal, own);
+            foreach (string state in States)
+                if (state != "focus" && looks.TryGetValue(state, out var look))
+                {
+                    var changed = new Style();
+                    Face(changed, look, own);
+                    if (look.Fill is null && normal.Fill is not null) changed.Set("background", "\"transparent\"");
+                    if (!Any(look.Border) && Any(normal.Border)) changed.Set("border", "0");
+                    if (!changed.Empty) back.Set(state, changed.Code);
+                }
+            string behind = $"{deeper}<Box{Keep(node.Name + " back", back)} />\n";
+            // Godot draws the look of the focus over the one the button has.
+            if (looks.TryGetValue("focus", out var at) && (at.Fill is not null || Any(at.Border)))
+            {
+                var over = new Style();
+                Face(over, at with { Radius = null }, own);
+                var ring = new Style().Set("position", "\"absolute\"").Set("inset", "0");
+                if (Any(at.Radius)) ring.Set("borderRadius", Corners(at.Radius!));
+                behind += $"{deeper}<Box{Keep(node.Name + " focus", ring.Set("focus", over.Code))} />\n";
+            }
+            var letters = Letters(new Style().Set("position", "\"relative\"").Set("flexShrink", "0"), text, text.Color, own);
+            foreach (string state in States)
+                if (node.Inks is not null && node.Inks.TryGetValue(state, out string? ink) && ink != text.Color) letters.Set(state, new Style().Set("color", Tinted(ink, own)).Code);
+
+            string first = _focused || node.Disabled ? "" : " autoFocus";
+            _focused |= !node.Disabled;
+            string open = $"Pressable{Keep(node.Name, style)} label={Attribute(text.Text.Length > 0 ? text.Text : node.Name)} focusKey={Attribute(node.Name)}{first}"
+                + (node.Disabled ? " disabled" : "") + $" onPress={{() => press({Quote(screen.Name)}, {Quote(node.Name)}, {(node.Closes ? "true" : "false")})}}";
+            string words = text.Text.Length == 0 ? "" : $"{deeper}<Text{Keep(node.Name + " text", letters)}>{Words(text.Text)}</Text>\n";
+            return Whole(indent, open, "Pressable", behind + words + Under(node, In.Free, tint, deeper));
+        }
+
+        static string Attribute(string text) => $"{{{Quote(text)}}}";
+
+        string Picture(ScreenNode node, float[] tint, string indent)
+        {
+            if (node.Picture is not { } picture) return "";
+            if (picture.Item is { Length: > 0 } item)
+            {
+                // (an icon is a letter to Longshot, so it has a letter's size)
+                float side = Math.Min(Math.Min(node.Size[0], node.Size[1]) * Scale, LargestText);
+                var middle = new Style().Set("position", "\"absolute\"").Set("inset", "0").Set("display", "\"flex\"").Set("alignItems", "\"center\"").Set("justifyContent", "\"center\"");
+                return $"{indent}<Box{Keep(node.Name + " middle", middle)}>\n{indent}  <Icon item={Attribute(item)}"
+                    + $"{Keep(node.Name + " icon", new Style().Set("fontSize", Number(Math.Max(side, SmallestText))).Set("opacity", Number(tint[3], 3)))} />\n{indent}</Box>\n";
+            }
+            if (picture.Path.Length == 0 || IsGames(picture.Path)) return "";
+            var style = new Style().Set("position", "\"absolute\"");
+            string fit = picture.Mode switch { 4 or 5 => "contain", 6 => "cover", _ => "fill" };
+            // (kept as large as it is: at the corner, or in the middle)
+            if (picture.Mode == 2) style.Set("inset", "{ left: 0, top: 0 }").Set("size", $"{{ width: {Px(picture.Width)}, height: {Px(picture.Height)} }}");
+            else if (picture.Mode == 3)
+                style.Set("inset", "{ left: \"50%\", top: \"50%\" }").Set("margin", $"{{ left: {Px(-picture.Width / 2)}, top: {Px(-picture.Height / 2)} }}")
+                    .Set("size", $"{{ width: {Px(picture.Width)}, height: {Px(picture.Height)} }}");
+            else style.Set("inset", "0").Set("size", "{ width: \"100%\", height: \"100%\" }");
+            if (tint[3] < 1) style.Set("opacity", Number(tint[3], 3));
+            string colour = Colour([tint[0], tint[1], tint[2], 1]);
+            return $"{indent}<Image src={Attribute(PictureFile(picture.Path))} fit=\"{fit}\"{(colour == "#ffffff" ? "" : $" tint={Attribute(colour)}")}{Keep(node.Name + " picture", style)} />\n";
+        }
+
+        string Bar(ScreenNode node, float[] tint, string indent)
+        {
+            if (node.Bar is not { } bar) return "";
+            string part;
+            double span = bar.Most - bar.Least;
+            if (bar.Shows is { Length: > 0 } shows && ScreenValues.Known(ScreenValues.Whole(shows), Label) && ScreenValues.Whole(shows) != "clock")
+            {
+                string name = ScreenValues.Whole(shows);
+                part = $"part{++_bars}";
+                string most = ScreenValues.Find(name)?.Most is { } other ? $"0, {Read(other)}" : $"{Number(bar.Least, 4)}, {Number(bar.Most, 4)}";
+                _hooks.Append($"  const {part} = useGame(() => partOf({Read(name)}, {most}));\n");
+            }
+            else part = Number(span > 0 ? Math.Clamp((bar.Value - bar.Least) / span, 0, 1) * 100 : 0);
+            bool live = part.StartsWith("part", StringComparison.Ordinal);
+            string long_ = live ? $"`${{{part}}}%`" : $"\"{part}%\"";
+            var fill = new Style().Set("position", "\"absolute\"").Set("inset", bar.Direction switch
+            {
+                1 => "{ right: 0, top: 0, bottom: 0 }", 2 => "{ left: 0, right: 0, top: 0 }", 3 => "{ left: 0, right: 0, bottom: 0 }", _ => "{ left: 0, top: 0, bottom: 0 }",
+            });
+            if (bar.Fill is { } look) Face(fill, look, tint);
+            string kept = Keep(node.Name + " fill", fill);
+            string style = kept[" style={".Length..^1];
+            string code = $"{indent}<Box style={{[{style}, {{ size: {{ {(bar.Direction >= 2 ? "height" : "width")}: {long_} }} }}]}} />\n";
+            if (!bar.Percent || node.Text is not { } text) return code;
+            var middle = new Style().Set("position", "\"absolute\"").Set("inset", "0").Set("display", "\"flex\"").Set("alignItems", "\"center\"").Set("justifyContent", "\"center\"");
+            return code + $"{indent}<Box{Keep(node.Name + " middle", middle)}>\n{indent}  <Text{Keep(node.Name + " text", Letters(new Style(), text, text.Color, tint))}>"
+                + (live ? $"{{`${{Math.round({part})}}%`}}" : $"{{\"{Math.Round(double.Parse(part, CultureInfo.InvariantCulture))}%\"}}") + $"</Text>\n{indent}</Box>\n";
+        }
+
+        // ---- the whole ----
+
+        public string Code()
+        {
+            float[] white = [1, 1, 1, 1];
+            string name = $"Screen{number}", body;
+            var root = screen.Root;
+            string exit = root.Exit is { } goes ? Motion(goes) : "";
+            var all = new Style().Set("position", "\"relative\"").Set("size", "{ width: \"100%\", height: \"100%\" }");
+            switch (screen.Kind)
+            {
+                case Page:
+                    // (the menu's pane is the page's whole room, wherever the scene has it)
+                    body = Node(root with { Anchors = [0, 0, 1, 1], Offsets = [0, 0, 0, 0] }, In.Free, white, "      ");
+                    body = Whole("    ", "Box" + Keep("Whole page", all), "Box", body);
+                    break;
+                case OwnScreens.Window:
+                {
+                    var window = new Style().Set("padding", "0").Set("background", "\"transparent\"");
+                    if (exit.Length > 0) window.Set("exit", exit);
+                    body = Whole("      ", "Box" + Keep("Whole screen", all), "Box", Node(root, In.Free, white, "        "));
+                    body = $"    <Window titleBar={{false}} fullscreen{Keep("Window", window)} onClose={{() => closed({Quote(screen.Name)})}}>\n{body}    </Window>\n";
+                    break;
+                }
+                case OwnScreens.Label:
+                    body = $"    <World at={{who}} offset={{{{ x: 0, y: {Number(screen.Above)}, z: 0 }}}} maxDistance={{{Number(Math.Clamp(screen.Within, 1, 1000))}}} occlude=\"{(screen.Through ? "none" : "hide")}\">\n"
+                        + Node(root, In.World, white, "      ") + "    </World>\n";
+                    break;
+                default:
+                    // (what is on the HUD is only as large as it says, so it says how large the screen is)
+                    if (exit.Length > 0) all.Set("exit", exit);
+                    string kept = Keep("Whole screen", all);
+                    _hooks.Append("  const across = useGame(() => room(\"width\"));\n  const down = useGame(() => room(\"height\"));\n");
+                    body = Whole("    ", $"Box style={{[{kept[" style={".Length..^1]}, {{ size: {{ width: across, height: down }} }}]}}", "Box", Node(root, In.Free, white, "      "));
+                    break;
+            }
+            string given = Label ? "{ who, life, maxLife }: { who: Who; life: number; maxLife: number }" : "";
+            return $"// ---- {screen.Name} ({screen.Scene}) ----\n\nconst {S} = styles({{\n{_styles}}});\n\nfunction {name}({given}) {{\n{_hooks}  return (\n{body}  );\n}}\n\n";
+        }
+    }
+
+    // ---- the script ----
+
+    /// <param name="project">What the mod has of its own: the flags that are kept in the save, which are read another way, its actors and its items.</param>
+    public static string Compile(IReadOnlyList<OwnScreen> screens, BlockProject project)
+    {
+        var kept = project.Kept.ToHashSet(StringComparer.Ordinal);
+        var used = new Used();
+        var parts = new StringBuilder();
+        for (int i = 0; i < screens.Count; i++)
+            parts.Append(new Writer(screens[i], i + 1, used, project.Items).Code());
+
+        var code = new StringBuilder(Marker + "\n" + About.ReplaceLineEndings("\n"));
+        bool labels = screens.Any(screen => screen.Kind == OwnScreens.Label), pages = screens.Any(screen => screen.Kind == Page);
+        bool hud = screens.Any(screen => screen.Kind == Hud), windows = screens.Any(screen => screen.Kind == OwnScreens.Window);
+        bool ofLink = used.Values.Any(value => value is "hearts" or "maxHearts" or "rupees"), ofTime = used.Values.Any(value => value is "timeOfDay" or "clock");
+        bool magic = used.Values.Contains("magic"), mostMagic = used.Values.Contains("maxMagic");
+        bool marks = used.Flags.Count > 0 || magic || mostMagic, keeps = used.Flags.Any(kept.Contains);
+        bool reads = used.Values.Count + used.Flags.Count + used.Items.Count > 0;
+        bool link = ofLink || labels;
+
+        var own = screens.Where(screen => screen.Kind == OwnScreens.Label && Blocks.IsOwn(screen.Over, out _)).Select(screen => screen.Over.Trim()[1..]).Distinct().Order(StringComparer.Ordinal).ToList();
+        if (pages) code.Append("import { has } from \"longshot\";\n");
+        if (labels) code.Append("import type { ActorInfo } from \"longshot\";\nimport { list } from \"longshot/actors\";\n");
+        string[] game = [.. new[] { marks ? "flags" : "", ofTime ? "state" : "", reads || labels ? "update" : "" }.Where(name => name.Length > 0)];
+        if (game.Length > 0) code.Append($"import {{ {string.Join(", ", game)} }} from \"longshot/game\";\n");
+        if (used.Items.Count > 0) code.Append("import { held } from \"longshot/items\";\n");
+        code.Append("import log from \"longshot/log\";\n");
+        if (own.Count > 0) code.Append("import { self } from \"longshot/mods\";\n");
+        if (link) code.Append("import player from \"longshot/player\";\n");
+        string body = parts.ToString();
+        string[] pieces = [.. new[] { "Box", "Icon", "Image", "Pressable", "Scroll", "Text", "Window", "World" }.Where(piece => body.Contains($"<{piece}", StringComparison.Ordinal)),
+            .. pages ? ["createPausePage"] : Array.Empty<string>(), "mount", .. hud ? ["screen"] : Array.Empty<string>(), .. screens.Count > 0 ? ["styles"] : Array.Empty<string>(),
+            .. body.Contains("useGame(", StringComparison.Ordinal) ? ["useGame"] : Array.Empty<string>()];
+        code.Append($"import {{ {string.Join(", ", pieces)} }} from \"longshot/ui\";\nimport type {{ Mounted, UiElement }} from \"longshot/ui\";\n");
+        if (keeps) code.Append($"import {{ kept }} from \"./{KeptFlags.Generated}\";\n");
+        code.Append('\n');
+
+        if (reads)
+        {
+            code.Append("// ---- what the screens show of the game, as it was last seen: a menu has no Link\n\n");
+            if (used.Values.Count > 0)
+                code.Append($"const seen = {{ {string.Join(", ", used.Values.Select(value => $"{value}: {(value == "clock" ? "\"0:00\"" : "0")}"))} }};\n");
+            if (used.Flags.Count > 0) code.Append($"const marks: Record<string, number> = {{ {string.Join(", ", used.Flags.Select(flag => $"{Quote(flag)}: 0"))} }};\n");
+            if (used.Items.Count > 0) code.Append($"const bag: Record<string, number> = {{ {string.Join(", ", used.Items.Select(item => $"{Quote(item)}: 0"))} }};\n");
+            code.Append("\nupdate.on(() => {\n");
+            if (ofLink)
+            {
+                code.Append("  const link = player.state();\n  if (link) {\n");
+                if (used.Values.Contains("hearts")) code.Append("    seen.hearts = (link.life ?? 0) / 4;\n");
+                if (used.Values.Contains("maxHearts")) code.Append("    seen.maxHearts = (link.maxLife ?? 0) / 4;\n");
+                if (used.Values.Contains("rupees")) code.Append("    seen.rupees = link.rupees ?? 0;\n");
+                code.Append("  }\n");
+            }
+            if (magic) code.Append("  if (flags.has(\"PlayerStatus.MP\")) seen.magic = flags.get(\"PlayerStatus.MP\");\n");
+            if (mostMagic) code.Append("  if (flags.has(\"PlayerStatus.MPMax\")) seen.maxMagic = flags.get(\"PlayerStatus.MPMax\");\n");
+            if (ofTime)
+            {
+                code.Append("  const hour = state().timeOfDay ?? 0;\n");
+                if (used.Values.Contains("timeOfDay")) code.Append("  seen.timeOfDay = Math.round(hour * 100) / 100;\n");
+                if (used.Values.Contains("clock")) code.Append("  seen.clock = `${Math.floor(hour)}:${`${Math.floor((hour % 1) * 60)}`.padStart(2, \"0\")}`;\n");
+            }
+            if (used.Flags.Count > 0)
+                code.Append(keeps
+                    ? "  for (const flag of Object.keys(marks)) {\n    if (kept.has(flag)) marks[flag] = kept.get(flag);\n    else if (flags.has(flag)) marks[flag] = flags.get(flag);\n  }\n"
+                    : "  for (const flag of Object.keys(marks)) if (flags.has(flag)) marks[flag] = flags.get(flag);\n");
+            if (used.Items.Count > 0)
+                code.Append("  for (const item of Object.keys(bag)) {\n    // (one the game does not know, as when the mod's items could not be made)\n    try { bag[item] = held(item) ?? bag[item]; } catch { }\n  }\n");
+            code.Append("});\n\n");
+        }
+        if (body.Contains("partOf(", StringComparison.Ordinal))
+            code.Append("/** How much of a bar is full, in hundredths. */\nfunction partOf(value: number, least: number, most: number): number {\n"
+                + "  return most > least ? Math.round(Math.min(1, Math.max(0, (value - least) / (most - least))) * 1000) / 10 : 0;\n}\n\n");
+        if (hud)
+            code.Append("/** How large the screen is as the HUD measures it: 1920 by 1080, and more one way on a screen of another shape. */\nfunction room(side: \"width\" | \"height\"): number {\n"
+                + "  const now = screen();\n  return now ? Math.round(now[side] / now.scale) : side === \"width\" ? 1920 : 1080;\n}\n\n");
+        if (labels) code.Append("type Who = ActorInfo[\"actor\"];\n\n");
+        code.Append(body);
+
+        code.Append("// ---- showing them ----\n\n");
+        if (own.Count > 0) code.Append(string.Join('\n', Blocks.OwnHelper(own, project, []))).Append('\n');
+        code.Append("type Screen = { kind: \"hud\" | \"window\" | \"label\"; draw: () => UiElement; withHud: boolean };\n\nconst all: Record<string, Screen> = {\n");
+        for (int i = 0; i < screens.Count; i++)
+            if (screens[i] is { Kind: Hud or OwnScreens.Window } screen)
+                code.Append($"  {Quote(screen.Name)}: {{ kind: \"{screen.Kind}\", draw: () => <Screen{i + 1} />, withHud: {(screen.WithHud ? "true" : "false")} }},\n");
+        code.Append("};\n");
+        code.Append((hud, windows) switch
+        {
+            (true, true) => Showing.Replace("/*OPEN*/", "screen.kind === \"window\" ? mount(screen.draw(), { surface: \"window\", open: true, focus: true, ...time })\n      : " + OpenHud),
+            (false, true) => Showing.Replace("/*OPEN*/", "mount(screen.draw(), { surface: \"window\", open: true, focus: true, ...time })"),
+            (true, false) => Showing.Replace("/*OPEN*/", OpenHud),
+            _ => NoShowing,
+        });
+        code.Append(labels ? Labels.Replace("/*LABELS*/\n", string.Concat(screens.Select((screen, i) => (screen, i)).Where(item => item.screen.Kind == OwnScreens.Label).Select(item =>
+            $"  {{ screen: {Quote(item.screen.Name)}, file: {(Blocks.IsOwn(item.screen.Over, out string id) ? $"own({Quote(id)})" : Quote(item.screen.Over.Trim()))}, within: {Number(Math.Clamp(item.screen.Within, 1, 1000))}, on: {(item.screen.ByRule ? "false" : "true")},\n"
+            + $"    draw: (who, life, maxLife) => <Screen{item.i + 1} who={{who}} life={{life}} maxLife={{maxLife}} /> }},\n"))) : "");
+        code.Append(Outside.Replace("/*LABEL-SHOW*/\n", labels ? "    const label = labels.find((one) => one.screen === name);\n    if (label) { label.on = true; label.until = seconds > 0 ? seconds : null; return; }\n" : "")
+            .Replace("/*LABEL-HIDE*/\n", labels ? "    const label = labels.find((one) => one.screen === name);\n    if (label) label.on = false;\n" : "")
+            .Replace("/*LABEL-SHOWN*/", labels ? "labels.some((one) => one.screen === name && one.on) || " : ""));
+        for (int i = 0; i < screens.Count; i++)
+            if (screens[i].Kind == Hud && !screens[i].ByRule) code.Append($"open({Quote(screens[i].Name)}, 0);\n");
+        if (pages)
+        {
+            code.Append("\nif (has(\"game.pauseMenu.addPage\")) {\n");
+            for (int i = 0; i < screens.Count; i++)
+                if (screens[i] is { Kind: Page } page)
+                    code.Append($"  createPausePage({{ id: {Quote(PageId(page.Name))}, label: {Quote(TabOf(page))} }}, {{ after: {Quote(Tabs.Any(tab => tab.Tab == page.After) ? page.After : "items")} }}).mount(<Screen{i + 1} />);\n");
+            code.Append("} else log.warn(\"This Longshot has no pages of a mod's own in the + menu, so those of this mod are not there.\");\n");
+        }
+        return code.ToString().ReplaceLineEndings("\n");
+    }
+
+    /// <summary>What Longshot knows a page by: small letters, digits and hyphens, and what tells two such names apart.</summary>
+    static string PageId(string name) => $"screen-{Regex.Replace(name.ToLowerInvariant(), "[^a-z0-9]+", "-").Trim('-')[..Math.Min(24, Regex.Replace(name.ToLowerInvariant(), "[^a-z0-9]+", "-").Trim('-').Length)]}-{Blocks.Hash(name)[..4].ToLowerInvariant()}";
+
+    const string About = """
+        // In a script: import { screens } from "./screens.generated.tsx"; then screens.show("Name") and screens.pressed.on((e) => { ... });
+
+        """;
+
+    const string OpenHud = "mount(screen.draw(), { surface: \"hud\", stack: false, hideWithGame: screen.withHud, ...time })";
+
+    const string NoShowing = """
+        const up = new Map<string, Mounted>();
+        function open(name: string, _seconds: number): void { log.warn(`No screen called "${name}" can be shown.`); }
+
+        """;
+
+    const string Showing = """
+
+        /** The ones on the screen. */
+        const up = new Map<string, Mounted>();
+
+        function open(name: string, seconds: number): void {
+          const screen = all[name];
+          if (!screen) { log.warn(`No screen called "${name}" can be shown.`); return; }
+          up.get(name)?.unmount();
+          const time = seconds > 0 ? { for: seconds } : {};
+          try {
+            up.set(name, /*OPEN*/);
+          } catch (error) {
+            up.delete(name);
+            log.warn(`The screen "${name}" cannot be shown: ${error}`);
+          }
+        }
+
+        """;
+
+    const string Labels = """
+
+        // Labels: one for each actor in reach, as an actor is not there for long.
+        type Label = { screen: string; file: string; within: number; on: boolean; until?: number | null; draw: (who: Who, life: number, maxLife: number) => UiElement };
+        const labels: Label[] = [
+        /*LABELS*/
+        ];
+        const over = new Map<string, { root: Mounted; life: number; maxLife: number }>();
+        const MOST = 64;
+
+        update.on((frame) => {
+          const at = player.state()?.position;
+          const now = new Set<string>();
+          for (const label of labels) {
+            if (label.on && label.until) {
+              label.until -= frame?.dt ?? 0;
+              if (label.until <= 0) { label.on = false; label.until = null; }
+            }
+            if (!label.on || !at || label.file === "") continue;
+            for (const a of list({ file: label.file, near: { position: at, within: label.within }, nearest: true, limit: 16 })) {
+              if (a.life !== null && a.life <= 0) continue;
+              const key = `${label.screen}|${a.key}`, life = (a.life ?? 0) / 4, maxLife = (a.maxLife ?? 0) / 4, was = over.get(key);
+              if (!was && over.size >= MOST) continue;
+              now.add(key);
+              try {
+                if (!was) over.set(key, { root: mount(label.draw(a.actor, life, maxLife), { surface: "world" }), life, maxLife });
+                else if (was.life !== life || was.maxLife !== maxLife) {
+                  was.root.update(label.draw(a.actor, life, maxLife));
+                  was.life = life;
+                  was.maxLife = maxLife;
+                }
+              } catch (error) { log.warn(`The label "${label.screen}" cannot be shown: ${error}`); label.on = false; }
+            }
+          }
+          for (const [key, one] of over) if (!now.has(key)) { one.root.unmount(); over.delete(key); }
+        });
+
+        """;
+
+    const string Outside = """
+
+        /** What is told of a button that the player pressed. */
+        export type ScreenPress = { screen: string; button: string };
+        const listening: Array<(e: ScreenPress) => void> = [];
+
+        export const screens = {
+          /** Shows a screen, for some seconds or until it is hidden. One that is there already comes again. */
+          show(name: string, seconds = 0): void {
+        /*LABEL-SHOW*/
+            open(name, seconds);
+          },
+          /** Hides a screen. */
+          hide(name: string): void {
+        /*LABEL-HIDE*/
+            up.get(name)?.unmount();
+            up.delete(name);
+          },
+          /** Whether a screen is there now. */
+          isShown(name: string): boolean { return /*LABEL-SHOWN*/up.get(name)?.isMounted === true; },
+          /** Calls fn each time the player presses a button of a screen. */
+          pressed: { on(fn: (e: ScreenPress) => void): void { listening.push(fn); } },
+        };
+
+        /** The player closed a window. */
+        function closed(name: string): void {
+          up.get(name)?.unmount();
+          up.delete(name);
+        }
+
+        /** The player pressed a button. The screen goes first, so that what hears of it can show another. */
+        function press(screen: string, button: string, closes: boolean): void {
+          if (closes) closed(screen);
+          for (const fn of listening) {
+            try { fn({ screen, button }); }
+            catch (error) { log.error(`The button "${button}" of the screen "${screen}": ${error}`); }
+          }
+        }
+
+        """;
+}

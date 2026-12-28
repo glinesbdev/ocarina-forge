@@ -50,6 +50,10 @@ public static class ModScripts
         new("navi", "Can have Navi call out"),
         new("ui.hud", "Can draw on your screen over the game"),
         new("gfx.world", "Can draw its own shapes and labels in the world"),
+        new("ui.window", "Can open its own windows"),
+        new("ui.pausemenu", "Can add pages and buttons to the game's pause menu"),
+        new("ui.settings", "Can show its own page in the Mods tab"),
+        new("map.draw", "Can draw its own markers on the map and the minimap, and show or hide the game's own map icons"),
     ];
 
     public static string Path(string projectDir) => System.IO.Path.Combine(ModOverlay.Path(projectDir), Folder);
@@ -235,7 +239,11 @@ public static class ModScripts
             (@"\b(press|rumble|intercept)\s*\(", "input.write")]),
         ("longshot/camera", ["camera.write"], []),
         ("longshot/storage", ["storage"], []),
-        ("longshot/ui", [], [(@"\bsurface:\s*[""']hud[""']", "ui.hud"), (@"\bnotify\s*\(", "ui.hud"), (@"\bhideGameHud\s*\(", "camera.write")]),
+        ("longshot/ui", [], [(@"\bsurface:\s*[""']hud[""']", "ui.hud"), (@"\bnotify\s*\(", "ui.hud"), (@"\bhideGameHud\s*\(", "camera.write"),
+            (@"<Window\b|\bsurface:\s*[""']window[""']", "ui.window"), (@"\bcreatePausePage\s*\(|\bsurface:\s*[""']pause[""']", "ui.pausemenu"),
+            (@"\bsurface:\s*[""'](settings|debug)[""']", "ui.settings"), (@"<World\b|\bsurface:\s*[""']world[""']", "gfx.world"),
+            (@"\bsurface:\s*[""']map[""']", "ui.hud")]),
+        ("longshot/map", ["map.draw"], []),
         ("longshot/content", ["content.add"], [(@"\bread\.", "content.read")]),
         ("longshot/audio", ["audio"], []),
         ("longshot/navi", [], [(@"\bsay\s*\(", "navi")]),

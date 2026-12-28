@@ -59,11 +59,12 @@ public static partial class Blocks
         BlockCondition Test(BlockCondition item)
         {
             if (item.IsGroup) return item with { Items = [.. item.Children.Select(Test)] };
-            string arg = item.Subject is "flag" or "item" or "world" or "quest" ? change(item.Arg, new InputUse(item.Subject)) : item.Arg;
+            string arg = item.Subject is "flag" or "item" or "world" or "quest" or "screen" ? change(item.Arg, new InputUse(item.Subject)) : item.Arg;
             if (item.Subject == "defeated") return item with { Arg = EachName(item.Arg, name => change(name, new InputUse("actor", Several))) };
             if (item.Subject is "map" or "age" or "cutscene" or "area") return item with { Value = change(item.Value, new InputUse(item.Subject)) };
             if (item.Subject is "event.source" or "event.owner") return item with { Value = change(item.Value, new InputUse("actor")) };
             if (item.Subject is "talk" or "event.talk") return item with { Value = change(item.Value, new InputUse("talk", item.Subject == "talk" ? "open" : "")) };
+            if (item.Subject == "event.screen") return item with { Value = change(item.Value, new InputUse("screen")) };
             if (BlockValues.SlotOf(item.Subject) is not null) return item with { Value = change(item.Value, new InputUse("worn", item.Subject)) };
             return item with { Arg = arg, Value = NeedsNumber(item.Op) ? change(item.Value, item.Subject is "hearts" or "max-hearts" ? hearts : number) : item.Value };
         }
@@ -89,7 +90,7 @@ public static partial class Blocks
             "cutscene" or "talk" or "quest" => action with { Name = change(action.Name, new InputUse(action.Kind)) },
             "travel" => action with { Name = change(action.Name, new InputUse("map", OnlyOne)) },
             "navi" => action with { Name = change(action.Name, new InputUse("navi")) },
-            "sound" => action with { Name = change(action.Name, new InputUse("sound")), Number = change(action.Number, number) },
+            "sound" or "screen" => action with { Name = change(action.Name, new InputUse(action.Kind)), Number = change(action.Number, number) },
             "wait" or "message" => action with { Number = change(action.Number, number) },
             "run" => action with { Inputs = action.Inputs?.ToDictionary(entry => entry.Key, entry => EachName(entry.Value, name => change(name, new InputUse("passed", action.Name + "\n" + entry.Key)))) },
             _ => action,
@@ -97,7 +98,7 @@ public static partial class Blocks
     }
 
     /// <summary>
-    /// The blocks with the new names of cutscenes, conversations, quests, items or actors wherever their old ones are: what waits for one, tests
+    /// The blocks with the new names of cutscenes, conversations, quests, screens, items or actors wherever their old ones are: what waits for one, tests
     /// it or does something with it, and what a function that does is given.
     /// </summary>
     /// <param name="kind">The kind of box that holds one (<see cref="InputUse.Kind"/>, and of a trigger <see cref="BlockEvent.Arg"/>).</param>
@@ -370,7 +371,7 @@ public static partial class Blocks
         "file" or "source" or "owner" => use.Kind == "actor",
         "map" or "from" => use.Kind == "map",
         "area" => use.Kind == "area",
-        "flag" or "age" or "cutscene" or "talk" or "quest" => use.Kind == hole,
+        "flag" or "age" or "cutscene" or "talk" or "quest" or "screen" => use.Kind == hole,
         "playing" => use.Kind == "cutscene",
         "talking" => use.Kind == "talk",
         _ => false,
@@ -390,7 +391,7 @@ public static partial class Blocks
 
     static string UseWords(InputUse use) => use.Kind switch
     {
-        "item" => "an item", "actor" => "an actor's file", "flag" => "a flag", "map" => "a map", "age" => "Link's age", "cutscene" => "a cutscene", "talk" => "a conversation", "quest" => "a quest",
+        "item" => "an item", "actor" => "an actor's file", "flag" => "a flag", "map" => "a map", "age" => "Link's age", "cutscene" => "a cutscene", "talk" => "a conversation", "quest" => "a quest", "screen" => "a screen",
         "area" => "a trigger area", "world" => "a world state", "navi" => "one of Navi's lines", "sound" => "a sound",
         "worn" => $"Link's {use.Of}", _ => "a number",
     };

@@ -72,11 +72,8 @@ public sealed class OwnItemEditorTests : IDisposable
         }
     }
 
-    const string Rows = """
-        const ACTORS = "__ACTORS__"
-        const DISC = "res://items/MoonDisc/item.json"
-        const SHOP = "res://mod/shops/Npc_Zz_Shop.json"
-
+    /// <summary>Reads and changes the rows of Forge's in the Inspector.</summary>
+    internal const string InspectorRows = """
         func same(found, wanted, what):
         	expect("%s is %s and not %s" % [what, found, wanted], typeof(found) == typeof(wanted) and found == wanted)
 
@@ -113,6 +110,14 @@ public sealed class OwnItemEditorTests : IDisposable
         func noted(title, words):
         	var part = section(title)
         	return part != null and part.find_children("*", "Label", true, false).any(func(label): return words in label.text)
+
+
+        """;
+
+    const string Rows = InspectorRows + """
+        const ACTORS = "__ACTORS__"
+        const DISC = "res://items/MoonDisc/item.json"
+        const SHOP = "res://mod/shops/Npc_Zz_Shop.json"
 
         func history():
         	return EditorInterface.get_editor_undo_redo().get_history_undo_redo(EditorUndoRedoManager.GLOBAL_HISTORY)

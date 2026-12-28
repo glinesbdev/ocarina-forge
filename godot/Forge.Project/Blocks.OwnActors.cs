@@ -27,7 +27,7 @@ public sealed partial record BlockProject(IReadOnlyCollection<string> Kept, IRea
         foreach (var item in OwnItems.All(projectDir)) Add(item.Id, item.From);
         return new BlockProject(kept, own)
         {
-            Talks = new(() => BlockTalk.Of(projectDir)), Quests = new(() => TalkWorld.QuestsOf(projectDir)), Items = items, ItemProblem = ItemProblems(projectDir),
+            Talks = new(() => BlockTalk.Of(projectDir)), Quests = new(() => TalkWorld.QuestsOf(projectDir)), Screens = new(() => OwnScreens.ByName(projectDir)), Items = items, ItemProblem = ItemProblems(projectDir),
         };
     }
 }
@@ -96,7 +96,7 @@ public static partial class Blocks
         [.. code.SelectMany(line => OwnCall.Matches(line).Select(found => found.Groups[1].Value)).Distinct().Order(StringComparer.Ordinal)];
 
     /// <summary>The function that makes the game's name of one of the mod's own, as Longshot does.</summary>
-    static List<string> OwnHelper(IReadOnlyList<string> own, BlockProject project, List<string> warnings)
+    internal static List<string> OwnHelper(IReadOnlyList<string> own, BlockProject project, List<string> warnings)
     {
         foreach (string id in own.Where(id => !project.Own.ContainsKey(id)))
             warnings.Add($"This mod has no actor of its own called {id}: a rule for it never runs.");

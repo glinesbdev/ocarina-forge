@@ -79,6 +79,19 @@ public static partial class BlockEvents
         "", "When a quest gets to a step", "any quest", "One of this mod's quests: right click in FileSystem, Create New, Quest... makes one.", "{quest} is at {step}",
         [new("quest", "e.quest", Module: ""), new("step", "e.step", Module: ""), new("previous", "(e.previous || \"not begun\")", Module: "")]);
 
+    /// <summary>The mod's own screens (<see cref="ScreenBlocks"/>).</summary>
+    static BlockEvent Screen()
+    {
+        const string note = "Run in Longshot's fake game, not in a game yet.";
+        return new("screen-button", "a button of a screen is pressed", ScreenBlocks.Pressed, "screen", false, "screens.pressed.on((e) => {", "", "", "e.screen === {0}",
+            "When a button of {0} is pressed", "When a button of a screen is pressed", "any screen",
+            "One of this mod's screens: pick one from the list. Empty means any of them. Test \"which button\", or the rule runs at each.", "{button} of {screen}",
+            [
+                new("button", "e.button", "which button", false, "button's name", "What the button's node is called in the screen's scene: pick one from the list.", BlockStatus.Preview, note, Module: ""),
+                new("screen", "e.screen", "which screen", false, "screen's name", "One of this mod's screens: pick one from the list.", BlockStatus.Preview, note, Module: ""),
+            ]);
+    }
+
     /// <summary>What a name box holds is a number (seconds, an hour, how many Link has) and not a name.</summary>
     public static bool NumberArg(string arg) => arg is "seconds" or "hour" or "hearts" or "magic" or "rupees";
 

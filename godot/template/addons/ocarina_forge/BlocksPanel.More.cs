@@ -23,6 +23,8 @@ public partial class BlocksPanel : HSplitContainer
         "talk" => ("conversation's name", "One of this mod's conversations: pick one from the list, or make one with New conversation. It starts where Link is, "
             + "with nobody to talk to, in a map chosen for it there. The actions under this one are done when it is over; if it cannot start, they are not done and the log says why.", "", ""),
         "quest" => ("quest", QuestTip, "", ""),
+        "screen" => ("screen", "One of this mod's screens: pick one from the list. To make one, right click in FileSystem, Create New, Screen...",
+            "seconds", "How many seconds it stays. Empty: until a rule hides it, or the player closes it."),
         _ => ("", "", "", ""),
     };
 
@@ -31,18 +33,23 @@ public partial class BlocksPanel : HSplitContainer
         ? ("what the message says", $"Shown at the top of the screen, at most {Blocks.LongestMessage} letters. ")
         : ("what the line says", "");
 
-    /// <summary>Makes a sound's changes: once, again and again, or stopped (which has no volume).</summary>
-    static void SetSound(ActionView item, BlockAction action)
+    /// <summary>What an action does with what it names, in the box a value's change has: a sound is played or stopped, a screen shown or hidden. Null for any other.</summary>
+    static (string Op, string Words)[]? WaysOf(string kind) => kind switch { "sound" => GameBlocks.SoundWays, "screen" => ScreenBlocks.Ways, _ => null };
+
+    /// <summary>Makes the choice of <see cref="WaysOf"/>. A sound that is stopped has no volume, and a screen that is hidden no seconds.</summary>
+    static void SetWays(ActionView item, BlockAction action)
     {
+        if (WaysOf(action.Kind) is not { } ways) return;
         item.Op.Clear();
-        foreach (var (_, words) in GameBlocks.SoundWays) item.Op.AddItem(words);
-        item.Op.Selected = Math.Max(0, Array.FindIndex(GameBlocks.SoundWays, entry => entry.Op == action.Op));
-        item.Op.TooltipText = "Once; or again and again, until a rule stops it or the player goes to the title screen.";
+        foreach (var (_, words) in ways) item.Op.AddItem(words);
+        item.Op.Selected = Math.Max(0, Array.FindIndex(ways, entry => entry.Op == action.Op));
+        item.Op.TooltipText = action.Kind == "sound" ? "Once; or again and again, until a rule stops it or the player goes to the title screen."
+            : "A window takes the controller until it is closed. A HUD piece or a label that is always there can be hidden and shown again.";
         item.Op.Visible = true;
-        item.Number.Visible = action.Op != "stop";
+        item.Number.Visible = action.Op is not ("stop" or "hide");
     }
 
-    static string SoundWay(ActionView item) => GameBlocks.SoundWays[Math.Clamp(item.Op.Selected, 0, GameBlocks.SoundWays.Length - 1)].Op;
+    static string WayOf(ActionView item, string kind) => WaysOf(kind) is { } ways ? ways[Math.Clamp(item.Op.Selected, 0, ways.Length - 1)].Op : "";
 
     /// <summary>Gives a new action's name box its list.</summary>
     void AttachMore(ActionView item, BlockAction action, ActionHost host)
@@ -53,17 +60,19 @@ public partial class BlocksPanel : HSplitContainer
             "sound" => SoundNames,
             "travel" => () => _data.Maps.Select(map => (map.Name, map.Note, false)),
             "talk" => StartableTalks,
+            "screen" => ScreenNames,
             _ => null,
         };
-        string list = action.Kind switch { "navi" => "NaviList", "sound" => "SoundList", "talk" => "TalkList", _ => "MapList" };
+        string list = action.Kind switch { "navi" => "NaviList", "sound" => "SoundList", "talk" => "TalkList", "screen" => "ScreenList", _ => "MapList" };
         if (names is not null) FlagSuggest.AttachNames(item.Name, list, () => host.Inputs().Concat(names()), () => Try(host.Commit));
     }
 
-    /// <summary>A new trigger's list: the project's trigger areas, its conversations, or the ocarina's songs.</summary>
+    /// <summary>A new trigger's list: the project's trigger areas, its conversations, its screens, or the ocarina's songs.</summary>
     void AttachMore(LineEdit box, string arg, Action commit)
     {
         if (arg == "area") FlagSuggest.AttachNames(box, "AreaList", AreaNames, () => Try(commit));
         if (arg == "talk") AttachTalks(box, () => TalkNames().Prepend(("", "any conversation", false)), commit);
+        if (arg == "screen") FlagSuggest.AttachNames(box, "ScreenList", () => PressableScreens().Prepend(("", "any screen", false)), () => Try(commit));
         if (arg == "song") FlagSuggest.AttachNames(box, "SongList", SongNames, () => Try(commit), song => GameBlocks.Songs.FirstOrDefault(entry => entry.Name == song).Note ?? "");
     }
 
@@ -73,9 +82,10 @@ public partial class BlocksPanel : HSplitContainer
         if (kind == "flag") FlagSuggest.Attach(box, () => _data.Catalog, chosen, first);
         else if (kind == "item") AttachItems(box, chosen, first);
         else
-            FlagSuggest.AttachNames(box, kind switch { "map" => "MapList", "area" => "AreaList", "quest" => "QuestList", "sound" => "SoundList", _ => "ActorList" }, () => first().Concat(kind switch
+            FlagSuggest.AttachNames(box, kind switch { "map" => "MapList", "area" => "AreaList", "quest" => "QuestList", "sound" => "SoundList", "screen" => "ScreenList", _ => "ActorList" }, () => first().Concat(kind switch
             {
-                "map" => _data.Maps.Select(map => (map.Name, map.Note, false)), "area" => AreaNames(), "quest" => QuestNames(), "sound" => SoundNames(), _ => ActorNames(),
+                "map" => _data.Maps.Select(map => (map.Name, map.Note, false)), "area" => AreaNames(), "quest" => QuestNames(), "sound" => SoundNames(),
+                "screen" => ScreenNames(), _ => ActorNames(),
             }), chosen);
     }
 

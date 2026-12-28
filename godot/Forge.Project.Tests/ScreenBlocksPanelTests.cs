@@ -1,0 +1,185 @@
+using OcarinaForge.Cli;
+using OcarinaForge.Import;
+using OcarinaForge.Import.Tests;
+using Xunit;
+
+namespace OcarinaForge.Project.Tests;
+
+/// <summary>The mod's own screens in the Blocks panel of a real editor: chosen, kept, read back, and followed to a new name.</summary>
+[Trait("Area", "Blocks")]
+public sealed class ScreenBlocksPanelTests : IDisposable
+{
+    readonly TempFolder _root = new("forge-screen-panel");
+
+    public void Dispose() => _root.Dispose();
+
+    /// <summary>A window with two buttons, as it is saved by Godot.</summary>
+    internal const string Window = """
+        [gd_scene format=3]
+
+        [node name="Ask" type="VBoxContainer"]
+        metadata/_screen = "window"
+
+        [node name="Yes" type="Button" parent="."]
+        text = "Yes"
+
+        [node name="No" type="Button" parent="."]
+        text = "No"
+        metadata/_screen_closes = true
+
+        """;
+
+    /// <summary>One label, on the HUD or over someone.</summary>
+    /// <param name="more">Lines of the topmost node, and of the text.</param>
+    internal static string Shows(string name, string kind, string text, string over = "", string more = "") => $"""
+        [gd_scene format=3]
+
+        [node name="{name}" type="Control"]
+        metadata/_screen = "{kind}"
+        {over}
+
+        [node name="Words" type="Label" parent="."]
+        text = "{text}"
+        {more}
+
+        """;
+
+    /// <summary>Writes scenes to the project as Godot has them and puts them in the list, as saving them there does.</summary>
+    internal static void Write(string project, string name, string kind, string text, params string[] buttons)
+    {
+        Directory.CreateDirectory(Path.Combine(project, OwnScreens.Folder));
+        File.WriteAllText(Path.Combine(project, OwnScreens.Folder, name + ".tscn"), text);
+        OwnScreens.Put(project, OwnScreens.SceneOf(name), new(OwnScreens.SceneOf(name), kind, new ScreenNode
+        {
+            Name = name, Class = "VBoxContainer", Children = [.. buttons.Select(button => new ScreenNode { Name = button, Class = "Button", Text = new(button, 16, 23, "#ffffff") })],
+        }));
+    }
+
+    [GodotFact]
+    public async Task AScreenItsButtonAndWhetherItIsShownAreChosenInTheCards()
+    {
+        string dump = SyntheticDump.Write(Path.Combine(_root.Path, "dump")), project = Path.Combine(_root.Path, "project");
+        SyntheticActors.Write(dump);
+        SyntheticItems.Write(dump);
+        Assert.Equal(0, GodotRun.Forge("new", dump, project, "--template", ProjectScaffold.FindTemplate(null), "--map", FieldLoader.DefaultBanc[..^3]));
+        ModOverlay.Create(project);
+        Write(project, "Ask", OwnScreens.Window, Window, "Yes", "No");
+        Write(project, "Purse", OwnScreens.Hud, Shows("Purse", "hud", "{rupees}"));
+        Write(project, "Notes", OwnScreens.Page, Shows("Notes", "page", "Mine"), "Read");
+        BlockAction Say(string text) => Blocks.Log(text);
+        BlockRow When(string kind, string arg, params BlockAction[] then) => Blocks.NewRow(kind, arg, null) with { Then = [.. then] };
+        // Each new kind, to be read into the panel and written back as it was; then the card the check builds on.
+        List<BlockRow> before =
+        [
+            When("screen-button", "Ask", new("screen", Name: "Purse", Number: "2.5"), new("screen", Name: "Ask", Op: "hide")) with { And = [new("event.button", "", "eq", "Yes"), new("screen", "Ask", "false", "")] },
+            When("screen-button", "", Say("{button} of {screen}")) with { And = [new("event.screen", "", "ne", "Ask"), new("screen", "Purse", "true", "")] },
+            Blocks.NewFunction("clear") with { Inputs = [new BlockInput("which", "Ask, Purse", "screen")], Then = [new("screen", Name: "{which}", Op: "hide")] },
+        ];
+        Blocks.Save(project, [Blocks.NewRow("map", "KokiriForest_Child", null), .. before]);
+
+        string shared = GameBlocksPanelTests.Check;
+        GodotRun.AddPlugin(project, "more_check", (shared[..shared.IndexOf("func run()", StringComparison.Ordinal)] + Check).Replace("__MOD__", ModOverlay.Path(project).Replace('\\', '/')));
+        string shell = Path.Combine(project, "project.godot");
+        const string scripts = "\"res://addons/ocarina_forge/plugin.cfg\"";
+        File.WriteAllText(shell, File.ReadAllText(shell).Replace(scripts, scripts + ", \"res://addons/more_check/plugin.cfg\""));
+
+        await GodotRun.Checks(project, "MORE");
+
+        var after = Blocks.Read(project).Rows;
+        Assert.Equal(Blocks.Serialize(before).Replace("\"Ask", "\"Duel"), Blocks.Serialize(after.Skip(1).ToList()));
+    }
+
+    const string Check = """
+        func names(items):
+        	return items.map(func(item): return item.get_slice("    [", 0))
+
+        func run():
+        	await wait(120)
+        	EditorInterface.set_main_screen_editor("Forge")
+        	await wait()
+        	blocks = EditorInterface.get_editor_main_screen().find_child("Blocks", true, false)
+        	EditorInterface.get_editor_main_screen().find_child("OpenBlocks", true, false).pressed.emit()
+        	await wait(20)
+        	if card() == null:
+        		fail("the cards are not shown")
+        		return finish()
+        	# The trigger offers what has a button, and any.
+        	await choose(card(), "a button of a screen is pressed")
+        	if first()["when"] != {"kind": "screen-button", "arg": ""}:
+        		fail("a new rule on a button is %s" % [first()["when"]])
+        	var offered = names(offers(card(), "ScreenList"))
+        	if offered != ["any screen", "Ask", "Notes"] and offered != ["", "Ask", "Notes"]:
+        		fail("the screens with buttons are %s" % [offered])
+        	await pick(card(), "ScreenList", "Ask")
+        	if first()["when"]["arg"] != "Ask":
+        		fail("the screen was not kept: %s" % [first()["when"]])
+        	# Which button: those of that screen.
+        	await press(card(), "AddCondition")
+        	await choose(card(), "which button")
+        	offered = names(offers(card(), "ButtonList"))
+        	if offered != ["Yes", "No"]:
+        		fail("the buttons are %s" % [offered])
+        	await pick(card(), "ButtonList", "No")
+        	if first()["and"][0]["subject"] != "event.button" or first()["and"][0]["value"] != "No" or said(card()).contains("Note:"):
+        		fail("the button was not kept: %s, %s" % [first()["and"], said(card())])
+        	# Whether one is shown.
+        	await press(card(), "AddCondition")
+        	await choose(card(), "a screen", 1)
+        	await pick(card(), "ScreenList", "Purse", 1)
+        	await choose(card(), "is not shown")
+        	if first()["and"][1]["subject"] != "screen" or first()["and"][1]["arg"] != "Purse" or first()["and"][1]["op"] != "false":
+        		fail("the question was not kept: %s" % [first()["and"]])
+        	# The action: for some seconds, or hidden, which has none.
+        	await choose(card(), "show or hide a screen")
+        	offered = names(offers(card(), "ScreenList", 2))
+        	if offered != ["Ask", "Purse"]:
+        		fail("the screens a rule can show are %s" % [offered])
+        	await pick(card(), "ScreenList", "Purse", 2)
+        	await write(hinted(card(), "seconds"), "3")
+        	if first()["then"][0]["name"] != "Purse" or first()["then"][0]["number"] != "3":
+        		fail("the action is %s" % [first()["then"]])
+        	await choose(card(), "hide it")
+        	if first()["then"][0]["op"] != "hide" or seen("seconds"):
+        		fail("the hiding is %s" % [first()["then"]])
+        	await press(blocks, "Undo")
+        	if first()["then"][0].get("op", "") != "" or first()["then"][0]["number"] != "3":
+        		fail("Undo did not bring the showing back: %s" % [first()["then"]])
+        	# One that is not there is said, and so is a page, which no rule shows.
+        	await write(card().find_children("ScreenList", "PanelContainer", true, false)[2].get_parent(), "Gone")
+        	if not said(card()).contains("no screen called Gone"):
+        		fail("a screen that is not there is not said: " + said(card()))
+        	await press(blocks, "Undo")
+        	await write(card().find_children("ScreenList", "PanelContainer", true, false)[2].get_parent(), "Notes")
+        	if not said(card()).contains("a page of the + menu"):
+        		fail("a page that is shown is not said: " + said(card()))
+        	await press(blocks, "Undo")
+        	# The boxes of a card read from the file are written back as they were.
+        	for n in [2, 3, 4]:
+        		for box in card(n).find_children("*", "LineEdit", true, false):
+        			if box.is_visible_in_tree() and box.editable:
+        				box.text_submitted.emit(box.text)
+        				await wait(1)
+        	# (what the dock does at a rename)
+        	DirAccess.rename_absolute(ProjectSettings.globalize_path("res://ui/Ask.tscn"), ProjectSettings.globalize_path("res://ui/Duel.tscn"))
+        	EditorInterface.get_file_system_dock().files_moved.emit("res://ui/Ask.tscn", "res://ui/Duel.tscn")
+        	await wait(150)
+        	if first()["when"]["arg"] != "Duel" or card().find_children("ScreenList", "PanelContainer", true, false)[0].get_parent().text != "Duel":
+        		fail("the blocks do not follow the new name: %s" % [first()])
+        	var code = FileAccess.get_file_as_string(MOD + "/src/blocks-main.generated.ts")
+        	for part in ["e.screen === \"Duel\"", "e.button === \"No\"", "!screens.isShown(\"Purse\")", "screens.show(\"Purse\", 3)", "screens.hide(\"Duel\")"]:
+        		if not code.contains(part):
+        			fail("the script has no " + part)
+        	finish()
+
+        # Whether a box with that hint is still to be seen.
+        func seen(hint):
+        	for box in card().find_children("*", "LineEdit", true, false):
+        		if box.placeholder_text == hint and box.is_visible_in_tree():
+        			return true
+        	return false
+
+        func finish():
+        	print("MORE done")
+        	get_tree().quit()
+        """;
+}

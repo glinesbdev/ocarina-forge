@@ -121,6 +121,7 @@ public static class ModOverlay
         ModParts.Add(mod, ModTurn.BeforeOwnFiles);
         Blocks.ExportWarnings(projectDir, warnings);
         Cutscenes.ExportWarnings(projectDir, warnings);
+        OwnScreens.ExportWarnings(projectDir, warnings);
         // A script that another version of Forge made from the blocks is brought up to date before it is copied.
         try { Blocks.Refresh(projectDir); }
         catch (InvalidOperationException) { } // (blocks this Forge cannot read: their script is copied as it is)
@@ -128,6 +129,8 @@ public static class ModOverlay
         catch (InvalidOperationException) { }
         try { TriggerAreas.Refresh(projectDir); }
         catch (InvalidOperationException) { }
+        try { OwnScreens.Refresh(projectDir); }
+        catch (InvalidOperationException ex) { warnings.Add(ex.Message); }
         OwnQuestScript.Refresh(projectDir);
         NewGameScript.Refresh(projectDir);
         OwnTalkScript.Refresh(projectDir);

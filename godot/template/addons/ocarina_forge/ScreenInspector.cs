@@ -1,0 +1,247 @@
+using Godot;
+using OcarinaForge.Import;
+using OcarinaForge.Project;
+
+namespace OcarinaForge.Generated;
+
+/// <summary>Shows what the game makes of a node of a screen's scene (<c>res://ui/</c>) at the top of its Inspector, and on the topmost one what the screen is.</summary>
+[Tool]
+internal partial class ScreenInspector : EditorInspectorPlugin
+{
+    public EditorUndoRedoManager? UndoRedo { get; set; }
+
+    public override bool _CanHandle(GodotObject? @object) => @object is Node node && RootOf(node) is not null;
+
+    public override void _ParseBegin(GodotObject @object) => AddCustomControl(new ScreenPanel { UndoRedo = UndoRedo, Of = (Node)@object });
+
+    /// <summary>The topmost node of the scene in <c>ui/</c> a node is in, or null for any other's.</summary>
+    internal static Node? RootOf(Node node)
+    {
+        var root = node.Owner ?? node;
+        return root.SceneFilePath.StartsWith($"res://{OwnScreens.Folder}/", StringComparison.Ordinal) ? root : null;
+    }
+}
+
+[Tool]
+internal partial class ScreenPanel : FieldsPanel
+{
+    public Node? Of { get; set; }
+
+    readonly ScreenSettings _settings = new();
+
+    protected override FieldSettings Settings => _settings;
+    protected override string About => "This node's place in the game";
+
+    protected override void Open()
+    {
+        if (Of is not null) _settings.Edit(Of);
+    }
+}
+
+/// <summary>The rows of a screen's node. What they set is metadata of the node (<see cref="ScreenMeta"/>), which its scene keeps.</summary>
+[Tool]
+internal partial class ScreenSettings : FieldSettings
+{
+    const string Screen = "Screen", InGame = "In the game", Part = "A part of other screens", Always = "Always", ByRule = "When a rule shows it";
+
+    Node? _node;
+
+    static string Project => ProjectSettings.GlobalizePath("res://");
+
+    internal void Edit(Node node)
+    {
+        _node = node;
+        Read();
+    }
+
+    internal override bool Read()
+    {
+        if (!IsInstanceValid(_node) || ScreenInspector.RootOf(_node!) is not { } root) return false;
+        var fields = new List<InspectorField>();
+        string? kind = ScreenMeta.KindOf(root);
+        if (_node == root) Whole(fields, root, kind);
+        if (kind is not null || _node != root) Node(fields, _node!, kind);
+        Show(fields);
+        return true;
+    }
+
+    // ---- the screen ----
+
+    void Whole(List<InspectorField> fields, Node root, string? kind)
+    {
+        if (root is not Control)
+        {
+            fields.Add(Note(Screen, "class", $"The topmost node of a screen is a Control, and this is a {root.GetClass()}. Right-click it and choose Change Type to make it one.", true));
+            return;
+        }
+        fields.Add(Choice(Screen, "kind", "What it is", "What the scene is in the game. One that is a part is only there where other screens have it in them.",
+            [Part, .. OwnScreens.Kinds.Select(item => item.Words)], OwnScreens.Kinds.FirstOrDefault(item => item.Kind == kind).Words ?? Part,
+            chosen => Keep("Change what a screen is", (ScreenMeta.Kind, Some(OwnScreens.Kinds.FirstOrDefault(item => item.Words == chosen).Kind)))));
+        if (OwnScreens.NameOf(root.SceneFilePath) is null) fields.Add(Note(Screen, "name", $"The file's name is the screen's, and {OwnScreens.NameRule}. Rename the file in the FileSystem dock.", true));
+        if (kind is OwnScreens.Hud or OwnScreens.Label)
+            fields.Add(Choice(Screen, "shown", "Shown", "Always, or only from when a rule in Blocks shows it until one hides it.", [Always, ByRule], ScreenMeta.On(root, ScreenMeta.ByRule) ? ByRule : Always,
+                chosen => Keep("Change when a screen is shown", (ScreenMeta.ByRule, chosen == ByRule ? true : null))));
+        switch (kind)
+        {
+            case null: fields.Add(Note(Screen, "about", "To have it in a screen, drag this scene into that screen's.")); break;
+            case OwnScreens.Hud:
+                fields.Add(Flag(Screen, "always", "Stay without the HUD", "On, it is there too while the game hides its own HUD, as in a cutscene.", ScreenMeta.Always));
+                break;
+            case OwnScreens.Window:
+                fields.Add(Note(Screen, "about", "A rule in Blocks shows it. The player's controller and keys go to it while it is open, and the game goes on behind it."));
+                break;
+            case OwnScreens.Page:
+                fields.Add(Text(Screen, "tab", "Tab", $"What its tab says. Nothing is the screen's own name.", ScreenMeta.Tab));
+                fields.Add(Choice(Screen, "after", "Comes after", "The game's tab it is beside. Map is the page of the - button's menu.", [.. OwnScreens.Tabs.Select(tab => tab.Words)],
+                    OwnScreens.Tabs.FirstOrDefault(tab => tab.Tab == (ScreenMeta.Text(root, ScreenMeta.After) is { Length: > 0 } after ? after : "items")).Words ?? "Items",
+                    chosen => Keep("Move a page", (ScreenMeta.After, Some(OwnScreens.Tabs.First(tab => tab.Words == chosen).Tab is var to && to != "items" ? to : null)))));
+                if (root is Control { Size: var size } && ScreenScript.PageArea is var area && (Math.Abs(size.X - area.Width) > 1 || Math.Abs(size.Y - area.Height) > 1))
+                {
+                    fields.Add(Note(Screen, "size", $"A page is {area.Width} x {area.Height} here, below the menu's tabs. This is {size.X:0} x {size.Y:0}, so the game shows it in another size than you see.", true));
+                    fields.Add(new InspectorField(Screen, "fit", "Give it a page's size", "Its place too: below the menu's tabs.") { Press = _ => Fit((Control)root) });
+                }
+                break;
+            case OwnScreens.Label:
+                fields.Add(Text(Screen, "over", "Over", "The actor it stands over, by its name: each one that is near has its own label.", ScreenMeta.Over) with { Names = GameNames.Actors });
+                fields.Add(Number(Screen, "above", "Height", "How far above the actor's feet, in metres.", ScreenMeta.Above, 1.8, "0,20,0.05,or_greater,suffix:m"));
+                fields.Add(Number(Screen, "within", "Seen within", "How near Link has to be, in metres.", ScreenMeta.Within, 20, "1,1000,1,suffix:m"));
+                fields.Add(Flag(Screen, "through", "Seen through things", "On, it is there too while something stands between.", ScreenMeta.Through));
+                if (ScreenMeta.Text(root, ScreenMeta.Over).Length == 0) fields.Add(Note(Screen, "nobody", "Choose who it is over. Until then it is not in the game.", true));
+                break;
+        }
+        AddRefused(fields, Screen);
+    }
+
+    void Fit(Control root)
+    {
+        var (width, height, x, y) = ScreenScript.PageArea;
+        if (UndoRedo is null) return;
+        UndoRedo.CreateAction("Give a page its size", Godot.UndoRedo.MergeMode.Disable, root);
+        foreach (var (property, value) in new (StringName, Variant)[]
+        {
+            (Control.PropertyName.AnchorLeft, 0f), (Control.PropertyName.AnchorTop, 0f), (Control.PropertyName.AnchorRight, 0f), (Control.PropertyName.AnchorBottom, 0f),
+            (Control.PropertyName.OffsetLeft, (float)x), (Control.PropertyName.OffsetTop, (float)y), (Control.PropertyName.OffsetRight, (float)(x + width)), (Control.PropertyName.OffsetBottom, (float)(y + height)),
+        })
+        {
+            UndoRedo.AddDoProperty(root, property, value);
+            UndoRedo.AddUndoProperty(root, property, root.Get(property));
+        }
+        UndoRedo.CommitAction();
+    }
+
+    // ---- any node ----
+
+    void Node(List<InspectorField> fields, Node node, string? kind)
+    {
+        // (a part may be in a label too, whose values are more)
+        bool label = kind is null or OwnScreens.Label;
+        if (node is Control control)
+        {
+            string name = ScreenReader.ClassOf(control);
+            if (!ScreenScript.Known.Contains(name))
+            {
+                fields.Add(Note(InGame, "class", $"The game will not have this node, nor what is in it: Forge carries no {name} over.", true));
+                return;
+            }
+            const string how = "A flag, or a value of the game that is not 0. Nothing here is always.";
+            fields.Add(Value("while", "Shown while", how, ScreenMeta.While, label, true));
+            fields.Add(Value("unless", "Hidden while", how, ScreenMeta.Unless, label, true));
+            switch (control)
+            {
+                case ProgressBar:
+                    fields.Add(Value("shows", "Bar shows", "The value of the game it is as full as. Link's hearts and magic are full at their most, any other at the bar's Max Value.", ScreenMeta.Shows, label, false));
+                    break;
+                case TextureRect:
+                    fields.Add(Text(InGame, "item", "The game's icon", "The icon the game has of an item, in place of a picture. It is as large as the node, and 107 at most. Godot does not show it.", ScreenMeta.Item)
+                        with { Names = GameNames.Items });
+                    break;
+                case Godot.Button:
+                    if (kind is null or OwnScreens.Window) fields.Add(Flag(InGame, "closes", "Closes the window", "On, the window goes when the player presses it.", ScreenMeta.Closes));
+                    if (kind is OwnScreens.Hud or OwnScreens.Label) fields.Add(Note(InGame, "reach", "The player cannot get to a button here. Use a window or a page.", true));
+                    else if (kind is not null) fields.Add(Note(InGame, "pressed", $"In Blocks, \"when a button of a screen is pressed\" hears it as \"{node.Name}\"."));
+                    break;
+            }
+            if (control is Godot.Label or Godot.Button)
+            {
+                fields.Add(new InspectorField(InGame, "value", "Add a value of the game to the text", "It stands in braces in the text, and the game shows what it is as it plays. A flag is {flag:Name}, and how many Link has of an item {item:Item_Bomb}.")
+                {
+                    Menu = [.. ScreenValues.All.Where(value => label || !value.Label).Select(value => $"{{{value.Name}}}   {value.Words}")], Press = chosen => Insert(control, chosen),
+                });
+                if (ScreenValues.UnknownIn(control.Get("text").AsString(), label) is { Count: > 0 } unknown)
+                    fields.Add(Note(InGame, "unknown", $"The game has no value called {string.Join(", ", unknown.Select(item => $"{{{item}}}"))}, so the text shows it as it is written.", true));
+            }
+        }
+        else if (node is not AnimationPlayer)
+        {
+            fields.Add(Note(InGame, "class", $"The game will not have this node, nor what is in it: Forge carries no {node.GetClass()} over.", true));
+            return;
+        }
+        else fields.Add(Note(InGame, "plays", $"The game plays \"{ScreenReader.EnterName}\" as the screen comes and \"{ScreenReader.ExitName}\" as it goes: the modulate, the position and the scale of its nodes."));
+        foreach (string left in ScreenReader.LeftOutOf(node) ?? []) fields.Add(Note(InGame, $"left {fields.Count}", $"Not in the game: {left}.", true));
+        AddRefused(fields, InGame);
+    }
+
+    void Insert(Control control, string chosen)
+    {
+        if (UndoRedo is null || chosen.IndexOf('}') is var end && end < 0) return;
+        string text = control.Get("text").AsString(), value = chosen[..(end + 1)];
+        UndoRedo.CreateAction("Add a value to a text", Godot.UndoRedo.MergeMode.Disable, control);
+        UndoRedo.AddDoProperty(control, "text", text.Length == 0 || char.IsWhiteSpace(text[^1]) ? text + value : $"{text} {value}");
+        UndoRedo.AddUndoProperty(control, "text", text);
+        UndoRedo.CommitAction();
+    }
+
+    // ---- rows ----
+
+    InspectorField Value(string name, string label, string tip, string meta, bool ofLabel, bool flags) => Text(InGame, name, label, tip, meta) with
+    {
+        Names = () => (flags ? GameFlagNames.Bools(Project).Flags.Select(flag => (flag.Name, $"{flag.Kind} · {flag.Group}", !flag.Listenable)) : [])
+            .Concat(ScreenValues.All.Where(value => value.Name != "clock" && (ofLabel || !value.Label)).Select(value => (value.Name, value.Words, false)))
+            .Concat(OwnItems.Ids(Project).Select(id => (ScreenValues.ItemStart + id, "how many Link has · this mod's", false)))
+            .Concat(GameNames.Items().Select(item => (ScreenValues.ItemStart + item.Name, $"how many Link has · {item.Note}", item.Dim))),
+        Set = value =>
+        {
+            string text = value.AsString().Trim();
+            if (text.Length > 0 && !ScreenValues.Known(ScreenValues.Whole(text), ofLabel)) throw new InvalidOperationException($"{text} is no value a screen can have.");
+            Keep($"Set \"{label}\"", (meta, Some(text)));
+        },
+    };
+
+    InspectorField Text(string section, string name, string label, string tip, string meta) => new(section, name, label, tip)
+    {
+        Get = () => ScreenMeta.Text(_node!, meta), Set = value => Keep($"Set \"{label}\"", (meta, Some(value.AsString().Trim()))),
+        Revert = () => Keep($"Clear \"{label}\"", (meta, null)), Changed = () => _node!.HasMeta(meta),
+    };
+
+    InspectorField Flag(string section, string name, string label, string tip, string meta) => new(section, name, label, tip)
+    {
+        Type = Variant.Type.Bool, Get = () => ScreenMeta.On(_node!, meta), Set = value => Keep($"Set \"{label}\"", (meta, value.AsBool() ? true : null)),
+        Revert = () => Keep($"Clear \"{label}\"", (meta, null)), Changed = () => ScreenMeta.On(_node!, meta),
+    };
+
+    InspectorField Number(string section, string name, string label, string tip, string meta, double usual, string range) => new(section, name, label, tip)
+    {
+        Type = Variant.Type.Float, Hint = PropertyHint.Range, HintText = range, Get = () => ScreenMeta.Number(_node!, meta, usual),
+        Set = value => Keep($"Set \"{label}\"", (meta, Math.Abs(value.AsDouble() - usual) < 0.0001 ? null : value.AsDouble())),
+        Revert = () => Keep($"Clear \"{label}\"", (meta, null)), Changed = () => _node!.HasMeta(meta),
+    };
+
+    static InspectorField Choice(string section, string name, string label, string tip, IReadOnlyList<string> values, string now, Action<string> chosen) => new(section, name, label, tip)
+        { Choices = [("", values)], Get = () => now, Set = value => chosen(value.AsString()) };
+
+    /// <summary>A text as a value to keep, or none for an empty one.</summary>
+    static Variant? Some(string? text) => string.IsNullOrEmpty(text) ? (Variant?)null : Variant.From(text);
+
+    /// <summary>Sets metadata of the node, or takes it off, as one step to undo.</summary>
+    void Keep(string action, (string Meta, Variant? Value) edit)
+    {
+        var node = _node!;
+        if (UndoRedo is null || edit.Value is null && !node.HasMeta(edit.Meta)) return;
+        UndoRedo.CreateAction($"{action}: {node.Name}", Godot.UndoRedo.MergeMode.Ends, node);
+        if (edit.Value is { } value) UndoRedo.AddDoMethod(node, GodotObject.MethodName.SetMeta, edit.Meta, value);
+        else UndoRedo.AddDoMethod(node, GodotObject.MethodName.RemoveMeta, edit.Meta);
+        if (node.HasMeta(edit.Meta)) UndoRedo.AddUndoMethod(node, GodotObject.MethodName.SetMeta, edit.Meta, node.GetMeta(edit.Meta));
+        else UndoRedo.AddUndoMethod(node, GodotObject.MethodName.RemoveMeta, edit.Meta);
+        UndoRedo.CommitAction();
+    }
+}

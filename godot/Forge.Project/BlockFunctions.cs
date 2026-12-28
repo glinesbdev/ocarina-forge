@@ -40,6 +40,7 @@ public static partial class Blocks
         ("actors", @"actors\.", "longshot/actors", true), ("world", @"world\.", "longshot/world", true),
         ("cutscenes", @"cutscenes\.", "./" + Cutscenes.Generated, false),
         ("talks", @"talks\.", "./" + OwnTalks.Generated, false), ("quests", @"quests\.", "./" + OwnQuests.Generated, false),
+        ("screens", @"screens\.", "./" + OwnScreens.Generated, false),
         ("areas", @"areas\.", "./" + TriggerAreas.Generated, false), ("kept", @"kept\.", "./" + KeptFlags.Generated, false),
         ("damageDealt", @"damageDealt\.", "longshot/rules", false), ("damageTaken", @"damageTaken\.", "longshot/rules", false),
     ];

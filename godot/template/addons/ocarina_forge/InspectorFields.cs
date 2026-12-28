@@ -23,6 +23,8 @@ internal sealed record InspectorField(string Section, string Name, string Label,
     public IReadOnlyList<(string Heading, IReadOnlyList<string> Values)>? Choices { get; init; }
     /// <summary>It names a flag, so the box offers them.</summary>
     public bool Flag { get; init; }
+    /// <summary>The names the box offers as one is typed, each with a remark. They are asked for each time, as the game's are read in the background.</summary>
+    public Func<IEnumerable<(string Name, string Note, bool Dim)>>? Names { get; init; }
     /// <summary>A remark, or a warning, in place of a property.</summary>
     public string Note { get; init; } = "";
     public bool Warning { get; init; }
@@ -191,7 +193,7 @@ internal abstract partial class FieldsPanel : VBoxContainer, ISerializationListe
     {
         bool fixedValue = field.Set is null;
         var editor = field.Choices is { } choices ? new ListProperty { Choices = choices }
-            : field.Flag ? new FlagProperty()
+            : field.Flag || field.Names is not null ? new NameProperty { Names = field.Names }
             : EditorInspector.InstantiatePropertyEditor(Settings, field.Type, field.Path, field.Hint, field.HintText,
                 (uint)PropertyUsageFlags.Editor);
         // Metadata that is new to a node has Godot build the whole Inspector again, in the middle of a drag too.
@@ -308,17 +310,21 @@ internal partial class ListProperty : EditorProperty
     public override void _SetReadOnly(bool readOnly) => _options.Disabled = readOnly;
 }
 
-/// <summary>The name of a flag, with the project's and the game's offered as it is typed.</summary>
+/// <summary>A name, with those there are offered as it is typed: the project's flags and the game's, or others.</summary>
 [Tool]
-internal partial class FlagProperty : EditorProperty
+internal partial class NameProperty : EditorProperty
 {
+    /// <summary>What is offered, or null for flags.</summary>
+    public Func<IEnumerable<(string Name, string Note, bool Dim)>>? Names { get; set; }
+
     readonly LineEdit _name = new() { PlaceholderText = "None" };
 
     public override void _EnterTree()
     {
         if (_name.GetParent() is not null) return;
         string project = ProjectSettings.GlobalizePath("res://");
-        FlagSuggest.Attach(_name, () => GameFlagNames.Bools(project), Keep);
+        if (Names is { } names) FlagSuggest.AttachNames(_name, "NameList", names, Keep);
+        else FlagSuggest.Attach(_name, () => GameFlagNames.Bools(project), Keep);
         _name.TextSubmitted += Submitted;
         _name.FocusExited += Keep;
         _name.FocusEntered += Request;
@@ -334,6 +340,7 @@ internal partial class FlagProperty : EditorProperty
         string project = ProjectSettings.GlobalizePath("res://");
         try { GameFlagNames.Request(project, ManifestStore.LoadRequest(project).Dump); }
         catch (InvalidOperationException) { }
+        GameNames.Request();
     }
 
     void Keep()

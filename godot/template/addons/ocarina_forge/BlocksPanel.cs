@@ -528,7 +528,7 @@ public partial class BlocksPanel : HSplitContainer
         more.AddThemeConstantOverride("separation", ForgeUi.Px(ForgeUi.Gap));
         bool full = Blocks.Tests(row.And).Count() >= Blocks.MostConditions;
         view.AddCondition = ForgeUi.Button(ForgeButtonKind.Secondary, "Add a condition", "Add",
-            "Also needs something to be true when the rule runs: a flag, the map, Link's age, hearts, rupees, magic, what he wears, an item he holds, where a quest of yours is, the trigger area he is in, the time of day, or a state of the world.", "AddCondition");
+            "Also needs something to be true when the rule runs: a flag, the map, Link's age, hearts, rupees, magic, what he wears, an item he holds, where a quest of yours is, whether a screen of yours is shown, the trigger area he is in, the time of day, or a state of the world.", "AddCondition");
         view.AddCondition.Disabled = full;
         view.AddGroup = ForgeUi.Button(ForgeButtonKind.Secondary, "Add an either / or", "Add",
             "A group that is true when any one of its conditions is (or, if you choose, when all of them are): (A or B).", "AddGroup");
@@ -736,6 +736,7 @@ public partial class BlocksPanel : HSplitContainer
                 lines.Add("Note: with no \"which animation\" condition, this runs at every animation it plays, its waiting too.");
             if (_rows[at].When.Kind is "cutscene" or "moment" && UnknownCutscene(_views[at].Arg.Text) is { } endsNote) lines.Add(endsNote);
             lines.AddRange(TalkNotes(typed ?? _rows[at]));
+            lines.AddRange(ScreenNotes(typed ?? _rows[at]));
             if (_rows[at].When.Kind == "moment")
             {
                 var moments = Cutscenes.Moments(_project, _rows[at].When.Arg).Select(item => item.Name).ToHashSet(StringComparer.Ordinal);

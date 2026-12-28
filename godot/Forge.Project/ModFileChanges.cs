@@ -158,6 +158,8 @@ public static class ModFileChanges
             project => Cutscenes.Read(project).Scenes.Count > 0 && Cutscenes.Refresh(project, needed: true)),
         new(TriggerAreas.Generated, "maps' trigger areas", "take the areas out of the maps",
             project => TriggerAreas.Read(project).Count > 0 && TriggerAreas.Refresh(project, needed: true)),
+        new(OwnScreens.Generated, "screens", "delete the scenes in ui",
+            project => OwnScreens.Read(project).Count > 0 && OwnScreens.Refresh(project, needed: true)),
         new(OwnTalks.Generated, "conversations", "delete the files in mod/talks",
             project => OwnTalks.Ids(project).Count > 0 && OwnTalkScript.Refresh(project, needed: true)),
         new(OwnQuests.Generated, "quests", "delete the files in mod/quests",

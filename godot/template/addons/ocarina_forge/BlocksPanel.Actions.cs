@@ -101,6 +101,7 @@ public partial class BlocksPanel : HSplitContainer
                 "cutscene" => CutsceneNames,
                 "talk" => StartableTalks,
                 "quest" => QuestNames,
+                "screen" => ScreenNames,
                 "worn" => () => BlockValues.WearableFor(use.Of).Select(entry => (entry.Name, entry.Note, false)),
                 _ => () => [],
             };
@@ -191,7 +192,7 @@ public partial class BlocksPanel : HSplitContainer
                 item.Number.TooltipText = $"A whole number from 1 to {Blocks.MostSpawned} (a mod has at most {Blocks.MostSpawned} actors it made at once).";
                 item.Number.Visible = action.Op.Length > 0;
             }
-            if (action.Kind == "sound") SetSound(item, action);
+            SetWays(item, action);
             item.ArgChoice.Visible = world;
             if (value?.Arg == ValueArg.Actor)
             {
@@ -280,8 +281,8 @@ public partial class BlocksPanel : HSplitContainer
             item.ArgChoice.ItemSelected += _ => Try(host.Commit);
             // (another target shows or hides the metres and makes the file optional: the card is drawn again)
             if (item.Which is { } whichChoice) { whichChoice.ItemSelected += _ => Try(() => host.Change(list => list)); whichChoice.FocusEntered += () => host.Focus(); }
-            // A flag's number box shows only for "to the number", a spawn's only with a limit, a sound's not to stop it: draw the card again when that changes.
-            if (value?.Arg == ValueArg.Flag || equips || action.Kind is "spawn" or "sound") item.Op.ItemSelected += _ => Try(() => host.Change(list => list));
+            // A flag's number box shows only for "to the number", a spawn's only with a limit, a sound's not to stop it, a screen's not to hide it: draw the card again when that changes.
+            if (value?.Arg == ValueArg.Flag || equips || action.Kind is "spawn" or "sound" or "screen") item.Op.ItemSelected += _ => Try(() => host.Change(list => list));
             else item.Op.ItemSelected += _ => Try(host.Commit);
             item.ArgChoice.FocusEntered += () => host.Focus();
             item.Op.FocusEntered += () => host.Focus();
@@ -358,7 +359,7 @@ public partial class BlocksPanel : HSplitContainer
                 then.Add(new BlockAction("run", Name: item.Name.Text.Trim(), Inputs: given is { Count: 0 } ? null : given));
                 continue;
             }
-            then.Add(new BlockAction(old[k].Kind, item.Text.Text, item.Name.Text.Trim(), item.Number.Text.Trim(), old[k].Kind == "sound" ? SoundWay(item) : ""));
+            then.Add(new BlockAction(old[k].Kind, item.Text.Text, item.Name.Text.Trim(), item.Number.Text.Trim(), WayOf(item, old[k].Kind)));
         }
         return then;
     }

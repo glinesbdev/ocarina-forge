@@ -1,0 +1,517 @@
+using Godot;
+using OcarinaForge.Project;
+
+namespace OcarinaForge.Generated;
+
+/// <summary>The metadata a screen's settings are kept in, on the nodes of its scene. (Godot's own Inspector leaves out names that begin with an underscore.)</summary>
+internal static class ScreenMeta
+{
+    public const string Kind = "_screen", ByRule = "_screen_by_rule", Always = "_screen_without_hud", Tab = "_screen_tab", After = "_screen_after",
+        Over = OwnScreens.OverMeta, Above = "_screen_above", Within = "_screen_within", Through = "_screen_through";
+
+    public const string While = "_screen_while", Unless = "_screen_unless", Shows = "_screen_shows", Item = "_screen_item", Closes = "_screen_closes";
+
+    public static string Text(Node node, string meta) => node.HasMeta(meta) ? node.GetMeta(meta).AsString().Trim() : "";
+    public static bool On(Node node, string meta) => node.HasMeta(meta) && node.GetMeta(meta).AsBool();
+    public static double Number(Node node, string meta, double usual) => node.HasMeta(meta) ? node.GetMeta(meta).AsDouble() : usual;
+
+    /// <summary>What a scene is as a screen, or null for one that is none: a part of others, or not Forge's to know.</summary>
+    public static string? KindOf(Node root) => Text(root, Kind) is { Length: > 0 } kind && OwnScreens.Kinds.Any(known => known.Kind == kind) ? kind : null;
+}
+
+/// <summary>
+/// Reads a scene of Control nodes as a screen of the mod's (<see cref="OwnScreen"/>). The scene is laid out once with the project's
+/// theme, and not with the editor's, which what is open in the 2D view would have here.
+/// </summary>
+internal static class ScreenReader
+{
+    /// <summary>The project's window, which a screen without a parent is laid out in.</summary>
+    static Vector2I Window => new(ProjectSettings.GetSetting("display/window/size/viewport_width", 1280).AsInt32(), ProjectSettings.GetSetting("display/window/size/viewport_height", 720).AsInt32());
+
+    /// <summary>A scene that is laid out, for as long as it is looked at.</summary>
+    sealed class Stage : IDisposable
+    {
+        readonly SubViewport _view = new() { RenderTargetUpdateMode = SubViewport.UpdateMode.Disabled, GuiDisableInput = true, ProcessMode = Node.ProcessModeEnum.Disabled };
+        public Node Root { get; }
+
+        public Stage(string scene)
+        {
+            using var packed = ResourceLoader.Load<PackedScene>(scene, "", ResourceLoader.CacheMode.IgnoreDeep) ?? throw new InvalidOperationException($"{scene} could not be opened.");
+            Root = packed.Instantiate();
+            _view.Size = Window;
+            // (what the project's theme does not say is as in the game, and not as in Godot's editor)
+            var usual = new Control { Theme = ThemeDB.GetDefaultTheme(), Size = Window };
+            var project = new Control { Size = Window };
+            if (ProjectSettings.GetSetting("gui/theme/custom", "").AsString() is { Length: > 0 } theme && ResourceLoader.Exists(theme)) project.Theme = ResourceLoader.Load(theme) as Theme;
+            _view.AddChild(usual);
+            usual.AddChild(project);
+            project.AddChild(Root);
+            ((SceneTree)Engine.GetMainLoop()).Root.AddChild(_view);
+            // (without it nothing has a size or a theme, and the screen would be kept as nothing)
+            if (!_view.IsInsideTree())
+            {
+                _view.Free();
+                throw new InvalidOperationException($"{scene} could not be laid out: Godot is still starting.");
+            }
+            // A text's height is known with its width, which it has from what it is in, and that grows with it.
+            for (int pass = 0; pass < 3; pass++) Sort(Root);
+        }
+
+        static void Sort(Node node)
+        {
+            if (node is Container container) container.Notification((int)Container.NotificationSortChildren);
+            foreach (var child in node.GetChildren()) Sort(child);
+        }
+
+        public void Dispose()
+        {
+            _view.GetParent()?.RemoveChild(_view);
+            _view.Free();
+        }
+    }
+
+    /// <summary>The screen a saved scene is, or null for a scene that is none.</summary>
+    /// <exception cref="InvalidOperationException">It cannot be opened, or its root is no Control.</exception>
+    public static OwnScreen? Read(string scene)
+    {
+        using var stage = new Stage(scene);
+        return Read(scene, stage.Root);
+    }
+
+    static OwnScreen? Read(string scene, Node root)
+    {
+        if (ScreenMeta.KindOf(root) is not { } kind) return null;
+        if (root is not Control control) throw new InvalidOperationException($"{scene} is left out: the topmost node of a screen is a Control, and this is a {root.GetClass()}.");
+        var motions = Motions(root);
+        return new OwnScreen(scene, kind, Made(control, root, motions), ScreenMeta.On(root, ScreenMeta.ByRule), !ScreenMeta.On(root, ScreenMeta.Always),
+            ScreenMeta.Text(root, ScreenMeta.Tab), ScreenMeta.Text(root, ScreenMeta.After) is { Length: > 0 } after ? after : "items", ScreenMeta.Text(root, ScreenMeta.Over),
+            ScreenMeta.Number(root, ScreenMeta.Above, 1.8), ScreenMeta.Number(root, ScreenMeta.Within, 20), ScreenMeta.On(root, ScreenMeta.Through));
+    }
+
+    /// <summary>What of a node of an open scene the game will not have, as the Inspector says it. Null for one that is not there at all.</summary>
+    public static List<string>? LeftOutOf(Node node)
+    {
+        if (node is not Control control) return node is AnimationPlayer player ? OfPlayer(player) : null;
+        if (!ScreenScript.Known.Contains(ClassOf(control))) return null;
+        return LeftOut(control);
+    }
+
+    // ---- a node ----
+
+    /// <summary>The class <see cref="ScreenScript"/> has for a node: a box or a flow is one of two there, and is one with a way it goes here.</summary>
+    public static string ClassOf(Control control) => control.GetClass() switch
+    {
+        "BoxContainer" => ((BoxContainer)control).Vertical ? "VBoxContainer" : "HBoxContainer",
+        "FlowContainer" => ((FlowContainer)control).Vertical ? "VFlowContainer" : "HFlowContainer",
+        "ReferenceRect" => "Control",
+        var name => name,
+    };
+
+    static ScreenNode Made(Control control, Node root, Dictionary<Node, (ScreenMotion? Enter, ScreenMotion? Exit)> motions)
+    {
+        string kind = ClassOf(control);
+        if (!ScreenScript.Known.Contains(kind)) return new ScreenNode { Name = control.Name, Class = kind };
+        var needs = control.GetCombinedMinimumSize();
+        var least = control.CustomMinimumSize;
+        var (enter, exit) = motions.GetValueOrDefault(control);
+        var tint = control.Modulate;
+        // (a node that comes out of nothing is as clear as it ends)
+        if (tint.A == 0 && enter?.Opacity is { } opacity) tint.A = opacity[1];
+        var children = control.GetChildren().Where(child => child is not (Control { Visible: false } or Node2D { Visible: false } or AnimationPlayer)).Select(child => child is Control inner
+            ? Made(inner, root, motions) : new ScreenNode { Name = child.Name, Class = child.GetClass() }).ToList();
+        var said = LeftOut(control);
+        if (exit is not null && control != root) said.Add("its exit: only the whole screen's topmost node can go with one");
+        var node = new ScreenNode
+        {
+            Name = control.Name, Class = kind,
+            Anchors = [control.AnchorLeft, control.AnchorTop, control.AnchorRight, control.AnchorBottom],
+            Offsets = [control.OffsetLeft, control.OffsetTop, control.OffsetRight, control.OffsetBottom],
+            Size = [control.Size.X, control.Size.Y], Needs = [needs.X, needs.Y], Least = [least.X, least.Y],
+            Grow = [(int)control.GrowHorizontal, (int)control.GrowVertical], Flags = [(int)control.SizeFlagsHorizontal, (int)control.SizeFlagsVertical], Ratio = control.SizeFlagsStretchRatio,
+            Tint = tint == Colors.White ? null : Colour(tint), OwnTint = control.SelfModulate == Colors.White ? null : Colour(control.SelfModulate), Clips = control.ClipContents,
+            While = Named(control, ScreenMeta.While), Unless = Named(control, ScreenMeta.Unless), Enter = enter, Exit = control == root ? exit : null,
+            LeftOut = said.Count > 0 ? said : null, Children = children.Count > 0 ? children : null,
+        };
+        return control switch
+        {
+            Label label => node with { Text = TextOf(label), Look = LookOf(label, "normal") },
+            Button button => ButtonOf(node, button),
+            TextureRect picture => node with { Picture = PictureOf(picture) },
+            ColorRect rect => node with { Look = new ScreenLook(Colour(rect.Color)) },
+            Panel => node with { Look = LookOf(control, "panel") },
+            ProgressBar bar => node with
+            {
+                Look = LookOf(bar, "background"), Bar = new ScreenBar(bar.MinValue, bar.MaxValue, bar.Value, LookOf(bar, "fill"), (int)bar.FillMode, bar.ShowPercentage, Named(bar, ScreenMeta.Shows)),
+                Text = new ScreenText("", bar.GetThemeFontSize("font_size"), Height(bar, bar.GetThemeFontSize("font_size")), Colour(bar.GetThemeColor("font_color")), 1, 1),
+            },
+            Separator => control.GetThemeStylebox("separator") is StyleBoxLine line ? node with { Line = line.Thickness, LineColor = Colour(line.Color) } : node with { Line = 1, LineColor = "#00000000" },
+            GridContainer grid => node with { Gaps = [grid.GetThemeConstant("h_separation"), grid.GetThemeConstant("v_separation")], Columns = grid.Columns },
+            FlowContainer flow => node with { Gaps = [flow.GetThemeConstant("h_separation"), flow.GetThemeConstant("v_separation")], Align = (int)flow.Alignment },
+            BoxContainer box => node with { Gaps = [box.GetThemeConstant("separation"), box.GetThemeConstant("separation")], Align = (int)box.Alignment },
+            MarginContainer margin => node with
+            {
+                Margins = [margin.GetThemeConstant("margin_left"), margin.GetThemeConstant("margin_top"), margin.GetThemeConstant("margin_right"), margin.GetThemeConstant("margin_bottom")],
+            },
+            PanelContainer => node with { Look = LookOf(control, "panel") },
+            ScrollContainer scroll => node with { Look = LookOf(control, "panel"), Sideways = Sideways(scroll) },
+            _ => node,
+        };
+    }
+
+    static bool Sideways(ScrollContainer scroll) => scroll.VerticalScrollMode == ScrollContainer.ScrollMode.Disabled && scroll.HorizontalScrollMode != ScrollContainer.ScrollMode.Disabled;
+
+    static string? Named(Node node, string meta) => ScreenMeta.Text(node, meta) is { Length: > 0 } name ? name : null;
+
+    static string Colour(Color colour) => "#" + (colour.A >= 1 ? colour.ToHtml(false) : colour.ToHtml());
+
+    // ---- texts ----
+
+    static float Height(Control control, int size) => control.GetThemeFont("font").GetHeight(size);
+
+    static ScreenText TextOf(Label label)
+    {
+        var settings = label.LabelSettings;
+        int size = settings?.FontSize ?? label.GetThemeFontSize("font_size");
+        float height = (settings?.Font ?? label.GetThemeFont("font")).GetHeight(size);
+        // (what is between two lines is above none that is alone)
+        if (label.GetLineCount() > 1) height += settings?.LineSpacing ?? label.GetThemeConstant("line_spacing");
+        return new ScreenText(label.Uppercase ? label.Text.ToUpperInvariant() : label.Text, size, height, Colour(settings?.FontColor ?? label.GetThemeColor("font_color")),
+            (int)label.HorizontalAlignment, (int)label.VerticalAlignment, label.AutowrapMode != TextServer.AutowrapMode.Off, Math.Max(label.MaxLinesVisible, 0));
+    }
+
+    static readonly (string State, string Look, string Ink)[] States =
+        [("hover", "hover", "font_hover_color"), ("focus", "focus", "font_focus_color"), ("press", "pressed", "font_pressed_color"), ("disabled", "disabled", "font_disabled_color")];
+
+    static ScreenNode ButtonOf(ScreenNode node, Button button)
+    {
+        int size = button.GetThemeFontSize("font_size");
+        var looks = new Dictionary<string, ScreenLook>();
+        var inks = new Dictionary<string, string>();
+        foreach (var (state, look, ink) in States)
+        {
+            if ((!button.Flat || state == "focus") && LookOf(button, look) is { } found) looks[state] = found;
+            inks[state] = Colour(button.GetThemeColor(ink));
+        }
+        // (a flat one keeps its padding, and draws nothing)
+        var normal = LookOf(button, "normal");
+        return node with
+        {
+            Look = button.Flat ? new ScreenLook(Padding: normal?.Padding) : normal, Looks = looks, Inks = inks, Closes = ScreenMeta.On(button, ScreenMeta.Closes), Disabled = button.Disabled,
+            Text = new ScreenText(button.Text, size, Height(button, size), Colour(button.GetThemeColor("font_color")), (int)button.Alignment, 1),
+        };
+    }
+
+    // ---- looks ----
+
+    static ScreenLook? LookOf(Control control, string name)
+    {
+        var box = control.GetThemeStylebox(name);
+        if (box is null) return null;
+        float[] padding = [box.GetMargin(Side.Left), box.GetMargin(Side.Top), box.GetMargin(Side.Right), box.GetMargin(Side.Bottom)];
+        bool pads = padding.Any(side => side > 0);
+        if (box is not StyleBoxFlat flat) return pads ? new ScreenLook(Padding: padding) : null;
+        float[] border = [flat.BorderWidthLeft, flat.BorderWidthTop, flat.BorderWidthRight, flat.BorderWidthBottom];
+        float[] radius = [flat.CornerRadiusTopLeft, flat.CornerRadiusTopRight, flat.CornerRadiusBottomRight, flat.CornerRadiusBottomLeft];
+        bool shadow = flat.ShadowSize > 0 && flat.ShadowColor.A > 0;
+        return new ScreenLook(flat.DrawCenter ? Colour(flat.BgColor) : null, border.Any(side => side > 0) ? border : null, border.Any(side => side > 0) ? Colour(flat.BorderColor) : null,
+            radius.Any(corner => corner > 0) ? radius : null, pads ? padding : null, shadow ? Colour(flat.ShadowColor) : null, shadow ? flat.ShadowSize : 0,
+            shadow ? flat.ShadowOffset.X : 0, shadow ? flat.ShadowOffset.Y : 0);
+    }
+
+    // ---- pictures ----
+
+    /// <summary>The file a texture is of, or its own place in the scene. One cut out of another is as the other is, when that is the game's.</summary>
+    static string PathOf(Texture2D texture) => texture is AtlasTexture { Atlas: { } whole } && OwnScreens.IsGames(PathOf(whole)) ? PathOf(whole) : texture.ResourcePath;
+
+    static ScreenPicture? PictureOf(TextureRect rect)
+    {
+        if (Named(rect, ScreenMeta.Item) is { } item) return new ScreenPicture(Item: item);
+        if (rect.Texture is not { } texture) return null;
+        var size = texture.GetSize();
+        return new ScreenPicture(PathOf(texture), size.X, size.Y, (int)rect.StretchMode);
+    }
+
+    /// <summary>The largest side a picture has in the mod: Longshot takes none that is larger.</summary>
+    const int Largest = 2048;
+
+    /// <summary>The pictures of the project's screens as PNG files, by the paths their scenes name them by.</summary>
+    public static Dictionary<string, byte[]> Pictures(IEnumerable<OwnScreen> screens, List<string> warnings)
+    {
+        var found = new Dictionary<string, byte[]>(StringComparer.Ordinal);
+        foreach (var screen in screens)
+        {
+            var wanted = OwnScreens.PicturesOf([screen]).Where(path => !found.ContainsKey(path)).ToList();
+            foreach (string path in wanted.Where(path => !path.Contains("::")))
+                Keep(path, FromFile(path));
+            if (!wanted.Any(path => path.Contains("::"))) continue;
+            // (one that is in no file of its own is only known with its scene)
+            using var packed = ResourceLoader.Load<PackedScene>(screen.Scene);
+            var root = packed?.Instantiate();
+            if (root is null) continue;
+            try
+            {
+                foreach (var rect in root.FindChildren("*", "TextureRect", true, false).Append(root).OfType<TextureRect>())
+                    if (rect.Texture is { } texture && wanted.Contains(texture.ResourcePath) && !found.ContainsKey(texture.ResourcePath)) Keep(texture.ResourcePath, texture.GetImage());
+            }
+            finally { root.Free(); }
+        }
+        return found;
+
+        void Keep(string path, Image? image)
+        {
+            if (image is null || image.IsEmpty())
+            {
+                warnings.Add($"The picture {path} could not be read, so the screens are without it.");
+                return;
+            }
+            if (image.IsCompressed()) image.Decompress();
+            int longest = Math.Max(image.GetWidth(), image.GetHeight());
+            if (longest > Largest) image.Resize(Math.Max(1, image.GetWidth() * Largest / longest), Math.Max(1, image.GetHeight() * Largest / longest), Image.Interpolation.Lanczos);
+            found[path] = image.SavePngToBuffer();
+        }
+    }
+
+    /// <summary>A picture as its author made it: what Godot imported of it may be smaller, and is not there in an export without a screen.</summary>
+    static Image? FromFile(string path)
+    {
+        if (path.GetExtension().ToLowerInvariant() is "png" or "jpg" or "jpeg" or "webp" or "bmp" or "tga" && Godot.FileAccess.FileExists(path))
+        {
+            var image = new Image();
+            byte[] data = Godot.FileAccess.GetFileAsBytes(path);
+            var read = path.GetExtension().ToLowerInvariant() switch
+            {
+                "png" => image.LoadPngFromBuffer(data), "webp" => image.LoadWebpFromBuffer(data), "bmp" => image.LoadBmpFromBuffer(data),
+                "tga" => image.LoadTgaFromBuffer(data), _ => image.LoadJpgFromBuffer(data),
+            };
+            if (read == Error.Ok) return image;
+        }
+        return ResourceLoader.Load<Texture2D>(path)?.GetImage();
+    }
+
+    // ---- what is not carried over ----
+
+    static List<string> LeftOut(Control control)
+    {
+        var said = new List<string>();
+        void If(bool there, string what) { if (there) said.Add(what); }
+        If(control.GetScript().As<Script>() is not null, "its script: the game runs none of Godot's");
+        If(control.Rotation != 0, "its rotation");
+        If(control.Scale != Vector2.One, "its scale: change its size instead");
+        If(control.Material is not null, "its material");
+        If(control.TopLevel, "Top Level");
+        If(control.ZIndex != 0, "its Z index: what is lower in the scene is in front");
+        switch (control)
+        {
+            case Label label:
+            {
+                var settings = label.LabelSettings;
+                If(Outline(settings?.OutlineSize ?? label.GetThemeConstant("outline_size"), settings?.OutlineColor ?? label.GetThemeColor("font_outline_color")), "its text's outline");
+                If((settings is null ? label.GetThemeColor("font_shadow_color") : settings.ShadowColor).A > 0 && (settings is null || settings.ShadowSize > 0), "its text's shadow");
+                If(settings?.Font is not null || label.HasThemeFontOverride("font"), "its font: the game's own is used");
+                If(label.VisibleCharacters >= 0, "Visible Characters");
+                Style("normal", "background");
+                break;
+            }
+            case Button button:
+                If(button.Icon is not null, "its icon: put a TextureRect in it instead");
+                If(Outline(button.GetThemeConstant("outline_size"), button.GetThemeColor("font_outline_color")), "its text's outline");
+                If(button.HasThemeFontOverride("font"), "its font: the game's own is used");
+                If(button.ToggleMode, "Toggle Mode");
+                foreach (var (_, look, _) in States) Style(look, $"look when {look}");
+                Style("normal", "background");
+                break;
+            case TextureRect rect:
+                If(rect.FlipH || rect.FlipV, "its flip");
+                If(rect.StretchMode == TextureRect.StretchModeEnum.Tile, "its tiling: the picture is stretched");
+                If(!rect.HasMeta(ScreenMeta.Item) && rect.Texture is { } texture && OwnScreens.IsGames(PathOf(texture)),
+                    "its picture: it was taken from your game, and a mod cannot carry that. Use a picture of your own, or \"The game's icon\"");
+                break;
+            case ProgressBar bar:
+                Style("background", "background");
+                Style("fill", "fill");
+                If(bar.Indeterminate, "Indeterminate");
+                break;
+            case Separator:
+                If(control.GetThemeStylebox("separator") is not (StyleBoxLine or StyleBoxEmpty), "its line's style: use a StyleBoxLine");
+                break;
+            case FlowContainer flow:
+                If(flow.ReverseFill, "Reverse Fill");
+                break;
+            case CenterContainer center:
+                If(center.UseTopLeft, "Use Top Left");
+                break;
+            case GridContainer grid:
+                If(grid.Columns > ScreenScript.MostColumns, $"its columns past {ScreenScript.MostColumns}");
+                break;
+            case Panel or PanelContainer or ScrollContainer:
+                Style("panel", "background");
+                break;
+        }
+        return said;
+
+        static bool Outline(int size, Color colour) => size > 0 && colour.A > 0;
+
+        void Style(string name, string what)
+        {
+            switch (control.GetThemeStylebox(name))
+            {
+                case null or StyleBoxEmpty: break;
+                case StyleBoxFlat flat:
+                    if (flat.Skew != Vector2.Zero) said.Add($"the skew of its {what}");
+                    if (flat.ExpandMarginLeft + flat.ExpandMarginTop + flat.ExpandMarginRight + flat.ExpandMarginBottom > 0 && flat.DrawCenter) said.Add($"the expand margins of its {what}");
+                    break;
+                default: said.Add($"its {what}: only a StyleBoxFlat is carried over"); break;
+            }
+        }
+    }
+
+    // ---- how it comes and goes ----
+
+    public const string EnterName = "enter", ExitName = "exit";
+
+    static Dictionary<Node, (ScreenMotion? Enter, ScreenMotion? Exit)> Motions(Node root)
+    {
+        var found = new Dictionary<Node, (ScreenMotion?, ScreenMotion?)>();
+        foreach (var player in root.FindChildren("*", "AnimationPlayer", true, false).OfType<AnimationPlayer>())
+        {
+            var from = player.GetNodeOrNull(player.RootNode);
+            if (from is null) continue;
+            foreach (string name in new[] { EnterName, ExitName })
+            {
+                if (!player.HasAnimation(name)) continue;
+                var animation = player.GetAnimation(name);
+                foreach (var group in Enumerable.Range(0, animation.GetTrackCount()).GroupBy(track => new NodePath(animation.TrackGetPath(track).GetConcatenatedNames())))
+                    if (from.GetNodeOrNull(group.Key) is Control control && Motion(control, animation, group, name == EnterName) is { } motion)
+                    {
+                        var (enter, exit) = found.GetValueOrDefault(control);
+                        found[control] = name == EnterName ? (motion, exit) : (enter, motion);
+                    }
+            }
+        }
+        return found;
+    }
+
+    /// <summary>A node's tracks as one movement: from the first key to the last.</summary>
+    static ScreenMotion? Motion(Control control, Animation animation, IEnumerable<int> tracks, bool enter)
+    {
+        double start = double.MaxValue, end = 0;
+        float[]? opacity = null, x = null, y = null, scale = null;
+        string easing = "linear";
+        foreach (int track in tracks)
+        {
+            int keys = animation.TrackGetKeyCount(track);
+            if (animation.TrackGetType(track) != Animation.TrackType.Value || keys < 2) continue;
+            Variant first = animation.TrackGetKeyValue(track, 0), last = animation.TrackGetKeyValue(track, keys - 1);
+            switch (animation.TrackGetPath(track).GetConcatenatedSubNames())
+            {
+                case "modulate": opacity = Of(first.AsColor().A, last.AsColor().A); break;
+                case "modulate:a": opacity = Of(first.AsSingle(), last.AsSingle()); break;
+                case "position": (x, y) = (Moved(first.AsVector2().X, last.AsVector2().X), Moved(first.AsVector2().Y, last.AsVector2().Y)); break;
+                case "position:x": x = Moved(first.AsSingle(), last.AsSingle()); break;
+                case "position:y": y = Moved(first.AsSingle(), last.AsSingle()); break;
+                case "scale": scale = [first.AsVector2().X, last.AsVector2().X]; break;
+                case "scale:x" or "scale:y": scale ??= [first.AsSingle(), last.AsSingle()]; break;
+                default: continue;
+            }
+            if (animation.TrackGetKeyTime(track, 0) < start)
+            {
+                start = animation.TrackGetKeyTime(track, 0);
+                easing = animation.TrackGetKeyTransition(track, 0) switch { 1 => "linear", > 1 => "ease-in", > 0 => "ease-out", < 0 => "ease-in-out", _ => "linear" };
+            }
+            end = Math.Max(end, animation.TrackGetKeyTime(track, keys - 1));
+        }
+        return opacity is null && x is null && y is null && scale is null ? null : new ScreenMotion(end - start, start, easing, opacity, x, y, scale);
+
+        // What a node ends at as it comes, and starts from as it goes, is where the scene has it.
+        float[] Moved(float from, float to) => enter ? [from - to, 0] : [0, to - from];
+        float[] Of(float from, float to)
+        {
+            float rest = enter ? to : from;
+            return control.Modulate.A == 0 || rest <= 0 ? [from, to] : [from / rest, to / rest];
+        }
+    }
+
+    /// <summary>What of a scene's animations the game will not have.</summary>
+    static List<string> OfPlayer(AnimationPlayer player)
+    {
+        var said = new List<string>();
+        foreach (string name in player.GetAnimationList())
+        {
+            if (name is not (EnterName or ExitName))
+            {
+                if (name != "RESET") said.Add($"\"{name}\": only \"{EnterName}\" and \"{ExitName}\" are played");
+                continue;
+            }
+            var animation = player.GetAnimation(name);
+            for (int track = 0; track < animation.GetTrackCount(); track++)
+            {
+                string path = animation.TrackGetPath(track).GetConcatenatedSubNames();
+                if (animation.TrackGetType(track) != Animation.TrackType.Value || path is not ("modulate" or "modulate:a" or "position" or "position:x" or "position:y" or "scale" or "scale:x" or "scale:y"))
+                    said.Add($"\"{name}\", the track {animation.TrackGetPath(track)}: only modulate, position and scale move");
+                else if (animation.TrackGetKeyCount(track) > 2) said.Add($"\"{name}\", the track {animation.TrackGetPath(track)}: only its first and its last key count");
+            }
+        }
+        return said;
+    }
+
+    // ---- when ----
+
+    static string Project => ProjectSettings.GlobalizePath("res://");
+
+    /// <summary>A scene was saved: it goes in the list, if it is a screen or was one, and so do those it is a part of.</summary>
+    public static void Saved(string path)
+    {
+        if (!path.StartsWith($"res://{OwnScreens.Folder}/", StringComparison.Ordinal)) return;
+        try
+        {
+            var kept = OwnScreens.Read(Project).Select(screen => screen.Scene).ToList();
+            // (a scene that shows this one says so in its file)
+            var with = kept.Where(scene => scene != path && File.Exists(ProjectPaths.Disk(Project, scene)) && File.ReadAllText(ProjectPaths.Disk(Project, scene)).Contains($"\"{path}\"", StringComparison.Ordinal));
+            foreach (string scene in with.Prepend(path).ToList())
+                foreach (string said in Put(scene, kept.Contains(scene))) GD.PushWarning(said);
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or IOException or UnauthorizedAccessException)
+        {
+            GD.PushWarning($"The screen {path} is not kept: {ex.Message}");
+        }
+    }
+
+    static List<string> Put(string scene, bool kept)
+    {
+        var screen = Read(scene);
+        return screen is null && !kept ? [] : OwnScreens.Put(Project, scene, screen);
+    }
+
+    /// <summary>Brings the list up to date with the saved scenes, for an export: one may have been changed outside the editor.</summary>
+    public static void Refresh(string projectDir, List<string> warnings)
+    {
+        try
+        {
+            var kept = OwnScreens.Read(projectDir).Select(screen => screen.Scene).ToList();
+            var scenes = OwnScreens.Scenes(projectDir);
+            foreach (string scene in kept.Except(scenes, StringComparer.Ordinal).ToList()) warnings.AddRange(OwnScreens.Put(projectDir, scene, null));
+            foreach (string scene in scenes)
+                try { warnings.AddRange(Put(scene, kept.Contains(scene))); }
+                catch (InvalidOperationException ex) { warnings.Add(ex.Message); }
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or IOException or UnauthorizedAccessException)
+        {
+            warnings.Add($"The mod's screens are as they were last kept: {ex.Message}");
+        }
+    }
+}
+
+/// <summary>The pictures of the mod's own screens (<see cref="OwnScreens"/>).</summary>
+internal sealed class ScreenPicturesPart : IModPart
+{
+    static List<OwnScreen> Screens(string projectDir)
+    {
+        try { return OwnScreens.Read(projectDir); }
+        catch (InvalidOperationException) { return []; }
+    }
+    public bool Any(string projectDir) => OwnScreens.PicturesOf(Screens(projectDir)).Count > 0;
+    public void Add(ModBuild mod)
+    {
+        foreach (var (path, data) in ScreenReader.Pictures(Screens(mod.ProjectDir), mod.Warnings)) mod.Files.Add((OwnScreens.PictureFile(path), data));
+    }
+}

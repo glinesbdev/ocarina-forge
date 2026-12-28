@@ -15,6 +15,10 @@ internal partial class ModFileMoves : Node
 
     readonly List<(string From, string To)> _moved = [];
     readonly List<string> _gone = [];
+
+    /// <summary>The scenes of the mod's own screens, whose names are their files' (<c>res://</c>).</summary>
+    readonly List<(string From, string To)> _screens = [];
+    readonly List<string> _screensGone = [];
     readonly ConfirmationDialog _ask = new() { Name = "ModFilesMoved", DialogAutowrap = true };
     Dictionary<string, string> _back = [];
     bool _waiting;
@@ -42,6 +46,11 @@ internal partial class ModFileMoves : Node
     /// <summary>A file was renamed or moved. Those of a folder come one by one.</summary>
     void Moved(string from, string to)
     {
+        if (IsScreen(from) || IsScreen(to))
+        {
+            _screens.Add((from, to));
+            Later();
+        }
         if (ModFiles.Of(from) is null && ModFiles.Of(to) is null && !InMod(from)) return;
         foreach (var user in ModFileWatch.Users(this)) user.ModFileMoved(from, to);
         if (s_former.Remove(from, out var was) && was != to) s_former[to] = was;
@@ -51,6 +60,11 @@ internal partial class ModFileMoves : Node
 
     void Removed(string file)
     {
+        if (IsScreen(file))
+        {
+            _screensGone.Add(file);
+            Later();
+        }
         if (ModFiles.Of(file) is null && !InMod(file)) return;
         foreach (var user in ModFileWatch.Users(this)) user.ModFileRemoved(file);
         _gone.Add(Below(file));
@@ -60,6 +74,11 @@ internal partial class ModFileMoves : Node
     void RemovedFolder(string folder)
     {
         folder = folder.TrimEnd('/') + "/";
+        if (folder == $"res://{OwnScreens.Folder}/")
+        {
+            _screensGone.Add(folder);
+            Later();
+        }
         if (!InMod(folder) && !folder.StartsWith($"res://{OwnItems.Folder}/", StringComparison.Ordinal)) return;
         foreach (var user in ModFileWatch.Users(this)) user.ModFileRemoved(folder);
         _gone.Add(Below(folder));
@@ -67,6 +86,7 @@ internal partial class ModFileMoves : Node
     }
 
     static bool InMod(string path) => path.StartsWith($"res://{ModOverlay.Folder}/", StringComparison.Ordinal);
+    static bool IsScreen(string path) => path.StartsWith($"res://{OwnScreens.Folder}/", StringComparison.Ordinal) && path.EndsWith(".tscn", StringComparison.Ordinal);
     static string Below(string path) => path["res://".Length..];
 
     /// <summary>Once for all that is moved in one go, after the dock has done it.</summary>
@@ -82,10 +102,22 @@ internal partial class ModFileMoves : Node
         _waiting = false;
         string project = ProjectSettings.GlobalizePath("res://");
         var (moved, gone) = (_moved.ToList(), _gone.ToList());
+        var (screens, screensGone) = (_screens.ToList(), _screensGone.ToList());
         _moved.Clear();
         _gone.Clear();
+        _screens.Clear();
+        _screensGone.Clear();
         try
         {
+            if (screens.Count > 0)
+            {
+                foreach (string said in OwnScreens.Moved(project, screens, out bool wrong)) Toast(said, wrong ? EditorToaster.Severity.Warning : EditorToaster.Severity.Info);
+                // (one that comes from elsewhere, or whose name could be no screen's)
+                var kept = OwnScreens.Read(project).Select(screen => screen.Scene).ToHashSet(StringComparer.Ordinal);
+                foreach (var (_, to) in screens.Where(item => OwnScreens.NameOf(item.To) is not null && !kept.Contains(item.To))) ScreenReader.Saved(to);
+            }
+            if (screensGone.Count > 0)
+                foreach (string said in OwnScreens.Deleted(project, screensGone)) Toast(said, EditorToaster.Severity.Warning);
             if (moved.Count > 0)
             {
                 var open = OwnItemFiles.OpenScenes();
