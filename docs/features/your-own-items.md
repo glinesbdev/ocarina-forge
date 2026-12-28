@@ -64,6 +64,7 @@ The rows below it say when it is shown there, and warn when it may never be; the
 - **It shares the square** of the item it is made from, or of another on the same page.
   The square shows the first of its items that Link has and can use at his age, and the game's come first: while Link has both, the square and the button show the game's.
   Of several items of yours in one square it shows one at a time.
+  Your icon is in the square, whose shape is the game's, and your name and description beside it, but the model over them is that of the item whose square it is (seen in the game 2026-12-27: Din's Fire's crystal over an item made from the light arrow).
 - **The ages are the square's.**
   That of the boomerang, the Deku Stick or the Magic Beans is young Link's only, that of the hammer, the Hookshot or the Gerudo's token grown-up Link's only.
   The list puts the squares of either age first.

@@ -18,8 +18,12 @@ The + menu's pages and Quick Select Items ask the same function, for `CollectArr
 - Quick Select Items leaves out what `AssignableItem` says is the bow or an arrow (`Bow`, `FireArrow`, `IceArrow`, `LightArrow`) unless Link has the game's own one of that value.
   A copy of an arrow has the same value, so in a square of its own it is not shown before he has the game's.
 
-A copy of the light arrow that young Link bought was not in the arrow's square (seen 2026-12-27).
+A copy of the light arrow that young Link bought was not in the arrow's square, and was in Din's Fire's with its own icon, name and description (both seen 2026-12-27).
 The rest is read from the code only.
+
+**The model at the right of the page** is the one `PouchActorShort` of the entry names, such as `Pouch_DinFire`.
+Longshot's `slot` copies the entry of the item whose square it is, so the model is that item's.
+With `slot: { id }` it copies the one of the item yours is made from.
 
 **What it gives** is `PouchActor` in its `PouchContent` component.
 Only some items name themselves there, the boomerang among them: a copy that keeps it gives the game's item.
