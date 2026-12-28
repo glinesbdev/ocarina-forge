@@ -65,6 +65,6 @@ In `GameDataList` the struct `Shop_SoldNum` has a member for each of 13 shopkeep
 That one has eight members, `0` to `7`, each an `Int` (`ResetTypeValue` 2, `SaveFileIndex` 0).
 So a shopkeeper of a name of its own has no count unless a mod adds one.
 Longshot's flag op `item` does: with the game's shopkeeper as `from`, `Shop_SoldNum` gets a member of the new name with eight counters like the game's (tried on the game's own file, outside the game, for all 13).
-Whether the game then counts for that shopkeeper is not seen yet.
-It stays when the goods are others, so with a stock, what is put in the place of something Link bought can be sold out from the start.
+The game then counts for that shopkeeper, apart from the one it is made from (a copy of the Kokiri one, seen 2026-12-27; not looked at after a load).
+The count stays when the goods are others, so with a stock, what is put in the place of something Link bought can be sold out from the start.
 That it is compared with `StockNum` is how the numbers read, and was not looked for in the game's code.

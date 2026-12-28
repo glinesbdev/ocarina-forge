@@ -320,6 +320,9 @@ public static class ShopExport
 /// <summary>The part of an export the changed shops are. The items they sell are in the module before them (<see cref="OwnItemPart"/>).</summary>
 sealed class ShopPart : IModPart
 {
+    /// <summary>The items a copy of was seen to be sold in the game.</summary>
+    static readonly string[] SeenSold = ["Item_Boomerang", "Item_Arrow_Light"];
+
     public string NeedsContentAs => $"Your shops ({ModOverlay.Folder}/{Shops.Folder})";
     public bool Any(string projectDir) => Shops.All(projectDir).Count > 0;
     public bool Any(ModBuild mod) => mod.OwnShops.Count > 0 || Any(mod.ProjectDir);
@@ -346,12 +349,12 @@ sealed class ShopPart : IModPart
             mod.Warnings.Add($"The shops of {whose} are shops of their own: their goods, their prices and how many Link bought are apart from the game's shops. For this the mod changes what the game "
                 + "saves, so Longshot keeps the saves made with this mod in a folder of their own: the game starts without the saves made before, and has them again without the mod."
                 + (maps.Count > 0 ? $" Choose \"{ShopExport.SharedChoice}\" under Shop in the Inspector for a shopkeeper you added if you do not want that." : "")
-                + $" It needs a Longshot that has {OwnShops.Feature}: with an older one nothing counts what Link bought there. Preview: not seen in the game yet.");
+                + $" It needs a Longshot that has {OwnShops.Feature}: with an older one nothing counts what Link bought there.");
         }
         if (plan.Shops.Count > 0) mod.Warnings.Add("Your shops: how many of each of the goods Link bought is in the player's save, by its place on the shelf. With a stock you give, "
             + "goods he bought before can be sold out in an old save.");
-        if (plan.Offers.Where(offer => offer.Donor != "Item_Boomerang" || !offer.Own).Select(offer => offer.Name).ToList() is { Count: > 0 } unseen)
-            mod.Warnings.Add($"Preview: {string.Join(", ", unseen)} for sale: only an item of your own made from Item_Boomerang was seen to be sold in the game so far.");
+        if (plan.Offers.Where(offer => !SeenSold.Contains(offer.Donor) || !offer.Own).Select(offer => offer.Name).ToList() is { Count: > 0 } unseen)
+            mod.Warnings.Add($"Preview: {string.Join(", ", unseen)} for sale: only items of your own made from {string.Join(" and ", SeenSold)} were seen to be sold in the game so far.");
         var changed = plan.Shelves.Select(shelf => shelf.Bank).ToHashSet(StringComparer.Ordinal);
         foreach (var map in mod.Dump.NewMaps.Where(map => mod.Dump.NewMapBanks(map).Any(bank => mod.Dump.NewMapSourceOf(bank) is { } from && changed.Contains(from.Source))))
             mod.Warnings.Add($"Your new map {map.Name} has a shop with other goods now, but its shelves still show the game's.");

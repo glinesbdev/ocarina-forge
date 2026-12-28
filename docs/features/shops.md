@@ -4,8 +4,9 @@ What a shopkeeper sells, what it costs and how many there are, changed in the In
 
 **What was seen in the game** (2026-12-25 to 2026-12-27, Longshot nightly-1947), in the Kokiri shop: [items of your own](your-own-items.md) on a shelf, with a price and a stock that sells out and stays so after a load, words of your own at a sale, and another price for the game's Deku Shield.
 So is a copy of that shop, with its shopkeeper and goods, in a new map of one's own (2026-12-27).
+So is [a shop of your own](#shops-of-your-own) there, made from the Kokiri one (2026-12-27): it sells other goods than the forest's, and what Link buys in it is not counted in the forest's.
 Link cannot buy an item of yours that he has and does not count, such as one made from the boomerang: the shop says that he has no room for it.
-**Preview:** the rest is not seen in the game yet: [shops of your own](#shops-of-your-own), which so far passed Longshot's own check only, other goods of the game's on a shelf, an item no shop of the game sells, and any other of the game's shops.
+**Preview:** the rest is not seen in the game yet: whether a shop of your own that is sold out stays so after a load, one made from another shop than the Kokiri one, other goods of the game's on a shelf, an item no shop of the game sells, and any other of the game's shops.
 
 ## Changing what is sold
 
