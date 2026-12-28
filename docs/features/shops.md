@@ -3,8 +3,9 @@
 What a shopkeeper of the game sells, what it costs and how many there are, changed in the Inspector.
 
 **What was seen in the game** (2026-12-25 to 2026-12-27, Longshot nightly-1947), in the Kokiri shop: [items of your own](your-own-items.md) on a shelf, with a price and a stock that sells out and stays so after a load, words of your own at a sale, and another price for the game's Deku Shield.
+So is a copy of that shop, with its shopkeeper and goods, in a new map of one's own (2026-12-27).
 Link cannot buy an item of yours that he has and does not count, such as one made from the boomerang: the shop says that he has no room for it.
-**Preview:** the rest is not seen in the game yet: other goods of the game's on a shelf, an item no shop of the game sells, and any other shop.
+**Preview:** the rest is not seen in the game yet: other goods of the game's on a shelf, an item no shop of the game sells, and any other of the game's shops.
 
 ## Changing one
 
@@ -25,6 +26,8 @@ The changes are in `mod/shops/<shop>.json`, which has the same rows when you sel
 A shop with no change left has no file.
 
 - **The change is the shop's**, not the placement's: it is in every map, and at both ages where the shopkeeper is the same.
+- **A copy of the shopkeeper in another map is the same shop**: it has the same goods, and what Link buys at one is sold out at the other too (seen 2026-12-27).
+  Forge has no way yet to make it a shop of its own.
 - **The number of goods stays**: there are as many as shelves in the map.
 - **Some shops have a second list** for before a point of the story, such as the Kokiri shop before the Great Deku Tree.
   A button gives that one the same changes.

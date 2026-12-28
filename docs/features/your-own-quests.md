@@ -124,6 +124,7 @@ A game begun before the mod was there stays where it is, if it has been played f
 - **Outside the game** (December 2026): a quest of three steps and a conversation that begins, moves and ends it were exported from a project with the game's data, accepted by `mod check` of nightly-1947, and compared with the mod above.
 - The script was run against a made-up game: a save and a load at each step, a load of an older save, a finished quest, and a game that does not move it.
 - **In the game** (owner, 2026-12-27, nightly-1947), with a mod made in Forge: two small quests from their first step to the end, each on a row of its own in the log and with nothing over one another on the tapestry; moved by conversations and by rules in Blocks; an actor there from a step on; and a load at a step in between, after which the rule of that step does not run again.
+- **In one small adventure made by hand in Forge** (the same day): a quest moved by a conversation, by rules in Blocks, and to its end by a moment of a cutscene.
 - A new game that starts elsewhere (the same day): a start point in Kokiri Forest, with a mod that skips the opening's scenes; an older save stayed where it was.
 - **Preview, not seen in the game:** a quest of the story's kind, one that a script of your own moves, a new game that starts in another map, and one after the whole opening.
 

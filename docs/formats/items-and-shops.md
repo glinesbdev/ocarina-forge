@@ -59,5 +59,11 @@ What stands on the shelf is that placement's actor, and what is bought is the li
 **What Link has already** the shop does not sell him again when it is a thing he does not count: it says that he has no room for it (a mod's copy of `Item_Boomerang`, seen 2026-12-27).
 
 **In the save**, `Shop_SoldNum.<shopkeeper>.<number>` counts what was bought of each shelf.
+The shopkeeper there is the actor, not the list of goods: the Kokiri one for a child and for an adult have one list and a count each.
+Every placement of that actor, in any map, has the same count (a copy of the Kokiri shop in a new map, seen 2026-12-27).
+In `GameDataList` the struct `Shop_SoldNum` has a member for each of 13 shopkeepers, named as the actor, whose value is a struct of its own, `Shop_SoldNum.<shopkeeper>`.
+That one has eight members, `0` to `7`, each an `Int` (`ResetTypeValue` 2, `SaveFileIndex` 0).
+So a shopkeeper of a name of its own has no count unless a mod adds one.
+Longshot's flag op `item` copies a member of a struct and, by its docs, the members of a struct in it: not tried for shops.
 It stays when the goods are others, so with a stock, what is put in the place of something Link bought can be sold out from the start.
 That it is compared with `StockNum` is how the numbers read, and was not looked for in the game's code.

@@ -7,6 +7,7 @@ As the scene is saved, it is written for the mod.
 It is a plugin of its own, `addons/ocarina_forge_cutscenes`, as a plugin has one tab.
 
 **Seen in the game** (owner, 2026-12-24, nightly-1759): the camera, cuts, and lines in the game's own text box, and, made on the Animation panel, a cutscene with Link put at a place and a character turning to him while lines are said, Link moving, a sound of the game's, a camera that goes and turns with a character, and shots of different fields of view.
+Seen on 2026-12-27 (nightly-1947): a cutscene in a new map of one's own, started by a rule in Blocks, with a moment that another rule answers.
 **Preview** (never seen in the game): everything else a timeline can do, the [live values](#live-values-in-a-cutscene) but for turning to `{link_position}`, the mod's own box in a game not restarted, cutscenes without lines, and stopping one.
 
 - **Starting one.**
