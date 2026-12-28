@@ -135,6 +135,13 @@ public static partial class Blocks
     static bool NamesOne(string projectDir, string kind, string name) => File.Exists(Path(projectDir)) && Read(projectDir) is var kept
         && !Same(kept, WithNames(kept, kind, new Dictionary<string, string> { [name] = name + "?" }));
 
+    /// <summary>Whether the mod's blocks name one of the game's actors. Blocks that cannot be read name none: their own editor says so.</summary>
+    internal static bool NamesActor(string projectDir, string actor)
+    {
+        try { return NamesOne(projectDir, "actor", actor); }
+        catch (InvalidOperationException) { return false; }
+    }
+
     static bool Same(BlockFile one, BlockFile other) =>
         Serialize(one.Rows, one.AllRules, one.AllTunings) == Serialize(other.Rows, other.AllRules, other.AllTunings);
 

@@ -10,8 +10,13 @@ namespace OcarinaForge.Project;
 /// <param name="From">The flag that puts it on sale, or empty.</param>
 /// <param name="Until">The flag that ends the sale, or empty.</param>
 /// <param name="Keys">What the game's entry says, which a patch sets; what it does not say is added.</param>
-/// <param name="Reduced">The price goes down with a flag of the story.</param>
-public sealed record ShopGoods(int Number, string Offer, int Price, int Offset, int? Stock, string From, string Until, IReadOnlySet<string> Keys, bool Reduced);
+/// <param name="Reductions">What the story takes off the price, with the flag of each.</param>
+public sealed record ShopGoods(int Number, string Offer, int Price, int Offset, int? Stock, string From, string Until, IReadOnlySet<string> Keys,
+    IReadOnlyList<(string Flag, int Offset)> Reductions)
+{
+    /// <summary>The price goes down with a flag of the story.</summary>
+    public bool Reduced => Reductions.Count > 0;
+}
 
 /// <summary>Where one of a shop's goods stands: a placement of its offer.</summary>
 public sealed record ShopShelf(string Bank, ulong Hash, string Offer, int Number, string Keeper);
@@ -66,7 +71,8 @@ public static class ShopFacter
             goods.Add(new ShopGoods(goods.Count, offer, PriceOf(dump, offer) + offset, offset,
                 entry.ContainsKey("StockNum") ? OwnItemFacter.Whole(entry["StockNum"]) : null,
                 Flag("IsCheckReleaseGameData", "ReleaseGameData"), Flag("IsCheckSoldOutGameData", "SoldOutGameData"), entry.Keys.ToHashSet(StringComparer.Ordinal),
-                entry.GetValueOrDefault("ConditionalPriceOffsetList") is List<object?> { Count: > 0 }));
+                [.. (entry.GetValueOrDefault("ConditionalPriceOffsetList") as List<object?> ?? []).OfType<Dictionary<string, object?>>()
+                    .Select(off => (off.GetValueOrDefault("GameDataFlag") as string ?? "", OwnItemFacter.Whole(off.GetValueOrDefault("PriceOffset"))))]));
         }
         string? problem = goods.Count == 0 ? "it has no goods"
             : goods.All(good => good.Offer.StartsWith("Shop_Mask_", StringComparison.Ordinal)) ? "its masks are lent for the story, which counts them" : null;

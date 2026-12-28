@@ -57,6 +57,7 @@ A row is there only when the actor it is made from has a value for it that a cop
 | **Pictures** | A PNG of yours for each colour picture of its model, and **Paint over the game's picture** |
 | **Holds** | **Right hand** and **Left hand**, for characters whose model has them |
 | **Conversation** | **Says**: a conversation of your mod, in place of all it says in the game |
+| **Shop** and **Goods** | For one made from a shopkeeper: [what it sells](shops.md#shops-of-your-own), apart from the game's shops |
 
 - **Name** is there for characters and enemies whose name the player can read, and is the same in every language.
 - **Health** and **Attack power** are there for those that have them in the game.
@@ -108,7 +109,7 @@ What happens after one is defeated is as with the game's: [no setting of a place
 }
 ```
 
-Other keys: `talk`, `range`, `right` and `left` (what it holds), and `look.skin` with a picture's file by its texture.
+Other keys: `talk`, `range`, `right` and `left` (what it holds), `goods` ([a shop's](shops.md#files-and-code)), and `look.skin` with a picture's file by its texture.
 
 Code: `Forge.Project/OwnActors.cs` (the folder and its file), `OwnActorFacts.cs` (what a game's actor has to change), `OwnActorEdits.cs`, `OwnActorExport.cs`, `OwnActorPlaces.cs` (who places it); add-on `OwnActorMaker.cs`, `OwnActorInspector.cs`, `OwnActorFiles.cs`.
 Tests: `OwnActorExportTests.cs`, `OwnActorPlacesTests.cs` and, with Godot, `OwnActorEditorTests.cs`.

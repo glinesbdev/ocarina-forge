@@ -159,8 +159,8 @@ public sealed class OwnItemExportTests : IDisposable
         Assert.Contains($"path: \"GoodsList/1/Actor\", value: \"Work/Actor/{Nuts}.engine__actor__ActorParam.gyml\"", module);
         // The other goods' own price: what this shop added to the old ones' goes.
         Assert.Contains("path: \"GoodsList/1/PriceOffset\", value: 0 }", module);
-        Assert.Contains($"shopChange({{ file: \"{Bank}\", placement: \"0x101\", actor: \"{Nuts}\" }});", module);
-        Assert.DoesNotContain("0x201", module);
+        Assert.Contains($"shopChange({{ file: \"{Bank}\", placement: \"0x0000000000000101\", actor: \"{Nuts}\" }});", module);
+        Assert.DoesNotContain("201\"", module);
         Assert.DoesNotContain("shopActor", module);
         // A shelf that is not in the map with the mod cannot be named: that would end all of the mod's content.
         Assert.DoesNotContain("shopChange", ShopExport.Module(_dump, Plan(), Mod, (_, hash) => hash == Shelf + 1));
@@ -221,7 +221,7 @@ public sealed class OwnItemExportTests : IDisposable
             new(0x501, Dear, Zero, Zero, Zero, Parameters: new Dictionary<string, object?> { ["ShopItemIndex"] = 1 }),
             new(0x502, Dear, Zero, Zero, Zero, Parameters: new Dictionary<string, object?> { ["ShopItemIndex"] = 1 }),
         };
-        ShopExport.Place(_dump, Plan(), new Dictionary<string, List<PlacementAddition>> { [Bank] = placed });
+        ShopExport.Place(_dump, Plan(), Mod, new Dictionary<string, List<PlacementAddition>> { [Bank] = placed });
         Assert.Equal([Keeper, Nuts, Dear], placed.Select(added => added.Gyaml));
     }
 

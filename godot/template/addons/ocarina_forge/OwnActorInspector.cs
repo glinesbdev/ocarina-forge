@@ -85,6 +85,7 @@ public partial class ActorSettings
         AddLook(fields, own, edits, dump);
         if (facts.Person) AddHands(fields, own, facts, edits, dump);
         if (facts.Schedules is not null) AddTalk(fields, own);
+        if (OwnShops.Like(dump, own.From) is { } shop) AddShop(fields, shop, Shops.OfActor(own.Id, shop.Id), null);
         for (int at = 0; at < notes.Count; at++) fields.Add(Note(Yours, $"unread_{at}", notes[at], warning: true));
         fields.Add(Note(Yours, "place", "Drag its scene from FileSystem into a map to place it."));
 
@@ -300,7 +301,7 @@ public partial class ActorSettings
             fields.Add(new InspectorField(About, "make_own", "Make my own from this…",
                 "Makes an actor of your own that begins as a copy of this one, with a name, health, look and more of its own.")
             {
-                Press = _ => OwnActorDialog.Open(First.Gyaml, _maps.Dump, UndoRedo, First.Node as Node3D),
+                Press = _ => OwnActorDialog.Open(First.Gyaml, _maps.Dump, UndoRedo, First.Node as Node3D, ShopOf(First)?.Shop),
             });
         AddRefused(fields, About);
     }

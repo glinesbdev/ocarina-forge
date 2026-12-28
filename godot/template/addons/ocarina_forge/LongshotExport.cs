@@ -181,7 +181,9 @@ internal static class LongshotExport
         // An own actor was one of the game's until here, for all that is done for its kind.
         OwnActorExport.Rename(additions, ownPlaced, named);
         ownItems.Rename(additions, changes.Banks, noContent, warnings);
-        if (noContent is null) ShopExport.Place(dump, ShopExport.Plan(dump, projectDir, named, items, null), additions);
+        // A shopkeeper added to a map keeps a shop of its own, as an actor of the mod's own.
+        var ownShops = OwnShops.Take(dump, projectDir, named, ownActors.Values, additions, OwnShops.WhyNot(dump, overlay.Manifest.OwnRead, noContent), warnings);
+        if (noContent is null) ShopExport.Place(dump, ShopExport.Plan(dump, projectDir, named, items, null, ownShops), named, additions);
         if (format == LongshotManifest.Toml) files.AddRange(LongRails.Take(changes.Banks, request.RomFsFiles, warnings));
         if (request.RomFsFiles)
         {
@@ -215,7 +217,7 @@ internal static class LongshotExport
         // What else the project puts in the mod, a part a feature (ModParts): looks, clips, the game's cutscenes.
         var mod = new ModBuild(dump, projectDir, id, format == LongshotManifest.Toml, files, warnings)
         {
-            Manifest = modManifest, NoContent = noContent, Talks = overlay.Talks, Banks = changes.Banks,
+            Manifest = modManifest, NoContent = noContent, Talks = overlay.Talks, Banks = changes.Banks, OwnShops = ownShops,
         };
         ModParts.Add(mod, ModTurn.AfterMaps, GodotModParts.All);
         // Characters placed away from their own map whose talk and targeting wait on a flag only that map's logic sets.

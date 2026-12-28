@@ -19,7 +19,7 @@
 - [features/assets-and-props.md](features/assets-and-props.md): The model catalog, the asset library and your own props.
 - [features/your-own-actors.md](features/your-own-actors.md): Characters, enemies and objects of your own, made from the game's.
 - [features/your-own-items.md](features/your-own-items.md): Items of your own, made from the game's, and where Link gets them.
-- [features/shops.md](features/shops.md): What the game's shops sell, prices and stock.
+- [features/shops.md](features/shops.md): What the game's shops sell, prices and stock, and shops of your own.
 - [features/actor-parameters-links-rails.md](features/actor-parameters-links-rails.md): What the Inspector shows of a placed actor: contents, parameters, links, rails and walking them.
 - [features/flags.md](features/flags.md): New flags, and which flag shows an actor.
 - [features/conversations-and-dialog.md](features/conversations-and-dialog.md): Changing the game's conversations in the Forge tab.

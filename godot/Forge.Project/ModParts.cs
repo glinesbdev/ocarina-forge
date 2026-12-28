@@ -54,6 +54,12 @@ public sealed class ModBuild(DumpFolder dump, string projectDir, string id, bool
     /// <summary>What the mod changes in each of the game's maps, by the map's file. Known after the maps.</summary>
     public IReadOnlyDictionary<string, LongshotPackage.BankChanges> Banks { get; init; } = new Dictionary<string, LongshotPackage.BankChanges>();
 
+    /// <summary>The shops of the mod's own (<see cref="Project.OwnShops"/>), whose shopkeepers' placements have their names already.</summary>
+    public IReadOnlyList<OwnShop> OwnShops { get; init; } = [];
+
+    /// <summary>What the mod has of shops, once their part's turn was (<see cref="ShopExport"/>). The actors that keep them come after it.</summary>
+    public ShopPlan Shops { get; set; } = ShopPlan.None;
+
     /// <summary>What the manifest has to say. <see cref="ModOverlay.AddContent"/> and <see cref="ModOverlay.AddScript"/> return the next one.</summary>
     public ModManifest Manifest { get; set; } = new();
 
@@ -77,6 +83,9 @@ public interface IModPart
 
     /// <summary>Whether the project has any of it. Without, the part is passed over and nothing is said.</summary>
     bool Any(string projectDir);
+
+    /// <summary>The same, for a part that may have some without a file of the author's: what the maps of this export have.</summary>
+    bool Any(ModBuild mod) => Any(mod.ProjectDir);
 
     void Add(ModBuild mod);
 }
@@ -104,7 +113,7 @@ public static partial class ModParts
     /// <summary>Adds the parts whose turn it is to the mod, or says which of them it cannot hold.</summary>
     public static void Add(ModBuild mod, ModTurn turn, IReadOnlyList<IModPart>? godot = null)
     {
-        foreach (var part in All(godot).Where(part => part.Turn == turn && part.Any(mod.ProjectDir)))
+        foreach (var part in All(godot).Where(part => part.Turn == turn && part.Any(mod)))
             if (mod.NoContent is { } why && part.NeedsContentAs is { } name) mod.Warnings.Add($"{name} are left out: {why}.");
             else part.Add(mod);
     }

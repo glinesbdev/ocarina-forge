@@ -88,7 +88,12 @@ internal partial class OwnActorFiles : Node, ISerializationListener
     /// <param name="json">The value, or nothing for the game's.</param>
     public void Put(string id, string key, string json)
     {
-        try { OwnActors.Set(Project, id, key, json.Length == 0 ? null : JsonNode.Parse(json)); }
+        try
+        {
+            OwnActors.Set(Project, id, key, json.Length == 0 ? null : JsonNode.Parse(json));
+            // (what is placed of it shows some of this too, as a shopkeeper its goods)
+            foreach (var rows in ModFileWatch.Users(this).OfType<FieldsPanel>()) rows.Later();
+        }
         catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException)
         {
             Toast(ex.Message, EditorToaster.Severity.Error);

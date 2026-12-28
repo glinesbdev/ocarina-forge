@@ -26,6 +26,9 @@ public sealed class OwnItemEditorTests : IDisposable
         string dump = SyntheticDump.Write(Path.Combine(Root, "dump"));
         SyntheticActors.Write(dump);
         SyntheticItems.Write(dump);
+        string list = Path.Combine(dump, "romfs", "GameData", "GameDataList.Product.110.byml");
+        Directory.CreateDirectory(Path.GetDirectoryName(list)!);
+        File.WriteAllBytes(list, BymlWriter.Dump(new Dictionary<string, object?> { ["Data"] = new Dictionary<string, object?>() }));
         var log = new System.Collections.Concurrent.ConcurrentQueue<string>();
         Assert.True(GodotRun.Build(dump, Project, [Bank], log.Enqueue) == 0, string.Join(Environment.NewLine, log));
         File.WriteAllText(Path.Combine(Directory.CreateDirectory(ModOverlay.Path(Project)).FullName, LongshotManifest.Toml), $"id = \"{Mod}\"\nname = \"Own\"\nversion = \"1.0.0\"\n");
@@ -39,6 +42,7 @@ public sealed class OwnItemEditorTests : IDisposable
         await Run(Makes);
         // Then with none of the maps open, as each has to be written on the disk.
         await Run(Folders);
+        await Run(OwnShop);
 
         string mods = Path.Combine(Root, "mods");
         await GodotRun.Passes(Project, "--", "--export-longshot", mods, "--mod-id", "local/other", "--remove-actors");
@@ -47,10 +51,14 @@ public sealed class OwnItemEditorTests : IDisposable
         // Longshot makes the names of the id in the mod's own manifest, not of the one it is exported under.
         string disc = OwnItems.GameName(Mod, new OwnItem("SunDisc", Disc));
         foreach (string part in new[] { "ownItem({ id: \"SunDisc\"", "name: \"Pale \\u0022Moon\\u0022\"", "icon: \"items/SunDisc/icon.png\"", $"\"{disc}\"", "PickupSunDisc", "OfferSunDisc",
-            "\"Components/PriceParam/BuyingPrice\": 45", "path: \"GoodsList/2/StockNum\", value: 6 }" }) Assert.Contains(part, all);
+            "\"Components/PriceParam/BuyingPrice\": 45", "path: \"GoodsList/0/PriceOffset\", value: -3 }" }) Assert.Contains(part, all);
         Assert.DoesNotContain("MoonDisc", all);
         // The other's folder was deleted, and what named it is said by the check in the editor.
         Assert.DoesNotContain("Second", all);
+        // The shopkeeper that was added has a shop of its own, and the actor made from one another.
+        foreach (string part in new[] { $"from: \"{Keeper}\", components: {{ Shop: {{", "\"GoodsList/2/StockNum\": 2", "ownActor({ id: \"Robin\"", "const ownShops" }) Assert.Contains(part, all);
+        string copy = System.Text.RegularExpressions.Regex.Match(all, "\\w+_ShopKokiriForest\\w+").Value;
+        Assert.Contains($"\"Gyaml\":\"{copy}\"", all.Replace(": ", ":"));
 
         async Task Run(string check)
         {
@@ -374,6 +382,123 @@ public sealed class OwnItemEditorTests : IDisposable
         		dialog.hide()
         	await select(placed("0000000000000032"))
         	expect("the shop does not say that it is missing", noted("Goods 0", "no item Second"))
+        	print("FILES the end")
+
+        """;
+
+    /// <summary>A shopkeeper added to a map: a shop of its own, that can be the game's, and an actor made from it.</summary>
+    const string OwnShop = """
+        const MINE = "res://mod/shops/KokiriForest.Npc_Zz_Shop.json"
+
+        func press(title, name):
+        	var field = row(title, name)
+        	if field == null:
+        		fail("no button %s/%s" % [title, name])
+        		return
+        	field.get_node("Button").pressed.emit()
+        	await wait(20)
+
+        func copied(hash):
+        	var root = EditorInterface.get_edited_scene_root()
+        	var from = placed(hash)
+        	var copy = from.duplicate()
+        	from.get_parent().add_child(copy, true)
+        	copy.owner = root
+        	copy.position += Vector3(3, 0, 0)
+        	await select(copy)
+        	return copy
+
+        func run():
+        	await open_scene(ACTORS)
+        	await bring_up("Inspector")
+        	await copied("0000000000000102")
+        	expect("a new shelf has goods", section("Goods 2") == null and noted("Shop", "select that one"))
+        	var shelf = EditorInterface.get_selection().get_selected_nodes()[0]
+        	shelf.get_parent().remove_child(shelf)
+        	shelf.queue_free()
+        	var keeper = await copied("0000000000000032")
+        	same(value("Shop", "whose"), "Its own", "whose shop it is")
+        	expect("it is not said to be apart", noted("Shop", "not in the game's shops") and not noted("Shop", "every map"))
+        	expect("nothing says that the saves move", noted("Shop", "folder of their own"))
+        	# Until something is changed it has the changes of the game's.
+        	expect("it is not said to have the game's changes", noted("Shop", "until you change something here"))
+        	same(value("Goods 2", "stock"), 6, "the stock it begins with")
+        	var before = read(SHOP)
+        	await press("Shop", "keep")
+        	expect("the game's shop still has the changes", not FileAccess.file_exists(SHOP))
+        	same(read(MINE), before, "the shop's own file")
+        	same(value("Goods 2", "stock"), 6, "the stock that was kept")
+        	expect("there is something left to keep", row("Shop", "keep") == null)
+        	history().undo()
+        	await wait(6)
+        	same(read(SHOP), before, "the game's shop after an undo")
+        	expect("an undo left the shop's file", not FileAccess.file_exists(MINE))
+        	expect("the rows do not follow the undo", row("Shop", "keep") != null)
+        	history().redo()
+        	await wait(6)
+        	expect("a redo did not take them apart", FileAccess.file_exists(MINE) and not FileAccess.file_exists(SHOP))
+        	await edit("Goods 2", "stock", 2)
+        	same(read(MINE)["goods"]["2"], {"stock": 2.0}, "its stock in the file")
+        	expect("the game's shop has it too", not FileAccess.file_exists(SHOP))
+
+        	# The game's own shop is as in the game again.
+        	await select(placed("0000000000000032"))
+        	expect("the game's shopkeeper can have a shop of its own", row("Shop", "whose") == null and noted("Shop", "every map"))
+        	same(value("Goods 0", "item"), "As in the game (Shop_Zz_Nuts)", "what the game's sells")
+        	await edit("Goods 0", "price", 7)
+
+        	# Sharing it, and back.
+        	await select(keeper)
+        	same(value("Goods 0", "price"), 20, "its price")
+        	await edit("Shop", "whose", "The game's shop")
+        	same(value("Goods 0", "price"), 7, "the price of the shop it shares")
+        	expect("it is not said to be shared", noted("Shop", "every map"))
+        	await revert("Shop", "whose")
+        	same(value("Goods 0", "price"), 20, "its price again")
+        	same(read(MINE).get("goods", {}).get("2"), {"stock": 2.0}, "its goods after it was shared")
+        	# The other list of the shop is this map's too.
+        	await press("Shop", "copy_Npc_Zz_Shop_Early")
+        	same(read("res://mod/shops/KokiriForest.Npc_Zz_Shop_Early.json").get("goods"), read(MINE)["goods"], "the other list's")
+        	history().undo()
+        	await wait(6)
+        	await settled()
+        	expect("its file is not in FileSystem", listed(MINE))
+        	await show(MINE)
+        	same(value("Goods 2", "stock"), 2, "the stock of its file")
+
+        	# An actor made from it has a shop too, that begins with what this one sells.
+        	var other = await copied("0000000000000032")
+        	await press("Actor", "make_own")
+        	var ask = null
+        	for found in EditorInterface.get_base_control().get_children():
+        		if found is ConfirmationDialog and found.title == "Make my own actor" and not found.is_queued_for_deletion():
+        			ask = found
+        	var name = ask.find_child("ActorName", true, false)
+        	name.text = "Robin"
+        	name.text_changed.emit("Robin")
+        	ask.get_ok_button().pressed.emit()
+        	await settled()
+        	const ROBIN = "res://actors/Robin/actor.json"
+        	same(read(ROBIN).get("goods"), read(MINE)["goods"], "the goods of the actor made from it")
+        	var robin = walk(EditorInterface.get_edited_scene_root()).filter(func(node): return node.scene_file_path == "res://actors/Robin/Robin.tscn")
+        	same(robin.size(), 1, "the count of the actor in the map")
+        	await select(robin[0])
+        	expect("an own actor's shop can be the game's", row("Shop", "whose") == null and noted("Shop", "every Robin you place"))
+        	await edit("Goods 2", "stock", 5)
+        	same(read(ROBIN)["goods"]["2"], {"stock": 5.0}, "the stock in the actor's file")
+        	same(read(MINE)["goods"]["2"], {"stock": 2.0}, "the stock of the shop it was made from")
+        	EditorInterface.save_all_scenes()
+        	await settled()
+        	await open_scene("res://actors/Robin/Robin.tscn")
+        	await select(EditorInterface.get_edited_scene_root())
+        	same(value("Goods 2", "stock"), 5, "the stock in the actor's scene")
+        	await edit("Goods 2", "stock", 4)
+        	same(read(ROBIN)["goods"]["2"], {"stock": 4.0}, "the stock changed in its scene")
+        	history().undo()
+        	await wait(6)
+        	same(value("Goods 2", "stock"), 5, "the stock after an undo in its scene")
+        	EditorInterface.save_all_scenes()
+        	await wait(10)
         	print("FILES the end")
 
         """;
