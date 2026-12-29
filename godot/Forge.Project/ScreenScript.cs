@@ -135,6 +135,9 @@ public static class ScreenScript
 
         /// <summary>The game's fonts for numbers.</summary>
         public SortedSet<string> Numbers { get; } = new(StringComparer.Ordinal);
+
+        /// <summary>The bytes each picture that is turned may take (<see cref="OwnScreens.RoomToTurn"/>).</summary>
+        public int TurnRoom { get; init; }
     }
 
     sealed class Writer(OwnScreen screen, int number, Used used, IReadOnlySet<string> ownItems, Func<string, bool> limited)
@@ -724,6 +727,7 @@ public static class ScreenScript
                 if (tint[3] < 1) place.Set("opacity", Number(tint[3], 3));
                 return $"{indent}<TakenPicture what={{what}}{Keep(node.Name + " picture", place)} />\n";
             }
+            if (TurnedPicture.Of(node, used.TurnRoom) is { } turned) return Turned(node, turned, tint, indent);
             if (picture.Source is not { } source) return "";
             float width = picture.Width, height = picture.Height;
             bool known = width > 0 && height > 0, middle = picture.Mode == 3, cut = false;
@@ -750,6 +754,20 @@ public static class ScreenScript
             string edge = cut ? Keep(node.Name + " edge", new Style().Set("position", "\"absolute\"").Set("inset", "0").Set("overflow", "\"hidden\"")) : "";
             string icon = $"{indent}{(cut ? "  " : "")}<Icon {which}{look}{Keep(node.Name + " icon", style)} />\n";
             return cut ? $"{indent}<Box{edge}>\n{icon}{indent}</Box>\n" : icon;
+        }
+
+        /// <summary>A picture that is turned, about the middle of its node: a part of the one that has all its turns.</summary>
+        string Turned(ScreenNode node, TurnedPicture turned, float[] tint, string indent)
+        {
+            string half = Number(-turned.Shows / 2.0), all = Number(turned.Shows);
+            var style = new Style().Set("position", "\"absolute\"").Set("inset", "{ left: \"50%\", top: \"50%\" }").Set("margin", $"{{ left: {half}, top: {half} }}").Set("size", $"{{ width: {all}, height: {all} }}");
+            if (tint[3] < 1) style.Set("opacity", Number(tint[3], 3));
+            string colour = Colour([tint[0], tint[1], tint[2], 1]);
+            var turn = node.Turn!;
+            return $"{indent}<{(turned.Shown.Length > 1 ? "Turning" : "Turned")} src={Attribute(turned.File(node))} side={{{all}}} across={{{turned.Across}}} down={{{turned.Down}}} turns={{[{string.Join(", ", turned.Shown)}]}}"
+                + (turned.Places is { } places ? $" places={{[{string.Join(", ", places.Chunk(2).Select(place => $"[{Px(place[0])}, {Px(place[1])}]"))}]}}" : "")
+                + (turned.Shown.Length > 1 ? $" seconds={{{Number(turn.Duration, 3)}}}" + (turn.Delay > 0 ? $" delay={{{Number(turn.Delay, 3)}}}" : "") : "")
+                + (colour == "#ffffff" ? "" : $" tint={Attribute(colour)}") + $"{Keep(node.Name + " picture", style)} />\n";
         }
 
         string Bar(ScreenNode node, float[] tint, string indent)
@@ -847,7 +865,7 @@ public static class ScreenScript
     public static string Compile(IReadOnlyList<OwnScreen> screens, BlockProject project)
     {
         var kept = project.Kept.ToHashSet(StringComparer.Ordinal);
-        var used = new Used();
+        var used = new Used { TurnRoom = OwnScreens.RoomToTurn(screens) };
         var parts = new StringBuilder();
         // (what the author's own items are made from, which is limited as they are)
         var made = (project.ItemFaces?.Value ?? []).ToDictionary(item => item.Key, item => item.Value.From, StringComparer.Ordinal);
@@ -879,18 +897,22 @@ public static class ScreenScript
         if (link) code.Append("import player from \"longshot/player\";\n");
         bool numbers = used.Numbers.Count > 0;
         if (numbers) code.Append("import romfs from \"longshot/romfs\";\n");
+        // (what has a clock is only in a script that has a picture that turns as it comes)
+        bool turning = body.Contains("<Turning ", StringComparison.Ordinal);
+        if (turning) code.Append("import * as time from \"longshot/time\";\n");
         bool frames = body.Contains("<Frame ", StringComparison.Ordinal), whole = body.Contains("<Picture ", StringComparison.Ordinal);
-        bool ofTaken = taking.Any(OwnScreens.PicturesTaken), images = frames || whole || ofTaken;
+        bool turned = turning || body.Contains("<Turned ", StringComparison.Ordinal), ofTaken = taking.Any(OwnScreens.PicturesTaken), images = frames || whole || ofTaken;
         var pieces = new[] { "Box", "ButtonPrompt", "Icon", "Image", "Pressable", "Scroll", "Text", "Window", "World" }.Where(piece => body.Contains($"<{piece}", StringComparison.Ordinal)).ToHashSet(StringComparer.Ordinal);
         if (ofTaken) pieces.Add("Icon");
         if (images) pieces.Add("Image");
+        if (turned) pieces.UnionWith(turning ? ["Box", "Image", "useEffect", "useState"] : ["Box", "Image"]);
         if (numbers) pieces.UnionWith(["Box", "Canvas", "Text", "useGame"]);
         if (pages) pieces.Add("createPausePage");
         pieces.Add("mount");
         if (hud) pieces.Add("screen");
         if (screens.Count > 0) pieces.Add("styles");
         if (body.Contains("useGame(", StringComparison.Ordinal)) pieces.Add("useGame");
-        code.Append($"import {{ {string.Join(", ", pieces.Order(StringComparer.Ordinal))} }} from \"longshot/ui\";\nimport type {{ Mounted, {(ofTaken || numbers ? "StyleRef, " : "")}UiElement }} from \"longshot/ui\";\n");
+        code.Append($"import {{ {string.Join(", ", pieces.Order(StringComparer.Ordinal))} }} from \"longshot/ui\";\nimport type {{ Mounted, {(ofTaken || numbers || turned ? "StyleRef, " : "")}UiElement }} from \"longshot/ui\";\n");
         if (plays) code.Append($"import {{ cutscenes }} from \"./{Cutscenes.Generated}\";\n");
         if (keeps) code.Append($"import {{ kept }} from \"./{KeptFlags.Generated}\";\n");
         code.Append('\n');
@@ -942,6 +964,8 @@ public static class ScreenScript
         if (numbers) code.Append(GameNumbers.Code(used.Numbers));
         if (whole) code.Append(Pictured);
         if (frames) code.Append(FramesCode);
+        if (turned) code.Append(TurnedCode);
+        if (turning) code.Append(TurningCode);
         if (labels) code.Append("type Who = ActorInfo[\"actor\"];\n\n");
         if (taking.Count > 0)
             code.Append("/** What a rule took from Link: its name in the game, how many, how many he has left, and how many he can carry. */\ntype Took = { what: string; taken: number; left: number; total: number };\n\n");
@@ -999,6 +1023,51 @@ public static class ScreenScript
         /** A picture that fills what it is in. */
         function Picture({ src, tint, opacity = 1 }: { src: string; tint?: string; opacity?: number }): UiElement {
           return <Image src={src} fit="fill" tint={tint} style={{ position: "absolute", inset: 0, size: { width: "100%", height: "100%" }, opacity }} />;
+        }
+
+
+        """;
+
+    /// <summary>One of the turns of a picture, which has all of them: a box that cuts off the others. (A canvas could show it too, but is not as clear as what it is in.)</summary>
+    const string TurnedCode = """
+        type Turns = {
+          /** A picture of all its turns: how large each is, and how many are beside and below each other. */
+          src: string; side: number; across: number; down: number;
+          /** Which is there, moment by moment, and how far its middle is from where the node's is then. */
+          turns: number[]; places?: [number, number][]; tint?: `#${string}`; style: StyleRef;
+        };
+
+        /** A picture that is turned: Longshot turns none of a mod's own. */
+        function Turned({ src, side, across, down, turns, places, tint, style, now = 0 }: Turns & { now?: number }): UiElement {
+          const turn = turns[now], [x, y] = places?.[now] ?? [0, 0];
+          return (
+            <Box style={style}>
+              <Box style={{ position: "absolute", inset: 0, overflow: "hidden", translate: { x, y } }}>
+                <Image src={src} fit="fill" tint={tint} style={{ position: "absolute", inset: { left: 0, top: 0 }, size: { width: side * across, height: side * down },
+                  translate: { x: -(turn % across) * side, y: -Math.floor(turn / across) * side } }} />
+              </Box>
+            </Box>
+          );
+        }
+
+
+        """;
+
+    const string TurningCode = """
+        /** One that turns as it comes. */
+        function Turning({ seconds, delay = 0, ...picture }: Turns & { seconds: number; delay?: number }): UiElement {
+          const [now, go] = useState(0), last = picture.turns.length - 1;
+          useEffect(() => {
+            const since = time.now() + delay * 1000;
+            // (twice for each moment, so that none is missed; it is over when the picture is where it ends)
+            const clock = time.every(seconds / (last + 1) / 2, () => {
+              const at = Math.min(last, Math.max(0, Math.floor(((time.now() - since) / 1000 / seconds) * (last + 1))));
+              go(at);
+              if (at === last) clock.off();
+            });
+            return () => clock.off();
+          }, []);
+          return <Turned {...picture} now={now} />;
         }
 
 

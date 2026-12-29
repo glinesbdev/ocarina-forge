@@ -53,6 +53,14 @@ public sealed class OwnScreenEditorTests : IDisposable
         Assert.Equal((78f, 10f, 3f, -18f, 0f), (moved.Moved![0], moved.Moved[1], moved.Zoom!.Value, moved.Enter!.X![0], moved.Enter.X[1]));
         Assert.Equal([160f, 50f], OwnScreens.All(screens["Layout"].Root).First(node => node.Name == "most of all").Most!);
 
+        // A picture is turned, about the middle of its node or not; nothing else is.
+        var turns = OwnScreens.All(screens["Layout"].Root).Where(node => node.Turn is not null).ToDictionary(node => node.Name, node => node.Turn!);
+        Assert.Equal(["Turned", "Turns"], turns.Keys.Order(StringComparer.Ordinal));
+        Assert.Equal((0.5, 0.1, null), (turns["Turns"].Duration, turns["Turns"].Delay, turns["Turns"].Places));
+        Assert.Equal([0f, 45f], turns["Turns"].Angles);
+        Assert.Equal([90f], turns["Turned"].Angles);
+        Assert.Equal([-48f, 16f], turns["Turned"].Places!);
+
         // As one that was changed outside the editor: the export looks again, and sees the same.
         string kept = File.ReadAllText(OwnScreens.Path(Project));
         File.Delete(OwnScreens.Path(Project));
@@ -62,7 +70,10 @@ public sealed class OwnScreenEditorTests : IDisposable
         string mod = Path.Combine(mods, "screens"), script = File.ReadAllText(Path.Combine(mod, "src", OwnScreens.Generated));
         foreach (string part in new[] { "own(\"SnowFang\")", "seen.clock", "<World " }) Assert.Contains(part, script);
         // (the game's icons are named and not in the mod)
-        string picture = Assert.Single(Directory.GetFiles(Path.Combine(mod, OwnScreens.Pictures)));
+        string picture = Path.Combine(mod, OwnScreens.PictureFile("res://shown.png"));
+        Assert.Equal(OwnScreens.Turned(screens.Values).Select(item => item.File).Append(OwnScreens.PictureFile("res://shown.png")).Order(StringComparer.Ordinal),
+            Directory.GetFiles(Path.Combine(mod, OwnScreens.Pictures)).Select(file => $"{OwnScreens.Pictures}/{Path.GetFileName(file)}").Order(StringComparer.Ordinal));
+        foreach (var (file, _, drawn) in OwnScreens.Turned(screens.Values)) Assert.Equal(drawn.Size, PngImage.Decode(File.ReadAllBytes(Path.Combine(mod, file))) is var (_, across, down) ? (across, down) : default);
         Assert.Contains($"<Icon item={{\"{SyntheticIcons.Item}\"}}", script);
         Assert.Contains($"<Icon mapIcon={{\"{SyntheticIcons.Dot}\"}}", script);
         Assert.DoesNotContain(Directory.EnumerateFiles(mod, "*.png", SearchOption.AllDirectories), GameIcons.Is);
@@ -74,6 +85,7 @@ public sealed class OwnScreenEditorTests : IDisposable
         Assert.Contains("its animation \"exit\", the track Odd:modulate: only a screen's topmost node moves as it goes", said);
         Assert.Contains("its scale, which is not the same across and down: change its size instead", said);
         Assert.Contains("its animation \"enter\", the track Odd:offset_transform_position: the node's offset transform is not enabled", said);
+        Assert.Contains("its animation \"enter\", the track Odd:rotation: only a TextureRect with a picture of your own is turned", said);
         Assert.Contains("its animation \"wobble\": only \"enter\" and \"exit\" are played", said);
         Assert.Contains("\"Tick\" is not in the game, with all that is in it: Forge carries no CheckBox over", said);
         Assert.Contains("\"Taken\" is in the game without its picture: it was taken from your game", said);
@@ -490,6 +502,12 @@ public sealed class OwnScreenEditorTests : IDisposable
         	shown.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
         	shown.texture = load("res://shown.png")
         	at(shown, 900, 200, 64, 32)
+        	# One that turns as it comes, and one that is turned about its corner.
+        	for name in ["Turns", "Turned"]:
+        		at(add(root, name, TextureRect.new(), root), 900, 260, 64, 32).expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+        		root.get_node(name).texture = load("res://shown.png")
+        	root.get_node("Turns").offset_transform_enabled = true
+        	root.get_node("Turned").rotation = PI / 2
         	var taken = at(add(root, "Taken", TextureRect.new(), root), 1000, 200, 64, 32)
         	taken.texture = load("res://textures/taken.png")
         	for name in ["Disc", "Dot"]:
@@ -502,6 +520,11 @@ public sealed class OwnScreenEditorTests : IDisposable
         		comes.track_set_path(track, "%s:offset_transform_position" % name)
         		comes.track_insert_key(track, 0.0, Vector2.ZERO)
         		comes.track_insert_key(track, 0.2, Vector2(12, 0))
+        	for name in ["Turns", "Odd"]:
+        		var turning = comes.add_track(Animation.TYPE_VALUE)
+        		comes.track_set_path(turning, "%s:%s" % [name, "offset_transform_rotation" if name == "Turns" else "rotation"])
+        		comes.track_insert_key(turning, 0.1, 0.0)
+        		comes.track_insert_key(turning, 0.6, PI / 4)
         	library.add_animation("enter", comes)
         	for item in ["exit", "wobble"]:
         		var animation = Animation.new()
@@ -625,7 +648,9 @@ public sealed class OwnScreenEditorTests : IDisposable
         	await save()
 
         	# One made by hand, with a part in it. The part is no screen, and saving it keeps what it is in.
-        	Image.create(640, 320, false, Image.FORMAT_RGBA8).save_png("res://shown.png")
+        	var picture = Image.create(640, 320, false, Image.FORMAT_RGBA8)
+        	picture.fill(Color.CORAL)
+        	picture.save_png("res://shown.png")
         	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("res://textures"))
         	Image.create(64, 32, false, Image.FORMAT_RGBA8).save_png("res://textures/taken.png")
         	EditorInterface.get_resource_filesystem().scan()

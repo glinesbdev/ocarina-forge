@@ -138,13 +138,13 @@ internal static class ScreenReader
         var name => name,
     };
 
-    static ScreenNode Made(Control control, Node root, Dictionary<Node, (ScreenMotion? Enter, ScreenMotion? Exit)> motions)
+    static ScreenNode Made(Control control, Node root, Dictionary<Node, (ScreenMotion? Enter, ScreenMotion? Exit, ScreenTurn? Turn)> motions)
     {
         string kind = ClassOf(control);
         if (!ScreenScript.Known.Contains(kind)) return new ScreenNode { Name = control.Name, Class = kind };
         var needs = control.GetCombinedMinimumSize();
         var least = control.CustomMinimumSize;
-        var (enter, exit) = motions.GetValueOrDefault(control);
+        var (enter, exit, turn) = motions.GetValueOrDefault(control);
         var tint = control.Modulate;
         // (a node that comes out of nothing is as clear as it ends)
         if (tint.A == 0 && enter?.Opacity is { } opacity) tint.A = opacity[1];
@@ -169,7 +169,7 @@ internal static class ScreenReader
         {
             Label label => node with { Text = TextOf(label), Look = LookOf(label, "normal"), Prompt = Named(label, ScreenMeta.Button) is { } does && ScreenScript.Prompts.Any(known => known.Action == does) ? does : null },
             Button button => ButtonOf(node, button),
-            TextureRect picture => node with { Picture = PictureOf(picture) },
+            TextureRect picture => node with { Picture = PictureOf(picture), Turn = turn ?? TurnOf(picture, null, []) },
             NinePatchRect patch => node with { Look = new ScreenLook(Frame: FrameOf(patch.Texture, patch.RegionRect, [patch.PatchMarginLeft, patch.PatchMarginTop, patch.PatchMarginRight, patch.PatchMarginBottom],
                 Colors.White, (int)patch.AxisStretchHorizontal, (int)patch.AxisStretchVertical, patch.DrawCenter)) },
             TextureProgressBar gauge => GaugeOf(node, gauge),
@@ -372,13 +372,16 @@ internal static class ScreenReader
     /// <summary>Which of the game's icons or pieces of frames a texture is, all of it. Null for one that is not, or is cut out of one.</summary>
     public static (string Kind, string Name)? IconOf(Texture2D texture) => texture is AtlasTexture ? null : GameIcons.Of(Project, texture.ResourcePath);
 
-    /// <summary>The pictures of the project's screens as PNG files, by the paths their scenes name them by.</summary>
+    /// <summary>The pictures of the project's screens as PNG files, by where they are in the mod.</summary>
     public static Dictionary<string, byte[]> Pictures(IReadOnlyCollection<OwnScreen> screens, List<string> warnings)
     {
-        var found = new Dictionary<string, byte[]>(StringComparer.Ordinal);
+        var files = new Dictionary<string, byte[]>(StringComparer.Ordinal);
+        var plain = OwnScreens.PicturesOf(screens).ToHashSet(StringComparer.Ordinal);
+        var turned = OwnScreens.Turned(screens).ToLookup(item => item.Node.Picture!.Path, StringComparer.Ordinal);
+        var found = new HashSet<string>(StringComparer.Ordinal);
         foreach (var screen in screens)
         {
-            var wanted = OwnScreens.PicturesOf([screen]).Where(path => !found.ContainsKey(path)).ToList();
+            var wanted = OwnScreens.PicturesOf([screen]).Concat(OwnScreens.Turned([screen]).Select(item => item.Node.Picture!.Path)).Distinct(StringComparer.Ordinal).Where(path => !found.Contains(path)).ToList();
             foreach (string path in wanted.Where(path => !path.Contains("::")))
                 Keep(path, FromFile(path));
             if (!wanted.Any(path => path.Contains("::"))) continue;
@@ -387,11 +390,11 @@ internal static class ScreenReader
             {
                 using var stage = new Stage(screen.Scene);
                 foreach (var texture in stage.Root.FindChildren("*", "Control", true, false).Append(stage.Root).OfType<Control>().SelectMany(TexturesOf))
-                    if (wanted.Contains(texture.ResourcePath) && !found.ContainsKey(texture.ResourcePath)) Keep(texture.ResourcePath, texture.GetImage());
+                    if (wanted.Contains(texture.ResourcePath) && !found.Contains(texture.ResourcePath)) Keep(texture.ResourcePath, texture.GetImage());
             }
             catch (InvalidOperationException ex) { warnings.Add(ex.Message); }
         }
-        return found;
+        return files;
 
         static IEnumerable<Texture2D> TexturesOf(Control control)
         {
@@ -416,11 +419,24 @@ internal static class ScreenReader
                 warnings.Add($"The picture {path} could not be read, so the screens are without it.");
                 return;
             }
+            found.Add(path);
+            if (turned.Contains(path) && Rgba(image) is var dots)
+                foreach (var (file, node, drawn) in turned[path]) files[file] = drawn.Draw(dots, image.GetWidth(), image.GetHeight(), node);
+            if (!plain.Contains(path)) return;
             if (image.IsCompressed()) image.Decompress();
             var (width, height) = OwnScreens.PictureSize(screens, path, image.GetWidth(), image.GetHeight());
             if (width != image.GetWidth() || height != image.GetHeight()) image.Resize(width, height, Image.Interpolation.Lanczos);
-            found[path] = image.SavePngToBuffer();
+            files[OwnScreens.PictureFile(path)] = image.SavePngToBuffer();
         }
+    }
+
+    /// <summary>A picture's dots, four bytes each. It is left as one of these.</summary>
+    static byte[] Rgba(Image image)
+    {
+        if (image.IsCompressed()) image.Decompress();
+        if (image.HasMipmaps()) image.ClearMipmaps();
+        if (image.GetFormat() != Image.Format.Rgba8) image.Convert(Image.Format.Rgba8);
+        return image.GetData();
     }
 
     /// <summary>The names of the styles a node is drawn with, as its theme has them.</summary>
@@ -454,8 +470,10 @@ internal static class ScreenReader
         var said = new List<string>();
         void If(bool there, string what) { if (there) said.Add(what); }
         If(control.GetScript().As<Script>() is not null, "its script: the game runs none of Godot's");
-        If(control.Rotation != 0, "its rotation");
-        If(control.OffsetTransformEnabled && control.OffsetTransformRotation != 0, "the rotation of its offset transform");
+        If(control.Rotation != 0 && !Turns(control), $"its rotation: {OnlyPictures}");
+        If(control.OffsetTransformEnabled && control.OffsetTransformRotation != 0 && !Turns(control), $"the rotation of its offset transform: {OnlyPictures}");
+        If((control.Rotation != 0 || control.OffsetTransformEnabled && control.OffsetTransformRotation != 0) && Turns(control) && control.GetChildren().Any(child => child is Control { Visible: true }),
+            "the rotation of what is in it: only its picture is turned");
         If(!Even(control.Scale), "its scale, which is not the same across and down: change its size instead");
         If(control.OffsetTransformEnabled && !Even(control.OffsetTransformScale), "the scale of its offset transform, which is not the same across and down: change its size instead");
         If(control.Material is not null, "its material");
@@ -565,6 +583,9 @@ internal static class ScreenReader
     {
         public Vector2 Position, Move, MoveRatio;
 
+        /// <summary>How far it is turned, and its offset transform is, in radians. Only a picture is (<see cref="TurnOf"/>).</summary>
+        public float Turn, OwnTurn;
+
         /// <summary>The scale, and the offset transform's. One that is not the same across and down is not carried over.</summary>
         public float Scale, Zoom;
 
@@ -586,9 +607,9 @@ internal static class ScreenReader
             var size = control.Size;
             var pivot = control.PivotOffset + control.PivotOffsetRatio * size;
             var own = control.OffsetTransformPivot + control.OffsetTransformPivotRatio * size;
-            // (the offset transform first, and the scale of all of that)
-            var middle = own + (size / 2 - own) * Zoom + Move + MoveRatio * size;
-            return (Position + pivot + (middle - pivot) * Scale - size / 2, Scale * Zoom);
+            // (the offset transform first, and the scale and the rotation of all of that)
+            var middle = own + ((size / 2 - own) * Zoom).Rotated(OwnTurn) + Move + MoveRatio * size;
+            return (Position + pivot + ((middle - pivot) * Scale).Rotated(Turn) - size / 2, Scale * Zoom);
         }
     }
 
@@ -611,7 +632,7 @@ internal static class ScreenReader
                 var path = animation.TrackGetPath(track);
                 int keys = animation.TrackGetKeyCount(track);
                 string moves = path.GetConcatenatedSubNames();
-                if (animation.TrackGetType(track) != Animation.TrackType.Value || keys < 2 || moves is not ("modulate" or "modulate:a") && !Moving.Contains(moves)) continue;
+                if (animation.TrackGetType(track) != Animation.TrackType.Value || keys < 2 || moves is not ("modulate" or "modulate:a") && !Moving.Contains(moves) && !Turning.Contains(moves)) continue;
                 if (from.GetNodeOrNull(new NodePath(path.GetConcatenatedNames())) is not Control control || !Same(control.GetIndexed(moves), animation.TrackGetKeyValue(track, 0))) continue;
                 control.SetIndexed(moves, animation.TrackGetKeyValue(track, keys - 1));
             }
@@ -621,9 +642,9 @@ internal static class ScreenReader
             : one.VariantType == Variant.Type.Color ? one.AsColor().IsEqualApprox(other.AsColor()) : Math.Abs(one.AsSingle() - other.AsSingle()) < 0.001f;
     }
 
-    static Dictionary<Node, (ScreenMotion? Enter, ScreenMotion? Exit)> Motions(Node root)
+    static Dictionary<Node, (ScreenMotion? Enter, ScreenMotion? Exit, ScreenTurn? Turn)> Motions(Node root)
     {
-        var found = new Dictionary<Node, (ScreenMotion?, ScreenMotion?)>();
+        var found = new Dictionary<Node, (ScreenMotion?, ScreenMotion?, ScreenTurn?)>();
         foreach (var player in Players(root))
         {
             var from = player.GetNodeOrNull(player.RootNode);
@@ -633,10 +654,12 @@ internal static class ScreenReader
                 if (!player.HasAnimation(name)) continue;
                 var animation = player.GetAnimation(name);
                 foreach (var group in Enumerable.Range(0, animation.GetTrackCount()).GroupBy(track => new NodePath(animation.TrackGetPath(track).GetConcatenatedNames())))
-                    if (from.GetNodeOrNull(group.Key) is Control control && Motion(control, animation, group, name == EnterName) is { } motion)
+                    if (from.GetNodeOrNull(group.Key) is Control control)
                     {
-                        var (enter, exit) = found.GetValueOrDefault(control);
-                        found[control] = name == EnterName ? (motion, exit) : (enter, motion);
+                        var (enter, exit, turn) = found.GetValueOrDefault(control);
+                        var motion = Motion(control, animation, group, name == EnterName);
+                        if (name == EnterName && control is TextureRect picture) turn = TurnOf(picture, animation, [.. group]) ?? turn;
+                        found[control] = name == EnterName ? (motion ?? enter, exit, turn) : (enter, motion ?? exit, turn);
                     }
             }
         }
@@ -687,6 +710,59 @@ internal static class ScreenReader
         }
     }
 
+    /// <summary>What turns a node: only the picture of a TextureRect is turned, and only as its screen comes.</summary>
+    static readonly HashSet<string> Turning = ["rotation", "rotation_degrees", "offset_transform_rotation"];
+    const string OnlyPictures = "only a TextureRect with a picture of your own is turned";
+
+    static bool Turns(Control control) => control is TextureRect rect && PictureOf(rect) is { Own: true };
+
+    /// <summary>How a picture is turned, by its node and by what is done to that as its screen comes. Null for one that is not.</summary>
+    static ScreenTurn? TurnOf(TextureRect rect, Animation? animation, int[] tracks)
+    {
+        tracks = animation is null ? [] : [.. tracks.Where(track => animation.TrackGetType(track) == Animation.TrackType.Value && animation.TrackGetKeyCount(track) > 0 && Turning.Contains(Of(track))
+            && (rect.OffsetTransformEnabled || !Of(track).StartsWith("offset", StringComparison.Ordinal)))];
+        if (tracks.Length == 0 && rect.Rotation == 0 && !(rect.OffsetTransformEnabled && rect.OffsetTransformRotation != 0) || !Turns(rect)) return null;
+        double start = tracks.Length == 0 ? 0 : tracks.Min(track => animation!.TrackGetKeyTime(track, 0)), end = tracks.Length == 0 ? 0 : tracks.Max(track => animation!.TrackGetKeyTime(track, animation.TrackGetKeyCount(track) - 1));
+        // From one key to another at one speed, the two are enough. Anything else is as Godot has it, sixty times a second.
+        bool steady = tracks is [var one] && animation!.TrackGetKeyCount(one) == 2 && animation.TrackGetKeyTransition(one, 0) == 1 && animation.TrackGetInterpolationType(one) == Animation.InterpolationType.Linear
+            && animation.ValueTrackGetUpdateMode(one) == Animation.UpdateMode.Continuous;
+        var (angles, places) = Sampled(end <= start ? 1 : steady ? 2 : Often());
+        if (steady && places is not null) (angles, places) = Sampled(Often());
+        if (angles.All(angle => angle == angles[0]) && places is null) angles = angles[..1];
+        if (angles is [var still] && still % 360 == 0) return null;
+        float reach = rect.Size.Length() / 2;
+        var texture = rect.Texture;
+        if ((texture.ResourcePath.Contains("::") ? texture.GetImage() : FromFile(texture.ResourcePath)) is { } image && !image.IsEmpty() && Rgba(image) is var dots)
+            reach = TurnedPicture.ReachOf(dots, image.GetWidth(), image.GetHeight(), [rect.Size.X, rect.Size.Y], (int)rect.StretchMode);
+        return reach <= 0 ? null : new ScreenTurn(angles, MathF.Round(reach, 2), places, angles.Length > 1 ? Math.Round(end - start, 4) : 0, angles.Length > 1 ? Math.Round(start, 4) : 0);
+
+        string Of(int track) => animation!.TrackGetPath(track).GetConcatenatedSubNames();
+        int Often() => Math.Clamp((int)Math.Ceiling((end - start) * 60), 2, 600);
+
+        (float[] Angles, float[]? Places) Sampled(int moments)
+        {
+            var pose = Pose.Of(rect);
+            var (usual, zoom) = pose.Drawn(rect);
+            var angles = new float[moments];
+            var places = new float[moments * 2];
+            for (int moment = 0; moment < moments; moment++)
+            {
+                (pose.Turn, pose.OwnTurn) = (rect.Rotation, rect.OffsetTransformEnabled ? rect.OffsetTransformRotation : 0);
+                foreach (int track in tracks)
+                {
+                    // (the last key itself is where it ends: a moment later there may be none)
+                    float turned = animation!.ValueTrackInterpolate(track, moments == 1 ? end : start + (end - start) * moment / (moments - 1)).AsSingle();
+                    if (Of(track).StartsWith("offset", StringComparison.Ordinal)) pose.OwnTurn = turned;
+                    else pose.Turn = Of(track) == "rotation" ? turned : Mathf.DegToRad(turned);
+                }
+                angles[moment] = MathF.Round(Mathf.RadToDeg(pose.Turn + pose.OwnTurn), 3);
+                var off = zoom <= 0 ? Vector2.Zero : (pose.Drawn(rect).Moved - usual) / zoom;
+                (places[moment * 2], places[moment * 2 + 1]) = (MathF.Round(off.X, 2), MathF.Round(off.Y, 2));
+            }
+            return (angles, places.All(place => MathF.Abs(place) < 0.05f) ? null : places);
+        }
+    }
+
     /// <summary>What can move of a node, besides how clear it is.</summary>
     static readonly HashSet<string> Moving = [.. new[] { "position", "scale", "offset_transform_position", "offset_transform_position_ratio", "offset_transform_scale" }.SelectMany(of => new[] { of, $"{of}:x", $"{of}:y" })];
 
@@ -732,8 +808,15 @@ internal static class ScreenReader
                 string path = animation.TrackGetPath(track).GetConcatenatedSubNames();
                 if (name == ExitName && from?.GetNodeOrNull(new NodePath(animation.TrackGetPath(track).GetConcatenatedNames())) is { } moves && moves != root)
                     said.Add($"\"{name}\", the track {animation.TrackGetPath(track)}: only a screen's topmost node moves as it goes");
+                else if (Turning.Contains(path) && animation.TrackGetType(track) == Animation.TrackType.Value)
+                {
+                    var node = from?.GetNodeOrNull(new NodePath(animation.TrackGetPath(track).GetConcatenatedNames())) as Control;
+                    if (name == ExitName) said.Add($"\"{name}\", the track {animation.TrackGetPath(track)}: a picture is turned only as its screen comes");
+                    else if (node is null || !Turns(node)) said.Add($"\"{name}\", the track {animation.TrackGetPath(track)}: {OnlyPictures}");
+                    else if (path.StartsWith("offset", StringComparison.Ordinal) && !node.OffsetTransformEnabled) said.Add($"\"{name}\", the track {animation.TrackGetPath(track)}: the node's offset transform is not enabled");
+                }
                 else if (animation.TrackGetType(track) != Animation.TrackType.Value || path is not ("modulate" or "modulate:a") && !Moving.Contains(path))
-                    said.Add($"\"{name}\", the track {animation.TrackGetPath(track)}: only modulate, position, scale and the position and scale of an offset transform move");
+                    said.Add($"\"{name}\", the track {animation.TrackGetPath(track)}: only modulate, position, scale, those two of an offset transform and the rotation of a picture move");
                 else if (path.StartsWith("offset_transform", StringComparison.Ordinal) && from?.GetNodeOrNull(new NodePath(animation.TrackGetPath(track).GetConcatenatedNames())) is Control { OffsetTransformEnabled: false })
                     said.Add($"\"{name}\", the track {animation.TrackGetPath(track)}: the node's offset transform is not enabled");
                 else if (animation.TrackGetKeyCount(track) > 2) said.Add($"\"{name}\", the track {animation.TrackGetPath(track)}: only its first and its last key count");
@@ -798,10 +881,10 @@ internal sealed class ScreenPicturesPart : IModPart
         try { return OwnScreens.Read(projectDir); }
         catch (InvalidOperationException) { return []; }
     }
-    public bool Any(string projectDir) => Screens(projectDir) is var screens && (OwnScreens.PicturesOf(screens).Count > 0 || OwnScreens.ItemPictures(projectDir, screens).Count > 0);
+    public bool Any(string projectDir) => Screens(projectDir) is var screens && (OwnScreens.PicturesOf(screens).Count > 0 || OwnScreens.Turned(screens).Count > 0 || OwnScreens.ItemPictures(projectDir, screens).Count > 0);
     public void Add(ModBuild mod)
     {
         mod.Files.AddRange(OwnScreens.ItemPictures(mod.ProjectDir, Screens(mod.ProjectDir)));
-        foreach (var (path, data) in ScreenReader.Pictures(Screens(mod.ProjectDir), mod.Warnings)) mod.Files.Add((OwnScreens.PictureFile(path), data));
+        foreach (var (file, data) in ScreenReader.Pictures(Screens(mod.ProjectDir), mod.Warnings)) mod.Files.Add((file, data));
     }
 }

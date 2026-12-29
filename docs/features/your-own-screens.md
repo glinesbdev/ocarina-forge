@@ -247,12 +247,29 @@ A node stays where `enter` ends.
 Godot shows the first moment of an animation once you select its player, and a scene saved then has the node there: Forge reads it where `enter` ends all the same.
 A `position` track has places on the screen and not distances: after you move such a node, move both keys of its track as far, or Godot puts it back as soon as it shows the animation.
 
+### Pictures that turn
+
+A `TextureRect` with a picture of your own can be turned, by its **Rotation** or by the one of its **Offset Transform**, about its pivot as in Godot.
+A track of `enter` for either turns it as the screen comes, with all its keys and their easing.
+It turns once, and stays as the last key has it.
+
+Longshot turns none of a mod's own pictures, so Forge draws yours at each angle, all in one picture, and the mod shows one after the other.
+This is what follows from it:
+
+- What is in the node is not turned with it, and neither is anything that is no picture of yours, such as one of the game's icons or the picture of what was taken.
+- It does not turn as the screen goes: only the topmost node moves in `exit`.
+- A fast turn of a large picture goes in steps you may see, since Longshot takes 4 MB for one picture: one of 120 by 80 px has about 30 of them for a full turn.
+  Clear dots round a picture cost nothing, only how far what is seen goes from the middle.
+- It counts among [the pictures there is room for](#what-of-godot-is-carried-over), and takes far more of it than one that stands still.
+  Longshot leaves out what is too much, so several share the room there is: with many of them each is less sharp and has fewer steps.
+
 ## What of Godot is carried over
 
 - **Nodes:** `Control`, `Panel`, `ColorRect`, `Label`, `Button`, `TextureRect`, `NinePatchRect`, `ProgressBar`, `TextureProgressBar`, the two separators, and the containers `HBox`, `VBox`, `Grid`, `HFlow`, `VFlow`, `Margin`, `Panel`, `Center` and `Scroll`.
 - **Layout:** anchors, offsets, the least and the most size (`custom_minimum_size`, `custom_maximum_size`), how a node fills its container and in what share, and the space between nodes.
 - **Where it is drawn:** the position and the scale of a node's **Offset Transform**, and its **Scale**, each about its pivot, with all that is in the node.
   The place it has among the others stays as it was, as in Godot.
+- **How a picture is turned**: [pictures that turn](#pictures-that-turn).
 - **Looks:** `StyleBoxFlat` with its colour, border, round corners, padding and shadow, `StyleBoxTexture` with its margins, `StyleBoxLine`, and `StyleBoxLayers` made of those; how a button looks under the cursor, chosen, pressed and disabled; and the colour, size and place of a text.
 - **The game's letters**, the three faces for texts and the two for numbers, from `res://textures/fonts/`.
 - **Pictures** of your own.
@@ -261,7 +278,7 @@ A `position` track has places on the screen and not distances: after you move su
   When yours together are more than that, the export says so.
 - **The game's icons**, by their names.
 
-Nothing else is carried over, and the Inspector says on each node what the game will not have: a script, a rotation, a scale that is not the same across and down, a material, a font of your own, an outline or a shadow of a text, or a node of another kind with all that is in it.
+Nothing else is carried over, and the Inspector says on each node what the game will not have: a script, the rotation of anything but a picture of yours, a scale that is not the same across and down, a material, a font of your own, an outline or a shadow of a text, or a node of another kind with all that is in it.
 An export says the same.
 **Any other picture taken from your game is left out**, such as a texture of a map, as a mod cannot carry that: use one of your own, or one of [the game's icons](#the-games-icons).
 
@@ -347,10 +364,12 @@ The mod asks the player only for what its screens use: `ui.hud`, `ui.window`, `u
 - **How many Link can carry** (the same): "18/30" for bombs, with the bag's size set in the test game.
   The names of the numbers the game keeps the bags' sizes in were found by their hashes, and the sizes were at them in 291 saves the game wrote ([flags](../formats/flags.md)).
 - **An offset transform, a scale and a most size** (the same): nodes with these, free and in several containers, were laid beside Godot's.
+- **Pictures that are turned** (2026-12-29, the same builder): eight that stay, in four of the ways a `TextureRect` shows its picture, with other pivots, a scale and half clear, were laid beside Godot's, and each is within one px of it.
+  Four that turn were laid beside Godot's at four moments of a second, and an adventure whose window has such a ring was exported by Godot's own Export and accepted by `mod check`.
 - **Where `enter` ends** (2026-12-29, Godot only): in the six of the 28 looks that move a node, it is where Godot lays that node out.
 - **What was taken** (the same builder): rules that take rupees, items and items of the mod's own, one after another, more of the same, and what Link did not have.
 - **The keys of a window** were read in Longshot's source; Enter and the mouse were used in the game, and a controller's A and B in the test game only.
-- **Not seen in the game, or not told of:** how many Link can carry, the game's letters for numbers, an offset transform, the 28 looks as they are made, the light round a chosen button as it is now, a window's foot with the keys, an `exit`, the game's icons of the map and of the menus, and a rule in Blocks that asks what the game is doing.
+- **Not seen in the game, or not told of:** a picture that is turned or turns, the 28 looks as they are made, the light round a chosen button as it is now, a window's foot with the keys, an `exit`, the game's icons of the map and of the menus, and a rule in Blocks that asks what the game is doing.
 
-Code: `Forge.Project/OwnScreens.cs` (the list of screens, their names and what is wrong, in words), `ScreenValues.cs`, `GameDoing.cs` (what the game is doing), `GameIcons.cs` and `GameFonts.cs` (the icons and the letters in a project), `GameNumbers.cs` (the letters for numbers in a mod), `CarryLimits.cs` (how many Link can carry; `Forge.Import/Bntx/GameIconReader.cs` and `Fonts/GameFontReader.cs` read them), `ScreenScript.cs` (the script), `Blocks.Screens.cs` (its blocks); in `addons/ocarina_forge`, `ScreenReader.cs` (a scene, read), `ScreenInspector.cs`, `ScreenExamples.cs`, `ScreenTemplates.cs` (the looks of the game's own), `GameLook.cs` (their theme, with Forge's drawings in `ui/`), `StyleBoxLayers.cs` and `NewScreenDialog.cs`.
-Tests: `OwnScreensTests.cs`, `GameDoingTests.cs`, `GameIconsTests.cs`, `GameIconTests.cs`, `GameFontTests.cs`, `ScreenBlocksTests.cs` and `ScreenBlocksPanelTests.cs`, and `OwnScreenEditorTests.cs`, which makes each of the looks, and lays out, exports and renames screens, in a headless editor.
+Code: `Forge.Project/OwnScreens.cs` (the list of screens, their names and what is wrong, in words), `ScreenValues.cs`, `GameDoing.cs` (what the game is doing), `GameIcons.cs` and `GameFonts.cs` (the icons and the letters in a project), `GameNumbers.cs` (the letters for numbers in a mod), `CarryLimits.cs` (how many Link can carry; `Forge.Import/Bntx/GameIconReader.cs` and `Fonts/GameFontReader.cs` read them), `TurnedPictures.cs` (pictures at all their angles in one), `ScreenScript.cs` (the script), `Blocks.Screens.cs` (its blocks); in `addons/ocarina_forge`, `ScreenReader.cs` (a scene, read), `ScreenInspector.cs`, `ScreenExamples.cs`, `ScreenTemplates.cs` (the looks of the game's own), `GameLook.cs` (their theme, with Forge's drawings in `ui/`), `StyleBoxLayers.cs` and `NewScreenDialog.cs`.
+Tests: `OwnScreensTests.cs`, `TurnedPicturesTests.cs`, `GameDoingTests.cs`, `GameIconsTests.cs`, `GameIconTests.cs`, `GameFontTests.cs`, `ScreenBlocksTests.cs` and `ScreenBlocksPanelTests.cs`, and `OwnScreenEditorTests.cs`, which makes each of the looks, and lays out, exports and renames screens, in a headless editor.

@@ -127,6 +127,9 @@ public sealed record ScreenNode
     public Dictionary<string, string>? Inks { get; init; }
     public ScreenText? Text { get; init; }
     public ScreenPicture? Picture { get; init; }
+
+    /// <summary>How its picture is turned, which nothing else of it is. Null for one that is as it was drawn.</summary>
+    public ScreenTurn? Turn { get; init; }
     public ScreenBar? Bar { get; init; }
 
     /// <summary>A separator's line: how thick, and its colour.</summary>
@@ -460,7 +463,7 @@ public static class OwnScreens
     static IEnumerable<(ScreenPicture Picture, float[] Size, float Scale)> Shown(IEnumerable<OwnScreen> screens)
     {
         return screens.SelectMany(screen => All(screen.Root)).SelectMany(node =>
-            (node.Picture is { } picture ? [(picture, node.Size, picture.Mode is 2 or 3 ? 1f : 0)] : Array.Empty<(ScreenPicture, float[], float)>())
+            (node.Picture is { } picture && TurnedPicture.Of(node) is null ? [(picture, node.Size, picture.Mode is 2 or 3 ? 1f : 0)] : Array.Empty<(ScreenPicture, float[], float)>())
             .Concat(LooksOf(node).SelectMany(look => In(look, node.Size))));
 
         static IEnumerable<(ScreenPicture, float[], float)> In(ScreenLook look, float[] size)
@@ -470,6 +473,30 @@ public static class OwnScreens
                 foreach (var one in In(layer.Look, SizeOf(layer, size))) yield return one;
         }
     }
+
+    /// <summary>The pictures that are turned, each with the node it is on and as it is drawn, once for each file in the mod.</summary>
+    public static List<(string File, ScreenNode Node, TurnedPicture Drawn)> Turned(IReadOnlyCollection<OwnScreen> screens) => Turned(screens, RoomToTurn(screens));
+
+    static List<(string File, ScreenNode Node, TurnedPicture Drawn)> Turned(IEnumerable<OwnScreen> screens, int room) =>
+        [.. screens.SelectMany(screen => All(screen.Root)).Select(node => (Node: node, Drawn: TurnedPicture.Of(node, room))).Where(item => item.Drawn is not null)
+            .Select(item => (File: item.Drawn!.File(item.Node), item.Node, item.Drawn)).DistinctBy(item => item.File).OrderBy(item => item.File, StringComparer.Ordinal)];
+
+    /// <summary>
+    /// The bytes each picture that is turned may take in the game. As many as Longshot takes for one, but less when it would have no
+    /// room for all of the mod's together: it leaves out whichever comes last, and its test game has a black box there.
+    /// </summary>
+    public static int RoomToTurn(IReadOnlyCollection<OwnScreen> screens)
+    {
+        // (some are only known in the game, such as the icon of what was taken)
+        const int others = 1 << 20, least = PictureBytes / 8;
+        int room = PictureBytes;
+        if (Turned(screens, room).Count == 0) return room;
+        long left = AllPictureBytes - others - PlainRoom(screens).Bytes;
+        while (room > least && Turned(screens, room).Sum(item => Bytes(item.Drawn.Size)) > left) room = Math.Max(least, room / 8 * 7);
+        return room;
+    }
+
+    static long Bytes((int Width, int Height) size) => size.Width * size.Height * 4L;
 
     /// <summary>How large a layer is on something of a size.</summary>
     internal static float[] SizeOf(ScreenLayer layer, float[] of) =>
@@ -505,20 +532,29 @@ public static class OwnScreens
     /// <summary>How many pictures and icons the screens show, and the bytes they take of what Longshot has for a mod's when all are there at once.</summary>
     public static (int Count, long Bytes) PictureRoom(IReadOnlyCollection<OwnScreen> screens)
     {
+        var (count, bytes) = PlainRoom(screens);
+        var turned = Turned(screens);
+        return (count + turned.Count, bytes + turned.Sum(item => Bytes(item.Drawn.Size)));
+    }
+
+    /// <summary>The same of all that is not turned.</summary>
+    static (int Count, long Bytes) PlainRoom(IReadOnlyCollection<OwnScreen> screens)
+    {
         var pictures = Shown(screens).Select(shown => shown.Picture).ToList();
         // (an icon is shown as the game has it, however large; the size of one that an older Forge kept is not known, and most are 341 a side)
         var icons = pictures.Where(picture => picture.OfGame).GroupBy(picture => picture.Source).Select(group => group.Max(icon => icon.Width > 0 ? (long)icon.Width * (long)icon.Height * 4 : 341 * 341 * 4)).ToList();
         var own = pictures.Where(picture => picture is { Own: true, Width: > 0, Height: > 0 }).DistinctBy(picture => picture.Path)
-            .Select(picture => PictureSize(screens, picture.Path, (int)picture.Width, (int)picture.Height)).Select(size => size.Width * size.Height * 4L).ToList();
+            .Select(picture => PictureSize(screens, picture.Path, (int)picture.Width, (int)picture.Height)).Select(Bytes).ToList();
         return (icons.Count + own.Count, icons.Sum() + own.Sum());
     }
 
     /// <summary>Where a picture is in the mod: a PNG with the name of the author's, and what tells two of one name apart.</summary>
-    public static string PictureFile(string picture)
+    /// <param name="drawn">How it is drawn, for one that is not there as the author made it.</param>
+    public static string PictureFile(string picture, string drawn = "")
     {
         string name = System.IO.Path.GetFileNameWithoutExtension(picture[(picture.LastIndexOfAny(['/', ':']) + 1)..]);
         string safe = Regex.Replace(name, "[^A-Za-z0-9_-]+", "-").Trim('-');
-        return $"{Pictures}/{(safe.Length == 0 ? "picture" : safe.Length > 40 ? safe[..40] : safe)}-{Blocks.Hash(picture)[..8].ToLowerInvariant()}.png";
+        return $"{Pictures}/{(safe.Length == 0 ? "picture" : safe.Length > 40 ? safe[..40] : safe)}-{Blocks.Hash(drawn.Length == 0 ? picture : $"{picture} {drawn}")[..8].ToLowerInvariant()}.png";
     }
 
     // ---- what a rule takes from Link ----
@@ -587,7 +623,7 @@ public static class OwnScreens
                 (screen.Root.Exit is not null, "how a screen goes"), (nodes.Any(node => node.Bar?.Room is not null), "a bar made of pictures"),
                 (pictures.Any(picture => picture.MapIcon is not null || picture.Piece is not null), "the pictures of the game's map and menus"),
                 (nodes.Any(node => node.Text?.Weight > 0), "the game's letters"), (nodes.Any(node => node.Text?.Numbers is not null), "the game's own numbers"),
-                (nodes.Any(node => node.Moved is not null || node.Zoom is not null), "a node with an offset transform or a scale"), (nodes.Any(node => node.Most is not null), "a maximum size"), (nodes.Any(node => node.Prompt is not null), "the player's own buttons"),
+                (nodes.Any(node => node.Moved is not null || node.Zoom is not null), "a node with an offset transform or a scale"), (nodes.Any(node => node.Turn is not null), "a picture that is turned"), (nodes.Any(node => node.Most is not null), "a maximum size"), (nodes.Any(node => node.Prompt is not null), "the player's own buttons"),
             }.Where(item => item.Item1).Select(item => item.Item2),
         ];
     }
