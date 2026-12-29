@@ -87,6 +87,13 @@ public sealed class ScreenBlocksPanelTests : IDisposable
 
         var after = Blocks.Read(project).Rows;
         Assert.Equal(Blocks.Serialize(before).Replace("\"Ask", "\"Duel"), Blocks.Serialize(after.Skip(1).ToList()));
+        Assert.Contains("screens.took(", File.ReadAllText(Path.Combine(ModScripts.Path(project), "blocks-helpers.generated.ts")));
+        // The screen the tick made is one of the mod's, not there from the start, and what it says is what was taken.
+        var taken = OwnScreens.Read(project).Single(screen => screen.Name == "Taken");
+        Assert.Equal((OwnScreens.Hud, true, true, OwnScreens.UsualStay), (taken.Kind, taken.ByTaking, taken.ByRule, taken.Stays));
+        Assert.True(OwnScreens.PicturesTaken(taken));
+        Assert.Subset(OwnScreens.All(taken.Root).SelectMany(node => ScreenValues.Pieces(node.Text?.Text ?? "", taken.Has)).Where(piece => piece.Value).Select(piece => piece.Text).ToHashSet(), new HashSet<string> { "taken", "left" });
+        Assert.Empty(OwnScreens.Problems(taken));
     }
 
     const string Check = """
@@ -153,6 +160,45 @@ public sealed class ScreenBlocksPanelTests : IDisposable
         	if not said(card()).contains("a page of the + menu"):
         		fail("a page that is shown is not said: " + said(card()))
         	await press(blocks, "Undo")
+        	# What a rule takes is shown when its box is ticked: a screen for it is made, once.
+        	expect_tick(false, "an action that shows a screen")
+        	await press(card(), "AddAction")
+        	await choose(card(), "change", -1)
+        	await choose(card(), "Link's rupees", -1)
+        	await choose(card(), "increase by", -1)
+        	expect_tick(false, "a rise of the rupees")
+        	await choose(card(), "decrease by", -1)
+        	expect_tick(true, "a fall of the rupees")
+        	await choose(card(), "how many Link holds of", -1)
+        	await choose(card(), "decrease by", -1)
+        	expect_tick(true, "an action that takes an item")
+        	await pick(card(), "ItemList", "Item_")
+        	if first()["then"][1].has("show"):
+        		fail("a new action shows what it takes: %s" % [first()["then"]])
+        	await tick(true)
+        	if first()["then"][1].get("show") != true or not ticked():
+        		fail("the tick was not kept: %s" % [first()["then"]])
+        	if not FileAccess.file_exists("res://ui/Taken.tscn") or not FileAccess.file_exists("res://ui/game.tres"):
+        		fail("the tick makes no screen")
+        	if not "_screen_by_taking" in FileAccess.get_file_as_string("res://ui/Taken.tscn") or "_screen_by_rule" in FileAccess.get_file_as_string("res://ui/Taken.tscn"):
+        		fail("the screen it makes does not open by itself")
+        	if said(card()).contains("no screen of this mod shows"):
+        		fail("the screen it makes is not seen: " + said(card()))
+        	await tick(false)
+        	if first()["then"][1].has("show"):
+        		fail("the tick cannot be taken away: %s" % [first()["then"]])
+        	await tick(true)
+        	if FileAccess.file_exists("res://ui/Taken 2.tscn"):
+        		fail("a second tick makes a second screen")
+        	# What Link gets has the game's own window, and no tick.
+        	await choose(card(), "increase by", -1)
+        	expect_tick(false, "an action that gives an item")
+        	if first()["then"][1].has("show"):
+        		fail("what is given has the tick of what was taken: %s" % [first()["then"]])
+        	await press(blocks, "Undo")
+        	expect_tick(true, "the same after an undo")
+        	if not ticked():
+        		fail("Undo did not bring the tick back")
         	# The boxes of a card read from the file are written back as they were.
         	for n in [2, 3, 4]:
         		for box in card(n).find_children("*", "LineEdit", true, false):
@@ -166,10 +212,27 @@ public sealed class ScreenBlocksPanelTests : IDisposable
         	if first()["when"]["arg"] != "Duel" or card().find_children("ScreenList", "PanelContainer", true, false)[0].get_parent().text != "Duel":
         		fail("the blocks do not follow the new name: %s" % [first()])
         	var code = FileAccess.get_file_as_string(MOD + "/src/blocks-main.generated.ts")
-        	for part in ["e.screen === \"Duel\"", "e.button === \"No\"", "!screens.isShown(\"Purse\")", "screens.show(\"Purse\", 3)", "screens.hide(\"Duel\")"]:
+        	for part in ["e.screen === \"Duel\"", "e.button === \"No\"", "!screens.isShown(\"Purse\")", "screens.show(\"Purse\", 3)", "screens.hide(\"Duel\")", "takeItem(\"Item_Boomerang\", 1, true)"]:
         		if not code.contains(part):
         			fail("the script has no " + part)
         	finish()
+
+        func ticks():
+        	return card().find_children("ShowTaken", "CheckBox", true, false).filter(func(box): return box.is_visible_in_tree())
+
+        func ticked():
+        	return ticks().size() == 1 and ticks()[0].button_pressed
+
+        func tick(on):
+        	if ticks().is_empty():
+        		fail("there is no tick")
+        		return
+        	ticks()[0].button_pressed = on
+        	await wait(40)
+
+        func expect_tick(there, what):
+        	if (ticks().size() == 1) != there:
+        		fail("%s has %d ticks" % [what, ticks().size()])
 
         # Whether a box with that hint is still to be seen.
         func seen(hint):

@@ -9,6 +9,7 @@ internal partial class NewScreenDialog : ConfirmationDialog
 {
     readonly LineEdit _name = new() { Name = "ScreenName", PlaceholderText = "Rupee Counter" };
     readonly OptionButton _kind = new() { Name = "Kind" };
+    readonly OptionButton _starts = new() { Name = "StartsFrom", TooltipText = $"What its scene has in it at first. Those after the first look like the game's own, by the theme {GameLook.File}." };
     readonly Label _about = new() { AutowrapMode = TextServer.AutowrapMode.WordSmart };
     readonly Label _problem = new() { AutowrapMode = TextServer.AutowrapMode.WordSmart };
 
@@ -34,23 +35,37 @@ internal partial class NewScreenDialog : ConfirmationDialog
         body.AddChild(new Label { Text = "What it is" });
         foreach (var kind in OwnScreens.Kinds) _kind.AddItem(kind.Words);
         body.AddChild(_kind);
+        body.AddChild(new Label { Text = "Starts as" });
+        body.AddChild(_starts);
         body.AddChild(_about);
         _problem.Modulate = ForgeUi.ErrorColor;
         body.AddChild(_problem);
         AddChild(body);
         RegisterTextEnter(_name);
-        _kind.ItemSelected += Say;
+        _kind.ItemSelected += _ => Fill();
+        _starts.ItemSelected += _ => Say();
         _name.TextChanged += Check;
         Confirmed += Make;
         VisibilityChanged += Closed;
-        Say(0);
+        Fill();
         Check("");
         _name.GrabFocus();
     }
 
     string Kind => OwnScreens.Kinds[Math.Max(_kind.Selected, 0)].Kind;
 
-    void Say(long _) => _about.Text = $"{OwnScreens.Kinds[Math.Max(_kind.Selected, 0)].Note} {ScreenExamples.About(Kind)}";
+    /// <summary>What of the game's own the new screen looks like, or null for the simple one of its kind.</summary>
+    ScreenTemplates.Template? Template => _starts.Selected > 0 ? ScreenTemplates.All.Where(template => template.Kind == Kind).ElementAtOrDefault(_starts.Selected - 1) : null;
+
+    void Fill()
+    {
+        _starts.Clear();
+        _starts.AddItem("A simple one, in the look of your own");
+        foreach (var template in ScreenTemplates.All.Where(template => template.Kind == Kind)) _starts.AddItem($"The game's: {char.ToLowerInvariant(template.Words[0])}{template.Words[1..]}");
+        Say();
+    }
+
+    void Say() => _about.Text = $"{OwnScreens.Kinds[Math.Max(_kind.Selected, 0)].Note} {Template?.Note ?? ScreenExamples.About(Kind)}";
 
     void Check(string _)
     {
@@ -65,7 +80,7 @@ internal partial class NewScreenDialog : ConfirmationDialog
     void Make()
     {
         string path;
-        try { path = ScreenExamples.Make(Kind, _name.Text.Trim()); }
+        try { path = ScreenExamples.Make(Kind, _name.Text.Trim(), Template); }
         catch (Exception ex) when (ex is InvalidOperationException or IOException or UnauthorizedAccessException)
         {
             EditorInterface.Singleton.GetEditorToaster().PushToast(ex.Message, EditorToaster.Severity.Error);

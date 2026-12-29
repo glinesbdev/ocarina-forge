@@ -1,6 +1,6 @@
 # Your own screens
 
-**Preview:** a piece of the HUD laid out in Godot was seen in the game; a window, a page and a label not yet.
+**Preview:** all four kinds were seen in the game; [the looks of the game's own](#the-looks-of-the-games-own) and [what was taken from Link](#what-was-taken-from-link) not yet.
 What was checked, and how, is [at the end](#what-was-checked).
 
 A screen of your own is a scene of Godot's ordinary UI nodes, laid out in the 2D view.
@@ -16,10 +16,11 @@ Forge turns it into the mod's script when you save it, so you write no code.
 ## Make one
 
 1. In FileSystem, right-click a folder and choose **Create New > Screen...**.
-2. Write its name, choose what it is, and press **Create**.
-   It is the scene `ui/<name>.tscn`, it opens in the 2D view, and it has something in it to begin with.
+2. Write its name, choose what it is and what it **starts as**, and press **Create**.
+   It is the scene `ui/<name>.tscn`, it opens in the 2D view, and it has something in it to begin with: a few plain nodes, or [a copy of how the game does it](#the-looks-of-the-games-own).
 3. Lay it out as any Godot scene: move and add nodes, put them in containers, and change colours and sizes in the Inspector.
-   The new screens of a project share one look, `ui/look.tres`, an ordinary Godot theme: a change of it changes them all.
+   The simple screens of a project share one look, `ui/look.tres`, and those that look like the game's another, `ui/game.tres`.
+   Both are ordinary Godot themes, and a change of one changes all that have it.
 4. Select the topmost node: **Screen** in the Inspector says what the scene is.
    Every node in it has **In the game**.
 5. Save the scene, and export.
@@ -30,6 +31,62 @@ Anchors work as in Godot, so what is anchored to a side stays there.
 A screen is a file directly in `ui/`, whose name is the screen's.
 A scene in there that is **A part of other screens** is no screen by itself: drag it into others, and a change of it changes them.
 
+## The looks of the game's own
+
+**Starts as** in the dialog has a screen for each thing the game itself shows, laid out as the game has it, and working as it is.
+Change the words, the values and the pictures; what you do not need, delete.
+
+| It is | It can start as |
+| --- | --- |
+| **On the screen while playing** | What was taken from Link, what Link found, a number with its picture, hearts and magic, an item in play, what the buttons do, what to do next, the name of a place, the name of a large place, a new quest, a small notice, the time of a minigame, how something is done, what Navi tells of an enemy, words without a box |
+| **A window with choices** | A conversation with answers, Navi speaks, a signboard, a question of the game, a ware in a shop, what an item is, the end of the game |
+| **A page of the + menu** | The page of quests, the page of items, the page of options |
+| **A label over someone** | What someone says in passing, an enemy's name and health, a name on a plate |
+
+They are your own screens, and the game's stay as they are: a mod cannot change those, and only adds to them.
+
+### Its theme
+
+What makes them look so is the theme `ui/game.tres`, which Forge puts in the project with the first of them.
+Set it as the **Theme** of the topmost node of any screen, and its panels, buttons, bars and texts look like those of the game's menus.
+
+For the look of one certain thing, choose it as the node's **Theme Type Variation** in the Inspector:
+
+| Node | Its looks |
+| --- | --- |
+| `PanelContainer` | `TalkBox`, `NaviBox`, `Signboard`, `SystemMessage`, `ShopBox`, `ObjectiveBox`, `SideBox`, `NamePlate`, `NumberPlate`, `PricePlate`, `MapPlate`, `HintBar`, `TimerBar`, `QuestNotice`, `Balloon`, `PlaceFrame`, `HudSquare` |
+| `Button` | `ChoiceButton` (an answer), `ListRow` (a row of a menu), `ItemSquare` (a square of the page of items) |
+| `Label` | `PlaceName`, `TitleText`, `NameText`, `SectionTitle`, `TalkText`, `SmallText`, `DimText`, `NumberText`, `TotalText`, `MoreText`, `LessText`, `KeyCap`, `PlateText`, `GameOverText` |
+| `HSeparator` | `HeadingLine`, `KnotLine`, `CurlLine` |
+| `ProgressBar` | `MagicBar`, `LifeBar` |
+
+- **The theme is yours** once it is there: change a colour in it, and every screen with it follows.
+  A newer Forge adds what it lacks and leaves the rest alone.
+- **Its letters** are the game's, in `res://textures/fonts/`, so a text is as wide in Godot as in the game.
+  Forge reads them from your own game files, and no mod has them: it says which of the three it is, and the player's game writes with its own.
+- **Its frames** are pieces of the game's where Longshot can show those ([`frames/`](#the-games-icons)), and drawings of Forge's in place of the others.
+  So a box is like the game's, and not the same to the dot.
+
+A box can be made of several looks, one in front of the other: that is a `StyleBoxLayers`, which Godot offers beside its own styles once Forge is there.
+Each layer has a style, a scale, and a place on the box, by anchors and offsets as a node has.
+
+## What was taken from Link
+
+The game shows what Link gets, and nothing when a rule takes something from him.
+A screen of yours does it: what it was, how many went, and how many are left.
+
+1. In Blocks, tick **show it** beside **take an item from Link** or a decrease of his rupees.
+2. When the mod has no screen for it yet, Forge makes `ui/Taken.tscn`: change it as you like.
+
+Any piece of the HUD can be such a screen: set **Shown** on its topmost node to **When a rule takes something**, and **Stays** to the seconds it is there.
+
+- **The picture:** a `TextureRect` with **Shows what was taken** ticked has the icon of what it was, one of your own items too.
+- **The numbers:** `{taken}` and `{left}` in a text.
+- **One after another:** when a rule takes two things, the second is shown after the first.
+  The same thing taken again before its turn is added to its number.
+- What Link did not have is not shown, since nothing was taken.
+- When it is taken in a menu or a conversation, it is shown when Link is in play again.
+
 ## What the Inspector has
 
 On the topmost node, under **Screen**:
@@ -37,7 +94,8 @@ On the topmost node, under **Screen**:
 | Row | For | What it does |
 | --- | --- | --- |
 | **What it is** | all | One of the four above, or a part |
-| **Shown** | the HUD, a label | From the start, or only from when a rule in Blocks shows it |
+| **Shown** | the HUD, a label | From the start, or only from when a rule in Blocks shows it; a piece of the HUD also [when a rule takes something](#what-was-taken-from-link) |
+| **Stays** | such a piece | For how many seconds it is there each time |
 | **There while** | the HUD, a label | [What the game is doing](#what-the-game-is-doing) while it is there. A new one has **Link is in play** alone |
 | **Tab**, **Comes after** | a page | What its tab says, and which of the game's it is beside |
 | **Give it a page's size** | a page | There when the size is not the menu's |
@@ -48,10 +106,13 @@ On any node, under **In the game**:
 
 | Row | For | What it does |
 | --- | --- | --- |
-| **Shown while**, **Hidden while** | all | [What the game is doing](#what-the-game-is-doing), a flag, or a value of the game that is not 0 |
+| **Shown while**, **Hidden while** | all | [What the game is doing](#what-the-game-is-doing), a flag, a value of the game that is not 0, or one compared: `rupees >= 100` |
 | **Add a value of the game to the text** | texts and buttons | Puts a value in the text, see below |
-| **Bar shows** | a `ProgressBar` | What the bar is as full as |
+| **Shows** | a `Label` | A value of the game in place of the text, or a text with values in it. The label's own text is then a sample, which only you see |
+| **Shows the button for** | a `Label` | The button that does this in place of the text: the player's own, of a controller or a keyboard |
+| **Bar shows** | a `ProgressBar`, a `TextureProgressBar` | What the bar is as full as. The second is empty at its **Min Value** and full at its **Max Value**: a heart of a row is one from 2 to 3 |
 | **The game's icon** | a `TextureRect` | One of [the game's icons](#the-games-icons) as its **Texture** |
+| **Shows what was taken** | a `TextureRect` | The picture of [what a rule took](#what-was-taken-from-link) |
 | **Closes the window** | a `Button` in a window | The window goes when the player presses it |
 
 ### Values of the game
@@ -65,6 +126,7 @@ They stand in braces in a text, and the game shows what they are as it plays: `Y
 | `{flag:Name}` | A flag's value |
 | `{item:Item_Bomb}`, `{item:MoonDisc}` | How many Link has of one of the game's items, or of [one of your own](your-own-items.md) |
 | `{actorHearts}`, `{actorMaxHearts}` | Of whom a label is over |
+| `{taken}`, `{left}` | Of [what a rule took](#what-was-taken-from-link), on the screen that shows it |
 
 A name in braces that is none of these is shown as it is written, and the Inspector says so.
 
@@ -95,21 +157,25 @@ A label has the first and the third only, as there is nobody in the world to sta
 ### The game's icons
 
 The icons of the game's items, map and menus are in the project, in `res://textures/icons/`.
-Forge makes them from your own game files as the project opens, and says so when they are there: 477 in all, in some seconds.
+Forge makes them from your own game files as the project opens, and says so when they are there: 477 icons and 14 pieces of frames, in some seconds.
 
 | Folder | What is in it |
 | --- | --- |
 | `items/` | One for each item, by its name, such as `Item_Bomb` |
 | `map/` | What the map marks |
-| `menus/` | The small pictures of the menus: buttons, hearts, arrows, frames |
+| `menus/` | The small pictures of the menus: buttons, hearts, arrows |
+| `frames/` | The pieces that the menus' boxes, rows and squares are made of |
 
 Drag one onto a node's **Texture** as any other picture, or pick it by name in **The game's icon**.
 
 - **The mod has none of them:** it says the icon's name, and the player's own game shows its picture.
   A copy of one in another folder is known too, and is left out of the mod wherever you use it.
 - An icon can have a **Modulate** and every **Stretch Mode**, as a picture of yours has.
+- **Only a piece of a frame** can be a box's style (`StyleBoxTexture`), a `NinePatchRect` or a `TextureProgressBar`, or be shown in part.
+  An icon of the other three folders is shown whole.
 - They cannot be the look of an actor or a texture of your mod.
 - Not there: the pictures of the map itself, the names of bosses, and those of the menus that are larger than 256 dots, as Longshot does not show them by a name.
+  Of the large ones it knows 14, and they are in `frames/`.
 
 ### How it comes and goes
 
@@ -119,9 +185,10 @@ A page and a label are gone at once.
 
 ## What of Godot is carried over
 
-- **Nodes:** `Control`, `Panel`, `ColorRect`, `Label`, `Button`, `TextureRect`, `ProgressBar`, the two separators, and the containers `HBox`, `VBox`, `Grid`, `HFlow`, `VFlow`, `Margin`, `Panel`, `Center` and `Scroll`.
+- **Nodes:** `Control`, `Panel`, `ColorRect`, `Label`, `Button`, `TextureRect`, `NinePatchRect`, `ProgressBar`, `TextureProgressBar`, the two separators, and the containers `HBox`, `VBox`, `Grid`, `HFlow`, `VFlow`, `Margin`, `Panel`, `Center` and `Scroll`.
 - **Layout:** anchors, offsets, smallest sizes, how a node fills its container and in what share, and the space between nodes.
-- **Looks:** `StyleBoxFlat` with its colour, border, round corners, padding and shadow, how a button looks under the cursor, chosen, pressed and disabled, and the colour, size and place of a text.
+- **Looks:** `StyleBoxFlat` with its colour, border, round corners, padding and shadow, `StyleBoxTexture` with its margins, `StyleBoxLine`, and `StyleBoxLayers` made of those; how a button looks under the cursor, chosen, pressed and disabled; and the colour, size and place of a text.
+- **The game's three faces of letters**, from `res://textures/fonts/`.
 - **Pictures** of your own.
   The export makes a copy that is no larger than the screens need on a 4K screen, as Longshot takes 4 MB for one picture and 16 MB for all of a mod's that are shown at once (counted as dots, not as files), and 64 of them.
   The game's icons count among them.
@@ -139,6 +206,7 @@ To show one at some time only, open its eye and use **Shown while**.
 
 A rule shows a screen for some seconds or until another hides it, asks whether it is shown, and hears which button of a window or a page was pressed: [Blocks: your own screens](blocks-triggers-and-actions.md).
 When a rule for the menu shows a piece that is there in play alone, its card says so.
+Where a rule takes something from Link, **show it** opens [the screen for that](#what-was-taken-from-link).
 
 A window that asks for a fight, for example, is two rules:
 
@@ -161,6 +229,7 @@ screens.pressed.on((e) => { if (e.screen === "Ask" && e.button === "Yes") { /* T
 | `screens.show(name, seconds)` | Shows one; without seconds, until it is hidden or the player closes it |
 | `screens.hide(name)` | Hides one |
 | `screens.isShown(name)` | Whether it is there |
+| `screens.took(what, taken, left)` | Opens the screens that show [what was taken](#what-was-taken-from-link), as **show it** does: the item's name in the game, how many, and how many are left |
 | `screens.pressed.on(then)` | Calls you with the screen and the button each time one is pressed |
 
 ## Rename and delete
@@ -174,7 +243,10 @@ When a screen is deleted that a rule still names, Forge says so.
 ## What cannot be done yet
 
 - The game's own hearts, magic and rupees cannot be hidden one by one or replaced: a mod can only add to them.
-- The game writes with its own letters, which are not as wide as Godot's: a text can take more or less room, so leave some.
+- The game writes with its own letters.
+  In a simple screen Godot shows others, and a text can take more or less room in the game: leave some, or give it one of the fonts in `res://textures/fonts/`.
+- The large numbers of the game and the signs of its buttons are fonts Longshot has no name for, so the looks have a face of the other three, or **Shows the button for**.
+- 196 of the pictures the game's own screens are made of have no name in Longshot, so a mod cannot show them: Forge's drawings stand for those the looks need.
 - No rule hears that a window was closed with B.
 - The player cannot get to a button on the HUD or in a label.
 - A mod has at most 8 pieces of the HUD and 64 labels at once.
@@ -185,6 +257,7 @@ When a screen is deleted that a rule still names, Forge says so.
 ## What it needs of Longshot
 
 It was built against nightly-1947.
+**Shows the button for** asks for `ui.buttonPrompt.gameIcon`; where a Longshot lacks it, the button is Longshot's own drawing.
 The mod asks the player only for what its screens use: `ui.hud`, `ui.window`, `ui.pausemenu`, `gfx.world` and `actors.read` for labels, `state.read` for what the game is doing and for values, and `items.read` for how many Link has.
 
 ## What was checked
@@ -197,7 +270,11 @@ The mod asks the player only for what its screens use: `ui.hud`, `ui.window`, `u
 - **The game's icons:** all 477 were read from a real dump and looked at, and the test game takes both kinds by name.
   A whole adventure with one of each folder was exported by Godot, had none of the files in it, and was accepted by `mod check`.
 - **Seen in the game** (the owner, 2026-12-28 and 2026-12-29, nightly-1947): all four kinds, with values, a picture of its own and one of the game's item icons; a window that a rule shows, that comes with its `enter`, and whose button another rule hears; and **There while**.
-- **Not seen in the game, or not told of:** an `exit`, the game's icons of the map and of the menus, and a rule in Blocks that asks what the game is doing.
+- **The looks of the game's own** (2026-12-29, the same builder): each of the 28 was made in Godot, kept with nothing left out, and drawn by Longshot's test game, whose pictures were laid beside Godot's.
+  It draws no label, so those three were made, and accepted by Longshot's check, and no more.
+  The test game writes with letters of its own and not the game's.
+- **What was taken** (the same builder): rules that take rupees, items and items of the mod's own, one after another, more of the same, and what Link did not have.
+- **Not seen in the game, or not told of:** the looks of the game's own with their letters, frames and buttons, what was taken, an `exit`, the game's icons of the map and of the menus, and a rule in Blocks that asks what the game is doing.
 
-Code: `Forge.Project/OwnScreens.cs` (the list of screens, their names and what is wrong, in words), `ScreenValues.cs`, `GameDoing.cs` (what the game is doing), `GameIcons.cs` (the icons in a project; `Forge.Import/Bntx/GameIconReader.cs` reads them), `ScreenScript.cs` (the script), `Blocks.Screens.cs` (its blocks); in `addons/ocarina_forge`, `ScreenReader.cs` (a scene, read), `ScreenInspector.cs`, `ScreenExamples.cs` and `NewScreenDialog.cs`.
-Tests: `OwnScreensTests.cs`, `GameDoingTests.cs`, `GameIconsTests.cs`, `GameIconTests.cs`, `ScreenBlocksTests.cs` and `ScreenBlocksPanelTests.cs`, and `OwnScreenEditorTests.cs`, which makes, lays out, exports and renames them in a headless editor.
+Code: `Forge.Project/OwnScreens.cs` (the list of screens, their names and what is wrong, in words), `ScreenValues.cs`, `GameDoing.cs` (what the game is doing), `GameIcons.cs` and `GameFonts.cs` (the icons and the letters in a project; `Forge.Import/Bntx/GameIconReader.cs` and `Fonts/GameFontReader.cs` read them), `ScreenScript.cs` (the script), `Blocks.Screens.cs` (its blocks); in `addons/ocarina_forge`, `ScreenReader.cs` (a scene, read), `ScreenInspector.cs`, `ScreenExamples.cs`, `ScreenTemplates.cs` (the looks of the game's own), `GameLook.cs` (their theme, with Forge's drawings in `ui/`), `StyleBoxLayers.cs` and `NewScreenDialog.cs`.
+Tests: `OwnScreensTests.cs`, `GameDoingTests.cs`, `GameIconsTests.cs`, `GameIconTests.cs`, `GameFontTests.cs`, `ScreenBlocksTests.cs` and `ScreenBlocksPanelTests.cs`, and `OwnScreenEditorTests.cs`, which makes each of the looks, and lays out, exports and renames screens, in a headless editor.

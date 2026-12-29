@@ -1,0 +1,4 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="32" viewBox="0 0 512 32">
+<!-- A bar that is clear at both ends. Drawn for Ocarina Forge. -->
+<defs><linearGradient id="a" x1="0" y1="0" x2="1" y2="0"><stop offset="0%" stop-color="#fff" stop-opacity="0"/><stop offset="6%" stop-color="#fff" stop-opacity="0.12"/><stop offset="14%" stop-color="#fff" stop-opacity="0.5"/><stop offset="22%" stop-color="#fff" stop-opacity="0.88"/><stop offset="30%" stop-color="#fff" stop-opacity="1"/><stop offset="70%" stop-color="#fff" stop-opacity="1"/><stop offset="78%" stop-color="#fff" stop-opacity="0.88"/><stop offset="86%" stop-color="#fff" stop-opacity="0.5"/><stop offset="94%" stop-color="#fff" stop-opacity="0.12"/><stop offset="100%" stop-color="#fff" stop-opacity="0"/></linearGradient></defs><rect width="512" height="32" fill="url(#a)"/>
+</svg>

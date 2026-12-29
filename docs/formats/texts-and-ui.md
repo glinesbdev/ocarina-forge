@@ -52,8 +52,8 @@ Plans that use this: [research/custom-ui.md](../research/custom-ui.md).
 - **The layout format:**
   - A `.buil` file starts with the magic `BFFH` and names `Nintendo.Ui.ResModels.LayoutResData`.
     It has a `BFSI` part and a `StringPool`.
-  - This is not `BFLYT`.
-    Forge has no reader, and no public description was found (one web search, 2026-12-06).
+  - This is not `BFLYT`, and no public description was found (one web search, 2026-12-06).
+    What was read of it since is [below](#what-is-in-a-layout).
   - **The area card:** `Location_00.buil`, 53 KB.
     - Panes: `N_TypeField_00..03` and `N_TypeDungeon_00..03`, sizes `N_Large_00` and `N_Small_00`, and text panes `T_Location_00`, `T_Title_00` and `T_Small_00`.
     - States: `LocationIn` and `ForceOut`.
@@ -70,6 +70,42 @@ Plans that use this: [research/custom-ui.md](../research/custom-ui.md).
   The area card's name also shows on the save list's slots.
 - **A running game keeps its screen texts:** an export into a mod the game had open changed `DoCommand_00:Open` and `Check`; Longshot hot-reloaded the mod ("1 paths served anew from their next load"), but the prompts kept the game's words until the game was started again (owner, 2026-12-09).
   The game reads these texts once, at its start.
+
+### What is in a layout
+
+Read 2026-12-29 from the 164 layouts of the four archives, to lay out [the looks of the game's own](../features/your-own-screens.md#the-looks-of-the-games-own) as the game has them.
+Forge itself does not read them: the places and colours were taken over by hand.
+What each field is was told from its values and from pictures of the game, and the rest of a record is not known.
+
+Every layout is 3840 x 2160, with its origin in the middle and up as more.
+Offsets are from the start of the file, or of the record, and all numbers are little endian.
+
+| At | What |
+| --- | --- |
+| `0x110` | u64, where the strings are |
+| `0x118` | Lists of 32 bytes each: u64 where the names are, u64 where the records are (both lists of u64), and the count, a u32 at `+24`. In order: panes, materials, pictures, texts, one not known, other layouts in this one |
+| `0x228`, `0x230` | The textures: where the list is, and the count |
+| `0x2C0`, `0x2C8` | The colours: where they are, and the count. Each is four floats, as **linear light**: a colour for a screen needs the sRGB curve first |
+| `0x2F8` | Two floats, the size of the layout |
+
+A **pane**:
+
+| At | What |
+| --- | --- |
+| `+0x00` | Three floats, how it is turned |
+| `+0x10` | Two floats, its scale |
+| `+0x1C` | Two floats, where it is, from its parent's |
+| `+0x28` | u32, its parent's number, or `FFFFFFFF` |
+| `+0x2C` | Two floats, its size |
+| `+0x38` | u32: bit 0, whether it is seen; bits 7 to 9, its kind (1 a picture, 2 a text, 6 another layout; 3, 4, 5 and 7 not known); from bit 11, two bits each, which point of itself is at its place, across (1 left, 2 middle, 3 right) and down (1 top, 2 middle, 3 bottom), and which point of its parent that is from |
+| `+0x3C` | u16, its material, or `FFFF` |
+| `+0x42` | u16, its number in the list of its kind |
+
+- **A material** has the number of its first texture at `+0x14`, and ten numbers of colours from `+0x18`: four for the corners, then those that tint it.
+- **A text** has its font's name (`Normal`, `Special`, `External_00`) at `+0x00`, its size as two floats at `+0x08`, the label of its words at `+0x18`, and how it is aligned at `+0x70` and `+0x74`.
+- **Another layout** in this one is named at `+0x00`.
+
+The movements (how a window comes and goes) were not read.
 
 ### Numbers in a text
 

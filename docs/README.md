@@ -44,6 +44,7 @@
 
 - [formats/byml-and-archives.md](formats/byml-and-archives.md): Where files live, BYML, Zstd, SARC and the resource size table.
 - [formats/texts-and-ui.md](formats/texts-and-ui.md): Message files, UI layouts and numbers in a text.
+- [formats/fonts.md](formats/fonts.md): The game's fonts and what they are for.
 - [formats/longshot-patches-and-manifest.md](formats/longshot-patches-and-manifest.md): Longshot's patches, manifest and permissions.
 - [formats/placements-and-rails.md](formats/placements-and-rails.md): Placement files, links, rails, actors and load layers.
 - [formats/actors-and-parameters.md](formats/actors-and-parameters.md): Actor gameplay parameters and colour variations.

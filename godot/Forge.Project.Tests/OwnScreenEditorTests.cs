@@ -26,7 +26,7 @@ public sealed class OwnScreenEditorTests : IDisposable
         SyntheticIcons.Write(dump);
         var log = new System.Collections.Concurrent.ConcurrentQueue<string>();
         Assert.True(GodotRun.Build(dump, Project, [SyntheticItems.Bank], log.Enqueue) == 0, string.Join(Environment.NewLine, log));
-        Assert.Equal(4, GameIcons.Files(Project).Count());
+        Assert.Equal(5, GameIcons.Files(Project).Count());
         ModOverlay.Create(Project);
         OwnActors.Set(Project, "SnowFang", OwnActors.From, SyntheticActors.Wolf);
         string shell = Path.Combine(Project, "project.godot");
@@ -65,7 +65,7 @@ public sealed class OwnScreenEditorTests : IDisposable
         Assert.Contains($"src={{\"{OwnScreens.Pictures}/{Path.GetFileName(picture)}\"}}", script);
         var (_, width, height) = PngImage.Decode(File.ReadAllBytes(picture));
         Assert.Equal((192, 96), (width, height)); // (shown at 64 x 32, and Longshot has little room for a mod's pictures)
-        Assert.Contains("(yours: Ask, Layout, Notes, Tag)", said);
+        Assert.Contains("(yours: Ask, Layout)", said);
         Assert.Contains("\"Odd\" is in the game without its rotation", said);
         Assert.Contains("its animation \"exit\", the track Odd:modulate: only a screen's topmost node moves as it goes", said);
         Assert.Contains("its animation \"wobble\": only \"enter\" and \"exit\" are played", said);
@@ -101,6 +101,75 @@ public sealed class OwnScreenEditorTests : IDisposable
               } },
             };
             """, more: folder => CopyFolder(Path.Combine(mod, OwnScreens.Pictures), Path.Combine(folder, OwnScreens.Pictures)));
+    }
+
+    /// <summary>
+    /// Every screen that looks like one of the game's: made with the dialog, kept with nothing left out, and shown by Longshot with
+    /// nothing wrong. The dump has hardly a picture and no font, so this is as it is for a game that lacks them too.
+    /// </summary>
+    [GodotFact]
+    public async Task EveryLookOfTheGamesIsMadeAndShown()
+    {
+        string dump = SyntheticDump.Write(Path.Combine(_folder.Path, "dump"));
+        SyntheticActors.Write(dump);
+        SyntheticItems.Write(dump);
+        SyntheticIcons.Write(dump);
+        var log = new System.Collections.Concurrent.ConcurrentQueue<string>();
+        Assert.True(GodotRun.Build(dump, Project, [SyntheticItems.Bank], log.Enqueue) == 0, string.Join(Environment.NewLine, log));
+        ModOverlay.Create(Project);
+        string shell = Path.Combine(Project, "project.godot");
+        const string forge = "\"res://addons/ocarina_forge/plugin.cfg\"";
+        File.WriteAllText(shell, File.ReadAllText(shell).Replace(forge, forge + ", \"res://addons/screen_check/plugin.cfg\""));
+        GodotRun.AddPlugin(Project, "screen_check", (ModFilesDockTests.Shared + OwnItemEditorTests.InspectorRows + Check[..Check.IndexOf("func run()", StringComparison.Ordinal)] + Looks)
+            .Replace("__PROJECT__", Project.Replace('\\', '/')));
+        await GodotRun.Checks(Project, "FILES", minutes: 10);
+
+        var made = OwnScreens.Read(Project).Where(screen => screen.Name.StartsWith("Made", StringComparison.Ordinal)).ToList();
+        Assert.Equal([(OwnScreens.Hud, 15), (OwnScreens.Label, 3), (OwnScreens.Page, 3), (OwnScreens.Window, 7)], made.GroupBy(screen => screen.Kind).Select(group => (group.Key, group.Count())).Order());
+        Assert.Equal(["it is over no one yet. Choose an actor for it on the topmost node."], made.SelectMany(OwnScreens.Problems).Distinct());
+        Assert.Single(made, screen => screen is { ByTaking: true, ByRule: true, Stays: 4 });
+        Assert.Contains(made, screen => OwnScreens.All(screen.Root).Any(node => node.Prompt == "confirm"));
+        // (the sample that stands for a value in Godot is not what the game shows)
+        Assert.Contains(made, screen => OwnScreens.All(screen.Root).Any(node => node.Text?.Text == "{rupees}"));
+
+        if (Environment.GetEnvironmentVariable("LONGSHOT_BUILDER") is not { Length: > 0 }) return;
+        var names = made.Where(screen => screen.Kind is OwnScreens.Hud or OwnScreens.Window).Select(screen => screen.Name).ToList();
+        File.WriteAllText(Path.Combine(ModScripts.Path(Project), "mine.ts"), $$"""
+            import { screens } from "./screens.generated.tsx";
+            import { flagChanged } from "longshot/game";
+            import log from "longshot/log";
+            const names = {{JsonSerializer.Serialize(names)}};
+            // (some are there from the start, and Longshot shows eight at once)
+            for (const name of names) screens.hide(name);
+            flagChanged.on((e) => {
+              for (const name of names) screens.hide(name);
+              if (e.value === 0) return;
+              screens.show(names[e.value - 1]);
+              log.info(`shown ${names[e.value - 1]} ${screens.isShown(names[e.value - 1])}`);
+            }, { flag: "Do" });
+            """);
+        File.AppendAllText(Path.Combine(ModOverlay.Path(Project), ModScripts.Entry), "import \"./mine.ts\";\n");
+        ModScripts.AddNeeded(Project);
+        var check = ScriptCheck.Run(LongshotFactAttribute.Program(), Project, "local/test");
+        Assert.True(check.Ran && check.Problems.Count == 0, string.Join('\n', check.Problems.Select(item => $"{item.File}:{item.Line} {item.Text}")));
+        FakeGame.Run(LongshotFactAttribute.Program(), Project, $$"""
+            const names = {{JsonSerializer.Serialize(names)}};
+            export default {
+              "each of them is shown": { fake: true, run: async (game, assert) => {
+                game.setFlag("Do", 0);
+                game.enterMap("test-field").setPlayer({ position: { x: 0, y: 0, z: 0 }, life: 12, maxLife: 12, rupees: 25, maxRupees: 500 });
+                await game.frames(10);
+                for (let i = 1; i <= names.length; i++) {
+                  game.setFlag("Do", i);
+                  await game.frames(20);
+                  assert.equal(game.faults.length, 0, `${names[i - 1]}: ${JSON.stringify(game.faults)}`);
+                  assert.ok(game.ui.nodes().length > 2, `${names[i - 1]} is not there`);
+                }
+                const said = game.logs.map((line) => line.text), shown = said.filter((text) => text.startsWith("shown") && text.endsWith("true"));
+                assert.equal(shown.length, names.length, said.join("\n"));
+              } },
+            };
+            """);
     }
 
     /// <summary>What a screen names gets another name, and so does the screen: in scenes that are open and in ones that are not.</summary>
@@ -185,7 +254,7 @@ public sealed class OwnScreenEditorTests : IDisposable
         	await wait(30)
 
         # The dialog, answered.
-        func make(called, kind):
+        func make(called, kind, starts = ""):
         	await menu("res://mod/", "Create")
         	var found_it = false
         	for menu in walk(get_tree().root):
@@ -215,6 +284,13 @@ public sealed class OwnScreenEditorTests : IDisposable
         	var kinds = ask.find_child("Kind", true, false)
         	kinds.select(kind)
         	kinds.item_selected.emit(kind)
+        	var like = ask.find_child("StartsFrom", true, false)
+        	expect("a new screen does not start as the simple one", like.selected == 0)
+        	for i in like.item_count:
+        		if starts != "" and like.get_item_text(i) == starts:
+        			like.select(i)
+        			like.item_selected.emit(i)
+        	expect("there is no \"%s\"" % starts, starts == "" or like.selected > 0)
         	ask.get_ok_button().pressed.emit()
         	await settled()
         	asked("after making %s" % called)
@@ -548,6 +624,91 @@ public sealed class OwnScreenEditorTests : IDisposable
         	await save()
         	expect("a part's change is not in the screen: ", "In the part" in text_of(list))
         	await places()
+        """;
+
+    const string Looks = """
+        func offered(kind):
+        	var found = []
+        	await menu("res://mod/", "Create")
+        	for menu in walk(get_tree().root):
+        		if menu is PopupMenu and found.is_empty():
+        			for i in menu.item_count:
+        				if menu.get_item_text(i) == "Screen..." and found.is_empty():
+        					menu.id_pressed.emit(menu.get_item_id(i))
+        					found.append("")
+        	await wait(10)
+        	for menu in open_menus():
+        		menu.hide()
+        	for ask in walk(get_tree().root):
+        		if ask is ConfirmationDialog and ask.name == "NewScreen" and ask.visible:
+        			var kinds = ask.find_child("Kind", true, false)
+        			kinds.select(kind)
+        			kinds.item_selected.emit(kind)
+        			var like = ask.find_child("StartsFrom", true, false)
+        			found = range(1, like.item_count).map(func(i): return like.get_item_text(i))
+        			ask.hide()
+        	await wait(10)
+        	return found
+
+        func run():
+        	var count = 0
+        	for kind in 4:
+        		var looks = await offered(kind)
+        		same(looks.size(), [15, 7, 3, 3][kind], "how many looks there are of kind %d" % kind)
+        		for look in looks:
+        			expect("\"%s\" is not said to be the game's" % look, look.begins_with("The game's: "))
+        			count += 1
+        			await make("Made %d" % count, kind, look)
+        			var root = EditorInterface.get_edited_scene_root()
+        			same(root.theme.resource_path, "res://ui/game.tres", "the theme of " + look)
+        			if look == "The game's: what was taken from Link":
+        				await takes(root)
+        	# The theme is one of Godot's, with a type for each of the game's boxes and texts.
+        	var theme = load("res://ui/game.tres")
+        	for type in [["TalkBox", "PanelContainer"], ["ChoiceButton", "Button"], ["PlaceName", "Label"], ["CurlLine", "HSeparator"], ["LifeBar", "ProgressBar"]]:
+        		same(String(theme.get_type_variation_base(type[0])), type[1], "what %s is for" % type[0])
+        	print("FILES the end")
+
+        # The rows of a screen that shows what was taken.
+        func takes(root):
+        	await select(root)
+        	same(value("Screen", "shown"), "When a rule takes something", "when it is shown")
+        	same(value("Screen", "stays"), 2.5, "how long it stays")
+        	await edit("Screen", "stays", 4.0)
+        	expect("nothing says that it was not seen in the game", noted("Screen", "not seen in the game yet"))
+        	await edit("Screen", "shown", "When a rule shows it")
+        	expect("it still has how long it stays", row("Screen", "stays") == null)
+        	var picture = null
+        	var count = null
+        	for node in walk(root):
+        		if node is TextureRect and node.get_meta("_screen_taken", false):
+        			picture = node
+        		if node is Label and node.get_meta("_screen_shows", "") != "" and count == null:
+        			count = node
+        	if picture == null or count == null:
+        		fail("it has no picture or no number of what was taken")
+        		return
+        	await select(picture)
+        	expect("nothing says that nothing is taken", noted("In the game", "knows what was taken"))
+        	await select(root)
+        	await edit("Screen", "shown", "When a rule takes something")
+        	await select(picture)
+        	same(value("In the game", "taken"), true, "that it shows what was taken")
+        	expect("a picture of what was taken can be an icon too", row("In the game", "item") == null)
+        	# A text that stands for a value, for a text with one, and for a button.
+        	await select(count)
+        	var was = value("In the game", "shows")
+        	await edit("In the game", "shows", "nothing {of_that_name}")
+        	same(value("In the game", "shows"), was, "a value that there is not")
+        	await edit("In the game", "shows", "x{rupees}")
+        	same(value("In the game", "shows"), "x{rupees}", "a text with a value")
+        	expect("nothing says what is only seen here", noted("In the game", "is only what you see here"))
+        	await edit("In the game", "button", "confirm (A)")
+        	same(count.get_meta("_screen_button", ""), "confirm", "the button it shows")
+        	await undo()
+        	await undo()
+        	same(value("In the game", "shows"), was, "the value after an undo")
+        	await save()
         """;
 
     const string Renames = """

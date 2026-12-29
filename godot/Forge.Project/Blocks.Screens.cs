@@ -6,14 +6,18 @@ namespace OcarinaForge.Project;
 /// </summary>
 public static class ScreenBlocks
 {
-    static BlockKind Kind(string id, string title, string api, string permission, string note) => new(id, title,
-        $"{api} of the mod's {OwnScreens.Generated}", permission, BlockStatus.Preview, "Run in Longshot's fake game, not in a game yet. " + note);
+    static BlockKind Kind(string id, string title, string api, string permission, string note, string run = "Run in Longshot's fake game, not in a game yet. ") => new(id, title,
+        $"{api} of the mod's {OwnScreens.Generated}", permission, BlockStatus.Preview, run + note);
 
     public static readonly BlockKind Shows = Kind("show-screen", "show or hide a screen", "screens.show(name, seconds) and screens.hide(name)", "ui.hud",
-        "A window needs ui.window. A page of the + menu is always there, so no rule shows it.");
+        "A window needs ui.window. A page of the + menu is always there, so no rule shows it.",
+        "Showing a window was run in a game by the owner (2026-12-29); hiding one, and a piece of the HUD for some seconds, in Longshot's fake game only. ");
     public static readonly BlockKind Pressed = Kind("screen-button", "a button of a screen is pressed", "screens.pressed.on(fn)", "ui.window",
-        "In a window, or on a page of the + menu. B closes a window without a button.");
+        "In a window, or on a page of the + menu. B closes a window without a button.", "A window's button was run in a game by the owner (2026-12-29); a page's in Longshot's fake game only. ");
     public static readonly BlockKind IsShown = Kind("screen-is", "a screen is shown", "screens.isShown(name)", "ui.hud", "Read when the rule runs.");
+
+    public static readonly BlockKind ShowsTaken = Kind("show-taken", "show what is taken from Link", "screens.took(item, taken, left)", "ui.hud",
+        $"The screens whose \"Shown\" is \"{OwnScreens.ByTakingWords}\" open over Link, one thing after another, as soon as he is in play. What he did not have is not shown.");
 
     /// <summary>What the action does with the screen: its change, and its words.</summary>
     public static readonly (string Op, string Words)[] Ways = [("", "show it"), ("hide", "hide it")];
@@ -26,6 +30,9 @@ public sealed partial record BlockProject
 {
     /// <summary>The mod's own screens by their names, looked at only when a rule names one. Null when they cannot be read, and then nothing is said of them.</summary>
     public Lazy<IReadOnlyDictionary<string, OwnScreen>?>? Screens { get; init; }
+
+    /// <summary>What shows the mod's own items on a screen (<see cref="OwnScreens.ItemFaces"/>), looked at only for a screen that shows what was taken.</summary>
+    public Lazy<Dictionary<string, (string From, bool Icon)>>? ItemFaces { get; init; }
 }
 
 /// <summary>The mod's own screens in blocks: showing and hiding one, whether one is there, and its buttons.</summary>
@@ -44,6 +51,12 @@ public static partial class Blocks
         if (action.Op == "" && action.Number.Trim().Length > 0) CheckNumber(problems, "the seconds", action.Number, 0.1, LongestWait);
         return problems;
     }
+
+    /// <summary>Whether a change can take something from Link that a screen can show: an item, or rupees.</summary>
+    public static bool CanShowTaken(BlockAction action) => action.Kind == "take-item" || action is { Kind: "link", Name: "rupees", Op: "sub" or "set" };
+
+    /// <summary>Whether an action has what it takes shown.</summary>
+    public static bool ShowsTaken(BlockAction action) => action.Show == true && CanShowTaken(action);
 
     static string ScreenPhrase(BlockAction action) => action.Op == "hide" ? $"hide the screen {action.Name.Trim()}"
         : $"show the screen {action.Name.Trim()}" + (action.Number.Trim().Length > 0 ? $" for {action.Number.Trim()} seconds" : "");
@@ -76,6 +89,8 @@ public static partial class Blocks
         }
         foreach (var test in Tests(row.And).Where(test => test.Subject == "screen"))
             foreach (string name in NamesOf(test.Arg)) Shown(name, "so it is never shown", "so it never counts as shown");
+        if (row.Then.Any(ShowsTaken) && Known() is { } mine && !mine.Values.Any(screen => screen.ByTaking))
+            notes.Add("no screen of this mod shows what is taken from Link, so the player does not see it. Take the tick from \"show it\" and set it again: that makes one.");
         foreach (var action in row.Then)
         {
             if (action.Kind == "screen") Shows(action);
@@ -109,6 +124,8 @@ public static partial class Blocks
         void Shows(BlockAction action)
         {
             Shown(action.Name, action.Op == "hide" ? "so nothing is hidden" : "so nothing is shown", "which is there by itself: a rule cannot show or hide it");
+            if (action.Op != "hide" && Named(action.Name, "so nothing is shown") is { ByTaking: true } taking)
+                notes.Add($"{taking.Name} opens by itself for what a rule takes from Link, and shown here it has nothing new to say. Tick \"show it\" where the rule takes something instead.");
             // (a rule for when a menu opens, whose piece is there in play alone, seems to do nothing)
             if (action.Op == "hide" || GameDoing.Of(StateOf(row)) is not { } state || InputOf(action.Name.Trim()) is not null) return;
             if (Known()?.GetValueOrDefault(action.Name.Trim()) is { Waits: true } screen && !screen.ThereWhile.Contains(state.Name))

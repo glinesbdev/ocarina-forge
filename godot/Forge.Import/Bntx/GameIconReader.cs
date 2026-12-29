@@ -18,6 +18,16 @@ public static class GameIconReader
     public const string OfTheMap = "MapIcon";
     public const int IconSide = 256;
 
+    /// <summary>
+    /// The pieces of the menus' frames, lines and cursors that Longshot draws whole for a mod (<c>uiTexture:</c>), which are too
+    /// large for icons or are cut to what is drawn as such. Longshot's <c>images.rs</c> has the same names.
+    /// </summary>
+    public static readonly IReadOnlyList<string> FrameNames =
+    [
+        "ChallengeIndexBg_01", "ChallengeSelect_00", "CmnBtnCursorGlow_00", "CmnBtnCursorLine_00", "LocationDecoLine_01", "NextActionDot_00", "NextActionWinBg_00",
+        "NextActionWinBg_01", "NextActionWinBg_02", "NextActionWinDeco_00", "OptionSeparateMark_00", "SelectItemBaseGlow_00", "ValidItemBase_00", "ValidItemBase_01",
+    ];
+
     /// <summary>The longest side Longshot shows a picture with, and the longest name.</summary>
     const int MostSide = 2048, LongestName = 63;
 
@@ -47,6 +57,11 @@ public static class GameIconReader
             .Where(found => found.Plain && Takes(found.Name) && found.Width <= MostSide && found.Height <= MostSide
                 && (found.Name.StartsWith(OfTheMap, StringComparison.Ordinal) || found.Width <= IconSide && found.Height <= IconSide))
             .DistinctBy(found => found.Name).OrderBy(found => found.Name, StringComparer.Ordinal)
+            .Select(found => (found.Name, (Func<GameIcon>)(() => Trimmed(Menu(BntxReader.ReadTexture(bntx, found.At))))))];
+
+    /// <summary>The pieces of frames among the menus' pictures (<see cref="FrameNames"/>), each with the clear margin it has.</summary>
+    public static List<(string Name, Func<GameIcon> Read)> Frames(byte[] bntx) =>
+        [.. BntxReader.Headers(bntx).Where(found => found.Plain && FrameNames.Contains(found.Name)).DistinctBy(found => found.Name).OrderBy(found => found.Name, StringComparer.Ordinal)
             .Select(found => (found.Name, (Func<GameIcon>)(() => Menu(BntxReader.ReadTexture(bntx, found.At)))))];
 
     static GameIcon Menu(CompressedTexture texture)
@@ -59,7 +74,7 @@ public static class GameIconReader
                 rgba[at + 3] = rgba[at];
                 rgba[at] = rgba[at + 1] = rgba[at + 2] = 255;
             }
-        return Trimmed(new GameIcon(texture.Name, texture.Width, texture.Height, rgba));
+        return new GameIcon(texture.Name, texture.Width, texture.Height, rgba);
     }
 
     /// <summary>A picture without the clear margin round what is drawn. One that draws nothing stays as it is.</summary>

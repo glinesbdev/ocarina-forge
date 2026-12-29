@@ -6,10 +6,10 @@ namespace OcarinaForge.Generated;
 /// <summary>The metadata a screen's settings are kept in, on the nodes of its scene. (Godot's own Inspector leaves out names that begin with an underscore.)</summary>
 internal static class ScreenMeta
 {
-    public const string Kind = "_screen", ByRule = "_screen_by_rule", There = "_screen_there", WithoutHud = "_screen_without_hud", Tab = "_screen_tab", After = "_screen_after",
+    public const string Kind = "_screen", ByRule = "_screen_by_rule", ByTaking = "_screen_by_taking", Stays = "_screen_stays", There = "_screen_there", WithoutHud = "_screen_without_hud", Tab = "_screen_tab", After = "_screen_after",
         Over = OwnScreens.OverMeta, Above = "_screen_above", Within = "_screen_within", Through = "_screen_through";
 
-    public const string While = "_screen_while", Unless = "_screen_unless", Shows = "_screen_shows", Item = "_screen_item", Closes = "_screen_closes";
+    public const string While = "_screen_while", Unless = "_screen_unless", Shows = "_screen_shows", Item = "_screen_item", Closes = "_screen_closes", Button = "_screen_button", Taken = "_screen_taken";
 
     public static string Text(Node node, string meta) => node.HasMeta(meta) ? node.GetMeta(meta).AsString().Trim() : "";
     public static bool On(Node node, string meta) => node.HasMeta(meta) && node.GetMeta(meta).AsBool();
@@ -89,10 +89,12 @@ internal static class ScreenReader
         var made = Made(control, root, motions);
         List<string> still = [.. Players(root).SelectMany(player => OfPlayer(player, root)).Select(said => $"its animation {said}")];
         if (still.Count > 0) made = made with { LeftOut = [.. made.LeftOut ?? [], .. still] };
-        return new OwnScreen(scene, kind, made, ScreenMeta.On(root, ScreenMeta.ByRule),
+        bool taking = kind == OwnScreens.Hud && ScreenMeta.On(root, ScreenMeta.ByTaking);
+        return new OwnScreen(scene, kind, made, taking || ScreenMeta.On(root, ScreenMeta.ByRule),
             kind is OwnScreens.Hud or OwnScreens.Label && ScreenMeta.ThereIn(root) is var there and not 1 ? GameDoing.From(there) : null,
             ScreenMeta.Text(root, ScreenMeta.Tab), ScreenMeta.Text(root, ScreenMeta.After) is { Length: > 0 } after ? after : "items", ScreenMeta.Text(root, ScreenMeta.Over),
-            ScreenMeta.Number(root, ScreenMeta.Above, 1.8), ScreenMeta.Number(root, ScreenMeta.Within, 20), ScreenMeta.On(root, ScreenMeta.Through));
+            ScreenMeta.Number(root, ScreenMeta.Above, 1.8), ScreenMeta.Number(root, ScreenMeta.Within, 20), ScreenMeta.On(root, ScreenMeta.Through),
+            taking, ScreenMeta.Number(root, ScreenMeta.Stays, OwnScreens.UsualStay));
     }
 
     /// <summary>What of a node of an open scene the game will not have, as the Inspector says it. Null for one that is not there at all.</summary>
@@ -140,17 +142,26 @@ internal static class ScreenReader
         };
         return control switch
         {
-            Label label => node with { Text = TextOf(label), Look = LookOf(label, "normal") },
+            Label label => node with { Text = TextOf(label), Look = LookOf(label, "normal"), Prompt = Named(label, ScreenMeta.Button) is { } does && ScreenScript.Prompts.Any(known => known.Action == does) ? does : null },
             Button button => ButtonOf(node, button),
             TextureRect picture => node with { Picture = PictureOf(picture) },
+            NinePatchRect patch => node with { Look = new ScreenLook(Frame: FrameOf(patch.Texture, patch.RegionRect, [patch.PatchMarginLeft, patch.PatchMarginTop, patch.PatchMarginRight, patch.PatchMarginBottom],
+                Colors.White, (int)patch.AxisStretchHorizontal, (int)patch.AxisStretchVertical, patch.DrawCenter)) },
+            TextureProgressBar gauge => GaugeOf(node, gauge),
             ColorRect rect => node with { Look = new ScreenLook(Colour(rect.Color)) },
             Panel => node with { Look = LookOf(control, "panel") },
             ProgressBar bar => node with
             {
                 Look = LookOf(bar, "background"), Bar = new ScreenBar(bar.MinValue, bar.MaxValue, bar.Value, LookOf(bar, "fill"), (int)bar.FillMode, bar.ShowPercentage, Named(bar, ScreenMeta.Shows)),
-                Text = new ScreenText("", bar.GetThemeFontSize("font_size"), Height(bar, bar.GetThemeFontSize("font_size")), Colour(bar.GetThemeColor("font_color")), 1, 1),
+                Text = new ScreenText("", bar.GetThemeFontSize("font_size"), Height(bar, bar.GetThemeFontSize("font_size")), Colour(bar.GetThemeColor("font_color")), 1, 1, Weight: WeightOf(bar.GetThemeFont("font"))),
             },
-            Separator => control.GetThemeStylebox("separator") is StyleBoxLine line ? node with { Line = line.Thickness, LineColor = Colour(line.Color) } : node with { Line = 1, LineColor = "#00000000" },
+            Separator => control.GetThemeStylebox("separator") switch
+            {
+                StyleBoxLine line => node with { Line = line.Thickness, LineColor = Colour(line.Color) },
+                var drawn when LookOf(control, "separator") is { } look && (look.Deep || look.Fill is not null) =>
+                    node with { Look = look, Line = Math.Max(1, control is HSeparator ? drawn.GetMinimumSize().Y : drawn.GetMinimumSize().X), LineColor = "#00000000" },
+                _ => node with { Line = 1, LineColor = "#00000000" },
+            },
             GridContainer grid => node with { Gaps = [grid.GetThemeConstant("h_separation"), grid.GetThemeConstant("v_separation")], Columns = grid.Columns },
             FlowContainer flow => node with { Gaps = [flow.GetThemeConstant("h_separation"), flow.GetThemeConstant("v_separation")], Align = (int)flow.Alignment },
             BoxContainer box => node with { Gaps = [box.GetThemeConstant("separation"), box.GetThemeConstant("separation")], Align = (int)box.Alignment },
@@ -172,6 +183,14 @@ internal static class ScreenReader
 
     // ---- texts ----
 
+    /// <summary>The weight that says which of the game's faces a font is, also as another resource has it: 0 for one that is none.</summary>
+    static int WeightOf(Font? font) => font switch
+    {
+        null => 0,
+        FontVariation { BaseFont: { } of } => WeightOf(of),
+        _ => GameFonts.WeightOf(font.ResourcePath) ?? 0,
+    };
+
     static float Height(Control control, int size) => control.GetThemeFont("font").GetHeight(size);
 
     static ScreenText TextOf(Label label)
@@ -181,9 +200,12 @@ internal static class ScreenReader
         float height = (settings?.Font ?? label.GetThemeFont("font")).GetHeight(size);
         // (what is between two lines is above none that is alone)
         if (label.GetLineCount() > 1) height += settings?.LineSpacing ?? label.GetThemeConstant("line_spacing");
-        return new ScreenText(label.Uppercase ? label.Text.ToUpperInvariant() : label.Text, size, height, Colour(settings?.FontColor ?? label.GetThemeColor("font_color")),
-            (int)label.HorizontalAlignment, (int)label.VerticalAlignment, label.AutowrapMode != TextServer.AutowrapMode.Off, Math.Max(label.MaxLinesVisible, 0));
+        return new ScreenText(SaidBy(label) is { } value ? value : label.Uppercase ? label.Text.ToUpperInvariant() : label.Text, size, height, Colour(settings?.FontColor ?? label.GetThemeColor("font_color")),
+            (int)label.HorizontalAlignment, (int)label.VerticalAlignment, label.AutowrapMode != TextServer.AutowrapMode.Off, Math.Max(label.MaxLinesVisible, 0), WeightOf(settings?.Font ?? label.GetThemeFont("font")));
     }
+
+    /// <summary>The text a Label has in the game when that is not the one Godot shows: a value alone, or a text with values in braces.</summary>
+    public static string? SaidBy(Label label) => ScreenMeta.Text(label, ScreenMeta.Shows) is { Length: > 0 } shows ? shows.Contains('{') ? shows : $"{{{shows}}}" : null;
 
     static readonly (string State, string Look, string Ink)[] States =
         [("hover", "hover", "font_hover_color"), ("focus", "focus", "font_focus_color"), ("press", "pressed", "font_pressed_color"), ("disabled", "disabled", "font_disabled_color")];
@@ -203,25 +225,90 @@ internal static class ScreenReader
         return node with
         {
             Look = button.Flat ? new ScreenLook(Padding: normal?.Padding) : normal, Looks = looks, Inks = inks, Closes = ScreenMeta.On(button, ScreenMeta.Closes), Disabled = button.Disabled,
-            Text = new ScreenText(button.Text, size, Height(button, size), Colour(button.GetThemeColor("font_color")), (int)button.Alignment, 1),
+            Text = new ScreenText(button.Text, size, Height(button, size), Colour(button.GetThemeColor("font_color")), (int)button.Alignment, 1, Weight: WeightOf(button.GetThemeFont("font"))),
         };
     }
 
     // ---- looks ----
 
-    static ScreenLook? LookOf(Control control, string name)
+    static ScreenLook? LookOf(Control control, string name) => LookOf(control.GetThemeStylebox(name), 1);
+
+    /// <param name="scale">How large it is drawn, as a layer of another may say.</param>
+    static ScreenLook? LookOf(StyleBox? box, float scale)
     {
-        var box = control.GetThemeStylebox(name);
         if (box is null) return null;
         float[] padding = [box.GetMargin(Side.Left), box.GetMargin(Side.Top), box.GetMargin(Side.Right), box.GetMargin(Side.Bottom)];
         bool pads = padding.Any(side => side > 0);
-        if (box is not StyleBoxFlat flat) return pads ? new ScreenLook(Padding: padding) : null;
-        float[] border = [flat.BorderWidthLeft, flat.BorderWidthTop, flat.BorderWidthRight, flat.BorderWidthBottom];
-        float[] radius = [flat.CornerRadiusTopLeft, flat.CornerRadiusTopRight, flat.CornerRadiusBottomRight, flat.CornerRadiusBottomLeft];
+        var bare = new ScreenLook(Padding: pads ? padding : null);
+        switch (box)
+        {
+            case StyleBoxTexture texture:
+            {
+                var frame = FrameOf(texture.Texture, texture.RegionRect, [texture.TextureMarginLeft, texture.TextureMarginTop, texture.TextureMarginRight, texture.TextureMarginBottom], texture.ModulateColor,
+                    (int)texture.AxisStretchHorizontal, (int)texture.AxisStretchVertical, texture.DrawCenter);
+                return frame is null ? pads ? bare : null
+                    : Grown(bare with { Frame = frame with { Scale = scale } }, [texture.ExpandMarginLeft, texture.ExpandMarginTop, texture.ExpandMarginRight, texture.ExpandMarginBottom], scale);
+            }
+            case StyleBoxLayers layers:
+            {
+                var made = layers.Layers.OfType<StyleBoxLayer>().Where(layer => layer.Box is not null)
+                    .Select(layer => LookOf(layer.Box, scale * layer.Scale) is { } look ? new ScreenLayer(look with { Padding = null }, [layer.AnchorLeft, layer.AnchorTop, layer.AnchorRight, layer.AnchorBottom],
+                        [layer.OffsetLeft * scale, layer.OffsetTop * scale, layer.OffsetRight * scale, layer.OffsetBottom * scale]) : null).OfType<ScreenLayer>().ToList();
+                return made.Count > 0 ? bare with { Layers = made } : pads ? bare : null;
+            }
+            case not StyleBoxFlat: return pads ? bare : null;
+        }
+        var flat = (StyleBoxFlat)box;
+        float[] border = [flat.BorderWidthLeft * scale, flat.BorderWidthTop * scale, flat.BorderWidthRight * scale, flat.BorderWidthBottom * scale];
+        float[] radius = [flat.CornerRadiusTopLeft * scale, flat.CornerRadiusTopRight * scale, flat.CornerRadiusBottomRight * scale, flat.CornerRadiusBottomLeft * scale];
         bool shadow = flat.ShadowSize > 0 && flat.ShadowColor.A > 0;
-        return new ScreenLook(flat.DrawCenter ? Colour(flat.BgColor) : null, border.Any(side => side > 0) ? border : null, border.Any(side => side > 0) ? Colour(flat.BorderColor) : null,
-            radius.Any(corner => corner > 0) ? radius : null, pads ? padding : null, shadow ? Colour(flat.ShadowColor) : null, shadow ? flat.ShadowSize : 0,
-            shadow ? flat.ShadowOffset.X : 0, shadow ? flat.ShadowOffset.Y : 0);
+        return Grown(new ScreenLook(flat.DrawCenter ? Colour(flat.BgColor) : null, border.Any(side => side > 0) ? border : null, border.Any(side => side > 0) ? Colour(flat.BorderColor) : null,
+            radius.Any(corner => corner > 0) ? radius : null, pads ? padding : null, shadow ? Colour(flat.ShadowColor) : null, shadow ? flat.ShadowSize * scale : 0,
+            shadow ? flat.ShadowOffset.X * scale : 0, shadow ? flat.ShadowOffset.Y * scale : 0),
+            [flat.ExpandMarginLeft, flat.ExpandMarginTop, flat.ExpandMarginRight, flat.ExpandMarginBottom], scale);
+
+        // One that is drawn larger than what it is on: a layer that hangs over.
+        static ScreenLook Grown(ScreenLook look, float[] by, float scale) => by.All(side => side == 0) ? look
+            : new ScreenLook(Padding: look.Padding, Layers: [new ScreenLayer(look with { Padding = null }, [0, 0, 1, 1], [-by[0] * scale, -by[1] * scale, by[2] * scale, by[3] * scale])]);
+    }
+
+    /// <summary>A texture that is drawn in pieces, or null when there is none, or one that no mod may have.</summary>
+    /// <param name="region">The part of it that is drawn, or nothing for all.</param>
+    /// <param name="across">As Godot's: 0 is stretched, 1 is there again and again, 2 the same as often as it fits.</param>
+    static ScreenFrame? FrameOf(Texture2D? texture, Rect2 region, float[] margins, Color tint, int across, int down, bool center)
+    {
+        if (texture is null) return null;
+        if (texture is AtlasTexture { Atlas: { } whole } atlas)
+        {
+            var part = atlas.Region.HasArea() ? atlas.Region : new Rect2(Vector2.Zero, whole.GetSize());
+            region = region.HasArea() ? new Rect2(part.Position + region.Position, region.Size) : part;
+            texture = whole;
+        }
+        var picture = PictureOf(texture);
+        if (picture.Source is null) return null;
+        return new ScreenFrame(picture, margins, region.HasArea() && region != new Rect2(Vector2.Zero, texture.GetSize()) ? [region.Position.X, region.Position.Y, region.Size.X, region.Size.Y] : null, 1,
+            tint == Colors.White ? null : Colour(tint), across + down > 0 ? [across > 0, down > 0] : null, !center);
+    }
+
+    static ScreenNode GaugeOf(ScreenNode node, TextureProgressBar gauge)
+    {
+        float[] margins = gauge.NinePatchStretch ? [gauge.StretchMarginLeft, gauge.StretchMarginTop, gauge.StretchMarginRight, gauge.StretchMarginBottom] : [0, 0, 0, 0];
+        ScreenLook? Of(Texture2D? texture, Color tint, Vector2 at)
+        {
+            if (FrameOf(texture, default, margins, tint, 0, 0, true) is not { } frame) return null;
+            var look = new ScreenLook(Frame: frame);
+            // (without it each picture is as large as it is, whatever the size of the node)
+            if (gauge.NinePatchStretch && at == Vector2.Zero) return look;
+            var size = gauge.NinePatchStretch ? gauge.Size : texture!.GetSize();
+            return new ScreenLook(Layers: [new ScreenLayer(look, [0, 0, 0, 0], [at.X, at.Y, at.X + size.X, at.Y + size.Y])]);
+        }
+        var room = gauge.NinePatchStretch || gauge.TextureProgress is null ? gauge.Size : gauge.TextureProgress.GetSize() + gauge.TextureProgressOffset;
+        return node with
+        {
+            Look = Of(gauge.TextureUnder, gauge.TintUnder, Vector2.Zero),
+            Bar = new ScreenBar(gauge.MinValue, gauge.MaxValue, gauge.Value, Of(gauge.TextureProgress, gauge.TintProgress, gauge.TextureProgressOffset), gauge.FillMode is >= 0 and <= 3 ? gauge.FillMode : 0,
+                Shows: Named(gauge, ScreenMeta.Shows), Over: Of(gauge.TextureOver, gauge.TintOver, Vector2.Zero), Room: [room.X, room.Y]),
+        };
     }
 
     // ---- pictures ----
@@ -237,15 +324,20 @@ internal static class ScreenReader
 
     static ScreenPicture? PictureOf(TextureRect rect)
     {
+        if (ScreenMeta.On(rect, ScreenMeta.Taken)) return new ScreenPicture(Taken: true);
         if (Named(rect, ScreenMeta.Item) is { } item) return new ScreenPicture(Item: item);
-        if (rect.Texture is not { } texture) return null;
-        var size = texture.GetSize();
-        var picture = new ScreenPicture(PathOf(texture), size.X, size.Y, (int)rect.StretchMode);
-        return IconOf(texture) is not { } icon ? picture : picture with { Path = "", Item = icon.OfItem ? icon.Name : null, MapIcon = icon.OfItem ? null : icon.Name };
+        return rect.Texture is { } texture ? PictureOf(texture) with { Mode = (int)rect.StretchMode } : null;
     }
 
-    /// <summary>Which of the game's icons a texture is, all of it. Null for one that is not, or is cut out of one.</summary>
-    public static (bool OfItem, string Name)? IconOf(Texture2D texture) => texture is AtlasTexture ? null : GameIcons.Of(Project, texture.ResourcePath);
+    static ScreenPicture PictureOf(Texture2D texture)
+    {
+        var size = texture.GetSize();
+        var picture = new ScreenPicture(PathOf(texture), size.X, size.Y);
+        return IconOf(texture) is { } icon ? picture.As(icon.Kind, icon.Name) : picture;
+    }
+
+    /// <summary>Which of the game's icons or pieces of frames a texture is, all of it. Null for one that is not, or is cut out of one.</summary>
+    public static (string Kind, string Name)? IconOf(Texture2D texture) => texture is AtlasTexture ? null : GameIcons.Of(Project, texture.ResourcePath);
 
     /// <summary>The pictures of the project's screens as PNG files, by the paths their scenes name them by.</summary>
     public static Dictionary<string, byte[]> Pictures(IReadOnlyCollection<OwnScreen> screens, List<string> warnings)
@@ -257,18 +349,32 @@ internal static class ScreenReader
             foreach (string path in wanted.Where(path => !path.Contains("::")))
                 Keep(path, FromFile(path));
             if (!wanted.Any(path => path.Contains("::"))) continue;
-            // (one that is in no file of its own is only known with its scene)
-            using var packed = ResourceLoader.Load<PackedScene>(screen.Scene);
-            var root = packed?.Instantiate();
-            if (root is null) continue;
+            // (one that is in no file of its own is only known with its scene, or with the theme that scene has)
             try
             {
-                foreach (var rect in root.FindChildren("*", "TextureRect", true, false).Append(root).OfType<TextureRect>())
-                    if (rect.Texture is { } texture && wanted.Contains(texture.ResourcePath) && !found.ContainsKey(texture.ResourcePath)) Keep(texture.ResourcePath, texture.GetImage());
+                using var stage = new Stage(screen.Scene);
+                foreach (var texture in stage.Root.FindChildren("*", "Control", true, false).Append(stage.Root).OfType<Control>().SelectMany(TexturesOf))
+                    if (wanted.Contains(texture.ResourcePath) && !found.ContainsKey(texture.ResourcePath)) Keep(texture.ResourcePath, texture.GetImage());
             }
-            finally { root.Free(); }
+            catch (InvalidOperationException ex) { warnings.Add(ex.Message); }
         }
         return found;
+
+        static IEnumerable<Texture2D> TexturesOf(Control control)
+        {
+            var own = control switch
+            {
+                TextureRect rect => [rect.Texture], NinePatchRect patch => [patch.Texture], TextureProgressBar gauge => new[] { gauge.TextureUnder, gauge.TextureProgress, gauge.TextureOver }, _ => [],
+            };
+            return own.OfType<Texture2D>().Concat(StylesOf(control).SelectMany(name => InStyle(control.GetThemeStylebox(name)))).Select(texture => texture is AtlasTexture { Atlas: { } whole } && control is not TextureRect ? whole : texture);
+        }
+
+        static IEnumerable<Texture2D> InStyle(StyleBox? box) => box switch
+        {
+            StyleBoxTexture { Texture: { } texture } => [texture],
+            StyleBoxLayers layers => layers.Layers.OfType<StyleBoxLayer>().SelectMany(layer => InStyle(layer.Box)),
+            _ => [],
+        };
 
         void Keep(string path, Image? image)
         {
@@ -284,16 +390,23 @@ internal static class ScreenReader
         }
     }
 
+    /// <summary>The names of the styles a node is drawn with, as its theme has them.</summary>
+    static string[] StylesOf(Control control) => control switch
+    {
+        Label => ["normal"], Button => ["normal", .. States.Select(state => state.Look)], ProgressBar => ["background", "fill"], Separator => ["separator"],
+        Panel or PanelContainer or ScrollContainer => ["panel"], _ => [],
+    };
+
     /// <summary>A picture as its author made it: what Godot imported of it may be smaller, and is not there in an export without a screen.</summary>
     static Image? FromFile(string path)
     {
-        if (path.GetExtension().ToLowerInvariant() is "png" or "jpg" or "jpeg" or "webp" or "bmp" or "tga" && Godot.FileAccess.FileExists(path))
+        if (path.GetExtension().ToLowerInvariant() is "png" or "jpg" or "jpeg" or "webp" or "bmp" or "tga" or "svg" && Godot.FileAccess.FileExists(path))
         {
             var image = new Image();
             byte[] data = Godot.FileAccess.GetFileAsBytes(path);
             var read = path.GetExtension().ToLowerInvariant() switch
             {
-                "png" => image.LoadPngFromBuffer(data), "webp" => image.LoadWebpFromBuffer(data), "bmp" => image.LoadBmpFromBuffer(data),
+                "png" => image.LoadPngFromBuffer(data), "webp" => image.LoadWebpFromBuffer(data), "bmp" => image.LoadBmpFromBuffer(data), "svg" => image.LoadSvgFromBuffer(data),
                 "tga" => image.LoadTgaFromBuffer(data), _ => image.LoadJpgFromBuffer(data),
             };
             if (read == Error.Ok) return image;
@@ -320,7 +433,7 @@ internal static class ScreenReader
                 var settings = label.LabelSettings;
                 If(Outline(settings?.OutlineSize ?? label.GetThemeConstant("outline_size"), settings?.OutlineColor ?? label.GetThemeColor("font_outline_color")), "its text's outline");
                 If((settings is null ? label.GetThemeColor("font_shadow_color") : settings.ShadowColor).A > 0 && (settings is null || settings.ShadowSize > 0), "its text's shadow");
-                If(settings?.Font is not null || label.HasThemeFontOverride("font"), "its font: the game's own is used");
+                If((settings?.Font is not null || label.HasThemeFontOverride("font")) && WeightOf(settings?.Font ?? label.GetThemeFont("font")) == 0, "its font: the game's own is used");
                 If(label.VisibleCharacters >= 0, "Visible Characters");
                 Style("normal", "background");
                 break;
@@ -328,7 +441,7 @@ internal static class ScreenReader
             case Button button:
                 If(button.Icon is not null, "its icon: put a TextureRect in it instead");
                 If(Outline(button.GetThemeConstant("outline_size"), button.GetThemeColor("font_outline_color")), "its text's outline");
-                If(button.HasThemeFontOverride("font"), "its font: the game's own is used");
+                If(button.HasThemeFontOverride("font") && WeightOf(button.GetThemeFont("font")) == 0, "its font: the game's own is used");
                 If(button.ToggleMode, "Toggle Mode");
                 foreach (var (_, look, _) in States) Style(look, $"look when {look}");
                 Style("normal", "background");
@@ -336,21 +449,27 @@ internal static class ScreenReader
             case TextureRect rect:
             {
                 If(rect.FlipH || rect.FlipV, "its flip");
-                bool icon = rect.HasMeta(ScreenMeta.Item) || rect.Texture is { } shown && IconOf(shown) is not null;
+                bool icon = rect.HasMeta(ScreenMeta.Item) || rect.Texture is { } shown && IconOf(shown) is { Kind: not GameIcons.Frames };
                 If(rect.StretchMode == TextureRect.StretchModeEnum.Tile, icon ? "its tiling: the icon is there once" : "its tiling: the picture is stretched");
                 If(icon && rect.StretchMode == TextureRect.StretchModeEnum.Scale && rect.Texture is { } whole && Math.Abs(rect.Size.X * whole.GetHeight() - rect.Size.Y * whole.GetWidth()) > whole.GetWidth() + whole.GetHeight(),
                     "its stretching: the game shows an icon with its own proportions");
-                If(!icon && rect.Texture is { } texture && OwnScreens.IsGames(PathOf(texture)),
-                    $"its picture: it was taken from your game, and a mod cannot carry that. Use a picture of your own, or one of the game's icons in res://{GameIcons.Folder}");
+                If(!icon && rect.Texture is { } texture && Taken(texture), TakenWords);
                 break;
             }
+            case NinePatchRect patch:
+                If(patch.Texture is { } pieces && FrameOf(pieces, default, [0, 0, 0, 0], Colors.White, 0, 0, true) is null, TakenWords);
+                break;
+            case TextureProgressBar gauge:
+                If(gauge.FillMode > 3, "its fill mode: it fills to the right");
+                If(new[] { gauge.TextureUnder, gauge.TextureProgress, gauge.TextureOver }.OfType<Texture2D>().Any(shown => FrameOf(shown, default, [0, 0, 0, 0], Colors.White, 0, 0, true) is null), TakenWords);
+                break;
             case ProgressBar bar:
                 Style("background", "background");
                 Style("fill", "fill");
                 If(bar.Indeterminate, "Indeterminate");
                 break;
             case Separator:
-                If(control.GetThemeStylebox("separator") is not (StyleBoxLine or StyleBoxEmpty), "its line's style: use a StyleBoxLine");
+                if (control.GetThemeStylebox("separator") is not StyleBoxLine) Style("separator", "line");
                 break;
             case FlowContainer flow:
                 If(flow.ReverseFill, "Reverse Fill");
@@ -361,27 +480,42 @@ internal static class ScreenReader
             case GridContainer grid:
                 If(grid.Columns > ScreenScript.MostColumns, $"its columns past {ScreenScript.MostColumns}");
                 break;
-            case Panel or PanelContainer or ScrollContainer:
+            case ScrollContainer:
+                If(LookOf(control, "panel") is { Deep: true }, "its background: put it in a PanelContainer with that look");
+                break;
+            case Panel or PanelContainer:
                 Style("panel", "background");
                 break;
         }
         return said;
 
+        // (whole, or with a part of it that is a picture of a frame: a part of an icon is no icon)
+        static bool Taken(Texture2D texture) => PictureOf(texture) is { OfGame: false } picture && OwnScreens.IsGames(picture.Path);
+
         static bool Outline(int size, Color colour) => size > 0 && colour.A > 0;
 
-        void Style(string name, string what)
+        void Style(string name, string what) => Box(control.GetThemeStylebox(name), what);
+
+        void Box(StyleBox? box, string what)
         {
-            switch (control.GetThemeStylebox(name))
+            switch (box)
             {
                 case null or StyleBoxEmpty: break;
                 case StyleBoxFlat flat:
                     if (flat.Skew != Vector2.Zero) said.Add($"the skew of its {what}");
-                    if (flat.ExpandMarginLeft + flat.ExpandMarginTop + flat.ExpandMarginRight + flat.ExpandMarginBottom > 0 && flat.DrawCenter) said.Add($"the expand margins of its {what}");
                     break;
-                default: said.Add($"its {what}: only a StyleBoxFlat is carried over"); break;
+                case StyleBoxTexture texture:
+                    if (texture.Texture is { } shown && FrameOf(shown, default, [0, 0, 0, 0], Colors.White, 0, 0, true) is null && !said.Contains(TakenWords)) said.Add(TakenWords);
+                    break;
+                case StyleBoxLayers layers:
+                    foreach (var layer in layers.Layers.OfType<StyleBoxLayer>()) Box(layer.Box, what);
+                    break;
+                default: said.Add($"its {what}: a {box.GetClass()} is not carried over, only a StyleBoxFlat, a StyleBoxTexture and StyleBoxLayers of these"); break;
             }
         }
     }
+
+    const string TakenWords = $"its picture: it was taken from your game, and a mod cannot carry that. Use a picture of your own, or one of the game's in res://{GameIcons.Folder}";
 
     // ---- how it comes and goes ----
 
@@ -537,9 +671,10 @@ internal sealed class ScreenPicturesPart : IModPart
         try { return OwnScreens.Read(projectDir); }
         catch (InvalidOperationException) { return []; }
     }
-    public bool Any(string projectDir) => OwnScreens.PicturesOf(Screens(projectDir)).Count > 0;
+    public bool Any(string projectDir) => Screens(projectDir) is var screens && (OwnScreens.PicturesOf(screens).Count > 0 || OwnScreens.ItemPictures(projectDir, screens).Count > 0);
     public void Add(ModBuild mod)
     {
+        mod.Files.AddRange(OwnScreens.ItemPictures(mod.ProjectDir, Screens(mod.ProjectDir)));
         foreach (var (path, data) in ScreenReader.Pictures(Screens(mod.ProjectDir), mod.Warnings)) mod.Files.Add((OwnScreens.PictureFile(path), data));
     }
 }

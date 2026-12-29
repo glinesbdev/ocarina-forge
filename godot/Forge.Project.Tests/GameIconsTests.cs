@@ -12,7 +12,8 @@ public sealed class GameIconsTests : IDisposable
     string Dump => Path.Combine(_root.Path, "dump");
     string Disk(string path) => Path.Combine(Project, path["res://".Length..]);
 
-    const string Item = "res://textures/icons/items/Item_MoonDisc.png", Well = "res://textures/icons/map/MapIconWell_00.png", Dot = "res://textures/icons/menus/DotMask_00.png";
+    const string Item = "res://textures/icons/items/Item_MoonDisc.png", Well = "res://textures/icons/map/MapIconWell_00.png", Dot = "res://textures/icons/menus/DotMask_00.png",
+        Frame = "res://textures/icons/frames/NextActionWinBg_00.png";
 
     public GameIconsTests()
     {
@@ -27,10 +28,12 @@ public sealed class GameIconsTests : IDisposable
     [Fact]
     public void TheyAreWrittenOnceAndAgainForAnotherDump()
     {
-        Assert.Equal(4, Write());
-        Assert.Equal([Item, Well, "res://textures/icons/menus/Clear_00.png", Dot], GameIcons.Files(Project).Order(StringComparer.Ordinal));
+        Assert.Equal(5, Write());
+        Assert.Equal([Frame, Item, Well, "res://textures/icons/menus/Clear_00.png", Dot], GameIcons.Files(Project).Order(StringComparer.Ordinal));
         var (rgba, width, height) = PngImage.Decode(File.ReadAllBytes(Disk(Item)));
         Assert.Equal((16, 8, 10), (width, height, rgba[0]));
+        // A piece of a frame is whole, with what is clear of it.
+        Assert.Equal((300, 8), PngImage.Decode(File.ReadAllBytes(Disk(Frame))) is var piece ? (piece.Width, piece.Height) : default);
         var before = File.GetLastWriteTimeUtc(Disk(Dot));
         Assert.Equal(0, Write());
         // One that was deleted comes back, and the others are not written again.
@@ -55,12 +58,13 @@ public sealed class GameIconsTests : IDisposable
     public void OneIsKnownByItsPlaceAndACopyByItsRemark()
     {
         Write();
-        Assert.Equal((true, "Item_MoonDisc"), GameIcons.Of(Project, Item));
-        Assert.Equal((false, "MapIconWell_00"), GameIcons.Of(Project, Well));
-        Assert.Equal((false, "DotMask_00"), GameIcons.Of(Project, Dot));
+        Assert.Equal((GameIcons.Items, "Item_MoonDisc"), GameIcons.Of(Project, Item));
+        Assert.Equal((GameIcons.Map, "MapIconWell_00"), GameIcons.Of(Project, Well));
+        Assert.Equal((GameIcons.Menus, "DotMask_00"), GameIcons.Of(Project, Dot));
+        Assert.Equal((GameIcons.Frames, "NextActionWinBg_00"), GameIcons.Of(Project, Frame));
         Assert.Equal((Item, Dot, null, null), (GameIcons.Find(Project, "Item_MoonDisc"), GameIcons.Find(Project, "DotMask_00"), GameIcons.Find(Project, "Nothing"), GameIcons.Find(Project, "../a")));
         File.Copy(Disk(Item), Path.Combine(Project, "mine.png"));
-        Assert.Equal((true, "Item_MoonDisc"), GameIcons.Of(Project, "res://mine.png"));
+        Assert.Equal((GameIcons.Items, "Item_MoonDisc"), GameIcons.Of(Project, "res://mine.png"));
         File.WriteAllBytes(Path.Combine(Project, "own.png"), PngImage.Encode(new byte[4], 1, 1));
         Assert.Null(GameIcons.Of(Project, "res://own.png"));
         Assert.Null(GameIcons.Of(Project, "res://gone.png"));
@@ -83,6 +87,30 @@ public sealed class GameIconsTests : IDisposable
         var overlay = ModOverlay.Collect(DumpFolder.Open(Dump), Project, LongshotManifest.Toml, "local/test");
         Assert.DoesNotContain(overlay.Files, file => file.Path.EndsWith("mine.png", StringComparison.Ordinal));
         Assert.Equal(2, overlay.Warnings.Count(text => text.Contains("mine.png") && text.Contains("the game's own pictures")));
+    }
+
+    /// <summary>The game's letters are in the project for Godot to show, once, and in no mod.</summary>
+    [Fact]
+    public void TheFontsAreInTheProjectAndInNoMod()
+    {
+        byte[] font = [.. "OTTO"u8, 9, 8, 7, 6];
+        string folder = Path.Combine(Dump, "romfs", GameFontReader.Folder);
+        Directory.CreateDirectory(folder);
+        foreach (string name in new[] { GameFonts.Text, GameFonts.Title }) File.WriteAllBytes(Path.Combine(folder, name + ".bfotf"), GameFontReader.Close([.. font, (byte)name.Length], 77));
+        // (one the dump has not is not there, and nothing else is the worse for it)
+        Assert.Equal(2, GameFonts.Write(Project, DumpFolder.Open(Dump)));
+        Assert.Equal(0, GameFonts.Write(Project, DumpFolder.Open(Dump)));
+        Assert.Equal([.. font, (byte)GameFonts.Text.Length], File.ReadAllBytes(Disk(GameFonts.FileOf(GameFonts.Text))));
+        Assert.Equal((400, 600, 500, null), (GameFonts.WeightOf(GameFonts.FileOf(GameFonts.Text)), GameFonts.WeightOf(GameFonts.FileOf(GameFonts.Strong)), GameFonts.WeightOf(GameFonts.FileOf(GameFonts.Title)), GameFonts.WeightOf("res://mine.otf")));
+        ModOverlay.Create(Project);
+        string assets = Path.Combine(ModOverlay.Path(Project), "assets");
+        Directory.CreateDirectory(assets);
+        File.Copy(Disk(GameFonts.FileOf(GameFonts.Title)), Path.Combine(assets, "letters.otf"));
+        File.WriteAllBytes(Path.Combine(assets, "mine.otf"), font);
+        var overlay = ModOverlay.Collect(DumpFolder.Open(Dump), Project, LongshotManifest.Toml, "local/test");
+        Assert.DoesNotContain(overlay.Files, file => file.Path.EndsWith("letters.otf", StringComparison.Ordinal));
+        Assert.Contains(overlay.Files, file => file.Path.EndsWith("mine.otf", StringComparison.Ordinal));
+        Assert.Contains("the game's own fonts", Assert.Single(overlay.Warnings, text => text.Contains("letters.otf")));
     }
 
     static ScreenNode Shows(string name, ScreenPicture picture, float across = 64, float down = 32) => new() { Name = name, Class = "TextureRect", Offsets = [0, 0, across, down], Size = [across, down], Picture = picture };

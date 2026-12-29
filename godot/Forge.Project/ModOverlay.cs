@@ -215,6 +215,7 @@ public static class ModOverlay
                 default:
                     byte[] other = File.ReadAllBytes(file);
                     if (GameIcons.Is(other)) warnings.Add($"{shown}: not exported. {char.ToUpperInvariant(GameIcons.NotYours[0])}{GameIcons.NotYours[1..]}.");
+                    else if (GameFonts.Is(projectDir, other)) warnings.Add($"{shown}: not exported. It is one of the game's own fonts, which a mod must not hold. Longshot writes a mod's texts with them without it.");
                     else files.Add((path, other));
                     break;
             }

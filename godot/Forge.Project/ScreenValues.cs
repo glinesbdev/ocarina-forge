@@ -10,19 +10,30 @@ namespace OcarinaForge.Project;
 /// </summary>
 public static class ScreenValues
 {
+    /// <summary>What a screen has values of that others have not: who a label is over, and what a rule took from Link.</summary>
+    [Flags]
+    public enum Has { None = 0, Actor = 1, Taken = 2, All = Actor | Taken }
+
     public const string FlagStart = "flag:", ItemStart = "item:", StateStart = "state:";
 
     /// <param name="Most">The value it is at most, for a bar, or null when only the author knows.</param>
-    /// <param name="Label">Only a label over someone has it.</param>
-    public sealed record Value(string Name, string Words, string? Most = null, bool Label = false);
+    /// <param name="Of">Only a screen that has this has it.</param>
+    public sealed record Value(string Name, string Words, string? Most = null, Has Of = Has.None)
+    {
+        /// <summary>Whether a screen with what <paramref name="has"/> says has it.</summary>
+        public bool In(Has has) => (Of & ~has) == 0;
+    }
 
     public static readonly IReadOnlyList<Value> All =
     [
         new("hearts", "Link's hearts", "maxHearts"), new("maxHearts", "Link's most hearts"), new("rupees", "Link's rupees"),
         new("magic", "Link's magic", "maxMagic"), new("maxMagic", "Link's most magic"),
         new("timeOfDay", "The hour of the day, such as 13.5"), new("clock", "The time of day, such as 13:30"),
-        new("actorHearts", "Its hearts, for who the label is over", "actorMaxHearts", true), new("actorMaxHearts", "Its most hearts, for who the label is over", null, true),
+        new("actorHearts", "Its hearts, for who the label is over", "actorMaxHearts", Has.Actor), new("actorMaxHearts", "Its most hearts, for who the label is over", null, Has.Actor),
+        new("taken", "How many a rule took", null, Has.Taken), new("left", "How many Link has left of what a rule took", null, Has.Taken),
     ];
+
+    static readonly Regex Comparison = new(@"^(.+?)\s*(>=|<=|!=|==|=|>|<)\s*(-?\d+(?:\.\d+)?)$", RegexOptions.Compiled);
 
     static readonly Regex Hole = new(@"\{((?:flag|item|state):[^{}\r\n]+|\w+)\}", RegexOptions.Compiled);
 
@@ -31,24 +42,34 @@ public static class ScreenValues
     /// <summary>What the game is doing by its name here (<c>state:menu</c>), or null for any other name.</summary>
     public static GameDoing.Doing? State(string name) => name.StartsWith(StateStart, StringComparison.Ordinal) ? GameDoing.Of(name[StateStart.Length..]) : null;
 
-    /// <summary>Whether a name is a value a screen of a kind can have.</summary>
+    /// <summary>Whether a name is a value a screen can have.</summary>
     /// <param name="waits">It is what a node waits for, and not what a text or a bar shows.</param>
-    public static bool Known(string name, bool label = true, bool waits = false) => waits && State(name) is not null || name.StartsWith(FlagStart, StringComparison.Ordinal) && name.Length > FlagStart.Length
-        || name.StartsWith(ItemStart, StringComparison.Ordinal) && name.Length > ItemStart.Length || Find(name) is { } value && (label || !value.Label);
+    public static bool Known(string name, Has has = Has.All, bool waits = false) => waits && State(name) is not null || name.StartsWith(FlagStart, StringComparison.Ordinal) && name.Length > FlagStart.Length
+        || name.StartsWith(ItemStart, StringComparison.Ordinal) && name.Length > ItemStart.Length || Find(name) is { } value && value.In(has);
+
+    /// <summary>
+    /// What a node waits for, taken apart: a value, and what it is compared with, as in <c>rupees >= 100</c>. A value alone is
+    /// one that is not 0. What the game is doing is compared with nothing.
+    /// </summary>
+    /// <param name="Op">As a script has it.</param>
+    public static (string Name, string Op, string Number) Test(string wait) => Comparison.Match(wait.Trim()) is { Success: true } found
+        ? (Whole(found.Groups[1].Value), found.Groups[2].Value switch { "=" or "==" => "===", "!=" => "!==", var op => op }, found.Groups[3].Value) : (Whole(wait.Trim()), "!==", "0");
+
+    /// <summary>Whether this is something a node can wait for.</summary>
+    public static bool Waits(string wait, Has has = Has.All) => Test(wait) is var test && Known(test.Name, has, waits: !Comparison.IsMatch(wait.Trim())) && test.Name != "clock";
 
     /// <summary>A name of what a node waits for: a flag needs no <c>flag:</c> before it.</summary>
     public static string Whole(string name) => name.Contains(':') || Find(name) is not null ? name : FlagStart + name;
 
     /// <summary>The pieces of a text: what is written, and the values between.</summary>
-    /// <param name="label">The screen is a label, so it has the values of who it is over too.</param>
-    public static List<(string Text, bool Value)> Pieces(string text, bool label)
+    public static List<(string Text, bool Value)> Pieces(string text, Has has)
     {
         var pieces = new List<(string, bool)>();
         int at = 0;
         foreach (Match found in Hole.Matches(text))
         {
             string name = found.Groups[1].Value;
-            if (!Known(name, label)) continue;
+            if (!Known(name, has)) continue;
             if (found.Index > at) pieces.Add((text[at..found.Index], false));
             pieces.Add((name, true));
             at = found.Index + found.Length;
@@ -58,7 +79,7 @@ public static class ScreenValues
     }
 
     /// <summary>How many Link has of one of the project's own items, in a text's braces or as all of a setting, as a scene and the list of screens keep it too.</summary>
-    static Regex OfItem(string id) => new($@"(?<=^|[{{""]){ItemStart}{Regex.Escape(id)}(?=$|[}}""])", RegexOptions.CultureInvariant);
+    static Regex OfItem(string id) => new($@"(?<=^|[{{""]){ItemStart}{Regex.Escape(id)}(?=$|[}}""]|\s*[<>=!])", RegexOptions.CultureInvariant);
 
     /// <summary>Whether a text, a setting or a whole scene has a value of an own item.</summary>
     public static bool NamesItem(string kept, string id) => OfItem(id).IsMatch(kept);
@@ -67,6 +88,6 @@ public static class ScreenValues
     public static string WithItem(string kept, string from, string to) => OfItem(from).Replace(kept, ItemStart + to);
 
     /// <summary>What stands in braces and is no value, so that the game shows it as it is written.</summary>
-    public static List<string> UnknownIn(string text, bool label) =>
-        [.. Hole.Matches(text).Select(found => found.Groups[1].Value).Where(name => !Known(name, label)).Distinct(StringComparer.Ordinal)];
+    public static List<string> UnknownIn(string text, Has has) =>
+        [.. Hole.Matches(text).Select(found => found.Groups[1].Value).Where(name => !Known(name, has)).Distinct(StringComparer.Ordinal)];
 }

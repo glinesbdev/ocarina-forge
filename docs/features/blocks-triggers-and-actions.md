@@ -112,8 +112,13 @@
     A piece of the HUD or a label that is there from the start can be hidden and shown again.
     One that is out of sight for [what the game is doing](your-own-screens.md#what-the-game-is-doing) counts as shown all the same.
     A page is in the + menu and cannot be shown by a rule.
+  - **show it**, a tick beside what a rule takes from Link: **take an item from Link**, and his rupees decreased or set to fewer.
+    The mod's [screen for that](your-own-screens.md#what-was-taken-from-link) opens over him and says what it was, how many went and how many are left.
+    Forge makes that screen, `ui/Taken.tscn`, when the mod has none.
+    What a rule gives has the game's own window, and so no tick.
+    It is off at first, and a rule made before it was there stays as it was.
 
-  A note on the card says when the mod has no screen of that name, when it is a page that is to be shown, and when no screen has a button of that name.
+  A note on the card says when the mod has no screen of that name, when it is a page that is to be shown, when no screen has a button of that name, and when the screen for what was taken is shown by itself, with nothing to say.
   The rule is made all the same, and the rest of it works.
   A function's input can be a screen, or a list of them, which one action then shows or hides together.
   A screen whose scene gets another name has it in your rules too.

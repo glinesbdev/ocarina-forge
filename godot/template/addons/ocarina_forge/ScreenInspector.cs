@@ -42,7 +42,7 @@ internal partial class ScreenPanel : FieldsPanel
 [Tool]
 internal partial class ScreenSettings : FieldSettings
 {
-    const string Screen = "Screen", InGame = "In the game", Part = "A part of other screens", FromStart = "From the start", ByRule = "When a rule shows it";
+    const string Screen = "Screen", InGame = "In the game", Part = "A part of other screens", FromStart = "From the start", ByRule = "When a rule shows it", ByTaking = OwnScreens.ByTakingWords, NoButton = "None, it is a text";
 
     Node? _node;
 
@@ -78,9 +78,13 @@ internal partial class ScreenSettings : FieldSettings
             [Part, .. OwnScreens.Kinds.Select(item => item.Words)], OwnScreens.Kinds.FirstOrDefault(item => item.Kind == kind).Words ?? Part,
             chosen => Keep("Change what a screen is", (ScreenMeta.Kind, Some(OwnScreens.Kinds.FirstOrDefault(item => item.Words == chosen).Kind)))));
         if (OwnScreens.NameOf(root.SceneFilePath) is null) fields.Add(Note(Screen, "name", $"The file's name is the screen's, and {OwnScreens.NameRule}. Rename the file in the FileSystem dock.", true));
+        bool taking = kind == OwnScreens.Hud && ScreenMeta.On(root, ScreenMeta.ByTaking);
         if (kind is OwnScreens.Hud or OwnScreens.Label)
-            fields.Add(Choice(Screen, "shown", "Shown", "From the start of the game, or only from when a rule in Blocks shows it until one hides it.", [FromStart, ByRule], ScreenMeta.On(root, ScreenMeta.ByRule) ? ByRule : FromStart,
-                chosen => Keep("Change when a screen is shown", (ScreenMeta.ByRule, chosen == ByRule ? true : null))));
+            fields.Add(Choice(Screen, "shown", "Shown", "From the start of the game, or only from when a rule in Blocks shows it until one hides it. A piece of the HUD can also open by itself each time a rule takes something from Link and has \"show it\" ticked.",
+                kind == OwnScreens.Hud ? [FromStart, ByRule, ByTaking] : [FromStart, ByRule], taking ? ByTaking : ScreenMeta.On(root, ScreenMeta.ByRule) ? ByRule : FromStart,
+                chosen => Keep("Change when a screen is shown", (ScreenMeta.ByRule, chosen == ByRule ? true : null), (ScreenMeta.ByTaking, chosen == ByTaking ? true : null))));
+        if (taking)
+            fields.Add(Number(Screen, "stays", "Stays", "For how long it is there each time.", ScreenMeta.Stays, OwnScreens.UsualStay, $"0.5,{OwnScreens.LongestStay},0.1,suffix:s"));
         if (kind is OwnScreens.Hud or OwnScreens.Label)
         {
             fields.Add(There(root, kind));
@@ -111,7 +115,7 @@ internal partial class ScreenSettings : FieldSettings
                 if (ScreenMeta.Text(root, ScreenMeta.Over).Length == 0) fields.Add(Note(Screen, "nobody", "Choose who it is over. Until then it is not in the game.", true));
                 break;
         }
-        if (kind is not null) fields.Add(Note(Screen, "preview", OwnScreens.Preview(kind)));
+        if (taking) fields.Add(Note(Screen, "preview", OwnScreens.Preview([OwnScreens.TakingUnseen])));
         AddRefused(fields, Screen);
     }
 
@@ -136,8 +140,9 @@ internal partial class ScreenSettings : FieldSettings
 
     void Node(List<InspectorField> fields, Node node, string? kind)
     {
-        // (a part may be in a label too, whose values are more)
-        bool label = kind is null or OwnScreens.Label;
+        // (a part may be in any of them, with the values of each)
+        bool taking = kind == OwnScreens.Hud && ScreenInspector.RootOf(node) is { } root && ScreenMeta.On(root, ScreenMeta.ByTaking);
+        var has = kind switch { null => ScreenValues.Has.All, OwnScreens.Label => ScreenValues.Has.Actor, _ => taking ? ScreenValues.Has.Taken : ScreenValues.Has.None };
         if (node is Control control)
         {
             string name = ScreenReader.ClassOf(control);
@@ -147,16 +152,28 @@ internal partial class ScreenSettings : FieldSettings
                 return;
             }
             if (!control.Visible) fields.Add(Note(InGame, "hidden", "The eye beside it is closed, so the game will not have it. To show it at some time only, open the eye and use the two rows below.", true));
-            const string how = "What the game is doing (state:menu), a flag, or a value of the game that is not 0. Nothing here is always.";
-            fields.Add(Value("while", "Shown while", how, ScreenMeta.While, label, true));
-            fields.Add(Value("unless", "Hidden while", how, ScreenMeta.Unless, label, true));
+            const string how = "What the game is doing (state:menu), a flag, or a value of the game that is not 0. A value can be compared too: rupees >= 100. Nothing here is always.";
+            fields.Add(Value("while", "Shown while", how, ScreenMeta.While, has, true));
+            fields.Add(Value("unless", "Hidden while", how, ScreenMeta.Unless, has, true));
             switch (control)
             {
                 case ProgressBar:
-                    fields.Add(Value("shows", "Bar shows", "The value of the game it is as full as. Link's hearts and magic are full at their most, any other at the bar's Max Value.", ScreenMeta.Shows, label, false));
+                    fields.Add(Value("shows", "Bar shows", "The value of the game it is as full as. Link's hearts and magic are full at their most, any other at the bar's Max Value.", ScreenMeta.Shows, has, false));
+                    break;
+                case TextureProgressBar:
+                    fields.Add(Value("shows", "Bar shows", "The value of the game it is as full as: empty at its Min Value, full at its Max Value. So one of a row of hearts is from 2 to 3.", ScreenMeta.Shows, has, false));
                     break;
                 case TextureRect rect:
-                    fields.Add(Icon(rect));
+                    if (kind is null || taking || ScreenMeta.On(rect, ScreenMeta.Taken))
+                        fields.Add(Flag(InGame, "taken", "Shows what was taken", "On, the game shows the picture of what the rule took in its place. The one you see here is only for you.", ScreenMeta.Taken));
+                    if (!ScreenMeta.On(rect, ScreenMeta.Taken)) fields.Add(Icon(rect));
+                    else if (kind is not null && !taking) fields.Add(Note(InGame, "nothing taken", $"Only a screen whose \"Shown\" is \"{ByTaking}\" knows what was taken, so this picture is not in the game.", true));
+                    break;
+                case Godot.Label:
+                    fields.Add(Value("shows", "Shows", "A value of the game in place of the text, which is then only what you see in Godot. A text with values in braces is taken too: x{item:Item_Bomb}.", ScreenMeta.Shows, has, false, true));
+                    fields.Add(Choice(InGame, "button", "Shows the button for", "The game shows the button that does this in place of the text: the one of the player's own controller or keyboard.",
+                        [NoButton, .. ScreenScript.Prompts.Select(prompt => prompt.Words)], ScreenScript.Prompts.FirstOrDefault(prompt => prompt.Action == ScreenMeta.Text(control, ScreenMeta.Button)).Words ?? NoButton,
+                        chosen => Keep("Change which button a text shows", (ScreenMeta.Button, Some(ScreenScript.Prompts.FirstOrDefault(prompt => prompt.Words == chosen).Action)))));
                     break;
                 case Godot.Button:
                     if (kind is null or OwnScreens.Window) fields.Add(Flag(InGame, "closes", "Closes the window", "On, the window goes when the player presses it.", ScreenMeta.Closes));
@@ -164,13 +181,15 @@ internal partial class ScreenSettings : FieldSettings
                     else if (kind is not null) fields.Add(Note(InGame, "pressed", $"In Blocks, \"when a button of a screen is pressed\" hears it as \"{node.Name}\"."));
                     break;
             }
-            if (control is Godot.Label or Godot.Button)
+            if (control is Godot.Label && (ScreenMeta.Text(control, ScreenMeta.Shows).Length > 0 || ScreenMeta.Text(control, ScreenMeta.Button).Length > 0))
+                fields.Add(Note(InGame, "sample", $"\"{control.Get("text").AsString()}\" is only what you see here. The game shows {(ScreenMeta.Text(control, ScreenMeta.Button).Length > 0 ? "the button" : ScreenReader.SaidBy((Label)control))}."));
+            else if (control is Godot.Label or Godot.Button)
             {
                 fields.Add(new InspectorField(InGame, "value", "Add a value of the game to the text", "It stands in braces in the text, and the game shows what it is as it plays. A flag is {flag:Name}, and how many Link has of an item {item:Item_Bomb}.")
                 {
-                    Menu = [.. ScreenValues.All.Where(value => label || !value.Label).Select(value => $"{{{value.Name}}}   {value.Words}")], Press = chosen => Insert(control, chosen),
+                    Menu = [.. ScreenValues.All.Where(value => value.In(has)).Select(value => $"{{{value.Name}}}   {value.Words}")], Press = chosen => Insert(control, chosen),
                 });
-                if (ScreenValues.UnknownIn(control.Get("text").AsString(), label) is { Count: > 0 } unknown)
+                if (ScreenValues.UnknownIn(control.Get("text").AsString(), has) is { Count: > 0 } unknown)
                     fields.Add(Note(InGame, "unknown", $"The game has no value called {string.Join(", ", unknown.Select(item => $"{{{item}}}"))}, so the text shows it as it is written.", true));
             }
         }
@@ -210,27 +229,32 @@ internal partial class ScreenSettings : FieldSettings
     };
 
     /// <param name="waits">What the node waits for, and not what it shows: a flag that is on and what the game is doing too.</param>
-    InspectorField Value(string name, string label, string tip, string meta, bool ofLabel, bool waits) => Text(InGame, name, label, tip, meta) with
+    /// <param name="words">It is shown as words, so it can be the time of day, or a text with values in it.</param>
+    InspectorField Value(string name, string label, string tip, string meta, ScreenValues.Has has, bool waits, bool words = false) => Text(InGame, name, label, tip, meta) with
     {
         Names = () => (waits ? GameDoing.All.Select(item => (ScreenValues.StateStart + item.Name, item.Words, false)) : [])
             .Concat(waits ? GameFlagNames.Bools(Project).Flags.Select(flag => (flag.Name, $"{flag.Kind} · {flag.Group}", !flag.Listenable)) : [])
-            .Concat(ScreenValues.All.Where(value => value.Name != "clock" && (ofLabel || !value.Label)).Select(value => (value.Name, value.Words, false)))
+            .Concat(ScreenValues.All.Where(value => (words || value.Name != "clock") && value.In(has)).Select(value => (value.Name, value.Words, false)))
             .Concat(OwnItems.Ids(Project).Select(id => (ScreenValues.ItemStart + id, "how many Link has · this mod's", false)))
             .Concat(GameNames.Items().Select(item => (ScreenValues.ItemStart + item.Name, $"how many Link has · {item.Note}", item.Dim))),
         Set = value =>
         {
             string text = value.AsString().Trim();
-            if (text.Length > 0 && !ScreenValues.Known(ScreenValues.Whole(text), ofLabel, waits)) throw new InvalidOperationException($"{text} is no value a screen can have.");
+            if (text.Length > 0 && !(waits ? ScreenValues.Waits(text, has) : words && text.Contains('{') ? ScreenValues.UnknownIn(text, has).Count == 0 : ScreenValues.Known(ScreenValues.Whole(text), has)))
+                throw new InvalidOperationException($"{text} is no value a screen can have.");
+            // (a text needs the flag: of a flag's name, which is what stands in the braces)
+            if (words && text.Length > 0 && !text.Contains('{')) text = ScreenValues.Whole(text);
             Keep($"Set \"{label}\"", (meta, Some(text)));
         },
     };
 
     /// <summary>One of the game's icons as the node's texture. (An older Forge kept an item's name in the node, and Godot showed nothing.)</summary>
     InspectorField Icon(TextureRect rect) => new(InGame, "item", "The game's icon",
-        $"One of the game's own icons as this node's Texture: of its items, its map and its menus. They are in res://{GameIcons.Folder}, so you can also drag one onto Texture. The mod says its name, and the game shows its own.")
+        $"One of the game's own icons as this node's Texture: of its items, its map and its menus, and the pieces of its frames. They are in res://{GameIcons.Folder}, so you can also drag one onto Texture. The mod says its name, and the game shows its own.")
     {
         Names = () => GameIcons.Files(Project).Select(file => (Name: file.GetFile().GetBaseName(), Kind: file.GetBaseDir().GetFile()))
-            .Select(icon => (icon.Name, icon.Kind switch { GameIcons.Items => $"{Blocks.ItemWords(icon.Name)} · an item", GameIcons.Map => "of the map", _ => "of the menus" }, false)),
+            .Select(icon => (icon.Name, icon.Kind switch { GameIcons.Items => $"{Blocks.ItemWords(icon.Name)} · an item", GameIcons.Map => "of the map", GameIcons.Frames => "a piece of a frame", _ => "of the menus" }, false))
+            .DistinctBy(icon => icon.Name),
         Get = () => IconOf(rect) ?? "", Changed = () => IconOf(rect) is not null, Revert = () => Put(rect, null, null),
         Set = value =>
         {

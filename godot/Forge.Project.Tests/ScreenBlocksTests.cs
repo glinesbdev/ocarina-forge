@@ -1,3 +1,4 @@
+using OcarinaForge.Import;
 using Xunit;
 
 namespace OcarinaForge.Project.Tests;
@@ -263,5 +264,137 @@ public sealed class ScreenBlocksTests : IDisposable
               } },
             };
             """);
+    }
+
+    static BlockAction Take(string item, string count, bool show = true) => new("take-item", Name: item, Number: count, Show: show ? true : null);
+    static BlockAction Pay(string rupees, string op = "sub", bool show = true) => new("link", Name: "rupees", Number: rupees, Op: op, Show: show ? true : null);
+
+    /// <summary>A screen that opens by itself for what is taken: its picture, how many went and how many are left.</summary>
+    void Taken(double stays = 1) => OwnScreens.Put(Project, OwnScreens.SceneOf("Taken"), new(OwnScreens.SceneOf("Taken"), OwnScreens.Hud, new ScreenNode
+    {
+        Name = "Taken", Anchors = [0, 0, 1, 1], Size = [1280, 720],
+        Children = [new ScreenNode { Name = "Item", Class = "TextureRect", Offsets = [10, 10, 60, 60], Size = [50, 50], Picture = new(Taken: true) }, Text("Went", "-{taken}"), Text("Left", "{left} left")],
+    }, ByRule: true, ByTaking: true, Stays: stays));
+
+    [Fact]
+    public void WhatIsTakenIsShownOnlyWhenTheRuleSaysSo()
+    {
+        Assert.Equal("When a save has loaded, decrease Link's rupees by 5 and show it", Blocks.Describe(When("loaded", "", Pay("5"))));
+        // The tick counts for what takes, and is as if it were not there for what gives.
+        Assert.Equal([true, true, true, false, false, false], new[] { Pay("5"), Pay("5", "set"), Take("Item_Bomb", "1"), Pay("5", "add"), Pay("5", show: false), new("give-item", Name: "Item_Bomb", Number: "1", Show: true) }.Select(Blocks.ShowsTaken));
+        Assert.Equal(BlockStatus.Preview, Blocks.StatusOf(Pay("5"))!.Value.Status);
+        // Without it the code and the file are what they were before there was a tick.
+        var plain = Blocks.Compile([When("loaded", "", Pay("5", show: false), Take("Item_Bomb", "1", show: false))]);
+        Assert.DoesNotContain("show", plain.Text + plain.Helpers, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("screens", plain.Text + plain.Helpers);
+        Blocks.Save(Project, [When("loaded", "", Pay("5", show: false))]);
+        Assert.DoesNotContain("\"show\"", File.ReadAllText(Blocks.Path(Project)));
+        // With it each says so, one that has no tick beside it does not, and the screens' script is imported by what calls it.
+        var shown = Blocks.Compile([When("loaded", "", Pay("5"), Pay("6", show: false), Take("Item_Bomb", "1"), Take("Item_Bomb", "2", show: false))]);
+        Assert.Contains("changeLink(\"rupees\", \"sub\", 5, true);", shown.Text);
+        Assert.Contains("changeLink(\"rupees\", \"sub\", 6);", shown.Text);
+        Assert.Contains("takeItem(\"Item_Bomb\", 1, true);", shown.Text);
+        Assert.Contains("takeItem(\"Item_Bomb\", 2);", shown.Text);
+        Assert.Contains("import { screens } from \"./screens.generated.tsx\";", shown.Text + shown.Helpers);
+        Blocks.Save(Project, [When("loaded", "", Pay("5"))]);
+        Assert.True(Assert.Single(Blocks.Read(Project).Rows).Then[0].Show);
+        Assert.Contains("took(", File.ReadAllText(Path.Combine(ModScripts.Path(Project), OwnScreens.Generated)));
+    }
+
+    [Fact]
+    public void AScreenHasToShowWhatIsTaken()
+    {
+        List<string> Notes(BlockRow row) => Blocks.ScreenNotes(row, [row], () => OwnScreens.ByName(Project));
+        Screens();
+        Assert.Contains("no screen of this mod shows what is taken", Assert.Single(Notes(When("loaded", "", Pay("5")))));
+        Assert.Empty(Notes(When("loaded", "", Pay("5", show: false))));
+        Taken();
+        Assert.Empty(Notes(When("loaded", "", Take("Item_Bomb", "1"))));
+        // A rule that shows it itself has nothing for it to say.
+        Assert.Contains("Taken opens by itself for what a rule takes", Assert.Single(Notes(When("loaded", "", new BlockAction("screen", Name: "Taken")))));
+        Assert.Empty(Notes(When("loaded", "", new BlockAction("screen", Name: "Taken", Op: "hide"))));
+        // What was taken is known to that screen alone.
+        var taken = OwnScreens.Read(Project).Single(screen => screen.Name == "Taken");
+        Assert.Empty(OwnScreens.Problems(taken));
+        Assert.Contains("{taken}", string.Join('\n', OwnScreens.Problems(taken with { ByTaking = false })));
+        Assert.Contains(OwnScreens.TakingUnseen, OwnScreens.Unseen(taken));
+    }
+
+    /// <summary>What rules take from Link, on a screen of the mod's own in Longshot's fake game.</summary>
+    [LongshotFact]
+    public void WhatIsTakenIsShownInLongshot()
+    {
+        OwnItems.Set(Project, "MoonDisc", OwnItems.From, "Item_Boomerang");
+        OwnItems.Set(Project, "StarDisc", OwnItems.From, "Item_Boomerang");
+        File.WriteAllBytes(OwnItems.Disk(Project, "MoonDisc", "moon.png"), PngImage.Encode([.. Enumerable.Range(0, 300 * 300).SelectMany(_ => new byte[] { 200, 10, 20, 255 })], 300, 300));
+        OwnItems.Set(Project, "MoonDisc", OwnItemEdits.IconKey, "moon.png");
+        Taken();
+        // (its icon goes in the mod no larger than a screen needs it)
+        var (path, icon) = Assert.Single(OwnScreens.ItemPictures(Project, OwnScreens.Read(Project)));
+        Assert.Equal(("screens/item-MoonDisc.png", 256, 256), (path, PngImage.Decode(icon).Width, PngImage.Decode(icon).Height));
+        Assert.Empty(OwnScreens.ItemPictures(Project, []));
+        Blocks.Save(Project,
+        [
+            When("flag", "Do", Pay("5")) with { If = new("eq", "1") },
+            When("flag", "Do", Take("Item_Bomb", "2"), Take("Item_Bomb", "2")) with { If = new("eq", "2") },
+            When("flag", "Do", Pay("5", show: false), Take("Item_Bomb", "1", show: false)) with { If = new("eq", "3") },
+            When("flag", "Do", Pay("20", "set"), Take(":MoonDisc", "3"), Take(":StarDisc", "1")) with { If = new("eq", "4") },
+            When("flag", "Do", Pay("500", "set"), Take("Item_DekuNut", "1")) with { If = new("eq", "5") },
+        ]);
+        ModScripts.AddNeeded(Project);
+        var check = ScriptCheck.Run(LongshotFactAttribute.Program(), Project, "local/test");
+        Assert.True(check.Ran && check.Problems.Count == 0, string.Join('\n', check.Problems.Select(item => $"{item.File}:{item.Line} {item.Text}")));
+        FakeGame.Run(LongshotFactAttribute.Program(), Project, $$"""
+            import player from "longshot/player";
+            const discs = ["{{OwnItems.GameName("local/test", OwnItems.Read(Project, "MoonDisc"))}}", "{{OwnItems.GameName("local/test", OwnItems.Read(Project, "StarDisc"))}}"];
+            const go = async (game, value) => { game.setFlag("Do", 0); await game.frames(3); game.setFlag("Do", value); await game.frames(8); };
+            const seen = (game) => {
+              const nodes = game.ui.nodes().filter((node) => node.surface === "hud");
+              return nodes.filter((node) => node.kind !== "Box").map((node) => node.text ?? node.kind).join(" ");
+            };
+            export default {
+              "what was taken": { fake: true, run: async (game, assert) => {
+                game.setFlag("Do", 0);
+                game.enterMap("test-field").setPlayer({ position: { x: 0, y: 0, z: 0 }, life: 12, maxLife: 12, rupees: 50, maxRupees: 200 });
+                await game.frames(10);
+                await game.give("Item_Bomb", 5);
+                for (const disc of discs) await game.give(disc, 1);
+                await game.frames(10);
+                assert.equal(seen(game), "");
+                await go(game, 1);
+                assert.equal(seen(game), "Icon -5 45 left");
+                await game.frames(90);
+                assert.equal(seen(game), "");
+                // Two of one thing in one rule are one notice, with what is left after both.
+                await go(game, 2);
+                assert.equal(seen(game), "Icon -4 1 left");
+                await game.frames(90);
+                await go(game, 3);
+                assert.equal(seen(game), "");
+                // One after another; more than he had is what he had; the mod's own item has its own picture, or that of the one it is made of.
+                await go(game, 4);
+                assert.equal(seen(game), "Icon -20 20 left");
+                await game.frames(75);
+                assert.equal(seen(game), "Image -1 0 left");
+                await game.frames(80);
+                assert.equal(seen(game), "Icon -1 0 left");
+                await game.frames(90);
+                // What he gets this way, and what he never had, is nothing taken.
+                await go(game, 5);
+                assert.equal(seen(game), "");
+                assert.equal(player.state().rupees, 200);
+                assert.equal(game.faults.length, 0, JSON.stringify(game.faults));
+              } },
+            };
+            """, """
+            import { item } from "longshot/content";
+            item({ id: "MoonDisc", from: "Item_Boomerang", name: "Moon Disc", slot: { with: "Item_Boomerang" } });
+            item({ id: "StarDisc", from: "Item_Boomerang", name: "Star Disc", slot: { with: "Item_Boomerang" } });
+
+            """, mod =>
+        {
+            Directory.CreateDirectory(Path.Combine(mod, OwnScreens.Pictures));
+            File.WriteAllBytes(Path.Combine(mod, path), icon);
+        });
     }
 }

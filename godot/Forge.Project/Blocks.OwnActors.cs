@@ -31,7 +31,7 @@ public sealed partial record BlockProject(IReadOnlyCollection<string> Kept, IRea
         return new BlockProject(kept, own)
         {
             Talks = new(() => BlockTalk.Of(projectDir)), Quests = new(() => TalkWorld.QuestsOf(projectDir)), Screens = new(() => OwnScreens.ByName(projectDir)), Items = items, ItemProblem = ItemProblems(projectDir),
-            Plays = Cutscenes.Names(projectDir).Count > 0,
+            Plays = Cutscenes.Names(projectDir).Count > 0, ItemFaces = new(() => OwnScreens.ItemFaces(projectDir)),
         };
     }
 }

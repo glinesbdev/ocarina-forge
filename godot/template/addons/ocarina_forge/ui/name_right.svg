@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="120" height="64" viewBox="0 0 120 64">
+<!-- The mark at the right of a name. Drawn for Ocarina Forge. -->
+<g transform="translate(120 0) scale(-1 1)" fill="none" stroke="#fff" stroke-width="7" stroke-linejoin="round" stroke-linecap="round">
+<path d="M6 32 L36 17 L62 32 L36 47 Z"/>
+<path d="M62 32 C76 30 88 22 84 12 C81 5 71 7 72 14"/>
+<path d="M62 32 C76 34 88 42 84 52 C81 59 71 57 72 50"/>
+<path d="M100 32 L107 25 L114 32 L107 39 Z" fill="#fff" stroke-width="2"/>
+</g>
+</svg>

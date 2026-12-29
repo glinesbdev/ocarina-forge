@@ -881,6 +881,14 @@ public sealed class CharacterWorkspaceTests : IDisposable
         						else:
         							change_op.select(2)
         							change_op.item_selected.emit(2)
+        							await wait(5)
+        							# (the card is drawn again, as what is taken can be shown)
+        							for node in walk(panel):
+        								if node is PanelContainer and node.name == "Row1":
+        									link_row = node
+        							for node in walk(link_row):
+        								if node is LineEdit and node.visible and node.placeholder_text == "rupees":
+        									amount = node
         							amount.text = "5"
         							amount.text_submitted.emit("5")
         							await wait(5)

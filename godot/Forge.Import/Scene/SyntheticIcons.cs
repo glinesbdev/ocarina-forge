@@ -16,6 +16,9 @@ public static class SyntheticIcons
     /// <summary>One of the menus': a mask of 8 by 8 with only its left half drawn, so 4 by 8 as an icon.</summary>
     public const string Dot = "DotMask_00";
 
+    /// <summary>A piece of a frame, 300 by 8, with only its first 150 drawn: whole for a frame, and too wide for an icon.</summary>
+    public const string Frame = "NextActionWinBg_00";
+
     public static void Write(string dump)
     {
         string romfs = Path.Combine(dump, "romfs"), items = Path.Combine(romfs, GameIconReader.ItemFolder), menus = Path.Combine(romfs, GameIconReader.MenuFolder);
@@ -34,6 +37,7 @@ public static class SyntheticIcons
         ("Wide_00", 300, 8, Rgba8, Plain(300, 8, 1, 2, 3)),
         ("Has^Frame", 8, 8, Rgba8, Plain(8, 8, 1, 2, 3)),
         (Dot, 8, 8, Bc4, Mask()),
+        (Frame, 300, 8, Rgba8, [.. Enumerable.Range(0, 300 * 8).SelectMany(at => new byte[] { 70, 80, 90, (byte)(at % 300 < 150 ? 255 : 0) })]),
         ("Clear_00", 4, 4, Rgba8, new byte[4 * 4 * 4]));
 
     static byte[] Plain(int width, int height, byte red, byte green, byte blue) => [.. Enumerable.Range(0, width * height).SelectMany(_ => new byte[] { red, green, blue, 255 })];

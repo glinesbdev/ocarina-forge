@@ -28,26 +28,23 @@ internal static class ScreenExamples
     };
 
     /// <summary>Makes the scene of a new screen and keeps it as one of the mod's.</summary>
+    /// <param name="template">What of the game's it looks like (<see cref="ScreenTemplates"/>), or null for the simple one of its kind.</param>
     /// <returns>Its file.</returns>
     /// <exception cref="InvalidOperationException">It could not be written, or is there already.</exception>
-    public static string Make(string kind, string name)
+    public static string Make(string kind, string name, ScreenTemplates.Template? template = null)
     {
         string path = OwnScreens.SceneOf(name);
         if (Godot.FileAccess.FileExists(path)) throw new InvalidOperationException($"{path} is already there.");
         DirAccess.MakeDirRecursiveAbsolute(ProjectSettings.GlobalizePath($"res://{OwnScreens.Folder}"));
-        if (!ResourceLoader.Exists(Look))
-        {
-            using var made = Theme();
-            Saved(ResourceSaver.Save(made, Look), Look);
-        }
-        // (loaded and not the one that was made, so that the scene names the file and does not have a copy)
-        var theme = ResourceLoader.Load<Theme>(Look);
-        var root = kind switch { OwnScreens.Hud => Hud(), OwnScreens.Window => Window(), OwnScreens.Page => Page(), _ => Label() };
+        var theme = template is null ? Shared() : GameLook.Load();
+        var root = template is not null ? template.Make() : kind switch { OwnScreens.Hud => Hud(), OwnScreens.Window => Window(), OwnScreens.Page => Page(), _ => Label() };
         try
         {
             root.Name = name;
             root.Theme = theme;
             root.SetMeta(ScreenMeta.Kind, kind);
+            // (one that opens by itself for what is taken has said so)
+            if (template is { ByRule: true } && !ScreenMeta.On(root, ScreenMeta.ByTaking)) root.SetMeta(ScreenMeta.ByRule, true);
             Own(root, root);
             using var packed = new PackedScene();
             var done = packed.Pack(root);
@@ -55,6 +52,17 @@ internal static class ScreenExamples
         }
         finally { root.Free(); }
         return path;
+
+        static Theme Shared()
+        {
+            if (!ResourceLoader.Exists(Look))
+            {
+                using var made = Theme();
+                Saved(ResourceSaver.Save(made, Look), Look);
+            }
+            // (loaded and not the one that was made, so that the scene names the file and does not have a copy)
+            return ResourceLoader.Load<Theme>(Look);
+        }
 
         // (FindChildren also finds a ScrollContainer's own scroll bars, which are not to be saved.)
         static void Own(Node node, Node root)
@@ -75,14 +83,14 @@ internal static class ScreenExamples
     // ---- the four ----
 
     /// <summary>All of the screen, in which nothing takes the mouse.</summary>
-    static Control Whole()
+    internal static Control Whole()
     {
         var root = new Control { MouseFilter = Control.MouseFilterEnum.Ignore };
         root.SetAnchorsPreset(Control.LayoutPreset.FullRect);
         return root;
     }
 
-    static T In<T>(Node parent, string name, T node) where T : Node
+    internal static T In<T>(Node parent, string name, T node) where T : Node
     {
         node.Name = name;
         parent.AddChild(node);
@@ -159,20 +167,31 @@ internal static class ScreenExamples
     }
 
     /// <summary>How the window comes and goes, to change in the Animation panel.</summary>
-    static void Moves(Control root, Control inner)
+    /// <param name="inner">What comes from somewhere, a node right in the screen, or null for nothing.</param>
+    /// <param name="from">Where it comes from, in px from where it is. As a rule from a little below.</param>
+    internal static void Moves(Control root, Control? inner, Vector2? from = null, float seconds = 0.2f)
     {
         var player = In(root, "Moves", new AnimationPlayer());
         var library = new AnimationLibrary();
-        library.AddAnimation(ScreenReader.EnterName, Fade(".", 0, 1, 0.5f, inner));
-        library.AddAnimation(ScreenReader.ExitName, Fade(".", 1, 0, 2, null));
+        library.AddAnimation(ScreenReader.EnterName, Fade(".", 0, 1, 0.5f, inner, seconds));
+        library.AddAnimation(ScreenReader.ExitName, Fade(".", 1, 0, 2, null, 0.2f));
         player.AddAnimationLibrary("", library);
 
-        static Animation Fade(string path, float from, float to, float ease, Control? rises)
+        Animation Fade(string path, float first, float last, float ease, Control? comes, float length)
         {
-            var animation = new Animation { Length = 0.2f };
-            Key(animation, $"{path}:modulate", new Color(1, 1, 1, from), new Color(1, 1, 1, to), ease);
-            if (rises is not null) Key(animation, $"{rises.Name}:position", new Vector2(0, 24), Vector2.Zero, ease);
+            var animation = new Animation { Length = length };
+            Key(animation, $"{path}:modulate", new Color(1, 1, 1, first), new Color(1, 1, 1, last), ease);
+            if (comes is not null) Key(animation, $"{comes.Name}:position", At(comes) + (from ?? new Vector2(0, 24)), At(comes), ease);
             return animation;
+        }
+
+        // (where it is on a screen of the usual size, since an animation has places and not anchors)
+        Vector2 At(Control node)
+        {
+            var needs = node.GetCombinedMinimumSize();
+            float Way(float anchor, float start, float end, float need, Control.GrowDirection grows, float room) => anchor * room + start
+                - Math.Max(0, need - (end - start)) * grows switch { Control.GrowDirection.Begin => 1, Control.GrowDirection.Both => 0.5f, _ => 0 };
+            return new Vector2(Way(node.AnchorLeft, node.OffsetLeft, node.OffsetRight, needs.X, node.GrowHorizontal, 1280), Way(node.AnchorTop, node.OffsetTop, node.OffsetBottom, needs.Y, node.GrowVertical, 720));
         }
 
         static void Key(Animation animation, string path, Variant from, Variant to, float ease)

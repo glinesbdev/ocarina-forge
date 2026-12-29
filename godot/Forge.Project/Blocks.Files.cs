@@ -192,7 +192,7 @@ public static partial class Blocks
             if (code.Text.Contains($"\"./{TriggerAreas.Generated}\"", StringComparison.Ordinal)) TriggerAreas.Refresh(projectDir, needed: true);
             if ((code.Text + code.Helpers).Contains($"\"./{OwnTalks.Generated}\"", StringComparison.Ordinal)) OwnTalkScript.Refresh(projectDir, needed: true);
             if (code.Text.Contains($"\"./{OwnQuests.Generated}\"", StringComparison.Ordinal)) OwnQuestScript.Refresh(projectDir, needed: true);
-            if (code.Text.Contains($"\"./{OwnScreens.Generated}\"", StringComparison.Ordinal)) OwnScreens.Refresh(projectDir, needed: true);
+            if ((code.Text + code.Helpers).Contains($"\"./{OwnScreens.Generated}\"", StringComparison.Ordinal)) OwnScreens.Refresh(projectDir, needed: true);
             if (code.Helpers.Contains($"\"./{KeptFlags.Generated}\"", StringComparison.Ordinal)) KeptFlags.Refresh(projectDir);
             message = $"Saved. The code is {ModScripts.Folder}/{Generated}, which {System.IO.Path.GetFileName(ModScripts.Entry)} imports.";
         }

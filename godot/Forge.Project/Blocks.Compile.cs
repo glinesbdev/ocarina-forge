@@ -114,7 +114,7 @@ public static partial class Blocks
         "log" => $"log.info({Template(action.Text, row.When.Kind, flag, row)});",
         "set-flag" => $"setFlag({NameCode(action.Name)}, {Number(action.Number)});",
         "give-item" => $"giveItem({NameCode(action.Name)}, {Number(action.Number)});",
-        "take-item" => $"takeItem({NameCode(action.Name)}, {Number(action.Number)});",
+        "take-item" => $"takeItem({NameCode(action.Name)}, {Number(action.Number)}{(ShowsTaken(action) ? ", true" : "")});",
         "equip" => action.Op == "off" ? $"takeOff({Quote(BlockValues.SlotOf(action.Text)!)});"
             : $"{(action.Op == "give" ? "giveAndPutOn" : "putOn")}({Quote(BlockValues.SlotOf(action.Text)!)}, {NameCode(action.Name)});",
         "spawn" => action.Op is "alive" or "total"
@@ -122,7 +122,7 @@ public static partial class Blocks
             : $"spawnAt({SpawnCode(action.Name)}, () => {PlaceCode(action.At ?? new BlockPlace())});",
         "link" when GivesRupees(action) => $"giveRupees({Number(action.Number)});",
         "link" => $"changeLink({Quote(action.Name switch { "hearts" => "life", "magic" => "magic", _ => "rupees" })}, {Quote(action.Op)}, "
-            + $"{(action.Name == "hearts" ? Quarters(action.Number) : Number(action.Number))});",
+            + $"{(action.Name == "hearts" ? Quarters(action.Number) : Number(action.Number))}{(ShowsTaken(action) ? ", true" : "")});",
         "actor" => action.Text == "shown"
             ? $"showActors({WordsCode(TargetWords(action))}, {TargetCode(action)}, {(action.Op == "off" ? "false" : "true")});"
             : $"changeActors({WordsCode(TargetWords(action))}, {TargetCode(action)}, {Quote(action.Op)}, {Number(action.Number)});",
@@ -225,6 +225,9 @@ public static partial class Blocks
             killsLink = ran.Any(action => action is { Kind: "link", Name: "hearts", Op: "set" }
                 && (InputOf(action.Number) is not null || (ValidNumber(action.Number, out double hearts) && hearts == 0))),
             gives = actions.Contains("give-item"), takes = actions.Contains("take-item");
+        // What is taken and shown on a screen of the mod's own: an item, and rupees.
+        bool showsItems = done.Any(row => row.Then.Any(action => action.Kind == "take-item" && ShowsTaken(action))),
+            showsRupees = done.Any(row => row.Then.Any(action => action.Kind == "link" && ShowsTaken(action)));
         var equips = done.SelectMany(row => row.Then).Where(action => action.Kind == "equip").ToList();
         bool givesWorn = equips.Any(action => action.Op == "give"), putsOn = equips.Any(action => action.Op != "off"),
             takesOff = equips.Any(action => action.Op == "off");
@@ -434,11 +437,27 @@ public static partial class Blocks
         if (takes)
             help.AddRange(
             [
-                "function takeItem(item: string, count: number) {",
+                .. (showsItems ? new[]
+                {
+                    "// What is shown is what he had, down to none. The game counts a take a frame later, so a second one in the same frame starts from the first.",
+                    "const leftOf: { [item: string]: [number, number] } = {};",
+                } : []),
+                $"function takeItem(item: string, count: number{(showsItems ? ", show = false" : "")}) {{",
                 .. (live ? new[] { "  count = Math.min(Math.round(count), 999);", "  if (!(count >= 1)) return;" } : []),
                 "  inPlay(() => {",
                 "    try {",
-                "      if (!items.remove(item, { count })) log.warn(`${item} was not taken.`);",
+                .. (showsItems ? new[]
+                {
+                    "      const frame = player.state()?.frame ?? 0, before = leftOf[item];",
+                    "      const had = before && before[0] === frame ? before[1] : items.held(item) ?? 0;",
+                } : []),
+                showsItems ? "      if (!items.remove(item, { count })) { log.warn(`${item} was not taken.`); return; }" : "      if (!items.remove(item, { count })) log.warn(`${item} was not taken.`);",
+                .. (showsItems ? new[]
+                {
+                    "      const left = Math.max(had - count, 0);",
+                    "      leftOf[item] = [frame, left];",
+                    "      if (show) screens.took(item, had - left, left);",
+                } : []),
                 "    } catch (err) {",
                 "      log.warn(`Cannot take ${item}: ${err}`);",
                 "    }",
@@ -768,10 +787,10 @@ public static partial class Blocks
                 "// from 0 to his wallet" + (changesMagic ? "; magic from 0 to PlayerStatus.MPMax (0 before he has magic)." : "."),
                 "// The game makes a write after the frame, so a second change in the same frame starts from what the first wrote.",
                 $"const written: {{ [what: string]: [number, number] }} = {{}};",
-                $"function changeLink(what: {kinds}, op: \"set\" | \"add\" | \"sub\", amount: number) {{",
+                $"function changeLink(what: {kinds}, op: \"set\" | \"add\" | \"sub\", amount: number{(showsRupees ? ", show = false" : "")}) {{",
                 .. (live ? new[] { "  amount = Math.max(0, Math.round(amount));" } : []),
                 "  inPlay(() => {",
-                .. (givesRupees && writesRupees ? new[] { "    if (what === \"rupees\" && onTheirWay > 0) { afterRupees.push(() => changeLink(what, op, amount)); return; }" } : []),
+                .. (givesRupees && writesRupees ? new[] { "    if (what === \"rupees\" && onTheirWay > 0) { afterRupees.push(() => changeLink(what, op, amount" + (showsRupees ? ", show" : "") + ")); return; }" } : []),
                 "    try {",
                 "      const now = player.state();",
                 "      if (!now) { log.warn(\"Cannot change Link: there is no Link.\"); return; }",
@@ -818,8 +837,12 @@ public static partial class Blocks
                 changesMagic
                     ? "      const done = what === \"magic\" ? flags.set(\"PlayerStatus.MP\", value) : player.set(what === \"life\" ? { life: value } : { rupees: value });"
                     : "      const done = player.set(what === \"life\" ? { life: value } : { rupees: value });",
-                "      if (done) written[what] = [now.frame, value];",
-                "      else log.warn(\"Link was not changed.\");",
+                .. (showsRupees ? new[]
+                {
+                    "      if (!done) { log.warn(\"Link was not changed.\"); return; }",
+                    "      written[what] = [now.frame, value];",
+                    "      if (show && what === \"rupees\") screens.took(\"Obj_Rupee_Green\", current - value, value);",
+                } : ["      if (done) written[what] = [now.frame, value];", "      else log.warn(\"Link was not changed.\");"]),
                 "    } catch (err) {",
                 "      log.warn(`Cannot change Link: ${err}`);",
                 "    }",

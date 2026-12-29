@@ -108,7 +108,7 @@ A file that cannot be read, such as one git left half merged, is not written ove
 The script goes to `mod/src`, is imported by `src/main.ts`, and opens in the Forge tab, as with **New script** there.
 **Create New > Conversation...** asks for a name, makes [a conversation of your own](your-own-conversations.md) in `mod/talks`, and opens it in the Forge tab.
 **Create New > Item...** asks what [an item of your own](your-own-items.md) is made from, makes it in `items/`, and shows it in the Inspector.
-**Create New > Screen...** asks for a name and what [a screen of your own](your-own-screens.md) is, makes its scene in `ui/`, and opens it in the 2D view.
+**Create New > Screen...** asks for a name, what [a screen of your own](your-own-screens.md) is, and which of the game's own it is to look like, makes its scene in `ui/`, and opens it in the 2D view.
 Changes to the game's conversations and characters are not in that menu: begin them in their tabs.
 
 ## Your mod in git

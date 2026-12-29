@@ -57,7 +57,7 @@ public static partial class Blocks
         + "A song or a dungeon's item has no picture to show. Ammunition his bag has no room for is not given, and the log says so. The item waits until the game can take it (in play, not in a cutscene). The game's own name, such as Item_Bomb.");
     public static readonly BlockKind TakeItem = new("take-item", "take an item from Link",
         "items.remove(item, { count }) of longshot/items", "items.grant", BlockStatus.Preview,
-        "Run in Longshot's fake game, not in a game yet. Only in play; it takes what Link has, down to none.");
+        "Run in Longshot's fake game, not in a game yet. Only in play; it takes what Link has, down to none. The game shows nothing of it: tick \"show it\" for a screen of the mod's own that does.");
     public static readonly BlockKind ChangeEquipment = new("change-equipment", "change what Link wears",
         "items.setEquipment(slot, item), items.clearEquipment(slot) and, for a mask and boots, items.setEquipmentWorn(slot, on) of longshot/items; "
         + "items.grant(item) first for \"given if he lacks it\"", "state.write", BlockStatus.Preview,

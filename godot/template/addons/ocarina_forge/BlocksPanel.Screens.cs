@@ -21,6 +21,23 @@ public partial class BlocksPanel : HSplitContainer
         .SelectMany(screen => OwnScreens.ButtonsOf(screen).Select(button => (Button: button, screen.Name))).GroupBy(item => item.Button, StringComparer.Ordinal)
         .Select(group => (group.Key, "of " + string.Join(", ", group.Select(item => item.Name)), false));
 
+    /// <summary>What the screen that shows what was taken is called when a tick makes it.</summary>
+    const string TakenScreen = "Taken";
+
+    /// <summary>Makes the screen that shows what was taken from Link, when the mod has none. It is the author's from then on.</summary>
+    void MakeTakenScreen()
+    {
+        if (Screens().Any(screen => screen.ByTaking)) return;
+        string name = TakenScreen;
+        for (int i = 2; OwnScreens.Scenes(_project).Any(scene => scene.Equals(OwnScreens.SceneOf(name), StringComparison.OrdinalIgnoreCase)); i++) name = $"{TakenScreen} {i}";
+        string made = ScreenExamples.Make(OwnScreens.Hud, name, ScreenTemplates.Of(OwnScreens.Hud, "taken"));
+        ScreenReader.Saved(made);
+        if (!Engine.IsEditorHint()) return;
+        // (its folder may be new, so Godot has to look for it)
+        EditorInterface.Singleton.GetResourceFilesystem().Scan();
+        EditorInterface.Singleton.GetEditorToaster().PushToast($"{made} shows what is taken from Link. Open it to change how it looks.", EditorToaster.Severity.Info);
+    }
+
     /// <summary>The notes of a card, looking the screens up only when it names one.</summary>
     IEnumerable<string> ScreenNotes(BlockRow row) => Blocks.ScreenNotes(row, _rows, () => OwnScreens.ByName(_project)).Select(note => "Note: " + note);
 }

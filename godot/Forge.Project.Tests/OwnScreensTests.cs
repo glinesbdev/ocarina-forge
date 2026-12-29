@@ -1,4 +1,5 @@
 using System.Text.Json;
+using OcarinaForge.Import;
 using Xunit;
 
 namespace OcarinaForge.Project.Tests;
@@ -91,6 +92,99 @@ public sealed class OwnScreensTests : IDisposable
         File.WriteAllText(OwnScreens.Path(Project), "{ \"format\": 99, \"screens\": [] }");
         Assert.Contains("newer Forge", Assert.Throws<InvalidOperationException>(() => OwnScreens.Read(Project)).Message);
         Assert.Empty(OwnScreens.Names(Project));
+    }
+
+    /// <summary>What a node waits for can be a number to come to, and a text shows only what its screen has a value of.</summary>
+    [Fact]
+    public void AValueIsComparedAndIsOfItsScreen()
+    {
+        Assert.Equal([("rupees", ">=", "100"), ("item:Item_Bomb", "<", "5"), ("flag:Seen", "===", "2"), ("flag:Seen", "!==", "0")],
+            new[] { "rupees >= 100", "item:Item_Bomb<5", "Seen = 2", "Seen" }.Select(ScreenValues.Test));
+        Assert.Equal([true, true, false, false, true], new[] { "rupees > 0", "state:menu", "state:menu > 0", "clock", "taken" }.Select(wait => ScreenValues.Waits(wait)));
+        Assert.Equal(["actorHearts", "taken"], ScreenValues.UnknownIn("{rupees} {actorHearts} {taken}", ScreenValues.Has.None));
+        Assert.Equal(["actorHearts"], ScreenValues.UnknownIn("{rupees} {actorHearts} {taken} {left}", ScreenValues.Has.Taken));
+        // An item that gets another name is followed in a comparison too.
+        Assert.Equal("\"item:Sun < 5\" \"{item:Sun}\" \"item:MoonDust\"", ScreenValues.WithItem("\"item:Moon < 5\" \"{item:Moon}\" \"item:MoonDust\"", "Moon", "Sun"));
+    }
+
+    static readonly ScreenPicture Tile = new("res://tile.png", 30, 30), Glow = new(Piece: "NextActionWinBg_00", Width: 60, Height: 60);
+
+    /// <summary>What was seen in the game is said without a word more, and what was not is named.</summary>
+    [Fact]
+    public void WhatWasNotSeenInTheGameIsSaid()
+    {
+        List<string> Said()
+        {
+            var said = new List<string>();
+            OwnScreens.ExportWarnings(Project, said);
+            return said;
+        }
+        OwnScreens.Put(Project, "res://ui/Ask.tscn", Ask());
+        OwnScreens.Put(Project, "res://ui/Purse.tscn", Hud("Purse", Label("Count", "{rupees}"), new ScreenNode { Name = "Own", Class = "TextureRect", Picture = Tile }, new ScreenNode { Name = "Bomb", Class = "TextureRect", Picture = new(Item: "Item_Bomb") }));
+        Assert.Empty(Said());
+        OwnScreens.Put(Project, "res://ui/Box.tscn", Hud("Box", new ScreenNode { Name = "Back", Class = "Panel", Look = new(Layers: [new(new(Frame: new(Glow, [20, 20, 20, 20])), [0, 0, 1, 1], [0, 0, 0, 0])]) }));
+        OwnScreens.Put(Project, "res://ui/Keys.tscn", Hud("Keys", Label("Confirm", "A") with { Prompt = "confirm" }, Label("Words", "Talk") with { Text = new("Talk", 16, 23, "#ffffff", Weight: 600) }));
+        Assert.Equal("Preview: not seen in the game yet, only in Longshot's test game: a box made of pictures, the pictures of the game's map and menus, the game's letters, the player's own buttons. (yours: Box, Keys)", Assert.Single(Said()));
+    }
+
+    /// <summary>
+    /// Boxes and bars made of pictures in Longshot's fake game: its check takes the script, the corners of a picture are as large as
+    /// they are and the rest is as long as there is room, and what fills a bar is cut off and not made shorter.
+    /// </summary>
+    [LongshotFact]
+    public void PicturesInPiecesWorkInLongshot()
+    {
+        ScreenNode At(string name, string type, float x, float y, float width, float height) => new() { Name = name, Class = type, Offsets = [x, y, x + width, y + height], Size = [width, height] };
+        ScreenLook framed = new(Frame: new(Tile, [10, 10, 10, 10]), Padding: [12, 12, 12, 12]);
+        OwnScreens.Put(Project, "res://ui/Boxes.tscn", Hud("Boxes",
+            At("Frame", "Panel", 100, 100, 200, 100) with { Look = framed },
+            At("Gauge", "TextureProgressBar", 400, 100, 100, 20) with { Bar = new(0, 100, 0, new(Frame: new(Tile, [0, 0, 0, 0])), Shows: "rupees", Room: [100, 20]), Needs = [100, 20] },
+            At("Rich", "Label", 10, 400, 200, 23) with { Text = new("Rich", 16, 23, "#ffffff", Weight: 500), While = "rupees >= 100" },
+            At("Poor", "Label", 10, 430, 200, 23) with { Text = new("Poor", 16, 23, "#ffffff"), Unless = "rupees >= 100" },
+            At("Confirm", "Label", 10, 460, 24, 24) with { Text = new("A", 16, 23, "#ffffff"), Prompt = "confirm" }));
+        OwnScreens.Put(Project, "res://ui/Rows.tscn", new(OwnScreens.SceneOf("Rows"), OwnScreens.Window, Whole("Rows", new ScreenNode
+        {
+            Name = "List", Class = "PanelContainer", Offsets = [100, 300, 500, 460], Size = [400, 160], Needs = [224, 64], Look = framed with { Layers = [new(new("#102030", Radius: [4, 4, 4, 4]), [0, 0, 1, 0], [4, 4, -4, 20])] },
+            Children = [Button("Row", "A row") with { Look = framed, Looks = new() { ["hover"] = new(Frame: new(Glow, [20, 20, 20, 20], Tiles: [true, false])), ["focus"] = new("#ffffff40"), ["press"] = new("#000000") } }],
+        })));
+        File.WriteAllText(Path.Combine(ModScripts.Path(Project), "mine.ts"), "import { screens } from \"./screens.generated.tsx\";\nimport { flagChanged } from \"longshot/game\";\nflagChanged.on(() => screens.show(\"Rows\"), { flag: \"Do\" });\n");
+        File.AppendAllText(Path.Combine(ModOverlay.Path(Project), ModScripts.Entry), "import \"./mine.ts\";\n");
+        ModScripts.AddNeeded(Project);
+        var check = ScriptCheck.Run(LongshotFactAttribute.Program(), Project, "local/test");
+        Assert.True(check.Ran && check.Problems.Count == 0, string.Join('\n', check.Problems.Select(item => $"{item.File}:{item.Line} {item.Text}")));
+        FakeGame.Run(LongshotFactAttribute.Program(), Project, """
+            export default {
+              "pieces of a picture": { fake: true, run: async (game, assert) => {
+                const { ui } = game;
+                game.setFlag("Do", 0);
+                game.enterMap("test-field").setPlayer({ position: { x: 0, y: 0, z: 0 }, life: 12, maxLife: 12, rupees: 25, maxRupees: 500 });
+                await game.frames(10);
+                assert.equal(game.faults.length, 0, JSON.stringify(game.faults));
+                const box = (node) => { const at = ui.layout(node); return [at.x, at.y, at.width, at.height].map((side) => Math.round(side)).join(); };
+                const under = (node) => ui.nodes().filter((one) => { for (let at = one; at; at = ui.nodes().find((up) => up.id === at.parent)) if (at.id === node.id) return true; return false; });
+                const at = (place) => ui.nodes().find((node) => node.kind === "Box" && box(node) === place);
+                const images = under(at("150,150,300,150")).filter((node) => node.kind === "Image").map(box);
+                const across = [[150, 45], [-105, 810], [405, 45]], down = [[150, 45], [45, 360], [255, 45]];
+                assert.equal(images.join(" "), down.flatMap(([y, h]) => across.map(([x, w]) => `${x},${y},${w},${h}`)).join(" "));
+                // A quarter of the bar is there, and its picture is as wide as the whole bar.
+                assert.ok(at("600,150,38,30"), ui.nodes().map(box).join(" "));
+                assert.equal(under(at("600,150,38,30")).filter((node) => node.kind === "Image").map(box).join(), "600,150,150,30");
+                const text = () => ui.nodes().filter((node) => node.kind === "Text").map((node) => node.text).join();
+                assert.ok(text().includes("Poor") && !text().includes("Rich"), text());
+                game.setPlayer({ position: { x: 0, y: 0, z: 0 }, life: 12, maxLife: 12, rupees: 100, maxRupees: 500 });
+                await game.frames(5);
+                assert.ok(text().includes("Rich") && !text().includes("Poor"), text());
+                game.setFlag("Do", 1);
+                await game.frames(20);
+                assert.equal(ui.nodes("window").filter((node) => node.kind === "Pressable").map((node) => node.props.label).join(), "A row");
+                assert.equal(game.faults.length, 0, JSON.stringify(game.faults));
+              } },
+            };
+            """, more: mod =>
+        {
+            Directory.CreateDirectory(Path.Combine(mod, OwnScreens.Pictures));
+            File.WriteAllBytes(Path.Combine(mod, OwnScreens.PictureFile(Tile.Path)), PngImage.Encode([.. Enumerable.Range(0, 30 * 30).SelectMany(_ => new byte[] { 200, 10, 20, 255 })], 30, 30));
+        });
     }
 
     /// <summary>The screens in Longshot's fake game: its own check takes the script, and what is in them is where the scene has it.</summary>

@@ -22,6 +22,8 @@ public partial class BlocksPanel : HSplitContainer
         public LineEdit? Within;
         public string[] Targets = [];
         public LineEdit? Distance;
+        /// <summary>Whether what it takes from Link is shown; null for an action that takes nothing a screen can show.</summary>
+        public CheckBox? Show;
         public ForgeButton Remove = null!;
         /// <summary>Shows again the quest and step its boxes hold; null for another action.</summary>
         public Action? ShowQuest;
@@ -217,11 +219,22 @@ public partial class BlocksPanel : HSplitContainer
                     item.Name.TooltipText = "Empty: whichever it is. A file, such as Enemy_Wolfos: only when it is one of those.";
                 }
             }
+            if (Blocks.CanShowTaken(action))
+            {
+                item.Show = new CheckBox { Name = "ShowTaken", Text = "show it", ButtonPressed = action.Show == true, TooltipText = "The player sees what was taken, how many and how many are left, as the game shows what Link gets. "
+                    + $"It is a screen of your mod, which this makes if there is none: {OwnScreens.Folder}/{TakenScreen}.tscn, to change as you like." };
+                item.Show.FocusEntered += () => host.Focus();
+                item.Show.Toggled += on => Try(() =>
+                {
+                    if (on) MakeTakenScreen();
+                    host.Commit();
+                });
+            }
             // "change [an actor's health] [of every] [Enemy_Octorok] [decrease by] [1]": the value, which, what it is of, how, how much.
             line.First.AddChild(item.Kind);
             // ("change [Link's shield] [put on, if he has it] [Weapon_Shield_Hylian]": how comes before what.)
             foreach (var control in equips ? new Control?[] { item.Property, item.ArgChoice, item.Op, item.Name, item.Text, item.Number }
-                : [item.Property, item.ArgChoice, item.Which, item.Name, item.Within, item.Op, item.Text, item.Number])
+                : [item.Property, item.ArgChoice, item.Which, item.Name, item.Within, item.Op, item.Text, item.Number, item.Show])
                 if (control is not null) line.Second.AddChild(control);
             // (with no wide box in the row, the bin still stands at its right edge)
             if (!item.Name.Visible && !item.Text.Visible) line.Second.AddChild(new Control { SizeFlagsHorizontal = SizeFlags.ExpandFill });
@@ -277,13 +290,14 @@ public partial class BlocksPanel : HSplitContainer
                         var kept = value is { } was && was.Arg == next.Arg && next.Arg != ValueArg.None && had.Length > 0
                             ? BlockValues.Change(next.Id, had, next.ChangeOps[0], made.Number)
                             : made;
+                        if (Blocks.CanShowTaken(kept)) kept = kept with { Show = entry.Show };
                         return next.Arg == ValueArg.Actor && value?.Arg == ValueArg.Actor ? kept with { Which = entry.Which, Within = entry.Within } : kept;
                     })]));
             item.ArgChoice.ItemSelected += _ => Try(host.Commit);
             // (another target shows or hides the metres and makes the file optional: the card is drawn again)
             if (item.Which is { } whichChoice) { whichChoice.ItemSelected += _ => Try(() => host.Change(list => list)); whichChoice.FocusEntered += () => host.Focus(); }
-            // A flag's number box shows only for "to the number", a spawn's only with a limit, a sound's not to stop it, a screen's not to hide it: draw the card again when that changes.
-            if (value?.Arg == ValueArg.Flag || equips || action.Kind is "spawn" or "sound" or "screen") item.Op.ItemSelected += _ => Try(() => host.Change(list => list));
+            // A flag's number box shows only for "to the number", a spawn's only with a limit, a sound's not to stop it, a screen's not to hide it, and only what is taken can be shown: draw the card again when that changes.
+            if (value is { Arg: ValueArg.Flag or ValueArg.Item } or { Id: "rupees" } || equips || action.Kind is "spawn" or "sound" or "screen") item.Op.ItemSelected += _ => Try(() => host.Change(list => list));
             else item.Op.ItemSelected += _ => Try(host.Commit);
             item.ArgChoice.FocusEntered += () => host.Focus();
             item.Op.FocusEntered += () => host.Focus();
@@ -338,6 +352,8 @@ public partial class BlocksPanel : HSplitContainer
                     : offered[Math.Clamp(item.ArgChoice.Selected, 0, offered.Length - 1)].Id;
                 var made = BlockValues.Change(changed.Id, arg, item.Ops[Math.Clamp(item.Op.Selected, 0, item.Ops.Length - 1)],
                     item.Number.Text.Trim());
+                // (a change that gives and one that takes are drawn apart: a tick is kept only for what still takes)
+                if (item.Show?.ButtonPressed == true && Blocks.CanShowTaken(made)) made = made with { Show = true };
                 if (changed.Arg == ValueArg.Actor)
                 {
                     // (every actor of a file is kept as no target, so a rule that never chose one is the same file it was)

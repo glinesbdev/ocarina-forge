@@ -1,0 +1,4 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="240" height="240" viewBox="0 0 240 240">
+<!-- The edge of the plate with cut corners. Drawn for Ocarina Forge. -->
+<path fill="none" stroke="#fff" stroke-width="5" d="M45 5 L195 5 L213 27 L235 45 L235 195 L213 213 L195 235 L45 235 L27 213 L5 195 L5 45 L27 27Z"/>
+</svg>

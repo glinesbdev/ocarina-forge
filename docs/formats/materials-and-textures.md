@@ -50,6 +50,7 @@ The sources are `editor-mod` commit `73641e623ea7ec33826e954ea1be055f703fd30f`:
   The menus' and the map's are together in one file, `UI/Layout2Archive/Common.Product.<version>.<platform>.bntx.zs`: many textures in one BNTX.
   A picture there with one channel (BC4) is a mask, which the menus give a colour: Forge writes it in white, with the channel as its alpha.
   `GameIconReader.cs` reads both, for the [icons in a project](../features/your-own-screens.md#the-games-icons).
+  A mod names those of up to 256 dots a side (`mapIcon`), and 14 larger ones (`uiTexture:<name>`, `UI_TEXTURES` in Longshot): `GameIconReader.FrameNames` has the 14.
 - Longshot stores named texture replacements under `romfs/Tex/`.
   Shared component files can live in `Pack/ResidentCommon.pack.zs`.
 

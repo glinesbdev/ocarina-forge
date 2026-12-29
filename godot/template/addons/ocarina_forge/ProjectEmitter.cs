@@ -46,10 +46,14 @@ public static partial class ProjectEmitter
             // Text first: scripts and scenes refer to its keys.
             var text = WriteText(dump, ManifestStore.Load(projectDir), projectDir);
             var events = WriteEvents(dump, ManifestStore.Load(projectDir), projectDir);
-            Tell("Reading the game's icons.", 0, 1);
+            Tell("Reading the game's icons and letters.", 0, 1);
             // (a project is as good without them, and its plugin tries again)
-            try { if (GameIcons.Write(projectDir, dump) is > 0 and int icons) GD.Print($"generate wrote {icons} of the game's icons"); }
-            catch (Exception ex) when (ex is ImportException or IOException or UnauthorizedAccessException) { GD.PushWarning($"The game's icons are not in the project: {ex.Message}"); }
+            try
+            {
+                if (GameIcons.Write(projectDir, dump) is > 0 and int icons) GD.Print($"generate wrote {icons} of the game's icons");
+                if (GameFonts.Write(projectDir, dump) is > 0 and int fonts) GD.Print($"generate wrote {fonts} of the game's fonts");
+            }
+            catch (Exception ex) when (ex is ImportException or IOException or UnauthorizedAccessException) { GD.PushWarning($"The game's icons and letters are not all in the project: {ex.Message}"); }
             var selected = request.SelectedBancs.Count == 0 ? [] : MapSelection.Resolve(dump, request.SelectedBancs);
             IEnumerable<MapAreas> groups = selected.Count == 0
                 ? [MapAreas.Read(dump, request.Banc)]

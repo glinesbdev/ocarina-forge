@@ -153,6 +153,7 @@ public static partial class Blocks
     public static (BlockStatus Status, string What, string Note)? StatusOf(BlockAction action)
     {
         bool zero = ValidNumber(action.Number, out double number) && number == 0;
+        if (ShowsTaken(action)) return (ScreenBlocks.ShowsTaken.Status, ScreenBlocks.ShowsTaken.Title, ScreenBlocks.ShowsTaken.Note);
         switch (action.Kind)
         {
             case "link" when action.Name == "magic":
