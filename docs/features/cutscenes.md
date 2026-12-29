@@ -197,7 +197,7 @@ Each box lists what it takes.
 |---|---|---|
 | `{link_position}`, or another performer's, such as `{Saria_position}` | where they are as it happens | **Put beside someone** |
 | `{link_direction}`, or another performer's | the way they face as it happens | **Turn to**, **Look at**, and the way someone faces in **Put beside someone** |
-| `{rupees}`, `{hearts}`, `{maxHearts}`, `{magic}` | the number as the cutscene begins, rounded down | in a line, and in **Set a number flag** |
+| `{rupees}`, `{maxRupees}`, `{hearts}`, `{maxHearts}`, `{magic}`, `{maxMagic}` | the number as the cutscene begins, rounded down | in a line, and in **Set a number flag** |
 
 - **Put beside someone** puts a performer so many metres ahead of, beside and above another, wherever that one is.
 - **Around Link**, a box of the cutscene, plays all of it where he is: the camera and everyone put somewhere are to him as they are to the Link of the scene at 0 s.

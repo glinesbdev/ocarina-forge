@@ -1,6 +1,6 @@
 # Your own screens
 
-**Preview:** all four kinds were seen in the game; [the looks of the game's own](#the-looks-of-the-games-own) and [what was taken from Link](#what-was-taken-from-link) not yet.
+**Preview:** all four kinds were seen in the game, and [what was taken from Link](#what-was-taken-from-link); of [the looks of the game's own](#the-looks-of-the-games-own) only a window with their theme.
 What was checked, and how, is [at the end](#what-was-checked).
 
 A screen of your own is a scene of Godot's ordinary UI nodes, laid out in the 2D view.
@@ -56,19 +56,58 @@ For the look of one certain thing, choose it as the node's **Theme Type Variatio
 | --- | --- |
 | `PanelContainer` | `TalkBox`, `NaviBox`, `Signboard`, `SystemMessage`, `ShopBox`, `ObjectiveBox`, `SideBox`, `NamePlate`, `NumberPlate`, `PricePlate`, `MapPlate`, `HintBar`, `TimerBar`, `QuestNotice`, `Balloon`, `PlaceFrame`, `HudSquare` |
 | `Button` | `ChoiceButton` (an answer), `ListRow` (a row of a menu), `ItemSquare` (a square of the page of items) |
-| `Label` | `PlaceName`, `TitleText`, `NameText`, `SectionTitle`, `TalkText`, `SmallText`, `DimText`, `NumberText`, `TotalText`, `MoreText`, `LessText`, `KeyCap`, `PlateText`, `GameOverText` |
+| `Label` | `Title` (the heading of a screen, as in the simple look), `PlaceName`, `TitleText`, `NameText`, `SectionTitle`, `TalkText`, `SmallText`, `DimText`, `NumberText`, `CountText` (how many there are of an item, on its square), `TotalText` (of how many), `MoreText`, `LessText`, `KeyCap`, `PlateText`, `GameOverText` |
 | `HSeparator` | `HeadingLine`, `KnotLine`, `CurlLine` |
 | `ProgressBar` | `MagicBar`, `LifeBar` |
 
 - **The theme is yours** once it is there: change a colour in it, and every screen with it follows.
-  A newer Forge adds what it lacks and leaves the rest alone.
+  A newer Forge adds what it lacks, puts right what an earlier one had wrong and you have not changed, and leaves the rest alone.
+  It does so as Godot opens the project, and says it.
+- **The button that is chosen** has the light of the game's menus round it, a white line with a blue glow, whether the player chose it with the keys or with the mouse.
+  The light reaches 11 px beyond the button here, so leave that much room between buttons, and at the side of a list that scrolls.
 - **Its letters** are the game's, in `res://textures/fonts/`, so a text is as wide in Godot as in the game.
-  Forge reads them from your own game files, and no mod has them: it says which of the three it is, and the player's game writes with its own.
+  Forge reads them from your own game files, and no mod has them: the player's game writes with its own.
+  They are three for texts, and [two for numbers](#the-letters-of-its-numbers).
 - **Its frames** are pieces of the game's where Longshot can show those ([`frames/`](#the-games-icons)), and drawings of Forge's in place of the others.
   So a box is like the game's, and not the same to the dot.
 
 A box can be made of several looks, one in front of the other: that is a `StyleBoxLayers`, which Godot offers beside its own styles once Forge is there.
 Each layer has a style, a scale, and a place on the box, by anchors and offsets as a node has.
+
+### The letters of its numbers
+
+The game writes its numbers with two fonts of their own, `NinDev-Number` and `NinDev-NumberDeco`.
+The second is for how many there are of an item, and some of its digits go below the line.
+The theme has the first in `NumberText`, `TotalText`, `MoreText` and `LessText`, and the second in `CountText`.
+
+- **They have digits only**, spaces and `+ , - . / :`.
+  A label with any other letter in it is written with the plain face, all of it, and the Inspector says so.
+  A value of the game in braces is a number, so it can stand in one.
+- **Only a `Label` has them**: a button and the per cent of a bar are written with the plain face.
+- **The mod asks for one more permission**, `romfs.read`: *Can read the game's own files on this PC (never with the network)*.
+  Longshot has no name for these two, so the mod reads them from the player's own game as it starts, and draws the digits.
+  It asks only when one of its screens has such a number.
+- **A mod that uses the network cannot have them**, as Longshot refuses both together.
+  Give those labels one of the other three faces under **Theme Overrides > Fonts**, and the permission is gone.
+- Where the player's game cannot be read, the numbers are there with the plain face.
+
+## The keys of a window
+
+While a window is open, the player's keys go to it.
+It hears these, which are Longshot's own for every mod's window, and not the keys the player has the game's buttons on:
+
+| To | With a controller | On the keyboard |
+| --- | --- | --- |
+| Press the button that is chosen | A | Enter or Space |
+| Close the window | B | Esc |
+| Go to another button | the stick or the directions | the arrows, or W A S D |
+
+The mouse presses any button of it.
+So a player who has the game's A on E presses E in the game's own menus, and Enter in a window of yours.
+
+Every window Forge makes says so at its foot, as the game's menus do.
+What stands there is the button of a controller when the player has one in hand, and else the key.
+To have it in a window of your own, add a `Label` and set **Shows the button for** to **confirm (A)** or **go back (B)**.
 
 ## What was taken from Link
 
@@ -81,7 +120,8 @@ A screen of yours does it: what it was, how many went, and how many are left.
 Any piece of the HUD can be such a screen: set **Shown** on its topmost node to **When a rule takes something**, and **Stays** to the seconds it is there.
 
 - **The picture:** a `TextureRect` with **Shows what was taken** ticked has the icon of what it was, one of your own items too.
-- **The numbers:** `{taken}` and `{left}` in a text.
+- **The numbers:** `{taken}`, `{left}` and `{total}` in a text: how many went, how many are left, and [how many he can carry](#how-many-link-can-carry).
+  Nothing limits some things, and `{total}` is then 0: **Shown while** `total > 0` hides the "of 30" for those.
 - **One after another:** when a rule takes two things, the second is shown after the first.
   The same thing taken again before its turn is added to its number.
 - What Link did not have is not shown, since nothing was taken.
@@ -110,10 +150,14 @@ On any node, under **In the game**:
 | **Add a value of the game to the text** | texts and buttons | Puts a value in the text, see below |
 | **Shows** | a `Label` | A value of the game in place of the text, or a text with values in it. The label's own text is then a sample, which only you see |
 | **Shows the button for** | a `Label` | The button that does this in place of the text: the player's own, of a controller or a keyboard |
-| **Bar shows** | a `ProgressBar`, a `TextureProgressBar` | What the bar is as full as. The second is empty at its **Min Value** and full at its **Max Value**: a heart of a row is one from 2 to 3 |
+| **Bar shows** | a `ProgressBar`, a `TextureProgressBar` | What the bar is as full as, see below |
 | **The game's icon** | a `TextureRect` | One of [the game's icons](#the-games-icons) as its **Texture** |
 | **Shows what was taken** | a `TextureRect` | The picture of [what a rule took](#what-was-taken-from-link) |
 | **Closes the window** | a `Button` in a window | The window goes when the player presses it |
+
+**How full a bar is:** one whose **Min Value** and **Max Value** are Godot's own, 0 and 100, is full at the most there can be of what it shows: Link's hearts, his magic, his wallet, or [what his bag holds](#how-many-link-can-carry).
+For what has no such most it is full at 100.
+A bar with a range of its own keeps it: a heart of a row is one from 2 to 3.
 
 ### Values of the game
 
@@ -121,14 +165,31 @@ They stand in braces in a text, and the game shows what they are as it plays: `Y
 
 | Value | What it is |
 | --- | --- |
-| `{hearts}`, `{maxHearts}`, `{magic}`, `{maxMagic}`, `{rupees}` | Link's |
+| `{hearts}`, `{maxHearts}`, `{magic}`, `{maxMagic}` | Link's, and the most he can have |
+| `{rupees}`, `{maxRupees}` | Link's, and how many his wallet holds |
 | `{clock}`, `{timeOfDay}` | The time of day, as 13:30 and as 13.5 |
 | `{flag:Name}` | A flag's value |
 | `{item:Item_Bomb}`, `{item:MoonDisc}` | How many Link has of one of the game's items, or of [one of your own](your-own-items.md) |
+| `{total:Item_Bomb}`, `{total:MoonDisc}` | [How many Link can carry](#how-many-link-can-carry) of it |
 | `{actorHearts}`, `{actorMaxHearts}` | Of whom a label is over |
-| `{taken}`, `{left}` | Of [what a rule took](#what-was-taken-from-link), on the screen that shows it |
+| `{taken}`, `{left}`, `{total}` | Of [what a rule took](#what-was-taken-from-link), on the screen that shows it |
 
 A name in braces that is none of these is shown as it is written, and the Inspector says so.
+
+### How many Link can carry
+
+`{item:Item_Bomb}/{total:Item_Bomb}` is his bombs and what his bomb bag holds, such as 18/30.
+
+| Of | What the number is |
+| --- | --- |
+| Arrows, bombs and Bombchus, Deku Nuts, Deku Seeds, Deku Sticks | What his quiver or bag holds now, a larger one of a mod's too; 0 while he has none |
+| Rupees | What his wallet holds |
+| Magic beans, business scrubs' seeds, gold Skulltula tokens | Always the same: 10, 30 and 100 |
+| [One of your own](your-own-items.md) | That of the item it is made from |
+| Everything else | 0, as nothing limits it |
+
+Bombs and Bombchus are in one bag, so both have its number.
+The Inspector offers a total only for what has one.
 
 ### What the game is doing
 
@@ -179,23 +240,27 @@ Drag one onto a node's **Texture** as any other picture, or pick it by name in *
 
 ### How it comes and goes
 
-An `AnimationPlayer` in the scene with an animation called `enter` plays it as the screen comes: the modulate, the position and the scale of its nodes move, from a track's first key to its last.
+An `AnimationPlayer` in the scene with an animation called `enter` plays it as the screen comes: the modulate, the position, the scale and the offset transform of its nodes move, from a track's first key to its last.
 One called `exit` is played as a piece of the HUD or a window goes, and moves the topmost node only.
 A page and a label are gone at once.
+A node stays where `enter` ends.
+Godot shows the first moment of an animation once you select its player, and a scene saved then has the node there: Forge reads it where `enter` ends all the same.
 
 ## What of Godot is carried over
 
 - **Nodes:** `Control`, `Panel`, `ColorRect`, `Label`, `Button`, `TextureRect`, `NinePatchRect`, `ProgressBar`, `TextureProgressBar`, the two separators, and the containers `HBox`, `VBox`, `Grid`, `HFlow`, `VFlow`, `Margin`, `Panel`, `Center` and `Scroll`.
-- **Layout:** anchors, offsets, smallest sizes, how a node fills its container and in what share, and the space between nodes.
+- **Layout:** anchors, offsets, the least and the most size (`custom_minimum_size`, `custom_maximum_size`), how a node fills its container and in what share, and the space between nodes.
+- **Where it is drawn:** the position and the scale of a node's **Offset Transform**, and its **Scale**, each about its pivot, with all that is in the node.
+  The place it has among the others stays as it was, as in Godot.
 - **Looks:** `StyleBoxFlat` with its colour, border, round corners, padding and shadow, `StyleBoxTexture` with its margins, `StyleBoxLine`, and `StyleBoxLayers` made of those; how a button looks under the cursor, chosen, pressed and disabled; and the colour, size and place of a text.
-- **The game's three faces of letters**, from `res://textures/fonts/`.
+- **The game's letters**, the three faces for texts and the two for numbers, from `res://textures/fonts/`.
 - **Pictures** of your own.
   The export makes a copy that is no larger than the screens need on a 4K screen, as Longshot takes 4 MB for one picture and 16 MB for all of a mod's that are shown at once (counted as dots, not as files), and 64 of them.
   The game's icons count among them.
   When yours together are more than that, the export says so.
 - **The game's icons**, by their names.
 
-Nothing else is carried over, and the Inspector says on each node what the game will not have: a script, a rotation, a scale, a material, a font of your own, an outline or a shadow of a text, or a node of another kind with all that is in it.
+Nothing else is carried over, and the Inspector says on each node what the game will not have: a script, a rotation, a scale that is not the same across and down, a material, a font of your own, an outline or a shadow of a text, or a node of another kind with all that is in it.
 An export says the same.
 **Any other picture taken from your game is left out**, such as a texture of a map, as a mod cannot carry that: use one of your own, or one of [the game's icons](#the-games-icons).
 
@@ -245,9 +310,12 @@ When a screen is deleted that a rule still names, Forge says so.
 - The game's own hearts, magic and rupees cannot be hidden one by one or replaced: a mod can only add to them.
 - The game writes with its own letters.
   In a simple screen Godot shows others, and a text can take more or less room in the game: leave some, or give it one of the fonts in `res://textures/fonts/`.
-- The large numbers of the game and the signs of its buttons are fonts Longshot has no name for, so the looks have a face of the other three, or **Shows the button for**.
+- The signs of the game's buttons are a font Longshot has no name for: **Shows the button for** has them.
+- The game's numbers have a slight shadow, and those of a screen of yours have none.
+- A row of a `GridContainer` can be of another height than in Godot when a node in it has a most height.
 - 196 of the pictures the game's own screens are made of have no name in Longshot, so a mod cannot show them: Forge's drawings stand for those the looks need.
 - No rule hears that a window was closed with B.
+- A window does not hear the keyboard keys that the player has the game's A and B on, only [its own](#the-keys-of-a-window).
 - The player cannot get to a button on the HUD or in a label.
 - A mod has at most 8 pieces of the HUD and 64 labels at once.
 - No model turns on a page, as one does on the game's: only a picture that stands still.
@@ -258,7 +326,7 @@ When a screen is deleted that a rule still names, Forge says so.
 
 It was built against nightly-1947.
 **Shows the button for** asks for `ui.buttonPrompt.gameIcon`; where a Longshot lacks it, the button is Longshot's own drawing.
-The mod asks the player only for what its screens use: `ui.hud`, `ui.window`, `ui.pausemenu`, `gfx.world` and `actors.read` for labels, `state.read` for what the game is doing and for values, and `items.read` for how many Link has.
+The mod asks the player only for what its screens use: `ui.hud`, `ui.window`, `ui.pausemenu`, `gfx.world` and `actors.read` for labels, `state.read` for what the game is doing and for values, `items.read` for how many Link has, and `romfs.read` for [the game's numbers](#the-letters-of-its-numbers).
 
 ## What was checked
 
@@ -269,12 +337,18 @@ The mod asks the player only for what its screens use: `ui.hud`, `ui.window`, `u
   Longshot's check also takes the five as all that it knows.
 - **The game's icons:** all 477 were read from a real dump and looked at, and the test game takes both kinds by name.
   A whole adventure with one of each folder was exported by Godot, had none of the files in it, and was accepted by `mod check`.
-- **Seen in the game** (the owner, 2026-12-28 and 2026-12-29, nightly-1947): all four kinds, with values, a picture of its own and one of the game's item icons; a window that a rule shows, that comes with its `enter`, and whose button another rule hears; and **There while**.
+- **Seen in the game** (the owner, 2026-12-28 and 2026-12-29, nightly-1947): all four kinds, with values, a picture of its own and one of the game's item icons; a window that a rule shows, that comes with its `enter`, and whose button another rule hears; **There while**; the window for what was taken; and a window with the theme of the game's look, whose box is made of pictures.
 - **The looks of the game's own** (2026-12-29, the same builder): each of the 28 was made in Godot, kept with nothing left out, and drawn by Longshot's test game, whose pictures were laid beside Godot's.
   It draws no label, so those three were made, and accepted by Longshot's check, and no more.
-  The test game writes with letters of its own and not the game's.
+  The light round a chosen button was laid beside a picture of the game's own menu.
+  The test game writes with letters of its own and not the game's, but for the numbers, which the mod draws: those are the game's there too.
+- **The numbers** (2026-12-29, the same builder): both fonts were read from the real game by the test game, and their digits laid beside Godot's.
+- **How many Link can carry** (the same): "18/30" for bombs, with the bag's size set in the test game.
+  The names of the numbers the game keeps the bags' sizes in were found by their hashes, and the sizes were at them in 291 saves the game wrote ([flags](../formats/flags.md)).
+- **An offset transform, a scale and a most size** (the same): nodes with these, free and in several containers, were laid beside Godot's.
 - **What was taken** (the same builder): rules that take rupees, items and items of the mod's own, one after another, more of the same, and what Link did not have.
-- **Not seen in the game, or not told of:** the looks of the game's own with their letters, frames and buttons, what was taken, an `exit`, the game's icons of the map and of the menus, and a rule in Blocks that asks what the game is doing.
+- **The keys of a window** were read in Longshot's source; Enter and the mouse were used in the game, and a controller's A and B in the test game only.
+- **Not seen in the game, or not told of:** how many Link can carry, the game's letters for numbers, an offset transform, the 28 looks as they are made, the light round a chosen button as it is now, a window's foot with the keys, an `exit`, the game's icons of the map and of the menus, and a rule in Blocks that asks what the game is doing.
 
-Code: `Forge.Project/OwnScreens.cs` (the list of screens, their names and what is wrong, in words), `ScreenValues.cs`, `GameDoing.cs` (what the game is doing), `GameIcons.cs` and `GameFonts.cs` (the icons and the letters in a project; `Forge.Import/Bntx/GameIconReader.cs` and `Fonts/GameFontReader.cs` read them), `ScreenScript.cs` (the script), `Blocks.Screens.cs` (its blocks); in `addons/ocarina_forge`, `ScreenReader.cs` (a scene, read), `ScreenInspector.cs`, `ScreenExamples.cs`, `ScreenTemplates.cs` (the looks of the game's own), `GameLook.cs` (their theme, with Forge's drawings in `ui/`), `StyleBoxLayers.cs` and `NewScreenDialog.cs`.
+Code: `Forge.Project/OwnScreens.cs` (the list of screens, their names and what is wrong, in words), `ScreenValues.cs`, `GameDoing.cs` (what the game is doing), `GameIcons.cs` and `GameFonts.cs` (the icons and the letters in a project), `GameNumbers.cs` (the letters for numbers in a mod), `CarryLimits.cs` (how many Link can carry; `Forge.Import/Bntx/GameIconReader.cs` and `Fonts/GameFontReader.cs` read them), `ScreenScript.cs` (the script), `Blocks.Screens.cs` (its blocks); in `addons/ocarina_forge`, `ScreenReader.cs` (a scene, read), `ScreenInspector.cs`, `ScreenExamples.cs`, `ScreenTemplates.cs` (the looks of the game's own), `GameLook.cs` (their theme, with Forge's drawings in `ui/`), `StyleBoxLayers.cs` and `NewScreenDialog.cs`.
 Tests: `OwnScreensTests.cs`, `GameDoingTests.cs`, `GameIconsTests.cs`, `GameIconTests.cs`, `GameFontTests.cs`, `ScreenBlocksTests.cs` and `ScreenBlocksPanelTests.cs`, and `OwnScreenEditorTests.cs`, which makes each of the looks, and lays out, exports and renames screens, in a headless editor.

@@ -361,8 +361,8 @@ public sealed class BlocksTests : IDisposable
         Assert.Empty(Blocks.ProblemsOf(row));
         string text = Blocks.Compile([row]).Whole();
         Assert.Contains("  if ((state().map === \"KokiriForest_Child\" || state().map === \"LinkHouse_Child\") && (stat(\"life\") >= 16 || magic() > 100)) {", text);
-        Assert.Contains("function stat(what: \"life\" | \"maxLife\" | \"rupees\"): number {", text);
-        Assert.Contains("function magic(): number {", text);
+        Assert.Contains("function stat(what: \"life\" | \"maxLife\" | \"rupees\" | \"maxRupees\"): number {", text);
+        Assert.Contains("function magic(most = false): number {", text);
         Assert.Contains("import { mapLoaded, state } from \"longshot/game\";", text);
         Assert.Contains("import player from \"longshot/player\";", text);
         Assert.Contains("if (the map is KokiriForest_Child or the map is LinkHouse_Child) and (Link's hearts is at least 4 or Link's magic is more than 100)", Blocks.Describe(row));

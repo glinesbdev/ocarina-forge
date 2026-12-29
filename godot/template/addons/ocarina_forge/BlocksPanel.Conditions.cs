@@ -88,7 +88,7 @@ public partial class BlocksPanel : HSplitContainer
                 Arg = new LineEdit
                 {
                     Text = item.Arg, PlaceholderText = subject.Arg, SizeFlagsHorizontal = SizeFlags.ExpandFill, Visible = subject.Arg.Length > 0,
-                    TooltipText = subject.Id == "world" ? "One of the world's states: pick one from the list." : subject.Id == "screen" ? BlockValues.Of("screen")!.ArgTip : subject.Id == "item" ? "The game's name for the item, such as Item_Bomb, or an item of yours, such as :MoonDisc." : "A flag to read when the rule runs. A flag the game does not have reads as 0.",
+                    TooltipText = subject.Id == "world" ? "One of the world's states: pick one from the list." : subject.Id == "screen" ? BlockValues.Of("screen")!.ArgTip : subject.Id == "item-most" ? BlockValues.Of("item-most")!.ArgTip : subject.Id == "item" ? "The game's name for the item, such as Item_Bomb, or an item of yours, such as :MoonDisc." : "A flag to read when the rule runs. A flag the game does not have reads as 0.",
                 },
                 Op = Choice(ops.Select(op => Blocks.OpWords(subject.Id, op)), Math.Max(0, Array.IndexOf(ops, item.Op)), subject.Block.Api),
                 Value = new LineEdit
@@ -106,7 +106,7 @@ public partial class BlocksPanel : HSplitContainer
                         "cutscene" => "One of this mod's cutscenes: pick one from the list. none is no cutscene of this mod playing.",
                         "talk" => "One of this mod's conversations: pick one from the list. none is no conversation of this mod open.",
                         "hearts" or "max-hearts" => "In hearts, by quarters (2.5 is two and a half).",
-                        "magic" => "In the game's magic points: a full meter read 480.",
+                        "magic" or "max-magic" => "In the game's magic points: a full meter read 480.",
                         "tunic" => "The game's name for his tunic, such as Armor_Adult_Goron: pick one from the list. none is his own, the Kokiri Tunic.",
                         "mask" or "boots" => $"The game's name for the {subject.Id} he has on, such as {BlockValues.EquipmentFor(subject.Id)![0].Name}: pick one from the list. none is none on.",
                         "sword" or "shield" => $"The game's name for his {subject.Id}, such as {BlockValues.EquipmentFor(subject.Id)![0].Name}: pick one from the list. none is no {subject.Id}.",
@@ -132,7 +132,7 @@ public partial class BlocksPanel : HSplitContainer
             if (several is not null) line.KeepAtTop(condition.Subject);
             view.Ands.Add(condition);
             if (subject.Id == "flag") FlagSuggest.Attach(condition.Arg, () => _data.Catalog, () => Try(() => Commit(at)), inputs);
-            else if (subject.Id == "item") AttachItems(condition.Arg, () => Commit(at), inputs);
+            else if (subject.Id is "item" or "item-most") AttachItems(condition.Arg, () => Commit(at), inputs);
             else if (subject.Id == "quest")
             {
                 bool asks = QuestBlocks.NeedsStep(ops[condition.Op.Selected]);

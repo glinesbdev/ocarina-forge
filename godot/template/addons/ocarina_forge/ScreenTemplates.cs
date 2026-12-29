@@ -95,7 +95,7 @@ internal static class ScreenTemplates
     /// <summary>How many Link has of an item, at the right of a width of its own.</summary>
     static Label Counted(string item, float width)
     {
-        var number = Shown($"item:{item}", "12", side: HorizontalAlignment.Right);
+        var number = Shown($"item:{item}", "12", GameLook.CountText, HorizontalAlignment.Right);
         number.CustomMinimumSize = new Vector2(width, 0);
         return number;
     }
@@ -164,6 +164,19 @@ internal static class ScreenTemplates
         }
     }
 
+    /// <summary>What a window hears, at its foot as the game's menus have it, each with the player's own button or key.</summary>
+    static void Keys(Control root)
+    {
+        // (the bar runs out over the edge of the screen, as it does in the game)
+        var row = Row(At(In(root, "Keys", Box(GameLook.HintBar)), 1, 1, 78, -12, 1, 1), 30);
+        foreach (var (action, letter, words) in ScreenExamples.WindowKeys)
+        {
+            var pair = Row(row, 8, $"{words} row");
+            In(pair, words, Text(words, GameLook.SmallText));
+            In(pair, $"{words} button", Key(action, letter));
+        }
+    }
+
     static void Shade(Control root, float dark) =>
         In(root, "Shade", new ColorRect { Color = new Color(0, 0, 0, dark), MouseFilter = Control.MouseFilterEnum.Ignore }).SetAnchorsPreset(Control.LayoutPreset.FullRect);
 
@@ -172,34 +185,39 @@ internal static class ScreenTemplates
     // ---- on the HUD ----
 
     /// <summary>The light behind an item, with its ring.</summary>
-    static Control Light(Node parent, float size)
+    static Control Light(Node parent, float size, float bright = 0.85f)
     {
         var light = In(parent, "Light", new Control { CustomMinimumSize = new Vector2(size, size), MouseFilter = Control.MouseFilterEnum.Ignore });
-        In(light, "Glow", Picture(GameLook.Drawing("light"), 0, 0, new Color(1, 0.98f, 0.88f, 0.85f))).SetAnchorsPreset(Control.LayoutPreset.FullRect);
-        In(light, "Ring", Picture(GameLook.Drawing("ring"), 0, 0, new Color("ffd98a"))).SetAnchorsPreset(Control.LayoutPreset.FullRect);
+        In(light, "Glow", Picture(GameLook.Drawing("light"), 0, 0, new Color(1, 0.98f, 0.88f, bright))).SetAnchorsPreset(Control.LayoutPreset.FullRect);
+        In(light, "Ring", Picture(GameLook.Drawing("ring"), 0, 0, new Color(new Color("ffd98a"), bright < 0.5f ? bright / 3 : 1))).SetAnchorsPreset(Control.LayoutPreset.FullRect);
         return light;
     }
 
+    /// <summary>What Link has just had or lost, as the game shows it: the item in a light, and at its corner how many he has now of how many he can carry.</summary>
     static Control Over(string item, bool taken)
     {
         var root = Whole();
         // (over Link, who is a little below the middle of the screen)
-        var row = At(Row(root, 2, "Notice", true), 0.5f, 0.5f, 40, -48);
-        var light = Light(row, 112);
-        var icon = In(light, "Item", Icon(item, 54));
-        At(icon, 0.5f, 0.5f, 0, 0, width: 54, height: 54);
-        var numbers = Rows(row, -1, "Numbers");
-        numbers.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
-        numbers.CustomMinimumSize = new Vector2(84, 0);
+        var notice = At(In(root, "Notice", new Control { MouseFilter = Control.MouseFilterEnum.Ignore }), 0.5f, 0.5f, -5, -47, width: 112, height: 112);
+        Light(notice, 112, 0.35f).SetAnchorsPreset(Control.LayoutPreset.FullRect);
+        var icon = At(In(notice, "Item", Icon(item, 60)), 0.5f, 0.5f, 0, 0, width: 60, height: 60);
         if (taken)
         {
             icon.SetMeta(ScreenMeta.Taken, true);
-            In(numbers, "Taken", Shown("-{taken}", "-5", GameLook.LessText));
-            In(numbers, "Left", Shown("left", "45"));
             root.SetMeta(ScreenMeta.ByTaking, true);
+            At(In(notice, "Taken", Shown("-{taken}", "-5", GameLook.LessText)), 0.5f, 0.5f, 17, -14, 0);
         }
-        else In(numbers, "Count", Shown($"item:{item}", "12"));
-        ScreenExamples.Moves(root, row, new Vector2(0, 14));
+        string has = taken ? "left" : $"item:{item}", most = taken ? "total" : $"total:{item}";
+        var counts = At(Row(notice, 2, "Counts"), 0.5f, 0.5f, 16, 17, 0);
+        In(counts, "Count", Shown(has, taken ? "45" : "12"));
+        // (nothing limits how many he has of most things)
+        var of = Row(counts, 2, "Of");
+        of.SetMeta(ScreenMeta.While, $"{most} > 0");
+        // (smaller letters, on the line that the larger ones stand on)
+        (of.OffsetTransformEnabled, of.OffsetTransformPosition) = (true, new Vector2(0, 3));
+        In(of, "Slash", Text("/", GameLook.TotalText));
+        In(of, "Most", Shown(most, taken ? "200" : "20", GameLook.TotalText));
+        ScreenExamples.Moves(root, notice, new Vector2(0, 14));
         return root;
     }
 
@@ -387,6 +405,7 @@ internal static class ScreenTemplates
         }
         // (beside the box, over its end, as the game has them)
         Answers(root, 444, 235, answers);
+        Keys(root);
         ScreenExamples.Moves(root, null, Vector2.Zero, 0.2f);
         return root;
     }
@@ -398,9 +417,11 @@ internal static class ScreenTemplates
         var box = At(In(root, "Box", Box(GameLook.SystemMessage)), 0.5f, 0.5f, 0, -20, width: 900);
         var rows = Rows(box, 22);
         In(rows, "Words", Wrapped(Middle("Do you want to give up and start again?"), 480));
-        var buttons = Rows(rows, 8, "Buttons");
+        // (as far apart as in the game, which leaves room for the light round the one that is chosen)
+        var buttons = Rows(rows, 15, "Buttons");
         buttons.SizeFlagsHorizontal = Control.SizeFlags.ShrinkCenter;
         foreach (string answer in new[] { "Yes", "No" }) In(buttons, answer, new Button { Text = answer, CustomMinimumSize = new Vector2(243, 0) }).SetMeta(ScreenMeta.Closes, true);
+        Keys(root);
         ScreenExamples.Moves(root, null, Vector2.Zero, 0.2f);
         return root;
     }
@@ -419,6 +440,7 @@ internal static class ScreenTemplates
         In(rows, "Line", Styled(new HSeparator(), GameLook.KnotLine));
         In(rows, "Words", Wrapped(Middle("Bombs that go off a while after they are lit. You have {rupees} rupees."), 560));
         Answers(root, 444, 231, "Buy", "Not now");
+        Keys(root);
         ScreenExamples.Moves(root, null, Vector2.Zero, 0.2f);
         return root;
     }
@@ -435,7 +457,9 @@ internal static class ScreenTemplates
         In(rows, "Name", Middle("The old ocarina", GameLook.NameText));
         In(rows, "Line", Styled(new HSeparator { CustomMinimumSize = new Vector2(460, 0), SizeFlagsHorizontal = Control.SizeFlags.ShrinkCenter }, GameLook.KnotLine));
         In(rows, "Words", Wrapped(Middle("Someone left it in the woods long ago.\nWho plays it is heard far away."), 700));
+        In(rows, "Room", new Control { CustomMinimumSize = new Vector2(0, 4), MouseFilter = Control.MouseFilterEnum.Ignore });
         In(rows, "Done", new Button { Text = "Done", CustomMinimumSize = new Vector2(243, 0), SizeFlagsHorizontal = Control.SizeFlags.ShrinkCenter }).SetMeta(ScreenMeta.Closes, true);
+        Keys(root);
         ScreenExamples.Moves(root, rows, new Vector2(0, 20), 0.3f);
         return root;
     }
@@ -448,6 +472,7 @@ internal static class ScreenTemplates
         In(rows, "Words", Middle("Game Over", GameLook.GameOverText));
         In(rows, "Room", new Control { CustomMinimumSize = new Vector2(0, 30), MouseFilter = Control.MouseFilterEnum.Ignore });
         foreach (string answer in new[] { "Go on", "Stop" }) In(rows, answer, new Button { Text = answer, CustomMinimumSize = new Vector2(243, 0), SizeFlagsHorizontal = Control.SizeFlags.ShrinkCenter }).SetMeta(ScreenMeta.Closes, true);
+        Keys(root);
         ScreenExamples.Moves(root, null, Vector2.Zero, 0.8f);
         return root;
     }
@@ -531,6 +556,8 @@ internal static class ScreenTemplates
             var row = Row(entries, 20, $"{option} row");
             In(row, "Name", Text(option)).SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
             In(row, option, new Button { Text = now, CustomMinimumSize = new Vector2(243, 0) });
+            // (a list cuts off what is beyond its side, which the light round a button is)
+            In(row, "Room", new Control { MouseFilter = Control.MouseFilterEnum.Ignore });
             In(entries, $"{option} line", new HSeparator());
         }
         return root;

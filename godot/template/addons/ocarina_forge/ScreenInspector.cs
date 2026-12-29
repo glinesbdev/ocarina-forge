@@ -94,7 +94,8 @@ internal partial class ScreenSettings : FieldSettings
         {
             case null: fields.Add(Note(Screen, "about", "To have it in a screen, drag this scene into that screen's.")); break;
             case OwnScreens.Window:
-                fields.Add(Note(Screen, "about", "A rule in Blocks shows it. The player's controller and keys go to it while it is open, and the game goes on behind it."));
+                fields.Add(Note(Screen, "about", "A rule in Blocks shows it. The player's controller and keys go to it while it is open, and the game goes on behind it. "
+                    + "A controller's A presses the button that is lit, and B closes the window. On the keyboard Enter or Space presses it, and Esc closes the window: Longshot does not hear the keys that the game's A and B are on there."));
                 break;
             case OwnScreens.Page:
                 fields.Add(Text(Screen, "tab", "Tab", $"What its tab says. Nothing is the screen's own name.", ScreenMeta.Tab));
@@ -115,7 +116,6 @@ internal partial class ScreenSettings : FieldSettings
                 if (ScreenMeta.Text(root, ScreenMeta.Over).Length == 0) fields.Add(Note(Screen, "nobody", "Choose who it is over. Until then it is not in the game.", true));
                 break;
         }
-        if (taking) fields.Add(Note(Screen, "preview", OwnScreens.Preview([OwnScreens.TakingUnseen])));
         AddRefused(fields, Screen);
     }
 
@@ -235,8 +235,8 @@ internal partial class ScreenSettings : FieldSettings
         Names = () => (waits ? GameDoing.All.Select(item => (ScreenValues.StateStart + item.Name, item.Words, false)) : [])
             .Concat(waits ? GameFlagNames.Bools(Project).Flags.Select(flag => (flag.Name, $"{flag.Kind} · {flag.Group}", !flag.Listenable)) : [])
             .Concat(ScreenValues.All.Where(value => (words || value.Name != "clock") && value.In(has)).Select(value => (value.Name, value.Words, false)))
-            .Concat(OwnItems.Ids(Project).Select(id => (ScreenValues.ItemStart + id, "how many Link has · this mod's", false)))
-            .Concat(GameNames.Items().Select(item => (ScreenValues.ItemStart + item.Name, $"how many Link has · {item.Note}", item.Dim))),
+            .Concat(OwnItems.All(Project).SelectMany(item => Counted(item.Id, "this mod's", false, item.From)))
+            .Concat(GameNames.Items().SelectMany(item => Counted(item.Name, item.Note, item.Dim, item.Name))),
         Set = value =>
         {
             string text = value.AsString().Trim();
@@ -247,6 +247,13 @@ internal partial class ScreenSettings : FieldSettings
             Keep($"Set \"{label}\"", (meta, Some(text)));
         },
     };
+
+    /// <summary>How many Link has of an item, and how many he can carry where something limits it.</summary>
+    static IEnumerable<(string Name, string Note, bool Dim)> Counted(string item, string note, bool dim, string from)
+    {
+        yield return (ScreenValues.ItemStart + item, $"how many Link has · {note}", dim);
+        if (CarryLimits.Has(from)) yield return (ScreenValues.TotalStart + item, $"how many Link can carry · {note}", dim);
+    }
 
     /// <summary>One of the game's icons as the node's texture. (An older Forge kept an item's name in the node, and Godot showed nothing.)</summary>
     InspectorField Icon(TextureRect rect) => new(InGame, "item", "The game's icon",

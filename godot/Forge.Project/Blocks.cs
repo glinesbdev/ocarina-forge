@@ -426,7 +426,7 @@ public static partial class Blocks
         "time" => new("time", "", "ge", "18"),
         "world" => new("world", "openForest", "true", ""),
         "hearts" or "max-hearts" => new(subject, "", "ge", "3"),
-        "item" => new("item", "Item_Bomb", "ge", "1"),
+        "item" or "item-most" => new(subject, "Item_Bomb", "ge", "1"),
         _ when BlockValues.SlotOf(subject) is { } slot => new(subject, "", "eq", BlockValues.Equipment.First(item => item.Slot == slot).Name),
         "flag" => new("flag", "", "eq", "1"),
         _ => new(subject, "", "ge", "1"),

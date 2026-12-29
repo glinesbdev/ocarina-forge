@@ -34,6 +34,9 @@ public static partial class Blocks
     public static readonly BlockKind ItemHeld = new("item-held", "how many of an item Link holds",
         "items.held(item) of longshot/items, read when the rule runs", "items.read", BlockStatus.Preview,
         "Run in Longshot's fake game, not in a game yet. An item Link does not have, or no save loaded, reads as 0.");
+    public static readonly BlockKind CanCarry = new("can-carry", "how many Link can carry",
+        "player.state().maxRupees of longshot/player, and flags.get(\"PouchContentMaxNum.Bomb\" and the like, \"PlayerStatus.MPMax\") of longshot/game, read when the rule runs", "state.read",
+        BlockStatus.Preview, "Run in Longshot's fake game, not in a game yet. The game keeps what each bag of Link's holds as a number of its own; saves the game wrote have the bags' sizes there.");
     public static readonly BlockKind EquipmentIs = new("equipment-is", "Link's sword / shield / tunic is",
         "flags.text(\"PlayerStatus.EquipWeapon\" / \"EquipShield\" / \"EquipArmor\") of longshot/game, read when the rule runs", "state.read",
         BlockStatus.Preview, "Run in Longshot's fake game, not in a game yet. Needs Longshot v4.1.0. By the game's own names, such as Weapon_Shield_Hylian; "
@@ -202,7 +205,7 @@ public static partial class Blocks
 
     public static IReadOnlyList<BlockKind> Triggers { get; } =
         [FlagChanges, MapLoads, ItemGranted, EquipmentChanges, ActorAppears, ActorHit, LinkHit, ActorBlocks, LinkBlocks, ActorDefeated, ActorAnimates, CutsceneEnds, CutsceneReaches, TalkBlocks.Begins, TalkBlocks.Ends, QuestBlocks.GetsTo, ScreenBlocks.Pressed, .. GameBlocks.Triggers, FunctionRuns];
-    public static IReadOnlyList<BlockKind> Conditions { get; } = [NewValue, FlagIs, GameIs, LinkIs, MagicIs, EquipmentIs, WornNow, ItemHeld, CutsceneIs, TalkBlocks.IsOpen, QuestBlocks.Is, ScreenBlocks.IsShown, ActorsDefeated, .. GameBlocks.Conditions];
+    public static IReadOnlyList<BlockKind> Conditions { get; } = [NewValue, FlagIs, GameIs, LinkIs, MagicIs, CanCarry, EquipmentIs, WornNow, ItemHeld, CutsceneIs, TalkBlocks.IsOpen, QuestBlocks.Is, ScreenBlocks.IsShown, ActorsDefeated, .. GameBlocks.Conditions];
     /// <summary>
     /// An actor's health or whether it is shown, on every actor of one actor file that is there when the rule runs
     /// (<c>actors.list({ file })</c>), within what the actor has: see <see cref="BlockProperties"/>.
@@ -323,6 +326,7 @@ public static partial class Blocks
         "sword" or "shield" or "tunic" => EquipmentIs,
         "mask" or "boots" => WornNow,
         "item" => ItemHeld,
+        "item-most" or "max-rupees" or "max-magic" => CanCarry,
         "cutscene" => CutsceneIs,
         "talk" => TalkBlocks.IsOpen,
         "quest" => QuestBlocks.Is,

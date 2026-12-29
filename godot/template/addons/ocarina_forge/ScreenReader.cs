@@ -85,6 +85,7 @@ internal static class ScreenReader
     {
         if (ScreenMeta.KindOf(root) is not { } kind) return null;
         if (root is not Control control) throw new InvalidOperationException($"{scene} is left out: the topmost node of a screen is a Control, and this is a {root.GetClass()}.");
+        Settle(root);
         var motions = Motions(root);
         var made = Made(control, root, motions);
         List<string> still = [.. Players(root).SelectMany(player => OfPlayer(player, root)).Select(said => $"its animation {said}")];
@@ -129,12 +130,15 @@ internal static class ScreenReader
         var children = control.GetChildren().Where(child => child is not (Control { Visible: false } or Node2D { Visible: false } or AnimationPlayer)).Select(child => child is Control inner
             ? Made(inner, root, motions) : new ScreenNode { Name = child.Name, Class = child.GetClass() }).ToList();
         var said = LeftOut(control);
+        var most = control.GetCombinedMaximumSize();
+        var (moved, zoom) = Pose.Of(control).Drawn(control);
         var node = new ScreenNode
         {
             Name = control.Name, Class = kind,
             Anchors = [control.AnchorLeft, control.AnchorTop, control.AnchorRight, control.AnchorBottom],
             Offsets = [control.OffsetLeft, control.OffsetTop, control.OffsetRight, control.OffsetBottom],
-            Size = [control.Size.X, control.Size.Y], Needs = [needs.X, needs.Y], Least = [least.X, least.Y],
+            Size = [control.Size.X, control.Size.Y], Needs = [needs.X, needs.Y], Least = [least.X, least.Y], Most = most.X < 0 && most.Y < 0 ? null : [most.X, most.Y],
+            Moved = moved.IsZeroApprox() ? null : [moved.X, moved.Y], Zoom = Mathf.IsEqualApprox(zoom, 1) ? null : zoom,
             Grow = [(int)control.GrowHorizontal, (int)control.GrowVertical], Flags = [(int)control.SizeFlagsHorizontal, (int)control.SizeFlagsVertical], Ratio = control.SizeFlagsStretchRatio,
             Tint = tint == Colors.White ? null : Colour(tint), OwnTint = control.SelfModulate == Colors.White ? null : Colour(control.SelfModulate), Clips = control.ClipContents,
             While = Named(control, ScreenMeta.While), Unless = Named(control, ScreenMeta.Unless), Enter = enter, Exit = control == root ? exit : null,
@@ -191,6 +195,14 @@ internal static class ScreenReader
         _ => GameFonts.WeightOf(font.ResourcePath) ?? 0,
     };
 
+    /// <summary>Which of the game's two fonts for numbers one is, also as another resource has it, or null.</summary>
+    static string? NumbersOf(Font? font) => font switch
+    {
+        null => null,
+        FontVariation { BaseFont: { } of } => NumbersOf(of),
+        _ => GameFonts.NumbersOf(font.ResourcePath),
+    };
+
     static float Height(Control control, int size) => control.GetThemeFont("font").GetHeight(size);
 
     static ScreenText TextOf(Label label)
@@ -201,7 +213,7 @@ internal static class ScreenReader
         // (what is between two lines is above none that is alone)
         if (label.GetLineCount() > 1) height += settings?.LineSpacing ?? label.GetThemeConstant("line_spacing");
         return new ScreenText(SaidBy(label) is { } value ? value : label.Uppercase ? label.Text.ToUpperInvariant() : label.Text, size, height, Colour(settings?.FontColor ?? label.GetThemeColor("font_color")),
-            (int)label.HorizontalAlignment, (int)label.VerticalAlignment, label.AutowrapMode != TextServer.AutowrapMode.Off, Math.Max(label.MaxLinesVisible, 0), WeightOf(settings?.Font ?? label.GetThemeFont("font")));
+            (int)label.HorizontalAlignment, (int)label.VerticalAlignment, label.AutowrapMode != TextServer.AutowrapMode.Off, Math.Max(label.MaxLinesVisible, 0), WeightOf(settings?.Font ?? label.GetThemeFont("font")), NumbersOf(settings?.Font ?? label.GetThemeFont("font")));
     }
 
     /// <summary>The text a Label has in the game when that is not the one Godot shows: a value alone, or a text with values in braces.</summary>
@@ -422,7 +434,9 @@ internal static class ScreenReader
         void If(bool there, string what) { if (there) said.Add(what); }
         If(control.GetScript().As<Script>() is not null, "its script: the game runs none of Godot's");
         If(control.Rotation != 0, "its rotation");
-        If(control.Scale != Vector2.One, "its scale: change its size instead");
+        If(control.OffsetTransformEnabled && control.OffsetTransformRotation != 0, "the rotation of its offset transform");
+        If(!Even(control.Scale), "its scale, which is not the same across and down: change its size instead");
+        If(control.OffsetTransformEnabled && !Even(control.OffsetTransformScale), "the scale of its offset transform, which is not the same across and down: change its size instead");
         If(control.Material is not null, "its material");
         If(control.TopLevel, "Top Level");
         If(control.ZIndex != 0, "its Z index: what is lower in the scene is in front");
@@ -435,6 +449,8 @@ internal static class ScreenReader
                 If((settings is null ? label.GetThemeColor("font_shadow_color") : settings.ShadowColor).A > 0 && (settings is null || settings.ShadowSize > 0), "its text's shadow");
                 If((settings?.Font is not null || label.HasThemeFontOverride("font")) && WeightOf(settings?.Font ?? label.GetThemeFont("font")) == 0, "its font: the game's own is used");
                 If(label.VisibleCharacters >= 0, "Visible Characters");
+                If(NumbersOf(settings?.Font ?? label.GetThemeFont("font")) is not null && (SaidBy(label) ?? label.Text) is { Length: > 0 } says && !GameNumbers.Write(says, ScreenValues.Has.All),
+                    "its font: it has only digits, spaces and + , - . / :, so the plain one is used for all of its text");
                 Style("normal", "background");
                 break;
             }
@@ -442,6 +458,7 @@ internal static class ScreenReader
                 If(button.Icon is not null, "its icon: put a TextureRect in it instead");
                 If(Outline(button.GetThemeConstant("outline_size"), button.GetThemeColor("font_outline_color")), "its text's outline");
                 If(button.HasThemeFontOverride("font") && WeightOf(button.GetThemeFont("font")) == 0, "its font: the game's own is used");
+                If(NumbersOf(button.GetThemeFont("font")) is not null, "its font: the one for numbers is only on a Label, so the plain one is used");
                 If(button.ToggleMode, "Toggle Mode");
                 foreach (var (_, look, _) in States) Style(look, $"look when {look}");
                 Style("normal", "background");
@@ -466,6 +483,7 @@ internal static class ScreenReader
             case ProgressBar bar:
                 Style("background", "background");
                 Style("fill", "fill");
+                If(bar.ShowPercentage && NumbersOf(bar.GetThemeFont("font")) is not null, "its font: the one for numbers is only on a Label, so the plain one is used");
                 If(bar.Indeterminate, "Indeterminate");
                 break;
             case Separator:
@@ -517,11 +535,70 @@ internal static class ScreenReader
 
     const string TakenWords = $"its picture: it was taken from your game, and a mod cannot carry that. Use a picture of your own, or one of the game's in res://{GameIcons.Folder}";
 
-    // ---- how it comes and goes ----
+    // ---- where it is drawn, and how it comes and goes ----
+
+    static bool Even(Vector2 scale) => scale.X >= 0 && Mathf.IsEqualApprox(scale.X, scale.Y);
+
+    /// <summary>What moves a node from the place it has and makes it larger there: its position, its scale and its offset transform.</summary>
+    struct Pose
+    {
+        public Vector2 Position, Move, MoveRatio;
+
+        /// <summary>The scale, and the offset transform's. One that is not the same across and down is not carried over.</summary>
+        public float Scale, Zoom;
+
+        public static Pose Of(Control control)
+        {
+            var pose = new Pose { Scale = Even(control.Scale) ? control.Scale.X : 1, Zoom = 1 };
+            if (!control.OffsetTransformEnabled) return pose;
+            (pose.Move, pose.MoveRatio) = (control.OffsetTransformPosition, control.OffsetTransformPositionRatio);
+            if (Even(control.OffsetTransformScale)) pose.Zoom = control.OffsetTransformScale.X;
+            return pose;
+        }
+
+        /// <summary>
+        /// How far its middle is from where it is without these, and how many times as large it is. Godot has it about a pivot, and
+        /// Longshot about the middle, which is the same but for where the middle is then.
+        /// </summary>
+        public readonly (Vector2 Moved, float Zoom) Drawn(Control control)
+        {
+            var size = control.Size;
+            var pivot = control.PivotOffset + control.PivotOffsetRatio * size;
+            var own = control.OffsetTransformPivot + control.OffsetTransformPivotRatio * size;
+            // (the offset transform first, and the scale of all of that)
+            var middle = own + (size / 2 - own) * Zoom + Move + MoveRatio * size;
+            return (Position + pivot + (middle - pivot) * Scale - size / 2, Scale * Zoom);
+        }
+    }
 
     public const string EnterName = "enter", ExitName = "exit";
 
     static IEnumerable<AnimationPlayer> Players(Node root) => root.FindChildren("*", "AnimationPlayer", true, false).OfType<AnimationPlayer>();
+
+    /// <summary>
+    /// Puts what a screen begins with as it comes where it ends. Godot shows an animation's first moment once its player is chosen, and
+    /// a scene that is saved then has its nodes there. What is anywhere else was put there by the author, and stays.
+    /// </summary>
+    static void Settle(Node root)
+    {
+        foreach (var player in Players(root))
+        {
+            if (!player.HasAnimation(EnterName) || player.GetNodeOrNull(player.RootNode) is not { } from) continue;
+            var animation = player.GetAnimation(EnterName);
+            for (int track = 0; track < animation.GetTrackCount(); track++)
+            {
+                var path = animation.TrackGetPath(track);
+                int keys = animation.TrackGetKeyCount(track);
+                string moves = path.GetConcatenatedSubNames();
+                if (animation.TrackGetType(track) != Animation.TrackType.Value || keys < 2 || moves is not ("modulate" or "modulate:a") && !Moving.Contains(moves)) continue;
+                if (from.GetNodeOrNull(new NodePath(path.GetConcatenatedNames())) is not Control control || !Same(control.GetIndexed(moves), animation.TrackGetKeyValue(track, 0))) continue;
+                control.SetIndexed(moves, animation.TrackGetKeyValue(track, keys - 1));
+            }
+        }
+
+        static bool Same(Variant one, Variant other) => one.VariantType == Variant.Type.Vector2 ? one.AsVector2().DistanceTo(other.AsVector2()) < 0.01f
+            : one.VariantType == Variant.Type.Color ? one.AsColor().IsEqualApprox(other.AsColor()) : Math.Abs(one.AsSingle() - other.AsSingle()) < 0.001f;
+    }
 
     static Dictionary<Node, (ScreenMotion? Enter, ScreenMotion? Exit)> Motions(Node root)
     {
@@ -549,8 +626,10 @@ internal static class ScreenReader
     static ScreenMotion? Motion(Control control, Animation animation, IEnumerable<int> tracks, bool enter)
     {
         double start = double.MaxValue, end = 0;
-        float[]? opacity = null, x = null, y = null, scale = null;
+        float[]? opacity = null;
         string easing = "linear";
+        Pose at = Pose.Of(control), to = at;
+        bool moves = false;
         foreach (int track in tracks)
         {
             int keys = animation.TrackGetKeyCount(track);
@@ -560,11 +639,7 @@ internal static class ScreenReader
             {
                 case "modulate": opacity = Of(first.AsColor().A, last.AsColor().A); break;
                 case "modulate:a": opacity = Of(first.AsSingle(), last.AsSingle()); break;
-                case "position": (x, y) = (Moved(first.AsVector2().X, last.AsVector2().X), Moved(first.AsVector2().Y, last.AsVector2().Y)); break;
-                case "position:x": x = Moved(first.AsSingle(), last.AsSingle()); break;
-                case "position:y": y = Moved(first.AsSingle(), last.AsSingle()); break;
-                case "scale": scale = [first.AsVector2().X, last.AsVector2().X]; break;
-                case "scale:x" or "scale:y": scale ??= [first.AsSingle(), last.AsSingle()]; break;
+                case var path when Put(ref at, path, first, control) && Put(ref to, path, last, control): moves = true; break;
                 default: continue;
             }
             if (animation.TrackGetKeyTime(track, 0) < start)
@@ -574,15 +649,43 @@ internal static class ScreenReader
             }
             end = Math.Max(end, animation.TrackGetKeyTime(track, keys - 1));
         }
-        return opacity is null && x is null && y is null && scale is null ? null : new ScreenMotion(end - start, start, easing, opacity, x, y, scale);
+        if (opacity is null && !moves) return null;
+        // (what a node ends at as it comes, and starts from as it goes, is where the scene has it)
+        var (one, small) = at.Drawn(control);
+        var (other, large) = to.Drawn(control);
+        var by = enter ? one - other : other - one;
+        float still = enter ? large : small;
+        bool placed = !by.IsZeroApprox(), sized = !Mathf.IsEqualApprox(small, large);
+        return new ScreenMotion(end - start, start, easing, opacity, placed ? enter ? [by.X, 0] : [0, by.X] : null, placed ? enter ? [by.Y, 0] : [0, by.Y] : null,
+            !sized ? null : still <= 0 ? [small, large] : [small / still, large / still]);
 
-        // What a node ends at as it comes, and starts from as it goes, is where the scene has it.
-        float[] Moved(float from, float to) => enter ? [from - to, 0] : [0, to - from];
         float[] Of(float from, float to)
         {
             float rest = enter ? to : from;
             return control.Modulate.A == 0 || rest <= 0 ? [from, to] : [from / rest, to / rest];
         }
+    }
+
+    /// <summary>What can move of a node, besides how clear it is.</summary>
+    static readonly HashSet<string> Moving = [.. new[] { "position", "scale", "offset_transform_position", "offset_transform_position_ratio", "offset_transform_scale" }.SelectMany(of => new[] { of, $"{of}:x", $"{of}:y" })];
+
+    /// <summary>Puts what a track has into a pose. False for one that does not move it, as an offset transform that is off does not.</summary>
+    static bool Put(ref Pose pose, string path, Variant value, Control control)
+    {
+        if (!Moving.Contains(path)) return false;
+        string of = path.Split(':')[0];
+        if (of.StartsWith("offset_transform", StringComparison.Ordinal) && !control.OffsetTransformEnabled) return false;
+        Vector2 With(Vector2 was) => path.EndsWith(":x", StringComparison.Ordinal) ? was with { X = value.AsSingle() } : path.EndsWith(":y", StringComparison.Ordinal) ? was with { Y = value.AsSingle() } : value.AsVector2();
+        float One() => path.Contains(':') ? value.AsSingle() : value.AsVector2().X;
+        switch (of)
+        {
+            case "position": pose.Position = With(pose.Position); break;
+            case "scale": pose.Scale = One(); break;
+            case "offset_transform_position": pose.Move = With(pose.Move); break;
+            case "offset_transform_position_ratio": pose.MoveRatio = With(pose.MoveRatio); break;
+            default: pose.Zoom = One(); break;
+        }
+        return true;
     }
 
     /// <summary>What of a scene's animations the game will not have.</summary>
@@ -608,8 +711,10 @@ internal static class ScreenReader
                 string path = animation.TrackGetPath(track).GetConcatenatedSubNames();
                 if (name == ExitName && from?.GetNodeOrNull(new NodePath(animation.TrackGetPath(track).GetConcatenatedNames())) is { } moves && moves != root)
                     said.Add($"\"{name}\", the track {animation.TrackGetPath(track)}: only a screen's topmost node moves as it goes");
-                else if (animation.TrackGetType(track) != Animation.TrackType.Value || path is not ("modulate" or "modulate:a" or "position" or "position:x" or "position:y" or "scale" or "scale:x" or "scale:y"))
-                    said.Add($"\"{name}\", the track {animation.TrackGetPath(track)}: only modulate, position and scale move");
+                else if (animation.TrackGetType(track) != Animation.TrackType.Value || path is not ("modulate" or "modulate:a") && !Moving.Contains(path))
+                    said.Add($"\"{name}\", the track {animation.TrackGetPath(track)}: only modulate, position, scale and the position and scale of an offset transform move");
+                else if (path.StartsWith("offset_transform", StringComparison.Ordinal) && from?.GetNodeOrNull(new NodePath(animation.TrackGetPath(track).GetConcatenatedNames())) is Control { OffsetTransformEnabled: false })
+                    said.Add($"\"{name}\", the track {animation.TrackGetPath(track)}: the node's offset transform is not enabled");
                 else if (animation.TrackGetKeyCount(track) > 2) said.Add($"\"{name}\", the track {animation.TrackGetPath(track)}: only its first and its last key count");
             }
         }
@@ -649,6 +754,7 @@ internal static class ScreenReader
     {
         try
         {
+            if (GameLook.Renew() is { } renewed) GD.Print(renewed);
             var kept = OwnScreens.Read(projectDir).Select(screen => screen.Scene).ToList();
             var scenes = OwnScreens.Scenes(projectDir);
             foreach (string scene in kept.Except(scenes, StringComparer.Ordinal).ToList()) warnings.AddRange(OwnScreens.Put(projectDir, scene, null));

@@ -53,10 +53,12 @@ public static class BlockValues
         new("max-hearts", "Link's most hearts", ValueArg.None, Numbers, [], "maxHearts", "", "", "", ""),
         new("rupees", "Link's rupees", ValueArg.None, Numbers, Changes, "rupees", "", "",
             "rupees", "A whole number. Rupees stay from 0 to what Link's wallet holds."),
+        new("max-rupees", "how many rupees Link's wallet holds", ValueArg.None, Numbers, [], "maxRupees", "", "", "", ""),
         new("magic", "Link's magic", ValueArg.None, Numbers, Changes, "magic", "", "",
             "magic", "A whole number, in the game's own magic points: a full meter read 480. Magic stays from 0 to his most "
             + "(PlayerStatus.MPMax, 0 before he has magic). It holds with Longshot v4.0.0 or later, which writes Link's own magic "
             + "record (pull request MagicBeanDev/Longshot#3123): an older one puts the game's own magic back on the next frame."),
+        new("max-magic", "Link's most magic", ValueArg.None, Numbers, [], "maxMagic", "", "", "", ""),
         new("map", "the map", ValueArg.None, ["eq", "ne"], [], "map", "", "", "", ""),
         new("age", "Link's age", ValueArg.None, ["eq", "ne"], [], "age", "", "", "", ""),
         new("doing", "what the game is doing", ValueArg.None, ["eq", "ne"], [], "doing", "", "", "", ""),
@@ -72,6 +74,8 @@ public static class BlockValues
         new("item", "how many Link holds of", ValueArg.Item, Numbers, ["add", "sub"], "", "item", ItemTip,
             "how many", "1 to 999. An increase gives him the items (they wait until the game can take them); a decrease takes "
             + "what he has, down to none."),
+        new("item-most", "how many Link can carry of", ValueArg.Item, Numbers, [], "", "item", ItemTip + " Something limits rupees (his wallet), "
+            + "what his bags hold (0 while he has no bag for it), magic beans, scrub seeds and gold tokens; of anything else it is always 0.", "", ""),
         new("actor-health", "an actor's health", ValueArg.Actor, [], Changes, "", "actor's file", ActorTip,
             "amount", "A whole number, in the game's own health points (an Octorok has 1, a Stalfos 18), kept up to the actor's most. "
             + "Set to 0, or a decrease that reaches 0, defeats it (a hit from Link through the game's own damage, so its death and drops play: a trap)."),
@@ -91,7 +95,7 @@ public static class BlockValues
 
     /// <summary>The values a condition can test, in the order the condition's choice shows them.</summary>
     public static readonly BlockValue[] Readable =
-        [.. new[] { "flag", "map", "age", "doing", "hearts", "max-hearts", "rupees", "magic", "sword", "shield", "tunic", "mask", "boots", "item", "cutscene", "talk", "quest", "screen", "defeated", "area", "time", "world" }.Select(id => All.First(value => value.Id == id))];
+        [.. new[] { "flag", "map", "age", "doing", "hearts", "max-hearts", "rupees", "max-rupees", "magic", "max-magic", "sword", "shield", "tunic", "mask", "boots", "item", "item-most", "cutscene", "talk", "quest", "screen", "defeated", "area", "time", "world" }.Select(id => All.First(value => value.Id == id))];
 
     /// <summary>The values the change action can change.</summary>
     public static readonly BlockValue[] Changeable = [.. All.Where(value => value.Changeable)];
@@ -174,7 +178,9 @@ public static class BlockValues
         "hearts" => "stat(\"life\") / 4",
         "maxHearts" => "stat(\"maxLife\") / 4",
         "rupees" => "stat(\"rupees\")",
+        "maxRupees" => "stat(\"maxRupees\")",
         "magic" => "magic()",
+        "maxMagic" => "magic(true)",
         "map" => "state().map",
         "age" => "state().age",
         "doing" => "doing()",
@@ -187,7 +193,7 @@ public static class BlockValues
     };
 
     /// <summary>The value a hole reads (the condition subject it shares the helpers and status of).</summary>
-    public static string HoleValue(string hole) => hole switch { "maxHearts" => "max-hearts", "playing" => "cutscene", "talking" => "talk", "timeOfDay" => "time", _ => hole };
+    public static string HoleValue(string hole) => hole switch { "maxHearts" => "max-hearts", "maxRupees" => "max-rupees", "maxMagic" => "max-magic", "playing" => "cutscene", "talking" => "talk", "timeOfDay" => "time", _ => hole };
 
     // ---- the change action, kept in the file as the actions it always was ----
 

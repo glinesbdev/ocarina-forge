@@ -108,7 +108,7 @@ public sealed class BlockEventsTests : IDisposable
     public void WhatLinkBlockedWithIsOneConditionForAShieldOrNayrusLove()
     {
         // Only these are named beside the choice: what Link wears is named after "is", in one box.
-        Assert.Equal(["defeated", "flag", "item", "quest", "screen", "world"], Blocks.Subjects.Where(subject => subject.Arg.Length > 0).Select(subject => subject.Id).Order());
+        Assert.Equal(["defeated", "flag", "item", "item-most", "quest", "screen", "world"], Blocks.Subjects.Where(subject => subject.Arg.Length > 0).Select(subject => subject.Id).Order());
         BlockRow With(string value, string kind = "link-blocks") => Blocks.NewRow(kind, "", null) with
             { And = [new BlockCondition("event.blocker", "", "eq", value)], Then = [Blocks.Log("yes")] };
         Assert.Empty(Blocks.ProblemsOf(With("Weapon_Shield_Mirror")));
@@ -304,6 +304,8 @@ public sealed class BlockEventsTests : IDisposable
         string sticks = Blocks.Compile([Give("A", ("Item_DekuStick", "1"))]).Whole();
         Assert.Contains("  Item_DekuStick: [[\"Item_StickBag_Small\", 10], [\"Item_StickBag_Medium\", 20], [\"Item_StickBag_Large\", 30]],", sticks);
         Assert.DoesNotContain("Item_NutBag", sticks);
+        // The game's own number comes before these: a bag of a mod's sets that too.
+        Assert.Contains("let most = mostOf(item);", sticks);
         Assert.Contains("items.read", ModScripts.Detect(sticks));
         Assert.DoesNotContain("hasRoom", Blocks.Compile([Give("A", ("Item_Boomerang", "1"))]).Whole());
     }
@@ -345,6 +347,9 @@ public sealed class BlockEventsTests : IDisposable
                 // What came is no longer counted as on its way.
                 game.setHeld("Item_DekuStick", 18);
                 assert.deepEqual(await run("Two"), [[], ["Item_DekuStick", "Item_DekuStick"]]);
+                // A bag of a mod's holds more than any of the game's: the game's own number says how many.
+                game.setFlag("PouchContentMaxNum.DekuStick", 21, { kind: "int" }).setMost("Item_DekuStick", 21);
+                assert.deepEqual(await run("Two"), [["Item_DekuStick was not given: Link's bag is full (21)."], ["Item_DekuStick"]]);
                 // No bag at all, and an item that needs none.
                 assert.deepEqual(await run("Arrow"), [["Item_Arrow_Normal was not given: Link has no bag for it."], []]);
                 assert.equal(pending(), 0);

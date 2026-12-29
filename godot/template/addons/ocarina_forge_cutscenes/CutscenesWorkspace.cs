@@ -930,7 +930,7 @@ public partial class CutscenesWorkspace : HSplitContainer, IModFileUser
                     () => People().Concat(Candidates()).DistinctBy(item => item.Item1)).MaxLength = Cutscenes.LongestSpeaker;
                 break;
             case CutField.Line:
-                var says = Box("Says", "what is said", "The game's own text box says it, until the player presses A. Character voices are not used. {rupees}, {hearts}, {maxHearts} and {magic} show what Link has as the cutscene begins.", null);
+                var says = Box("Says", "what is said", "The game's own text box says it, until the player presses A. Character voices are not used. {rupees}, {hearts} and {magic} show what Link has as the cutscene begins, and {maxRupees}, {maxHearts} and {maxMagic} the most he can.", null);
                 (says.MaxLength, says.CustomMinimumSize) = (Cutscenes.LongestText, new Vector2(ForgeUi.Px(320), 0));
                 break;
             case CutField.Seconds:

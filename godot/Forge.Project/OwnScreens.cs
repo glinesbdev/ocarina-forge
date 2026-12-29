@@ -37,7 +37,8 @@ public sealed record ScreenFrame(ScreenPicture Picture, float[] Margins, float[]
 /// <param name="AlignY">As Godot's: top, centre, bottom, fill.</param>
 /// <param name="Lines">How many of its lines are seen, or 0 for all.</param>
 /// <param name="Weight">Which of the game's faces it has (<see cref="GameFonts"/>), or 0 when the author chose none.</param>
-public sealed record ScreenText(string Text, float Size, float LineHeight, string Color, int AlignX = 0, int AlignY = 0, bool Wraps = false, int Lines = 0, int Weight = 0);
+/// <param name="Numbers">Which of the game's two for numbers it has (<see cref="GameFonts.Numbers"/>), or null.</param>
+public sealed record ScreenText(string Text, float Size, float LineHeight, string Color, int AlignX = 0, int AlignY = 0, bool Wraps = false, int Lines = 0, int Weight = 0, string? Numbers = null);
 
 /// <summary>What a TextureRect shows.</summary>
 /// <param name="Path">The picture's file, or the scene and the node (<c>res://ui/A.tscn::Icon</c>) for one that is in no file.</param>
@@ -98,6 +99,16 @@ public sealed record ScreenNode
     /// <summary>The least it can be with all that is in it, and the least the author gave it.</summary>
     public float[] Needs { get; init; } = [0, 0];
     public float[] Least { get; init; } = [0, 0];
+
+    /// <summary>The most it is across and down, which goes before the least, or below nothing for a way that has none. Null when neither has.</summary>
+    public float[]? Most { get; init; }
+
+    /// <summary>
+    /// How far from its place it is drawn with all that is in it, and how many times as large, about its middle: its offset transform
+    /// and its scale. Null for one that is drawn where and as large as it is.
+    /// </summary>
+    public float[]? Moved { get; init; }
+    public float? Zoom { get; init; }
 
     /// <summary>The way it grows when it needs more than it has, and its size flags in a container: across and down, as Godot's.</summary>
     public int[] Grow { get; init; } = [1, 1];
@@ -564,7 +575,7 @@ public static class OwnScreens
         if (always > MostHud) warnings.Add($"Longshot shows at most {MostHud} HUD pieces of a mod at once, and {always} of res://{Folder} are always there. Join some in one scene.");
     }
 
-    /// <summary>What a screen has that was not seen in the game yet, in words. (All four kinds, their values, a picture, an item's icon and how one comes were: the owner's run of 2026-12-29.)</summary>
+    /// <summary>What a screen has that was not seen in the game yet, in words. (All four kinds, their values, a picture, an item's icon, how one comes, a box made of pictures and one of what was taken were: the owner's runs of 2026-12-29.)</summary>
     public static List<string> Unseen(OwnScreen screen)
     {
         var nodes = All(screen.Root).ToList();
@@ -573,15 +584,13 @@ public static class OwnScreens
         [
             .. new[]
             {
-                (screen.ByTaking, TakingUnseen), (screen.Root.Exit is not null, "how a screen goes"),
-                (nodes.SelectMany(LooksOf).Any(look => look.Deep), "a box made of pictures"), (nodes.Any(node => node.Bar?.Room is not null), "a bar made of pictures"),
+                (screen.Root.Exit is not null, "how a screen goes"), (nodes.Any(node => node.Bar?.Room is not null), "a bar made of pictures"),
                 (pictures.Any(picture => picture.MapIcon is not null || picture.Piece is not null), "the pictures of the game's map and menus"),
-                (nodes.Any(node => node.Text?.Weight > 0), "the game's letters"), (nodes.Any(node => node.Prompt is not null), "the player's own buttons"),
+                (nodes.Any(node => node.Text?.Weight > 0), "the game's letters"), (nodes.Any(node => node.Text?.Numbers is not null), "the game's own numbers"),
+                (nodes.Any(node => node.Moved is not null || node.Zoom is not null), "a node with an offset transform or a scale"), (nodes.Any(node => node.Most is not null), "a maximum size"), (nodes.Any(node => node.Prompt is not null), "the player's own buttons"),
             }.Where(item => item.Item1).Select(item => item.Item2),
         ];
     }
-
-    public const string TakingUnseen = "a screen of what was taken from Link";
 
     /// <summary>What is said of that.</summary>
     public static string Preview(IReadOnlyCollection<string> unseen) => $"Preview: not seen in the game yet, only in Longshot's test game: {string.Join(", ", unseen)}.";
@@ -618,12 +627,16 @@ public static class OwnScreens
         var said = new List<string>();
         if (screen.Kind == Label && Blocks.IsOwn(screen.Over, out string who) && Blocks.OwnNames(projectDir).All(own => own.Id != who))
             said.Add($"it is over {who}, and your mod has no actor of its own with that name.");
-        var items = All(screen.Root).SelectMany(node => new[] { node.While, node.Unless, node.Bar?.Shows }.OfType<string>().Select(name => ScreenValues.Test(name).Name)
+        var values = All(screen.Root).SelectMany(node => new[] { node.While, node.Unless, node.Bar?.Shows }.OfType<string>().Select(name => ScreenValues.Test(name).Name)
                 .Concat(node.Text is { } text ? ScreenValues.Pieces(text.Text, screen.Has).Where(piece => piece.Value).Select(piece => piece.Text) : []))
-            .Where(name => name.StartsWith(ScreenValues.ItemStart, StringComparison.Ordinal)).Select(name => name[ScreenValues.ItemStart.Length..]).Distinct(StringComparer.Ordinal).ToList();
+            .ToHashSet(StringComparer.Ordinal);
         // (the game's own names have a _, which an id cannot, but for this one)
-        if (items.Count > 0 && OwnItems.Ids(projectDir) is var own)
-            said.AddRange(items.Where(item => OwnIds.Valid(item) && item != "NormalArrow" && !own.Contains(item)).Select(item => $"it shows how many {item} Link has, and your mod has no item of its own with that name."));
+        var items = values.Select(ScreenValues.ItemOf).OfType<string>().Distinct(StringComparer.Ordinal).ToList();
+        var own = items.Count > 0 ? OwnItems.All(projectDir).ToDictionary(item => item.Id, item => item.From, StringComparer.Ordinal) : [];
+        if (items.Count > 0)
+            said.AddRange(items.Where(item => OwnIds.Valid(item) && item != "NormalArrow" && !own.ContainsKey(item) && !OwnItems.Ids(projectDir).Contains(item)).Select(item => $"it shows how many {item} Link has, and your mod has no item of its own with that name."));
+        said.AddRange(items.Where(item => values.Contains(ScreenValues.TotalStart + item) && !CarryLimits.Has(own.GetValueOrDefault(item, item)) && (!OwnIds.Valid(item) || own.ContainsKey(item)))
+            .Select(item => $"it shows how many {item} Link can carry, and nothing limits that: it is always 0."));
         return said;
     }
 

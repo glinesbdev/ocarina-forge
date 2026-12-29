@@ -292,7 +292,7 @@ public static partial class Blocks
                 if (arg.Length == 0) problems.Add("name the flag.");
                 else if (!FlagHooks.ValidFlag(arg)) problems.Add("a flag's name has letters, digits, _ and . only.");
                 break;
-            case "item":
+            case "item" or "item-most":
                 if (!ActorName.IsMatch(arg)) problems.Add("name the item, such as Item_Bomb (letters, digits and _).");
                 break;
             case "map":
@@ -341,7 +341,7 @@ public static partial class Blocks
         {
             if (!ValidNumber(value, out double number)) problems.Add("the number to compare with is not a number.");
             else if (test.Subject is "hearts" or "max-hearts" && number * 4 != Math.Floor(number * 4)) problems.Add("hearts go by quarters (0.25).");
-            else if (test.Subject is "rupees" or "magic" or "item" && number != Math.Floor(number)) problems.Add("the number is a whole number.");
+            else if (test.Subject is "rupees" or "max-rupees" or "magic" or "max-magic" or "item" or "item-most" && number != Math.Floor(number)) problems.Add("the number is a whole number.");
         }
         return problems;
     }

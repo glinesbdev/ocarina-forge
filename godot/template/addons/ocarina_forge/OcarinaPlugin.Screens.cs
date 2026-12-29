@@ -49,20 +49,47 @@ public partial class OcarinaPlugin
             // (a dump that is gone or cannot be read is said where it is chosen)
             catch (Exception ex) when (ex is InvalidOperationException or ImportException or IOException or UnauthorizedAccessException or OperationCanceledException) { }
             return (Icons: icons, Fonts: fonts);
-        }).ContinueWith(done => Callable.From(() => { if (!stop.IsCancellationRequested && !done.IsFaulted && done.Result.Icons + done.Result.Fonts > 0) ShowIcons(done.Result.Icons, done.Result.Fonts); }).CallDeferred());
+        }).ContinueWith(done => Callable.From(() => { if (!stop.IsCancellationRequested) Look(done.IsFaulted ? 0 : done.Result.Icons, done.IsFaulted ? 0 : done.Result.Fonts); }).CallDeferred());
     }
 
-    /// <summary>Has Godot look for them once it is done with what it does: it takes no notice while it scans.</summary>
-    async void ShowIcons(int icons, int fonts)
+    /// <summary>Waits until Godot has read and imported what it is at. False when the add-on goes meanwhile.</summary>
+    async Task<bool> Settled()
     {
         var stop = _readingIcons;
         var files = EditorInterface.Singleton.GetResourceFilesystem();
         while (files.IsScanning() || files.IsImporting())
         {
             await ToSignal(GetTree().CreateTimer(0.5), SceneTreeTimer.SignalName.Timeout);
-            if (stop is null || stop.IsCancellationRequested || !IsInsideTree()) return;
+            if (stop is null || stop.IsCancellationRequested || !IsInsideTree()) return false;
         }
-        files.Scan();
+        return true;
+    }
+
+    /// <summary>
+    /// Has Godot import what was written, and then puts right what an earlier Forge had wrong in the theme with the game's look, so
+    /// that it is seen in Godot before the next export does it.
+    /// </summary>
+    async void Look(int icons, int fonts)
+    {
+        if (icons + fonts > 0) await ShowIcons(icons, fonts);
+        if (!IsInsideTree() || !Godot.FileAccess.FileExists(GameLook.File)) return;
+        // (a frame, in which Godot begins to read the project)
+        await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+        if (!IsInsideTree() || !await Settled()) return;
+        try
+        {
+            if (GameLook.Renew() is not { } said) return;
+            GD.Print(said);
+            EditorInterface.Singleton.GetEditorToaster().PushToast(said);
+        }
+        catch (InvalidOperationException ex) { GD.PushWarning(ex.Message); }
+    }
+
+    /// <summary>Has Godot look for them once it is done with what it does: it takes no notice while it scans.</summary>
+    async Task ShowIcons(int icons, int fonts)
+    {
+        if (!await Settled()) return;
+        EditorInterface.Singleton.GetResourceFilesystem().Scan();
         var said = new List<string>();
         if (icons > 0) said.Add($"{icons} of the game's icons are in res://{GameIcons.Folder}");
         if (fonts > 0) said.Add($"its letters are in res://{GameFonts.Folder}");

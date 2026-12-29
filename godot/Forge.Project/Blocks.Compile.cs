@@ -81,7 +81,8 @@ public static partial class Blocks
 
     /// <summary>
     /// The ammunition Longshot keeps waiting while Link's bag is full (its <c>AMMO_BAGS</c>), and the bags that hold it with
-    /// how many (<c>AfterExpansionMaxNum</c> of the game's <c>PouchActorInfo</c>). No API tells how much he can hold.
+    /// how many (<c>AfterExpansionMaxNum</c> of the game's <c>PouchActorInfo</c>), for when the game's own number
+    /// (<see cref="CarryLimits"/>) is not there or 0.
     /// </summary>
     public static readonly (string Item, (string Bag, int Most)[] Bags)[] Ammunition =
     [
@@ -167,7 +168,10 @@ public static partial class Blocks
             "hearts" => CheckCode("stat(\"life\")", item.Op, Quarters(value)),
             "max-hearts" => CheckCode("stat(\"maxLife\")", item.Op, Quarters(value)),
             "rupees" => Check("stat(\"rupees\")", item.Op, value),
+            "max-rupees" => Check("stat(\"maxRupees\")", item.Op, value),
             "magic" => Check("magic()", item.Op, value),
+            "max-magic" => Check("magic(true)", item.Op, value),
+            "item-most" => Check($"mostOf({NameCode(item.Arg)})", item.Op, value),
             "sword" or "shield" or "tunic" or "mask" or "boots" => $"{BlockValues.HoleCode(item.Subject)} {(item.Op == "ne" ? "!==" : "===")} {NameCode(value)}",
             _ => Check($"held({NameCode(item.Arg)})", item.Op, value),
         };
@@ -213,7 +217,7 @@ public static partial class Blocks
             .Concat(completeRules.Select(j => rules[j].With)).Select(name => BlockEvents.HitItemOf(name.Trim())?.Now ?? "").ToList();
         bool readsReady = dealtWith.Any(now => now.Contains("ready(")), readsOn = tested.Overlaps(["mask", "boots"]),
             holdsRules = completeRules.Any(j => BlockEvents.HitItemOf(rules[j].With.Trim()) is { Now.Length: > 0 });
-        bool reads = tested.Contains("flag"), readsLink = tested.Overlaps(["hearts", "max-hearts", "rupees"]), readsMagic = tested.Contains("magic"),
+        bool reads = tested.Contains("flag"), readsLink = tested.Overlaps(["hearts", "max-hearts", "rupees", "max-rupees"]), readsMagic = tested.Overlaps(["magic", "max-magic"]),
             readsItems = tested.Contains("item") || dealtWith.Any(now => now.Contains("held(")),
             readsWorn = tested.Overlaps(["sword", "shield", "tunic", "event.blocker"]) || dealtWith.Any(now => now.Contains("worn("))
                 || done.Any(row => row.When.Kind == "link-blocks" && row.Then.Any(action => HasText(action) && action.Text.Contains("{blocker}")) || LiveIn(row).Contains("blocker"));
@@ -283,8 +287,8 @@ public static partial class Blocks
         if (readsLink)
             help.AddRange(
             [
-                "// Link's hearts (life, in quarters), most hearts or rupees now; no Link (the title screen) reads as 0.",
-                "function stat(what: \"life\" | \"maxLife\" | \"rupees\"): number {",
+                "// Link's hearts (life, in quarters), most hearts, rupees or what his wallet holds now; no Link (the title screen) reads as 0.",
+                "function stat(what: \"life\" | \"maxLife\" | \"rupees\" | \"maxRupees\"): number {",
                 "  try { return player.state()?.[what] ?? 0; } catch { return 0; }",
                 "}",
                 "",
@@ -292,9 +296,10 @@ public static partial class Blocks
         if (readsMagic)
             help.AddRange(
             [
-                "// Link's magic is the game's PlayerStatus.MP counter (a full meter read 480); a game without it reads as 0.",
-                "function magic(): number {",
-                "  try { return flags.has(\"PlayerStatus.MP\") ? flags.get(\"PlayerStatus.MP\") : 0; } catch { return 0; }",
+                "// Link's magic is the game's PlayerStatus.MP counter (a full meter read 480), and his most its MPMax; a game without it reads as 0.",
+                "function magic(most = false): number {",
+                "  const flag = most ? \"PlayerStatus.MPMax\" : \"PlayerStatus.MP\";",
+                "  try { return flags.has(flag) ? flags.get(flag) : 0; } catch { return 0; }",
                 "}",
                 "",
             ]);
@@ -394,11 +399,13 @@ public static partial class Blocks
             ]);
         var given = ran.Where(action => action.Kind == "give-item").Select(action => action.Name.Trim()).ToHashSet();
         var ammunition = Ammunition.Where(entry => given.Contains(entry.Item) || given.Any(name => InputOf(name) is not null)).ToList();
+        if (tested.Contains("item-most") || ammunition.Count > 0)
+            help.AddRange(CarryLimits.Code((project.ItemFaces?.Value ?? []).Select(item => KeyValuePair.Create(item.Key, item.Value.From))));
         if (ammunition.Count > 0)
             help.AddRange(
             [
-                "// The bags that hold each ammunition, and how many. What his largest one has no room for is not given: Longshot would",
-                "// keep it waiting, and fill the bag up later as he uses some.",
+                "// The game's bags that hold each ammunition, and how many. What his has no room for is not given: Longshot would keep it",
+                "// waiting, and fill the bag up later as he uses some. The game's own number comes first, which a bag of a mod's sets too.",
                 "const bags: Record<string, Array<[string, number]>> = {",
                 .. ammunition.Select(entry => $"  {entry.Item}: [{string.Join(", ", entry.Bags.Select(bag => $"[{Quote(bag.Bag)}, {bag.Most}]"))}],"),
                 "};",
@@ -406,8 +413,8 @@ public static partial class Blocks
                 "function hasRoom(item: string): boolean {",
                 "  const sizes = bags[item], has = items.held(item);",
                 "  if (!sizes || has === null) return true;",
-                "  let most = 0;",
-                "  for (const [bag, size] of sizes) if ((items.held(bag) ?? 0) > 0) most = Math.max(most, size);",
+                "  let most = mostOf(item);",
+                "  if (most === 0) for (const [bag, size] of sizes) if ((items.held(bag) ?? 0) > 0) most = Math.max(most, size);",
                 "  if (has + (onTheWay[item] ?? 0) < most) return true;",
                 "  log.info(most > 0 ? `${item} was not given: Link's bag is full (${most}).` : `${item} was not given: Link has no bag for it.`);",
                 "  return false;",

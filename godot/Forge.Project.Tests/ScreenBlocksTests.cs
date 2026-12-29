@@ -273,7 +273,7 @@ public sealed class ScreenBlocksTests : IDisposable
     void Taken(double stays = 1) => OwnScreens.Put(Project, OwnScreens.SceneOf("Taken"), new(OwnScreens.SceneOf("Taken"), OwnScreens.Hud, new ScreenNode
     {
         Name = "Taken", Anchors = [0, 0, 1, 1], Size = [1280, 720],
-        Children = [new ScreenNode { Name = "Item", Class = "TextureRect", Offsets = [10, 10, 60, 60], Size = [50, 50], Picture = new(Taken: true) }, Text("Went", "-{taken}"), Text("Left", "{left} left")],
+        Children = [new ScreenNode { Name = "Item", Class = "TextureRect", Offsets = [10, 10, 60, 60], Size = [50, 50], Picture = new(Taken: true) }, Text("Went", "-{taken}"), Text("Left", "{left} left"), Text("Most", "of {total}") with { While = "total > 0" }],
     }, ByRule: true, ByTaking: true, Stays: stays));
 
     [Fact]
@@ -317,7 +317,6 @@ public sealed class ScreenBlocksTests : IDisposable
         var taken = OwnScreens.Read(Project).Single(screen => screen.Name == "Taken");
         Assert.Empty(OwnScreens.Problems(taken));
         Assert.Contains("{taken}", string.Join('\n', OwnScreens.Problems(taken with { ByTaking = false })));
-        Assert.Contains(OwnScreens.TakingUnseen, OwnScreens.Unseen(taken));
     }
 
     /// <summary>What rules take from Link, on a screen of the mod's own in Longshot's fake game.</summary>
@@ -355,6 +354,8 @@ public sealed class ScreenBlocksTests : IDisposable
             export default {
               "what was taken": { fake: true, run: async (game, assert) => {
                 game.setFlag("Do", 0);
+                // (the game counts what the wallet and each bag hold in flags of its own)
+                game.setFlag("PouchContentMaxNum.Rupee", 200).setFlag("PouchContentMaxNum.Bomb", 20);
                 game.enterMap("test-field").setPlayer({ position: { x: 0, y: 0, z: 0 }, life: 12, maxLife: 12, rupees: 50, maxRupees: 200 });
                 await game.frames(10);
                 await game.give("Item_Bomb", 5);
@@ -362,18 +363,18 @@ public sealed class ScreenBlocksTests : IDisposable
                 await game.frames(10);
                 assert.equal(seen(game), "");
                 await go(game, 1);
-                assert.equal(seen(game), "Icon -5 45 left");
+                assert.equal(seen(game), "Icon -5 45 left of 200");
                 await game.frames(90);
                 assert.equal(seen(game), "");
                 // Two of one thing in one rule are one notice, with what is left after both.
                 await go(game, 2);
-                assert.equal(seen(game), "Icon -4 1 left");
+                assert.equal(seen(game), "Icon -4 1 left of 20");
                 await game.frames(90);
                 await go(game, 3);
                 assert.equal(seen(game), "");
                 // One after another; more than he had is what he had; the mod's own item has its own picture, or that of the one it is made of.
                 await go(game, 4);
-                assert.equal(seen(game), "Icon -20 20 left");
+                assert.equal(seen(game), "Icon -20 20 left of 200");
                 await game.frames(75);
                 assert.equal(seen(game), "Image -1 0 left");
                 await game.frames(80);

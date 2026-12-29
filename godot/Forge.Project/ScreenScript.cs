@@ -127,11 +127,17 @@ public static class ScreenScript
         public SortedSet<string> Flags { get; } = new(StringComparer.Ordinal);
         public SortedSet<string> Items { get; } = new(StringComparer.Ordinal);
 
+        /// <summary>The items of which it shows how many Link can carry.</summary>
+        public SortedSet<string> Totals { get; } = new(StringComparer.Ordinal);
+
         /// <summary>What the game is doing.</summary>
         public bool Doing { get; set; }
+
+        /// <summary>The game's fonts for numbers.</summary>
+        public SortedSet<string> Numbers { get; } = new(StringComparer.Ordinal);
     }
 
-    sealed class Writer(OwnScreen screen, int number, Used used, IReadOnlySet<string> ownItems)
+    sealed class Writer(OwnScreen screen, int number, Used used, IReadOnlySet<string> ownItems, Func<string, bool> limited)
     {
         readonly StringBuilder _styles = new(), _hooks = new();
         readonly HashSet<string> _names = new(StringComparer.Ordinal) { "constructor", "toString", "valueOf", "hasOwnProperty" };
@@ -161,9 +167,13 @@ public static class ScreenScript
                 used.Flags.Add(name[ScreenValues.FlagStart.Length..]);
                 return $"marks[{Quote(name[ScreenValues.FlagStart.Length..])}]";
             }
-            if (name.StartsWith(ScreenValues.ItemStart, StringComparison.Ordinal))
+            if (ScreenValues.ItemOf(name) is { } item)
             {
-                string item = name[ScreenValues.ItemStart.Length..];
+                if (name.StartsWith(ScreenValues.TotalStart, StringComparison.Ordinal))
+                {
+                    used.Totals.Add(item);
+                    return $"most[{Quote(item)}]";
+                }
                 if (ownItems.Contains(item)) item = OwnItems.Named(item);
                 used.Items.Add(item);
                 return $"bag[{Quote(item)}]";
@@ -263,12 +273,44 @@ public static class ScreenScript
         static void Least(Style style, ScreenNode node)
         {
             bool empty = node.Class is "TextureRect" or "NinePatchRect" or "ProgressBar" or "TextureProgressBar" or "HSeparator" or "VSeparator" or "ColorRect" or "Panel" or "Control";
-            float[] least = empty ? node.Needs : node.Least;
+            float[] least = [.. (empty ? node.Needs : node.Least).Select((px, axis) => Limited(node, axis) ? Math.Min(px, node.Most![axis]) : px)];
             var parts = new List<string>();
             if (least[0] > 0) parts.Add($"width: {Px(least[0])}");
             if (least[1] > 0) parts.Add($"height: {Px(least[1])}");
             if (parts.Count > 0) style.Set("minSize", $"{{ {string.Join(", ", parts)} }}");
         }
+
+        /// <summary>Whether a node has a most it can be, across or down.</summary>
+        static bool Limited(ScreenNode node, int axis) => node.Most is { } most && most[axis] >= 0;
+
+        /// <summary>The most a node takes, and a text that wraps no more than there is.</summary>
+        static void Most(Style style, ScreenNode node, bool within)
+        {
+            var parts = new List<string>();
+            if (Limited(node, 0)) parts.Add($"width: {Px(node.Most![0])}");
+            else if (within) parts.Add("width: \"100%\"");
+            if (Limited(node, 1)) parts.Add($"height: {Px(node.Most![1])}");
+            if (parts.Count > 0) style.Set("maxSize", $"{{ {string.Join(", ", parts)} }}");
+        }
+
+        /// <summary>
+        /// A node with anchors that would be larger than it can be, as large as it is: it stays at the side it does not grow to. One
+        /// whose size is its parent's is left as it is, since that is only known in the game.
+        /// </summary>
+        static ScreenNode Fitted(ScreenNode node)
+        {
+            float[] offsets = [.. node.Offsets];
+            for (int axis = 0; axis < 2; axis++)
+            {
+                float over = offsets[axis + 2] - offsets[axis] - (Limited(node, axis) ? node.Most![axis] : float.MaxValue);
+                if (over <= 0 || Stretches(node, axis)) continue;
+                if (node.Grow[axis] != 1) offsets[axis] += node.Grow[axis] == 0 ? over : over / 2;
+                if (node.Grow[axis] != 0) offsets[axis + 2] -= node.Grow[axis] == 1 ? over : over / 2;
+            }
+            return node with { Offsets = offsets };
+        }
+
+        static bool Stretches(ScreenNode node, int axis) => Math.Abs(node.Anchors[axis + 2] - node.Anchors[axis]) > 0.0001f;
 
         /// <summary>
         /// Gives a node its place in what it is in. What comes back is the style of a box round it, when it needs one: round a point
@@ -278,24 +320,30 @@ public static class ScreenScript
         Style? Place(Style style, ScreenNode node, In place, bool shares)
         {
             Least(style, node);
-            if (Wraps(node) && place != In.Free) style.Set("size", $"{{ width: {Px(Math.Max(node.Size[0], node.Least[0]))} }}").Set("maxSize", "{ width: \"100%\" }");
+            Most(style, node, Wraps(node) && place != In.Free);
+            if (Wraps(node) && place != In.Free) style.Set("size", $"{{ width: {Px(Limited(node, 0) ? node.Size[0] : Math.Max(node.Size[0], node.Least[0]))} }}");
             int across = node.Flags[0], down = node.Flags[1];
             switch (place)
             {
                 case In.Free:
                 {
+                    node = Fitted(node);
                     var at = new Style();
                     var (x, y) = Free(at, node);
-                    if (!x && !y)
+                    // (one that may not fill its parent, and does not stay at its left or its top)
+                    bool heldAcross = Limited(node, 0) && Stretches(node, 0) && node.Grow[0] != 1, heldDown = Limited(node, 1) && Stretches(node, 1) && node.Grow[1] != 1;
+                    if (!x && !y && !heldAcross && !heldDown)
                     {
                         Free(style, node);
                         return null;
                     }
                     style.Set("flexShrink", "0");
                     // (the box round it has the width the author gave the node, or none, which it grows from)
-                    if (!x) style.Set("flexGrow", "1");
-                    return at.Set("display", "\"flex\"").Set("flexDirection", "\"row\"").Set("justifyContent", x ? "\"center\"" : "\"start\"")
-                        .Set("alignItems", y ? "\"center\"" : "\"stretch\"");
+                    if (heldAcross || heldDown) style.Set("size", $"{{ {string.Join(", ", new[] { heldAcross ? "width: \"100%\"" : "", heldDown ? "height: \"100%\"" : "" }.Where(part => part.Length > 0))} }}");
+                    if (!x && !heldAcross) style.Set("flexGrow", "1");
+                    static string Side(int grow) => grow == 0 ? "\"end\"" : "\"center\"";
+                    return at.Set("display", "\"flex\"").Set("flexDirection", "\"row\"").Set("justifyContent", x || heldAcross ? Side(node.Grow[0]) : "\"start\"")
+                        .Set("alignItems", y || heldDown ? Side(node.Grow[1]) : "\"stretch\"");
                 }
                 case In.Row or In.Column or In.FlowRow or In.FlowColumn:
                 {
@@ -309,6 +357,8 @@ public static class ScreenScript
                     // (what is shared starts from nothing, and a node's own padding would be more than that)
                     var room = (main & Fill) != 0 && !shares ? style : new Style();
                     room.Set("flexGrow", Number(Math.Max(node.Ratio, 0.001), 3)).Set("flexShrink", "0").Set("flexBasis", place is In.Row or In.Column ? "0" : "\"auto\"");
+                    // (what it cannot take is the others')
+                    if (room != style && Limited(node, row ? 0 : 1)) room.Set("maxSize", row ? $"{{ width: {Px(node.Most![0])} }}" : $"{{ height: {Px(node.Most![1])} }}");
                     if (room == style)
                     {
                         style.Set("alignSelf", Aligned(cross));
@@ -358,6 +408,8 @@ public static class ScreenScript
             var style = new Style();
             var round = Place(style, node, place, shares);
             if (node.Clips) style.Set("overflow", "\"hidden\"");
+            if (node.Moved is { } moved) style.Set("translate", $"{{ x: {Px(moved[0])}, y: {Px(moved[1])} }}");
+            if (node.Zoom is { } zoom) style.Set("scale", Number(zoom, 4));
             if (node.Enter is { } enter) style.Set("enter", Motion(enter));
             string inner = indent + (shown is null ? "" : "  ") + (round is null ? "" : "  ");
             string code = Element(node, style, tint, own, inner);
@@ -553,6 +605,16 @@ public static class ScreenScript
 
         static string Cut(ScreenText text) => text.Lines > 0 ? $" maxLines={{{text.Lines}}}" : "";
 
+        /// <summary>A text in a style it has already: one of Longshot's, or a number in one of the game's fonts for them.</summary>
+        string Written(ScreenText text, string style, float[] tint)
+        {
+            if (text.Numbers is not { } font || !GameNumbers.Write(text.Text, Has)) return $"<Text{style}{Cut(text)}>{Words(text.Text)}</Text>";
+            used.Numbers.Add(font);
+            double size = Math.Clamp(text.Size * Scale, SmallestText, LargestText);
+            string align = text.AlignX switch { 1 => " align=\"center\"", 2 => " align=\"end\"", _ => "" };
+            return $"<GameNumber font=\"{font}\" size={{{Number(size)}}} line={{{Number(Math.Max(text.LineHeight * Scale, size))}}} color={{{Tinted(text.Color, tint)}}}{align} text={Words(text.Text)}{style} />";
+        }
+
         string Text(ScreenNode node, Style style, float[] tint, float[] own, string indent)
         {
             var text = node.Text ?? new ScreenText("", 16, 23, "#ffffff");
@@ -560,7 +622,7 @@ public static class ScreenScript
             if (node.Prompt is { Length: > 0 } action)
                 return $"{indent}<ButtonPrompt{Keep(node.Name, style.Set("fontSize", Number(Math.Clamp(Math.Max(node.Size[1], 6) * Scale / 1.5, SmallestText, LargestText))).Set("color", Tinted(node.Look?.Fill ?? text.Color, own)))} action=\"{action}\" {{...ownIcons}} />\n";
             if (node.Look is null && node.Under.Count == 0 && text.AlignY is 0 or 3)
-                return $"{indent}<Text{Keep(node.Name, Letters(style, text, text.Color, own))}{Cut(text)}>{Words(text.Text)}</Text>\n";
+                return $"{indent}{Written(text, Keep(node.Name, Letters(style, text, text.Color, own)), own)}\n";
             string deeper = indent + "  ";
             style.Set("display", "\"flex\"").Set("flexDirection", "\"column\"").Set("alignItems", "\"stretch\"")
                 .Set("justifyContent", text.AlignY switch { 1 => "\"center\"", 2 => "\"end\"", _ => "\"start\"" });
@@ -574,10 +636,14 @@ public static class ScreenScript
             }
             var letters = Letters(new Style(), text, text.Color, own).Set("flexShrink", "0");
             return Whole(indent, "Box" + Keep(node.Name, style), "Box",
-                inside + $"{deeper}<Text{Keep(node.Name + " text", letters)}{Cut(text)}>{Words(text.Text)}</Text>\n" + Under(node, In.Free, tint, deeper));
+                inside + $"{deeper}{Written(text, Keep(node.Name + " text", letters), own)}\n" + Under(node, In.Free, tint, deeper));
         }
 
         static readonly string[] States = ["hover", "focus", "press", "disabled"];
+
+        /// <summary>The round corners of a look, which one of layers has from the first that is as large as all of it.</summary>
+        static float[]? Round(ScreenLook look) => Any(look.Radius) ? look.Radius
+            : look.Layers?.Where(layer => layer.Anchors is [0, 0, 1, 1] && layer.Offsets.All(side => side == 0)).Select(layer => Round(layer.Look)).FirstOrDefault(round => round is not null);
 
         string Button(ScreenNode node, Style style, float[] tint, float[] own, string indent)
         {
@@ -595,7 +661,7 @@ public static class ScreenScript
             var normal = node.Look ?? new ScreenLook();
             // The looks are boxes behind the words with nothing in them, so that no border moves anything.
             // (the edge Longshot lights round what the player is at has the corners of the button itself)
-            if (Any(normal.Radius)) style.Set("borderRadius", Corners(normal.Radius!));
+            if (Round(normal) is { } round) style.Set("borderRadius", Corners(round));
             var back = new Style().Set("position", "\"absolute\"").Set("inset", "0");
             Face(back, normal, own);
             foreach (string state in States)
@@ -695,7 +761,7 @@ public static class ScreenScript
             {
                 string name = ScreenValues.Whole(shows);
                 part = $"part{++_bars}";
-                string most = !bar.Ranged && ScreenValues.Find(name)?.Most is { } other ? $"0, {Read(other)}" : $"{Number(bar.Least, 4)}, {Number(bar.Most, 4)}";
+                string most = !bar.Ranged && ScreenValues.MostOf(name, limited) is { } other ? $"0, {Read(other)}" : $"{Number(bar.Least, 4)}, {Number(bar.Most, 4)}";
                 _hooks.Append($"  const {part} = useGame(() => partOf({Read(name)}, {most}));\n");
             }
             else part = Number(span > 0 ? Math.Clamp((bar.Value - bar.Least) / span, 0, 1) * 100 : 0);
@@ -770,7 +836,7 @@ public static class ScreenScript
                     body = Whole("    ", $"Box style={{[{kept[" style={".Length..^1]}, {{ size: {{ width: across, height: down }} }}{gone}]}}", "Box", Node(root, In.Free, white, "      "));
                     break;
             }
-            string given = Label ? "{ who, life, maxLife }: { who: Who; life: number; maxLife: number }" : screen.ByTaking ? "{ what, taken, left }: Took" : "";
+            string given = Label ? "{ who, life, maxLife }: { who: Who; life: number; maxLife: number }" : screen.ByTaking ? "{ what, taken, left, total }: Took" : "";
             return $"// ---- {screen.Name} ({screen.Scene}) ----\n\nconst {S} = styles({{\n{_styles}}});\n\nfunction {name}({given}) {{\n{_hooks}  return (\n{body}  );\n}}\n\n";
         }
     }
@@ -783,16 +849,19 @@ public static class ScreenScript
         var kept = project.Kept.ToHashSet(StringComparer.Ordinal);
         var used = new Used();
         var parts = new StringBuilder();
+        // (what the author's own items are made from, which is limited as they are)
+        var made = (project.ItemFaces?.Value ?? []).ToDictionary(item => item.Key, item => item.Value.From, StringComparer.Ordinal);
         for (int i = 0; i < screens.Count; i++)
-            parts.Append(new Writer(screens[i], i + 1, used, project.Items).Code());
+            parts.Append(new Writer(screens[i], i + 1, used, project.Items, item => CarryLimits.Has(made.GetValueOrDefault(item, item))).Code());
 
         var code = new StringBuilder(Marker + "\n" + About.ReplaceLineEndings("\n"));
         bool labels = screens.Any(screen => screen.Kind == OwnScreens.Label), pages = screens.Any(screen => screen.Kind == Page);
         bool hud = screens.Any(screen => screen.Kind == Hud), windows = screens.Any(screen => screen.Kind == OwnScreens.Window);
-        bool ofLink = used.Values.Any(value => value is "hearts" or "maxHearts" or "rupees"), ofTime = used.Values.Any(value => value is "timeOfDay" or "clock");
+        bool ofLink = used.Values.Any(value => value is "hearts" or "maxHearts" or "rupees" or "maxRupees"), ofTime = used.Values.Any(value => value is "timeOfDay" or "clock");
         bool magic = used.Values.Contains("magic"), mostMagic = used.Values.Contains("maxMagic");
-        bool marks = used.Flags.Count > 0 || magic || mostMagic, keeps = used.Flags.Any(kept.Contains);
-        bool reads = used.Values.Count + used.Flags.Count + used.Items.Count > 0;
+        bool totals = used.Totals.Count > 0 || screens.Any(screen => screen is { Kind: Hud, ByTaking: true });
+        bool marks = used.Flags.Count > 0 || magic || mostMagic || totals, keeps = used.Flags.Any(kept.Contains);
+        bool reads = used.Values.Count + used.Flags.Count + used.Items.Count + used.Totals.Count > 0;
         var taking = screens.Where(screen => screen is { Kind: Hud, ByTaking: true }).ToList();
         used.Doing |= taking.Any(screen => screen.ThereWhile.Count < GameDoing.All.Count);
         bool link = ofLink || labels, plays = used.Doing && project.Plays;
@@ -808,12 +877,20 @@ public static class ScreenScript
         code.Append("import log from \"longshot/log\";\n");
         if (own.Count > 0) code.Append("import { self } from \"longshot/mods\";\n");
         if (link) code.Append("import player from \"longshot/player\";\n");
+        bool numbers = used.Numbers.Count > 0;
+        if (numbers) code.Append("import romfs from \"longshot/romfs\";\n");
         bool frames = body.Contains("<Frame ", StringComparison.Ordinal), whole = body.Contains("<Picture ", StringComparison.Ordinal);
         bool ofTaken = taking.Any(OwnScreens.PicturesTaken), images = frames || whole || ofTaken;
-        string[] pieces = [.. new[] { "Box", "ButtonPrompt", ofTaken ? "" : "Icon", images ? "" : "Image", "Pressable", "Scroll", "Text", "Window", "World" }.Where(piece => piece.Length > 0 && body.Contains($"<{piece}", StringComparison.Ordinal)), .. ofTaken ? ["Icon"] : Array.Empty<string>(), .. images ? ["Image"] : Array.Empty<string>(),
-            .. pages ? ["createPausePage"] : Array.Empty<string>(), "mount", .. hud ? ["screen"] : Array.Empty<string>(), .. screens.Count > 0 ? ["styles"] : Array.Empty<string>(),
-            .. body.Contains("useGame(", StringComparison.Ordinal) ? ["useGame"] : Array.Empty<string>()];
-        code.Append($"import {{ {string.Join(", ", pieces)} }} from \"longshot/ui\";\nimport type {{ Mounted, {(ofTaken ? "StyleRef, " : "")}UiElement }} from \"longshot/ui\";\n");
+        var pieces = new[] { "Box", "ButtonPrompt", "Icon", "Image", "Pressable", "Scroll", "Text", "Window", "World" }.Where(piece => body.Contains($"<{piece}", StringComparison.Ordinal)).ToHashSet(StringComparer.Ordinal);
+        if (ofTaken) pieces.Add("Icon");
+        if (images) pieces.Add("Image");
+        if (numbers) pieces.UnionWith(["Box", "Canvas", "Text", "useGame"]);
+        if (pages) pieces.Add("createPausePage");
+        pieces.Add("mount");
+        if (hud) pieces.Add("screen");
+        if (screens.Count > 0) pieces.Add("styles");
+        if (body.Contains("useGame(", StringComparison.Ordinal)) pieces.Add("useGame");
+        code.Append($"import {{ {string.Join(", ", pieces.Order(StringComparer.Ordinal))} }} from \"longshot/ui\";\nimport type {{ Mounted, {(ofTaken || numbers ? "StyleRef, " : "")}UiElement }} from \"longshot/ui\";\n");
         if (plays) code.Append($"import {{ cutscenes }} from \"./{Cutscenes.Generated}\";\n");
         if (keeps) code.Append($"import {{ kept }} from \"./{KeptFlags.Generated}\";\n");
         code.Append('\n');
@@ -825,6 +902,7 @@ public static class ScreenScript
                 code.Append($"const seen = {{ {string.Join(", ", used.Values.Select(value => $"{value}: {(value == "clock" ? "\"0:00\"" : "0")}"))} }};\n");
             if (used.Flags.Count > 0) code.Append($"const marks: Record<string, number> = {{ {string.Join(", ", used.Flags.Select(flag => $"{Quote(flag)}: 0"))} }};\n");
             if (used.Items.Count > 0) code.Append($"const bag: Record<string, number> = {{ {string.Join(", ", used.Items.Select(item => $"{Quote(item)}: 0"))} }};\n");
+            if (used.Totals.Count > 0) code.Append($"const most: Record<string, number> = {{ {string.Join(", ", used.Totals.Select(item => $"{Quote(item)}: 0"))} }};\n");
             code.Append("\nupdate.on(() => {\n");
             if (ofLink)
             {
@@ -832,6 +910,7 @@ public static class ScreenScript
                 if (used.Values.Contains("hearts")) code.Append("    seen.hearts = (link.life ?? 0) / 4;\n");
                 if (used.Values.Contains("maxHearts")) code.Append("    seen.maxHearts = (link.maxLife ?? 0) / 4;\n");
                 if (used.Values.Contains("rupees")) code.Append("    seen.rupees = link.rupees ?? 0;\n");
+                if (used.Values.Contains("maxRupees")) code.Append("    seen.maxRupees = link.maxRupees ?? 0;\n");
                 code.Append("  }\n");
             }
             if (magic) code.Append("  if (flags.has(\"PlayerStatus.MP\")) seen.magic = flags.get(\"PlayerStatus.MP\");\n");
@@ -848,8 +927,10 @@ public static class ScreenScript
                     : "  for (const flag of Object.keys(marks)) if (flags.has(flag)) marks[flag] = flags.get(flag);\n");
             if (used.Items.Count > 0)
                 code.Append("  for (const item of Object.keys(bag)) {\n    // (one the game does not know, as when the mod's items could not be made)\n    try { bag[item] = held(item) ?? bag[item]; } catch { }\n  }\n");
+            if (used.Totals.Count > 0) code.Append("  for (const item of Object.keys(most)) most[item] = mostOf(item);\n");
             code.Append("});\n\n");
         }
+        if (totals) code.Append(string.Join('\n', CarryLimits.Code(made))).Append('\n');
         if (prompts) code.Append("/** The game's own icons of the buttons, where this Longshot can show them. */\nconst ownIcons = has(\"ui.buttonPrompt.gameIcon\") ? { gameIcon: true } : {};\n\n");
         if (used.Doing) code.Append(string.Join('\n', GameDoing.Code(plays))).Append('\n');
         if (body.Contains("partOf(", StringComparison.Ordinal))
@@ -858,11 +939,12 @@ public static class ScreenScript
         if (hud)
             code.Append("/** How large the screen is as the HUD measures it: 1920 by 1080, and more one way on a screen of another shape. */\nfunction room(side: \"width\" | \"height\"): number {\n"
                 + "  const now = screen();\n  return now ? Math.round(now[side] / now.scale) : side === \"width\" ? 1920 : 1080;\n}\n\n");
+        if (numbers) code.Append(GameNumbers.Code(used.Numbers));
         if (whole) code.Append(Pictured);
         if (frames) code.Append(FramesCode);
         if (labels) code.Append("type Who = ActorInfo[\"actor\"];\n\n");
         if (taking.Count > 0)
-            code.Append("/** What a rule took from Link: its name in the game, how many, and how many he has left. */\ntype Took = { what: string; taken: number; left: number };\n\n");
+            code.Append("/** What a rule took from Link: its name in the game, how many, how many he has left, and how many he can carry. */\ntype Took = { what: string; taken: number; left: number; total: number };\n\n");
         if (ofTaken)
             code.Append(TakenPicture.Replace("/*FACES*/", string.Join(", ", (project.ItemFaces?.Value ?? []).OrderBy(item => item.Key, StringComparer.Ordinal)
                 .Select(item => $"{Quote(item.Key)}: {(item.Value.Icon ? $"{{ icon: {Quote(OwnScreens.ItemPicture(item.Key))} }}" : $"{{ from: {Quote(item.Value.From)} }}")}"))));
@@ -1053,7 +1135,7 @@ public static class ScreenScript
     const string Taking = """
 
         // What was taken from Link: shown one after another, as soon as he is in play again.
-        let took: Took = { what: "Obj_Rupee_Green", taken: 0, left: 0 };
+        let took: Took = { what: "Obj_Rupee_Green", taken: 0, left: 0, total: 0 };
         const takings = [
         /*TAKING*/
         ];
@@ -1078,7 +1160,7 @@ public static class ScreenScript
             if (!(taken > 0)) return;
             const same = waiting.find((one) => one.what === what);
             if (same) { same.taken += taken; same.left = left; }
-            else if (waiting.length < 16) waiting.push({ what, taken, left });
+            else if (waiting.length < 16) waiting.push({ what, taken, left, total: mostOf(what) });
           },
 
         """;

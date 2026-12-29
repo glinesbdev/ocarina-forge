@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using OcarinaForge.Import;
 using Xunit;
 
@@ -102,9 +103,33 @@ public sealed class OwnScreensTests : IDisposable
             new[] { "rupees >= 100", "item:Item_Bomb<5", "Seen = 2", "Seen" }.Select(ScreenValues.Test));
         Assert.Equal([true, true, false, false, true], new[] { "rupees > 0", "state:menu", "state:menu > 0", "clock", "taken" }.Select(wait => ScreenValues.Waits(wait)));
         Assert.Equal(["actorHearts", "taken"], ScreenValues.UnknownIn("{rupees} {actorHearts} {taken}", ScreenValues.Has.None));
-        Assert.Equal(["actorHearts"], ScreenValues.UnknownIn("{rupees} {actorHearts} {taken} {left}", ScreenValues.Has.Taken));
+        Assert.Equal(["actorHearts"], ScreenValues.UnknownIn("{rupees} {actorHearts} {taken} {left} {total}", ScreenValues.Has.Taken));
+        Assert.Equal(["total"], ScreenValues.UnknownIn("{total} {total:Item_Bomb} {maxRupees}", ScreenValues.Has.None));
+        // What a bar is full at: what limits its value, where something does.
+        Assert.Equal(["maxRupees", "total", "total:Item_Bomb", null, null], new[] { "rupees", "left", "item:Item_Bomb", "item:Item_Bow", "total:Item_Bomb" }.Select(value => ScreenValues.MostOf(value, CarryLimits.Has)));
         // An item that gets another name is followed in a comparison too.
-        Assert.Equal("\"item:Sun < 5\" \"{item:Sun}\" \"item:MoonDust\"", ScreenValues.WithItem("\"item:Moon < 5\" \"{item:Moon}\" \"item:MoonDust\"", "Moon", "Sun"));
+        Assert.Equal("\"item:Sun < 5\" \"{item:Sun}/{total:Sun}\" \"item:MoonDust\"", ScreenValues.WithItem("\"item:Moon < 5\" \"{item:Moon}/{total:Moon}\" \"item:MoonDust\"", "Moon", "Sun"));
+    }
+
+    /// <summary>
+    /// The light round a button stays outside it: a line and a shadow without a middle are written without one, since what is drawn
+    /// there is over the words. Longshot draws an edge of its own on the button, which is as round as its face is.
+    /// </summary>
+    [Fact]
+    public void ALightRoundAButtonLeavesItsWordsClear()
+    {
+        static ScreenLayer All(ScreenLook look, float beyond = 0) => new(look, [0, 0, 1, 1], [-beyond, -beyond, beyond, beyond]);
+        var face = All(new("#102030", Radius: [8, 8, 8, 8]));
+        var light = All(new(null, [4, 4, 4, 4], "#ffffff", Shadow: "#6882ff8c", ShadowSize: 10), 4);
+        OwnScreens.Put(Project, "res://ui/Ask.tscn", new(OwnScreens.SceneOf("Ask"), OwnScreens.Window, Whole("Ask",
+            Button("Yes", "Yes!") with { Look = new(Layers: [face]), Looks = new() { ["hover"] = new(Layers: [face, light]), ["focus"] = new(Layers: [light]) } },
+            Button("No", "Not now") with { Look = new(Layers: [face with { Offsets = [4, 4, -4, -4] }]), Looks = [] })));
+        string script = File.ReadAllText(Script);
+        string glow = script.Split('\n').First(line => line.Contains("boxShadow", StringComparison.Ordinal));
+        Assert.Contains("border: 6", glow);
+        Assert.DoesNotContain("background", glow);
+        // (the one whose face is smaller than it is has no corners of its own)
+        Assert.Equal([true, false], new[] { "yes", "no" }.Select(button => Regex.IsMatch(script, $@"^\s*{button}: \{{.*borderRadius: 12\b", RegexOptions.Multiline)));
     }
 
     static readonly ScreenPicture Tile = new("res://tile.png", 30, 30), Glow = new(Piece: "NextActionWinBg_00", Width: 60, Height: 60);
@@ -124,7 +149,7 @@ public sealed class OwnScreensTests : IDisposable
         Assert.Empty(Said());
         OwnScreens.Put(Project, "res://ui/Box.tscn", Hud("Box", new ScreenNode { Name = "Back", Class = "Panel", Look = new(Layers: [new(new(Frame: new(Glow, [20, 20, 20, 20])), [0, 0, 1, 1], [0, 0, 0, 0])]) }));
         OwnScreens.Put(Project, "res://ui/Keys.tscn", Hud("Keys", Label("Confirm", "A") with { Prompt = "confirm" }, Label("Words", "Talk") with { Text = new("Talk", 16, 23, "#ffffff", Weight: 600) }));
-        Assert.Equal("Preview: not seen in the game yet, only in Longshot's test game: a box made of pictures, the pictures of the game's map and menus, the game's letters, the player's own buttons. (yours: Box, Keys)", Assert.Single(Said()));
+        Assert.Equal("Preview: not seen in the game yet, only in Longshot's test game: the pictures of the game's map and menus, the game's letters, the player's own buttons. (yours: Box, Keys)", Assert.Single(Said()));
     }
 
     /// <summary>
@@ -157,7 +182,7 @@ public sealed class OwnScreensTests : IDisposable
               "pieces of a picture": { fake: true, run: async (game, assert) => {
                 const { ui } = game;
                 game.setFlag("Do", 0);
-                game.enterMap("test-field").setPlayer({ position: { x: 0, y: 0, z: 0 }, life: 12, maxLife: 12, rupees: 25, maxRupees: 500 });
+                game.enterMap("test-field").setPlayer({ position: { x: 0, y: 0, z: 0 }, life: 12, maxLife: 12, rupees: 25, maxRupees: 100 });
                 await game.frames(10);
                 assert.equal(game.faults.length, 0, JSON.stringify(game.faults));
                 const box = (node) => { const at = ui.layout(node); return [at.x, at.y, at.width, at.height].map((side) => Math.round(side)).join(); };
@@ -166,12 +191,12 @@ public sealed class OwnScreensTests : IDisposable
                 const images = under(at("150,150,300,150")).filter((node) => node.kind === "Image").map(box);
                 const across = [[150, 45], [-105, 810], [405, 45]], down = [[150, 45], [45, 360], [255, 45]];
                 assert.equal(images.join(" "), down.flatMap(([y, h]) => across.map(([x, w]) => `${x},${y},${w},${h}`)).join(" "));
-                // A quarter of the bar is there, and its picture is as wide as the whole bar.
+                // A quarter of what his wallet holds, so a quarter of the bar is there, and its picture is as wide as the whole bar.
                 assert.ok(at("600,150,38,30"), ui.nodes().map(box).join(" "));
                 assert.equal(under(at("600,150,38,30")).filter((node) => node.kind === "Image").map(box).join(), "600,150,150,30");
                 const text = () => ui.nodes().filter((node) => node.kind === "Text").map((node) => node.text).join();
                 assert.ok(text().includes("Poor") && !text().includes("Rich"), text());
-                game.setPlayer({ position: { x: 0, y: 0, z: 0 }, life: 12, maxLife: 12, rupees: 100, maxRupees: 500 });
+                game.setPlayer({ position: { x: 0, y: 0, z: 0 }, life: 12, maxLife: 12, rupees: 100, maxRupees: 100 });
                 await game.frames(5);
                 assert.ok(text().includes("Rich") && !text().includes("Poor"), text());
                 game.setFlag("Do", 1);
@@ -185,6 +210,92 @@ public sealed class OwnScreensTests : IDisposable
             Directory.CreateDirectory(Path.Combine(mod, OwnScreens.Pictures));
             File.WriteAllBytes(Path.Combine(mod, OwnScreens.PictureFile(Tile.Path)), PngImage.Encode([.. Enumerable.Range(0, 30 * 30).SelectMany(_ => new byte[] { 200, 10, 20, 255 })], 30, 30));
         });
+    }
+
+    /// <summary>The game's fonts for numbers are read from the player's game, so only a mod that shows one asks for that.</summary>
+    [Fact]
+    public void OnlyNumbersInTheGamesOwnLettersReadTheGame()
+    {
+        ScreenNode Number(string text, string? font) => Label("Count", text) with { Text = new(text, 30, 30, "#fffcc6", Numbers: font) };
+        string Of(params ScreenNode[] nodes) { OwnScreens.Put(Project, "res://ui/Purse.tscn", Hud("Purse", nodes)); return File.ReadAllText(Script); }
+        Assert.DoesNotContain("romfs", Of(Number("{rupees}", null)));
+        string script = Of(Number("{rupees}/{maxRupees}", GameFonts.Number), Number("12", GameFonts.NumberDeco), Number("7", GameFonts.Number));
+        Assert.Contains("for (const name of [\"NinDev-Number\", \"NinDev-NumberDeco\"])", script);
+        Assert.Equal(3, Regex.Count(script, "<GameNumber font="));
+        Assert.Contains("romfs.read", ModScripts.Detect(script));
+        // What the script knows of the game's files is a path: none of a font is in it.
+        Assert.DoesNotContain("OTTO", script);
+        Assert.Equal([true, true, false, false, true], new[] { "12/20", "{rupees}", "{map}: 1", "x{rupees}", "+1,200.5" }.Select(text => GameNumbers.Write(text, ScreenValues.Has.None)));
+        Assert.Equal((true, false), (GameFonts.Numbers.Contains(GameFonts.NumbersOf(GameFonts.FileOf(GameFonts.Number))), GameFonts.Numbers.Contains(GameFonts.NumbersOf(GameFonts.FileOf(GameFonts.Text)))));
+    }
+
+    /// <summary>A node that is moved and larger is so with all that is in it, and one that has a most is no larger.</summary>
+    [Fact]
+    public void WhatIsMovedAndHasAMostIsWrittenSo()
+    {
+        ScreenNode icon = new() { Name = "Bomb", Class = "Panel", Look = new("#ff0000"), Offsets = [10, 10, 60, 60], Size = [50, 50] };
+        string Of(ScreenNode node) { OwnScreens.Put(Project, "res://ui/Purse.tscn", Hud("Purse", node)); return File.ReadAllText(Script).Split('\n').First(line => line.TrimStart().StartsWith("bomb: {", StringComparison.Ordinal)); }
+        Assert.DoesNotContain("translate", Of(icon));
+        string moved = Of(icon with { Moved = [20, -10], Zoom = 1.5f });
+        Assert.Contains("translate: { x: 30, y: -15 }", moved);
+        Assert.Contains("scale: 1.5", moved);
+        // (its place among the others is as it was)
+        Assert.Contains("left: 15", moved);
+        string row = Of(new() { Name = "Row", Class = "HBoxContainer", Size = [400, 60], Needs = [50, 50], Children = [icon with { Flags = [3, 1], Most = [80, -1] }] });
+        Assert.Contains("maxSize: { width: 120 }", row);
+        Assert.Contains("an offset transform or a scale, a maximum size", string.Join('\n', OwnScreens.Unseen(new(OwnScreens.SceneOf("Purse"), OwnScreens.Hud, Whole("Purse", icon with { Zoom = 2, Most = [80, -1] })))
+            is var said && said.Count > 0 ? string.Join(", ", said) : ""));
+    }
+
+    /// <summary>
+    /// How many Link can carry of a thing, of the game's and of the mod's own, and numbers in letters read from the game's file, in
+    /// Longshot's fake game. The font is made up here: a frame for every digit, half as wide as a line is high.
+    /// </summary>
+    [LongshotFact]
+    public void HowManyHeCanCarryIsShownInTheGamesLetters()
+    {
+        OwnItems.Set(Project, "MoonBomb", OwnItems.From, "Item_Bomb");
+        ScreenNode At(string name, string text, float y, string? font = null) => Label(name, text, [10, y, 60, y + 23]) with { Text = new(text, 30, 30, "#ffffff", Numbers: font) };
+        OwnScreens.Put(Project, "res://ui/Bag.tscn", Hud("Bag", At("Bombs", "{item:Item_Bomb}/{total:Item_Bomb}", 10), At("Purse", "{rupees}/{maxRupees}", 40), At("Moon", "{total:MoonBomb} {total:Item_MagicBean} {total:Item_Arrow_Normal}", 70),
+            At("Deco", "{total:Item_Bomb}", 100, GameFonts.Number), At("Full", "Full", 130) with { While = "item:Item_Bomb >= 3" }));
+        ModScripts.AddNeeded(Project);
+        var check = ScriptCheck.Run(LongshotFactAttribute.Program(), Project, "local/test");
+        Assert.True(check.Ran && check.Problems.Count == 0, string.Join('\n', check.Problems.Select(item => $"{item.File}:{item.Line} {item.Text}")));
+        FakeGame.Run(LongshotFactAttribute.Program(), Project, $$"""
+            const font = "{{Convert.ToHexString(GameFontReader.Close(SyntheticFonts.Digits(500), 0x1234567))}}";
+            const hud = (game) => game.ui.nodes().filter((node) => node.surface === "hud");
+            const text = (game) => hud(game).filter((node) => node.kind === "Text").map((node) => node.text).join(", ");
+            const start = async (game) => {
+              game.setFlag("PouchContentMaxNum.Bomb", 30);
+              game.enterMap("test-field").setPlayer({ position: { x: 0, y: 0, z: 0 }, life: 12, maxLife: 12, rupees: 25, maxRupees: 500 }).setHeld("Item_Bomb", 3);
+              await game.frames(20);
+            };
+            export default {
+              "with the game's font": { fake: true, run: async (game, assert) => {
+                game.romfs.add("Font2/Scalable/NinDev-Number.Nin_Ounce_NVN2.bfotf.zs", font.match(/../g).map((byte) => Number.parseInt(byte, 16)));
+                await game.turnOff();
+                await game.turnOn();
+                await start(game);
+                assert.equal(text(game), "3/30, 25/500, 30 10 0, Full");
+                const drawn = hud(game).filter((node) => node.kind === "Canvas");
+                assert.equal(drawn.length, 1);
+                // Two digits of half of 45, and 6 of room on either side for what hangs over.
+                assert.equal(Math.round(game.ui.layout(drawn[0]).width), 57);
+                // A larger bag, and the number goes with it.
+                game.setFlag("PouchContentMaxNum.Bomb", 40);
+                await game.frames(5);
+                assert.ok(text(game).startsWith("3/40, "), text(game));
+                assert.equal(game.faults.length, 0, JSON.stringify(game.faults));
+              } },
+              "without it": { fake: true, run: async (game, assert) => {
+                await start(game);
+                assert.equal(text(game), "3/30, 25/500, 30 10 0, 30, Full");
+                assert.equal(hud(game).filter((node) => node.kind === "Canvas").length, 0);
+                assert.ok(game.logs.some((line) => line.text.startsWith("The numbers have the plain letters")));
+                assert.equal(game.faults.length, 0, JSON.stringify(game.faults));
+              } },
+            };
+            """, "import { item } from \"longshot/content\";\nitem({ id: \"MoonBomb\", from: \"Item_Bomb\", name: \"Moon Bomb\", slot: { with: \"Item_Bomb\" } });\n");
     }
 
     /// <summary>The screens in Longshot's fake game: its own check takes the script, and what is in them is where the scene has it.</summary>

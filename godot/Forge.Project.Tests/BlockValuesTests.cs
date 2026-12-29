@@ -80,7 +80,7 @@ public sealed class BlockValuesTests
     {
         Assert.Equal(BlockValues.Readable.Select(value => value.Id), Blocks.Subjects.Select(subject => subject.Id));
         // (in the order the condition's choice has always shown them)
-        Assert.Equal(["flag", "map", "age", "doing", "hearts", "max-hearts", "rupees", "magic", "sword", "shield", "tunic", "mask", "boots", "item", "cutscene", "talk", "quest", "screen", "defeated", "area", "time", "world"], Blocks.Subjects.Select(subject => subject.Id));
+        Assert.Equal(["flag", "map", "age", "doing", "hearts", "max-hearts", "rupees", "max-rupees", "magic", "max-magic", "sword", "shield", "tunic", "mask", "boots", "item", "item-most", "cutscene", "talk", "quest", "screen", "defeated", "area", "time", "world"], Blocks.Subjects.Select(subject => subject.Id));
         Assert.Equal(BlockValues.All.Where(value => value.Readable).Select(value => value.Id).Order(StringComparer.Ordinal),
             BlockValues.Readable.Select(value => value.Id).Order(StringComparer.Ordinal));
         Assert.Equal(["eq", "ne"], Blocks.OpsFor("map"));
@@ -89,6 +89,32 @@ public sealed class BlockValuesTests
         Assert.Equal("flag", Blocks.Subjects.First(subject => subject.Id == "flag").Arg);
         Assert.Equal(Blocks.LinkIs, Blocks.Subjects.First(subject => subject.Id == "max-hearts").Block);
         Assert.Equal(Blocks.HeartsIs, Blocks.Subjects.First(subject => subject.Id == "hearts").Block);
+    }
+
+    /// <summary>What Link can carry at most: the game's own numbers, one list for the rules and the screens.</summary>
+    [Fact]
+    public void WhatLinkCanCarryIsRead()
+    {
+        BlockRow Row(params BlockCondition[] and) => Of(new BlockTrigger("map", ""), Blocks.Log("{rupees}/{maxRupees} {magic}/{maxMagic}")) with { And = [.. and] };
+        var row = Row(new("item-most", "Item_Bomb", "ge", "30"), new("max-rupees", "", "gt", "200"), new("max-magic", "", "eq", "0"));
+        Assert.Empty(Blocks.ProblemsOf(row));
+        string code = Blocks.Compile([row]).Whole();
+        Assert.Contains("mostOf(\"Item_Bomb\") >= 30 && stat(\"maxRupees\") > 200 && magic(true) === 0", code);
+        Assert.Contains("${stat(\"rupees\")}/${stat(\"maxRupees\")} ${magic()}/${magic(true)}", code);
+        Assert.Contains("  Item_Bombchu: \"Bomb\",", code);
+        Assert.Contains("how many Link can carry of Item_Bomb is at least 30", Blocks.Describe(row));
+        Assert.Equal(RowBadge.Preview, Blocks.BadgeOf(row));
+        Assert.DoesNotContain("mostOf", Blocks.Compile([Row(new BlockCondition("item", "Item_Bomb", "ge", "1"))]).Whole());
+        Assert.EndsWith("the number is a whole number.", Assert.Single(Blocks.ProblemsOf(Row(new BlockCondition("item-most", "Item_Bomb", "ge", "1.5")))));
+        // Of what nothing limits it would always be 0. What one of the mod's own is made from says whether something does.
+        IReadOnlyList<string> Said(string item, string from = "") => Assert.Single(Blocks.Compile([Row(new BlockCondition("item-most", item, "ge", "1"))], null,
+            new([], new Dictionary<string, string> { ["Moon"] = "Item" }) { Items = new HashSet<string> { "Moon" }, ItemFaces = new(() => new() { ["Moon"] = (from, false) }) }).Problems);
+        Assert.Contains("nothing limits how many Item_Bow Link can carry: it is always 0.", Said("Item_Bow"));
+        Assert.Contains("nothing limits how many Moon Link can carry: it is always 0.", Said(":Moon", "Item_Bow"));
+        Assert.Empty(Said(":Moon", "Item_DekuNut"));
+        Assert.Empty(Said("Obj_Rupee_Red"));
+        // Every ammunition Longshot keeps waiting has its limit in the list.
+        Assert.All(Blocks.Ammunition, entry => Assert.Contains(entry.Item, CarryLimits.Bags.Select(bag => bag.Item)));
     }
 
     [Fact]

@@ -13,7 +13,10 @@ internal static class ScreenExamples
     public const string Look = $"res://{OwnScreens.Folder}/look.tres";
 
     /// <summary>The type variation of a Label that is a heading.</summary>
-    const string Title = "Title";
+    const string Title = GameLook.Heading;
+
+    /// <summary>What a window hears while it is open: what Longshot calls it, a controller's button for it, and what it does.</summary>
+    internal static readonly IReadOnlyList<(string Action, string Letter, string Words)> WindowKeys = [("confirm", "A", "Select"), ("back", "B", "Back")];
 
     static readonly Color Ink = new("f4ecdc"), Card = new("2a1c10e0"), Dark = new("120c06d0"), Line = new("8a765a"), Gold = new("d8b25c");
 
@@ -127,6 +130,17 @@ internal static class ScreenExamples
         var choices = In(rows, "Choices", new HBoxContainer { Alignment = BoxContainer.AlignmentMode.Center });
         foreach (string choice in new[] { "Yes", "No" })
             In(choices, choice, new Godot.Button { Text = choice, CustomMinimumSize = new Vector2(120, 0) }).SetMeta(ScreenMeta.Closes, true);
+        var keys = In(root, "Keys", new HBoxContainer { GrowHorizontal = Control.GrowDirection.Begin, GrowVertical = Control.GrowDirection.Begin, MouseFilter = Control.MouseFilterEnum.Ignore });
+        (keys.AnchorLeft, keys.AnchorTop, keys.AnchorRight, keys.AnchorBottom) = (1, 1, 1, 1);
+        (keys.OffsetLeft, keys.OffsetTop, keys.OffsetRight, keys.OffsetBottom) = (-32, -18, -32, -18);
+        keys.AddThemeConstantOverride("separation", 28);
+        foreach (var (action, letter, words) in WindowKeys)
+        {
+            var pair = In(keys, $"{words} row", new HBoxContainer { MouseFilter = Control.MouseFilterEnum.Ignore });
+            pair.AddThemeConstantOverride("separation", 8);
+            In(pair, words, new Godot.Label { Text = words });
+            In(pair, $"{words} button", new Godot.Label { Text = letter }).SetMeta(ScreenMeta.Button, action);
+        }
         Moves(root, middle);
         return root;
     }

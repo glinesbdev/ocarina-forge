@@ -19,7 +19,9 @@ public static class CutLive
     [
         ("rupees", "Link's rupees", "now?.rupees ?? 0"), ("hearts", "Link's hearts, whole ones", "(now?.life ?? 0) / 4"),
         ("maxHearts", "Link's most hearts", "(now?.maxLife ?? 0) / 4"),
+        ("maxRupees", "How many rupees Link's wallet holds", "now?.maxRupees ?? 0"),
         ("magic", "Link's magic points", "flags.has(\"PlayerStatus.MP\") ? flags.get(\"PlayerStatus.MP\") : 0"),
+        ("maxMagic", "Link's most magic points", "flags.has(\"PlayerStatus.MPMax\") ? flags.get(\"PlayerStatus.MPMax\") : 0"),
     ];
 
     static readonly Regex Hole = new(@"\{(\w+)\}", RegexOptions.Compiled);

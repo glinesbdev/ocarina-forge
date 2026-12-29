@@ -48,6 +48,10 @@ public sealed class OwnScreenEditorTests : IDisposable
         Assert.Equal(("Snow_Seen", "state:menu"), (OwnScreens.All(screens["Purse"].Root).First(node => node.Name == "Clock").While, OwnScreens.All(screens["Purse"].Root).First(node => node.Name == "Clock").Unless));
         Assert.Equal([GameDoing.Play, GameDoing.Menu, GameDoing.Loading], screens["Purse"].There!);
         Assert.All(["Ask", "Notes", "Layout", "Tag"], name => Assert.Null(screens[name].There));
+        // Half its width and 12 on, twice as large, and half as large again with all that from its corner; it comes from where it is without the 12.
+        var moved = OwnScreens.All(screens["Layout"].Root).First(node => node.Name == "Moved");
+        Assert.Equal((78f, 10f, 3f, -18f, 0f), (moved.Moved![0], moved.Moved[1], moved.Zoom!.Value, moved.Enter!.X![0], moved.Enter.X[1]));
+        Assert.Equal([160f, 50f], OwnScreens.All(screens["Layout"].Root).First(node => node.Name == "most of all").Most!);
 
         // As one that was changed outside the editor: the export looks again, and sees the same.
         string kept = File.ReadAllText(OwnScreens.Path(Project));
@@ -68,6 +72,8 @@ public sealed class OwnScreenEditorTests : IDisposable
         Assert.Contains("(yours: Ask, Layout)", said);
         Assert.Contains("\"Odd\" is in the game without its rotation", said);
         Assert.Contains("its animation \"exit\", the track Odd:modulate: only a screen's topmost node moves as it goes", said);
+        Assert.Contains("its scale, which is not the same across and down: change its size instead", said);
+        Assert.Contains("its animation \"enter\", the track Odd:offset_transform_position: the node's offset transform is not enabled", said);
         Assert.Contains("its animation \"wobble\": only \"enter\" and \"exit\" are played", said);
         Assert.Contains("\"Tick\" is not in the game, with all that is in it: Forge carries no CheckBox over", said);
         Assert.Contains("\"Taken\" is in the game without its picture: it was taken from your game", said);
@@ -105,7 +111,7 @@ public sealed class OwnScreenEditorTests : IDisposable
 
     /// <summary>
     /// Every screen that looks like one of the game's: made with the dialog, kept with nothing left out, and shown by Longshot with
-    /// nothing wrong. The dump has hardly a picture and no font, so this is as it is for a game that lacks them too.
+    /// nothing wrong. The dump has hardly a picture and no font but two made up for numbers, so this is as it is for a game that lacks them too.
     /// </summary>
     [GodotFact]
     public async Task EveryLookOfTheGamesIsMadeAndShown()
@@ -114,9 +120,13 @@ public sealed class OwnScreenEditorTests : IDisposable
         SyntheticActors.Write(dump);
         SyntheticItems.Write(dump);
         SyntheticIcons.Write(dump);
+        SyntheticFonts.WriteNumbers(dump);
         var log = new System.Collections.Concurrent.ConcurrentQueue<string>();
         Assert.True(GodotRun.Build(dump, Project, [SyntheticItems.Bank], log.Enqueue) == 0, string.Join(Environment.NewLine, log));
         ModOverlay.Create(Project);
+        // (a square for the two pictures an earlier Forge had the light round a button of)
+        Directory.CreateDirectory(Path.Combine(Project, "textures", "icons", "frames"));
+        foreach (string light in new[] { "Glow", "Line" }) File.Copy(Path.Combine(Project, "forge-icon.png"), Path.Combine(Project, "textures", "icons", "frames", $"CmnBtnCursor{light}_00.png"));
         string shell = Path.Combine(Project, "project.godot");
         const string forge = "\"res://addons/ocarina_forge/plugin.cfg\"";
         File.WriteAllText(shell, File.ReadAllText(shell).Replace(forge, forge + ", \"res://addons/screen_check/plugin.cfg\""));
@@ -128,9 +138,15 @@ public sealed class OwnScreenEditorTests : IDisposable
         Assert.Equal([(OwnScreens.Hud, 15), (OwnScreens.Label, 3), (OwnScreens.Page, 3), (OwnScreens.Window, 7)], made.GroupBy(screen => screen.Kind).Select(group => (group.Key, group.Count())).Order());
         Assert.Equal(["it is over no one yet. Choose an actor for it on the topmost node."], made.SelectMany(OwnScreens.Problems).Distinct());
         Assert.Single(made, screen => screen is { ByTaking: true, ByRule: true, Stays: 4 });
-        Assert.Contains(made, screen => OwnScreens.All(screen.Root).Any(node => node.Prompt == "confirm"));
+        // Every window says what it hears: the keys the game's A and B are on do nothing in one.
+        Assert.All(made.Where(screen => screen.Kind == OwnScreens.Window), screen => Assert.Equal(["confirm", "back"], OwnScreens.All(screen.Root).Select(node => node.Prompt).OfType<string>().TakeLast(2)));
         // (the sample that stands for a value in Godot is not what the game shows)
         Assert.Contains(made, screen => OwnScreens.All(screen.Root).Any(node => node.Text?.Text == "{rupees}"));
+        // What was taken: how many he has in the game's letters, and of how many only where something limits it.
+        var taken = OwnScreens.All(made.Single(screen => screen.ByTaking).Root).ToList();
+        Assert.Equal([("-{taken}", GameFonts.Number), ("{left}", GameFonts.Number), ("/", GameFonts.Number), ("{total}", GameFonts.Number)], taken.Where(node => node.Text is not null).Select(node => (node.Text!.Text, node.Text.Numbers ?? "")));
+        Assert.Equal("total > 0", Assert.Single(taken, node => node.While is not null).While);
+        Assert.Contains(made, screen => OwnScreens.All(screen.Root).Any(node => node.Text is { Text: "{item:Item_Bomb}", Numbers: GameFonts.NumberDeco }));
 
         if (Environment.GetEnvironmentVariable("LONGSHOT_BUILDER") is not { Length: > 0 }) return;
         var names = made.Where(screen => screen.Kind is OwnScreens.Hud or OwnScreens.Window).Select(screen => screen.Name).ToList();
@@ -448,9 +464,27 @@ public sealed class OwnScreenEditorTests : IDisposable
         	add(root, "Made", made, root)
         	at(made, 900, 120, 150, 60)
 
+        	# The most a node is: less than the least it asks for, and in a row its room is no more than that.
+        	var most = at(add(root, "Most", HBoxContainer.new(), root), 560, 560, 500, 70)
+        	button(most, "most across", root, E | F).custom_maximum_size = Vector2(150, -1)
+        	button(most, "most down", root, E | F).custom_maximum_size = Vector2(-1, 45)
+        	var free = at(button(root, "most of all", root), 560, 640, 200, 60)
+        	free.custom_maximum_size = Vector2(160, 50)
+        	free.grow_horizontal = Control.GROW_DIRECTION_BOTH
+        	free.grow_vertical = Control.GROW_DIRECTION_BOTH
+
+        	# Drawn elsewhere and larger, with its place as it was.
+        	var moved = at(add(root, "Moved", ColorRect.new(), root), 1100, 420, 60, 40)
+        	moved.scale = Vector2(1.5, 1.5)
+        	moved.offset_transform_enabled = true
+        	moved.offset_transform_position = Vector2(12, 0)
+        	moved.offset_transform_position_ratio = Vector2(0.5, 0)
+        	moved.offset_transform_scale = Vector2(2, 2)
+
         	# What is not carried over is said, and nothing else is moved by it.
         	var odd = at(add(root, "Odd", ColorRect.new(), root), 1100, 500, 50, 50)
         	odd.rotation = 0.2
+        	odd.scale = Vector2(1, 2)
         	at(add(root, "Tick", CheckBox.new(), root), 1100, 600, 100, 30)
         	var shown = add(root, "Shown", TextureRect.new(), root)
         	shown.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
@@ -462,6 +496,13 @@ public sealed class OwnScreenEditorTests : IDisposable
         		at(add(root, name, TextureRect.new(), root), 1000, 240, 64, 32).expand_mode = TextureRect.EXPAND_IGNORE_SIZE
         	add(root, "Shut", ColorRect.new(), root).visible = false
         	var library = AnimationLibrary.new()
+        	var comes = Animation.new()
+        	for name in ["Moved", "Odd"]:
+        		var track = comes.add_track(Animation.TYPE_VALUE)
+        		comes.track_set_path(track, "%s:offset_transform_position" % name)
+        		comes.track_insert_key(track, 0.0, Vector2.ZERO)
+        		comes.track_insert_key(track, 0.2, Vector2(12, 0))
+        	library.add_animation("enter", comes)
         	for item in ["exit", "wobble"]:
         		var animation = Animation.new()
         		var track = animation.add_track(Animation.TYPE_VALUE)
@@ -667,7 +708,60 @@ public sealed class OwnScreenEditorTests : IDisposable
         	var theme = load("res://ui/game.tres")
         	for type in [["TalkBox", "PanelContainer"], ["ChoiceButton", "Button"], ["PlaceName", "Label"], ["CurlLine", "HSeparator"], ["LifeBar", "ProgressBar"]]:
         		same(String(theme.get_type_variation_base(type[0])), type[1], "what %s is for" % type[0])
+        	# The light round the button that is chosen, with the keys or with the mouse: a line outside it, and nothing on its words.
+        	lit(theme, "Button")
+        	var light = theme.get_stylebox("focus", "Button").Layers
+        	expect("the mouse does not light a button", theme.get_stylebox("hover", "Button").Layers.slice(-1) == light)
+        	await older(theme)
         	print("FILES the end")
+
+        func lit(theme, type):
+        	var layers = theme.get_stylebox("focus", type).Layers
+        	expect("the light of %s covers it" % type, layers.size() == 1 and layers[0].Box is StyleBoxFlat and not layers[0].Box.draw_center and layers[0].OffsetLeft <= -4)
+
+        # A theme an earlier Forge made, whose light covered the words. It is put right with the next screen, but for what was changed by hand.
+        func older(theme):
+        	for type in ["Button", "ChoiceButton"]:
+        		var face = theme.get_stylebox("normal", type).Layers
+        		theme.get_stylebox("hover", type).Layers = face
+        		theme.get_stylebox("pressed", type).Layers = theme.get_stylebox("pressed", type).Layers.slice(0, face.size() + 1)
+        	var layers = theme.get_stylebox("focus", "Button").Layers.slice(0, 0)
+        	for name in ["Glow", "Line"]:
+        		var box = StyleBoxTexture.new()
+        		box.texture = load("res://textures/icons/frames/CmnBtnCursor%s_00.png" % name)
+        		if name == "Glow":
+        			box.modulate_color = Color(1, 0.96, 0.81, 0.5)
+        		var layer = load("res://addons/ocarina_forge/StyleBoxLayer.cs").new()
+        		layer.Box = box
+        		layer.Scale = 0.4
+        		for side in ["OffsetLeft", "OffsetTop"]:
+        			layer.set(side, -10.0)
+        		for side in ["OffsetRight", "OffsetBottom"]:
+        			layer.set(side, 10.0)
+        		layers.append(layer)
+        	theme.get_stylebox("focus", "Button").Layers = layers
+        	var mine = StyleBoxFlat.new()
+        	mine.bg_color = Color.RED
+        	theme.set_stylebox("hover", "ChoiceButton", mine)
+        	theme.set_color("font_color", "Button", Color.RED)
+        	theme.remove_type("Title")
+        	# (its numbers had the letters of the other texts, and one of them has another size now)
+        	for item in [["NumberText", 28], ["LessText", 50]]:
+        		theme.clear_font("font", item[0])
+        		theme.set_font_size("font_size", item[0], item[1])
+        	theme.remove_meta("_forge_look")
+        	same(ResourceSaver.save(theme, "res://ui/game.tres"), OK, "the older theme is written")
+        	await make("Later", 1, "The game's: a question of the game")
+        	var now = ResourceLoader.load("res://ui/game.tres", "", ResourceLoader.CACHE_MODE_IGNORE_DEEP)
+        	lit(now, "Button")
+        	expect("the mouse does not light a button of an older theme", now.get_stylebox("hover", "Button").Layers.size() == now.get_stylebox("normal", "Button").Layers.size() + 1)
+        	expect("a button that is pressed is not lit", now.get_stylebox("pressed", "Button").Layers.size() == now.get_stylebox("normal", "Button").Layers.size() + 2)
+        	var kept = now.get_stylebox("hover", "ChoiceButton")
+        	expect("what was changed by hand is lost", kept is StyleBoxFlat and kept.bg_color == Color.RED and now.get_color("font_color", "Button") == Color.RED)
+        	same(String(now.get_type_variation_base("Title")), "Label", "the heading that was not in it")
+        	var letters = "res://textures/fonts/NinDev-Number.otf"
+        	expect("the numbers do not have the game's letters", now.has_font("font", "NumberText") and now.get_font("font", "NumberText").resource_path == letters and now.get_font_size("font_size", "NumberText") == 30)
+        	expect("the number that was changed by hand has another look", not now.has_font("font", "LessText") and now.get_font_size("font_size", "LessText") == 50)
 
         # The rows of a screen that shows what was taken.
         func takes(root):
@@ -675,7 +769,7 @@ public sealed class OwnScreenEditorTests : IDisposable
         	same(value("Screen", "shown"), "When a rule takes something", "when it is shown")
         	same(value("Screen", "stays"), 2.5, "how long it stays")
         	await edit("Screen", "stays", 4.0)
-        	expect("nothing says that it was not seen in the game", noted("Screen", "not seen in the game yet"))
+        	expect("it is said that it was not seen in the game", not noted("Screen", "not seen in the game yet"))
         	await edit("Screen", "shown", "When a rule shows it")
         	expect("it still has how long it stays", row("Screen", "stays") == null)
         	var picture = null

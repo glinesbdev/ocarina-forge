@@ -488,8 +488,8 @@ public sealed class GameBlocksTests : IDisposable
             When("map", "test-field", Say("counter")) with { And = [new("flag", "Try_Counter", "ge", "3")] },
             When("map", "", Say("in shop")) with { And = [new("map", "", "eq", "test-shop")] },
             When("map", "test-field", Say("grown")) with { And = [new("age", "", "eq", "adult")] },
-            When("map", "test-field", Say("rich")) with { And = [new("rupees", "", "gt", "10"), new("magic", "", "ge", "100"), new("max-hearts", "", "eq", "3")] },
-            When("map", "test-field", Say("armed")) with { And = [new("item", "Item_Bomb", "ge", "5")] },
+            When("map", "test-field", Say("rich")) with { And = [new("rupees", "", "gt", "10"), new("magic", "", "ge", "100"), new("max-hearts", "", "eq", "3"), new("max-rupees", "", "eq", "99"), new("max-magic", "", "eq", "480")] },
+            When("map", "test-field", Say("armed")) with { And = [new("item", "Item_Bomb", "ge", "5"), new("item-most", "Item_Bomb", "eq", "30"), new("item-most", "Item_DekuNut", "eq", "0")] },
             When("item", "Item_Bomb", Say("got {count} {item}")),
             When("map", "test-shop", new BlockAction("set-flag", Name: "Try_Counter", Number: "2"), new BlockAction("take-item", Name: "Item_Bomb", Number: "2"),
                 Link("rupees", "20", "add"), Link("hearts", "1", "sub")),
@@ -510,7 +510,8 @@ public sealed class GameBlocksTests : IDisposable
             export default {
               "conditions and changes": { fake: true, run: async (game, assert) => {
                 await game.start();
-                game.setFlag("Try_Switch", 0, { kind: "bool" }).setFlag("Try_Counter", 0, { kind: "int" }).setFlag("PlayerStatus.MP", 50, { kind: "int" });
+                game.setFlag("Try_Switch", 0, { kind: "bool" }).setFlag("Try_Counter", 0, { kind: "int" }).setFlag("PlayerStatus.MP", 50, { kind: "int" })
+                  .setFlag("PlayerStatus.MPMax", 480, { kind: "int" }).setFlag("PouchContentMaxNum.Bomb", 30, { kind: "int" });
                 game.setPlayer({ life: 12, maxLife: 12, rupees: 5, maxRupees: 99 });
                 assert.equal(await enter(game, "test-field", { age: "child" }), "");
                 game.setFlag("Try_Switch", 1, { kind: "bool" }).setFlag("Try_Counter", 3, { kind: "int" }).setFlag("PlayerStatus.MP", 100, { kind: "int" });

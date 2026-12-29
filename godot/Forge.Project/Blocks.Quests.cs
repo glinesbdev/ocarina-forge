@@ -122,6 +122,9 @@ public static partial class Blocks
             return text;
         });
         foreach (var test in Tests(row.And).Where(test => test.Subject == "quest" && QuestBlocks.NeedsStep(test.Op))) Quest(test.Arg, test.Value.Trim());
+        foreach (string item in Tests(row.And).Where(test => test.Subject == "item-most" && InputOf(test.Arg) is null).Select(test => test.Arg.Trim()))
+            if (IsOwn(item, out string own) ? project.ItemFaces?.Value.TryGetValue(own, out var face) == true && !CarryLimits.Has(face.From) : ActorName.IsMatch(item) && !CarryLimits.Has(item))
+                problems.Add($"nothing limits how many {(own.Length > 0 ? own : item)} Link can carry: it is always 0.");
         foreach (var action in row.Then.Where(action => action.Kind == "quest")) Quest(action.Name, action.Text.Trim());
         foreach (var input in row.AllInputs)
             foreach (var use in UsesOf(row, input.Name, rows))

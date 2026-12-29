@@ -54,6 +54,7 @@ public static class ModScripts
         new("ui.pausemenu", "Can add pages and buttons to the game's pause menu"),
         new("ui.settings", "Can show its own page in the Mods tab"),
         new("map.draw", "Can draw its own markers on the map and the minimap, and show or hide the game's own map icons"),
+        new("romfs.read", "Can read the game's own files on this PC (never with the network)"),
     ];
 
     public static string Path(string projectDir) => System.IO.Path.Combine(ModOverlay.Path(projectDir), Folder);
@@ -248,6 +249,7 @@ public static class ModScripts
         ("longshot/audio", ["audio"], []),
         ("longshot/navi", [], [(@"\bsay\s*\(", "navi")]),
         ("longshot/gfx", ["gfx.world"], []),
+        ("longshot/romfs", ["romfs.read"], []),
     ];
 
     /// <summary>

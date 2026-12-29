@@ -59,7 +59,8 @@ public static partial class Blocks
         BlockCondition Test(BlockCondition item)
         {
             if (item.IsGroup) return item with { Items = [.. item.Children.Select(Test)] };
-            string arg = item.Subject is "flag" or "item" or "world" or "quest" or "screen" ? change(item.Arg, new InputUse(item.Subject)) : item.Arg;
+            string arg = item.Subject is "flag" or "item" or "world" or "quest" or "screen" ? change(item.Arg, new InputUse(item.Subject))
+                : item.Subject == "item-most" ? change(item.Arg, new InputUse("item")) : item.Arg;
             if (item.Subject == "defeated") return item with { Arg = EachName(item.Arg, name => change(name, new InputUse("actor", Several))) };
             if (item.Subject is "map" or "age" or "doing" or "cutscene" or "area") return item with { Value = change(item.Value, new InputUse(item.Subject)) };
             if (item.Subject is "event.source" or "event.owner") return item with { Value = change(item.Value, new InputUse("actor")) };
@@ -358,7 +359,7 @@ public static partial class Blocks
 
     static EventField? EventHole(string kind, string hole) => BlockEvents.For(kind).Fields.FirstOrDefault(field => field.Hole == hole);
 
-    static bool LiveNumber(string kind, string hole) => EventHole(kind, hole)?.Number ?? hole is "hearts" or "maxHearts" or "rupees" or "magic" or "timeOfDay";
+    static bool LiveNumber(string kind, string hole) => EventHole(kind, hole)?.Number ?? hole is "hearts" or "maxHearts" or "rupees" or "maxRupees" or "magic" or "maxMagic" or "timeOfDay";
 
     /// <summary>Whether a live number counts life points, 4 to one of Link's hearts.</summary>
     static bool LifePoints(string kind, string hole) => EventHole(kind, hole) is not null && hole is "amount" or "life";

@@ -11,10 +11,24 @@ namespace OcarinaForge.Generated;
 /// </summary>
 internal static class GameLook
 {
-    /// <summary>It is made with the first screen that has it, and is the author's from then on: a newer Forge only adds what is not in it.</summary>
+    /// <summary>
+    /// It is made with the first screen that has it, and is the author's from then on: a newer Forge adds what is not in it, and puts
+    /// right what it had wrong itself where that is still as it made it (<see cref="Right"/>).
+    /// </summary>
     public const string File = $"res://{OwnScreens.Folder}/game.tres";
 
     const string Drawings = "res://addons/ocarina_forge/ui";
+
+    /// <summary>Which edition of the look a theme was last brought to, on the theme. One without it is of the first.</summary>
+    const string EditionMeta = "_forge_look";
+
+    /// <summary>The second had another light round what is chosen, the third the game's own letters for its numbers, which the project may not have got yet.</summary>
+    const int Edition = 3, Lit = 2;
+
+    static int Of(Theme theme) => theme.GetMeta(EditionMeta, 1).AsInt32();
+
+    /// <summary>The edition the project has the pieces for.</summary>
+    static int Within => GameFonts.Numbers.All(name => Face(name) is not null) ? Edition : Lit;
 
     /// <summary>The game's layouts are three times as large as the view a screen is laid out in, and so are the pictures.</summary>
     const float Third = 1 / 3f;
@@ -28,8 +42,10 @@ internal static class GameLook
     public const string ChoiceButton = "ChoiceButton", ListRow = "ListRow", ItemSquare = "ItemSquare";
 
     // Texts.
+    /// <summary>What <see cref="ScreenExamples"/>' own theme has for a heading, so that a screen which changes to this one keeps it.</summary>
+    public const string Heading = "Title";
     public const string PlaceName = "PlaceName", TitleText = "TitleText", NameText = "NameText", SectionTitle = "SectionTitle", TalkText = "TalkText", SmallText = "SmallText", DimText = "DimText",
-        NumberText = "NumberText", TotalText = "TotalText", MoreText = "MoreText", LessText = "LessText", KeyCap = "KeyCap", PlateText = "PlateText", GameOverText = "GameOverText";
+        NumberText = "NumberText", CountText = "CountText", TotalText = "TotalText", MoreText = "MoreText", LessText = "LessText", KeyCap = "KeyCap", PlateText = "PlateText", GameOverText = "GameOverText";
 
     // Lines and bars.
     public const string HeadingLine = "HeadingLine", KnotLine = "KnotLine", CurlLine = "CurlLine", MagicBar = "MagicBar", LifeBar = "LifeBar";
@@ -44,8 +60,8 @@ internal static class GameLook
         (TimerBar, "PanelContainer", "the time of a minigame"), (QuestNotice, "PanelContainer", "a new quest"), (Balloon, "PanelContainer", "what someone says in passing"),
         (PlaceFrame, "PanelContainer", "the corners round the name of a large place"), (HudSquare, "PanelContainer", "an item in play"),
         (ChoiceButton, "Button", "an answer in a conversation"), (ListRow, "Button", "a row of a list in the menu"), (ItemSquare, "Button", "a square of the page of items"),
-        (PlaceName, "Label", "the name of a place Link comes to"), (TitleText, "Label", "a heading of the menu"), (NameText, "Label", "the name of a ware or an enemy"), (SectionTitle, "Label", "a heading in a text"),
-        (TalkText, "Label", "a conversation"), (SmallText, "Label", "what a button does"), (DimText, "Label", "what matters less"), (NumberText, "Label", "a number"), (TotalText, "Label", "how many there may be"),
+        (PlaceName, "Label", "the name of a place Link comes to"), (Heading, "Label", "the heading of a screen, by the name the simple ones have for it"), (TitleText, "Label", "a heading of the menu"), (NameText, "Label", "the name of a ware or an enemy"), (SectionTitle, "Label", "a heading in a text"),
+        (TalkText, "Label", "a conversation"), (SmallText, "Label", "what a button does"), (DimText, "Label", "what matters less"), (NumberText, "Label", "a number"), (CountText, "Label", "how many of an item there are, on its square"), (TotalText, "Label", "how many there may be"),
         (MoreText, "Label", "how many more there are"), (LessText, "Label", "how many fewer there are"), (KeyCap, "Label", "a button of the controller"), (PlateText, "Label", "a text on a light plate"),
         (GameOverText, "Label", "the end of the game"),
         (HeadingLine, "HSeparator", "the line below a heading"), (KnotLine, "HSeparator", "a line with a knot in it"), (CurlLine, "HSeparator", "the line below the name of a place"),
@@ -66,11 +82,25 @@ internal static class GameLook
         bool there = ResourceLoader.Exists(File);
         // (loaded and not the one that was made, so that a scene names the file and does not have a copy)
         var theme = there ? ResourceLoader.Load<Theme>(File) ?? throw new InvalidOperationException($"{File} cannot be read.") : new Theme();
-        if (!Add(theme, !there) && there) return theme;
+        if (there && !Readable() || !(Add(theme, !there) | Right(theme)) && there) return theme;
         var done = ResourceSaver.Save(theme, File);
         if (done != Error.Ok) throw new InvalidOperationException($"{File} could not be written: {done}.");
         return there ? theme : ResourceLoader.Load<Theme>(File);
     }
+
+    /// <summary>Brings the theme of a project that has one up to this Forge's look.</summary>
+    /// <returns>What was changed, in words, or null when it was as it is to be.</returns>
+    /// <exception cref="InvalidOperationException">It could not be read or written.</exception>
+    public static string? Renew()
+    {
+        if (!ResourceLoader.Exists(File) || !Readable() || ResourceLoader.Load<Theme>(File) is not { } theme || Of(theme) is var was && was >= Within) return null;
+        Load();
+        string[] said = [.. was < Lit ? ["the button that is chosen has the game's white line round it, with its words clear"] : Array.Empty<string>(), .. Within == Edition ? ["numbers have the game's own letters for them"] : Array.Empty<string>()];
+        return $"{File} has the look of this Forge now: {string.Join(", and ", said)}. What you changed in it is as it was.";
+    }
+
+    /// <summary>Whether everything the theme names can be read. One with a picture that Godot has not imported yet would be written without it.</summary>
+    static bool Readable() => ResourceLoader.GetDependencies(File).Select(needs => needs.Split("::")[^1]).All(path => ResourceLoader.Exists(path) && ResourceLoader.Load(path) is not null);
 
     // ---- pieces ----
 
@@ -144,13 +174,66 @@ internal static class GameLook
 
     static StyleBox Layers(params StyleBoxLayer?[] layers) => new StyleBoxLayers { Layers = [.. layers.OfType<StyleBoxLayer>()] };
 
+    /// <summary>
+    /// The light round what is chosen in the game's menus: a white line against the outside of the button, and a soft blue one beyond
+    /// it. (The game's own pictures of it, <c>CmnBtnCursorLine_00</c> and <c>CmnBtnCursorGlow_00</c>, are solid in the middle, since
+    /// the game cuts the line out of them. Drawn as they are, they cover the button and its words.)
+    /// </summary>
+    /// <param name="face">How far in from its sides the button's own face begins.</param>
+    static StyleBoxLayer?[] Light(float face = 0) => [In(Glow(Flat(null, White, 4), new Color("6882ff", 0.55f), 7), face - 4, 1)];
+
     // ---- the theme ----
+
+    /// <summary>
+    /// Puts right what an earlier edition had wrong, once, and only where it is as Forge made it. True when the theme was of one.
+    /// The first had a light that covers the words of the button it is round, and none for the one the mouse is over, and both that
+    /// and the second had the letters of the other texts for numbers.
+    /// </summary>
+    static bool Right(Theme theme)
+    {
+        int was = Of(theme), now = Within;
+        if (was >= now) return false;
+        if (was < Lit) Relight(theme);
+        if (now == Edition)
+            foreach (var (name, size) in new[] { (NumberText, 28), (CountText, 36), (TotalText, 19), (MoreText, 22), (LessText, 22) })
+            {
+                if (!theme.HasFontSize("font_size", name) || theme.GetFontSize("font_size", name) != size || theme.HasFont("font", name) && theme.GetFont("font", name) != Face(GameFonts.Strong)) continue;
+                var (face, own, _) = Letters(name);
+                theme.SetFont("font", name, Face(face));
+                theme.SetFontSize("font_size", name, own);
+            }
+        theme.SetMeta(EditionMeta, now);
+        return true;
+    }
+
+    static void Relight(Theme theme)
+    {
+        foreach (string name in new[] { "Button", ChoiceButton, ListRow, ItemSquare })
+        {
+            if (theme.HasStylebox("focus", name) && Covers(theme.GetStylebox("focus", name))) theme.SetStylebox("focus", name, Layers(Light()));
+            // (what the author made the light of a button is the light of it under the mouse too)
+            if (Held("normal") is not { } face || Held("focus") is not { } light) continue;
+            if (Held("hover") is { } hover && hover.SequenceEqual(face)) Put("hover", [.. hover, .. light]);
+            if (Held("pressed") is { } pressed && pressed.Count == face.Count + 1 && pressed.Take(face.Count).SequenceEqual(face)) Put("pressed", [.. pressed, .. light]);
+
+            List<StyleBoxLayer>? Held(string state) => theme.HasStylebox(state, name) && theme.GetStylebox(state, name) is StyleBoxLayers box ? [.. box.Layers] : null;
+            void Put(string state, List<StyleBoxLayer> layers) => ((StyleBoxLayers)theme.GetStylebox(state, name)).Layers = [.. layers];
+        }
+
+        static bool Covers(StyleBox light) => light is StyleBoxLayers { Layers: [{ } glow, { } line] } && Was(glow, "CmnBtnCursorGlow_00", new Color(1, 0.96f, 0.81f, 0.5f)) && Was(line, "CmnBtnCursorLine_00", White);
+        static bool Was(StyleBoxLayer layer, string picture, Color tint) => layer.Box is StyleBoxTexture { Texture: { } texture } box && texture.ResourcePath.GetFile() == $"{picture}.png" && box.ModulateColor.IsEqualApprox(tint)
+            && Mathf.IsEqualApprox(layer.Scale, 0.4f) && Mathf.IsEqualApprox(layer.OffsetLeft, -10);
+    }
 
     /// <summary>Puts in what is not there. True when anything was.</summary>
     static bool Add(Theme theme, bool whole)
     {
         bool added = whole;
-        if (whole) Menus(theme);
+        if (whole)
+        {
+            Menus(theme);
+            theme.SetMeta(EditionMeta, Within);
+        }
         var there = theme.GetTypeList().ToHashSet();
         foreach (var (name, node, _) in All)
         {
@@ -274,9 +357,7 @@ internal static class GameLook
                 break;
             default: // (ItemSquare)
                 Buttons(theme, name, [In(Flat(new Color("171009")), 5, 1), In(Nine(Picture(GameIcons.Frames, "ValidItemBase_00"), new Color("3b2c1d")), 5, 1),
-                    In(Nine(Picture(GameIcons.Frames, "ValidItemBase_01"), new Color("9a8262")), 2, 1) ?? In(Flat(null, new Color("9a8262"), 1), 3, 1)], 12, 12,
-                    [In(Nine(Picture(GameIcons.Frames, "SelectItemBaseGlow_00"), new Color("ffe2a8")), -8, 1) ?? Layer(Glow(Flat(null, new Color("ffe2a8"), 2), new Color(1, 0.89f, 0.66f, 0.5f), 8), 1),
-                     In(Nine(Picture(GameIcons.Frames, "ValidItemBase_01"), White), 2, 1)]);
+                    In(Nine(Picture(GameIcons.Frames, "ValidItemBase_01"), new Color("9a8262")), 2, 1) ?? In(Flat(null, new Color("9a8262"), 1), 3, 1)], 12, 12, Light(5));
                 break;
         }
 
@@ -291,30 +372,38 @@ internal static class GameLook
     }
 
     /// <summary>The five looks of a button.</summary>
-    /// <param name="focus">What is drawn over it while it is chosen. The game's own light round a button of its menus when there is none.</param>
+    /// <param name="focus">What is drawn over it while it is chosen, with the keys or with the mouse (which Longshot shows as two looks, never both at once). The light of the game's menus when there is none.</param>
     static void Buttons(Theme theme, string name, StyleBoxLayer?[] face, float across, float down, StyleBoxLayer?[]? focus = null)
     {
-        focus ??= [In(All4(Picture(GameIcons.Frames, "CmnBtnCursorGlow_00"), new Color(1, 0.96f, 0.81f, 0.5f), 60), -10, 0.4f), In(All4(Picture(GameIcons.Frames, "CmnBtnCursorLine_00"), White, 60), -10, 0.4f) ?? Layer(Glow(Flat(null, Ink, 2), new Color(Ink, 0.4f), 6), 1)];
+        focus ??= Light();
         var over = Layer(Flat(new Color(White, 0.07f)), 1);
         theme.SetStylebox("normal", name, Pad(Layers(face), across, down));
-        theme.SetStylebox("hover", name, Pad(Layers(face), across, down));
-        theme.SetStylebox("pressed", name, Pad(Layers([.. face, name == ChoiceButton ? In(Flat(new Color(White, 0.1f), null, 0, 28), 4, 1) : over]), across, down));
+        theme.SetStylebox("hover", name, Pad(Layers([.. face, .. focus]), across, down));
+        theme.SetStylebox("pressed", name, Pad(Layers([.. face, name == ChoiceButton ? In(Flat(new Color(White, 0.1f), null, 0, 28), 4, 1) : over, .. focus]), across, down));
         theme.SetStylebox("disabled", name, Pad(Layers([.. face.OfType<StyleBoxLayer>().Take(1)]), across, down));
         theme.SetStylebox("focus", name, Layers(focus));
         foreach (string colour in new[] { "font_color", "font_hover_color", "font_focus_color", "font_pressed_color", "font_hover_pressed_color" }) theme.SetColor(colour, name, Ink);
         theme.SetColor("font_disabled_color", name, new Color(Dim, 0.6f));
     }
 
-    static void Words(Theme theme, string name)
+    /// <summary>The face, the size and the colour of a text. Numbers have the letters of the other texts, a little smaller, until the project has theirs.</summary>
+    static (string Face, int Size, Color Colour) Letters(string name)
     {
-        var (face, size, colour) = name switch
+        bool own = Within == Edition;
+        return name switch
         {
-            PlaceName => (GameFonts.Title, 47, Ink), TitleText => (GameFonts.Title, 37, Ink), NameText => (GameFonts.Title, 31, Ink), SectionTitle => (GameFonts.Title, 20, Ink),
+            PlaceName => (GameFonts.Title, 47, Ink), Heading => (GameFonts.Title, 31, Ink), TitleText => (GameFonts.Title, 37, Ink), NameText => (GameFonts.Title, 31, Ink), SectionTitle => (GameFonts.Title, 20, Ink),
             TalkText => (GameFonts.Text, 24, White), SmallText => (GameFonts.Text, 16, Ink), DimText => (GameFonts.Text, 18, Dim),
-            // (the game's figures are in a font Longshot has not got for a mod)
-            NumberText => (GameFonts.Strong, 28, Ink), TotalText => (GameFonts.Strong, 19, Dim), MoreText => (GameFonts.Strong, 22, Green), LessText => (GameFonts.Strong, 22, Red),
+            NumberText => own ? (GameFonts.Number, 30, Ink) : (GameFonts.Strong, 28, Ink), TotalText => own ? (GameFonts.Number, 20, Dim) : (GameFonts.Strong, 19, Dim),
+            MoreText => own ? (GameFonts.Number, 24, Green) : (GameFonts.Strong, 22, Green), LessText => own ? (GameFonts.Number, 24, Red) : (GameFonts.Strong, 22, Red),
+            CountText => (own ? GameFonts.NumberDeco : GameFonts.Strong, 36, Ink),
             KeyCap => (GameFonts.Strong, 15, new Color("1c150c")), PlateText => (GameFonts.Title, 17, new Color("2c1f0b")), _ => (GameFonts.Title, 104, new Color("c22312")),
         };
+    }
+
+    static void Words(Theme theme, string name)
+    {
+        var (face, size, colour) = Letters(name);
         if (Face(face) is { } font) theme.SetFont("font", name, font);
         theme.SetFontSize("font_size", name, size);
         theme.SetColor("font_color", name, colour);
