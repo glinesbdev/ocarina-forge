@@ -15,6 +15,8 @@ internal static class ScreenExamples
     /// <summary>The type variation of a Label that is a heading.</summary>
     const string Title = GameLook.Heading;
 
+    const string MovesName = "Moves";
+
     /// <summary>What a window hears while it is open: what Longshot calls it, a controller's button for it, and what it does.</summary>
     internal static readonly IReadOnlyList<(string Action, string Letter, string Words)> WindowKeys = [("confirm", "A", "Select"), ("back", "B", "Back")];
 
@@ -48,6 +50,7 @@ internal static class ScreenExamples
             root.SetMeta(ScreenMeta.Kind, kind);
             // (one that opens by itself for what is taken has said so)
             if (template is { ByRule: true } && !ScreenMeta.On(root, ScreenMeta.ByTaking)) root.SetMeta(ScreenMeta.ByRule, true);
+            ToItsPlace(root);
             Own(root, root);
             using var packed = new PackedScene();
             var done = packed.Pack(root);
@@ -183,9 +186,10 @@ internal static class ScreenExamples
     /// <summary>How the window comes and goes, to change in the Animation panel.</summary>
     /// <param name="inner">What comes from somewhere, a node right in the screen, or null for nothing.</param>
     /// <param name="from">Where it comes from, in px from where it is. As a rule from a little below.</param>
+    /// <remarks>An animation has places and not anchors: until <see cref="ToItsPlace"/> it has how far it moves.</remarks>
     internal static void Moves(Control root, Control? inner, Vector2? from = null, float seconds = 0.2f)
     {
-        var player = In(root, "Moves", new AnimationPlayer());
+        var player = In(root, MovesName, new AnimationPlayer());
         var library = new AnimationLibrary();
         library.AddAnimation(ScreenReader.EnterName, Fade(".", 0, 1, 0.5f, inner, seconds));
         library.AddAnimation(ScreenReader.ExitName, Fade(".", 1, 0, 2, null, 0.2f));
@@ -195,17 +199,8 @@ internal static class ScreenExamples
         {
             var animation = new Animation { Length = length };
             Key(animation, $"{path}:modulate", new Color(1, 1, 1, first), new Color(1, 1, 1, last), ease);
-            if (comes is not null) Key(animation, $"{comes.Name}:position", At(comes) + (from ?? new Vector2(0, 24)), At(comes), ease);
+            if (comes is not null) Key(animation, $"{comes.Name}:position", from ?? new Vector2(0, 24), Vector2.Zero, ease);
             return animation;
-        }
-
-        // (where it is on a screen of the usual size, since an animation has places and not anchors)
-        Vector2 At(Control node)
-        {
-            var needs = node.GetCombinedMinimumSize();
-            float Way(float anchor, float start, float end, float need, Control.GrowDirection grows, float room) => anchor * room + start
-                - Math.Max(0, need - (end - start)) * grows switch { Control.GrowDirection.Begin => 1, Control.GrowDirection.Both => 0.5f, _ => 0 };
-            return new Vector2(Way(node.AnchorLeft, node.OffsetLeft, node.OffsetRight, needs.X, node.GrowHorizontal, 1280), Way(node.AnchorTop, node.OffsetTop, node.OffsetBottom, needs.Y, node.GrowVertical, 720));
         }
 
         static void Key(Animation animation, string path, Variant from, Variant to, float ease)
@@ -214,6 +209,19 @@ internal static class ScreenExamples
             animation.TrackSetPath(track, path);
             animation.TrackInsertKey(track, 0, from, ease);
             animation.TrackInsertKey(track, animation.Length, to);
+        }
+    }
+
+    /// <summary>Has what comes from somewhere end where it is, now that all of the screen is there: Godot puts it where the animation says.</summary>
+    static void ToItsPlace(Control root)
+    {
+        if (root.GetNodeOrNull<AnimationPlayer>(MovesName)?.GetAnimation(ScreenReader.EnterName) is not { } enter) return;
+        for (int track = 0; track < enter.GetTrackCount(); track++)
+        {
+            var path = enter.TrackGetPath(track);
+            if (path.GetConcatenatedSubNames() != "position") continue;
+            var place = ScreenReader.PlaceOf(root, new NodePath(path.GetConcatenatedNames()));
+            for (int key = 0; key < enter.TrackGetKeyCount(track); key++) enter.TrackSetKeyValue(track, key, place + enter.TrackGetKeyValue(track, key).AsVector2());
         }
     }
 

@@ -37,10 +37,13 @@ internal static class ScreenReader
         readonly SubViewport _view = new() { RenderTargetUpdateMode = SubViewport.UpdateMode.Disabled, GuiDisableInput = true, ProcessMode = Node.ProcessModeEnum.Disabled };
         public Node Root { get; }
 
-        public Stage(string scene)
+        public Stage(string scene) : this(Open(scene), scene) { }
+
+        /// <param name="root">The scene, which is the stage's from here on.</param>
+        /// <param name="scene">What it is called where it is said to be wrong.</param>
+        public Stage(Node root, string scene)
         {
-            using var packed = ResourceLoader.Load<PackedScene>(scene, "", ResourceLoader.CacheMode.IgnoreDeep) ?? throw new InvalidOperationException($"{scene} could not be opened.");
-            Root = packed.Instantiate();
+            Root = root;
             _view.Size = Window;
             // (what the project's theme does not say is as in the game, and not as in Godot's editor)
             var usual = new Control { Theme = ThemeDB.GetDefaultTheme(), Size = Window };
@@ -58,6 +61,12 @@ internal static class ScreenReader
             }
             // A text's height is known with its width, which it has from what it is in, and that grows with it.
             for (int pass = 0; pass < 3; pass++) Sort(Root);
+        }
+
+        static Node Open(string scene)
+        {
+            using var packed = ResourceLoader.Load<PackedScene>(scene, "", ResourceLoader.CacheMode.IgnoreDeep) ?? throw new InvalidOperationException($"{scene} could not be opened.");
+            return packed.Instantiate();
         }
 
         static void Sort(Node node)
@@ -96,6 +105,18 @@ internal static class ScreenReader
             ScreenMeta.Text(root, ScreenMeta.Tab), ScreenMeta.Text(root, ScreenMeta.After) is { Length: > 0 } after ? after : "items", ScreenMeta.Text(root, ScreenMeta.Over),
             ScreenMeta.Number(root, ScreenMeta.Above, 1.8), ScreenMeta.Number(root, ScreenMeta.Within, 20), ScreenMeta.On(root, ScreenMeta.Through),
             taking, ScreenMeta.Number(root, ScreenMeta.Stays, OwnScreens.UsualStay));
+    }
+
+    /// <summary>
+    /// Where a node is in a screen that is only being made, on a screen of the usual size. A box grows with what is in it, and has its
+    /// size, and the place that hangs on it, only once it is laid out.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">It could not be laid out.</exception>
+    public static Vector2 PlaceOf(Control root, NodePath node)
+    {
+        // (a copy, so that nothing of being laid out is kept in the one that is made)
+        using var stage = new Stage(root.Duplicate(), root.Name);
+        return stage.Root.GetNode<Control>(node).Position;
     }
 
     /// <summary>What of a node of an open scene the game will not have, as the Inspector says it. Null for one that is not there at all.</summary>

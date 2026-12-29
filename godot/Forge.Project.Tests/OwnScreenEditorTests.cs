@@ -702,8 +702,10 @@ public sealed class OwnScreenEditorTests : IDisposable
         			await make("Made %d" % count, kind, look)
         			var root = EditorInterface.get_edited_scene_root()
         			same(root.theme.resource_path, "res://ui/game.tres", "the theme of " + look)
+        			await stands(root, look)
         			if look == "The game's: what was taken from Link":
         				await takes(root)
+        	same(standing, ["what was taken from Link", "what Link found", "the name of a place", "a new quest", "what Navi tells of an enemy", "what an item is"].map(func(look): return "The game's: " + look), "what comes from somewhere")
         	# The theme is one of Godot's, with a type for each of the game's boxes and texts.
         	var theme = load("res://ui/game.tres")
         	for type in [["TalkBox", "PanelContainer"], ["ChoiceButton", "Button"], ["PlaceName", "Label"], ["CurlLine", "HSeparator"], ["LifeBar", "ProgressBar"]]:
@@ -714,6 +716,23 @@ public sealed class OwnScreenEditorTests : IDisposable
         	expect("the mouse does not light a button", theme.get_stylebox("hover", "Button").Layers.slice(-1) == light)
         	await older(theme)
         	print("FILES the end")
+
+        var standing = []
+
+        # What comes from somewhere ends where it is laid out: Godot puts it where the animation ends, and a save keeps it there.
+        func stands(root, look):
+        	await wait(5)
+        	var enter = root.get_node("Moves").get_animation("enter") if root.has_node("Moves") else null
+        	for track in (enter.get_track_count() if enter else 0):
+        		var path = enter.track_get_path(track)
+        		if path.get_concatenated_subnames() != "position":
+        			continue
+        		standing.append(look)
+        		var node = root.get_node(NodePath(path.get_concatenated_names()))
+        		var first = enter.track_get_key_value(track, 0)
+        		var last = enter.track_get_key_value(track, enter.track_get_key_count(track) - 1)
+        		expect("%s is at %s and its animation ends at %s" % [look, node.position, last], node.position.distance_to(last) < 1.0)
+        		expect("%s comes from %s, which is not near %s" % [look, first, last], first != last and first.distance_to(last) <= 40.0)
 
         func lit(theme, type):
         	var layers = theme.get_stylebox("focus", type).Layers
