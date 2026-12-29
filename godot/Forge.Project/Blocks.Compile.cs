@@ -162,6 +162,7 @@ public static partial class Blocks
             "area" => $"{(item.Op == "ne" ? "!" : "")}areas.isInside({NameCode(value)})",
             "time" => Check("clock()", item.Op, value),
             "world" => $"{(item.Op == "false" ? "!" : "")}worldIs({NameCode(item.Arg)})",
+            "doing" => $"doing() {(item.Op == "ne" ? "!==" : "===")} {NameCode(value)}",
             "age" => $"state().age {(item.Op == "ne" ? "!==" : "===")} {NameCode(value)}",
             "hearts" => CheckCode("stat(\"life\")", item.Op, Quarters(value)),
             "max-hearts" => CheckCode("stat(\"maxLife\")", item.Op, Quarters(value)),
@@ -828,7 +829,7 @@ public static partial class Blocks
             ]);
         }
 
-        help.AddRange(MoreHelpers(done, actions, tested, live));
+        help.AddRange(MoreHelpers(done, actions, tested, live, project));
 
         // (the functions first, then the rules that run them, each in the order of its cards)
         foreach (int i in complete.OrderBy(i => rows[i].When.Kind == "function" ? 0 : 1))

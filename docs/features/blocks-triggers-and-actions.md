@@ -14,13 +14,31 @@
   | **a save has loaded** | Nothing | As play begins; not for a new game |
   | **Link's hearts / magic / rupees change or reach** | An amount, or nothing for any change | As he gets to the amount from above or from below; not for what a save loads with |
   | **Link lifts something** / **throws something** | An actor's file, or nothing for anything | At each one |
+  | **the game goes to** | What the game is doing from then on, from the list, or nothing for any change | As it goes from one to another; see below |
 
   Seconds of play do not go on in a conversation, a cutscene, a menu or a load.
-  What each brings can be tested and written: `{area}`, `{map}`, `{seconds}`, `{times}`, `{time}`, `{song}`, `{played}` (`buttons` or `microphone`), `{save}`, `{level}`, `{before}`, `{way}` (`up` or `down`), `{file}`.
-  Three more conditions: **the trigger area Link is in** is or is not an area, **the time of day** (from 6 to 18 is day: at least 6, and less than 18), and **a world state** is on or off.
+  What each brings can be tested and written: `{area}`, `{map}`, `{seconds}`, `{times}`, `{time}`, `{song}`, `{played}` (`buttons` or `microphone`), `{save}`, `{level}`, `{before}`, `{way}` (`up` or `down`), `{file}`, `{doing}`, `{doingBefore}`.
+  Four more conditions: **what the game is doing** (below), **the trigger area Link is in** is or is not an area, **the time of day** (from 6 to 18 is day: at least 6, and less than 18), and **a world state** is on or off.
   `{timeOfDay}` can stand in any text.
   A name no map has as an area gets a note: the rule never runs until you place one.
   Forge writes `mod/src/areas.generated.ts` when a rule names an area.
+- **Blocks: what the game is doing** (**Preview**).
+  It is one of five: `play` (Link is in play), `menu` (a menu is open, or the game is paused), `scene` (a conversation or a cutscene goes on), `loading`, and `title` (the title screen is there).
+  - **When the game goes to** [one of the five; empty is any change]: once each time.
+    What it did as the mod started is no change.
+    **What the game did before** can be tested, and `{doing}` and `{doingBefore}` write both.
+  - The condition **what the game is doing** is or is not [one of the five], in any rule and function; `{doing}` writes it in any text.
+  - A function's input can hold one, such as `{when}` in the condition's box.
+
+  In a rule for anything but `play`:
+  - Messages, sounds, log lines and screens are there at once.
+  - What changes a flag, Link, an actor or the world waits until Link is in play, and the title screen drops it.
+    A conversation or a cutscene of the mod waits too, but no longer than 10 seconds.
+  - What comes after **wait** counts seconds of play, so it comes once the menu is closed.
+
+  A conversation and a cutscene are one, as Longshot tells no more: of your own, **the conversation open** and **the cutscene playing** say which.
+  The same five say when [a screen of your own](your-own-screens.md#what-the-game-is-doing) is there, and a rule that shows one while it cannot be seen has a note.
+  A damage rule and a load-time change have no such condition: a hit lands in play only, and the other is made before the game starts.
 - **Blocks: some actors are defeated, any or all.**
   **When actors are defeated** has a box for each actor, and says which way it counts:
   - **any of these**: the rule runs each time one of them is defeated.
@@ -91,7 +109,8 @@
     A window that is closed with B tells no rule.
   - The condition **a screen** [one from the list] is shown or is not shown.
   - **show or hide a screen** [one from the list] [show it, for some seconds or, when that is empty, until it is hidden; or hide it].
-    A piece of the HUD or a label that is always there can be hidden and shown again.
+    A piece of the HUD or a label that is there from the start can be hidden and shown again.
+    One that is out of sight for [what the game is doing](your-own-screens.md#what-the-game-is-doing) counts as shown all the same.
     A page is in the + menu and cannot be shown by a rule.
 
   A note on the card says when the mod has no screen of that name, when it is a page that is to be shown, and when no screen has a button of that name.

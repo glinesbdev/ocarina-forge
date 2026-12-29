@@ -23,7 +23,12 @@ public sealed record ScreenText(string Text, float Size, float LineHeight, strin
 /// <param name="Path">The picture's file, or the scene and the node (<c>res://ui/A.tscn::Icon</c>) for one that is in no file.</param>
 /// <param name="Mode">Its stretch mode, as Godot's.</param>
 /// <param name="Item">The game's icon of this item instead, by its name (<c>Item_Bomb</c>).</param>
-public sealed record ScreenPicture(string Path = "", float Width = 0, float Height = 0, int Mode = 0, string? Item = null);
+/// <param name="MapIcon">Another of the game's icons (<see cref="GameIcons"/>) instead, by the name Longshot has for it.</param>
+public sealed record ScreenPicture(string Path = "", float Width = 0, float Height = 0, int Mode = 0, string? Item = null, string? MapIcon = null)
+{
+    /// <summary>It is one of the game's icons, which the mod names and has no file of.</summary>
+    [JsonIgnore] public bool Icon => Item is { Length: > 0 } || MapIcon is { Length: > 0 };
+}
 
 /// <summary>A ProgressBar.</summary>
 /// <param name="Direction">As Godot's fill mode: to the right, to the left, down, up.</param>
@@ -105,16 +110,20 @@ public sealed record ScreenNode
 /// <param name="Scene">Its scene, <c>res://ui/Name.tscn</c>, which it has its name from.</param>
 /// <param name="Kind">One of <see cref="OwnScreens.Kinds"/>.</param>
 /// <param name="ByRule">A HUD piece or a label that is there only when a rule shows it.</param>
-/// <param name="WithHud">A HUD piece that goes when the game's HUD does.</param>
+/// <param name="There">What the game is doing (<see cref="GameDoing"/>) while a HUD piece or a label is there, or null for when Link is in play alone.</param>
 /// <param name="Tab">What a page's tab says, or empty for the screen's name.</param>
 /// <param name="After">The game's tab a page comes after.</param>
 /// <param name="Over">The actor a label is over: its file, or <c>:Name</c> for one of the project's own.</param>
 /// <param name="Above">How far above the actor's feet, in metres, and from how far it is seen.</param>
 /// <param name="Through">A label that is seen through what is in front of it.</param>
-public sealed record OwnScreen(string Scene, string Kind, ScreenNode Root, bool ByRule = false, bool WithHud = true, string Tab = "", string After = "items",
+public sealed record OwnScreen(string Scene, string Kind, ScreenNode Root, bool ByRule = false, List<string>? There = null, string Tab = "", string After = "items",
     string Over = "", double Above = 1.8, double Within = 20, bool Through = false)
 {
     [JsonIgnore] public string Name => OwnScreens.NameOf(Scene) ?? Scene;
+
+    /// <summary>What the game is doing while it is there. A window and a page are there for as long as they are open.</summary>
+    [JsonIgnore] public IReadOnlyList<string> ThereWhile => There is null ? [GameDoing.Play] : [.. There.Where(GameDoing.Is)];
+    [JsonIgnore] public bool Waits => Kind is OwnScreens.Hud or OwnScreens.Label;
 }
 
 /// <summary>
@@ -270,6 +279,8 @@ public static class OwnScreens
         string script = ScriptPath(projectDir), code = Code(projectDir, kept);
         bool there = File.Exists(script), mine = Blocks.ChangedByHand(script, Marker, kept.Written);
         if (!mine) Put(script, code);
+        // (a script it imports that is not there would stop the whole mod)
+        if (!mine && code.Contains($"\"./{Cutscenes.Generated}\"", StringComparison.Ordinal)) Cutscenes.Refresh(projectDir, needed: true);
         Put(Path(projectDir), JsonSerializer.Serialize(kept with { Format = Format, Written = mine ? kept.Written : Blocks.Hash(code) }, Json) + "\n");
         // (who takes the import out of the entry module has done so on purpose, so it is only put there with a new script)
         if (!mine && !there && kept.Screens.Count > 0) ModScripts.AddImported(projectDir, Generated);
@@ -377,7 +388,7 @@ public static class OwnScreens
     /// <summary>The pictures the screens show, each once.</summary>
     public static List<string> PicturesOf(IEnumerable<OwnScreen> screens) =>
         [.. screens.SelectMany(screen => All(screen.Root)).Select(node => node.Picture).OfType<ScreenPicture>()
-            .Where(picture => picture.Item is null && picture.Path.Length > 0 && !IsGames(picture.Path)).Select(picture => picture.Path)
+            .Where(picture => !picture.Icon && picture.Path.Length > 0 && !IsGames(picture.Path)).Select(picture => picture.Path)
             .Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal)];
 
     /// <summary>What Longshot has room for: a picture's longest side, its bytes as it is shown (four a dot), and those of all of a mod's at once, and how many.</summary>
@@ -393,7 +404,7 @@ public static class OwnScreens
     public static (int Width, int Height) PictureSize(IEnumerable<OwnScreen> screens, string path, int width, int height)
     {
         double part = 0;
-        foreach (var node in screens.SelectMany(screen => All(screen.Root)).Where(node => node.Picture is { Item: null } picture && picture.Path == path))
+        foreach (var node in screens.SelectMany(screen => All(screen.Root)).Where(node => node.Picture is { Icon: false } picture && picture.Path == path))
         {
             double across = node.Size[0] * Sharp / width, down = node.Size[1] * Sharp / height;
             // (2 and 3 show it as large as it is; 4 and 5 all of it, and the others fill the node)
@@ -402,6 +413,17 @@ public static class OwnScreens
         if (part == 0) part = 1;
         part = new[] { part, 1, (double)LongestPicture / Math.Max(width, height), Math.Sqrt(PictureBytes / 4.0 / ((double)width * height)) }.Min();
         return part == 1 ? (width, height) : (Math.Max(1, (int)(width * part)), Math.Max(1, (int)(height * part)));
+    }
+
+    /// <summary>How many pictures and icons the screens show, and the bytes they take of what Longshot has for a mod's when all are there at once.</summary>
+    public static (int Count, long Bytes) PictureRoom(IReadOnlyCollection<OwnScreen> screens)
+    {
+        var pictures = screens.SelectMany(screen => All(screen.Root)).Select(node => node.Picture).OfType<ScreenPicture>().ToList();
+        // (an icon is shown as the game has it, however large; the size of one that an older Forge kept is not known, and most are 341 a side)
+        var icons = pictures.Where(picture => picture.Icon).GroupBy(picture => (picture.Item, picture.MapIcon)).Select(group => group.Max(icon => icon.Width > 0 ? (long)icon.Width * (long)icon.Height * 4 : 341 * 341 * 4)).ToList();
+        var own = pictures.Where(picture => !picture.Icon && picture.Path.Length > 0 && !IsGames(picture.Path) && picture is { Width: > 0, Height: > 0 }).DistinctBy(picture => picture.Path)
+            .Select(picture => PictureSize(screens, picture.Path, (int)picture.Width, (int)picture.Height)).Select(size => size.Width * size.Height * 4L).ToList();
+        return (icons.Count + own.Count, icons.Sum() + own.Sum());
     }
 
     /// <summary>Where a picture is in the mod: a PNG with the name of the author's, and what tells two of one name apart.</summary>
@@ -422,18 +444,26 @@ public static class OwnScreens
         catch (InvalidOperationException) { return; } // (the refresh of their script says it)
         foreach (var screen in screens) warnings.AddRange(Problems(screen).Concat(Missing(projectDir, screen)).Select(problem => $"{screen.Scene}: {problem}"));
         int always = screens.Count(screen => screen is { Kind: Hud, ByRule: false });
-        if (screens.Count > 0) warnings.Add($"{Unseen} (yours: {string.Join(", ", screens.Select(screen => screen.Name))})");
+        // (a piece of the HUD was: the owner's run of 2026-12-28)
+        var unseen = screens.Where(screen => screen.Kind != Hud).Select(screen => screen.Name).ToList();
+        if (unseen.Count > 0) warnings.Add($"{Preview("")} (yours: {string.Join(", ", unseen)})");
+        var (count, bytes) = PictureRoom(screens);
+        if (bytes > AllPictureBytes || count > MostPictures)
+            warnings.Add(string.Create(CultureInfo.InvariantCulture, $"The {count} pictures and icons of the screens take {bytes / 1048576.0:0.#} MB when all are shown at once, and Longshot has room for {AllPictureBytes >> 20} MB and {MostPictures} of a mod: some may be missing in the game."));
         if (always > MostHud) warnings.Add($"Longshot shows at most {MostHud} HUD pieces of a mod at once, and {always} of res://{Folder} are always there. Join some in one scene.");
     }
 
-    /// <summary>What is said of every screen until one was seen in the game.</summary>
-    public const string Unseen = "Preview: a screen laid out in Godot was not seen in the game yet, only in Longshot's test game.";
+    /// <summary>What is said of a kind of screen until all of it was seen in the game.</summary>
+    public static string Preview(string kind) => kind == Hud
+        ? "Preview: a piece of the HUD was seen in the game. Coming and going with what the game is doing, and the game's icons, were only in Longshot's test game."
+        : "Preview: a window, a page of the + menu or a label laid out in Godot was not seen in the game yet, only in Longshot's test game.";
 
     /// <summary>The same of one screen, in sentences.</summary>
     public static List<string> Problems(OwnScreen screen)
     {
         var said = new List<string>();
         if (screen is { Kind: Label, Over.Length: 0 }) said.Add("it is over no one yet. Choose an actor for it on the topmost node.");
+        if (screen is { Waits: true, ThereWhile.Count: 0 }) said.Add("it is never there. Choose when on the topmost node, under \"There while\".");
         var buttons = new HashSet<string>(StringComparer.Ordinal);
         foreach (var node in All(screen.Root))
         {
@@ -445,8 +475,8 @@ public static class OwnScreens
             if (node.LeftOut is { Count: > 0 } left) said.Add($"\"{node.Name}\" is in the game without {string.Join("; ", left)}.");
             if (node.Text is { } text && ScreenValues.UnknownIn(text.Text, screen.Kind == Label) is { Count: > 0 } unknown)
                 said.Add($"\"{node.Name}\" shows {string.Join(", ", unknown.Select(name => $"{{{name}}}"))} as it is written: that is no value a {(screen.Kind == Label ? "label" : "screen")} can show.");
-            foreach (string? value in new[] { node.While, node.Unless, node.Bar?.Shows })
-                if (value is not null && !ScreenValues.Known(ScreenValues.Whole(value), screen.Kind == Label)) said.Add($"\"{node.Name}\" follows {value}, which is no value a {(screen.Kind == Label ? "label" : "screen")} knows.");
+            foreach (var (value, waits) in new[] { (node.While?.Trim(), true), (node.Unless?.Trim(), true), (node.Bar?.Shows, false) })
+                if (value is not null && !ScreenValues.Known(ScreenValues.Whole(value), screen.Kind == Label, waits)) said.Add($"\"{node.Name}\" follows {value}, which is no value a {(screen.Kind == Label ? "label" : "screen")} knows.");
             if (node.Class != "Button") continue;
             if (!CanPress(screen)) said.Add($"\"{node.Name}\" is a button, and the player cannot get to one {(screen.Kind == Hud ? "on the HUD" : "in a label")}. Use a window.");
             else if (!buttons.Add(node.Name)) said.Add($"two buttons are called \"{node.Name}\", so a rule cannot tell them apart. Give each its own name.");

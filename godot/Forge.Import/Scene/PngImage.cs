@@ -116,7 +116,29 @@ public static class PngImage
     }
 
     /// <summary>A PNG of RGBA8 pixels, rows top first.</summary>
-    public static byte[] Encode(byte[] rgba, int width, int height) => Write(rgba, width, height, 4);
+    /// <param name="mark">A remark for <see cref="MarkOf"/> to find again, or null.</param>
+    public static byte[] Encode(byte[] rgba, int width, int height, string? mark = null) => Write(rgba, width, height, 4, mark);
+
+    /// <summary>The word a PNG's remark is kept under.</summary>
+    const string Marked = "Ocarina Forge";
+
+    /// <summary>The remark a PNG was written with, while its picture is still the one it was written of. Null for any other file.</summary>
+    public static string? MarkOf(Stream png)
+    {
+        Span<byte> head = stackalloc byte[8 + 25 + 8];
+        if (png.ReadAtLeast(head, head.Length, throwOnEndOfStream: false) < head.Length || !head[..8].SequenceEqual(Signature) || !head[^4..].SequenceEqual("tEXt"u8)) return null;
+        int length = BinaryPrimitives.ReadInt32BigEndian(head[^8..]);
+        if (length is < 0 or > 512) return null;
+        var rest = new byte[length + 4 + 8];
+        if (png.ReadAtLeast(rest, rest.Length, throwOnEndOfStream: false) < rest.Length || !rest.AsSpan(length + 8).SequenceEqual("IDAT"u8)) return null;
+        string[] parts = System.Text.Encoding.Latin1.GetString(rest, 0, length).Split('\0');
+        if (parts.Length != 2 || parts[0] != Marked || parts[1].LastIndexOf(' ') is var end && end < 0) return null;
+        // (the sum of the picture's data: a program that saves the file again may keep the remark)
+        Span<byte> sum = stackalloc byte[4];
+        try { png.Seek(BinaryPrimitives.ReadInt32BigEndian(rest.AsSpan(length + 4)), SeekOrigin.Current); }
+        catch (IOException) { return null; }
+        return png.ReadAtLeast(sum, 4, throwOnEndOfStream: false) == 4 && Convert.ToHexString(sum) == parts[1][(end + 1)..] ? parts[1][..end] : null;
+    }
 
     /// <summary>
     /// An RGBA8 picture made smaller: each new pixel is the mean of those it covers, by how much of each it does. What is
@@ -147,7 +169,7 @@ public static class PngImage
         return small;
     }
 
-    static byte[] Write(byte[] pixels, int width, int height, int samples)
+    static byte[] Write(byte[] pixels, int width, int height, int samples, string? mark = null)
     {
         var rows = new MemoryStream();
         for (int y = 0; y < height; y++)
@@ -163,25 +185,36 @@ public static class PngImage
         BinaryPrimitives.WriteInt32BigEndian(head, width);
         BinaryPrimitives.WriteInt32BigEndian(head.AsSpan(4), height);
         Chunk("IHDR", head);
-        Chunk("IDAT", packed.ToArray());
+        byte[] picture = packed.ToArray();
+        if (mark is not null) Chunk("tEXt", System.Text.Encoding.Latin1.GetBytes($"{Marked}\0{mark} {Sum("IDAT", picture):X8}"));
+        Chunk("IDAT", picture);
         Chunk("IEND", []);
         return png.ToArray();
 
         void Chunk(string kind, byte[] data)
         {
-            byte[] body = [.. System.Text.Encoding.ASCII.GetBytes(kind), .. data];
-            uint crc = uint.MaxValue;
-            foreach (byte value in body)
-            {
-                crc ^= value;
-                for (int bit = 0; bit < 8; bit++) crc = (crc & 1) != 0 ? (crc >> 1) ^ 0xEDB88320 : crc >> 1;
-            }
             byte[] word = new byte[4];
             BinaryPrimitives.WriteInt32BigEndian(word, data.Length);
             png.Write(word);
-            png.Write(body);
-            BinaryPrimitives.WriteUInt32BigEndian(word, ~crc);
+            png.Write(System.Text.Encoding.ASCII.GetBytes(kind));
+            png.Write(data);
+            BinaryPrimitives.WriteUInt32BigEndian(word, Sum(kind, data));
             png.Write(word);
+        }
+    }
+
+    /// <summary>The CRC a PNG has after each of its chunks.</summary>
+    static uint Sum(string kind, byte[] data)
+    {
+        uint crc = uint.MaxValue;
+        foreach (char value in kind) Add((byte)value);
+        foreach (byte value in data) Add(value);
+        return ~crc;
+
+        void Add(byte value)
+        {
+            crc ^= value;
+            for (int bit = 0; bit < 8; bit++) crc = (crc & 1) != 0 ? (crc >> 1) ^ 0xEDB88320 : crc >> 1;
         }
     }
 

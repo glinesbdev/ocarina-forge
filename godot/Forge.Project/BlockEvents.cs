@@ -36,7 +36,7 @@ public sealed record EventField(string Hole, string Code, string Words = "", boo
 /// its log holes and the conditions on it. One catalog (<see cref="BlockEvents"/>) for every trigger, so a new event is one
 /// entry, and a field of an event ("what hit it") is tested by the same condition rows as any value.
 /// </summary>
-/// <param name="Arg">What the name box names: <c>flag</c>, <c>map</c>, <c>item</c>, <c>equipment</c>, <c>area</c>, <c>song</c>, a number (<see cref="BlockEvents.NumberArg"/>) or <c>actor</c> (an actor's file); empty for none. Some can be several names (<see cref="TakesList"/>).</param>
+/// <param name="Arg">What the name box names: <c>flag</c>, <c>map</c>, <c>item</c>, <c>equipment</c>, <c>area</c>, <c>song</c>, <c>doing</c> (<see cref="GameDoing"/>), a number (<see cref="BlockEvents.NumberArg"/>) or <c>actor</c> (an actor's file); empty for none. Some can be several names (<see cref="TakesList"/>).</param>
 /// <param name="ArgNeeded">The rule needs a name (a flag, an actor's file); otherwise empty means any.</param>
 /// <param name="Listen">The code that starts listening, up to the handler's <c>(e) =&gt; {</c>.</param>
 /// <param name="Filter">The listen's filter for the name, with <c>{0}</c> for it (<c>{ file: {0} }</c>); empty when the name is tested in the handler.</param>

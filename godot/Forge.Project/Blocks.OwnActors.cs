@@ -12,6 +12,9 @@ public sealed partial record BlockProject(IReadOnlyCollection<string> Kept, IRea
     /// <summary>The mod's own conversations, looked at only when a rule names one. Null when the project is not known, and then nothing is said of them.</summary>
     public Lazy<IReadOnlyDictionary<string, BlockTalk>>? Talks { get; init; }
 
+    /// <summary>The mod has cutscenes of its own, which count as one in what the game is doing (<see cref="GameDoing"/>).</summary>
+    public bool Plays { get; init; }
+
     public static readonly BlockProject None = new([], new Dictionary<string, string>());
 
     /// <summary>What a project has now. A file of it that cannot be read counts for nothing here: its own editor says so.</summary>
@@ -28,6 +31,7 @@ public sealed partial record BlockProject(IReadOnlyCollection<string> Kept, IRea
         return new BlockProject(kept, own)
         {
             Talks = new(() => BlockTalk.Of(projectDir)), Quests = new(() => TalkWorld.QuestsOf(projectDir)), Screens = new(() => OwnScreens.ByName(projectDir)), Items = items, ItemProblem = ItemProblems(projectDir),
+            Plays = Cutscenes.Names(projectDir).Count > 0,
         };
     }
 }

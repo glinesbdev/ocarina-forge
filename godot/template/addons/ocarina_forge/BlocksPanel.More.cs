@@ -67,12 +67,14 @@ public partial class BlocksPanel : HSplitContainer
         if (names is not null) FlagSuggest.AttachNames(item.Name, list, () => host.Inputs().Concat(names()), () => Try(host.Commit));
     }
 
-    /// <summary>A new trigger's list: the project's trigger areas, its conversations, its screens, or the ocarina's songs.</summary>
+    /// <summary>A new trigger's list: the project's trigger areas, its conversations, its screens, the ocarina's songs, or what the game does.</summary>
     void AttachMore(LineEdit box, string arg, Action commit)
     {
         if (arg == "area") FlagSuggest.AttachNames(box, "AreaList", AreaNames, () => Try(commit));
         if (arg == "talk") AttachTalks(box, () => TalkNames().Prepend(("", "any conversation", false)), commit);
         if (arg == "screen") FlagSuggest.AttachNames(box, "ScreenList", () => PressableScreens().Prepend(("", "any screen", false)), () => Try(commit));
+        if (arg == "doing")
+            FlagSuggest.AttachNames(box, "DoingList", () => GameDoing.All.Select(item => (item.Name, item.Begins, false)).Prepend(("", "any change", false)), () => Try(commit));
         if (arg == "song") FlagSuggest.AttachNames(box, "SongList", SongNames, () => Try(commit), song => GameBlocks.Songs.FirstOrDefault(entry => entry.Name == song).Note ?? "");
     }
 
@@ -110,6 +112,8 @@ public partial class BlocksPanel : HSplitContainer
         try { return [.. TriggerAreas.Read(_project)]; }
         catch (Exception ex) when (ex is IOException or InvalidOperationException) { return []; }
     }
+
+    static IEnumerable<(string Name, string Note, bool Dim)> DoingNames() => GameDoing.All.Select(item => (item.Name, item.Words, false));
 
     static IEnumerable<(string Name, string Note, bool Dim)> SongNames() => GameBlocks.Songs.Select(song => (song.Name, song.Note, false));
 

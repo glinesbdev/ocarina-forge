@@ -213,7 +213,9 @@ public static class ModOverlay
                     if (MusicPart.Problem(dump, path, file) is { } unusable) warnings.Add($"{shown}: not exported. {unusable}");
                     break;
                 default:
-                    files.Add((path, File.ReadAllBytes(file)));
+                    byte[] other = File.ReadAllBytes(file);
+                    if (GameIcons.Is(other)) warnings.Add($"{shown}: not exported. {char.ToUpperInvariant(GameIcons.NotYours[0])}{GameIcons.NotYours[1..]}.");
+                    else files.Add((path, other));
                     break;
             }
         }
@@ -508,6 +510,11 @@ public static class ModOverlay
             return null;
         }
         byte[] data = File.ReadAllBytes(file);
+        if (GameIcons.Is(data))
+        {
+            warnings.Add($"{shown}: not exported. {char.ToUpperInvariant(GameIcons.NotYours[0])}{GameIcons.NotYours[1..]}.");
+            return null;
+        }
         if (extension == ".png")
         {
             if (data.Length < 33 || !data.AsSpan(0, 8).SequenceEqual((ReadOnlySpan<byte>)

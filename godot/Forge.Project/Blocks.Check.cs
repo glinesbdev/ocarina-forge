@@ -63,7 +63,7 @@ public static partial class Blocks
                 if (IsOwn(arg, out _)) problems.Add(char.ToUpperInvariant(NoOwnWorn[0]) + NoOwnWorn[1..]);
                 else if (arg.Length > 0 && !TypeName.IsMatch(arg)) problems.Add("What he puts on has letters, digits and _ only, such as Weapon_Shield_Hylian (or leave it empty for any change).");
                 break;
-            case "enter" or "leave" or "after" or "every" or "time" or "song" or "saved" or "loaded" or "hearts" or "magic" or "rupees":
+            case "enter" or "leave" or "after" or "every" or "time" or "song" or "doing" or "saved" or "loaded" or "hearts" or "magic" or "rupees":
                 if (ArgProblem(row.When.Kind, arg) is { } wrong) problems.Add(wrong);
                 break;
             case "actor" or "animation":
@@ -325,6 +325,9 @@ public static partial class Blocks
                 return problems;
             case "age":
                 if (value is not ("child" or "adult")) problems.Add("Link's age is child or adult.");
+                return problems;
+            case "doing":
+                if (!GameDoing.Is(value)) problems.Add($"what the game is doing is {GameDoing.Names}.");
                 return problems;
             case "sword" or "shield" or "tunic" or "mask" or "boots":
                 string example = BlockValues.EquipmentFor(test.Subject)![0].Name;

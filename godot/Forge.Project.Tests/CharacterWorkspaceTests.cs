@@ -80,6 +80,7 @@ public sealed class CharacterWorkspaceTests : IDisposable
                 .Replace("__LIBRARY__", Path.Combine(_root, "library.json").Replace('\\', '/'))
                 .Replace("__CHANGES__", BlockValues.Changeable.Length.ToString(System.Globalization.CultureInfo.InvariantCulture))
                 .Replace("__SUBJECTS__", Blocks.Subjects.Length.ToString(System.Globalization.CultureInfo.InvariantCulture))
+                .Replace("__HEARTS__", Array.FindIndex(Blocks.Subjects, item => item.Id == "hearts").ToString(System.Globalization.CultureInfo.InvariantCulture))
                 .Replace("__ACTIONS__", Blocks.ActionChoices.Length.ToString(System.Globalization.CultureInfo.InvariantCulture))
                 .Replace("__RUN__", Array.FindIndex(Blocks.ActionChoices, item => item.Kind == "run").ToString(System.Globalization.CultureInfo.InvariantCulture))
                 .Replace("__TRIGGERS__", Blocks.TriggerKinds.Length.ToString(System.Globalization.CultureInfo.InvariantCulture)));
@@ -674,8 +675,8 @@ public sealed class CharacterWorkspaceTests : IDisposable
         						if subject == null:
         							fail("the group's first test has no subject choice")
         						else:
-        							subject.select(3)
-        							subject.item_selected.emit(3)
+        							subject.select(__HEARTS__)
+        							subject.item_selected.emit(__HEARTS__)
         							await wait(5)
         							if not FileAccess.get_file_as_string("__PROJECT__/mod/src/blocks-main.generated.ts").contains('stat("life") >= 12 && state().map === "KokiriForest_Child"'):
         								fail("choosing Link's hearts did not change the test: " + FileAccess.get_file_as_string("__PROJECT__/mod/src/blocks-main.generated.ts"))

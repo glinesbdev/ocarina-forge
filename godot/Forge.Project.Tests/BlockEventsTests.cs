@@ -27,7 +27,7 @@ public sealed class BlockEventsTests : IDisposable
     public void EveryTriggerComesFromTheCatalogAndANewRuleOfEachIsComplete()
     {
         Assert.Equal(["flag", "map", "item", "equipment", "actor", "hit", "link-hit", "blocks", "link-blocks", "died", "animation", "cutscene", "moment", "talk-begins", "talk-ends", "quest", "screen-button",
-            "enter", "leave", "after", "every", "time", "song", "saved", "loaded", "hearts", "magic", "rupees", "lifted", "thrown", "function"], Blocks.TriggerKinds.Select(item => item.Kind));
+            "enter", "leave", "after", "every", "time", "song", "doing", "saved", "loaded", "hearts", "magic", "rupees", "lifted", "thrown", "function"], Blocks.TriggerKinds.Select(item => item.Kind));
         Assert.Equal(Blocks.Triggers, BlockEvents.All.Select(item => item.Block));
         foreach (var when in BlockEvents.All)
         {

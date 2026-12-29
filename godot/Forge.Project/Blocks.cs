@@ -420,6 +420,7 @@ public static partial class Blocks
         "screen" => new("screen", "", "true", ""),
         "defeated" => new("defeated", Op: "all"),
         "age" => new("age", "", "eq", "child"),
+        "doing" => new("doing", "", "eq", GameDoing.Menu),
         "area" => new("area", "", "eq", ""),
         "time" => new("time", "", "ge", "18"),
         "world" => new("world", "openForest", "true", ""),

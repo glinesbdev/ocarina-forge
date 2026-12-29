@@ -42,7 +42,7 @@ internal partial class ScreenPanel : FieldsPanel
 [Tool]
 internal partial class ScreenSettings : FieldSettings
 {
-    const string Screen = "Screen", InGame = "In the game", Part = "A part of other screens", Always = "Always", ByRule = "When a rule shows it";
+    const string Screen = "Screen", InGame = "In the game", Part = "A part of other screens", FromStart = "From the start", ByRule = "When a rule shows it";
 
     Node? _node;
 
@@ -79,14 +79,16 @@ internal partial class ScreenSettings : FieldSettings
             chosen => Keep("Change what a screen is", (ScreenMeta.Kind, Some(OwnScreens.Kinds.FirstOrDefault(item => item.Words == chosen).Kind)))));
         if (OwnScreens.NameOf(root.SceneFilePath) is null) fields.Add(Note(Screen, "name", $"The file's name is the screen's, and {OwnScreens.NameRule}. Rename the file in the FileSystem dock.", true));
         if (kind is OwnScreens.Hud or OwnScreens.Label)
-            fields.Add(Choice(Screen, "shown", "Shown", "Always, or only from when a rule in Blocks shows it until one hides it.", [Always, ByRule], ScreenMeta.On(root, ScreenMeta.ByRule) ? ByRule : Always,
+            fields.Add(Choice(Screen, "shown", "Shown", "From the start of the game, or only from when a rule in Blocks shows it until one hides it.", [FromStart, ByRule], ScreenMeta.On(root, ScreenMeta.ByRule) ? ByRule : FromStart,
                 chosen => Keep("Change when a screen is shown", (ScreenMeta.ByRule, chosen == ByRule ? true : null))));
+        if (kind is OwnScreens.Hud or OwnScreens.Label)
+        {
+            fields.Add(There(root, kind));
+            if (ScreenMeta.ThereIn(root) == 0) fields.Add(Note(Screen, "never", "Nothing is chosen, so it is never there.", true));
+        }
         switch (kind)
         {
             case null: fields.Add(Note(Screen, "about", "To have it in a screen, drag this scene into that screen's.")); break;
-            case OwnScreens.Hud:
-                fields.Add(Flag(Screen, "always", "Stay without the HUD", "On, it is there too while the game hides its own HUD, as in a cutscene.", ScreenMeta.Always));
-                break;
             case OwnScreens.Window:
                 fields.Add(Note(Screen, "about", "A rule in Blocks shows it. The player's controller and keys go to it while it is open, and the game goes on behind it."));
                 break;
@@ -109,7 +111,7 @@ internal partial class ScreenSettings : FieldSettings
                 if (ScreenMeta.Text(root, ScreenMeta.Over).Length == 0) fields.Add(Note(Screen, "nobody", "Choose who it is over. Until then it is not in the game.", true));
                 break;
         }
-        if (kind is not null) fields.Add(Note(Screen, "preview", OwnScreens.Unseen));
+        if (kind is not null) fields.Add(Note(Screen, "preview", OwnScreens.Preview(kind)));
         AddRefused(fields, Screen);
     }
 
@@ -145,7 +147,7 @@ internal partial class ScreenSettings : FieldSettings
                 return;
             }
             if (!control.Visible) fields.Add(Note(InGame, "hidden", "The eye beside it is closed, so the game will not have it. To show it at some time only, open the eye and use the two rows below.", true));
-            const string how = "A flag, or a value of the game that is not 0. Nothing here is always.";
+            const string how = "What the game is doing (state:menu), a flag, or a value of the game that is not 0. Nothing here is always.";
             fields.Add(Value("while", "Shown while", how, ScreenMeta.While, label, true));
             fields.Add(Value("unless", "Hidden while", how, ScreenMeta.Unless, label, true));
             switch (control)
@@ -153,9 +155,8 @@ internal partial class ScreenSettings : FieldSettings
                 case ProgressBar:
                     fields.Add(Value("shows", "Bar shows", "The value of the game it is as full as. Link's hearts and magic are full at their most, any other at the bar's Max Value.", ScreenMeta.Shows, label, false));
                     break;
-                case TextureRect:
-                    fields.Add(Text(InGame, "item", "The game's icon", "The icon the game has of an item, in place of a picture. It is as large as the node, and 107 at most. Godot does not show it.", ScreenMeta.Item)
-                        with { Names = GameNames.Items });
+                case TextureRect rect:
+                    fields.Add(Icon(rect));
                     break;
                 case Godot.Button:
                     if (kind is null or OwnScreens.Window) fields.Add(Flag(InGame, "closes", "Closes the window", "On, the window goes when the player presses it.", ScreenMeta.Closes));
@@ -195,19 +196,69 @@ internal partial class ScreenSettings : FieldSettings
 
     // ---- rows ----
 
-    InspectorField Value(string name, string label, string tip, string meta, bool ofLabel, bool flags) => Text(InGame, name, label, tip, meta) with
+    /// <summary>What the game is doing while a screen is there, as Godot's own row of boxes to tick.</summary>
+    InspectorField There(Node root, string kind) => new(Screen, "there", "There while",
+        "What the game is doing while it is on the screen. Link in play alone is as the game's own HUD. A conversation and a cutscene are one here, since Longshot does not tell them apart.")
     {
-        Names = () => (flags ? GameFlagNames.Bools(Project).Flags.Select(flag => (flag.Name, $"{flag.Kind} · {flag.Group}", !flag.Listenable)) : [])
+        Type = Variant.Type.Int, Hint = PropertyHint.Flags,
+        // (without a map there is no one to be over)
+        HintText = string.Join(',', GameDoing.All.Select((item, at) => (item, at)).Where(entry => kind == OwnScreens.Hud || entry.item.Name is GameDoing.Play or GameDoing.Scene)
+            .Select(entry => $"{char.ToUpperInvariant(entry.item.Words[0])}{entry.item.Words[1..]}:{1 << entry.at}")),
+        Get = () => ScreenMeta.ThereIn(root), Changed = () => root.HasMeta(ScreenMeta.There) || root.HasMeta(ScreenMeta.WithoutHud),
+        Set = value => Keep("Change when a screen is there", (ScreenMeta.There, value.AsInt32() is var bits && bits == 1 ? null : bits), (ScreenMeta.WithoutHud, null)),
+        Revert = () => Keep("Clear when a screen is there", (ScreenMeta.There, null), (ScreenMeta.WithoutHud, null)),
+    };
+
+    /// <param name="waits">What the node waits for, and not what it shows: a flag that is on and what the game is doing too.</param>
+    InspectorField Value(string name, string label, string tip, string meta, bool ofLabel, bool waits) => Text(InGame, name, label, tip, meta) with
+    {
+        Names = () => (waits ? GameDoing.All.Select(item => (ScreenValues.StateStart + item.Name, item.Words, false)) : [])
+            .Concat(waits ? GameFlagNames.Bools(Project).Flags.Select(flag => (flag.Name, $"{flag.Kind} · {flag.Group}", !flag.Listenable)) : [])
             .Concat(ScreenValues.All.Where(value => value.Name != "clock" && (ofLabel || !value.Label)).Select(value => (value.Name, value.Words, false)))
             .Concat(OwnItems.Ids(Project).Select(id => (ScreenValues.ItemStart + id, "how many Link has · this mod's", false)))
             .Concat(GameNames.Items().Select(item => (ScreenValues.ItemStart + item.Name, $"how many Link has · {item.Note}", item.Dim))),
         Set = value =>
         {
             string text = value.AsString().Trim();
-            if (text.Length > 0 && !ScreenValues.Known(ScreenValues.Whole(text), ofLabel)) throw new InvalidOperationException($"{text} is no value a screen can have.");
+            if (text.Length > 0 && !ScreenValues.Known(ScreenValues.Whole(text), ofLabel, waits)) throw new InvalidOperationException($"{text} is no value a screen can have.");
             Keep($"Set \"{label}\"", (meta, Some(text)));
         },
     };
+
+    /// <summary>One of the game's icons as the node's texture. (An older Forge kept an item's name in the node, and Godot showed nothing.)</summary>
+    InspectorField Icon(TextureRect rect) => new(InGame, "item", "The game's icon",
+        $"One of the game's own icons as this node's Texture: of its items, its map and its menus. They are in res://{GameIcons.Folder}, so you can also drag one onto Texture. The mod says its name, and the game shows its own.")
+    {
+        Names = () => GameIcons.Files(Project).Select(file => (Name: file.GetFile().GetBaseName(), Kind: file.GetBaseDir().GetFile()))
+            .Select(icon => (icon.Name, icon.Kind switch { GameIcons.Items => $"{Blocks.ItemWords(icon.Name)} · an item", GameIcons.Map => "of the map", _ => "of the menus" }, false)),
+        Get = () => IconOf(rect) ?? "", Changed = () => IconOf(rect) is not null, Revert = () => Put(rect, null, null),
+        Set = value =>
+        {
+            string name = value.AsString().Trim();
+            if (name.Length == 0) Put(rect, null, null);
+            else if (GameIcons.Find(Project, name) is { } file)
+                Put(rect, ResourceLoader.Exists(file) ? ResourceLoader.Load<Texture2D>(file) : throw new InvalidOperationException("Godot is still importing the game's icons. Try again in a moment."), null);
+            else if (GameIcons.Files(Project).Any()) throw new InvalidOperationException($"The game has no icon called {name}. They are in res://{GameIcons.Folder}.");
+            // (without the game's files at hand Longshot still knows it)
+            else Put(rect, null, name);
+        },
+    };
+
+    static string? IconOf(TextureRect rect) => ScreenMeta.Text(rect, ScreenMeta.Item) is { Length: > 0 } item ? item : rect.Texture is { } texture ? ScreenReader.IconOf(texture)?.Name : null;
+
+    /// <summary>Gives a node an icon's picture or its name alone, or takes away the one it has. A picture of the author's own stays when there is none to give.</summary>
+    void Put(TextureRect rect, Texture2D? texture, string? item)
+    {
+        if (UndoRedo is null || texture is null && item is null && IconOf(rect) is null) return;
+        UndoRedo.CreateAction($"Set \"The game's icon\": {rect.Name}", Godot.UndoRedo.MergeMode.Ends, rect);
+        if (texture is not null || rect.Texture is { } had && ScreenReader.IconOf(had) is not null)
+        {
+            UndoRedo.AddDoProperty(rect, TextureRect.PropertyName.Texture, texture!);
+            UndoRedo.AddUndoProperty(rect, TextureRect.PropertyName.Texture, rect.Texture!);
+        }
+        SetMeta(rect, ScreenMeta.Item, Some(item));
+        UndoRedo.CommitAction();
+    }
 
     InspectorField Text(string section, string name, string label, string tip, string meta) => new(section, name, label, tip)
     {
@@ -235,15 +286,23 @@ internal partial class ScreenSettings : FieldSettings
     static Variant? Some(string? text) => string.IsNullOrEmpty(text) ? (Variant?)null : Variant.From(text);
 
     /// <summary>Sets metadata of the node, or takes it off, as one step to undo.</summary>
-    void Keep(string action, (string Meta, Variant? Value) edit)
+    void Keep(string action, params (string Meta, Variant? Value)[] edits)
     {
         var node = _node!;
-        if (UndoRedo is null || edit.Value is null && !node.HasMeta(edit.Meta)) return;
+        if (UndoRedo is null || edits.All(edit => edit.Value is null && !node.HasMeta(edit.Meta))) return;
         UndoRedo.CreateAction($"{action}: {node.Name}", Godot.UndoRedo.MergeMode.Ends, node);
-        if (edit.Value is { } value) UndoRedo.AddDoMethod(node, GodotObject.MethodName.SetMeta, edit.Meta, value);
-        else UndoRedo.AddDoMethod(node, GodotObject.MethodName.RemoveMeta, edit.Meta);
-        if (node.HasMeta(edit.Meta)) UndoRedo.AddUndoMethod(node, GodotObject.MethodName.SetMeta, edit.Meta, node.GetMeta(edit.Meta));
-        else UndoRedo.AddUndoMethod(node, GodotObject.MethodName.RemoveMeta, edit.Meta);
+        foreach (var (meta, value) in edits) SetMeta(node, meta, value);
         UndoRedo.CommitAction();
+    }
+
+    /// <summary>The part of a step that sets one of a node's metadata or takes it off.</summary>
+    void SetMeta(Node node, string meta, Variant? to)
+    {
+        bool had = node.HasMeta(meta);
+        if (to is { } value) UndoRedo!.AddDoMethod(node, GodotObject.MethodName.SetMeta, meta, value);
+        else if (had) UndoRedo!.AddDoMethod(node, GodotObject.MethodName.RemoveMeta, meta);
+        else return;
+        if (had) UndoRedo.AddUndoMethod(node, GodotObject.MethodName.SetMeta, meta, node.GetMeta(meta));
+        else UndoRedo.AddUndoMethod(node, GodotObject.MethodName.RemoveMeta, meta);
     }
 }

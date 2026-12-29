@@ -330,6 +330,7 @@ public static partial class Blocks
         "defeated" => ActorsDefeated,
         "area" => GameBlocks.InArea,
         "time" => GameBlocks.TimeIs,
+        "doing" => GameBlocks.DoingIs,
         "world" => GameBlocks.WorldIs,
         _ => LinkIs,
     };

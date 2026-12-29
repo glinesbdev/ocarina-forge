@@ -6,7 +6,7 @@ namespace OcarinaForge.Generated;
 /// <summary>The metadata a screen's settings are kept in, on the nodes of its scene. (Godot's own Inspector leaves out names that begin with an underscore.)</summary>
 internal static class ScreenMeta
 {
-    public const string Kind = "_screen", ByRule = "_screen_by_rule", Always = "_screen_without_hud", Tab = "_screen_tab", After = "_screen_after",
+    public const string Kind = "_screen", ByRule = "_screen_by_rule", There = "_screen_there", WithoutHud = "_screen_without_hud", Tab = "_screen_tab", After = "_screen_after",
         Over = OwnScreens.OverMeta, Above = "_screen_above", Within = "_screen_within", Through = "_screen_through";
 
     public const string While = "_screen_while", Unless = "_screen_unless", Shows = "_screen_shows", Item = "_screen_item", Closes = "_screen_closes";
@@ -14,6 +14,9 @@ internal static class ScreenMeta
     public static string Text(Node node, string meta) => node.HasMeta(meta) ? node.GetMeta(meta).AsString().Trim() : "";
     public static bool On(Node node, string meta) => node.HasMeta(meta) && node.GetMeta(meta).AsBool();
     public static double Number(Node node, string meta, double usual) => node.HasMeta(meta) ? node.GetMeta(meta).AsDouble() : usual;
+
+    /// <summary>What the game is doing while a screen is there, as the bits of a number (<see cref="GameDoing"/>). One that an older Forge had stay without the HUD was always there.</summary>
+    public static int ThereIn(Node root) => root.HasMeta(There) ? root.GetMeta(There).AsInt32() & GameDoing.Every : On(root, WithoutHud) ? GameDoing.Every : 1;
 
     /// <summary>What a scene is as a screen, or null for one that is none: a part of others, or not Forge's to know.</summary>
     public static string? KindOf(Node root) => Text(root, Kind) is { Length: > 0 } kind && OwnScreens.Kinds.Any(known => known.Kind == kind) ? kind : null;
@@ -86,7 +89,8 @@ internal static class ScreenReader
         var made = Made(control, root, motions);
         List<string> still = [.. Players(root).SelectMany(player => OfPlayer(player, root)).Select(said => $"its animation {said}")];
         if (still.Count > 0) made = made with { LeftOut = [.. made.LeftOut ?? [], .. still] };
-        return new OwnScreen(scene, kind, made, ScreenMeta.On(root, ScreenMeta.ByRule), !ScreenMeta.On(root, ScreenMeta.Always),
+        return new OwnScreen(scene, kind, made, ScreenMeta.On(root, ScreenMeta.ByRule),
+            kind is OwnScreens.Hud or OwnScreens.Label && ScreenMeta.ThereIn(root) is var there and not 1 ? GameDoing.From(there) : null,
             ScreenMeta.Text(root, ScreenMeta.Tab), ScreenMeta.Text(root, ScreenMeta.After) is { Length: > 0 } after ? after : "items", ScreenMeta.Text(root, ScreenMeta.Over),
             ScreenMeta.Number(root, ScreenMeta.Above, 1.8), ScreenMeta.Number(root, ScreenMeta.Within, 20), ScreenMeta.On(root, ScreenMeta.Through));
     }
@@ -223,20 +227,29 @@ internal static class ScreenReader
     // ---- pictures ----
 
     /// <summary>The file a texture is of, or its own place in the scene. One cut out of another is as the other is, when that is the game's.</summary>
-    static string PathOf(Texture2D texture) => texture is AtlasTexture { Atlas: { } whole } && OwnScreens.IsGames(PathOf(whole)) ? PathOf(whole) : texture.ResourcePath;
+    static string PathOf(Texture2D texture)
+    {
+        if (texture is not AtlasTexture { Atlas: { } whole }) return texture.ResourcePath;
+        // (a copy of an icon is the game's too, wherever it is)
+        string of = IconOf(whole) is { } icon ? $"res://{GameIcons.Folder}/{icon.Name}" : PathOf(whole);
+        return OwnScreens.IsGames(of) ? of : texture.ResourcePath;
+    }
 
     static ScreenPicture? PictureOf(TextureRect rect)
     {
         if (Named(rect, ScreenMeta.Item) is { } item) return new ScreenPicture(Item: item);
         if (rect.Texture is not { } texture) return null;
         var size = texture.GetSize();
-        return new ScreenPicture(PathOf(texture), size.X, size.Y, (int)rect.StretchMode);
+        var picture = new ScreenPicture(PathOf(texture), size.X, size.Y, (int)rect.StretchMode);
+        return IconOf(texture) is not { } icon ? picture : picture with { Path = "", Item = icon.OfItem ? icon.Name : null, MapIcon = icon.OfItem ? null : icon.Name };
     }
+
+    /// <summary>Which of the game's icons a texture is, all of it. Null for one that is not, or is cut out of one.</summary>
+    public static (bool OfItem, string Name)? IconOf(Texture2D texture) => texture is AtlasTexture ? null : GameIcons.Of(Project, texture.ResourcePath);
 
     /// <summary>The pictures of the project's screens as PNG files, by the paths their scenes name them by.</summary>
     public static Dictionary<string, byte[]> Pictures(IReadOnlyCollection<OwnScreen> screens, List<string> warnings)
     {
-        long bytes = 0;
         var found = new Dictionary<string, byte[]>(StringComparer.Ordinal);
         foreach (var screen in screens)
         {
@@ -255,8 +268,6 @@ internal static class ScreenReader
             }
             finally { root.Free(); }
         }
-        if (bytes > OwnScreens.AllPictureBytes || found.Count > OwnScreens.MostPictures)
-            warnings.Add($"The {found.Count} pictures of the screens take {bytes / 1048576.0:0.#} MB when all are shown at once, and Longshot has room for {OwnScreens.AllPictureBytes >> 20} MB and {OwnScreens.MostPictures} pictures of a mod: some may be missing. Show fewer or smaller ones at a time.");
         return found;
 
         void Keep(string path, Image? image)
@@ -269,7 +280,6 @@ internal static class ScreenReader
             if (image.IsCompressed()) image.Decompress();
             var (width, height) = OwnScreens.PictureSize(screens, path, image.GetWidth(), image.GetHeight());
             if (width != image.GetWidth() || height != image.GetHeight()) image.Resize(width, height, Image.Interpolation.Lanczos);
-            bytes += width * height * 4L;
             found[path] = image.SavePngToBuffer();
         }
     }
@@ -324,11 +334,16 @@ internal static class ScreenReader
                 Style("normal", "background");
                 break;
             case TextureRect rect:
+            {
                 If(rect.FlipH || rect.FlipV, "its flip");
-                If(rect.StretchMode == TextureRect.StretchModeEnum.Tile, "its tiling: the picture is stretched");
-                If(!rect.HasMeta(ScreenMeta.Item) && rect.Texture is { } texture && OwnScreens.IsGames(PathOf(texture)),
-                    "its picture: it was taken from your game, and a mod cannot carry that. Use a picture of your own, or \"The game's icon\"");
+                bool icon = rect.HasMeta(ScreenMeta.Item) || rect.Texture is { } shown && IconOf(shown) is not null;
+                If(rect.StretchMode == TextureRect.StretchModeEnum.Tile, icon ? "its tiling: the icon is there once" : "its tiling: the picture is stretched");
+                If(icon && rect.StretchMode == TextureRect.StretchModeEnum.Scale && rect.Texture is { } whole && Math.Abs(rect.Size.X * whole.GetHeight() - rect.Size.Y * whole.GetWidth()) > whole.GetWidth() + whole.GetHeight(),
+                    "its stretching: the game shows an icon with its own proportions");
+                If(!icon && rect.Texture is { } texture && OwnScreens.IsGames(PathOf(texture)),
+                    $"its picture: it was taken from your game, and a mod cannot carry that. Use a picture of your own, or one of the game's icons in res://{GameIcons.Folder}");
                 break;
+            }
             case ProgressBar bar:
                 Style("background", "background");
                 Style("fill", "fill");

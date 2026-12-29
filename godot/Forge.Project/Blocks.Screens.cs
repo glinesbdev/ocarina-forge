@@ -106,8 +106,19 @@ public static partial class Blocks
             if (Named(text, gone) is { } screen && !OwnScreens.CanShow(screen)) notes.Add($"{screen.Name} is a page of the + menu, {page}.");
         }
 
-        void Shows(BlockAction action) => Shown(action.Name, action.Op == "hide" ? "so nothing is hidden" : "so nothing is shown", "which is there by itself: a rule cannot show or hide it");
+        void Shows(BlockAction action)
+        {
+            Shown(action.Name, action.Op == "hide" ? "so nothing is hidden" : "so nothing is shown", "which is there by itself: a rule cannot show or hide it");
+            // (a rule for when a menu opens, whose piece is there in play alone, seems to do nothing)
+            if (action.Op == "hide" || GameDoing.Of(StateOf(row)) is not { } state || InputOf(action.Name.Trim()) is not null) return;
+            if (Known()?.GetValueOrDefault(action.Name.Trim()) is { Waits: true } screen && !screen.ThereWhile.Contains(state.Name))
+                notes.Add($"{screen.Name} is not there while {state.Words}, so it is seen only later. Tick that under \"There while\" on its topmost node to see it then.");
+        }
     }
+
+    /// <summary>What the game is doing when a rule runs, as its trigger or a condition says it; empty when neither does.</summary>
+    static string StateOf(BlockRow row) => row.When.Kind == "doing" && row.When.Arg.Trim().Length > 0 ? row.When.Arg.Trim()
+        : row.And.FirstOrDefault(test => test is { Subject: "doing", Op: "eq" })?.Value.Trim() ?? "";
 
     /// <summary>The notes of every rule, function and damage rule that is complete, each with the name of its card.</summary>
     static IEnumerable<string> ScreenWarnings(IReadOnlyList<BlockRow> rows, IReadOnlyList<DamageBlock> rules, IEnumerable<int> complete,

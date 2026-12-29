@@ -59,6 +59,7 @@ public static class BlockValues
             + "record (pull request MagicBeanDev/Longshot#3123): an older one puts the game's own magic back on the next frame."),
         new("map", "the map", ValueArg.None, ["eq", "ne"], [], "map", "", "", "", ""),
         new("age", "Link's age", ValueArg.None, ["eq", "ne"], [], "age", "", "", "", ""),
+        new("doing", "what the game is doing", ValueArg.None, ["eq", "ne"], [], "doing", "", "", "", ""),
         new("sword", "Link's sword", ValueArg.None, ["eq", "ne"], Wears, "sword", EquipHint, EquipTip, "", ""),
         new("shield", "Link's shield", ValueArg.None, ["eq", "ne"], Wears, "shield", EquipHint, EquipTip, "", ""),
         new("tunic", "Link's tunic", ValueArg.None, ["eq", "ne"], Wears, "tunic", EquipHint, EquipTip + " Take off puts his own Kokiri Tunic back on.", "", ""),
@@ -78,7 +79,7 @@ public static class BlockValues
         new("cutscene", "the cutscene playing", ValueArg.None, ["eq", "ne"], [], "playing", "", "", "", ""),
         new("talk", "the conversation open", ValueArg.None, ["eq", "ne"], [], "talking", "", "", "", ""),
         new("quest", "a quest", ValueArg.Quest, [.. QuestBlocks.Asks.Select(ask => ask.Op)], [], "", "quest", "One of this mod's quests, and where it is.", "", ""),
-        new("screen", "a screen", ValueArg.Screen, ["true", "false"], [], "", "screen", "One of this mod's screens: pick one from the list. A window that is open, or a HUD piece or a label that is on.", "", ""),
+        new("screen", "a screen", ValueArg.Screen, ["true", "false"], [], "", "screen", "One of this mod's screens: pick one from the list. A window that is open, or a HUD piece or a label that is on, also while a menu or a scene hides it.", "", ""),
         new("defeated", "these actors", ValueArg.Actor, [.. DefeatedAsks.Select(ask => ask.Op)], [], "", "actor's file",
             "The actor's file, such as Enemy_Octorok, or an actor of your own: pick one from the list, and add more with the +. It is defeated when one of it has fallen "
             + "since the map loaded and none of it is left standing here. (The game makes actors far from Link only as he comes near: one not made yet does not count.)", "", ""),
@@ -90,7 +91,7 @@ public static class BlockValues
 
     /// <summary>The values a condition can test, in the order the condition's choice shows them.</summary>
     public static readonly BlockValue[] Readable =
-        [.. new[] { "flag", "map", "age", "hearts", "max-hearts", "rupees", "magic", "sword", "shield", "tunic", "mask", "boots", "item", "cutscene", "talk", "quest", "screen", "defeated", "area", "time", "world" }.Select(id => All.First(value => value.Id == id))];
+        [.. new[] { "flag", "map", "age", "doing", "hearts", "max-hearts", "rupees", "magic", "sword", "shield", "tunic", "mask", "boots", "item", "cutscene", "talk", "quest", "screen", "defeated", "area", "time", "world" }.Select(id => All.First(value => value.Id == id))];
 
     /// <summary>The values the change action can change.</summary>
     public static readonly BlockValue[] Changeable = [.. All.Where(value => value.Changeable)];
@@ -157,7 +158,7 @@ public static class BlockValues
     public static (string Name, string Note)[] WearableFor(string value) => [.. EquipmentFor(value)!.Where(item => item.Name != NoEquipment)];
 
     /// <summary>Whether a value is a name (compared is / is not) rather than a number.</summary>
-    public static bool Named(string value) => value is "map" or "age" or "cutscene" or "talk" or "area" || SlotOf(value) is not null;
+    public static bool Named(string value) => value is "map" or "age" or "doing" or "cutscene" or "talk" or "area" || SlotOf(value) is not null;
 
     public static BlockValue? Of(string id) => All.FirstOrDefault(value => value.Id == id);
 
@@ -176,6 +177,7 @@ public static class BlockValues
         "magic" => "magic()",
         "map" => "state().map",
         "age" => "state().age",
+        "doing" => "doing()",
         "playing" => "(cutscenes.playing() ?? \"none\")",
         "talking" => "(talks.running() || \"none\")",
         "timeOfDay" => "clock()",

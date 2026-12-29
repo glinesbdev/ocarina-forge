@@ -98,6 +98,7 @@ public partial class BlocksPanel : HSplitContainer
                 "navi" => () => GameBlocks.NaviLines.Select(entry => (entry.Name, entry.Note, false)),
                 "map" => () => _data.Maps.Select(entry => (entry.Name, entry.Note, false)),
                 "age" => () => [("child", "young Link", false), ("adult", "Link seven years later", false)],
+                "doing" => DoingNames,
                 "cutscene" => CutsceneNames,
                 "talk" => StartableTalks,
                 "quest" => QuestNames,

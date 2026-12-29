@@ -5,11 +5,12 @@ namespace OcarinaForge.Project;
 /// <summary>
 /// What a screen takes from the game as it plays, by the names Blocks has for them: in braces in a text (<c>{rupees}</c>), and
 /// without them for what a bar shows and what a node waits for. A flag is <c>flag:Name</c>, how many Link has of an item
-/// <c>item:Item_Bomb</c>, or <c>item:Name</c> for one of the project's own.
+/// <c>item:Item_Bomb</c>, or <c>item:Name</c> for one of the project's own. A node can wait for what the game is doing too
+/// (<see cref="GameDoing"/>), <c>state:menu</c>, which is no value to show.
 /// </summary>
 public static class ScreenValues
 {
-    public const string FlagStart = "flag:", ItemStart = "item:";
+    public const string FlagStart = "flag:", ItemStart = "item:", StateStart = "state:";
 
     /// <param name="Most">The value it is at most, for a bar, or null when only the author knows.</param>
     /// <param name="Label">Only a label over someone has it.</param>
@@ -23,12 +24,16 @@ public static class ScreenValues
         new("actorHearts", "Its hearts, for who the label is over", "actorMaxHearts", true), new("actorMaxHearts", "Its most hearts, for who the label is over", null, true),
     ];
 
-    static readonly Regex Hole = new(@"\{((?:flag|item):[^{}\r\n]+|\w+)\}", RegexOptions.Compiled);
+    static readonly Regex Hole = new(@"\{((?:flag|item|state):[^{}\r\n]+|\w+)\}", RegexOptions.Compiled);
 
     public static Value? Find(string name) => All.FirstOrDefault(value => value.Name == name);
 
+    /// <summary>What the game is doing by its name here (<c>state:menu</c>), or null for any other name.</summary>
+    public static GameDoing.Doing? State(string name) => name.StartsWith(StateStart, StringComparison.Ordinal) ? GameDoing.Of(name[StateStart.Length..]) : null;
+
     /// <summary>Whether a name is a value a screen of a kind can have.</summary>
-    public static bool Known(string name, bool label = true) => name.StartsWith(FlagStart, StringComparison.Ordinal) && name.Length > FlagStart.Length
+    /// <param name="waits">It is what a node waits for, and not what a text or a bar shows.</param>
+    public static bool Known(string name, bool label = true, bool waits = false) => waits && State(name) is not null || name.StartsWith(FlagStart, StringComparison.Ordinal) && name.Length > FlagStart.Length
         || name.StartsWith(ItemStart, StringComparison.Ordinal) && name.Length > ItemStart.Length || Find(name) is { } value && (label || !value.Label);
 
     /// <summary>A name of what a node waits for: a flag needs no <c>flag:</c> before it.</summary>

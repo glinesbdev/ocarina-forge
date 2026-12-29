@@ -45,6 +45,16 @@ public static partial class BlockEvents
                 new("played", "e.source", "how it was played", false, "buttons, microphone", "buttons: on the buttons; microphone: sung or played into the microphone.",
                     Choices: [("buttons", "on the buttons"), ("microphone", "into the microphone")], Module: "game"),
             ]),
+        new("doing", "the game goes to", GameBlocks.GameGoesTo, "doing", false, "goesTo({0}, (e) => {", "", "", "",
+            "When {0}", "When the game goes from one thing to another", "any change",
+            "What the game does from then on: pick one from the list. Empty means any change. While Link is not in play the game takes no changes: a change to a flag, Link or an actor "
+            + "waits until he is, and the title screen drops it. A conversation and a cutscene of this mod wait too, but no longer than 10 seconds. What comes after \"wait\" counts seconds of play.",
+            "{doing}, after {doingBefore}",
+            [
+                new("doing", "e.doing", Module: ""),
+                new("doingBefore", "e.before", "what the game did before", false, "menu ...", $"What it went from: {GameDoing.Names}.",
+                    Choices: [.. GameDoing.All.Select(item => (item.Name, item.Words))], Module: ""),
+            ]),
         new("saved", "the game is saved", GameBlocks.GameSaved, "", false, "saveWriting.on((e) => {", "", "", "", "", "When the game is saved", "", "",
             "the game is saved", []),
         new("loaded", "a save has loaded", GameBlocks.SaveLoads, "", false, "whenLoaded((e) => {", "", "", "", "", "When a save has loaded", "", "",
@@ -95,7 +105,7 @@ public static partial class BlockEvents
     /// <summary>What a name box holds is a number (seconds, an hour, how many Link has) and not a name.</summary>
     public static bool NumberArg(string arg) => arg is "seconds" or "hour" or "hearts" or "magic" or "rupees";
 
-    /// <summary>What a trigger's name box holds, in words for a title: a song by its name in the game, an actor of the mod's own without its colon.</summary>
+    /// <summary>What a trigger's name box holds, in words for a title: a song by its name in the game, what the game goes to by what happens then, an actor of the mod's own without its colon.</summary>
     public static string ArgWords(BlockEvent when, string arg) => when.Arg == "song"
-        ? GameBlocks.Songs.FirstOrDefault(song => song.Name == arg).Note ?? arg : when.TakesList ? Blocks.ListWords(arg, "or") : Blocks.Shown(arg);
+        ? GameBlocks.Songs.FirstOrDefault(song => song.Name == arg).Note ?? arg : when.Arg == "doing" ? GameDoing.Of(arg)?.Begins ?? arg : when.TakesList ? Blocks.ListWords(arg, "or") : Blocks.Shown(arg);
 }

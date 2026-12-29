@@ -23,8 +23,10 @@ public sealed class OwnScreenEditorTests : IDisposable
         string dump = SyntheticDump.Write(Path.Combine(_folder.Path, "dump"));
         SyntheticActors.Write(dump);
         SyntheticItems.Write(dump);
+        SyntheticIcons.Write(dump);
         var log = new System.Collections.Concurrent.ConcurrentQueue<string>();
         Assert.True(GodotRun.Build(dump, Project, [SyntheticItems.Bank], log.Enqueue) == 0, string.Join(Environment.NewLine, log));
+        Assert.Equal(4, GameIcons.Files(Project).Count());
         ModOverlay.Create(Project);
         OwnActors.Set(Project, "SnowFang", OwnActors.From, SyntheticActors.Wolf);
         string shell = Path.Combine(Project, "project.godot");
@@ -43,7 +45,9 @@ public sealed class OwnScreenEditorTests : IDisposable
         Assert.Equal([0f, 1f], window.Enter!.Opacity!);
         Assert.Equal([24f, 0f], OwnScreens.All(window).First(node => node.Name == "Middle").Enter!.Y!);
         Assert.Equal("hearts", OwnScreens.All(screens["Purse"].Root).First(node => node.Name == "Hearts").Bar!.Shows);
-        Assert.Equal("Snow_Seen", OwnScreens.All(screens["Purse"].Root).First(node => node.Name == "Clock").While);
+        Assert.Equal(("Snow_Seen", "state:menu"), (OwnScreens.All(screens["Purse"].Root).First(node => node.Name == "Clock").While, OwnScreens.All(screens["Purse"].Root).First(node => node.Name == "Clock").Unless));
+        Assert.Equal([GameDoing.Play, GameDoing.Menu, GameDoing.Loading], screens["Purse"].There!);
+        Assert.All(["Ask", "Notes", "Layout", "Tag"], name => Assert.Null(screens[name].There));
 
         // As one that was changed outside the editor: the export looks again, and sees the same.
         string kept = File.ReadAllText(OwnScreens.Path(Project));
@@ -53,11 +57,15 @@ public sealed class OwnScreenEditorTests : IDisposable
         Assert.Equal(kept, File.ReadAllText(OwnScreens.Path(Project)));
         string mod = Path.Combine(mods, "screens"), script = File.ReadAllText(Path.Combine(mod, "src", OwnScreens.Generated));
         foreach (string part in new[] { "own(\"SnowFang\")", "seen.clock", "<World " }) Assert.Contains(part, script);
+        // (the game's icons are named and not in the mod)
         string picture = Assert.Single(Directory.GetFiles(Path.Combine(mod, OwnScreens.Pictures)));
+        Assert.Contains($"<Icon item={{\"{SyntheticIcons.Item}\"}}", script);
+        Assert.Contains($"<Icon mapIcon={{\"{SyntheticIcons.Dot}\"}}", script);
+        Assert.DoesNotContain(Directory.EnumerateFiles(mod, "*.png", SearchOption.AllDirectories), GameIcons.Is);
         Assert.Contains($"src={{\"{OwnScreens.Pictures}/{Path.GetFileName(picture)}\"}}", script);
         var (_, width, height) = PngImage.Decode(File.ReadAllBytes(picture));
         Assert.Equal((192, 96), (width, height)); // (shown at 64 x 32, and Longshot has little room for a mod's pictures)
-        Assert.Contains("(yours: Ask, Layout, Notes, Purse, Tag)", said);
+        Assert.Contains("(yours: Ask, Layout, Notes, Tag)", said);
         Assert.Contains("\"Odd\" is in the game without its rotation", said);
         Assert.Contains("its animation \"exit\", the track Odd:modulate: only a screen's topmost node moves as it goes", said);
         Assert.Contains("its animation \"wobble\": only \"enter\" and \"exit\" are played", said);
@@ -374,6 +382,8 @@ public sealed class OwnScreenEditorTests : IDisposable
         	at(shown, 900, 200, 64, 32)
         	var taken = at(add(root, "Taken", TextureRect.new(), root), 1000, 200, 64, 32)
         	taken.texture = load("res://textures/taken.png")
+        	for name in ["Disc", "Dot"]:
+        		at(add(root, name, TextureRect.new(), root), 1000, 240, 64, 32).expand_mode = TextureRect.EXPAND_IGNORE_SIZE
         	add(root, "Shut", ColorRect.new(), root).visible = false
         	var library = AnimationLibrary.new()
         	for item in ["exit", "wobble"]:
@@ -413,18 +423,37 @@ public sealed class OwnScreenEditorTests : IDisposable
         	expect("the 2D view is not shown: %s" % screen(), "Canvas" in screen())
         	await select(root)
         	same(value("Screen", "kind"), "On the screen while playing", "what it is")
-        	same(value("Screen", "shown"), "Always", "when it is shown")
+        	same(value("Screen", "shown"), "From the start", "when it is shown")
+        	# (as the game's own HUD, until the author ticks more)
+        	same(value("Screen", "there"), 1, "what the game is doing while it is there")
+        	await edit("Screen", "there", 0)
+        	expect("nothing says that it is never there", noted("Screen", "never there"))
+        	await edit("Screen", "there", 1 | 2)
+        	same(root.get_meta("_screen_there", 0), 3, "its number")
+        	await edit("Screen", "there", 1)
+        	expect("the usual is kept", not root.has_meta("_screen_there"))
+        	# (one that an older Forge had stay without the HUD)
+        	root.set_meta("_screen_without_hud", true)
+        	await select(named("Clock"))
+        	await select(root)
+        	same(value("Screen", "there"), 31, "an older one that is always there")
+        	await edit("Screen", "there", 1 | 2 | 8)
+        	expect("the old word is still there", not root.has_meta("_screen_without_hud"))
         	await edit("Screen", "shown", "When a rule shows it")
         	same(root.get_meta("_screen_by_rule", false), true, "its metadata")
         	await undo()
         	expect("an undo left it", not root.has_meta("_screen_by_rule"))
-        	same(value("Screen", "shown"), "Always", "the row after an undo")
+        	same(value("Screen", "shown"), "From the start", "the row after an undo")
         	await select(named("Clock"))
         	expect("a node of a screen has what the screen is", section("Screen") == null)
         	await edit("In the game", "while", "Snow_Seen")
         	same(named("Clock").get_meta("_screen_while", ""), "Snow_Seen", "what it waits for")
         	await edit("In the game", "while", "item:")
         	expect("a value of nothing is kept", value("In the game", "while") == "Snow_Seen" and noted("In the game", "no value"))
+        	await edit("In the game", "unless", "state:menu")
+        	same(named("Clock").get_meta("_screen_unless", ""), "state:menu", "what it goes for")
+        	await edit("In the game", "unless", "state:nothing")
+        	same(value("In the game", "unless"), "state:menu", "what it goes for, after one that is not there")
         	named("Clock").text = "Time {clock} {nothing}"
         	await select(named("Hearts"))
         	same(value("In the game", "shows"), "hearts", "what the bar shows")
@@ -495,6 +524,17 @@ public sealed class OwnScreenEditorTests : IDisposable
         	expect("nothing says that there is no such node", noted("In the game", "CheckBox"))
         	await select(named("Taken"))
         	expect("nothing says whose picture it is", noted("In the game", "taken from your game"))
+        	# One of the game's icons: named in its row, and dragged in as any other picture.
+        	await select(named("Disc"))
+        	await edit("In the game", "item", "Item_MoonDisc")
+        	var icon = "res://textures/icons/items/Item_MoonDisc.png"
+        	expect("Godot does not show the icon", named("Disc").texture != null and named("Disc").texture.resource_path == icon)
+        	await undo()
+        	expect("an undo left the icon", named("Disc").texture == null)
+        	await edit("In the game", "item", "Item_MoonDisc")
+        	named("Dot").texture = load("res://textures/icons/menus/DotMask_00.png")
+        	await select(named("Dot"))
+        	same(value("In the game", "item"), "DotMask_00", "the icon that was dragged in")
         	await select(named("Shut"))
         	expect("nothing says that it is hidden", noted("In the game", "The eye beside it is closed"))
         	await select(named("Plays"))

@@ -61,7 +61,7 @@ public static partial class Blocks
             if (item.IsGroup) return item with { Items = [.. item.Children.Select(Test)] };
             string arg = item.Subject is "flag" or "item" or "world" or "quest" or "screen" ? change(item.Arg, new InputUse(item.Subject)) : item.Arg;
             if (item.Subject == "defeated") return item with { Arg = EachName(item.Arg, name => change(name, new InputUse("actor", Several))) };
-            if (item.Subject is "map" or "age" or "cutscene" or "area") return item with { Value = change(item.Value, new InputUse(item.Subject)) };
+            if (item.Subject is "map" or "age" or "doing" or "cutscene" or "area") return item with { Value = change(item.Value, new InputUse(item.Subject)) };
             if (item.Subject is "event.source" or "event.owner") return item with { Value = change(item.Value, new InputUse("actor")) };
             if (item.Subject is "talk" or "event.talk") return item with { Value = change(item.Value, new InputUse("talk", item.Subject == "talk" ? "open" : "")) };
             if (item.Subject == "event.screen") return item with { Value = change(item.Value, new InputUse("screen")) };
@@ -281,7 +281,7 @@ public static partial class Blocks
             return IsList(FindInput(row, name)) && use.Of != Several ? NamesOf(value).FirstOrDefault() ?? "" : value;
         return use.Kind switch
         {
-            "number" => "1", "age" => "child", "world" => "openForest", "sound" => "some.ogg", "navi" => GameBlocks.NaviLines[0].Name, "talk" => "SomeTalk", _ => "Some_Name",
+            "number" => "1", "age" => "child", "doing" => GameDoing.Menu, "world" => "openForest", "sound" => "some.ogg", "navi" => GameBlocks.NaviLines[0].Name, "talk" => "SomeTalk", _ => "Some_Name",
         };
     });
 
@@ -372,6 +372,7 @@ public static partial class Blocks
         "map" or "from" => use.Kind == "map",
         "area" => use.Kind == "area",
         "flag" or "age" or "cutscene" or "talk" or "quest" or "screen" => use.Kind == hole,
+        "doing" or "doingBefore" => use.Kind == "doing",
         "playing" => use.Kind == "cutscene",
         "talking" => use.Kind == "talk",
         _ => false,
@@ -391,7 +392,7 @@ public static partial class Blocks
 
     static string UseWords(InputUse use) => use.Kind switch
     {
-        "item" => "an item", "actor" => "an actor's file", "flag" => "a flag", "map" => "a map", "age" => "Link's age", "cutscene" => "a cutscene", "talk" => "a conversation", "quest" => "a quest", "screen" => "a screen",
+        "item" => "an item", "actor" => "an actor's file", "flag" => "a flag", "map" => "a map", "age" => "Link's age", "doing" => "what the game is doing", "cutscene" => "a cutscene", "talk" => "a conversation", "quest" => "a quest", "screen" => "a screen",
         "area" => "a trigger area", "world" => "a world state", "navi" => "one of Navi's lines", "sound" => "a sound",
         "worn" => $"Link's {use.Of}", _ => "a number",
     };

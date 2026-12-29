@@ -188,7 +188,7 @@ public static partial class Blocks
                 ModScripts.Create(projectDir, template, Generated);
             }
             // (a script it imports that is not there would stop the whole mod)
-            if (code.Text.Contains($"\"./{Cutscenes.Generated}\"", StringComparison.Ordinal)) Cutscenes.Refresh(projectDir, needed: true);
+            if ((code.Text + code.Helpers).Contains($"\"./{Cutscenes.Generated}\"", StringComparison.Ordinal)) Cutscenes.Refresh(projectDir, needed: true);
             if (code.Text.Contains($"\"./{TriggerAreas.Generated}\"", StringComparison.Ordinal)) TriggerAreas.Refresh(projectDir, needed: true);
             if ((code.Text + code.Helpers).Contains($"\"./{OwnTalks.Generated}\"", StringComparison.Ordinal)) OwnTalkScript.Refresh(projectDir, needed: true);
             if (code.Text.Contains($"\"./{OwnQuests.Generated}\"", StringComparison.Ordinal)) OwnQuestScript.Refresh(projectDir, needed: true);

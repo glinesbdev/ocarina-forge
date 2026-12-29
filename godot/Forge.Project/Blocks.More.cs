@@ -37,6 +37,9 @@ public static partial class Blocks
             case "song":
                 if (arg.Length > 0 && !GameBlocks.Songs.Any(song => song.Name == arg)) return $"A song is one of the list, such as sariasSong, not {arg} (or leave it empty for any song).";
                 break;
+            case "doing":
+                if (arg.Length > 0 && !GameDoing.Is(arg)) return $"What the game goes to is {GameDoing.Names}, not {arg} (or leave it empty for any change).";
+                break;
             case "hearts" or "magic" or "rupees":
                 if (arg.Length == 0) break;
                 var (_, words, least, most) = LinkProperties.First(item => item.Id == kind);
@@ -134,7 +137,7 @@ public static partial class Blocks
     };
 
     /// <summary>The helpers' functions for what the complete rules use of these blocks.</summary>
-    static List<string> MoreHelpers(IReadOnlyList<BlockRow> done, IReadOnlySet<string> actions, IReadOnlySet<string> tested, bool live)
+    static List<string> MoreHelpers(IReadOnlyList<BlockRow> done, IReadOnlySet<string> actions, IReadOnlySet<string> tested, bool live, BlockProject project)
     {
         var kinds = done.Select(row => row.When.Kind).ToHashSet();
         var help = new List<string>();
@@ -189,6 +192,21 @@ public static partial class Blocks
                 "    const e = { slot };",
                 "    slot = null;",
                 "    run(e);",
+                "  });",
+                "}",
+                "",
+            ]);
+        if (kinds.Contains("doing") || tested.Contains("doing")) help.AddRange(GameDoing.Code(project.Plays));
+        if (kinds.Contains("doing"))
+            help.AddRange(
+            [
+                "// The game goes from one of them to another. What it does as the mod starts is no change.",
+                "function goesTo(what: string, run: (e: { doing: string; before: string }) => void) {",
+                "  let last: string | null = null;",
+                "  update.on(() => {",
+                "    const now = doing(), before = last;",
+                "    last = now;",
+                "    if (before !== null && before !== now && (what === \"\" || what === now)) run({ doing: now, before });",
                 "  });",
                 "}",
                 "",
