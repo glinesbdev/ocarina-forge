@@ -276,8 +276,11 @@ public sealed class OwnScreensTests : IDisposable
                 await game.turnOff();
                 await game.turnOn();
                 await start(game);
+                // (the font is read beside the game, so a busy computer has the plain letters for longer)
+                const digits = () => hud(game).filter((node) => node.kind === "Canvas");
+                for (let i = 0; i < 1000 && digits().length === 0; i++) await game.frames(1);
                 assert.equal(text(game), "3/30, 25/500, 30 10 0, Full");
-                const drawn = hud(game).filter((node) => node.kind === "Canvas");
+                const drawn = digits();
                 assert.equal(drawn.length, 1);
                 // Two digits of half of 45, and 6 of room on either side for what hangs over.
                 assert.equal(Math.round(game.ui.layout(drawn[0]).width), 57);
