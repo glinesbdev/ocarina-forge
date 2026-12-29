@@ -196,8 +196,8 @@ The mod asks the player only for what its screens use: `ui.hud`, `ui.window`, `u
   Longshot's check also takes the five as all that it knows.
 - **The game's icons:** all 477 were read from a real dump and looked at, and the test game takes both kinds by name.
   A whole adventure with one of each folder was exported by Godot, had none of the files in it, and was accepted by `mod check`.
-- **Seen in the game** (the owner, 2026-12-28, nightly-1947): a piece of the HUD with values and a picture of its own.
-- **Not seen in the game:** a window, a page, a label, `enter` and `exit`, **There while**, and the game's icons.
+- **Seen in the game** (the owner, 2026-12-28 and 2026-12-29, nightly-1947): all four kinds, with values, a picture of its own and one of the game's item icons; a window that a rule shows, that comes with its `enter`, and whose button another rule hears; and **There while**.
+- **Not seen in the game, or not told of:** an `exit`, the game's icons of the map and of the menus, and a rule in Blocks that asks what the game is doing.
 
 Code: `Forge.Project/OwnScreens.cs` (the list of screens, their names and what is wrong, in words), `ScreenValues.cs`, `GameDoing.cs` (what the game is doing), `GameIcons.cs` (the icons in a project; `Forge.Import/Bntx/GameIconReader.cs` reads them), `ScreenScript.cs` (the script), `Blocks.Screens.cs` (its blocks); in `addons/ocarina_forge`, `ScreenReader.cs` (a scene, read), `ScreenInspector.cs`, `ScreenExamples.cs` and `NewScreenDialog.cs`.
 Tests: `OwnScreensTests.cs`, `GameDoingTests.cs`, `GameIconsTests.cs`, `GameIconTests.cs`, `ScreenBlocksTests.cs` and `ScreenBlocksPanelTests.cs`, and `OwnScreenEditorTests.cs`, which makes, lays out, exports and renames them in a headless editor.
