@@ -16,7 +16,7 @@ Forge turns it into the mod's script when you save it, so you write no code.
 ## Make one
 
 1. In FileSystem, right-click a folder and choose **Create New > Screen...**.
-2. Write its name, choose what it is, and press **OK**.
+2. Write its name, choose what it is, and press **Create**.
    It is the scene `ui/<name>.tscn`, it opens in the 2D view, and it has something in it to begin with.
 3. Lay it out as any Godot scene: move and add nodes, put them in containers, and change colours and sizes in the Inspector.
    The new screens of a project share one look, `ui/look.tres`, an ordinary Godot theme: a change of it changes them all.
