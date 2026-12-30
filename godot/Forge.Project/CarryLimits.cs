@@ -31,12 +31,14 @@ public static class CarryLimits
 
     /// <summary>The script's function that says how many of an item Link can have: <c>mostOf(item)</c>. It reads <c>flags</c>.</summary>
     /// <param name="own">The author's own items by their ids, with what each is made from.</param>
-    public static IEnumerable<string> Code(IEnumerable<KeyValuePair<string, string>> own) =>
+    /// <param name="counted">Those of them that have a number of their own (<see cref="OwnItemUse"/>), whatever they are made from.</param>
+    public static IEnumerable<string> Code(IEnumerable<KeyValuePair<string, string>> own, IReadOnlyDictionary<string, int>? counted = null) =>
     [
         "/** What limits how many Link can carry: one of the game's own numbers, which his bag sets, or always the same. */",
         "const limits: Record<string, string | number> = {",
         .. Bags.Select(entry => entry.Item).Concat(Fixed.Select(entry => entry.Item)).Select(item => $"  {item}: {CodeOf(item)},"),
-        .. own.Where(item => CodeOf(item.Value) is not null).OrderBy(item => item.Key, StringComparer.Ordinal).Select(item => $"  {item.Key}: {CodeOf(item.Value)},"),
+        .. own.Select(item => (item.Key, Code: counted?.TryGetValue(item.Key, out int most) == true ? $"{most}" : CodeOf(item.Value))).Where(item => item.Code is not null)
+            .OrderBy(item => item.Key, StringComparer.Ordinal).Select(item => $"  {item.Key}: {item.Code},"),
         "};",
         "",
         "/** How many of an item Link can carry: 0 while he has no bag for it, and for what nothing limits. */",

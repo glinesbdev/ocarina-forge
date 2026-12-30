@@ -686,7 +686,7 @@ public static class OwnScreens
         var own = items.Count > 0 ? OwnItems.All(projectDir).ToDictionary(item => item.Id, item => item.From, StringComparer.Ordinal) : [];
         if (items.Count > 0)
             said.AddRange(items.Where(item => OwnItems.IsOwnId(item) && !own.ContainsKey(item) && !OwnItems.Ids(projectDir).Contains(item)).Select(item => $"it names the item {item}, and your mod has none of its own with that name."));
-        said.AddRange(items.Where(item => values.Contains(GameValues.Total(item)) && !CarryLimits.Has(own.GetValueOrDefault(item, item)) && (!OwnIds.Valid(item) || own.ContainsKey(item)))
+        said.AddRange(items.Where(item => values.Contains(GameValues.Total(item)) && !CarryLimits.Has(own.GetValueOrDefault(item, item)) && !(own.ContainsKey(item) && OwnItemUse.HasNumber(projectDir, item)) && (!OwnIds.Valid(item) || own.ContainsKey(item)))
             .Select(item => $"it shows how many {item} Link can carry, and nothing limits that: it is always 0."));
         return said;
     }

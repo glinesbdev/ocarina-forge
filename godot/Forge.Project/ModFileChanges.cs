@@ -55,6 +55,8 @@ public static class ModFileChanges
         OwnTalkUsers.Moved(projectDir, others, outcome);
         OwnItemUsers.Moved(projectDir, others, outcome, open);
         OwnMusic.Moved(projectDir, others, outcome);
+        Blocks.SoundsMoved(projectDir, others, outcome);
+        Blocks.PicturesMoved(projectDir, others, outcome);
         OwnLightUsers.Moved(projectDir, others, outcome, open);
 
         foreach (var (from, to) in others)

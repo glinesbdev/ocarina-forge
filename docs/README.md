@@ -33,7 +33,7 @@
 - [features/event-scripts-and-play.md](features/event-scripts-and-play.md): Event scripts in C# and playing a conversation.
 - [features/scripts.md](features/scripts.md): Scripts in the Forge tab, their check and their permissions.
 - [features/blocks.md](features/blocks.md): Blocks: rules, conditions, functions and what is proven.
-- [features/blocks-triggers-and-actions.md](features/blocks-triggers-and-actions.md): Blocks: equipment, spawning, damage rules, properties and flags.
+- [features/blocks-triggers-and-actions.md](features/blocks-triggers-and-actions.md): Blocks: sounds, markers, prompts, equipment, spawning, damage rules, properties and flags.
 - [features/characters.md](features/characters.md): The Character tab, a character's look, meshes and clips.
 - [features/cutscenes.md](features/cutscenes.md): The Cutscenes tab.
 - [features/the-games-cutscenes.md](features/the-games-cutscenes.md): The game's own cutscenes and changing their cameras.

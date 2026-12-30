@@ -72,7 +72,7 @@ public sealed class GameBlocksTests : IDisposable
         Assert.Contains("from 0.1", Action(Wait("0")));
         Assert.Contains("comes after the wait", Only(When("saved", "", Say("x"), Wait("2"))));
         Assert.Contains("Navi's lines", Action(new BlockAction("navi", Name: "hey")));
-        Assert.Contains(".wav or .ogg", Action(new BlockAction("sound", Name: "../a.ogg")));
+        Assert.Contains(".wav, .ogg or .mp3", Action(new BlockAction("sound", Name: "../a.ogg")));
         Assert.Contains("from 0 to 200", Action(new BlockAction("sound", Name: "a.ogg", Number: "300")));
         Assert.Contains("says", Action(new BlockAction("message")));
         Assert.Contains("from 1 to 10", Action(new BlockAction("message", "a", Number: "20")));
@@ -221,8 +221,8 @@ public sealed class GameBlocksTests : IDisposable
         Blocks.Refresh(Project);
         Assert.Equal(old, File.ReadAllText(file));
         Blocks.Save(Project, kept.Rows, kept.AllRules, kept.AllTunings);
-        Assert.Equal(11, Blocks.Format);
-        Assert.Contains("11", File.ReadAllText(file).Split('\n')[1]);
+        Assert.Equal(12, Blocks.Format);
+        Assert.Contains("12", File.ReadAllText(file).Split('\n')[1]);
     }
 
     [Fact]

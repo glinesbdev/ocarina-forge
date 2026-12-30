@@ -84,9 +84,9 @@ public sealed class BlockListsTests : IDisposable
             Assert.Equal(when.Arg is "actor" or "item" or "map" or "area", when.TakesList);
         foreach (var when in BlockEvents.All.Where(when => when.TakesList))
         {
-            string names = when.Arg switch { "actor" => Two, "item" => "Item_Bomb, Item_DekuNut", "map" => "KokiriForest_Child, HyruleField_Child", _ => "Gate, Yard" };
+            string names = when.Arg switch { "actor" => Two, "item" => when.Kind == "item-used" ? ":Bomb, :Nut" : "Item_Bomb, Item_DekuNut", "map" => "KokiriForest_Child, HyruleField_Child", _ => "Gate, Yard" };
             string code = Code(On(when.Kind, names, Flag("A")));
-            foreach (string name in Blocks.NamesOf(names)) Assert.Contains($"\"{name}\"", code);
+            foreach (string name in Blocks.NamesOf(names)) Assert.Contains($"\"{name.TrimStart(':')}\"", code);
         }
         // A trigger area has a listener of its own.
         Assert.Contains("for (const one of [\"Gate\", \"Yard\"]) areas.onEnter(one, (e) => {", Code(On("enter", "Gate, Yard", Flag("A"))));
@@ -227,7 +227,13 @@ public sealed class BlockListsTests : IDisposable
     [LongshotFact]
     public void ListsPassLongshotsCheck()
     {
-        BlockRow Each(BlockEvent when) => On(when.Kind, when.Arg switch { "actor" => Two, "item" => "Item_Bomb, Item_DekuNut", "map" => "KokiriForest_Child, HyruleField_Child", _ => "Gate, Yard" },
+        // (only the mod's own items are waited for as Link uses them, and only those that do something then)
+        foreach (string id in new[] { "StarBomb", "MoonDisc" })
+        {
+            OwnItems.Set(_project, id, OwnItems.From, "Item_Boomerang");
+            OwnItems.Set(_project, id, OwnItemUse.Key, OwnItemUse.Yours);
+        }
+        BlockRow Each(BlockEvent when) => On(when.Kind, when.Kind == "item-used" ? ":StarBomb, :MoonDisc" : when.Arg switch { "actor" => Two, "item" => "Item_Bomb, Item_DekuNut", "map" => "KokiriForest_Child, HyruleField_Child", _ => "Gate, Yard" },
             Blocks.Log(string.Join(" ", when.Holes.Select(hole => "{" + hole + "}"))));
         var died = BlockEvents.For("died");
         var every = Function("every", [Enemies, Doors, new("items", "", "item"), new("maps", "", "map"), new("areas", "", "area")],

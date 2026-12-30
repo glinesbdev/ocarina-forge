@@ -283,6 +283,7 @@ public static partial class BlockEvents
             "When Link gets {0}", "When Link gets an item", "any item", "The game's own name for an item, such as Item_Bomb. Empty means every item.",
             "got {item:got} of {item:file}",
             [new("item:name", "e.item", Shows: "item"), new("item:file", "e.item"), new("item:got", "e.count", Number: true)]),
+        OwnItemUsed(),
         new("equipment", "Link's equipment changes", Blocks.EquipmentChanges, "equipment", false, "items.equipmentChanged.on((e) => {", "", "",
             "(e.item ?? \"none\") === {0}",
             "When Link's equipment changes to {0}", "When Link's equipment changes", "to anything",
@@ -353,7 +354,7 @@ public static partial class BlockEvents
                 "The moment's name, as it is on the cutscene's timeline: pick one from the list.",
                 BlockStatus.Preview, "Run in Longshot's fake game, not in a game yet.", Module: ""),
              new("cutscene:name", "e.cutscene")]),
-        .. Talks(), Quest(), Screen(),
+        .. Talks(), Quest(), Screen(), PromptPressed(),
         .. More(),
         // (not an event of the game: a function of the mod's, made by Blocks.Compile and run by the "run" action)
         new("function", "a rule runs this function", Blocks.FunctionRuns, "function", true, "", "", "", "",

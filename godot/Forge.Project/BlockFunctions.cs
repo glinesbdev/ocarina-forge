@@ -25,7 +25,8 @@ public static partial class Blocks
         "takeOff", "near", "at", "spawnAt", "actorsByKey", "actorsNear", "changeActors", "showActors", "setWorld", "giveRupees",
         "changeLink", "wait", "afterPlay", "everyPlay", "whenLoaded", "clock", "atTime", "reaches", "worldIs", "naviSays", "playSound", "stopSound", "showMessage",
         "goTo", "own", "startTalk", "defeated", "allDefeated", "doing", "goesTo", "clockText", "nameOf", "withNames",
-        "hideHud", "showHud", "isHudHidden",
+        "hideHud", "showHud", "isHudHidden", "whenUsed", "addToFlag", "actorSound", "mark", "unmark", "spotOf", "areaSpots",
+        "showPrompt", "hidePrompt", "promptPressed",
     ];
 
     /// <summary>What a script imports from Longshot: the name, how its use reads in the code, and the module (a default export has no braces).</summary>
@@ -34,9 +35,12 @@ public static partial class Blocks
         ("flags", @"flags\.", "longshot/game", false), ("flagChanged", @"flagChanged\.", "longshot/game", false),
         ("mapLoaded", @"mapLoaded\.", "longshot/game", false), ("state", @"state\(\)", "longshot/game", false),
         ("update", @"update\.", "longshot/game", false), ("after", @"after\(", "longshot/game", false),
+        ("layer as mapLayer", @"mapLayer\(", "longshot/map", false), ("pageAt", @"pageAt\(", "longshot/map", false),
+        ("MapAnchor", @"MapAnchor\b", "longshot/ui", false), ("Box", @"\bjsx\(Box\b", "longshot/ui", false), ("Text", @"\bjsx\(Text\b", "longshot/ui", false), ("mount", @"\bmount\(", "longshot/ui", false), ("jsx", @"\bjsx\(", "longshot/ui/jsx-runtime", false),
         ("songPlayed", @"songPlayed\.", "longshot/game", false), ("saveWriting", @"saveWriting\.", "longshot/game", false), ("save", @"save\.", "longshot/storage", false),
         ("navi", @"navi\.", "longshot/navi", true), ("audio", @"audio\.", "longshot/audio", true), ("notify", @"notify\(", "longshot/ui", false),
-        ("hideGameHud", @"hideGameHud\(", "longshot/ui", false), ("setHudVisibility", @"setHudVisibility\(", "longshot/ui", false), ("NotAvailableError", @"NotAvailableError\b", "longshot", false),
+        ("hideGameHud", @"hideGameHud\(", "longshot/ui", false), ("setHudVisibility", @"setHudVisibility\(", "longshot/ui", false), ("showActionPrompt", @"showActionPrompt\(", "longshot/ui", false), ("pad", @"\bpad\.", "longshot/input", false),
+        ("NotAvailableError", @"NotAvailableError\b", "longshot", false),
         ("self", @"self\b", "longshot/mods", false),
         ("log", @"log\.", "longshot/log", true),
         ("items", @"items\.", "longshot/items", true), ("player", @"player\b", "longshot/player", true),
@@ -44,7 +48,9 @@ public static partial class Blocks
         ("cutscenes", @"cutscenes\.", "./" + Cutscenes.Generated, false),
         ("talks", @"talks\.", "./" + OwnTalks.Generated, false), ("quests", @"quests\.", "./" + OwnQuests.Generated, false),
         ("screens", @"screens\.", "./" + OwnScreens.Generated, false),
-        ("areas", @"areas\.", "./" + TriggerAreas.Generated, false), ("kept", @"kept\.", "./" + KeptFlags.Generated, false),
+        ("areas", @"areas\.", "./" + TriggerAreas.Generated, false), ("sounds", @"sounds\.", "./" + PlacedSounds.Generated, false),
+        // (the helpers have items of Longshot's beside it)
+        ("items as ownItems", @"ownItems\b", "./" + OwnItemEvents.Generated, false), ("kept", @"kept\.", "./" + KeptFlags.Generated, false),
         ("read as texts", @"texts\.", "longshot/content", false),
         ("damageDealt", @"damageDealt\.", "longshot/rules", false), ("damageTaken", @"damageTaken\.", "longshot/rules", false),
     ];

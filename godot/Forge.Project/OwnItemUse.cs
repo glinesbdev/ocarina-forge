@@ -156,4 +156,25 @@ public sealed record OwnItemUse(string Kind, string Takes, LiftGrade Lift, bool 
 
     /// <summary>How many of it Link can have, or null for one that he has or has not. One he does not use up he needs only one of.</summary>
     int? Counted(OwnItemFacts facts) => UsesUp ? Most : facts.UsedUp ? 1 : null;
+
+    /// <summary>Whether something is chosen for an item's use that has it counted.</summary>
+    public static bool HasNumber(string projectDir, string id) => Of(projectDir, id) is { Any: true, UsesUp: true };
+
+    /// <summary>How many Link can have of each item of the project that has a number of its own. Without the game's files, only of those he uses up.</summary>
+    internal static IReadOnlyDictionary<string, int> Counted(string projectDir, DumpFolder? dump)
+    {
+        var most = new Dictionary<string, int>(StringComparer.Ordinal);
+        foreach (string id in Ids(projectDir))
+        {
+            var use = Of(projectDir, id);
+            if (use.UsesUp) { most[id] = use.Most; continue; }
+            try
+            {
+                if (dump is not null && OwnItems.Read(projectDir, id) is { } item && use.Counted(OwnItemFacter.Read(dump, item.From)) is { } one) most[id] = one;
+            }
+            // (its own page says what is wrong with it)
+            catch (Exception ex) when (ex is InvalidOperationException or IOException) { }
+        }
+        return most;
+    }
 }

@@ -38,7 +38,8 @@ public partial class BlocksPalette : FoldableContainer
 
     void Fill()
     {
-        if (_data is null) return;
+        // (what the data reads can come in as the editor closes)
+        if (_data is null || !IsInstanceValid(_items)) return;
         _items.Clear();
         bool shown = _preview.ButtonPressed;
         foreach (var entry in _data.Entries.Where(item => shown || !item.Preview))

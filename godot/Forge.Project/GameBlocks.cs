@@ -68,8 +68,8 @@ public static class GameBlocks
     public static readonly BlockKind NaviSays = Kind("navi-says", "have Navi call out",
         "navi.say(line) of longshot/navi", "navi", "Needs Longshot v4.2.0. Only her voice, one of her own recorded calls: no text shows. The game drops one asked for while she speaks.");
     public static readonly BlockKind PlaySound = Kind("play-sound", "play a sound",
-        "audio.load(file) and audio.play(sound, { volume, loop }) of longshot/audio", "audio",
-        "A .wav or .ogg file of your mod. The game's own music goes on under it.");
+        "audio.load(file), and audio.play(sound), sound.playOn(actor) or sound.playAt(place) of longshot/audio", "audio",
+        "A .wav, .ogg or .mp3 file of your project, everywhere or from an actor or a place. The game's own music goes on under it.");
     public static readonly BlockKind ShowMessage = Kind("show-message", "show a message",
         "notify(text, { seconds }) of longshot/ui", "ui.hud", Unseen + " Needs Longshot v4.2.0. A short line at the top of the screen, not the game's text box.");
     public static readonly BlockKind Travel = Kind("travel", "take Link to a map",
@@ -121,12 +121,15 @@ public static class GameBlocks
         if (!Directory.Exists(mod)) return [];
         return [.. Directory.EnumerateFiles(mod, "*", SearchOption.AllDirectories)
             .Select(file => System.IO.Path.GetRelativePath(mod, file).Replace('\\', '/'))
-            .Where(file => IsSound(file) && !file.Split('/').Any(part => part.StartsWith('.')) && !NotSounds.Contains(file.Split('/')[0]))
+            .Where(file => IsSound(file) && !file.Split('/').Any(part => part.StartsWith('.')) && !TurnedIntoOther(file))
             .Order(StringComparer.OrdinalIgnoreCase)];
     }
 
     /// <summary>The folders of the mod whose files the export turns into something else.</summary>
     static readonly HashSet<string> NotSounds = ["patches", "romfs", "textures", "music", "data", "src", OwnTalks.Folder];
+
+    /// <summary>Whether the export makes something else of a file of the mod's folder, so that no script finds it.</summary>
+    internal static bool TurnedIntoOther(string file) => NotSounds.Contains(file.Split('/')[0]);
 
     public static bool IsSound(string file) => (file.EndsWith(".wav", StringComparison.Ordinal) || file.EndsWith(".ogg", StringComparison.Ordinal))
         && !file.StartsWith('/') && !file.Contains('\\') && !file.Contains(':') && !file.Split('/').Any(part => part.Length == 0 || part.StartsWith('.'));

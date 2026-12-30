@@ -87,7 +87,7 @@ public partial class BlocksPanel : HSplitContainer
                 Arg = new LineEdit
                 {
                     Text = item.Arg, PlaceholderText = subject.Arg, SizeFlagsHorizontal = SizeFlags.ExpandFill, Visible = subject.Arg.Length > 0,
-                    TooltipText = subject.Id is "world" or "screen" or "hud" or "item:total" ? BlockValues.Of(subject.Id)!.ArgTip : subject.Id == "item:count" ? "The game's name for the item, such as Item_Bomb, or an item of yours, such as :MoonDisc." : "A flag to read when the rule runs. A flag the game does not have reads as 0.",
+                    TooltipText = subject.Id is "world" or "screen" or "hud" or "map-sound" or "item:total" ? BlockValues.Of(subject.Id)!.ArgTip : subject.Id == "item:count" ? "The game's name for the item, such as Item_Bomb, or an item of yours, such as :MoonDisc." : "A flag to read when the rule runs. A flag the game does not have reads as 0.",
                 },
                 Op = Choice(ops.Select(op => Blocks.OpWords(subject.Id, op)), Math.Max(0, Array.IndexOf(ops, item.Op)), subject.Block.Api),
                 Value = new LineEdit
@@ -141,6 +141,7 @@ public partial class BlocksPanel : HSplitContainer
             else if (subject.Id == "world") FlagSuggest.AttachNames(condition.Arg, "StateList", () => inputs().Concat(StateNames()), () => Try(() => Commit(at)));
             else if (subject.Id == "screen") FlagSuggest.AttachNames(condition.Arg, "ScreenList", () => inputs().Concat(ScreenNames()), () => Try(() => Commit(at)));
             else if (subject.Id == "hud") FlagSuggest.AttachNames(condition.Arg, "HudList", () => inputs().Concat(HudNames()), () => Try(() => Commit(at)));
+            else if (subject.Id == "map-sound") FlagSuggest.AttachNames(condition.Arg, "MapSoundList", () => inputs().Concat(MapSoundNames()), () => Try(() => Commit(at)));
             if (subject.Id == "quest") { }
             else if (subject.Id == "area")
                 FlagSuggest.AttachNames(condition.Value, "AreaList", () => inputs().Concat(AreaNames()), () => Try(() => Commit(at)));

@@ -266,8 +266,8 @@ internal partial class ScreenSettings : FieldSettings
         Names = () => (waits ? GameDoing.All.Select(item => (ScreenValues.StateStart + item.Name, item.Words, false)) : [])
             .Concat(waits ? GameFlagNames.Bools(Project).Flags.Select(flag => (GameValues.FlagStart + flag.Name, $"{flag.Kind} · {flag.Group}", !flag.Listenable)) : [])
             .Concat(ScreenValues.In(has).Where(value => words || value.Number).Select(value => (value.Name, value.Words, false)))
-            .Concat(OwnItems.All(Project).SelectMany(item => Counted(item.Id, "this mod's", false, item.From, words)))
-            .Concat(GameNames.Items().SelectMany(item => Counted(item.Name, item.Note, item.Dim, item.Name, words))),
+            .Concat(OwnItems.All(Project).SelectMany(item => Counted(item.Id, "this mod's", false, CarryLimits.Has(item.From) || OwnItemUse.HasNumber(Project, item.Id), words)))
+            .Concat(GameNames.Items().SelectMany(item => Counted(item.Name, item.Note, item.Dim, CarryLimits.Has(item.Name), words))),
         Set = value =>
         {
             string text = value.AsString().Trim();
@@ -278,10 +278,10 @@ internal partial class ScreenSettings : FieldSettings
     };
 
     /// <summary>How many Link has of an item, how many he can carry where something limits it, and for a text its name.</summary>
-    static IEnumerable<(string Name, string Note, bool Dim)> Counted(string item, string note, bool dim, string from, bool words)
+    static IEnumerable<(string Name, string Note, bool Dim)> Counted(string item, string note, bool dim, bool limited, bool words)
     {
         yield return (GameValues.Count(item), $"how many Link has · {note}", dim);
-        if (CarryLimits.Has(from)) yield return (GameValues.Total(item), $"how many Link can carry · {note}", dim);
+        if (limited) yield return (GameValues.Total(item), $"how many Link can carry · {note}", dim);
         if (words) yield return (GameValues.NameOf(item), $"its name · {note}", dim);
     }
 

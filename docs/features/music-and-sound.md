@@ -112,6 +112,7 @@ The piece is heard while Link is in the area, and the map's own again outside.
   An area with several boxes is one zone.
 - An area that is there for its music needs no name.
   One with a name can start rules of Blocks as well.
+- A rule cannot change the music: the area does it by itself.
 - Where two zones overlap, the game chooses by an order of its own that cannot be set here.
 
 **What is in the mod.**
@@ -132,7 +133,7 @@ Tests: `ZoneMusicTests.cs`.
 
 | In Godot | In the game |
 |---|---|
-| **Autoplay** | On, it plays when the map opens; off, a script plays it |
+| **Autoplay** | On, it plays when the map opens; off, a rule in Blocks or a script plays it |
 | The **Loop** of the file's Import tab | It plays again and again, always from its very start |
 | **Volume dB** (and **Max dB**, if lower) | The same, up to +6 dB |
 | **Pitch Scale** | The same, from 0.25 to 4 |
@@ -143,6 +144,8 @@ Tests: `ZoneMusicTests.cs`.
 It stops when Link leaves the map, and starts anew when he comes back.
 A sound in a scene that both ages share is in both maps.
 A scene of your own can have sounds in it, and they are heard wherever a map has the scene.
+
+**By a rule:** [Blocks](blocks-triggers-and-actions.md#sounds-in-blocks) plays it, stops it and asks whether it is playing, by the node's name.
 
 **By a script:** `import { sounds } from "./sounds.generated.ts";`, then `sounds.play("Bell")`, `sounds.stop("Bell")` and `sounds.isPlaying("Bell")`, with the node's name.
 They act on the map Link is in.

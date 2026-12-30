@@ -1,7 +1,7 @@
 namespace OcarinaForge.Project;
 
-/// <summary>What names the one thing a value is of: nothing (Link's hearts), a flag, an item, an actor's file, a world state, a quest, a screen, or a part of the game's HUD.</summary>
-public enum ValueArg { None, Flag, Item, Actor, WorldState, Quest, Screen, Hud }
+/// <summary>What names the one thing a value is of: nothing (Link's hearts), a flag, an item, an actor's file, a world state, a quest, a screen, a part of the game's HUD, or a sound of a map.</summary>
+public enum ValueArg { None, Flag, Item, Actor, WorldState, Quest, Screen, Hud, Sound }
 
 /// <summary>
 /// A value of the game a rule can test or change: Link's hearts, a flag, how many of an item he holds, an actor's health,
@@ -67,9 +67,9 @@ public static class BlockValues
         // (a mask is not given: the Happy Mask Shop lends one at a time, and a gift would stand in for its loan)
         new("link:mask", "Link's mask", ValueArg.None, ["eq", "ne"], ["wear", "off"], EquipHint, WornTip + " A mask counts once the mask shop has lent it.", "", ""),
         new("link:boots", "Link's boots", ValueArg.None, ["eq", "ne"], Wears, EquipHint, EquipTip, "", ""),
-        new("flag", "a flag", ValueArg.Flag, [.. Numbers, "true", "false"], ["true", "false", "set"],
+        new("flag", "a flag", ValueArg.Flag, [.. Numbers, "true", "false"], ["true", "false", "set", "add", "sub"],
             "flag", "The game's name for the flag, or one of your mod's own. Only a switch or a counter can be written.",
-            "number", "A counter's new value, a whole number."),
+            "number", "A whole number: a counter's new value, or how much more or less it is. Two rules that add to it at the same moment both count."),
         new("item:count", "how many Link holds of", ValueArg.Item, Numbers, ["add", "sub"], "item", ItemTip,
             "how many", "1 to 999. An increase gives him the items (they wait until the game can take them); a decrease takes "
             + "what he has, down to none."),
@@ -85,6 +85,7 @@ public static class BlockValues
         new("screen", "a screen", ValueArg.Screen, ["true", "false"], [], "screen", "One of this mod's screens: pick one from the list. A window that is open, or a HUD piece or a label that is on, also while a menu or a scene hides it.", "", ""),
         new("hud", "the game's HUD", ValueArg.Hud, ["true", "false"], [], "part", "The whole of the game's own HUD, or a part: pick one from the list. What a rule of this mod has hidden and none has shown again; "
             + "what a screen of yours hides while it is there, and what other mods hide, does not count.", "", ""),
+        new("map-sound", "a sound in a map", ValueArg.Sound, ["true", "false"], [], "sound", SoundBlocks.MapTip + " It counts as not playing while Link is in another map.", "", ""),
         new("defeated", "these actors", ValueArg.Actor, [.. DefeatedAsks.Select(ask => ask.Op)], [], "actor's file",
             "The actor's file, such as Enemy_Octorok, or an actor of your own: pick one from the list, and add more with the +. It is defeated when one of it has fallen "
             + "since the map loaded and none of it is left standing here. (The game makes actors far from Link only as he comes near: one not made yet does not count.)", "", ""),
@@ -96,7 +97,7 @@ public static class BlockValues
 
     /// <summary>The values a condition can test, in the order the condition's choice shows them.</summary>
     public static readonly BlockValue[] Readable =
-        [.. new[] { "flag", "map:file", "link:age", "game:doing", "link:hearts", "link:maxHearts", "link:rupees", "link:maxRupees", "link:magic", "link:maxMagic", "link:sword", "link:shield", "link:tunic", "link:mask", "link:boots", "item:count", "item:total", "cutscene:playing", "talk:open", "quest", "screen", "hud", "defeated", "area", "time:hour", "world" }.Select(id => All.First(value => value.Id == id))];
+        [.. new[] { "flag", "map:file", "link:age", "game:doing", "link:hearts", "link:maxHearts", "link:rupees", "link:maxRupees", "link:magic", "link:maxMagic", "link:sword", "link:shield", "link:tunic", "link:mask", "link:boots", "item:count", "item:total", "cutscene:playing", "talk:open", "quest", "screen", "hud", "map-sound", "defeated", "area", "time:hour", "world" }.Select(id => All.First(value => value.Id == id))];
 
     /// <summary>The values the change action can change.</summary>
     public static readonly BlockValue[] Changeable = [.. All.Where(value => value.Changeable)];
@@ -252,19 +253,20 @@ public static class BlockValues
 
     /// <summary>
     /// The changes a flag of the game's <paramref name="kind"/> takes: a switch (<c>bool</c>) is set true or false, a counter
-    /// (<c>int</c>, <c>enum</c>) to a number; a flag the list does not know (a mod's own, or a name not found) is offered both.
+    /// (<c>int</c>) to a number, or made more or less, one of several states (<c>enum</c>) only set; a flag the list does not know (a mod's own, or a name not found) is offered all.
     /// </summary>
     public static string[] FlagOps(string? kind) => kind switch
     {
         "bool" => ["true", "false"],
-        "int" or "enum" => ["set"],
-        _ => ["true", "false", "set"],
+        "int" => ["set", "add", "sub"],
+        "enum" => ["set"],
+        _ => ["true", "false", "set", "add", "sub"],
     };
 
-    /// <summary>How a kept change changes its value: a flag set to 1 is set true, to 0 false, to another number set; a gift adds, a take subtracts.</summary>
+    /// <summary>How a kept change changes its value: a flag set to 1 is set true, to 0 false, to another number set, and one that is added to says so itself; a gift adds, a take subtracts.</summary>
     public static string OpOf(BlockAction action) => action.Kind switch
     {
-        "set-flag" => action.Number.Trim() switch { "1" => "true", "0" => "false", _ => "set" },
+        "set-flag" => action.Op is "add" or "sub" ? action.Op : action.Number.Trim() switch { "1" => "true", "0" => "false", _ => "set" },
         "give-item" => "add",
         "take-item" => "sub",
         _ => action.Op,
@@ -277,7 +279,7 @@ public static class BlockValues
     {
         "link:hearts" or "link:rupees" or "link:magic" => new BlockAction("link", Name: ShortOf(value), Number: number, Op: op),
         // (a switch is 1 when true and 0 when false, as the game keeps it)
-        "flag" => new BlockAction("set-flag", Name: arg, Number: op switch { "true" => "1", "false" => "0", _ => number }),
+        "flag" => new BlockAction("set-flag", Name: arg, Number: op switch { "true" => "1", "false" => "0", _ => number }, Op: op is "add" or "sub" ? op : ""),
         "item:count" => new BlockAction(op == "sub" ? "take-item" : "give-item", Name: arg, Number: number),
         "actor:health" => new BlockAction("actor", "health", arg, number, op),
         "actor:shown" => new BlockAction("actor", "shown", arg, "", op),

@@ -515,7 +515,7 @@ public partial class BlocksPanel : HSplitContainer
             when.Second.AddChild(view.Which);
         }
         // (a trigger that takes several names has a box for each, and keeps them in the one box the others have)
-        var names = !trigger.TakesList ? null : new NameList(row.When.Arg, trigger.ArgHint, trigger.Kind == "died" ? trigger.ArgTip : trigger.ArgTip + " Add more with the +: the rule then runs for any of them.", (box, chosen) => SuggestNames(box, trigger.Arg, () => [], chosen));
+        var names = !trigger.TakesList ? null : new NameList(row.When.Arg, trigger.ArgHint, trigger.Kind == "died" ? trigger.ArgTip : trigger.ArgTip + " Add more with the +: the rule then runs for any of them.", (box, chosen) => SuggestNames(box, trigger.Kind == "item-used" ? UsedItems : trigger.Arg, () => [], chosen));
         view.Arg = names?.Store ?? new LineEdit
         {
             Text = row.When.Arg, SizeFlagsHorizontal = SizeFlags.ExpandFill,
@@ -552,7 +552,7 @@ public partial class BlocksPanel : HSplitContainer
         var more = ForgeUi.Flow("More");
         bool full = Blocks.Tests(row.And).Count() >= Blocks.MostConditions;
         view.AddCondition = ForgeUi.Button(ForgeButtonKind.Secondary, "Add a condition", "Add",
-            "Also needs something to be true when the rule runs: a flag, the map, Link's age, hearts, rupees, magic, what he wears, an item he holds, where a quest of yours is, whether a screen of yours is shown, the trigger area he is in, the time of day, or a state of the world.", "AddCondition");
+            "Also needs something to be true when the rule runs: a flag, the map, Link's age, hearts, rupees, magic, what he wears, an item he holds, where a quest of yours is, whether a screen of yours is shown or a sound of a map is playing, the trigger area he is in, the time of day, or a state of the world.", "AddCondition");
         view.AddCondition.Disabled = full;
         view.AddGroup = ForgeUi.Button(ForgeButtonKind.Secondary, "Add an either / or", "Add",
             "A group that is true when any one of its conditions is (or, if you choose, when all of them are): (A or B).", "AddGroup");
@@ -714,7 +714,7 @@ public partial class BlocksPanel : HSplitContainer
             Put(item.Number, item.Number.Visible ? action.Number : null);
             Put(item.Distance, action.At?.Distance);
             Put(item.Within, action.Within);
-            if (Blocks.HasText(action)) Put(item.Text, action.Text);
+            if (Blocks.HasText(action) || Blocks.FromActor(action)) Put(item.Text, action.Text);
             foreach (var (name, value, _) in item.Inputs) Put(value, action.Inputs?.GetValueOrDefault(name));
             item.ShowQuest?.Invoke();
         }
@@ -790,7 +790,7 @@ public partial class BlocksPanel : HSplitContainer
             else if (_rows[at].Then[k].Kind == "actor" && _views[at].Actions[k].Name.Text.Trim() is { Length: > 0 } changed
                 && _data.FactsOf(changed) is { } facts && BlockProperties.Missing(facts, _rows[at].Then[k].Text) is { } missing)
                 lines.Add((_views[at].Actions.Count > 1 ? $"Action {k + 1}: " : "") + "Note: " + missing + " This action changes nothing.");
-            else if (MoreNote(_rows[at].Then[k], _views[at].Actions[k].Name.Text.Trim()) is { } moreNote)
+            else if (MoreNote(_rows[at].Then[k], _views[at].Actions[k].Name.Text.Trim(), _rows[at].When) is { } moreNote)
                 lines.Add((_views[at].Actions.Count > 1 ? $"Action {k + 1}: " : "") + moreNote);
         // A name this rule gives a function's input, checked as the box that uses it is.
         for (int k = 0; k < _views[at].Actions.Count && _rows.Count > at && k < _rows[at].Then.Count; k++)
@@ -801,7 +801,7 @@ public partial class BlocksPanel : HSplitContainer
                     "equip" => UnknownEquipment(action.Name),
                     "spawn" or "actor" => UnknownActor(action.Name),
                     "cutscene" => UnknownCutscene(action.Name),
-                    "sound" or "travel" => MoreNote(action, action.Name),
+                    "sound" or "map-sound" or "travel" => MoreNote(action, action.Name),
                     _ => null,
                 }).OfType<string>().Distinct());
         _views[at].Error.Say(lines);
@@ -815,6 +815,7 @@ public partial class BlocksPanel : HSplitContainer
         for (int i = 0; i < _views.Count && i < _rows.Count; i++) ShowProblems(i, problems[i]);
         for (int j = 0; j < _ruleViews.Count && j < _rules.Count; j++) ShowRuleProblems(j, problems[_rows.Count + j]);
         for (int t = 0; t < _tuningViews.Count && t < _tunings.Count; t++) ShowTuning(t, _tunings[t]);
+        foreach (var action in _views.SelectMany(view => view.Actions).Concat(_ruleViews.SelectMany(view => view.Actions))) action.ShowHeard?.Invoke();
     }
 
     void Select(int at)

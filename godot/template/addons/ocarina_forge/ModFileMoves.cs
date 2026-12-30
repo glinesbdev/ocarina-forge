@@ -54,7 +54,7 @@ internal partial class ModFileMoves : Node
         // (the scene of a cutscene, which its list names)
         if (from.StartsWith($"res://{Cutscenes.SceneFolder}/", StringComparison.Ordinal))
             foreach (var user in ModFileWatch.Users(this)) user.ModFileMoved(from, to);
-        if (ModFiles.Of(from) is null && ModFiles.Of(to) is null && !InMod(from) && !OwnMusic.IsSound(from)) return;
+        if (ModFiles.Of(from) is null && ModFiles.Of(to) is null && !InMod(from) && !OwnMusic.IsSound(from) && !IsMarker(from)) return;
         foreach (var user in ModFileWatch.Users(this)) user.ModFileMoved(from, to);
         if (s_former.Remove(from, out var was) && was != to) s_former[to] = was;
         _moved.Add((Below(from), Below(to)));
@@ -91,6 +91,8 @@ internal partial class ModFileMoves : Node
 
     static bool InMod(string path) => path.StartsWith($"res://{ModOverlay.Folder}/", StringComparison.Ordinal);
     static bool IsScreen(string path) => path.StartsWith($"res://{OwnScreens.Folder}/", StringComparison.Ordinal) && path.EndsWith(".tscn", StringComparison.Ordinal);
+    /// <summary>A picture that a rule puts on the map.</summary>
+    static bool IsMarker(string path) => path.EndsWith(".png", StringComparison.OrdinalIgnoreCase) && Blocks.MarkerPictures(ProjectSettings.GlobalizePath("res://")).Contains(path);
     static string Below(string path) => path["res://".Length..];
 
     /// <summary>Once for all that is moved in one go, after the dock has done it.</summary>

@@ -59,7 +59,7 @@ public static partial class Blocks
         BlockCondition Test(BlockCondition item)
         {
             if (item.IsGroup) return item with { Items = [.. item.Children.Select(Test)] };
-            string arg = item.Subject is "flag" or "world" or "quest" or "screen" or "hud" ? change(item.Arg, new InputUse(item.Subject))
+            string arg = item.Subject is "flag" or "world" or "quest" or "screen" or "hud" or "map-sound" ? change(item.Arg, new InputUse(item.Subject))
                 : item.Subject is "item:count" or "item:total" ? change(item.Arg, new InputUse("item")) : item.Arg;
             if (item.Subject == "defeated") return item with { Arg = EachName(item.Arg, name => change(name, new InputUse("actor", Several))) };
             InputUse? name = item.Subject switch
@@ -93,7 +93,16 @@ public static partial class Blocks
             "cutscene" or "talk" or "quest" => action with { Name = change(action.Name, new InputUse(action.Kind)) },
             "travel" => action with { Name = change(action.Name, new InputUse("map", OnlyOne)) },
             "navi" => action with { Name = change(action.Name, new InputUse("navi")) },
-            "sound" or "screen" or "hud" => action with { Name = change(action.Name, new InputUse(action.Kind)), Number = change(action.Number, number) },
+            "sound" => action with
+            {
+                Name = change(action.Name, new InputUse("sound")), Number = change(action.Number, number), Text = FromActor(action) ? change(action.Text, new InputUse("actor")) : action.Text,
+                Within = action.Within is { } heard ? change(heard, number) : null,
+            },
+            "actor-sound" => action with { Text = change(action.Text, new InputUse("actor")) },
+            // (the point of a marker is of one map, and its name what other rules know it by)
+            MapMarkers.Kind when Puts(action) => action.Which == "area" || MarksActor(action) ? action with { Text = change(action.Text, new InputUse(action.Which == "area" ? "area" : "actor")) } : action,
+            "map-sound" => action with { Name = change(action.Name, new InputUse("map-sound")) },
+            "screen" or "hud" => action with { Name = change(action.Name, new InputUse(action.Kind)), Number = change(action.Number, number) },
             "wait" or "message" => action with { Number = change(action.Number, number) },
             "run" => action with { Inputs = action.Inputs?.ToDictionary(entry => entry.Key, entry => EachName(entry.Value, name => change(name, new InputUse("passed", action.Name + "\n" + entry.Key)))) },
             _ => action,
@@ -398,7 +407,7 @@ public static partial class Blocks
     static string UseWords(InputUse use) => use.Kind switch
     {
         "item" => "an item", "actor" => "an actor's file", "flag" => "a flag", "map" => "a map", "age" => "Link's age", "doing" => "what the game is doing", "cutscene" => "a cutscene", "talk" => "a conversation", "quest" => "a quest", "screen" => "a screen", "hud" => "a part of the game's HUD",
-        "area" => "a trigger area", "world" => "a world state", "navi" => "one of Navi's lines", "sound" => "a sound",
+        "area" => "a trigger area", "world" => "a world state", "navi" => "one of Navi's lines", "sound" => "a sound", "map-sound" => "a sound placed in a map",
         "worn" => $"Link's {use.Of}", _ => "a number",
     };
 
@@ -418,7 +427,7 @@ public static partial class Blocks
     {
         "flag:value" => "the flag's new value", "flag:previous" => "the flag's value before", "flag:name" => "the flag", "map:file" => "the map, by the game's own name",
         "map:name" => "the map, as the game shows its name", "map:from" => "the map Link came from, by the game's own name", "map:from:name" => "the map Link came from, as the game shows its name",
-        "item:file" => "the item, by the game's own name", "item:name" => "the item, as the game shows its name", "item:got" => "how many he got",
+        "item:file" => "the item, by the game's own name", "item:name" => "the item, as the game shows its name", "prompt:word" => "the word of the prompt", "item:got" => "how many he got",
         "actor:name" => "the actor, as the game shows its name", "actor:file" => "the actor's file", "actor:key" => "the actor's key",
         "hit:source:name" => "what hit, as the game shows its name", "hit:owner:name" => "who dealt it, as the game shows its name",
         "equipment:now:name" => "what he wears there now, as the game shows its name", "equipment:was:name" => "what he wore there before, as the game shows its name",

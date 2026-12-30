@@ -24,7 +24,7 @@ Select `items/<id>/item.json`: **When Link uses it** in the Inspector has the ro
 | **What (the game's item) does** | The game does it. That works for what he uses and keeps, such as the boomerang. A copy of what he uses up does nothing this way, and the Inspector says so. |
 | **He takes it out and throws it** | He lifts a thing over his head, as he does a bomb or a pot. |
 | **He throws it ahead at once** | A bomb flies from before him, lit. |
-| **Something of yours happens** | Nothing by itself. [A script of yours](#a-script-of-yours) does the rest. |
+| **Something of yours happens** | Nothing by itself. [A rule in Blocks](#a-rule-in-blocks) or [a script of yours](#a-script-of-yours) does the rest. |
 
 A new item made from a bomb begins with **He takes it out and throws it**, and one made from anything else that Link uses up with **Something of yours happens**.
 An item made with an older Forge stays as it is until you choose.
@@ -63,6 +63,12 @@ For that he needs one other item he can hold: without any, nothing is taken out 
 Only bombs are in the list of what he throws.
 A Deku Nut bursts only when the game itself has Link throw it: thrown by a script it lies there and does nothing.
 Link does not move his arms for it, and the item stays chosen.
+
+### A rule in Blocks
+
+**Preview.** Choose **When Link uses an item of yours** in [Blocks](blocks-triggers-and-actions.md) and pick the item, or drag its file onto the box.
+It runs for all the ways above, just before the thing is made, and cannot keep Link from using the item: that takes a script.
+Another rule can ask how many he has, give some or take some.
 
 ### A script of yours
 

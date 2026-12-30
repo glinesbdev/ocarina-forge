@@ -178,7 +178,7 @@ public sealed class BlocksPaletteTests : IDisposable
         foreach (var (module, name, kind) in new[]
                  {
                      ("longshot/navi", "say", GameBlocks.NaviSays), ("longshot/audio", "play", GameBlocks.PlaySound),
-                     ("longshot/world", "travel", GameBlocks.Travel), ("longshot/game", "state", GameBlocks.TimeIs),
+                     ("longshot/world", "travel", GameBlocks.Travel), ("longshot/game", "state", GameBlocks.TimeIs), ("longshot/actors", "playSound", SoundBlocks.ActorSound),
                  })
             Assert.Equal(kind.Permission, ApiPalette.PermissionOf(members, module, name));
     }

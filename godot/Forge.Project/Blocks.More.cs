@@ -52,7 +52,7 @@ public static partial class Blocks
     static void CheckHour(List<string> problems, string text) => CheckNumber(problems, "The hour", text, 0, 24);
 
     /// <summary>What is wrong with one of these actions, in the words its rule shows.</summary>
-    static IEnumerable<string> MoreProblems(BlockAction action, bool last)
+    static IEnumerable<string> MoreProblems(BlockAction action, string trigger, bool last)
     {
         string name = action.Name.Trim();
         var problems = new List<string>();
@@ -66,10 +66,11 @@ public static partial class Blocks
                 if (!GameBlocks.NaviLines.Any(line => line.Name == name)) problems.Add("choose one of Navi's lines from the list.");
                 break;
             case "sound":
-                if (name.Length == 0) problems.Add("name the sound: a .wav or .ogg file in your project's mod folder.");
-                else if (!GameBlocks.IsSound(name)) problems.Add("a sound is a .wav or .ogg file by its path in the mod folder, such as sounds/chime.ogg.");
+                if (name.Length == 0) problems.Add("name the sound: pick a sound file of your project from the list, or drag one here from FileSystem.");
+                else if (SoundFileProblem(name) is { } unlike) problems.Add(unlike);
                 if (!GameBlocks.SoundWays.Any(way => way.Op == action.Op)) problems.Add("choose how it is played.");
                 if (action.Op != "stop" && action.Number.Trim().Length > 0) CheckNumber(problems, "the volume", action.Number, 0, 200);
+                if (action.Op != "stop") problems.AddRange(SourceProblems(action, trigger, SoundBlocks.PlacesFor(trigger)));
                 break;
             case "message":
                 if (action.Text.Trim().Length == 0) problems.Add("write what the message says.");
@@ -91,9 +92,9 @@ public static partial class Blocks
         "navi" => $"have Navi call out {action.Name.Trim()}",
         "sound" => action.Op switch
         {
-            "stop" => $"stop the sound {action.Name.Trim()}",
-            "loop" => $"play {action.Name.Trim()} again and again",
-            _ => $"play {action.Name.Trim()}",
+            "stop" => $"stop the sound {SoundName(action.Name)}",
+            "loop" => $"play {SoundName(action.Name)} again and again" + SourceWords(action),
+            _ => $"play {SoundName(action.Name)}" + SourceWords(action),
         },
         "message" => "show a message",
         _ => $"take Link to {action.Name.Trim()}",
@@ -139,13 +140,13 @@ public static partial class Blocks
     {
         "navi" => $"naviSays({NameCode(action.Name)});",
         "sound" when action.Op == "stop" => $"stopSound({NameCode(action.Name)});",
-        "sound" => $"playSound({NameCode(action.Name)}, {(action.Number.Trim().Length > 0 ? Number(action.Number) : "100")}, {(action.Op == "loop" ? "true" : "false")});",
+        "sound" => $"playSound({NameCode(action.Name)}, {(action.Number.Trim().Length > 0 ? Number(action.Number) : "100")}, {(action.Op == "loop" ? "true" : "false")}{SourceCode(action)});",
         "message" => $"showMessage({Template(action.Text, row.When.Kind, flag, row)}{(action.Number.Trim().Length > 0 ? ", " + Number(action.Number) : "")});",
         _ => $"goTo({NameCode(action.Name)});",
     };
 
     /// <summary>The helpers' functions for what the complete rules use of these blocks.</summary>
-    static List<string> MoreHelpers(IReadOnlyList<BlockRow> done, IReadOnlySet<string> actions, IReadOnlySet<string> tested, IReadOnlyList<BlockAction> ran, bool live, BlockProject project)
+    static List<string> MoreHelpers(IReadOnlyList<BlockRow> done, IReadOnlySet<string> actions, IReadOnlySet<string> tested, IReadOnlyList<BlockAction> ran, bool live, BlockProject project, List<string> warnings)
     {
         var kinds = done.Select(row => row.When.Kind).ToHashSet();
         var help = new List<string>();
@@ -321,7 +322,13 @@ public static partial class Blocks
                 "}",
                 "",
             ]);
-        if (actions.Contains("sound"))
+        if (kinds.Contains("item-used")) help.AddRange(UsedHelper(done, project));
+        if (actions.Contains(MapMarkers.Kind)) help.AddRange(MarkerHelper(done, project, warnings));
+        if (actions.Contains(ButtonPrompts.Kind) || kinds.Contains(ButtonPrompts.Pressed)) help.AddRange(PromptHelper(actions, kinds.Contains(ButtonPrompts.Pressed)));
+        if (actions.Contains("actor-sound")) help.AddRange(ActorSoundHelper);
+        // (what older rules ask of it is as it was: everywhere, and whole files)
+        if (actions.Contains("sound") && AsksMore(done, project)) help.AddRange(SoundHelpers(done, live, project));
+        else if (actions.Contains("sound"))
             help.AddRange(
             [
                 "// A sound file of this mod, read once. One played again and again is there once, until a rule stops it or the title screen.",

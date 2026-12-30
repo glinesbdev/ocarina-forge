@@ -143,6 +143,7 @@ public static partial class Blocks
     static string ActionCode(BlockAction action, BlockRow row, IReadOnlyList<BlockRow> rows, string flag, string slot) => action.Kind switch
     {
         "log" => $"log.info({Template(action.Text, row.When.Kind, flag, row)});",
+        "set-flag" when action.Op is "add" or "sub" => FlagSumCode(action),
         "set-flag" => $"setFlag({NameCode(action.Name)}, {Number(action.Number)});",
         "give-item" => $"giveItem({NameCode(action.Name)}, {Number(action.Number)});",
         "take-item" => $"takeItem({NameCode(action.Name)}, {Number(action.Number)}{(ShowsTaken(action) ? ", true" : "")});",
@@ -162,6 +163,10 @@ public static partial class Blocks
         "quest" => QuestCode(action),
         "screen" => ScreenCode(action),
         "hud" => HudCode(action),
+        "map-sound" => MapSoundCode(action),
+        "actor-sound" => ActorSoundCode(action),
+        MapMarkers.Kind => MarkerCode(action),
+        ButtonPrompts.Kind => PromptCode(action),
         "navi" or "sound" or "message" or "travel" => MoreCode(action, row, flag),
         "run" => RunCode(action, row, rows, flag),
         "world" => $"setWorld({Quote(action.Name)}, {(action.Op == "off" ? "false" : "true")});",
@@ -188,6 +193,7 @@ public static partial class Blocks
             "quest" => QuestCode(item),
             "screen" => $"{(item.Op == "false" ? "!" : "")}screens.isShown({NameCode(item.Arg)})",
             "hud" => $"{(item.Op == "false" ? "!" : "")}isHudHidden({NameCode(item.Arg)})",
+            "map-sound" => $"{(item.Op == "false" ? "!" : "")}sounds.isPlaying({NameCode(item.Arg)})",
             "defeated" => $"defeated({Quote(item.Op)}, {ListCode(item.Arg, row)})",
             "area" => $"{(item.Op == "ne" ? "!" : "")}areas.isInside({NameCode(value)})",
             "world" => $"{(item.Op == "false" ? "!" : "")}worldIs({NameCode(item.Arg)})",
@@ -244,7 +250,8 @@ public static partial class Blocks
             readsWorn = tested.Overlaps(["link:sword", "link:shield", "link:tunic"]) || dealtWith.Any(now => now.Contains("worn("))
                 || done.Any(row => Tests(row.And).Select(test => test.Subject).Concat(ValuesIn(row)).Contains("hit:blocker")),
             showsNames = done.Any(row => row.Then.Any(action => ShownNamesIn(action, row, "").Any()));
-        bool setsFlags = actions.Contains("set-flag"), spawns = actions.Contains("spawn"),
+        var flagChanges = done.SelectMany(row => row.Then).Where(action => action.Kind == "set-flag").ToList();
+        bool setsFlags = flagChanges.Any(action => action.Op is not ("add" or "sub")), addsFlags = flagChanges.Any(action => action.Op is "add" or "sub"), spawns = actions.Contains("spawn"),
             setsLink = done.Any(row => row.Then.Any(action => action.Kind == "link" && !GivesRupees(action))),
             givesRupees = done.Any(row => row.Then.Any(GivesRupees)),
             writesRupees = done.Any(row => row.Then.Any(action => action is { Kind: "link", Name: "rupees" } && !GivesRupees(action))),
@@ -259,13 +266,15 @@ public static partial class Blocks
         bool givesWorn = equips.Any(action => action.Op == "give"), putsOn = equips.Any(action => action.Op != "off"),
             takesOff = equips.Any(action => action.Op == "off");
         var actorActions = done.SelectMany(row => row.Then).Where(action => action.Kind == "actor").ToList();
+        // Who a sound comes from, or a marker is put at, is found as who a change is of.
+        var heardFrom = done.SelectMany(row => row.Then).Where(action => FromActor(action) || MarksActor(action)).ToList();
         bool changesHealth = actorActions.Any(action => action.Text != "shown"), shows = actorActions.Any(action => action.Text == "shown"),
             setsWorld = actions.Contains("world"),
-            byKey = actorActions.Any(action => TargetOf(action) is "event" or "dealer"),
-            byNear = actorActions.Any(action => TargetOf(action) is "nearest" or "near");
+            byKey = actorActions.Concat(heardFrom).Any(action => TargetOf(action) is "event" or "dealer"),
+            byNear = actorActions.Concat(heardFrom).Any(action => TargetOf(action) is "nearest" or "near");
         // The game queues a given item itself; the other changes it refuses outside play.
-        bool waits = setsFlags || takes || spawns || setsLink || givesRupees || changesHealth || shows || setsWorld || equips.Count > 0 || actions.Overlaps(["navi", "travel"]);
-        bool keeps = project.Kept.Count > 0 && (flagRows || reads || setsFlags);
+        bool waits = setsFlags || addsFlags || actions.Overlaps(["actor-sound", MapMarkers.Kind, ButtonPrompts.Kind]) || takes || spawns || setsLink || givesRupees || changesHealth || shows || setsWorld || equips.Count > 0 || actions.Overlaps(["navi", "travel"]);
+        bool keeps = project.Kept.Count > 0 && (flagRows || reads || setsFlags || addsFlags);
 
         if (flagRows)
             help.AddRange(
@@ -303,10 +312,11 @@ public static partial class Blocks
                 "// A flag the game does not have reads as 0.",
                 "function read(flag: string): number {",
                 .. (keeps ? new[] { "  if (kept.has(flag)) return kept.get(flag);" } : []),
-                "  try { return flags.has(flag) ? flags.get(flag) : 0; } catch { return 0; }",
+                $"  try {{ return flags.has(flag) ? {(addsFlags ? "flagNow(flag)" : "flags.get(flag)")} : 0; }} catch {{ return 0; }}",
                 "}",
                 "",
             ]);
+        if (addsFlags) help.AddRange(FlagNowHelper);
         if (readsLink)
             help.AddRange(
             [
@@ -388,6 +398,7 @@ public static partial class Blocks
                 .. (keeps ? new[] { "    if (kept.has(flag)) { kept.set(flag, value); return; }" } : []),
                 "    try {",
                 "      if (!flags.set(flag, value)) log.warn(`${flag} was not set.`);",
+                .. (addsFlags ? new[] { "      else flagWrites[flag] = [state().frame, value];" } : []),
                 "    } catch (err) {",
                 "      log.warn(`Cannot set ${flag}: ${err}`);",
                 "    }",
@@ -395,10 +406,11 @@ public static partial class Blocks
                 "}",
                 "",
             ]);
+        if (addsFlags) help.AddRange(FlagSumHelper(keeps, live));
         var given = ran.Where(action => action.Kind == "give-item").Select(action => action.Name.Trim()).ToHashSet();
         var ammunition = Ammunition.Where(entry => given.Contains(entry.Item) || given.Any(name => InputOf(name) is not null)).ToList();
         if (tested.Contains("item:total") || ammunition.Count > 0)
-            help.AddRange(CarryLimits.Code((project.ItemFaces?.Value ?? []).Select(item => KeyValuePair.Create(item.Key, item.Value.From))));
+            help.AddRange(CarryLimits.Code((project.ItemFaces?.Value ?? []).Select(item => KeyValuePair.Create(item.Key, item.Value.From)), project.OwnMost?.Value));
         if (ammunition.Count > 0)
             help.AddRange(
             [
@@ -419,12 +431,16 @@ public static partial class Blocks
                 "}",
                 "",
             ]);
+        var countedGift = CountedGiftHelper(given, takes, project);
+        bool countsTakes = showsItems || countedGift.Count > 0;
+        help.AddRange(countedGift);
         if (gives)
             help.AddRange(
             [
                 "// The item waits in the mod's queue until the game can take it, and is shown over Link as one he picks up.",
                 "function giveItem(item: string, count: number) {",
                 .. (live ? new[] { "  count = Math.min(Math.round(count), 999);", "  if (!(count >= 1)) return;" } : []),
+                .. (countedGift.Count > 0 ? new[] { "  if (countedMost(item) > 0) { giveCounted(item, count); return; }" } : []),
                 "  try {",
                 .. (ammunition.Count > 0 ? new[]
                 {
@@ -442,7 +458,7 @@ public static partial class Blocks
         if (takes)
             help.AddRange(
             [
-                .. (showsItems ? new[]
+                .. (countsTakes ? new[]
                 {
                     "// What is shown is what he had, down to none. The game counts a take a frame later, so a second one in the same frame starts from the first.",
                     "const leftOf: { [item: string]: [number, number] } = {};",
@@ -451,18 +467,18 @@ public static partial class Blocks
                 .. (live ? new[] { "  count = Math.min(Math.round(count), 999);", "  if (!(count >= 1)) return;" } : []),
                 "  inPlay(() => {",
                 "    try {",
-                .. (showsItems ? new[]
+                .. (countsTakes ? new[]
                 {
                     "      const frame = player.state()?.frame ?? 0, before = leftOf[item];",
                     "      const had = before && before[0] === frame ? before[1] : items.held(item) ?? 0;",
                 } : []),
-                showsItems ? "      if (!items.remove(item, { count })) { log.warn(`${item} was not taken.`); return; }" : "      if (!items.remove(item, { count })) log.warn(`${item} was not taken.`);",
-                .. (showsItems ? new[]
+                countsTakes ? "      if (!items.remove(item, { count })) { log.warn(`${item} was not taken.`); return; }" : "      if (!items.remove(item, { count })) log.warn(`${item} was not taken.`);",
+                .. (countsTakes ? new[]
                 {
                     "      const left = Math.max(had - count, 0);",
                     "      leftOf[item] = [frame, left];",
-                    "      if (show) screens.took(item, had - left, left);",
                 } : []),
+                .. (showsItems ? new[] { "      if (show) screens.took(item, had - left, left);" } : []),
                 "    } catch (err) {",
                 "      log.warn(`Cannot take ${item}: ${err}`);",
                 "    }",
@@ -615,7 +631,7 @@ public static partial class Blocks
                 "",
             ]);
         }
-        if (changesHealth || shows)
+        if (changesHealth || shows || heardFrom.Count > 0)
             help.AddRange(
             [
                 "// The actors an actor change changes, listed when it runs: every one of a file, one by its key (the event's own",
@@ -857,7 +873,7 @@ public static partial class Blocks
             ]);
         }
 
-        help.AddRange(MoreHelpers(done, actions, tested, ran, live, project));
+        help.AddRange(MoreHelpers(done, actions, tested, ran, live, project, warnings));
 
         // (the functions first, then the rules that run them, each in the order of its cards)
         foreach (int i in complete.OrderBy(i => rows[i].When.Kind == "function" ? 0 : 1))

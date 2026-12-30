@@ -116,7 +116,7 @@ Your items are in the same lists as the game's, under **Your items**, and are ke
 - **A shop**: [the shopkeeper's goods](shops.md).
 - **A conversation of your own**: [**An item for Link**](your-own-conversations.md).
 - **On the ground in a map**: [drag the scene in its folder into the map](items-link-uses.md#on-the-ground-in-a-map).
-- **A rule in Blocks**: [give, take, "Link gets an item" and "how many Link holds of"](blocks-triggers-and-actions.md).
+- **A rule in Blocks**: [give, take, "Link gets an item", "Link uses an item of yours" and "how many Link holds of"](blocks-triggers-and-actions.md).
 
 What drops it drops a pickup that looks like it and gives it, as with [the game's own items](actor-parameters-links-rails.md#what-an-actor-holds).
 Once Link took it, nothing drops it again, except what he counts, such as nuts: that comes each time.

@@ -2,7 +2,7 @@ namespace OcarinaForge.Project;
 
 public static partial class ModParts
 {
-    static readonly IModPart[] Blocks = [new BlockTuningsPart()];
+    static readonly IModPart[] Blocks = [new BlockTuningsPart(), new BlockSoundsPart(), new MarkerPicturesPart(), new PromptWordsPart()];
 }
 
 /// <summary>

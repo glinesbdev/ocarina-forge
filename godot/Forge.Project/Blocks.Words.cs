@@ -18,7 +18,7 @@ public static partial class Blocks
         var field = BlockEvents.AnyField(item.Subject);
         string subject = item.Subject switch
         {
-            "flag" => item.Arg.Trim(), "world" => item.Arg.Trim(), "screen" => "the screen " + item.Arg.Trim(), "hud" => HudWords(item.Arg), "item:count" => "how many Link holds of " + Shown(item.Arg), "item:total" => "how many Link can carry of " + Shown(item.Arg),
+            "flag" => item.Arg.Trim(), "world" => item.Arg.Trim(), "screen" => "the screen " + item.Arg.Trim(), "hud" => HudWords(item.Arg), "map-sound" => "the sound " + item.Arg.Trim() + " of the map", "item:count" => "how many Link holds of " + Shown(item.Arg), "item:total" => "how many Link can carry of " + Shown(item.Arg),
             _ => field?.Words ?? Subjects.FirstOrDefault(entry => entry.Id == item.Subject).Words ?? item.Subject,
         };
         bool named = BlockValues.Named(item.Subject) || field is { Number: false };
@@ -44,6 +44,7 @@ public static partial class Blocks
     static string PhraseOf(BlockAction action) => action.Kind switch
     {
         "log" => "write to the log",
+        "set-flag" when action.Op is "add" or "sub" => $"{(action.Op == "add" ? "increase" : "decrease")} {action.Name.Trim()} by {action.Number.Trim()}",
         "set-flag" => $"set {action.Name.Trim()} to {action.Number.Trim()}",
         "give-item" => $"give Link {action.Number.Trim()} of {Shown(action.Name)}",
         "take-item" => $"take {action.Number.Trim()} of {Shown(action.Name)} from Link",
@@ -75,6 +76,10 @@ public static partial class Blocks
         "quest" => QuestPhrase(action),
         "screen" => ScreenPhrase(action),
         "hud" => HudPhrase(action),
+        "map-sound" => $"{(action.Op == "stop" ? "stop" : "play")} the sound {action.Name.Trim()} of the map",
+        MapMarkers.Kind => MarkerPhrase(action),
+        ButtonPrompts.Kind => PromptPhrase(action),
+        "actor-sound" => $"have {SourceName(action)} make the sound {action.Name.Trim()}",
         "wait" or "navi" or "sound" or "message" or "travel" => MorePhrase(action),
         "run" => $"run {action.Name.Trim()}" + (action.Inputs?.Where(entry => entry.Value.Trim().Length > 0).ToList() is { Count: > 0 } given
             ? " with " + string.Join(", ", given.Select(entry => $"{entry.Key} {ShownAll(entry.Value)}")) : ""),

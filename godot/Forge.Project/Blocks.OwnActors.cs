@@ -32,6 +32,8 @@ public sealed partial record BlockProject(IReadOnlyCollection<string> Kept, IRea
         {
             Talks = new(() => BlockTalk.Of(projectDir)), Quests = new(() => TalkWorld.QuestsOf(projectDir)), Screens = new(() => OwnScreens.ByName(projectDir)), Items = items, ItemProblem = ItemProblems(projectDir),
             Plays = Cutscenes.Names(projectDir).Count > 0, ItemFaces = new(() => OwnScreens.ItemFaces(projectDir)),
+            Used = new(() => OwnItemUse.Ids(projectDir)), OwnMost = new(() => OwnItemUse.Counted(projectDir, DumpOf(projectDir))),
+            Areas = new(() => AreasOf(projectDir)), LongSound = source => Blocks.SecondsOf(projectDir, source) >= PlacedSounds.Long,
         };
     }
 }
@@ -91,7 +93,9 @@ public static partial class Blocks
     static string[] KindsOf(string projectDir, string id) => !OwnItems.Ids(projectDir).Contains(id) ? ["actor"]
         : OwnNames(projectDir).Any(own => own.Id == id) ? ["actor", "item"] : ["item"];
 
-    static string OwnCode(string name) => IsOwn(name, out string id) ? $"own({Quote(id)})" : Quote(name);
+    static string OwnCode(string name) => IsOwn(name, out string id) ? $"own({Quote(id)})"
+        // (a sound of the project's, which the export puts in the mod)
+        : Quote(name.StartsWith("res://", StringComparison.Ordinal) && PlacedSounds.NotPlayed(name) is null ? PlacedSounds.InMod(name) : name);
 
     /// <summary>The type an actor is made of: Longshot finds one of the mod's own by its id there.</summary>
     static string SpawnCode(string name) => IsOwn(name, out _) ? Quote(name.Trim()) : NameCode(name);
