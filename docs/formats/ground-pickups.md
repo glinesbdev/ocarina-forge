@@ -41,6 +41,10 @@ So a copy is now an `item()` (as Longshot's own working pickup, `seven-rupee`'s,
 In the fifth in-game run (2026-12-17) a Skulltula dropped the bow's copy and it gave the Fairy Bow: its get scene, then the Insert menu's `inv_bow` 1, with `inv_magic_meter` and `inv_fire_arrow` unchanged; the slingshot's copy worked the same.
 Left the map and come back, the enemy dropped the bow again, and that pickup played no get scene (a drop is not remembered as taken).
 
+**One that lies in a map from the start** and gives an own item is the same copy, placed by the map's file: `PouchActor` and the `ActorInfo` `ActorName` are the own item, and what it is made from is the fire arrow's pickup.
+Its placement keeps it taken, not the switch below ([when Link uses your item](../features/items-link-uses.md#on-the-ground-in-a-map)).
+Not seen in the game yet.
+
 **Kept taken.**
 A drop has no placement, so no `bool64` flag of the game's can remember it, and Forge's [switches for new placements](flags.md#what-a-placement-remembers) cannot do this either.
 The export adds a script, `src/forge-pickups.ts`: when Link picks up a copy (`granted` of `longshot/items`, reason `pickedUp`, which names the copy itself, `Obj_<word>_ItemRangeSlingShot`, as an `item()` has its own pouch row; or what it gives), it sets that copy's switch (`pickup.<id>`, a `switch` in mod.toml's `saveFlags`, kept with the save by `save.flags` of `longshot/storage`), and a copy that appears while its switch is set is taken away (`despawn`, on `spawned` filtered by its file).

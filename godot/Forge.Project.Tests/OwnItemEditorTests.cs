@@ -114,7 +114,7 @@ public sealed class OwnItemEditorTests : IDisposable
 
         """;
 
-    const string Rows = InspectorRows + """
+    internal const string Rows = InspectorRows + """
         const ACTORS = "__ACTORS__"
         const DISC = "res://items/MoonDisc/item.json"
         const SHOP = "res://mod/shops/Npc_Zz_Shop.json"
@@ -291,13 +291,13 @@ public sealed class OwnItemEditorTests : IDisposable
         	await choose.call("Item_Zz_Seeds")
         	await make("Pebbles", "Item_Zz_Seeds")
         	await bring_up("Inspector")
-        	expect("nothing says that Link cannot use it", noted("Item", "cannot use it"))
+        	expect("nothing says that Link cannot use it", noted("When Link uses it", "Nothing happens by itself"))
         	await choose.call("Item_Zz_Stone")
         	await make("Second", "Item_Zz_Stone")
         	same(read("res://items/Second/item.json"), {"from": "Item_Zz_Stone", "bag": "page"}, "the file of the library's")
         	await bring_up("Inspector")
         	expect("nothing says that it was not seen in the game", noted("Item", "Preview"))
-        	expect("a thing Link does not use is said to be of no use", not noted("Item", "cannot use it"))
+        	expect("a thing Link does not use is said to be of no use", not noted("When Link uses it", "Nothing happens by itself"))
         	expect("a thing he only has can be held", noted("Link's bag", "on this page") and not noted("Link's bag", "Hold"))
         	await edit("Link's bag", "square", "With Item_Zz_Stone")
         	expect("nothing says that only a grown-up Link sees it", noted("Link's bag", "Only grown-up Link"))

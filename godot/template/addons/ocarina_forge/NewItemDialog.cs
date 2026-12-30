@@ -87,7 +87,12 @@ internal partial class NewItemDialog : ConfirmationDialog
         string? unused = null, square = null;
         if (_dump is not null && _from is not null && OwnItemFacter.Read(_dump, _from) is { Problem: null } facts)
         {
-            unused = facts.CannotBeUsed;
+            unused = OwnItemUse.For(_dump, _from) switch
+            {
+                OwnItemUse.Throws => "Link takes it out over his head and throws it. The Inspector has more for him to do with it, at \"When Link uses it\".",
+                OwnItemUse.Yours => "Your mod cannot use it as the game does: what happens when Link uses it is for a script of yours, or for what you choose at \"When Link uses it\" in the Inspector.",
+                _ => facts.CannotBeUsed,
+            };
             square = $"It is on your mod's own page of the + menu. {OwnItemFacter.WhenShown(_dump, _from, OwnItemEdits.OwnPage)?.Text}".TrimEnd();
         }
         _about.Text = string.Join("\n", new[]
@@ -106,6 +111,9 @@ internal partial class NewItemDialog : ConfirmationDialog
             OwnItems.Set(Project, id, OwnItems.From, _from);
             if (name != OwnItemEdits.Words(id)) OwnItems.Set(Project, id, OwnItems.Name, name);
             OwnItems.Set(Project, id, OwnItemEdits.BagKey, OwnItemEdits.OwnPage);
+            if (_dump is not null && OwnItemUse.For(_dump, _from) is { Length: > 0 } use) OwnItems.Set(Project, id, OwnItemUse.Key, use);
+            OwnItemEvents.Refresh(Project);
+            OwnItemGroundMaker.Make(Project, id);
         }
         catch (Exception ex) when (ex is InvalidDataException or InvalidOperationException or IOException or UnauthorizedAccessException)
         {

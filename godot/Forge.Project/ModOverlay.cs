@@ -146,6 +146,7 @@ public static class ModOverlay
         NewGameScript.Refresh(projectDir);
         OwnTalkScript.Refresh(projectDir);
         KeptFlags.Refresh(projectDir);
+        OwnItemEvents.Refresh(projectDir);
         foreach (var (path, file) in Sorted(root, "*"))
         {
             string[] parts = path.Split('/');

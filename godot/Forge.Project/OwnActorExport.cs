@@ -128,6 +128,9 @@ public static class OwnActorExport
                     Set(components, "GameParameterTable", facts.AttackAt, $"?GameBalance/AttackParam/{from}.game__gamebalance__AttackParam.bgyml");
                 }
 
+            // (an item of the author's takes it out, and says who can lift it)
+            if (OwnItemUse.GradeOf(projectDir, own.Id) is { } grade && LiftableThings.Of(dump, own.From) is not null) Set(components, "Liftable", "LiftGrade", LiftableThings.Hash(grade));
+
             if (edits.Drops.Length > 0)
                 if (facts.DropItems is not { } items) LeftOut("what it drops", $"{own.From} has no list of drops of its own to change");
                 else if (edits.Drops != OwnActorEdits.Nothing && Dropped(dump, projectDir, edits.Drops) is { } no) LeftOut("what it drops", no);

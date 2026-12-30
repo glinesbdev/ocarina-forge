@@ -61,14 +61,15 @@ public partial class ItemSettings : FileSettings
         else if (facts.Problem is null)
         {
             if (!facts.Seen) fields.Add(Note(Item, "preview", $"Preview: an item made from {own.From} was not seen in the game yet."));
-            if (facts.CannotBeUsed is { } unused) fields.Add(Note(Item, "used_up", unused, warning: true));
+            AddUse(fields, own, edits, facts, Dump);
             AddBag(fields, own, edits, facts, Dump);
             AddLook(fields, own, edits, Dump);
         }
         // (every map is gone through for it, so once for as long as it is shown)
-        _users ??= OwnItemUsers.Of(Project, own.Id);
+        _users ??= [.. OwnItemUsers.Of(Project, own.Id, lying: true).Concat(OwnItemEvents.Named(Project, own.Id)).Distinct()];
         if (_users is { Count: > 0 } users) fields.Add(Note(Item, "users", $"Named by {string.Join(", ", users.Take(8))}{(users.Count > 8 ? $" and {users.Count - 8} more" : "")}."));
-        else fields.Add(Note(Item, "nobody", "Nothing gives it yet: choose it in a chest, for what an enemy drops, or in a shop."));
+        else fields.Add(Note(Item, "nobody", "Nothing gives it yet: choose it in a chest, for what an enemy drops or in a shop, or put one on the ground."));
+        AddGround(fields, own);
         return fields;
 
         // (the game's own texts cannot go in a mod, so they are only shown)
@@ -98,7 +99,8 @@ public partial class ItemSettings : FileSettings
             Revert = () => Set("Change square", OwnItemEdits.BagKey, OwnItemEdits.OwnPage),
             Changed = () => edits.Bag != OwnItemEdits.OwnPage,
         });
-        if (edits.Bag == OwnItemEdits.OwnPage) AddPage(fields, facts);
+        var use = OwnItemUse.Read(Project, own.Id);
+        if (edits.Bag == OwnItemEdits.OwnPage) AddPage(fields, facts, use.Any);
         string? with = OwnItemFacter.SharedWith(dump, own.From, edits.Bag);
         var when = OwnItemFacter.WhenShown(dump, own.From, edits.Bag);
         if (edits.Bag is not ("" or OwnItemEdits.OwnSquare or OwnItemEdits.OwnPage) && with != edits.Bag)
@@ -113,9 +115,10 @@ public partial class ItemSettings : FileSettings
         }
         Number("buy_price", "Price in a shop", "What a shop asks for it, in rupees, unless the shop says another price.", OwnItemEdits.BuyPriceKey, edits.BuyPrice, facts.BuyPrice, 0, OwnItemEdits.MostPrice);
         Number("sell_price", "Worth", "What the game's table has as the price Link gets for it.", OwnItemEdits.SellPriceKey, edits.SellPrice, facts.SellPrice, 0, OwnItemEdits.MostPrice);
-        if (facts.Carry is { } carry)
+        // (what he uses in a way of the author's has a number of its own, beside what happens then)
+        if (!use.Any && facts.Carry is { } carry)
             Number("carry", "How many he can carry", "How many of what goes in it Link can have.", OwnItemEdits.CarryKey, edits.Carry, carry, 1, OwnItemEdits.MostCarry);
-        else if (facts.CarriedIn.Length > 0)
+        else if (!use.Any && facts.CarriedIn.Length > 0)
             fields.Add(Note(Bag, "carried_in", $"How many Link can carry is said by his {facts.CarriedIn}, and is the same as for {own.From}."));
         AddRefused(fields, Bag);
 
@@ -130,7 +133,7 @@ public partial class ItemSettings : FileSettings
     }
 
     /// <summary>What there is to say of the mod's own page: its name, which is one for all the items on it.</summary>
-    void AddPage(List<InspectorField> fields, OwnItemFacts facts)
+    void AddPage(List<InspectorField> fields, OwnItemFacts facts, bool chosen)
     {
         string name = "", usual = OwnItemPage.Title("", ExportOptions.ModName(Project));
         try { name = OwnItemPage.NameOf(Project); }
@@ -144,7 +147,7 @@ public partial class ItemSettings : FileSettings
             Changed = () => name.Length > 0,
         });
         fields.Add(Note(Bag, "on_page", "It is on this page of the + menu, right after Items, with its picture, its name and what is said of it."
-            + (!facts.OwnSquare ? "" : facts.UsedUp ? " Quick Select Items has it too." : " Hold puts it in Link's hand there, and Quick Select Items has it too.")));
+            + (!facts.OwnSquare ? "" : chosen ? " Link chooses it in Quick Select Items, not there." : facts.UsedUp ? " Quick Select Items has it too." : " Hold puts it in Link's hand there, and Quick Select Items has it too.")));
     }
 
     void AddLook(List<InspectorField> fields, OwnItem own, OwnItemEdits edits, DumpFolder dump)
@@ -161,9 +164,9 @@ public partial class ItemSettings : FileSettings
                 string? model = value.AsString() == usual ? null : value.AsString();
                 if (model is not null && ActorLooks.Fit(dump, own.From, model) is { Fits: false } fit) throw new InvalidOperationException(fit.Lacks(own.From));
                 // (Longshot takes another model or pictures, not both)
-                KeepLook("Change look", model is null ? ActorLook.None : ActorLook.None with { Model = model });
+                Shape(own, model is null ? ActorLook.None : ActorLook.None with { Model = model });
             },
-            Revert = () => KeepLook("Change look", ActorLook.None),
+            Revert = () => Shape(own, ActorLook.None),
             Changed = () => edits.Look.Model is not null,
         });
         AddRefused(fields, Look);

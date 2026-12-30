@@ -4,7 +4,7 @@ using static OcarinaForge.Project.LongshotPackage;
 namespace OcarinaForge.Project;
 
 /// <summary>
-/// The author's own items where a map or an own actor names one (<c>:MoonDisc</c>): in a chest, dropped by an enemy or a pot.
+/// The author's own items where a map or an own actor names one (<c>:MoonDisc</c>): in a chest, dropped by an enemy or a pot, on the ground.
 /// A chest hands over the item itself. What lies on the ground is a pickup that gives it, as for the game's items that only
 /// chests hold (<see cref="GroundPickups"/>).
 /// </summary>
@@ -16,6 +16,15 @@ public sealed class OwnItemDrops(DumpFolder dump, string projectDir, string modI
     /// <summary>What the own actors drop that is an item of the author's, with the actor that does.</summary>
     public IEnumerable<(string Actor, string Item)> ByActors => (actors ?? []).Select(actor => (actor.Id, OwnActorEdits.Read(projectDir, actor.Id).Drops))
         .Where(drop => OwnItems.IdOf(drop.Drops) is { } id && items.ContainsKey(id));
+
+    /// <summary>The placements of the maps that are an item of the author's on the ground, by their hashes, with the item (<see cref="OwnItemGround"/>).</summary>
+    public Dictionary<ulong, string> Lying { get; } = [];
+
+    /// <summary>Whether the mod has an item, which can then lie on the ground.</summary>
+    public bool Has(string id) => items.ContainsKey(id);
+
+    /// <summary>What the pickups of the items on the ground are copies of, by their names in the game.</summary>
+    public IEnumerable<KeyValuePair<string, string>> LyingKinds => Lying.Values.Distinct().Select(id => KeyValuePair.Create(PickupName(projectDir, modId, id), GroundPickups.Template));
 
     /// <summary>The name in the game of the pickup that gives an own item.</summary>
     public static string PickupName(string projectDir, string modId, string item) => $"Obj_{GroundPickups.Word(modId)}_{CopyId(projectDir, "Pickup", item)}";
@@ -44,10 +53,20 @@ public sealed class OwnItemDrops(DumpFolder dump, string projectDir, string modI
         string? model = edits.Look.Model is { } other && ActorLooks.Fit(dump, own.From, other).Fits ? other : null;
         var rows = GroundPickups.PouchRows(dump);
         var row = GroundPickups.Row(rows.GetValueOrDefault(own.From), rows.GetValueOrDefault(GroundPickups.Template));
-        string copy = PickupName(projectDir, modId, id);
+        string copy = PickupName(projectDir, modId, id), gives = OwnItems.GameName(modId, own);
+        // (one with a number of its own: the pickup says it too, as the bag looks there)
+        var counted = OwnItemUse.Read(projectDir, id).Pickup(facts, gives);
+        if (row is not null)
+            foreach (var (key, value) in counted?.Row ?? []) row[key] = value;
+        bool bundle = counted?.Row.ContainsKey("BundleActor") == true;
         return new GroundPickup(named, copy, copy[(copy.LastIndexOf('_') + 1)..], GroundPickups.Donor(dump, template, own.From, pack, GroundPickups.NameRef),
             GroundPickups.Donor(dump, template, own.From, pack, GroundPickups.TableRef), GroundPickups.Donor(dump, template, own.From, pack, GroundPickups.AnimationRef),
-            OwnItems.GameName(modId, own), row, model ?? own.From, Again: facts.CarriedIn.Length > 0);
+            gives, row, model ?? own.From, Again: counted is { } said ? said.Content.Count > 0 : facts.CarriedIn.Length > 0)
+        {
+            Content = counted?.Content.Count > 0 ? counted.Value.Content : null,
+            // (what gives several is a thing of its own to the game, and has to say its name itself)
+            Says = bundle ? (OwnItemEdits.NameOf(own), edits.GetMessage) : null,
+        };
     }
 
     /// <summary>
@@ -57,6 +76,10 @@ public sealed class OwnItemDrops(DumpFolder dump, string projectDir, string modI
     /// <param name="noContent">Why the mod can have no own items at all, or null.</param>
     public void Rename(IReadOnlyDictionary<string, List<PlacementAddition>> additions, IReadOnlyDictionary<string, BankChanges> banks, string? noContent, ICollection<string> warnings)
     {
+        if (Lying.Count > 0)
+            foreach (var placed in additions.Values)
+                for (int i = 0; i < placed.Count; i++)
+                    if (Lying.TryGetValue(placed[i].Hash, out string? lies)) placed[i] = placed[i] with { Gyaml = PickupName(projectDir, modId, lies) };
         foreach (var (bank, placed) in additions)
             for (int i = 0; i < placed.Count; i++)
                 if (placed[i].Parameters is { } settings && Settings(bank, placed[i].Gyaml, settings, () => null) is { } named) placed[i] = placed[i] with { Parameters = named };

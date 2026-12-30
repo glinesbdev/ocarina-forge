@@ -14,7 +14,8 @@ namespace OcarinaForge.Project;
 /// <param name="Icon">Its picture in the mod, or null for the icon of <paramref name="From"/>.</param>
 /// <param name="From">The game's item it is made from.</param>
 /// <param name="Use">Link can hold it and use it. One he only has is shown, and no more.</param>
-public sealed record PageItem(string Item, string Name, string Text, string? Icon, string From, bool Use);
+/// <param name="Quick">A script of the mod's does what it does (<see cref="OwnItemUse"/>). Only the player can choose one of those, in Quick Select Items.</param>
+public sealed record PageItem(string Item, string Name, string Text, string? Icon, string From, bool Use, bool Quick = false);
 
 /// <summary>
 /// The page of the + menu that a mod has for its own items (<see cref="OwnItemEdits.OwnPage"/>), after the game's Items: a square
@@ -109,9 +110,10 @@ public static class OwnItemPage
             var edits = OwnItemEdits.Read(projectDir, own.Id);
             if (edits.Bag != OwnItemEdits.OwnPage) continue;
             var facts = OwnItemFacter.Read(dump, own.From);
+            var use = OwnItemUse.Read(projectDir, own.Id);
             string icon = OwnItemExport.IconPath(own.Id);
             page.Add(new PageItem(OwnItems.Named(own.Id), Line(OwnItemEdits.NameOf(own)), edits.Description.ReplaceLineEndings("\n"),
-                files.FirstOrDefault(file => file.Path == icon).Data is { } data ? Picture(own.Id, icon, data, files) : null, own.From, facts.OwnSquare && !facts.UsedUp));
+                files.FirstOrDefault(file => file.Path == icon).Data is { } data ? Picture(own.Id, icon, data, files) : null, own.From, facts.OwnSquare && !facts.UsedUp && !use.Any, use.Any && facts.OwnSquare));
         }
         return page;
     }
@@ -160,10 +162,15 @@ public static class OwnItemPage
         static string Js(object? value) => JsonSerializer.Serialize(value);
         var data = new StringBuilder();
         foreach (var item in items)
-            data.Append($"  {{ id: {Js(item.Item)}, name: {Js(item.Name)}, text: {Js(item.Text)}, icon: {Js(item.Icon)}, from: {Js(item.From)}, use: {Js(item.Use)} }},\n");
-        return Text.ReplaceLineEndings("\n").Replace("/*TITLE*/", Js(title), StringComparison.Ordinal)
+            data.Append($"  {{ id: {Js(item.Item)}, name: {Js(item.Name)}, text: {Js(item.Text)}, icon: {Js(item.Icon)}, from: {Js(item.From)}, use: {Js(item.Use)}{(item.Quick ? ", quick: true" : "")} }},\n");
+        return (items.Any(item => item.Quick) ? WithQuick(Text) : Text).ReplaceLineEndings("\n").Replace("/*TITLE*/", Js(title), StringComparison.Ordinal)
             .Replace("/*GAMES*/", string.Join(", ", gamesItems.Select(Js)), StringComparison.Ordinal).Replace("/*ITEMS*/\n", data.ToString(), StringComparison.Ordinal);
     }
+
+    /// <summary>The page with what it says of items only the player can choose. A mod without any has the script it had before there were such.</summary>
+    static string WithQuick(string page) => page.Replace("use: boolean };", "use: boolean; quick?: boolean };", StringComparison.Ordinal)
+        .Replace("{count > 1 ?", "{count > 1 || item.quick ?", StringComparison.Ordinal)
+        .Replace(": shown.barred ?", ": shown.item.quick ? <Text key=\"note\" style={s.note}>Choose it in Quick Select Items.</Text> : shown.barred ?", StringComparison.Ordinal);
 
     // The page as the game's Items has it (the owner's picture of 2026-12-27): the squares left, the chosen one's picture, name
     // and text right; white round the chosen one, gold behind the one in Link's hand.

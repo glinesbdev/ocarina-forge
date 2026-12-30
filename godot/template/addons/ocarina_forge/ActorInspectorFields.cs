@@ -81,8 +81,8 @@ public partial class ActorSettings : FieldSettings
         }
         else
         {
-            fields.Add(Shown("actor", "Actor", OwnActors.IdOf(First.Node.SceneFilePath) ?? First.Gyaml, First.Own is null
-                ? "The actor, as the game names it." : "An actor of your own."));
+            fields.Add(Shown("actor", "Actor", OwnActors.IdOf(First.Node.SceneFilePath) ?? OwnItemGround.IdOf(First.Node.SceneFilePath) ?? First.Gyaml, First.Own is null
+                ? OwnItemGround.IdOf(First.Node.SceneFilePath) is null ? "The actor, as the game names it." : "An item of your own, which lies here to be picked up." : "An actor of your own."));
             AddOwnPlaced(fields);
             foreach (string age in First.Shared ? First.Ages : [First.Ages[0]])
                 fields.Add(Shown($"{age}placement", First.Shared ? $"{Title(age)} placement" : "Placement", Placement(age),
@@ -421,7 +421,7 @@ public partial class ActorSettings : FieldSettings
         foreach (var (name, value) in game) Add(name, value, null);
         foreach (var (name, value) in held) Add(name, Empty(value), null);
         // What other placements of this actor have and nothing declares, to set here too.
-        foreach (var (name, value) in _maps.Examples(OwnActors.IdOf(First.Node.SceneFilePath) is null ? First.Node.SceneFilePath : ProjectPaths.ModelScene(First.Gyaml))) Add(name, Empty(value), null);
+        foreach (var (name, value) in _maps.Examples(OwnActors.IdOf(First.Node.SceneFilePath) is null && OwnItemGround.IdOf(First.Node.SceneFilePath) is null ? First.Node.SceneFilePath : ProjectPaths.ModelScene(First.Gyaml))) Add(name, Empty(value), null);
         var gone = game.Keys.Where(key => !held.ContainsKey(key) && !covered.Contains(key)).ToArray();
         if (gone.Length > 0)
             fields.Add(Note(section, "left_out", $"Your mod takes out {string.Join(", ", gone)}. The arrow puts it back."));

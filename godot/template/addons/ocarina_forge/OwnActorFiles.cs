@@ -16,7 +16,7 @@ internal partial class OwnActorFiles : Node, ISerializationListener
     const string Group = "ocarina_own_actors";
 
     /// <summary>What stands in a map as a scene of its own folder.</summary>
-    static readonly OwnFolders[] Kinds = [OwnActors.Files, OwnProps.Files];
+    static readonly OwnFolders[] Kinds = [OwnActors.Files, OwnProps.Files, OwnItems.Files];
 
     readonly ConfirmationDialog _ask = new() { Name = "OwnActorAsk", DialogAutowrap = true };
     readonly Godot.Button _out = new() { Name = "TakeOut", Text = "Take them out" };
@@ -110,9 +110,10 @@ internal partial class OwnActorFiles : Node, ISerializationListener
     {
         foreach (var own in OwnActors.All(Project)) _from[(OwnActors.Files, own.Id)] = own.From;
         foreach (string id in OwnProps.Ids(Project)) _from[(OwnProps.Files, id)] = "";
+        foreach (string id in OwnItems.Ids(Project)) _from[(OwnItems.Files, id)] = "";
     }
 
-    static string Word(OwnFolders kind) => kind == OwnProps.Files ? "prop" : "actor";
+    static string Word(OwnFolders kind) => kind == OwnProps.Files ? "prop" : kind == OwnItems.Files ? "item" : "actor";
 
     void Removed(string folder)
     {
@@ -150,6 +151,8 @@ internal partial class OwnActorFiles : Node, ISerializationListener
             foreach (var kind in Kinds)
             {
                 foreach (string id in kind.Ids(Project)) Adopt(kind, id);
+                // (what a new name of an item means beside its scene is told with the mod's other files: ModFileMoves)
+                if (kind == OwnItems.Files) continue;
                 foreach (var (folder, id) in OwnActorPlaces.Misnamed(Project, kind))
                     if (!_kept.Contains((kind, folder)) && !_questions.Any(asked => asked.Kind == kind && asked.Name == folder)) _questions.Enqueue((kind, folder, id));
             }
@@ -180,13 +183,21 @@ internal partial class OwnActorFiles : Node, ISerializationListener
         if (!Directory.Exists(Path.Combine(Project, kind.Folder, old)) && kind.Scene(old) is var first)
             placed += (_moved.Contains(folder.TrimEnd('/')) ? ReadAgain(first, scene) : 0)
                 + OwnActorPlaces.Repoint(Project, first, scene, same: true, open) + InBinary(first, scene, open) + InOpen(first, scene);
+        if (kind == OwnItems.Files)
+        {
+            if (placed > 0) Toast($"{Placements(placed)} of your item {id} went with its new name.", EditorToaster.Severity.Info);
+            Scan();
+            return;
+        }
         // (the names of another one that is still there are its own)
         bool gone = !kind.Ids(Project).Contains(old), wrong = false;
         string rules = gone ? OwnActorPlaces.Follow(Project, old, id, out wrong) : "";
         var labels = gone ? OwnScreens.FollowActor(Project, old, id, open).Concat(LabelsInOpen(old, id)).ToList() : [];
         var named = gone ? OwnActorPlaces.Names(Project, old) : [];
+        var taken = gone && kind == OwnActors.Files ? OwnItemUse.Follow(Project, old, id) : [];
         Toast((gone ? $"Your {Word(kind)} {old} is now {id}." : $"Your {Word(kind)} {id} is a copy of {old}.") + (placed > 0 ? $" {Placements(placed)} went with it." : "")
             + (rules.Length > 0 ? " " + rules : "") + (labels.Count > 0 ? $" {string.Join(", ", labels)} stay{(labels.Count == 1 ? "s" : "")} over it." : "")
+            + (taken.Count > 0 ? $" Your item{(taken.Count == 1 ? "" : "s")} {string.Join(", ", taken)} still take{(taken.Count == 1 ? "s" : "")} it out." : "")
             + (named.Count > 0 ? $" {string.Join(", ", named)} still say{(named.Count == 1 ? "s" : "")} {old}: choose {id} there." : ""),
             wrong || named.Count > 0 ? EditorToaster.Severity.Warning : EditorToaster.Severity.Info);
         Scan();
@@ -398,7 +409,7 @@ internal partial class OwnActorFiles : Node, ISerializationListener
         EachBinary(scene, OpenScenes(), (file, root) => places[file["res://".Length..]] = Under(root).Count(node => node.SceneFilePath == scene));
         foreach (var root in EditorInterface.Singleton.GetOpenSceneRoots())
             if (Under(root).Count(node => node.SceneFilePath == scene) is var count and > 0) places[root.SceneFilePath["res://".Length..]] = count;
-        var named = OwnActorPlaces.Names(Project, id);
+        var named = kind == OwnItems.Files ? [] : OwnActorPlaces.Names(Project, id);
         string names = named.Count == 0 ? "" : $"{string.Join(", ", named)} still name{(named.Count == 1 ? "s" : "")} it.";
         if (places.Count == 0)
         {

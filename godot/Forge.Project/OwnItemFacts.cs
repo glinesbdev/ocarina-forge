@@ -12,15 +12,15 @@ namespace OcarinaForge.Project;
 /// <param name="Carry">How many Link can carry with it, for a bag. Null for anything else.</param>
 /// <param name="CarriedIn">The bag of Link's that says how many of it he can carry, or empty for one that is not counted.</param>
 /// <param name="OwnSquare">Whether a copy can have a square to itself: only the items Link uses can.</param>
-/// <param name="UsedUp">Using it takes one away. The game finds what to take out by the button, which knows only its own item, so a copy cannot be used.</param>
+/// <param name="UsedUp">Using it takes one away. The game finds what to take out by the button, which knows only its own item, so a copy cannot be used until the author says what happens (<see cref="OwnItemUse"/>).</param>
 /// <param name="GivesItself">Its file says by name what Link gets, so a copy has to say its own.</param>
 /// <param name="Seen">A copy of it was seen in the game.</param>
 public sealed record OwnItemFacts(string From, string? Problem, string Name, string Description, string GetMessage, int BuyPrice, int SellPrice,
     int? Carry, string CarriedIn, bool OwnSquare, bool UsedUp, bool GivesItself, bool Seen)
 {
-    /// <summary>What to say of an item that cannot be used, or null for one that can.</summary>
+    /// <summary>What to say of an item that cannot be used as it is, or null for one that can.</summary>
     public string? CannotBeUsed => !UsedUp ? null
-        : $"Link cannot use it: its button takes out the game's own {(Name.Length > 0 ? Name : From)}, and nothing when he has none of those. He can still find, buy and collect it.";
+        : $"Link cannot use it as it is: its button takes out the game's own {(Name.Length > 0 ? Name : From)}, and nothing when he has none of those. Choose what happens at \"When Link uses it\" in its Inspector.";
 }
 
 /// <summary>The square of Link's bag that one of the game's items is in. A mod's item that shares it is shown at the same ages.</summary>
