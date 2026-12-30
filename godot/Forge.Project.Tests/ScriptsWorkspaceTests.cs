@@ -164,7 +164,8 @@ public sealed class ScriptsWorkspaceTests : IDisposable
         	await wait(30)
 
         func run():
-        	await wait(120)
+        	# (Godot still looks through the project: it has no reader for the first script yet)
+        	await wait(40)
         	var main = EditorInterface.get_editor_main_screen()
         	var tab = main.get_node_or_null("Forge")
         	if tab == null:

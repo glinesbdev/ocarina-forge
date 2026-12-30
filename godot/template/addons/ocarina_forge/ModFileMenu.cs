@@ -122,7 +122,13 @@ internal partial class NewScriptDialog : ConfirmationDialog
             files.UpdateFile(path);
             EditorInterface.Singleton.SelectFile(path);
         }
-        EditorInterface.Singleton.EditResource(ResourceLoader.Load(path));
+        if (ResourceLoader.Exists(path)) EditorInterface.Singleton.EditResource(ResourceLoader.Load(path));
+        // (while Godot first looks through the project it has no reader for a script: Forge's own editor needs none)
+        else if (ModFiles.Of(path) is { } file && EditorInterface.Singleton.GetEditorMainScreen().GetChildren().OfType<ForgeWorkspace>().FirstOrDefault() is { } forge)
+        {
+            EditorInterface.Singleton.SetMainScreenEditor("Forge");
+            forge.OpenModFile(file);
+        }
     }
 
     void Closed()
