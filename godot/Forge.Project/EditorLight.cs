@@ -11,7 +11,7 @@ namespace OcarinaForge.Project;
 /// <param name="SkyTop">The sky's colours have their brightness in them.</param>
 /// <param name="FogDensity">For each metre, as Godot's mist has it. 0 for none.</param>
 /// <param name="Glow">How strongly what is bright shines beyond its edges, or 0.</param>
-/// <param name="FromModels">The place has next to no light of its own here: in the game it is lit by what is kept in its models.</param>
+/// <param name="FromModels">The place has next to no light of its own here: in the game it is lit by what is baked into it.</param>
 public sealed record EditorLight(LightColour Sun, double SunStrength, (double X, double Y, double Z) Toward, bool Moon, LightColour Ambient, double AmbientStrength,
     LightColour SkyTop, LightColour SkyHorizon, LightColour Ground, LightColour Fog, double FogStrength, double FogDensity, double Glow, double GlowFrom, bool FromModels)
 {

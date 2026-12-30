@@ -51,6 +51,8 @@ public partial class LampSettings : FieldSettings
         else if (setting is null || changed) fields.Add(Note(Section, "own", setting is null ? "The mod gets a light of its own for this lamp, as it is here." : "The mod gets a light of its own for this lamp: the game's with what you changed."));
         if (setting is { Steady: false }) fields.Add(Note(Section, "day", "This light is lost in the sun: by day it is hardly seen. It is shown here as it is when the place is darkest."));
         if (setting is { Flicker: > 0 }) fields.Add(Note(Section, "flicker", "It flickers in the game, and not here."));
+        // (the game's lamps mostly stand beside baked light of the same fire: docs/formats/lighting.md)
+        if (lamp is not null) fields.Add(Note(Section, "baked", "Light that is baked into the map around it is not shown here, and should stay in the game when you move or remove this lamp."));
         // (what a range stood for is known only of a light that Forge gave)
         fields.Add(Note(Section, "range", now.Given is null ? "A lamp of the game only fades and has no end, so the energy counts for this one, and its range does not. It is close to the game here, and not the same."
             : "A lamp of the game only fades and has no end, so more range makes a stronger light. It is close to the game here, and not the same."));

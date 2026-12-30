@@ -20,7 +20,8 @@ The choice is kept for the project, for all its maps.
 It is close to the game's light, and not the same.
 Godot has no like for the clouds, the height of the mist, the white balance and what the weather does, so they are left out.
 The sun has no shadow in the editor and also shines under a roof: the white floor of Zora's Domain is washed out by it at noon.
-Many dungeons are lit in the game by light that is kept in their models, which Forge does not show: they keep the plain light, with the game's mist.
+Most of what lights a map's ground and walls in the game is baked into it, and Forge does not show or change that.
+Many dungeons have next to no other light: they keep the plain light, with the game's mist.
 What each value becomes in Godot is in [the page on the files](../formats/lighting.md).
 
 ## Give a map the light of another place
@@ -31,7 +32,7 @@ The scene shows it at once, and the arrow or **As the game has it** goes back.
 It works for the game's maps and for maps of your own.
 
 Only the light is the other place's.
-Lamps stay, and so does light that is kept in the map's models, as in many dungeons.
+Lamps stay, and so does the light that is baked into the map, which is most of it in many dungeons.
 A choice is for one map: the adult's map keeps its light when the child's gets another, also where the game has them share one.
 
 Seen in the game: a map with other light parameters than its own.
@@ -71,9 +72,13 @@ Preview, not seen in the game yet: a changed sky or glow, a cloudy day of its ow
 
 ## Lamps
 
-The game's lamps of a map are Godot's own lights, in the **Lamps** node of its scene: an `OmniLight3D` shines to all sides, a `SpotLight3D` in a cone.
+The game's live lamps of a map are Godot's own lights, in the **Lamps** node of its scene: an `OmniLight3D` shines to all sides, a `SpotLight3D` in a cone.
 Forge puts them there the first time you open the map, and from then on they are the scene's.
 That alone changes nothing in the mod.
+
+They are few: Kakariko Village has 10 beside 460 lights that are baked into the map, and Kokiri Forest has none.
+A lamp mostly stands beside the baked light of the same fire or door.
+So where you move or remove one, the baked light of that place should stay (not tried in the game yet), and a lamp you add shines on top of it.
 
 - **Move, turn, copy, remove, rename** them as any node, with undo.
 - **Add** one with **Add lamp** under **Add to the open map** in the OcarinaForge dock, or with Godot's own **Add Child Node**: any `OmniLight3D` or `SpotLight3D` in a map is a lamp, also inside a scene of your own that you place.

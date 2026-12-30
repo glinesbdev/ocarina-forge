@@ -93,8 +93,8 @@ internal partial class MapLightPanel : FoldableContainer
         }
         _note!.Text = light is null ? view.Why.Length > 0 ? $"The game's light cannot be read: {view.Why}" : "The game's files do not say how this map is lit."
             : !view.Game ? "The editor's plain light. The mod does not have it."
-            : light.FromModels ? "In the game this place is lit by light that is kept in its models, which is not shown here. So it has the editor's plain light, with the game's mist."
-            : "Close to the game's light, and not the same. It is only how you look at the map: the mod does not have it.";
+            : light.FromModels ? "In the game this place is lit by light that is baked into it, which is not shown here. So it has the editor's plain light, with the game's mist."
+            : "Close to the game's light, and not the same: light that is baked into the map is not shown. It is only how you look at the map: the mod does not have it.";
         _filling = false;
     }
 

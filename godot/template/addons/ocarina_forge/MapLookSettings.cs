@@ -38,7 +38,7 @@ public partial class MapLookSettings : FieldSettings
         if (look.Length > 0 && view.Refused is { Length: > 0 } why) fields.Add(Note(Section, "refused", $"It keeps its own light: {why}.", warning: true));
         else if (look.Length > 0 && mine is null)
         {
-            fields.Add(Note(Section, "own", "Only the light is the other place's. Lamps, and light that is kept in this map's models, stay as they are."));
+            fields.Add(Note(Section, "own", "Only the light is the other place's. Lamps, and light that is baked into this map, stay as they are."));
             if (view.World(Map!)?.SunMoves == false && LightWorld.Read(game, of.World)?.SunMoves == true) fields.Add(Note(Section, "sun", "The sun stands still there, so it does here."));
         }
         // (one whose file is gone, or a place that is not there, is nothing to change)

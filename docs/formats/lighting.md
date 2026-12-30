@@ -188,7 +188,56 @@ Other keys are reported by name and left alone.
 A test fixture once used a document shaped `{"Climate": {}}` as a stand-in for a file with no actors.
 That is not evidence the game has a `Climate` key.
 
-## Baked light already in the terrain and materials
+## Baked light
+
+Most of what lights the ground, the walls and the houses is baked: worked out before, and kept in files.
+Live are the sun or moon, the sky's colour, the mist and the glow by the hour, and the few lamps above: 124 in 16 maps, and 29 amplifiers.
+
+| Files | What they are |
+| --- | --- |
+| `Bake/Scene/<map>_G_<x>_<z>.bkres.zs` | 2,037 files: which piece of scenery has its light where, in which light map |
+| `Tex/RBake_Scene_<map>_G_<x>_<z>_d<n>_*.bntx.zs` | The light maps: 1,430 textures, 2.3 GB |
+| `TerrainArc/<terrain>/*.bake_gi.extm`, `*.bake_ao.extm` | The same for the terrain |
+| `Bake/Probe/Scene/<map>/X<x>_Y<y>_Z<z>_<n>.bkprb.zs` | 1.8 GB. By the name the light in the air, for what moves. Not read yet |
+| `Bake/Light/<map>.bklight.zs` | The lights themselves, one list for each of the 80 maps |
+
+A `.bkres` is a SARC with `bkdat.byaml`, and that has `DataElements`.
+In the file of Kakariko Village that was read there are two: one with `DataType` 3 and one light map (`_d0_t0`), and one with `DataType` 5, `MonoSH`, `SkyVisibility`, `BouncedSkyLight` and two (`_d1_shgi0_uf3`, `_un3`).
+So by its names the bake also holds how much of the sky each spot sees, which is how a baked wall can still follow the live sky.
+`ModelElements` has a `Guid` for each piece, which is the id of its placement and `_0`, and for each of its materials the place in the light map (`TexcoordOffset`, `TexcoordScale`, `TextureIndex`).
+A piece that a mod adds has no entry there and gets no baked light.
+
+The palettes of the hours say how strong the baked light is: `ExposureBakeLightCorrect`, with `ExposureBakeLightMinLuminance` and `ExposureBakeLightMaxLuminance`, and `VolumeFogProbeBakeLightScale` for the mist.
+What they do is read from their names, and none was tried.
+
+### The lists of lights (`.bklight`)
+
+A list is `BKLT`, the number 1, three counts, and then three parts of 32-bit floats with nothing between them.
+The sizes were solved from all 80 files, which fit to the byte.
+
+| Part | Bytes each | What is in it |
+| --- | --- | --- |
+| 1 | 28 | place, colour times strength, radius (0.1 for most) |
+| 2 | 52 | place, direction, colour times strength, a number not known, angle (20 to 60), two numbers not known |
+| 3 | 60 | place, two directions, three numbers not known, width, height, a number not known: by its measures a lit surface such as a window |
+
+What the fields mean is read from their values, and not from the game's program.
+
+| Map | Baked (part 1, 2, 3) | Live lamps |
+| --- | --- | --- |
+| Kokiri Forest, child | 144, 10, 56 | 0 |
+| Kakariko Village, child | 133, 113, 214 | 10 |
+| Zora's Domain, child | 14, 120, 125 | 35 |
+| Forest Temple | 120, 537, 1,557 | 4 |
+
+49 of the 80 files differ, with 32,265 lights in them.
+Every lamp of Kakariko Village but one stands within 3 m of a baked light, and those at the fires of Hyrule Castle within 1 m: a lamp is an extra beside the baked light of the same fire or door, and not all of its light.
+So a lamp that is moved or removed should leave the baked light of its place behind. That was not looked at in the game yet.
+
+The game's program names these lists, and `BakeLightResourceRendererParam` has an `IntensityScale` of 0.05 and a `MaxSourceRadius` of 0.05.
+So it seems to draw them live too, at a twentieth of their strength, perhaps for the glints on what is wet or polished. That is not settled.
+
+### What the terrain and materials say of it
 
 The TSCB index declares `bake_ao.extm` (`0x5100`) and `bake_gi.extm` (`0x5200`).
 `bake_ao.extm` is the ground occlusion grid described above.
