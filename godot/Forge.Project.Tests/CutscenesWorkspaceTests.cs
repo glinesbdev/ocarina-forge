@@ -122,6 +122,7 @@ public sealed class CutscenesWorkspaceTests : IDisposable
         var scenes = Cutscenes.Read(project).Scenes;
         Assert.Equal(["Old one", "Saria waits", "Close by"], scenes.Select(item => item.Name));
         Assert.All(scenes, item => Assert.Empty(Cutscenes.ProblemsOf(item, scenes)));
+        Assert.Equal("res://cutscenes/First one.tscn", scenes[0].Timeline!.Scene);
 
         // The old one's shots became keys: the same views at the same times.
         var old = scenes[0];
@@ -665,6 +666,14 @@ public sealed class CutscenesWorkspaceTests : IDisposable
         	file.store_string(words.replace("\"Hello\"", "\"Hello again\""))
         	file.close()
         	for found in get_tree().root.find_children("*", "AcceptDialog", true, false): found.hide()
+        	# And one whose scene gets another name goes on with it, instead of there being two.
+        	DirAccess.rename_absolute(ProjectSettings.globalize_path(changed), ProjectSettings.globalize_path("res://cutscenes/First one.tscn"))
+        	# (as Godot's own dock does with one that is open)
+        	for open in EditorInterface.get_open_scene_roots():
+        		if open.scene_file_path == changed: open.scene_file_path = "res://cutscenes/First one.tscn"
+        	EditorInterface.get_file_system_dock().files_moved.emit(changed, "res://cutscenes/First one.tscn")
+        	EditorInterface.get_resource_filesystem().scan()
+        	await wait(30)
         	named(EditorInterface.get_base_control(), "OpenExport").pressed.emit()
         	await wait(5)
         	var window = get_tree().root.find_children("*", "ProjectExportDialog", true, false)[0]

@@ -67,6 +67,16 @@ public partial class OwnPropsPanel : FoldableContainer
         FoldingChanged += folded => { if (!folded) Fill(Chosen); };
     }
 
+    public override void _EnterTree() => EditorInterface.Singleton.GetResourceFilesystem().FilesystemChanged += Follow;
+
+    public override void _ExitTree() => EditorInterface.Singleton.GetResourceFilesystem().FilesystemChanged -= Follow;
+
+    /// <summary>Lists a prop whose folder was renamed, made or deleted in FileSystem.</summary>
+    void Follow()
+    {
+        if (!Folded && !OwnProps.Ids(ProjectDir).SequenceEqual(Enumerable.Range(0, _props.ItemCount).Select(at => _props.GetItemText(at)))) Fill(Chosen);
+    }
+
     static HFlowContainer Row(params Control[] controls)
     {
         var row = new HFlowContainer();

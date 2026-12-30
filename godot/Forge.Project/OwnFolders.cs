@@ -12,11 +12,15 @@ namespace OcarinaForge.Project;
 /// <param name="File">The file each has.</param>
 /// <param name="Start">What an id begins with whose name begins with no letter (<see cref="OwnIds.New"/>).</param>
 /// <param name="Whose">What the file is, as a message says it: <c>an actor's</c>.</param>
-public sealed record OwnFolders(string Folder, string File, string Start, string Whose)
+/// <param name="Beside">The ending of another file that has the folder's name, as the scene has, or empty.</param>
+public sealed record OwnFolders(string Folder, string File, string Start, string Whose, string Beside = "")
 {
     static readonly JsonSerializerOptions Indented = new() { WriteIndented = true, Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
 
     public string Disk(string projectDir, string id, string file) => Path.Combine(projectDir, Folder, id, file);
+
+    /// <summary>The scene that stands for one in maps, for those that have one.</summary>
+    public string Scene(string id) => $"res://{Folder}/{id}/{id}.tscn";
 
     /// <summary>The file as a message names it.</summary>
     public string Shown(string id) => $"{Folder}/{id}/{File}";

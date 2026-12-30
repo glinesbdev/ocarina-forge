@@ -121,6 +121,18 @@ public sealed class ModFileChangesTests : IDisposable
     }
 
     [Fact]
+    public void ARenamedFileOfAnOwnActorIsSaidAndItsRenamedFolderIsNot()
+    {
+        Put("actors/Wolf/actor.json");
+        Assert.Contains("reads your own actors only from actors/<name>/actor.json", Assert.Single(Move(("actors/Wolf/actor.json", "actors/Wolf/wolf.json")).Problems).Why);
+        Assert.Empty(ModFileChanges.PutBack(Project, new Dictionary<string, string> { ["actors/Wolf/wolf.json"] = "actors/Wolf/actor.json" }).Problems);
+        Assert.True(There("actors/Wolf/actor.json"));
+        Assert.Empty(Move(("actors/Wolf/actor.json", "actors/Fang/actor.json")).Problems);
+        // (a name that is no id is asked about with its folder)
+        Assert.Empty(Move(("actors/Fang/actor.json", "actors/pale wolf/actor.json")).Problems);
+    }
+
+    [Fact]
     public void ImportsFollowARenamedScriptAndTheEntryIsMissed()
     {
         Put("mod/src/main.ts", "import \"./door.ts\";\n");

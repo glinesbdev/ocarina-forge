@@ -20,7 +20,7 @@ public static class OwnActorExport
     public static SortedDictionary<string, OwnActor> Usable(DumpFolder dump, string projectDir, ICollection<string>? warnings)
     {
         var usable = new SortedDictionary<string, OwnActor>(StringComparer.Ordinal);
-        foreach (var (folder, id) in OwnActorPlaces.Misnamed(projectDir))
+        foreach (var (folder, id) in OwnActorPlaces.Misnamed(projectDir, OwnActors.Files))
             warnings?.Add($"Your actor in {OwnActors.Folder}/{folder} is left out: a folder's name is its actor's id, of letters and digits with a letter first, {OwnIds.Longest} at most. Rename it, to {id} for example.");
         foreach (string id in OwnActors.Ids(projectDir))
             try

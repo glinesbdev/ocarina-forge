@@ -4,7 +4,7 @@ using System.Text.RegularExpressions;
 namespace OcarinaForge.Project;
 
 /// <summary>
-/// Where the project uses an actor of the author's own, whose id is its folder's name: the scenes that place it, and the
+/// Where the project uses an actor or a prop of the author's own, whose id is its folder's name: the scenes that place it, and the
 /// files that name it. A renamed folder takes its placements along, and those of a deleted one are given back or taken out.
 /// </summary>
 public static class OwnActorPlaces
@@ -171,38 +171,48 @@ public static class OwnActorPlaces
     static string Below(string projectDir, string file) => Path.GetRelativePath(projectDir, file).Replace('\\', '/');
 
     /// <summary>
-    /// The folders that hold an actor's file under a name that is no id, each with an id made of its name. None of them is in the mod.
+    /// The folders of these that hold their file under a name that is no id, each with an id made of its name. None of them is in the mod.
     /// </summary>
-    public static List<(string Folder, string Id)> Misnamed(string projectDir)
+    public static List<(string Folder, string Id)> Misnamed(string projectDir, OwnFolders kind)
     {
-        string root = Path.Combine(projectDir, OwnActors.Folder);
+        string root = Path.Combine(projectDir, kind.Folder);
         if (!Directory.Exists(root)) return [];
         return [.. Directory.EnumerateDirectories(root).Select(Path.GetFileName).OfType<string>()
-            .Where(name => !OwnIds.Valid(name) && File.Exists(OwnActors.Disk(projectDir, name, OwnActors.File)))
-            .Order(StringComparer.Ordinal).Select(name => (name, OwnActors.NewId(projectDir, name)))];
+            .Where(name => !OwnIds.Valid(name) && File.Exists(kind.Disk(projectDir, name, kind.File)))
+            .Order(StringComparer.Ordinal).Select(name => (name, kind.NewId(projectDir, name)))];
     }
 
     /// <summary>
-    /// The scene of an actor that is still named for the folder it had, or null. A renamed or duplicated folder holds one:
-    /// an actor's scene has its id for a name.
+    /// The scene of an own actor or prop that is still named for the folder it had, or null. A renamed or duplicated folder
+    /// holds one: the scene has the id for a name.
     /// </summary>
-    public static string? FormerScene(string projectDir, string id)
+    public static string? FormerScene(string projectDir, OwnFolders kind, string id)
     {
-        if (File.Exists(OwnActors.Disk(projectDir, id, id + ".tscn"))) return null;
-        return Directory.EnumerateFiles(Path.Combine(projectDir, OwnActors.Folder, id), "*.tscn").Select(Path.GetFileName).ToList() is [{ } only] ? only : null;
+        if (File.Exists(kind.Disk(projectDir, id, id + ".tscn"))) return null;
+        return Directory.EnumerateFiles(Path.Combine(projectDir, kind.Folder, id), "*.tscn").Select(Path.GetFileName).ToList() is [{ } only] ? only : null;
     }
 
-    /// <summary>Gives an actor's scene its actor's name, and the placements in closed scenes go with it. Returns how many those were.</summary>
-    public static int RenameScene(string projectDir, string id, string former, IReadOnlySet<string> not)
+    /// <summary>
+    /// Gives the scene of an own actor or prop its id for a name, with the file beside it that has the name too, and the
+    /// placements in closed scenes go with it. Returns how many those were.
+    /// </summary>
+    public static int RenameScene(string projectDir, OwnFolders kind, string id, string former, IReadOnlySet<string> not)
     {
-        string from = OwnActors.Disk(projectDir, id, former), to = OwnActors.Disk(projectDir, id, id + ".tscn");
+        string from = kind.Disk(projectDir, id, former), to = kind.Disk(projectDir, id, id + ".tscn");
         RunJournal.Writing(from);
         RunJournal.Writing(to);
+        string text = File.ReadAllText(from), beside = Path.GetFileNameWithoutExtension(former) + kind.Beside;
+        if (kind.Beside.Length > 0 && File.Exists(kind.Disk(projectDir, id, beside)))
+        {
+            File.Move(kind.Disk(projectDir, id, beside), kind.Disk(projectDir, id, id + kind.Beside), overwrite: true);
+            // (by its path alone: a copy made outside the editor names the file of the one it is of, by its UID too)
+            text = Regex.Replace(text, $@"(?m)^\[ext_resource [^\n]*path=""res://{kind.Folder}/[^/""]+/{Regex.Escape(beside)}""[^\n]*",
+                line => Regex.Replace(Regex.Replace(line.Value, @" uid=""[^""]*""", ""), @"path=""[^""]*""", $"path=\"res://{kind.Folder}/{id}/{id}{kind.Beside}\""));
+        }
         // (its root has the name too, which a new placement gets)
-        string text = File.ReadAllText(from);
         var root = new Regex(@"(?<=^\[node name="")[^""]*(?="")", RegexOptions.Multiline);
         File.WriteAllText(to, root.Replace(text, id, 1));
         File.Delete(from);
-        return Repoint(projectDir, $"res://{OwnActors.Folder}/{id}/{former}", OwnActors.Scene(id), same: true, not);
+        return Repoint(projectDir, $"res://{kind.Folder}/{id}/{former}", kind.Scene(id), same: true, not);
     }
 }

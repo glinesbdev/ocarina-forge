@@ -12,7 +12,7 @@ namespace OcarinaForge.Generated;
 /// </summary>
 public static class CutsceneScene
 {
-    public const string Folder = "res://cutscenes/", Camera = "Camera", Events = "Events", Timeline = "Timeline", Animation = "Cutscene", States = "state";
+    public const string Folder = "res://" + Cutscenes.SceneFolder + "/", Camera = "Camera", Events = "Events", Timeline = "Timeline", Animation = "Cutscene", States = "state";
     public const string EventsScript = "res://addons/ocarina_forge_cutscenes/cutscene_events.gd";
 
     /// <summary>The node that goes with or looks at someone, wherever they are in the game.</summary>

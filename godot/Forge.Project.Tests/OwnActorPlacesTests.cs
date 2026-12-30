@@ -114,9 +114,9 @@ public sealed class OwnActorPlacesTests : IDisposable
         File.WriteAllText(map, File.ReadAllText(map).Replace("actors/Wolf/Wolf.tscn", "actors/Fang/Wolf.tscn"));
         Put("actors/Fang/actor.json", "{\"from\":\"Enemy_Wolfos\"}");
         Put("actors/Fang/Wolf.tscn", "[gd_scene format=3 uid=\"uid://abc\"]\n\n[node name=\"Wolf\" type=\"Node3D\"]\n\n[node name=\"Model\" parent=\".\"]\n");
-        Assert.Equal("Wolf.tscn", OwnActorPlaces.FormerScene(_root.Path, "Fang"));
-        Assert.Equal(2, OwnActorPlaces.RenameScene(_root.Path, "Fang", "Wolf.tscn", None));
-        Assert.Null(OwnActorPlaces.FormerScene(_root.Path, "Fang"));
+        Assert.Equal("Wolf.tscn", OwnActorPlaces.FormerScene(_root.Path, OwnActors.Files, "Fang"));
+        Assert.Equal(2, OwnActorPlaces.RenameScene(_root.Path, OwnActors.Files, "Fang", "Wolf.tscn", None));
+        Assert.Null(OwnActorPlaces.FormerScene(_root.Path, OwnActors.Files, "Fang"));
         string scene = File.ReadAllText(OwnActors.Disk(_root.Path, "Fang", "Fang.tscn"));
         Assert.Contains("[node name=\"Fang\" type", scene);
         Assert.Contains("[node name=\"Model\"", scene);
@@ -133,6 +133,6 @@ public sealed class OwnActorPlacesTests : IDisposable
         Put("actors/pale wolf/actor.json", "{\"from\":\"Enemy_Wolfos\"}");
         Put("actors/Fine/actor.json", "{\"from\":\"Enemy_Wolfos\"}");
         Put("actors/no actor/notes.txt", "");
-        Assert.Equal([("pale wolf", "PaleWolf")], OwnActorPlaces.Misnamed(_root.Path));
+        Assert.Equal([("pale wolf", "PaleWolf")], OwnActorPlaces.Misnamed(_root.Path, OwnActors.Files));
     }
 }

@@ -51,6 +51,9 @@ internal partial class ModFileMoves : Node
             _screens.Add((from, to));
             Later();
         }
+        // (the scene of a cutscene, which its list names)
+        if (from.StartsWith($"res://{Cutscenes.SceneFolder}/", StringComparison.Ordinal))
+            foreach (var user in ModFileWatch.Users(this)) user.ModFileMoved(from, to);
         if (ModFiles.Of(from) is null && ModFiles.Of(to) is null && !InMod(from)) return;
         foreach (var user in ModFileWatch.Users(this)) user.ModFileMoved(from, to);
         if (s_former.Remove(from, out var was) && was != to) s_former[to] = was;

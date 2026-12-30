@@ -58,6 +58,8 @@ public sealed record CutsceneFile(int Format, List<Cutscene> Scenes, string? Wri
 public static class Cutscenes
 {
     public const string Folder = ".cutscenes", FileName = "main.json";
+    /// <summary>The folder of the project with their scenes.</summary>
+    public const string SceneFolder = "cutscenes";
     public const string Generated = "cutscenes.generated.ts", GeneratedPlayer = "cutscenes-player.generated.tsx";
     public const int Format = 2; // (2: cutscenes with a timeline)
     public const string Marker = "// Written by Ocarina Forge from mod/.cutscenes/main.json. Do not edit: change the cutscenes in the Cutscenes tab.";

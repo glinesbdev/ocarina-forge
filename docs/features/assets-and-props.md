@@ -108,7 +108,8 @@ A glTF's picture and the bumps, roughness and metal pictures have not been seen 
 
 A prop has one opaque material and no animation, and does nothing by itself: no prompt, talk or drop.
 Each is a folder `props/<Name>/` with `mesh.lsmesh` ([formats.md](../formats/models.md#longshots-static-mesh-lsmesh)), its pictures, `prop.json` (`collision`: `box` or `none`; `material`) and the scene that shows it (`<Name>.tscn`, `<Name>.mesh.res`).
-A build leaves the folder alone; delete it to remove the prop.
+A build leaves the folder alone.
+Rename, duplicate or delete the folder in FileSystem to rename, copy or remove the prop, as with [an actor of your own](your-own-actors.md#in-filesystem): its placements and your blocks follow a new name, and Forge asks before it takes the placements of a deleted one out of your maps.
 After changing a picture in the folder by hand, choose it again in the dock to see it in maps; the export reads the file itself.
 
 The export puts each prop that a map holds in the mod (`props/<Name>/`), declares it in Forge's content module (`src/forge-content.ts`, permission `content.add`), and adds its placements to the map's Dynamic file under the name Longshot gives it, `Obj_<word of the mod's id>_<Name>`.
