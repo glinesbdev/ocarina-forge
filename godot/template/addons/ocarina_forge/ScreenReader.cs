@@ -812,6 +812,7 @@ internal static class ScreenReader
                 continue;
             }
             var animation = player.GetAnimation(name);
+            if (animation.LoopMode != Animation.LoopModeEnum.None) said.Add($"\"{name}\", its loop: the game plays it once, and what it moves stays as the last key has it");
             for (int track = 0; track < animation.GetTrackCount(); track++)
             {
                 string path = animation.TrackGetPath(track).GetConcatenatedSubNames();

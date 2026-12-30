@@ -89,6 +89,7 @@ public sealed class OwnScreenEditorTests : IDisposable
         Assert.Contains("its scale, which is not the same across and down: change its size instead", said);
         Assert.Contains("its animation \"enter\", the track Odd:offset_transform_position: the node's offset transform is not enabled", said);
         Assert.Contains("its animation \"enter\", the track Odd:rotation: only a TextureRect with a picture of your own is turned", said);
+        Assert.Contains("its animation \"enter\", its loop: the game plays it once, and what it moves stays as the last key has it", said);
         Assert.Contains("its animation \"wobble\": only \"enter\" and \"exit\" are played", said);
         Assert.Contains("\"Tick\" is not in the game, with all that is in it: Forge carries no CheckBox over", said);
         Assert.Contains("\"Taken\" is in the game without its picture: it was taken from your game", said);
@@ -530,6 +531,7 @@ public sealed class OwnScreenEditorTests : IDisposable
         		comes.track_set_path(turning, "%s:%s" % [name, "offset_transform_rotation" if name == "Turns" else "rotation"])
         		comes.track_insert_key(turning, 0.1, 0.0)
         		comes.track_insert_key(turning, 0.6, PI / 4)
+        	comes.loop_mode = Animation.LOOP_LINEAR
         	library.add_animation("enter", comes)
         	for item in ["exit", "wobble"]:
         		var animation = Animation.new()

@@ -305,6 +305,7 @@ Drag one onto a node's **Texture** as any other picture, or pick it by name in *
 An `AnimationPlayer` in the scene with an animation called `enter` plays it as the screen comes: the modulate, the position, the scale and the offset transform of its nodes move, from a track's first key to its last.
 One called `exit` is played as a piece of the HUD or a window goes, and moves the topmost node only.
 A page and a label are gone at once.
+Each is played once: a loop set in Godot is not in the game, and the Inspector and the export's notes say so.
 A node stays where `enter` ends.
 Godot shows the first moment of an animation once you select its player, and a scene saved then has the node there: Forge reads it where `enter` ends all the same.
 A `position` track has places on the screen and not distances: after you move such a node, move both keys of its track as far, or Godot puts it back as soon as it shows the animation.
