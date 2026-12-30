@@ -949,6 +949,7 @@ public static partial class Blocks
         warnings.AddRange(TalkWarnings(rows, rules, complete, completeRules, project));
         warnings.AddRange(ScreenWarnings(rows, rules, complete, completeRules, project));
         warnings.AddRange(HudWarnings(rows, rules, complete, completeRules));
+        warnings.AddRange(OrderWarnings(rows, complete));
         var own = OwnNamesIn(code.Concat(help));
         if (own.Count > 0) help.AddRange(OwnHelper(own, project, warnings));
         string helpers = "";

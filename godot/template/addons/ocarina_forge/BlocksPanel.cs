@@ -763,6 +763,7 @@ public partial class BlocksPanel : HSplitContainer
                 lines.Add((_views[at].Actions.Count > 1 ? $"Action {k + 1}: " : "") + actorNote);
             else if (_rows[at].Then[k].Kind == "actor" && _views[at].Actions[k].Name.Text.Trim() is { Length: > 0 } changed
                 && _data.FactsOf(changed) is { } facts && BlockProperties.Missing(facts, _rows[at].Then[k].Text) is { } missing)
+            lines.AddRange(Blocks.OrderNotes(typed is null ? _rows : [.. _rows.Take(at), typed, .. _rows.Skip(at + 1)], at).Select(note => "Note: " + note));
                 lines.Add((_views[at].Actions.Count > 1 ? $"Action {k + 1}: " : "") + "Note: " + missing + " This action changes nothing.");
             else if (MoreNote(_rows[at].Then[k], _views[at].Actions[k].Name.Text.Trim()) is { } moreNote)
                 lines.Add((_views[at].Actions.Count > 1 ? $"Action {k + 1}: " : "") + moreNote);
