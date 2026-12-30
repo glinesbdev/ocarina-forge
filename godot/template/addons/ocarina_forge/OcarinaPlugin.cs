@@ -145,6 +145,11 @@ public partial class OcarinaPlugin : EditorPlugin
             (_maps, _add) = (_library.Maps, _library.Add);
             ShowOnce(AddDock(LibraryTitle, "MeshLibrary", EditorDock.DockSlot.LeftBr, _library));
             AddDock(FlagsTitle, "bool", EditorDock.DockSlot.RightUl, DockScroll.Around(_flags = new FlagDock { Name = "Flags" }));
+            if (rebuilt)
+            {
+                _library.Hold(_libraryHeld);
+                _flags.Hold(_flagsHeld);
+            }
             AddInspectorPlugin(_inspector = new ActorInspector { UndoRedo = GetUndoRedo() });
             // The Forge tab beside 2D, 3D and Script.
             _forge = new ForgeWorkspace { Visible = false };
@@ -409,6 +414,7 @@ public partial class OcarinaPlugin : EditorPlugin
     /// <param name="rebuild">For a build, after which it is put up again: the docks stay, empty.</param>
     void Stop(bool rebuild)
     {
+        if (rebuild) (_libraryHeld, _flagsHeld) = (_library?.Held() ?? [], _flags?.Held() ?? []);
         // (first: what is typed is written while everything is there)
         _forge?.Close();
         PluginParts.Drop(_forge, rebuild);

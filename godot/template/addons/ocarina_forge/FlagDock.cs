@@ -84,6 +84,30 @@ public partial class FlagDock : VBoxContainer, IModFileUser
         if (untouched && _listed.FindIndex(flag => flag.Name == _chosen!.Name) is >= 0 and var at) Choose(at);
     }
 
+    /// <summary>The chosen flag and what its fields say, saved or not, for the dock that a Build puts in this one's place (<see cref="Hold"/>).</summary>
+    public string[] Held()
+    {
+        _number.Apply();
+        var flag = Shown();
+        return [_chosen?.Name ?? "", flag.Name, flag.Number ? "1" : "0", $"{flag.Default}", _note.Text, flag.Kept ? "1" : "0"];
+    }
+
+    /// <summary>Has them again.</summary>
+    public void Hold(string[] held)
+    {
+        if (held is not [var chosen, var name, var number, var start, var note, var kept]) return;
+        if (_listed.FindIndex(flag => flag.Name == chosen) is >= 0 and var at)
+        {
+            _flags.Select(at);
+            Choose(at);
+        }
+        int value = int.TryParse(start, out int read) ? read : 0;
+        (_name.Text, _kind.Selected, _note.Text, _kept.ButtonPressed) = (name, number == "1" ? 1 : 0, note, kept == "1");
+        if (number == "1") _number.Value = value;
+        else _on.ButtonPressed = value != 0;
+        ShowStart();
+    }
+
     /// <summary>The flag as the fields say it.</summary>
     ProjectFlag Shown()
     {

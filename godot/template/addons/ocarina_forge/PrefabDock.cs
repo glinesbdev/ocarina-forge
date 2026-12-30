@@ -262,7 +262,18 @@ public partial class PrefabDock : VBoxContainer, IModFileUser
             // The chosen file may be gone.
             if (_file.Length > 0 && _entries.All(entry => entry.File != _file)) Clear();
             else if (stale) Choose(_file);
+            else if (_again is { } again && _file.Length == 0 && _entries.Any(entry => entry.File == again)) Choose(again);
+            _again = null;
         });
+    }
+
+    string? _again;
+
+    /// <summary>The chosen building's file, kept over a Build (<see cref="GameLibraryDock.Hold"/>).</summary>
+    public string Held
+    {
+        get => _file.Length > 0 ? _file : _again ?? "";
+        set => _again = value.Length > 0 ? value : null;
     }
 
     OpenCopy FileOf(string file)
