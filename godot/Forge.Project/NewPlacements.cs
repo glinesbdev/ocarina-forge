@@ -101,7 +101,7 @@ public static class NewPlacements
                     + "layer with no row in its baked collision, because "
                     + (dump.Exists(dynamic) ? "they are linked or grouped with its placements" : "the map has no dynamic file")
                     + ". The rest of the layer is not affected, but a piece with a model may not show or be solid "
-                    + "there without a row: if one does not, turn on Copy Baked Collision in Project > Export.");
+                    + "there without a row.");
         }
     }
 

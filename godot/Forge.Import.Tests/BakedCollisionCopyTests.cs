@@ -211,6 +211,38 @@ public sealed class BakedCollisionCopyTests : IDisposable
     }
 
     [Theory]
+    [InlineData(true)]
+    // A map none of whose shapes has a mass does not say what one is.
+    [InlineData(false)]
+    public void BringsAShapesMassFromAfterOtherShapes(bool known)
+    {
+        const string cave = "Banc/Cave/Cave_Child_Static.bcett.byml.zs";
+        Banc(Static, (0x11, "Obj_House", [0, 0, 0]));
+        Banc(cave, (0x21, "Obj_Rock", [0, 0, 0]));
+        Put(Compound, WithMass(new Actor(0x11, [0f, 0, 0])));
+        var rock = new Actor(0x21, [0f, 0, 0]);
+        Put("Phive/StaticCompoundBody/Cave/Cave_Child.bphsc.zs", known ? WithMass(rock) : File(rock));
+
+        var result = BakedCollisionCopy.Build(DumpFolder.Open(_dump), [],
+            [new CollisionCopy(cave, New, "Obj_House", 1, At(3, 0, 0), null)]);
+
+        if (!known)
+        {
+            Assert.Empty(result.Brought);
+            Assert.Contains("hknpShapeMassProperties", Assert.Single(result.CopyFailed).Why);
+            return;
+        }
+        Assert.Empty(result.CopyFailed);
+        var written = Written(result);
+        byte[] shape = Assert.Single(Read(written).Bodies[New]).Shape;
+        // The second shape between them stayed behind, so the mass is nearer than it was.
+        int at = written.AsSpan().LastIndexOf(shape) + 8;
+        long distance = BitConverter.ToInt64(written, at);
+        Assert.Equal(0x38, distance);
+        Assert.All(written.AsSpan((int)(at + distance), 0x40).ToArray(), value => Assert.Equal(0xCC, value));
+    }
+
+    [Theory]
     // The destination has no collision of the body's layer; the shape reaches outside itself; the source is one of a
     // group; and its collision stands apart from it, which for a new actor cannot be told from another's.
     [InlineData("layer", "nowhere to put")]

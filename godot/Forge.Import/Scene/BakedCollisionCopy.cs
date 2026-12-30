@@ -137,7 +137,7 @@ public static class BakedCollisionCopy
         {
             // A blank map's file is its source's, with the bodies of the placements it took out sunk below the map
             // (NewMapSource.Depth): a piece of that source map placed in it again takes those bodies, from where they
-            // were sunk. A shape another map's file shares with others cannot be brought (docs/formats/new-maps.md).
+            // were sunk. A nested compound cannot be brought from another map's file (docs/formats/collision-edits.md).
             var at = CollisionPose.Of(game);
             var sunk = at with { Translate = [at.Translate[0], at.Translate[1] - NewMapSource.Depth, at.Translate[2]] };
             var pose = AtPose(held, at) ? at : AtPose(held, sunk) ? sunk : null;
