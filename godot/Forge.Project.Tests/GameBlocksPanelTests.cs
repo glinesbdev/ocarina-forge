@@ -33,7 +33,8 @@ public sealed class GameBlocksPanelTests : IDisposable
             OwnTalks.Save(project, id, talk);
         }
         // One of each new kind, to be read into the panel and written back as it was; then the card the check builds on.
-        List<BlockRow> before = [.. GameBlocksTests.OneOfEach(), .. TalkBlocksTests.OneOfEach()];
+        List<BlockRow> before = [.. GameBlocksTests.OneOfEach(), .. TalkBlocksTests.OneOfEach(),
+            Blocks.NewRow("doing", "menu", null) with { And = [new("game:doing", "", "ne", "title")], Then = [Blocks.Log("{game:doing} after {game:before}")] }];
         Blocks.Save(project, [Blocks.NewRow("map", "KokiriForest_Child", null), .. before]);
         ProjectFlags.Put(project, new ProjectFlag("Try_Met"));
 
@@ -201,7 +202,7 @@ public sealed class GameBlocksPanelTests : IDisposable
         		fail("the conditions were not kept")
         	# The actions, each added under the one before.
         	await choose(card(), "show a message")
-        	await write(hinted(card(), "what the message says"), "Hello {hearts}")
+        	await write(hinted(card(), "what the message says"), "Hello {link:hearts}")
         	await press(card(), "AddAction")
         	await choose(card(), "wait", -1)
         	for action in [["have Navi call out", "NaviList", "Happy_01"], ["play a sound", "SoundList", "sounds/chime.wav"], ["take Link to a map", "MapList", "HyruleField_Child"], ["make an actor appear", "ActorList", ":PaleWolf"]]:
@@ -214,7 +215,7 @@ public sealed class GameBlocksPanelTests : IDisposable
         	var made = []
         	for action in first()["then"]:
         		made.append([action["kind"], action.get("text", ""), action.get("name", ""), action.get("op", "")])
-        	for want in [["message", "Hello {hearts}", "", ""], ["navi", "", "Happy_01", ""], ["sound", "", "sounds/chime.wav", "loop"], ["travel", "", "HyruleField_Child", ""]]:
+        	for want in [["message", "Hello {link:hearts}", "", ""], ["navi", "", "Happy_01", ""], ["sound", "", "sounds/chime.wav", "loop"], ["travel", "", "HyruleField_Child", ""]]:
         		if not made.has(want):
         			fail("%s was not kept: %s" % [want, made])
         	if made.size() != 6 or made[1][0] != "wait" or made[5][0] != "spawn" or made[5][2] != ":PaleWolf":
@@ -245,7 +246,7 @@ public sealed class GameBlocksPanelTests : IDisposable
         				await wait(1)
         				break
         		n += 1
-        	if n != 28:
+        	if n != 29:
         		fail("there are %d cards" % n)
         	# Read again, the first card shows what was made.
         	blocks.call("Load", ProjectSettings.globalize_path("res://"))
@@ -254,12 +255,36 @@ public sealed class GameBlocksPanelTests : IDisposable
         	for box in card().find_children("*", "LineEdit", true, false):
         		if box.visible:
         			shown.append(box.text)
-        	for want in [":PaleWolf", "Bridge", "18.5", "openForest", "Hello {hearts}", "Happy_01", "sounds/chime.wav"]:
+        	for want in [":PaleWolf", "Bridge", "18.5", "openForest", "Hello {link:hearts}", "Happy_01", "sounds/chime.wav"]:
         		if not shown.has(want):
         			fail("read again, no box shows %s: %s" % [want, shown])
         	await flags()
         	await talks()
+        	await doings()
         	finish()
+
+        # What the game is doing: heard, and tested.
+        func doings():
+        	await choose(card(), "the game goes to")
+        	var heard = offers(card(), "DoingList")
+        	if heard.size() != 6 or heard[0] != "    [any change]" or not heard[2].begins_with("menu    ["):
+        		fail("the trigger offers %s" % [heard])
+        	await pick(card(), "DoingList", "menu")
+        	if first()["when"] != {"kind": "doing", "arg": "menu"}:
+        		fail("what the game goes to was not kept: %s" % [first()["when"]])
+        	await press(card(), "AddCondition")
+        	await choose(card(), "what the game is doing", -1)
+        	var tested = offers(card(), "DoingList", 1)
+        	if tested.size() != 5:
+        		fail("the condition offers %s" % [tested])
+        	await pick(card(), "DoingList", "scene", 1)
+        	print("MORE doings ", first()["when"], first()["and"])
+        	if not JSON.stringify(first()["and"]).contains("scene"):
+        		fail("what the game is doing was not kept: %s" % [first()["and"]])
+        	await write(card().find_children("DoingList", "PanelContainer", true, false)[0].get_parent(), "sleep")
+        	if not said(card()).contains("sleep"):
+        		fail("something the game never does is not said: " + said(card()))
+        	await press(blocks, "Undo")
 
         # The mod's own conversations: heard, tested and started, and one that gets another name in the FileSystem dock.
         func talks():

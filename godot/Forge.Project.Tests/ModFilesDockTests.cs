@@ -158,6 +158,7 @@ public sealed class ModFilesDockTests : IDisposable
             "mod/src/cutscenes-player.generated.tsx", "mod/flags.json", "mod/texts.json", "mod/deep/flags.json", "mod/mod.toml", "mod/README.md", "mod/notes/a.txt", "mod/a.png", "mod/a",
             "actors/Wolf/actor.json", "actors/pale_wolf/actor.json", "actors/actor.json", "actors/Wolf/deep/actor.json", "actors/Wolf/other.json", "mod/actors/Wolf/actor.json",
             "items/Disc/item.json", "items/moon_disc/item.json", "items/Disc/actor.json", "items/Disc/icon.png", "mod/quests/Lost.json", "mod/quests/lost_sword.json", "mod/quests/deep/Lost.json", "quests/Lost.json", "mod/shops/Npc_Zz_Shop.json", "mod/shops/zz_shop.json", "mod/shops/Npc_Zz-Shop.json", "mod/shops/deep/Shop.json", "shops/Shop.json",
+            "mod/shops/Zz01_Village.Npc_Zz_Shop.json", "mod/shops/Zz-1.2.Npc_Zz_Shop.json", "mod/shops/Npc_A.Npc_Zz_Shop.json", "mod/shops/_Map.Npc_Zz_Shop.json", "mod/shops/Map_.Npc_Zz_Shop.json", "mod/shops/.Npc_Zz_Shop.json", "mod/shops/Map.Zz_Shop.json", "mod/shops/Map.Npc_Zz.Shop.json",
             "looks/A.json", "looks/A/b.png", "looks/deep/A.json", "prefabs/A.json", "prefabs/A.txt", "scenes/a.ts", "README.md", "mod.ts", "maps/a.json", "addons/ocarina_forge/a.toml",
         ];
         File.WriteAllLines(Path.Combine(Project, "expected.txt"), paths.Select(path => $"{path} {(ModFiles.Of(path) is { } file ? ModFiles.ClassOf(file) : "")}"));

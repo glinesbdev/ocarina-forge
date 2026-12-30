@@ -31,20 +31,50 @@ internal static class OwnItemFiles
             }
             finally { root.Free(); }
         }
+        changed.AddRange(InOpen("Follow your item's name", root => Change(root, was, now) + ChangeShown(root, root, from, to) > 0));
+        return changed;
+    }
+
+    /// <summary>Changes the scenes the editor has open and saves them. Returns those that were changed, below the project.</summary>
+    /// <param name="change">Changes one, and says whether it did.</param>
+    public static List<string> InOpen(string step, Func<Node, bool> change)
+    {
+        var changed = new List<string>();
         var undo = EditorInterface.Singleton.GetEditorUndoRedo();
-        bool save = false;
         foreach (var root in EditorInterface.Singleton.GetOpenSceneRoots())
         {
-            if (Change(root, was, now) == 0) continue;
+            if (!change(root)) continue;
             // Godot saves only the scenes that have a step it does not know to be saved, as it does itself after a rename.
-            undo.CreateAction("Follow your item's name", Godot.UndoRedo.MergeMode.Disable, root);
+            undo.CreateAction(step, Godot.UndoRedo.MergeMode.Disable, root);
             undo.AddDoMethod(root, Node.MethodName.UpdateConfigurationWarnings);
             undo.CommitAction();
             changed.Add(root.SceneFilePath["res://".Length..]);
-            save = true;
         }
-        if (save) EditorInterface.Singleton.SaveAllScenes();
+        if (changed.Count > 0) EditorInterface.Singleton.SaveAllScenes();
         return changed;
+    }
+
+    /// <summary>Changes an item's name in what a screen's nodes show of it. What is in a scene that stands in this one is that scene's.</summary>
+    static int ChangeShown(Node node, Node root, string from, string to)
+    {
+        int count = 0;
+        if (node == root || node.Owner == root)
+        {
+            foreach (var key in node.GetMetaList())
+                if (key.ToString().StartsWith(OwnScreens.Metas, StringComparison.Ordinal) && node.GetMeta(key) is { VariantType: Variant.Type.String } kept
+                    && GameValues.NamesItem(kept.AsString(), from))
+                {
+                    node.SetMeta(key, GameValues.WithItem(kept.AsString(), from, to));
+                    count++;
+                }
+            if (node is Label or Button && node.Get("text").AsString() is var text && GameValues.NamesItem(text, from))
+            {
+                node.Set("text", GameValues.WithItem(text, from, to));
+                count++;
+            }
+        }
+        foreach (var child in node.GetChildren()) count += ChangeShown(child, root, from, to);
+        return count;
     }
 
     /// <summary>Changes a name in everything Forge keeps on a scene's nodes. Returns how many had it.</summary>

@@ -58,9 +58,18 @@ static func _is_id(name: String) -> bool:
 	return name.length() <= 24 and name.is_valid_ascii_identifier() and not name.contains("_")
 
 
-## Whether a name is one of the game's lists of goods (Shops.IdOf).
+## Whether a name is one of the game's lists of goods, or that with a map's name before it (Shops.IdOf).
 static func _is_shop(name: String) -> bool:
-	return name.length() <= 120 and name.begins_with("Npc_") and name.is_valid_ascii_identifier()
+	var at := maxi(name.rfind(".Npc_"), 0)
+	var map := name.substr(0, at)
+	var list := name.substr(at + 1) if at > 0 else name
+	return name.length() <= 200 and list.begins_with("Npc_") and list.is_valid_ascii_identifier() and (map == "" or _is_map(map))
+
+
+## Whether a name can be a map's in the project (ProjectPaths.Safe).
+static func _is_map(name: String) -> bool:
+	return name.length() <= 80 and name.lstrip("_.") == name and name.rstrip("_.") == name \
+			and ("_" + name.replace("-", "_").replace(".", "_")).is_valid_ascii_identifier()
 
 
 func _reads(path: String) -> bool:

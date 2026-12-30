@@ -26,6 +26,9 @@ public sealed class OwnItemEditorTests : IDisposable
         string dump = SyntheticDump.Write(Path.Combine(Root, "dump"));
         SyntheticActors.Write(dump);
         SyntheticItems.Write(dump);
+        string list = Path.Combine(dump, "romfs", "GameData", "GameDataList.Product.110.byml");
+        Directory.CreateDirectory(Path.GetDirectoryName(list)!);
+        File.WriteAllBytes(list, BymlWriter.Dump(new Dictionary<string, object?> { ["Data"] = new Dictionary<string, object?>() }));
         var log = new System.Collections.Concurrent.ConcurrentQueue<string>();
         Assert.True(GodotRun.Build(dump, Project, [Bank], log.Enqueue) == 0, string.Join(Environment.NewLine, log));
         File.WriteAllText(Path.Combine(Directory.CreateDirectory(ModOverlay.Path(Project)).FullName, LongshotManifest.Toml), $"id = \"{Mod}\"\nname = \"Own\"\nversion = \"1.0.0\"\n");
@@ -39,6 +42,7 @@ public sealed class OwnItemEditorTests : IDisposable
         await Run(Makes);
         // Then with none of the maps open, as each has to be written on the disk.
         await Run(Folders);
+        await Run(OwnShop);
 
         string mods = Path.Combine(Root, "mods");
         await GodotRun.Passes(Project, "--", "--export-longshot", mods, "--mod-id", "local/other", "--remove-actors");
@@ -46,11 +50,19 @@ public sealed class OwnItemEditorTests : IDisposable
             .Where(file => Path.GetExtension(file) is ".ts" or ".json").Select(File.ReadAllText));
         // Longshot makes the names of the id in the mod's own manifest, not of the one it is exported under.
         string disc = OwnItems.GameName(Mod, new OwnItem("SunDisc", Disc));
+        // The page of the items is in the mod, by the name it was given, with the item under its new name.
+        string page = File.ReadAllText(Path.Combine(mods, "other", OwnItemPage.ScriptPath));
+        foreach (string part in new[] { "const title = \"Odds and ends\";", "id: \":SunDisc\", name: \"Pale \\u0022Moon\\u0022\", text: \"\", icon: \"items/SunDisc/icon.png\"" }) Assert.Contains(part, page);
+        Assert.DoesNotContain("Shiny", page);
         foreach (string part in new[] { "ownItem({ id: \"SunDisc\"", "name: \"Pale \\u0022Moon\\u0022\"", "icon: \"items/SunDisc/icon.png\"", $"\"{disc}\"", "PickupSunDisc", "OfferSunDisc",
-            "\"Components/PriceParam/BuyingPrice\": 45", "path: \"GoodsList/2/StockNum\", value: 6 }" }) Assert.Contains(part, all);
+            "\"Components/PriceParam/BuyingPrice\": 45", "path: \"GoodsList/0/PriceOffset\", value: -3 }" }) Assert.Contains(part, all);
         Assert.DoesNotContain("MoonDisc", all);
         // The other's folder was deleted, and what named it is said by the check in the editor.
         Assert.DoesNotContain("Second", all);
+        // The shopkeeper that was added has a shop of its own, and the actor made from one another.
+        foreach (string part in new[] { $"from: \"{Keeper}\", components: {{ Shop: {{", "\"GoodsList/2/StockNum\": 2", "ownActor({ id: \"Robin\"", "const ownShops" }) Assert.Contains(part, all);
+        string copy = System.Text.RegularExpressions.Regex.Match(all, "\\w+_ShopKokiriForest\\w+").Value;
+        Assert.Contains($"\"Gyaml\":\"{copy}\"", all.Replace(": ", ":"));
 
         async Task Run(string check)
         {
@@ -60,11 +72,8 @@ public sealed class OwnItemEditorTests : IDisposable
         }
     }
 
-    const string Rows = """
-        const ACTORS = "__ACTORS__"
-        const DISC = "res://items/MoonDisc/item.json"
-        const SHOP = "res://mod/shops/Npc_Zz_Shop.json"
-
+    /// <summary>Reads and changes the rows of Forge's in the Inspector.</summary>
+    internal const string InspectorRows = """
         func same(found, wanted, what):
         	expect("%s is %s and not %s" % [what, found, wanted], typeof(found) == typeof(wanted) and found == wanted)
 
@@ -101,6 +110,14 @@ public sealed class OwnItemEditorTests : IDisposable
         func noted(title, words):
         	var part = section(title)
         	return part != null and part.find_children("*", "Label", true, false).any(func(label): return words in label.text)
+
+
+        """;
+
+    const string Rows = InspectorRows + """
+        const ACTORS = "__ACTORS__"
+        const DISC = "res://items/MoonDisc/item.json"
+        const SHOP = "res://mod/shops/Npc_Zz_Shop.json"
 
         func history():
         	return EditorInterface.get_editor_undo_redo().get_history_undo_redo(EditorUndoRedoManager.GLOBAL_HISTORY)
@@ -153,7 +170,7 @@ public sealed class OwnItemEditorTests : IDisposable
         	var list = ask.find_child("MadeFrom", true, false)
         	if not list.is_anything_selected():
         		expect("one made of nothing can be made", ask.get_ok_button().disabled)
-        		expect("the list has %d items" % list.item_count, list.item_count == 4)
+        		expect("the list has %d items" % list.item_count, list.item_count == 6)
         		var said = func(): return ask.find_children("*", "Label", true, false).any(func(label): return "cannot use it" in label.text)
         		list.select(1)
         		list.item_selected.emit(1)
@@ -194,7 +211,7 @@ public sealed class OwnItemEditorTests : IDisposable
         	await make("Moon disc", "Item_Boomerang")
         	for menu in open_menus():
         		menu.hide()
-        	same(read(DISC), {"from": "Item_Boomerang", "name": "Moon disc"}, "the new item's file")
+        	same(read(DISC), {"from": "Item_Boomerang", "name": "Moon disc", "bag": "page"}, "the new item's file")
         	expect("the new item is not in FileSystem", listed(DISC))
         	await bring_up("Inspector")
 
@@ -215,10 +232,33 @@ public sealed class OwnItemEditorTests : IDisposable
         	await edit("Link's bag", "sell_price", 3)
         	await revert("Link's bag", "sell_price")
         	expect("the arrow left a price", not read(DISC).has("sellPrice"))
-        	same(value("Link's bag", "square"), "With Item_Boomerang", "its square")
+
+        	# A new one is on the mod's own page, which has the mod's name until it is given another.
+        	const PAGE = "res://items/page.json"
+        	same(value("Link's bag", "square"), "The mod's own page", "its square")
+        	expect("the page is a change of the square", not row("Link's bag", "square").get_edited_object().property_can_revert(row("Link's bag", "square").get_edited_property()))
+        	expect("nothing says what the page does", noted("Link's bag", "Hold puts it in Link's hand"))
+        	same(value("Link's bag", "page_name"), "Own", "the page's name")
+        	await edit("Link's bag", "page_name", "Odds and ends")
+        	same(read(PAGE), {"name": "Odds and ends"}, "the page's file")
+        	history().undo()
+        	await wait(6)
+        	expect("an undo left the page's file", not FileAccess.file_exists(PAGE))
+        	same(value("Link's bag", "page_name"), "Own", "the page's name after an undo")
+        	history().redo()
+        	await wait(6)
+        	same(value("Link's bag", "page_name"), "Odds and ends", "the page's name after a redo")
+        	await edit("Link's bag", "page_name", "a".repeat(49))
+        	expect("a name can be too long", value("Link's bag", "page_name") == "Odds and ends" and noted("Link's bag", "48 letters"))
+        	await edit("Link's bag", "square", "With Item_Boomerang")
+        	expect("the square is still in the file", not read(DISC).has("bag"))
+        	expect("the page is still spoken of", row("Link's bag", "page_name") == null and not noted("Link's bag", "Hold puts it"))
+        	expect("the ages of the square are not said", noted("Link's bag", "Only young Link"))
         	await edit("Link's bag", "square", "A square of its own")
         	same(read(DISC).get("bag"), "own", "its square in the file")
         	expect("nothing says where the bag shows it", noted("Link's bag", "Quick Select Items"))
+        	await revert("Link's bag", "square")
+        	same(read(DISC).get("bag"), "page", "its square after the arrow")
         	same(value("Look", "looks_like"), "As in the game (Item_Boomerang)", "what it looks like")
         	await edit("Item", "icon", load("res://wide.png"))
         	expect("a wide picture is an icon: %s" % read(DISC), not read(DISC).has("icon") and noted("Item", "wide"))
@@ -254,10 +294,30 @@ public sealed class OwnItemEditorTests : IDisposable
         	expect("nothing says that Link cannot use it", noted("Item", "cannot use it"))
         	await choose.call("Item_Zz_Stone")
         	await make("Second", "Item_Zz_Stone")
-        	same(read("res://items/Second/item.json"), {"from": "Item_Zz_Stone"}, "the file of the library's")
+        	same(read("res://items/Second/item.json"), {"from": "Item_Zz_Stone", "bag": "page"}, "the file of the library's")
         	await bring_up("Inspector")
         	expect("nothing says that it was not seen in the game", noted("Item", "Preview"))
         	expect("a thing Link does not use is said to be of no use", not noted("Item", "cannot use it"))
+        	expect("a thing he only has can be held", noted("Link's bag", "on this page") and not noted("Link's bag", "Hold"))
+        	await edit("Link's bag", "square", "With Item_Zz_Stone")
+        	expect("nothing says that only a grown-up Link sees it", noted("Link's bag", "Only grown-up Link"))
+        	await revert("Link's bag", "square")
+
+        	# An arrow's own square never shows it. The page does, and another's square.
+        	await choose.call("Item_Zz_Arrow")
+        	await make("Shiny", "Item_Zz_Arrow")
+        	same(read("res://items/Shiny/item.json"), {"from": "Item_Zz_Arrow", "bag": "page"}, "the new arrow's file")
+        	await bring_up("Inspector")
+        	same(value("Link's bag", "square"), "The mod's own page", "the arrow's square")
+        	same(value("Link's bag", "page_name"), "Odds and ends", "the page's name at another item")
+        	expect("nothing says that he needs the game's to hold it", noted("Link's bag", "hold it only while he has the game's own Item_Zz_Arrow"))
+        	await edit("Link's bag", "square", "Item_Zz_Light")
+        	expect("it is not said where the arrow is shown", noted("Link's bag", "page of the + menu") and not noted("Link's bag", "nowhere"))
+        	await edit("Link's bag", "square", "With Item_Zz_Arrow")
+        	expect("nothing says that the arrow is shown nowhere", noted("Link's bag", "nowhere"))
+        	await edit("Link's bag", "square", "A square of its own")
+        	expect("nothing says that the arrow needs the game's", noted("Link's bag", "the game's own Item_Zz_Arrow too"))
+        	await edit("Link's bag", "square", "Item_Zz_Light")
 
         	# In a chest and a pot.
         	await open_scene(ACTORS)
@@ -374,6 +434,123 @@ public sealed class OwnItemEditorTests : IDisposable
         		dialog.hide()
         	await select(placed("0000000000000032"))
         	expect("the shop does not say that it is missing", noted("Goods 0", "no item Second"))
+        	print("FILES the end")
+
+        """;
+
+    /// <summary>A shopkeeper added to a map: a shop of its own, that can be the game's, and an actor made from it.</summary>
+    const string OwnShop = """
+        const MINE = "res://mod/shops/KokiriForest.Npc_Zz_Shop.json"
+
+        func press(title, name):
+        	var field = row(title, name)
+        	if field == null:
+        		fail("no button %s/%s" % [title, name])
+        		return
+        	field.get_node("Button").pressed.emit()
+        	await wait(20)
+
+        func copied(hash):
+        	var root = EditorInterface.get_edited_scene_root()
+        	var from = placed(hash)
+        	var copy = from.duplicate()
+        	from.get_parent().add_child(copy, true)
+        	copy.owner = root
+        	copy.position += Vector3(3, 0, 0)
+        	await select(copy)
+        	return copy
+
+        func run():
+        	await open_scene(ACTORS)
+        	await bring_up("Inspector")
+        	await copied("0000000000000102")
+        	expect("a new shelf has goods", section("Goods 2") == null and noted("Shop", "select that one"))
+        	var shelf = EditorInterface.get_selection().get_selected_nodes()[0]
+        	shelf.get_parent().remove_child(shelf)
+        	shelf.queue_free()
+        	var keeper = await copied("0000000000000032")
+        	same(value("Shop", "whose"), "Its own", "whose shop it is")
+        	expect("it is not said to be apart", noted("Shop", "not in the game's shops") and not noted("Shop", "every map"))
+        	expect("nothing says that the saves move", noted("Shop", "folder of their own"))
+        	# Until something is changed it has the changes of the game's.
+        	expect("it is not said to have the game's changes", noted("Shop", "until you change something here"))
+        	same(value("Goods 2", "stock"), 6, "the stock it begins with")
+        	var before = read(SHOP)
+        	await press("Shop", "keep")
+        	expect("the game's shop still has the changes", not FileAccess.file_exists(SHOP))
+        	same(read(MINE), before, "the shop's own file")
+        	same(value("Goods 2", "stock"), 6, "the stock that was kept")
+        	expect("there is something left to keep", row("Shop", "keep") == null)
+        	history().undo()
+        	await wait(6)
+        	same(read(SHOP), before, "the game's shop after an undo")
+        	expect("an undo left the shop's file", not FileAccess.file_exists(MINE))
+        	expect("the rows do not follow the undo", row("Shop", "keep") != null)
+        	history().redo()
+        	await wait(6)
+        	expect("a redo did not take them apart", FileAccess.file_exists(MINE) and not FileAccess.file_exists(SHOP))
+        	await edit("Goods 2", "stock", 2)
+        	same(read(MINE)["goods"]["2"], {"stock": 2.0}, "its stock in the file")
+        	expect("the game's shop has it too", not FileAccess.file_exists(SHOP))
+
+        	# The game's own shop is as in the game again.
+        	await select(placed("0000000000000032"))
+        	expect("the game's shopkeeper can have a shop of its own", row("Shop", "whose") == null and noted("Shop", "every map"))
+        	same(value("Goods 0", "item"), "As in the game (Shop_Zz_Nuts)", "what the game's sells")
+        	await edit("Goods 0", "price", 7)
+
+        	# Sharing it, and back.
+        	await select(keeper)
+        	same(value("Goods 0", "price"), 20, "its price")
+        	await edit("Shop", "whose", "The game's shop")
+        	same(value("Goods 0", "price"), 7, "the price of the shop it shares")
+        	expect("it is not said to be shared", noted("Shop", "every map"))
+        	await revert("Shop", "whose")
+        	same(value("Goods 0", "price"), 20, "its price again")
+        	same(read(MINE).get("goods", {}).get("2"), {"stock": 2.0}, "its goods after it was shared")
+        	# The other list of the shop is this map's too.
+        	await press("Shop", "copy_Npc_Zz_Shop_Early")
+        	same(read("res://mod/shops/KokiriForest.Npc_Zz_Shop_Early.json").get("goods"), read(MINE)["goods"], "the other list's")
+        	history().undo()
+        	await wait(6)
+        	await settled()
+        	expect("its file is not in FileSystem", listed(MINE))
+        	await show(MINE)
+        	same(value("Goods 2", "stock"), 2, "the stock of its file")
+
+        	# An actor made from it has a shop too, that begins with what this one sells.
+        	var other = await copied("0000000000000032")
+        	await press("Actor", "make_own")
+        	var ask = null
+        	for found in EditorInterface.get_base_control().get_children():
+        		if found is ConfirmationDialog and found.title == "Make my own actor" and not found.is_queued_for_deletion():
+        			ask = found
+        	var name = ask.find_child("ActorName", true, false)
+        	name.text = "Robin"
+        	name.text_changed.emit("Robin")
+        	ask.get_ok_button().pressed.emit()
+        	await settled()
+        	const ROBIN = "res://actors/Robin/actor.json"
+        	same(read(ROBIN).get("goods"), read(MINE)["goods"], "the goods of the actor made from it")
+        	var robin = walk(EditorInterface.get_edited_scene_root()).filter(func(node): return node.scene_file_path == "res://actors/Robin/Robin.tscn")
+        	same(robin.size(), 1, "the count of the actor in the map")
+        	await select(robin[0])
+        	expect("an own actor's shop can be the game's", row("Shop", "whose") == null and noted("Shop", "every Robin you place"))
+        	await edit("Goods 2", "stock", 5)
+        	same(read(ROBIN)["goods"]["2"], {"stock": 5.0}, "the stock in the actor's file")
+        	same(read(MINE)["goods"]["2"], {"stock": 2.0}, "the stock of the shop it was made from")
+        	EditorInterface.save_all_scenes()
+        	await settled()
+        	await open_scene("res://actors/Robin/Robin.tscn")
+        	await select(EditorInterface.get_edited_scene_root())
+        	same(value("Goods 2", "stock"), 5, "the stock in the actor's scene")
+        	await edit("Goods 2", "stock", 4)
+        	same(read(ROBIN)["goods"]["2"], {"stock": 4.0}, "the stock changed in its scene")
+        	history().undo()
+        	await wait(6)
+        	same(value("Goods 2", "stock"), 5, "the stock after an undo in its scene")
+        	EditorInterface.save_all_scenes()
+        	await wait(10)
         	print("FILES the end")
 
         """;

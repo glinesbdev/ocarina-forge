@@ -22,7 +22,7 @@ public sealed class BlockFunctionsTests : IDisposable
     static BlockAction Run(string name) => new("run", Name: name);
     static BlockRow Function(string name, params BlockAction[] then) => new(new BlockTrigger("function", name), new ValueCondition("any", "0"), [], [.. then]);
     static BlockRow Map(params BlockAction[] then) => new(new BlockTrigger("map", ""), new ValueCondition("any", "0"), [], [.. then]);
-    static BlockAction Hearts(string op, string number) => BlockValues.Change("hearts", "", op, number);
+    static BlockAction Hearts(string op, string number) => BlockValues.Change("link:hearts", "", op, number);
 
     [Fact]
     public void TheGeneratedScriptHasTheBlocksAndTheHelpersAreInTheirOwnFile()
@@ -165,11 +165,11 @@ public sealed class BlockFunctionsTests : IDisposable
         Assert.Null(Blocks.CopyOf(Map(Blocks.Log("x")), rows).Name);
 
         // A condition's copy stands after it; a group's has all the group holds.
-        var age = new BlockCondition("age", "", "eq", "child");
-        var any = BlockCondition.Of("any", age, new BlockCondition("rupees", "", "gt", "1"));
-        Assert.Equal(["age", "age", "any"], Blocks.CopyAt([age, any], [0]).Select(item => item.IsGroup ? item.Group! : item.Subject));
+        var age = new BlockCondition("link:age", "", "eq", "child");
+        var any = BlockCondition.Of("any", age, new BlockCondition("link:rupees", "", "gt", "1"));
+        Assert.Equal(["link:age", "link:age", "any"], Blocks.CopyAt([age, any], [0]).Select(item => item.IsGroup ? item.Group! : item.Subject));
         var inside = Blocks.CopyAt([age, any], [1, 0]);
-        Assert.Equal(["age", "age", "rupees"], inside[1].Children.Select(item => item.Subject));
+        Assert.Equal(["link:age", "link:age", "link:rupees"], inside[1].Children.Select(item => item.Subject));
         Assert.Equal(2, any.Children.Count);
         Assert.Equal(6, Blocks.Tests(Blocks.CopyAt([any, any], [1])).Count());
     }
@@ -261,7 +261,6 @@ public sealed class BlockFunctionsTests : IDisposable
     [Theory]
     [InlineData("", "Name the input")]
     [InlineData("two words", "letters, digits")]
-    [InlineData("hearts", "read from the game already")]
     public void AnInputsNameIsOneTheCodeCanHave(string name, string said) =>
         Assert.Contains(Blocks.ProblemsOf(Taking(Function("f", Blocks.Log("x")), new BlockInput(name, "1"))), problem => problem.Contains(said));
 
@@ -293,12 +292,12 @@ public sealed class BlockFunctionsTests : IDisposable
     {
         var row = Taking(Function("f",
                 BlockValues.Change("flag", "{flag}", "set", "{n}"), new BlockAction("take-item", Name: "{item}", Number: "{n}"),
-                BlockValues.Change("shield", "{shieldName}", "wear", ""),
+                BlockValues.Change("link:shield", "{shieldName}", "wear", ""),
                 new BlockAction("spawn", Name: "{who}", Number: "{n}", Op: "alive", At: new BlockPlace(Distance: "{n}")),
-                BlockValues.Change("actor-health", "{who}", "sub", "{n}") with { Which = "near", Within = "{n}" },
-                BlockValues.Change("actor-shown", "{who}", "off", "")),
+                BlockValues.Change("actor:health", "{who}", "sub", "{n}") with { Which = "near", Within = "{n}" },
+                BlockValues.Change("actor:shown", "{who}", "off", "")),
             new("flag", "F"), new("n", "1"), new("item", "Item_Bomb"), new("shieldName", "Weapon_Shield_Deku"), new("who", "Enemy_Octorok"), new("place", "KokiriForest_Child"))
-            with { And = [new("map", "", "eq", "{place}"), BlockCondition.Of("any", new BlockCondition("hearts", "", "ge", "{n}"), new BlockCondition("item", "{item}", "ge", "{n}")), new("flag", "{flag}", "eq", "{n}")] };
+            with { And = [new("map:file", "", "eq", "{place}"), BlockCondition.Of("any", new BlockCondition("link:hearts", "", "ge", "{n}"), new BlockCondition("item:count", "{item}", "ge", "{n}")), new("flag", "{flag}", "eq", "{n}")] };
         var code = Blocks.Compile([Map(Run("f")), row]);
         Assert.All(code.Problems, Assert.Empty);
         foreach (string line in new[]
@@ -318,13 +317,13 @@ public sealed class BlockFunctionsTests : IDisposable
     {
         List<BlockRow> rows =
         [
-            Taking(Function("heal", Hearts("add", "{amount}"), Blocks.Log("{amount} of {hearts}")), new BlockInput("much")),
+            Taking(Function("heal", Hearts("add", "{amount}"), Blocks.Log("{amount} of {link:hearts}")), new BlockInput("much")),
             Map(Give("Heal", ("amount", "3"))), Map(Give("other", ("amount", "4"))),
         ];
         var rule = Blocks.NewRule() with { Then = [Give("heal", ("amount", "5"))] };
         var (after, rules) = Blocks.RenameInput(rows, [rule], 0, "amount", "much");
         Assert.Equal("{much}", after[0].Then[0].Number);
-        Assert.Equal("{much} of {hearts}", after[0].Then[1].Text);
+        Assert.Equal("{much} of {link:hearts}", after[0].Then[1].Text);
         Assert.Equal("3", after[1].Then[0].Inputs!["much"]);
         Assert.Equal("4", after[2].Then[0].Inputs!["amount"]);
         Assert.Equal("5", rules[0].AllThen[0].Inputs!["much"]);
@@ -345,7 +344,7 @@ public sealed class BlockFunctionsTests : IDisposable
     {
         // A hit's size counts quarter hearts: given for hearts it is made hearts, for another number it is as it is.
         var hurt = Taking(Function("hurt", new BlockAction("actor", "health", "{who}", "{much}", "sub")), new("who"), new("much"));
-        var code = Blocks.Compile([On("hit", "", Give("heal", ("much", "{amount}")), Give("hurt", ("who", "{file}"), ("much", "{amount}"))), Heal, hurt]);
+        var code = Blocks.Compile([On("hit", "", Give("heal", ("much", "{hit:amount}")), Give("hurt", ("who", "{actor:file}"), ("much", "{hit:amount}"))), Heal, hurt]);
         Assert.All(code.Problems, Assert.Empty);
         Assert.Contains("  heal(e.amount / 4);\n  hurt(e.file, e.amount);\n", code.Text);
         Assert.Contains("amount = Math.max(0, Math.round(amount));", code.Helpers);
@@ -354,21 +353,21 @@ public sealed class BlockFunctionsTests : IDisposable
         // A name the event may lack, the flag's own name, and values any rule or function can read.
         var say = Taking(Function("say", Blocks.Log("{what}")), new BlockInput("what"));
         string Call(BlockRow row) => Blocks.Compile([row, say, Heal]).Text;
-        Assert.Contains("say(e.sourceType ?? \"none\");", Call(On("link-hit", "", Give("say", ("what", "{source}")))));
-        Assert.Contains("say(\"Shop_Flag\");", Call(On("flag", "Shop_Flag", Give("say", ("what", "{flag}")))));
-        Assert.Contains("say(e.value);", Call(On("flag", "Shop_Flag", Give("say", ("what", "{value}")))));
-        Assert.Contains("import { changeLink, stat } from", Call(Map(Give("heal", ("much", "{hearts}")))));
-        Assert.Contains("heal(stat(\"life\") / 4);", Call(Map(Give("heal", ("much", "{hearts}")))));
-        Assert.Contains("heal(stat(\"rupees\"));", Call(Function("f", Give("heal", ("much", "{rupees}")))));
-        Assert.Contains("import { changeLink, worn } from", Call(On("link-blocks", "", Give("say", ("what", "{blocker}")))));
+        Assert.Contains("say(e.sourceType ?? \"none\");", Call(On("link-hit", "", Give("say", ("what", "{hit:source}")))));
+        Assert.Contains("say(\"Shop_Flag\");", Call(On("flag", "Shop_Flag", Give("say", ("what", "{flag:name}")))));
+        Assert.Contains("say(e.value);", Call(On("flag", "Shop_Flag", Give("say", ("what", "{flag:value}")))));
+        Assert.Contains("import { changeLink, stat } from", Call(Map(Give("heal", ("much", "{link:hearts}")))));
+        Assert.Contains("heal(stat(\"life\") / 4);", Call(Map(Give("heal", ("much", "{link:hearts}")))));
+        Assert.Contains("heal(stat(\"rupees\"));", Call(Function("f", Give("heal", ("much", "{link:rupees}")))));
+        Assert.Contains("import { changeLink, worn } from", Call(On("link-blocks", "", Give("say", ("what", "{hit:blocker}")))));
         // Through two functions, and from a damage rule's other actions.
         var both = Taking(Function("both", Give("heal", ("much", "{x}"))), new BlockInput("x"));
-        Assert.Contains("both(e.amount / 4);", Blocks.Compile([On("link-hit", "", Give("both", ("x", "{amount}"))), both, Heal]).Text);
-        Assert.Contains("heal(e.amount / 4);", Blocks.Compile([Heal], [Blocks.NewRule() with { Then = [Give("heal", ("much", "{amount}"))] }]).Text);
+        Assert.Contains("both(e.amount / 4);", Blocks.Compile([On("link-hit", "", Give("both", ("x", "{hit:amount}"))), both, Heal]).Text);
+        Assert.Contains("heal(e.amount / 4);", Blocks.Compile([Heal], [Blocks.NewRule() with { Then = [Give("heal", ("much", "{hit:amount}"))] }]).Text);
         // A hit's size, what the game has then, and a fixed value were run in a game; the rest an event brings is said to be not.
-        Assert.Empty(Blocks.Unconfirmed(On("hit", "", Give("heal", ("much", "{amount}")))));
-        Assert.Contains(Blocks.Unconfirmed(On("hit", "", Give("say", ("what", "{file}")))), said => said.StartsWith("{file} given to a function", StringComparison.Ordinal));
-        Assert.Empty(Blocks.Unconfirmed(On("link-blocks", "", Give("say", ("what", "{hearts}")), Give("say", ("what", "{magic}")))));
+        Assert.Empty(Blocks.Unconfirmed(On("hit", "", Give("heal", ("much", "{hit:amount}")))));
+        Assert.Contains(Blocks.Unconfirmed(On("hit", "", Give("say", ("what", "{actor:file}")))), said => said.StartsWith("{actor:file} given to a function", StringComparison.Ordinal));
+        Assert.Empty(Blocks.Unconfirmed(On("link-blocks", "", Give("say", ("what", "{link:hearts}")), Give("say", ("what", "{link:magic}")))));
         Assert.Empty(Blocks.Unconfirmed(Map(Give("heal", ("much", "1")))));
         Assert.Equal(RowBadge.Proven, Blocks.BadgeOf(Heal));
     }
@@ -379,21 +378,21 @@ public sealed class BlockFunctionsTests : IDisposable
         var gift = Taking(Function("gift", new BlockAction("give-item", Name: "{what}", Number: "{many}")), new("what"), new("many", "1"));
         var mixed = Taking(Function("mixed", Hearts("add", "{n}"), new BlockAction("link", Name: "rupees", Number: "{n}", Op: "add")), new BlockInput("n"));
         string Said(BlockRow row) => string.Join("\n", Blocks.AllProblems([row, gift, mixed, Heal])[0]);
-        Assert.Equal("", Said(On("item", "", Give("gift", ("what", "{item}"), ("many", "{count}")))));
-        Assert.Equal("what for gift: {count} is a number, and what is used as an item.", Said(On("item", "", Give("gift", ("what", "{count}")))));
-        Assert.Equal("many for gift: {item} is a name, and many is a number.", Said(On("item", "", Give("gift", ("what", "{item}"), ("many", "{item}")))));
-        Assert.Equal("what for gift: {with} is not an item.", Said(On("hit", "", Give("gift", ("what", "{with}")))));
-        Assert.Contains("make it two inputs", Said(On("hit", "", Give("mixed", ("n", "{amount}")))));
-        Assert.Equal("", Said(On("hit", "", Give("mixed", ("n", "{rupees}")))));
+        Assert.Equal("", Said(On("item", "", Give("gift", ("what", "{item:file}"), ("many", "{item:got}")))));
+        Assert.Equal("what for gift: {item:got} is a number, and what is used as an item.", Said(On("item", "", Give("gift", ("what", "{item:got}")))));
+        Assert.Equal("many for gift: {item:file} is a name, and many is a number.", Said(On("item", "", Give("gift", ("what", "{item:file}"), ("many", "{item:file}")))));
+        Assert.Equal("what for gift: {hit:with} is not an item.", Said(On("hit", "", Give("gift", ("what", "{hit:with}")))));
+        Assert.Contains("make it two inputs", Said(On("hit", "", Give("mixed", ("n", "{hit:amount}")))));
+        Assert.Equal("", Said(On("hit", "", Give("mixed", ("n", "{link:rupees}")))));
         // What another trigger brings is not known here, and a hole in a rule's own box is still no value.
-        Assert.StartsWith("{amount} is not known here: give {map}, {from}, {hearts}", Said(Map(Give("heal", ("much", "{amount}")))));
-        Assert.Contains("a rule has none", Said(On("hit", "", Hearts("add", "{amount}"))));
+        Assert.StartsWith("{hit:amount} is not known here: give {map:name}, {map:file}, {map:from:name}, {map:from}, or one of the game's values", Said(Map(Give("heal", ("much", "{hit:amount}")))));
+        Assert.Contains("a rule has none", Said(On("hit", "", Hearts("add", "{hit:amount}"))));
         // The fixed values beside a live one are checked as ever.
-        Assert.Contains("gift with what {item}, many 5000: ", Said(On("item", "", Give("gift", ("what", "{item}"), ("many", "5000")))));
+        Assert.Contains("gift with what {item:file}, many 5000: ", Said(On("item", "", Give("gift", ("what", "{item:file}"), ("many", "5000")))));
         // What the box offers is what fits.
-        Assert.Equal(["amount", "life", "hearts", "maxHearts", "rupees", "magic", "timeOfDay"], Blocks.LiveFor("hit", Blocks.UsesOf(Heal, "much", [Heal])).Select(item => item.Hole));
+        Assert.Equal(["hit:amount", "actor:health", "actor:maxHealth", "link:hearts", "link:maxHearts", "link:health", "link:maxHealth", "link:rupees", "link:maxRupees", "link:magic", "link:maxMagic", "time:hour"], Blocks.LiveFor("hit", Blocks.UsesOf(Heal, "much", [Heal])).Select(item => item.Hole));
         Assert.Equal("the hit's size, in hearts", Blocks.LiveFor("hit", Blocks.UsesOf(Heal, "much", [Heal]))[0].Words);
-        Assert.Contains("item", Blocks.LiveFor("item", Blocks.UsesOf(gift, "what", [gift])).Select(item => item.Hole));
+        Assert.Contains("item:file", Blocks.LiveFor("item", Blocks.UsesOf(gift, "what", [gift])).Select(item => item.Hole));
     }
 
     [Fact]
@@ -401,16 +400,16 @@ public sealed class BlockFunctionsTests : IDisposable
     {
         var gift = Taking(Function("gift", new BlockAction("give-item", Name: "{what}", Number: "1")), new BlockInput("what"));
         // An item given again as it comes would never end: the rule does not run for what a mod gave.
-        var code = Blocks.Compile([On("item", "Item_Arrow_Normal", Give("gift", ("what", "{item}"))), gift]);
+        var code = Blocks.Compile([On("item", "Item_Arrow_Normal", Give("gift", ("what", "{item:file}"))), gift]);
         Assert.Contains("!e.mod", code.Text);
         // Any ammunition may come, so the bags are all known.
         Assert.Contains("Item_DekuNut: [", code.Helpers);
         Assert.Contains("  if (!(count >= 1)) return;", code.Helpers);
         // At most none makes none, where 0 is "as many as asked" for a spawn without a limit; hearts set to 0 is the game's own defeat.
         var made = Taking(Function("make", new BlockAction("spawn", Name: "Enemy_Octorok", Number: "{n}", Op: "alive", At: new BlockPlace())), new BlockInput("n"));
-        Assert.Contains("    if (!(most >= 1)) return;", Blocks.Compile([On("flag", "F", Give("make", ("n", "{value}"))), made]).Helpers);
+        Assert.Contains("    if (!(most >= 1)) return;", Blocks.Compile([On("flag", "F", Give("make", ("n", "{flag:value}"))), made]).Helpers);
         var set = Taking(Function("set", Hearts("set", "{n}")), new BlockInput("n"));
-        Assert.Contains("kill", Blocks.Compile([On("flag", "F", Give("set", ("n", "{value}"))), set]).Helpers);
+        Assert.Contains("kill", Blocks.Compile([On("flag", "F", Give("set", ("n", "{flag:value}"))), set]).Helpers);
     }
 
     [LongshotFact]
@@ -419,15 +418,15 @@ public sealed class BlockFunctionsTests : IDisposable
         string program = LongshotFactAttribute.Program();
         var all = Taking(Function("all", new BlockAction("give-item", Name: "{item}", Number: "{n}"), new BlockAction("take-item", Name: "{item}", Number: "{n}"),
                 BlockValues.Change("flag", "Shop_Flag", "set", "{n}"), new BlockAction("link", Name: "rupees", Number: "{n}", Op: "add"),
-                BlockValues.Change("actor-health", "Enemy_Octorok", "sub", "{n}") with { Which = "near", Within = "{n}" },
+                BlockValues.Change("actor:health", "Enemy_Octorok", "sub", "{n}") with { Which = "near", Within = "{n}" },
                 new BlockAction("spawn", Name: "Enemy_Octorok", Number: "{n}", Op: "total", At: new BlockPlace(Distance: "{n}")), Blocks.Log("{word}")),
             new("item"), new("n"), new("word", "x"));
-        var actor = Taking(Function("actor", BlockValues.Change("actor-shown", "{who}", "off", "")), new BlockInput("who"));
+        var actor = Taking(Function("actor", BlockValues.Change("actor:shown", "{who}", "off", "")), new BlockInput("who"));
         Blocks.Save(_project,
         [
-            On("item", "", Give("all", ("item", "{item}"), ("n", "{count}"), ("word", "{age}"))), On("flag", "Shop_Flag", Give("all", ("item", "{shield}"), ("n", "{value}"), ("word", "{flag}"))),
-            On("hit", "", Give("actor", ("who", "{owner}")), Give("heal", ("much", "{amount}"))), On("link-blocks", "", Give("all", ("item", "{blocker}"), ("n", "{magic}"), ("word", "{reaction}"))),
-            Map(Give("all", ("item", "Item_Bomb"), ("n", "{rupees}"), ("word", "{from}"))), all, actor, Heal,
+            On("item", "", Give("all", ("item", "{item:file}"), ("n", "{item:got}"), ("word", "{link:age}"))), On("flag", "Shop_Flag", Give("all", ("item", "{link:shield}"), ("n", "{flag:value}"), ("word", "{flag:name}"))),
+            On("hit", "", Give("actor", ("who", "{hit:owner}")), Give("heal", ("much", "{hit:amount}"))), On("link-blocks", "", Give("all", ("item", "{hit:blocker}"), ("n", "{link:magic}"), ("word", "{hit:reaction}"))),
+            Map(Give("all", ("item", "Item_Bomb"), ("n", "{link:rupees}"), ("word", "{map:from}"))), all, actor, Heal,
         ], []);
         var result = ScriptCheck.Run(program, _project, "local/test");
         Assert.True(result.Ok, string.Join("\n", result));
@@ -438,7 +437,7 @@ public sealed class BlockFunctionsTests : IDisposable
     public void AFunctionRunsInLongshotsFakeGame()
     {
         Blocks.Save(_project, [Map(Give("hurt", ("amount", "0.25")), Give("hurt twice", ("much", "0.5"))),
-            On("flag", "Test_Flag", Give("pay", ("coins", "{value}"))), Taking(Function("pay", new BlockAction("link", Name: "rupees", Number: "{coins}", Op: "sub")), new BlockInput("coins")),
+            On("flag", "Test_Flag", Give("pay", ("coins", "{flag:value}"))), Taking(Function("pay", new BlockAction("link", Name: "rupees", Number: "{coins}", Op: "sub")), new BlockInput("coins")),
             Taking(Function("hurt", Hearts("sub", "{amount}")), new BlockInput("amount")),
             Taking(Function("hurt twice", Give("hurt", ("amount", "{much}")), Give("hurt", ("amount", "{much}"))), new BlockInput("much"))], []);
         string mod = Path.Combine(_project, "fake");

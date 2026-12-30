@@ -14,19 +14,34 @@ public static partial class Blocks
             return top || item.Children.Count < 2 ? inner : "(" + inner + ")";
         }
         if (item.Subject == "quest") return QuestWords(item);
+        if (item.Subject == "defeated") return DefeatedWords(item);
         var field = BlockEvents.AnyField(item.Subject);
         string subject = item.Subject switch
         {
-            "flag" => item.Arg.Trim(), "world" => item.Arg.Trim(), "item" => "how many Link holds of " + Shown(item.Arg),
+            "flag" => item.Arg.Trim(), "world" => item.Arg.Trim(), "screen" => "the screen " + item.Arg.Trim(), "hud" => HudWords(item.Arg), "item:count" => "how many Link holds of " + Shown(item.Arg), "item:total" => "how many Link can carry of " + Shown(item.Arg),
             _ => field?.Words ?? Subjects.FirstOrDefault(entry => entry.Id == item.Subject).Words ?? item.Subject,
         };
         bool named = BlockValues.Named(item.Subject) || field is { Number: false };
         return $"{subject} {OpWords(item.Subject, item.Op)}{(NeedsNumber(item.Op) || named ? " " + Shown(item.Value) : "")}";
     }
 
+    static string DefeatedWords(BlockCondition item)
+    {
+        // (a function's list is several, whatever it is called)
+        if (NamesOf(item.Arg) is [var one] && InputOf(one) is null) return $"{(item.Op is "all" or "any" ? "every" : "not every")} {Shown(one)} is defeated";
+        return item.Op switch
+        {
+            "any" => $"any of {ListWords(item.Arg, "and")} is defeated",
+            "none" => $"none of {ListWords(item.Arg, "and")} is defeated",
+            _ => $"{ListWords(item.Arg, "and")} {OpWords("defeated", item.Op)}",
+        };
+    }
+
     // ---- words ----
 
-    static string Phrase(BlockAction action) => action.Kind switch
+    static string Phrase(BlockAction action) => PhraseOf(action) + (ShowsTaken(action) ? " and show it" : "");
+
+    static string PhraseOf(BlockAction action) => action.Kind switch
     {
         "log" => "write to the log",
         "set-flag" => $"set {action.Name.Trim()} to {action.Number.Trim()}",
@@ -58,9 +73,11 @@ public static partial class Blocks
         "cutscene" => $"play the cutscene {action.Name.Trim()}",
         "talk" => $"start the conversation {action.Name.Trim()}",
         "quest" => QuestPhrase(action),
+        "screen" => ScreenPhrase(action),
+        "hud" => HudPhrase(action),
         "wait" or "navi" or "sound" or "message" or "travel" => MorePhrase(action),
         "run" => $"run {action.Name.Trim()}" + (action.Inputs?.Where(entry => entry.Value.Trim().Length > 0).ToList() is { Count: > 0 } given
-            ? " with " + string.Join(", ", given.Select(entry => $"{entry.Key} {Shown(entry.Value)}")) : ""),
+            ? " with " + string.Join(", ", given.Select(entry => $"{entry.Key} {ShownAll(entry.Value)}")) : ""),
         _ => action.Kind,
     };
 
@@ -98,9 +115,9 @@ public static partial class Blocks
         string arg = row.When.Arg.Trim();
         string text = row.When.Kind switch
         {
-            "map" => arg.Length > 0 ? $"When {arg} has loaded" : "When a map has loaded",
-            "actor" => $"When {Shown(arg)} appears",
-            "item" => arg.Length > 0 ? $"When Link gets {Shown(arg)}" : "When Link gets an item",
+            "map" => arg.Length > 0 ? $"When {ListWords(arg, "or")} has loaded" : "When a map has loaded",
+            "actor" => $"When {ListWords(arg, "or")} appears",
+            "item" => arg.Length > 0 ? $"When Link gets {ListWords(arg, "or")}" : "When Link gets an item",
             "flag" => $"When {arg} changes",
             "function" => $"When a rule runs {arg}" + (row.AllInputs.Count > 0 ? $" ({string.Join(", ", row.AllInputs.Select(input => input.Name.Trim()))})" : ""),
             _ => NameOf(row with { Name = null }),

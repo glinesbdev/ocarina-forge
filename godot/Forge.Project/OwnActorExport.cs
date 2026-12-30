@@ -51,8 +51,9 @@ public static class OwnActorExport
     /// <param name="modId">The mod's id in its manifest (<see cref="ModManifest.IdOr"/>).</param>
     /// <param name="talks">The mod's conversations, with the row that starts each (<see cref="ModBuild.Talks"/>).</param>
     /// <param name="files">Gets the actors' pictures.</param>
+    /// <param name="shops">What those of them sell that keep a shop.</param>
     public static string Module(DumpFolder dump, string projectDir, string modId, IReadOnlyDictionary<string, OwnActor> actors,
-        IReadOnlyDictionary<string, string> talks, List<(string Path, byte[] Data)> files, List<string> warnings)
+        IReadOnlyDictionary<string, string> talks, List<(string Path, byte[] Data)> files, List<string> warnings, ShopPlan? shops = null)
     {
         var taken = actors.Keys.ToHashSet(StringComparer.OrdinalIgnoreCase);
         var fromGame = new List<string>();
@@ -154,6 +155,8 @@ public static class OwnActorExport
             // A flag its own map's logic sets decides whether some characters can be talked to at all.
             if (AttentionFlags.Gated(dump, own.From) is { Paths.Count: > 0 } gated)
                 foreach (var (path, value) in gated.Paths) Set(components, "AttentionSender", path, value);
+
+            foreach (var (path, value) in shops?.GoodsOf(own.Id) ?? new Dictionary<string, object>()) Set(components, "Shop", path, value);
 
             if (edits.Range is { } range) fields.Add($"range: {range}");
 
@@ -262,8 +265,15 @@ sealed class OwnActorPart : IModPart
 {
     public string NeedsContentAs => $"Your own actors ({OwnActors.Folder})";
     public bool Any(string projectDir) => OwnActors.Ids(projectDir).Count > 0;
+    public bool Any(ModBuild mod) => mod.OwnShops.Count > 0 || Any(mod.ProjectDir);
 
-    // (why one of them is not in the mod is said when the maps are gone through, which leaves its placements out)
-    public void Add(ModBuild mod) => mod.Manifest = ModOverlay.AddContent(mod.Files, mod.Manifest,
-        OwnActorExport.Module(mod.Dump, mod.ProjectDir, mod.Manifest.IdOr(mod.Id), OwnActorExport.Usable(mod.Dump, mod.ProjectDir, null), mod.Talks, mod.Files, mod.Warnings));
+    public void Add(ModBuild mod)
+    {
+        // (why one of them is not in the mod is said when the maps are gone through, which leaves its placements out)
+        var actors = OwnActorExport.Usable(mod.Dump, mod.ProjectDir, null);
+        // The shopkeepers the author added to maps are actors of the mod's own too, which Forge makes.
+        foreach (var shop in mod.OwnShops) actors.TryAdd(shop.Actor.Id, shop.Actor);
+        mod.Manifest = ModOverlay.AddContent(mod.Files, mod.Manifest,
+            OwnActorExport.Module(mod.Dump, mod.ProjectDir, mod.Manifest.IdOr(mod.Id), actors, mod.Talks, mod.Files, mod.Warnings, mod.Shops));
+    }
 }

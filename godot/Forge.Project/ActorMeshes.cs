@@ -311,6 +311,7 @@ public static class ActorMeshes
             return (0, 0);
         }
         var (_, width, height) = PngImage.Decode(File.ReadAllBytes(png), BntxWriter.MostSide);
+        if (GameIcons.Is(png)) throw new InvalidOperationException($"{Path.GetFileName(png)}: {GameIcons.NotYours}.");
         string target = Path.Combine(ActorLooks.Images(projectDir, actor), TextureName);
         if (!string.Equals(Path.GetFullPath(png), Path.GetFullPath(target), StringComparison.OrdinalIgnoreCase))
             File.Copy(png, target, overwrite: true);

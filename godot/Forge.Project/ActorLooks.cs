@@ -243,7 +243,7 @@ public static class ActorLooks
         if (width == 0 || height == 0 || width > MostSide || height > MostSide)
             return $"it is {width}x{height}, and Longshot takes at most {MostSide} pixels a side";
         if (head[28] != 0) return "it is interlaced, which Longshot does not read: save it again without interlacing";
-        return null;
+        return GameIcons.Is(png) ? GameIcons.NotYours : null;
     }
 
     static string Capital(string text) => text.Length == 0 ? text : char.ToUpperInvariant(text[0]) + text[1..];

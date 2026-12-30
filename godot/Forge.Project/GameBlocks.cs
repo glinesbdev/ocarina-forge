@@ -30,6 +30,9 @@ public static class GameBlocks
         "state().timeOfDay of longshot/game, watched in play", "state.read", "A time the game skips over (the Sun's Song) counts as reached.");
     public static readonly BlockKind SongIsPlayed = Kind("song-played", "a song is played",
         "songPlayed.on(fn, { song }) of longshot/game", "state.read", "A song played right on the ocarina, whatever it does there.");
+    public static readonly BlockKind GameGoesTo = Kind("game-goes-to", "the game goes to a menu, a conversation, a load...",
+        "state().mode and state().loading of longshot/game, watched", "state.read",
+        "Longshot does not tell a conversation from a cutscene, so they are one. What the game does as the mod starts is no change.");
     public static readonly BlockKind GameSaved = Kind("game-saved", "the game is saved",
         "saveWriting.on(fn) of longshot/game", "state.read", "Each save the game is asked for, such as one from its menu. One the game makes for itself may not be told.");
     public static readonly BlockKind SaveLoads = Kind("save-loaded", "a save has loaded",
@@ -51,6 +54,9 @@ public static class GameBlocks
         "areas.isInside(area) of the mod's areas.generated.ts, read when the rule runs", "state.read");
     public static readonly BlockKind TimeIs = Kind("time-is", "the time of day is",
         "state().timeOfDay of longshot/game, read when the rule runs", "state.read", "In hours, from 0 to 24; the title screen reads as 0.");
+    public static readonly BlockKind DoingIs = Kind("doing-is", "what the game is doing is",
+        "state().mode and state().loading of longshot/game, read when the rule runs", "state.read",
+        "In play, in a menu, in a conversation or a cutscene (one to Longshot), loading, or at the title screen.");
     public static readonly BlockKind WorldIs = Kind("world-is", "a world state is on / off",
         "world.state(name) of longshot/world, read when the rule runs", "state.read", Unseen + " A state the game does not tell reads as off.");
 
@@ -70,8 +76,8 @@ public static class GameBlocks
         "world.travel(map) of longshot/world", "state.write", Unseen + " To the place where Link starts in that map. The rest of the rule goes on at once.");
 
     public static readonly BlockKind[] Triggers =
-        [EntersArea, LeavesArea, AfterSeconds, EverySeconds, TimeReaches, SongIsPlayed, GameSaved, SaveLoads, HeartsReach, MagicReaches, RupeesReach, ActorLifted, ActorThrown];
-    public static readonly BlockKind[] Conditions = [InArea, TimeIs, WorldIs];
+        [EntersArea, LeavesArea, AfterSeconds, EverySeconds, TimeReaches, SongIsPlayed, GameGoesTo, GameSaved, SaveLoads, HeartsReach, MagicReaches, RupeesReach, ActorLifted, ActorThrown];
+    public static readonly BlockKind[] Conditions = [InArea, TimeIs, DoingIs, WorldIs];
     public static readonly BlockKind[] Actions = [Wait, NaviSays, PlaySound, ShowMessage, Travel];
 
     /// <summary>What the new actions are called in a rule: the kind the file keeps, the words, the block.</summary>

@@ -6,6 +6,8 @@ What Longshot needs for each part is [below](#what-it-needs).
 
 **What was seen in the game** (2026-12-25 to 2026-12-27, Longshot nightly-1947): items made from the boomerang, from the bomb and from the Gerudo's token, with their names, texts, icons and prices; given by a chest, a pot, an enemy of your own, a conversation and a rule in Blocks, and sold in a shop; one sharing the boomerang's square and some with a square of their own; all kept with the save.
 The one from the bomb is only to have: [Link cannot use it](#making-one).
+One made from the light arrow was sold in a shop; [the arrow's square never showed it](#where-the-bag-shows-it), and that of Din's Fire did.
+[The page of the mod's own](#the-mods-own-page) showed two items, one of them in Link's hand.
 **Preview:** everything else here is not seen in the game yet: items made from any other, another look or pictures, and how many Link can carry.
 The Inspector says so on an item made from another.
 
@@ -39,7 +41,7 @@ Each shows the game's value until you change it, can be undone, and has an arrow
 | Section | Rows |
 | --- | --- |
 | **Item** | **Made from** (cannot be changed), **Name**, **Description**, **When Link gets it**, **Icon** |
-| **Link's bag** | **Square**, **Price in a shop**, **Worth** (what the game's table has as the price Link gets for it), **How many he can carry** for a bag |
+| **Link's bag** | **Square**, **Page's name** while it is on [the mod's own page](#the-mods-own-page), **Price in a shop**, **Worth** (what the game's table has as the price Link gets for it), **How many he can carry** for a bag |
 | **Look** | **Looks like**: another of the game's items, with its colours |
 | **Pictures** | A PNG of yours for each colour picture of its model, and **Paint over the game's picture** |
 
@@ -47,16 +49,58 @@ Each shows the game's value until you change it, can be undone, and has an arrow
   The game's own are only shown: they cannot go into a mod, so without a text of yours it says the item's name.
 - **Icon** is a PNG as wide as it is high; the game's are 341 x 341.
   It is copied into the item's folder.
-- **Square** is where Link's bag shows it.
-  It can share the square of the item it is made from, or of another on the same page: while Link has both, the square and the button show the game's.
-  **A square of its own** shows it whatever else he has, but only in Quick Select Items, not on the page of the + menu.
-  Something Link only has and does not use cannot have one.
+- **Square** is [where Link's bag shows it](#where-the-bag-shows-it).
 - **Looks like** begins with **As in the game** and the item yours is made from, which is how it looks until you choose another; that item is not in the lists below it.
   It refuses a model whose skeleton lacks a bone the item moves, and names the bones.
   A look and pictures do not go together: Longshot takes another model or new pictures.
 - **Pictures** are on the item itself.
   On a shop's shelf, and lying on the ground, it has its model but not your pictures.
 - A model of your own cannot be its look yet.
+
+## Where the bag shows it
+
+**Square** in the Inspector says where.
+The rows below it say when it is shown there, and warn when it may never be; the export warns of that too.
+
+- **The mod's own page** is one of the + menu for the items you put on it, [below](#the-mods-own-page).
+  A new item begins there.
+  One from before there was such a page stays where it was, until you change its **Square**.
+- **It shares the square** of the item it is made from, or of another on the same page.
+  The square shows the first of its items that Link has and can use at his age, and the game's come first: while Link has both, the square and the button show the game's.
+  Of several items of yours in one square it shows one at a time.
+  Your icon is in the square, whose shape is the game's, and your name and description beside it, but the model over them is that of the item whose square it is (seen in the game 2026-12-27: Din's Fire's crystal over an item made from the light arrow).
+- **The ages are the square's.**
+  That of the boomerang, the Deku Stick or the Magic Beans is young Link's only, that of the hammer, the Hookshot or the Gerudo's token grown-up Link's only.
+  The list puts the squares of either age first.
+- **A square of its own** shows it at either age whatever else he has, but only in Quick Select Items, not on the page of the + menu.
+  Something Link only has and does not use cannot have one.
+- **The squares of the bow and the arrows** only ever show the game's own, so they are not in the list.
+  An arrow of yours needs your mod's own page, or another item's square, such as that of Din's Fire, which is shown at either age.
+  Quick Select Items has it only while Link has the game's arrow too, wherever else it is.
+  With a square of its own, which is in Quick Select Items alone, it is shown nowhere until he has.
+  One made with an older Forge stays as it was, with a warning in its Inspector: choose another **Square** there.
+
+### The mod's own page
+
+**Preview.** Seen in the game (2026-12-27, Longshot nightly-1947) with a name of its own and two items: their icons, a name and a description, the gold square and "In Link's hand".
+The counts, a page long enough to scroll, and an icon of your own on it were seen in Longshot's test game only.
+
+The + menu has a page more, right after **Items**, once one of your items is on it.
+Forge makes it: there is nothing to place or to draw.
+
+- **Its tab** says your mod's name.
+  **Page's name**, below **Square**, gives it another, 48 letters at most.
+  It is one name for all the items on the page, whichever of them you change it at.
+- **A square for each item** Link has, at either age, with how many he has when that is more than one.
+  What he does not have yet is an empty square.
+- **Beside them** the chosen one's icon, name and description, large.
+  A page of a mod cannot show a model that turns, as the game's Items does.
+- **Hold** puts the chosen one in Link's hand once the menu is closed, and its square is gold.
+  The button then does what it does with the item yours is made from.
+  When the game does not let him hold it, the page says so: a boomerang while he is grown up, or an arrow while he has no such arrow of the game's.
+  What Link [cannot use](#making-one), or only has, is shown without **Hold**.
+- What he can hold is in Quick Select Items too, as with a square of its own.
+- The page's own words (**Hold**, "In Link's hand", "Link can't hold this now.", "Nothing here yet.") are English in every language of the game.
 
 ## Giving it to Link
 
@@ -77,7 +121,7 @@ A conversation or a rule in Blocks that names it is left out whole.
 ## Rename and delete
 
 Rename the item's folder to rename its id: letters and digits, a letter first, 24 at most.
-The chests, pots, actors, shops, conversations and rules in Blocks that name it follow, in open and closed maps.
+The chests, pots, actors, shops, conversations, [screens](your-own-screens.md) and rules in Blocks that name it follow, in open and closed scenes.
 Your scripts are not changed.
 Renaming only `item.json` is said, with a button to put it back.
 
@@ -102,8 +146,11 @@ A single setting that cannot be used is left out with a warning, and the rest st
   For that the mod asks for `save.flags`, and Longshot keeps the saves made with it in a folder of their own: the game starts without your earlier saves, and has them again without the mod.
 - It needs a Longshot with `content.patch.flagItem` (nightly-1947 has it).
   Longshot 4.3.1 has none, and Link's bag does not take the item there.
-- A square of its own needs `content.item.independentSlot`.
+- A square of its own needs `content.item.independentSlot`, and so does an item on the mod's own page for Quick Select Items.
   The mod asks for it as it starts, and an older Longshot puts the item in the square of the one it is made from.
+- The mod's own page needs `game.pauseMenu.addPage`, and its **Hold** button `items.selectNativeItem`; Longshot 4.3.0 has both by its source.
+  The page is a script (`src/forge-items-page.tsx`), which asks for `items.read`, `state.write` and `ui.pausemenu`.
+  Without it, in an older Longshot or with a manifest of your own that keeps scripts out, the export or the game's log says so, and Link has the items in Quick Select Items alone.
 
 ## Files and code
 
@@ -116,14 +163,16 @@ A single setting that cannot be used is left out with a warning, and the rest st
   "description": "A disc of pale stone.",
   "getMessage": "You got the Moon Disc!",
   "icon": "moon.png",
-  "bag": "own",
+  "bag": "page",
   "buyPrice": 30
 }
 ```
 
 Other keys: `sellPrice`, `carry`, `look.model`, and `look.skin` with a picture's file by its texture.
-`bag` is `own` or one of the game's items; without it the item shares the square of `from`.
+`bag` is `page`, `own` or one of the game's items; without it the item shares the square of `from`.
+A new item is made with `page`.
+The page's name is in `items/page.json`, `{ "name": "Odds and ends" }`, which is there only while it is not the mod's.
 
-Code: `Forge.Project/OwnItems.cs` (the folder and its file), `OwnItemFacts.cs` (what a game's item has, and which can be copied), `OwnItemEdits.cs`, `OwnItemExport.cs`, `OwnItemDrops.cs` (chests and pickups), `OwnItemUsers.cs` (who names it), `ItemChoices.cs` (the list for anything that names an item); add-on `ItemInspector.cs`, `NewItemDialog.cs`, `OwnItemFiles.cs`.
-Tests: `OwnItemsTests.cs`, `OwnItemExportTests.cs` and, with Godot, `OwnItemEditorTests.cs`; in Blocks and conversations, `OwnItemBlocksTests.cs`.
+Code: `Forge.Project/OwnItems.cs` (the folder and its file), `OwnItemFacts.cs` (what a game's item has, and which can be copied), `OwnItemEdits.cs`, `OwnItemExport.cs`, `OwnItemPage.cs` (the mod's own page and its script), `OwnItemDrops.cs` (chests and pickups), `OwnItemUsers.cs` (who names it), `ItemChoices.cs` (the list for anything that names an item); add-on `ItemInspector.cs`, `NewItemDialog.cs`, `OwnItemFiles.cs`.
+Tests: `OwnItemsTests.cs`, `OwnItemExportTests.cs`, `OwnItemPageTests.cs` (with Longshot's test game) and, with Godot, `OwnItemEditorTests.cs`; in Blocks and conversations, `OwnItemBlocksTests.cs`.
 The game's side: [Items and shops](../formats/items-and-shops.md).

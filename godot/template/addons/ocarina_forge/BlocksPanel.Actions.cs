@@ -22,12 +22,14 @@ public partial class BlocksPanel : HSplitContainer
         public LineEdit? Within;
         public string[] Targets = [];
         public LineEdit? Distance;
+        /// <summary>Whether what it takes from Link is shown; null for an action that takes nothing a screen can show.</summary>
+        public CheckBox? Show;
         public ForgeButton Remove = null!;
         /// <summary>Shows again the quest and step its boxes hold; null for another action.</summary>
         public Action? ShowQuest;
         /// <summary>Under an action that runs a function: a row for each of its inputs, with the box of the value given.</summary>
         public VBoxContainer? Given;
-        public List<(string Name, LineEdit Value)> Inputs = [];
+        public List<(string Name, LineEdit Value, string? List)> Inputs = [];
         /// <summary>Whether another action follows, which the thin line goes on to.</summary>
         public bool More;
     }
@@ -61,11 +63,15 @@ public partial class BlocksPanel : HSplitContainer
     void DrawGiven(ActionView item, BlockAction action, ActionHost host)
     {
         if (item.Given is not { } box) return;
+        // (a box that loses the focus by being taken away has nothing to keep)
+        bool building = _building;
+        _building = true;
         foreach (var child in box.GetChildren())
         {
             box.RemoveChild(child);
             child.QueueFree();
         }
+        _building = building;
         item.Inputs.Clear();
         var function = Blocks.FunctionOf(_rows, action.Name);
         box.Visible = function?.AllInputs.Count > 0;
@@ -73,20 +79,15 @@ public partial class BlocksPanel : HSplitContainer
         {
             string name = input.Name.Trim();
             var line = new ForgeRow(ForgeRole.Then, "with") { JoinNext = true };
-            line.First.AddChild(new Label { Text = name });
+            var called = new Label { Text = name, VerticalAlignment = VerticalAlignment.Center };
+            line.First.AddChild(called);
             var uses = Blocks.UsesOf(function!, name, _rows);
             var use = uses.FirstOrDefault();
-            var value = new LineEdit
-            {
-                Text = action.Inputs?.GetValueOrDefault(input.Name) ?? "", Name = "Given", SizeFlagsHorizontal = SizeFlags.ExpandFill,
-                PlaceholderText = input.Value.Trim().Length > 0 ? $"{input.Value.Trim()}, if left empty" : use?.Number == true ? "a number" : "a value",
-                TooltipText = $"What {name} is when this runs {function!.When.Arg.Trim()}: a value, or one read then, such as what the rule's event brought. "
-                    + "Type {{ to see those that fit.",
-            };
-            line.Second.AddChild(value);
-            box.AddChild(line);
-            item.Inputs.Add((input.Name, value));
-            line.JoinNext = item.More || item.Inputs.Count < function.AllInputs.Count;
+            string given = action.Inputs?.GetValueOrDefault(input.Name) ?? "";
+            string? list = input.List is null ? null : Blocks.ListKinds.FirstOrDefault(kind => kind.Kind == input.List).One ?? "a name";
+            string hint = input.Value.Trim().Length > 0 ? $"{input.Value.Trim()}, if left empty" : list ?? (use?.Number == true ? "a number" : "a value");
+            string tip = $"What {name} is when this runs {function!.When.Arg.Trim()}: {(list is null ? "a value" : "a name in each box, with the + for one more")}, or one read then, such as what the "
+                + "rule's event brought. Type { to see those that fit.";
             // (what the function uses it for says what to offer, after the inputs of the function this card is)
             Func<IEnumerable<(string, string, bool)>> names = use?.Kind switch
             {
@@ -99,13 +100,25 @@ public partial class BlocksPanel : HSplitContainer
                 "navi" => () => GameBlocks.NaviLines.Select(entry => (entry.Name, entry.Note, false)),
                 "map" => () => _data.Maps.Select(entry => (entry.Name, entry.Note, false)),
                 "age" => () => [("child", "young Link", false), ("adult", "Link seven years later", false)],
+                "doing" => DoingNames,
                 "cutscene" => CutsceneNames,
                 "talk" => StartableTalks,
                 "quest" => QuestNames,
-                "worn" => () => BlockValues.WearableFor(use.Of).Select(entry => (entry.Name, entry.Note, false)),
+                "screen" => ScreenNames,
+                "hud" => HudNames,
+                "worn" => () => BlockValues.WearableFor("link:" + use.Of).Select(entry => (entry.Name, entry.Note, false)),
                 _ => () => [],
             };
-            FlagSuggest.AttachNames(value, "GivenList", () => host.Inputs().Concat(Blocks.LiveFor(host.Kind, uses).Select(live => ("{" + live.Hole + "}", live.Words, false))).Concat(names()), () => Try(host.Commit));
+            void Suggest(LineEdit edit, Action chosen) => FlagSuggest.AttachNames(edit, "GivenList",
+                () => host.Inputs().Concat(Blocks.LiveFor(host.Kind, uses).Select(live => ("{" + live.Hole + "}", live.Words, false))).Concat(names()), chosen);
+            var several = list is null ? null : new NameList(given, hint, tip, Suggest);
+            var value = several?.Store ?? new LineEdit { Text = given, Name = "Given", SizeFlagsHorizontal = SizeFlags.ExpandFill, PlaceholderText = hint, TooltipText = tip };
+            if (several is null) Suggest(value, () => Try(host.Commit));
+            line.Second.AddChild(several ?? (Control)value);
+            if (several is not null) line.KeepAtTop(several.First);
+            box.AddChild(line);
+            item.Inputs.Add((input.Name, value, input.List));
+            line.JoinNext = item.More || item.Inputs.Count < function.AllInputs.Count;
             WireBox(value, host.Commit, host.Preview, host.Focus);
         }
     }
@@ -151,7 +164,7 @@ public partial class BlocksPanel : HSplitContainer
                 Text = new LineEdit
                 {
                     Text = action.Text, PlaceholderText = TextWords(action.Kind).Hint, SizeFlagsHorizontal = SizeFlags.ExpandFill,
-                    TooltipText = TextWords(action.Kind).Tip + "The holes are filled in: " + string.Join(", ", Blocks.AllHolesOf(host.Kind).Select(hole => "{" + hole + "}"))
+                    TooltipText = TextWords(action.Kind).Tip + "What stands in braces is filled in: " + string.Join(", ", Blocks.AllHolesOf(host.Kind).Select(hole => "{" + hole + "}"))
                         + ". The trigger's own come from what happened; the others are read when the line is written.",
                     Visible = Blocks.HasText(action),
                 },
@@ -183,7 +196,7 @@ public partial class BlocksPanel : HSplitContainer
                 item.Number.TooltipText = $"A whole number from 1 to {Blocks.MostSpawned} (a mod has at most {Blocks.MostSpawned} actors it made at once).";
                 item.Number.Visible = action.Op.Length > 0;
             }
-            if (action.Kind == "sound") SetSound(item, action);
+            SetWays(item, action);
             item.ArgChoice.Visible = world;
             if (value?.Arg == ValueArg.Actor)
             {
@@ -207,11 +220,22 @@ public partial class BlocksPanel : HSplitContainer
                     item.Name.TooltipText = "Empty: whichever it is. A file, such as Enemy_Wolfos: only when it is one of those.";
                 }
             }
+            if (Blocks.CanShowTaken(action))
+            {
+                item.Show = new CheckBox { Name = "ShowTaken", Text = "show it", ButtonPressed = action.Show == true, TooltipText = "The player sees what was taken, how many and how many are left, as the game shows what Link gets. "
+                    + $"It is a screen of your mod, which this makes if there is none: {OwnScreens.Folder}/{TakenScreen}.tscn, to change as you like." };
+                item.Show.FocusEntered += () => host.Focus();
+                item.Show.Toggled += on => Try(() =>
+                {
+                    if (on) MakeTakenScreen();
+                    host.Commit();
+                });
+            }
             // "change [an actor's health] [of every] [Enemy_Octorok] [decrease by] [1]": the value, which, what it is of, how, how much.
             line.First.AddChild(item.Kind);
             // ("change [Link's shield] [put on, if he has it] [Weapon_Shield_Hylian]": how comes before what.)
             foreach (var control in equips ? new Control?[] { item.Property, item.ArgChoice, item.Op, item.Name, item.Text, item.Number }
-                : [item.Property, item.ArgChoice, item.Which, item.Name, item.Within, item.Op, item.Text, item.Number])
+                : [item.Property, item.ArgChoice, item.Which, item.Name, item.Within, item.Op, item.Text, item.Number, item.Show])
                 if (control is not null) line.Second.AddChild(control);
             // (with no wide box in the row, the bin still stands at its right edge)
             if (!item.Name.Visible && !item.Text.Visible) line.Second.AddChild(new Control { SizeFlagsHorizontal = SizeFlags.ExpandFill });
@@ -267,13 +291,14 @@ public partial class BlocksPanel : HSplitContainer
                         var kept = value is { } was && was.Arg == next.Arg && next.Arg != ValueArg.None && had.Length > 0
                             ? BlockValues.Change(next.Id, had, next.ChangeOps[0], made.Number)
                             : made;
+                        if (Blocks.CanShowTaken(kept)) kept = kept with { Show = entry.Show };
                         return next.Arg == ValueArg.Actor && value?.Arg == ValueArg.Actor ? kept with { Which = entry.Which, Within = entry.Within } : kept;
                     })]));
             item.ArgChoice.ItemSelected += _ => Try(host.Commit);
             // (another target shows or hides the metres and makes the file optional: the card is drawn again)
             if (item.Which is { } whichChoice) { whichChoice.ItemSelected += _ => Try(() => host.Change(list => list)); whichChoice.FocusEntered += () => host.Focus(); }
-            // A flag's number box shows only for "to the number", a spawn's only with a limit, a sound's not to stop it: draw the card again when that changes.
-            if (value?.Arg == ValueArg.Flag || equips || action.Kind is "spawn" or "sound") item.Op.ItemSelected += _ => Try(() => host.Change(list => list));
+            // A flag's number box shows only for "to the number", a spawn's only with a limit, a sound's not to stop it, a screen's not to hide it, the HUD's not to show it, and only what is taken can be shown: draw the card again when that changes.
+            if (value is { Arg: ValueArg.Flag or ValueArg.Item } or { Id: "link:rupees" } || equips || action.Kind is "spawn" or "sound" or "screen" or "hud") item.Op.ItemSelected += _ => Try(() => host.Change(list => list));
             else item.Op.ItemSelected += _ => Try(host.Commit);
             item.ArgChoice.FocusEntered += () => host.Focus();
             item.Op.FocusEntered += () => host.Focus();
@@ -328,6 +353,8 @@ public partial class BlocksPanel : HSplitContainer
                     : offered[Math.Clamp(item.ArgChoice.Selected, 0, offered.Length - 1)].Id;
                 var made = BlockValues.Change(changed.Id, arg, item.Ops[Math.Clamp(item.Op.Selected, 0, item.Ops.Length - 1)],
                     item.Number.Text.Trim());
+                // (a change that gives and one that takes are drawn apart: a tick is kept only for what still takes)
+                if (item.Show?.ButtonPressed == true && Blocks.CanShowTaken(made)) made = made with { Show = true };
                 if (changed.Arg == ValueArg.Actor)
                 {
                     // (every actor of a file is kept as no target, so a rule that never chose one is the same file it was)
@@ -350,7 +377,7 @@ public partial class BlocksPanel : HSplitContainer
                 then.Add(new BlockAction("run", Name: item.Name.Text.Trim(), Inputs: given is { Count: 0 } ? null : given));
                 continue;
             }
-            then.Add(new BlockAction(old[k].Kind, item.Text.Text, item.Name.Text.Trim(), item.Number.Text.Trim(), old[k].Kind == "sound" ? SoundWay(item) : ""));
+            then.Add(new BlockAction(old[k].Kind, item.Text.Text, item.Name.Text.Trim(), item.Number.Text.Trim(), WayOf(item, old[k].Kind)));
         }
         return then;
     }
@@ -369,13 +396,15 @@ public partial class BlocksPanel : HSplitContainer
             if (then[k].Kind != "run") continue;
             Put(views[k].Name, then[k].Name);
             var inputs = Blocks.FunctionOf(_rows, then[k].Name)?.AllInputs ?? [];
-            if (!inputs.Select(input => input.Name).SequenceEqual(views[k].Inputs.Select(input => input.Name))) DrawGiven(views[k], then[k], host);
+            if (!inputs.Select(input => (input.Name, input.List)).SequenceEqual(views[k].Inputs.Select(input => (input.Name, input.List)))) DrawGiven(views[k], then[k], host);
         }
     }
 
     static void Put(LineEdit? box, string? text)
     {
-        if (box is not null && text is not null && box.Text.Trim() != text.Trim()) box.Text = text;
+        if (box is null || text is null || box.Text.Trim() == text.Trim()) return;
+        if (box.GetParent() is NameList names) names.Show(text);
+        else box.Text = text;
     }
 
     /// <summary>

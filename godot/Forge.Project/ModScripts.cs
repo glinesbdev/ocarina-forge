@@ -50,6 +50,11 @@ public static class ModScripts
         new("navi", "Can have Navi call out"),
         new("ui.hud", "Can draw on your screen over the game"),
         new("gfx.world", "Can draw its own shapes and labels in the world"),
+        new("ui.window", "Can open its own windows"),
+        new("ui.pausemenu", "Can add pages and buttons to the game's pause menu"),
+        new("ui.settings", "Can show its own page in the Mods tab"),
+        new("map.draw", "Can draw its own markers on the map and the minimap, and show or hide the game's own map icons"),
+        new("romfs.read", "Can read the game's own files on this PC (never with the network)"),
     ];
 
     public static string Path(string projectDir) => System.IO.Path.Combine(ModOverlay.Path(projectDir), Folder);
@@ -235,11 +240,18 @@ public static class ModScripts
             (@"\b(press|rumble|intercept)\s*\(", "input.write")]),
         ("longshot/camera", ["camera.write"], []),
         ("longshot/storage", ["storage"], []),
-        ("longshot/ui", [], [(@"\bsurface:\s*[""']hud[""']", "ui.hud"), (@"\bnotify\s*\(", "ui.hud"), (@"\bhideGameHud\s*\(", "camera.write")]),
-        ("longshot/content", ["content.add"], [(@"\bread\.", "content.read")]),
+        ("longshot/ui", [], [(@"\bsurface:\s*[""']hud[""']", "ui.hud"), (@"\bnotify\s*\(", "ui.hud"), (@"\bhideGameHud\s*\(", "camera.write"), (@"\bsetHudVisibility\s*\(", "ui.hud"),
+            (@"<Window\b|\bsurface:\s*[""']window[""']", "ui.window"), (@"\bcreatePausePage\s*\(|\bsurface:\s*[""']pause[""']", "ui.pausemenu"),
+            (@"\bsurface:\s*[""'](settings|debug)[""']", "ui.settings"), (@"<World\b|\bsurface:\s*[""']world[""']", "gfx.world"),
+            (@"\bsurface:\s*[""']map[""']", "ui.hud")]),
+        ("longshot/map", ["map.draw"], []),
+        // (a script that only reads the game's names adds nothing)
+        ("longshot/content", [], [(@"import\s+(?!\{\s*read(\s+as\s+\w+)?\s*\})[^;]*?from\s+[""']longshot/content", "content.add"),
+            (@"import\s+(?!type\b)[^;]*?\bread\b[^;]*?from\s+[""']longshot/content|\bread\.", "content.read")]),
         ("longshot/audio", ["audio"], []),
         ("longshot/navi", [], [(@"\bsay\s*\(", "navi")]),
         ("longshot/gfx", ["gfx.world"], []),
+        ("longshot/romfs", ["romfs.read"], []),
     ];
 
     /// <summary>

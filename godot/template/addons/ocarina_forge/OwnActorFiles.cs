@@ -88,7 +88,12 @@ internal partial class OwnActorFiles : Node, ISerializationListener
     /// <param name="json">The value, or nothing for the game's.</param>
     public void Put(string id, string key, string json)
     {
-        try { OwnActors.Set(Project, id, key, json.Length == 0 ? null : JsonNode.Parse(json)); }
+        try
+        {
+            OwnActors.Set(Project, id, key, json.Length == 0 ? null : JsonNode.Parse(json));
+            // (what is placed of it shows some of this too, as a shopkeeper its goods)
+            foreach (var rows in ModFileWatch.Users(this).OfType<FieldsPanel>()) rows.Later();
+        }
         catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException)
         {
             Toast(ex.Message, EditorToaster.Severity.Error);
@@ -166,13 +171,22 @@ internal partial class OwnActorFiles : Node, ISerializationListener
         // (the names of another actor that is still there are its own)
         bool gone = !OwnActors.Ids(Project).Contains(old), wrong = false;
         string rules = gone ? OwnActorPlaces.Follow(Project, old, id, out wrong) : "";
+        var labels = gone ? OwnScreens.FollowActor(Project, old, id, open).Concat(LabelsInOpen(old, id)).ToList() : [];
         var named = gone ? OwnActorPlaces.Names(Project, old) : [];
         Toast($"Your actor {old} is now {id}." + (placed > 0 ? $" {Placements(placed)} went with it." : "")
-            + (rules.Length > 0 ? " " + rules : "")
+            + (rules.Length > 0 ? " " + rules : "") + (labels.Count > 0 ? $" {string.Join(", ", labels)} stay{(labels.Count == 1 ? "s" : "")} over it." : "")
             + (named.Count > 0 ? $" {string.Join(", ", named)} still say{(named.Count == 1 ? "s" : "")} {old}: choose {id} there." : ""),
             wrong || named.Count > 0 ? EditorToaster.Severity.Warning : EditorToaster.Severity.Info);
         Scan();
     }
+
+    /// <summary>The labels over an actor, in the scenes the editor has open (<see cref="OwnScreens.FollowActor"/> does the others).</summary>
+    static List<string> LabelsInOpen(string from, string to) => OwnItemFiles.InOpen("Follow your actor's name", root =>
+    {
+        if (ScreenMeta.Text(root, OwnScreens.OverMeta) != ":" + from) return false;
+        root.SetMeta(OwnScreens.OverMeta, ":" + to);
+        return true;
+    });
 
     /// <summary>
     /// Tells Godot where a scene is now, which it otherwise learns at its next scan: it looks up what a map needs by its UID

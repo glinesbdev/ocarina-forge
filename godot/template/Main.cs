@@ -137,28 +137,8 @@ public partial class Main : Node3D
         }
         if (args.TryGetValue("export-longshot", out string? output))
         {
-            string project = ProjectSettings.GlobalizePath("res://");
-            try
-            {
-                var result = LongshotExport.Export(project, output,
-                    args.GetValueOrDefault("mod-id") ?? ExportOptions.ModId(project),
-                    args.ContainsKey("remove-actors") ? true : null,
-                    args.ContainsKey("keep-collision") ? false : null,
-                    args.ContainsKey("patches-only") ? false : null,
-                    args.ContainsKey("copy-collision") ? true : null);
-                foreach (string warning in result.Warnings) GD.PushWarning(warning);
-                GD.Print($"exported {result.Changes} placement changes across {result.Banks} banks");
-                GD.Print($"exported {result.TextLines} text lines in {result.Languages} languages");
-                GD.Print($"exported {result.ModFiles} files from the mod folder");
-                if (result.Wrote) GD.Print($"wrote {result.Output}");
-                if (result.Files is { } files) GD.Print(files.ToString());
-                GetTree().Quit(0);
-            }
-            catch (Exception ex)
-            {
-                GD.PushError(ex.ToString());
-                GetTree().Quit(1);
-            }
+            // (once the window is ready for more: the mod's screens are laid out in it)
+            Callable.From(() => ExportLongshot(output, args)).CallDeferred();
             return;
         }
         if (args.ContainsKey("check"))
@@ -196,6 +176,32 @@ public partial class Main : Node3D
         {
             GD.Print(_open ? "project ready" : "project has no map");
             GetTree().Quit(_open ? 0 : 2);
+        }
+    }
+
+    void ExportLongshot(string output, Dictionary<string, string> args)
+    {
+        string project = ProjectSettings.GlobalizePath("res://");
+        try
+        {
+            var result = LongshotExport.Export(project, output,
+                args.GetValueOrDefault("mod-id") ?? ExportOptions.ModId(project),
+                args.ContainsKey("remove-actors") ? true : null,
+                args.ContainsKey("keep-collision") ? false : null,
+                args.ContainsKey("patches-only") ? false : null,
+                args.ContainsKey("copy-collision") ? true : null);
+            foreach (string warning in result.Warnings) GD.PushWarning(warning);
+            GD.Print($"exported {result.Changes} placement changes across {result.Banks} banks");
+            GD.Print($"exported {result.TextLines} text lines in {result.Languages} languages");
+            GD.Print($"exported {result.ModFiles} files from the mod folder");
+            if (result.Wrote) GD.Print($"wrote {result.Output}");
+            if (result.Files is { } files) GD.Print(files.ToString());
+            GetTree().Quit(0);
+        }
+        catch (Exception ex)
+        {
+            GD.PushError(ex.ToString());
+            GetTree().Quit(1);
         }
     }
 

@@ -44,7 +44,7 @@ Everything about the API here is what its documentation and source say. Nothing 
 | `EventEventFadeOut` | 338 | **No** | As above | **Implemented**, as above |
 | `EventTransition` | 411 | **No** | Nothing starts a named event. `rules.skips` only skips one | Needs to know what `EventName` and the other values do |
 | `EventCloseMessageDialog` | 100 | **No** | `hideGameHud()` hides all 2D, including text boxes, but does not close one | **Implemented:** closes the preview's dialogue box |
-| `EventTriggerSetDisplayHeartGauge` | 55 | **Partly.** `hideGameHud()` | Hides everything 2D, not the hearts alone | Needs a heart display |
+| `EventTriggerSetDisplayHeartGauge` | 55 | **Partly.** `hideGameHud()` (Blocks: **hide or show the game's HUD**) | Hides everything 2D, not the hearts alone | Needs a heart display |
 | `EventWaitHeartGaugeStable` | 12 | **No** | | Needs a heart display |
 
 ## Camera

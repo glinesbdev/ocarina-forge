@@ -139,7 +139,7 @@ public sealed class CutscenesWorkspaceTests : IDisposable
         string all = System.Text.Json.JsonSerializer.Serialize(made);
         Assert.Equal(("KokiriForest_Child", 5.0, 0.5), (scenes[1].Map, made.Seconds, made.Blend));
         Assert.Equal(new CutLine("Obj_Tree", "You came!", 1, 2), made.Lines[0]);
-        Assert.Equal(["You came!", "You have {rupees}.", "Spend them."], made.Lines.Select(line => line.Text));
+        Assert.Equal(["You came!", "You have {link:rupees}.", "Spend them."], made.Lines.Select(line => line.Text));
         Assert.Null(made.Around);
         // The camera glides up to two seconds, stands, and cuts at three.
         double Along(double time) => Cutscenes.ViewAt(scenes[1], time)!.At.X - Cutscenes.ViewAt(scenes[1], 0)!.At.X;
@@ -150,8 +150,8 @@ public sealed class CutscenesWorkspaceTests : IDisposable
         var walk = made.Cues.Single(cue => cue.Kind == "walk");
         Assert.Equal((1.0, new CutPoint(4, 0, 0)), (walk.Time, walk.At));
         Assert.Equal(new CutPoint(9, 1, 2), made.Cues.Single(cue => cue.Kind == "look").At);
-        Assert.Equal("{rupees}", made.Cues.Single(cue => cue.Kind == "number").Live);
-        Assert.Equal("{link_position}", made.Cues.Single(cue => cue.Kind == "put").Name);
+        Assert.Equal("{link:rupees}", made.Cues.Single(cue => cue.Kind == "number").Live);
+        Assert.Equal("{link:position}", made.Cues.Single(cue => cue.Kind == "put").Name);
         Assert.Contains(made.AllNotes, note => note.Contains("Obj_Tree:scale"));
         Assert.Equal("Saria waits", Assert.Single(Blocks.Read(project).Rows).Then[0].Name);
         // What goes by where someone is in the game is kept in that one's space, and what looks at them knows whom.
@@ -487,10 +487,10 @@ public sealed class CutscenesWorkspaceTests : IDisposable
         	await at(tab, 4.5)
         	await add(tab, "Put beside someone")
         	await type(named(tab, "Performer"), "Obj_Tree_2")
-        	await type(named(tab, "Place"), "{link_position}")
+        	await type(named(tab, "Place"), "{link:position}")
         	await add(tab, "Set a number flag")
         	await type(named(tab, "Flag"), "ForgeCount")
-        	await type(named(tab, "Amount"), "{rupees}")
+        	await type(named(tab, "Amount"), "{link:rupees}")
         	# (a walk goes to a place of the map, which one made around Link does not have)
         	await press(tab, "SaveScene")
         	await wait(60)
@@ -500,7 +500,7 @@ public sealed class CutscenesWorkspaceTests : IDisposable
         	named(tab, "Around").button_pressed = false
         	await wait(40)
         	expect(not words(tab).contains("nobody can walk"), "it is refused still: " + words(tab))
-        	for text in ["You have {rupees}.", "Spend them."]:
+        	for text in ["You have {link:rupees}.", "Spend them."]:
         		await press(tab, "AddLine")
         		await type(named(tab, "Says"), text)
 

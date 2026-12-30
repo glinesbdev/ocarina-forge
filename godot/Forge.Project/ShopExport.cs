@@ -1,4 +1,5 @@
 using System.Text;
+using System.Text.Json;
 using OcarinaForge.Import;
 using static OcarinaForge.Project.LongshotPackage;
 
@@ -18,17 +19,45 @@ public sealed record ShopOffer(string Id, string Base, string Donor, string Give
 /// <summary>What changes of one of a shop's goods, once it is known what each thing for sale is called in the game.</summary>
 /// <param name="Offer">The actor that stands on the shelf, or null for the game's.</param>
 /// <param name="Offset">What the shop adds to its price, or null for what the game has.</param>
-public sealed record ShopGoodsChange(ShopGoods Was, string? Offer, int? Offset, int? Stock);
-
-/// <summary>Everything the mod changes of the game's shops.</summary>
-public sealed record ShopPlan(IReadOnlyList<ShopOffer> Offers, IReadOnlyList<(string Shop, IReadOnlyList<ShopGoodsChange> Goods)> Shops, IReadOnlyList<ShopShelf> Shelves)
+/// <param name="Reduced">The story takes off the price what it does in the game, though the offset is said.</param>
+public sealed record ShopGoodsChange(ShopGoods Was, string? Offer, int? Offset, int? Stock, bool Reduced = false)
 {
-    public bool Any => Shops.Count > 0;
+    /// <summary>What the list says of it with the mod, by the keys of the game's file.</summary>
+    public IEnumerable<(string Key, object Value)> Values
+    {
+        get
+        {
+            if (Offer is not null) yield return ("Actor", OwnItemExport.Work(Offer));
+            if (Offset is { } offset) yield return ("PriceOffset", offset);
+            // (the story takes something off the game's own price)
+            if (Was.Reduced && Offset is not null)
+                yield return ("ConditionalPriceOffsetList", !Reduced ? Array.Empty<object>()
+                    : Was.Reductions.Select(off => new Dictionary<string, object> { ["GameDataFlag"] = off.Flag, ["PriceOffset"] = off.Offset }).ToArray());
+            if (Stock is { } stock) yield return ("StockNum", stock);
+        }
+    }
+
+    /// <summary>The place in the game's file of one of its keys.</summary>
+    public string At(string key) => $"GoodsList/{Was.Number}/{key}";
+}
+
+/// <summary>Everything the mod changes of the game's shops, and the shops of its own.</summary>
+public sealed record ShopPlan(IReadOnlyList<ShopOffer> Offers, IReadOnlyList<(string Shop, IReadOnlyList<ShopGoodsChange> Goods)> Shops, IReadOnlyList<ShopShelf> Shelves,
+    IReadOnlyList<(OwnShop Shop, IReadOnlyList<ShopGoodsChange> Goods)> Own)
+{
+    public static readonly ShopPlan None = new([], [], [], []);
+    public bool Any => Shops.Count > 0 || Own.Count > 0;
+
+    /// <summary>The goods of a shopkeeper of the mod's own, as Longshot's <c>actor()</c> takes them: values of its <c>Shop</c> component. Null for another actor.</summary>
+    /// <param name="actor">The id of the copy.</param>
+    public IReadOnlyDictionary<string, object>? GoodsOf(string actor) => Own.Where(own => own.Shop.Actor.Id == actor)
+        .Select(own => own.Goods.SelectMany(good => good.Values.Select(value => (At: good.At(value.Key), value.Value))).ToDictionary(value => value.At, value => value.Value)).FirstOrDefault();
 }
 
 /// <summary>
 /// The author's shops (<see cref="Shops"/>) in a mod. A price or a stock is a patch of the game's list of goods. Other goods also
 /// need their actor on the shelf, in every map where the shop is; an item no shop of the game sells gets an actor of its own.
+/// The goods of a shop of the mod's own (<see cref="OwnShops"/>) are said with its shopkeeper (<see cref="OwnActorExport"/>).
 /// </summary>
 public static class ShopExport
 {
@@ -36,6 +65,9 @@ public static class ShopExport
     public const string Template = "Shop_DekuNutBundle_01";
 
     const string Table = "Components/PriceParam";
+
+    /// <summary>What a shopkeeper the author added can be instead of a shop of its own, as the Inspector says it.</summary>
+    public const string SharedChoice = "The game's shop";
 
     /// <summary>What the player allows for a change of the game's lists.</summary>
     public const string Permission = "content.patch";
@@ -45,22 +77,42 @@ public static class ShopExport
     /// <summary>What the mod changes of the shops. What cannot be is said, and is then as in the game.</summary>
     /// <param name="modId">The mod's id in its manifest (<see cref="ModManifest.IdOr"/>).</param>
     /// <param name="items">The items the mod has (<see cref="OwnItemExport.Usable"/>).</param>
-    public static ShopPlan Plan(DumpFolder dump, string projectDir, string modId, IReadOnlyDictionary<string, OwnItem> items, ICollection<string>? warnings)
+    /// <param name="own">The shops of the mod's own (<see cref="OwnShops.Take"/>).</param>
+    public static ShopPlan Plan(DumpFolder dump, string projectDir, string modId, IReadOnlyDictionary<string, OwnItem> items, ICollection<string>? warnings, IReadOnlyList<OwnShop>? own = null)
     {
-        var changed = new List<(ShopFacts Shop, SortedDictionary<int, ShopChange> Changes)>();
+        own ??= [];
+        // (the changes of the game's shop are those of the author's own too until one is changed there: what is wrong with them is said once)
+        void Say(string text) => OwnShops.Say(warnings, text);
+        var changed = new List<(string Id, ShopFacts Shop, SortedDictionary<int, ShopChange> Changes)>();
         foreach (string shop in Shops.All(projectDir))
+            if (Shops.IsGames(shop)) Changes(shop, null);
+            else if (own.All(kept => kept.Shop != shop) && Shops.Split(shop) is var (map, list)) Unused(shop, map, list);
+        foreach (var kept in own.DistinctBy(kept => kept.Shop)) Changes(kept.Shop, kept.Facts);
+
+        void Changes(string shop, ShopFacts? facts)
+        {
             try
             {
                 var problems = new List<string>();
                 var changes = Shops.Read(projectDir, shop, problems);
-                foreach (string problem in problems) warnings?.Add(problem);
-                if (changes.Count == 0) continue;
-                var facts = ShopFacter.Find(dump, shop);
+                foreach (string problem in problems) Say(problem);
+                if (changes.Count == 0) return;
+                facts ??= ShopFacter.Find(dump, shop);
                 if (facts is null || facts.Problem is not null)
-                    warnings?.Add($"{Shops.Shown(shop)} is left out: {facts?.Problem ?? "the game has no shop of that name"}.");
-                else changed.Add((facts, changes));
+                    Say($"{Shops.Shown(shop)} is left out: {facts?.Problem ?? "the game has no shop of that name"}.");
+                else changed.Add((shop, facts, changes));
             }
-            catch (InvalidDataException ex) { warnings?.Add($"{ex.Message.TrimEnd('.')}. The shop is as in the game."); }
+            catch (InvalidDataException ex) { Say($"{ex.Message.TrimEnd('.')}. The shop is as in the game."); }
+        }
+
+        void Unused(string shop, string map, string list)
+        {
+            try
+            {
+                if (!Shops.Shared(projectDir, shop)) Say($"{Shops.Shown(shop)} is left out: no shopkeeper with the goods of {list} was added to {map}.");
+            }
+            catch (InvalidDataException ex) { Say($"{ex.Message.TrimEnd('.')}. The shop is the game's."); }
+        }
 
         // Each thing no shop of the game sells gets one actor, whichever shops have it: with the price the item has, else the first a shop gives it.
         var offers = new SortedDictionary<string, ShopOffer>(StringComparer.Ordinal);
@@ -68,16 +120,17 @@ public static class ShopExport
             if (change.Item is { } item && !offers.ContainsKey(item) && Existing(dump, item) is null
                 && Offer(dump, projectDir, modId, items, item, change, changed.SelectMany(shop => shop.Changes.Values)) is { } offer) offers[item] = offer;
 
-        var shops = new List<(string, IReadOnlyList<ShopGoodsChange>)>();
+        var shops = new List<(string Shop, IReadOnlyList<ShopGoodsChange> Goods)>();
         var shelves = new List<ShopShelf>();
-        foreach (var (shop, changes) in changed)
+        foreach (var (id, shop, changes) in changed)
         {
+            string shown = Shops.Shown(Shops.Source(projectDir, id));
             var goods = new List<ShopGoodsChange>();
             foreach (var (number, change) in changes)
             {
                 if (number >= shop.Goods.Count)
                 {
-                    warnings?.Add($"{Shops.Shown(shop.Id)}: number {number} is left out: the shop has {shop.Goods.Count} goods, from 0 to {shop.Goods.Count - 1}.");
+                    Say($"{shown}: number {number} is left out: the shop has {shop.Goods.Count} goods, from 0 to {shop.Goods.Count - 1}.");
                     continue;
                 }
                 var was = shop.Goods[number];
@@ -87,26 +140,46 @@ public static class ShopExport
                 {
                     if (Problem(dump, projectDir, item, change, changed.SelectMany(other => other.Changes.Values)) is { } problem)
                     {
-                        warnings?.Add($"{Shops.Shown(shop.Id)}: number {number} is as in the game: {problem}.");
+                        Say($"{shown}: number {number} is as in the game: {problem}.");
                         continue;
                     }
                     if (Existing(dump, item) is { } theirs) (offer, price) = (theirs, ShopFacter.PriceOf(dump, theirs));
-                    else if (offers.GetValueOrDefault(item) is { } own) (offer, price) = (OwnFolders.GameName(modId, Template, own.Id), own.Price);
+                    else if (offers.GetValueOrDefault(item) is { } mine) (offer, price) = (OwnFolders.GameName(modId, Template, mine.Id), mine.Price);
                     else continue;
-                    foreach (var shelf in ShopFacter.Shelves(dump).Where(shelf => shelf.Number == number && ShopFacter.Of(dump, shelf.Keeper)?.Id == shop.Id))
-                        shelves.Add(shelf with { Offer = offer });
+                    if (id == shop.Id)
+                        foreach (var shelf in ShopFacter.Shelves(dump).Where(shelf => shelf.Number == number && ShopFacter.Of(dump, shelf.Keeper)?.Id == shop.Id))
+                            shelves.Add(shelf with { Offer = offer });
                 }
                 int? offset = change.Price is { } wanted ? wanted - price : offer is null ? null : 0;
                 if (offset == was.Offset && !(was.Reduced && (offer is not null || change.Price is not null))) offset = null;
                 goods.Add(new ShopGoodsChange(was, offer, offset, change.Stock == was.Stock ? null : change.Stock));
             }
             goods.RemoveAll(good => good is { Offer: null, Offset: null, Stock: null });
-            if (goods.Count > 0) shops.Add((shop.Id, goods));
+            if (goods.Count > 0) shops.Add((id, goods));
         }
+        IReadOnlyList<ShopGoodsChange> Of(string shop) => shops.FirstOrDefault(change => change.Shop == shop).Goods ?? [];
+        var apart = own.Select(kept => (kept, Apart(Of(kept.Shop), Of(kept.Facts.Id)))).ToList();
+        shops.RemoveAll(shop => !Shops.IsGames(shop.Shop));
         // (only what is for sale after all)
-        var sold = shops.SelectMany(shop => shop.Item2).Select(good => good.Offer).ToHashSet();
-        return new ShopPlan([.. offers.Values.Where(offer => sold.Contains(OwnFolders.GameName(modId, Template, offer.Id)))], shops, shelves);
+        var sold = shops.Select(shop => shop.Goods).Concat(apart.Select(shop => shop.Item2)).SelectMany(goods => goods).Select(good => good.Offer).ToHashSet();
+        return new ShopPlan([.. offers.Values.Where(offer => sold.Contains(OwnFolders.GameName(modId, Template, offer.Id)))], shops, shelves, apart);
     }
+
+    /// <summary>
+    /// The goods of a shop of the mod's own. It begins as a copy of the game's list, and whether that has the mod's own changes of
+    /// it by then is Longshot's to say: so what the mod changes there is said here too, as the game has it.
+    /// </summary>
+    static IReadOnlyList<ShopGoodsChange> Apart(IReadOnlyList<ShopGoodsChange> mine, IReadOnlyList<ShopGoodsChange> games) =>
+    [
+        .. mine.Select(good => good.Was).Concat(games.Select(good => good.Was)).DistinctBy(was => was.Number).OrderBy(was => was.Number).Select(was =>
+        {
+            var good = mine.FirstOrDefault(good => good.Was.Number == was.Number);
+            var theirs = games.FirstOrDefault(good => good.Was.Number == was.Number);
+            return new ShopGoodsChange(was, good?.Offer ?? (theirs?.Offer is null ? null : was.Offer), good?.Offset ?? (theirs?.Offset is null ? null : was.Offset),
+                // (goods whose stock the game's list does not say are never sold out)
+                good?.Stock ?? (theirs?.Stock is null ? null : was.Stock ?? Shops.Always), Reduced: good?.Offset is null);
+        }),
+    ];
 
     /// <summary>Why a thing cannot be for sale, or null.</summary>
     /// <param name="all">Every change of the shops, one of which may give it a price.</param>
@@ -202,25 +275,24 @@ public static class ShopExport
         }
         foreach (var (shop, goods) in plan.Shops)
         {
-            var ops = new List<string>();
-            foreach (var good in goods)
-            {
-                // (a set of what an entry does not say is left out by Longshot)
-                void Put(string key, string value) => ops.Add($"    {{ op: \"{(good.Was.Keys.Contains(key) ? "set" : "add")}\", path: \"GoodsList/{good.Was.Number}/{key}\", value: {value} }}");
-                if (good.Offer is not null) Put("Actor", Q(OwnItemExport.Work(good.Offer)));
-                if (good.Offset is { } offset) Put("PriceOffset", offset.ToString(System.Globalization.CultureInfo.InvariantCulture));
-                // (the story takes something off the game's own price)
-                if (good.Was.Reduced && good.Offset is not null) Put("ConditionalPriceOffsetList", "[]");
-                if (good.Stock is { } stock) Put("StockNum", stock.ToString(System.Globalization.CultureInfo.InvariantCulture));
-            }
+            // (a set of what an entry does not say is left out by Longshot)
+            var ops = goods.SelectMany(good => good.Values.Select(value =>
+                $"    {{ op: \"{(good.Was.Keys.Contains(value.Key) ? "set" : "add")}\", path: \"{good.At(value.Key)}\", value: {JsonSerializer.Serialize(value.Value)} }}"));
             lines.Add($"shopPatch({{\n  target: {Q(ShopFacter.File(shop))},\n  ops: [\n{string.Join(",\n", ops)},\n  ],\n}});");
         }
         foreach (var shelf in plan.Shelves.Where(shelf => !removed(shelf.Bank, shelf.Hash)))
-            lines.Add($"shopChange({{ file: {Q(shelf.Bank)}, placement: \"0x{shelf.Hash:x}\", actor: {Q(shelf.Offer)} }});");
+            // (all 16 digits: Longshot refuses fewer, and with that all that comes after it in the module)
+            lines.Add($"shopChange({{ file: {Q(shelf.Bank)}, placement: \"0x{shelf.Hash:x16}\", actor: {Q(shelf.Offer)} }});");
+        if (plan.Own.Count > 0)
+            lines.Add("\n// The shopkeepers of the mod's own count what Link bought of each of their goods apart from the game's.\n// (a Longshot that does not know \"item\" refuses the whole patch)\n"
+                + $"const ownShops: [string, string][] = [\n{string.Concat(plan.Own.Select(own => $"  [{Q(OwnActors.GameName(modId, own.Shop.Actor))}, {Q(own.Shop.Actor.From)}],\n"))}];\n"
+                + $"for (const [name, from] of shopHas(\"{OwnShops.Feature}\") ? ownShops : []) shopPatch({{\n  target: {Q(GameDataDefaults.Newest(dump) ?? "")},\n"
+                + "  flags: [{ op: \"item\", name, from, saved: true }],\n});");
         var uses = new[] { ("actor", "shopActor"), ("change", "shopChange"), ("modelOf", "shopModel"), ("patch", "shopPatch"), ("text", "shopText") }
             .Where(name => lines.Any(line => line.Contains(name.Item2 + "(", StringComparison.Ordinal)));
         return new StringBuilder("\n// The shops of the game with the author's goods, prices and stock.\n")
-            .Append($"import {{ {string.Join(", ", uses.Select(name => $"{name.Item1} as {name.Item2}"))} }} from \"longshot/content\";\n\n")
+            .Append($"import {{ {string.Join(", ", uses.Select(name => $"{name.Item1} as {name.Item2}"))} }} from \"longshot/content\";\n")
+            .Append(plan.Own.Count > 0 ? "import { has as shopHas } from \"longshot\";\n\n" : "\n")
             .AppendJoin('\n', lines).Append('\n').ToString();
 
         static string Say(string actor, string label, string text) => $"shopText({{ file: \"{OwnItemFacter.TextFile}\", label: {Q($"{actor}_{label}")}, text: {OwnItemExport.Said(text)} }});";
@@ -230,15 +302,17 @@ public static class ShopExport
 
     /// <summary>
     /// Puts the author's goods on the shelves of the shops they made of copies of the game's: a shopkeeper of theirs has the
-    /// goods of the game's, so the shelves linked to them have to show the same.
+    /// goods of the game's or of a shop of its own, so the shelves linked to them have to show the same.
     /// </summary>
-    public static void Place(DumpFolder dump, ShopPlan plan, IReadOnlyDictionary<string, List<PlacementAddition>> additions)
+    public static void Place(DumpFolder dump, ShopPlan plan, string modId, IReadOnlyDictionary<string, List<PlacementAddition>> additions)
     {
-        if (plan.Shelves.Count == 0) return;
+        var shops = plan.Own.ToDictionary(own => OwnActors.GameName(modId, own.Shop.Actor), own => own.Goods);
+        if (plan.Shelves.Count == 0 && shops.Count == 0) return;
+        IReadOnlyList<ShopGoodsChange>? Goods(string keeper) => shops.TryGetValue(keeper, out var own) ? own
+            : ShopFacter.Of(dump, keeper)?.Id is { } shop ? plan.Shops.FirstOrDefault(change => change.Shop == shop).Goods : null;
         foreach (var placed in additions.Values)
             foreach (var shelf in ShopFacter.Linked(placed.Select(added => (added.Hash, added.Gyaml, added.Parameters, added.Extra))).ToList())
-                if (ShopFacter.Of(dump, shelf.Keeper)?.Id is { } shop && plan.Shops.FirstOrDefault(change => change.Shop == shop).Goods?
-                        .FirstOrDefault(good => good.Was.Number == shelf.Number)?.Offer is { } offer
+                if (Goods(shelf.Keeper)?.FirstOrDefault(good => good.Was.Number == shelf.Number)?.Offer is { } offer
                     && placed.FindIndex(added => added.Hash == shelf.Hash) is >= 0 and var at) placed[at] = placed[at] with { Gyaml = offer };
     }
 }
@@ -246,13 +320,17 @@ public static class ShopExport
 /// <summary>The part of an export the changed shops are. The items they sell are in the module before them (<see cref="OwnItemPart"/>).</summary>
 sealed class ShopPart : IModPart
 {
+    /// <summary>The items a copy of was seen to be sold in the game.</summary>
+    static readonly string[] SeenSold = ["Item_Boomerang", "Item_Arrow_Light"];
+
     public string NeedsContentAs => $"Your shops ({ModOverlay.Folder}/{Shops.Folder})";
     public bool Any(string projectDir) => Shops.All(projectDir).Count > 0;
+    public bool Any(ModBuild mod) => mod.OwnShops.Count > 0 || Any(mod.ProjectDir);
 
     public void Add(ModBuild mod)
     {
         string id = mod.Manifest.IdOr(mod.Id);
-        var plan = ShopExport.Plan(mod.Dump, mod.ProjectDir, id, OwnItemExport.Usable(mod.Dump, mod.ProjectDir, null), mod.Warnings);
+        var plan = ShopExport.Plan(mod.Dump, mod.ProjectDir, id, OwnItemExport.Usable(mod.Dump, mod.ProjectDir, null), mod.Warnings, mod.OwnShops);
         if (!plan.Any) return;
         if (mod.Manifest.OwnRead?.OptionalPermissions.Contains(ShopExport.Permission) == true)
         {
@@ -261,11 +339,22 @@ sealed class ShopPart : IModPart
         }
         mod.Manifest = ModOverlay.AddContent(mod.Files, mod.Manifest,
             ShopExport.Module(mod.Dump, plan, id, (bank, hash) => mod.Banks.TryGetValue(bank, out var changes) && changes.Removals.Contains(hash)));
-        mod.Manifest = mod.Manifest with { ForgePermissions = [.. (mod.Manifest.ForgePermissions ?? []).Concat([ShopExport.Permission]).Distinct()] };
-        mod.Warnings.Add("Your shops: how many of each of the goods Link bought is in the player's save, by its place on the shelf. With a stock you give, "
+        mod.Shops = plan;
+        mod.Manifest = mod.Manifest with { ForgePermissions = [.. (mod.Manifest.ForgePermissions ?? []).Concat(plan.Own.Count > 0 ? OwnShops.Permissions : [ShopExport.Permission]).Distinct()] };
+        if (plan.Own.Count > 0)
+        {
+            var maps = plan.Own.Select(own => own.Shop.Map).Where(map => map.Length > 0).Distinct().Order(StringComparer.Ordinal).ToList();
+            var actors = plan.Own.Where(own => own.Shop.Map.Length == 0).Select(own => own.Shop.Actor.Id).ToList();
+            string whose = string.Join(" and ", new[] { maps.Count > 0 ? $"the shopkeepers you added to {string.Join(", ", maps)}" : "", string.Join(", ", actors) }.Where(text => text.Length > 0));
+            mod.Warnings.Add($"The shops of {whose} are shops of their own: their goods, their prices and how many Link bought are apart from the game's shops. For this the mod changes what the game "
+                + "saves, so Longshot keeps the saves made with this mod in a folder of their own: the game starts without the saves made before, and has them again without the mod."
+                + (maps.Count > 0 ? $" Choose \"{ShopExport.SharedChoice}\" under Shop in the Inspector for a shopkeeper you added if you do not want that." : "")
+                + $" It needs a Longshot that has {OwnShops.Feature}: with an older one nothing counts what Link bought there.");
+        }
+        if (plan.Shops.Count > 0) mod.Warnings.Add("Your shops: how many of each of the goods Link bought is in the player's save, by its place on the shelf. With a stock you give, "
             + "goods he bought before can be sold out in an old save.");
-        if (plan.Offers.Where(offer => offer.Donor != "Item_Boomerang" || !offer.Own).Select(offer => offer.Name).ToList() is { Count: > 0 } unseen)
-            mod.Warnings.Add($"Preview: {string.Join(", ", unseen)} for sale: only an item of your own made from Item_Boomerang was seen to be sold in the game so far.");
+        if (plan.Offers.Where(offer => !SeenSold.Contains(offer.Donor) || !offer.Own).Select(offer => offer.Name).ToList() is { Count: > 0 } unseen)
+            mod.Warnings.Add($"Preview: {string.Join(", ", unseen)} for sale: only items of your own made from {string.Join(" and ", SeenSold)} were seen to be sold in the game so far.");
         var changed = plan.Shelves.Select(shelf => shelf.Bank).ToHashSet(StringComparer.Ordinal);
         foreach (var map in mod.Dump.NewMaps.Where(map => mod.Dump.NewMapBanks(map).Any(bank => mod.Dump.NewMapSourceOf(bank) is { } from && changed.Contains(from.Source))))
             mod.Warnings.Add($"Your new map {map.Name} has a shop with other goods now, but its shelves still show the game's.");

@@ -80,6 +80,7 @@ public sealed class CharacterWorkspaceTests : IDisposable
                 .Replace("__LIBRARY__", Path.Combine(_root, "library.json").Replace('\\', '/'))
                 .Replace("__CHANGES__", BlockValues.Changeable.Length.ToString(System.Globalization.CultureInfo.InvariantCulture))
                 .Replace("__SUBJECTS__", Blocks.Subjects.Length.ToString(System.Globalization.CultureInfo.InvariantCulture))
+                .Replace("__HEARTS__", Array.FindIndex(Blocks.Subjects, item => item.Id == "link:hearts").ToString(System.Globalization.CultureInfo.InvariantCulture))
                 .Replace("__ACTIONS__", Blocks.ActionChoices.Length.ToString(System.Globalization.CultureInfo.InvariantCulture))
                 .Replace("__RUN__", Array.FindIndex(Blocks.ActionChoices, item => item.Kind == "run").ToString(System.Globalization.CultureInfo.InvariantCulture))
                 .Replace("__TRIGGERS__", Blocks.TriggerKinds.Length.ToString(System.Globalization.CultureInfo.InvariantCulture)));
@@ -309,8 +310,8 @@ public sealed class CharacterWorkspaceTests : IDisposable
         			op.item_selected.emit(1)
         			edits["number"].text = "5"
         			edits["number"].text_submitted.emit("5")
-        			edits["what the line says"].text = "item {value}"
-        			edits["what the line says"].text_submitted.emit("item {value}")
+        			edits["what the line says"].text = "item {flag:value}"
+        			edits["what the line says"].text_submitted.emit("item {flag:value}")
         			await wait(5)
         			code = FileAccess.get_file_as_string(generated)
         			if not code.contains("if (e.value > 5)") or not code.contains("item ${e.value}"):
@@ -674,8 +675,8 @@ public sealed class CharacterWorkspaceTests : IDisposable
         						if subject == null:
         							fail("the group's first test has no subject choice")
         						else:
-        							subject.select(3)
-        							subject.item_selected.emit(3)
+        							subject.select(__HEARTS__)
+        							subject.item_selected.emit(__HEARTS__)
         							await wait(5)
         							if not FileAccess.get_file_as_string("__PROJECT__/mod/src/blocks-main.generated.ts").contains('stat("life") >= 12 && state().map === "KokiriForest_Child"'):
         								fail("choosing Link's hearts did not change the test: " + FileAccess.get_file_as_string("__PROJECT__/mod/src/blocks-main.generated.ts"))
@@ -880,6 +881,14 @@ public sealed class CharacterWorkspaceTests : IDisposable
         						else:
         							change_op.select(2)
         							change_op.item_selected.emit(2)
+        							await wait(5)
+        							# (the card is drawn again, as what is taken can be shown)
+        							for node in walk(panel):
+        								if node is PanelContainer and node.name == "Row1":
+        									link_row = node
+        							for node in walk(link_row):
+        								if node is LineEdit and node.visible and node.placeholder_text == "rupees":
+        									amount = node
         							amount.text = "5"
         							amount.text_submitted.emit("5")
         							await wait(5)
@@ -1192,11 +1201,11 @@ public sealed class CharacterWorkspaceTests : IDisposable
         				# A value read when it runs: offered in the box, picked from its list.
         				var live_box = rule_cards(panel)[cards_before + 1].find_child("Given", true, false)
         				if live_box != null:
-        					live_box.text = "{hea"
+        					live_box.text = "{link:heart"
         					live_box.text_changed.emit(live_box.text)
         					await wait(5)
         					var live_list = live_box.find_child("GivenList", true, false).get_child(0)
-        					if live_list.item_count != 1 or not live_list.get_item_text(0).begins_with("{hearts}"):
+        					if live_list.item_count != 1 or not live_list.get_item_text(0).begins_with("{link:hearts}"):
         						fail("the box does not offer Link's hearts then: %d" % live_list.item_count)
         					else:
         						live_list.item_selected.emit(0)

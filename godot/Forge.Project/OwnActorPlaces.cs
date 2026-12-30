@@ -36,7 +36,7 @@ public static class OwnActorPlaces
 
     /// <summary>
     /// What names an actor by its id, alone or after a colon, or by its name in the game: the files of the mod, the event
-    /// scripts, and the mod's blocks.
+    /// scripts, the labels over it, and the mod's blocks.
     /// </summary>
     public static List<string> Names(string projectDir, string id)
     {
@@ -44,7 +44,7 @@ public static class OwnActorPlaces
         return [.. new[] { ModOverlay.Folder, "events" }.SelectMany(folder => Files(projectDir, Named, folder))
             // (what Forge writes itself is written anew with what it is made of)
             .Where(file => !Path.GetFileName(file).Contains(".generated.", StringComparison.Ordinal) && named.IsMatch(File.ReadAllText(file)))
-            .Select(file => Below(projectDir, file)).Order(StringComparer.Ordinal), .. Blocks.NamesOwn(projectDir, id) ? new[] { "a rule in Blocks" } : []];
+            .Select(file => Below(projectDir, file)).Order(StringComparer.Ordinal), .. OwnScreens.LabelsOver(projectDir, id), .. Blocks.NamesOwn(projectDir, id) ? new[] { "a rule in Blocks" } : []];
     }
 
     /// <summary>Has the mod's blocks follow an actor to its new id. Returns what to say of it, or an empty text when no rule names it.</summary>

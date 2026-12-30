@@ -127,7 +127,7 @@ The export then writes:
 - each changed data file (the placement files, a copy of a map's parameter file) as an alias with an `ops` patch in `patches/00-new-maps/` that turns the game's file into the new map's (`PatchDiff`: placements taken out by their place in the list, the last first, then what changed in the rest).
   Longshot applies a mod's patch files in the order of their paths, so this folder's name sorts before every other: your edits of the map are patches made against the file it gives;
 - each changed collision file (a blank map's, or one with collision or a prefab's water added) as an alias with a binary patch, `romfs/<the new map's file>.lspatch`, made against the file the alias copies ([how](../formats/longshot-patches-and-manifest.md#a-binary-patch-of-a-game-file-lspatch)).
-  Preview: not seen in the game yet.
+  Seen in the game on 2026-12-27 (Longshot nightly-1947) with a blank map with prefabs in it: the place loads and its floor holds Link.
   Checked outside it, the patches make byte for byte the files that were in the mod whole before;
 - the tables of `Banc/BancBasedResource/` and the map table's row as before.
 

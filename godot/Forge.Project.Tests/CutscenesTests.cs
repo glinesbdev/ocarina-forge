@@ -157,7 +157,7 @@ public sealed class CutscenesTests : IDisposable
         string program = LongshotFactAttribute.Program();
         const string rock = "Obj_AttentionRock_A_02";
         Cutscenes.Save(_project, [Meeting]);
-        Blocks.Save(_project, [Row("animation", rock, [new BlockCondition("event.animation", "", "eq", "Damage")], Blocks.Log("{file} plays {animation}"), Play("Saria waits"))]);
+        Blocks.Save(_project, [Row("animation", rock, [new BlockCondition("actor:animation", "", "eq", "Damage")], Blocks.Log("{actor:file} plays {actor:animation}"), Play("Saria waits"))]);
         ModScripts.AddNeeded(_project);
         var check = ScriptCheck.Run(program, _project, "local/test");
         Assert.True(check.Ran && check.Problems.Count == 0, string.Join('\n', check.Problems.Select(item => $"{item.File}:{item.Line} {item.Text}")));
@@ -272,13 +272,13 @@ public sealed class CutscenesTests : IDisposable
         Assert.Equal(["Name the cutscene to play."], Blocks.ProblemsOf(Row("map", "", [], Play(""))));
         Assert.NotEmpty(Blocks.ProblemsOf(Row("map", "", [], Play("none"))));
         Assert.NotEmpty(Blocks.ProblemsOf(Row("cutscene", "a-b", [], Play("A"))));
-        Assert.NotEmpty(Blocks.ProblemsOf(Row("map", "", [new BlockCondition("event.how", "", "eq", "skipped")], Play("A"))));
-        var ends = Row("cutscene", "Saria waits", [new BlockCondition("event.how", "", "eq", "skipped"), Blocks.NewTest("cutscene")], Play("A"));
+        Assert.NotEmpty(Blocks.ProblemsOf(Row("map", "", [new BlockCondition("cutscene:how", "", "eq", "skipped")], Play("A"))));
+        var ends = Row("cutscene", "Saria waits", [new BlockCondition("cutscene:how", "", "eq", "skipped"), Blocks.NewTest("cutscene:playing")], Play("A"));
         Assert.Empty(Blocks.ProblemsOf(ends));
         Assert.Equal("When the cutscene Saria waits ends, if how it ended is skipped and the cutscene playing is none, then play the cutscene A".Replace(", then", ""),
             Blocks.Describe(ends).Replace(", then", "").Replace("none, play", "none play"));
         Assert.Equal(RowBadge.Preview, Blocks.BadgeOf(ends));
-        Assert.Equal(RowBadge.Proven, Blocks.BadgeOf(Row("animation", "Obj_AttentionRock_A_02", [new BlockCondition("event.animation", "", "eq", "Damage")], Play("Saria waits"))));
+        Assert.Equal(RowBadge.Proven, Blocks.BadgeOf(Row("animation", "Obj_AttentionRock_A_02", [new BlockCondition("actor:animation", "", "eq", "Damage")], Play("Saria waits"))));
         Assert.Equal(4, Blocks.ChoiceOf(Blocks.NewAction("cutscene")));
     }
 
@@ -289,8 +289,8 @@ public sealed class CutscenesTests : IDisposable
         Blocks.Save(_project,
         [
             Row("function", "show", [], Play("{which}"), Blocks.Log("{words}")) with { Inputs = [new BlockInput("which", "Old"), new BlockInput("words")] },
-            Row("cutscene", "Old", [new BlockCondition("cutscene", "", "ne", "Old")], Play("Old"), given, Blocks.Log("Old")),
-            Row("moment", "Old", [new BlockCondition("event.moment", "", "eq", "Old")], Blocks.Log("Old")),
+            Row("cutscene", "Old", [new BlockCondition("cutscene:playing", "", "ne", "Old")], Play("Old"), given, Blocks.Log("Old")),
+            Row("moment", "Old", [new BlockCondition("cutscene:moment", "", "eq", "Old")], Blocks.Log("Old")),
         ], [Blocks.NewRule() with { Then = [Play("Old")] }]);
         Assert.True(Blocks.RenameCutscene(_project, "Old", "New"));
         var kept = Blocks.Read(_project);
@@ -316,7 +316,7 @@ public sealed class CutscenesTests : IDisposable
         Blocks.Save(_project,
         [
             Row("map", "", [], Play("Walk")),
-            Row("moment", "Walk", [new BlockCondition("event.moment", "", "eq", "half way")], Blocks.Log("{cutscene} reaches {moment}")),
+            Row("moment", "Walk", [new BlockCondition("cutscene:moment", "", "eq", "half way")], Blocks.Log("{cutscene:name} reaches {cutscene:moment}")),
             Row("moment", "Other", [], Blocks.Log("another's")),
         ]);
         var check = ScriptCheck.Run(program, _project, "local/test");
@@ -342,10 +342,10 @@ public sealed class CutscenesTests : IDisposable
             Row("function", "show", [], Play("{which}")) with { Inputs = [new BlockInput("which")] },
             Row("function", "say", [], Blocks.Log("given {which}"), Play("{which}")) with { Inputs = [new BlockInput("which")] },
             Row("map", "", [], given),
-            Row("flag", "Go", [Blocks.NewTest("cutscene") with { Op = "ne" }], Blocks.Log("during {playing}")),
-            Row("cutscene", "Saria waits", [new BlockCondition("event.how", "", "eq", "skipped")], Blocks.Log("skipped {cutscene}, now {playing}"),
-                new BlockAction("run", Name: "say", Inputs: new() { ["which"] = "{cutscene}" })),
-            Row("cutscene", "", [new BlockCondition("event.how", "", "eq", "finished")], Blocks.Log("{cutscene} {how}")),
+            Row("flag", "Go", [Blocks.NewTest("cutscene:playing") with { Op = "ne" }], Blocks.Log("during {cutscene:playing}")),
+            Row("cutscene", "Saria waits", [new BlockCondition("cutscene:how", "", "eq", "skipped")], Blocks.Log("skipped {cutscene:name}, now {cutscene:playing}"),
+                new BlockAction("run", Name: "say", Inputs: new() { ["which"] = "{cutscene:name}" })),
+            Row("cutscene", "", [new BlockCondition("cutscene:how", "", "eq", "finished")], Blocks.Log("{cutscene:name} {cutscene:how}")),
         ]);
         var check = ScriptCheck.Run(program, _project, "local/test");
         Assert.True(check.Ran && check.Problems.Count == 0, string.Join('\n', check.Problems.Select(item => $"{item.File}:{item.Line} {item.Text}")));

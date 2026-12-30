@@ -11,6 +11,8 @@ addons/ocarina_forge/          plugin, writer, and the Forge DLLs
 .ocarina/project.json          dump path and banc
 .ocarina/manifest.json         each output, its romfs sources, and a source hash
 textures/<name>.res            shared compressed textures
+textures/icons/<kind>/<name>.png  the game's icons (items, map, menus) and pieces of its frames, for your own screens
+textures/fonts/<name>.otf      the game's letters, for your own screens
 materials/water.tres
 materials/layered.gdshader
 materials/layered_double_sided.gdshader

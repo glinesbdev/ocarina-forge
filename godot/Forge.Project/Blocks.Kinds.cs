@@ -30,10 +30,13 @@ public static partial class Blocks
         "Run in Longshot's fake game, not in a game yet. Hearts in hearts (2.5 is two and a half); no Link (the title screen) reads as 0.");
     public static readonly BlockKind MagicIs = new("magic-is", "Link's magic is",
         "flags.get(\"PlayerStatus.MP\") of longshot/game, read when the rule runs", "state.read", BlockStatus.Preview,
-        "The game's PlayerStatus.MP counter (a full meter read 480), which a rule can also change; Longshot's own player.magic() only reads. Read in a game by the owner (2026-12-23) as {magic} given to a function; a condition on it in Longshot's fake game only.");
+        "The game's PlayerStatus.MP counter (a full meter read 480), which a rule can also change; Longshot's own player.magic() only reads. Read in a game by the owner (2026-12-23) as {link:magic} given to a function; a condition on it in Longshot's fake game only.");
     public static readonly BlockKind ItemHeld = new("item-held", "how many of an item Link holds",
         "items.held(item) of longshot/items, read when the rule runs", "items.read", BlockStatus.Preview,
         "Run in Longshot's fake game, not in a game yet. An item Link does not have, or no save loaded, reads as 0.");
+    public static readonly BlockKind CanCarry = new("can-carry", "how many Link can carry",
+        "player.state().maxRupees of longshot/player, and flags.get(\"PouchContentMaxNum.Bomb\" and the like, \"PlayerStatus.MPMax\") of longshot/game, read when the rule runs", "state.read",
+        BlockStatus.Preview, "Run in Longshot's fake game, not in a game yet. The game keeps what each bag of Link's holds as a number of its own; saves the game wrote have the bags' sizes there.");
     public static readonly BlockKind EquipmentIs = new("equipment-is", "Link's sword / shield / tunic is",
         "flags.text(\"PlayerStatus.EquipWeapon\" / \"EquipShield\" / \"EquipArmor\") of longshot/game, read when the rule runs", "state.read",
         BlockStatus.Preview, "Run in Longshot's fake game, not in a game yet. Needs Longshot v4.1.0. By the game's own names, such as Weapon_Shield_Hylian; "
@@ -47,7 +50,7 @@ public static partial class Blocks
         "Run in Longshot's fake game, not in a game yet. Needs Longshot v4.2.0. Once for each of his sword, shield, tunic, mask or Lens of Truth, and boots "
         + "that changes, a frame or so after it. What he wears as a save loads is not a change.");
     public static readonly BlockKind WriteLog = new("write-log", "write to the log",
-        "log.info(text) of longshot/log", "none", BlockStatus.Proven, "The line goes to the game's log (start-log.txt). {value}, {previous} and {flag} are filled in.");
+        "log.info(text) of longshot/log", "none", BlockStatus.Proven, "The line goes to the game's log (start-log.txt). {flag:value}, {flag:previous} and {flag:name} are filled in.");
     public static readonly BlockKind SetFlag = new("set-flag", "set a flag",
         "flags.set(name, value) of longshot/game", "state.write", BlockStatus.Preview,
         "Run in Longshot's fake game, not in a game yet. Only a switch or a counter can be written, only in play, and not a flag on Longshot's deny list: otherwise the log says so.");
@@ -57,7 +60,7 @@ public static partial class Blocks
         + "A song or a dungeon's item has no picture to show. Ammunition his bag has no room for is not given, and the log says so. The item waits until the game can take it (in play, not in a cutscene). The game's own name, such as Item_Bomb.");
     public static readonly BlockKind TakeItem = new("take-item", "take an item from Link",
         "items.remove(item, { count }) of longshot/items", "items.grant", BlockStatus.Preview,
-        "Run in Longshot's fake game, not in a game yet. Only in play; it takes what Link has, down to none.");
+        "Run in Longshot's fake game, not in a game yet. Only in play; it takes what Link has, down to none. The game shows nothing of it: tick \"show it\" for a screen of the mod's own that does.");
     public static readonly BlockKind ChangeEquipment = new("change-equipment", "change what Link wears",
         "items.setEquipment(slot, item), items.clearEquipment(slot) and, for a mask and boots, items.setEquipmentWorn(slot, on) of longshot/items; "
         + "items.grant(item) first for \"given if he lacks it\"", "state.write", BlockStatus.Preview,
@@ -124,10 +127,22 @@ public static partial class Blocks
         "actors.damaged.on(fn, { type: \"Player\" }) of longshot/actors", "actors.read", BlockStatus.Proven,
         "Run in a game by the owner (2026-12-04): a hit on Link (71 -> 61) made the rule's actor appear behind him. Once a hit on Link, "
         + "in quarter hearts, before the Insert menu's damage setting scales it.");
-    public static readonly BlockKind ActorDefeated = new("actor-defeated", "an actor is defeated",
+    public static readonly BlockKind ActorDefeated = new("actor-defeated", "actors are defeated",
         "actors.died.on(fn, { file }) of longshot/actors", "actors.read", BlockStatus.Proven,
         "Seen in a game run (2026-12-07, Longshot main f11da3bc8, the guard-test mod driven over the control bridge): \"When Enemy_Wolfos is defeated\" ran as a rule's decrease took its health to 0. "
         + "Once when an actor's life goes from above 0 to 0, until it comes back.");
+
+    /// <summary>A text's name of an actor, an item or a map as the game shows it: <c>{actor:name}</c>, <c>{map:name}</c>.</summary>
+    public static readonly BlockKind ShownName = new("shown-name", "a name as the game shows it",
+        "read.actorName(file), read.item(file) and read.mapName(file) of longshot/content", "content.read", BlockStatus.Preview,
+        "Run in Longshot's fake game, not in a game yet. In the player's language. The game answers a moment after it is asked, so the text and what comes after it wait for that. "
+        + "What the game has no name for, most objects among it, is called what its file is.");
+
+    /// <summary>Whether some actors are defeated, asked when the rule runs: every one of them, any, or none.</summary>
+    public static readonly BlockKind ActorsDefeated = new("actors-defeated", "whether actors are defeated",
+        "actors.died.on(fn) and actors.list({ file }) of longshot/actors, read when the rule runs", "actors.read", BlockStatus.Preview,
+        "Run in Longshot's fake game, not in a game yet. An actor's file is defeated when one of it has fallen since the map loaded and none of it is left standing "
+        + "here. A map that loads (a save too) begins again: set a flag of your own to remember it.");
 
     /// <summary>An actor blocks a hit (Link's shield or Nayru's Love, an enemy's guard): once a block, with what it did to it.</summary>
     public static readonly BlockKind ActorBlocks = new("actor-blocks", "an actor blocks a hit",
@@ -195,8 +210,8 @@ public static partial class Blocks
         "Run in Longshot's fake game, not in a game yet. For this mod's own cutscenes, not the game's; none when none plays.");
 
     public static IReadOnlyList<BlockKind> Triggers { get; } =
-        [FlagChanges, MapLoads, ItemGranted, EquipmentChanges, ActorAppears, ActorHit, LinkHit, ActorBlocks, LinkBlocks, ActorDefeated, ActorAnimates, CutsceneEnds, CutsceneReaches, TalkBlocks.Begins, TalkBlocks.Ends, QuestBlocks.GetsTo, .. GameBlocks.Triggers, FunctionRuns];
-    public static IReadOnlyList<BlockKind> Conditions { get; } = [NewValue, FlagIs, GameIs, LinkIs, MagicIs, EquipmentIs, WornNow, ItemHeld, CutsceneIs, TalkBlocks.IsOpen, QuestBlocks.Is, .. GameBlocks.Conditions];
+        [FlagChanges, MapLoads, ItemGranted, EquipmentChanges, ActorAppears, ActorHit, LinkHit, ActorBlocks, LinkBlocks, ActorDefeated, ActorAnimates, CutsceneEnds, CutsceneReaches, TalkBlocks.Begins, TalkBlocks.Ends, QuestBlocks.GetsTo, ScreenBlocks.Pressed, .. GameBlocks.Triggers, FunctionRuns];
+    public static IReadOnlyList<BlockKind> Conditions { get; } = [NewValue, FlagIs, GameIs, LinkIs, MagicIs, CanCarry, EquipmentIs, WornNow, ItemHeld, CutsceneIs, TalkBlocks.IsOpen, QuestBlocks.Is, ScreenBlocks.IsShown, ActorsDefeated, .. GameBlocks.Conditions];
     /// <summary>
     /// An actor's health or whether it is shown, on every actor of one actor file that is there when the rule runs
     /// (<c>actors.list({ file })</c>), within what the actor has: see <see cref="BlockProperties"/>.
@@ -215,7 +230,7 @@ public static partial class Blocks
         "a patch of the actor's data file (patches/blocks/...), a changed copy of it for what a patch cannot say", "content.patch",
         BlockStatus.Preview, "Longshot's typed patches (files.md); the values are the game's own files', checked per actor. Not run in a game.");
 
-    public static IReadOnlyList<BlockKind> Actions { get; } = [WriteLog, SetFlag, GiveItem, TakeItem, ChangeEquipment, Spawn, ChangeLink, ChangeMagic, ChangeActor, ChangeWorld, TuneActor, PlayCutscene, TalkBlocks.Start, QuestBlocks.MovesOn, RunFunction, .. GameBlocks.Actions];
+    public static IReadOnlyList<BlockKind> Actions { get; } = [WriteLog, SetFlag, GiveItem, TakeItem, ChangeEquipment, Spawn, ChangeLink, ChangeMagic, ChangeActor, ChangeWorld, TuneActor, PlayCutscene, TalkBlocks.Start, QuestBlocks.MovesOn, ScreenBlocks.Shows, GameHud.Hides, RunFunction, .. GameBlocks.Actions];
 
     /// <summary>The kinds a rule's trigger takes, in the order the choice shows them: kind id and the words after "When".</summary>
     /// (Read from the catalog when first asked for, not when this class is made: the catalog's events name this class's kinds.)
@@ -232,6 +247,7 @@ public static partial class Blocks
         ("world", "turn a world state", ChangeWorld), ("equip", "change what Link wears", ChangeEquipment),
         ("cutscene", "play a cutscene", PlayCutscene), ("run", "run a function", RunFunction),
         ("talk", "start a conversation", TalkBlocks.Start), ("quest", "move a quest on", QuestBlocks.MovesOn),
+        ("screen", "show or hide a screen", ScreenBlocks.Shows), ("hud", GameHud.Hides.Title, GameHud.Hides),
         .. GameBlocks.ActionKinds,
     ];
 
@@ -242,6 +258,7 @@ public static partial class Blocks
     /// </summary>
     public static readonly (string Kind, string Words)[] ActionChoices =
         [("log", "write to the log"), ("change", "change"), ("spawn", "make an actor appear"), ("run", "run a function"), ("cutscene", "play a cutscene"), ("talk", "start a conversation"), ("quest", "move a quest on"),
+            ("screen", "show or hide a screen"), ("hud", GameHud.Hides.Title),
             .. GameBlocks.ActionKinds.Select(item => (item.Kind, item.Words))];
 
     /// <summary>Where an action is in <see cref="ActionChoices"/>: every change of a value is "change".</summary>
@@ -298,28 +315,33 @@ public static partial class Blocks
 
     /// <summary>
     /// What a condition of a rule with this trigger can test: first what its event brings that a condition tests
-    /// (<c>event.amount</c>, <c>event.source</c>: "the hit's size", "what hit"), then every value any rule can read.
+    /// (<c>hit:amount</c>, <c>hit:source</c>: "the hit's size", "what hit"), then every value any rule can read.
     /// </summary>
     public static (string Id, string Words, string Arg, BlockKind Block)[] SubjectsFor(string kind) =>
         [.. BlockEvents.For(kind).Fields.Where(field => field.Testable && field.Status != BlockStatus.LeftOut)
-            .Select(field => (field.Subject, field.Words, "", field.Read)), .. Subjects];
+            .Select(field => (field.Name, field.Words, "", field.Read)), .. Subjects];
 
     /// <summary>The block a reading of a value is: its API and how far it was seen to work.</summary>
     static BlockKind ReadBlock(string value) => value switch
     {
-        "hearts" => HeartsIs,
-        "age" => AgeIs,
+        "link:hearts" => HeartsIs,
+        "link:age" => AgeIs,
         "flag" => FlagIs,
-        "map" or "age" => GameIs,
-        "magic" => MagicIs,
-        "sword" or "shield" or "tunic" => EquipmentIs,
-        "mask" or "boots" => WornNow,
-        "item" => ItemHeld,
-        "cutscene" => CutsceneIs,
-        "talk" => TalkBlocks.IsOpen,
+        "map:file" => GameIs,
+        "link:magic" => MagicIs,
+        "link:sword" or "link:shield" or "link:tunic" => EquipmentIs,
+        "link:mask" or "link:boots" => WornNow,
+        "item:count" => ItemHeld,
+        "item:total" or "link:maxRupees" or "link:maxMagic" => CanCarry,
+        "cutscene:playing" => CutsceneIs,
+        "talk:open" => TalkBlocks.IsOpen,
         "quest" => QuestBlocks.Is,
+        "screen" => ScreenBlocks.IsShown,
+        "hud" => GameHud.IsHidden,
+        "defeated" => ActorsDefeated,
         "area" => GameBlocks.InArea,
-        "time" => GameBlocks.TimeIs,
+        "time:hour" or GameValues.Clock => GameBlocks.TimeIs,
+        "game:doing" => GameBlocks.DoingIs,
         "world" => GameBlocks.WorldIs,
         _ => LinkIs,
     };
@@ -333,6 +355,9 @@ public static partial class Blocks
     public static string OpWords(string subject, string op) => (subject, op) switch
     {
         ("quest", _) => QuestBlocks.Asks.FirstOrDefault(ask => ask.Op == op).Words ?? op,
+        ("screen", _) => ScreenBlocks.AskWords(op),
+        ("hud", _) => GameHud.AskWords(op),
+        ("defeated", _) => BlockValues.DefeatedAsks.FirstOrDefault(ask => ask.Op == op).Words ?? op,
         (_, "eq") when BlockValues.Named(subject) => "is",
         (_, "ne") when BlockValues.Named(subject) => "is not",
         (_, "eq") when BlockEvents.AnyField(subject) is { Number: false } => "is",

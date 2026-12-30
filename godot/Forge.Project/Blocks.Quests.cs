@@ -108,7 +108,7 @@ public static partial class Blocks
     {
         var problems = new List<string>();
         if (row.When.Kind == "quest") Quest(row.When.Arg, (row.When.Step ?? "").Trim());
-        else Box(row.When.Arg, new InputUse(BlockEvents.For(row.When.Kind).Arg));
+        else foreach (string name in WaitsFor(row.When)) Box(name, new InputUse(BlockEvents.For(row.When.Kind).Arg));
         MapBoxes(row, (text, use) =>
         {
             // (what a function is given is of what the function uses it for)
@@ -122,9 +122,17 @@ public static partial class Blocks
             return text;
         });
         foreach (var test in Tests(row.And).Where(test => test.Subject == "quest" && QuestBlocks.NeedsStep(test.Op))) Quest(test.Arg, test.Value.Trim());
+        foreach (string item in Tests(row.And).Where(test => test.Subject == "item:total" && InputOf(test.Arg) is null).Select(test => test.Arg.Trim())
+            .Concat(ValuesIn(row).Select(GameValues.ItemOf).OfType<(string Item, string What)>().Where(of => of.What == "total").Select(of => ItemIn(of.Item))).Distinct())
+            if (IsOwn(item, out string own) ? project.ItemFaces?.Value.TryGetValue(own, out var face) == true && !CarryLimits.Has(face.From) : ActorName.IsMatch(item) && !CarryLimits.Has(item))
+                problems.Add($"nothing limits how many {(own.Length > 0 ? own : item)} Link can carry: it is always 0.");
+        // (an item of the mod's own in a text is in no box)
+        foreach (string item in row.Then.Where(HasText).SelectMany(action => ValuesIn(action, row)).Select(GameValues.ItemOf).OfType<(string Item, string What)>().Select(of => ItemIn(of.Item)))
+            Box(item, new InputUse("item"));
         foreach (var action in row.Then.Where(action => action.Kind == "quest")) Quest(action.Name, action.Text.Trim());
         foreach (var input in row.AllInputs)
-            foreach (var use in UsesOf(row, input.Name, rows)) Box(input.Value, use);
+            foreach (var use in UsesOf(row, input.Name, rows))
+                foreach (string name in IsList(input) ? NamesOf(input.Value) : [input.Value]) Box(name, use);
         return [.. problems.Distinct()];
 
         void Box(string text, InputUse use)

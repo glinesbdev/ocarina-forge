@@ -930,7 +930,7 @@ public partial class CutscenesWorkspace : HSplitContainer, IModFileUser
                     () => People().Concat(Candidates()).DistinctBy(item => item.Item1)).MaxLength = Cutscenes.LongestSpeaker;
                 break;
             case CutField.Line:
-                var says = Box("Says", "what is said", "The game's own text box says it, until the player presses A. Character voices are not used. {rupees}, {hearts}, {maxHearts} and {magic} show what Link has as the cutscene begins.", null);
+                var says = Box("Says", "what is said", "The game's own text box says it, until the player presses A. Character voices are not used. {link:rupees}, {link:hearts} and {link:magic} show what Link has as the cutscene begins, and {link:maxRupees}, {link:maxHearts} and {link:maxMagic} the most he can.", null);
                 (says.MaxLength, says.CustomMinimumSize) = (Cutscenes.LongestText, new Vector2(ForgeUi.Px(320), 0));
                 break;
             case CutField.Seconds:
@@ -942,7 +942,7 @@ public partial class CutscenesWorkspace : HSplitContainer, IModFileUser
             case CutField.Who when thing.Plays: row.AddChild(new Label { Text = value.AsString() }); break;
             case CutField.Who: Box("Performer", "who", "A performer of this cutscene", People); break;
             case CutField.Target:
-                Box("Target", "at whom or what", "A performer, or another node of this scene for a place: add a Marker3D where it is. {link_position} is Link even when he is no performer, and {link_direction} the way he faces.", () => People().Concat(Live(places: true, directions: true)).Concat(Open is { } open
+                Box("Target", "at whom or what", "A performer, or another node of this scene for a place: add a Marker3D where it is. {link:position} is Link even when he is no performer, and {link:direction} the way he faces.", () => People().Concat(Live(places: true, directions: true)).Concat(Open is { } open
                     ? open.Root.GetChildren().OfType<Node3D>().Where(node => node.Owner is not null && node is not Camera3D && !node.HasMeta(CutsceneScene.ActorMeta)).Select(node => (node.Name.ToString(), "a place", false)) : []));
                 break;
             case CutField.Animation:
@@ -961,14 +961,14 @@ public partial class CutscenesWorkspace : HSplitContainer, IModFileUser
                 Box("Amount", "a whole number", "A whole number, or one of the game's as the cutscene begins: " + string.Join(", ", CutLive.Numbers.Select(item => CutLive.Braced(item.Name))),
                     () => CutLive.Numbers.Select(item => (CutLive.Braced(item.Name), item.Words, false)),
                     text => CutLive.Is(text) ? text : int.TryParse(text, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out int whole) ? whole
-                        : throw new InvalidOperationException($"\"{text}\" is no whole number, and no value in braces such as {{rupees}}."));
+                        : throw new InvalidOperationException($"\"{text}\" is no whole number, and no value in braces such as {{link:rupees}}."));
                 break;
             case CutField.Place:
-                Box("Place", "beside whom", "Where someone is as this happens: {link_position}, or another performer's name in place of link", () => Live(places: true, directions: false));
+                Box("Place", "beside whom", "Where someone is as this happens: {link:position}, or another performer's name in place of link", () => Live(places: true, directions: false));
                 break;
             case CutField.Faces:
                 row.AddChild(new Label { Text = "facing" });
-                Box("Faces", "what", "{link_position} to face them, {link_direction} to face the way they do", () => Live(places: true, directions: true));
+                Box("Faces", "what", "{link:position} to face them, {link:direction} to face the way they do", () => Live(places: true, directions: true));
                 break;
             case CutField.Ahead: Count("Ahead", "ahead of them", -100, 100, 0.1, "m", "Below 0 is behind them", whole: false); break;
             case CutField.Side: Count("Side", "to their right", -100, 100, 0.1, "m", "Below 0 is to their left", whole: false); break;

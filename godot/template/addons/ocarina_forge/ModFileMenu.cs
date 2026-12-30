@@ -3,11 +3,11 @@ using OcarinaForge.Project;
 
 namespace OcarinaForge.Generated;
 
-/// <summary>"Mod Script...", "Conversation...", "Quest..." and "Item..." under Create New in the FileSystem dock's menu, for the mod's folders and the project's own; the last one for the items' too.</summary>
+/// <summary>"Mod Script...", "Conversation...", "Quest...", "Screen..." and "Item..." under Create New in the FileSystem dock's menu, for the mod's folders and the project's own; the last two for their own folders too.</summary>
 [Tool]
 internal partial class ModFileMenu : EditorContextMenuPlugin
 {
-    const string Item = "Mod Script...", Talk = "Conversation...", Quest = "Quest...", OwnItem = "Item...";
+    const string Item = "Mod Script...", Talk = "Conversation...", Quest = "Quest...", OwnScreen = "Screen...", OwnItem = "Item...";
 
     public override void _PopupMenu(string[] paths)
     {
@@ -16,19 +16,23 @@ internal partial class ModFileMenu : EditorContextMenuPlugin
         // (the dock names some folders without the slash at their end)
         if (!folder.EndsWith('/')) folder += "/";
         bool items = folder.StartsWith($"res://{OwnItems.Folder}/", StringComparison.Ordinal);
-        if (folder != "res://" && !items && !folder.StartsWith($"res://{ModOverlay.Folder}/", StringComparison.Ordinal)) return;
-        if (!items)
+        bool screens = folder.StartsWith($"res://{OwnScreens.Folder}/", StringComparison.Ordinal);
+        if (folder != "res://" && !items && !screens && !folder.StartsWith($"res://{ModOverlay.Folder}/", StringComparison.Ordinal)) return;
+        if (!items && !screens)
         {
             AddContextMenuItem(Item, new Callable(this, MethodName.Ask), ResourceLoader.Load<Texture2D>("res://addons/ocarina_forge/files/script.svg"));
             AddContextMenuItem(Talk, new Callable(this, MethodName.AskTalk), ResourceLoader.Load<Texture2D>("res://addons/ocarina_forge/files/talk.svg"));
             AddContextMenuItem(Quest, new Callable(this, MethodName.AskQuest), ResourceLoader.Load<Texture2D>("res://addons/ocarina_forge/files/quest.svg"));
         }
-        AddContextMenuItem(OwnItem, new Callable(this, MethodName.AskItem), ResourceLoader.Load<Texture2D>("res://addons/ocarina_forge/files/item.svg"));
+        if (!items) AddContextMenuItem(OwnScreen, new Callable(this, MethodName.AskScreen), ResourceLoader.Load<Texture2D>("res://addons/ocarina_forge/files/screen.svg"));
+        if (!screens) AddContextMenuItem(OwnItem, new Callable(this, MethodName.AskItem), ResourceLoader.Load<Texture2D>("res://addons/ocarina_forge/files/item.svg"));
     }
 
     void AskQuest(string[] _) => NewQuestDialog.Ask();
 
     void AskItem(string[] _) => NewItemDialog.Ask();
+
+    void AskScreen(string[] _) => NewScreenDialog.Ask();
 
     void AskTalk(string[] _) => NewTalkDialog.Ask();
 
@@ -118,7 +122,13 @@ internal partial class NewScriptDialog : ConfirmationDialog
             files.UpdateFile(path);
             EditorInterface.Singleton.SelectFile(path);
         }
-        EditorInterface.Singleton.EditResource(ResourceLoader.Load(path));
+        if (ResourceLoader.Exists(path)) EditorInterface.Singleton.EditResource(ResourceLoader.Load(path));
+        // (while Godot first looks through the project it has no reader for a script: Forge's own editor needs none)
+        else if (ModFiles.Of(path) is { } file && EditorInterface.Singleton.GetEditorMainScreen().GetChildren().OfType<ForgeWorkspace>().FirstOrDefault() is { } forge)
+        {
+            EditorInterface.Singleton.SetMainScreenEditor("Forge");
+            forge.OpenModFile(file);
+        }
     }
 
     void Closed()

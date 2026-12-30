@@ -55,6 +55,8 @@ public sealed class ModFilesTests : IDisposable
     [InlineData("items/MoonDisc/item.json", ModFileKind.Item, "MoonDisc")]
     [InlineData("mod/quests/LostSword.json", ModFileKind.Quest, "LostSword")]
     [InlineData("mod/shops/Npc_Zz_Shop.json", ModFileKind.Shop, "Npc_Zz_Shop")]
+    [InlineData("mod/shops/Zz01_Village.Npc_Zz_Shop.json", ModFileKind.Shop, "Zz01_Village.Npc_Zz_Shop")]
+    [InlineData("mod/shops/Village.json", ModFileKind.TextFile, "shops/Village.json")]
     [InlineData("mod/shops/zz shop.json", ModFileKind.TextFile, "shops/zz shop.json")]
     [InlineData("prefabs/lonlon-house.json", ModFileKind.Prefab, "lonlon-house")]
     [InlineData("mod/flags.json", ModFileKind.Flags, "flags.json")]

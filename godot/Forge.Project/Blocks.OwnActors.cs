@@ -12,6 +12,9 @@ public sealed partial record BlockProject(IReadOnlyCollection<string> Kept, IRea
     /// <summary>The mod's own conversations, looked at only when a rule names one. Null when the project is not known, and then nothing is said of them.</summary>
     public Lazy<IReadOnlyDictionary<string, BlockTalk>>? Talks { get; init; }
 
+    /// <summary>The mod has cutscenes of its own, which count as one in what the game is doing (<see cref="GameDoing"/>).</summary>
+    public bool Plays { get; init; }
+
     public static readonly BlockProject None = new([], new Dictionary<string, string>());
 
     /// <summary>What a project has now. A file of it that cannot be read counts for nothing here: its own editor says so.</summary>
@@ -27,7 +30,8 @@ public sealed partial record BlockProject(IReadOnlyCollection<string> Kept, IRea
         foreach (var item in OwnItems.All(projectDir)) Add(item.Id, item.From);
         return new BlockProject(kept, own)
         {
-            Talks = new(() => BlockTalk.Of(projectDir)), Quests = new(() => TalkWorld.QuestsOf(projectDir)), Items = items, ItemProblem = ItemProblems(projectDir),
+            Talks = new(() => BlockTalk.Of(projectDir)), Quests = new(() => TalkWorld.QuestsOf(projectDir)), Screens = new(() => OwnScreens.ByName(projectDir)), Items = items, ItemProblem = ItemProblems(projectDir),
+            Plays = Cutscenes.Names(projectDir).Count > 0, ItemFaces = new(() => OwnScreens.ItemFaces(projectDir)),
         };
     }
 }
@@ -72,7 +76,7 @@ public static partial class Blocks
         string file = Path(projectDir), text = File.Exists(file) ? File.ReadAllText(file) : "";
         if (Regex.IsMatch(text, $"_M[0-9a-f]{{8}}_{Regex.Escape(id)}(?![A-Za-z0-9])")) return true;
         try { return NamesOne(projectDir, "actor", ":" + id) || NamesOne(projectDir, "item", ":" + id); }
-        catch (InvalidOperationException) { return text.Contains($"\":{id}\"", StringComparison.Ordinal); }
+        catch (InvalidOperationException) { return Regex.IsMatch(text, $"[\", ]:{Regex.Escape(id)}(?![A-Za-z0-9])"); }
     }
 
     /// <summary>
@@ -96,7 +100,7 @@ public static partial class Blocks
         [.. code.SelectMany(line => OwnCall.Matches(line).Select(found => found.Groups[1].Value)).Distinct().Order(StringComparer.Ordinal)];
 
     /// <summary>The function that makes the game's name of one of the mod's own, as Longshot does.</summary>
-    static List<string> OwnHelper(IReadOnlyList<string> own, BlockProject project, List<string> warnings)
+    internal static List<string> OwnHelper(IReadOnlyList<string> own, BlockProject project, List<string> warnings)
     {
         foreach (string id in own.Where(id => !project.Own.ContainsKey(id)))
             warnings.Add($"This mod has no actor of its own called {id}: a rule for it never runs.");

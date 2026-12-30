@@ -86,7 +86,9 @@ public static class ModFileChanges
                 case ModFileKind.Quest when now?.Kind != ModFileKind.Quest:
                     return $"Forge reads your own quests only from {mod}{ModFiles.Quests}/<name>.json, {OwnTalkUsers.NameRule}, so an export leaves this one out.";
                 case ModFileKind.Shop when now?.Kind != ModFileKind.Shop || now.Name != was.Name:
-                    return $"The changes of a shop are named for it, so the shop {was.Name} is as in the game now.";
+                    return Shops.Split(was.Name) is { Owner.Length: > 0 } split
+                        ? $"The file of a shop is named for it, so the shopkeepers you added to {split.Owner} have the goods of the game's shop {split.List} now."
+                        : $"The changes of a shop are named for it, so the shop {was.Name} is as in the game now.";
                 case ModFileKind.Item when now?.Kind != ModFileKind.Item:
                     return $"Forge reads your own items only from {OwnItems.Folder}/<name>/{OwnItems.File}, {OwnTalkUsers.NameRule}, so an export leaves this one out.";
                 case ModFileKind.Character when now?.Kind != ModFileKind.Character:
@@ -156,6 +158,8 @@ public static class ModFileChanges
             project => Cutscenes.Read(project).Scenes.Count > 0 && Cutscenes.Refresh(project, needed: true)),
         new(TriggerAreas.Generated, "maps' trigger areas", "take the areas out of the maps",
             project => TriggerAreas.Read(project).Count > 0 && TriggerAreas.Refresh(project, needed: true)),
+        new(OwnScreens.Generated, "screens", "delete the scenes in ui",
+            project => OwnScreens.Read(project).Count > 0 && OwnScreens.Refresh(project, needed: true)),
         new(OwnTalks.Generated, "conversations", "delete the files in mod/talks",
             project => OwnTalks.Ids(project).Count > 0 && OwnTalkScript.Refresh(project, needed: true)),
         new(OwnQuests.Generated, "quests", "delete the files in mod/quests",

@@ -13,7 +13,7 @@ Longshot's game compiles `.ts` files itself when it loads them, with no build st
   There is no completion and no type check in the editor itself.
 - **Permissions:** the boxes under **Asks the player to allow**, on the left while a script is open, are what the exported mod asks the player to allow (kept in `mod/.scripts.json`, which is not exported).
   A template ticks its own.
-  Scripts Forge writes itself end in `.generated.ts` (Blocks, cutscenes, trigger areas, [flags kept in the save](flags.md)): change what they are made from, not the file.
+  Scripts Forge writes itself end in `.generated.ts` or `.generated.tsx` (Blocks, cutscenes, [screens of your own](your-own-screens.md), trigger areas, [flags kept in the save](flags.md)): change what they are made from, not the file.
   **Add what the code needs** ticks those the imports and calls point to: a guess from the text.
   The export writes `entry`, `api`, `runtime` and `permissions` into the manifest it makes, and `multiplayer = "all"` when a permission needs it (`state.write`, `items.grant`, `content.add`, `actors.spawn`, `actors.remove`: Longshot refuses these as a "local" mod).
   A `mod.toml` of your own in `mod/` is used instead, and then the boxes are not written.
@@ -39,5 +39,5 @@ Longshot's game compiles `.ts` files itself when it loads them, with no build st
   It runs after you stop typing.
   Type checking with `tsgo` (`mod check --types`) is not run.
 
-Code: `Forge.Project/ModScripts.cs` (files, templates, permissions), `ScriptCheck.cs`, `ModOverlay.cs` and `LongshotManifest.cs` (the manifest); addon `ScriptsWorkspace.cs` and `BuilderSetting.cs`, and for Blocks `Forge.Project/Blocks.cs` with its `Blocks.*.cs`, `BlockFunctions.cs` (functions, copies, imports), `BlockInputs.cs` (their inputs) and `BlockLibrary.cs`, and `BlocksPanel.cs` with its `BlocksPanel.*.cs`, `BlocksData.cs` and `BlocksPalette.cs` beside them.
+Code: `Forge.Project/ModScripts.cs` (files, templates, permissions), `ScriptCheck.cs`, `ModOverlay.cs` and `LongshotManifest.cs` (the manifest); addon `ScriptsWorkspace.cs` and `BuilderSetting.cs`, and for Blocks `Forge.Project/Blocks.cs` with its `Blocks.*.cs`, `BlockFunctions.cs` (functions, copies, imports), `BlockInputs.cs` (their inputs), `BlockLists.cs` (several names in one box, inputs that are lists) and `BlockLibrary.cs`, and `BlocksPanel.cs` with its `BlocksPanel.*.cs`, `NameList.cs` (a box for each name), `BlocksData.cs` and `BlocksPalette.cs` beside them.
 Tests: `ModScriptsTests.cs` (which also runs Longshot's real check over every template when its program is on this PC) and `ScriptsWorkspaceTests.cs` (a headless editor makes, edits and deletes scripts).

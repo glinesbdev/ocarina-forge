@@ -61,7 +61,7 @@ public static partial class Blocks
     static BlockRow Fill(BlockRow row) => row with
     {
         And = row.And ?? [], Then = row.Then ?? [],
-        Inputs = row.Inputs?.Where(input => input is not null).Select(input => new BlockInput(input.Name ?? "", input.Value ?? "")).ToList(),
+        Inputs = row.Inputs?.Where(input => input is not null).Select(input => new BlockInput(input.Name ?? "", input.Value ?? "", input.List is { Length: > 0 } list ? list : null)).ToList(),
     };
 
     /// <summary>
@@ -188,10 +188,11 @@ public static partial class Blocks
                 ModScripts.Create(projectDir, template, Generated);
             }
             // (a script it imports that is not there would stop the whole mod)
-            if (code.Text.Contains($"\"./{Cutscenes.Generated}\"", StringComparison.Ordinal)) Cutscenes.Refresh(projectDir, needed: true);
+            if ((code.Text + code.Helpers).Contains($"\"./{Cutscenes.Generated}\"", StringComparison.Ordinal)) Cutscenes.Refresh(projectDir, needed: true);
             if (code.Text.Contains($"\"./{TriggerAreas.Generated}\"", StringComparison.Ordinal)) TriggerAreas.Refresh(projectDir, needed: true);
             if ((code.Text + code.Helpers).Contains($"\"./{OwnTalks.Generated}\"", StringComparison.Ordinal)) OwnTalkScript.Refresh(projectDir, needed: true);
             if (code.Text.Contains($"\"./{OwnQuests.Generated}\"", StringComparison.Ordinal)) OwnQuestScript.Refresh(projectDir, needed: true);
+            if ((code.Text + code.Helpers).Contains($"\"./{OwnScreens.Generated}\"", StringComparison.Ordinal)) OwnScreens.Refresh(projectDir, needed: true);
             if (code.Helpers.Contains($"\"./{KeptFlags.Generated}\"", StringComparison.Ordinal)) KeptFlags.Refresh(projectDir);
             message = $"Saved. The code is {ModScripts.Folder}/{Generated}, which {System.IO.Path.GetFileName(ModScripts.Entry)} imports.";
         }

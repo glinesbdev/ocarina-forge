@@ -151,6 +151,7 @@ public partial class OcarinaPlugin : EditorPlugin
             EditorInterface.Singleton.GetEditorMainScreen().AddChild(_forge);
             StartFiles(projectDir);
             StartMaps();
+            StartScreens();
             StartExport(projectDir);
             Callable.From(EnableCharacterTab).CallDeferred();
             Callable.From(EnableCutscenesTab).CallDeferred();
@@ -414,6 +415,7 @@ public partial class OcarinaPlugin : EditorPlugin
         _forge = null;
         SceneChanged -= ShowClips;
         StopFiles(rebuild);
+        StopScreens();
         StopMaps();
         StopExport(rebuild);
         if (!rebuild) EditorFeatures.Release();

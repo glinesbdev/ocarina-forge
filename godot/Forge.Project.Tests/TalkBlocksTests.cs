@@ -20,11 +20,11 @@ public sealed class TalkBlocksTests : IDisposable
     [
         When("flag", "Ask", Say("asked"), Start("Lost"), Say("after Lost")),
         When("flag", "Chain", Start("Lost"), new BlockAction("wait", Number: "0.1"), Start("Other"), Say("after both")),
-        When("talk-begins", "", Say("{talk} begins, {talking} open")),
-        When("talk-ends", "Lost", Say("Lost ends, then {cutscene}")),
-        When("talk-ends", "", Say("Other ends")) with { And = [new("event.talk", "", "eq", "Other")] },
-        When("flag", "Look", Say("Lost is open")) with { And = [new("talk", "", "eq", "Lost")] },
-        When("flag", "Look", Say("none is open")) with { And = [new("talk", "", "eq", "none")] },
+        When("talk-begins", "", Say("{talk:name} begins, {talk:open} open")),
+        When("talk-ends", "Lost", Say("Lost ends, then {cutscene:name}")),
+        When("talk-ends", "", Say("Other ends")) with { And = [new("talk:name", "", "eq", "Other")] },
+        When("flag", "Look", Say("Lost is open")) with { And = [new("talk:open", "", "eq", "Lost")] },
+        When("flag", "Look", Say("none is open")) with { And = [new("talk:open", "", "eq", "none")] },
     ];
 
     void Talk(string id, params string[] maps)
@@ -41,12 +41,12 @@ public sealed class TalkBlocksTests : IDisposable
         string Only(BlockRow row) => Assert.Single(Blocks.ProblemsOf(row));
         Assert.Equal("When the conversation Lost ends, start the conversation Other", Words(When("talk-ends", "Lost", Start("Other"))));
         Assert.Equal("When a conversation begins, if the conversation open is not Lost, write to the log",
-            Words(When("talk-begins", "", Say("x")) with { And = [new("talk", "", "ne", "Lost")] }));
+            Words(When("talk-begins", "", Say("x")) with { And = [new("talk:open", "", "ne", "Lost")] }));
         Assert.All(OneOfEach(), row => { Assert.Empty(Blocks.ProblemsOf(row)); Assert.Equal(RowBadge.Preview, Blocks.BadgeOf(row)); });
         Assert.Contains("Name the conversation", Only(When("saved", "", Start(""))));
         Assert.Contains("letters and digits", Only(When("saved", "", Start("lost sword"))));
         Assert.Contains("letters and digits", Only(When("talk-ends", "lost sword", Say("x"))));
-        Assert.Contains("name the conversation, or none", Only(When("saved", "", Say("x")) with { And = [new("talk", "", "eq", "")] }));
+        Assert.Contains("name the conversation, or none", Only(When("saved", "", Say("x")) with { And = [new("talk:open", "", "eq", "")] }));
     }
 
     [Fact]
@@ -81,11 +81,11 @@ public sealed class TalkBlocksTests : IDisposable
         List<string> Notes(BlockRow row, params BlockRow[] others) => Blocks.TalkNotes(row, [row, .. others], () => BlockTalk.Of(Project));
         string Note(BlockRow row, params BlockRow[] others) => Assert.Single(Notes(row, others));
         BlockRow If(BlockRow row, params BlockCondition[] and) => row with { And = [.. and] };
-        static BlockCondition Map(string op, string map) => new("map", "", op, map);
+        static BlockCondition Map(string op, string map) => new("map:file", "", op, map);
 
         Assert.Contains("no conversation called None", Note(When("saved", "", Start("None"))));
         Assert.Contains("no conversation called None, so this rule never runs", Note(When("talk-ends", "None", Say("x"))));
-        Assert.Contains("no conversation called None, so it is never open", Note(If(When("saved", "", Say("x")), new BlockCondition("talk", "", "eq", "None"))));
+        Assert.Contains("no conversation called None, so it is never open", Note(If(When("saved", "", Say("x")), new BlockCondition("talk:open", "", "eq", "None"))));
         Assert.Contains("Half is not finished, so it does not start", Note(When("saved", "", Start("Half"))));
         Assert.Contains("\"Can start by itself in\" in the Forge tab", Note(When("saved", "", Start("Quiet"))));
         // One that only has to be heard needs no map.
@@ -97,7 +97,7 @@ public sealed class TalkBlocksTests : IDisposable
         Assert.Contains("this rule never runs there", Note(If(When("saved", "", Start("Lost")), Map("ne", "test-field"), Map("ne", "second-field"))));
         Assert.Contains("this rule never runs there", Note(If(When("saved", "", Start("Lost")), BlockCondition.Of("any", Map("eq", "a"), Map("eq", "b")))));
         Assert.Empty(Notes(If(When("saved", "", Start("Lost")), Map("ne", "test-field"))));
-        Assert.Empty(Notes(If(When("saved", "", Start("Lost")), BlockCondition.Of("any", Map("eq", "other-field"), new BlockCondition("rupees", "", "gt", "1")))));
+        Assert.Empty(Notes(If(When("saved", "", Start("Lost")), BlockCondition.Of("any", Map("eq", "other-field"), new BlockCondition("link:rupees", "", "gt", "1")))));
         Assert.Empty(Notes(When("map", "other-field", new BlockAction("travel", Name: "test-field"), Start("Lost"))));
         // The name a function is given is checked with the rule that gives it.
         var function = Blocks.NewFunction("tell") with { Inputs = [new BlockInput("which", "")], Then = [Start("{which}")] };
@@ -116,7 +116,7 @@ public sealed class TalkBlocksTests : IDisposable
         var rows = new List<BlockRow>
         {
             function,
-            When("talk-begins", "Lost", Say("Lost")) with { And = [BlockCondition.Of("any", new("talk", "", "eq", "Lost"), new("event.talk", "", "ne", "Lost"), new("map", "", "eq", "Lost"))] },
+            When("talk-begins", "Lost", Say("Lost")) with { And = [BlockCondition.Of("any", new("talk:open", "", "eq", "Lost"), new("talk:name", "", "ne", "Lost"), new("map:file", "", "eq", "Lost"))] },
             When("map", "Lost", Start("Lost"), new BlockAction("cutscene", Name: "Lost"), new BlockAction("run", Name: "tell", Inputs: new() { ["which"] = "Lost", ["other"] = "Lost" })),
         };
         Blocks.Save(Project, rows, [Blocks.NewRule() with { Then = [Start("Lost")] }]);
@@ -132,7 +132,7 @@ public sealed class TalkBlocksTests : IDisposable
         Assert.Equal("Found", kept.AllRules[0].AllThen[0].Name);
         Assert.Null(Blocks.RenameTalks(Project, new Dictionary<string, string> { ["Lost"] = "Other" }));
         // A conversation can be called none; the condition's none is that none is open.
-        Blocks.Save(Project, [When("talk-ends", "none", Say("x")) with { And = [new("talk", "", "eq", "none")] }]);
+        Blocks.Save(Project, [When("talk-ends", "none", Say("x")) with { And = [new("talk:open", "", "eq", "none")] }]);
         Blocks.RenameTalks(Project, new Dictionary<string, string> { ["none"] = "Some" });
         var row = Assert.Single(Blocks.Read(Project).Rows);
         Assert.Equal(("Some", "none"), (row.When.Arg, row.And[0].Value));

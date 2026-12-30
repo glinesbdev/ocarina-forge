@@ -19,7 +19,10 @@ public sealed record ExportOptions(string Id, string Name, string Version, bool 
         FilesKey = "maps/use_game_files_where_patches_cannot";
 
     /// <summary>The name in the mod's manifest.</summary>
-    public string ShownName => Name.Trim() is { Length: > 0 } name ? name : Id.Split('/')[^1].Replace('-', ' ');
+    public string ShownName => Name.Trim() is { Length: > 0 } name ? name : Words(Id);
+
+    /// <summary>A mod's ID as a name: <c>my map mod</c> for <c>local/my-map-mod</c>.</summary>
+    internal static string Words(string id) => id.Split('/')[^1].Replace('-', ' ');
 
     /// <summary>
     /// What the project is exported with. The project's preset has the say; without one, what <c>.ocarina/project.json</c>
@@ -35,6 +38,9 @@ public sealed record ExportOptions(string Id, string Name, string Version, bool 
     /// <summary>The ID an export gives the mod: the author's own, the preset's, or one made of the project's folder.</summary>
     public static string ModId(string projectDir) => OwnId(projectDir)
         ?? (ExportPreset.Read(projectDir)?.Id is { } id && LongshotPackage.ValidId(id) ? id : LongshotPackage.DefaultId(projectDir));
+
+    /// <summary>What the player reads as the mod's name: that of the author's own <c>mod/mod.toml</c>, else the preset's.</summary>
+    public static string ModName(string projectDir) => OwnManifest.Of(projectDir)?.Name ?? Of(projectDir).ShownName;
 
     public ExportOptions WithOwn(string projectDir) => OwnId(projectDir) is { } id ? this with { Id = id } : this;
 

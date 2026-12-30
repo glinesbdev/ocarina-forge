@@ -15,7 +15,8 @@ public static class OwnActorMaker
     /// it. Returns its id.
     /// </summary>
     /// <param name="name">The name its author gives it, which its id is made of, and which the player reads where the game shows one.</param>
-    public static string Make(string project, DumpFolder dump, string from, string name)
+    /// <param name="shop">The shop whose changes it begins with (<see cref="Shops"/>), for one made from a shopkeeper.</param>
+    public static string Make(string project, DumpFolder dump, string from, string name, string? shop = null)
     {
         var facts = OwnActorFacter.Read(dump, from);
         if (facts.Problem is { } problem) throw new InvalidOperationException($"No actor can be made from it: {problem}.");
@@ -28,6 +29,7 @@ public static class OwnActorMaker
             body.Owner = root;
             OwnActors.Set(project, id, OwnActors.From, from);
             if (facts.Named is not null && name.Trim() is var shown && shown != facts.Name) OwnActors.Set(project, id, OwnActors.Name, shown);
+            if (shop is not null && OwnShops.Like(dump, from) is { } kept) Shops.Copy(project, Shops.Shared(project, shop) ? kept.Id : shop, Shops.OfActor(id, kept.Id));
             string scene = OwnActors.Scene(id);
             RunJournal.Writing(OwnActors.Disk(project, id, id + ".tscn"));
             using var packed = new PackedScene();
@@ -173,11 +175,13 @@ internal partial class OwnActorDialog : ConfirmationDialog
     DumpFolder? _dump;
     EditorUndoRedoManager? _undo;
     Node3D? _placed;
+    string? _shop;
 
     /// <param name="placed">The placed actor it is asked for, which can become the new one.</param>
-    public static void Open(string from, DumpFolder dump, EditorUndoRedoManager? undo, Node3D? placed = null)
+    /// <param name="shop">The shop that one keeps, if it does.</param>
+    public static void Open(string from, DumpFolder dump, EditorUndoRedoManager? undo, Node3D? placed = null, string? shop = null)
     {
-        var dialog = new OwnActorDialog { _from = from, _dump = dump, _undo = undo, _placed = placed };
+        var dialog = new OwnActorDialog { _from = from, _dump = dump, _undo = undo, _placed = placed, _shop = shop };
         EditorInterface.Singleton.GetBaseControl().AddChild(dialog);
         dialog.PopupCentered(new Vector2I(ForgeUi.Px(460), 0));
     }
@@ -234,7 +238,7 @@ internal partial class OwnActorDialog : ConfirmationDialog
     {
         try
         {
-            string id = OwnActorMaker.Make(Project, _dump!, _from, _name.Text);
+            string id = OwnActorMaker.Make(Project, _dump!, _from, _name.Text, _shop);
             string scene = OwnActors.Scene(id);
             var files = EditorInterface.Singleton.GetResourceFilesystem();
             files.Scan();

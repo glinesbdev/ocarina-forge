@@ -19,12 +19,13 @@
 - [features/assets-and-props.md](features/assets-and-props.md): The model catalog, the asset library and your own props.
 - [features/your-own-actors.md](features/your-own-actors.md): Characters, enemies and objects of your own, made from the game's.
 - [features/your-own-items.md](features/your-own-items.md): Items of your own, made from the game's, and where Link gets them.
-- [features/shops.md](features/shops.md): What the game's shops sell, prices and stock.
+- [features/shops.md](features/shops.md): What the game's shops sell, prices and stock, and shops of your own.
 - [features/actor-parameters-links-rails.md](features/actor-parameters-links-rails.md): What the Inspector shows of a placed actor: contents, parameters, links, rails and walking them.
 - [features/flags.md](features/flags.md): New flags, and which flag shows an actor.
 - [features/conversations-and-dialog.md](features/conversations-and-dialog.md): Changing the game's conversations in the Forge tab.
 - [features/your-own-conversations.md](features/your-own-conversations.md): Conversations of your own, with choices, for any character.
 - [features/your-own-quests.md](features/your-own-quests.md): Quests of your own in the quest log, and where a new game starts.
+- [features/your-own-screens.md](features/your-own-screens.md): Screens of your own, laid out with Godot's UI nodes: the HUD, windows, menu pages and labels.
 - [features/game-texts.md](features/game-texts.md): Game text, locale files, and changing the game's texts in the Forge tab.
 - [features/event-scripts-and-play.md](features/event-scripts-and-play.md): Event scripts in C# and playing a conversation.
 - [features/scripts.md](features/scripts.md): Scripts in the Forge tab, their check and their permissions.
@@ -43,6 +44,7 @@
 
 - [formats/byml-and-archives.md](formats/byml-and-archives.md): Where files live, BYML, Zstd, SARC and the resource size table.
 - [formats/texts-and-ui.md](formats/texts-and-ui.md): Message files, UI layouts and numbers in a text.
+- [formats/fonts.md](formats/fonts.md): The game's fonts and what they are for.
 - [formats/longshot-patches-and-manifest.md](formats/longshot-patches-and-manifest.md): Longshot's patches, manifest and permissions.
 - [formats/placements-and-rails.md](formats/placements-and-rails.md): Placement files, links, rails, actors and load layers.
 - [formats/actors-and-parameters.md](formats/actors-and-parameters.md): Actor gameplay parameters and colour variations.

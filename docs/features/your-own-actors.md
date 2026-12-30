@@ -32,6 +32,7 @@ An own actor is a folder in your project: `actors/<id>/<id>.tscn`, the scene, an
 - Rename the folder to rename the actor's id: letters and digits, a letter first, 24 at most.
   Its scene is renamed with it, and its placements in every map go along.
   Your [blocks](blocks-triggers-and-actions.md) say the new id in every box that holds the actor.
+  A [label of your own](your-own-screens.md) over it stays over it.
   Your scripts and content files stay as they are: Forge names those that still say the old id, for you to change.
   A name that is no id is asked about: rename it to one that is, or keep the folder, which is then not in your mod.
 - Duplicate the folder to have a second one like it.
@@ -57,6 +58,7 @@ A row is there only when the actor it is made from has a value for it that a cop
 | **Pictures** | A PNG of yours for each colour picture of its model, and **Paint over the game's picture** |
 | **Holds** | **Right hand** and **Left hand**, for characters whose model has them |
 | **Conversation** | **Says**: a conversation of your mod, in place of all it says in the game |
+| **Shop** and **Goods** | For one made from a shopkeeper: [what it sells](shops.md#shops-of-your-own), apart from the game's shops |
 
 - **Name** is there for characters and enemies whose name the player can read, and is the same in every language.
 - **Health** and **Attack power** are there for those that have them in the game.
@@ -108,7 +110,7 @@ What happens after one is defeated is as with the game's: [no setting of a place
 }
 ```
 
-Other keys: `talk`, `range`, `right` and `left` (what it holds), and `look.skin` with a picture's file by its texture.
+Other keys: `talk`, `range`, `right` and `left` (what it holds), `goods` ([a shop's](shops.md#files-and-code)), and `look.skin` with a picture's file by its texture.
 
 Code: `Forge.Project/OwnActors.cs` (the folder and its file), `OwnActorFacts.cs` (what a game's actor has to change), `OwnActorEdits.cs`, `OwnActorExport.cs`, `OwnActorPlaces.cs` (who places it); add-on `OwnActorMaker.cs`, `OwnActorInspector.cs`, `OwnActorFiles.cs`.
 Tests: `OwnActorExportTests.cs`, `OwnActorPlacesTests.cs` and, with Godot, `OwnActorEditorTests.cs`.

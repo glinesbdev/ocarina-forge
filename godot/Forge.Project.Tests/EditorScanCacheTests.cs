@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using OcarinaForge.Import;
 using Xunit;
 
@@ -90,8 +91,16 @@ public sealed class EditorScanCacheTests : IDisposable
         await GodotRun.Passes(project, "--import");
         var read = Lines(cache);
         foreach (var (path, line) in noted) Assert.Equal(read[path], line);
-        Assert.Equal(read, used);
+        // (a file at a time, so that a failure names it)
+        Assert.Equal(read.Keys.Order(StringComparer.Ordinal), used.Keys.Order(StringComparer.Ordinal));
+        foreach (var (path, line) in read) Assert.Equal(WithoutIcon(line), WithoutIcon(used[path]));
     }
+
+    /// <summary>
+    /// A script's line without the icon its class names. On a busy computer Godot's first start leaves the icons of all
+    /// scripts out now and then, as often without Forge's list as with it (14 and 15 of 150 starts), and the next start adds them.
+    /// </summary>
+    static string WithoutIcon(string line) => Regex.Replace(line, @"(?<=::GDScript::.*<>)res://[^<]*\.svg(?=<>)", "");
 
     static Dictionary<string, string> Lines(string cache)
     {

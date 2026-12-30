@@ -9,6 +9,26 @@ What was seen in the game says so.
 An item in no square is in the save but not shown.
 `Item_Boomerang`'s row has no prices.
 
+**Which item a square shows** (read from the code of nightly-1947's game, 2026-12-27) is the first `Actor` that Link has and that his age may use, `IsUsableAdult` or `IsUsableChild`; one that is not written is off.
+With none it is the first, which is then not shown as he has not got it.
+The + menu's pages and Quick Select Items ask the same function, for `CollectArray` too.
+
+- A square with `IsChangeActorEquipState` is another matter: in `ItemArray` those of the normal, fire, ice and light arrow.
+  There the game takes the first or the second `Actor` by what is on the bow's button, and never looks at a third, so what a mod adds to it is not shown at any age.
+- Quick Select Items leaves out what `AssignableItem` says is the bow or an arrow (`Bow`, `FireArrow`, `IceArrow`, `LightArrow`) unless Link has the game's own one of that value.
+  A copy of an arrow has the same value, so in a square of its own it is not shown before he has the game's.
+
+A copy of the light arrow that young Link bought was not in the arrow's square, and was in Din's Fire's with its own icon, name and description (both seen 2026-12-27).
+The rest is read from the code only.
+
+**A page of a mod's own** is a script's (`createPausePage` of `longshot/ui`), so nothing above decides what it shows.
+What the game lets Link hold is still asked of the game: `nativeItemEligible` of `longshot/items` goes by the rules of Quick Select Items, and `selectNativeItem` puts it in his hand, in play only.
+Both read from Longshot's source (nightly-1947) and tried in its test game.
+
+**The model at the right of the page** is the one `PouchActorShort` of the entry names, such as `Pouch_DinFire`.
+Longshot's `slot` copies the entry of the item whose square it is, so the model is that item's.
+With `slot: { id }` it copies the one of the item yours is made from.
+
 **What it gives** is `PouchActor` in its `PouchContent` component.
 Only some items name themselves there, the boomerang among them: a copy that keeps it gives the game's item.
 What is counted names its bag there too, `SmallBagActor`, and the bag's row says how many fit, `AfterExpansionMaxNum`.
@@ -59,5 +79,12 @@ What stands on the shelf is that placement's actor, and what is bought is the li
 **What Link has already** the shop does not sell him again when it is a thing he does not count: it says that he has no room for it (a mod's copy of `Item_Boomerang`, seen 2026-12-27).
 
 **In the save**, `Shop_SoldNum.<shopkeeper>.<number>` counts what was bought of each shelf.
-It stays when the goods are others, so with a stock, what is put in the place of something Link bought can be sold out from the start.
+The shopkeeper there is the actor, not the list of goods: the Kokiri one for a child and for an adult have one list and a count each.
+Every placement of that actor, in any map, has the same count (a copy of the Kokiri shop in a new map, seen 2026-12-27).
+In `GameDataList` the struct `Shop_SoldNum` has a member for each of 13 shopkeepers, named as the actor, whose value is a struct of its own, `Shop_SoldNum.<shopkeeper>`.
+That one has eight members, `0` to `7`, each an `Int` (`ResetTypeValue` 2, `SaveFileIndex` 0).
+So a shopkeeper of a name of its own has no count unless a mod adds one.
+Longshot's flag op `item` does: with the game's shopkeeper as `from`, `Shop_SoldNum` gets a member of the new name with eight counters like the game's (tried on the game's own file, outside the game, for all 13).
+The game then counts for that shopkeeper, apart from the one it is made from (a copy of the Kokiri one, seen 2026-12-27; not looked at after a load).
+The count stays when the goods are others, so with a stock, what is put in the place of something Link bought can be sold out from the start.
 That it is compared with `StockNum` is how the numbers read, and was not looked for in the game's code.

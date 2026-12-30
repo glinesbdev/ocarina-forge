@@ -7,48 +7,95 @@ using OcarinaForge.Project;
 namespace OcarinaForge.Generated;
 
 /// <summary>
-/// The rows of one of the game's shops in the Inspector: what is on each shelf, what it costs and how many there are. The same
-/// on a shopkeeper placed in a map, on what stands on its shelves and on the shop's file (<see cref="Shops"/>).
+/// The rows of a shop in the Inspector: what is on each shelf, what it costs and how many there are. The same on a shopkeeper
+/// placed in a map, on what stands on its shelves, on an actor of the author's own that keeps a shop and on the shop's file
+/// (<see cref="Shops"/>).
 /// </summary>
 internal static class ShopRows
 {
-    const string Shop = "Shop", Sale = "Goods of the game's shops";
+    const string Shop = "Shop", Sale = "Goods of the game's shops", ItsOwn = "Its own";
 
+    /// <param name="shop">The game's shop it is, or begins as.</param>
+    /// <param name="id">The shop (<see cref="Shops"/>).</param>
     /// <param name="only">The number of the goods to show, or null for all.</param>
     /// <exception cref="InvalidDataException">The shop's file cannot be read.</exception>
-    public static IEnumerable<InspectorField> Of(DumpFolder dump, string project, ShopFacts shop, EditorUndoRedoManager? undo, int? only)
+    public static IEnumerable<InspectorField> Of(DumpFolder dump, string project, ShopFacts shop, string id, EditorUndoRedoManager? undo, int? only)
     {
-        var fields = new List<InspectorField>
+        var fields = new List<InspectorField>();
+        bool shared = false;
+        if (Shops.Split(id).Owner is { Length: > 0 } map && Shops.ActorOf(id) is null)
         {
-            InspectorField.Fixed(Shop, "list", "Goods of", shop.Id, "The game's list of what this shop sells. Your changes are in " + Shops.Shown(shop.Id) + "."),
-        };
+            string file = id;
+            shared = Shops.Shared(project, file);
+            void Share(bool with) => Step(undo, $"Change shop: {file}", [file], () => Shops.Share(project, file, with));
+            fields.Add(new InspectorField(Shop, "whose", "Shop", $"{ItsOwn}: the shopkeepers you add to {map} have goods, prices and a stock of their own. "
+                + $"{ShopExport.SharedChoice}: they sell what that sells, and what is sold out there is sold out here.")
+            {
+                Choices = [("", [ItsOwn, ShopExport.SharedChoice])],
+                Get = () => shared ? ShopExport.SharedChoice : ItsOwn,
+                Set = value => Share(value.AsString() == ShopExport.SharedChoice),
+                Revert = () => Share(false),
+                Changed = () => shared,
+            });
+            if (shared) id = shop.Id;
+        }
+        fields.Add(InspectorField.Fixed(Shop, "list", Shops.IsGames(id) ? "Goods of" : "Begins as", shop.Id, "The game's list of what this shop sells. Your changes are in " + Shops.Shown(id) + "."));
         if (shop.Problem is { } problem)
         {
             fields.Add(Note(Shop, "problem", $"It cannot be changed: {problem}."));
             return fields;
         }
         var unread = new List<string>();
-        var changes = Shops.Read(project, shop.Id, unread);
+        var changes = Shops.Read(project, id, unread);
         for (int at = 0; at < unread.Count; at++) fields.Add(Note(Shop, $"unread_{at}", unread[at], warning: true));
-        fields.Add(Note(Shop, "shared", $"What is sold is the shop's, not this placement's: a change is in every map where the shop is. It has {shop.Goods.Count} goods, "
-            + "as many as shelves, numbered from 0 as the game does. The 3D view shows the game's."));
-        fields.Add(Note(Shop, "save", "How many of each shelf Link bought stays in his save. What he bought there before can be sold out."));
-        foreach (string other in ShopFacter.Variants(dump, shop))
-            fields.Add(new InspectorField(Shop, "copy_" + other, $"Same changes in {other}", "The game has another list for this shop at another point of the story. "
-                + "This gives that one the changes made here, in place of its own.")
+        string count = $"It has {shop.Goods.Count} goods, as many as shelves, numbered from 0 as the game does. The 3D view shows the game's.";
+        if (Shops.IsGames(id))
+        {
+            fields.Add(Note(Shop, "shared", $"What is sold is the shop's, not this placement's: a change is in every map where the game has this shop. {count}"));
+            fields.Add(Note(Shop, "save", "How many of each shelf Link bought stays in his save. What he bought there before can be sold out."));
+        }
+        else AddOwn(fields, project, shop, id, undo, count);
+        // (an own actor is one keeper, at every point of the story)
+        if (Shops.ActorOf(id) is null)
+            foreach (string other in ShopFacter.Variants(dump, shop))
             {
-                Press = _ => ModFileWatch.Step(undo, $"Change goods: {other}", Path(other), () => Shops.Copy(project, shop.Id, other)),
-            });
+                string to = Shops.IsGames(id) ? other : Shops.OfMap(Shops.Split(id).Owner, other);
+                fields.Add(new InspectorField(Shop, "copy_" + other, $"Same changes in {other}", "The game has another list for this shop at another point of the story. "
+                    + "This gives that one the changes made here, in place of its own.")
+                {
+                    Press = _ => Step(undo, $"Change goods: {to}", [to], () => Shops.Copy(project, id, to)),
+                });
+            }
         foreach (var good in shop.Goods.Where(good => only is null || good.Number == only))
-            Add(fields, dump, project, shop, good, changes, undo);
+            Add(fields, dump, project, id, good, changes, undo);
         foreach (int number in changes.Keys.Where(number => number >= shop.Goods.Count))
             fields.Add(Note(Shop, $"none_{number}", $"Number {number} of the file is left out: the shop has no such shelf.", warning: true));
         return fields;
     }
 
-    static string Path(string shop) => $"{ModOverlay.Folder}/{Shops.Folder}/{shop}.json";
+    /// <summary>What there is to say of a shop of the author's own, and the way to have the changes of the game's shop in it only.</summary>
+    static void AddOwn(List<InspectorField> fields, string project, ShopFacts shop, string id, EditorUndoRedoManager? undo, string count)
+    {
+        string whose = Shops.ActorOf(id) is { } actor ? $"every {actor} you place" : $"the shopkeepers you add to {Shops.Split(id).Owner}";
+        fields.Add(Note(Shop, "own", $"A shop of its own, for {whose}: a change here is not in the game's shops. {count}"));
+        fields.Add(Note(Shop, "save", "How many of each shelf Link bought is counted for this shop alone, and stays in his save. Longshot keeps the saves of a mod with such a shop in a folder of their own."));
+        int games = Shops.Read(project, shop.Id, []).Count;
+        if (games == 0) return;
+        bool apart = Shops.Source(project, id) == id;
+        if (!apart) fields.Add(Note(Shop, "begins", $"It has what you changed in the game's shop {shop.Id}, until you change something here."));
+        fields.Add(new InspectorField(Shop, "keep", apart ? "Undo your changes of the game's shop" : "Keep the changes here only",
+            $"The game's shop {shop.Id} is as in the game again, in every map. This shop keeps what it sells now. Another shop of yours that still had the changes of the game's does not have them any more.")
+        {
+            Press = _ => Step(undo, $"Keep the changes only: {id}", [id, shop.Id], () => Shops.Keep(project, id)),
+        });
+    }
 
-    static void Add(List<InspectorField> fields, DumpFolder dump, string project, ShopFacts shop, ShopGoods was, SortedDictionary<int, ShopChange> changes, EditorUndoRedoManager? undo)
+    /// <summary>Changes shops as one step to undo.</summary>
+    static void Step(EditorUndoRedoManager? undo, string action, string[] shops, Action change) => ModFileWatch.Step(undo, action,
+        [.. shops.Where(shop => Shops.ActorOf(shop) is null).Select(Shops.Shown)], change,
+        shops.Select(Shops.ActorOf).FirstOrDefault(actor => actor is not null) is { } actor ? (actor, Shops.Goods) : null);
+
+    static void Add(List<InspectorField> fields, DumpFolder dump, string project, string id, ShopGoods was, SortedDictionary<int, ShopChange> changes, EditorUndoRedoManager? undo)
     {
         string section = $"Goods {was.Number}", usual = $"As in the game ({was.Offer})";
         var now = changes.GetValueOrDefault(was.Number, ShopChange.None);
@@ -132,7 +179,7 @@ internal static class ShopRows
         void Stock(int count) => Set("Change stock", Shops.Stock, count == was.Stock ? null : count);
 
         void Set(string action, string key, JsonNode? value) =>
-            ModFileWatch.Step(undo, $"{action}: {shop.Id} {was.Number}", Path(shop.Id), () => Shops.Set(project, shop.Id, was.Number, key, value));
+            Step(undo, $"{action}: {id} {was.Number}", [id], () => Shops.Set(project, id, was.Number, key, value));
     }
 
     static InspectorField Note(string section, string name, string text, bool warning = false) => new(section, name, "", "") { Note = text, Warning = warning };
@@ -145,8 +192,9 @@ public partial class ShopSettings : FileSettings
     private protected override IEnumerable<InspectorField> Rows()
     {
         if (Dump is null) return [Note("Shop", "dump", "The game dump cannot be read, so its goods are not shown.", warning: true)];
-        if (ShopFacter.Find(Dump, File.Name) is not { } shop) return [Note("Shop", "problem", $"The game has no shop called {File.Name}, so an export leaves it out.", warning: true)];
-        var fields = ShopRows.Of(Dump, Project, shop, UndoRedo, null).ToList();
+        string list = Shops.Split(File.Name).List;
+        if (ShopFacter.Find(Dump, list) is not { } shop) return [Note("Shop", "problem", $"The game has no shop called {list}, so an export leaves it out.", warning: true)];
+        var fields = ShopRows.Of(Dump, Project, shop, File.Name, UndoRedo, null).ToList();
         foreach (string section in fields.Select(field => field.Section).Distinct().ToList()) AddRefused(fields, section);
         return fields;
     }
@@ -171,16 +219,37 @@ public partial class ActorSettings
     {
         if (_maps is null || _actors.Count != 1) return;
         var dump = _maps.Dump;
-        string keeper = First.Gyaml;
-        int? only = null;
-        if (keeper.StartsWith("Shop_", StringComparison.Ordinal))
+        if (First.Gyaml.StartsWith("Shop_", StringComparison.Ordinal))
         {
             if (First.Placement(First.Ages[0]) is not { } placement || ShopFacter.Shelves(dump).FirstOrDefault(shelf => shelf.Hash == placement.Hash && shelf.Bank == placement.Source) is not { } on) return;
-            (keeper, only) = (on.Keeper, on.Number);
+            if (ShopFacter.Of(dump, on.Keeper) is not { } shelved) return;
+            // (which shopkeeper has the shelf is told by the links, and those of a building are not in the scene)
+            if (First.New) fields.Add(Note("Shop", "shelf", $"Number {on.Number} of a shop you added. What it sells is on its shopkeeper: select that one."));
+            else AddShop(fields, shelved, shelved.Id, on.Number);
         }
-        if (ShopFacter.Of(dump, keeper) is not { } shop) return;
+        else if (ShopOf(First) is { } kept)
+        {
+            if (kept.Shop is { } shop) AddShop(fields, kept.Facts, shop, null);
+            else fields.Add(Note("Shop", "nowhere", "Where you place this in a map, the shopkeeper has a shop of its own there. Select it in the map to change what it sells."));
+        }
+    }
+
+    /// <summary>
+    /// The shop a placed shopkeeper has, or null for an actor that keeps none: the game's, or for one the author added, one of its
+    /// own (<see cref="OwnShops"/>). It has no name in a scene that is of no map.
+    /// </summary>
+    (ShopFacts Facts, string? Shop)? ShopOf(PlacedActor placed)
+    {
+        if (_maps is null || ShopFacter.Of(_maps.Dump, placed.Gyaml) is not { } facts) return null;
+        if (OwnShops.Like(_maps.Dump, placed.Gyaml) is null || placed is { Own: null, New: false }) return (facts, facts.Id);
+        return (facts, placed.Own is { } own ? Shops.OfActor(own.Id, facts.Id)
+            : ActorMaps.Name(Project, EditorInterface.Singleton.GetEditedSceneRoot()) is { } map ? Shops.OfMap(map, facts.Id) : null);
+    }
+
+    void AddShop(List<InspectorField> fields, ShopFacts shop, string id, int? only)
+    {
         var rows = new List<InspectorField>();
-        try { rows.AddRange(ShopRows.Of(dump, Project, shop, UndoRedo, only)); }
+        try { rows.AddRange(ShopRows.Of(_maps!.Dump, Project, shop, id, UndoRedo, only)); }
         catch (InvalidDataException ex) { rows.Add(Note("Shop", "problem", $"{ex.Message.TrimEnd('.')}. The shop is as in the game.", warning: true)); }
         foreach (string section in rows.Select(field => field.Section).Distinct().ToList()) AddRefused(rows, section);
         fields.AddRange(rows);

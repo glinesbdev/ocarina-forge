@@ -92,8 +92,12 @@ public sealed record ModFileSummary(IReadOnlyList<string> Lines, IReadOnlyList<s
                 if (item.Name.Length > 0) lines.Add($"The player reads its name as {item.Name}.");
                 break;
             case ModFileKind.Shop:
-                lines.Add($"Your changes to what the game's shop {file.Name} sells: {Count(Shops.Read(projectDir, file.Name, problems).Count, "of its goods", "of its goods")}. They are the shop's, so "
-                    + "every placement of its shopkeeper has them. You also find them on a shopkeeper placed in a map.");
+                var (map, list) = Shops.Split(file.Name);
+                string changed = Count(Shops.Read(projectDir, file.Name, problems).Count, "of its goods", "of its goods");
+                lines.Add(map.Length == 0 ? $"Your changes to what the game's shop {list} sells: {changed}. They are the shop's, so every placement of its shopkeeper in the game's maps has them. "
+                        + "A shopkeeper you add to a map has them too, until you change something in that shop. You also find them on a shopkeeper placed in a map."
+                    : Shops.Shared(projectDir, file.Name) ? $"The shopkeepers you added to {map} keep the game's shop {list}, with its goods and its stock."
+                    : $"The shop of the shopkeepers you added to {map}, which is apart from the game's shop {list}: {changed} are not the game's. You also find it on the shopkeeper in the map.");
                 break;
             case ModFileKind.Quest:
                 var quest = OwnQuests.Read(projectDir, file.Name);

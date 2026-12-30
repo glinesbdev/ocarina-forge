@@ -54,24 +54,26 @@ public static partial class Blocks
                 }
                 break;
             case "map":
-                if (arg.Length > 0 && !MapName.IsMatch(arg)) problems.Add("A map's name has letters, digits, _, . and - only (or leave it empty for any map).");
+                if (ListProblem(arg, MapName.IsMatch, "A map's name has letters, digits, _, . and - only (or leave it empty for any map).") is { } noMap) problems.Add(noMap);
                 break;
             case "item":
-                if (arg.Length > 0 && !ActorName.IsMatch(arg)) problems.Add("An item's name has letters, digits and _ only, such as Item_Bomb (or leave it empty for any item).");
+                if (ListProblem(arg, ActorName.IsMatch, "An item's name has letters, digits and _ only, such as Item_Bomb (or leave it empty for any item).") is { } noItem) problems.Add(noItem);
                 break;
             case "equipment":
                 if (IsOwn(arg, out _)) problems.Add(char.ToUpperInvariant(NoOwnWorn[0]) + NoOwnWorn[1..]);
                 else if (arg.Length > 0 && !TypeName.IsMatch(arg)) problems.Add("What he puts on has letters, digits and _ only, such as Weapon_Shield_Hylian (or leave it empty for any change).");
                 break;
-            case "enter" or "leave" or "after" or "every" or "time" or "song" or "saved" or "loaded" or "hearts" or "magic" or "rupees":
+            case "enter" or "leave" or "after" or "every" or "time" or "song" or "doing" or "saved" or "loaded" or "hearts" or "magic" or "rupees":
                 if (ArgProblem(row.When.Kind, arg) is { } wrong) problems.Add(wrong);
                 break;
             case "actor" or "animation":
                 // Every actor of the game would be hundreds a map: the rule names one actor file.
-                if (!ActorName.IsMatch(arg)) problems.Add("Name the actor's file, such as Enemy_Octorok (letters, digits and _).");
+                const string nameIt = "Name the actor's file, such as Enemy_Octorok (letters, digits and _).";
+                if ((NamesOf(arg).Count == 0 ? nameIt : ListProblem(arg, ActorName.IsMatch, nameIt)) is { } noActor) problems.Add(noActor);
                 break;
             case "hit" or "link-hit" or "blocks" or "link-blocks" or "died" or "lifted" or "thrown":
-                if (arg.Length > 0 && !ActorName.IsMatch(arg)) problems.Add("An actor's file has letters, digits and _ only, such as Enemy_Octorok (or leave it empty for every actor).");
+                if (WaitsForAll(row.When) && NamesOf(arg).Count == 0) problems.Add("Name the actors that all have to be defeated, or choose any of these.");
+                else if (ListProblem(arg, ActorName.IsMatch, "An actor's file has letters, digits and _ only, such as Enemy_Octorok (or leave it empty for every actor).") is { } noFile) problems.Add(noFile);
                 break;
             case "cutscene" or "moment":
                 if (arg.Length > 0 && !Cutscenes.IsName(arg)) problems.Add("A cutscene's name has letters, digits, _ and spaces only (or leave it empty for any cutscene).");
@@ -81,6 +83,9 @@ public static partial class Blocks
                 break;
             case "quest":
                 if (QuestProblem(row.When) is { } lacks) problems.Add(char.ToUpperInvariant(lacks[0]) + lacks[1..]);
+                break;
+            case "screen-button":
+                if (arg.Length > 0 && ScreenNameProblem(arg) is { } unlike) problems.Add($"{char.ToUpperInvariant(unlike[0])}{unlike[1..].TrimEnd('.')} (or leave it empty for any screen).");
                 break;
             case "function":
                 if (arg.Length == 0) problems.Add("Name the function.");
@@ -120,9 +125,8 @@ public static partial class Blocks
             void Say(string text) => problems.Add(label.Length == 0 ? char.ToUpperInvariant(text[0]) + text[1..] : $"{label}: {text}");
             void CheckHoles(BlockAction action)
             {
-                foreach (Match hole in Regex.Matches(action.Text, @"\{(\w+)\}"))
-                    if (!AllHolesOf(row.When.Kind).Contains(hole.Groups[1].Value) && FindInput(row, hole.Groups[1].Value) is null)
-                        problems.Add((label.Length == 0 ? "" : label + ": ") + $"{{{hole.Groups[1].Value}}} is not known here: use {string.Join(", ", row.AllInputs.Select(input => input.Name.Trim()).Concat(AllHolesOf(row.When.Kind)).Select(item => "{" + item + "}"))}.");
+                foreach (string hole in GameValues.NamesIn(action.Text).Where(hole => !Knows(row.When.Kind, hole) && FindInput(row, hole) is null))
+                    problems.Add((label.Length == 0 ? "" : label + ": ") + $"{{{hole}}} is not known here: use {KnownWords(row)}.");
             }
             switch (action.Kind)
             {
@@ -208,6 +212,12 @@ public static partial class Blocks
                 case "quest":
                     if (QuestProblem(action) is { } lacks) Say(lacks);
                     break;
+                case "screen":
+                    foreach (string text in ScreenProblems(action)) Say(text);
+                    break;
+                case "hud":
+                    foreach (string text in HudProblems(action)) Say(text);
+                    break;
                 case "world":
                     if (BlockProperties.World(action.Name) is not { } state) Say("choose the world's state.");
                     else if (state.Status == BlockStatus.LeftOut) Say($"\"{state.Words}\" is left out: {state.Note}");
@@ -254,25 +264,33 @@ public static partial class Blocks
         return problems;
     }
 
+    /// <summary>The values a text can have here, for the note on one it cannot: what is there by name, and some of what the game always has.</summary>
+    static string KnownWords(BlockRow row)
+    {
+        const string any = "one of the game's values from the list, such as {link:hearts}, {map:name} or {flag:Name}";
+        string own = string.Join(", ", row.AllInputs.Select(input => input.Name.Trim()).Concat(HolesOf(row.When.Kind)).Select(item => $"{{{item}}}"));
+        return own.Length == 0 ? any : $"{own}, or {any}";
+    }
+
     /// <summary>What is wrong with one test of a condition, in the words the row shows; empty when it is complete.</summary>
     public static List<string> ProblemsOf(BlockCondition test, string kind = "flag")
     {
         var problems = new List<string>();
         string arg = test.Arg.Trim(), value = test.Value.Trim();
-        if (BlockEvents.IsField(test.Subject))
+        if (BlockEvents.AnyField(test.Subject) is { } any)
         {
             if (BlockEvents.Field(kind, test.Subject) is not { } field)
-                problems.Add($"{BlockEvents.AnyField(test.Subject)?.Words ?? test.Subject} comes with another trigger: choose what to test.");
+                problems.Add($"{any.Words} comes with another trigger: choose what to test.");
             else if (field.Status == BlockStatus.LeftOut) problems.Add($"{field.Words} is left out: {field.Note}");
             else if (!OpsFor(test.Subject).Contains(test.Op)) problems.Add("choose how it is compared.");
             else if (field.Number && !ValidNumber(value, out _)) problems.Add("the number to compare with is not a number.");
             else if (!field.Number && value.Length == 0) problems.Add($"name what {field.Words} is.");
-            else if (!field.Allows(value) && field.Hole == "with")
+            else if (!field.Allows(value) && field.Name == "hit:with")
                 problems.Add($"{field.Words} is an item or a kind of damage from the list, such as Weapon_Sword_Master or smallWeapon, not {value}.");
             else if (!field.Number && !field.Allows(value))
                 problems.Add($"{field.Words} is one of {string.Join(", ", field.Choices!.Select(choice => choice.Name))}, not {value}.");
-            else if (test.Subject is "event.now" or "event.was" or "event.blocker" && IsOwn(value, out _)) problems.Add(NoOwnWorn);
-            else if (test.Subject == "event.blocker" && BlockValues.Equipment.FirstOrDefault(item => item.Name == value) is { Name: not null, Slot: not "shield" } other)
+            else if (test.Subject is "equipment:now" or "equipment:was" or "hit:blocker" && IsOwn(value, out _)) problems.Add(NoOwnWorn);
+            else if (test.Subject == "hit:blocker" && BlockValues.Equipment.FirstOrDefault(item => item.Name == value) is { Name: not null, Slot: not "shield" } other)
                 problems.Add($"{value} is {other.Note}, which is no shield.");
             return problems;
         }
@@ -284,46 +302,59 @@ public static partial class Blocks
                 if (arg.Length == 0) problems.Add("name the flag.");
                 else if (!FlagHooks.ValidFlag(arg)) problems.Add("a flag's name has letters, digits, _ and . only.");
                 break;
-            case "item":
+            case "item:count" or "item:total":
                 if (!ActorName.IsMatch(arg)) problems.Add("name the item, such as Item_Bomb (letters, digits and _).");
                 break;
-            case "map":
+            case "map:file":
                 if (!MapName.IsMatch(value)) problems.Add("name the map, such as KokiriForest_Child.");
                 return problems;
-            case "cutscene":
+            case "cutscene:playing":
                 if (value != BlockValues.NoEquipment && !Cutscenes.IsName(value)) problems.Add("name the cutscene, or none.");
                 return problems;
-            case "talk":
+            case "talk:open":
                 if (TalkNameProblem(value) is not null) problems.Add("name the conversation, or none.");
                 return problems;
             case "quest":
                 if (QuestProblem(test) is { } lacks) problems.Add(lacks);
                 return problems;
+            case "screen":
+                if (ScreenNameProblem(arg) is { } unshown) problems.Add(unshown);
+                return problems;
+            case "hud":
+                if (HudNameProblem(arg) is { } unhidden) problems.Add(unhidden);
+                return problems;
             case "area":
                 if (!TriggerAreas.IsName(value)) problems.Add("name the trigger area: pick one from the list.");
+                return problems;
+            case "defeated":
+                if (NamesOf(arg).Count == 0) problems.Add("name the actors.");
+                else if (ListProblem(arg, ActorName.IsMatch, "an actor's file has letters, digits and _ only, such as Enemy_Octorok.") is { } unlike) problems.Add(unlike);
                 return problems;
             case "world":
                 if (BlockProperties.World(arg) is null) problems.Add("choose the world's state.");
                 return problems;
-            case "time":
+            case "time:hour":
                 CheckHour(problems, value);
                 return problems;
-            case "age":
+            case "link:age":
                 if (value is not ("child" or "adult")) problems.Add("Link's age is child or adult.");
                 return problems;
-            case "sword" or "shield" or "tunic" or "mask" or "boots":
-                string example = BlockValues.EquipmentFor(test.Subject)![0].Name;
+            case "game:doing":
+                if (!GameDoing.Is(value)) problems.Add($"what the game is doing is {GameDoing.Names}.");
+                return problems;
+            case var _ when BlockValues.SlotOf(test.Subject) is { } slot:
+                string worn = BlockValues.ShortOf(test.Subject), example = BlockValues.EquipmentFor(test.Subject)![0].Name;
                 if (IsOwn(value, out _)) problems.Add(NoOwnWorn);
-                else if (!TypeName.IsMatch(value)) problems.Add($"name the {test.Subject}, such as {example}, or none.");
-                else if (BlockValues.Equipment.FirstOrDefault(item => item.Name == value) is { Name: not null } known && known.Slot != BlockValues.SlotOf(test.Subject))
-                    problems.Add($"{value} is {known.Note}, which is never Link's {test.Subject}.");
+                else if (!TypeName.IsMatch(value)) problems.Add($"name the {worn}, such as {example}, or none.");
+                else if (BlockValues.Equipment.FirstOrDefault(item => item.Name == value) is { Name: not null } known && known.Slot != slot)
+                    problems.Add($"{value} is {known.Note}, which is never Link's {worn}.");
                 return problems;
         }
         if (NeedsNumber(test.Op))
         {
             if (!ValidNumber(value, out double number)) problems.Add("the number to compare with is not a number.");
-            else if (test.Subject is "hearts" or "max-hearts" && number * 4 != Math.Floor(number * 4)) problems.Add("hearts go by quarters (0.25).");
-            else if (test.Subject is "rupees" or "magic" or "item" && number != Math.Floor(number)) problems.Add("the number is a whole number.");
+            else if (test.Subject is "link:hearts" or "link:maxHearts" && number * 4 != Math.Floor(number * 4)) problems.Add("hearts go by quarters (0.25).");
+            else if (test.Subject is "link:rupees" or "link:maxRupees" or "link:magic" or "link:maxMagic" or "item:count" or "item:total" && number != Math.Floor(number)) problems.Add("the number is a whole number.");
         }
         return problems;
     }

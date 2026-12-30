@@ -324,8 +324,8 @@ public static class Cutscenes
             .Concat(scene.Timeline?.Cues.Select(cue => CutLive.NumberOf(cue.Live)).OfType<string>() ?? [])).ToHashSet();
         if (sounds) code.Append("import audio from \"longshot/audio\";\n");
         if (around || cast) code.Append("import actors from \"longshot/actors\";\n");
-        if (numbers.Contains("magic")) code.Append("import { flags } from \"longshot/game\";\n");
-        if (around || numbers.Any(name => name != "magic")) code.Append("import link from \"longshot/player\";\n");
+        if (numbers.Any(CutLive.OfFlags)) code.Append("import { flags } from \"longshot/game\";\n");
+        if (around || !numbers.All(CutLive.OfFlags)) code.Append("import link from \"longshot/player\";\n");
         code.Append("\nexport const cutscenes = player({\n");
         foreach (var scene in scenes)
         {
@@ -341,7 +341,7 @@ public static class Cutscenes
                 code.Append(",\n    event: { go: ").Append(Quote(CutsceneEvents.GoFlag(projectDir, scene))).Append(", cue: ")
                     .Append(Quote(CutsceneEvents.CueFlag(projectDir, scene)));
                 if (CutsceneEvents.Live(projectDir, scene) is { Count: > 0 } live)
-                    code.Append(", live: { ").AppendJoin(", ", live.Select(item => $"{item.Number}: {Quote(item.Flag)}")).Append(" }");
+                    code.Append(", live: { ").AppendJoin(", ", live.Select(item => $"{Quote(item.Number)}: {Quote(item.Flag)}")).Append(" }");
                 if (CutsceneEvents.AngleCuts(scene) is { Count: > 0 } cuts)
                     code.Append(", cuts: { flag: ").Append(Quote(CutsceneEvents.CutFlag(projectDir, scene))).Append(", at: [").AppendJoin(", ", cuts.Select(Number)).Append("] }");
                 code.Append(" }");
@@ -375,8 +375,8 @@ public static class Cutscenes
             if (numbers.Count > 0)
             {
                 code.Append("  // what lines and flags have in braces, as a cutscene begins\n  numbers: () => {\n");
-                if (numbers.Any(name => name != "magic")) code.Append("    const now = link.state();\n");
-                code.Append("    return { ").AppendJoin(", ", CutLive.Numbers.Where(item => numbers.Contains(item.Name)).Select(item => $"{item.Name}: {item.Code}")).Append(" };\n  },\n");
+                if (!numbers.All(CutLive.OfFlags)) code.Append("    const now = link.state();\n");
+                code.Append("    return { ").AppendJoin(", ", CutLive.Numbers.Where(item => numbers.Contains(item.Name)).Select(item => $"{Quote(item.Name)}: {item.Code}")).Append(" };\n  },\n");
             }
             if (around)
                 code.Append("  // where Link is and the way he faces, in degrees\n  link: () => {\n    const at = link.state()?.position;\n")

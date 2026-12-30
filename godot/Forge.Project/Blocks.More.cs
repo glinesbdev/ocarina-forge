@@ -14,7 +14,7 @@ public static partial class Blocks
     /// <summary>The longest message Longshot shows (its <c>notify</c>).</summary>
     public const int LongestMessage = 200;
 
-    /// <summary>Whether an action has a text whose holes (<c>{hearts}</c>) are filled in.</summary>
+    /// <summary>Whether an action has a text whose values (<c>{link:hearts}</c>) are filled in.</summary>
     public static bool HasText(BlockAction action) => action.Kind is "log" or "message";
 
     // ---- checking ----
@@ -26,8 +26,8 @@ public static partial class Blocks
         switch (kind)
         {
             case "enter" or "leave":
-                if (!TriggerAreas.IsName(arg)) return "Name the trigger area: pick one from the list, or make one in a map's Actors scene.";
-                break;
+                const string nameIt = "Name the trigger area: pick one from the list, or make one in a map's Actors scene.";
+                return NamesOf(arg).Count == 0 ? nameIt : ListProblem(arg, TriggerAreas.IsName, nameIt);
             case "after" or "every":
                 CheckNumber(problems, "Seconds", arg, 0.1, LongestTimer);
                 break;
@@ -36,6 +36,9 @@ public static partial class Blocks
                 break;
             case "song":
                 if (arg.Length > 0 && !GameBlocks.Songs.Any(song => song.Name == arg)) return $"A song is one of the list, such as sariasSong, not {arg} (or leave it empty for any song).";
+                break;
+            case "doing":
+                if (arg.Length > 0 && !GameDoing.Is(arg)) return $"What the game goes to is {GameDoing.Names}, not {arg} (or leave it empty for any change).";
                 break;
             case "hearts" or "magic" or "rupees":
                 if (arg.Length == 0) break;
@@ -102,15 +105,29 @@ public static partial class Blocks
     static string ArgCode(BlockEvent when, string arg) =>
         !BlockEvents.NumberArg(when.Arg) ? NameCode(arg) : arg.Length == 0 ? "null" : Number(arg);
 
-    /// <summary>The code of what a rule does, in order. What comes after a wait or a conversation is inside it.</summary>
+    /// <summary>
+    /// The code of what a rule does, in order. What comes after a wait or a conversation is inside it, and so is a text with a name
+    /// the game shows (<see cref="GameValues.NamesCode"/>), which the game gives a moment after it is asked, with all after it.
+    /// </summary>
     static List<string> ThenCode(BlockRow row, IReadOnlyList<BlockRow> rows, string arg, string slot, string indent)
     {
         var code = new List<string>();
         int waits = 0;
+        var known = new HashSet<string>();
         for (int k = 0; k < row.Then.Count; k++)
         {
+            // (one text after another needs a name once; anything else between them may change what it is the name of)
+            if (k > 0 && !HasText(row.Then[k - 1])) known.Clear();
+            var names = ShownNamesIn(row.Then[k], row, arg).Where(known.Add).ToList();
+            if (names.Count > 0) code.Add(indent + new string(' ', waits++ * 2) + $"withNames([{string.Join(", ", names)}], () => {{");
             string at = indent + new string(' ', waits * 2);
-            if (k == row.Then.Count - 1 || BeforeRest(row.Then[k]) is not { } before) { code.Add(at + ActionCode(row.Then[k], row, rows, arg, $"{slot}.{k + 1}")); continue; }
+            if (k == row.Then.Count - 1 || BeforeRest(row.Then[k]) is not { } before)
+            {
+                // (what does one thing does it for each of a list)
+                var (loops, action) = ForEach(row.Then[k], row, rows);
+                code.Add(at + string.Concat(loops.Select(loop => $"for (const {loop.One} of {loop.List}) ")) + ActionCode(action, row, rows, arg, SlotCode($"{slot}.{k + 1}", loops)));
+                continue;
+            }
             code.Add(at + before);
             waits++;
         }
@@ -128,7 +145,7 @@ public static partial class Blocks
     };
 
     /// <summary>The helpers' functions for what the complete rules use of these blocks.</summary>
-    static List<string> MoreHelpers(IReadOnlyList<BlockRow> done, IReadOnlySet<string> actions, IReadOnlySet<string> tested, bool live)
+    static List<string> MoreHelpers(IReadOnlyList<BlockRow> done, IReadOnlySet<string> actions, IReadOnlySet<string> tested, IReadOnlyList<BlockAction> ran, bool live, BlockProject project)
     {
         var kinds = done.Select(row => row.When.Kind).ToHashSet();
         var help = new List<string>();
@@ -187,7 +204,34 @@ public static partial class Blocks
                 "}",
                 "",
             ]);
-        if (kinds.Contains("time") || tested.Contains("time"))
+        bool hides = actions.Contains("hud") || tested.Contains("hud");
+        if (hides || kinds.Contains("doing") || tested.Contains("game:doing")) help.AddRange(GameDoing.Code(project.Plays));
+        if (hides) help.AddRange(HudHelpers(ran));
+        if (kinds.Contains("doing"))
+            help.AddRange(
+            [
+                "// The game goes from one of them to another. What it does as the mod starts is no change.",
+                "function goesTo(what: string, run: (e: { doing: string; before: string }) => void) {",
+                "  let last: string | null = null;",
+                "  update.on(() => {",
+                "    const now = doing(), before = last;",
+                "    last = now;",
+                "    if (before !== null && before !== now && (what === \"\" || what === now)) run({ doing: now, before });",
+                "  });",
+                "}",
+                "",
+            ]);
+        if (tested.Contains(GameValues.Clock))
+            help.AddRange(
+            [
+                "// The time of day as a clock shows it, such as 13:30; the title screen reads as 0:00.",
+                "function clockText(): string {",
+                "  const minutes = Math.floor((state().timeOfDay ?? 0) * 60);",
+                "  return `${Math.floor(minutes / 60)}:${String(minutes % 60).padStart(2, \"0\")}`;",
+                "}",
+                "",
+            ]);
+        if (kinds.Contains("time") || tested.Contains("time:hour"))
             help.AddRange(
             [
                 "// The time of day in hours, to two places; the title screen reads as 0.",
@@ -251,6 +295,7 @@ public static partial class Blocks
                 "",
             ]);
         }
+        if (tested.Contains("defeated") || done.Any(row => WaitsForAll(row.When))) help.AddRange(DefeatedHelpers(done.Any(row => WaitsForAll(row.When))));
         if (tested.Contains("world"))
             help.AddRange(
             [

@@ -34,7 +34,7 @@ public sealed class QuestBlocksPanelTests : IDisposable
         [
             When("quest", "Errand", Say("a")) with { When = new BlockTrigger("quest", "Errand", "Thanks") }, When("quest", "", Say("b")) with { When = new BlockTrigger("quest", "", "done") },
             When("saved", "", new BlockAction("quest", "Found", "Errand"), new BlockAction("quest", "done", "Errand"), new BlockAction("give-item", "", ":MoonDisc", "1")) with
-                { And = [new("quest", "Errand", "before", "Found"), new("quest", "Errand", "done", ""), new("item", ":MoonDisc", "ge", "1")] },
+                { And = [new("quest", "Errand", "before", "Found"), new("quest", "Errand", "done", ""), new("item:count", ":MoonDisc", "ge", "1")] },
             Blocks.NewFunction("finish") with { Inputs = [new BlockInput("which", "Errand")], Then = [new BlockAction("quest", "done", "{which}")] },
         ];
         Blocks.Save(project, [Blocks.NewRow("map", "KokiriForest_Child", null), .. before]);

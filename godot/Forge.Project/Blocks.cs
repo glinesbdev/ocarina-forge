@@ -23,9 +23,10 @@ public static partial class Blocks
     /// trigger is <c>function</c>, with its <c>inputs</c>) and the <c>run</c> action, and reads 6's files unchanged; 8 has trigger areas, time, songs, saves and the
     /// mod's own actors (<c>:PaleWolf</c>), and the actions wait, sound, message, Navi and travel, and reads 7's files unchanged;
     /// 9 has the mod's own conversations (the triggers <c>talk-begins</c> and <c>talk-ends</c>, the test and the action <c>talk</c>), and reads 8's files unchanged;
-    /// 10 has the mod's own quests (the trigger, the test and the action <c>quest</c>) and its own items (<c>:MoonDisc</c>), and reads 9's files unchanged.
+    /// 10 has the mod's own quests (the trigger, the test and the action <c>quest</c>) and its own items (<c>:MoonDisc</c>), and reads 9's files unchanged;
+    /// 11 has boxes of several names (a trigger's, with <c>which</c>, the test <c>defeated</c>, and a function's inputs with <c>list</c>), and reads 10's files unchanged.
     /// </summary>
-    public const int Format = 10;
+    public const int Format = 11;
     /// <summary>The line every generated file starts with. A file that lacks it is not Forge's to overwrite.</summary>
     public const string Marker = "// Written by Ocarina Forge from mod/.blocks/main.json. Do not edit: change the blocks.";
     /// <summary>The first line of the helpers' file.</summary>
@@ -40,6 +41,14 @@ public static partial class Blocks
     /// <summary>The tests of conditions (groups not counted), in order.</summary>
     public static IEnumerable<BlockCondition> Tests(IEnumerable<BlockCondition> conditions) =>
         conditions.SelectMany(item => item.IsGroup ? Tests(item.Children) : [item]);
+
+    /// <summary>The names a rule's name box holds, each once: the one, or any of several where it takes them (<see cref="BlockEvent.TakesList"/>). None for any.</summary>
+    public static List<string> WaitsFor(BlockTrigger when) => BlockEvents.For(when.Kind).TakesList ? [.. NamesOf(when.Arg).Distinct(StringComparer.Ordinal)] : when.Arg.Trim() is { Length: > 0 } one ? [one] : [];
+
+    /// <summary>Whether a rule waits until every one of its actors is defeated.</summary>
+    static bool WaitsForAll(BlockTrigger when) => when is { Kind: "died", Which: "all" };
+
+    const string ListNote = "Run in Longshot's fake game; not run in a game yet.";
 
     // ---- names and badges ----
 
@@ -61,6 +70,7 @@ public static partial class Blocks
         if (row.When.Kind == "quest") return QuestTitle(row.When);
         string arg = row.When.Arg.Trim();
         var when = BlockEvents.For(row.When.Kind);
+        if (WaitsForAll(row.When) && NamesOf(arg) is { Count: > 0 } all) return all.Count < 2 ? $"When every {ListWords(arg, "and")} is defeated" : $"When {ListWords(arg, "and")} are all defeated";
         return arg.Length > 0 && when.Title.Length > 0 ? when.Title.Replace("{0}", BlockEvents.ArgWords(when, arg), StringComparison.Ordinal) : when.AnyTitle;
     }
 
@@ -84,38 +94,41 @@ public static partial class Blocks
         yield return (trigger.Status, trigger.Title, trigger.Note);
         if (row.When.Kind == "link-blocks" && row.When.Arg.Trim().Length > 0)
             yield return (BlockStatus.Proven, "Link blocks a hit from an actor", BlockEvents.NeedsGuardSource);
+        if (BlockEvents.For(row.When.Kind).TakesList && (WaitsForAll(row.When) || WaitsFor(row.When).Count > 1))
+            yield return (BlockStatus.Preview, WaitsForAll(row.When) ? "all of some actors are defeated" : "a rule for any of several names", ListNote);
+        if (row.AllInputs.Any(IsList)) yield return (BlockStatus.Preview, "a function's input that is a list", ListNote);
         if (row.When.Kind == "flag" && row.If.Op != "any") yield return (NewValue.Status, NewValue.Title, NewValue.Note);
         foreach (var test in Tests(row.And))
             if (SubjectsFor(row.When.Kind).FirstOrDefault(item => item.Id == test.Subject).Block is { } block)
-                yield return test.Subject == "shield" ? (BlockStatus.Proven, "Link's shield is",
+                yield return test.Subject == "link:shield" ? (BlockStatus.Proven, "Link's shield is",
                         "Run in a game by the owner (2026-12-23, Longshot nightly 1759): a rule for the Hylian Shield ran at his blocks with it.")
-                    : test.Subject == "event.with" && BlockEvents.HitItemOf(test.Value.Trim()) is { } item
+                    : test.Subject == "hit:with" && BlockEvents.HitItemOf(test.Value.Trim()) is { } item
                         ? item.Name == "Weapon_Sword_Master"
                             ? (BlockStatus.Proven, "hit with " + item.Name, "Run in a game by the owner (2026-12-24): a rule for the Master Sword ran at his hits with it.")
                             : (BlockStatus.Preview, "hit with " + item.Name, BlockEvents.HitItemNote)
                     : (block.Status, block.Title, block.Note);
-        var fields = BlockEvents.For(row.When.Kind).Fields.Where(field => field.Testable).ToDictionary(field => field.Hole);
-        foreach (string hole in row.Then.Where(HasText)
-            .SelectMany(action => Regex.Matches(action.Text, @"\{(\w+)\}").Select(match => match.Groups[1].Value)).Where(fields.ContainsKey).Distinct())
+        var fields = BlockEvents.For(row.When.Kind).Fields.Where(field => field.Testable).ToDictionary(field => field.Name);
+        if (row.Then.Any(action => ShownNamesIn(action, row, "").Any())) yield return (ShownName.Status, ShownName.Title, ShownName.Note);
+        foreach (string hole in row.Then.Where(HasText).SelectMany(action => ValuesIn(action, row)).Distinct().Where(fields.ContainsKey))
             yield return (fields[hole].Status, $"the log's {{{hole}}}", fields[hole].Note);
         foreach (string hole in ValueHolesOf(row))
         {
-            var read = ReadBlock(BlockValues.HoleValue(hole));
-            yield return hole == "shield" ? (BlockStatus.Proven, "the log's {shield}",
+            var read = ReadBlock(SubjectOf(hole));
+            yield return hole == "link:shield" ? (BlockStatus.Proven, "the log's {link:shield}",
                     "Seen in a game run (2026-12-23, Longshot nightly 1759): blocks with the Deku, Hylian and Mirror Shield each named it.")
                 : (read.Status, $"the log's {{{hole}}}", read.Note);
         }
         foreach (string hole in LiveIn(row))
         {
             // What the game has then and a hit's size were seen in a game; the rest of what an event brings not yet.
-            yield return hole == "amount" ? (BlockStatus.Proven, "{amount} given to a function",
+            yield return hole == "hit:amount" ? (BlockStatus.Proven, "{hit:amount} given to a function",
                     "Run in a game by the owner (2026-12-24): a rule on Link's hits gave a function the hit's size, for his hearts.")
-                : HolesOf(row.When.Kind).Contains(hole)
+                : EventHole(row.When.Kind, hole) is not null
                 ? (BlockStatus.Preview, $"{{{hole}}} given to a function", "What the event brought: run in Longshot's fake game; not run in a game yet.")
                 : (BlockStatus.Proven, $"{{{hole}}} given to a function",
-                    "Run in a game by the owner (2026-12-23): a rule on Link's block gave a function {hearts} and {magic}, for his hearts and rupees.");
+                    "Run in a game by the owner (2026-12-23): a rule on Link's block gave a function {link:hearts} and {link:magic}, for his hearts and rupees.");
             if (fields.TryGetValue(hole, out var field)) yield return (field.Status, $"the event's {{{hole}}}", field.Note);
-            else if (hole != "magic" && !HolesOf(row.When.Kind).Contains(hole) && ReadBlock(BlockValues.HoleValue(hole)) is { } read) yield return (read.Status, $"{{{hole}}}", read.Note);
+            else if (hole != "link:magic" && EventHole(row.When.Kind, hole) is null && ReadBlock(SubjectOf(hole)) is { } read) yield return (read.Status, $"{{{hole}}}", read.Note);
         }
         foreach (var action in row.Then)
         {
@@ -124,22 +137,24 @@ public static partial class Blocks
         }
     }
 
-    /// <summary>The value holes a row's log lines use (<c>{hearts}</c>, <c>{map}</c>), not the ones its trigger fills.</summary>
-    public static IEnumerable<string> ValueHolesOf(BlockRow row)
-    {
-        var own = HolesOf(row.When.Kind);
-        return row.Then.Where(HasText)
-            .SelectMany(action => Regex.Matches(action.Text, @"\{(\w+)\}").Select(match => match.Groups[1].Value))
-            .Where(hole => !own.Contains(hole) && BlockValues.Holes.Contains(hole)).Distinct();
-    }
+    /// <summary>The values of the game a row's texts have (<c>{link:hearts}</c>, <c>{map:file}</c>), not the ones its trigger brings.</summary>
+    public static IEnumerable<string> ValueHolesOf(BlockRow row) => row.Then.Where(HasText).SelectMany(action => ValuesIn(action, row))
+        .Where(hole => EventHole(row.When.Kind, hole) is null && GameValues.Find(hole) is not null).Distinct();
 
-    /// <summary>Every hole a log line of a rule with this trigger can use: the trigger's own, then the values any rule can read.</summary>
+    /// <summary>
+    /// The values a text of a rule with this trigger can have, for a list: what the trigger brings, then what any rule can read. (One
+    /// of a flag or an item that is named can be there too: <see cref="Knows"/>.)
+    /// </summary>
     public static string[] AllHolesOf(string kind) => [.. HolesOf(kind), .. BlockValues.Holes.Where(hole => !HolesOf(kind).Contains(hole))];
+
+    /// <summary>Whether a rule with this trigger can read a value.</summary>
+    public static bool Knows(string kind, string hole) => EventHole(kind, hole) is not null || GameValues.Find(hole) is not null;
 
     /// <summary>The status of one action's option, with its words and why; null for an action of no known kind.</summary>
     public static (BlockStatus Status, string What, string Note)? StatusOf(BlockAction action)
     {
         bool zero = ValidNumber(action.Number, out double number) && number == 0;
+        if (ShowsTaken(action)) return (ScreenBlocks.ShowsTaken.Status, ScreenBlocks.ShowsTaken.Title, ScreenBlocks.ShowsTaken.Note);
         switch (action.Kind)
         {
             case "link" when action.Name == "magic":
@@ -272,7 +287,7 @@ public static partial class Blocks
     public static BlockAction Log(string text) => new("log", Text: text);
 
     public static BlockRow NewRow(string flag = "", string? name = null) =>
-        new(new BlockTrigger("flag", flag), new ValueCondition("any", "0"), [], [Log("{flag}: {previous} -> {value}")], name);
+        new(new BlockTrigger("flag", flag), new ValueCondition("any", "0"), [], [Log(BlockEvents.For("flag").Log)], name);
 
     /// <summary>A new rule for the kind of trigger, with a log line that suits it.</summary>
     public static BlockRow NewRow(string kind, string arg, string? name) =>
@@ -289,13 +304,14 @@ public static partial class Blocks
         "link" => new BlockAction(kind, Name: "hearts", Number: "1", Op: "add"),
         "actor" => new BlockAction(kind, Name: "", Text: "health", Number: "1", Op: "sub"),
         "world" => new BlockAction(kind, Name: "openForest", Op: "on"),
-        "run" or "cutscene" or "talk" or "quest" or "travel" => new BlockAction(kind),
+        "run" or "cutscene" or "talk" or "quest" or "screen" or "travel" => new BlockAction(kind),
+        "hud" => new BlockAction(kind, Name: GameHud.Whole),
         "wait" => new BlockAction(kind, Number: "2"),
         "navi" => new BlockAction(kind, Name: GameBlocks.NaviLines[0].Name),
         "sound" => new BlockAction(kind),
         "message" => new BlockAction(kind, Text: "Something happened"),
-        "equip" => BlockValues.NewChange("shield"),
-        "change" => BlockValues.NewChange("hearts"),
+        "equip" => BlockValues.NewChange("link:shield"),
+        "change" => BlockValues.NewChange("link:hearts"),
         _ => throw new ArgumentException("No such action: " + kind),
     };
 
@@ -306,13 +322,13 @@ public static partial class Blocks
 
     /// <summary>
     /// The row waiting for another kind of trigger: its name cleared, its value condition dropped, and a log line that used
-    /// words the new trigger does not have (such as {previous} for a map) given one that suits it.
+    /// values the new trigger does not have (such as {flag:previous} for a map) given one that suits it.
     /// </summary>
     public static BlockRow WithTrigger(BlockRow row, string kind)
     {
         var made = NewRow(kind, "", row.Name);
         var then = row.Then.Select(action => HasText(action)
-            && Regex.Matches(action.Text, @"\{(\w+)\}").Any(hole => !AllHolesOf(kind).Contains(hole.Groups[1].Value))
+            && GameValues.NamesIn(action.Text).Any(hole => !Knows(kind, hole))
                 ? action with { Text = made.Then[0].Text } : action).ToList();
         return row with { When = made.When, If = made.If, And = KeepFor(row.And, kind), Then = then, Inputs = kind == "function" ? row.Inputs : null };
 
@@ -320,7 +336,7 @@ public static partial class Blocks
         static List<BlockCondition> KeepFor(List<BlockCondition> items, string kind) =>
         [
             .. items.Select(item => item.IsGroup ? item with { Items = KeepFor(item.Children, kind) } : item)
-                .Where(item => item.IsGroup ? item.Children.Count > 0 : !BlockEvents.IsField(item.Subject) || BlockEvents.Field(kind, item.Subject) is not null),
+                .Where(item => item.IsGroup ? item.Children.Count > 0 : BlockEvents.AnyField(item.Subject) is null || BlockEvents.Field(kind, item.Subject) is not null),
         ];
     }
 
@@ -401,17 +417,22 @@ public static partial class Blocks
     public static BlockCondition NewTest(string subject = "flag") => subject switch
     {
         _ when BlockEvents.AnyField(subject) is { } field => field.Number ? new(subject, "", "ge", "1") : new(subject, "", "eq", ""),
-        "map" => new("map", "", "eq", "KokiriForest_Child"),
-        "cutscene" or "talk" => new(subject, "", "eq", BlockValues.NoEquipment),
+        "map:file" => new(subject, "", "eq", "KokiriForest_Child"),
+        "cutscene:playing" or "talk:open" => new(subject, "", "eq", BlockValues.NoEquipment),
         "quest" => new("quest", "", "done"),
-        "age" => new("age", "", "eq", "child"),
+        "screen" => new("screen", "", "true", ""),
+        "hud" => new("hud", GameHud.Whole, "true", ""),
+        "defeated" => new("defeated", Op: "all"),
+        "link:age" => new(subject, "", "eq", "child"),
+        "game:doing" => new(subject, "", "eq", GameDoing.Menu),
         "area" => new("area", "", "eq", ""),
-        "time" => new("time", "", "ge", "18"),
+        "time:hour" => new(subject, "", "ge", "18"),
         "world" => new("world", "openForest", "true", ""),
-        "hearts" or "max-hearts" => new(subject, "", "ge", "3"),
-        "item" => new("item", "Item_Bomb", "ge", "1"),
+        "link:hearts" or "link:maxHearts" => new(subject, "", "ge", "3"),
+        "item:count" or "item:total" => new(subject, "Item_Bomb", "ge", "1"),
         _ when BlockValues.SlotOf(subject) is { } slot => new(subject, "", "eq", BlockValues.Equipment.First(item => item.Slot == slot).Name),
         "flag" => new("flag", "", "eq", "1"),
+        _ when BlockValues.Of(subject) is null => throw new ArgumentException($"No condition is called {subject}."),
         _ => new(subject, "", "ge", "1"),
     };
 

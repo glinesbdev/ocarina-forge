@@ -14,13 +14,48 @@
   | **a save has loaded** | Nothing | As play begins; not for a new game |
   | **Link's hearts / magic / rupees change or reach** | An amount, or nothing for any change | As he gets to the amount from above or from below; not for what a save loads with |
   | **Link lifts something** / **throws something** | An actor's file, or nothing for anything | At each one |
+  | **the game goes to** | What the game is doing from then on, from the list, or nothing for any change | As it goes from one to another; see below |
 
   Seconds of play do not go on in a conversation, a cutscene, a menu or a load.
-  What each brings can be tested and written: `{area}`, `{map}`, `{seconds}`, `{times}`, `{time}`, `{song}`, `{played}` (`buttons` or `microphone`), `{save}`, `{level}`, `{before}`, `{way}` (`up` or `down`), `{file}`.
-  Three more conditions: **the trigger area Link is in** is or is not an area, **the time of day** (from 6 to 18 is day: at least 6, and less than 18), and **a world state** is on or off.
-  `{timeOfDay}` can stand in any text.
+  What each brings can be tested and written: `{area:name}`, `{timer:seconds}`, `{timer:times}`, `{time:hour}`, `{song:name}`, `{song:played}` (`buttons` or `microphone`), `{save:number}`, `{level:now}`, `{level:before}`, `{level:way}` (`up` or `down`), `{actor:name}` and `{actor:file}` of what he lifts, `{game:doing}`, `{game:before}`.
+  Four more conditions: **what the game is doing** (below), **the trigger area Link is in** is or is not an area, **the time of day** (from 6 to 18 is day: at least 6, and less than 18), and **a world state** is on or off.
+  `{time:hour}` and `{time:clock}` can stand in any text.
   A name no map has as an area gets a note: the rule never runs until you place one.
   Forge writes `mod/src/areas.generated.ts` when a rule names an area.
+- **Blocks: what the game is doing** (**Preview**).
+  It is one of five: `play` (Link is in play), `menu` (a menu is open, or the game is paused), `scene` (a conversation or a cutscene goes on), `loading`, and `title` (the title screen is there).
+  - **When the game goes to** [one of the five; empty is any change]: once each time.
+    What it did as the mod started is no change.
+    **What the game did before** can be tested, and `{game:doing}` and `{game:before}` write both.
+  - The condition **what the game is doing** is or is not [one of the five], in any rule and function; `{game:doing}` writes it in any text.
+  - A function's input can hold one, such as `{when}` in the condition's box.
+
+  In a rule for anything but `play`:
+  - Messages, sounds, log lines and screens are there at once.
+  - What changes a flag, Link, an actor or the world waits until Link is in play, and the title screen drops it.
+    A conversation or a cutscene of the mod waits too, but no longer than 10 seconds.
+  - What comes after **wait** counts seconds of play, so it comes once the menu is closed.
+
+  A conversation and a cutscene are one, as Longshot tells no more: of your own, **the conversation open** and **the cutscene playing** say which.
+  The same five say when [a screen of your own](your-own-screens.md#what-the-game-is-doing) is there, and a rule that shows one while it cannot be seen has a note.
+  A damage rule and a load-time change have no such condition: a hit lands in play only, and the other is made before the game starts.
+- **Blocks: some actors are defeated, any or all.**
+  **When actors are defeated** has a box for each actor, and says which way it counts:
+  - **any of these**: the rule runs each time one of them is defeated.
+    With one actor, or none for every actor, this is what "an actor is defeated" was, and rules made with that are the same as before.
+  - **all of these** (**Preview**, seen in the game on 2026-12-27 with own enemies): the rule runs once, as the last of them falls.
+    After that all of them have to fall again before it runs again.
+
+  The condition **these actors** [are all defeated / any of them is defeated / are not all defeated / none of them is defeated] asks the same in any rule or function (**Preview**).
+
+  How it counts:
+  - A name is a kind of actor, not one you placed: with two of the same kind in the room, it is defeated when both are, that is when none is left standing.
+    To tell two of a kind apart, make [an actor of your own](your-own-actors.md) for each.
+    Longshot has no way yet to say which placed one fell.
+  - It begins again with each map that loads, and a save that is loaded: what was beaten before does not count.
+    To remember it, turn on a flag that is [kept in the save](flags.md).
+  - The game makes an actor only as Link comes near.
+    A name none of which has fallen yet is not defeated, so "all" waits for it; a second one of the same kind that is still far away does not hold it back.
 - **Blocks: wait, Navi, sounds, messages and travel** (all **Preview**).
   - **wait** [seconds]: what comes after it in the rule is done that much later in play.
     A rule can have more than one; the title screen ends them.
@@ -40,9 +75,9 @@
 - **Blocks: your own conversations** (**Preview**; [what a game showed](blocks.md)).
   They are those you make in the [Forge tab](your-own-conversations.md); the game's own are not told of here.
   - **When a conversation begins** / **ends** [one from the list, or **any conversation**]: whoever says it, and also one that starts by itself.
-    **Which conversation** can be tested, `{talk}` writes its name, and at the end `{cutscene}` is the cutscene that follows, or `none`.
+    **Which conversation** can be tested, `{talk:name}` writes its name, and at the end `{cutscene:name}` is the cutscene that follows, or `none`.
     One that a new map cuts short does not say that it ended.
-  - The condition **the conversation open** is or is not [one from the list, or `none`]; `{talking}` writes it in any text.
+  - The condition **the conversation open** is or is not [one from the list, or `none`]; `{talk:open}` writes it in any text.
   - **start a conversation** [one from the list]: it opens where Link is, with nobody to talk to.
     What comes after it in the rule is done when it is over; a new map in the middle counts as its end, and the title screen ends the rule.
     When it cannot start (another one is open, the map is not one of its own, the game is busy), nothing after it in the rule is done, and the log says why.
@@ -58,7 +93,7 @@
   Quest and step are chosen from lists, with the words a conversation uses, and never typed.
   - **When a quest gets to a step** [one of yours, or **any quest**] [a step, **Done**, or any step]: whether a conversation, a script or another rule moved it.
     A save that is loaded does not count.
-    `{quest}` and `{step}` write what it was and where it is now, and `{previous}` where it was.
+    `{quest:name}` and `{quest:step}` write what it was and where it is now, and `{quest:previous}` where it was.
   - The condition **a quest** [one of yours] is not begun yet, is before, at or after a step, or is done.
   - **move a quest on** [one of yours] [to a step, or **Done**]: it begins one that has not begun, and passes the steps between.
     A quest never goes back: one that is there or further stays where it is.
@@ -67,6 +102,46 @@
   A function's input can be a quest: such a function can ask whether it is not begun or done, and end it.
   It cannot name a step, since each quest has its own.
   A quest that gets [another name](your-own-quests.md#rename-and-delete) in FileSystem has it in your rules too.
+- **Blocks: your own screens** (**Preview**).
+  They are [the screens you lay out](your-own-screens.md) with Godot's UI nodes; the game's own menus are not told of here; its HUD is the next entry.
+  - **When a button of a screen is pressed** [a window or a page from the list; empty is any]: **which button** can be tested, with that screen's buttons in the list, and **which screen**.
+    `{button:name}` and `{screen:name}` write them in its texts.
+    A window that is closed with B tells no rule.
+  - The condition **a screen** [one from the list] is shown or is not shown.
+  - **show or hide a screen** [one from the list] [show it, for some seconds or, when that is empty, until it is hidden; or hide it].
+    A piece of the HUD or a label that is there from the start can be hidden and shown again.
+    One that is out of sight for [what the game is doing](your-own-screens.md#what-the-game-is-doing) counts as shown all the same.
+    A page is in the + menu and cannot be shown by a rule.
+  - **show it**, a tick beside what a rule takes from Link: **take an item from Link**, and his rupees decreased or set to fewer.
+    The mod's [screen for that](your-own-screens.md#what-was-taken-from-link) opens over him and says what it was, how many went and how many are left.
+    Forge makes that screen, `ui/Taken.tscn`, when the mod has none.
+    What a rule gives has the game's own window, and so no tick.
+    It is off at first, and a rule made before it was there stays as it was.
+
+  A note on the card says when the mod has no screen of that name, when it is a page that is to be shown, when no screen has a button of that name, and when the screen for what was taken is shown by itself, with nothing to say.
+  The rule is made all the same, and the rest of it works.
+  A function's input can be a screen, or a list of them, which one action then shows or hides together.
+  A screen whose scene gets another name has it in your rules too.
+- **Blocks: the game's own HUD** (**Preview**: run in Longshot's fake game, not in a game yet).
+  - **hide or show the game's HUD** [everything, or a part from the list] [hide it, for some seconds of play or, when that is empty, until a rule shows it again; or show it again].
+    The parts are `minimap`, `lockOn` (the arrows round what Link looks at), and the four pictures of the D-pad: `mask`, `boots`, `ocarina` and `navi`.
+  - The condition **the game's HUD** [everything, or a part] is hidden or is not hidden.
+    It tells of what the rules of this mod have hidden and not shown again, and not of what a screen or another mod hides.
+
+  | What you want | The rule |
+  | --- | --- |
+  | It is never there | When **the game goes from one thing to another**, `play`: hide `everything` |
+  | It is gone in one map | When **a map has loaded**, that map: hide it; and when **a map has loaded**, any, with the condition that the map is not that one: show it again |
+  | A button of the player's turns it off and on | A window with two buttons, and a rule for each |
+
+  The hearts, the rupees, the magic and the buttons go only with everything: Longshot hides none of them alone.
+  Everything comes back by itself in a conversation and a cutscene, since the game's text boxes are part of its HUD, and is hidden again after; a part alone stays hidden there.
+  At the title screen all is shown again, so a save that is loaded next begins with the HUD.
+  Your own screens stay where they are, and [one of them can hide the same](your-own-screens.md#in-place-of-the-games-own) for as long as it is there.
+  A function's input can be a part, or a list of them.
+  A note on the card says when the rule runs at a time at which there is nothing to hide.
+  Hiding everything needs `camera.write`, which Longshot tells the player of as "Can move the camera, pause the game and hide its HUD"; a part needs `ui.hud`.
+  Code: `Forge.Project/GameHud.cs` and `Blocks.Hud.cs`.
 - **Blocks: the mod's own items** (**Preview**).
   Every box that takes an item lists [those you made](your-own-items.md) first, marked *this mod's*, by a colon and their name (`:MoonDisc`): Link gets an item, how many Link holds of, give, take, and a function's input.
   One the project does not have, or one that cannot be made, is said on the card, and an export leaves that rule out.
@@ -95,21 +170,21 @@
   A sword of a mod's own (`Weapon_Sword_...`) can be typed in a condition.
   A damage rule for a sword, an arrow, a Deku Stick, the Hookshot or the Longshot is added while Link has that item and taken off when he has not (`onlyWhile` in the helpers).
   The Deku Nut is not listed: its hit is of 0.
-  `{with}` in a log line is still the kind of damage.
+  `{hit:with}` in a text is still the kind of damage.
   **Preview**: all but the Fire, Ice and Light Arrows were told apart in Longshot's fake game (which has no way to make one ready).
   **Proven**: a condition on the Master Sword (owner's run, 2026-12-24); no other item, and no damage rule with an item, was run in a game yet.
   What hit, who dealt it, and a damage rule's from and to boxes list Link, his bombs and the enemies.
-- **Blocks: Link's sword, shield and tunic** (Proven in the owner's game runs of 2026-12-23: the condition Link's shield is, what he blocked with is, or is not (a shield or Nayru's Love), and the log's `{blocker}` and `{shield}`; putting on a sword, shield or boots, also given first; putting on and taking off a tunic.
-  Preview, run only in Longshot's fake game: the sword and tunic conditions, the trigger, `{sword}` and `{tunic}`, masks, giving a tunic, and taking off anything but the tunic).
-  The conditions **Link's sword / shield / tunic is** (or is not) [name] read the game's text flags `PlayerStatus.EquipWeapon`, `EquipShield` and `EquipArmor` when the rule runs (`flags.text`, Longshot v4.1.0), and a log line can hold `{sword}`, `{shield}` and `{tunic}`.
-  **Link's mask / boots is** (`{mask}`, `{boots}`; Preview) is what he has on: `none` while they are only assigned to the button (`items.equipmentWorn`).
+- **Blocks: Link's sword, shield and tunic** (Proven in the owner's game runs of 2026-12-23: the condition Link's shield is, what he blocked with is, or is not (a shield or Nayru's Love), and the log's `{hit:blocker}` and `{link:shield}`; putting on a sword, shield or boots, also given first; putting on and taking off a tunic.
+  Preview, run only in Longshot's fake game: the sword and tunic conditions, the trigger, `{link:sword}` and `{link:tunic}`, masks, giving a tunic, and taking off anything but the tunic).
+  The conditions **Link's sword / shield / tunic is** (or is not) [name] read the game's text flags `PlayerStatus.EquipWeapon`, `EquipShield` and `EquipArmor` when the rule runs (`flags.text`, Longshot v4.1.0), and a text can hold `{link:sword}`, `{link:shield}` and `{link:tunic}`, and with `:name` after them [the names the game shows](your-own-screens.md#the-names-of-things).
+  **Link's mask / boots is** (`{link:mask}`, `{link:boots}`; Preview) is what he has on: `none` while they are only assigned to the button (`items.equipmentWorn`).
   The item boxes (Link gets an item, how many Link holds of, give and take) list his swords, shields, tunics, boots, Bow and Slingshot too, which the game holds by names that do not start with `Item_`.
   The value box lists what the slot takes by the game's own names (`BlockValues.Equipment`: `Weapon_Shield_Deku`, `Weapon_Shield_Hylian`, `Weapon_Shield_Mirror`...) and `none`: an empty slot, or for the tunic his own Kokiri Tunic.
   Another name can be typed, since a mod's own copy of an item has its own; a name of another slot makes the rule not complete, and one the dump lacks gets a note.
-  **Which shield blocked a hit** is the trigger Link blocks a hit with the condition **what he blocked with** (`event.blocker`, log hole `{blocker}`; `{shield}` is always the shield he wears, also when Nayru's Love took the hit): a shield's name, or `nayrusLove` when Nayru's Love took the hit, picked from one list.
+  **Which shield blocked a hit** is the trigger Link blocks a hit with the condition **what he blocked with** (`{hit:blocker}`; `{link:shield}` is always the shield he wears, also when Nayru's Love took the hit): a shield's name, or `nayrusLove` when Nayru's Love took the hit, picked from one list.
   The game's block does not name the shield, so it is the one he wears then; a hit a two-handed sword guards may read as that shield too.
   The trigger **Link's equipment changes** [to a name, or empty for any change] is `items.equipmentChanged` (Longshot v4.2.0: an older one cannot run the script): once for each of the sword, shield, tunic, mask or Lens of Truth, and boots that changes, a frame or so later, not for what he wears as a save loads.
-  It brings **what changed** (`event.slot`: `weapon`, `shield`, `tunic`, `accessory`, `boots`), **what he wears there now** and **what he wore there before** (`event.now`, `event.was`: a name or `none`), with the log holes `{slot}`, `{now}` and `{was}`.
+  It brings **what changed** (`{equipment:slot}`: `weapon`, `shield`, `tunic`, `accessory`, `boots`), **what he wears there now** and **what he wore there before** (`{equipment:now}`, `{equipment:was}`: a name or `none`).
   **Changing what he wears** is the change action on **Link's sword / shield / tunic / mask / boots** (action kind `equip`, Longshot v4.2.0): **put on, if he has it** is `items.setEquipment`, which checks as the game's own menu does that Link has the item and can use it at his age, and never gives it (when it refuses, nothing changes and the log says so); **put on, given if he lacks it** looks with `items.held`, gives one with `items.grant` when he has none (his to keep, at the wrong age too, when he does not put it on), and then puts it on; **take off** is `items.clearEquipment` (for the tunic: back to the Kokiri Tunic).
   A mask or the Lens of Truth, and boots, go to their button and are switched on (`items.setEquipmentWorn`); taken off, they stay on the button.
   A mask cannot be given here, since the Happy Mask Shop lends one at a time.
@@ -118,14 +193,14 @@
   Longshot tells a hit (`actors.damaged`) as it lowers a life, and a block (`actors.guarded`) only when a guard takes the hit.
   A practice rock (`Obj_AttentionRock_A_01` to `_03`), a cow or a townsperson starts out invincible, so **an actor is hit** may never run for it, and the rule says so.
   The trigger **an actor plays an animation** [actor file] (`actors.animated.on(fn, { file })`) hears it another way: the rock's own behaviour plays `Damage` as it is hit.
-  Test **which animation**; its list holds the names the actor's behaviour trees ask for (`PlayedAnimations`, the `ASCommand` of its play nodes), and `{animation}` in the log shows what it plays.
+  Test **which animation**; its list holds the names the actor's behaviour trees ask for (`PlayedAnimations`, the `ASCommand` of its play nodes), and `{actor:animation}` in the log shows what it plays.
   Without that condition the rule runs at every animation, its waiting too.
   It does not tell who hit it or with what.
   **Seen in the game** (owner, 2026-12-24, nightly-1759) with `Damage`, for a hit on that rock.
 - **Blocks: when an actor appears.**
   The trigger **an actor appears** [actor file] is `actors.spawned.on(fn, { file })`: it runs on each actor of that file's first update, and again for one the game makes again.
   Use it for anything about actors away from Link: the game makes them only as he comes near, so a map-loaded rule finds none of them (the owner's Hyrule Field rule for the Octoroks of Lake Hylia did nothing, 2026-12-03).
-  Its log holes are {file} and {key}.
+  It brings `{actor:name}`, `{actor:file}`, `{actor:key}`, `{actor:health}` and `{actor:maxHealth}`.
 - **Blocks: making an actor appear.**
   The actor box lists the dump's actor packs (`Pack/Actor/<type>.pack`, the name `actors.spawn` takes) that make sense to spawn, by name start (`Blocks.SpawnKinds`: Enemy_, Npc_, Animal_, EnvironmentalAnimal_, Obj_, FldObj_, TBox_, Item_, Weapon_, Armor_, Shop_; about 2,100 of 8,373, the rest being map pieces `Land_*`, effects, sounds and music), shown with their kind; any pack name is accepted without a note, and a name with no pack gets one.
   The **at** row under the action is a `BlockPlace`: **near Link** (metres and side), **at a point of a map**, or **at a placed actor**.

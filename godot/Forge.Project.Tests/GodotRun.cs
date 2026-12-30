@@ -103,6 +103,9 @@ static class GodotRun
         foreach (string argument in arguments) start.ArgumentList.Add(argument);
         using var own = settings is null ? new TempFolder("forge-godot") : null;
         foreach (var (variable, path) in Folders(settings ?? own!.Path)) start.Environment[variable] = path;
+        // Godot's program for a console waits for all that was started in it, and the compiler's server stays for ten minutes.
+        start.Environment["UseSharedCompilation"] = "false";
+        start.Environment["MSBUILDDISABLENODEREUSE"] = "1";
 
         // The time limit starts once there is a place, not while other runs have them all.
         using var place = await GodotPlace.TakeAsync().ConfigureAwait(false);

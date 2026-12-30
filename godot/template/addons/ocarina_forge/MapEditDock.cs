@@ -234,6 +234,10 @@ internal sealed class ActorMaps
         ? scene.GetMeta("ocarina_banc").AsString()
         : Bancs(projectDir).FirstOrDefault(banc => MapPaths.ForBanc(banc).Actors == scene.SceneFilePath);
 
+    /// <summary>The name of the map an open scene is of, the same for both ages, or null for a scene of none.</summary>
+    public static string? Name(string projectDir, Node scene) => Banc(projectDir, scene) is { } banc ? MapPaths.ForBanc(banc).Name
+        : scene.SceneFilePath.Split('/') is ["res:", "", "maps", "shared", var name, "actors", _] ? name : null;
+
     /// <summary>
     /// The game's placement an actor instance stands for, with the file that has it as its source, or null for a new
     /// actor.

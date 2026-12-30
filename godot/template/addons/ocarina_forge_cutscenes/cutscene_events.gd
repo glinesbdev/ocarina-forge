@@ -15,13 +15,13 @@ func say(_speaker: String = "", _text: String = "", _seconds: float = 2.5, _mean
 ## Someone plays an animation, by the game's name for it (for one whose clip Godot cannot show).
 func play_animation(_who: String = "", _animation: String = "") -> void: pass
 
-## Someone is put beside Link or another performer, wherever that one is by then: "{link_position}", or a performer's name
-## in place of "link". Metres ahead of them, to their right and up. "faces" is "{link_position}" to face them or
-## "{link_direction}" to face the way they do, and "turned" adds degrees to that.
-func put_beside(_who: String = "", _place: String = "{link_position}", _ahead: float = 1.5, _right: float = 0.0, _up: float = 0.0,
-		_faces: String = "{link_position}", _turned: float = 0.0) -> void: pass
+## Someone is put beside Link or another performer, wherever that one is by then: "{link:position}", or a performer's name
+## in place of "link". Metres ahead of them, to their right and up. "faces" is "{link:position}" to face them or
+## "{link:direction}" to face the way they do, and "turned" adds degrees to that.
+func put_beside(_who: String = "", _place: String = "{link:position}", _ahead: float = 1.5, _right: float = 0.0, _up: float = 0.0,
+		_faces: String = "{link:position}", _turned: float = 0.0) -> void: pass
 
-## Someone turns around to a performer or a place. "{link_position}" and "{link_direction}" can be the target too.
+## Someone turns around to a performer or a place. "{link:position}" and "{link:direction}" can be the target too.
 func turn_to(_who: String = "", _target: String = "") -> void: pass
 
 ## Someone looks at a performer or a place, with the head only.
@@ -39,8 +39,8 @@ func hide_performer(_who: String = "") -> void: pass
 ## An on/off flag of the game or of this mod is set.
 func set_flag(_flag: String = "", _on: bool = true) -> void: pass
 
-## A flag that holds a whole number is set. The value can be one of the game's too, as the cutscene begins: "{rupees}",
-## "{hearts}", "{maxHearts}" or "{magic}".
+## A flag that holds a whole number is set. The value can be one of the game's too, as the cutscene begins: "{link:rupees}",
+## "{link:hearts}", "{link:maxHearts}" or "{link:magic}".
 func set_number(_flag: String = "", _value: Variant = 1) -> void: pass
 
 ## A flag that holds a whole number goes up, or down with a number below 0.

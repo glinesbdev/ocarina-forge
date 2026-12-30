@@ -61,8 +61,8 @@ public static partial class Blocks
         var notes = new List<string>();
 
         if (row.When.Kind is "talk-begins" or "talk-ends") Named(row.When.Arg, "so this rule never runs");
-        foreach (var test in Tests(row.And).Where(test => test.Subject is "talk" or "event.talk"))
-            if (test.Subject == "event.talk" || test.Value.Trim() != BlockValues.NoEquipment) Named(test.Value, "so it is never open");
+        foreach (var test in Tests(row.And).Where(test => test.Subject is "talk:open" or "talk:name"))
+            if (test.Subject == "talk:name" || test.Value.Trim() != BlockValues.NoEquipment) Named(test.Value, "so it is never open");
         bool here = true;
         foreach (var action in row.Then)
         {
@@ -101,10 +101,10 @@ public static partial class Blocks
     /// <summary>Whether a rule's trigger and conditions leave it a chance to run in a map.</summary>
     static bool MayRunIn(BlockRow row, string map)
     {
-        return (row.When.Kind != "map" || row.When.Arg.Trim() is not { Length: > 0 } arg || InputOf(arg) is not null || arg == map) && row.And.All(May);
+        return (row.When.Kind != "map" || WaitsFor(row.When) is not { Count: > 0 } maps || maps.Any(name => InputOf(name) is not null || name == map)) && row.And.All(May);
 
         bool May(BlockCondition item) => item.IsGroup ? (item.Group == "any" ? item.Children.Count == 0 || item.Children.Any(May) : item.Children.All(May))
-            : item.Subject != "map" || InputOf(item.Value) is not null || (item.Value.Trim() == map) == (item.Op != "ne");
+            : item.Subject != "map:file" || InputOf(item.Value) is not null || (item.Value.Trim() == map) == (item.Op != "ne");
     }
 
     /// <summary>The notes of every rule, function and damage rule that is complete, each with the name of its card.</summary>

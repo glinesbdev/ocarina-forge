@@ -56,11 +56,22 @@ public static class OwnItemExport
             .Order(StringComparer.Ordinal).Select(name => (name, OwnItems.NewId(projectDir, name)))];
     }
 
+    /// <summary>
+    /// The items of the project that share one square of the bag, for each square with more than one, with the game's item it is of.
+    /// The square shows one at a time.
+    /// </summary>
+    public static List<(string With, IReadOnlyList<string> Ids)> Crowded(DumpFolder dump, string projectDir, IReadOnlyDictionary<string, OwnItem> items) =>
+        [.. items.Select(item => (Id: item.Key, With: OwnItemFacter.SharedWith(dump, item.Value.From, OwnItemEdits.Read(projectDir, item.Key).Bag)))
+            .Where(item => item.With is not null && OwnItemFacter.Square(dump, item.With) is { GamesOnly: false })
+            .GroupBy(item => OwnItemFacter.Square(dump, item.With!)!.Place).Where(square => square.Count() > 1)
+            .Select(square => (square.First().With!, (IReadOnlyList<string>)[.. square.Select(item => item.Id)]))];
+
     /// <summary>The content module's declarations, for <see cref="ModOverlay.AddContent"/>.</summary>
     /// <param name="modId">The mod's id in its manifest (<see cref="ModManifest.IdOr"/>).</param>
     /// <param name="files">Gets the items' icons and pictures.</param>
+    /// <param name="page">The mod has a page for its items (<see cref="OwnItemPage"/>). Without, those on it are where a Longshot without pages has them.</param>
     public static string Module(DumpFolder dump, string projectDir, string modId, IReadOnlyDictionary<string, OwnItem> items,
-        List<(string Path, byte[] Data)> files, List<string> warnings)
+        List<(string Path, byte[] Data)> files, List<string> warnings, bool page = true)
     {
         var fromGame = new List<string>();
         var lines = new List<string>();
@@ -109,24 +120,24 @@ public static class OwnItemExport
                 if (OwnItemEdits.IconProblem(png) is { } problem) LeftOut("its icon", $"{OwnItems.Folder}/{own.Id}/{edits.Icon}: {problem}");
                 else
                 {
-                    string path = $"{OwnItems.Folder}/{own.Id}/icon.png";
+                    string path = IconPath(own.Id);
                     files.Add((path, File.ReadAllBytes(png)));
                     fields.Add($"icon: {Quote(path)}");
                 }
             }
 
-            string with = from;
-            bool alone = edits.Bag == OwnItemEdits.OwnSquare;
-            if (alone && !facts.OwnSquare)
+            string? with = OwnItemFacter.SharedWith(dump, from, edits.Bag);
+            if (edits.Bag == OwnItemEdits.OwnSquare)
             {
-                LeftOut("its own square in the bag", $"only something Link uses can have one, and {from} is something he only has. It shares {from}'s");
-                alone = false;
+                if (with is not null) LeftOut("its own square in the bag", $"only something Link uses can have one, and {from} is something he only has. It shares {from}'s");
             }
-            else if (!alone && edits.Bag.Length > 0)
-                if (OwnItemFacter.SquaresFor(dump, from).Contains(edits.Bag)) with = edits.Bag;
-                else LeftOut("its place in the bag", $"{edits.Bag} is not one of the game's items whose square it can be in. It shares {from}'s");
+            else if (edits.Bag.Length > 0 && edits.Bag != OwnItemEdits.OwnPage && with != edits.Bag)
+                LeftOut("its place in the bag", $"{edits.Bag} is not one of the game's items whose square it can be in. It shares {from}'s");
             // (a Longshot without squares of their own refuses one, and with it the whole module)
-            fields.Add(alone ? $"slot: ownItemHas({Quote(OwnSquare)}) ? {{ id: {Quote(own.Id)} }} : {{ with: {Quote(from)} }}" : $"slot: {{ with: {Quote(with)} }}");
+            fields.Add(with is not null ? $"slot: {{ with: {Quote(with)} }}"
+                : facts.OwnSquare ? $"slot: ownItemHas({Quote(OwnSquare)}) ? {{ id: {Quote(own.Id)} }} : {{ with: {Quote(from)} }}"
+                // (one he only has can have no square to itself: the mod's page alone shows it)
+                : page ? $"...(ownItemHas({Quote(OwnItemPage.Feature)}) ? {{}} : {{ slot: {{ with: {Quote(from)} }} }})" : $"slot: {{ with: {Quote(from)} }}");
 
             // What says by name what Link gets would still say the game's item.
             if (facts.GivesItself) Set(components, "PouchContent", "PouchActor", Work(OwnItems.GameName(modId, own)));
@@ -170,6 +181,9 @@ public static class OwnItemExport
             return $"ownItem({{ id: {Quote(own.Id)}, from: {Quote(from)}, {string.Join(", ", fields)} }});";
         }
     }
+
+    /// <summary>An item's icon in the mod.</summary>
+    internal static string IconPath(string id) => $"{OwnItems.Folder}/{id}/icon.png";
 
     /// <summary>How the game's files name an actor.</summary>
     internal static string Work(string actor) => $"Work/Actor/{actor}.engine__actor__ActorParam.gyml";
@@ -218,15 +232,22 @@ sealed class OwnItemPart : IModPart
     {
         var items = OwnItemExport.Usable(mod.Dump, mod.ProjectDir, null);
         if (items.Count == 0) return;
+        string? noPage = OwnItemPage.WhyNot(mod);
         mod.Manifest = ModOverlay.AddContent(mod.Files, mod.Manifest,
-            OwnItemExport.Module(mod.Dump, mod.ProjectDir, mod.Manifest.IdOr(mod.Id), items, mod.Files, mod.Warnings));
+            OwnItemExport.Module(mod.Dump, mod.ProjectDir, mod.Manifest.IdOr(mod.Id), items, mod.Files, mod.Warnings, page: noPage is null));
         mod.Manifest = OwnItemExport.Keep(mod.Manifest, mod.Warnings, [OwnItemExport.Permission], items.Count == 1 ? $"Your item {items.Keys.First()}" : "What Link has of your items");
         if (items.Values.Where(own => !OwnItemFacter.Read(mod.Dump, own.From).Seen).Select(own => own.Id).ToList() is { Count: > 0 } unseen)
             mod.Warnings.Add($"Preview: {string.Join(", ", unseen)}: no item made from the same one of the game's was seen in the game yet.");
         foreach (var own in items.Values)
             if (OwnItemFacter.Read(mod.Dump, own.From).CannotBeUsed is { } why) mod.Warnings.Add($"{own.Id}: {why}");
-        if (items.Keys.Where(id => OwnItemEdits.Read(mod.ProjectDir, id).Bag == OwnItemEdits.OwnSquare
-                && OwnItemFacter.Read(mod.Dump, items[id].From).OwnSquare).ToList() is { Count: > 0 } alone)
+        var bags = items.ToDictionary(item => item.Key, item => (item.Value.From, OwnItemEdits.Read(mod.ProjectDir, item.Key).Bag));
+        foreach (var (id, (from, bag)) in bags)
+            if (OwnItemFacter.WhenShown(mod.Dump, from, bag) is (var hidden, true)) mod.Warnings.Add($"{id}: {hidden}");
+        foreach (var (with, ids) in OwnItemExport.Crowded(mod.Dump, mod.ProjectDir, items))
+            mod.Warnings.Add($"{string.Join(", ", ids)} are all in the square of {with}: Link's bag shows one of them at a time.");
+        if (bags.Where(item => item.Value.Bag == OwnItemEdits.OwnSquare && OwnItemFacter.SharedWith(mod.Dump, item.Value.From, item.Value.Bag) is null)
+            .Select(item => item.Key).ToList() is { Count: > 0 } alone)
             mod.Warnings.Add($"{string.Join(", ", alone)}: an item with a square of its own is in the game's Quick Select Items, and not on the page of the + menu.");
+        OwnItemPage.Add(mod, items, noPage);
     }
 }

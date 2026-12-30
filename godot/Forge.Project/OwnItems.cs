@@ -75,6 +75,12 @@ public static class OwnItems
     /// <summary>How an own item is named among the game's: <c>:MoonDisc</c>.</summary>
     public static string Named(string id) => ":" + id;
 
+    /// <summary>
+    /// Whether the item a value names (<see cref="GameValues.ItemOf"/>) is one of the mod's own: the game's own names have a _, which
+    /// an id cannot have, but for this one.
+    /// </summary>
+    public static bool IsOwnId(string item) => OwnIds.Valid(item) && item != "NormalArrow";
+
     /// <summary>The id of an own item by how it is named among the game's, or null for a name of the game.</summary>
     public static string? IdOf(string? named) => named is [':', .. var id] && OwnIds.Valid(id) ? id : null;
 

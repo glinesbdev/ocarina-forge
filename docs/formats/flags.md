@@ -18,6 +18,13 @@ Writing the record changes the meter, and the flag follows.
 A mod cannot reach that record through the API, so Forge cannot work around it: [MagicBeanDev/Longshot#3123](https://git.magicbean.dev/MagicBeanDev/Longshot/pulls/3123) makes a write of `PlayerStatus.MP` also write the record (found by its key), and with it a Forge rule that decreased magic by 240 dropped the meter to half.
 The block stays **Preview** until a Longshot release has it.
 
+**How many Link can carry** is six `Int` rows: `PouchContentMaxNum.Rupee`, `.Arrow`, `.Bomb`, `.DekuStick`, `.DekuNut` and `.DekuSeed`.
+The list and the items' files (`MaxNumGameData`) have only their hashes; the names were found by hashing candidates on 2026-12-29.
+They are at the sizes of the bags Link holds in 291 saves the game wrote, and at 0 for a bag he has not got.
+`Bomb` is the number of bombs and of Bombchus.
+Longshot reads the first by its hash, for `maxRupees` of `player.state()`; the others a mod reads with `flags.get` by these names.
+Three items have a number in their own file instead (`FixedMaxNum`): `Item_MagicBean` 10, `Item_ScrubBusinessSeed` 30 and `Item_Token_Gold` 100.
+
 `EventEventFadeIn` and `EventEventFadeOut` take `Color` (0 or 1), `Length` (0 to 3), `IsWaitEnd` and `IsNoPlayAnime`.
 What the numbers mean has not been measured.
 

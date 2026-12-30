@@ -73,6 +73,11 @@ public sealed class ForgeTabTests : IDisposable
             .Replace("__ACTORS__", MapPaths.ForBanc(SyntheticTalks.Map).Actors).Replace("__BANK__", SyntheticTalks.Map));
 
         Assert.Contains("the end", log);
+        // (Godot's own: it can take hold of an object again just as C# has let go of it, forgets what it held, and says so once that
+        // object goes: _instance_binding_reference_callback and _instance_binding_free_callback in csharp_script.cpp of 4.7. Whether
+        // it happens at a reload hangs on as little as one more tick box. Nothing is lost by it, and nothing of Forge's is in it.)
+        log = string.Concat(Regex.Split(log, "(?=(?:ERROR|WARNING): )").Where(part => !(part.StartsWith("ERROR: System.InvalidOperationException: Handle is not initialized.", StringComparison.Ordinal)
+            && Regex.IsMatch(part, @"ScriptManagerBridge\.(SetGodotObjectPtr|SwapGCHandleForType)\(") && !part.Contains("OcarinaForge", StringComparison.Ordinal))));
         Assert.DoesNotContain("Exception", log);
         // (before it asks anybody, Godot tries to write down each button's code to have it again, and says of some that it
         // cannot; those controls are made anew. What a headless editor leaves as it closes is not of the build either.)

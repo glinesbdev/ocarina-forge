@@ -106,18 +106,39 @@ internal partial class ModFileWatch : Node, ISerializationListener
     /// <param name="path">Below the project's folder.</param>
     /// <param name="change">Writes the file, by the part of Forge that owns it.</param>
     /// <exception cref="InvalidOperationException">It cannot be, and why.</exception>
-    internal static void Step(EditorUndoRedoManager? undo, string action, string path, Action change)
+    internal static void Step(EditorUndoRedoManager? undo, string action, string path, Action change) => Step(undo, action, [path], change);
+
+    /// <param name="paths">The files that may change, below the project's folder.</param>
+    /// <param name="own">A value of an own actor's file that may change too. The file has more, which has steps of its own.</param>
+    internal static void Step(EditorUndoRedoManager? undo, string action, string[] paths, Action change, (string Actor, string Key)? own = null)
     {
         if (undo is null || Current is not { } watch) return;
-        string disk = Path.Combine(ProjectSettings.GlobalizePath("res://"), path), before = Text(disk);
-        try { change(); }
+        string project = ProjectSettings.GlobalizePath("res://");
+        string Now(string path) => Text(Path.Combine(project, path));
+        string Value() => own is { } at ? OwnActors.Root(project, at.Actor)[at.Key]?.ToJsonString() ?? "" : "";
+        var before = paths.Select(Now).ToList();
+        string was, now;
+        try
+        {
+            was = Value();
+            change();
+            now = Value();
+        }
         catch (Exception ex) when (ex is InvalidDataException or IOException or UnauthorizedAccessException) { throw new InvalidOperationException(ex.Message, ex); }
-        string after = Text(disk);
-        if (after == before) return;
+        var changed = paths.Select((path, at) => (Path: path, Before: before[at], After: Now(path))).Where(file => file.After != file.Before).ToList();
+        if (changed.Count == 0 && now == was) return;
         undo.CreateAction(action, UndoRedo.MergeMode.Ends, watch);
-        undo.AddDoMethod(watch, MethodName.Put, path, after);
-        undo.AddUndoMethod(watch, MethodName.Put, path, before);
-        watch.Keep(path, after);
+        if (now != was && own is { } value && OwnActorFiles.Current is { } actors)
+        {
+            undo.AddDoMethod(actors, OwnActorFiles.MethodName.Put, value.Actor, value.Key, now);
+            undo.AddUndoMethod(actors, OwnActorFiles.MethodName.Put, value.Actor, value.Key, was);
+        }
+        foreach (var file in changed)
+        {
+            undo.AddDoMethod(watch, MethodName.Put, file.Path, file.After);
+            undo.AddUndoMethod(watch, MethodName.Put, file.Path, file.Before);
+            watch.Keep(file.Path, file.After);
+        }
         undo.CommitAction(execute: false);
     }
 

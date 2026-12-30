@@ -110,6 +110,21 @@ public static class BntxReader
         return found;
     }
 
+    /// <summary>What a container has, from its headers alone: a texture's name, its size, whether it is one plain picture, and where its header is, for <see cref="ReadTexture"/>.</summary>
+    public static IEnumerable<(string Name, int Width, int Height, bool Plain, int At)> Headers(byte[] data)
+    {
+        if (data.Length < 0x40 || !LooksLike(data)) throw new ImportException("not a BNTX texture container");
+        int count = Bin.I32(data, 0x24), table = (int)Bin.U64(data, 0x28);
+        for (int index = 0; index < Math.Min(count, 4096) && table > 0 && table + index * 8 + 8 <= data.Length; index++)
+        {
+            int at = (int)Bin.U64(data, table + index * 8);
+            if (at <= 0 || at + 0x80 > data.Length) continue;
+            // (its shape: 1 is a picture, and others are cubes, volumes and arrays. What Forge writes for tests has none)
+            bool plain = data[at + 0x5C] <= 1 && Bin.U32(data, at + 0x2C) <= 1 && Bin.U32(data, at + 0x30) <= 1;
+            yield return (Bin.LengthString(data, (int)Bin.U64(data, at + 0x60)), Bin.I32(data, at + 0x24), Bin.I32(data, at + 0x28), plain, at);
+        }
+    }
+
     public static CompressedTexture ReadTexture(byte[] data, int at)
     {
         if (at + 0x80 > data.Length || data[at] != (byte)'B' || data[at + 1] != (byte)'R')
