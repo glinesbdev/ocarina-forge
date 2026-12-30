@@ -150,7 +150,7 @@ public partial class BlocksPanel : HSplitContainer
             if (test.Subject == "area" && UnknownArea(test.Value) is { } inside) yield return inside;
             if (test.Subject == "defeated")
                 foreach (string note in Blocks.NamesOf(test.Arg).Select(NeverFalls).OfType<string>()) yield return note;
-            if (test.Subject is "event.source" or "event.owner" && UnknownOwn(test.Value) is { } dealer) yield return dealer;
+            if (test.Subject is "hit:source" or "hit:owner" && UnknownOwn(test.Value) is { } dealer) yield return dealer;
         }
     }
 

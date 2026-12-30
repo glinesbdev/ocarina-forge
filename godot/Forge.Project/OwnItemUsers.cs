@@ -28,7 +28,7 @@ public static class OwnItemUsers
 
     /// <summary>The scenes in Godot's text form that hold one, in what a placement was given or in what a screen shows.</summary>
     public static IEnumerable<string> TextScenes(string projectDir, string id) => OwnActorPlaces.TextScenes(projectDir)
-        .Where(scene => Text(Path.Combine(projectDir, scene)) is var text && (text.Contains(Quoted(id), StringComparison.Ordinal) || ScreenValues.NamesItem(text, id))).Order(StringComparer.Ordinal);
+        .Where(scene => Text(Path.Combine(projectDir, scene)) is var text && (text.Contains(Quoted(id), StringComparison.Ordinal) || GameValues.NamesItem(text, id))).Order(StringComparer.Ordinal);
 
     /// <summary>The scenes in Godot's binary form that do (a map's <c>Actors.scn</c>). Only Godot can change those.</summary>
     public static IEnumerable<string> BinaryScenes(string projectDir, string id)
@@ -88,11 +88,11 @@ public static class OwnItemUsers
             {
                 string disk = Path.Combine(projectDir, file), text = File.ReadAllText(disk);
                 RunJournal.Writing(disk);
-                File.WriteAllText(disk, ScreenValues.WithItem(text.Replace(Quoted(from), Quoted(to), StringComparison.Ordinal), from, to));
+                File.WriteAllText(disk, GameValues.WithItem(text.Replace(Quoted(from), Quoted(to), StringComparison.Ordinal), from, to));
                 changed.Add(file);
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { problems.Add($"{file} still has the old name: {ex.Message}"); }
-        OwnScreens.Follow(projectDir, kept => ScreenValues.WithItem(kept, from, to));
+        OwnScreens.Follow(projectDir, kept => GameValues.WithItem(kept, from, to));
         if (OwnActorPlaces.Follow(projectDir, from, to, out bool wrong) is { Length: > 0 } said)
             if (wrong) problems.Add(said);
             else changed.Add("your blocks");

@@ -458,7 +458,7 @@ public sealed class BlockPropertiesTests : IDisposable
                 new BlockAction("actor", "health", "Enemy_Tektite", "5", "sub"),
                 new BlockAction("link", Name: "hearts", Number: "0", Op: "set")),
             // A rule for an actor the game makes later, as Link comes near: it waits for the actor, not the map.
-            Of(new BlockTrigger("actor", "Enemy_Leever"), new BlockAction("actor", "health", "Enemy_Leever", "1", "set"), Blocks.Log("{file} {key}")),
+            Of(new BlockTrigger("actor", "Enemy_Leever"), new BlockAction("actor", "health", "Enemy_Leever", "1", "set"), Blocks.Log("{actor:file} {actor:key}")),
         };
         string text = Blocks.Compile(rows).Whole();
         Assert.Contains("actors.spawned.on((e) => {", text);

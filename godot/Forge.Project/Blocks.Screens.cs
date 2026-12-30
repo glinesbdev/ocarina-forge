@@ -79,11 +79,11 @@ public static partial class Blocks
         {
             var tests = Tests(row.And).ToList();
             var on = Named(row.When.Arg, "so this rule never runs");
-            foreach (var test in tests.Where(test => test.Subject == "event.screen")) Named(test.Value, "so none of its buttons is ever pressed");
+            foreach (var test in tests.Where(test => test.Subject == "screen:name")) Named(test.Value, "so none of its buttons is ever pressed");
             if (on is not null && !OwnScreens.CanPress(on)) notes.Add($"the player cannot get to a button of {on.Name}, which is no window and no page, so this rule never runs.");
             else if (on is not null && !OwnScreens.ButtonsOf(on).Any()) notes.Add($"the screen {on.Name} has no button, so this rule never runs. Add a Button to its scene.");
             else
-                foreach (string button in tests.Where(test => test.Subject == "event.button").Select(test => test.Value.Trim()).Where(name => name.Length > 0 && InputOf(name) is null).Distinct())
+                foreach (string button in tests.Where(test => test.Subject == "button:name").Select(test => test.Value.Trim()).Where(name => name.Length > 0 && InputOf(name) is null).Distinct())
                     if (on is not null ? !OwnScreens.ButtonsOf(on).Contains(button) : Known() is { } all && !all.Values.Any(screen => OwnScreens.ButtonsOf(screen).Contains(button)))
                         notes.Add($"{(on is not null ? $"the screen {on.Name}" : "no screen of this mod")} has {(on is not null ? "no" : "a")} button called {button}. Its name is what its node is called in the scene: pick one from the list.");
         }
@@ -135,7 +135,7 @@ public static partial class Blocks
 
     /// <summary>What the game is doing when a rule runs, as its trigger or a condition says it; empty when neither does.</summary>
     static string StateOf(BlockRow row) => row.When.Kind == "doing" && row.When.Arg.Trim().Length > 0 ? row.When.Arg.Trim()
-        : row.And.FirstOrDefault(test => test is { Subject: "doing", Op: "eq" })?.Value.Trim() ?? "";
+        : row.And.FirstOrDefault(test => test is { Subject: "game:doing", Op: "eq" })?.Value.Trim() ?? "";
 
     /// <summary>The notes of every rule, function and damage rule that is complete, each with the name of its card.</summary>
     static IEnumerable<string> ScreenWarnings(IReadOnlyList<BlockRow> rows, IReadOnlyList<DamageBlock> rules, IEnumerable<int> complete,

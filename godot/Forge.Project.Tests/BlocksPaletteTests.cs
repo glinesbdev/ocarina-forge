@@ -160,7 +160,7 @@ public sealed class BlocksPaletteTests : IDisposable
         Assert.Equal(Names("DamageType"), BlockEvents.HitWith.Select(item => item.Name).Order());
         Assert.Equal(Names("GuardReaction").Append("other").Order(), BlockEvents.BlockReactions.Select(item => item.Name).Order());
         Assert.Equal(Names("EquipmentSlot"), BlockValues.Equipment.Select(item => item.Slot).Distinct().Order());
-        Assert.Equal(Names("DamageSourceKind"), BlockEvents.AnyField("event.kind")!.Choices!.Select(item => item.Name).Order());
+        Assert.Equal(Names("DamageSourceKind"), BlockEvents.AnyField("hit:kind")!.Choices!.Select(item => item.Name).Order());
         // A damage rate in the game's files is named by the same kinds.
         Assert.Equal(Names("DamageType"), ActorFacter.Weapons.Select(name => char.ToLowerInvariant(name[0]) + name[1..]).Order());
         Assert.Contains($"a mod has at most {Blocks.MostRules} of them at once", types);

@@ -18,7 +18,7 @@ public static partial class Blocks
         var field = BlockEvents.AnyField(item.Subject);
         string subject = item.Subject switch
         {
-            "flag" => item.Arg.Trim(), "world" => item.Arg.Trim(), "screen" => "the screen " + item.Arg.Trim(), "item" => "how many Link holds of " + Shown(item.Arg), "item-most" => "how many Link can carry of " + Shown(item.Arg),
+            "flag" => item.Arg.Trim(), "world" => item.Arg.Trim(), "screen" => "the screen " + item.Arg.Trim(), "item:count" => "how many Link holds of " + Shown(item.Arg), "item:total" => "how many Link can carry of " + Shown(item.Arg),
             _ => field?.Words ?? Subjects.FirstOrDefault(entry => entry.Id == item.Subject).Words ?? item.Subject,
         };
         bool named = BlockValues.Named(item.Subject) || field is { Number: false };

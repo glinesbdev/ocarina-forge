@@ -324,7 +324,7 @@ public static class CutsceneEvents
         return [.. Lines(scene).Select((said, i) =>
         {
             string label = $"{key}_{i:00}";
-            string? text = ConversationExport.Line(Regex.Replace(Wrapped(said.Line.Text), @"\{\{(\w+)\}\}",
+            string? text = ConversationExport.Line(Regex.Replace(Wrapped(said.Line.Text), @"\{\{(\w+:\w+)\}\}",
                 hole => CutLive.NumberOf(hole.Value[1..^1]) is { } number ? CutLive.Tag(CutLive.Flag(key, number)) : hole.Value), out string problem, out _);
             if (text is null) warnings.Add($"{shown}: a line cannot be written, because of {problem}.");
             texts.Add(new ConversationLine(label, LineFile, text ?? "..."));

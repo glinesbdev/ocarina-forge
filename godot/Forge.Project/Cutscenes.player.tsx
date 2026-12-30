@@ -410,7 +410,7 @@ export function player(scenes: Record<string, Scene>, load?: (file: string) => {
     let event: "none" | "asked" | "on" = scene.event ? "asked" : "none";
     let waited = 0, wanted = false, clean = false, ran = false, away = 0, cue = 0, until = 0, speed = 1, cut = 0;
     const { all, whole } = linesOf(scene);
-    for (const one of all) one.says = one.says.replace(/\{(\w+)\}/g, (hole, key: string) => key in numbers ? `${numbers[key]}` : hole);
+    for (const one of all) one.says = one.says.replace(/\{(\w+:\w+)\}/g, (hole, key: string) => key in numbers ? `${numbers[key]}` : hole);
     // (the game shows one at a time, so one ends as the next begins)
     const said = all.map((one, i) => {
       const to = Math.min(one.at + one.seconds, all[i + 1]?.at ?? whole);

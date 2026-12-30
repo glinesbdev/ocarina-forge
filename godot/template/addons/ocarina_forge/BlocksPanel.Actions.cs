@@ -105,7 +105,7 @@ public partial class BlocksPanel : HSplitContainer
                 "talk" => StartableTalks,
                 "quest" => QuestNames,
                 "screen" => ScreenNames,
-                "worn" => () => BlockValues.WearableFor(use.Of).Select(entry => (entry.Name, entry.Note, false)),
+                "worn" => () => BlockValues.WearableFor("link:" + use.Of).Select(entry => (entry.Name, entry.Note, false)),
                 _ => () => [],
             };
             void Suggest(LineEdit edit, Action chosen) => FlagSuggest.AttachNames(edit, "GivenList",
@@ -163,7 +163,7 @@ public partial class BlocksPanel : HSplitContainer
                 Text = new LineEdit
                 {
                     Text = action.Text, PlaceholderText = TextWords(action.Kind).Hint, SizeFlagsHorizontal = SizeFlags.ExpandFill,
-                    TooltipText = TextWords(action.Kind).Tip + "The holes are filled in: " + string.Join(", ", Blocks.AllHolesOf(host.Kind).Select(hole => "{" + hole + "}"))
+                    TooltipText = TextWords(action.Kind).Tip + "What stands in braces is filled in: " + string.Join(", ", Blocks.AllHolesOf(host.Kind).Select(hole => "{" + hole + "}"))
                         + ". The trigger's own come from what happened; the others are read when the line is written.",
                     Visible = Blocks.HasText(action),
                 },
@@ -297,7 +297,7 @@ public partial class BlocksPanel : HSplitContainer
             // (another target shows or hides the metres and makes the file optional: the card is drawn again)
             if (item.Which is { } whichChoice) { whichChoice.ItemSelected += _ => Try(() => host.Change(list => list)); whichChoice.FocusEntered += () => host.Focus(); }
             // A flag's number box shows only for "to the number", a spawn's only with a limit, a sound's not to stop it, a screen's not to hide it, and only what is taken can be shown: draw the card again when that changes.
-            if (value is { Arg: ValueArg.Flag or ValueArg.Item } or { Id: "rupees" } || equips || action.Kind is "spawn" or "sound" or "screen") item.Op.ItemSelected += _ => Try(() => host.Change(list => list));
+            if (value is { Arg: ValueArg.Flag or ValueArg.Item } or { Id: "link:rupees" } || equips || action.Kind is "spawn" or "sound" or "screen") item.Op.ItemSelected += _ => Try(() => host.Change(list => list));
             else item.Op.ItemSelected += _ => Try(host.Commit);
             item.ArgChoice.FocusEntered += () => host.Focus();
             item.Op.FocusEntered += () => host.Focus();

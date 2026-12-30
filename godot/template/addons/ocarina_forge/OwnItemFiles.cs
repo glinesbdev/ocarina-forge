@@ -62,14 +62,14 @@ internal static class OwnItemFiles
         {
             foreach (var key in node.GetMetaList())
                 if (key.ToString().StartsWith(OwnScreens.Metas, StringComparison.Ordinal) && node.GetMeta(key) is { VariantType: Variant.Type.String } kept
-                    && ScreenValues.NamesItem(kept.AsString(), from))
+                    && GameValues.NamesItem(kept.AsString(), from))
                 {
-                    node.SetMeta(key, ScreenValues.WithItem(kept.AsString(), from, to));
+                    node.SetMeta(key, GameValues.WithItem(kept.AsString(), from, to));
                     count++;
                 }
-            if (node is Label or Button && node.Get("text").AsString() is var text && ScreenValues.NamesItem(text, from))
+            if (node is Label or Button && node.Get("text").AsString() is var text && GameValues.NamesItem(text, from))
             {
-                node.Set("text", ScreenValues.WithItem(text, from, to));
+                node.Set("text", GameValues.WithItem(text, from, to));
                 count++;
             }
         }

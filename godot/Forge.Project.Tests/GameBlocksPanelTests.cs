@@ -34,7 +34,7 @@ public sealed class GameBlocksPanelTests : IDisposable
         }
         // One of each new kind, to be read into the panel and written back as it was; then the card the check builds on.
         List<BlockRow> before = [.. GameBlocksTests.OneOfEach(), .. TalkBlocksTests.OneOfEach(),
-            Blocks.NewRow("doing", "menu", null) with { And = [new("doing", "", "ne", "title")], Then = [Blocks.Log("{doing} after {doingBefore}")] }];
+            Blocks.NewRow("doing", "menu", null) with { And = [new("game:doing", "", "ne", "title")], Then = [Blocks.Log("{game:doing} after {game:before}")] }];
         Blocks.Save(project, [Blocks.NewRow("map", "KokiriForest_Child", null), .. before]);
         ProjectFlags.Put(project, new ProjectFlag("Try_Met"));
 
@@ -202,7 +202,7 @@ public sealed class GameBlocksPanelTests : IDisposable
         		fail("the conditions were not kept")
         	# The actions, each added under the one before.
         	await choose(card(), "show a message")
-        	await write(hinted(card(), "what the message says"), "Hello {hearts}")
+        	await write(hinted(card(), "what the message says"), "Hello {link:hearts}")
         	await press(card(), "AddAction")
         	await choose(card(), "wait", -1)
         	for action in [["have Navi call out", "NaviList", "Happy_01"], ["play a sound", "SoundList", "sounds/chime.wav"], ["take Link to a map", "MapList", "HyruleField_Child"], ["make an actor appear", "ActorList", ":PaleWolf"]]:
@@ -215,7 +215,7 @@ public sealed class GameBlocksPanelTests : IDisposable
         	var made = []
         	for action in first()["then"]:
         		made.append([action["kind"], action.get("text", ""), action.get("name", ""), action.get("op", "")])
-        	for want in [["message", "Hello {hearts}", "", ""], ["navi", "", "Happy_01", ""], ["sound", "", "sounds/chime.wav", "loop"], ["travel", "", "HyruleField_Child", ""]]:
+        	for want in [["message", "Hello {link:hearts}", "", ""], ["navi", "", "Happy_01", ""], ["sound", "", "sounds/chime.wav", "loop"], ["travel", "", "HyruleField_Child", ""]]:
         		if not made.has(want):
         			fail("%s was not kept: %s" % [want, made])
         	if made.size() != 6 or made[1][0] != "wait" or made[5][0] != "spawn" or made[5][2] != ":PaleWolf":
@@ -255,7 +255,7 @@ public sealed class GameBlocksPanelTests : IDisposable
         	for box in card().find_children("*", "LineEdit", true, false):
         		if box.visible:
         			shown.append(box.text)
-        	for want in [":PaleWolf", "Bridge", "18.5", "openForest", "Hello {hearts}", "Happy_01", "sounds/chime.wav"]:
+        	for want in [":PaleWolf", "Bridge", "18.5", "openForest", "Hello {link:hearts}", "Happy_01", "sounds/chime.wav"]:
         		if not shown.has(want):
         			fail("read again, no box shows %s: %s" % [want, shown])
         	await flags()

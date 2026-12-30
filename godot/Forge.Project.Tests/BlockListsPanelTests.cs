@@ -33,8 +33,8 @@ public sealed class BlockListsPanelTests : IDisposable
             finish,
             new(new BlockTrigger("died", ":Bubble1, :Bubble2", null, "all"), any, [new BlockCondition("defeated", ":Bubble1, :Bubble2", "notAll", "")],
                 [new BlockAction("run", Name: "finish encounter") { Inputs = new() { ["enemies"] = ":Bubble1, :Bubble2", ["doors"] = "Door_A, Door_B" } }]),
-            new(new BlockTrigger("map", "KokiriForest_Child, HyruleField_Child"), any, [], [Blocks.Log("{map}")]),
-            new(new BlockTrigger("item", "Item_Bomb, Item_DekuNut"), any, [], [Blocks.Log("{item}")]),
+            new(new BlockTrigger("map", "KokiriForest_Child, HyruleField_Child"), any, [], [Blocks.Log("{map:file}")]),
+            new(new BlockTrigger("item", "Item_Bomb, Item_DekuNut"), any, [], [Blocks.Log("{item:file}")]),
         ];
         Blocks.Save(project, [Blocks.NewRow("map", "KokiriForest_Child", null), .. before]);
 
@@ -137,12 +137,12 @@ public sealed class BlockListsPanelTests : IDisposable
         	if not said(card()).contains("Add actors or objects to enemies for finish encounter"):
         		fail("a list given nothing is not said: " + said(card()))
         	var offered = offers(card(), "GivenList")
-        	if not offered.any(func(item): return item.begins_with("{file}")) or not offered.any(func(item): return item.begins_with(":Bubble1")):
+        	if not offered.any(func(item): return item.begins_with("{actor:file}")) or not offered.any(func(item): return item.begins_with(":Bubble1")):
         		fail("the list is offered %s" % [offered.slice(0, 6)])
         	await pick(card(), "GivenList", ":Bubble1")
         	await push(card().find_child("Given1", true, false), "AddName")
-        	await pick(card(), "GivenList", "{file}", 1)
-        	if first()["then"][0]["inputs"] != {"enemies": ":Bubble1, {file}"}:
+        	await pick(card(), "GivenList", "{actor:file}", 1)
+        	if first()["then"][0]["inputs"] != {"enemies": ":Bubble1, {actor:file}"}:
         		fail("the list is given as %s" % [first()["then"]])
         	if said(card()).contains("Note:") or said(card()).contains("finish encounter:"):
         		fail("the finished card says " + said(card()))

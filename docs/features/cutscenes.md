@@ -8,7 +8,7 @@ It is a plugin of its own, `addons/ocarina_forge_cutscenes`, as a plugin has one
 
 **Seen in the game** (owner, 2026-12-24, nightly-1759): the camera, cuts, and lines in the game's own text box, and, made on the Animation panel, a cutscene with Link put at a place and a character turning to him while lines are said, Link moving, a sound of the game's, a camera that goes and turns with a character, and shots of different fields of view.
 Seen on 2026-12-27 (nightly-1947): a cutscene in a new map of one's own, started by a rule in Blocks, with a moment that another rule answers.
-**Preview** (never seen in the game): everything else a timeline can do, the [live values](#live-values-in-a-cutscene) but for turning to `{link_position}`, the mod's own box in a game not restarted, cutscenes without lines, and stopping one.
+**Preview** (never seen in the game): everything else a timeline can do, the [live values](#live-values-in-a-cutscene) but for turning to `{link:position}`, the mod's own box in a game not restarted, cutscenes without lines, and stopping one.
 
 - **Starting one.**
   Open the map it is to play in and press **New cutscene**.
@@ -190,14 +190,14 @@ Changing a colour or texture over time and starting particles are not offered: L
 
 ## Live values in a cutscene
 
-Some boxes take a value in braces, as those of Blocks do, for what is only known in the game.
+Some boxes take a value in braces, by [the names it has in Blocks](blocks.md#the-games-values) and on your screens, for what is only known in the game.
 Each box lists what it takes.
 
 | Written | What it is | Where |
 |---|---|---|
-| `{link_position}`, or another performer's, such as `{Saria_position}` | where they are as it happens | **Put beside someone** |
-| `{link_direction}`, or another performer's | the way they face as it happens | **Turn to**, **Look at**, and the way someone faces in **Put beside someone** |
-| `{rupees}`, `{maxRupees}`, `{hearts}`, `{maxHearts}`, `{magic}`, `{maxMagic}` | the number as the cutscene begins, rounded down | in a line, and in **Set a number flag** |
+| `{link:position}`, or another performer's, such as `{Saria:position}` | where they are as it happens | **Put beside someone** |
+| `{link:direction}`, or another performer's | the way they face as it happens | **Turn to**, **Look at**, and the way someone faces in **Put beside someone** |
+| `{link:rupees}`, `{link:maxRupees}`, `{link:hearts}`, `{link:maxHearts}`, `{link:health}`, `{link:maxHealth}`, `{link:magic}`, `{link:maxMagic}` | the number as the cutscene begins, rounded down | in a line, and in **Set a number flag** |
 
 - **Put beside someone** puts a performer so many metres ahead of, beside and above another, wherever that one is.
 - **Around Link**, a box of the cutscene, plays all of it where he is: the camera and everyone put somewhere are to him as they are to the Link of the scene at 0 s.

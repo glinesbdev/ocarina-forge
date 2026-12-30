@@ -152,7 +152,7 @@ internal partial class ScreenSettings : FieldSettings
                 return;
             }
             if (!control.Visible) fields.Add(Note(InGame, "hidden", "The eye beside it is closed, so the game will not have it. To show it at some time only, open the eye and use the two rows below.", true));
-            const string how = "What the game is doing (state:menu), a flag, or a value of the game that is not 0. A value can be compared too: rupees >= 100. Nothing here is always.";
+            const string how = "What the game is doing (state:menu), a flag, or a value of the game that is not 0. A value can be compared too: link:rupees >= 100. Nothing here is always.";
             fields.Add(Value("while", "Shown while", how, ScreenMeta.While, has, true));
             fields.Add(Value("unless", "Hidden while", how, ScreenMeta.Unless, has, true));
             switch (control)
@@ -170,7 +170,7 @@ internal partial class ScreenSettings : FieldSettings
                     else if (kind is not null && !taking) fields.Add(Note(InGame, "nothing taken", $"Only a screen whose \"Shown\" is \"{ByTaking}\" knows what was taken, so this picture is not in the game.", true));
                     break;
                 case Godot.Label:
-                    fields.Add(Value("shows", "Shows", "A value of the game in place of the text, which is then only what you see in Godot. A text with values in braces is taken too: x{item:Item_Bomb}.", ScreenMeta.Shows, has, false, true));
+                    fields.Add(Value("shows", "Shows", "A value of the game in place of the text, which is then only what you see in Godot. A text with values in braces is taken too: x{item:Item_Bomb:count}.", ScreenMeta.Shows, has, false, true));
                     fields.Add(Choice(InGame, "button", "Shows the button for", "The game shows the button that does this in place of the text: the one of the player's own controller or keyboard.",
                         [NoButton, .. ScreenScript.Prompts.Select(prompt => prompt.Words)], ScreenScript.Prompts.FirstOrDefault(prompt => prompt.Action == ScreenMeta.Text(control, ScreenMeta.Button)).Words ?? NoButton,
                         chosen => Keep("Change which button a text shows", (ScreenMeta.Button, Some(ScreenScript.Prompts.FirstOrDefault(prompt => prompt.Words == chosen).Action)))));
@@ -185,9 +185,9 @@ internal partial class ScreenSettings : FieldSettings
                 fields.Add(Note(InGame, "sample", $"\"{control.Get("text").AsString()}\" is only what you see here. The game shows {(ScreenMeta.Text(control, ScreenMeta.Button).Length > 0 ? "the button" : ScreenReader.SaidBy((Label)control))}."));
             else if (control is Godot.Label or Godot.Button)
             {
-                fields.Add(new InspectorField(InGame, "value", "Add a value of the game to the text", "It stands in braces in the text, and the game shows what it is as it plays. A flag is {flag:Name}, and how many Link has of an item {item:Item_Bomb}.")
+                fields.Add(new InspectorField(InGame, "value", "Add a value of the game to the text", "It stands in braces in the text, and the game shows what it is as it plays. Before the colon is whose it is, and after it what of it. A flag is {flag:Name}, and how many Link has of an item {item:Item_Bomb:count}.")
                 {
-                    Menu = [.. ScreenValues.All.Where(value => value.In(has)).Select(value => $"{{{value.Name}}}   {value.Words}")], Press = chosen => Insert(control, chosen),
+                    Menu = [.. ScreenValues.In(has).Select(value => $"{{{value.Name}}}   {value.Words}")], Press = chosen => Insert(control, chosen),
                 });
                 if (ScreenValues.UnknownIn(control.Get("text").AsString(), has) is { Count: > 0 } unknown)
                     fields.Add(Note(InGame, "unknown", $"The game has no value called {string.Join(", ", unknown.Select(item => $"{{{item}}}"))}, so the text shows it as it is written.", true));
@@ -229,30 +229,29 @@ internal partial class ScreenSettings : FieldSettings
     };
 
     /// <param name="waits">What the node waits for, and not what it shows: a flag that is on and what the game is doing too.</param>
-    /// <param name="words">It is shown as words, so it can be the time of day, or a text with values in it.</param>
+    /// <param name="words">It is shown as words, so it can be a name or the time of day, or a text with values in it.</param>
     InspectorField Value(string name, string label, string tip, string meta, ScreenValues.Has has, bool waits, bool words = false) => Text(InGame, name, label, tip, meta) with
     {
         Names = () => (waits ? GameDoing.All.Select(item => (ScreenValues.StateStart + item.Name, item.Words, false)) : [])
-            .Concat(waits ? GameFlagNames.Bools(Project).Flags.Select(flag => (flag.Name, $"{flag.Kind} · {flag.Group}", !flag.Listenable)) : [])
-            .Concat(ScreenValues.All.Where(value => (words || value.Name != "clock") && value.In(has)).Select(value => (value.Name, value.Words, false)))
-            .Concat(OwnItems.All(Project).SelectMany(item => Counted(item.Id, "this mod's", false, item.From)))
-            .Concat(GameNames.Items().SelectMany(item => Counted(item.Name, item.Note, item.Dim, item.Name))),
+            .Concat(waits ? GameFlagNames.Bools(Project).Flags.Select(flag => (GameValues.FlagStart + flag.Name, $"{flag.Kind} · {flag.Group}", !flag.Listenable)) : [])
+            .Concat(ScreenValues.In(has).Where(value => words || value.Number).Select(value => (value.Name, value.Words, false)))
+            .Concat(OwnItems.All(Project).SelectMany(item => Counted(item.Id, "this mod's", false, item.From, words)))
+            .Concat(GameNames.Items().SelectMany(item => Counted(item.Name, item.Note, item.Dim, item.Name, words))),
         Set = value =>
         {
             string text = value.AsString().Trim();
-            if (text.Length > 0 && !(waits ? ScreenValues.Waits(text, has) : words && text.Contains('{') ? ScreenValues.UnknownIn(text, has).Count == 0 : ScreenValues.Known(ScreenValues.Whole(text), has)))
+            if (text.Length > 0 && !(waits ? ScreenValues.Waits(text, has) : words && text.Contains('{') ? ScreenValues.UnknownIn(text, has).Count == 0 : words ? ScreenValues.Find(text, has) is not null : ScreenValues.Counts(text, has)))
                 throw new InvalidOperationException($"{text} is no value a screen can have.");
-            // (a text needs the flag: of a flag's name, which is what stands in the braces)
-            if (words && text.Length > 0 && !text.Contains('{')) text = ScreenValues.Whole(text);
             Keep($"Set \"{label}\"", (meta, Some(text)));
         },
     };
 
-    /// <summary>How many Link has of an item, and how many he can carry where something limits it.</summary>
-    static IEnumerable<(string Name, string Note, bool Dim)> Counted(string item, string note, bool dim, string from)
+    /// <summary>How many Link has of an item, how many he can carry where something limits it, and for a text its name.</summary>
+    static IEnumerable<(string Name, string Note, bool Dim)> Counted(string item, string note, bool dim, string from, bool words)
     {
-        yield return (ScreenValues.ItemStart + item, $"how many Link has · {note}", dim);
-        if (CarryLimits.Has(from)) yield return (ScreenValues.TotalStart + item, $"how many Link can carry · {note}", dim);
+        yield return (GameValues.Count(item), $"how many Link has · {note}", dim);
+        if (CarryLimits.Has(from)) yield return (GameValues.Total(item), $"how many Link can carry · {note}", dim);
+        if (words) yield return (GameValues.NameOf(item), $"its name · {note}", dim);
     }
 
     /// <summary>One of the game's icons as the node's texture. (An older Forge kept an item's name in the node, and Godot showed nothing.)</summary>

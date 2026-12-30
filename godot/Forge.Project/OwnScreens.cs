@@ -351,6 +351,7 @@ public static class OwnScreens
         if (!mine) Put(script, code);
         // (a script it imports that is not there would stop the whole mod)
         if (!mine && code.Contains($"\"./{Cutscenes.Generated}\"", StringComparison.Ordinal)) Cutscenes.Refresh(projectDir, needed: true);
+        if (!mine && code.Contains($"\"./{OwnTalks.Generated}\"", StringComparison.Ordinal)) OwnTalkScript.Refresh(projectDir, needed: true);
         Put(Path(projectDir), JsonSerializer.Serialize(kept with { Format = Format, Written = mine ? kept.Written : Blocks.Hash(code) }, Json) + "\n");
         // (who takes the import out of the entry module has done so on purpose, so it is only put there with a new script)
         if (!mine && !there && kept.Screens.Count > 0) ModScripts.AddImported(projectDir, Generated);
@@ -649,7 +650,8 @@ public static class OwnScreens
             if (node.Text is { } text && ScreenValues.UnknownIn(text.Text, screen.Has) is { Count: > 0 } unknown)
                 said.Add($"\"{node.Name}\" shows {string.Join(", ", unknown.Select(name => $"{{{name}}}"))} as it is written: that is no value {(screen.Kind == Label ? "a label" : "this screen")} can show.");
             foreach (var (value, waits) in new[] { (node.While?.Trim(), true), (node.Unless?.Trim(), true), (node.Bar?.Shows, false) })
-                if (value is not null && !(waits ? ScreenValues.Waits(value, screen.Has) : ScreenValues.Known(ScreenValues.Whole(value), screen.Has))) said.Add($"\"{node.Name}\" follows {value}, which is no value {(screen.Kind == Label ? "a label" : "this screen")} knows.");
+                if (value is { Length: > 0 } && !(waits ? ScreenValues.Waits(value, screen.Has) : ScreenValues.Counts(value, screen.Has)))
+                    said.Add($"\"{node.Name}\" follows {value}, which is {(ScreenValues.Find(ScreenValues.Test(value).Name, screen.Has) is null ? "no value" : "no number")} {(screen.Kind == Label ? "a label" : "this screen")} knows.{(waits && ScreenValues.Test(value).Name is var word && !word.Contains(':') ? $" A flag is written {GameValues.FlagStart}{word}." : "")}");
             if (node.Class != "Button") continue;
             if (!CanPress(screen)) said.Add($"\"{node.Name}\" is a button, and the player cannot get to one {(screen.Kind == Hud ? "on the HUD" : "in a label")}. Use a window.");
             else if (!buttons.Add(node.Name)) said.Add($"two buttons are called \"{node.Name}\", so a rule cannot tell them apart. Give each its own name.");
@@ -664,14 +666,13 @@ public static class OwnScreens
         if (screen.Kind == Label && Blocks.IsOwn(screen.Over, out string who) && Blocks.OwnNames(projectDir).All(own => own.Id != who))
             said.Add($"it is over {who}, and your mod has no actor of its own with that name.");
         var values = All(screen.Root).SelectMany(node => new[] { node.While, node.Unless, node.Bar?.Shows }.OfType<string>().Select(name => ScreenValues.Test(name).Name)
-                .Concat(node.Text is { } text ? ScreenValues.Pieces(text.Text, screen.Has).Where(piece => piece.Value).Select(piece => piece.Text) : []))
+                .Concat(node.Text is { } text ? ScreenValues.Pieces(text.Text, screen.Has).Where(piece => piece.Value is not null).Select(piece => piece.Text) : []))
             .ToHashSet(StringComparer.Ordinal);
-        // (the game's own names have a _, which an id cannot, but for this one)
-        var items = values.Select(ScreenValues.ItemOf).OfType<string>().Distinct(StringComparer.Ordinal).ToList();
+        var items = values.Select(GameValues.ItemOf).OfType<(string Item, string What)>().Select(of => of.Item).Distinct(StringComparer.Ordinal).ToList();
         var own = items.Count > 0 ? OwnItems.All(projectDir).ToDictionary(item => item.Id, item => item.From, StringComparer.Ordinal) : [];
         if (items.Count > 0)
-            said.AddRange(items.Where(item => OwnIds.Valid(item) && item != "NormalArrow" && !own.ContainsKey(item) && !OwnItems.Ids(projectDir).Contains(item)).Select(item => $"it shows how many {item} Link has, and your mod has no item of its own with that name."));
-        said.AddRange(items.Where(item => values.Contains(ScreenValues.TotalStart + item) && !CarryLimits.Has(own.GetValueOrDefault(item, item)) && (!OwnIds.Valid(item) || own.ContainsKey(item)))
+            said.AddRange(items.Where(item => OwnItems.IsOwnId(item) && !own.ContainsKey(item) && !OwnItems.Ids(projectDir).Contains(item)).Select(item => $"it names the item {item}, and your mod has none of its own with that name."));
+        said.AddRange(items.Where(item => values.Contains(GameValues.Total(item)) && !CarryLimits.Has(own.GetValueOrDefault(item, item)) && (!OwnIds.Valid(item) || own.ContainsKey(item)))
             .Select(item => $"it shows how many {item} Link can carry, and nothing limits that: it is always 0."));
         return said;
     }

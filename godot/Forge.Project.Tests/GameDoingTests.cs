@@ -15,7 +15,7 @@ public sealed class GameDoingTests : IDisposable
     static BlockRow When(string kind, string arg, params BlockAction[] then) => Blocks.NewRow(kind, arg, null) with { Then = [.. then] };
     static BlockAction Say(string text) => Blocks.Log(text);
     static BlockAction Show(string screen) => new("screen", Name: screen);
-    static BlockCondition Doing(string what, string op = "eq") => new("doing", "", op, what);
+    static BlockCondition Doing(string what, string op = "eq") => new("game:doing", "", op, what);
 
     static ScreenNode Text(string name, string text) => new() { Name = name, Class = "Label", Offsets = [10, 10, 60, 33], Size = [50, 23], Needs = [50, 23], Text = new(text, 16, 23, "#ffffff") };
 
@@ -31,12 +31,12 @@ public sealed class GameDoingTests : IDisposable
         Assert.Equal([1, 3, 31], new[] { GameDoing.From(1), GameDoing.From(3), GameDoing.From(GameDoing.Every) }.Select(names => names.Sum(name => 1 << GameDoing.All.ToList().FindIndex(item => item.Name == name))));
         Assert.Equal("play, menu, scene, loading or title", GameDoing.Names);
 
-        Screen("Purse", OwnScreens.Hud, null, Text("Count", "{rupees}"));
+        Screen("Purse", OwnScreens.Hud, null, Text("Count", "{link:rupees}"));
         Assert.Contains("const there = useGame(() => doing() === \"play\");", Script);
         Assert.Contains("there ? {} : { display: \"none\" }", Script);
         Assert.Contains("withGame: true", Script);
         Assert.Contains("import { state, update } from \"longshot/game\";", Script);
-        Screen("Purse", OwnScreens.Hud, [GameDoing.Play, GameDoing.Scene], Text("Count", "{rupees}"));
+        Screen("Purse", OwnScreens.Hud, [GameDoing.Play, GameDoing.Scene], Text("Count", "{link:rupees}"));
         Assert.Contains("[\"play\", \"scene\"].includes(doing())", Script);
         Assert.Contains("withGame: false", Script);
         // One that is always there asks nothing.
@@ -63,7 +63,7 @@ public sealed class GameDoingTests : IDisposable
         Assert.Equal(2, said.Count);
         Assert.Contains(said, text => text.Contains("state:sleep"));
         Assert.Contains(said, text => text.Contains("{state:menu}"));
-        Assert.False(ScreenValues.Known("state:menu"));
+        Assert.Null(ScreenValues.Find("state:menu"));
     }
 
     /// <summary>A cutscene of the mod's own counts as a scene, and only a mod that has one looks for it.</summary>
@@ -93,20 +93,20 @@ public sealed class GameDoingTests : IDisposable
         string Only(BlockRow row) => Assert.Single(Blocks.ProblemsOf(row));
         Assert.Equal("When a menu opens", Blocks.NameOf(When("doing", "menu", Say("x"))));
         Assert.Equal("When the game goes from one thing to another", Blocks.NameOf(When("doing", "", Say("x"))));
-        Assert.Contains("if what the game is doing is menu", Words(When("saved", "", Say("{doing}")) with { And = [Doing("menu")] }));
-        Assert.Contains("what the game did before is not loading", Words(When("doing", "play", Say("{doing} {doingBefore}")) with { And = [new("event.doingBefore", "", "ne", "loading")] }));
+        Assert.Contains("if what the game is doing is menu", Words(When("saved", "", Say("{game:doing}")) with { And = [Doing("menu")] }));
+        Assert.Contains("what the game did before is not loading", Words(When("doing", "play", Say("{game:doing} {game:before}")) with { And = [new("game:before", "", "ne", "loading")] }));
         Assert.Contains("play, menu, scene, loading or title, not talk", Only(When("doing", "talk", Say("x"))));
         Assert.Contains("play, menu, scene, loading or title", Only(When("saved", "", Say("x")) with { And = [Doing("talk")] }));
-        Assert.Contains("play, menu, scene, loading, title, not talk", Only(When("doing", "", Say("x")) with { And = [new("event.doingBefore", "", "eq", "talk")] }));
-        Assert.Contains("comes with another trigger", Only(When("saved", "", Say("x")) with { And = [new("event.doingBefore", "", "eq", "menu")] }));
+        Assert.Contains("play, menu, scene, loading, title, not talk", Only(When("doing", "", Say("x")) with { And = [new("game:before", "", "eq", "talk")] }));
+        Assert.Contains("comes with another trigger", Only(When("saved", "", Say("x")) with { And = [new("game:before", "", "eq", "menu")] }));
         Assert.Equal(RowBadge.Preview, Blocks.BadgeOf(When("doing", "", Say("x"))));
 
         // A function is given one of them, and what the rule's event brought.
         var tell = Blocks.NewFunction("tell") with { Inputs = [new BlockInput("what", "")], Then = [Say("yes")], And = [Doing("{what}")] };
         BlockRow Gives(string what) => When("doing", "", new BlockAction("run", Name: "tell", Inputs: new() { ["what"] = what }));
-        Assert.All(new[] { "menu", "{doing}", "{doingBefore}" }, what => Assert.All(Blocks.AllProblems([tell, Gives(what)], []), Assert.Empty));
+        Assert.All(new[] { "menu", "{game:doing}", "{game:before}" }, what => Assert.All(Blocks.AllProblems([tell, Gives(what)], []), Assert.Empty));
         Assert.Contains("loading or title", Assert.Single(Blocks.AllProblems([tell, Gives("talk")], [])[1]));
-        Assert.Contains("is not what the game is doing", Assert.Single(Blocks.AllProblems([tell, When("map", "", new BlockAction("run", Name: "tell", Inputs: new() { ["what"] = "{map}" }))], [])[1]));
+        Assert.Contains("is not what the game is doing", Assert.Single(Blocks.AllProblems([tell, When("map", "", new BlockAction("run", Name: "tell", Inputs: new() { ["what"] = "{map:file}" }))], [])[1]));
     }
 
     /// <summary>A rule for when a menu opens, whose piece of the HUD is there in play alone, would seem to do nothing.</summary>
@@ -130,7 +130,7 @@ public sealed class GameDoingTests : IDisposable
     public void ItFollowsLongshot()
     {
         Cutscene();
-        Screen("Purse", OwnScreens.Hud, null, Text("Count", "in play"), Text("Hint", "also marked") with { While = "Marked" });
+        Screen("Purse", OwnScreens.Hud, null, Text("Count", "in play"), Text("Hint", "also marked") with { While = "flag:Marked" });
         Screen("Help", OwnScreens.Hud, [GameDoing.Menu, GameDoing.Scene, GameDoing.Loading], Text("Line", "not in play"), Text("Menu", "in a menu") with { While = "state:menu" }, Text("Rest", "in no menu") with { Unless = "state:menu" });
         Screen("Always", OwnScreens.Hud, GameDoing.From(GameDoing.Every), Text("Line", "always"));
         Screen("Tag", OwnScreens.Label, null, Text("Line", "a bubble"));
@@ -139,9 +139,9 @@ public sealed class GameDoingTests : IDisposable
         Blocks.Save(Project,
         [
             When("doing", "menu", Say("opened")),
-            When("doing", "", Say("goes to {doing} from {doingBefore}")),
-            When("doing", "play", Say("closed")) with { And = [new("event.doingBefore", "", "eq", "menu")] },
-            When("flag", "Do", Say("now {doing}")) with { If = new("eq", "1") },
+            When("doing", "", Say("goes to {game:doing} from {game:before}")),
+            When("doing", "play", Say("closed")) with { And = [new("game:before", "", "eq", "menu")] },
+            When("flag", "Do", Say("now {game:doing}")) with { If = new("eq", "1") },
             When("flag", "Do", Say("in a scene")) with { If = new("eq", "1"), And = [Doing("scene")] },
             When("flag", "Play", new BlockAction("cutscene", Name: "Look")) with { If = new("eq", "1") },
         ]);

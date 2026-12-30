@@ -34,7 +34,7 @@ public sealed class OwnScreensTests : IDisposable
     static OwnScreen Ask() => new(OwnScreens.SceneOf("Ask"), OwnScreens.Window, Whole("Ask", new ScreenNode
     {
         Name = "Choices", Class = "VBoxContainer", Anchors = [0.5f, 0.5f, 0.5f, 0.5f], Offsets = [-100, -60, 100, 60], Size = [200, 120], Needs = [200, 90], Gaps = [4, 4],
-        Children = [Label("Question", "Fight?"), Button("Yes", "Yes!", true), Button("No", "Not now", true), Button("Wait", "Wait") with { While = "Can_Wait" }],
+        Children = [Label("Question", "Fight?"), Button("Yes", "Yes!", true), Button("No", "Not now", true), Button("Wait", "Wait") with { While = "flag:Can_Wait" }],
     }));
 
     [Fact]
@@ -49,7 +49,7 @@ public sealed class OwnScreensTests : IDisposable
     [Fact]
     public void WhatASceneSaysIsKeptAndWrittenAsAScript()
     {
-        Assert.Empty(OwnScreens.Put(Project, "res://ui/Purse.tscn", Hud("Purse", Label("Count", "{rupees} rupees"))));
+        Assert.Empty(OwnScreens.Put(Project, "res://ui/Purse.tscn", Hud("Purse", Label("Count", "{link:rupees} rupees"))));
         Assert.Empty(OwnScreens.Put(Project, "res://ui/Ask.tscn", Ask()));
         Assert.Equal(["Ask", "Purse"], OwnScreens.Read(Project).Select(screen => screen.Name));
         Assert.Equal(["Yes", "No", "Wait"], OwnScreens.ButtonsOf(OwnScreens.Read(Project)[0]));
@@ -99,16 +99,17 @@ public sealed class OwnScreensTests : IDisposable
     [Fact]
     public void AValueIsComparedAndIsOfItsScreen()
     {
-        Assert.Equal([("rupees", ">=", "100"), ("item:Item_Bomb", "<", "5"), ("flag:Seen", "===", "2"), ("flag:Seen", "!==", "0")],
-            new[] { "rupees >= 100", "item:Item_Bomb<5", "Seen = 2", "Seen" }.Select(ScreenValues.Test));
-        Assert.Equal([true, true, false, false, true], new[] { "rupees > 0", "state:menu", "state:menu > 0", "clock", "taken" }.Select(wait => ScreenValues.Waits(wait)));
-        Assert.Equal(["actorHearts", "taken"], ScreenValues.UnknownIn("{rupees} {actorHearts} {taken}", ScreenValues.Has.None));
-        Assert.Equal(["actorHearts"], ScreenValues.UnknownIn("{rupees} {actorHearts} {taken} {left} {total}", ScreenValues.Has.Taken));
-        Assert.Equal(["total"], ScreenValues.UnknownIn("{total} {total:Item_Bomb} {maxRupees}", ScreenValues.Has.None));
+        Assert.Equal([("link:rupees", ">=", "100"), ("item:Item_Bomb:count", "<", "5"), ("flag:Seen", "===", "2"), ("flag:Seen", "!==", "0")],
+            new[] { "link:rupees >= 100", "item:Item_Bomb:count<5", "flag:Seen = 2", "flag:Seen" }.Select(ScreenValues.Test));
+        Assert.Equal([true, true, true, false, false, false], new[] { "link:rupees > 0", "state:menu", "item:taken", "state:menu > 0", "time:clock", "map:name" }.Select(wait => ScreenValues.Waits(wait)));
+        Assert.Equal(["actor:health", "item:taken"], ScreenValues.UnknownIn("{link:rupees} {actor:health} {item:taken}", ScreenValues.Has.None));
+        Assert.Equal(["actor:health"], ScreenValues.UnknownIn("{link:rupees} {actor:health} {item:taken} {item:left} {item:total}", ScreenValues.Has.Taken));
+        Assert.Equal(["item:total"], ScreenValues.UnknownIn("{item:total} {item:Item_Bomb:total} {link:maxRupees}", ScreenValues.Has.None));
         // What a bar is full at: what limits its value, where something does.
-        Assert.Equal(["maxRupees", "total", "total:Item_Bomb", null, null], new[] { "rupees", "left", "item:Item_Bomb", "item:Item_Bow", "total:Item_Bomb" }.Select(value => ScreenValues.MostOf(value, CarryLimits.Has)));
+        Assert.Equal(["link:maxRupees", "item:total", "item:Item_Bomb:total", null, null], new[] { "link:rupees", "item:left", "item:Item_Bomb:count", "item:Item_Bow:count", "item:Item_Bomb:total" }.Select(value => ScreenValues.MostOf(value, CarryLimits.Has)));
         // An item that gets another name is followed in a comparison too.
-        Assert.Equal("\"item:Sun < 5\" \"{item:Sun}/{total:Sun}\" \"item:MoonDust\"", ScreenValues.WithItem("\"item:Moon < 5\" \"{item:Moon}/{total:Moon}\" \"item:MoonDust\"", "Moon", "Sun"));
+        Assert.Equal("\"item:Sun:count < 5\" \"{item:Sun:count}/{item:Sun:total} {item:Sun:name}\" \"item:MoonDust:count\"",
+            GameValues.WithItem("\"item:Moon:count < 5\" \"{item:Moon:count}/{item:Moon:total} {item:Moon:name}\" \"item:MoonDust:count\"", "Moon", "Sun"));
     }
 
     /// <summary>
@@ -145,7 +146,7 @@ public sealed class OwnScreensTests : IDisposable
             return said;
         }
         OwnScreens.Put(Project, "res://ui/Ask.tscn", Ask());
-        OwnScreens.Put(Project, "res://ui/Purse.tscn", Hud("Purse", Label("Count", "{rupees}"), new ScreenNode { Name = "Own", Class = "TextureRect", Picture = Tile }, new ScreenNode { Name = "Bomb", Class = "TextureRect", Picture = new(Item: "Item_Bomb") }));
+        OwnScreens.Put(Project, "res://ui/Purse.tscn", Hud("Purse", Label("Count", "{link:rupees}"), new ScreenNode { Name = "Own", Class = "TextureRect", Picture = Tile }, new ScreenNode { Name = "Bomb", Class = "TextureRect", Picture = new(Item: "Item_Bomb") }));
         Assert.Empty(Said());
         OwnScreens.Put(Project, "res://ui/Box.tscn", Hud("Box", new ScreenNode { Name = "Back", Class = "Panel", Look = new(Layers: [new(new(Frame: new(Glow, [20, 20, 20, 20])), [0, 0, 1, 1], [0, 0, 0, 0])]) }));
         OwnScreens.Put(Project, "res://ui/Keys.tscn", Hud("Keys", Label("Confirm", "A") with { Prompt = "confirm" }, Label("Words", "Talk") with { Text = new("Talk", 16, 23, "#ffffff", Weight: 600) }));
@@ -163,9 +164,9 @@ public sealed class OwnScreensTests : IDisposable
         ScreenLook framed = new(Frame: new(Tile, [10, 10, 10, 10]), Padding: [12, 12, 12, 12]);
         OwnScreens.Put(Project, "res://ui/Boxes.tscn", Hud("Boxes",
             At("Frame", "Panel", 100, 100, 200, 100) with { Look = framed },
-            At("Gauge", "TextureProgressBar", 400, 100, 100, 20) with { Bar = new(0, 100, 0, new(Frame: new(Tile, [0, 0, 0, 0])), Shows: "rupees", Room: [100, 20]), Needs = [100, 20] },
-            At("Rich", "Label", 10, 400, 200, 23) with { Text = new("Rich", 16, 23, "#ffffff", Weight: 500), While = "rupees >= 100" },
-            At("Poor", "Label", 10, 430, 200, 23) with { Text = new("Poor", 16, 23, "#ffffff"), Unless = "rupees >= 100" },
+            At("Gauge", "TextureProgressBar", 400, 100, 100, 20) with { Bar = new(0, 100, 0, new(Frame: new(Tile, [0, 0, 0, 0])), Shows: "link:rupees", Room: [100, 20]), Needs = [100, 20] },
+            At("Rich", "Label", 10, 400, 200, 23) with { Text = new("Rich", 16, 23, "#ffffff", Weight: 500), While = "link:rupees >= 100" },
+            At("Poor", "Label", 10, 430, 200, 23) with { Text = new("Poor", 16, 23, "#ffffff"), Unless = "link:rupees >= 100" },
             At("Confirm", "Label", 10, 460, 24, 24) with { Text = new("A", 16, 23, "#ffffff"), Prompt = "confirm" }));
         OwnScreens.Put(Project, "res://ui/Rows.tscn", new(OwnScreens.SceneOf("Rows"), OwnScreens.Window, Whole("Rows", new ScreenNode
         {
@@ -218,14 +219,14 @@ public sealed class OwnScreensTests : IDisposable
     {
         ScreenNode Number(string text, string? font) => Label("Count", text) with { Text = new(text, 30, 30, "#fffcc6", Numbers: font) };
         string Of(params ScreenNode[] nodes) { OwnScreens.Put(Project, "res://ui/Purse.tscn", Hud("Purse", nodes)); return File.ReadAllText(Script); }
-        Assert.DoesNotContain("romfs", Of(Number("{rupees}", null)));
-        string script = Of(Number("{rupees}/{maxRupees}", GameFonts.Number), Number("12", GameFonts.NumberDeco), Number("7", GameFonts.Number));
+        Assert.DoesNotContain("romfs", Of(Number("{link:rupees}", null)));
+        string script = Of(Number("{link:rupees}/{link:maxRupees}", GameFonts.Number), Number("12", GameFonts.NumberDeco), Number("7", GameFonts.Number));
         Assert.Contains("for (const name of [\"NinDev-Number\", \"NinDev-NumberDeco\"])", script);
         Assert.Equal(3, Regex.Count(script, "<GameNumber font="));
         Assert.Contains("romfs.read", ModScripts.Detect(script));
         // What the script knows of the game's files is a path: none of a font is in it.
         Assert.DoesNotContain("OTTO", script);
-        Assert.Equal([true, true, false, false, true], new[] { "12/20", "{rupees}", "{map}: 1", "x{rupees}", "+1,200.5" }.Select(text => GameNumbers.Write(text, ScreenValues.Has.None)));
+        Assert.Equal([true, true, false, false, true], new[] { "12/20", "{link:rupees}", "{map:file}: 1", "x{link:rupees}", "+1,200.5" }.Select(text => GameNumbers.Write(text, ScreenValues.Has.None)));
         Assert.Equal((true, false), (GameFonts.Numbers.Contains(GameFonts.NumbersOf(GameFonts.FileOf(GameFonts.Number))), GameFonts.Numbers.Contains(GameFonts.NumbersOf(GameFonts.FileOf(GameFonts.Text)))));
     }
 
@@ -256,8 +257,8 @@ public sealed class OwnScreensTests : IDisposable
     {
         OwnItems.Set(Project, "MoonBomb", OwnItems.From, "Item_Bomb");
         ScreenNode At(string name, string text, float y, string? font = null) => Label(name, text, [10, y, 60, y + 23]) with { Text = new(text, 30, 30, "#ffffff", Numbers: font) };
-        OwnScreens.Put(Project, "res://ui/Bag.tscn", Hud("Bag", At("Bombs", "{item:Item_Bomb}/{total:Item_Bomb}", 10), At("Purse", "{rupees}/{maxRupees}", 40), At("Moon", "{total:MoonBomb} {total:Item_MagicBean} {total:Item_Arrow_Normal}", 70),
-            At("Deco", "{total:Item_Bomb}", 100, GameFonts.Number), At("Full", "Full", 130) with { While = "item:Item_Bomb >= 3" }));
+        OwnScreens.Put(Project, "res://ui/Bag.tscn", Hud("Bag", At("Bombs", "{item:Item_Bomb:count}/{item:Item_Bomb:total}", 10), At("Purse", "{link:rupees}/{link:maxRupees}", 40), At("Moon", "{item:MoonBomb:total} {item:Item_MagicBean:total} {item:Item_Arrow_Normal:total}", 70),
+            At("Deco", "{item:Item_Bomb:total}", 100, GameFonts.Number), At("Full", "Full", 130) with { While = "item:Item_Bomb:count >= 3" }));
         ModScripts.AddNeeded(Project);
         var check = ScriptCheck.Run(LongshotFactAttribute.Program(), Project, "local/test");
         Assert.True(check.Ran && check.Problems.Count == 0, string.Join('\n', check.Problems.Select(item => $"{item.File}:{item.Line} {item.Text}")));
@@ -306,11 +307,11 @@ public sealed class OwnScreensTests : IDisposable
     public void TheScreensWorkInLongshot()
     {
         ProjectFlags.Put(Project, new("Can_Wait"));
-        OwnScreens.Put(Project, "res://ui/Purse.tscn", Hud("Purse", Label("Count", "{rupees} rupees, {hearts}/{maxHearts}, {clock}", [100, 200, 400, 223]) with { Needs = [50, 23], Grow = [1, 1] },
+        OwnScreens.Put(Project, "res://ui/Purse.tscn", Hud("Purse", Label("Count", "{link:rupees} rupees, {link:hearts}/{link:maxHearts}, {time:clock}", [100, 200, 400, 223]) with { Needs = [50, 23], Grow = [1, 1] },
             new ScreenNode { Name = "Middle", Class = "ColorRect", Look = new("#ff0000"), Anchors = [0.5f, 1, 0.5f, 1], Offsets = [-20, -60, 20, -50], Size = [40, 10] }));
         OwnScreens.Put(Project, "res://ui/Ask.tscn", Ask());
         OwnScreens.Put(Project, "res://ui/Notes.tscn", new(OwnScreens.SceneOf("Notes"), OwnScreens.Page, Whole("Notes", Label("Line", "Notes of mine")), Tab: "My notes"));
-        OwnScreens.Put(Project, "res://ui/Tag.tscn", new(OwnScreens.SceneOf("Tag"), OwnScreens.Label, Label("Name", "Bubble {actorHearts}/{actorMaxHearts}"), Over: "Enemy_Bubble"));
+        OwnScreens.Put(Project, "res://ui/Tag.tscn", new(OwnScreens.SceneOf("Tag"), OwnScreens.Label, Label("Name", "{actor:name} {actor:health}/{actor:maxHealth}"), Over: "Enemy_Bubble"));
         // (and over one of the mod's own, whose name in the game is made of the mod's id)
         OwnActors.Set(Project, "PaleWolf", OwnActors.From, "Enemy_Wolf");
         OwnScreens.Put(Project, "res://ui/Pale.tscn", new(OwnScreens.SceneOf("Pale"), OwnScreens.Label, Label("Name", "The pale one"), Over: ":PaleWolf"));
@@ -399,10 +400,11 @@ public sealed class OwnScreensTests : IDisposable
                 game.enterMap("test-field").setPlayer({ position: { x: 0, y: 0, z: 0 }, life: 12, maxLife: 12 });
                 await game.frames(5);
                 assert.equal(ui.worlds().length, 0);
+                game.contentData({ tables: { ActorInfo: [{ __RowId: "Enemy_Bubble" }] }, texts: { USen: { "ActorMsg/Enemy.msbt": { Enemy_Bubble_Name: "Bubble" } } }, language: "en-US" });
                 game.setActor("bubble", { file: "Enemy_Bubble", type: "Enemy_Bubble", position: { x: 3, y: 0, z: 0 }, life: 8, maxLife: 8 });
                 await game.frames(5);
                 assert.equal(ui.worlds().length, 1);
-                assert.ok(ui.text().includes("Bubble 2/2"), ui.text());
+                assert.ok(ui.text().includes("Bubble 8/8"), ui.text());
                 game.setActor("wolf", { file: wolf, type: wolf, position: { x: -3, y: 0, z: 0 }, life: 8, maxLife: 8 });
                 await game.frames(5);
                 assert.equal(ui.worlds().length, 2);

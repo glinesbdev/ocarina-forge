@@ -31,11 +31,11 @@ public sealed class OwnItemBlocksTests : IDisposable
     static BlockAction Say(string text) => Blocks.Log(text);
     static BlockAction Give(string item, string count = "1") => new("give-item", "", item, count);
     static BlockAction Take(string item) => new("take-item", "", item, "1");
-    static BlockCondition Holds(string item) => new("item", item, "ge", "1");
+    static BlockCondition Holds(string item) => new("item:count", item, "ge", "1");
 
     static List<BlockRow> Everywhere(string item) =>
     [
-        When("item", item, Say("{item}")),
+        When("item", item, Say("{item:file}")),
         When("saved", "", Give(item, "2"), Take(item)) with { And = [Holds(item)] },
         Blocks.NewFunction("hand") with { Inputs = [new BlockInput("which", item)], Then = [Give("{which}")] },
         When("loaded", "", new BlockAction("run", Name: "hand", Inputs: new() { ["which"] = item })),
@@ -70,12 +70,12 @@ public sealed class OwnItemBlocksTests : IDisposable
     {
         OwnItems.Set(Project, "MoonDisc", OwnItems.From, Disc);
         string Only(BlockRow row) => Assert.Single(Blocks.Save(Project, [row]).Code.Problems[0]);
-        foreach (string slot in new[] { "sword", "shield", "tunic", "mask", "boots" })
+        foreach (string slot in new[] { "link:sword", "link:shield", "link:tunic", "link:mask", "link:boots" })
             Assert.Contains("none can be made from what Link holds or wears", Only(When("saved", "", Say("x")) with { And = [new(slot, "", "eq", Moon)] }));
         Assert.Contains("none can be made from what Link holds or wears", Only(When("equipment", Moon, Say("x"))));
         Assert.Contains("none can be made from what Link holds or wears", Only(When("saved", "", new BlockAction("equip", "shield", Moon, "", "wear"))));
         // An actor's box is of an actor: an item with that name is not made there.
-        foreach (var row in new[] { When("actor", Moon, Say("x")), When("saved", "", new BlockAction("spawn", Name: Moon, At: new BlockPlace())), When("hit", "", Say("x")) with { And = [new("event.source", "", "eq", Moon)] } })
+        foreach (var row in new[] { When("actor", Moon, Say("x")), When("saved", "", new BlockAction("spawn", Name: Moon, At: new BlockPlace())), When("hit", "", Say("x")) with { And = [new("hit:source", "", "eq", Moon)] } })
             Assert.Contains("MoonDisc is an item of yours, and this names an actor", Only(row));
         Assert.Contains("this names an actor", Assert.Single(Blocks.Save(Project, [], [Blocks.NewRule() with { Target = Moon }]).Code.Problems[0]));
     }
@@ -158,7 +158,7 @@ public sealed class OwnItemBlocksTests : IDisposable
         string named = OwnItems.GameName("local/test", OwnItems.Read(Project, "MoonDisc"));
         Blocks.Save(Project,
         [
-            When("item", Moon, Say("got {count}")), When("flag", "Look", Say("has it")) with { And = [Holds(Moon)] }, When("flag", "Look", Say("has none")) with { And = [new("item", Moon, "lt", "1")] },
+            When("item", Moon, Say("got {item:got}")), When("flag", "Look", Say("has it")) with { And = [Holds(Moon)] }, When("flag", "Look", Say("has none")) with { And = [new("item:count", Moon, "lt", "1")] },
             When("flag", "Give", Give(Moon)), When("flag", "Take", Take(Moon)),
         ]);
         var check = ScriptCheck.Run(LongshotFactAttribute.Program(), Project, "local/test");

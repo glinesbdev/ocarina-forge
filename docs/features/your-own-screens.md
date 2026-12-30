@@ -120,8 +120,9 @@ A screen of yours does it: what it was, how many went, and how many are left.
 Any piece of the HUD can be such a screen: set **Shown** on its topmost node to **When a rule takes something**, and **Stays** to the seconds it is there.
 
 - **The picture:** a `TextureRect` with **Shows what was taken** ticked has the icon of what it was, one of your own items too.
-- **The numbers:** `{taken}`, `{left}` and `{total}` in a text: how many went, how many are left, and [how many he can carry](#how-many-link-can-carry).
-  Nothing limits some things, and `{total}` is then 0: **Shown while** `total > 0` hides the "of 30" for those.
+- **The numbers:** `{item:taken}`, `{item:left}` and `{item:total}` in a text: how many went, how many are left, and [how many he can carry](#how-many-link-can-carry).
+  Nothing limits some things, and `{item:total}` is then 0: **Shown while** `item:total > 0` hides the "of 30" for those.
+- **Its name:** `{item:name}`.
 - **One after another:** when a rule takes two things, the second is shown after the first.
   The same thing taken again before its turn is added to its number.
 - What Link did not have is not shown, since nothing was taken.
@@ -146,7 +147,7 @@ On any node, under **In the game**:
 
 | Row | For | What it does |
 | --- | --- | --- |
-| **Shown while**, **Hidden while** | all | [What the game is doing](#what-the-game-is-doing), a flag, a value of the game that is not 0, or one compared: `rupees >= 100` |
+| **Shown while**, **Hidden while** | all | [What the game is doing](#what-the-game-is-doing), a flag, a value of the game that is not 0, or one compared: `link:rupees >= 100` |
 | **Add a value of the game to the text** | texts and buttons | Puts a value in the text, see below |
 | **Shows** | a `Label` | A value of the game in place of the text, or a text with values in it. The label's own text is then a sample, which only you see |
 | **Shows the button for** | a `Label` | The button that does this in place of the text: the player's own, of a controller or a keyboard |
@@ -161,24 +162,45 @@ A bar with a range of its own keeps it: a heart of a row is one from 2 to 3.
 
 ### Values of the game
 
-They stand in braces in a text, and the game shows what they are as it plays: `You have {rupees} rupees`.
+They stand in braces in a text, and the game shows what they are as it plays: `You have {link:rupees} rupees`.
+A value is named by what it is of, a colon, and what of it: `{actor:name}`, `{actor:health}`.
+[Blocks](blocks.md#the-games-values) and [cutscenes](cutscenes.md#live-values-in-a-cutscene) use the same names.
 
 | Value | What it is |
 | --- | --- |
-| `{hearts}`, `{maxHearts}`, `{magic}`, `{maxMagic}` | Link's, and the most he can have |
-| `{rupees}`, `{maxRupees}` | Link's, and how many his wallet holds |
-| `{clock}`, `{timeOfDay}` | The time of day, as 13:30 and as 13.5 |
+| `{link:hearts}`, `{link:maxHearts}` | Link's hearts, and the most he can have |
+| `{link:health}`, `{link:maxHealth}` | The same in the points the game counts, 4 to a heart |
+| `{link:magic}`, `{link:maxMagic}` | His magic, and the most he can have |
+| `{link:rupees}`, `{link:maxRupees}` | His rupees, and how many his wallet holds |
+| `{link:age}` | `child` or `adult` |
+| `{link:sword:name}`, `{link:sword}`, and so with `shield`, `tunic`, `mask` and `boots` | What he wears there: its [name](#the-names-of-things), and the game's own name for it. `none` when there is nothing, and for his own Kokiri Tunic |
+| `{map:name}`, `{map:file}` | The place Link is in |
+| `{time:clock}`, `{time:hour}` | The time of day, as 13:30 and as 13.5 |
+| `{game:doing}` | [What the game is doing](#what-the-game-is-doing) |
+| `{cutscene:playing}`, `{talk:open}` | Which of your cutscenes plays and which of your conversations is open, or `none` |
 | `{flag:Name}` | A flag's value |
-| `{item:Item_Bomb}`, `{item:MoonDisc}` | How many Link has of one of the game's items, or of [one of your own](your-own-items.md) |
-| `{total:Item_Bomb}`, `{total:MoonDisc}` | [How many Link can carry](#how-many-link-can-carry) of it |
-| `{actorHearts}`, `{actorMaxHearts}` | Of whom a label is over |
-| `{taken}`, `{left}`, `{total}` | Of [what a rule took](#what-was-taken-from-link), on the screen that shows it |
+| `{item:Item_Bomb:count}`, `{item:MoonDisc:count}` | How many Link has of one of the game's items, or of [one of your own](your-own-items.md) |
+| `{item:Item_Bomb:total}` | [How many Link can carry](#how-many-link-can-carry) of it |
+| `{item:Item_Bomb:name}` | Its name |
+| `{actor:name}`, `{actor:file}` | Of whom a label is over |
+| `{actor:health}`, `{actor:maxHealth}` | Its health, and the most it can have, in the points a hit takes |
+| `{item:name}`, `{item:file}`, `{item:taken}`, `{item:left}`, `{item:total}` | Of [what a rule took](#what-was-taken-from-link), on the screen that shows it |
 
 A name in braces that is none of these is shown as it is written, and the Inspector says so.
+Where no text stands around it, as in **Shown while** and **Bar shows**, a value has no braces: `actor:health`, `flag:Name`.
+
+### The names of things
+
+`{actor:name}`, `{item:name}`, `{map:name}` and the others that end in `name` are what the game shows the player, in the player's language.
+What stands beside them is the game's own name for the same thing: `{actor:file}` is `Enemy_Octorok`, and `{map:file}` is `KokiriForest_Child`.
+
+- An actor or an item of your own has the name you gave it.
+- What the game has no name for, as most objects, is shown by its file.
+- The game gives a name a moment after it is asked for the first time; until then the file's name is there.
 
 ### How many Link can carry
 
-`{item:Item_Bomb}/{total:Item_Bomb}` is his bombs and what his bomb bag holds, such as 18/30.
+`{item:Item_Bomb:count}/{item:Item_Bomb:total}` is his bombs and what his bomb bag holds, such as 18/30.
 
 | Of | What the number is |
 | --- | --- |
@@ -344,7 +366,7 @@ When a screen is deleted that a rule still names, Forge says so.
 
 It was built against nightly-1947.
 **Shows the button for** asks for `ui.buttonPrompt.gameIcon`; where a Longshot lacks it, the button is Longshot's own drawing.
-The mod asks the player only for what its screens use: `ui.hud`, `ui.window`, `ui.pausemenu`, `gfx.world` and `actors.read` for labels, `state.read` for what the game is doing and for values, `items.read` for how many Link has, and `romfs.read` for [the game's numbers](#the-letters-of-its-numbers).
+The mod asks the player only for what its screens use: `ui.hud`, `ui.window`, `ui.pausemenu`, `gfx.world` and `actors.read` for labels, `state.read` for what the game is doing and for values, `items.read` for how many Link has, `content.read` for [the names of things](#the-names-of-things), and `romfs.read` for [the game's numbers](#the-letters-of-its-numbers).
 
 ## What was checked
 
@@ -355,7 +377,7 @@ The mod asks the player only for what its screens use: `ui.hud`, `ui.window`, `u
   Longshot's check also takes the five as all that it knows.
 - **The game's icons:** all 477 were read from a real dump and looked at, and the test game takes both kinds by name.
   A whole adventure with one of each folder was exported by Godot, had none of the files in it, and was accepted by `mod check`.
-- **Seen in the game** (the owner, 2026-12-28 and 2026-12-29, nightly-1947): all four kinds, with values, a picture of its own and one of the game's item icons; a window that a rule shows, that comes with its `enter`, and whose button another rule hears; **There while**; the window for what was taken, with `{total}`, the game's number letters and nodes moved with an offset transform; and a window with the theme of the game's look, whose box is made of pictures.
+- **Seen in the game** (the owner, 2026-12-28 and 2026-12-29, nightly-1947): all four kinds, with values, a picture of its own and one of the game's item icons; a window that a rule shows, that comes with its `enter`, and whose button another rule hears; **There while**; the window for what was taken, with how many he can carry, the game's number letters, nodes moved with an offset transform and a ring that turns in its `enter`; and a window with the theme of the game's look, whose box is made of pictures.
 - **The looks of the game's own** (2026-12-29, the same builder): each of the 28 was made in Godot, kept with nothing left out, and drawn by Longshot's test game, whose pictures were laid beside Godot's.
   It draws no label, so those three were made, and accepted by Longshot's check, and no more.
   The light round a chosen button was laid beside a picture of the game's own menu.
@@ -369,7 +391,8 @@ The mod asks the player only for what its screens use: `ui.hud`, `ui.window`, `u
 - **Where `enter` ends** (2026-12-29, Godot only): in the six of the 28 looks that move a node, it is where Godot lays that node out.
 - **What was taken** (the same builder): rules that take rupees, items and items of the mod's own, one after another, more of the same, and what Link did not have.
 - **The keys of a window** were read in Longshot's source; Enter and the mouse were used in the game, and a controller's A and B in the test game only.
-- **Not seen in the game, or not told of:** a picture that is turned or turns, the 28 looks as they are made, the light round a chosen button as it is now, a window's foot with the keys, an `exit`, the game's icons of the map and of the menus, and a rule in Blocks that asks what the game is doing.
+- **The names of things** (2026-12-29, the same builder): a label with an actor's name and health, a piece of the HUD with the map's, an item's and the shield's, and rules that write them.
+- **Not seen in the game, or not told of:** the names of things, a picture that is turned and stays so, the 28 looks as they are made, the light round a chosen button as it is now, a window's foot with the keys, an `exit`, the game's icons of the map and of the menus, and a rule in Blocks that asks what the game is doing.
 
 Code: `Forge.Project/OwnScreens.cs` (the list of screens, their names and what is wrong, in words), `ScreenValues.cs`, `GameDoing.cs` (what the game is doing), `GameIcons.cs` and `GameFonts.cs` (the icons and the letters in a project), `GameNumbers.cs` (the letters for numbers in a mod), `CarryLimits.cs` (how many Link can carry; `Forge.Import/Bntx/GameIconReader.cs` and `Fonts/GameFontReader.cs` read them), `TurnedPictures.cs` (pictures at all their angles in one), `ScreenScript.cs` (the script), `Blocks.Screens.cs` (its blocks); in `addons/ocarina_forge`, `ScreenReader.cs` (a scene, read), `ScreenInspector.cs`, `ScreenExamples.cs`, `ScreenTemplates.cs` (the looks of the game's own), `GameLook.cs` (their theme, with Forge's drawings in `ui/`), `StyleBoxLayers.cs` and `NewScreenDialog.cs`.
 Tests: `OwnScreensTests.cs`, `TurnedPicturesTests.cs`, `GameDoingTests.cs`, `GameIconsTests.cs`, `GameIconTests.cs`, `GameFontTests.cs`, `ScreenBlocksTests.cs` and `ScreenBlocksPanelTests.cs`, and `OwnScreenEditorTests.cs`, which makes each of the looks, and lays out, exports and renames screens, in a headless editor.

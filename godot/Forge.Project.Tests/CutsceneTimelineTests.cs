@@ -254,7 +254,7 @@ public sealed class CutsceneTimelineTests : IDisposable
         foreach (var kind in CutsceneCues.All)
             foreach (string who in new[] { "Link", "Saria" })
             {
-                var cue = new CutCue(kind.Id, 1, who, kind.Id == "put" ? "{link_position}" : "Saria", 1, 1, new CutPoint(1, 2, 3), Live: kind.Id == "put" ? "{link_position}" : "");
+                var cue = new CutCue(kind.Id, 1, who, kind.Id == "put" ? "{link:position}" : "Saria", 1, 1, new CutPoint(1, 2, 3), Live: kind.Id == "put" ? "{link:position}" : "");
                 Assert.Equal(kind.Script ? 0 : 1, CutsceneCues.StepsOf(cue, Line).Count);
                 Assert.NotEmpty(CutsceneCues.Describe(cue));
             }
@@ -269,36 +269,36 @@ public sealed class CutsceneTimelineTests : IDisposable
     [Fact]
     public void SomeoneIsPutBesideAnotherWhereverThatOneIs()
     {
-        CutsceneCues.Step Put(CutPoint at, string faces, double turned = 0, string who = "Saria", string by = "{link_position}") =>
+        CutsceneCues.Step Put(CutPoint at, string faces, double turned = 0, string who = "Saria", string by = "{link:position}") =>
             Assert.Single(CutsceneCues.StepsOf(new CutCue("put", 1, who, by, At: at, Turn: turned, Live: faces), Line));
         // Two metres ahead of Link and facing him is half a turn from the way he faces.
-        var step = Put(new(0, 0, 2), "{link_position}");
+        var step = Put(new(0, 0, 2), "{link:position}");
         Assert.Equal((Who, "Saria_1", "EventWarpToTargetActor", "Player_Event", 1), (step.Actor, step.Instance, step.Action, Value(step, "ActorName"), Value(step, "OffsetBase")));
         Assert.Equal([0f, 0f, 2f], (float[])Value(step, "PositionOffset")!);
         Assert.Equal(180, Math.Abs((float)Value(step, "YAngle")!));
-        Assert.Equal(-90f, Value(Put(new(1, 0, 0), "{link_position}"), "YAngle"));
-        Assert.Equal(30f, Value(Put(new(1, 0, 0), "{link_direction}", 30), "YAngle"));
-        step = Put(new(0, 0, 1), "{Saria_direction}", who: "Link", by: "{Saria_position}");
+        Assert.Equal(-90f, Value(Put(new(1, 0, 0), "{link:position}"), "YAngle"));
+        Assert.Equal(30f, Value(Put(new(1, 0, 0), "{link:direction}", 30), "YAngle"));
+        step = Put(new(0, 0, 1), "{Saria:direction}", who: "Link", by: "{Saria:position}");
         Assert.Equal(("Player_Event", "EventPlayerWarpToTargetActor", Who, "Saria_1"), (step.Actor, step.Action, Value(step, "ActorName"), Value(step, "InstanceName")));
         // What he faces is a place far ahead of him, which an actor of its own keeps.
-        var turns = CutsceneCues.StepsOf(new CutCue("turn", 1, "Saria", "{link_direction}"), Line);
+        var turns = CutsceneCues.StepsOf(new CutCue("turn", 1, "Saria", "{link:direction}"), Line);
         Assert.Equal([("Dm_Locator", "EventWarpToTargetActor"), (Who, "EventNPCTurnToTarget")], turns.Select(item => (item.Actor, item.Action)));
         Assert.Equal((3, "Dm_Locator", turns[0].Instance), (Value(turns[1], "Target"), Value(turns[1], "ActorName"), Value(turns[1], "InstanceName")));
         // Link himself need not be a performer.
         var alone = Line with { Performers = [Line.Performers[1]] };
-        Assert.Equal(2, Value(Assert.Single(CutsceneCues.StepsOf(new CutCue("look", 1, "Saria", "{link_position}"), alone)), "Target"));
+        Assert.Equal(2, Value(Assert.Single(CutsceneCues.StepsOf(new CutCue("look", 1, "Saria", "{link:position}"), alone)), "Target"));
         foreach (var (cue, says) in new[]
         {
-            (new CutCue("put", 1, "Saria", "Link", At: new(0, 0, 1), Live: "{link_position}"), "say beside whom: {link_position}, {Saria_position}"),
-            (new CutCue("put", 1, "Saria", "{link_direction}", At: new(0, 0, 1), Live: "{link_position}"), "say beside whom"),
-            (new CutCue("put", 1, "Saria", "{link_position}", At: new(0, 0, 1), Live: "{saria_direction}"), "is Link's too"),
-            (new CutCue("put", 1, "Saria", "{link_position}", At: new(0, 1, 0), Live: "{link_position}"), "it stands where"),
-            (new CutCue("turn", 1, "Saria", "{zelda_position}"), "{zelda_position} is not known here"), (new CutCue("turn", 1, "Saria", "{saria_position}"), "the same performer"),
-            (new CutCue("number", 1, "", "Count", Live: "{sword}"), "{sword} is not known here: use {rupees}"), (new CutCue("add", 1, "", "Count", Live: "{rupees}"), "you write only"),
+            (new CutCue("put", 1, "Saria", "Link", At: new(0, 0, 1), Live: "{link:position}"), "say beside whom: {link:position}, {Saria:position}"),
+            (new CutCue("put", 1, "Saria", "{link:direction}", At: new(0, 0, 1), Live: "{link:position}"), "say beside whom"),
+            (new CutCue("put", 1, "Saria", "{link:position}", At: new(0, 0, 1), Live: "{saria:direction}"), "is Link's too"),
+            (new CutCue("put", 1, "Saria", "{link:position}", At: new(0, 1, 0), Live: "{link:position}"), "it stands where"),
+            (new CutCue("turn", 1, "Saria", "{zelda:position}"), "{zelda:position} is not known here"), (new CutCue("turn", 1, "Saria", "{saria:position}"), "the same performer"),
+            (new CutCue("number", 1, "", "Count", Live: "{link:sword}"), "{link:sword} is not known here: use {link:rupees}"), (new CutCue("add", 1, "", "Count", Live: "{link:rupees}"), "you write only"),
         })
             Assert.Contains(says, Assert.Single(Cutscenes.ProblemsOf(Meeting with { Timeline = Line with { Cues = [cue] } }, []).Select(item => item.Text)));
-        Assert.Contains("{link_position} is not known here: a line can show {rupees}",
-            Assert.Single(Cutscenes.ProblemsOf(Meeting with { Timeline = Line with { Lines = [new("", "At {link_position}", 1, 1)] } }, [])).Text);
+        Assert.Contains("{link:position} is not known here: a line can show {link:rupees}",
+            Assert.Single(Cutscenes.ProblemsOf(Meeting with { Timeline = Line with { Lines = [new("", "At {link:position}", 1, 1)] } }, [])).Text);
     }
 
     [Fact]
@@ -335,10 +335,10 @@ public sealed class CutsceneTimelineTests : IDisposable
     public void NumbersOfTheGamesReachLinesAndFlags()
     {
         ProjectFlags.Put(_project, new ProjectFlag("Count", Number: true));
-        var scene = Meeting with { Timeline = Line with { Lines = [new("Saria", "You have {rupees}, {friend}!".Replace("{friend}", "friend"), 1, 1)], Cues = [new("number", 3, "", "Count", Live: "{magic}")] } };
+        var scene = Meeting with { Timeline = Line with { Lines = [new("Saria", "You have {link:rupees}, {friend}!".Replace("{friend}", "friend"), 1, 1)], Cues = [new("number", 3, "", "Count", Live: "{link:magic}")] } };
         Cutscenes.Save(_project, [scene]);
         string key = CutsceneEvents.Key(_project, scene);
-        Assert.Equal([("magic", key + "_magic"), ("rupees", key + "_rupees")], CutsceneEvents.Live(_project, scene));
+        Assert.Equal([("link:magic", key + "_magic"), ("link:rupees", key + "_rupees")], CutsceneEvents.Live(_project, scene));
         var warnings = new List<string>();
         var result = CutsceneEvents.Collect(DumpFolder.Open(_dump), _project, warnings);
         Assert.Single(warnings);
@@ -361,8 +361,8 @@ public sealed class CutsceneTimelineTests : IDisposable
         {
             Name = "Around", Map = "", Timeline = Line with
             {
-                Camera = [new(0, new CutView(new(0, 2, 4), new(0, 1, 0)))], Lines = [new("", "Rupees: {rupees}", 0, 4)],
-                Cues = [new("number", 0.5, "", "Count", Live: "{hearts}")], Around = new CutAround(new(0, 0, 0), 0),
+                Camera = [new(0, new CutView(new(0, 2, 4), new(0, 1, 0)))], Lines = [new("", "Rupees: {link:rupees}", 0, 4)],
+                Cues = [new("number", 0.5, "", "Count", Live: "{link:hearts}")], Around = new CutAround(new(0, 0, 0), 0),
             },
         };
         var evented = around with { Name = "Evented", Map = "test-field" };
@@ -565,7 +565,7 @@ public sealed class CutsceneTimelineTests : IDisposable
             Camera = [new(0, view, from > 0 ? "" : "Arm"), new(from, view, "Arm"), new(4, view, "Arm")],
             Frames = [With(turns), new("Arm", "With", [[0, 0, 1, 2, 0, 0, 0, 1, 0, 0, 0]])],
         };
-        CutCue turned = new("turn", 3, "Child", "{link_position}");
+        CutCue turned = new("turn", 3, "Child", "{link:position}");
 
         string note = Assert.Single(CutFrame.Swung(Of(1, [turned])));
         Assert.Contains("The shot at 0 s turns with Child, and the cutscene turns them at 3 s.", note);

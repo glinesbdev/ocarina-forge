@@ -50,14 +50,14 @@ public sealed class BlockEventsTests : IDisposable
         // What a hit brings, each on its own: its size, what hit, who dealt it, whose hit and what it was hit with were seen (the
         // last two with a Longshot with #3231, 2026-12-07); the life it left was not.
         var hit = Blocks.NewRow("hit", "Enemy_Tektite_Blue", null);
-        Assert.Equal(["the log's {life}"], Blocks.StatusesOf(hit).Where(item => item.Status != BlockStatus.Proven).Select(item => item.What));
-        Assert.Equal(RowBadge.Proven, Blocks.BadgeOf(hit with { Then = [BlockValues.Change("hearts", "", "sub", "1")] }));
-        Assert.Equal(RowBadge.Proven, Blocks.BadgeOf(hit with { Then = [BlockValues.Change("hearts", "", "sub", "1")], And = [new BlockCondition("event.owner", "", "eq", "Player")] }));
-        Assert.Equal(RowBadge.Preview, Blocks.BadgeOf(hit with { Then = [BlockValues.Change("hearts", "", "sub", "1")], And = [new BlockCondition("event.life", "", "eq", "0")] }));
-        var whose = hit with { Then = [BlockValues.Change("hearts", "", "sub", "1")], And = [new BlockCondition("event.kind", "", "eq", "player")] };
+        Assert.Equal(["the log's {actor:health}"], Blocks.StatusesOf(hit).Where(item => item.Status != BlockStatus.Proven).Select(item => item.What));
+        Assert.Equal(RowBadge.Proven, Blocks.BadgeOf(hit with { Then = [BlockValues.Change("link:hearts", "", "sub", "1")] }));
+        Assert.Equal(RowBadge.Proven, Blocks.BadgeOf(hit with { Then = [BlockValues.Change("link:hearts", "", "sub", "1")], And = [new BlockCondition("hit:owner", "", "eq", "Player")] }));
+        Assert.Equal(RowBadge.Preview, Blocks.BadgeOf(hit with { Then = [BlockValues.Change("link:hearts", "", "sub", "1")], And = [new BlockCondition("actor:health", "", "eq", "0")] }));
+        var whose = hit with { Then = [BlockValues.Change("link:hearts", "", "sub", "1")], And = [new BlockCondition("hit:kind", "", "eq", "player")] };
         Assert.Equal(RowBadge.Proven, Blocks.BadgeOf(whose));
-        Assert.Contains(Blocks.SubjectsFor("hit"), item => item.Id == "event.kind");
-        Assert.Contains(Blocks.SubjectsFor("link-hit"), item => item.Id == "event.with");
+        Assert.Contains(Blocks.SubjectsFor("hit"), item => item.Id == "hit:kind");
+        Assert.Contains(Blocks.SubjectsFor("link-hit"), item => item.Id == "hit:with");
     }
 
     [Fact]
@@ -65,8 +65,8 @@ public sealed class BlockEventsTests : IDisposable
     {
         var blocked = Blocks.NewRow("link-blocks", "", null) with
         {
-            And = [new BlockCondition("shield", "", "eq", "Weapon_Shield_Mirror"), new BlockCondition("tunic", "", "ne", "none")],
-            Then = [Blocks.Log("blocked with {shield}, {sword} in hand")],
+            And = [new BlockCondition("link:shield", "", "eq", "Weapon_Shield_Mirror"), new BlockCondition("link:tunic", "", "ne", "none")],
+            Then = [Blocks.Log("blocked with {link:shield}, {link:sword} in hand")],
         };
         Assert.Empty(Blocks.ProblemsOf(blocked));
         Assert.Equal(RowBadge.Preview, Blocks.BadgeOf(blocked));
@@ -79,7 +79,7 @@ public sealed class BlockEventsTests : IDisposable
 
         var change = Blocks.NewRow("equipment", "Weapon_Shield_Hylian", null) with
         {
-            And = [new BlockCondition("event.slot", "", "eq", "shield"), new BlockCondition("event.was", "", "eq", "none")],
+            And = [new BlockCondition("equipment:slot", "", "eq", "shield"), new BlockCondition("equipment:was", "", "eq", "none")],
         };
         Assert.Empty(Blocks.ProblemsOf(change));
         Assert.Equal("When Link's equipment changes to Weapon_Shield_Hylian", Blocks.NameOf(change));
@@ -87,30 +87,30 @@ public sealed class BlockEventsTests : IDisposable
         Assert.Contains("items.equipmentChanged.on((e) => {", text);
         Assert.Contains("(e.item ?? \"none\") === \"Weapon_Shield_Hylian\" && e.slot === \"shield\" && (e.was ?? \"none\") === \"none\"", text);
         Assert.Equal(["items.read"], ModScripts.Detect(text));
-        Assert.Equal("items.read", BlockEvents.AnyField("event.slot")!.Read.Permission);
-        Assert.Equal("actors.read", BlockEvents.AnyField("event.amount")!.Read.Permission);
+        Assert.Equal("items.read", BlockEvents.AnyField("equipment:slot")!.Read.Permission);
+        Assert.Equal("actors.read", BlockEvents.AnyField("hit:amount")!.Read.Permission);
 
         // A mod's own copy has a name of its own, so any name goes; but not another slot's, nor none at all.
         string Say(string subject, string value) => string.Join(" ", Blocks.ProblemsOf(new BlockCondition(subject, "", "eq", value)));
-        Assert.Empty(Say("shield", "Weapon_Mforge_Shield"));
-        Assert.Contains("the Hylian Shield, which is never Link's sword", Say("sword", "Weapon_Shield_Hylian"));
-        Assert.Contains("name the tunic, such as Armor_Adult_Goron, or none", Say("tunic", ""));
-        foreach (string subject in new[] { "sword", "shield", "tunic" }) Assert.Empty(Blocks.ProblemsOf(Blocks.NewTest(subject)));
-        Assert.Equal(["Weapon_Shield_Deku", "Weapon_Shield_Hylian", "Weapon_Shield_Mirror", "none"], BlockValues.EquipmentFor("shield")!.Select(item => item.Name));
-        Assert.Equal(BlockValues.Equipment.Length + 1, BlockValues.EquipmentFor("event.now")!.Length);
-        Assert.Null(BlockValues.EquipmentFor("map"));
+        Assert.Empty(Say("link:shield", "Weapon_Mforge_Shield"));
+        Assert.Contains("the Hylian Shield, which is never Link's sword", Say("link:sword", "Weapon_Shield_Hylian"));
+        Assert.Contains("name the tunic, such as Armor_Adult_Goron, or none", Say("link:tunic", ""));
+        foreach (string subject in new[] { "link:sword", "link:shield", "link:tunic" }) Assert.Empty(Blocks.ProblemsOf(Blocks.NewTest(subject)));
+        Assert.Equal(["Weapon_Shield_Deku", "Weapon_Shield_Hylian", "Weapon_Shield_Mirror", "none"], BlockValues.EquipmentFor("link:shield")!.Select(item => item.Name));
+        Assert.Equal(BlockValues.Equipment.Length + 1, BlockValues.EquipmentFor("equipment:now")!.Length);
+        Assert.Null(BlockValues.EquipmentFor("map:file"));
         // The event's tests go with it when the trigger changes; Link's own stay.
-        var moved = Blocks.WithTrigger(change with { And = [.. change.And, new BlockCondition("shield", "", "eq", "none")] }, "map");
-        Assert.Equal(["shield"], moved.And.Select(test => test.Subject));
+        var moved = Blocks.WithTrigger(change with { And = [.. change.And, new BlockCondition("link:shield", "", "eq", "none")] }, "map");
+        Assert.Equal(["link:shield"], moved.And.Select(test => test.Subject));
     }
 
     [Fact]
     public void WhatLinkBlockedWithIsOneConditionForAShieldOrNayrusLove()
     {
         // Only these are named beside the choice: what Link wears is named after "is", in one box.
-        Assert.Equal(["defeated", "flag", "item", "item-most", "quest", "screen", "world"], Blocks.Subjects.Where(subject => subject.Arg.Length > 0).Select(subject => subject.Id).Order());
+        Assert.Equal(["defeated", "flag", "item:count", "item:total", "quest", "screen", "world"], Blocks.Subjects.Where(subject => subject.Arg.Length > 0).Select(subject => subject.Id).Order());
         BlockRow With(string value, string kind = "link-blocks") => Blocks.NewRow(kind, "", null) with
-            { And = [new BlockCondition("event.blocker", "", "eq", value)], Then = [Blocks.Log("yes")] };
+            { And = [new BlockCondition("hit:blocker", "", "eq", value)], Then = [Blocks.Log("yes")] };
         Assert.Empty(Blocks.ProblemsOf(With("Weapon_Shield_Mirror")));
         Assert.Empty(Blocks.ProblemsOf(With("nayrusLove")));
         Assert.Empty(Blocks.ProblemsOf(With("Weapon_Mforge_Shield")));
@@ -119,20 +119,20 @@ public sealed class BlockEventsTests : IDisposable
         // Only Link's own block has it: an enemy's guard has no shield to name.
         Assert.Contains(Blocks.ProblemsOf(With("nayrusLove", "blocks")), item => item.Contains("comes with another trigger"));
         Assert.Equal(["Weapon_Shield_Deku", "Weapon_Shield_Hylian", "Weapon_Shield_Mirror", "nayrusLove"],
-            BlockValues.EquipmentFor("event.blocker")!.Select(item => item.Name));
+            BlockValues.EquipmentFor("hit:blocker")!.Select(item => item.Name));
         Assert.Contains("if what he blocked with is Weapon_Shield_Mirror", Blocks.Describe(With("Weapon_Shield_Mirror")));
         string code = Blocks.Compile([With("Weapon_Shield_Mirror")]).Whole();
         Assert.Contains("  if ((e.nayrusLove ? \"nayrusLove\" : worn(\"Shield\")) === \"Weapon_Shield_Mirror\") {", code);
         Assert.Contains("function worn(", code);
         Assert.Equal(["actors.read", "state.read"], ModScripts.Detect(code).Where(item => item != "log").Order());
         // The log's hole alone brings the reader too.
-        Assert.Contains("function worn(", Blocks.Compile([Blocks.NewRow("link-blocks", "", null) with { Then = [Blocks.Log("{blocker}")] }]).Whole());
+        Assert.Contains("function worn(", Blocks.Compile([Blocks.NewRow("link-blocks", "", null) with { Then = [Blocks.Log("{hit:blocker}")] }]).Whole());
         Assert.DoesNotContain("function worn(", Blocks.Compile([Blocks.NewRow("link-blocks", "", null)]).Whole());
         // Seen in the owner's game runs: a shield by its name, Nayru's Love, is not, and the log's hole.
         Assert.Equal(RowBadge.Proven, Blocks.BadgeOf(With("Weapon_Shield_Hylian")));
         Assert.Equal(RowBadge.Proven, Blocks.BadgeOf(With("nayrusLove")));
-        Assert.Equal(RowBadge.Proven, Blocks.BadgeOf(With("Weapon_Shield_Hylian") with { And = [new BlockCondition("event.blocker", "", "ne", "Weapon_Shield_Hylian")] }));
-        Assert.Equal(RowBadge.Proven, Blocks.BadgeOf(Blocks.NewRow("link-blocks", "", null) with { Then = [Blocks.Log("{blocker}")] }));
+        Assert.Equal(RowBadge.Proven, Blocks.BadgeOf(With("Weapon_Shield_Hylian") with { And = [new BlockCondition("hit:blocker", "", "ne", "Weapon_Shield_Hylian")] }));
+        Assert.Equal(RowBadge.Proven, Blocks.BadgeOf(Blocks.NewRow("link-blocks", "", null) with { Then = [Blocks.Log("{hit:blocker}")] }));
     }
 
     /// <summary>The generated script, run by Longshot's own engine in its fake game: what Link blocked with.</summary>
@@ -141,7 +141,7 @@ public sealed class BlockEventsTests : IDisposable
     {
         string program = LongshotFactAttribute.Program();
         BlockRow With(string value, string says) => Blocks.NewRow("link-blocks", "", null) with
-            { And = [new BlockCondition("event.blocker", "", "eq", value)], Then = [Blocks.Log(says + " {blocker}")] };
+            { And = [new BlockCondition("hit:blocker", "", "eq", value)], Then = [Blocks.Log(says + " {hit:blocker}")] };
         Blocks.Save(_project, [With("Weapon_Shield_Hylian", "hylian:"), With("Weapon_Shield_Mirror", "mirror:"), With("nayrusLove", "nayru:")], []);
         var check = ScriptCheck.Run(program, _project, "local/test");
         Assert.True(check.Ran && check.Ok, string.Join("; ", check.Problems.Select(item => $"{item.File}:{item.Line} {item.Text}")));
@@ -178,17 +178,17 @@ public sealed class BlockEventsTests : IDisposable
         {
             Blocks.NewRow("link-blocks", "", null) with
             {
-                And = [new BlockCondition("shield", "", "eq", "Weapon_Shield_Hylian")],
-                Then = [Blocks.Log("hylian: {sword} {shield} {tunic}")],
+                And = [new BlockCondition("link:shield", "", "eq", "Weapon_Shield_Hylian")],
+                Then = [Blocks.Log("hylian: {link:sword} {link:shield} {link:tunic}")],
             },
             Blocks.NewRow("link-blocks", "", null) with
             {
-                And = [new BlockCondition("shield", "", "ne", "Weapon_Shield_Hylian"), new BlockCondition("tunic", "", "eq", "none")],
-                Then = [Blocks.Log("other: {shield}")],
+                And = [new BlockCondition("link:shield", "", "ne", "Weapon_Shield_Hylian"), new BlockCondition("link:tunic", "", "eq", "none")],
+                Then = [Blocks.Log("other: {link:shield}")],
             },
             Blocks.NewRow("equipment", "", null),
             Blocks.NewRow("equipment", "Weapon_Shield_Mirror", null) with { Then = [Blocks.Log("mirror")] },
-            Blocks.NewRow("equipment", "none", null) with { And = [new BlockCondition("event.slot", "", "eq", "accessory")], Then = [Blocks.Log("mask off")] },
+            Blocks.NewRow("equipment", "none", null) with { And = [new BlockCondition("equipment:slot", "", "eq", "accessory")], Then = [Blocks.Log("mask off")] },
         };
         Blocks.Save(_project, rows, []);
         var check = ScriptCheck.Run(program, _project, "local/test");
@@ -227,7 +227,7 @@ public sealed class BlockEventsTests : IDisposable
 
     static BlockRow On(string flag, params BlockAction[] then) => Blocks.NewRow(flag) with { Then = [.. then] };
 
-    static BlockAction Rupees(string op, string number) => BlockValues.Change("rupees", "", op, number);
+    static BlockAction Rupees(string op, string number) => BlockValues.Change("link:rupees", "", op, number);
 
     static BlockRow Gets(string item, BlockAction then) => Blocks.NewRow("item", item, null) with { Then = [then] };
 
@@ -256,7 +256,7 @@ public sealed class BlockEventsTests : IDisposable
         [
             On("Ten", Rupees("add", "10")), On("Blue", Rupees("add", "5")), On("Ordered", Rupees("add", "20"), Rupees("set", "7"), Rupees("add", "1")),
             On("Bombs", new BlockAction("give-item", Name: "Item_Bomb", Number: "3")),
-            On("Tunic", BlockValues.Change("tunic", "Armor_Adult_Zora", "give", "")),
+            On("Tunic", BlockValues.Change("link:tunic", "Armor_Adult_Zora", "give", "")),
             Gets("", Rupees("add", "1")),
         ], []);
         var check = ScriptCheck.Run(program, _project, "local/test");
@@ -363,7 +363,7 @@ public sealed class BlockEventsTests : IDisposable
     public void LinksEquipmentIsPutOnGivenOrTakenOff()
     {
         BlockRow Row(params BlockAction[] then) => Blocks.NewRow("map", "", null) with { Then = [.. then] };
-        var wear = BlockValues.Change("shield", "Weapon_Shield_Hylian", "wear", "");
+        var wear = BlockValues.Change("link:shield", "Weapon_Shield_Hylian", "wear", "");
         Assert.Equal(new BlockAction("equip", "shield", "Weapon_Shield_Hylian", "", "wear"), wear);
         // Only what Link has: nothing in the script gives an item.
         string code = Blocks.Compile([Row(wear)]).Whole();
@@ -372,32 +372,32 @@ public sealed class BlockEventsTests : IDisposable
         Assert.Equal(["items.read", "state.read", "state.write"], ModScripts.Detect(code).Where(item => item != "log"));
         Assert.Contains("put Weapon_Shield_Hylian on Link if he has it", Blocks.Describe(Row(wear)));
         // Given if he lacks it is a choice of its own, and asks for the permission to give items.
-        var give = BlockValues.Change("boots", "Armor_Adult_HoverBoot", "give", "");
+        var give = BlockValues.Change("link:boots", "Armor_Adult_HoverBoot", "give", "");
         code = Blocks.Compile([Row(give)]).Whole();
         Assert.Contains("giveAndPutOn(\"boots\", \"Armor_Adult_HoverBoot\");", code);
         Assert.Contains("items.grant", ModScripts.Detect(code));
         // Take off names nothing, and leaves out what it does not use.
-        code = Blocks.Compile([Row(BlockValues.Change("tunic", "", "off", ""))]).Whole();
+        code = Blocks.Compile([Row(BlockValues.Change("link:tunic", "", "off", ""))]).Whole();
         Assert.Contains("takeOff(\"tunic\");", code);
         Assert.DoesNotContain("function putOn", code);
         // Another slot's item, no name, and "none" are problems; a mask cannot be given; a mod's own name is allowed.
-        Assert.Contains(Blocks.ProblemsOf(Row(BlockValues.Change("sword", "Weapon_Shield_Deku", "wear", ""))), item => item.Contains("does not go there"));
-        Assert.Contains(Blocks.ProblemsOf(Row(BlockValues.Change("sword", "", "wear", ""))), item => item.Contains("Weapon_Sword_Kokiri"));
-        Assert.Contains(Blocks.ProblemsOf(Row(BlockValues.Change("tunic", "none", "wear", ""))), item => item.Contains("choose take off"));
-        Assert.Contains(Blocks.ProblemsOf(Row(BlockValues.Change("mask", "Armor_Child_Mask_Bunny", "give", ""))), item => item.Contains("put on or take off"));
-        Assert.Empty(Blocks.ProblemsOf(Row(BlockValues.Change("sword", "Weapon_Sword_M37444242_Big", "wear", ""))));
-        Assert.DoesNotContain(BlockValues.WearableFor("shield"), item => item.Name == "none");
+        Assert.Contains(Blocks.ProblemsOf(Row(BlockValues.Change("link:sword", "Weapon_Shield_Deku", "wear", ""))), item => item.Contains("does not go there"));
+        Assert.Contains(Blocks.ProblemsOf(Row(BlockValues.Change("link:sword", "", "wear", ""))), item => item.Contains("Weapon_Sword_Kokiri"));
+        Assert.Contains(Blocks.ProblemsOf(Row(BlockValues.Change("link:tunic", "none", "wear", ""))), item => item.Contains("choose take off"));
+        Assert.Contains(Blocks.ProblemsOf(Row(BlockValues.Change("link:mask", "Armor_Child_Mask_Bunny", "give", ""))), item => item.Contains("put on or take off"));
+        Assert.Empty(Blocks.ProblemsOf(Row(BlockValues.Change("link:sword", "Weapon_Sword_M37444242_Big", "wear", ""))));
+        Assert.DoesNotContain(BlockValues.WearableFor("link:shield"), item => item.Name == "none");
         // Proven is what the owner's game runs showed; the rest stays Preview.
-        foreach (var seen in new[] { wear, give, BlockValues.Change("sword", "Weapon_Sword_BrokenGiant", "give", ""),
-            BlockValues.Change("tunic", "Armor_Adult_Goron", "wear", ""), BlockValues.Change("tunic", "", "off", "") })
+        foreach (var seen in new[] { wear, give, BlockValues.Change("link:sword", "Weapon_Sword_BrokenGiant", "give", ""),
+            BlockValues.Change("link:tunic", "Armor_Adult_Goron", "wear", ""), BlockValues.Change("link:tunic", "", "off", "") })
             Assert.Equal(RowBadge.Proven, Blocks.BadgeOf(Row(seen)));
-        foreach (var unseen in new[] { BlockValues.Change("shield", "", "off", ""), BlockValues.Change("tunic", "Armor_Adult_Goron", "give", ""),
-            BlockValues.Change("mask", "Armor_Child_Mask_Bunny", "wear", "") })
+        foreach (var unseen in new[] { BlockValues.Change("link:shield", "", "off", ""), BlockValues.Change("link:tunic", "Armor_Adult_Goron", "give", ""),
+            BlockValues.Change("link:mask", "Armor_Child_Mask_Bunny", "wear", "") })
             Assert.Equal(RowBadge.Preview, Blocks.BadgeOf(Row(unseen)));
-        Assert.Equal(RowBadge.Proven, Blocks.BadgeOf(Row(Blocks.Log("{shield}"))));
-        Assert.Equal(RowBadge.Proven, Blocks.BadgeOf(Row(wear) with { And = [new BlockCondition("shield", "", "eq", "Weapon_Shield_Hylian")] }));
-        Assert.Equal(RowBadge.Preview, Blocks.BadgeOf(Row(wear) with { And = [new BlockCondition("sword", "", "eq", "Weapon_Sword_Master")] }));
-        Assert.Equal(RowBadge.Preview, Blocks.BadgeOf(Row(Blocks.Log("{sword}"))));
+        Assert.Equal(RowBadge.Proven, Blocks.BadgeOf(Row(Blocks.Log("{link:shield}"))));
+        Assert.Equal(RowBadge.Proven, Blocks.BadgeOf(Row(wear) with { And = [new BlockCondition("link:shield", "", "eq", "Weapon_Shield_Hylian")] }));
+        Assert.Equal(RowBadge.Preview, Blocks.BadgeOf(Row(wear) with { And = [new BlockCondition("link:sword", "", "eq", "Weapon_Sword_Master")] }));
+        Assert.Equal(RowBadge.Preview, Blocks.BadgeOf(Row(Blocks.Log("{link:sword}"))));
     }
 
     [LongshotFact]
@@ -407,18 +407,18 @@ public sealed class BlockEventsTests : IDisposable
         BlockRow On(string flag, BlockAction then) => Blocks.NewRow("flag", flag, null) with { Then = [then] };
         Blocks.Save(_project,
         [
-            On("Wear_Hylian", BlockValues.Change("shield", "Weapon_Shield_Hylian", "wear", "")),
-            On("Wear_Zora", BlockValues.Change("tunic", "Armor_Adult_Zora", "wear", "")),
-            On("Give_Zora", BlockValues.Change("tunic", "Armor_Adult_Zora", "give", "")),
-            On("Give_Kokiri", BlockValues.Change("sword", "Weapon_Sword_Kokiri", "give", "")),
-            On("Give_Hover", BlockValues.Change("boots", "Armor_Adult_HoverBoot", "give", "")),
-            On("Wear_Keaton", BlockValues.Change("mask", "Armor_Child_Mask_Keaton", "wear", "")),
-            On("Off_Shield", BlockValues.Change("shield", "", "off", "")),
-            On("Off_Tunic", BlockValues.Change("tunic", "", "off", "")),
-            On("Off_Mask", BlockValues.Change("mask", "", "off", "")),
-            On("Off_Boots", BlockValues.Change("boots", "", "off", "")),
-            On("Ask", Blocks.Log("one zora")) with { And = [new BlockCondition("item", "Armor_Adult_Zora", "eq", "1")] },
-            On("Ask", Blocks.Log("one kokiri")) with { And = [new BlockCondition("item", "Weapon_Sword_Kokiri", "eq", "1")] },
+            On("Wear_Hylian", BlockValues.Change("link:shield", "Weapon_Shield_Hylian", "wear", "")),
+            On("Wear_Zora", BlockValues.Change("link:tunic", "Armor_Adult_Zora", "wear", "")),
+            On("Give_Zora", BlockValues.Change("link:tunic", "Armor_Adult_Zora", "give", "")),
+            On("Give_Kokiri", BlockValues.Change("link:sword", "Weapon_Sword_Kokiri", "give", "")),
+            On("Give_Hover", BlockValues.Change("link:boots", "Armor_Adult_HoverBoot", "give", "")),
+            On("Wear_Keaton", BlockValues.Change("link:mask", "Armor_Child_Mask_Keaton", "wear", "")),
+            On("Off_Shield", BlockValues.Change("link:shield", "", "off", "")),
+            On("Off_Tunic", BlockValues.Change("link:tunic", "", "off", "")),
+            On("Off_Mask", BlockValues.Change("link:mask", "", "off", "")),
+            On("Off_Boots", BlockValues.Change("link:boots", "", "off", "")),
+            On("Ask", Blocks.Log("one zora")) with { And = [new BlockCondition("item:count", "Armor_Adult_Zora", "eq", "1")] },
+            On("Ask", Blocks.Log("one kokiri")) with { And = [new BlockCondition("item:count", "Weapon_Sword_Kokiri", "eq", "1")] },
         ], []);
         var check = ScriptCheck.Run(program, _project, "local/test");
         Assert.True(check.Ran && check.Ok, string.Join("; ", check.Problems.Select(item => $"{item.File}:{item.Line} {item.Text}")));
@@ -487,7 +487,7 @@ public sealed class BlockEventsTests : IDisposable
     {
         var bombed = Blocks.NewRow("hit", "Enemy_Octorok", "Bombed") with
         {
-            And = [new BlockCondition("event.kind", "", "eq", "player"), new BlockCondition("event.with", "", "eq", "bomb")],
+            And = [new BlockCondition("hit:kind", "", "eq", "player"), new BlockCondition("hit:with", "", "eq", "bomb")],
         };
         Assert.Empty(Blocks.ProblemsOf(bombed));
         Assert.Equal(RowBadge.Preview, Blocks.BadgeOf(bombed));
@@ -495,14 +495,14 @@ public sealed class BlockEventsTests : IDisposable
         string code = Blocks.Compile([bombed]).Whole();
         Assert.Contains("  if (e.sourceKind === \"player\" && e.damageType === \"bomb\") {", code);
         Assert.Contains("if whose hit is player and what it was hit with is bomb", Blocks.Describe(bombed));
-        Assert.Equal(["eq", "ne"], Blocks.OpsFor("event.with"));
+        Assert.Equal(["eq", "ne"], Blocks.OpsFor("hit:with"));
         // A name not on the list is an error that names the list; a hole in the log reads the field.
-        var sword = bombed with { And = [new BlockCondition("event.with", "", "eq", "sword")] };
+        var sword = bombed with { And = [new BlockCondition("hit:with", "", "eq", "sword")] };
         Assert.Contains(Blocks.ProblemsOf(sword), item => item.Contains("such as Weapon_Sword_Master or smallWeapon") && item.EndsWith("not sword."));
-        Assert.Contains(Blocks.ProblemsOf(bombed with { And = [new BlockCondition("event.kind", "", "eq", "link")] }), item => item.Contains("one of player, other"));
-        var logged = Blocks.NewRow("link-hit", "", null) with { Then = [Blocks.Log("hit with {with} by {kind}")] };
+        Assert.Contains(Blocks.ProblemsOf(bombed with { And = [new BlockCondition("hit:kind", "", "eq", "link")] }), item => item.Contains("one of player, other"));
+        var logged = Blocks.NewRow("link-hit", "", null) with { Then = [Blocks.Log("hit with {hit:with} by {hit:kind}")] };
         Assert.Contains("log.info(`hit with ${e.damageType} by ${e.sourceKind}`);", Blocks.Compile([logged]).Whole());
-        Assert.Equal(BlockStatus.Proven, Blocks.StatusesOf(logged).First(item => item.What == "the log's {with}").Status);
+        Assert.Equal(BlockStatus.Proven, Blocks.StatusesOf(logged).First(item => item.What == "the log's {hit:with}").Status);
         // Each kind of damage Longshot has is on the list once, with what deals it.
         Assert.Equal(18, BlockEvents.HitWith.Select(item => item.Name).Distinct().Count());
         Assert.Equal("the Bow's arrows: fire and light arrows too", BlockEvents.HitWithNote("arrow"));
@@ -511,7 +511,7 @@ public sealed class BlockEventsTests : IDisposable
 
     static BlockRow HitBy(string with, string op = "eq") => Blocks.NewRow("hit", "", null) with
     {
-        And = [new BlockCondition("event.with", "", op, with)], Then = [Blocks.Log((op == "ne" ? "not " : "") + with)],
+        And = [new BlockCondition("hit:with", "", op, with)], Then = [Blocks.Log((op == "ne" ? "not " : "") + with)],
     };
 
     /// <summary>The list has every item of Link's that deals damage, by the names the other blocks use, and each is told from the rest of its kind.</summary>
@@ -557,7 +557,7 @@ public sealed class BlockEventsTests : IDisposable
         var rows = BlockEvents.HitItems.Select(item => HitBy(item.Name)).Append(HitBy("Weapon_Sword_Master", "ne")).ToList();
         rows.Add(Blocks.NewRow("link-blocks", "", null) with
         {
-            And = [new BlockCondition("boots", "", "eq", "Armor_Adult_HoverBoot"), new BlockCondition("mask", "", "eq", "none")], Then = [Blocks.Log("on: {boots} {mask}")],
+            And = [new BlockCondition("link:boots", "", "eq", "Armor_Adult_HoverBoot"), new BlockCondition("link:mask", "", "eq", "none")], Then = [Blocks.Log("on: {link:boots} {link:mask}")],
         });
         DamageBlock Twice(string with, string by) => new("dealt", "", "", by, "", "", "", With: with);
         Blocks.Save(_project, rows, [Twice("Weapon_Sword_Kokiri", "2"), Twice("Weapon_Sword_Biggoron", "3"), Twice("Item_Bombchu", "4")]);
@@ -620,19 +620,19 @@ public sealed class BlockEventsTests : IDisposable
         // Link's knock-backs that his Nayru's Love took: a log line with both fields.
         var knocked = Blocks.NewRow("link-blocks", "", null) with
         {
-            And = [new BlockCondition("event.reaction", "", "eq", "knockedBack"), new BlockCondition("event.took", "", "eq", "nayrusLove")],
-            Then = [Blocks.Log("blocked: {reaction}, {took}")],
+            And = [new BlockCondition("hit:reaction", "", "eq", "knockedBack"), new BlockCondition("hit:took", "", "eq", "nayrusLove")],
+            Then = [Blocks.Log("blocked: {hit:reaction}, {hit:took}")],
         };
         Assert.Empty(Blocks.ProblemsOf(knocked));
         // (Link's blocks, what the block did and what took it were each seen in runs)
         Assert.Equal(RowBadge.Proven, Blocks.BadgeOf(knocked));
         var held = Blocks.NewRow("link-blocks", "", null) with
         {
-            And = [new BlockCondition("event.reaction", "", "eq", "held")],
-            Then = [BlockValues.Change("hearts", "", "add", "4")],
+            And = [new BlockCondition("hit:reaction", "", "eq", "held")],
+            Then = [BlockValues.Change("link:hearts", "", "add", "4")],
         };
         Assert.Equal(RowBadge.Proven, Blocks.BadgeOf(held));
-        var healed = Blocks.NewRow("link-blocks", "", null) with { Then = [BlockValues.Change("hearts", "", "add", "1")] };
+        var healed = Blocks.NewRow("link-blocks", "", null) with { Then = [BlockValues.Change("link:hearts", "", "add", "1")] };
         Assert.Equal(RowBadge.Proven, Blocks.BadgeOf(healed));
         Assert.Empty(Blocks.Unconfirmed(knocked));
         Assert.Contains("v4.1.0", Blocks.ActorBlocks.Note);
@@ -648,12 +648,12 @@ public sealed class BlockEventsTests : IDisposable
         var guard = Blocks.NewRow("blocks", "Enemy_Wolfos", "Guarded");
         Assert.Empty(Blocks.ProblemsOf(guard));
         Assert.Contains("}, { file: \"Enemy_Wolfos\" });", Blocks.Compile([guard]).Whole());
-        Assert.Contains(Blocks.ProblemsOf(guard with { And = [new BlockCondition("event.reaction", "", "eq", "guard")] }),
+        Assert.Contains(Blocks.ProblemsOf(guard with { And = [new BlockCondition("hit:reaction", "", "eq", "guard")] }),
             item => item.Contains("one of held, staggered, knockedBack, other") && item.EndsWith("not guard."));
-        Assert.Contains(Blocks.ProblemsOf(guard with { And = [new BlockCondition("event.took", "", "eq", "shield")] }),
+        Assert.Contains(Blocks.ProblemsOf(guard with { And = [new BlockCondition("hit:took", "", "eq", "shield")] }),
             item => item.Contains("one of nayrusLove, guard"));
         // A hit's fields are not a block's: a hit is a different event.
-        Assert.Contains(Blocks.ProblemsOf(guard with { And = [new BlockCondition("event.amount", "", "gt", "1")] }),
+        Assert.Contains(Blocks.ProblemsOf(guard with { And = [new BlockCondition("hit:amount", "", "gt", "1")] }),
             item => item.Contains("comes with another trigger"));
     }
 
@@ -677,15 +677,15 @@ public sealed class BlockEventsTests : IDisposable
         Assert.Contains(Blocks.ProblemsOf(octorok with { When = new BlockTrigger("link-blocks", "Enemy Octorok") }),
             item => item.Contains("letters, digits and _"));
         // Empty: every block, as before, still Proven.
-        var any = Blocks.NewRow("link-blocks", "", null) with { Then = [BlockValues.Change("hearts", "", "add", "1")] };
+        var any = Blocks.NewRow("link-blocks", "", null) with { Then = [BlockValues.Change("link:hearts", "", "add", "1")] };
         Assert.Equal(RowBadge.Proven, Blocks.BadgeOf(any));
         Assert.DoesNotContain("e.ownerType", Blocks.Compile([any]).Whole());
 
         // A Wolfos blocking Link's sword: the blocker by its file, who dealt it as a field, with the hit's words and code.
         var wolfos = Blocks.NewRow("blocks", "Enemy_Wolfos", null) with
         {
-            And = [new BlockCondition("event.owner", "", "eq", "Player"), new BlockCondition("event.kind", "", "eq", "player")],
-            Then = [Blocks.Log("{file} blocked {source} from {owner}")],
+            And = [new BlockCondition("hit:owner", "", "eq", "Player"), new BlockCondition("hit:kind", "", "eq", "player")],
+            Then = [Blocks.Log("{actor:file} blocked {hit:source} from {hit:owner}")],
         };
         Assert.Empty(Blocks.ProblemsOf(wolfos));
         string guarded = Blocks.Compile([wolfos]).Whole();
@@ -694,12 +694,12 @@ public sealed class BlockEventsTests : IDisposable
         Assert.Contains("}, { file: \"Enemy_Wolfos\" });", guarded);
         Assert.Contains("who dealt it is Player and whose hit is player", Blocks.Describe(wolfos));
         Assert.Equal(RowBadge.Proven, Blocks.BadgeOf(wolfos));
-        Assert.Contains(Blocks.ProblemsOf(wolfos with { And = [new BlockCondition("event.kind", "", "eq", "link")] }),
+        Assert.Contains(Blocks.ProblemsOf(wolfos with { And = [new BlockCondition("hit:kind", "", "eq", "link")] }),
             item => item.Contains("one of player, other"));
         // Each field's status is its own event's (each event's own field, its own note): both were seen in runs.
-        Assert.Equal(BlockStatus.Proven, BlockEvents.Field("hit", "event.owner")!.Status);
-        Assert.Equal(BlockStatus.Proven, BlockEvents.Field("blocks", "event.owner")!.Status);
-        Assert.Contains("f11da3bc8", BlockEvents.Field("link-blocks", "event.source")!.Note);
+        Assert.Equal(BlockStatus.Proven, BlockEvents.Field("hit", "hit:owner")!.Status);
+        Assert.Equal(BlockStatus.Proven, BlockEvents.Field("blocks", "hit:owner")!.Status);
+        Assert.Contains("f11da3bc8", BlockEvents.Field("link-blocks", "hit:source")!.Note);
         // A decrease of an actor's health was seen too, and reaching 0 defeated (the guard-test run).
         Assert.Equal(BlockStatus.Proven, Blocks.StatusOf(new BlockAction("actor", "health", "Enemy_Wolfos", "3", "sub"))!.Value.Status);
     }
@@ -731,7 +731,7 @@ public sealed class BlockEventsTests : IDisposable
     {
         // Link's hits from an Octorok with body: doubled, then a log line and a heart back.
         var rocks = new DamageBlock("taken", "", "Enemy_Octorok", "2", "", "", "", With: "body",
-            Then: [Blocks.Log("rock for {amount}"), BlockValues.Change("hearts", "", "add", "1")]);
+            Then: [Blocks.Log("rock for {hit:amount}"), BlockValues.Change("link:hearts", "", "add", "1")]);
         Assert.Empty(Blocks.ProblemsOf(rocks));
         var code = Blocks.Compile([], [rocks]);
         string text = code.Whole();
@@ -747,10 +747,10 @@ public sealed class BlockEventsTests : IDisposable
         // Others' hits: every actor but Link, or the one type the rule names.
         string others = Blocks.Compile([], [new DamageBlock("dealt", "", "", "2", "", "", "", Then: [Blocks.Log("hit")])]).Whole();
         Assert.Contains("actors.damaged.on((e) => {\n  if (e.type !== \"Player\") {", others);
-        string keese = Blocks.Compile([], [new DamageBlock("dealt", "Enemy_Keese", "", "2", "", "", "", Then: [Blocks.Log("{file}")])]).Whole();
+        string keese = Blocks.Compile([], [new DamageBlock("dealt", "Enemy_Keese", "", "2", "", "", "", Then: [Blocks.Log("{actor:file}")])]).Whole();
         Assert.Contains("actors.damaged.on((e) => {\n  log.info(`${e.file}`);\n}, { type: \"Enemy_Keese\" });", keese);
-        // Its actions are checked as a hit row's: Link's hit has no {file}; an empty line is not complete.
-        Assert.Contains(Blocks.ProblemsOf(rocks with { Then = [Blocks.Log("{file}")] }), item => item.Contains("{file} is not known here"));
+        // Its actions are checked as a hit row's: Link's hit has no {actor:file}; an empty line is not complete.
+        Assert.Contains(Blocks.ProblemsOf(rocks with { Then = [Blocks.Log("{actor:file}")] }), item => item.Contains("{actor:file} is not known here"));
         Assert.Contains(Blocks.ProblemsOf(rocks with { Then = [Blocks.Log("")] }), item => item == "Write what the log line says.");
         // An action not run yet makes the rule Preview and says which.
         Assert.Equal(RowBadge.Preview, Blocks.BadgeOf(rocks with { Then = [new BlockAction("take-item", Name: "Item_Bomb", Number: "1")] }));
@@ -786,7 +786,7 @@ public sealed class BlockEventsTests : IDisposable
     {
         var arrow = Blocks.NewRow("hit", "Enemy_Octorok", "Arrow") with
         {
-            And = [new BlockCondition("event.source", "", "eq", "Item_Arrow"), new BlockCondition("event.amount", "", "ge", "2")],
+            And = [new BlockCondition("hit:source", "", "eq", "Item_Arrow"), new BlockCondition("hit:amount", "", "ge", "2")],
         };
         Assert.Empty(Blocks.ProblemsOf(arrow));
         string code = Blocks.Compile([arrow]).Whole();
@@ -801,31 +801,31 @@ public sealed class BlockEventsTests : IDisposable
         Assert.Contains("}, { type: \"Player\" });", Blocks.Compile([Blocks.NewRow("link-hit", "", null)]).Whole());
         Assert.Contains("actors.died.on((e) => {", Blocks.Compile([Blocks.NewRow("died", "Enemy_Keese", null)]).Whole());
         // What hit is a name: is / is not; the hit's size a number.
-        Assert.Equal(["eq", "ne"], Blocks.OpsFor("event.source"));
-        Assert.Equal("is not", Blocks.OpWords("event.source", "ne"));
-        Assert.Contains("ge", Blocks.OpsFor("event.amount"));
+        Assert.Equal(["eq", "ne"], Blocks.OpsFor("hit:source"));
+        Assert.Equal("is not", Blocks.OpWords("hit:source", "ne"));
+        Assert.Contains("ge", Blocks.OpsFor("hit:amount"));
         // The subjects of a hit's rule are what the hit brings, and then every value.
-        Assert.Equal(["event.amount", "event.life", "event.source", "event.owner", "event.kind", "event.with"],
-            Blocks.SubjectsFor("hit").Take(6).Select(item => item.Id));
-        Assert.Equal(Blocks.Subjects, Blocks.SubjectsFor("hit").Skip(6));
-        Assert.Equal("event.blocker", Blocks.SubjectsFor("link-blocks")[0].Id);
+        Assert.Equal(["hit:amount", "hit:source", "hit:owner", "hit:kind", "hit:with", "actor:health", "actor:maxHealth"],
+            Blocks.SubjectsFor("hit").Take(7).Select(item => item.Id));
+        Assert.Equal(Blocks.Subjects, Blocks.SubjectsFor("hit").Skip(7));
+        Assert.Equal("hit:blocker", Blocks.SubjectsFor("link-blocks")[0].Id);
         Assert.Equal(Blocks.Subjects.Length, Blocks.SubjectsFor("map").Length);
-        Assert.Equal(new BlockCondition("event.source", "", "eq", ""), Blocks.NewTest("event.source"));
+        Assert.Equal(new BlockCondition("hit:source", "", "eq", ""), Blocks.NewTest("hit:source"));
 
         // What is missing, and a test of what another trigger brings.
-        Assert.Contains(Blocks.ProblemsOf(arrow with { And = [new BlockCondition("event.source", "", "eq", "")] }), item => item.Contains("name what what hit is"));
-        Assert.Contains(Blocks.ProblemsOf(arrow with { And = [new BlockCondition("event.amount", "", "ge", "x")] }), item => item.Contains("not a number"));
+        Assert.Contains(Blocks.ProblemsOf(arrow with { And = [new BlockCondition("hit:source", "", "eq", "")] }), item => item.Contains("name what what hit is"));
+        Assert.Contains(Blocks.ProblemsOf(arrow with { And = [new BlockCondition("hit:amount", "", "ge", "x")] }), item => item.Contains("not a number"));
         var onMap = arrow with { When = new BlockTrigger("map", "") };
         Assert.Contains(Blocks.ProblemsOf(onMap), item => item.Contains("the hit's size comes with another trigger"));
         // A change of trigger drops the old event's tests (and an emptied group), and keeps a log line that reads values.
         var mixed = arrow with
         {
-            And = [new BlockCondition("hearts", "", "ge", "1"), BlockCondition.Of("any", new BlockCondition("event.life", "", "eq", "0"))],
-            Then = [Blocks.Log("{hearts} hearts")],
+            And = [new BlockCondition("link:hearts", "", "ge", "1"), BlockCondition.Of("any", new BlockCondition("actor:health", "", "eq", "0"))],
+            Then = [Blocks.Log("{link:hearts} hearts")],
         };
         var moved = Blocks.WithTrigger(mixed, "map");
-        Assert.Equal([new BlockCondition("hearts", "", "ge", "1")], moved.And);
-        Assert.Equal("{hearts} hearts", moved.Then[0].Text);
+        Assert.Equal([new BlockCondition("link:hearts", "", "ge", "1")], moved.And);
+        Assert.Equal("{link:hearts} hearts", moved.Then[0].Text);
         Assert.Empty(Blocks.ProblemsOf(moved));
     }
 
@@ -864,12 +864,12 @@ public sealed class BlockEventsTests : IDisposable
         {
             Blocks.NewRow("hit", "Enemy_Octorok", null) with
             {
-                And = [new BlockCondition("event.source", "", "eq", "Item_Arrow"), new BlockCondition("event.owner", "", "eq", "Player"),
-                    new BlockCondition("event.amount", "", "ge", "2"), new BlockCondition("event.life", "", "eq", "0"),
-                    new BlockCondition("event.owner", "", "ne", "Player")],
+                And = [new BlockCondition("hit:source", "", "eq", "Item_Arrow"), new BlockCondition("hit:owner", "", "eq", "Player"),
+                    new BlockCondition("hit:amount", "", "ge", "2"), new BlockCondition("actor:health", "", "eq", "0"),
+                    new BlockCondition("hit:owner", "", "ne", "Player")],
             },
             Blocks.NewRow("hit", "", null),
-            Blocks.NewRow("link-hit", "", null) with { Then = [Blocks.Log("{source} {owner} {kind} {amount} {life} {hearts}")] },
+            Blocks.NewRow("link-hit", "", null) with { Then = [Blocks.Log("{hit:source} {hit:owner} {hit:kind} {hit:amount} {link:health} {link:hearts}")] },
             Blocks.NewRow("died", "Enemy_Keese", null),
             Blocks.NewRow("died", "", null),
             Blocks.NewRow("actor", "Enemy_Octorok", null) with

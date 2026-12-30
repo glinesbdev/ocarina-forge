@@ -17,7 +17,7 @@ public sealed class ScreenBlocksTests : IDisposable
     static BlockAction Show(string screen, string seconds = "") => new("screen", Name: screen, Number: seconds);
     static BlockAction Hide(string screen) => new("screen", Name: screen, Op: "hide");
     static BlockCondition Shown(string screen, bool shown = true) => new("screen", screen, shown ? "true" : "false");
-    static BlockCondition Button(string name) => new("event.button", "", "eq", name);
+    static BlockCondition Button(string name) => new("button:name", "", "eq", name);
 
     static ScreenNode Text(string name, string text) => new() { Name = name, Class = "Label", Size = [50, 23], Needs = [50, 23], Text = new(text, 16, 23, "#ffffff") };
     static ScreenNode Choice(string name, bool closes) => new() { Name = name, Class = "Button", Size = [200, 40], Needs = [60, 31], Text = new(name, 16, 23, "#e0e0e0", 1, 1), Closes = closes };
@@ -35,7 +35,7 @@ public sealed class ScreenBlocksTests : IDisposable
     void Screens()
     {
         Screen("Ask", OwnScreens.Window, Text("Question", "Fight?"), Choice("Yes", true), Choice("Wait", false));
-        Screen("Purse", OwnScreens.Hud, Text("Count", "{rupees}"));
+        Screen("Purse", OwnScreens.Hud, Text("Count", "{link:rupees}"));
         Screen("Notes", OwnScreens.Page, Text("Line", "Notes of mine"), Choice("Read", false));
     }
 
@@ -48,7 +48,7 @@ public sealed class ScreenBlocksTests : IDisposable
         Assert.Equal("When a button of a screen is pressed, if the screen Ask is not shown, show the screen My clock for 3 seconds",
             Words(When("screen-button", "", Show("My clock", "3")) with { And = [Shown("Ask", false)] }));
         Assert.Equal("When a save has loaded, if the screen Ask is shown, show the screen Purse", Words(When("loaded", "", Show("Purse")) with { And = [Shown("Ask")] }));
-        Assert.Equal("{button} of {screen}", Blocks.NewRow("screen-button", "", null).Then[0].Text);
+        Assert.Equal("{button:name} of {screen:name}", Blocks.NewRow("screen-button", "", null).Then[0].Text);
         Assert.All(new[] { When("screen-button", "", Say("x")), When("saved", "", Show("Ask")), When("saved", "", Say("x")) with { And = [Shown("Ask")] } },
             row => Assert.Equal(RowBadge.Preview, Blocks.BadgeOf(row)));
         Assert.Contains("Name the screen", Only(When("saved", "", Show(""))));
@@ -89,7 +89,7 @@ public sealed class ScreenBlocksTests : IDisposable
         // (the list's own name, which is not the script's name for them all)
         Assert.Equal(("screens", "screen"), (all.AllInputs[0].Name, all.AllInputs[0].List));
         all = all with { Then = [Hide("{screens}")], And = [Shown("{screens}")] };
-        var press = When("screen-button", "", new("run", Name: "tell", Inputs: new() { ["which"] = "{screen}" }), new("run", Name: "clear", Inputs: new() { ["screens"] = "Ask, Purse" }));
+        var press = When("screen-button", "", new("run", Name: "tell", Inputs: new() { ["which"] = "{screen:name}" }), new("run", Name: "clear", Inputs: new() { ["screens"] = "Ask, Purse" }));
         var code = Blocks.Compile([one, all, press]);
         Assert.All(code.Problems, Assert.Empty);
         string text = code.Whole();
@@ -98,7 +98,7 @@ public sealed class ScreenBlocksTests : IDisposable
         Assert.Contains("clear([\"Ask\", \"Purse\"]);", text);
         Assert.Matches(@"for \(const (\w+) of myScreens\) screens\.hide\(\1\);", text);
         Assert.Matches(@"myScreens\.every\(\((\w+)\) => screens\.isShown\(\1\)\)", text);
-        Assert.Contains("is not a screen", Assert.Single(Blocks.AllProblems([one, When("map", "", new BlockAction("run", Name: "tell", Inputs: new() { ["which"] = "{map}" }))], [])[1]));
+        Assert.Contains("is not a screen", Assert.Single(Blocks.AllProblems([one, When("map", "", new BlockAction("run", Name: "tell", Inputs: new() { ["which"] = "{map:file}" }))], [])[1]));
     }
 
     [Fact]
@@ -142,7 +142,7 @@ public sealed class ScreenBlocksTests : IDisposable
             function,
             When("screen-button", "Ask", Show("Ask"), new("cutscene", Name: "Ask"), new("run", Name: "tell", Inputs: new() { ["which"] = "Ask", ["many"] = "Ask, Purse", ["other"] = "Ask" })) with
             {
-                And = [BlockCondition.Of("any", Shown("Ask"), new("event.screen", "", "ne", "Ask"), Button("Ask"))],
+                And = [BlockCondition.Of("any", Shown("Ask"), new("screen:name", "", "ne", "Ask"), Button("Ask"))],
             },
         ], [Blocks.NewRule() with { Then = [Hide("Ask")] }]);
 
@@ -178,26 +178,26 @@ public sealed class ScreenBlocksTests : IDisposable
         string scene = Path.Combine(Project, OwnScreens.Folder, "Purse.tscn"), label = Path.Combine(Project, OwnScreens.Folder, "Tag.tscn");
         Screens();
         Screen("Tag", OwnScreens.Label, Text("Name", "The pale one"));
-        File.WriteAllText(scene, "[node name=\"Count\" type=\"Label\"]\ntext = \"{item:MoonDisc} of {item:MoonDiscs}\"\nmetadata/_screen_while = \"item:MoonDisc\"\n");
+        File.WriteAllText(scene, "[node name=\"Count\" type=\"Label\"]\ntext = \"{item:MoonDisc:count} of {item:MoonDiscs:count}\"\nmetadata/_screen_while = \"item:MoonDisc:count\"\n");
         File.WriteAllText(label, "[node name=\"Tag\" type=\"Control\"]\nmetadata/_screen_over = \":PaleWolf\"\n");
         var purse = OwnScreens.Read(Project).Single(screen => screen.Name == "Purse");
-        OwnScreens.Put(Project, purse.Scene, purse with { Root = Text("Count", "{item:MoonDisc} of {item:MoonDiscs}") with { While = "item:MoonDisc" } });
+        OwnScreens.Put(Project, purse.Scene, purse with { Root = Text("Count", "{item:MoonDisc:count} of {item:MoonDiscs:count}") with { While = "item:MoonDisc:count" } });
         var tag = OwnScreens.Read(Project).Single(screen => screen.Name == "Tag");
         OwnScreens.Put(Project, tag.Scene, tag with { Over = ":PaleWolf" });
 
         // What the project has not got is said.
         Assert.Contains("no actor of its own", Assert.Single(OwnScreens.Missing(Project, OwnScreens.Read(Project).Single(screen => screen.Name == "Tag"))));
         Assert.Equal(2, OwnScreens.Missing(Project, OwnScreens.Read(Project).Single(screen => screen.Name == "Purse")).Count);
-        Assert.Empty(OwnScreens.Missing(Project, purse with { Root = Text("Count", "{item:Item_Bomb} {item:NormalArrow} {rupees}") }));
+        Assert.Empty(OwnScreens.Missing(Project, purse with { Root = Text("Count", "{item:Item_Bomb:count} {item:NormalArrow:count} {link:rupees}") }));
 
         Assert.Contains("ui/Purse.tscn", OwnItemUsers.TextScenes(Project, "MoonDisc"));
         // (as a renamed folder of an item does; the scene goes along with the list)
         var (changed, problems) = OwnItemUsers.Follow(Project, "MoonDisc", "SunDisc");
         Assert.Contains("ui/Purse.tscn", changed);
         Assert.Empty(problems);
-        Assert.Equal("[node name=\"Count\" type=\"Label\"]\ntext = \"{item:SunDisc} of {item:MoonDiscs}\"\nmetadata/_screen_while = \"item:SunDisc\"\n", File.ReadAllText(scene));
+        Assert.Equal("[node name=\"Count\" type=\"Label\"]\ntext = \"{item:SunDisc:count} of {item:MoonDiscs:count}\"\nmetadata/_screen_while = \"item:SunDisc:count\"\n", File.ReadAllText(scene));
         var shown = OwnScreens.Read(Project).Single(screen => screen.Name == "Purse").Root;
-        Assert.Equal(("{item:SunDisc} of {item:MoonDiscs}", "item:SunDisc"), (shown.Text!.Text, shown.While));
+        Assert.Equal(("{item:SunDisc:count} of {item:MoonDiscs:count}", "item:SunDisc:count"), (shown.Text!.Text, shown.While));
 
         Assert.Equal(["ui/Tag.tscn"], OwnScreens.LabelsOver(Project, "PaleWolf"));
         Assert.Contains("ui/Tag.tscn", OwnActorPlaces.Names(Project, "PaleWolf"));
@@ -222,7 +222,7 @@ public sealed class ScreenBlocksTests : IDisposable
             When("flag", "Do", Say("both are here")) with { If = new("gt", "0"), And = [Shown("Ask"), Shown("Purse")] },
             When("flag", "Do", Say("no purse")) with { If = new("gt", "0"), And = [Shown("Purse", false)] },
             When("screen-button", "Ask", new("set-flag", Name: "Agreed", Number: "1"), Show("Purse")) with { And = [Button("Yes")] },
-            When("screen-button", "", Say("heard {button} of {screen}")),
+            When("screen-button", "", Say("heard {button:name} of {screen:name}")),
         ]);
         ProjectFlags.Put(Project, new("Agreed"));
         ModScripts.AddNeeded(Project);
@@ -273,7 +273,7 @@ public sealed class ScreenBlocksTests : IDisposable
     void Taken(double stays = 1) => OwnScreens.Put(Project, OwnScreens.SceneOf("Taken"), new(OwnScreens.SceneOf("Taken"), OwnScreens.Hud, new ScreenNode
     {
         Name = "Taken", Anchors = [0, 0, 1, 1], Size = [1280, 720],
-        Children = [new ScreenNode { Name = "Item", Class = "TextureRect", Offsets = [10, 10, 60, 60], Size = [50, 50], Picture = new(Taken: true) }, Text("Went", "-{taken}"), Text("Left", "{left} left"), Text("Most", "of {total}") with { While = "total > 0" }],
+        Children = [new ScreenNode { Name = "Item", Class = "TextureRect", Offsets = [10, 10, 60, 60], Size = [50, 50], Picture = new(Taken: true) }, Text("Went", "-{item:taken}"), Text("Left", "{item:left} left"), Text("Most", "of {item:total}") with { While = "item:total > 0" }],
     }, ByRule: true, ByTaking: true, Stays: stays));
 
     [Fact]
@@ -316,7 +316,7 @@ public sealed class ScreenBlocksTests : IDisposable
         // What was taken is known to that screen alone.
         var taken = OwnScreens.Read(Project).Single(screen => screen.Name == "Taken");
         Assert.Empty(OwnScreens.Problems(taken));
-        Assert.Contains("{taken}", string.Join('\n', OwnScreens.Problems(taken with { ByTaking = false })));
+        Assert.Contains("{item:taken}", string.Join('\n', OwnScreens.Problems(taken with { ByTaking = false })));
     }
 
     /// <summary>What rules take from Link, on a screen of the mod's own in Longshot's fake game.</summary>

@@ -560,7 +560,7 @@ public partial class BlocksPanel : HSplitContainer
         view.AddCondition.Pressed += () => Try(() => ChangeRow(at, r => r with { And = Blocks.AddAt(Read(at).And, [], Blocks.NewTest()) }));
         view.AddGroup.Pressed += () => Try(() => ChangeRow(at, r => r with
         {
-            And = Blocks.AddAt(Read(at).And, [], BlockCondition.Of("any", Blocks.NewTest("map"), Blocks.NewTest("map"))),
+            And = Blocks.AddAt(Read(at).And, [], BlockCondition.Of("any", Blocks.NewTest("map:file"), Blocks.NewTest("map:file"))),
         }));
         view.AddAction.Pressed += () => Try(() => ChangeRow(at, r => r with { Then = [.. r.Then, Blocks.NewAction("log", r.When.Kind)] }));
         // What the box offers follows the trigger: the game's flags, its maps, or its items.
@@ -732,7 +732,7 @@ public partial class BlocksPanel : HSplitContainer
             foreach (string name in waits.DefaultIfEmpty("")) lines.AddRange(MoreNotes(_rows[at], name).Where(note => !lines.Contains(note)).Distinct());
             foreach (string struck in kind is "hit" or "died" ? waits : [])
                 if (_data.FactsOf(struck) is { } struckFacts && PlayedAnimations.NeverHurt(struckFacts, kind, _data.AnimationsOf(struck)) is { } hurtNote) lines.Add(hurtNote);
-            if (_rows[at].When.Kind == "animation" && !Blocks.Tests(_rows[at].And).Any(test => test.Subject == "event.animation"))
+            if (_rows[at].When.Kind == "animation" && !Blocks.Tests(_rows[at].And).Any(test => test.Subject == "actor:animation"))
                 lines.Add("Note: with no \"which animation\" condition, this runs at every animation it plays, its waiting too.");
             if (_rows[at].When.Kind is "cutscene" or "moment" && UnknownCutscene(_views[at].Arg.Text) is { } endsNote) lines.Add(endsNote);
             lines.AddRange(TalkNotes(typed ?? _rows[at]));
@@ -740,10 +740,10 @@ public partial class BlocksPanel : HSplitContainer
             if (_rows[at].When.Kind == "moment")
             {
                 var moments = Cutscenes.Moments(_project, _rows[at].When.Arg).Select(item => item.Name).ToHashSet(StringComparer.Ordinal);
-                lines.AddRange(Blocks.Tests(_rows[at].And).Where(test => test.Subject == "event.moment" && test.Op == "eq" && test.Value.Trim() is { Length: > 0 } value
+                lines.AddRange(Blocks.Tests(_rows[at].And).Where(test => test.Subject == "cutscene:moment" && test.Op == "eq" && test.Value.Trim() is { Length: > 0 } value
                     && Blocks.InputOf(value) is null && !moments.Contains(value)).Select(test => $"Note: no moment {test.Value.Trim()} is on its timeline. Add it in the Cutscenes tab, or pick one from the list.").Distinct());
             }
-            lines.AddRange(Blocks.Tests(_rows[at].And).Where(test => test.Subject == "cutscene" && test.Value.Trim() != BlockValues.NoEquipment)
+            lines.AddRange(Blocks.Tests(_rows[at].And).Where(test => test.Subject == "cutscene:playing" && test.Value.Trim() != BlockValues.NoEquipment)
                 .Select(test => UnknownCutscene(test.Value)).OfType<string>().Distinct());
             if (_rows[at].When.Kind == "equipment" && UnknownEquipment(_views[at].Arg.Text.Trim()) is { } wornNote) lines.Add(wornNote);
             lines.AddRange(Blocks.Tests(_rows[at].And).Where(test => BlockValues.EquipmentFor(test.Subject) is not null)

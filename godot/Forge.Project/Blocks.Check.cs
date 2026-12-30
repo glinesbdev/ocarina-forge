@@ -125,9 +125,8 @@ public static partial class Blocks
             void Say(string text) => problems.Add(label.Length == 0 ? char.ToUpperInvariant(text[0]) + text[1..] : $"{label}: {text}");
             void CheckHoles(BlockAction action)
             {
-                foreach (Match hole in Regex.Matches(action.Text, @"\{(\w+)\}"))
-                    if (!AllHolesOf(row.When.Kind).Contains(hole.Groups[1].Value) && FindInput(row, hole.Groups[1].Value) is null)
-                        problems.Add((label.Length == 0 ? "" : label + ": ") + $"{{{hole.Groups[1].Value}}} is not known here: use {string.Join(", ", row.AllInputs.Select(input => input.Name.Trim()).Concat(AllHolesOf(row.When.Kind)).Select(item => "{" + item + "}"))}.");
+                foreach (string hole in GameValues.NamesIn(action.Text).Where(hole => !Knows(row.When.Kind, hole) && FindInput(row, hole) is null))
+                    problems.Add((label.Length == 0 ? "" : label + ": ") + $"{{{hole}}} is not known here: use {KnownWords(row)}.");
             }
             switch (action.Kind)
             {
@@ -262,25 +261,33 @@ public static partial class Blocks
         return problems;
     }
 
+    /// <summary>The values a text can have here, for the note on one it cannot: what is there by name, and some of what the game always has.</summary>
+    static string KnownWords(BlockRow row)
+    {
+        const string any = "one of the game's values from the list, such as {link:hearts}, {map:name} or {flag:Name}";
+        string own = string.Join(", ", row.AllInputs.Select(input => input.Name.Trim()).Concat(HolesOf(row.When.Kind)).Select(item => $"{{{item}}}"));
+        return own.Length == 0 ? any : $"{own}, or {any}";
+    }
+
     /// <summary>What is wrong with one test of a condition, in the words the row shows; empty when it is complete.</summary>
     public static List<string> ProblemsOf(BlockCondition test, string kind = "flag")
     {
         var problems = new List<string>();
         string arg = test.Arg.Trim(), value = test.Value.Trim();
-        if (BlockEvents.IsField(test.Subject))
+        if (BlockEvents.AnyField(test.Subject) is { } any)
         {
             if (BlockEvents.Field(kind, test.Subject) is not { } field)
-                problems.Add($"{BlockEvents.AnyField(test.Subject)?.Words ?? test.Subject} comes with another trigger: choose what to test.");
+                problems.Add($"{any.Words} comes with another trigger: choose what to test.");
             else if (field.Status == BlockStatus.LeftOut) problems.Add($"{field.Words} is left out: {field.Note}");
             else if (!OpsFor(test.Subject).Contains(test.Op)) problems.Add("choose how it is compared.");
             else if (field.Number && !ValidNumber(value, out _)) problems.Add("the number to compare with is not a number.");
             else if (!field.Number && value.Length == 0) problems.Add($"name what {field.Words} is.");
-            else if (!field.Allows(value) && field.Hole == "with")
+            else if (!field.Allows(value) && field.Name == "hit:with")
                 problems.Add($"{field.Words} is an item or a kind of damage from the list, such as Weapon_Sword_Master or smallWeapon, not {value}.");
             else if (!field.Number && !field.Allows(value))
                 problems.Add($"{field.Words} is one of {string.Join(", ", field.Choices!.Select(choice => choice.Name))}, not {value}.");
-            else if (test.Subject is "event.now" or "event.was" or "event.blocker" && IsOwn(value, out _)) problems.Add(NoOwnWorn);
-            else if (test.Subject == "event.blocker" && BlockValues.Equipment.FirstOrDefault(item => item.Name == value) is { Name: not null, Slot: not "shield" } other)
+            else if (test.Subject is "equipment:now" or "equipment:was" or "hit:blocker" && IsOwn(value, out _)) problems.Add(NoOwnWorn);
+            else if (test.Subject == "hit:blocker" && BlockValues.Equipment.FirstOrDefault(item => item.Name == value) is { Name: not null, Slot: not "shield" } other)
                 problems.Add($"{value} is {other.Note}, which is no shield.");
             return problems;
         }
@@ -292,16 +299,16 @@ public static partial class Blocks
                 if (arg.Length == 0) problems.Add("name the flag.");
                 else if (!FlagHooks.ValidFlag(arg)) problems.Add("a flag's name has letters, digits, _ and . only.");
                 break;
-            case "item" or "item-most":
+            case "item:count" or "item:total":
                 if (!ActorName.IsMatch(arg)) problems.Add("name the item, such as Item_Bomb (letters, digits and _).");
                 break;
-            case "map":
+            case "map:file":
                 if (!MapName.IsMatch(value)) problems.Add("name the map, such as KokiriForest_Child.");
                 return problems;
-            case "cutscene":
+            case "cutscene:playing":
                 if (value != BlockValues.NoEquipment && !Cutscenes.IsName(value)) problems.Add("name the cutscene, or none.");
                 return problems;
-            case "talk":
+            case "talk:open":
                 if (TalkNameProblem(value) is not null) problems.Add("name the conversation, or none.");
                 return problems;
             case "quest":
@@ -320,28 +327,28 @@ public static partial class Blocks
             case "world":
                 if (BlockProperties.World(arg) is null) problems.Add("choose the world's state.");
                 return problems;
-            case "time":
+            case "time:hour":
                 CheckHour(problems, value);
                 return problems;
-            case "age":
+            case "link:age":
                 if (value is not ("child" or "adult")) problems.Add("Link's age is child or adult.");
                 return problems;
-            case "doing":
+            case "game:doing":
                 if (!GameDoing.Is(value)) problems.Add($"what the game is doing is {GameDoing.Names}.");
                 return problems;
-            case "sword" or "shield" or "tunic" or "mask" or "boots":
-                string example = BlockValues.EquipmentFor(test.Subject)![0].Name;
+            case var _ when BlockValues.SlotOf(test.Subject) is { } slot:
+                string worn = BlockValues.ShortOf(test.Subject), example = BlockValues.EquipmentFor(test.Subject)![0].Name;
                 if (IsOwn(value, out _)) problems.Add(NoOwnWorn);
-                else if (!TypeName.IsMatch(value)) problems.Add($"name the {test.Subject}, such as {example}, or none.");
-                else if (BlockValues.Equipment.FirstOrDefault(item => item.Name == value) is { Name: not null } known && known.Slot != BlockValues.SlotOf(test.Subject))
-                    problems.Add($"{value} is {known.Note}, which is never Link's {test.Subject}.");
+                else if (!TypeName.IsMatch(value)) problems.Add($"name the {worn}, such as {example}, or none.");
+                else if (BlockValues.Equipment.FirstOrDefault(item => item.Name == value) is { Name: not null } known && known.Slot != slot)
+                    problems.Add($"{value} is {known.Note}, which is never Link's {worn}.");
                 return problems;
         }
         if (NeedsNumber(test.Op))
         {
             if (!ValidNumber(value, out double number)) problems.Add("the number to compare with is not a number.");
-            else if (test.Subject is "hearts" or "max-hearts" && number * 4 != Math.Floor(number * 4)) problems.Add("hearts go by quarters (0.25).");
-            else if (test.Subject is "rupees" or "max-rupees" or "magic" or "max-magic" or "item" or "item-most" && number != Math.Floor(number)) problems.Add("the number is a whole number.");
+            else if (test.Subject is "link:hearts" or "link:maxHearts" && number * 4 != Math.Floor(number * 4)) problems.Add("hearts go by quarters (0.25).");
+            else if (test.Subject is "link:rupees" or "link:maxRupees" or "link:magic" or "link:maxMagic" or "item:count" or "item:total" && number != Math.Floor(number)) problems.Add("the number is a whole number.");
         }
         return problems;
     }

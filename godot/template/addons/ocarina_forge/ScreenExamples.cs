@@ -111,9 +111,9 @@ internal static class ScreenExamples
         box.GrowHorizontal = Control.GrowDirection.Both;
         (box.OffsetTop, box.OffsetBottom) = (20, 20);
         var rows = In(box, "Rows", new VBoxContainer());
-        In(rows, "Clock", new Godot.Label { Text = "Time  {clock}", HorizontalAlignment = HorizontalAlignment.Center });
+        In(rows, "Clock", new Godot.Label { Text = "Time  {time:clock}", HorizontalAlignment = HorizontalAlignment.Center });
         var bar = In(rows, "Hearts", new ProgressBar { CustomMinimumSize = new Vector2(180, 14), ShowPercentage = false, Value = 60 });
-        bar.SetMeta(ScreenMeta.Shows, "hearts");
+        bar.SetMeta(ScreenMeta.Shows, "link:hearts");
         return root;
     }
 
@@ -127,7 +127,7 @@ internal static class ScreenExamples
         In(rows, "Heading", new Godot.Label { Text = "A question", ThemeTypeVariation = Title, HorizontalAlignment = HorizontalAlignment.Center });
         In(rows, "Words", new Godot.Label
         {
-            Text = "You have {rupees} rupees. Do you want to spend some of them?", AutowrapMode = TextServer.AutowrapMode.WordSmart, CustomMinimumSize = new Vector2(420, 0),
+            Text = "You have {link:rupees} rupees. Do you want to spend some of them?", AutowrapMode = TextServer.AutowrapMode.WordSmart, CustomMinimumSize = new Vector2(420, 0),
             HorizontalAlignment = HorizontalAlignment.Center,
         });
         var choices = In(rows, "Choices", new HBoxContainer { Alignment = BoxContainer.AlignmentMode.Center });
@@ -165,7 +165,7 @@ internal static class ScreenExamples
         var card = In(columns, "Card", new PanelContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill });
         In(card, "Words", new Godot.Label
         {
-            Text = "Link has {hearts} of {maxHearts} hearts and {rupees} rupees.\nWrite what your page tells here.", AutowrapMode = TextServer.AutowrapMode.WordSmart,
+            Text = "Link has {link:hearts} of {link:maxHearts} hearts and {link:rupees} rupees.\nWrite what your page tells here.", AutowrapMode = TextServer.AutowrapMode.WordSmart,
             SizeFlagsVertical = Control.SizeFlags.Fill,
         });
         return root;
@@ -175,9 +175,9 @@ internal static class ScreenExamples
     {
         var root = new PanelContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
         var rows = In(root, "Rows", new VBoxContainer());
-        In(rows, "Who", new Godot.Label { Text = "Name", HorizontalAlignment = HorizontalAlignment.Center });
+        In(rows, "Who", new Godot.Label { Text = "{actor:name}", HorizontalAlignment = HorizontalAlignment.Center });
         var bar = In(rows, "Health", new ProgressBar { CustomMinimumSize = new Vector2(110, 10), ShowPercentage = false, Value = 70 });
-        bar.SetMeta(ScreenMeta.Shows, "actorHearts");
+        bar.SetMeta(ScreenMeta.Shows, "actor:health");
         // (as small as what is in it: it has no scene round it that would make it so)
         root.Size = Vector2.Zero;
         return root;

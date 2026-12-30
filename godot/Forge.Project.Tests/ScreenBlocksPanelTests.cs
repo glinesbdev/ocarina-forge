@@ -64,15 +64,15 @@ public sealed class ScreenBlocksPanelTests : IDisposable
         Assert.Equal(0, GodotRun.Forge("new", dump, project, "--template", ProjectScaffold.FindTemplate(null), "--map", FieldLoader.DefaultBanc[..^3]));
         ModOverlay.Create(project);
         Write(project, "Ask", OwnScreens.Window, Window, "Yes", "No");
-        Write(project, "Purse", OwnScreens.Hud, Shows("Purse", "hud", "{rupees}"));
+        Write(project, "Purse", OwnScreens.Hud, Shows("Purse", "hud", "{link:rupees}"));
         Write(project, "Notes", OwnScreens.Page, Shows("Notes", "page", "Mine"), "Read");
         BlockAction Say(string text) => Blocks.Log(text);
         BlockRow When(string kind, string arg, params BlockAction[] then) => Blocks.NewRow(kind, arg, null) with { Then = [.. then] };
         // Each new kind, to be read into the panel and written back as it was; then the card the check builds on.
         List<BlockRow> before =
         [
-            When("screen-button", "Ask", new("screen", Name: "Purse", Number: "2.5"), new("screen", Name: "Ask", Op: "hide")) with { And = [new("event.button", "", "eq", "Yes"), new("screen", "Ask", "false", "")] },
-            When("screen-button", "", Say("{button} of {screen}")) with { And = [new("event.screen", "", "ne", "Ask"), new("screen", "Purse", "true", "")] },
+            When("screen-button", "Ask", new("screen", Name: "Purse", Number: "2.5"), new("screen", Name: "Ask", Op: "hide")) with { And = [new("button:name", "", "eq", "Yes"), new("screen", "Ask", "false", "")] },
+            When("screen-button", "", Say("{button:name} of {screen:name}")) with { And = [new("screen:name", "", "ne", "Ask"), new("screen", "Purse", "true", "")] },
             Blocks.NewFunction("clear") with { Inputs = [new BlockInput("which", "Ask, Purse", "screen")], Then = [new("screen", Name: "{which}", Op: "hide")] },
         ];
         Blocks.Save(project, [Blocks.NewRow("map", "KokiriForest_Child", null), .. before]);
@@ -92,7 +92,7 @@ public sealed class ScreenBlocksPanelTests : IDisposable
         var taken = OwnScreens.Read(project).Single(screen => screen.Name == "Taken");
         Assert.Equal((OwnScreens.Hud, true, true, OwnScreens.UsualStay), (taken.Kind, taken.ByTaking, taken.ByRule, taken.Stays));
         Assert.True(OwnScreens.PicturesTaken(taken));
-        Assert.Subset(OwnScreens.All(taken.Root).SelectMany(node => ScreenValues.Pieces(node.Text?.Text ?? "", taken.Has)).Where(piece => piece.Value).Select(piece => piece.Text).ToHashSet(), new HashSet<string> { "taken", "left" });
+        Assert.Subset(OwnScreens.All(taken.Root).SelectMany(node => ScreenValues.Pieces(node.Text?.Text ?? "", taken.Has)).Where(piece => piece.Value is not null).Select(piece => piece.Text).ToHashSet(), new HashSet<string> { "item:taken", "item:left" });
         Assert.Empty(OwnScreens.Problems(taken));
     }
 
@@ -127,7 +127,7 @@ public sealed class ScreenBlocksPanelTests : IDisposable
         	if offered != ["Yes", "No"]:
         		fail("the buttons are %s" % [offered])
         	await pick(card(), "ButtonList", "No")
-        	if first()["and"][0]["subject"] != "event.button" or first()["and"][0]["value"] != "No" or said(card()).contains("Note:"):
+        	if first()["and"][0]["subject"] != "button:name" or first()["and"][0]["value"] != "No" or said(card()).contains("Note:"):
         		fail("the button was not kept: %s, %s" % [first()["and"], said(card())])
         	# Whether one is shown.
         	await press(card(), "AddCondition")

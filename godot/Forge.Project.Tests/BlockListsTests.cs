@@ -138,7 +138,7 @@ public sealed class BlockListsTests : IDisposable
         Assert.Contains("finishEncounter([...enemies, boss], [\"Door_A\"]);", code);
         Assert.Contains("finishEncounter(enemies, [\"Door_B\"]);", code);
         // What the event brought can be one of the list.
-        Assert.Contains("finishEncounter([\"Enemy_Keese\", e.file], ", Code(Fallen("", null, Give("finish encounter", ("enemies", "Enemy_Keese, {file}"), ("doors", "Door_A"))), Finish));
+        Assert.Contains("finishEncounter([\"Enemy_Keese\", e.file], ", Code(Fallen("", null, Give("finish encounter", ("enemies", "Enemy_Keese, {actor:file}"), ("doors", "Door_A"))), Finish));
     }
 
     [Fact]
@@ -146,7 +146,7 @@ public sealed class BlockListsTests : IDisposable
     {
         // Each of one with each of the other; a flag has to be so for every one, and a map is one of them.
         var function = Function("f", [Doors, new("maps", "", "map")], Flag("{doors}")) with
-            { And = [new("flag", "{doors}", "true", ""), new("map", "", "eq", "{maps}"), new("map", "", "ne", "{maps}")] };
+            { And = [new("flag", "{doors}", "true", ""), new("map:file", "", "eq", "{maps}"), new("map:file", "", "ne", "{maps}")] };
         string code = Code(On("map", "", Give("f", ("doors", "A, B"), ("maps", "KokiriForest_Child"))), function);
         Assert.Contains("doors.every((one) => ", code);
         Assert.Contains("maps.some((one) => ", code);
@@ -164,7 +164,7 @@ public sealed class BlockListsTests : IDisposable
         Assert.Contains("Add actors or objects to enemies for finish encounter.", Given("", "A"));
         Assert.Contains("enemies for finish encounter: no name cannot be the name of an actor.", Given("Enemy_Keese, no name", "A"));
         Assert.Contains("at most 32 names", Given(string.Join(", ", Enumerable.Range(0, 33).Select(n => "E" + n)), "A"));
-        Assert.Contains("write one name in each box", Given("Enemy_{file}", "A"));
+        Assert.Contains("write one name in each box", Given("Enemy_{actor:file}", "A"));
         // A list is not another kind of thing, nor a place to go to.
         Assert.Contains("enemies is a list of actors or objects, and is used as a flag", Said(Function("f", [Enemies], Flag("{enemies}"))));
         Assert.Contains("Link can be taken to only one", Said(Function("f", [new("maps", "", "map")], new BlockAction("travel", Name: "{maps}"))));
@@ -214,7 +214,7 @@ public sealed class BlockListsTests : IDisposable
         Assert.Equal(rows[1].AllInputs, read[1].AllInputs);
         string file = Path.Combine(ModOverlay.Path(_project), Blocks.Folder, Blocks.FileName);
         File.WriteAllText(file, """
-            { "format": 10, "rows": [ { "when": { "kind": "died", "arg": "Enemy_Octorok" }, "if": { "op": "any", "value": "0" }, "and": [], "then": [ { "kind": "log", "text": "{file}" } ] },
+            { "format": 10, "rows": [ { "when": { "kind": "died", "arg": "Enemy_Octorok" }, "if": { "op": "any", "value": "0" }, "and": [], "then": [ { "kind": "log", "text": "{actor:file}" } ] },
               { "when": { "kind": "function", "arg": "f" }, "if": { "op": "any", "value": "0" }, "and": [], "then": [ { "kind": "log", "text": "{n}" } ], "inputs": [ { "name": "n", "value": "1" } ] } ], "written": null, "rules": [], "tunings": [] }
             """);
         read = Blocks.Read(_project).Rows;
@@ -231,13 +231,13 @@ public sealed class BlockListsTests : IDisposable
             Blocks.Log(string.Join(" ", when.Holes.Select(hole => "{" + hole + "}"))));
         var died = BlockEvents.For("died");
         var every = Function("every", [Enemies, Doors, new("items", "", "item"), new("maps", "", "map"), new("areas", "", "area")],
-            Flag("{doors}"), BlockValues.Change("actor-health", "{enemies}", "sub", "1"), new BlockAction("spawn", Name: "{enemies}", Number: "2", Op: "alive", At: new BlockPlace()),
+            Flag("{doors}"), BlockValues.Change("actor:health", "{enemies}", "sub", "1"), new BlockAction("spawn", Name: "{enemies}", Number: "2", Op: "alive", At: new BlockPlace()),
             new BlockAction("give-item", Name: "{items}", Number: "1"), new BlockAction("take-item", Name: "{items}", Number: "1"), Blocks.Log("{enemies} {doors} {maps}")) with
-            { And = [new("flag", "{doors}", "true", ""), new("item", "{items}", "ge", "1"), new("map", "", "eq", "{maps}"), new("area", "", "ne", "{areas}"), Defeated("{enemies}, Enemy_Stalfos", "notAll")] };
+            { And = [new("flag", "{doors}", "true", ""), new("item:count", "{items}", "ge", "1"), new("map:file", "", "eq", "{maps}"), new("area", "", "ne", "{areas}"), Defeated("{enemies}, Enemy_Stalfos", "notAll")] };
         BlockRow[] rows =
         [
             .. BlockEvents.All.Where(when => when.TakesList).Select(Each),
-            Fallen(Two, "all", Blocks.Log(string.Join(" ", died.Holes.Select(hole => "{" + hole + "}"))), Give("finish encounter", ("enemies", "{file}, Enemy_Keese"), ("doors", "A, B"))),
+            Fallen(Two, "all", Blocks.Log(string.Join(" ", died.Holes.Select(hole => "{" + hole + "}"))), Give("finish encounter", ("enemies", "{actor:file}, Enemy_Keese"), ("doors", "A, B"))),
             On("map", "", Give("every", ("enemies", Two), ("doors", "A"), ("items", "Item_Bomb, Item_DekuNut"), ("maps", "KokiriForest_Child"), ("areas", "Gate"))), every, Finish,
         ];
         Assert.Equal("", Said(rows));
@@ -251,7 +251,7 @@ public sealed class BlockListsTests : IDisposable
     {
         Blocks.Save(_project,
         [
-            Fallen("Enemy_A, Enemy_B", "any", Blocks.Log("any {file}")), Fallen("Enemy_A, Enemy_B", "all", Blocks.Log("all {file}")),
+            Fallen("Enemy_A, Enemy_B", "any", Blocks.Log("any {actor:file}")), Fallen("Enemy_A, Enemy_B", "all", Blocks.Log("all {actor:file}")),
             Fallen("Enemy_A, Enemy_B", null, Blocks.Log("asked: all")) with { And = [Defeated("Enemy_A, Enemy_B")] },
             Fallen("Enemy_A, Enemy_B", null, Blocks.Log("asked: not all")) with { And = [Defeated("Enemy_A, Enemy_B", "notAll"), Defeated("Enemy_A, Enemy_B", "any")] },
             Fallen("Enemy_C", null, Blocks.Log("asked: none")) with { And = [Defeated("Enemy_A, Enemy_B", "none")] },

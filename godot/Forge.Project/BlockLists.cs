@@ -90,7 +90,7 @@ public static partial class Blocks
     /// <summary>Whether a function's own boxes or log lines have an input in them.</summary>
     static bool Holds(BlockRow function, string input)
     {
-        bool found = function.Then.Where(HasText).SelectMany(action => Regex.Matches(action.Text, @"\{(\w+)\}")).Any(hole => InputId(hole.Groups[1].Value) == InputId(input));
+        bool found = function.Then.Where(HasText).SelectMany(action => GameValues.NamesIn(action.Text)).Any(hole => InputId(hole) == InputId(input));
         MapBoxes(function, (text, _) => { found |= InputOf(text) is { } name && InputId(name) == InputId(input); return text; });
         return found;
     }
@@ -185,7 +185,7 @@ public static partial class Blocks
     /// </summary>
     static string? ListTest(BlockCondition item, BlockRow row)
     {
-        bool named = item.Subject is "map" or "area";
+        bool named = item.Subject is "map:file" or "area";
         if (item.Subject == "defeated" || InputOf(named ? item.Value : item.Arg) is not { } name || !IsList(FindInput(row, name))) return null;
         string one = LoopName(row, [], 0), list = InputId(name);
         return named ? $"{(item.Op == "ne" ? "!" : "")}{list}.some(({one}) => {Expression(item with { Value = "{" + one + "}", Op = "eq" }, false, row)})"

@@ -1,4 +1,5 @@
 using Godot;
+using System.Text.RegularExpressions;
 using OcarinaForge.Project;
 
 namespace OcarinaForge.Generated;
@@ -233,9 +234,12 @@ internal static class ScreenReader
         float height = (settings?.Font ?? label.GetThemeFont("font")).GetHeight(size);
         // (what is between two lines is above none that is alone)
         if (label.GetLineCount() > 1) height += settings?.LineSpacing ?? label.GetThemeConstant("line_spacing");
-        return new ScreenText(SaidBy(label) is { } value ? value : label.Uppercase ? label.Text.ToUpperInvariant() : label.Text, size, height, Colour(settings?.FontColor ?? label.GetThemeColor("font_color")),
+        return new ScreenText(SaidBy(label) is { } value ? value : label.Uppercase ? Capitals(label.Text) : label.Text, size, height, Colour(settings?.FontColor ?? label.GetThemeColor("font_color")),
             (int)label.HorizontalAlignment, (int)label.VerticalAlignment, label.AutowrapMode != TextServer.AutowrapMode.Off, Math.Max(label.MaxLinesVisible, 0), WeightOf(settings?.Font ?? label.GetThemeFont("font")), NumbersOf(settings?.Font ?? label.GetThemeFont("font")));
     }
+
+    /// <summary>A text in capitals, but for the names of values in it.</summary>
+    static string Capitals(string text) => Regex.Replace(text, @"\{[^{}]*\}|[^{}]+", part => part.Value[0] == '{' && GameValues.InBraces.IsMatch(part.Value) ? part.Value : part.Value.ToUpperInvariant());
 
     /// <summary>The text a Label has in the game when that is not the one Godot shows: a value alone, or a text with values in braces.</summary>
     public static string? SaidBy(Label label) => ScreenMeta.Text(label, ScreenMeta.Shows) is { Length: > 0 } shows ? shows.Contains('{') ? shows : $"{{{shows}}}" : null;

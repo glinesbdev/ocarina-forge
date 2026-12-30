@@ -31,7 +31,7 @@ public sealed class QuestBlocksTests : IDisposable
         string Only(BlockRow row) => Assert.Single(Blocks.ProblemsOf(row));
         Assert.Equal("When Errand gets to Found, write to the log", Words(At("Errand", "Found", Say("x"))));
         Assert.Equal("When Errand is done, write to the log", Words(At("Errand", OwnQuests.Done, Say("x"))));
-        Assert.Equal("When a quest gets to a step, write to the log", Words(At("", null, Say("{quest} {step}"))));
+        Assert.Equal("When a quest gets to a step, write to the log", Words(At("", null, Say("{quest:name} {quest:step}"))));
         Assert.Equal("When Link gets an item, if the quest Errand is before Found, move the quest Errand on to Found",
             Words(When("item", "", Move("Errand", "Found")) with { And = [Is("Errand", "before", "Found")] }));
         Assert.Equal("When Link gets an item, if the quest Errand is not begun yet, end the quest Errand",
@@ -145,7 +145,7 @@ public sealed class QuestBlocksTests : IDisposable
         var finish = Blocks.NewFunction("finish") with { Inputs = [new BlockInput("which", "")], Then = [Move("{which}", OwnQuests.Done)] };
         var sync = Blocks.Save(Project,
         [
-            At("Errand", "Found", Say("told {step} from {previous} of {quest}")), At("", null, Say("any {step}")), At("Errand", OwnQuests.Done, Say("over")),
+            At("Errand", "Found", Say("told {quest:step} from {quest:previous} of {quest:name}")), At("", null, Say("any {quest:step}")), At("Errand", OwnQuests.Done, Say("over")),
             On("Begin", Move("Errand", "Found")), On("End", new BlockAction("run", Name: "finish", Inputs: new() { ["which"] = "Errand" })), finish,
             Asks("notStarted"), Asks("before", "Thanks"), Asks("at", "Found"), Asks("after", "Seek"), Asks("done"),
         ]);

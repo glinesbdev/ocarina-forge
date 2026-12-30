@@ -10,9 +10,9 @@ public static class GameNumbers
     /// <summary>All these fonts have.</summary>
     public const string Characters = " +,-./0123456789:";
 
-    /// <summary>Whether all of a text is in these fonts. What a value shows always is: they are numbers, and the time.</summary>
+    /// <summary>Whether all of a text is in these fonts: digits and what stands with them, and values that are numbers or the time.</summary>
     public static bool Write(string text, ScreenValues.Has has) =>
-        text.Length > 0 && ScreenValues.Pieces(text, has).All(piece => piece.Value || piece.Text.All(letter => Characters.Contains(letter)));
+        text.Length > 0 && ScreenValues.Pieces(text, has).All(piece => piece.Value?.Digits ?? piece.Text.All(letter => Characters.Contains(letter)));
 
     /// <summary>The script's part that reads the fonts and draws with them.</summary>
     /// <param name="fonts">Those the screens use, by the names of <see cref="GameFonts"/>.</param>

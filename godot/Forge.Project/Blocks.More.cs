@@ -14,7 +14,7 @@ public static partial class Blocks
     /// <summary>The longest message Longshot shows (its <c>notify</c>).</summary>
     public const int LongestMessage = 200;
 
-    /// <summary>Whether an action has a text whose holes (<c>{hearts}</c>) are filled in.</summary>
+    /// <summary>Whether an action has a text whose values (<c>{link:hearts}</c>) are filled in.</summary>
     public static bool HasText(BlockAction action) => action.Kind is "log" or "message";
 
     // ---- checking ----
@@ -105,13 +105,21 @@ public static partial class Blocks
     static string ArgCode(BlockEvent when, string arg) =>
         !BlockEvents.NumberArg(when.Arg) ? NameCode(arg) : arg.Length == 0 ? "null" : Number(arg);
 
-    /// <summary>The code of what a rule does, in order. What comes after a wait or a conversation is inside it.</summary>
+    /// <summary>
+    /// The code of what a rule does, in order. What comes after a wait or a conversation is inside it, and so is a text with a name
+    /// the game shows (<see cref="GameValues.NamesCode"/>), which the game gives a moment after it is asked, with all after it.
+    /// </summary>
     static List<string> ThenCode(BlockRow row, IReadOnlyList<BlockRow> rows, string arg, string slot, string indent)
     {
         var code = new List<string>();
         int waits = 0;
+        var known = new HashSet<string>();
         for (int k = 0; k < row.Then.Count; k++)
         {
+            // (one text after another needs a name once; anything else between them may change what it is the name of)
+            if (k > 0 && !HasText(row.Then[k - 1])) known.Clear();
+            var names = ShownNamesIn(row.Then[k], row, arg).Where(known.Add).ToList();
+            if (names.Count > 0) code.Add(indent + new string(' ', waits++ * 2) + $"withNames([{string.Join(", ", names)}], () => {{");
             string at = indent + new string(' ', waits * 2);
             if (k == row.Then.Count - 1 || BeforeRest(row.Then[k]) is not { } before)
             {
@@ -196,7 +204,7 @@ public static partial class Blocks
                 "}",
                 "",
             ]);
-        if (kinds.Contains("doing") || tested.Contains("doing")) help.AddRange(GameDoing.Code(project.Plays));
+        if (kinds.Contains("doing") || tested.Contains("game:doing")) help.AddRange(GameDoing.Code(project.Plays));
         if (kinds.Contains("doing"))
             help.AddRange(
             [
@@ -211,7 +219,17 @@ public static partial class Blocks
                 "}",
                 "",
             ]);
-        if (kinds.Contains("time") || tested.Contains("time"))
+        if (tested.Contains(GameValues.Clock))
+            help.AddRange(
+            [
+                "// The time of day as a clock shows it, such as 13:30; the title screen reads as 0:00.",
+                "function clockText(): string {",
+                "  const minutes = Math.floor((state().timeOfDay ?? 0) * 60);",
+                "  return `${Math.floor(minutes / 60)}:${String(minutes % 60).padStart(2, \"0\")}`;",
+                "}",
+                "",
+            ]);
+        if (kinds.Contains("time") || tested.Contains("time:hour"))
             help.AddRange(
             [
                 "// The time of day in hours, to two places; the title screen reads as 0.",

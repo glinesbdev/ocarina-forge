@@ -245,7 +245,9 @@ public static class ModScripts
             (@"\bsurface:\s*[""'](settings|debug)[""']", "ui.settings"), (@"<World\b|\bsurface:\s*[""']world[""']", "gfx.world"),
             (@"\bsurface:\s*[""']map[""']", "ui.hud")]),
         ("longshot/map", ["map.draw"], []),
-        ("longshot/content", ["content.add"], [(@"\bread\.", "content.read")]),
+        // (a script that only reads the game's names adds nothing)
+        ("longshot/content", [], [(@"import\s+(?!\{\s*read(\s+as\s+\w+)?\s*\})[^;]*?from\s+[""']longshot/content", "content.add"),
+            (@"import\s+(?!type\b)[^;]*?\bread\b[^;]*?from\s+[""']longshot/content|\bread\.", "content.read")]),
         ("longshot/audio", ["audio"], []),
         ("longshot/navi", [], [(@"\bsay\s*\(", "navi")]),
         ("longshot/gfx", ["gfx.world"], []),

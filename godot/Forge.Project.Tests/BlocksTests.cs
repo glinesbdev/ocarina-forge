@@ -22,7 +22,7 @@ public sealed class BlocksTests : IDisposable
         try { Directory.Delete(_root, true); } catch (IOException) { }
     }
 
-    static BlockRow Row(string flag = "Shop_SelectItemIndex", string op = "gt", string value = "0", string text = "looking at item {value}") =>
+    static BlockRow Row(string flag = "Shop_SelectItemIndex", string op = "gt", string value = "0", string text = "looking at item {flag:value}") =>
         new(new BlockTrigger("flag", flag), new ValueCondition(op, value), [], [Blocks.Log(text)]);
 
     string Src(string name) => Path.Combine(ModScripts.Path(_project), name);
@@ -49,7 +49,7 @@ public sealed class BlocksTests : IDisposable
     [Fact]
     public void NoConditionLogsEveryChangeAndTheHolesAreFilledFromTheEvent()
     {
-        string text = Blocks.Compile([Row(op: "any", text: "{flag}: {previous} -> {value}")]).Whole();
+        string text = Blocks.Compile([Row(op: "any", text: "{flag:name}: {flag:previous} -> {flag:value}")]).Whole();
         Assert.Contains("  log.info(`Shop_SelectItemIndex: ${e.previous} -> ${e.value}`);", text);
         Assert.DoesNotContain("if (e.value", text);
     }
@@ -57,7 +57,7 @@ public sealed class BlocksTests : IDisposable
     [Fact]
     public void TextCannotBreakOutOfTheLogLine()
     {
-        string text = Blocks.Compile([Row(op: "any", text: "a `b` $x \\ {value}")]).Whole();
+        string text = Blocks.Compile([Row(op: "any", text: "a `b` $x \\ {flag:value}")]).Whole();
         Assert.Contains("log.info(`a \\`b\\` \\$x \\\\ ${e.value}`);", text);
         Assert.Equal(["{danger} is not known here"], Blocks.ProblemsOf(Row(text: "{danger}")).Select(item => item[..26]).ToList());
     }
@@ -238,7 +238,7 @@ public sealed class BlocksTests : IDisposable
     public void TheGeneratedCodePassesLongshotsCheckWithItsOwnPermission()
     {
         string program = LongshotFactAttribute.Program();
-        Blocks.Save(_project, [Row(), Row(flag: "PlayerStatus.Life", op: "any", text: "life {previous} -> {value} `x` $y")]);
+        Blocks.Save(_project, [Row(), Row(flag: "PlayerStatus.Life", op: "any", text: "life {flag:previous} -> {flag:value} `x` $y")]);
         var result = ScriptCheck.Run(program, _project, "local/test");
         Assert.True(result.Ran && result.Ok, string.Join("; ", result.Problems.Select(item => $"{item.File}:{item.Line} {item.Text}")));
         // Without the permission the same mod fails, so the pass is not a no-op.
@@ -350,12 +350,12 @@ public sealed class BlocksTests : IDisposable
     public void ConditionsGroupAnyAndAllAndReadTheMapLinkAndItems()
     {
         // The owner's example: when a map loads, if (map X or map Y) and (4 hearts or more than 100 magic).
-        var row = Of(new BlockTrigger("map", ""), Blocks.Log("in {map}")) with
+        var row = Of(new BlockTrigger("map", ""), Blocks.Log("in {map:file}")) with
         {
             And =
             [
-                BlockCondition.Of("any", new BlockCondition("map", "", "eq", "KokiriForest_Child"), new BlockCondition("map", "", "eq", "LinkHouse_Child")),
-                BlockCondition.Of("any", new BlockCondition("hearts", "", "ge", "4"), new BlockCondition("magic", "", "gt", "100")),
+                BlockCondition.Of("any", new BlockCondition("map:file", "", "eq", "KokiriForest_Child"), new BlockCondition("map:file", "", "eq", "LinkHouse_Child")),
+                BlockCondition.Of("any", new BlockCondition("link:hearts", "", "ge", "4"), new BlockCondition("link:magic", "", "gt", "100")),
             ],
         };
         Assert.Empty(Blocks.ProblemsOf(row));
@@ -374,8 +374,8 @@ public sealed class BlocksTests : IDisposable
         {
             And =
             [
-                BlockCondition.Of("any", BlockCondition.Of("all", new BlockCondition("age", "", "eq", "child"), new BlockCondition("item", "Item_Bomb", "ge", "1")), new BlockCondition("rupees", "", "ne", "0")),
-                BlockCondition.Of("all", new BlockCondition("max-hearts", "", "lt", "3.5")),
+                BlockCondition.Of("any", BlockCondition.Of("all", new BlockCondition("link:age", "", "eq", "child"), new BlockCondition("item:count", "Item_Bomb", "ge", "1")), new BlockCondition("link:rupees", "", "ne", "0")),
+                BlockCondition.Of("all", new BlockCondition("link:maxHearts", "", "lt", "3.5")),
             ],
         };
         Assert.Empty(Blocks.ProblemsOf(nested));
@@ -388,18 +388,18 @@ public sealed class BlocksTests : IDisposable
 
         // What each kind of test says is missing.
         string Say(params BlockCondition[] and) => string.Join(" | ", Blocks.ProblemsOf(row with { And = [.. and] }));
-        Assert.Contains("Condition 1: name the map", Say(new BlockCondition("map", "", "eq", "")));
-        Assert.Contains("child or adult", Say(new BlockCondition("age", "", "eq", "old")));
-        Assert.Contains("quarters", Say(new BlockCondition("hearts", "", "ge", "1.3")));
-        Assert.Contains("whole number", Say(new BlockCondition("magic", "", "ge", "1.5")));
-        Assert.Contains("name the item", Say(new BlockCondition("item", "", "ge", "1")));
-        Assert.Contains("choose how it is compared", Say(new BlockCondition("map", "", "gt", "KokiriForest_Child")));
+        Assert.Contains("Condition 1: name the map", Say(new BlockCondition("map:file", "", "eq", "")));
+        Assert.Contains("child or adult", Say(new BlockCondition("link:age", "", "eq", "old")));
+        Assert.Contains("quarters", Say(new BlockCondition("link:hearts", "", "ge", "1.3")));
+        Assert.Contains("whole number", Say(new BlockCondition("link:magic", "", "ge", "1.5")));
+        Assert.Contains("name the item", Say(new BlockCondition("item:count", "", "ge", "1")));
+        Assert.Contains("choose how it is compared", Say(new BlockCondition("map:file", "", "gt", "KokiriForest_Child")));
         Assert.Contains("choose what to test", Say(new BlockCondition("weather", "", "eq", "1")));
         Assert.Contains("A group has no conditions", Say(BlockCondition.Of("any")));
         Assert.Contains("Choose whether a group", Say(new BlockCondition("", "", "", "", "some", [Blocks.NewTest()])));
-        Assert.Contains("at most 3 deep", Say(BlockCondition.Of("any", BlockCondition.Of("all", BlockCondition.Of("any", BlockCondition.Of("all", Blocks.NewTest("age")))))));
-        Assert.Contains("At most 12 conditions", Say([.. Enumerable.Range(0, 13).Select(_ => Blocks.NewTest("age"))]));
-        Assert.Contains("Condition 2: name the flag", Say(Blocks.NewTest("age"), BlockCondition.Of("any", new BlockCondition("flag", "", "eq", "1"))));
+        Assert.Contains("at most 3 deep", Say(BlockCondition.Of("any", BlockCondition.Of("all", BlockCondition.Of("any", BlockCondition.Of("all", Blocks.NewTest("link:age")))))));
+        Assert.Contains("At most 12 conditions", Say([.. Enumerable.Range(0, 13).Select(_ => Blocks.NewTest("link:age"))]));
+        Assert.Contains("Condition 2: name the flag", Say(Blocks.NewTest("link:age"), BlockCondition.Of("any", new BlockCondition("flag", "", "eq", "1"))));
         Assert.All(Blocks.Subjects, subject => Assert.Empty(Say(Blocks.NewTest(subject.Id) with
         {
             Arg = subject.Id is "flag" or "quest" or "screen" or "defeated" ? "A" : Blocks.NewTest(subject.Id).Arg, Value = subject.Id == "area" ? "Gate" : Blocks.NewTest(subject.Id).Value,
@@ -409,9 +409,9 @@ public sealed class BlocksTests : IDisposable
     [Fact]
     public void ConditionsChangeByTheirPathAndAFormatThreeFlagTestIsRead()
     {
-        List<BlockCondition> tree = [Blocks.NewTest("age"), BlockCondition.Of("any", Blocks.NewTest("map"))];
-        var added = Blocks.AddAt(tree, [1], Blocks.NewTest("hearts"));
-        Assert.Equal(["map", "hearts"], added[1].Children.Select(item => item.Subject));
+        List<BlockCondition> tree = [Blocks.NewTest("link:age"), BlockCondition.Of("any", Blocks.NewTest("map:file"))];
+        var added = Blocks.AddAt(tree, [1], Blocks.NewTest("link:hearts"));
+        Assert.Equal(["map:file", "link:hearts"], added[1].Children.Select(item => item.Subject));
         Assert.Equal(3, Blocks.Tests(Blocks.AddAt(tree, [], Blocks.NewTest())).Count());
         var changed = Blocks.ChangeAt(added, [1, 1], item => item with { Value = "5" });
         Assert.Equal("5", changed[1].Children[1].Value);
@@ -429,7 +429,7 @@ public sealed class BlocksTests : IDisposable
         Assert.Equal(BlockCondition.Flag("Old_Flag", "gt", "2"), Assert.Single(read.Rows[0].And) with { Items = null });
         Assert.Contains("read(\"Old_Flag\") > 2", Blocks.Compile(read.Rows).Whole());
         // Groups go through undo's text and the file.
-        var grouped = read.Rows[0] with { And = [BlockCondition.Of("any", Blocks.NewTest("map"), Blocks.NewTest("age"))] };
+        var grouped = read.Rows[0] with { And = [BlockCondition.Of("any", Blocks.NewTest("map:file"), Blocks.NewTest("link:age"))] };
         var (back, _) = Blocks.DeserializeAll(Blocks.Serialize([grouped]));
         Assert.Equal(Blocks.Describe(grouped), Blocks.Describe(back[0]));
         Blocks.Save(_project, [grouped]);
@@ -636,8 +636,8 @@ public sealed class BlocksTests : IDisposable
     {
         string text = Blocks.Compile(
         [
-            Of(new BlockTrigger("map", "KokiriForest"), Blocks.Log("in {map} from {from}")),
-            Of(new BlockTrigger("item", ""), Blocks.Log("got {count} {item}")),
+            Of(new BlockTrigger("map", "KokiriForest"), Blocks.Log("in {map:file} from {map:from}")),
+            Of(new BlockTrigger("item", ""), Blocks.Log("got {item:got} {item:file}")),
             Of(new BlockTrigger("item", "Item_Bomb"), Blocks.Log("bomb")),
         ]).Text;
         Assert.Contains("mapLoaded.on((e) => {\n  if (e.map === \"KokiriForest\") {\n    log.info(`in ${e.map} from ${e.from}`);\n  }\n});", text);
@@ -664,11 +664,11 @@ public sealed class BlocksTests : IDisposable
     [Fact]
     public void TheHolesOfALogLineFollowTheTrigger()
     {
-        Assert.Contains("{previous} is not known here", Blocks.ProblemsOf(Of(new BlockTrigger("map", ""), Blocks.Log("{previous}")))[0]);
-        // Another trigger's own hole is not known; a value any rule reads is ({map} on a flag's rule is the map now).
-        Assert.Contains("{count} is not known here", Blocks.ProblemsOf(Row(text: "{count}"))[0]);
-        Assert.Empty(Blocks.ProblemsOf(Row(text: "{map}")));
-        Assert.Empty(Blocks.ProblemsOf(Of(new BlockTrigger("item", "Item_Bomb"), Blocks.Log("{item} x{count}"))));
+        Assert.Contains("{flag:previous} is not known here", Blocks.ProblemsOf(Of(new BlockTrigger("map", ""), Blocks.Log("{flag:previous}")))[0]);
+        // Another trigger's own hole is not known; a value any rule reads is ({map:file} on a flag's rule is the map now).
+        Assert.Contains("{item:got} is not known here", Blocks.ProblemsOf(Row(text: "{item:got}"))[0]);
+        Assert.Empty(Blocks.ProblemsOf(Row(text: "{map:file}")));
+        Assert.Empty(Blocks.ProblemsOf(Of(new BlockTrigger("item", "Item_Bomb"), Blocks.Log("{item:file} x{item:got}"))));
     }
 
     [Fact]
@@ -764,13 +764,13 @@ public sealed class BlocksTests : IDisposable
         Assert.Contains($"\"format\": {Blocks.Format}", File.ReadAllText(Blocks.Path(_project)));
         // Format 1 had one flag, one condition and one log line to a row.
         File.WriteAllText(Blocks.Path(_project), """
-            { "format": 1, "rows": [ { "when": { "flag": "Old_Flag" }, "if": { "op": "gt", "value": "2" }, "then": { "text": "hi {value}" }, "name": "Old" } ] }
+            { "format": 1, "rows": [ { "when": { "flag": "Old_Flag" }, "if": { "op": "gt", "value": "2" }, "then": { "text": "hi {flag:value}" }, "name": "Old" } ] }
             """);
         var old = Blocks.Read(_project);
         Assert.Equal(Blocks.Format, old.Format);
         Assert.Equal(new BlockTrigger("flag", "Old_Flag"), old.Rows[0].When);
         Assert.Equal("gt", old.Rows[0].If.Op);
-        Assert.Equal("hi {value}", Assert.Single(old.Rows[0].Then).Text);
+        Assert.Equal("hi {flag:value}", Assert.Single(old.Rows[0].Then).Text);
         Assert.Empty(old.Rows[0].And);
         Assert.Empty(old.AllRules);
         Assert.Empty(Blocks.ProblemsOf(old.Rows[0]));
@@ -793,21 +793,21 @@ public sealed class BlocksTests : IDisposable
         {
             Row() with { And = [BlockCondition.Flag("PlayerStatus.Life", "gt", "4")], Then =
             [
-                Blocks.Log("{value}"), new BlockAction("set-flag", Name: "My_Flag", Number: "1"), new BlockAction("give-item", Name: "Item_Bomb", Number: "5"),
+                Blocks.Log("{flag:value}"), new BlockAction("set-flag", Name: "My_Flag", Number: "1"), new BlockAction("give-item", Name: "Item_Bomb", Number: "5"),
                 new BlockAction("take-item", Name: "Item_Bomb", Number: "1"), new BlockAction("spawn", Name: "Enemy_Octorok", At: new BlockPlace("link", "front", "3", "toward")),
                 Link("hearts", "set", "3.5"), Link("hearts", "sub", "0.5"), Link("rupees", "add", "20"),
             ] },
-            Of(new BlockTrigger("map", "KokiriForest"), Blocks.Log("in {map} from {from}"), Link("magic", "sub", "4"),
+            Of(new BlockTrigger("map", "KokiriForest"), Blocks.Log("in {map:file} from {map:from}"), Link("magic", "sub", "4"),
                 new BlockAction("spawn", Name: "Obj_Pot_A_01", At: new BlockPlace("point", Map: "KokiriForest_Child", X: "1.5", Y: "0", Z: "-2", Facing: "link"))) with
             {
                 And =
                 [
-                    BlockCondition.Of("any", new BlockCondition("map", "", "eq", "KokiriForest_Child"), new BlockCondition("age", "", "ne", "adult")),
-                    BlockCondition.Of("any", new BlockCondition("hearts", "", "ge", "4"), new BlockCondition("magic", "", "gt", "100"),
-                        BlockCondition.Of("all", new BlockCondition("item", "Item_Bomb", "ge", "1"), new BlockCondition("rupees", "", "le", "50"), new BlockCondition("max-hearts", "", "eq", "3"))),
+                    BlockCondition.Of("any", new BlockCondition("map:file", "", "eq", "KokiriForest_Child"), new BlockCondition("link:age", "", "ne", "adult")),
+                    BlockCondition.Of("any", new BlockCondition("link:hearts", "", "ge", "4"), new BlockCondition("link:magic", "", "gt", "100"),
+                        BlockCondition.Of("all", new BlockCondition("item:count", "Item_Bomb", "ge", "1"), new BlockCondition("link:rupees", "", "le", "50"), new BlockCondition("link:maxHearts", "", "eq", "3"))),
                 ],
             },
-            Of(new BlockTrigger("item", "Item_Bomb"), Blocks.Log("got {count} {item}")),
+            Of(new BlockTrigger("item", "Item_Bomb"), Blocks.Log("got {item:got} {item:file}")),
         };
         var rules = new List<DamageBlock>
         {
@@ -832,12 +832,12 @@ public sealed class BlocksTests : IDisposable
             Link("hearts", "add", "0.5"), Link("rupees", "set", "20"), Link("magic", "sub", "30"), Link("magic", "add", "5"));
         var shop = Of(new BlockTrigger("map", ""), Link("hearts", "add", "20"), Link("rupees", "add", "9999"), Link("magic", "add", "999")) with
         {
-            And = [BlockCondition.Of("any", new BlockCondition("map", "", "eq", "test-nowhere"), new BlockCondition("map", "", "eq", "test-shop")), new BlockCondition("hearts", "", "ge", "0.5")],
+            And = [BlockCondition.Of("any", new BlockCondition("map:file", "", "eq", "test-nowhere"), new BlockCondition("map:file", "", "eq", "test-shop")), new BlockCondition("link:hearts", "", "ge", "0.5")],
         };
         // Never true in the shop (3 quarters is less than 99 hearts): its rupees are not taken.
         var never = Of(new BlockTrigger("map", ""), Link("rupees", "set", "0")) with
         {
-            And = [new BlockCondition("map", "", "eq", "test-shop"), BlockCondition.Of("any", new BlockCondition("hearts", "", "ge", "19"), new BlockCondition("magic", "", "gt", "999"))],
+            And = [new BlockCondition("map:file", "", "eq", "test-shop"), BlockCondition.Of("any", new BlockCondition("link:hearts", "", "ge", "19"), new BlockCondition("link:magic", "", "gt", "999"))],
         };
         return [row, shop, never];
     }

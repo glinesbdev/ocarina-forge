@@ -18,24 +18,24 @@ public sealed class GameBlocksTests : IDisposable
     /// <summary>One rule of each new kind, as the real project's trial and the fake game use them.</summary>
     internal static List<BlockRow> OneOfEach() =>
     [
-        When("enter", "Gate", Say("in {area}"), new BlockAction("message", "At {area}, {hearts} hearts", Number: "2")),
-        When("leave", "Gate", Say("out {area}")),
-        When("after", "3", Say("after {seconds}")),
-        When("every", "2", Say("every {times}")),
+        When("enter", "Gate", Say("in {area:name}"), new BlockAction("message", "At {area:name}, {link:hearts} hearts", Number: "2")),
+        When("leave", "Gate", Say("out {area:name}")),
+        When("after", "3", Say("after {timer:seconds}")),
+        When("every", "2", Say("every {timer:times}")),
         When("time", "6", Say("morning")),
-        When("song", "sariasSong", Say("saria {played}")),
-        When("song", "", Say("song {song}")),
+        When("song", "sariasSong", Say("saria {song:played}")),
+        When("song", "", Say("song {song:name}")),
         When("saved", "", Say("saved")),
-        When("loaded", "", Say("loaded {save} on {map}")),
-        When("hearts", "2", Say("hearts {before} {level} {way}")),
-        When("magic", "", Say("magic {level}")),
-        When("rupees", "100", Say("rupees {way}")),
-        When("lifted", "Obj_Pot_A_01", Say("lifted {file}")),
-        When("thrown", "", Say("thrown {file}")),
+        When("loaded", "", Say("loaded {save:number} on {map:file}")),
+        When("hearts", "2", Say("hearts {level:before} {level:now} {level:way}")),
+        When("magic", "", Say("magic {level:now}")),
+        When("rupees", "100", Say("rupees {level:way}")),
+        When("lifted", "Obj_Pot_A_01", Say("lifted {actor:file}")),
+        When("thrown", "", Say("thrown {actor:file}")),
         When("map", "slow-field", Say("one"), Wait("2"), Say("two"), Wait("1"), Say("three")),
         When("map", "sound-field", new BlockAction("sound", Name: "sounds/chime.wav", Number: "50"), new BlockAction("sound", Name: "sounds/hum.wav", Op: "loop"),
             new BlockAction("navi", Name: "Happy_01"), Wait("1"), new BlockAction("sound", Name: "sounds/hum.wav", Op: "stop")),
-        When("map", "night-field", Say("night {timeOfDay}")) with { And = [BlockCondition.Of("any", new("time", "", "ge", "18"), new("time", "", "lt", "6"))] },
+        When("map", "night-field", Say("night {time:hour}")) with { And = [BlockCondition.Of("any", new("time:hour", "", "ge", "18"), new("time:hour", "", "lt", "6"))] },
         When("map", "gate-field", Say("there")) with { And = [new("area", "", "eq", "Gate"), new("world", "openForest", "false", "")] },
         When("map", "far-field", new BlockAction("travel", Name: "KokiriForest_Child")),
     ];
@@ -50,7 +50,7 @@ public sealed class GameBlocksTests : IDisposable
         Assert.Equal("When Link's hearts reach 0.5, wait 2 seconds, then show a message",
             Words(When("hearts", "0.5", Wait("2"), new BlockAction("message", "Low"))));
         Assert.Equal("When a save has loaded, if the time of day is at least 18, take Link to A",
-            Words(When("loaded", "", new BlockAction("travel", Name: "A")) with { And = [Blocks.NewTest("time")] }));
+            Words(When("loaded", "", new BlockAction("travel", Name: "A")) with { And = [Blocks.NewTest("time:hour")] }));
         Assert.Equal("When PaleWolf appears, if the trigger area Link is in is not Gate, make PaleWolf appear 2 metres in front of Link",
             Words(When("actor", ":PaleWolf", new BlockAction("spawn", Name: ":PaleWolf", At: new BlockPlace())) with { And = [new("area", "", "ne", "Gate")] }));
         // Every new kind of thing is said to be one that no game has shown yet.
@@ -76,7 +76,7 @@ public sealed class GameBlocksTests : IDisposable
         Assert.Contains("from 0 to 200", Action(new BlockAction("sound", Name: "a.ogg", Number: "300")));
         Assert.Contains("says", Action(new BlockAction("message")));
         Assert.Contains("from 1 to 10", Action(new BlockAction("message", "a", Number: "20")));
-        Assert.Contains("{amount} is not known here", Action(new BlockAction("message", "{amount}")));
+        Assert.Contains("{hit:amount} is not known here", Action(new BlockAction("message", "{hit:amount}")));
         Assert.Contains("name the map", Action(new BlockAction("travel")));
         Assert.Contains("area", Only(When("saved", "", Say("x")) with { And = [Blocks.NewTest("area")] }));
         Assert.Contains("state", Only(When("saved", "", Say("x")) with { And = [new("world", "nothing", "true", "")] }));
@@ -122,7 +122,7 @@ public sealed class GameBlocksTests : IDisposable
             Inputs = [new BlockInput("most", "")],
             Then = [new BlockAction("spawn", Name: "Enemy_Octorok", Number: "{most}", Op: "total", At: new BlockPlace())],
         };
-        string code = Blocks.Compile([made, When("rupees", "", new BlockAction("run", Name: "make some", Inputs: new() { ["most"] = "{level}" }))]).Whole();
+        string code = Blocks.Compile([made, When("rupees", "", new BlockAction("run", Name: "make some", Inputs: new() { ["most"] = "{level:now}" }))]).Whole();
         Assert.Contains("most = Math.min(Math.floor(most), 64);", code);
         Assert.DoesNotContain("MostSpawned", code);
     }
@@ -137,7 +137,7 @@ public sealed class GameBlocksTests : IDisposable
         var rows = new List<BlockRow>
         {
             When("hit", ":PaleWolf", new BlockAction("actor", "health", ":PaleWolf", "1", "sub"), new BlockAction("spawn", Name: ":PaleWolf", At: new BlockPlace())),
-            When("link-hit", ":PaleWolf", Say("x")) with { And = [new("event.owner", "", "ne", ":PaleWolf")] },
+            When("link-hit", ":PaleWolf", Say("x")) with { And = [new("hit:owner", "", "ne", ":PaleWolf")] },
         };
         var code = Blocks.Compile(rows, [rule], BlockProject.Of(Project));
         Assert.Empty(code.Warnings);
@@ -175,7 +175,7 @@ public sealed class GameBlocksTests : IDisposable
                 new BlockAction("spawn", Name: other, At: new BlockPlace()), new BlockAction("set-flag", Name: old, Number: "1"),
                 new BlockAction("run", Name: "make", Inputs: new() { ["who"] = old, ["words"] = old })) with
             {
-                And = [new("event.source", "", "eq", old), BlockCondition.Of("any", new("event.owner", "", "ne", old), new("event.owner", "", "ne", other)), new("flag", old, "eq", "1")],
+                And = [new("hit:source", "", "eq", old), BlockCondition.Of("any", new("hit:owner", "", "ne", old), new("hit:owner", "", "ne", other)), new("flag", old, "eq", "1")],
             },
         ];
         var rule = Blocks.NewRule() with { From = old, Target = old, Then = [new BlockAction("spawn", Name: old, At: new BlockPlace())] };
@@ -213,11 +213,11 @@ public sealed class GameBlocksTests : IDisposable
         string file = Path.Combine(ModOverlay.Path(Project), Blocks.Folder, Blocks.FileName);
         Directory.CreateDirectory(Path.GetDirectoryName(file)!);
         const string old = """
-            { "format": 7, "rows": [ { "when": { "kind": "map", "arg": "" }, "if": { "op": "any", "value": "0" }, "and": [], "then": [ { "kind": "log", "text": "{map}" } ] } ], "written": null, "rules": [], "tunings": [] }
+            { "format": 7, "rows": [ { "when": { "kind": "map", "arg": "" }, "if": { "op": "any", "value": "0" }, "and": [], "then": [ { "kind": "log", "text": "{map:file}" } ] } ], "written": null, "rules": [], "tunings": [] }
             """;
         File.WriteAllText(file, old);
         var kept = Blocks.Read(Project);
-        Assert.Equal("{map}", Assert.Single(kept.Rows).Then[0].Text);
+        Assert.Equal("{map:file}", Assert.Single(kept.Rows).Then[0].Text);
         Blocks.Refresh(Project);
         Assert.Equal(old, File.ReadAllText(file));
         Blocks.Save(Project, kept.Rows, kept.AllRules, kept.AllTunings);
@@ -279,7 +279,7 @@ public sealed class GameBlocksTests : IDisposable
             When("map", "first-field", new BlockAction("set-flag", Name: "Seen", Number: "1"), new BlockAction("set-flag", Name: "Count", Number: "7")),
             When("map", "ask-field", Say("seen")) with { And = [new("flag", "Seen", "true", "")] },
             When("map", "ask-field", Say("not seen")) with { And = [new("flag", "Seen", "false", "")] },
-            When("flag", "Seen", Say("Seen {previous} -> {value}")),
+            When("flag", "Seen", Say("Seen {flag:previous} -> {flag:value}")),
         ]);
         Checked();
         FakeGame.Run(LongshotFactAttribute.Program(), Project, """
@@ -486,11 +486,11 @@ public sealed class GameBlocksTests : IDisposable
         {
             When("map", "test-field", Say("switch")) with { And = [new("flag", "Try_Switch", "true", "")] },
             When("map", "test-field", Say("counter")) with { And = [new("flag", "Try_Counter", "ge", "3")] },
-            When("map", "", Say("in shop")) with { And = [new("map", "", "eq", "test-shop")] },
-            When("map", "test-field", Say("grown")) with { And = [new("age", "", "eq", "adult")] },
-            When("map", "test-field", Say("rich")) with { And = [new("rupees", "", "gt", "10"), new("magic", "", "ge", "100"), new("max-hearts", "", "eq", "3"), new("max-rupees", "", "eq", "99"), new("max-magic", "", "eq", "480")] },
-            When("map", "test-field", Say("armed")) with { And = [new("item", "Item_Bomb", "ge", "5"), new("item-most", "Item_Bomb", "eq", "30"), new("item-most", "Item_DekuNut", "eq", "0")] },
-            When("item", "Item_Bomb", Say("got {count} {item}")),
+            When("map", "", Say("in shop")) with { And = [new("map:file", "", "eq", "test-shop")] },
+            When("map", "test-field", Say("grown")) with { And = [new("link:age", "", "eq", "adult")] },
+            When("map", "test-field", Say("rich")) with { And = [new("link:rupees", "", "gt", "10"), new("link:magic", "", "ge", "100"), new("link:maxHearts", "", "eq", "3"), new("link:maxRupees", "", "eq", "99"), new("link:maxMagic", "", "eq", "480")] },
+            When("map", "test-field", Say("armed")) with { And = [new("item:count", "Item_Bomb", "ge", "5"), new("item:total", "Item_Bomb", "eq", "30"), new("item:total", "Item_DekuNut", "eq", "0")] },
+            When("item", "Item_Bomb", Say("got {item:got} {item:file}")),
             When("map", "test-shop", new BlockAction("set-flag", Name: "Try_Counter", Number: "2"), new BlockAction("take-item", Name: "Item_Bomb", Number: "2"),
                 Link("rupees", "20", "add"), Link("hearts", "1", "sub")),
         };
@@ -556,7 +556,7 @@ public sealed class GameBlocksTests : IDisposable
         Blocks.Save(Project,
         [
             When("actor", ":PaleWolf", Say("a pale wolf")),
-            When("hit", ":PaleWolf", Say("hit {amount}"), new BlockAction("actor", "health", ":PaleWolf", "1", "sub") { Which = "event" }),
+            When("hit", ":PaleWolf", Say("hit {hit:amount}"), new BlockAction("actor", "health", ":PaleWolf", "1", "sub") { Which = "event" }),
             When("map", "wolf-field", new BlockAction("spawn", Name: ":PaleWolf", At: here)),
         ]);
         Checked();

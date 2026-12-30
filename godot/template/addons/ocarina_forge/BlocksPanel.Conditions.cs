@@ -88,28 +88,28 @@ public partial class BlocksPanel : HSplitContainer
                 Arg = new LineEdit
                 {
                     Text = item.Arg, PlaceholderText = subject.Arg, SizeFlagsHorizontal = SizeFlags.ExpandFill, Visible = subject.Arg.Length > 0,
-                    TooltipText = subject.Id == "world" ? "One of the world's states: pick one from the list." : subject.Id == "screen" ? BlockValues.Of("screen")!.ArgTip : subject.Id == "item-most" ? BlockValues.Of("item-most")!.ArgTip : subject.Id == "item" ? "The game's name for the item, such as Item_Bomb, or an item of yours, such as :MoonDisc." : "A flag to read when the rule runs. A flag the game does not have reads as 0.",
+                    TooltipText = subject.Id is "world" or "screen" or "item:total" ? BlockValues.Of(subject.Id)!.ArgTip : subject.Id == "item:count" ? "The game's name for the item, such as Item_Bomb, or an item of yours, such as :MoonDisc." : "A flag to read when the rule runs. A flag the game does not have reads as 0.",
                 },
                 Op = Choice(ops.Select(op => Blocks.OpWords(subject.Id, op)), Math.Max(0, Array.IndexOf(ops, item.Op)), subject.Block.Api),
                 Value = new LineEdit
                 {
                     Text = item.Value, SizeFlagsHorizontal = subject.Arg.Length > 0 ? SizeFlags.Fill : SizeFlags.ExpandFill,
                     CustomMinimumSize = new Vector2(ForgeUi.Px(90), 0),
-                    PlaceholderText = field?.Hint ?? subject.Id switch { "map" => "map", "cutscene" => "cutscene, or none", "talk" => "conversation, or none", "area" => "area", "time" => "hour", "age" => "child or adult", "doing" => "menu ...", "hearts" or "max-hearts" => "hearts", "sword" or "shield" or "tunic" or "mask" or "boots" => "name, or none", _ => "number" },
+                    PlaceholderText = field?.Hint ?? subject.Id switch { "map:file" => "map", "cutscene:playing" => "cutscene, or none", "talk:open" => "conversation, or none", "area" => "area", "time:hour" => "hour", "link:age" => "child or adult", "game:doing" => "menu ...", "link:hearts" or "link:maxHearts" => "hearts", _ => BlockValues.SlotOf(subject.Id) is null ? "number" : "name, or none" },
                     TooltipText = field?.Tip ?? subject.Id switch
                     {
-                        "map" => "The game's name for a map, such as KokiriForest_Child: pick one from the list.",
-                        "age" => "child or adult.",
-                        "doing" => $"{GameDoing.Names}: pick one from the list. A conversation and a cutscene are one, since Longshot does not tell them apart: for this mod's own, use \"the conversation open\" and \"the cutscene playing\".",
+                        "map:file" => "The game's name for a map, such as KokiriForest_Child: pick one from the list.",
+                        "link:age" => "child or adult.",
+                        "game:doing" => $"{GameDoing.Names}: pick one from the list. A conversation and a cutscene are one, since Longshot does not tell them apart: for this mod's own, use \"the conversation open\" and \"the cutscene playing\".",
                         "area" => "One of the trigger areas of your maps: pick one from the list.",
-                        "time" => "The hour of the game's day, from 0 to 24: 6 is six in the morning, 18.5 half past six in the evening.",
-                        "cutscene" => "One of this mod's cutscenes: pick one from the list. none is no cutscene of this mod playing.",
-                        "talk" => "One of this mod's conversations: pick one from the list. none is no conversation of this mod open.",
-                        "hearts" or "max-hearts" => "In hearts, by quarters (2.5 is two and a half).",
-                        "magic" or "max-magic" => "In the game's magic points: a full meter read 480.",
-                        "tunic" => "The game's name for his tunic, such as Armor_Adult_Goron: pick one from the list. none is his own, the Kokiri Tunic.",
-                        "mask" or "boots" => $"The game's name for the {subject.Id} he has on, such as {BlockValues.EquipmentFor(subject.Id)![0].Name}: pick one from the list. none is none on.",
-                        "sword" or "shield" => $"The game's name for his {subject.Id}, such as {BlockValues.EquipmentFor(subject.Id)![0].Name}: pick one from the list. none is no {subject.Id}.",
+                        "time:hour" => "The hour of the game's day, from 0 to 24: 6 is six in the morning, 18.5 half past six in the evening.",
+                        "cutscene:playing" => "One of this mod's cutscenes: pick one from the list. none is no cutscene of this mod playing.",
+                        "talk:open" => "One of this mod's conversations: pick one from the list. none is no conversation of this mod open.",
+                        "link:hearts" or "link:maxHearts" => "In hearts, by quarters (2.5 is two and a half).",
+                        "link:magic" or "link:maxMagic" => "In the game's magic points: a full meter read 480.",
+                        "link:tunic" => "The game's name for his tunic, such as Armor_Adult_Goron: pick one from the list. none is his own, the Kokiri Tunic.",
+                        "link:mask" or "link:boots" => $"The game's name for the {BlockValues.ShortOf(subject.Id)} he has on, such as {BlockValues.EquipmentFor(subject.Id)![0].Name}: pick one from the list. none is none on.",
+                        "link:sword" or "link:shield" => $"The game's name for his {BlockValues.ShortOf(subject.Id)}, such as {BlockValues.EquipmentFor(subject.Id)![0].Name}: pick one from the list. none is no {BlockValues.ShortOf(subject.Id)}.",
                         _ => "A number.",
                     },
                     Visible = Blocks.NeedsNumber(item.Op) || BlockValues.Named(subject.Id) || field is { Number: false },
@@ -132,7 +132,7 @@ public partial class BlocksPanel : HSplitContainer
             if (several is not null) line.KeepAtTop(condition.Subject);
             view.Ands.Add(condition);
             if (subject.Id == "flag") FlagSuggest.Attach(condition.Arg, () => _data.Catalog, () => Try(() => Commit(at)), inputs);
-            else if (subject.Id is "item" or "item-most") AttachItems(condition.Arg, () => Commit(at), inputs);
+            else if (subject.Id is "item:count" or "item:total") AttachItems(condition.Arg, () => Commit(at), inputs);
             else if (subject.Id == "quest")
             {
                 bool asks = QuestBlocks.NeedsStep(ops[condition.Op.Selected]);
@@ -144,29 +144,29 @@ public partial class BlocksPanel : HSplitContainer
             if (subject.Id == "quest") { }
             else if (subject.Id == "area")
                 FlagSuggest.AttachNames(condition.Value, "AreaList", () => inputs().Concat(AreaNames()), () => Try(() => Commit(at)));
-            else if (subject.Id == "map")
+            else if (subject.Id == "map:file")
                 FlagSuggest.AttachNames(condition.Value, "MapList", () => inputs().Concat(_data.Maps.Select(map => (map.Name, map.Note, false))), () => Try(() => Commit(at)));
-            else if (subject.Id == "age")
+            else if (subject.Id == "link:age")
                 FlagSuggest.AttachNames(condition.Value, "AgeList", () => [.. inputs(), ("child", "young Link", false), ("adult", "Link seven years later", false)], () => Try(() => Commit(at)));
-            else if (subject.Id == "doing")
+            else if (subject.Id == "game:doing")
                 FlagSuggest.AttachNames(condition.Value, "DoingList", () => inputs().Concat(DoingNames()), () => Try(() => Commit(at)));
-            else if (subject.Id == "cutscene")
+            else if (subject.Id == "cutscene:playing")
                 FlagSuggest.AttachNames(condition.Value, "CutsceneList", () => [.. inputs(), .. CutsceneNames(), (BlockValues.NoEquipment, "no cutscene of this mod", false)], () => Try(() => Commit(at)));
-            else if (subject.Id is "talk" or "event.talk")
-                AttachTalks(condition.Value, () => [.. inputs(), .. TalkNames(), .. subject.Id == "talk" ? [(BlockValues.NoEquipment, "no conversation of this mod", false)] : Array.Empty<(string, string, bool)>()], () => Commit(at));
+            else if (subject.Id is "talk:open" or "talk:name")
+                AttachTalks(condition.Value, () => [.. inputs(), .. TalkNames(), .. subject.Id == "talk:open" ? [(BlockValues.NoEquipment, "no conversation of this mod", false)] : Array.Empty<(string, string, bool)>()], () => Commit(at));
             else if (BlockValues.EquipmentFor(subject.Id) is not null) AttachEquipment(condition.Value, subject.Id, () => Commit(at), inputs);
             else if (field?.Choices is { } choices)
                 FlagSuggest.AttachNames(condition.Value, "ChoiceList", () => choices.Select(choice => (choice.Name, choice.Note, false)), () => Try(() => Commit(at)));
-            else if (subject.Id is "event.source" or "event.owner")
-                FlagSuggest.AttachNames(condition.Value, "DealerList", () => inputs().Concat(Dealers(subject.Id == "event.source", _rows[at].When.Kind)), () => Try(() => Commit(at)));
-            else if (subject.Id == "event.animation")
+            else if (subject.Id is "hit:source" or "hit:owner")
+                FlagSuggest.AttachNames(condition.Value, "DealerList", () => inputs().Concat(Dealers(subject.Id == "hit:source", _rows[at].When.Kind)), () => Try(() => Commit(at)));
+            else if (subject.Id == "actor:animation")
                 FlagSuggest.AttachNames(condition.Value, "AnimationList", () => inputs().Concat(Blocks.WaitsFor(_rows[at].When).SelectMany(_data.AnimationsOf).Distinct()
                     .Select(name => (name, PlayedAnimations.OfAHit([name]).Count > 0 ? "as it is hit" : "", false))), () => Try(() => Commit(at)));
-            else if (subject.Id == "event.moment")
+            else if (subject.Id == "cutscene:moment")
                 FlagSuggest.AttachNames(condition.Value, "MomentList", () => inputs().Concat(Cutscenes.Moments(_project, _rows[at].When.Arg).Select(item => (item.Name, item.Note, false))), () => Try(() => Commit(at)));
-            else if (subject.Id == "event.button")
+            else if (subject.Id == "button:name")
                 FlagSuggest.AttachNames(condition.Value, "ButtonList", () => ScreenButtons(_rows[at].When.Arg), () => Try(() => Commit(at)));
-            else if (subject.Id == "event.screen")
+            else if (subject.Id == "screen:name")
                 FlagSuggest.AttachNames(condition.Value, "ScreenList", PressableScreens, () => Try(() => Commit(at)));
             else if (inputs().Any()) FlagSuggest.AttachNames(condition.Value, "InputList", inputs, () => Try(() => Commit(at)));
             // A new subject takes other comparisons and values, and a comparison may or may not take a number: draw again.

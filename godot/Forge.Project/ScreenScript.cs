@@ -133,6 +133,9 @@ public static class ScreenScript
         /// <summary>What the game is doing.</summary>
         public bool Doing { get; set; }
 
+        /// <summary>The names the game shows the player.</summary>
+        public bool Names { get; set; }
+
         /// <summary>The game's fonts for numbers.</summary>
         public SortedSet<string> Numbers { get; } = new(StringComparer.Ordinal);
 
@@ -165,34 +168,44 @@ public static class ScreenScript
         /// <summary>The code that reads a value, from what the script last saw of the game.</summary>
         string Read(string name)
         {
-            if (name.StartsWith(ScreenValues.FlagStart, StringComparison.Ordinal))
+            if (GameValues.FlagOf(name) is { } flag)
             {
-                used.Flags.Add(name[ScreenValues.FlagStart.Length..]);
-                return $"marks[{Quote(name[ScreenValues.FlagStart.Length..])}]";
+                used.Flags.Add(flag);
+                return $"marks[{Quote(flag)}]";
             }
-            if (ScreenValues.ItemOf(name) is { } item)
+            if (GameValues.ItemOf(name) is var (item, what))
             {
-                if (name.StartsWith(ScreenValues.TotalStart, StringComparison.Ordinal))
+                if (what == "total")
                 {
                     used.Totals.Add(item);
                     return $"most[{Quote(item)}]";
                 }
                 if (ownItems.Contains(item)) item = OwnItems.Named(item);
+                if (what == "name") return Named("item", Quote(item));
                 used.Items.Add(item);
                 return $"bag[{Quote(item)}]";
             }
+            if (ScreenValues.Find(name) is { Shows: { } kind, Of: { } of }) return Named(kind, Read(of));
             // (what only this kind has is given to it as it is drawn)
-            if (ScreenValues.Find(name) is { Of: not ScreenValues.Has.None }) return name switch { "actorHearts" => "life", "actorMaxHearts" => "maxLife", _ => name };
+            if (ScreenValues.Given(name)) return name[(name.IndexOf(':') + 1)..] is var given && name.StartsWith("actor:", StringComparison.Ordinal) ? "actor." + given : given == "file" ? "what" : given;
             used.Values.Add(name);
-            return $"seen.{name}";
+            if (name == "game:doing") used.Doing = true;
+            // (what a menu has too is read as it is shown)
+            return name is "game:doing" or "cutscene:playing" or "talk:open" || BlockValues.SlotOf(name) is not null ? BlockValues.HoleCode(name) : $"seen[{Quote(name)}]";
+        }
+
+        string Named(string kind, string file)
+        {
+            used.Names = true;
+            return $"nameOf({Quote(kind)}, {file})";
         }
 
         /// <summary>A text in braces for JSX: as it is, or one that follows the game.</summary>
         string Words(string text)
         {
             var pieces = ScreenValues.Pieces(text, Has);
-            if (!pieces.Any(piece => piece.Value)) return $"{{{Quote(text)}}}";
-            string code = "`" + string.Concat(pieces.Select(piece => piece.Value ? $"${{{Read(piece.Text)}}}"
+            if (pieces.All(piece => piece.Value is null)) return $"{{{Quote(text)}}}";
+            string code = "`" + string.Concat(pieces.Select(piece => piece.Value is not null ? $"${{{Read(piece.Text)}}}"
                 : piece.Text.Replace("\\", "\\\\").Replace("`", "\\`").Replace("$", "\\$").Replace("\r", "").Replace("\n", "\\n"))) + "`";
             string name = $"text{++_texts}";
             _hooks.Append($"  const {name} = useGame(() => {code});\n");
@@ -205,8 +218,8 @@ public static class ScreenScript
             string? Test(string? name, bool there)
             {
                 if (string.IsNullOrWhiteSpace(name) || !ScreenValues.Waits(name, Has)) return null;
-                var (whole, op, number) = ScreenValues.Test(name);
-                if (ScreenValues.State(whole) is not { } state) return there ? $"{Read(whole)} {op} {number}" : op == "!==" ? $"{Read(whole)} === {number}" : $"!({Read(whole)} {op} {number})";
+                var (value, op, number) = ScreenValues.Test(name);
+                if (ScreenValues.State(value) is not { } state) return there ? $"{Read(value)} {op} {number}" : op == "!==" ? $"{Read(value)} === {number}" : $"!({Read(value)} {op} {number})";
                 used.Doing = true;
                 return $"doing() {(there ? "===" : "!==")} {Quote(state.Name)}";
             }
@@ -775,9 +788,8 @@ public static class ScreenScript
             if (node.Bar is not { } bar) return "";
             string part;
             double span = bar.Most - bar.Least;
-            if (bar.Shows is { Length: > 0 } shows && ScreenValues.Known(ScreenValues.Whole(shows), Has) && ScreenValues.Whole(shows) != "clock")
+            if (bar.Shows is { Length: > 0 } name && ScreenValues.Counts(name, Has))
             {
-                string name = ScreenValues.Whole(shows);
                 part = $"part{++_bars}";
                 string most = !bar.Ranged && ScreenValues.MostOf(name, limited) is { } other ? $"0, {Read(other)}" : $"{Number(bar.Least, 4)}, {Number(bar.Most, 4)}";
                 _hooks.Append($"  const {part} = useGame(() => partOf({Read(name)}, {most}));\n");
@@ -854,12 +866,23 @@ public static class ScreenScript
                     body = Whole("    ", $"Box style={{[{kept[" style={".Length..^1]}, {{ size: {{ width: across, height: down }} }}{gone}]}}", "Box", Node(root, In.Free, white, "      "));
                     break;
             }
-            string given = Label ? "{ who, life, maxLife }: { who: Who; life: number; maxLife: number }" : screen.ByTaking ? "{ what, taken, left, total }: Took" : "";
+            string given = Label ? "{ who, actor }: { who: Who; actor: Its }" : screen.ByTaking ? "{ what, taken, left, total }: Took" : "";
             return $"// ---- {screen.Name} ({screen.Scene}) ----\n\nconst {S} = styles({{\n{_styles}}});\n\nfunction {name}({given}) {{\n{_hooks}  return (\n{body}  );\n}}\n\n";
         }
     }
 
     // ---- the script ----
+
+    /// <summary>What Link has, of <c>link</c>, and what the state of the game tells, of <c>now</c>, by the names of <see cref="GameValues"/>.</summary>
+    static readonly SortedDictionary<string, string> LinkCode = new(StringComparer.Ordinal)
+    {
+        ["link:hearts"] = "(link.life ?? 0) / 4", ["link:maxHearts"] = "(link.maxLife ?? 0) / 4", ["link:health"] = "link.life ?? 0", ["link:maxHealth"] = "link.maxLife ?? 0",
+        ["link:rupees"] = "link.rupees ?? 0", ["link:maxRupees"] = "link.maxRupees ?? 0",
+    }, StateCode = new(StringComparer.Ordinal)
+    {
+        ["link:age"] = "now.age ?? seen[\"link:age\"]", ["map:file"] = "now.map ?? seen[\"map:file\"]", ["time:hour"] = "Math.round(hour * 100) / 100",
+        [GameValues.Clock] = "`${Math.floor(hour)}:${`${Math.floor((hour % 1) * 60)}`.padStart(2, \"0\")}`",
+    };
 
     /// <param name="project">What the mod has of its own: the flags that are kept in the save, which are read another way, its actors and its items.</param>
     public static string Compile(IReadOnlyList<OwnScreen> screens, BlockProject project)
@@ -875,23 +898,28 @@ public static class ScreenScript
         var code = new StringBuilder(Marker + "\n" + About.ReplaceLineEndings("\n"));
         bool labels = screens.Any(screen => screen.Kind == OwnScreens.Label), pages = screens.Any(screen => screen.Kind == Page);
         bool hud = screens.Any(screen => screen.Kind == Hud), windows = screens.Any(screen => screen.Kind == OwnScreens.Window);
-        bool ofLink = used.Values.Any(value => value is "hearts" or "maxHearts" or "rupees" or "maxRupees"), ofTime = used.Values.Any(value => value is "timeOfDay" or "clock");
-        bool magic = used.Values.Contains("magic"), mostMagic = used.Values.Contains("maxMagic");
+        // (what is read as it is shown is not kept from what the game was last seen with)
+        var seen = used.Values.Where(value => LinkCode.ContainsKey(value) || StateCode.ContainsKey(value) || value is "link:magic" or "link:maxMagic").ToList();
+        bool ofLink = seen.Any(LinkCode.ContainsKey), ofState = seen.Any(StateCode.ContainsKey);
+        bool magic = seen.Contains("link:magic"), mostMagic = seen.Contains("link:maxMagic");
+        bool wears = used.Values.Overlaps(["link:sword", "link:shield", "link:tunic"]), puts = used.Values.Overlaps(["link:mask", "link:boots"]), talks = used.Values.Contains("talk:open");
         bool totals = used.Totals.Count > 0 || screens.Any(screen => screen is { Kind: Hud, ByTaking: true });
-        bool marks = used.Flags.Count > 0 || magic || mostMagic || totals, keeps = used.Flags.Any(kept.Contains);
-        bool reads = used.Values.Count + used.Flags.Count + used.Items.Count + used.Totals.Count > 0;
+        bool marks = used.Flags.Count > 0 || magic || mostMagic || totals || wears || puts, keeps = used.Flags.Any(kept.Contains);
+        bool reads = seen.Count + used.Flags.Count + used.Items.Count + used.Totals.Count > 0;
         var taking = screens.Where(screen => screen is { Kind: Hud, ByTaking: true }).ToList();
         used.Doing |= taking.Any(screen => screen.ThereWhile.Count < GameDoing.All.Count);
-        bool link = ofLink || labels, plays = used.Doing && project.Plays;
+        bool link = ofLink || labels, plays = used.Doing && project.Plays || used.Values.Contains("cutscene:playing");
 
         var own = screens.Where(screen => screen.Kind == OwnScreens.Label && Blocks.IsOwn(screen.Over, out _)).Select(screen => screen.Over.Trim()[1..]).Distinct().Order(StringComparer.Ordinal).ToList();
         string body = parts.ToString();
         bool prompts = body.Contains("<ButtonPrompt", StringComparison.Ordinal);
         if (pages || prompts) code.Append("import { has } from \"longshot\";\n");
         if (labels) code.Append("import type { ActorInfo } from \"longshot\";\nimport { list } from \"longshot/actors\";\n");
-        string[] game = [.. new[] { marks ? "flags" : "", ofTime || used.Doing ? "state" : "", reads || labels || taking.Count > 0 ? "update" : "" }.Where(name => name.Length > 0)];
+        if (used.Names) code.Append(GameValues.NamesImport).Append('\n');
+        string[] game = [.. new[] { marks ? "flags" : "", ofState || used.Doing ? "state" : "", reads || labels || taking.Count > 0 ? "update" : "" }.Where(name => name.Length > 0)];
         if (game.Length > 0) code.Append($"import {{ {string.Join(", ", game)} }} from \"longshot/game\";\n");
         if (used.Items.Count > 0) code.Append("import { held } from \"longshot/items\";\n");
+        if (puts) code.Append("import items from \"longshot/items\";\n");
         code.Append("import log from \"longshot/log\";\n");
         if (own.Count > 0) code.Append("import { self } from \"longshot/mods\";\n");
         if (link) code.Append("import player from \"longshot/player\";\n");
@@ -915,13 +943,14 @@ public static class ScreenScript
         code.Append($"import {{ {string.Join(", ", pieces.Order(StringComparer.Ordinal))} }} from \"longshot/ui\";\nimport type {{ Mounted, {(ofTaken || numbers || turned ? "StyleRef, " : "")}UiElement }} from \"longshot/ui\";\n");
         if (plays) code.Append($"import {{ cutscenes }} from \"./{Cutscenes.Generated}\";\n");
         if (keeps) code.Append($"import {{ kept }} from \"./{KeptFlags.Generated}\";\n");
+        if (talks) code.Append($"import {{ talks }} from \"./{OwnTalks.Generated}\";\n");
         code.Append('\n');
 
         if (reads)
         {
             code.Append("// ---- what the screens show of the game, as it was last seen: a menu has no Link\n\n");
-            if (used.Values.Count > 0)
-                code.Append($"const seen = {{ {string.Join(", ", used.Values.Select(value => $"{value}: {(value == "clock" ? "\"0:00\"" : "0")}"))} }};\n");
+            if (seen.Count > 0)
+                code.Append($"const seen = {{ {string.Join(", ", seen.Select(value => $"{Quote(value)}: {(value == GameValues.Clock ? "\"0:00\"" : GameValues.Find(value)!.Number ? "0" : "\"\"")}"))} }};\n");
             if (used.Flags.Count > 0) code.Append($"const marks: Record<string, number> = {{ {string.Join(", ", used.Flags.Select(flag => $"{Quote(flag)}: 0"))} }};\n");
             if (used.Items.Count > 0) code.Append($"const bag: Record<string, number> = {{ {string.Join(", ", used.Items.Select(item => $"{Quote(item)}: 0"))} }};\n");
             if (used.Totals.Count > 0) code.Append($"const most: Record<string, number> = {{ {string.Join(", ", used.Totals.Select(item => $"{Quote(item)}: 0"))} }};\n");
@@ -929,19 +958,16 @@ public static class ScreenScript
             if (ofLink)
             {
                 code.Append("  const link = player.state();\n  if (link) {\n");
-                if (used.Values.Contains("hearts")) code.Append("    seen.hearts = (link.life ?? 0) / 4;\n");
-                if (used.Values.Contains("maxHearts")) code.Append("    seen.maxHearts = (link.maxLife ?? 0) / 4;\n");
-                if (used.Values.Contains("rupees")) code.Append("    seen.rupees = link.rupees ?? 0;\n");
-                if (used.Values.Contains("maxRupees")) code.Append("    seen.maxRupees = link.maxRupees ?? 0;\n");
+                foreach (string value in seen.Where(LinkCode.ContainsKey)) code.Append($"    seen[{Quote(value)}] = {LinkCode[value]};\n");
                 code.Append("  }\n");
             }
-            if (magic) code.Append("  if (flags.has(\"PlayerStatus.MP\")) seen.magic = flags.get(\"PlayerStatus.MP\");\n");
-            if (mostMagic) code.Append("  if (flags.has(\"PlayerStatus.MPMax\")) seen.maxMagic = flags.get(\"PlayerStatus.MPMax\");\n");
-            if (ofTime)
+            if (magic) code.Append("  if (flags.has(\"PlayerStatus.MP\")) seen[\"link:magic\"] = flags.get(\"PlayerStatus.MP\");\n");
+            if (mostMagic) code.Append("  if (flags.has(\"PlayerStatus.MPMax\")) seen[\"link:maxMagic\"] = flags.get(\"PlayerStatus.MPMax\");\n");
+            if (ofState)
             {
-                code.Append("  const hour = state().timeOfDay ?? 0;\n");
-                if (used.Values.Contains("timeOfDay")) code.Append("  seen.timeOfDay = Math.round(hour * 100) / 100;\n");
-                if (used.Values.Contains("clock")) code.Append("  seen.clock = `${Math.floor(hour)}:${`${Math.floor((hour % 1) * 60)}`.padStart(2, \"0\")}`;\n");
+                code.Append("  const now = state();\n");
+                if (seen.Contains("time:hour") || seen.Contains(GameValues.Clock)) code.Append("  const hour = now.timeOfDay ?? 0;\n");
+                foreach (string value in seen.Where(StateCode.ContainsKey)) code.Append($"  seen[{Quote(value)}] = {StateCode[value]};\n");
             }
             if (used.Flags.Count > 0)
                 code.Append(keeps
@@ -954,7 +980,10 @@ public static class ScreenScript
         }
         if (totals) code.Append(string.Join('\n', CarryLimits.Code(made))).Append('\n');
         if (prompts) code.Append("/** The game's own icons of the buttons, where this Longshot can show them. */\nconst ownIcons = has(\"ui.buttonPrompt.gameIcon\") ? { gameIcon: true } : {};\n\n");
-        if (used.Doing) code.Append(string.Join('\n', GameDoing.Code(plays))).Append('\n');
+        if (used.Doing) code.Append(string.Join('\n', GameDoing.Code(project.Plays))).Append('\n');
+        if (wears) code.Append(string.Join('\n', BlockValues.WornCode)).Append('\n');
+        if (puts) code.Append(string.Join('\n', BlockValues.PutOnCode)).Append('\n');
+        if (used.Names) code.Append(string.Join('\n', GameValues.NamesCode(waits: false))).Append('\n');
         if (body.Contains("partOf(", StringComparison.Ordinal))
             code.Append("/** How much of a bar is full, in hundredths. */\nfunction partOf(value: number, least: number, most: number): number {\n"
                 + "  return most > least ? Math.round(Math.min(1, Math.max(0, (value - least) / (most - least))) * 1000) / 10 : 0;\n}\n\n");
@@ -966,7 +995,7 @@ public static class ScreenScript
         if (frames) code.Append(FramesCode);
         if (turned) code.Append(TurnedCode);
         if (turning) code.Append(TurningCode);
-        if (labels) code.Append("type Who = ActorInfo[\"actor\"];\n\n");
+        if (labels) code.Append("type Who = ActorInfo[\"actor\"];\n/** What a label shows of who it is over. */\ntype Its = { file: string; health: number; maxHealth: number };\n\n");
         if (taking.Count > 0)
             code.Append("/** What a rule took from Link: its name in the game, how many, how many he has left, and how many he can carry. */\ntype Took = { what: string; taken: number; left: number; total: number };\n\n");
         if (ofTaken)
@@ -992,7 +1021,7 @@ public static class ScreenScript
         code.Append(labels ? Labels.Replace("/*LABELS*/\n", string.Concat(screens.Select((screen, i) => (screen, i)).Where(item => item.screen.Kind == OwnScreens.Label).Select(item =>
             $"  {{ screen: {Quote(item.screen.Name)}, file: {(Blocks.IsOwn(item.screen.Over, out string id) ? $"own({Quote(id)})" : Quote(item.screen.Over.Trim()))}, within: {Number(Math.Clamp(item.screen.Within, 1, 1000))}, on: {(item.screen.ByRule ? "false" : "true")},\n"
             + $"    there: () => {(item.screen.ThereWhile.Count < GameDoing.All.Count ? GameDoing.Test(item.screen.ThereWhile) : "true")},\n"
-            + $"    draw: (who, life, maxLife) => <Screen{item.i + 1} who={{who}} life={{life}} maxLife={{maxLife}} /> }},\n"))) : "");
+            + $"    draw: (who, actor) => <Screen{item.i + 1} who={{who}} actor={{actor}} /> }},\n"))) : "");
         if (taking.Count > 0)
             code.Append(Taking.Replace("/*TAKING*/\n", string.Concat(taking.Select(screen => $"  {{ screen: {Quote(screen.Name)}, stays: {Number(Math.Clamp(screen.Stays, 0.1, OwnScreens.LongestStay))}, there: () => {(screen.ThereWhile.Count < GameDoing.All.Count ? GameDoing.Test(screen.ThereWhile) : "true")} }},\n"))));
         code.Append(Outside.Replace("/*TOOK*/\n", taking.Count > 0 ? Took : NoTook).Replace("/*LABEL-SHOW*/\n", labels ? "    const label = labels.find((one) => one.screen === name);\n    if (label) { label.on = true; label.until = seconds > 0 ? seconds : null; return; }\n" : "")
@@ -1152,11 +1181,11 @@ public static class ScreenScript
     const string Labels = """
 
         // Labels: one for each actor in reach, as an actor is not there for long.
-        type Label = { screen: string; file: string; within: number; on: boolean; until?: number | null; there: () => boolean; draw: (who: Who, life: number, maxLife: number) => UiElement };
+        type Label = { screen: string; file: string; within: number; on: boolean; until?: number | null; there: () => boolean; draw: (who: Who, actor: Its) => UiElement };
         const labels: Label[] = [
         /*LABELS*/
         ];
-        const over = new Map<string, { root: Mounted; life: number; maxLife: number }>();
+        const over = new Map<string, { root: Mounted; actor: Its }>();
         const MOST = 64;
 
         update.on((frame) => {
@@ -1170,15 +1199,14 @@ public static class ScreenScript
             if (!label.on || !at || label.file === "" || !label.there()) continue;
             for (const a of list({ file: label.file, near: { position: at, within: label.within }, nearest: true, limit: 16 })) {
               if (a.life !== null && a.life <= 0) continue;
-              const key = `${label.screen}|${a.key}`, life = (a.life ?? 0) / 4, maxLife = (a.maxLife ?? 0) / 4, was = over.get(key);
+              const key = `${label.screen}|${a.key}`, actor = { file: a.file, health: a.life ?? 0, maxHealth: a.maxLife ?? 0 }, was = over.get(key);
               if (!was && over.size >= MOST) continue;
               now.add(key);
               try {
-                if (!was) over.set(key, { root: mount(label.draw(a.actor, life, maxLife), { surface: "world" }), life, maxLife });
-                else if (was.life !== life || was.maxLife !== maxLife) {
-                  was.root.update(label.draw(a.actor, life, maxLife));
-                  was.life = life;
-                  was.maxLife = maxLife;
+                if (!was) over.set(key, { root: mount(label.draw(a.actor, actor), { surface: "world" }), actor });
+                else if (was.actor.health !== actor.health || was.actor.maxHealth !== actor.maxHealth) {
+                  was.root.update(label.draw(a.actor, actor));
+                  was.actor = actor;
                 }
               } catch (error) { log.warn(`The label "${label.screen}" cannot be shown: ${error}`); label.on = false; }
             }

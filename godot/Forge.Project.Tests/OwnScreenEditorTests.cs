@@ -44,8 +44,8 @@ public sealed class OwnScreenEditorTests : IDisposable
         Assert.Equal((0.2, "ease-in"), (Math.Round(window.Exit!.Duration, 3), window.Exit.Easing));
         Assert.Equal([0f, 1f], window.Enter!.Opacity!);
         Assert.Equal([24f, 0f], OwnScreens.All(window).First(node => node.Name == "Middle").Enter!.Y!);
-        Assert.Equal("hearts", OwnScreens.All(screens["Purse"].Root).First(node => node.Name == "Hearts").Bar!.Shows);
-        Assert.Equal(("Snow_Seen", "state:menu"), (OwnScreens.All(screens["Purse"].Root).First(node => node.Name == "Clock").While, OwnScreens.All(screens["Purse"].Root).First(node => node.Name == "Clock").Unless));
+        Assert.Equal("link:hearts", OwnScreens.All(screens["Purse"].Root).First(node => node.Name == "Hearts").Bar!.Shows);
+        Assert.Equal(("flag:Snow_Seen", "state:menu"), (OwnScreens.All(screens["Purse"].Root).First(node => node.Name == "Clock").While, OwnScreens.All(screens["Purse"].Root).First(node => node.Name == "Clock").Unless));
         Assert.Equal([GameDoing.Play, GameDoing.Menu, GameDoing.Loading], screens["Purse"].There!);
         Assert.All(["Ask", "Notes", "Layout", "Tag"], name => Assert.Null(screens[name].There));
         // Half its width and 12 on, twice as large, and half as large again with all that from its corner; it comes from where it is without the 12.
@@ -68,7 +68,7 @@ public sealed class OwnScreenEditorTests : IDisposable
         string said = await GodotRun.Passes(Project, "--", "--export-longshot", mods, "--mod-id", "local/screens");
         Assert.Equal(kept, File.ReadAllText(OwnScreens.Path(Project)));
         string mod = Path.Combine(mods, "screens"), script = File.ReadAllText(Path.Combine(mod, "src", OwnScreens.Generated));
-        foreach (string part in new[] { "own(\"SnowFang\")", "seen.clock", "<World " }) Assert.Contains(part, script);
+        foreach (string part in new[] { "own(\"SnowFang\")", "seen[\"time:clock\"]", "<World " }) Assert.Contains(part, script);
         // (the game's icons are named and not in the mod)
         string picture = Path.Combine(mod, OwnScreens.PictureFile("res://shown.png"));
         Assert.Equal(OwnScreens.Turned(screens.Values).Select(item => item.File).Append(OwnScreens.PictureFile("res://shown.png")).Order(StringComparer.Ordinal),
@@ -153,12 +153,12 @@ public sealed class OwnScreenEditorTests : IDisposable
         // Every window says what it hears: the keys the game's A and B are on do nothing in one.
         Assert.All(made.Where(screen => screen.Kind == OwnScreens.Window), screen => Assert.Equal(["confirm", "back"], OwnScreens.All(screen.Root).Select(node => node.Prompt).OfType<string>().TakeLast(2)));
         // (the sample that stands for a value in Godot is not what the game shows)
-        Assert.Contains(made, screen => OwnScreens.All(screen.Root).Any(node => node.Text?.Text == "{rupees}"));
+        Assert.Contains(made, screen => OwnScreens.All(screen.Root).Any(node => node.Text?.Text == "{link:rupees}"));
         // What was taken: how many he has in the game's letters, and of how many only where something limits it.
         var taken = OwnScreens.All(made.Single(screen => screen.ByTaking).Root).ToList();
-        Assert.Equal([("-{taken}", GameFonts.Number), ("{left}", GameFonts.Number), ("/", GameFonts.Number), ("{total}", GameFonts.Number)], taken.Where(node => node.Text is not null).Select(node => (node.Text!.Text, node.Text.Numbers ?? "")));
-        Assert.Equal("total > 0", Assert.Single(taken, node => node.While is not null).While);
-        Assert.Contains(made, screen => OwnScreens.All(screen.Root).Any(node => node.Text is { Text: "{item:Item_Bomb}", Numbers: GameFonts.NumberDeco }));
+        Assert.Equal([("-{item:taken}", GameFonts.Number), ("{item:left}", GameFonts.Number), ("/", GameFonts.Number), ("{item:total}", GameFonts.Number)], taken.Where(node => node.Text is not null).Select(node => (node.Text!.Text, node.Text.Numbers ?? "")));
+        Assert.Equal("item:total > 0", Assert.Single(taken, node => node.While is not null).While);
+        Assert.Contains(made, screen => OwnScreens.All(screen.Root).Any(node => node.Text is { Text: "{item:Item_Bomb:count}", Numbers: GameFonts.NumberDeco }));
 
         if (Environment.GetEnvironmentVariable("LONGSHOT_BUILDER") is not { Length: > 0 }) return;
         var names = made.Where(screen => screen.Kind is OwnScreens.Hud or OwnScreens.Window).Select(screen => screen.Name).ToList();
@@ -215,7 +215,7 @@ public sealed class OwnScreenEditorTests : IDisposable
         OwnItems.Set(Project, "MoonDisc", OwnItems.From, SyntheticItems.Disc);
         foreach (string name in new[] { "Open", "Closed" })
         {
-            ScreenBlocksPanelTests.Write(Project, name, OwnScreens.Hud, ScreenBlocksPanelTests.Shows(name, "hud", "{item:MoonDisc} of {item:MoonDiscs}", more: "metadata/_screen_while = \"item:MoonDisc\""));
+            ScreenBlocksPanelTests.Write(Project, name, OwnScreens.Hud, ScreenBlocksPanelTests.Shows(name, "hud", "{item:MoonDisc:count} of {item:MoonDiscs:count}", more: "metadata/_screen_while = \"item:MoonDisc:count\""));
             ScreenBlocksPanelTests.Write(Project, name + "Tag", OwnScreens.Label, ScreenBlocksPanelTests.Shows(name + "Tag", "label", "The pale one", over: "metadata/_screen_over = \":SnowFang\""));
             var tag = OwnScreens.Read(Project).Single(screen => screen.Name == name + "Tag");
             OwnScreens.Put(Project, tag.Scene, tag with { Over = ":SnowFang" });
@@ -234,7 +234,7 @@ public sealed class OwnScreenEditorTests : IDisposable
         foreach (string name in new[] { "Open", "Closed" })
         {
             var words = OwnScreens.All(screens[name].Root).Single(node => node.Class == "Label");
-            Assert.Equal(("{item:SunDisc} of {item:MoonDiscs}", "item:SunDisc", ":DarkFang"), (words.Text!.Text, words.While, screens[name + "Tag"].Over));
+            Assert.Equal(("{item:SunDisc:count} of {item:MoonDiscs:count}", "item:SunDisc:count", ":DarkFang"), (words.Text!.Text, words.While, screens[name + "Tag"].Over));
         }
         var rule = Assert.Single(Blocks.Read(Project).Rows);
         Assert.Equal(("Duel", "Closed"), (rule.When.Arg, rule.Then[0].Name));
@@ -586,20 +586,20 @@ public sealed class OwnScreenEditorTests : IDisposable
         	same(value("Screen", "shown"), "From the start", "the row after an undo")
         	await select(named("Clock"))
         	expect("a node of a screen has what the screen is", section("Screen") == null)
-        	await edit("In the game", "while", "Snow_Seen")
-        	same(named("Clock").get_meta("_screen_while", ""), "Snow_Seen", "what it waits for")
+        	await edit("In the game", "while", "flag:Snow_Seen")
+        	same(named("Clock").get_meta("_screen_while", ""), "flag:Snow_Seen", "what it waits for")
         	await edit("In the game", "while", "item:")
-        	expect("a value of nothing is kept", value("In the game", "while") == "Snow_Seen" and noted("In the game", "no value"))
+        	expect("a value of nothing is kept", value("In the game", "while") == "flag:Snow_Seen" and noted("In the game", "no value"))
         	await edit("In the game", "unless", "state:menu")
         	same(named("Clock").get_meta("_screen_unless", ""), "state:menu", "what it goes for")
         	await edit("In the game", "unless", "state:nothing")
         	same(value("In the game", "unless"), "state:menu", "what it goes for, after one that is not there")
-        	named("Clock").text = "Time {clock} {nothing}"
+        	named("Clock").text = "Time {time:clock} {nothing}"
         	await select(named("Hearts"))
-        	same(value("In the game", "shows"), "hearts", "what the bar shows")
+        	same(value("In the game", "shows"), "link:hearts", "what the bar shows")
         	await select(named("Clock"))
         	expect("nothing says that there is no such value", noted("In the game", "{nothing}"))
-        	named("Clock").text = "Time {clock}"
+        	named("Clock").text = "Time {time:clock}"
         	await save()
 
         	# A window.
@@ -838,8 +838,8 @@ public sealed class OwnScreenEditorTests : IDisposable
         	var was = value("In the game", "shows")
         	await edit("In the game", "shows", "nothing {of_that_name}")
         	same(value("In the game", "shows"), was, "a value that there is not")
-        	await edit("In the game", "shows", "x{rupees}")
-        	same(value("In the game", "shows"), "x{rupees}", "a text with a value")
+        	await edit("In the game", "shows", "x{link:rupees}")
+        	same(value("In the game", "shows"), "x{link:rupees}", "a text with a value")
         	expect("nothing says what is only seen here", noted("In the game", "is only what you see here"))
         	await edit("In the game", "button", "confirm (A)")
         	same(count.get_meta("_screen_button", ""), "confirm", "the button it shows")
@@ -875,9 +875,9 @@ public sealed class OwnScreenEditorTests : IDisposable
         	await settled()
         	for name in ["Open", "Closed"]:
         		var text = text_of("res://ui/%s.tscn" % name)
-        		expect("%s does not follow the item: %s" % [name, text], "{item:SunDisc} of {item:MoonDiscs}" in text and "\"item:SunDisc\"" in text)
+        		expect("%s does not follow the item: %s" % [name, text], "{item:SunDisc:count} of {item:MoonDiscs:count}" in text and "\"item:SunDisc:count\"" in text)
         	root = EditorInterface.get_edited_scene_root()
-        	same(root.get_child(0).text, "{item:SunDisc} of {item:MoonDiscs}", "what the open scene shows")
+        	same(root.get_child(0).text, "{item:SunDisc:count} of {item:MoonDiscs:count}", "what the open scene shows")
         	expect("the change before it is lost", root.get_child(0).tooltip_text == "Typed before" and "Typed before" in text_of("res://ui/Open.tscn"))
 
         	# An actor, with one of the labels over it open.

@@ -33,9 +33,9 @@ public sealed record BlockTrigger(string Kind, string Arg, string? Step = null, 
 public sealed record ValueCondition(string Op, string Value);
 
 /// <summary>
-/// A condition read when the rule runs: a test, or a group of conditions. A test is <c>Subject</c> (<c>flag</c> with
-/// <c>Arg</c> the flag, <c>map</c>, <c>age</c>, <c>hearts</c>, <c>max-hearts</c>, <c>rupees</c>, <c>magic</c>, or <c>item</c> with
-/// <c>Arg</c> the item: how many Link holds, or <c>quest</c> with <c>Arg</c> the quest, <c>Op</c> one of <see cref="QuestBlocks.Asks"/>
+/// A condition read when the rule runs: a test, or a group of conditions. A test is <c>Subject</c> (a value of
+/// <see cref="BlockValues"/> or of the rule's event, <see cref="EventField"/>: <c>link:hearts</c>, <c>map:file</c>, <c>hit:amount</c>; <c>flag</c> with
+/// <c>Arg</c> the flag, <c>item:count</c> with <c>Arg</c> the item: how many Link holds, <c>quest</c> with <c>Arg</c> the quest, <c>Op</c> one of <see cref="QuestBlocks.Asks"/>
 /// and <c>Value</c> the step, or <c>defeated</c> with <c>Arg</c> the actors, with commas, and <c>Op</c> <c>all</c>, <c>any</c>, <c>notAll</c> or <c>none</c>) compared by <c>Op</c> (<c>eq</c>, <c>ne</c>, <c>gt</c>, <c>ge</c>, <c>lt</c>,
 /// <c>le</c>, and for a flag <c>true</c> / <c>false</c>) with <c>Value</c>. A group has <c>Group</c> <c>any</c> (or) or
 /// <c>all</c> (and) and its <c>Items</c>. Format 3 had only flag tests (<c>{ flag, op, value }</c>); they are read as these.

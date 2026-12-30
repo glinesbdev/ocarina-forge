@@ -12,16 +12,16 @@ public sealed record InputUse(string Kind, string Of = "")
 /// A function's inputs: names on its card that its boxes use as <c>{amount}</c>, whole in a box or anywhere in a log line, and
 /// that each <c>run</c> action gives a value. A fixed value (or, in a function, one of its own inputs passed on) is checked here,
 /// at every place the function uses it, as if it had been typed there. A live one, what the rule's event brought or a value of
-/// the game read then (<c>{amount}</c>, <c>{hearts}</c>: a log line's holes), is checked for what it is, a number or the name
+/// the game read then (<c>{hit:amount}</c>, <c>{link:hearts}</c>: a text's values), is checked for what it is, a number or the name
 /// of what the function needs, and the generated helpers keep its size in bounds when they run.
 /// </summary>
 public static partial class Blocks
 {
     public const int MostInputs = 6;
     static readonly Regex InputName = new(@"^[A-Za-z][A-Za-z0-9_]{0,23}$", RegexOptions.Compiled);
-    static readonly Regex InputHole = new(@"^\{(\w+)\}$", RegexOptions.Compiled);
+    static readonly Regex InputHole = new($"^(?:{GameValues.InBraces})$", RegexOptions.Compiled);
 
-    /// <summary>The name in a box that holds an input and nothing else (<c>{amount}</c>); null for any other text.</summary>
+    /// <summary>The name in a box that holds an input (<c>{amount}</c>) or a value (<c>{hit:amount}</c>) and nothing else; null for any other text.</summary>
     public static string? InputOf(string? text) => InputHole.Match((text ?? "").Trim()) is { Success: true } found ? found.Groups[1].Value : null;
 
     /// <summary>An input's name as the code has it; two that differ only in the first letter's capital are one.</summary>
@@ -59,15 +59,17 @@ public static partial class Blocks
         BlockCondition Test(BlockCondition item)
         {
             if (item.IsGroup) return item with { Items = [.. item.Children.Select(Test)] };
-            string arg = item.Subject is "flag" or "item" or "world" or "quest" or "screen" ? change(item.Arg, new InputUse(item.Subject))
-                : item.Subject == "item-most" ? change(item.Arg, new InputUse("item")) : item.Arg;
+            string arg = item.Subject is "flag" or "world" or "quest" or "screen" ? change(item.Arg, new InputUse(item.Subject))
+                : item.Subject is "item:count" or "item:total" ? change(item.Arg, new InputUse("item")) : item.Arg;
             if (item.Subject == "defeated") return item with { Arg = EachName(item.Arg, name => change(name, new InputUse("actor", Several))) };
-            if (item.Subject is "map" or "age" or "doing" or "cutscene" or "area") return item with { Value = change(item.Value, new InputUse(item.Subject)) };
-            if (item.Subject is "event.source" or "event.owner") return item with { Value = change(item.Value, new InputUse("actor")) };
-            if (item.Subject is "talk" or "event.talk") return item with { Value = change(item.Value, new InputUse("talk", item.Subject == "talk" ? "open" : "")) };
-            if (item.Subject == "event.screen") return item with { Value = change(item.Value, new InputUse("screen")) };
-            if (BlockValues.SlotOf(item.Subject) is not null) return item with { Value = change(item.Value, new InputUse("worn", item.Subject)) };
-            return item with { Arg = arg, Value = NeedsNumber(item.Op) ? change(item.Value, item.Subject is "hearts" or "max-hearts" ? hearts : number) : item.Value };
+            InputUse? name = item.Subject switch
+            {
+                "map:file" => new("map"), "link:age" => new("age"), "game:doing" => new("doing"), "cutscene:playing" => new("cutscene"), "area" => new("area"),
+                "hit:source" or "hit:owner" => new("actor"), "talk:open" => new("talk", "open"), "talk:name" => new("talk"), "screen:name" => new("screen"),
+                _ => BlockValues.SlotOf(item.Subject) is null ? null : new("worn", BlockValues.ShortOf(item.Subject)),
+            };
+            if (name is not null) return item with { Value = change(item.Value, name) };
+            return item with { Arg = arg, Value = NeedsNumber(item.Op) ? change(item.Value, item.Subject is "link:hearts" or "link:maxHearts" ? hearts : number) : item.Value };
         }
 
         BlockAction Action(BlockAction action) => action.Kind switch
@@ -113,8 +115,11 @@ public static partial class Blocks
         BlockRow Row(BlockRow row)
         {
             // ("the conversation open is none" is that none is open, whatever a conversation is called)
+            // (an item stands in values too: {item:Potion:count})
+            string InValues(string text) => kind != "item" ? text : names.Aggregate(text, (kept, name) => IsOwn(name.Key, out string from) && IsOwn(name.Value, out string to) ? GameValues.WithItem(kept, from, to) : kept);
             var made = MapBoxes(row, (text, use) => use.Kind == kind && !(use.Of == "open" && text.Trim() == BlockValues.NoEquipment)
-                || (use.Kind == "passed" && IsOne(use.Of.Split('\n')[0], use.Of.Split('\n')[1])) ? New(text) : text);
+                || (use.Kind == "passed" && IsOne(use.Of.Split('\n')[0], use.Of.Split('\n')[1])) ? New(text) : InValues(text));
+            made = made with { Then = [.. made.Then.Select(action => HasText(action) ? action with { Text = InValues(action.Text) } : action)] };
             if (BlockEvents.Of(row.When.Kind) is { } when && when.Arg == kind) made = made with { When = row.When with { Arg = when.TakesList ? EachName(row.When.Arg, New) : New(row.When.Arg) } };
             if (row.When.Kind == "function" && row.Inputs is { } inputs)
                 made = made with { Inputs = [.. inputs.Select(input => !IsOne(row.When.Arg, input.Name) ? input : input with { Value = IsList(input) ? EachName(input.Value, New) : New(input.Value) })] };
@@ -244,7 +249,6 @@ public static partial class Blocks
                 string name = input.Name.Trim();
                 if (name.Length == 0) problems.Add("Name the input, or take it away.");
                 else if (!InputName.IsMatch(name)) problems.Add($"An input's name starts with a letter and has letters, digits and _ only, not {name}.");
-                else if (BlockValues.Holes.Contains(name)) problems.Add($"{{{name}}} is read from the game already: give the input another name, such as new{char.ToUpperInvariant(name[0])}{name[1..]}.");
                 else if (!seen.Add(InputId(name))) problems.Add($"Two inputs are called {name}.");
                 if (input.Value.Contains('{') || input.Value.Contains('}')) problems.Add($"What {name} is when a rule leaves it empty is a value itself, with no {{ }}.");
                 else if (ListProblem(input) is { } unlike) problems.Add(unlike);
@@ -259,13 +263,14 @@ public static partial class Blocks
             if (InputOf(text) is not { } name || (function && FindInput(row, name) is not null)) return text;
             // (what a function is given can be what the event brought, or what the game has then)
             if (use.Kind != "passed") { if (!unknown.Contains(name)) unknown.Add(name); }
-            else if (!AllHolesOf(row.When.Kind).Contains(name) && !given.Contains(name)) given.Add(name);
+            else if (!Knows(row.When.Kind, name) && !given.Contains(name)) given.Add(name);
             return text;
         });
         foreach (string name in given)
-            problems.Add($"{{{name}}} is not known here: give {string.Join(", ", row.AllInputs.Select(input => input.Name.Trim()).Concat(AllHolesOf(row.When.Kind)).Select(item => "{" + item + "}"))}, or a value itself.");
+            problems.Add($"{{{name}}} is not known here: give {KnownWords(row)}, or write what it is.");
         foreach (string name in unknown)
-            problems.Add(function ? $"{{{name}}} is no input of this function: add it with Add an input."
+            problems.Add(function && name.Contains(':') ? $"{{{name}}} in a box of a function is none of its inputs: add one with Add an input, and give it {{{name}}} where a rule runs the function."
+                : function ? $"{{{name}}} is no input of this function: add it with Add an input."
                 : $"{{{name}}} in a box is for a function's inputs: a rule has none, so write the value itself, or give it to a function that takes it.");
         return problems;
     }
@@ -350,33 +355,32 @@ public static partial class Blocks
 
     /// <summary>Whether a value given to an input is a hole read when the rule runs, and not an input of the function that gives it.</summary>
     static bool IsLive(string value, BlockRow row) =>
-        InputOf(value) is { } name && FindInput(row, name) is null && AllHolesOf(row.When.Kind).Contains(name);
+        InputOf(value) is { } name && FindInput(row, name) is null && Knows(row.When.Kind, name);
 
     /// <summary>The live values a row gives the functions it runs, each once.</summary>
     static List<string> LiveIn(BlockRow row) =>
         [.. row.Then.Where(action => action.Kind == "run").SelectMany(action => action.Inputs?.Values ?? Enumerable.Empty<string>())
             .SelectMany(NamesOf).Where(value => IsLive(value, row)).Select(value => InputOf(value)!).Distinct()];
 
-    static EventField? EventHole(string kind, string hole) => BlockEvents.For(kind).Fields.FirstOrDefault(field => field.Hole == hole);
+    static EventField? EventHole(string kind, string hole) => BlockEvents.For(kind).Fields.FirstOrDefault(field => field.Name == hole);
 
-    static bool LiveNumber(string kind, string hole) => EventHole(kind, hole)?.Number ?? hole is "hearts" or "maxHearts" or "rupees" or "maxRupees" or "magic" or "maxMagic" or "timeOfDay";
+    static bool LiveNumber(string kind, string hole) => EventHole(kind, hole)?.Number ?? GameValues.Find(hole)?.Number ?? false;
 
     /// <summary>Whether a live number counts life points, 4 to one of Link's hearts.</summary>
-    static bool LifePoints(string kind, string hole) => EventHole(kind, hole) is not null && hole is "amount" or "life";
+    static bool LifePoints(string hole) => hole is "hit:amount" or "actor:health" or "actor:maxHealth" or "link:health" or "link:maxHealth";
 
-    /// <summary>What a live name can be used as. The rest (whose hit, what it was hit with, an actor's key) are words for a log line only.</summary>
+    /// <summary>What a live name can be used as. The rest (whose hit, what it was hit with, a name as the game shows it) are words for a text only.</summary>
     static bool Names(string hole, InputUse use) => hole switch
     {
-        "item" or "now" or "was" or "blocker" => use.Kind is "item" or "worn",
-        "sword" or "shield" or "tunic" or "mask" or "boots" => use.Kind == "item" || use == new InputUse("worn", hole),
-        "file" or "source" or "owner" => use.Kind == "actor",
-        "map" or "from" => use.Kind == "map",
-        "area" => use.Kind == "area",
-        "flag" or "age" or "cutscene" or "talk" or "quest" or "screen" => use.Kind == hole,
-        "doing" or "doingBefore" => use.Kind == "doing",
-        "playing" => use.Kind == "cutscene",
-        "talking" => use.Kind == "talk",
-        _ => false,
+        "item:file" or "equipment:now" or "equipment:was" or "hit:blocker" => use.Kind is "item" or "worn",
+        "actor:file" or "hit:source" or "hit:owner" => use.Kind == "actor",
+        "map:file" or "map:from" => use.Kind == "map",
+        "area:name" or "flag:name" or "quest:name" or "screen:name" => use.Kind == hole.Split(':')[0],
+        "link:age" => use.Kind == "age",
+        "game:doing" or "game:before" => use.Kind == "doing",
+        "cutscene:name" or "cutscene:playing" => use.Kind == "cutscene",
+        "talk:name" or "talk:open" => use.Kind == "talk",
+        _ => BlockValues.SlotOf(hole) is not null && (use.Kind == "item" || use == new InputUse("worn", BlockValues.ShortOf(hole))),
     };
 
     /// <summary>Why a live value cannot be what a function uses an input for; null when it can.</summary>
@@ -386,7 +390,7 @@ public static partial class Blocks
         if (uses.FirstOrDefault(use => use.Number != number) is { } other)
             return number ? $"{{{hole}}} is a number, and {input} is used as {UseWords(other)}." : $"{{{hole}}} is a name, and {input} is a number.";
         if (!number && uses.FirstOrDefault(use => !Names(hole, use)) is { } unlike) return $"{{{hole}}} is not {UseWords(unlike)}.";
-        if (LifePoints(kind, hole) && uses.Any(use => use.Of == "hearts") && uses.Any(use => use.Of != "hearts"))
+        if (LifePoints(hole) && uses.Any(use => use.Of == "hearts") && uses.Any(use => use.Of != "hearts"))
             return $"{{{hole}}} counts life points, 4 to a heart, and {input} is used both for hearts and for another number: make it two inputs.";
         return null;
     }
@@ -404,15 +408,24 @@ public static partial class Blocks
 
     static string LiveWords(string kind, string hole, IReadOnlyList<InputUse> uses)
     {
-        if (EventHole(kind, hole) is not { } field) return (BlockValues.All.First(value => value.Hole == hole).Words) + " then";
-        string words = field.Words.Length > 0 ? field.Words : hole switch
-        {
-            "value" => "the flag's new value", "previous" => "the flag's value before", "flag" => "the flag", "map" => "the map",
-            "from" => "the map Link came from", "item" => "the item", "count" => "how many", "file" => "the actor's file", "key" => "the actor's key", "cutscene" => kind switch { "cutscene" => "the cutscene that ended", "talk-ends" => "the cutscene that follows", _ => "the cutscene" }, "area" => "the area",
-            "quest" => "the quest", "seconds" => "the seconds played", "time" => "the time of day", "save" => "the save's number", _ => hole,
-        };
-        return !LifePoints(kind, hole) ? words : words + (uses.Any(use => use.Of == "hearts") ? ", in hearts" : ", in life points");
+        if (EventHole(kind, hole) is not { } field) return GameValues.Find(hole)!.Words + (LifePoints(hole) && uses.Any(use => use.Of == "hearts") ? ", in hearts" : "") + " then";
+        string words = FieldWords(kind, field);
+        return !LifePoints(hole) ? words : words + (uses.Any(use => use.Of == "hearts") ? ", in hearts" : ", in life points");
     }
+
+    /// <summary>What a trigger brings, in words for a list: those of its condition, else its own.</summary>
+    public static string FieldWords(string kind, EventField field) => field.Words.Length > 0 ? field.Words : field.Name switch
+    {
+        "flag:value" => "the flag's new value", "flag:previous" => "the flag's value before", "flag:name" => "the flag", "map:file" => "the map, by the game's own name",
+        "map:name" => "the map, as the game shows its name", "map:from" => "the map Link came from, by the game's own name", "map:from:name" => "the map Link came from, as the game shows its name",
+        "item:file" => "the item, by the game's own name", "item:name" => "the item, as the game shows its name", "item:got" => "how many he got",
+        "actor:name" => "the actor, as the game shows its name", "actor:file" => "the actor's file", "actor:key" => "the actor's key",
+        "hit:source:name" => "what hit, as the game shows its name", "hit:owner:name" => "who dealt it, as the game shows its name",
+        "equipment:now:name" => "what he wears there now, as the game shows its name", "equipment:was:name" => "what he wore there before, as the game shows its name",
+        "cutscene:name" => kind switch { "cutscene" => "the cutscene that ended", "talk-ends" => "the cutscene that follows", _ => "the cutscene" }, "area:name" => "the area",
+        "quest:name" => "the quest", "quest:step" => "the step it got to", "quest:previous" => "the step before", "timer:seconds" => "the seconds played", "time:hour" => "the time of day",
+        "save:number" => "the save's number", "game:doing" => "what the game is doing now", _ => field.Name,
+    };
 
     /// <summary>
     /// The code that reads a live value where the rule runs. Life points given for hearts are made hearts, and a name the event
@@ -420,10 +433,9 @@ public static partial class Blocks
     /// </summary>
     static string LiveCode(string kind, string hole, IReadOnlyList<InputUse> uses, string flag)
     {
-        if (EventHole(kind, hole) is not { } field) return BlockValues.HoleCode(hole);
-        if (kind == "flag" && hole == "flag") return Quote(flag);
-        if (LifePoints(kind, hole) && uses.Any(use => use.Of == "hearts")) return field.Code + " / 4";
-        return hole is "from" or "source" or "owner" or "kind" or "with" ? $"{field.Code} ?? \"none\"" : field.Code;
+        string code = ValueCode(kind, hole, flag)!;
+        if (LifePoints(hole) && uses.Any(use => use.Of == "hearts")) return code + " / 4";
+        return hole is "map:from" or "hit:source" or "hit:owner" or "hit:kind" or "hit:with" ? $"{code} ?? \"none\"" : code;
     }
 
     // ---- the code ----
@@ -483,7 +495,7 @@ public static partial class Blocks
             return boxes with
             {
                 Then = [.. boxes.Then.Select(action => !HasText(action) ? action
-                    : action with { Text = Regex.Replace(action.Text, @"\{(\w+)\}", hole => InputId(hole.Groups[1].Value) == id ? "{" + to + "}" : hole.Value) })],
+                    : action with { Text = GameValues.InBraces.Replace(action.Text, hole => InputId(hole.Groups[1].Value) == id ? "{" + to + "}" : hole.Value) })],
             };
         }
         return ([.. rows.Select((row, i) => i == at ? Own(row) : row).Select(row => row with { Then = [.. row.Then.Select(Given)] })],

@@ -24,7 +24,7 @@ public static partial class Blocks
         "when", "listen", "read", "stat", "magic", "worn", "putOnNow", "ready", "onlyWhile", "held", "mostOf", "setFlag", "giveItem", "takeItem", "putOn", "giveAndPutOn",
         "takeOff", "near", "at", "spawnAt", "actorsByKey", "actorsNear", "changeActors", "showActors", "setWorld", "giveRupees",
         "changeLink", "wait", "afterPlay", "everyPlay", "whenLoaded", "clock", "atTime", "reaches", "worldIs", "naviSays", "playSound", "stopSound", "showMessage",
-        "goTo", "own", "startTalk", "defeated", "allDefeated", "doing", "goesTo",
+        "goTo", "own", "startTalk", "defeated", "allDefeated", "doing", "goesTo", "clockText", "nameOf", "withNames",
     ];
 
     /// <summary>What a script imports from Longshot: the name, how its use reads in the code, and the module (a default export has no braces).</summary>
@@ -42,6 +42,7 @@ public static partial class Blocks
         ("talks", @"talks\.", "./" + OwnTalks.Generated, false), ("quests", @"quests\.", "./" + OwnQuests.Generated, false),
         ("screens", @"screens\.", "./" + OwnScreens.Generated, false),
         ("areas", @"areas\.", "./" + TriggerAreas.Generated, false), ("kept", @"kept\.", "./" + KeptFlags.Generated, false),
+        ("read as texts", @"texts\.", "longshot/content", false),
         ("damageDealt", @"damageDealt\.", "longshot/rules", false), ("damageTaken", @"damageTaken\.", "longshot/rules", false),
     ];
 

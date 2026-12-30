@@ -36,7 +36,7 @@ internal static class ScreenTemplates
         new(OwnScreens.Hud, "enemy", "What Navi tells of an enemy", $"The name, where it lives and what helps against it, at the right. {ByARule}", Enemy, true),
         new(OwnScreens.Hud, "words", "Words without a box", $"What is said in a scene, at the bottom. {ByARule}", Said, true),
 
-        new(OwnScreens.Window, "talk", "A conversation with answers", "The box, who speaks, and two answers, which close it.", () => Talk(GameLook.TalkBox, "A traveller", "You have {rupees} rupees with you.\nWill you give me one of them?", "Yes", "No")),
+        new(OwnScreens.Window, "talk", "A conversation with answers", "The box, who speaks, and two answers, which close it.", () => Talk(GameLook.TalkBox, "A traveller", "You have {link:rupees} rupees with you.\nWill you give me one of them?", "Yes", "No")),
         new(OwnScreens.Window, "navi", "Navi speaks", "The box with Navi's light, and an answer that closes it.", () => Talk(GameLook.NaviBox, null, "Look over there!\nSomething is behind that door.", "I see")),
         new(OwnScreens.Window, "sign", "A signboard", "The board, and an answer that closes it.", () => Talk(GameLook.Signboard, null, "Straight on: the old mill.\nMind the bridge.", "Done")),
         new(OwnScreens.Window, "question", "A question of the game", "The question in the middle of the screen, and two buttons, which close it.", Question),
@@ -95,7 +95,7 @@ internal static class ScreenTemplates
     /// <summary>How many Link has of an item, at the right of a width of its own.</summary>
     static Label Counted(string item, float width)
     {
-        var number = Shown($"item:{item}", "12", GameLook.CountText, HorizontalAlignment.Right);
+        var number = Shown(GameValues.Count(item), "12", GameLook.CountText, HorizontalAlignment.Right);
         number.CustomMinimumSize = new Vector2(width, 0);
         return number;
     }
@@ -205,9 +205,9 @@ internal static class ScreenTemplates
         {
             icon.SetMeta(ScreenMeta.Taken, true);
             root.SetMeta(ScreenMeta.ByTaking, true);
-            At(In(notice, "Taken", Shown("-{taken}", "-5", GameLook.LessText)), 0.5f, 0.5f, 17, -14, 0);
+            At(In(notice, "Taken", Shown("-{item:taken}", "-5", GameLook.LessText)), 0.5f, 0.5f, 17, -14, 0);
         }
-        string has = taken ? "left" : $"item:{item}", most = taken ? "total" : $"total:{item}";
+        string has = taken ? "item:left" : GameValues.Count(item), most = taken ? "item:total" : GameValues.Total(item);
         var counts = At(Row(notice, 2, "Counts"), 0.5f, 0.5f, 16, 17, 0);
         In(counts, "Count", Shown(has, taken ? "45" : "12"));
         // (nothing limits how many he has of most things)
@@ -231,7 +231,7 @@ internal static class ScreenTemplates
         var plate = At(In(root, "Plate", Box(GameLook.NumberPlate)), 1, 0, 0, 214, 1);
         var row = Row(plate, 8);
         In(row, "Picture", Icon("Obj_Rupee_Green", 34));
-        In(row, "Number", Shown("rupees", "50")).CustomMinimumSize = new Vector2(64, 0);
+        In(row, "Number", Shown("link:rupees", "50")).CustomMinimumSize = new Vector2(64, 0);
         return root;
     }
 
@@ -251,13 +251,13 @@ internal static class ScreenTemplates
                 TextureUnder = under ?? GameLook.Drawing("diamond"), TextureProgress = heart ?? GameLook.Drawing("diamond"), TextureOver = over, TintUnder = new Color(0, 0, 0, 0.55f),
                 TintProgress = heart is null ? GameLook.Red : Colors.White,
             });
-            one.SetMeta(ScreenMeta.Shows, "hearts");
+            one.SetMeta(ScreenMeta.Shows, "link:hearts");
             // (Link starts with three)
-            if (i > 3) one.SetMeta(ScreenMeta.While, $"maxHearts >= {i}");
+            if (i > 3) one.SetMeta(ScreenMeta.While, $"link:maxHearts >= {i}");
         }
         var magic = In(rows, "Magic", Styled(new ProgressBar { CustomMinimumSize = new Vector2(256, 11), ShowPercentage = false, Value = 70, SizeFlagsHorizontal = Control.SizeFlags.ShrinkBegin }, GameLook.MagicBar));
-        magic.SetMeta(ScreenMeta.Shows, "magic");
-        magic.SetMeta(ScreenMeta.While, "maxMagic");
+        magic.SetMeta(ScreenMeta.Shows, "link:magic");
+        magic.SetMeta(ScreenMeta.While, "link:maxMagic");
         return root;
     }
 
@@ -342,7 +342,7 @@ internal static class ScreenTemplates
         var row = Row(At(In(root, "Bar", Box(GameLook.TimerBar)), 0.5f, 0, 0, 59), 18, middle: true);
         var orange = new Color("ffd08a");
         In(row, "Left", Mark("DemoNicknameDeco_02", 22, 22, orange));
-        In(row, "Time", Shown("clock", "12:00", side: HorizontalAlignment.Center)).CustomMinimumSize = new Vector2(110, 0);
+        In(row, "Time", Shown("time:clock", "12:00", side: HorizontalAlignment.Center)).CustomMinimumSize = new Vector2(110, 0);
         In(row, "Right", Mark("DemoNicknameDeco_02", 22, 22, orange));
         return root;
     }
@@ -438,7 +438,7 @@ internal static class ScreenTemplates
         In(price, "Rupee", Mark("ShopPriceIcon_00", 18, 26, GameLook.Ink));
         In(price, "Price", Text("30", GameLook.NumberText));
         In(rows, "Line", Styled(new HSeparator(), GameLook.KnotLine));
-        In(rows, "Words", Wrapped(Middle("Bombs that go off a while after they are lit. You have {rupees} rupees."), 560));
+        In(rows, "Words", Wrapped(Middle("Bombs that go off a while after they are lit. You have {link:rupees} rupees."), 560));
         Answers(root, 444, 231, "Buy", "Not now");
         Keys(root);
         ScreenExamples.Moves(root, null, Vector2.Zero, 0.2f);
@@ -512,7 +512,7 @@ internal static class ScreenTemplates
         var entries = Listed(columns, 390, 6);
         foreach (string quest in new[] { "The key to the mill", "A song for the evening", "Three lanterns" })
             In(entries, quest, Styled(new Button { Text = quest, Alignment = HorizontalAlignment.Left, CustomMinimumSize = new Vector2(0, 62) }, GameLook.ListRow));
-        var card = Card(columns, "The key to the mill", "The miller had a key, and now it is gone.\nLink has {hearts} of {maxHearts} hearts to look for it with.");
+        var card = Card(columns, "The key to the mill", "The miller had a key, and now it is gone.\nLink has {link:hearts} of {link:maxHearts} hearts to look for it with.");
         In(card, "Room", new Control { SizeFlagsVertical = Control.SizeFlags.ExpandFill, MouseFilter = Control.MouseFilterEnum.Ignore });
         var next = Row(In(card, "Next", Box(GameLook.ObjectiveBox)), 12);
         In(next, "Dot", Mark("ChallengeIndexDot_01", 20, 20, GameLook.Red)).SizeFlagsVertical = Control.SizeFlags.ShrinkBegin;
@@ -534,11 +534,11 @@ internal static class ScreenTemplates
             var square = In(grid, item, Styled(new Button { CustomMinimumSize = new Vector2(104, 104), TooltipText = item }, GameLook.ItemSquare));
             // (one he has not got leaves its square empty)
             var icon = At(In(square, "Icon", Icon(item, 0)), 0.5f, 0.5f, 0, 0, width: 70, height: 70);
-            icon.SetMeta(ScreenMeta.While, $"item:{item}");
+            icon.SetMeta(ScreenMeta.While, GameValues.Count(item));
             if (item is not ("Item_DekuStick" or "Item_DekuNut" or "Item_Bomb" or "Item_Bombchu" or "Item_MagicBean")) continue;
             var number = At(In(square, "Number", Counted(item, 84)), 1, 1, -10, -4, 1, 1, 84);
             number.AddThemeFontSizeOverride("font_size", 20);
-            number.SetMeta(ScreenMeta.While, $"item:{item}");
+            number.SetMeta(ScreenMeta.While, GameValues.Count(item));
         }
         Card(columns, "Items", "What Link carries.\nWrite what your page tells here.");
         return root;
@@ -578,10 +578,10 @@ internal static class ScreenTemplates
         var root = Rows0();
         var name = Row(root, 8, "Name row", true);
         In(name, "Left", Picture(GameLook.Drawing("name_left"), 30, 16, GameLook.Ink));
-        In(name, "Name", Middle("Hollow Lantern", GameLook.SectionTitle));
+        In(name, "Name", Shown("actor:name", "Hollow Lantern", GameLook.SectionTitle, HorizontalAlignment.Center));
         In(name, "Right", Picture(GameLook.Drawing("name_right"), 30, 16, GameLook.Ink));
         var bar = In(root, "Health", Styled(new ProgressBar { CustomMinimumSize = new Vector2(180, 9), ShowPercentage = false, Value = 70, SizeFlagsHorizontal = Control.SizeFlags.ShrinkCenter }, GameLook.LifeBar));
-        bar.SetMeta(ScreenMeta.Shows, "actorHearts");
+        bar.SetMeta(ScreenMeta.Shows, "actor:health");
         root.Size = Vector2.Zero;
         return root;
 
