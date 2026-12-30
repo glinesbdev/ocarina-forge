@@ -155,7 +155,8 @@ public sealed class OwnScreensTests : IDisposable
 
     /// <summary>
     /// Boxes and bars made of pictures in Longshot's fake game: its check takes the script, the corners of a picture are as large as
-    /// they are and the rest is as long as there is room, and what fills a bar is cut off and not made shorter.
+    /// they are and the rest is as long as there is room, and what fills a bar is cut off and not made shorter. The pieces are cut as
+    /// the game does it, which the fake game's own picture does not: to whole pixels, where each starts and how long it is by itself.
     /// </summary>
     [LongshotFact]
     public void PicturesInPiecesWorkInLongshot()
@@ -168,11 +169,22 @@ public sealed class OwnScreensTests : IDisposable
             At("Rich", "Label", 10, 400, 200, 23) with { Text = new("Rich", 16, 23, "#ffffff", Weight: 500), While = "link:rupees >= 100" },
             At("Poor", "Label", 10, 430, 200, 23) with { Text = new("Poor", 16, 23, "#ffffff"), Unless = "link:rupees >= 100" },
             At("Confirm", "Label", 10, 460, 24, 24) with { Text = new("A", 16, 23, "#ffffff"), Prompt = "confirm" }));
+        // Boxes of many sizes at many places, some with less room than their corners need, as large as they are on screens of other sizes.
+        float[] sizes = [7, 13, 21, 58.3f, 145, 301.7f], zooms = [1, 4 / 3f, 2 / 3f, 2, 10 / 9f, 40 / 27f];
+        ScreenFrame[] kinds = [new(Tile, [10, 10, 10, 10]), new(Tile, [7, 0, 12, 9], Scale: 0.5f), new(Tile, [4, 11, 4, 11], [2, 1, 25, 27], 0.75f, Tiles: [true, false]), new(Tile, [10, 10, 10, 10], Hollow: true)];
+        OwnScreens.Put(Project, "res://ui/Seams.tscn", Hud("Seams", [.. zooms.SelectMany((zoom, i) => sizes.Select((width, j) =>
+            At($"Box {i} {j}", "Panel", 20 + j * 190 + i * 0.37f, 10 + i * 105 + j * 0.61f, width, sizes[(i + j) % sizes.Length] / 3) with { Look = new(Frame: kinds[(i + 2 * j + j / 3) % kinds.Length]), Zoom = zoom == 1 ? null : zoom }))]));
         OwnScreens.Put(Project, "res://ui/Rows.tscn", new(OwnScreens.SceneOf("Rows"), OwnScreens.Window, Whole("Rows", new ScreenNode
         {
             Name = "List", Class = "PanelContainer", Offsets = [100, 300, 500, 460], Size = [400, 160], Needs = [224, 64], Look = framed with { Layers = [new(new("#102030", Radius: [4, 4, 4, 4]), [0, 0, 1, 0], [4, 4, -4, 20])] },
             Children = [Button("Row", "A row") with { Look = framed, Looks = new() { ["hover"] = new(Frame: new(Glow, [20, 20, 20, 20], Tiles: [true, false])), ["focus"] = new("#ffffff40"), ["press"] = new("#000000") } }],
-        })));
+        }, List("Short", 100), List("Long", 160))));
+        // (a list that has all of its picture in view, and one that has not)
+        ScreenNode List(string name, float high) => new()
+        {
+            Name = name, Class = "ScrollContainer", Offsets = [600, 100 + high, 800, 200 + high], Size = [200, 100],
+            Children = [new() { Name = name + " box", Class = "Panel", Look = framed, Size = [200, high], Least = [200, high], Needs = [200, high] }],
+        };
         File.WriteAllText(Path.Combine(ModScripts.Path(Project), "mine.ts"), "import { screens } from \"./screens.generated.tsx\";\nimport { flagChanged } from \"longshot/game\";\nflagChanged.on(() => screens.show(\"Rows\"), { flag: \"Do\" });\n");
         File.AppendAllText(Path.Combine(ModOverlay.Path(Project), ModScripts.Entry), "import \"./mine.ts\";\n");
         ModScripts.AddNeeded(Project);
@@ -189,9 +201,53 @@ public sealed class OwnScreensTests : IDisposable
                 const box = (node) => { const at = ui.layout(node); return [at.x, at.y, at.width, at.height].map((side) => Math.round(side)).join(); };
                 const under = (node) => ui.nodes().filter((one) => { for (let at = one; at; at = ui.nodes().find((up) => up.id === at.parent)) if (at.id === node.id) return true; return false; });
                 const at = (place) => ui.nodes().find((node) => node.kind === "Box" && box(node) === place);
-                const images = under(at("150,150,300,150")).filter((node) => node.kind === "Image").map(box);
-                const across = [[150, 45], [-105, 810], [405, 45]], down = [[150, 45], [45, 360], [255, 45]];
-                assert.equal(images.join(" "), down.flatMap(([y, h]) => across.map(([x, w]) => `${x},${y},${w},${h}`)).join(" "));
+                // Where a node is drawn, with all that it is in moved and larger or smaller, in the numbers the game has.
+                const f = Math.fround, known = new Map();
+                const of = (node) => known.get(node.id) ?? known.set(node.id, { ...ui.layout(node.id), look: ui.look(node.id) }).get(node.id);
+                const drawn = (node, inside) => {
+                  const { x, y, width, height } = of(node);
+                  let sides = [f(x), f(y), f(x + width), f(y + height)];
+                  for (const one of [node, ...inside]) {
+                    const its = of(one), { look } = its, about = [f(its.x + its.width / 2), f(its.y + its.height / 2)];
+                    if (look.scale !== 1 || look.translate.some((by) => by !== 0)) sides = sides.map((side, i) => f(f(about[i % 2] + f(f(side - about[i % 2]) * f(look.scale))) + f(look.translate[i % 2])));
+                  }
+                  return sides;
+                };
+                // The pixels that are left of it: from the one it starts in, as many as fit in how long it is.
+                const cut = (all) => { const sides = [0, 1, 2, 3].map((i) => i < 2 ? Math.max(...all.map((one) => one[i])) : Math.min(...all.map((one) => one[i])));
+                  return [Math.trunc(sides[0]), Math.trunc(sides[1]), Math.trunc(f(sides[2] - sides[0])), Math.trunc(f(sides[3] - sides[1]))]; };
+                const last = (node) => node.kind === "Image" ? [node] : (node.children ?? []).flatMap(last);
+                const framed = [];
+                const find = (node, inside) => {
+                  if (node.kind === "Box" && of(node).look.scale < 0.2) framed.push({ box: inside[0], inside, pieces: node.children.map((piece) => {
+                    const path = []; for (let one = piece; one.kind !== "Image"; one = one.children[0]) path.unshift(one);
+                    const image = drawn(last(piece)[0], [...path, node, ...inside]);
+                    return { image, cut: cut([drawn(piece, [node, ...inside]), image]) };
+                  }) });
+                  else for (const child of node.children ?? []) find(child, [node, ...inside]);
+                };
+                for (const root of ui.nodes().filter((node) => node.parent === 0)) find(root, []);
+                assert.equal(framed.length, 37);
+                let missed = [], twice = [];
+                for (const { box: whole, inside, pieces } of framed) {
+                  const there = new Map(), name = JSON.stringify([ui.layout(whole.id), pieces.map((piece) => piece.cut.join())]);
+                  for (const { cut: [x, y, w, h] } of pieces) for (let i = x; i < x + w; i++) for (let j = y; j < y + h; j++) there.set(`${i} ${j}`, (there.get(`${i} ${j}`) ?? 0) + 1);
+                  const [left, top, right, bottom] = drawn(whole, inside.slice(1)), wide = Math.max(Math.round(right - left), 1), high = Math.max(Math.round(bottom - top), 1);
+                  const from = [0, 1].map((i) => Math.min(...pieces.map((piece) => piece.cut[i])));
+                  assert.ok(Math.abs(from[0] - left) <= 1 && Math.abs(from[1] - top) <= 1, `${name} is not at ${left} ${top}`);
+                  let empty = 0;
+                  for (let i = 0; i < wide; i++) for (let j = 0; j < high; j++) if (!there.has(`${from[0] + i} ${from[1] + j}`)) empty++;
+                  if ([...there.values()].some((times) => times > 1)) twice.push(name);
+                  // (a hollow one has nothing in its middle, and all of it round that)
+                  if (there.size + empty !== wide * high) missed.push(`${name} is larger than ${wide} ${high}`);
+                  if (empty > 0 && pieces.length !== 8) missed.push(`${name} lacks ${empty}`);
+                }
+                assert.equal(twice.join("\n"), "");
+                assert.equal(missed.join("\n"), "");
+                const first = framed.find((one) => box(one.box.id) === "150,150,300,150"), rounded = (sides) => { const [x, y, right, bottom] = sides.map((side) => Math.round(side)); return `${x},${y},${right - x},${bottom - y}`; };
+                const across = [[150, 45], [-105, 810], [405, 45]], down = [[150, 45], [45, 360], [255, 45]], crossed = (one, other) => one.flatMap(([x, w]) => other.map(([y, h]) => `${x},${y},${w},${h}`)).join(" ");
+                assert.equal(first.pieces.map((piece) => rounded(piece.image)).join(" "), crossed(across, down));
+                assert.equal(first.pieces.map((piece) => piece.cut.join()).join(" "), crossed([[150, 15], [165, 270], [435, 15]], [[150, 15], [165, 120], [285, 15]]));
                 // A quarter of what his wallet holds, so a quarter of the bar is there, and its picture is as wide as the whole bar.
                 assert.ok(at("600,150,38,30"), ui.nodes().map(box).join(" "));
                 assert.equal(under(at("600,150,38,30")).filter((node) => node.kind === "Image").map(box).join(), "600,150,150,30");
@@ -203,6 +259,10 @@ public sealed class OwnScreensTests : IDisposable
                 game.setFlag("Do", 1);
                 await game.frames(20);
                 assert.equal(ui.nodes("window").filter((node) => node.kind === "Pressable").map((node) => node.props.label).join(), "A row");
+                // A list is no longer for the pictures in it.
+                const [short, long] = ui.nodes("window").filter((node) => node.kind === "Scroll"), scrolled = [];
+                for (const list of [short, long]) { ui.wheel(list, 9); await game.frames(90); scrolled.push(ui.scroll(list).target); }
+                assert.equal(scrolled.join(), "0,90");
                 assert.equal(game.faults.length, 0, JSON.stringify(game.faults));
               } },
             };

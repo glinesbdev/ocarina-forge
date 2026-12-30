@@ -433,6 +433,9 @@ public static class ScreenScript
 
         // ---- nodes ----
 
+        /// <summary>How many times as large what is written now is drawn, with all that it is in.</summary>
+        float _zoom = 1;
+
         /// <summary>A node with all that is in it, as JSX. Empty for one that is left out.</summary>
         public string Node(ScreenNode node, In place, float[] tint, string indent, bool shares = false)
         {
@@ -447,7 +450,10 @@ public static class ScreenScript
             if (node.Zoom is { } zoom) style.Set("scale", Number(zoom, 4));
             if (node.Enter is { } enter) style.Set("enter", Motion(enter));
             string inner = indent + (shown is null ? "" : "  ") + (round is null ? "" : "  ");
+            float before = _zoom;
+            _zoom *= node.Zoom ?? 1;
             string code = Element(node, style, tint, own, inner);
+            _zoom = before;
             if (round is not null)
             {
                 string outer = indent + (shown is null ? "" : "  ");
@@ -607,8 +613,8 @@ public static class ScreenScript
         /// <summary>The most times a picture is there again in a row, so that a small one on a large box does not take all the room Longshot has.</summary>
         const int MostTiles = 40;
 
-        /// <summary>A picture in pieces. The script has a function that lays them out, since the box may be of any size there.</summary>
-        static string Framed(ScreenFrame frame, float[] tint, float[] size, string indent)
+        /// <summary>A picture in pieces. The script has a function that lays them out, since the box may be of any size there, and so may the player's screen.</summary>
+        string Framed(ScreenFrame frame, float[] tint, float[] size, string indent)
         {
             if (frame.Picture.Source is not { } source || frame.Picture is not { Width: > 0, Height: > 0 } picture) return "";
             tint = Times(tint, Channels(frame.Tint));
@@ -623,7 +629,8 @@ public static class ScreenScript
                 return frame.Tiles?[axis] != true || one <= 0 || room <= 0 ? 1 : Math.Clamp((int)MathF.Round(room / one), 1, MostTiles);
             }
             string Four(IEnumerable<float> numbers) => $"[{string.Join(", ", numbers.Select(number => Number(number)))}]";
-            return $"{indent}<Frame {look} size={{{Four([picture.Width, picture.Height])}}}" + (frame.Cut is null ? "" : $" cut={{{Four(cut)}}}") + $" keep={{{Four(sides)}}} scale={{{Number(frame.Scale * Scale, 4)}}}"
+            return $"{indent}<Frame {look} size={{{Four([picture.Width, picture.Height])}}}" + (frame.Cut is null ? "" : $" cut={{{Four(cut)}}}") + $" keep={{{Four(sides)}}} scale={{{Number(frame.Scale * Scale, 4)}}} room={{{Four([Math.Max(size[0], 1) * Scale, Math.Max(size[1], 1) * Scale])}}}"
+                + (_zoom == 1 ? "" : $" zoom={{{Number(_zoom, 4)}}}")
                 + (Again(0) is var across && Again(1) is var down && across * down > 1 ? $" times={{[{across}, {down}]}}" : "") + (frame.Hollow ? " hollow" : "") + " />\n";
         }
 
@@ -965,7 +972,8 @@ public static class ScreenScript
         if (pages) pieces.Add("createPausePage");
         pieces.UnionWith(GameHud.Imports(hides));
         pieces.Add("mount");
-        if (hud) pieces.Add("screen");
+        if (hud || frames) pieces.Add("screen");
+        if (frames) pieces.UnionWith(["useGame", "useState"]);
         if (screens.Count > 0) pieces.Add("styles");
         if (body.Contains("useGame(", StringComparison.Ordinal)) pieces.Add("useGame");
         code.Append($"import {{ {string.Join(", ", pieces.Order(StringComparer.Ordinal))} }} from \"longshot/ui\";\nimport type {{ Mounted, {(ofTaken || numbers || turned ? "StyleRef, " : "")}UiElement }} from \"longshot/ui\";\n");
@@ -1133,48 +1141,59 @@ public static class ScreenScript
         """;
 
     /// <summary>
-    /// A picture in pieces out of layout alone, since a canvas is not told how large it is. Each piece is a box that cuts off what is
-    /// too much of the whole picture in it. In the middle, where only parts of a hundred are known, the picture is in the middle of a
-    /// box so wide that it hangs over as far as it has to: Longshot takes no part of a hundred below nothing.
+    /// A picture in pieces. Longshot cuts each piece to whole pixels of the player's screen, and it rounds where a piece starts and
+    /// how long it is each by itself, so pieces that only meet somewhere in a pixel leave a line between them or draw one twice. These
+    /// are laid out on whole pixels: on a box so much larger that a pixel is several of Longshot's units there, drawn as much smaller.
+    /// Each is a hair longer than its pixels, and all of them stand a hair on, so that no length and no place falls below a whole one.
+    /// In a piece only parts of a hundred are known, and none below nothing: the picture is in the middle of a box so wide that it
+    /// hangs over as far as it has to.
     /// </summary>
     const string FramesCode = """
-        type FrameOf = { src: string; tint?: string; opacity?: number; size: number[]; cut?: number[]; keep: number[]; scale: number; times?: number[]; hollow?: boolean };
-        /** One of three pieces along a side: its edge, where it starts in the picture, how long it is there, and how far on it is of how many alike. */
-        type Piece = { edge: "start" | "middle" | "end"; from: number; long: number; at: number; of: number };
+        type FrameOf = { src: string; tint?: string; opacity?: number; size: number[]; cut?: number[]; keep: number[]; scale: number; room: number[]; zoom?: number; times?: number[]; hollow?: boolean };
+        /** One of the pieces along a side: where it is and how long, in pixels, and what it shows of the picture. */
+        type Piece = { middle: boolean; at: number; long: number; from: number; dots: number };
 
-        /** A picture whose corners keep their size, with what is between them as long as there is room. */
-        function Frame({ src, tint, opacity = 1, size, cut = [0, 0, ...size], keep, scale, times = [1, 1], hollow = false }: FrameOf): UiElement {
-          const part = (n: number): `${number}%` => `${Math.round(n * 1e5) / 1e3}%`;
-          // (a box is at most ten times what it is in, so a larger one is in others)
-          const steps = (n: number): number[] => n > 10 ? [10, ...steps(n / 10)] : [n];
+        /** A picture whose corners keep their size, with what is between them as long as there is room. `room` is how large it is before the game has said it. */
+        function Frame({ src, tint, opacity = 1, size, cut = [0, 0, ...size], keep, scale, room, zoom = 1, times = [1, 1], hollow = false }: FrameOf): UiElement {
+          const [is, resize] = useState(room);
+          const pixel = useGame(() => screen()?.scale ?? 1) * zoom;
+          const all = is.map((long) => Math.max(Math.round(long * pixel), 1));
+          // (Longshot takes no length above 16384)
+          const unit = Math.max(Math.min(Math.floor(16000 / Math.max(...all)), 16), 1), hair = Math.ceil(unit / 8);
           const along = (axis: 0 | 1): Piece[] => {
-            const from = cut[axis], long = cut[axis + 2], first = keep[axis], last = keep[axis + 2], middle = Math.max(long - first - last, 1);
+            const whole = all[axis], from = cut[axis], till = from + cut[axis + 2], corner = (at: number): number => Math.round(keep[at] * scale * pixel);
+            // (where there is no room for both corners, the last shows what is left of it)
+            const first = Math.min(corner(axis), whole), last = Math.min(corner(axis + 2), whole - first), between = whole - first - last;
+            const starts = first > 0 ? keep[axis] * first / corner(axis) : 0, ends = last > 0 ? keep[axis + 2] * last / corner(axis + 2) : 0;
+            const edge = (at: number): number => first + Math.round(between * at / times[axis]);
             return [
-              { edge: "start" as const, from, long: first, at: 0, of: 1 },
-              ...Array.from({ length: times[axis] }, (_, at) => ({ edge: "middle" as const, from: from + first, long: middle, at, of: times[axis] })),
-              { edge: "end" as const, from: from + long - last, long: last, at: 0, of: 1 },
+              { middle: false, at: 0, long: first, from, dots: starts },
+              ...Array.from({ length: times[axis] }, (_, at) => ({ middle: true, at: edge(at), long: edge(at + 1) - edge(at), from: from + keep[axis], dots: Math.max(till - from - keep[axis] - keep[axis + 2], 1) })),
+              { middle: false, at: whole - last, long: last, from: till - ends, dots: ends },
             ].filter((piece) => piece.long > 0);
           };
-          const pieces: UiElement[] = [];
-          for (const y of along(1)) for (const x of along(0)) {
-            const wide = x.edge === "middle", high = y.edge === "middle";
-            if (hollow && wide && high) continue;
-            const mx = Math.max(x.from, size[0] - x.from - x.long), my = Math.max(y.from, size[1] - y.from - y.long), w = x.long + 2 * mx, h = y.long + 2 * my;
-            const whole = <Image src={src} fit="fill" tint={tint} style={{ position: "absolute", opacity, inset: { left: wide ? part((mx - x.from) / w) : 0, top: high ? part((my - y.from) / h) : 0 },
-              size: { width: wide ? part(size[0] / w) : "100%", height: high ? part(size[1] / h) : "100%" } }} />;
-            const middle = { justifyContent: wide ? "center" : "flexStart", alignItems: high ? "center" : "flexStart" } as const;
-            const across = wide ? steps(w / x.long) : [1], down = high ? steps(h / y.long) : [1], last = Math.max(across.length, down.length) - 1;
-            let inner = <Box style={{ flexShrink: 0, size: { width: wide ? part(across[last] ?? 1) : size[0] * scale, height: high ? part(down[last] ?? 1) : size[1] * scale },
-              margin: { left: wide ? 0 : -x.from * scale, top: high ? 0 : -y.from * scale } }}>{whole}</Box>;
-            for (let i = last - 1; i >= 0; i--) inner = <Box style={{ flexShrink: 0, ...middle, size: { width: part(across[i] ?? 1), height: part(down[i] ?? 1) } }}>{inner}</Box>;
-            const again = x.of * y.of > 1;
-            pieces.push(<Box key={`${x.edge}${x.at} ${y.edge}${y.at}`} style={{ position: "absolute", ...(again ? {} : { ...middle, overflow: "hidden" as const }),
-              inset: { ...(wide ? { left: keep[0] * scale, right: keep[2] * scale } : x.edge === "start" ? { left: 0 } : { right: 0 }), ...(high ? { top: keep[1] * scale, bottom: keep[3] * scale } : y.edge === "start" ? { top: 0 } : { bottom: 0 }) },
-              size: { ...(wide ? {} : { width: x.long * scale }), ...(high ? {} : { height: y.long * scale }) } }}>
-              {again ? <Box style={{ position: "absolute", overflow: "hidden", ...middle, inset: { left: part(x.at / x.of), top: part(y.at / y.of) }, size: { width: part(1 / x.of), height: part(1 / y.of) } }}>{inner}</Box> : inner}
-            </Box>);
+          const part = (n: number): `${number}%` => `${Math.round(n * 1e7) / 1e5}%`;
+          // (a box is at most ten times what it is in, so a larger one is in others)
+          const steps = (n: number): number[] => n > 10 ? [10, ...steps(n / 10)] : [n];
+          // How many times as long as its piece the box is that the picture is in, and where it is there: a little over the piece's edge at each end of it.
+          const placed = (piece: Piece, whole: number): { box: number[]; at: number; long: number } => {
+            const one = piece.dots / (piece.long * unit), dots = piece.dots + hair * one, over = Math.max(piece.from, whole - piece.from - dots) + 3 * one, box = dots + 2 * over;
+            return { box: steps(box / dots), at: (over - piece.from - 2 * one) / box, long: (whole + 4 * one) / box };
+          };
+          const centre = { justifyContent: "center", alignItems: "center" } as const;
+          const down = along(1), pieces: UiElement[] = [];
+          for (const x of along(0)) for (const y of down) {
+            if (hollow && x.middle && y.middle) continue;
+            const w = placed(x, size[0]), h = placed(y, size[1]), deep = Math.max(w.box.length, h.box.length);
+            let inner: UiElement = <Image src={src} fit="fill" tint={tint} style={{ position: "absolute", opacity, inset: { left: part(w.at), top: part(h.at) }, size: { width: part(w.long), height: part(h.long) } }} />;
+            for (let i = deep - 1; i >= 0; i--) inner = <Box style={{ flexShrink: 0, ...centre, size: { width: part(w.box[i] ?? 1), height: part(h.box[i] ?? 1) } }}>{inner}</Box>;
+            pieces.push(<Box key={`${x.at} ${y.at}`} style={{ position: "absolute", overflow: "hidden", ...centre, inset: { left: x.at * unit, top: y.at * unit }, size: { width: x.long * unit + hair, height: y.long * unit + hair } }}>{inner}</Box>);
           }
-          return <Box style={{ position: "absolute", inset: 0 }}>{pieces}</Box>;
+          // (it grows to the left and up from the last corner, as what is beyond the other sides would make a list longer; and it is made smaller about its middle)
+          const back = (axis: 0 | 1): number => (all[axis] / pixel + all[axis] * unit) / 2 - is[axis] + hair + 0.08 / pixel;
+          return <Box style={{ position: "absolute", inset: 0 }} onLayout={(now) => { if (now.width > 0 && now.height > 0) resize([now.width, now.height]); }}>
+            <Box style={{ position: "absolute", inset: { right: hair - 0.1, bottom: hair - 0.1 }, size: { width: all[0] * unit, height: all[1] * unit }, scale: 1 / (unit * pixel), translate: { x: back(0), y: back(1) } }}>{pieces}</Box>
+          </Box>;
         }
 
 

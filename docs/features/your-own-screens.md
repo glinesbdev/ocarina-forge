@@ -377,6 +377,8 @@ When a screen is deleted that a rule still names, Forge says so.
 - The signs of the game's buttons are a font Longshot has no name for: **Shows the button for** has them.
 - The game's numbers have a slight shadow, and those of a screen of yours have none.
 - A row of a `GridContainer` can be of another height than in Godot when a node in it has a most height.
+- A picture whose sides keep their size is drawn in the game in up to nine pieces, which meet without a line between them.
+  While an animation makes such a box larger or smaller, a faint line can show between them.
 - 196 of the pictures the game's own screens are made of have no name in Longshot, so a mod cannot show them: Forge's drawings stand for those the looks need.
 - No rule hears that a window was closed with B.
 - A window does not hear the keyboard keys that the player has the game's A and B on, only [its own](#the-keys-of-a-window).
@@ -413,6 +415,8 @@ The mod asks the player only for what its screens use: `ui.hud`, `ui.window`, `u
 - **Pictures that are turned** (2026-12-29, the same builder): eight that stay, in four of the ways a `TextureRect` shows its picture, with other pivots, a scale and half clear, were laid beside Godot's, and each is within one px of it.
   Four that turn were laid beside Godot's at four moments of a second, and an adventure whose window has such a ring was exported by Godot's own Export and accepted by `mod check`.
 - **Where `enter` ends** (2026-12-29, Godot only): in the six of the 28 looks that move a node, it is where Godot lays that node out.
+- **Pictures in pieces** (2026-12-30, the same builder): 36 boxes of six sizes and six scales, at places between two px, whose pieces cover each px once by the rule the real game cuts them with, as read in Longshot's source.
+  Not seen in the real game yet.
 - **What was taken** (the same builder): rules that take rupees, items and items of the mod's own, one after another, more of the same, and what Link did not have.
 - **The keys of a window** were read in Longshot's source; Enter and the mouse were used in the game, and a controller's A and B in the test game only.
 - **The names of things** (2026-12-29, the same builder): a label with an actor's name and health, a piece of the HUD with the map's, an item's and the shield's, and rules that write them.
