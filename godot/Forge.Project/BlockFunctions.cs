@@ -25,6 +25,7 @@ public static partial class Blocks
         "takeOff", "near", "at", "spawnAt", "actorsByKey", "actorsNear", "changeActors", "showActors", "setWorld", "giveRupees",
         "changeLink", "wait", "afterPlay", "everyPlay", "whenLoaded", "clock", "atTime", "reaches", "worldIs", "naviSays", "playSound", "stopSound", "showMessage",
         "goTo", "own", "startTalk", "defeated", "allDefeated", "doing", "goesTo", "clockText", "nameOf", "withNames",
+        "hideHud", "showHud", "isHudHidden",
     ];
 
     /// <summary>What a script imports from Longshot: the name, how its use reads in the code, and the module (a default export has no braces).</summary>
@@ -34,7 +35,9 @@ public static partial class Blocks
         ("mapLoaded", @"mapLoaded\.", "longshot/game", false), ("state", @"state\(\)", "longshot/game", false),
         ("update", @"update\.", "longshot/game", false), ("after", @"after\(", "longshot/game", false),
         ("songPlayed", @"songPlayed\.", "longshot/game", false), ("saveWriting", @"saveWriting\.", "longshot/game", false), ("save", @"save\.", "longshot/storage", false),
-        ("navi", @"navi\.", "longshot/navi", true), ("audio", @"audio\.", "longshot/audio", true), ("notify", @"notify\(", "longshot/ui", false), ("self", @"self\b", "longshot/mods", false),
+        ("navi", @"navi\.", "longshot/navi", true), ("audio", @"audio\.", "longshot/audio", true), ("notify", @"notify\(", "longshot/ui", false),
+        ("hideGameHud", @"hideGameHud\(", "longshot/ui", false), ("setHudVisibility", @"setHudVisibility\(", "longshot/ui", false), ("NotAvailableError", @"NotAvailableError\b", "longshot", false),
+        ("self", @"self\b", "longshot/mods", false),
         ("log", @"log\.", "longshot/log", true),
         ("items", @"items\.", "longshot/items", true), ("player", @"player\b", "longshot/player", true),
         ("actors", @"actors\.", "longshot/actors", true), ("world", @"world\.", "longshot/world", true),

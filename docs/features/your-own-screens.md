@@ -138,6 +138,7 @@ On the topmost node, under **Screen**:
 | **Shown** | the HUD, a label | From the start, or only from when a rule in Blocks shows it; a piece of the HUD also [when a rule takes something](#what-was-taken-from-link) |
 | **Stays** | such a piece | For how many seconds it is there each time |
 | **There while** | the HUD, a label | [What the game is doing](#what-the-game-is-doing) while it is there. A new one has **Link is in play** alone |
+| **Hides of the game's HUD** | the HUD, a label, a window | [What the game does not show](#in-place-of-the-games-own) while your screen is there |
 | **Tab**, **Comes after** | a page | What its tab says, and which of the game's it is beside |
 | **Give it a page's size** | a page | There when the size is not the menu's |
 | **Over** | a label | The actor, the game's or your own (`:Name`): each one that is near has its label |
@@ -236,6 +237,29 @@ A label has the first and the third only, as there is nobody in the world to sta
 - A piece that is out of sight because of this still counts as shown: a rule that asks says so, and `enter` does not play again as it comes back.
 - A window and a page are there for as long as they are open, so they have no such row.
 - A piece made before this row was there is there in play alone, and in all five when **Stay without the HUD** was on.
+
+### In place of the game's own
+
+**Preview:** run in Longshot's test game, not in the game yet.
+
+A screen can hide the game's own HUD while it is there, and so take its place: tick what it hides at **Hides of the game's HUD** on its topmost node.
+Your screens stay, as only the game's own is hidden.
+
+| Tick | What that is |
+| --- | --- |
+| **Everything** | The whole HUD: the hearts, the rupees, the magic, the buttons, the minimap and the rest |
+| **Minimap** | The small map in the corner |
+| **Lock-on arrows** | The arrows round what Link looks at |
+| **Mask**, **Boots**, **Ocarina**, **Navi on the D-pad** | One of the four pictures of the D-pad each |
+
+- **The hearts, the rupees, the magic and the buttons** go only with everything, as Longshot hides none of them alone.
+  To have other hearts, hide everything and lay out all that you want to keep: [the looks of the game's own](#the-looks-of-the-games-own) have most of it.
+- **Everything comes back by itself** in a conversation and a cutscene, since the game's text boxes are part of its HUD, and is hidden again after.
+  One part alone stays hidden there, if your screen is there too.
+- It is hidden while your screen is there and in sight: **There while**, and **Shown while** of the topmost node, count too.
+- A page has no such row, as the game shows none of its HUD in the + menu.
+- **Without a screen**, a rule in Blocks does the same: [**hide or show the game's HUD**](blocks-triggers-and-actions.md).
+  A rule does not show again what a screen hides: hide that screen.
 
 ### The game's icons
 
@@ -347,7 +371,7 @@ When a screen is deleted that a rule still names, Forge says so.
 
 ## What cannot be done yet
 
-- The game's own hearts, magic and rupees cannot be hidden one by one or replaced: a mod can only add to them.
+- The game's own hearts, magic, rupees and buttons cannot be hidden one by one: only [the whole HUD](#in-place-of-the-games-own) can, with a screen of yours in its place.
 - The game writes with its own letters.
   In a simple screen Godot shows others, and a text can take more or less room in the game: leave some, or give it one of the fonts in `res://textures/fonts/`.
 - The signs of the game's buttons are a font Longshot has no name for: **Shows the button for** has them.
@@ -366,7 +390,7 @@ When a screen is deleted that a rule still names, Forge says so.
 
 It was built against nightly-1947.
 **Shows the button for** asks for `ui.buttonPrompt.gameIcon`; where a Longshot lacks it, the button is Longshot's own drawing.
-The mod asks the player only for what its screens use: `ui.hud`, `ui.window`, `ui.pausemenu`, `gfx.world` and `actors.read` for labels, `state.read` for what the game is doing and for values, `items.read` for how many Link has, `content.read` for [the names of things](#the-names-of-things), and `romfs.read` for [the game's numbers](#the-letters-of-its-numbers).
+The mod asks the player only for what its screens use: `ui.hud`, `ui.window`, `ui.pausemenu`, `gfx.world` and `actors.read` for labels, `state.read` for what the game is doing and for values, `items.read` for how many Link has, `content.read` for [the names of things](#the-names-of-things), `camera.write` to hide [the game's whole HUD](#in-place-of-the-games-own) (`ui.hud` for a part of it), and `romfs.read` for [the game's numbers](#the-letters-of-its-numbers).
 
 ## What was checked
 
@@ -392,7 +416,9 @@ The mod asks the player only for what its screens use: `ui.hud`, `ui.window`, `u
 - **What was taken** (the same builder): rules that take rupees, items and items of the mod's own, one after another, more of the same, and what Link did not have.
 - **The keys of a window** were read in Longshot's source; Enter and the mouse were used in the game, and a controller's A and B in the test game only.
 - **The names of things** (2026-12-29, the same builder): a label with an actor's name and health, a piece of the HUD with the map's, an item's and the shield's, and rules that write them.
-- **Not seen in the game, or not told of:** the names of things, a picture that is turned and stays so, the 28 looks as they are made, the light round a chosen button as it is now, a window's foot with the keys, an `exit`, the game's icons of the map and of the menus, and a rule in Blocks that asks what the game is doing.
+- **In place of the game's own** (the same): a piece of the HUD, a window and a label that hide the whole or a part, through play, a menu, a conversation, a load and the title screen, with a rule that hides the same.
+  The test game tells only whether the whole HUD and the lock-on arrows are hidden; the other parts were accepted by Longshot's check, and no more.
+- **Not seen in the game, or not told of:** a screen that hides the game's HUD, the names of things, a picture that is turned and stays so, the 28 looks as they are made, the light round a chosen button as it is now, a window's foot with the keys, an `exit`, the game's icons of the map and of the menus, and a rule in Blocks that asks what the game is doing.
 
-Code: `Forge.Project/OwnScreens.cs` (the list of screens, their names and what is wrong, in words), `ScreenValues.cs`, `GameDoing.cs` (what the game is doing), `GameIcons.cs` and `GameFonts.cs` (the icons and the letters in a project), `GameNumbers.cs` (the letters for numbers in a mod), `CarryLimits.cs` (how many Link can carry; `Forge.Import/Bntx/GameIconReader.cs` and `Fonts/GameFontReader.cs` read them), `TurnedPictures.cs` (pictures at all their angles in one), `ScreenScript.cs` (the script), `Blocks.Screens.cs` (its blocks); in `addons/ocarina_forge`, `ScreenReader.cs` (a scene, read), `ScreenInspector.cs`, `ScreenExamples.cs`, `ScreenTemplates.cs` (the looks of the game's own), `GameLook.cs` (their theme, with Forge's drawings in `ui/`), `StyleBoxLayers.cs` and `NewScreenDialog.cs`.
-Tests: `OwnScreensTests.cs`, `TurnedPicturesTests.cs`, `GameDoingTests.cs`, `GameIconsTests.cs`, `GameIconTests.cs`, `GameFontTests.cs`, `ScreenBlocksTests.cs` and `ScreenBlocksPanelTests.cs`, and `OwnScreenEditorTests.cs`, which makes each of the looks, and lays out, exports and renames screens, in a headless editor.
+Code: `Forge.Project/OwnScreens.cs` (the list of screens, their names and what is wrong, in words), `ScreenValues.cs`, `GameDoing.cs` (what the game is doing), `GameHud.cs` (what of the game's HUD can be hidden), `GameIcons.cs` and `GameFonts.cs` (the icons and the letters in a project), `GameNumbers.cs` (the letters for numbers in a mod), `CarryLimits.cs` (how many Link can carry; `Forge.Import/Bntx/GameIconReader.cs` and `Fonts/GameFontReader.cs` read them), `TurnedPictures.cs` (pictures at all their angles in one), `ScreenScript.cs` (the script), `Blocks.Screens.cs` (its blocks); in `addons/ocarina_forge`, `ScreenReader.cs` (a scene, read), `ScreenInspector.cs`, `ScreenExamples.cs`, `ScreenTemplates.cs` (the looks of the game's own), `GameLook.cs` (their theme, with Forge's drawings in `ui/`), `StyleBoxLayers.cs` and `NewScreenDialog.cs`.
+Tests: `OwnScreensTests.cs`, `TurnedPicturesTests.cs`, `GameDoingTests.cs`, `GameHudTests.cs`, `GameIconsTests.cs`, `GameIconTests.cs`, `GameFontTests.cs`, `ScreenBlocksTests.cs` and `ScreenBlocksPanelTests.cs`, and `OwnScreenEditorTests.cs`, which makes each of the looks, and lays out, exports and renames screens, in a headless editor.

@@ -177,14 +177,18 @@ public sealed record ScreenNode
 /// <param name="Through">A label that is seen through what is in front of it.</param>
 /// <param name="ByTaking">A HUD piece that opens by itself each time a rule takes something from Link and says to show it.</param>
 /// <param name="Stays">For how many seconds it is there then.</param>
+/// <param name="Hides">What it hides of the game's own HUD while it is there: the names of <see cref="GameHud"/>'s parts.</param>
 public sealed record OwnScreen(string Scene, string Kind, ScreenNode Root, bool ByRule = false, List<string>? There = null, string Tab = "", string After = "items",
-    string Over = "", double Above = 1.8, double Within = 20, bool Through = false, bool ByTaking = false, double Stays = OwnScreens.UsualStay)
+    string Over = "", double Above = 1.8, double Within = 20, bool Through = false, bool ByTaking = false, double Stays = OwnScreens.UsualStay, List<string>? Hides = null)
 {
     [JsonIgnore] public string Name => OwnScreens.NameOf(Scene) ?? Scene;
 
     /// <summary>What the game is doing while it is there. A window and a page are there for as long as they are open.</summary>
     [JsonIgnore] public IReadOnlyList<string> ThereWhile => There is null ? [GameDoing.Play] : [.. There.Where(GameDoing.Is)];
     [JsonIgnore] public bool Waits => Kind is OwnScreens.Hud or OwnScreens.Label;
+
+    /// <summary>What it takes the place of. (The game draws none of its HUD in the + menu, so a page hides nothing.)</summary>
+    [JsonIgnore] public IReadOnlyList<string> InPlaceOf => Kind == OwnScreens.Page ? [] : [.. GameHud.All.Select(part => part.Name).Where(part => Hides?.Contains(part) == true)];
 
     /// <summary>The values it has that others have not.</summary>
     [JsonIgnore] public ScreenValues.Has Has => Kind == OwnScreens.Label ? ScreenValues.Has.Actor : ByTaking ? ScreenValues.Has.Taken : ScreenValues.Has.None;
@@ -612,7 +616,7 @@ public static class OwnScreens
         if (always > MostHud) warnings.Add($"Longshot shows at most {MostHud} HUD pieces of a mod at once, and {always} of res://{Folder} are always there. Join some in one scene.");
     }
 
-    /// <summary>What a screen has that was not seen in the game yet, in words. (All four kinds, their values, a picture, an item's icon, how one comes, a box made of pictures and one of what was taken were: the owner's runs of 2026-12-29.)</summary>
+    /// <summary>What a screen has that was not seen in the game yet, in words. (All four kinds, their values, a picture, an item's icon, how one comes, a box made of pictures, one of what was taken, the game's numbers, a node that is moved and a picture that turns as it comes were: the owner's runs of 2026-12-29.)</summary>
     public static List<string> Unseen(OwnScreen screen)
     {
         var nodes = All(screen.Root).ToList();
@@ -621,10 +625,10 @@ public static class OwnScreens
         [
             .. new[]
             {
-                (screen.Root.Exit is not null, "how a screen goes"), (nodes.Any(node => node.Bar?.Room is not null), "a bar made of pictures"),
+                (screen.InPlaceOf.Count > 0, "hiding the game's HUD"), (screen.Root.Exit is not null, "how a screen goes"), (nodes.Any(node => node.Bar?.Room is not null), "a bar made of pictures"),
                 (pictures.Any(picture => picture.MapIcon is not null || picture.Piece is not null), "the pictures of the game's map and menus"),
-                (nodes.Any(node => node.Text?.Weight > 0), "the game's letters"), (nodes.Any(node => node.Text?.Numbers is not null), "the game's own numbers"),
-                (nodes.Any(node => node.Moved is not null || node.Zoom is not null), "a node with an offset transform or a scale"), (nodes.Any(node => node.Turn is not null), "a picture that is turned"), (nodes.Any(node => node.Most is not null), "a maximum size"), (nodes.Any(node => node.Prompt is not null), "the player's own buttons"),
+                (nodes.Any(node => node.Text?.Weight > 0), "the game's letters"),
+                (nodes.Any(node => node.Zoom is not null), "a node with a scale"), (nodes.Any(node => node.Turn is { Duration: 0 }), "a picture that is turned and stays so"), (nodes.Any(node => node.Most is not null), "a maximum size"), (nodes.Any(node => node.Prompt is not null), "the player's own buttons"),
             }.Where(item => item.Item1).Select(item => item.Item2),
         ];
     }
@@ -638,6 +642,7 @@ public static class OwnScreens
         var said = new List<string>();
         if (screen is { Kind: Label, Over.Length: 0 }) said.Add("it is over no one yet. Choose an actor for it on the topmost node.");
         if (screen is { Waits: true, ThereWhile.Count: 0 }) said.Add("it is never there. Choose when on the topmost node, under \"There while\".");
+        if (screen.Waits && GameHud.NeverHides(screen.InPlaceOf, screen.ThereWhile) is { } never) said.Add(never);
         var buttons = new HashSet<string>(StringComparer.Ordinal);
         foreach (var node in All(screen.Root))
         {

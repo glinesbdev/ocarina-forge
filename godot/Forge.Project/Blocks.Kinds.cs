@@ -230,7 +230,7 @@ public static partial class Blocks
         "a patch of the actor's data file (patches/blocks/...), a changed copy of it for what a patch cannot say", "content.patch",
         BlockStatus.Preview, "Longshot's typed patches (files.md); the values are the game's own files', checked per actor. Not run in a game.");
 
-    public static IReadOnlyList<BlockKind> Actions { get; } = [WriteLog, SetFlag, GiveItem, TakeItem, ChangeEquipment, Spawn, ChangeLink, ChangeMagic, ChangeActor, ChangeWorld, TuneActor, PlayCutscene, TalkBlocks.Start, QuestBlocks.MovesOn, ScreenBlocks.Shows, RunFunction, .. GameBlocks.Actions];
+    public static IReadOnlyList<BlockKind> Actions { get; } = [WriteLog, SetFlag, GiveItem, TakeItem, ChangeEquipment, Spawn, ChangeLink, ChangeMagic, ChangeActor, ChangeWorld, TuneActor, PlayCutscene, TalkBlocks.Start, QuestBlocks.MovesOn, ScreenBlocks.Shows, GameHud.Hides, RunFunction, .. GameBlocks.Actions];
 
     /// <summary>The kinds a rule's trigger takes, in the order the choice shows them: kind id and the words after "When".</summary>
     /// (Read from the catalog when first asked for, not when this class is made: the catalog's events name this class's kinds.)
@@ -247,7 +247,7 @@ public static partial class Blocks
         ("world", "turn a world state", ChangeWorld), ("equip", "change what Link wears", ChangeEquipment),
         ("cutscene", "play a cutscene", PlayCutscene), ("run", "run a function", RunFunction),
         ("talk", "start a conversation", TalkBlocks.Start), ("quest", "move a quest on", QuestBlocks.MovesOn),
-        ("screen", "show or hide a screen", ScreenBlocks.Shows),
+        ("screen", "show or hide a screen", ScreenBlocks.Shows), ("hud", GameHud.Hides.Title, GameHud.Hides),
         .. GameBlocks.ActionKinds,
     ];
 
@@ -258,7 +258,7 @@ public static partial class Blocks
     /// </summary>
     public static readonly (string Kind, string Words)[] ActionChoices =
         [("log", "write to the log"), ("change", "change"), ("spawn", "make an actor appear"), ("run", "run a function"), ("cutscene", "play a cutscene"), ("talk", "start a conversation"), ("quest", "move a quest on"),
-            ("screen", "show or hide a screen"),
+            ("screen", "show or hide a screen"), ("hud", GameHud.Hides.Title),
             .. GameBlocks.ActionKinds.Select(item => (item.Kind, item.Words))];
 
     /// <summary>Where an action is in <see cref="ActionChoices"/>: every change of a value is "change".</summary>
@@ -337,6 +337,7 @@ public static partial class Blocks
         "talk:open" => TalkBlocks.IsOpen,
         "quest" => QuestBlocks.Is,
         "screen" => ScreenBlocks.IsShown,
+        "hud" => GameHud.IsHidden,
         "defeated" => ActorsDefeated,
         "area" => GameBlocks.InArea,
         "time:hour" or GameValues.Clock => GameBlocks.TimeIs,
@@ -355,6 +356,7 @@ public static partial class Blocks
     {
         ("quest", _) => QuestBlocks.Asks.FirstOrDefault(ask => ask.Op == op).Words ?? op,
         ("screen", _) => ScreenBlocks.AskWords(op),
+        ("hud", _) => GameHud.AskWords(op),
         ("defeated", _) => BlockValues.DefeatedAsks.FirstOrDefault(ask => ask.Op == op).Words ?? op,
         (_, "eq") when BlockValues.Named(subject) => "is",
         (_, "ne") when BlockValues.Named(subject) => "is not",

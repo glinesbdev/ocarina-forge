@@ -240,7 +240,7 @@ public static class ModScripts
             (@"\b(press|rumble|intercept)\s*\(", "input.write")]),
         ("longshot/camera", ["camera.write"], []),
         ("longshot/storage", ["storage"], []),
-        ("longshot/ui", [], [(@"\bsurface:\s*[""']hud[""']", "ui.hud"), (@"\bnotify\s*\(", "ui.hud"), (@"\bhideGameHud\s*\(", "camera.write"),
+        ("longshot/ui", [], [(@"\bsurface:\s*[""']hud[""']", "ui.hud"), (@"\bnotify\s*\(", "ui.hud"), (@"\bhideGameHud\s*\(", "camera.write"), (@"\bsetHudVisibility\s*\(", "ui.hud"),
             (@"<Window\b|\bsurface:\s*[""']window[""']", "ui.window"), (@"\bcreatePausePage\s*\(|\bsurface:\s*[""']pause[""']", "ui.pausemenu"),
             (@"\bsurface:\s*[""'](settings|debug)[""']", "ui.settings"), (@"<World\b|\bsurface:\s*[""']world[""']", "gfx.world"),
             (@"\bsurface:\s*[""']map[""']", "ui.hud")]),

@@ -92,7 +92,7 @@
   In the generated script it is a plain function (`heal Link` is `healLink()`), before the rules.
   Its conditions and log lines can use what any rule can read (Link's hearts, a flag, the map), not what the rule's event brought (a hit's size, the item), which the rule can give it through an input.
   **Add an input** gives it a value that each rule says when it runs it: a name (one word, such as `amount`; up to 6) and what it is when a rule leaves it empty (nothing there: the rule has to say).
-  Beside the name is what the input is: **one value**, or **a list** of actors or objects, items, flags, quests, screens, maps, trigger areas or sounds (next entry).
+  Beside the name is what the input is: **one value**, or **a list** of actors or objects, items, flags, quests, screens, maps, trigger areas, sounds or parts of the game's HUD (next entry).
   Write it as `{amount}` whole in a box of the card (a number, metres, or the name of an item, actor, flag, map or piece of equipment, in conditions and actions) or anywhere in a log line; the boxes' lists offer it first.
   The action that runs the function then has a row for each input, whose list offers what the function uses it for, and a function can pass its own input on to another.
   In the code they are the function's parameters: `healLink(2.5, "Item_Bomb")`.
@@ -119,9 +119,9 @@
 
   | Where `{enemies}` stands | What it does |
   | --- | --- |
-  | an action's box (turn on a flag, give an item, make an actor appear, move a quest on, hide a screen, play a sound...) | the action is done for each of the list, in its order |
+  | an action's box (turn on a flag, give an item, make an actor appear, move a quest on, hide a screen or a part of the game's HUD, play a sound...) | the action is done for each of the list, in its order |
   | the condition **these actors** | asks about the whole list: all, any, not all or none defeated |
-  | another condition (a flag, an item held, a quest, a screen) | true when it is true for every one of the list |
+  | another condition (a flag, an item held, a quest, a screen, a part of the game's HUD) | true when it is true for every one of the list |
   | the condition the map, or the trigger area, **is** / **is not** | it is one of the list / none of them |
   | an input of another function that is a list too | the whole list is given on |
   | a log line | the names, with commas between |
@@ -162,7 +162,7 @@
   **Proven by the guard-test run** (2026-12-07, Longshot `main` `f11da3bc8`, the agent driving the game over Longshot's control bridge): Link blocks a hit from an actor; an actor blocks a hit; what took it; what hit, who dealt it and whose hit on a blocked hit; decrease an actor's health (reaching 0 defeats it); an actor is defeated; an actor change's targets the event's actor, who dealt the hit, the nearest to Link and each within N metres (the target runs).
   **Proven by the v4.0.0 runs** (2026-12-07, Longshot v4.0.0 and later: the agent's bridge runs on `f11da3bc8` and the owner's on `6c06d9810`): set Link's hearts to 0 (a defeat, with `player.kill`); set, increase and decrease Link's magic; whose hit and what it was hit with on a landed hit (Link's sword reads `player` and `smallWeapon`, a Wolfos's claw `other` and `body`).
   **Left out:** the world state `openDoorOfTime` (a run showed the door stays shut: [longshot-needs.md](../longshot-needs.md)).
-  **Preview:** everything else: Link gets an item, every condition but the new value, set a flag, take an item, make an actor appear anywhere but near Link, areas, time, songs, saves, what the game is doing, waits, Navi, sounds, messages and travel, the mod's own actors, items, quests and screens, an actor's health set to other than 0 or increased, show / hide, the other eleven world states, add / at least / at most and hits to one target on a damage rule, the damage others take, and every load-time change.
+  **Preview:** everything else: Link gets an item, every condition but the new value, set a flag, take an item, make an actor appear anywhere but near Link, areas, time, songs, saves, what the game is doing, waits, Navi, sounds, messages and travel, the mod's own actors, items, quests and screens, hiding the game's HUD, an actor's health set to other than 0 or increased, show / hide, the other eleven world states, add / at least / at most and hits to one target on a damage rule, the damage others take, and every load-time change.
   **Seen in the owner's run of 2026-12-26, still marked Preview** (nightly-1947; the owner says when an option becomes Proven): Link enters and leaves an area, wait, have Navi call out, show a message, Link lifts something, start a conversation, Link's rupees reach a number, an own actor is defeated, set a flag, a flag as a condition, make an own actor appear in front of Link and at most N in all, the game is saved, and a save is loaded (also after quitting).
   **Seen in the owner's run of 2026-12-27, still marked Preview** (nightly-1947): one of the mod's quests gets to a step and is done, the condition that it is at a step or done, move a quest on and end it, and the mod's own items: Link gets one, how many he holds, and give one.
   **Seen the same evening, in one small adventure made by hand, still marked Preview:** two own enemies of one kind, each with a rule on its defeat; flags kept in the save, set by rules and asked by each other's rules; an own item starts a cutscene; and a moment of that cutscene ends a quest.

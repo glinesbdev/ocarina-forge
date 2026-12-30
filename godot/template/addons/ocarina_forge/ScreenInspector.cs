@@ -90,6 +90,9 @@ internal partial class ScreenSettings : FieldSettings
             fields.Add(There(root, kind));
             if (ScreenMeta.ThereIn(root) == 0) fields.Add(Note(Screen, "never", "Nothing is chosen, so it is never there.", true));
         }
+        if (kind is OwnScreens.Hud or OwnScreens.Label or OwnScreens.Window) fields.Add(Hides(root));
+        if (kind is OwnScreens.Hud or OwnScreens.Label && GameHud.NeverHides(GameHud.From(ScreenMeta.HidesIn(root)), GameDoing.From(ScreenMeta.ThereIn(root))) is { } never)
+            fields.Add(Note(Screen, "hidesNever", never, true));
         switch (kind)
         {
             case null: fields.Add(Note(Screen, "about", "To have it in a screen, drag this scene into that screen's.")); break;
@@ -226,6 +229,17 @@ internal partial class ScreenSettings : FieldSettings
         Get = () => ScreenMeta.ThereIn(root), Changed = () => root.HasMeta(ScreenMeta.There) || root.HasMeta(ScreenMeta.WithoutHud),
         Set = value => Keep("Change when a screen is there", (ScreenMeta.There, value.AsInt32() is var bits && bits == 1 ? null : bits), (ScreenMeta.WithoutHud, null)),
         Revert = () => Keep("Clear when a screen is there", (ScreenMeta.There, null), (ScreenMeta.WithoutHud, null)),
+    };
+
+    /// <summary>What it takes the place of: the game's own HUD, or parts of it, for as long as the screen is there.</summary>
+    InspectorField Hides(Node root) => new(Screen, "hides", "Hides of the game's HUD",
+        "What the game does not show while this screen is there, so that it can take its place. A rule in Blocks can hide the same without a screen. " + GameHud.Limits)
+    {
+        Type = Variant.Type.Int, Hint = PropertyHint.Flags,
+        HintText = string.Join(',', GameHud.All.Select((part, at) => $"{part.Box}:{1 << at}")),
+        Get = () => ScreenMeta.HidesIn(root), Changed = () => root.HasMeta(ScreenMeta.Hides),
+        Set = value => Keep("Change what a screen hides", (ScreenMeta.Hides, value.AsInt32() is var bits && bits == 0 ? null : bits)),
+        Revert = () => Keep("Clear what a screen hides", (ScreenMeta.Hides, null)),
     };
 
     /// <param name="waits">What the node waits for, and not what it shows: a flag that is on and what the game is doing too.</param>

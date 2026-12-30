@@ -80,7 +80,7 @@ public sealed class BlockValuesTests
     {
         Assert.Equal(BlockValues.Readable.Select(value => value.Id), Blocks.Subjects.Select(subject => subject.Id));
         // (in the order the condition's choice has always shown them)
-        Assert.Equal(["flag", "map:file", "link:age", "game:doing", "link:hearts", "link:maxHearts", "link:rupees", "link:maxRupees", "link:magic", "link:maxMagic", "link:sword", "link:shield", "link:tunic", "link:mask", "link:boots", "item:count", "item:total", "cutscene:playing", "talk:open", "quest", "screen", "defeated", "area", "time:hour", "world"], Blocks.Subjects.Select(subject => subject.Id));
+        Assert.Equal(["flag", "map:file", "link:age", "game:doing", "link:hearts", "link:maxHearts", "link:rupees", "link:maxRupees", "link:magic", "link:maxMagic", "link:sword", "link:shield", "link:tunic", "link:mask", "link:boots", "item:count", "item:total", "cutscene:playing", "talk:open", "quest", "screen", "hud", "defeated", "area", "time:hour", "world"], Blocks.Subjects.Select(subject => subject.Id));
         Assert.Equal(BlockValues.All.Where(value => value.Readable).Select(value => value.Id).Order(StringComparer.Ordinal),
             BlockValues.Readable.Select(value => value.Id).Order(StringComparer.Ordinal));
         Assert.Equal(["eq", "ne"], Blocks.OpsFor("map:file"));

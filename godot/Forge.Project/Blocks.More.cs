@@ -145,7 +145,7 @@ public static partial class Blocks
     };
 
     /// <summary>The helpers' functions for what the complete rules use of these blocks.</summary>
-    static List<string> MoreHelpers(IReadOnlyList<BlockRow> done, IReadOnlySet<string> actions, IReadOnlySet<string> tested, bool live, BlockProject project)
+    static List<string> MoreHelpers(IReadOnlyList<BlockRow> done, IReadOnlySet<string> actions, IReadOnlySet<string> tested, IReadOnlyList<BlockAction> ran, bool live, BlockProject project)
     {
         var kinds = done.Select(row => row.When.Kind).ToHashSet();
         var help = new List<string>();
@@ -204,7 +204,9 @@ public static partial class Blocks
                 "}",
                 "",
             ]);
-        if (kinds.Contains("doing") || tested.Contains("game:doing")) help.AddRange(GameDoing.Code(project.Plays));
+        bool hides = actions.Contains("hud") || tested.Contains("hud");
+        if (hides || kinds.Contains("doing") || tested.Contains("game:doing")) help.AddRange(GameDoing.Code(project.Plays));
+        if (hides) help.AddRange(HudHelpers(ran));
         if (kinds.Contains("doing"))
             help.AddRange(
             [

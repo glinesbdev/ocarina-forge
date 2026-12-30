@@ -59,7 +59,7 @@ public static partial class Blocks
         BlockCondition Test(BlockCondition item)
         {
             if (item.IsGroup) return item with { Items = [.. item.Children.Select(Test)] };
-            string arg = item.Subject is "flag" or "world" or "quest" or "screen" ? change(item.Arg, new InputUse(item.Subject))
+            string arg = item.Subject is "flag" or "world" or "quest" or "screen" or "hud" ? change(item.Arg, new InputUse(item.Subject))
                 : item.Subject is "item:count" or "item:total" ? change(item.Arg, new InputUse("item")) : item.Arg;
             if (item.Subject == "defeated") return item with { Arg = EachName(item.Arg, name => change(name, new InputUse("actor", Several))) };
             InputUse? name = item.Subject switch
@@ -93,7 +93,7 @@ public static partial class Blocks
             "cutscene" or "talk" or "quest" => action with { Name = change(action.Name, new InputUse(action.Kind)) },
             "travel" => action with { Name = change(action.Name, new InputUse("map", OnlyOne)) },
             "navi" => action with { Name = change(action.Name, new InputUse("navi")) },
-            "sound" or "screen" => action with { Name = change(action.Name, new InputUse(action.Kind)), Number = change(action.Number, number) },
+            "sound" or "screen" or "hud" => action with { Name = change(action.Name, new InputUse(action.Kind)), Number = change(action.Number, number) },
             "wait" or "message" => action with { Number = change(action.Number, number) },
             "run" => action with { Inputs = action.Inputs?.ToDictionary(entry => entry.Key, entry => EachName(entry.Value, name => change(name, new InputUse("passed", action.Name + "\n" + entry.Key)))) },
             _ => action,
@@ -287,7 +287,7 @@ public static partial class Blocks
             return IsList(FindInput(row, name)) && use.Of != Several ? NamesOf(value).FirstOrDefault() ?? "" : value;
         return use.Kind switch
         {
-            "number" => "1", "age" => "child", "doing" => GameDoing.Menu, "world" => "openForest", "sound" => "some.ogg", "navi" => GameBlocks.NaviLines[0].Name, "talk" => "SomeTalk", _ => "Some_Name",
+            "number" => "1", "age" => "child", "doing" => GameDoing.Menu, "world" => "openForest", "sound" => "some.ogg", "hud" => GameHud.Whole, "navi" => GameBlocks.NaviLines[0].Name, "talk" => "SomeTalk", _ => "Some_Name",
         };
     });
 
@@ -397,7 +397,7 @@ public static partial class Blocks
 
     static string UseWords(InputUse use) => use.Kind switch
     {
-        "item" => "an item", "actor" => "an actor's file", "flag" => "a flag", "map" => "a map", "age" => "Link's age", "doing" => "what the game is doing", "cutscene" => "a cutscene", "talk" => "a conversation", "quest" => "a quest", "screen" => "a screen",
+        "item" => "an item", "actor" => "an actor's file", "flag" => "a flag", "map" => "a map", "age" => "Link's age", "doing" => "what the game is doing", "cutscene" => "a cutscene", "talk" => "a conversation", "quest" => "a quest", "screen" => "a screen", "hud" => "a part of the game's HUD",
         "area" => "a trigger area", "world" => "a world state", "navi" => "one of Navi's lines", "sound" => "a sound",
         "worn" => $"Link's {use.Of}", _ => "a number",
     };

@@ -25,6 +25,8 @@ public partial class BlocksPanel : HSplitContainer
         "quest" => ("quest", QuestTip, "", ""),
         "screen" => ("screen", "One of this mod's screens: pick one from the list. To make one, right click in FileSystem, Create New, Screen...",
             "seconds", "How many seconds it stays. Empty: until a rule hides it, or the player closes it."),
+        "hud" => ("part", "The whole of the game's own HUD, or a part: pick one from the list. " + GameHud.Limits,
+            "seconds", "How many seconds of play it stays hidden. Empty: until a rule shows it again, or the player goes to the title screen."),
         _ => ("", "", "", ""),
     };
 
@@ -33,20 +35,24 @@ public partial class BlocksPanel : HSplitContainer
         ? ("what the message says", $"Shown at the top of the screen, at most {Blocks.LongestMessage} letters. ")
         : ("what the line says", "");
 
-    /// <summary>What an action does with what it names, in the box a value's change has: a sound is played or stopped, a screen shown or hidden. Null for any other.</summary>
-    static (string Op, string Words)[]? WaysOf(string kind) => kind switch { "sound" => GameBlocks.SoundWays, "screen" => ScreenBlocks.Ways, _ => null };
+    /// <summary>What an action does with what it names, in the box a value's change has: a sound is played or stopped, a screen or the game's HUD shown or hidden. Null for any other.</summary>
+    static (string Op, string Words)[]? WaysOf(string kind) => kind switch { "sound" => GameBlocks.SoundWays, "screen" => ScreenBlocks.Ways, "hud" => GameHud.Ways, _ => null };
 
-    /// <summary>Makes the choice of <see cref="WaysOf"/>. A sound that is stopped has no volume, and a screen that is hidden no seconds.</summary>
+    /// <summary>Makes the choice of <see cref="WaysOf"/>. A sound that is stopped has no volume, and a screen that is hidden no seconds, nor a HUD that is shown again.</summary>
     static void SetWays(ActionView item, BlockAction action)
     {
         if (WaysOf(action.Kind) is not { } ways) return;
         item.Op.Clear();
         foreach (var (_, words) in ways) item.Op.AddItem(words);
         item.Op.Selected = Math.Max(0, Array.FindIndex(ways, entry => entry.Op == action.Op));
-        item.Op.TooltipText = action.Kind == "sound" ? "Once; or again and again, until a rule stops it or the player goes to the title screen."
-            : "A window takes the controller until it is closed. A HUD piece or a label that is always there can be hidden and shown again.";
+        item.Op.TooltipText = action.Kind switch
+        {
+            "sound" => "Once; or again and again, until a rule stops it or the player goes to the title screen.",
+            "hud" => "Your own screens stay where they are. What one of them hides while it is there is not shown again by a rule.",
+            _ => "A window takes the controller until it is closed. A HUD piece or a label that is always there can be hidden and shown again.",
+        };
         item.Op.Visible = true;
-        item.Number.Visible = action.Op is not ("stop" or "hide");
+        item.Number.Visible = action.Op is not ("stop" or "hide" or "show");
     }
 
     static string WayOf(ActionView item, string kind) => WaysOf(kind) is { } ways ? ways[Math.Clamp(item.Op.Selected, 0, ways.Length - 1)].Op : "";
@@ -61,9 +67,10 @@ public partial class BlocksPanel : HSplitContainer
             "travel" => () => _data.Maps.Select(map => (map.Name, map.Note, false)),
             "talk" => StartableTalks,
             "screen" => ScreenNames,
+            "hud" => HudNames,
             _ => null,
         };
-        string list = action.Kind switch { "navi" => "NaviList", "sound" => "SoundList", "talk" => "TalkList", "screen" => "ScreenList", _ => "MapList" };
+        string list = action.Kind switch { "navi" => "NaviList", "sound" => "SoundList", "talk" => "TalkList", "screen" => "ScreenList", "hud" => "HudList", _ => "MapList" };
         if (names is not null) FlagSuggest.AttachNames(item.Name, list, () => host.Inputs().Concat(names()), () => Try(host.Commit));
     }
 
@@ -84,10 +91,10 @@ public partial class BlocksPanel : HSplitContainer
         if (kind == "flag") FlagSuggest.Attach(box, () => _data.Catalog, chosen, first);
         else if (kind == "item") AttachItems(box, chosen, first);
         else
-            FlagSuggest.AttachNames(box, kind switch { "map" => "MapList", "area" => "AreaList", "quest" => "QuestList", "sound" => "SoundList", "screen" => "ScreenList", _ => "ActorList" }, () => first().Concat(kind switch
+            FlagSuggest.AttachNames(box, kind switch { "map" => "MapList", "area" => "AreaList", "quest" => "QuestList", "sound" => "SoundList", "screen" => "ScreenList", "hud" => "HudList", _ => "ActorList" }, () => first().Concat(kind switch
             {
                 "map" => _data.Maps.Select(map => (map.Name, map.Note, false)), "area" => AreaNames(), "quest" => QuestNames(), "sound" => SoundNames(),
-                "screen" => ScreenNames(), _ => ActorNames(),
+                "screen" => ScreenNames(), "hud" => HudNames(), _ => ActorNames(),
             }), chosen);
     }
 
@@ -114,6 +121,8 @@ public partial class BlocksPanel : HSplitContainer
     }
 
     static IEnumerable<(string Name, string Note, bool Dim)> DoingNames() => GameDoing.All.Select(item => (item.Name, item.Words, false));
+
+    static IEnumerable<(string Name, string Note, bool Dim)> HudNames() => GameHud.All.Select(part => (part.Name, part.Note, false));
 
     static IEnumerable<(string Name, string Note, bool Dim)> SongNames() => GameBlocks.Songs.Select(song => (song.Name, song.Note, false));
 

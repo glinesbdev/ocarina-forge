@@ -18,7 +18,7 @@ public static partial class Blocks
         var field = BlockEvents.AnyField(item.Subject);
         string subject = item.Subject switch
         {
-            "flag" => item.Arg.Trim(), "world" => item.Arg.Trim(), "screen" => "the screen " + item.Arg.Trim(), "item:count" => "how many Link holds of " + Shown(item.Arg), "item:total" => "how many Link can carry of " + Shown(item.Arg),
+            "flag" => item.Arg.Trim(), "world" => item.Arg.Trim(), "screen" => "the screen " + item.Arg.Trim(), "hud" => HudWords(item.Arg), "item:count" => "how many Link holds of " + Shown(item.Arg), "item:total" => "how many Link can carry of " + Shown(item.Arg),
             _ => field?.Words ?? Subjects.FirstOrDefault(entry => entry.Id == item.Subject).Words ?? item.Subject,
         };
         bool named = BlockValues.Named(item.Subject) || field is { Number: false };
@@ -74,6 +74,7 @@ public static partial class Blocks
         "talk" => $"start the conversation {action.Name.Trim()}",
         "quest" => QuestPhrase(action),
         "screen" => ScreenPhrase(action),
+        "hud" => HudPhrase(action),
         "wait" or "navi" or "sound" or "message" or "travel" => MorePhrase(action),
         "run" => $"run {action.Name.Trim()}" + (action.Inputs?.Where(entry => entry.Value.Trim().Length > 0).ToList() is { Count: > 0 } given
             ? " with " + string.Join(", ", given.Select(entry => $"{entry.Key} {ShownAll(entry.Value)}")) : ""),

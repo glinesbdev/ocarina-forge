@@ -215,6 +215,15 @@ public static class ScreenScript
         /// <summary>What a node waits for, or null when it is always there.</summary>
         string? Condition(ScreenNode node)
         {
+            if (Tests(node) is not { } tests) return null;
+            string given = $"shown{++_conditions}";
+            _hooks.Append($"  const {given} = useGame(() => {tests});\n");
+            return given;
+        }
+
+        /// <summary>The test itself.</summary>
+        string? Tests(ScreenNode node)
+        {
             string? Test(string? name, bool there)
             {
                 if (string.IsNullOrWhiteSpace(name) || !ScreenValues.Waits(name, Has)) return null;
@@ -224,10 +233,20 @@ public static class ScreenScript
                 return $"doing() {(there ? "===" : "!==")} {Quote(state.Name)}";
             }
             var tests = new[] { Test(node.While, true), Test(node.Unless, false) }.OfType<string>().ToList();
-            if (tests.Count == 0) return null;
-            string given = $"shown{++_conditions}";
-            _hooks.Append($"  const {given} = useGame(() => {string.Join(" && ", tests)});\n");
-            return given;
+            return tests.Count == 0 ? null : string.Join(" && ", tests);
+        }
+
+        /// <summary>
+        /// Whether the screen is there now, for what it hides of the game's HUD: it is up, and neither what the game is doing nor what its
+        /// topmost node waits for hides it. (What is given to a screen as it is drawn, such as an actor's health, is not known out here.)
+        /// </summary>
+        public string There()
+        {
+            used.Doing = true;
+            if (Label) return $"[...over.keys()].some((key) => key.startsWith({Quote(screen.Name + "|")}))";
+            string there = $"up.get({Quote(screen.Name)})?.isMounted === true";
+            if (screen.Waits && screen.ThereWhile.Count < GameDoing.All.Count) there += $" && {GameDoing.Test(screen.ThereWhile)}";
+            return screen.Has == ScreenValues.Has.None && Tests(screen.Root) is { } tests ? $"{there} && {tests}" : there;
         }
 
         // ---- places ----
@@ -892,8 +911,15 @@ public static class ScreenScript
         var parts = new StringBuilder();
         // (what the author's own items are made from, which is limited as they are)
         var made = (project.ItemFaces?.Value ?? []).ToDictionary(item => item.Key, item => item.Value.From, StringComparer.Ordinal);
+        var hiding = new List<string>();
         for (int i = 0; i < screens.Count; i++)
-            parts.Append(new Writer(screens[i], i + 1, used, project.Items, item => CarryLimits.Has(made.GetValueOrDefault(item, item))).Code());
+        {
+            var writer = new Writer(screens[i], i + 1, used, project.Items, item => CarryLimits.Has(made.GetValueOrDefault(item, item)));
+            parts.Append(writer.Code());
+            if (screens[i].InPlaceOf is { Count: > 0 } hidden)
+                hiding.Add($"  {{ parts: [{string.Join(", ", hidden.Select(Quote))}], there: () => {writer.There()} }},\n");
+        }
+        var hides = screens.SelectMany(screen => screen.InPlaceOf).ToHashSet(StringComparer.Ordinal);
 
         var code = new StringBuilder(Marker + "\n" + About.ReplaceLineEndings("\n"));
         bool labels = screens.Any(screen => screen.Kind == OwnScreens.Label), pages = screens.Any(screen => screen.Kind == Page);
@@ -913,10 +939,11 @@ public static class ScreenScript
         var own = screens.Where(screen => screen.Kind == OwnScreens.Label && Blocks.IsOwn(screen.Over, out _)).Select(screen => screen.Over.Trim()[1..]).Distinct().Order(StringComparer.Ordinal).ToList();
         string body = parts.ToString();
         bool prompts = body.Contains("<ButtonPrompt", StringComparison.Ordinal);
-        if (pages || prompts) code.Append("import { has } from \"longshot\";\n");
+        string[] shared = [.. new[] { hides.Count > 0 ? "NotAvailableError" : "", pages || prompts ? "has" : "" }.Where(name => name.Length > 0)];
+        if (shared.Length > 0) code.Append($"import {{ {string.Join(", ", shared)} }} from \"longshot\";\n");
         if (labels) code.Append("import type { ActorInfo } from \"longshot\";\nimport { list } from \"longshot/actors\";\n");
         if (used.Names) code.Append(GameValues.NamesImport).Append('\n');
-        string[] game = [.. new[] { marks ? "flags" : "", ofState || used.Doing ? "state" : "", reads || labels || taking.Count > 0 ? "update" : "" }.Where(name => name.Length > 0)];
+        string[] game = [.. new[] { marks ? "flags" : "", ofState || used.Doing ? "state" : "", reads || labels || taking.Count > 0 || hides.Count > 0 ? "update" : "" }.Where(name => name.Length > 0)];
         if (game.Length > 0) code.Append($"import {{ {string.Join(", ", game)} }} from \"longshot/game\";\n");
         if (used.Items.Count > 0) code.Append("import { held } from \"longshot/items\";\n");
         if (puts) code.Append("import items from \"longshot/items\";\n");
@@ -936,6 +963,7 @@ public static class ScreenScript
         if (turned) pieces.UnionWith(turning ? ["Box", "Image", "useEffect", "useState"] : ["Box", "Image"]);
         if (numbers) pieces.UnionWith(["Box", "Canvas", "Text", "useGame"]);
         if (pages) pieces.Add("createPausePage");
+        pieces.UnionWith(GameHud.Imports(hides));
         pieces.Add("mount");
         if (hud) pieces.Add("screen");
         if (screens.Count > 0) pieces.Add("styles");
@@ -981,6 +1009,7 @@ public static class ScreenScript
         if (totals) code.Append(string.Join('\n', CarryLimits.Code(made))).Append('\n');
         if (prompts) code.Append("/** The game's own icons of the buttons, where this Longshot can show them. */\nconst ownIcons = has(\"ui.buttonPrompt.gameIcon\") ? { gameIcon: true } : {};\n\n");
         if (used.Doing) code.Append(string.Join('\n', GameDoing.Code(project.Plays))).Append('\n');
+        if (hides.Count > 0) code.Append(string.Join('\n', GameHud.Code(hides))).Append('\n');
         if (wears) code.Append(string.Join('\n', BlockValues.WornCode)).Append('\n');
         if (puts) code.Append(string.Join('\n', BlockValues.PutOnCode)).Append('\n');
         if (used.Names) code.Append(string.Join('\n', GameValues.NamesCode(waits: false))).Append('\n');
@@ -1022,6 +1051,7 @@ public static class ScreenScript
             $"  {{ screen: {Quote(item.screen.Name)}, file: {(Blocks.IsOwn(item.screen.Over, out string id) ? $"own({Quote(id)})" : Quote(item.screen.Over.Trim()))}, within: {Number(Math.Clamp(item.screen.Within, 1, 1000))}, on: {(item.screen.ByRule ? "false" : "true")},\n"
             + $"    there: () => {(item.screen.ThereWhile.Count < GameDoing.All.Count ? GameDoing.Test(item.screen.ThereWhile) : "true")},\n"
             + $"    draw: (who, actor) => <Screen{item.i + 1} who={{who}} actor={{actor}} /> }},\n"))) : "");
+        if (hides.Count > 0) code.Append(Hiding.Replace("/*HIDING*/\n", string.Concat(hiding)));
         if (taking.Count > 0)
             code.Append(Taking.Replace("/*TAKING*/\n", string.Concat(taking.Select(screen => $"  {{ screen: {Quote(screen.Name)}, stays: {Number(Math.Clamp(screen.Stays, 0.1, OwnScreens.LongestStay))}, there: () => {(screen.ThereWhile.Count < GameDoing.All.Count ? GameDoing.Test(screen.ThereWhile) : "true")} }},\n"))));
         code.Append(Outside.Replace("/*TOOK*/\n", taking.Count > 0 ? Took : NoTook).Replace("/*LABEL-SHOW*/\n", labels ? "    const label = labels.find((one) => one.screen === name);\n    if (label) { label.on = true; label.until = seconds > 0 ? seconds : null; return; }\n" : "")
@@ -1226,6 +1256,21 @@ public static class ScreenScript
           return face?.icon ? <Image src={face.icon} fit="contain" style={style} /> : <Icon item={face?.from ?? what} style={style} />;
         }
 
+
+        """;
+
+    const string Hiding = """
+
+        // What the screens take the place of: each hides these parts of the game's own HUD while it is there.
+        const inPlaceOf: { parts: string[]; there: () => boolean }[] = [
+        /*HIDING*/
+        ];
+
+        update.on(() => {
+          const hidden = new Set<string>();
+          for (const one of inPlaceOf) if (one.there()) for (const part of one.parts) hidden.add(part);
+          holdHud(hidden, doing());
+        });
 
         """;
 

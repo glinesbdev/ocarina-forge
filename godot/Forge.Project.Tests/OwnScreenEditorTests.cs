@@ -48,6 +48,8 @@ public sealed class OwnScreenEditorTests : IDisposable
         Assert.Equal(("flag:Snow_Seen", "state:menu"), (OwnScreens.All(screens["Purse"].Root).First(node => node.Name == "Clock").While, OwnScreens.All(screens["Purse"].Root).First(node => node.Name == "Clock").Unless));
         Assert.Equal([GameDoing.Play, GameDoing.Menu, GameDoing.Loading], screens["Purse"].There!);
         Assert.All(["Ask", "Notes", "Layout", "Tag"], name => Assert.Null(screens[name].There));
+        Assert.Equal(["lockOn"], screens["Purse"].InPlaceOf);
+        Assert.All(["Ask", "Notes", "Layout", "Tag"], name => Assert.Null(screens[name].Hides));
         // Half its width and 12 on, twice as large, and half as large again with all that from its corner; it comes from where it is without the 12.
         var moved = OwnScreens.All(screens["Layout"].Root).First(node => node.Name == "Moved");
         Assert.Equal((78f, 10f, 3f, -18f, 0f), (moved.Moved![0], moved.Moved[1], moved.Zoom!.Value, moved.Enter!.X![0], moved.Enter.X[1]));
@@ -80,7 +82,7 @@ public sealed class OwnScreenEditorTests : IDisposable
         Assert.Contains($"src={{\"{OwnScreens.Pictures}/{Path.GetFileName(picture)}\"}}", script);
         var (_, width, height) = PngImage.Decode(File.ReadAllBytes(picture));
         Assert.Equal((192, 96), (width, height)); // (shown at 64 x 32, and Longshot has little room for a mod's pictures)
-        Assert.Contains("(yours: Ask, Layout)", said);
+        Assert.Contains("(yours: Ask, Layout, Purse)", said);
         Assert.Contains("\"Odd\" is in the game without its rotation", said);
         Assert.Contains("its animation \"exit\", the track Odd:modulate: only a screen's topmost node moves as it goes", said);
         Assert.Contains("its scale, which is not the same across and down: change its size instead", said);
@@ -579,6 +581,17 @@ public sealed class OwnScreenEditorTests : IDisposable
         	same(value("Screen", "there"), 31, "an older one that is always there")
         	await edit("Screen", "there", 1 | 2 | 8)
         	expect("the old word is still there", not root.has_meta("_screen_without_hud"))
+        	# (what it takes the place of: nothing, until the author ticks some of it)
+        	same(value("Screen", "hides"), 0, "what it hides of the game's HUD")
+        	await edit("Screen", "hides", 1 | 4)
+        	same(root.get_meta("_screen_hides", 0), 5, "the number of what it hides")
+        	expect("a piece that is there in play is said to hide nothing", not noted("Screen", "whole HUD"))
+        	await edit("Screen", "there", 4)
+        	expect("nothing says that it never hides the whole", noted("Screen", "whole HUD"))
+        	await edit("Screen", "there", 1 | 2 | 8)
+        	await edit("Screen", "hides", 0)
+        	expect("nothing is kept as something", not root.has_meta("_screen_hides"))
+        	await edit("Screen", "hides", 4)
         	await edit("Screen", "shown", "When a rule shows it")
         	same(root.get_meta("_screen_by_rule", false), true, "its metadata")
         	await undo()

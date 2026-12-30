@@ -103,7 +103,7 @@
   It cannot name a step, since each quest has its own.
   A quest that gets [another name](your-own-quests.md#rename-and-delete) in FileSystem has it in your rules too.
 - **Blocks: your own screens** (**Preview**).
-  They are [the screens you lay out](your-own-screens.md) with Godot's UI nodes; the game's own menus are not told of here.
+  They are [the screens you lay out](your-own-screens.md) with Godot's UI nodes; the game's own menus are not told of here; its HUD is the next entry.
   - **When a button of a screen is pressed** [a window or a page from the list; empty is any]: **which button** can be tested, with that screen's buttons in the list, and **which screen**.
     `{button:name}` and `{screen:name}` write them in its texts.
     A window that is closed with B tells no rule.
@@ -122,6 +122,26 @@
   The rule is made all the same, and the rest of it works.
   A function's input can be a screen, or a list of them, which one action then shows or hides together.
   A screen whose scene gets another name has it in your rules too.
+- **Blocks: the game's own HUD** (**Preview**: run in Longshot's fake game, not in a game yet).
+  - **hide or show the game's HUD** [everything, or a part from the list] [hide it, for some seconds of play or, when that is empty, until a rule shows it again; or show it again].
+    The parts are `minimap`, `lockOn` (the arrows round what Link looks at), and the four pictures of the D-pad: `mask`, `boots`, `ocarina` and `navi`.
+  - The condition **the game's HUD** [everything, or a part] is hidden or is not hidden.
+    It tells of what the rules of this mod have hidden and not shown again, and not of what a screen or another mod hides.
+
+  | What you want | The rule |
+  | --- | --- |
+  | It is never there | When **the game goes from one thing to another**, `play`: hide `everything` |
+  | It is gone in one map | When **a map has loaded**, that map: hide it; and when **a map has loaded**, any, with the condition that the map is not that one: show it again |
+  | A button of the player's turns it off and on | A window with two buttons, and a rule for each |
+
+  The hearts, the rupees, the magic and the buttons go only with everything: Longshot hides none of them alone.
+  Everything comes back by itself in a conversation and a cutscene, since the game's text boxes are part of its HUD, and is hidden again after; a part alone stays hidden there.
+  At the title screen all is shown again, so a save that is loaded next begins with the HUD.
+  Your own screens stay where they are, and [one of them can hide the same](your-own-screens.md#in-place-of-the-games-own) for as long as it is there.
+  A function's input can be a part, or a list of them.
+  A note on the card says when the rule runs at a time at which there is nothing to hide.
+  Hiding everything needs `camera.write`, which Longshot tells the player of as "Can move the camera, pause the game and hide its HUD"; a part needs `ui.hud`.
+  Code: `Forge.Project/GameHud.cs` and `Blocks.Hud.cs`.
 - **Blocks: the mod's own items** (**Preview**).
   Every box that takes an item lists [those you made](your-own-items.md) first, marked *this mod's*, by a colon and their name (`:MoonDisc`): Link gets an item, how many Link holds of, give, take, and a function's input.
   One the project does not have, or one that cannot be made, is said on the card, and an export leaves that rule out.

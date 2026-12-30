@@ -161,6 +161,7 @@ public static partial class Blocks
         "talk" => $"startTalk({NameCode(action.Name)});",
         "quest" => QuestCode(action),
         "screen" => ScreenCode(action),
+        "hud" => HudCode(action),
         "navi" or "sound" or "message" or "travel" => MoreCode(action, row, flag),
         "run" => RunCode(action, row, rows, flag),
         "world" => $"setWorld({Quote(action.Name)}, {(action.Op == "off" ? "false" : "true")});",
@@ -186,6 +187,7 @@ public static partial class Blocks
             "flag" => Check($"read({NameCode(item.Arg)})", item.Op, value),
             "quest" => QuestCode(item),
             "screen" => $"{(item.Op == "false" ? "!" : "")}screens.isShown({NameCode(item.Arg)})",
+            "hud" => $"{(item.Op == "false" ? "!" : "")}isHudHidden({NameCode(item.Arg)})",
             "defeated" => $"defeated({Quote(item.Op)}, {ListCode(item.Arg, row)})",
             "area" => $"{(item.Op == "ne" ? "!" : "")}areas.isInside({NameCode(value)})",
             "world" => $"{(item.Op == "false" ? "!" : "")}worldIs({NameCode(item.Arg)})",
@@ -855,7 +857,7 @@ public static partial class Blocks
             ]);
         }
 
-        help.AddRange(MoreHelpers(done, actions, tested, live, project));
+        help.AddRange(MoreHelpers(done, actions, tested, ran, live, project));
 
         // (the functions first, then the rules that run them, each in the order of its cards)
         foreach (int i in complete.OrderBy(i => rows[i].When.Kind == "function" ? 0 : 1))
@@ -946,6 +948,7 @@ public static partial class Blocks
         if (completeRules.Count > MostRules) warnings.Add($"A mod has at most {MostRules} damage rules at once.");
         warnings.AddRange(TalkWarnings(rows, rules, complete, completeRules, project));
         warnings.AddRange(ScreenWarnings(rows, rules, complete, completeRules, project));
+        warnings.AddRange(HudWarnings(rows, rules, complete, completeRules));
         var own = OwnNamesIn(code.Concat(help));
         if (own.Count > 0) help.AddRange(OwnHelper(own, project, warnings));
         string helpers = "";

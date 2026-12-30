@@ -244,7 +244,7 @@ public sealed class OwnScreensTests : IDisposable
         Assert.Contains("left: 15", moved);
         string row = Of(new() { Name = "Row", Class = "HBoxContainer", Size = [400, 60], Needs = [50, 50], Children = [icon with { Flags = [3, 1], Most = [80, -1] }] });
         Assert.Contains("maxSize: { width: 120 }", row);
-        Assert.Contains("an offset transform or a scale, a maximum size", string.Join('\n', OwnScreens.Unseen(new(OwnScreens.SceneOf("Purse"), OwnScreens.Hud, Whole("Purse", icon with { Zoom = 2, Most = [80, -1] })))
+        Assert.Contains("a node with a scale, a maximum size", string.Join('\n', OwnScreens.Unseen(new(OwnScreens.SceneOf("Purse"), OwnScreens.Hud, Whole("Purse", icon with { Zoom = 2, Most = [80, -1] })))
             is var said && said.Count > 0 ? string.Join(", ", said) : ""));
     }
 

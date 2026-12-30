@@ -98,7 +98,9 @@ public sealed class TurnedPicturesTests : IDisposable
         Assert.Empty(OwnScreens.PicturesOf([screen]));
         var one = Assert.Single(OwnScreens.Turned([screen]));
         Assert.Equal((1, (long)one.Drawn.Size.Width * one.Drawn.Size.Height * 4), OwnScreens.PictureRoom([screen]));
-        Assert.Contains("a picture that is turned", OwnScreens.Unseen(screen));
+        // One that turns was seen in the game, one that stays turned was not.
+        Assert.Empty(OwnScreens.Unseen(screen));
+        Assert.Contains("a picture that is turned and stays so", OwnScreens.Unseen(Hud(Shows(90, 90, new([30], 43)))));
         Assert.Equal(["res://a.png"], OwnScreens.PicturesOf([Hud(Shows(90, 90, null), Shows(90, 90, new([10], 43)))]));
     }
 

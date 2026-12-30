@@ -7,7 +7,7 @@ namespace OcarinaForge.Generated;
 /// <summary>The metadata a screen's settings are kept in, on the nodes of its scene. (Godot's own Inspector leaves out names that begin with an underscore.)</summary>
 internal static class ScreenMeta
 {
-    public const string Kind = "_screen", ByRule = "_screen_by_rule", ByTaking = "_screen_by_taking", Stays = "_screen_stays", There = "_screen_there", WithoutHud = "_screen_without_hud", Tab = "_screen_tab", After = "_screen_after",
+    public const string Kind = "_screen", ByRule = "_screen_by_rule", ByTaking = "_screen_by_taking", Stays = "_screen_stays", There = "_screen_there", Hides = "_screen_hides", WithoutHud = "_screen_without_hud", Tab = "_screen_tab", After = "_screen_after",
         Over = OwnScreens.OverMeta, Above = "_screen_above", Within = "_screen_within", Through = "_screen_through";
 
     public const string While = "_screen_while", Unless = "_screen_unless", Shows = "_screen_shows", Item = "_screen_item", Closes = "_screen_closes", Button = "_screen_button", Taken = "_screen_taken";
@@ -18,6 +18,9 @@ internal static class ScreenMeta
 
     /// <summary>What the game is doing while a screen is there, as the bits of a number (<see cref="GameDoing"/>). One that an older Forge had stay without the HUD was always there.</summary>
     public static int ThereIn(Node root) => root.HasMeta(There) ? root.GetMeta(There).AsInt32() & GameDoing.Every : On(root, WithoutHud) ? GameDoing.Every : 1;
+
+    /// <summary>What it hides of the game's own HUD, as the bits of a number (<see cref="GameHud"/>).</summary>
+    public static int HidesIn(Node root) => root.HasMeta(Hides) ? root.GetMeta(Hides).AsInt32() & GameHud.Every : 0;
 
     /// <summary>What a scene is as a screen, or null for one that is none: a part of others, or not Forge's to know.</summary>
     public static string? KindOf(Node root) => Text(root, Kind) is { Length: > 0 } kind && OwnScreens.Kinds.Any(known => known.Kind == kind) ? kind : null;
@@ -105,7 +108,8 @@ internal static class ScreenReader
             kind is OwnScreens.Hud or OwnScreens.Label && ScreenMeta.ThereIn(root) is var there and not 1 ? GameDoing.From(there) : null,
             ScreenMeta.Text(root, ScreenMeta.Tab), ScreenMeta.Text(root, ScreenMeta.After) is { Length: > 0 } after ? after : "items", ScreenMeta.Text(root, ScreenMeta.Over),
             ScreenMeta.Number(root, ScreenMeta.Above, 1.8), ScreenMeta.Number(root, ScreenMeta.Within, 20), ScreenMeta.On(root, ScreenMeta.Through),
-            taking, ScreenMeta.Number(root, ScreenMeta.Stays, OwnScreens.UsualStay));
+            taking, ScreenMeta.Number(root, ScreenMeta.Stays, OwnScreens.UsualStay),
+            kind != OwnScreens.Page && ScreenMeta.HidesIn(root) is var hidden and not 0 ? GameHud.From(hidden) : null);
     }
 
     /// <summary>

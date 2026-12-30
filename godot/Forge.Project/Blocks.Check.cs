@@ -215,6 +215,9 @@ public static partial class Blocks
                 case "screen":
                     foreach (string text in ScreenProblems(action)) Say(text);
                     break;
+                case "hud":
+                    foreach (string text in HudProblems(action)) Say(text);
+                    break;
                 case "world":
                     if (BlockProperties.World(action.Name) is not { } state) Say("choose the world's state.");
                     else if (state.Status == BlockStatus.LeftOut) Say($"\"{state.Words}\" is left out: {state.Note}");
@@ -316,6 +319,9 @@ public static partial class Blocks
                 return problems;
             case "screen":
                 if (ScreenNameProblem(arg) is { } unshown) problems.Add(unshown);
+                return problems;
+            case "hud":
+                if (HudNameProblem(arg) is { } unhidden) problems.Add(unhidden);
                 return problems;
             case "area":
                 if (!TriggerAreas.IsName(value)) problems.Add("name the trigger area: pick one from the list.");

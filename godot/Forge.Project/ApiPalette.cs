@@ -52,6 +52,8 @@ public static class ApiPalette
         ["longshot/navi.say"] = "have Navi call out, with her voice only",
         ["longshot/audio.play"] = "play a sound of your mod's",
         ["longshot/ui.notify"] = "show a short message",
+        ["longshot/ui.hideGameHud"] = "hide the game's whole HUD",
+        ["longshot/ui.setHudVisibility"] = "hide or show a part of the game's HUD",
         ["longshot/world.travel"] = "take Link to a map",
         ["longshot/rules.damageTaken"] = "change the damage Link takes",
         ["longshot/rules.damageDealt"] = "change the damage actors take",
@@ -71,7 +73,7 @@ public static class ApiPalette
         "longshot/game.songPlayed", "longshot/game.saveWriting",
         "longshot/actors.spawned", "longshot/actors.died", "longshot/actors.damaged", "longshot/actors.guarded", "longshot/actors.animated",
         "longshot/actors.lifted", "longshot/actors.thrown",
-        "longshot/navi.say", "longshot/audio.play", "longshot/ui.notify", "longshot/world.travel",
+        "longshot/navi.say", "longshot/audio.play", "longshot/ui.notify", "longshot/ui.hideGameHud", "longshot/ui.setHudVisibility", "longshot/world.travel",
     ];
 
     static readonly string[] ProvenByRun = ["longshot/game.flagChanged", "longshot/log.info", "longshot/rules.damageTaken"];

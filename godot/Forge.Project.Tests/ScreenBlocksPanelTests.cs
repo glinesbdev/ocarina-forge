@@ -160,6 +160,32 @@ public sealed class ScreenBlocksPanelTests : IDisposable
         	if not said(card()).contains("a page of the + menu"):
         		fail("a page that is shown is not said: " + said(card()))
         	await press(blocks, "Undo")
+        	# The game's own HUD: a part or all of it, for some seconds, or shown again, which has none.
+        	await press(card(), "AddAction")
+        	await choose(card(), "hide or show the game's HUD", -1)
+        	if first()["then"][1]["name"] != "everything":
+        		fail("a new one hides %s" % [first()["then"]])
+        	offered = names(offers(card(), "HudList", 0))
+        	if offered.size() != 7 or offered[0] != "everything" or not "lockOn" in offered:
+        		fail("the parts of the HUD are %s" % [offered])
+        	await pick(card(), "HudList", "minimap", 0)
+        	await write(last_hinted(card(), "seconds"), "4")
+        	if first()["then"][1]["name"] != "minimap" or first()["then"][1]["number"] != "4":
+        		fail("the hiding of the HUD is %s" % [first()["then"]])
+        	await choose(card(), "show it again", -1)
+        	if first()["then"][1]["op"] != "show" or last_hinted(card(), "seconds") != hinted(card(), "seconds"):
+        		fail("the showing of the HUD is %s" % [first()["then"]])
+        	await press(card(), "AddCondition")
+        	await choose(card(), "the game's HUD", -1)
+        	await pick(card(), "HudList", "lockOn", 0)
+        	await choose(card(), "is not hidden", -1)
+        	if first()["and"][2]["subject"] != "hud" or first()["and"][2]["arg"] != "lockOn" or first()["and"][2]["op"] != "false":
+        		fail("the question of the HUD was not kept: %s" % [first()["and"]])
+        	for n in 12:
+        		if first()["then"].size() > 1:
+        			await press(blocks, "Undo")
+        	if first()["then"].size() != 1 or first()["and"].size() != 2 or first()["then"][0]["number"] != "3":
+        		fail("Undo did not take the HUD's back: %s" % [first()])
         	# What a rule takes is shown when its box is ticked: a screen for it is made, once.
         	expect_tick(false, "an action that shows a screen")
         	await press(card(), "AddAction")
@@ -233,6 +259,14 @@ public sealed class ScreenBlocksPanelTests : IDisposable
         func expect_tick(there, what):
         	if (ticks().size() == 1) != there:
         		fail("%s has %d ticks" % [what, ticks().size()])
+
+        # The last box with that hint that is to be seen.
+        func last_hinted(root, hint):
+        	var found = null
+        	for box in root.find_children("*", "LineEdit", true, false):
+        		if box.placeholder_text == hint and box.is_visible_in_tree():
+        			found = box
+        	return found
 
         # Whether a box with that hint is still to be seen.
         func seen(hint):
