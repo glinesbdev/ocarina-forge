@@ -83,7 +83,7 @@ public sealed class OwnScreenEditorTests : IDisposable
         Assert.Contains($"src={{\"{OwnScreens.Pictures}/{Path.GetFileName(picture)}\"}}", script);
         var (_, width, height) = PngImage.Decode(File.ReadAllBytes(picture));
         Assert.Equal((192, 96), (width, height)); // (shown at 64 x 32, and Longshot has little room for a mod's pictures)
-        Assert.Contains("(yours: Ask, Layout, Purse)", said);
+        Assert.Contains("(yours: Ask, Layout, Purse, Tag)", said);
         Assert.Contains("\"Odd\" is in the game without its rotation", said);
         Assert.Contains("its animation \"exit\", the track Odd:modulate: only a screen's topmost node moves as it goes", said);
         Assert.Contains("its scale, which is not the same across and down: change its size instead", said);
