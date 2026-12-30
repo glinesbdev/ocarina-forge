@@ -62,6 +62,21 @@ public sealed class BlocksWidthTests : IDisposable
         			found.append(str(blocks.get_path_to(node)))
         	return found
 
+        # What asks for more room than it did: the innermost of it.
+        func wider(than):
+        	var found = []
+        	for node in blocks.find_children("*", "Control", true, false):
+        		if node.is_visible_in_tree() and node.get_combined_minimum_size().x > than.get(node, 0) + 1:
+        			found.append(node)
+        	return found.filter(func(node): return not found.any(func(other): return node.is_ancestor_of(other))).map(func(node): return "%s (%s, %d, was %d)" % [blocks.get_path_to(node), node.get_class(), node.get_combined_minimum_size().x, than.get(node, 0)])
+
+        func widths():
+        	var all = {}
+        	for node in blocks.find_children("*", "Control", true, false):
+        		if node.is_visible_in_tree():
+        			all[node] = node.get_combined_minimum_size().x
+        	return all
+
         func run():
         	await wait(90)
         	await resize(Vector2i(1920, 1030))
@@ -88,6 +103,24 @@ public sealed class BlocksWidthTests : IDisposable
         	for card in blocks.find_child("Row1", true, false).get_parent().get_children():
         		expect("%s is over the one above it" % card.name, card.position.y >= bottom)
         		bottom = card.position.y + card.size.y
+        	# However long a name is, the cards ask for no more room.
+        	var cards = blocks.find_child("Panel", true, false)
+        	var asked = cards.get_combined_minimum_size().x
+        	for field in cards.find_children("*", "LineEdit", true, false):
+        		if not is_instance_valid(field) or not field.is_visible_in_tree() or not field.editable:
+        			continue
+        		var was = field.text
+        		var before = widths()
+        		var path = str(blocks.get_path_to(field))
+        		field.text = "Long".repeat(60)
+        		field.text_changed.emit(field.text)
+        		await wait(5)
+        		if cards.get_combined_minimum_size().x > asked:
+        			expect("a long name in %s takes %d and not %d: %s" % [path, cards.get_combined_minimum_size().x, asked, wider(before)], false)
+        		if is_instance_valid(field):
+        			field.text = was
+        			field.text_changed.emit(was)
+        			await wait(5)
         	blocks.find_child("ShowCode", true, false).pressed.emit()
         	await wait(10)
         	expect("the code does not show when it is asked for", code.is_visible_in_tree())

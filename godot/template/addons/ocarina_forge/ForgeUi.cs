@@ -315,7 +315,6 @@ public partial class ForgeBadge : HBoxContainer
 public partial class ForgeCard : PanelContainer
 {
     readonly PanelContainer _head = new() { Name = "Header" };
-    readonly HBoxContainer _headBox = new();
     readonly HBoxContainer _actions = new() { Name = "Actions" };
     readonly Control _divider = ForgeUi.Divider();
     readonly TextureRect _kindIcon = new()
@@ -389,7 +388,9 @@ public partial class ForgeCard : PanelContainer
         var column = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
         column.AddThemeConstantOverride("separation", 0);
         _head.MouseFilter = MouseFilterEnum.Pass;
-        _headBox.AddChild(_kindIcon);
+        var named = new HBoxContainer { Name = "Named", SizeFlagsHorizontal = SizeFlags.ExpandFill };
+        named.AddThemeConstantOverride("separation", ForgeUi.Px(ForgeUi.Gap));
+        named.AddChild(_kindIcon);
         if (editable)
         {
             NameEdit = new LineEdit
@@ -399,21 +400,25 @@ public partial class ForgeCard : PanelContainer
                 TooltipText = "The name of this card. Click to rename it.",
             };
             NameEdit.AddThemeFontSizeOverride("font_size", Math.Max(12, ForgeUi.Px(16)));
-            _headBox.AddChild(NameEdit);
+            named.AddChild(NameEdit);
         }
         else
         {
             NameLabel = ForgeUi.Title(name);
             NameLabel.SizeFlagsHorizontal = SizeFlags.ExpandFill;
-            _headBox.AddChild(NameLabel);
+            named.AddChild(NameLabel);
         }
-        _headBox.AddChild(Badge);
         _divider.Visible = false;
-        _headBox.AddChild(_divider);
-        _headBox.AddChild(_actions);
-        _headBox.AddThemeConstantOverride("separation", ForgeUi.Px(ForgeUi.Gap));
+        var tools = new HBoxContainer { Name = "Tools" };
+        tools.AddThemeConstantOverride("separation", ForgeUi.Px(ForgeUi.Gap));
+        tools.AddChild(_divider);
+        tools.AddChild(_actions);
         _actions.AddThemeConstantOverride("separation", ForgeUi.Px(4));
-        _head.AddChild(_headBox);
+        // (where a card can be narrow, its buttons go under its name rather than out of sight)
+        Container line = editable ? ForgeUi.Flow("Line") : new HBoxContainer { Name = "Line" };
+        if (!editable) line.AddThemeConstantOverride("separation", ForgeUi.Px(ForgeUi.Gap));
+        foreach (var part in new Control[] { named, Badge, tools }) line.AddChild(part);
+        _head.AddChild(line);
         column.AddChild(_head);
         var body = _bodyMargin;
         foreach (string side in new[] { "left", "right", "top", "bottom" })
