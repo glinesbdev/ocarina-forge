@@ -97,7 +97,7 @@ public partial class BlocksPanel : HSplitContainer
         view.AddAction = ForgeUi.Button(ForgeButtonKind.Secondary, "Add an action", "Add",
             "Also do something once such a hit lands: write to the log, change Link's hearts, make an actor appear...", "AddAction");
         view.AddAction.Disabled = rule.AllThen.Count >= Blocks.MostActions;
-        var more = new HBoxContainer { Name = "More" };
+        var more = ForgeUi.Flow("More");
         more.AddChild(view.AddAction);
         view.Panel.Body.AddChild(more);
         view.AddAction.Pressed += () => Try(() => RuleHost(at).Change(list => [.. list, Blocks.NewAction("log", RuleHost(at).Kind)]));

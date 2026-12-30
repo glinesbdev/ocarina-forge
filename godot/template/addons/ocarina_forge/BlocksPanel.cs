@@ -38,8 +38,15 @@ public partial class BlocksPanel : HSplitContainer
     readonly CodeEdit _code = new()
     {
         Editable = false, SizeFlagsHorizontal = SizeFlags.ExpandFill, SizeFlagsVertical = SizeFlags.ExpandFill,
-        CustomMinimumSize = new Vector2(380, 0), GuttersDrawLineNumbers = true, TooltipText = "The code the blocks make. Read only.",
+        CustomMinimumSize = new Vector2(CodeWidth, 0), GuttersDrawLineNumbers = true, TooltipText = "The code the blocks make. Read only.",
     };
+    /// <summary>The code beside the cards, and the button that shows it or hides it. Without the author's word it shows where there is room.</summary>
+    readonly VBoxContainer _codeSide = new() { Name = "CodeSide", SizeFlagsHorizontal = SizeFlags.ExpandFill };
+    readonly ForgeButton _showCode = ForgeUi.Button(ForgeButtonKind.Secondary, "Code", "Script", "Show the code these blocks make beside them, or hide it", "ShowCode");
+    readonly ForgePanel _cards = new("Blocks of your mod") { Name = "Panel" };
+    /// <summary>What the cards and the code take side by side.</summary>
+    const int CardsWidth = 680, CodeWidth = 380;
+    bool _codeChosen;
     readonly ForgeButton _add = ForgeUi.Button(ForgeButtonKind.Primary, "Add a row", "Add", "Add a rule: when, if, then.", "AddRow");
     readonly ForgeButton _addRule = ForgeUi.Button(ForgeButtonKind.Secondary, "Add a damage rule", "Add",
         "Add an always rule that changes the damage of a hit: more, less, or kept between two numbers.", "AddRule");
@@ -96,17 +103,18 @@ public partial class BlocksPanel : HSplitContainer
         Name = "Blocks";
         SizeFlagsHorizontal = SizeFlags.ExpandFill;
         SizeFlagsVertical = SizeFlags.ExpandFill;
-        var left = new ForgePanel("Blocks of your mod") { Name = "Panel", CustomMinimumSize = new Vector2(ForgeUi.Px(760), 0) };
+        var left = _cards;
         left.Tools.AddChild(_undo);
         left.Tools.AddChild(_redo);
         left.Tools.AddChild(ForgeUi.Divider());
+        left.Tools.AddChild(_showCode);
         left.Tools.AddChild(_addTuning);
         left.Tools.AddChild(_addRule);
         left.Tools.AddChild(_add);
-        var functions = new HBoxContainer { Name = "Functions" };
-        functions.AddThemeConstantOverride("separation", ForgeUi.Px(ForgeUi.Gap));
-        functions.AddChild(ForgeUi.Hint("Functions: actions under a name, run by any rule", wrap: false));
-        functions.AddChild(new Control { SizeFlagsHorizontal = SizeFlags.ExpandFill });
+        var functions = ForgeUi.Flow("Functions");
+        var about = ForgeUi.Hint("Functions: actions under a name, run by any rule", wrap: false);
+        about.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+        functions.AddChild(about);
         functions.AddChild(_addFunction);
         functions.AddChild(_library);
         left.Content.AddChild(functions);
@@ -129,10 +137,14 @@ public partial class BlocksPanel : HSplitContainer
         _data.Changed += Rewarn;
         VisibilityChanged += () => { if (IsVisibleInTree()) Rewarn(); };
         AddChild(left);
-        var right = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
-        right.AddChild(ForgeUi.Hint("The code these blocks make (src/blocks-main.generated.ts). What it calls is in src/blocks-helpers.generated.ts.", wrap: false));
-        right.AddChild(_code);
-        AddChild(right);
+        _codeSide.AddChild(ForgeUi.Hint("The code these blocks make (src/blocks-main.generated.ts). What it calls is in src/blocks-helpers.generated.ts."));
+        _codeSide.AddChild(_code);
+        AddChild(_codeSide);
+        _showCode.Pressed += () =>
+        {
+            _codeChosen = true;
+            ShowCodeSide(!_codeSide.Visible);
+        };
 
         _add.Pressed += () => Try(() => Change((rows, _) => rows.Add(Blocks.NewRow()), _rows.Count));
         _addRule.Pressed += () => Try(() => Change((_, rules) => rules.Add(Blocks.NewRule()), _rows.Count + _rules.Count));
@@ -151,6 +163,19 @@ public partial class BlocksPanel : HSplitContainer
         _undo.Pressed += () => Try(() => Step(_done, _undone));
         _redo.Pressed += () => Try(() => Step(_undone, _done));
         _convert.Pressed += () => Try(ConvertToScript);
+    }
+
+    /// <summary>How wide the tab is without being scrolled: the code goes where there is no room for it, until the author asks for it.</summary>
+    public void Fit(float width)
+    {
+        if (!_codeChosen) ShowCodeSide(width >= ForgeUi.Px(CardsWidth) + CodeWidth);
+    }
+
+    void ShowCodeSide(bool shown)
+    {
+        _codeSide.Visible = shown;
+        // (alone, the cards take the width there is)
+        _cards.CustomMinimumSize = new Vector2(shown && !_codeChosen ? ForgeUi.Px(CardsWidth) : 0, 0);
     }
 
     void Try(Action work)
@@ -524,8 +549,7 @@ public partial class BlocksPanel : HSplitContainer
         BuildConditions(view, at, row.And, [], 0);
         BuildActions(view.Panel, view.Actions, row.Then, RowHost(at), "Then");
 
-        var more = new HBoxContainer { Name = "More" };
-        more.AddThemeConstantOverride("separation", ForgeUi.Px(ForgeUi.Gap));
+        var more = ForgeUi.Flow("More");
         bool full = Blocks.Tests(row.And).Count() >= Blocks.MostConditions;
         view.AddCondition = ForgeUi.Button(ForgeButtonKind.Secondary, "Add a condition", "Add",
             "Also needs something to be true when the rule runs: a flag, the map, Link's age, hearts, rupees, magic, what he wears, an item he holds, where a quest of yours is, whether a screen of yours is shown, the trigger area he is in, the time of day, or a state of the world.", "AddCondition");
@@ -609,7 +633,8 @@ public partial class BlocksPanel : HSplitContainer
 
     static OptionButton Choice(IEnumerable<string> items, int selected, string tip)
     {
-        var button = new OptionButton { TooltipText = tip };
+        // (as wide as what is chosen: one of the longest would make every card wider than a small window has room for)
+        var button = new OptionButton { TooltipText = tip, FitToLongestItem = false };
         foreach (string item in items) button.AddItem(item);
         button.Selected = selected;
         return button;
@@ -738,6 +763,7 @@ public partial class BlocksPanel : HSplitContainer
             lines.AddRange(TalkNotes(typed ?? _rows[at]));
             lines.AddRange(ScreenNotes(typed ?? _rows[at]));
             lines.AddRange(Blocks.HudNotes(typed ?? _rows[at]).Select(note => "Note: " + note));
+            lines.AddRange(Blocks.OrderNotes(typed is null ? _rows : [.. _rows.Take(at), typed, .. _rows.Skip(at + 1)], at).Select(note => "Note: " + note));
             if (_rows[at].When.Kind == "moment")
             {
                 var moments = Cutscenes.Moments(_project, _rows[at].When.Arg).Select(item => item.Name).ToHashSet(StringComparer.Ordinal);
@@ -763,7 +789,6 @@ public partial class BlocksPanel : HSplitContainer
                 lines.Add((_views[at].Actions.Count > 1 ? $"Action {k + 1}: " : "") + actorNote);
             else if (_rows[at].Then[k].Kind == "actor" && _views[at].Actions[k].Name.Text.Trim() is { Length: > 0 } changed
                 && _data.FactsOf(changed) is { } facts && BlockProperties.Missing(facts, _rows[at].Then[k].Text) is { } missing)
-            lines.AddRange(Blocks.OrderNotes(typed is null ? _rows : [.. _rows.Take(at), typed, .. _rows.Skip(at + 1)], at).Select(note => "Note: " + note));
                 lines.Add((_views[at].Actions.Count > 1 ? $"Action {k + 1}: " : "") + "Note: " + missing + " This action changes nothing.");
             else if (MoreNote(_rows[at].Then[k], _views[at].Actions[k].Name.Text.Trim()) is { } moreNote)
                 lines.Add((_views[at].Actions.Count > 1 ? $"Action {k + 1}: " : "") + moreNote);
