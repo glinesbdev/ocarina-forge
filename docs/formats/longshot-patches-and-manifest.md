@@ -189,6 +189,35 @@ Read from `mod-api` `816d23549` (`game/crates/content/src/patch`, `merge.rs`, `e
 - Checked on this PC with Longshot's own `content` crate and the dump's files: Forge's data-file patches for 1,058 to 1,447 files a run (three random runs, about 13,000 edits) applied and matched the edits, apart from two keys that were not hashes, which Forge now leaves out; map patches (removal, parameters, a copy, a link, a rail change) applied to a real bank; and the `files.md` flow example and a new flag applied to `Dm_SY_Ocarina` and the flag list.
   None of this was run in the game.
 
+## What a manifest can ask of Longshot
+
+Read on 2026-12-30 in `docs/modding/manifest.md` and `files.md`, `services/features.rs` and `game/modapi/schema` of nightly-2083 `e86da851`, and by the history between the releases; nothing was run.
+
+- `requires` lists features by the names `has()` takes.
+  A game without one keeps the mod off and names it; v4.2.0 has the field too.
+- `dependencies = ["longshot >= 4.3.0"]` is about releases.
+  A nightly counts as newer than every release, so it always passes `>=`; `<`, `<=` and `=` never let one in.
+  The entry takes no prefix, and a second one of the same id is refused.
+- `minNightly = 1759` is about nightlies alone, first read by nightly-1759 and v4.3.0 (MagicBeanDev/Longshot#4382); an older Longshot passes over it.
+  `mod check` warns of one without a `longshot >=` beside it.
+- Longshot's docs prefer `requires`, and keep the other two for what no feature names.
+- A nightly's number is the count of commits on `main` from the start, less a fixed number: 936 for all of these (`git rev-list --count --first-parent`), which dates a change to its nightly.
+
+| What | First release | First nightly | Feature |
+| --- | --- | --- | --- |
+| Asset patches, `.lspatch` (#3774) | v4.2.0 | 1444 | |
+| `alias` (#3762) and an asset patch over its copy (#4099) | v4.2.0 | 1426, 1668 | |
+| An `ops` `add` with `from` and `set` (#4098) | v4.3.0 | 1696 | |
+| `prop()` (#3819) | v4.3.0 | 1755 | |
+| `create` and `instance` in a flow patch | v4.3.0 | 1759 | `content.patch.flowActor` |
+| `switch`, `subflow`, `entry` and `actor` in a flow patch, a content flag in an event's params | | 1914 | `content.patch.flowCalls` |
+| A new file made `from` another | | 1914 | `content.patch.from` |
+| An asset patch made from several files (#4613) | | 1921 | `content.patch.assetSources` |
+| The `item` op of the flag list (#4574) | | 1923 | `content.patch.flagItem` |
+| A vector in an event's params, and the op `case` | | 1981 | `content.patch.vector`, `content.patch.flowCase` |
+
+What Forge wrote for two whole mods of 2026-12-30 (own map, characters, items, quests, shops, a cutscene, screens) was checked against nightly-1759 outside the game: its `mod check` found no problem, and the scripts passed the type check but for the `item` op, which they ask `has()` for, and the type of a colour.
+
 ## Longshot manifest and added placement fields
 
 Read from source on 2026-11-29: `editor-mod` `806715ede`, and `mod-api` `5c1cd9f5b` and `6c87b497`.

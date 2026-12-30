@@ -188,6 +188,7 @@ public static class LongshotPackage
         string format = LongshotManifest.For(modsDir);
         var files = Files(format, id, name, banks, additions, changes, patches, notes, manifest, version);
         if (files.Count == 0) return false;
+        if (manifest is not null) manifest = Asking(manifest, format, files);
 
         string folder = ModFolder(modsDir, id);
         MoveEarlier(OwnerFolder(modsDir, id), folder, notes);
@@ -364,11 +365,15 @@ public static class LongshotPackage
                 return written;
             }
             if (!had.AsSpan().SequenceEqual(data) && needs is not null
-                && (needs.Own is not null || needs.Permissions.Count > 0))
+                && (needs.Own is not null || needs.Permissions.Count > 0 || needs.Longshot is { Words.Length: > 0 }))
                 notes?.Add($"{file} was edited, so Forge left it. " + (needs.Own is not null
                     ? $"Your {format} in the project's mod folder is not copied over it{Lacks(needs)}."
-                    : $"It needs permissions {string.Join(", ", needs.Permissions)}"
-                        + (needs.Content is null ? "." : $" and content = \"{needs.Content}\".")));
+                    : "It needs " + string.Join(", and ", new[]
+                    {
+                        needs.Permissions.Count == 0 ? "" : $"permissions {string.Join(", ", needs.Permissions)}",
+                        needs.Content is null ? "" : $"content = \"{needs.Content}\"",
+                        needs.Longshot?.Words ?? "",
+                    }.Where(text => text.Length > 0)) + "."));
             return written;
         }
         if (format == LongshotManifest.Json)
@@ -743,7 +748,16 @@ public static class LongshotPackage
                 + "mod for a current Longshot build.");
 
         if (files.Count == 0 && patches is not { Count: > 0 } && manifest?.Own is null) return files;
-        files.Insert(0, (format, manifest?.OwnRead?.With(manifest) ?? manifest?.Own ?? LongshotManifest.New(format, id, name, manifest, version)));
+        manifest = Asking(manifest, format, files.Concat(patches ?? []));
+        if (manifest.OwnRead is { Problem: null } theirs)
+        {
+            var added = new List<string>();
+            theirs.With(new(Longshot: manifest.Longshot), added);
+            if (added.Count > 0) notes?.Add($"{OwnManifest.Shown}: the mod's copy also says which Longshot it needs: {string.Join("; ", added)}. Your own file is not changed.");
+            if (theirs.Older(manifest.Longshot!) is { } older)
+                notes?.Add($"{OwnManifest.Shown} says {older}. Forge leaves it as you wrote it, so an older Longshot starts the mod without what it cannot do.");
+        }
+        files.Insert(0, (format, manifest.OwnRead?.With(manifest) ?? manifest.Own ?? LongshotManifest.New(format, id, name, manifest, version)));
         files.AddRange(patches ?? []);
         OwnEvents.JoinGroups(files);
         return files;
@@ -751,6 +765,10 @@ public static class LongshotPackage
         static int Position(int index) => index >= 0 ? index
             : throw new ArgumentException("A placement that gains or loses a value has no position in its file.");
     }
+
+    /// <summary>The manifest with what the mod's files need of Longshot, which one from before <c>mod.toml</c> is not asked.</summary>
+    static ModManifest Asking(ModManifest? manifest, string format, IEnumerable<(string Path, byte[] Data)> files) =>
+        (manifest ?? new()) with { Longshot = format == LongshotManifest.Toml ? LongshotNeeds.Of(files, manifest?.Requires) : LongshotNeeds.None };
 
     static string Hex(ulong hash) => $"0x{hash:x16}";
 

@@ -23,8 +23,8 @@ public sealed class OwnManifest
     /// </summary>
     public static readonly IReadOnlyList<string> Shared = ["actors.remove", "actors.spawn", "content.add", "items.grant", "state.write"];
 
-    static readonly string[] Words = ["api", "content", "entry", "id", "multiplayer", "name", "runtime"], Lists = ["optionalPermissions", "permissions"];
-    const string Flags = "saveFlags", FlagsMax = "saveFlagsMax", Bom = "\uFEFF";
+    static readonly string[] Words = ["api", "content", "entry", "id", "multiplayer", "name", "runtime"], Lists = [Dependencies, "optionalPermissions", "permissions", Requires];
+    const string Flags = "saveFlags", FlagsMax = "saveFlagsMax", Dependencies = "dependencies", Requires = "requires", Nightly = "minNightly", Bom = "\uFEFF";
 
     readonly byte[] _data;
     readonly string _text = "";
@@ -49,12 +49,13 @@ public sealed class OwnManifest
     public IReadOnlyList<string> SaveFlags => _flags;
 
     /// <summary>How many save flags the mod can have.</summary>
-    public int MostSaveFlags => _values.TryGetValue(FlagsMax, out var most) && int.TryParse(most.Text.Replace("_", ""),
-        NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out int number) ? number : MostFlags;
+    public int MostSaveFlags => Number(FlagsMax) ?? MostFlags;
 
     /// <summary>The author says that the mod is each player's own, which one with new content cannot be.</summary>
     public bool Local => Word("multiplayer") == "local";
 
+    int? Number(string key) => _values.TryGetValue(key, out var said) && int.TryParse(said.Text.Replace("_", ""),
+        NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out int number) ? number : null;
     string? Word(string key) => _values.GetValueOrDefault(key)?.Text;
     IReadOnlyList<string> List(string key) => [.. (_values.GetValueOrDefault(key)?.Items ?? []).Select(item => item.Text)];
 
@@ -141,6 +142,26 @@ public sealed class OwnManifest
             else Put(Flags, flags.Select(flag => $"{{ id = {Quoted(flag)}, kind = \"switch\" }}").ToList());
             Say($"{flags.Count} save flag{(flags.Count == 1 ? "" : "s")}");
         }
+        if (needs.Longshot is { } longshot)
+        {
+            if (longshot.Features.Except(List(Requires)).ToList() is { Count: > 0 } features)
+            {
+                Put(Requires, features.Select(Quoted).ToList());
+                Say($"{Requires} with {string.Join(", ", features)}");
+            }
+            // (Longshot refuses a second entry about itself: the author's stays, and Older says so)
+            if (longshot.Depends is { } release && !List(Dependencies).Any(LongshotNeeds.OfLongshot))
+            {
+                Put(Dependencies, [Quoted(release)]);
+                Say($"{release} in {Dependencies}");
+            }
+            if (longshot.Nightly > 0 && !_values.ContainsKey(Nightly))
+            {
+                string first = longshot.Nightly.ToString(CultureInfo.InvariantCulture);
+                top.Add($"{Nightly} = {first}");
+                Say($"{Nightly} = {first}");
+            }
+        }
         if (top.Count > 0)
         {
             // (before any table, whose keys they would be, and after the schema's line, which has to be the first)
@@ -174,6 +195,18 @@ public sealed class OwnManifest
         }
     }
 
+    /// <summary>
+    /// What the author's file says of the Longshot the mod runs on that lets in one too old for it, in words, or null. Forge
+    /// does not change what is there.
+    /// </summary>
+    public string? Older(LongshotNeeds needs)
+    {
+        var said = new List<string>();
+        if (List(Dependencies).FirstOrDefault(LongshotNeeds.OfLongshot) is { } release && !needs.KeptBy(release)) said.Add($"{release} in {Dependencies}");
+        if (Number(Nightly) is { } nightly && nightly < needs.Nightly) said.Add($"{Nightly} = {nightly.ToString(CultureInfo.InvariantCulture)}");
+        return said.Count == 0 ? null : $"{string.Join(" and ", said)}, and the mod needs {needs.Words}";
+    }
+
     static string Quoted(string value) => LongshotManifest.Quoted(value);
 
     void Read()
@@ -182,7 +215,7 @@ public sealed class OwnManifest
         foreach (var entry in reader.Entries())
         {
             string first = entry.Key[0];
-            bool needed = Words.Contains(first) || Lists.Contains(first) || first is Flags or FlagsMax;
+            bool needed = Words.Contains(first) || Lists.Contains(first) || first is Flags or FlagsMax or Nightly;
             if (entry.Table is not null)
             {
                 // [[saveFlags]], one table a flag: the ids are read with its keys below. A table of another needed name is no value of it.
@@ -206,9 +239,9 @@ public sealed class OwnManifest
             if (!needed) continue;
             var value = entry.Value!;
             if (entry.Key.Count > 1 || !(Words.Contains(first) ? value.Kind == TomlKind.Text
-                    : first == FlagsMax ? value.Kind == TomlKind.Other && value.Text.All(c => char.IsAsciiDigit(c) || c is '_' or '+')
+                    : first is FlagsMax or Nightly ? value.Kind == TomlKind.Other && value.Text.All(c => char.IsAsciiDigit(c) || c is '_' or '+')
                     : value.Kind == TomlKind.List))
-                throw reader.Wrong(entry.At, $"{first} is not {(Words.Contains(first) ? "a text" : first == FlagsMax ? "a number" : "a list")}");
+                throw reader.Wrong(entry.At, $"{first} is not {(Words.Contains(first) ? "a text" : first is FlagsMax or Nightly ? "a number" : "a list")}");
             if (Lists.Contains(first) && value.Items.Any(item => item.Kind != TomlKind.Text))
                 throw reader.Wrong(entry.At, $"{first} has something that is not a text");
             if (first == Flags)

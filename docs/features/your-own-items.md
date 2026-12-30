@@ -144,8 +144,8 @@ A single setting that cannot be used is left out with a warning, and the rest st
 
 - What Link has of your items is kept with the save.
   For that the mod asks for `save.flags`, and Longshot keeps the saves made with it in a folder of their own: the game starts without your earlier saves, and has them again without the mod.
-- It needs a Longshot with `content.patch.flagItem` (nightly-1947 has it).
-  Longshot 4.3.1 has none, and Link's bag does not take the item there.
+- It needs a Longshot with `content.patch.flagItem` (nightly-1923 and later).
+  Longshot 4.3.1 has none, and Link's bag would not take the item there, so the mod's manifest [asks for it](export.md#which-longshot-the-mod-needs) and 4.3.1 keeps the mod off.
 - A square of its own needs `content.item.independentSlot`, and so does an item on the mod's own page for Quick Select Items.
   The mod asks for it as it starts, and an older Longshot puts the item in the square of the one it is made from.
 - The mod's own page needs `game.pauseMenu.addPage`, and its **Hold** button `items.selectNativeItem`; Longshot 4.3.0 has both by its source.
