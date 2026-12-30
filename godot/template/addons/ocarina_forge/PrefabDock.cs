@@ -373,12 +373,13 @@ public partial class PrefabDock : VBoxContainer, IModFileUser
         Maps.Clear();
         string open = Engine.IsEditorHint()
             && EditorInterface.Singleton.GetEditedSceneRoot() is { } root && root.HasMeta("ocarina_banc")
-                ? PlacementMap.NameOf(root.GetMeta("ocarina_banc").AsString()) : "";
+                ? PrefabLibrary.MapFor(root.GetMeta("ocarina_banc").AsString(), ManifestStore.LoadRequest(ProjectDir).NewMaps) : "";
         foreach (string map in PrefabLibrary.Maps(Dump()))
         {
-            Maps.AddItem(map.Split('/')[^1]);
+            string name = map.Split('/')[^1];
+            Maps.AddItem(name);
             Maps.SetItemMetadata(Maps.ItemCount - 1, map);
-            if (map == open) Maps.Select(Maps.ItemCount - 1);
+            if (name == open) Maps.Select(Maps.ItemCount - 1);
         }
         Status.Text = "Choose a map, then List buildings.";
     });

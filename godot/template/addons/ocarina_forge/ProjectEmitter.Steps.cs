@@ -20,8 +20,9 @@ public static partial class ProjectEmitter
         GD.Print(step.Line);
     }
 
-    /// <summary>Says how far a stage of a map is.</summary>
-    static void Tell(string banc, Stage stage, int part = 0, int parts = 0)
+    /// <summary>Says how far a stage of a map is, or of the models that are no map's.</summary>
+    /// <param name="whose">The map as the author knows it.</param>
+    static void Tell(string whose, Stage stage, int part = 0, int parts = 0)
     {
         if (!s_tells || _at is null) return;
         var stages = Enum.GetValues<Stage>();
@@ -29,7 +30,7 @@ public static partial class ProjectEmitter
         string count = parts > 0 ? $" {Math.Min(part + 1, parts)} of {parts}" : "";
         var step = _at with
         {
-            Message = $"{ProjectUpdate.Describe(banc)}: " + stage switch
+            Message = $"{whose}: " + stage switch
             {
                 Stage.Reading => $"reading model{count}.",
                 Stage.Terrain => "reading its ground and foliage.",

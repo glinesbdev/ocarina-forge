@@ -42,6 +42,18 @@ public static class PrefabLibrary
     }
 
     /// <summary>
+    /// The map to look for buildings in while this one is open, such as <c>Market_Child</c>: itself, or for a copy the author
+    /// made of one of the game's, that one. A recipe is read from the game's files, which have no map of the author's. Empty
+    /// for a blank one, which has none of its shell's buildings.
+    /// </summary>
+    /// <param name="open">A placement file of the open map.</param>
+    public static string MapFor(string open, IEnumerable<NewMapEntry> own)
+    {
+        string map = PlacementMap.NameOf(open).Split('/')[^1];
+        return own.FirstOrDefault(entry => entry.Name == map) is not { } entry ? map : entry.Blank ? "" : entry.From;
+    }
+
+    /// <summary>
     /// A recipe for the building around a placement, with a variant for each age that has it where this one stands.
     /// </summary>
     /// <param name="other">The same map in the other age, when it has one.</param>

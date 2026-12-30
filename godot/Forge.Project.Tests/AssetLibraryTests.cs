@@ -117,6 +117,13 @@ public sealed class AssetLibraryTests : IDisposable
         Assert.Equal("model", ManifestStore.Load(project)!.Files[lamp].Kind);
         Assert.Equal(new[] { "Obj_Lamp", "Obj_Post" }, ManifestStore.LoadRequest(project).LibraryActors);
 
+        // Reimport all reads them again, and says how far it is.
+        string again = await GodotRun.Passes(project, [.. ImportRun.Arguments(project, full: true).SkipWhile(argument => argument != "--")]);
+        var steps = again.Split('\n').Select(ImportStep.Read).OfType<ImportStep>().Select(step => step.Message).ToList();
+        Assert.Contains("The Game Library's models: reading model 1 of 2.", steps);
+        Assert.Contains("The Game Library's models: reading model 2 of 2.", steps);
+        Assert.Contains(steps, step => step.StartsWith("The Game Library's models: writing file 1 of ", StringComparison.Ordinal));
+
         // Place both, and a second instance of an actor the map has, as the editor saves new instances. The lamp
         // is turned a quarter about Y.
         string scene = ProjectPaths.Disk(project, MapPaths.ForBanc(map).Scene);

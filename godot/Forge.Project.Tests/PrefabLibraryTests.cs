@@ -36,6 +36,15 @@ public sealed class PrefabLibraryTests : IDisposable
             PrefabLibrary.Maps(_dump));
     }
 
+    [Theory]
+    [InlineData("Banc/Town/Town_Child_Static.bcett.byml", "Town_Child")]
+    [InlineData("Banc/Zz01_Mine/Zz01_Mine_Adult_Dynamic.bcett.byml", "Town_Adult")]
+    [InlineData("Banc/Zz02_Empty/Zz02_Empty_Static.bcett.byml", "")]
+    public void ACopyOfAMapHasTheBuildingsOfTheGamesOwn(string open, string map) => Assert.Equal(map, PrefabLibrary.MapFor(open,
+    [
+        new NewMapEntry { Name = "Zz01_Mine_Adult", From = "Town_Adult" }, new NewMapEntry { Name = "Zz02_Empty", From = "Town_Child", Kind = NewMaps.BlankKind },
+    ]));
+
     [Fact]
     public void ListsAProjectsRecipesWithThoseItCannotRead()
     {
