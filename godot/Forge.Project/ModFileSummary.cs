@@ -91,6 +91,12 @@ public sealed record ModFileSummary(IReadOnlyList<string> Lines, IReadOnlyList<s
                 lines.Add($"An item of your own, made from the game's {item.From}. Its name in Forge and in scripts is {file.Name}, as its folder's.");
                 if (item.Name.Length > 0) lines.Add($"The player reads its name as {item.Name}.");
                 break;
+            case ModFileKind.Light:
+                var light = OwnLights.Read(projectDir, file.Name);
+                lines.Add($"A light of your own, made from that of the game's {light.From}: {Count(light.Count, "value")} changed.");
+                lines.Add(OwnLightUsers.Maps(projectDir, file.Name) is { Count: > 0 } lit ? $"It is the light of {string.Join(", ", lit)}."
+                    : "No map has it yet: open one, select its first node, and choose it at Looks like.");
+                break;
             case ModFileKind.Shop:
                 var (map, list) = Shops.Split(file.Name);
                 string changed = Count(Shops.Read(projectDir, file.Name, problems).Count, "of its goods", "of its goods");

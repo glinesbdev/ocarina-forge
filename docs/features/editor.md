@@ -63,10 +63,10 @@ Tests: `OpenDocumentsTests.cs`, and `ForgeTabTests.cs`, which opens, closes, ren
 Forge has three docks:
 
 - **Game Library**, a tab beside FileSystem: what the game has, as FileSystem is what the mod has.
-  Its sections are **Maps** ([open and add](maps-open-and-add.md), [new maps](new-maps.md)), **Actors** ([the asset library and your own props](assets-and-props.md#asset-library)), **Buildings** ([prefabs](prefabs.md)) and **Sounds** ([music and sound](music-and-sound.md#listen-to-the-games-music)).
+  Its sections are **Maps** ([open and add](maps-open-and-add.md), [new maps](new-maps.md)), **Actors** ([the asset library and your own props](assets-and-props.md#asset-library)), **Buildings** ([prefabs](prefabs.md)), **Sounds** ([music and sound](music-and-sound.md#listen-to-the-games-music)) and **Effects** ([fire, mist and the like](light-and-sky.md#effects)).
   The search box at the top filters the section shown; several words must all match.
   A section reads the dump only when it is first shown, not as the editor starts.
-  **Drag an actor or a building into the 3D view** to place it where you let go, as one step to undo (below).
+  **Drag an actor, a building or an effect into the 3D view** to place it where you let go, as one step to undo (below).
 - **OcarinaForge**, beside the Inspector: import, rails and walking, and export.
 - **Flags**, beside the Inspector: [your flags](flags.md#flags).
 

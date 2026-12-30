@@ -16,6 +16,7 @@
 - [features/exits-and-start-points.md](features/exits-and-start-points.md): Exits, start points and place zones.
 - [features/trigger-areas.md](features/trigger-areas.md): Boxes in a map that start something when Link walks in or out.
 - [features/music-and-sound.md](features/music-and-sound.md): Your own music in place of the game's, a map's and a zone's music, sounds in a map, and actors that sound like others.
+- [features/light-and-sky.md](features/light-and-sky.md): See a map in the game's light, and change it.
 - [features/prefabs.md](features/prefabs.md): Whole buildings as prefabs.
 - [features/assets-and-props.md](features/assets-and-props.md): The model catalog, the asset library and your own props.
 - [features/your-own-actors.md](features/your-own-actors.md): Characters, enemies and objects of your own, made from the game's.
@@ -66,7 +67,7 @@
 - [formats/terrain.md](formats/terrain.md): TerrainArc, baked ground and navigation.
 - [formats/water-and-volumes.md](formats/water-and-volumes.md): Volume stats and water boxes.
 - [formats/foliage.md](formats/foliage.md): Trees, bushes, plants and wheat.
-- [formats/lighting.md](formats/lighting.md): Scene lighting, fog, effects and Longshot's graphics API.
+- [formats/lighting.md](formats/lighting.md): What lights a map in the game's files, lamps, effects and Longshot's graphics API.
 - [formats/models.md](formats/models.md): BFRES models, writing geometry, bones and `.lsmesh`.
 - [formats/materials-and-textures.md](formats/materials-and-textures.md): BFRES materials, shaders and BNTX.
 - [formats/animations.md](formats/animations.md): Animation states and animation files.

@@ -57,6 +57,9 @@ public sealed class ModBuild(DumpFolder dump, string projectDir, string id, bool
     /// <summary>What the mod changes in each of the game's maps, by the map's file. Known after the maps.</summary>
     public IReadOnlyDictionary<string, LongshotPackage.BankChanges> Banks { get; init; } = new Dictionary<string, LongshotPackage.BankChanges>();
 
+    /// <summary>What the maps' scenes say of their light (<see cref="LightPart"/>).</summary>
+    public IReadOnlyList<MapLightNodes> Lights { get; init; } = [];
+
     /// <summary>The shops of the mod's own (<see cref="Project.OwnShops"/>), whose shopkeepers' placements have their names already.</summary>
     public IReadOnlyList<OwnShop> OwnShops { get; init; } = [];
 
@@ -111,6 +114,7 @@ public static partial class ModParts
         .. godot ?? [],
         .. Cutscenes,
         .. Audio,
+        .. Visuals,
     ];
 
     /// <summary>Adds the parts whose turn it is to the mod, or says which of them it cannot hold.</summary>

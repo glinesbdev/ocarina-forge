@@ -164,7 +164,7 @@ For [a screen of your own](your-own-screens.md) the export names each thing of G
 What is not in the mod, or cannot work in it, comes first in the export window's report: a file that could not be read, a start point or an exit that was left out, an exit that leads nowhere.
 All of the export's notes are in the Output panel.
 
-Terrain, lighting, and baked collision are outside what the export reads from your scenes.
+Terrain, baked light and baked collision are outside what the export reads from your scenes; of lights it reads [the lamps](light-and-sky.md#lamps).
 Editing a model's mesh or material in Godot does not change the game either: see [files of your mod](mod-files-and-data-edits.md#files-of-your-mod) for what a mod can replace.
 
 Use a Longshot build that supports placement patches.

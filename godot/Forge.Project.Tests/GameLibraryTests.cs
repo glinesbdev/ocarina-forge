@@ -199,7 +199,7 @@ public sealed class GameLibraryTests : IDisposable
         	var tabs = holder("Game Library")
         	tabs.current_tab = titles(tabs).find("Game Library")
         	await wait(5)
-        	if titles(sections) != ["Maps", "Actors", "Buildings", "Sounds"]:
+        	if titles(sections) != ["Maps", "Actors", "Buildings", "Sounds", "Effects"]:
         		fail("the sections are %s" % [titles(sections)])
         	await maps()
         	await actors()

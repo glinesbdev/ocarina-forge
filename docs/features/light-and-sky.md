@@ -1,0 +1,128 @@
+# Light and sky
+
+Look at a map in the game's light, and change it.
+
+## See a map in the game's light
+
+Open a map's scene (under `maps/`) and it has the light the game gives the place: sun or moon, the light from the sky, mist and glow.
+Click the scene's first node, and the Inspector has **Light in this view** at its top.
+
+- **The game's light** switches between it and the editor's plain light, which is there to build in a dark place.
+- The slider is the hour of the day, and beside it is what the game calls that time.
+  A place with one light all day has no slider.
+- **Cloudy sky** is there for a place that has another light under clouds.
+- **Mist** can be switched off: the game's hides much of a map that is seen from above.
+
+It is only how you look at the map.
+Nothing of it is saved in the scene, and nothing of it is in the mod.
+The choice is kept for the project, for all its maps.
+
+It is close to the game's light, and not the same.
+Godot has no like for the clouds, the height of the mist, the white balance and what the weather does, so they are left out.
+Many dungeons are lit in the game by light that is kept in their models, which Forge does not show: they keep the plain light, with the game's mist.
+What each value becomes in Godot is in [the page on the files](../formats/lighting.md).
+
+## Give a map the light of another place
+
+Click the scene's first node, and under **Light in the game** choose a place at **Looks like**.
+The map has that place's light: sun or moon, sky, mist, glow and brightness at each hour.
+The scene shows it at once, and the arrow or **As the game has it** goes back.
+It works for the game's maps and for maps of your own.
+
+Only the light is the other place's.
+Lamps stay, and so does light that is kept in the map's models, as in many dungeons.
+A choice is for one map: the adult's map keeps its light when the child's gets another, also where the game has them share one.
+
+Seen in the game: a map with other light parameters than its own.
+Preview, not seen in the game yet: one place's light in another place, and the light in a new map.
+
+## A light of your own
+
+1. Click the scene's first node and press **Change this light** under **Light in the game**.
+   Forge makes a file in `lights/` from the light the map has, gives it to the map and opens it in the Inspector.
+   The game's light and other maps stay as they are.
+2. Choose a **Time of day**, and the open map is shown at that hour.
+   A cloudy sky has times of its own where the place has one.
+   A star is at each time you changed.
+3. Change what you like:
+   - **Sun and moon**, **Light from the sky** and **Sky**: colours, and a strength for them.
+   - **Mist**: two kinds, one that shines by itself and one that shows in the light, each with a colour and how thin it is.
+     A lower number is thicker mist, and 7 is next to none.
+     A few places have a second layer.
+   - **Glow** round what is bright, and the **Brightness** of the whole picture.
+4. The map shows it at once.
+   The arrow at a value puts it back as before, and the tip of a number says what that was.
+
+**A colour alone may change nothing**: it needs the strength beside it.
+The Inspector says so where a colour you changed has none.
+A strength is the game's own number, and it takes more of it to be seen in a bright place than in a dark one.
+
+To give the same light to another map, choose it there at **Looks like**, under **Your own lights**.
+Rename, copy or delete the file in FileSystem as any other: the maps that have it follow a new name.
+What you leave alone goes on being the light of the place it was made from.
+
+The game has another light for three places once something in the story is so: Hyrule Field of the child, and Kokiri Forest and Zora's Domain of the adult.
+A light of your own made from one of these stays the same then.
+Houses and caves with a light of their own inside, and what the weather does, stay as the place has them.
+
+Seen in the game: a map with parameters, times and a palette of its own that hold only what differs, and colours changed together with their strengths, one time of day at a time.
+Preview, not seen in the game yet: a changed sky or glow, a cloudy day of its own, one light on several maps, and the light after the story changes it.
+
+## Lamps
+
+The game's lamps of a map are Godot's own lights, in the **Lamps** node of its scene: an `OmniLight3D` shines to all sides, a `SpotLight3D` in a cone.
+Forge puts them there the first time you open the map, and from then on they are the scene's.
+That alone changes nothing in the mod.
+
+- **Move, turn, copy, remove, rename** them as any node, with undo.
+- **Add** one with **Add lamp** under **Add to the open map** in the OcarinaForge dock, or with Godot's own **Add Child Node**: any `OmniLight3D` or `SpotLight3D` in a map is a lamp, also inside a scene of your own that you place.
+  A light inside one of the game's models is not.
+- **Choose its light** in the Inspector, under **Lamp in the game**: the game's lights by what they are (a flame, a lamp over a door), and the rest by colour and strength.
+  The game's own numbers of it are below.
+- **Change the colour, the energy, the range or a spot's angle** in Godot's own rows, and the mod gets a light of its own, made from the one it had.
+  The arrow at **Light** goes back.
+
+A lamp of the game has no end, it only fades, so more range makes a stronger light.
+For a light added with Godot's own **Add Child Node** only the energy counts, until you choose one of the game's lights for it.
+Godot's other rows of a light (shadow, specular and so on) are not in the mod, and neither is the eye that hides a node.
+A lamp that is lost in the sun is shown as it is when the place is darkest, and the Inspector says which ones are.
+A few of the game's own lamps have no kind of light but change the light around them: they are not shown, and stay as they are.
+
+The Inspector says which other maps have the same lamps, where a change goes for those too.
+When another map only happens to use the same file, your map gets one of its own and the other stays as it is.
+A lamp you remove there is still in the game and gives no light.
+
+Seen in the game: added lamps on the ground, also with a light of the mod's own.
+Preview, not seen in the game yet: moved and removed lamps of the game's, added spots, and a map with a lamp file of its own.
+
+## Effects
+
+The game's fire, mist, waterfalls, shafts of light, insects and the like are things of their own in a map, with no model.
+Forge shows each as a marker (`Marker3D`) in the **Effects** node of the map's scene, named for what it is, such as `Waterfall mist`.
+It puts them there the first time you open the map, and that alone changes nothing in the mod.
+
+- **Move, turn, scale, copy or delete** them as any node, with undo.
+  A deleted one is taken out of the game when [the export removes deleted actors](export.md).
+- **Add one of any place**: in the Game Library's **Effects**, choose one and press **Add to open map**, or drag it into the 3D view.
+  The search takes our words, a place, or the game's name.
+
+The editor does not draw them, so look at them in the game.
+The words are made of the game's names for its effects, as nothing else in its files says what they are: a few may be off.
+A row's tip has the game's name.
+
+Many effects may show only in the place they were made for.
+The Game Library and the Inspector say what was seen in the game:
+
+| Effect, placed in Kokiri Forest | In the game |
+| --- | --- |
+| Waterfall mist, Kokiri Forest | shows, away from the waterfall |
+| Fire, Death Mountain Trail | shows |
+| Low mist, Fairy's Fountain | shows |
+| Pillar of light, Chamber of Sages | shows |
+| Aurora, Ice Cavern | shows nothing |
+| all others | not tried |
+
+Preview, not seen in the game yet: moved, turned, scaled and removed effects of the game's.
+
+Code: for the light of a map `MapLooks.cs`, `OwnLight.cs`, `LightRows.cs`, `OwnLightUsers.cs`, `MapLookSettings.cs` and `LightFileSettings.cs`; for the view `EditorLight.cs`, `MapLights.cs`, `MapLightView.cs`, `MapLightInspector.cs`, and the readers in `Forge.Import/Scene/`; for lamps `EditorLamps.cs`, `LampWords.cs`, `MapLamps.cs`, `LightDocs.cs`, `ModParts.Visuals.cs`, `MapLampNodes.cs`, `LampInspector.cs`, `LampSettings.cs`; for effects `MapEffects.cs`, `MapEffectNodes.cs`, `LongshotExport.Effects.cs`, `EffectInspector.cs`, `EffectSettings.cs`, `EffectLibraryDock.cs`.
+Tests: `LightFilesTests.cs`, `EditorLightTests.cs`, `MapLampsTests.cs`, `MapLooksTests.cs`, `OwnLightsTests.cs`, `MapEffectsTests.cs`, `MapLightEditorTests.cs`.

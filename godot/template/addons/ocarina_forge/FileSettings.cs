@@ -5,7 +5,7 @@ using OcarinaForge.Project;
 namespace OcarinaForge.Generated;
 
 /// <summary>
-/// Rows in the Inspector for a file of the author's mod that is edited there: an item, a quest. The file is the only store. A
+/// Rows in the Inspector for a file of the author's mod that is edited there: an item, a quest, a light. The file is the only store. A
 /// change goes through the part of Forge that writes the file (<see cref="Keep"/>), and is a step to undo.
 /// </summary>
 /// <remarks>(In a file of its own name: without one, Godot puts a class that two others are made from in twice at a build, and says so in red.)</remarks>
@@ -20,6 +20,7 @@ public abstract partial class FileSettings : FieldSettings
         ModFileKind.Item => new ItemSettings { File = file },
         ModFileKind.Quest => new QuestSettings { File = file },
         ModFileKind.Shop => new ShopSettings { File = file },
+        ModFileKind.Light => new LightFileSettings { File = file },
         _ => null,
     };
 

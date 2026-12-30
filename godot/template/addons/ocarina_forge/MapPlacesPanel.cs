@@ -3,7 +3,7 @@ using OcarinaForge.Project;
 
 namespace OcarinaForge.Generated;
 
-/// <summary>Buttons that add to the open map what has no model: an exit, a start point, a trigger area and a sound.</summary>
+/// <summary>Buttons that add to the open map what has no model: an exit, a start point, a trigger area, a sound and a lamp.</summary>
 [Tool]
 public partial class MapPlacesPanel : VBoxContainer
 {
@@ -22,6 +22,7 @@ public partial class MapPlacesPanel : VBoxContainer
         Button("Trigger area", "A named box that starts something of your mod when Link walks into it or out of it.",
             MethodName.AddArea);
         Button("Sound", "One of your sounds, heard from a place in this map. Drag its file onto Stream in the Inspector.", MethodName.AddSound);
+        Button("Lamp", "A light of the game's. Choose which in the Inspector, or change its colour and energy there.", MethodName.AddLamp);
         AddChild(_status = new Label { Name = "PlacesStatus", AutowrapMode = TextServer.AutowrapMode.WordSmart });
     }
 
@@ -43,6 +44,8 @@ public partial class MapPlacesPanel : VBoxContainer
 
     void AddSound() => Add(PlacedSoundMaps.New(), "Sounds", "Added a sound where the middle of the view is. Drag one of your sound files "
         + "onto Stream in the Inspector.");
+
+    void AddLamp() => Add(MapLightView.NewLamp(), MapLamps.Group, "Added a lamp where the middle of the view is. Choose its light in the Inspector, or change its colour and energy there.");
 
     void Add(Node3D node, string group, string done)
     {
@@ -97,7 +100,8 @@ internal static class MapPlaces
     /// Puts a node in the open map where the view looks, under the group of its kind, and selects it: one step to undo.
     /// Returns why it could not, or null.
     /// </summary>
-    public static string? Add(Node3D node, string group, EditorUndoRedoManager? undo)
+    /// <param name="at">Where instead.</param>
+    public static string? Add(Node3D node, string group, EditorUndoRedoManager? undo, Vector3? at = null)
     {
         if (AssetLibraryDock.OpenMap() is not { } map || undo is null)
         {
@@ -105,7 +109,7 @@ internal static class MapPlaces
             return "Open a map scene under maps/ first.";
         }
         var parent = map.GetNodeOrNull(group);
-        node.Position += Middle(map) ?? Vector3.Zero;
+        node.Position += at ?? Middle(map) ?? Vector3.Zero;
         if (parent is Node3D moved) node.Transform = moved.GlobalTransform.AffineInverse() * node.Transform;
         undo.CreateAction($"Add {node.Name}", UndoRedo.MergeMode.Disable, map);
         if (parent is null) Put(map, parent = new Node3D { Name = group });

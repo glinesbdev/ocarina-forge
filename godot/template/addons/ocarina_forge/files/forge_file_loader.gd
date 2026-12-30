@@ -22,6 +22,8 @@ static func kind(path: String) -> String:
 			return "Character"
 		if parts[0] == "prefabs":
 			return "Prefab"
+		if parts[0] == "lights" and _is_id(file.get_basename()):
+			return "Light"
 	if parts.size() == 3 and parts[0] == "actors" and file == "actor.json" and _is_id(parts[1]):
 		return "Actor"
 	if parts.size() == 3 and parts[0] == "items" and file == "item.json" and _is_id(parts[1]):
