@@ -457,7 +457,7 @@ public sealed class MapLightEditorTests : IDisposable
         	expect(not says(rows, "a light of its own for this lamp"), "it says that the lamp is changed")
         	expect(says(rows, "more range makes a stronger light"), "it does not say what the range does")
         	expect(says(rows, "is baked into the map around it"), "it does not speak of the baked light")
-        	expect(not says(rows, "Its Attenuation was changed"), "it warns of an attenuation as the game's")
+        	expect(not says(rows, "Its Attenuation is") and rows.find_child("fade", true, false) == null, "it warns of an attenuation as the game's")
         	# Of Godot's own rows, those that the game has something for.
         	same(shown("light_ shadow_ omni_ distance_fade_ editor_only"), ["omni_range", "light_color", "light_energy"], "the rows of the flame")
         	same(sections(), [], "the sections without a row")
@@ -492,14 +492,37 @@ public sealed class MapLightEditorTests : IDisposable
         	copy.omni_attenuation = 0.12
         	await show(copy)
         	rows = panel("Lamp")
-        	expect(says(rows, "Its Attenuation was changed"), "it does not say that the attenuation is not the game's")
+        	expect(says(rows, "Its Attenuation is 0.12."), "it does not say that the attenuation is not the game's")
+        	var had = [copy.omni_range, copy.light_energy]
         	rows.find_child("fade", true, false).get_node("Button").pressed.emit()
         	await wait()
         	same(copy.omni_attenuation, 2.0, "the attenuation")
-        	expect(not says(panel("Lamp"), "Its Attenuation was changed"), "it still warns of the attenuation")
+        	same([copy.omni_range, copy.light_energy], had, "what was right before")
+        	expect(not says(panel("Lamp"), "Its Attenuation is"), "it still warns of the attenuation")
         	await undo(copy)
         	expect(copy.omni_attenuation < 1, "the attenuation was not undone")
         	await undo(copy, true)
+
+        	# One whose range was made larger, which is a stronger light, and then one with more energy, which goes further.
+        	copy.omni_range *= 2
+        	await show(copy)
+        	rows = panel("Lamp")
+        	expect(says(rows, "a stronger light in the game") and not says(rows, "Its light ends"), "it does not say that it is a stronger light")
+        	rows.find_child("fade", true, false).get_node("Button").pressed.emit()
+        	await wait()
+        	same(copy.light_energy, had[1] * 4, "the energy that goes with the range")
+        	same(copy.omni_range, had[0] * 2, "the range it was given")
+        	expect(panel("Lamp").find_child("fade", true, false) == null, "it is still not as in the game")
+        	copy.omni_range = 1.5
+        	await show(copy)
+        	expect(says(panel("Lamp"), "Its light ends 1.5 m away here"), "it does not say that the light ends early")
+        	panel("Lamp").find_child("fade", true, false).get_node("Button").pressed.emit()
+        	await wait()
+        	same(copy.omni_range, had[0] * 2, "the range that goes with the energy")
+        	await undo(copy)
+        	same(copy.omni_range, 1.5, "the range after an undo")
+        	copy.omni_range = had[0]
+        	copy.light_energy = had[1]
         	await show(door)
         	same(shown("light_ shadow_ spot_ distance_fade_ editor_only"), ["spot_range", "spot_angle", "light_color", "light_energy"], "the rows of the spot")
         	door.position.x = 11

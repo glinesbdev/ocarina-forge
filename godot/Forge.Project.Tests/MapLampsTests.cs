@@ -171,6 +171,28 @@ public sealed class MapLampsTests : IDisposable
     }
 
     [Fact]
+    public void ALampThatGodotShowsOtherwiseIsKnown()
+    {
+        var fire = Nodes().Single(node => node.Name == "Fire");
+        Assert.Equal((false, 0), (fire.EndsEarly, fire.Stronger));
+        // Four times the energy goes twice as far in the game, and Godot's range stays.
+        var more = fire with { Now = fire.Now with { Energy = 4 * fire.Now.Energy } };
+        Assert.Equal((true, 0), (more.EndsEarly, more.Stronger));
+        Assert.False((more with { Now = more.Now with { Range = 2 * fire.Now.Range } }).EndsEarly);
+        // (a little more is not seen)
+        Assert.False((fire with { Now = fire.Now with { Energy = 2 * fire.Now.Energy } }).EndsEarly);
+        // Another range alone is another strength, which Godot does not show.
+        var wide = fire with { Now = fire.Now with { Range = 2 * fire.Now.Range } };
+        Assert.Equal((false, 1), (wide.EndsEarly, wide.Stronger));
+        Assert.Equal(-1, (fire with { Now = fire.Now with { Range = fire.Now.Range / 2 } }).Stronger);
+        // Shown with the energy that counts, it is the same light.
+        var shown = wide with { Now = wide.Now with { Energy = wide.Energy } };
+        Assert.Equal((false, 0, wide.Energy), (shown.EndsEarly, shown.Stronger, shown.Energy));
+        // A light as Godot makes them.
+        Assert.True((fire with { Given = null, Setting = "", Now = fire.Now with { Energy = 60, Range = 5 } }).EndsEarly);
+    }
+
+    [Fact]
     public void AnyLightOfTheAuthorsIsALamp()
     {
         // As an OmniLight3D of Godot's is: no setting, and nothing that Forge gave it.

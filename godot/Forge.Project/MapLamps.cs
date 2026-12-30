@@ -20,6 +20,15 @@ public sealed record LampNode(string Path, string Name, string Key, bool Spot, d
 
     /// <summary>Whether it fades as the game's lamps do.</summary>
     public bool FadesRight => Math.Abs(Attenuation - EditorLamps.Attenuation) < 0.01;
+
+    /// <summary>Whether its light ends in Godot where the game's is still seen: with more energy and the range as it was, or as Godot's own light comes.</summary>
+    public bool EndsEarly => Now.Range * Seen < EditorLamps.RangeOf(Energy);
+
+    /// <summary>Whether it is a stronger light in the game than the node is, or a weaker one (-1): its range was changed, and not its energy.</summary>
+    public int Stronger => Energy > Now.Energy * Seen ? 1 : Energy * Seen < Now.Energy ? -1 : 0;
+
+    /// <summary>How many times more is a difference that is seen.</summary>
+    const double Seen = 1.5;
 }
 
 /// <summary>What a map's scene says of its light.</summary>

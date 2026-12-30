@@ -93,8 +93,14 @@ A lamp of the game has no end, it only fades, so more range makes a stronger lig
 Something twice as far away takes four times the energy: a lamp ten metres above the ground needs an energy of about 32.
 For a light added with Godot's own **Add Child Node** only the energy counts, until you choose one of the game's lights for it.
 Godot's other rows of a light (attenuation, shadow, specular and so on) have nothing in the game, so the Inspector of a lamp leaves them out.
-A lamp whose Attenuation is another than the game's has a warning there, with a button that shows it as it will be, and the export warns of it too.
-Godot's own **Add Child Node** gives such a light.
+Where Godot shows a lamp otherwise than the game will, the Inspector says so, with a button that shows it as it will be:
+
+- its Attenuation is another than the game's (the export warns of this too);
+- its energy was raised and its range was not, so its light ends sooner in Godot than in the game;
+- its range alone was changed, which makes it a stronger or a weaker light in the game.
+
+The button, **Show It as in the Game**, changes nothing of the lamp in the mod.
+A light from Godot's own **Add Child Node** has an Attenuation of 1 and a range of 5 metres, so it needs that button first.
 The eye that hides a node is not in the mod either.
 A lamp that is lost in the sun is shown as it is when the place is darkest, and the Inspector says which ones are.
 A few of the game's own lamps have no kind of light but change the light around them: they are not shown, and stay as they are.
