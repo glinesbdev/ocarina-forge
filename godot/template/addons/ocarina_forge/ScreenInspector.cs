@@ -113,13 +113,30 @@ internal partial class ScreenSettings : FieldSettings
                 break;
             case OwnScreens.Label:
                 fields.Add(Text(Screen, "over", "Over", "The actor it stands over, by its name: each one that is near has its own label.", ScreenMeta.Over) with { Names = GameNames.Actors });
-                fields.Add(Number(Screen, "above", "Height", "How far above the actor's feet, in metres.", ScreenMeta.Above, 1.8, "0,20,0.05,or_greater,suffix:m"));
+                fields.Add(Number(Screen, "above", "Height", "How far above the actor's feet, in metres.", ScreenMeta.Above, OwnScreens.UsualHeight, "0,20,0.05,or_greater,suffix:m"));
+                if (ActorBounds.SceneOf(ScreenMeta.Text(root, ScreenMeta.Over)) is { } model)
+                    fields.Add(new InspectorField(Screen, "head", "Put it over the head", "Sets the height by the actor's model: a little above the top of it, where the game has what someone says.") { Press = _ => OverHead(model) });
+                fields.Add(Choice(Screen, "stands", "Stands by", "What of it is over the actor. What someone says in the game begins over them, so that is its left end.", [.. OwnScreens.Ends.Select(end => end.Words)],
+                    OwnScreens.Ends.FirstOrDefault(end => end.End == ScreenMeta.Text(root, ScreenMeta.Stands)).Words ?? OwnScreens.Ends[0].Words,
+                    chosen => Keep("Change what a label stands by", (ScreenMeta.Stands, chosen == OwnScreens.Ends[0].Words ? null : Some(OwnScreens.Ends.First(end => end.Words == chosen).End)))));
                 fields.Add(Number(Screen, "within", "Seen within", "How near Link has to be, in metres.", ScreenMeta.Within, 20, "1,1000,1,suffix:m"));
                 fields.Add(Flag(Screen, "through", "Seen through things", "On, it is there too while something stands between.", ScreenMeta.Through));
                 if (ScreenMeta.Text(root, ScreenMeta.Over).Length == 0) fields.Add(Note(Screen, "nobody", "Choose who it is over. Until then it is not in the game.", true));
                 break;
         }
         AddRefused(fields, Screen);
+    }
+
+    /// <summary>Has a label where the game has what someone says: over the top of the actor's model.</summary>
+    void OverHead(string model)
+    {
+        if (ActorBounds.Top(model) is not { } top)
+        {
+            EditorInterface.Singleton.GetEditorToaster().PushToast($"The model of {model.GetFile().GetBaseName()} could not be measured, so the height stays as it is.", EditorToaster.Severity.Warning);
+            return;
+        }
+        double above = Math.Round((top + ActorBounds.OverHead) / 0.05) * 0.05;
+        Keep("Put a label over the head", (ScreenMeta.Above, Math.Round(Math.Clamp(above, 0, 1000), 2)));
     }
 
     void Fit(Control root)

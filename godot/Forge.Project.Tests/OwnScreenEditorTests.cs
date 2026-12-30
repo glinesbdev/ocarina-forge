@@ -39,6 +39,7 @@ public sealed class OwnScreenEditorTests : IDisposable
         var screens = OwnScreens.Read(Project).ToDictionary(screen => screen.Name);
         Assert.Equal(["Ask", "Layout", "Notes", "Purse", "Tag"], screens.Keys.Order(StringComparer.Ordinal));
         Assert.Equal((OwnScreens.Label, ":SnowFang", 2.5, true), (screens["Tag"].Kind, screens["Tag"].Over, screens["Tag"].Above, screens["Tag"].ByRule));
+        Assert.Equal((OwnScreens.LeftEnd, null), (screens["Tag"].Stands, screens["Purse"].Stands));
         Assert.Equal(["Yes", "No"], OwnScreens.ButtonsOf(screens["Ask"]));
         var window = screens["Ask"].Root;
         Assert.Equal((0.2, "ease-in"), (Math.Round(window.Exit!.Duration, 3), window.Exit.Easing));
@@ -152,6 +153,8 @@ public sealed class OwnScreenEditorTests : IDisposable
         Assert.Equal([(OwnScreens.Hud, 15), (OwnScreens.Label, 3), (OwnScreens.Page, 3), (OwnScreens.Window, 7)], made.GroupBy(screen => screen.Kind).Select(group => (group.Key, group.Count())).Order());
         Assert.Equal(["it is over no one yet. Choose an actor for it on the topmost node."], made.SelectMany(OwnScreens.Problems).Distinct());
         Assert.Single(made, screen => screen is { ByTaking: true, ByRule: true, Stays: 4 });
+        // What someone says begins over them, a little above and beside.
+        Assert.Equal([7f, -7f], Assert.Single(made, screen => screen.Stands == OwnScreens.LeftEnd).Root.Moved!);
         // Every window says what it hears: the keys the game's A and B are on do nothing in one.
         Assert.All(made.Where(screen => screen.Kind == OwnScreens.Window), screen => Assert.Equal(["confirm", "back"], OwnScreens.All(screen.Root).Select(node => node.Prompt).OfType<string>().TakeLast(2)));
         // (the sample that stands for a value in Godot is not what the game shows)
@@ -651,12 +654,35 @@ public sealed class OwnScreenEditorTests : IDisposable
         	root = EditorInterface.get_edited_scene_root()
         	await select(root)
         	expect("nothing says that it is over no one", noted("Screen", "Choose who"))
+        	# Over the head of one whose model the project has: 1.2 m of it are seen, and a stand-in for afar is taller.
+        	expect("the height of no one can be had", row("Screen", "head") == null)
+        	var tall = Node3D.new()
+        	for part in [[1.2, 0.0], [3.0, 40.0]]:
+        		var body = MeshInstance3D.new()
+        		body.mesh = BoxMesh.new()
+        		body.mesh.size = Vector3(1, part[0], 1)
+        		body.position.y = part[0] / 2
+        		body.visibility_range_begin = part[1]
+        		tall.add_child(body)
+        		body.owner = tall
+        	var packed = PackedScene.new()
+        	packed.pack(tall)
+        	tall.free()
+        	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("res://models/Npc_Tall"))
+        	same(ResourceSaver.save(packed, "res://models/Npc_Tall/Npc_Tall.tscn"), OK, "the tall one is written")
+        	await edit("Screen", "over", "Npc_Tall")
+        	row("Screen", "head").get_child(0).pressed.emit()
+        	await wait(10)
+        	same(value("Screen", "above"), 1.4, "the height over a head")
         	await edit("Screen", "over", ":SnowFang")
         	expect("it still says that it is over no one", not noted("Screen", "Choose who"))
         	await edit("Screen", "above", 2.5)
         	await edit("Screen", "within", 30.0)
         	await revert("Screen", "within")
         	expect("the arrow left a value", not root.has_meta("_screen_within"))
+        	same(value("Screen", "stands"), "Its middle", "what a new label stands by")
+        	await edit("Screen", "stands", "Its left end")
+        	same(root.get_meta("_screen_stands"), "left", "what the label stands by")
         	await edit("Screen", "shown", "When a rule shows it")
         	await save()
 
@@ -803,6 +829,11 @@ public sealed class OwnScreenEditorTests : IDisposable
         	theme.set_color("font_color", "Button", Color.RED)
         	theme.remove_type("Title")
         	# (its numbers had the letters of the other texts, and one of them has another size now)
+        	# (the words of a balloon were too high in it, where it has the game's picture, which this project has not)
+        	var balloon = theme.get_stylebox("panel", "MapPlate").duplicate()
+        	for side in [["left", 22], ["top", 9], ["right", 22], ["bottom", 17]]:
+        		balloon.set("content_margin_" + side[0], side[1])
+        	theme.set_stylebox("panel", "Balloon", balloon)
         	for item in [["NumberText", 28], ["LessText", 50]]:
         		theme.clear_font("font", item[0])
         		theme.set_font_size("font_size", item[0], item[1])
@@ -813,6 +844,7 @@ public sealed class OwnScreenEditorTests : IDisposable
         	lit(now, "Button")
         	expect("the mouse does not light a button of an older theme", now.get_stylebox("hover", "Button").Layers.size() == now.get_stylebox("normal", "Button").Layers.size() + 1)
         	expect("a button that is pressed is not lit", now.get_stylebox("pressed", "Button").Layers.size() == now.get_stylebox("normal", "Button").Layers.size() + 2)
+        	same([now.get_stylebox("panel", "Balloon").content_margin_top, now.get_stylebox("panel", "Balloon").content_margin_bottom], [13.0, 11.0], "the room round the words of an older balloon")
         	var kept = now.get_stylebox("hover", "ChoiceButton")
         	expect("what was changed by hand is lost", kept is StyleBoxFlat and kept.bg_color == Color.RED and now.get_color("font_color", "Button") == Color.RED)
         	same(String(now.get_type_variation_base("Title")), "Label", "the heading that was not in it")

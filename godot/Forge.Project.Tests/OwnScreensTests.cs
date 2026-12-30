@@ -150,7 +150,7 @@ public sealed class OwnScreensTests : IDisposable
         Assert.Empty(Said());
         OwnScreens.Put(Project, "res://ui/Box.tscn", Hud("Box", new ScreenNode { Name = "Back", Class = "Panel", Look = new(Layers: [new(new(Frame: new(Glow, [20, 20, 20, 20])), [0, 0, 1, 1], [0, 0, 0, 0])]) }));
         OwnScreens.Put(Project, "res://ui/Keys.tscn", Hud("Keys", Label("Confirm", "A") with { Prompt = "confirm" }, Label("Words", "Talk") with { Text = new("Talk", 16, 23, "#ffffff", Weight: 600) }));
-        Assert.Equal("Preview: not seen in the game yet, only in Longshot's test game: the pictures of the game's map and menus, the game's letters, the player's own buttons. (yours: Box, Keys)", Assert.Single(Said()));
+        Assert.Equal("Preview: not seen in the game yet, only in Longshot's test game: the pieces of the game's frames, the game's letters, the player's own buttons. (yours: Box, Keys)", Assert.Single(Said()));
     }
 
     /// <summary>
@@ -375,6 +375,13 @@ public sealed class OwnScreensTests : IDisposable
         // (and over one of the mod's own, whose name in the game is made of the mod's id)
         OwnActors.Set(Project, "PaleWolf", OwnActors.From, "Enemy_Wolf");
         OwnScreens.Put(Project, "res://ui/Pale.tscn", new(OwnScreens.SceneOf("Pale"), OwnScreens.Label, Label("Name", "The pale one"), Over: ":PaleWolf"));
+        // Labels that have their middle or an end over someone: one with a size, and one as large as its words.
+        foreach (string? end in new[] { null, OwnScreens.LeftEnd, OwnScreens.RightEnd })
+        {
+            OwnScreens.Put(Project, $"res://ui/Plate{end}.tscn", new(OwnScreens.SceneOf($"Plate{end}"), OwnScreens.Label,
+                new ScreenNode { Name = "Plate", Class = "ColorRect", Look = new("#ff0000"), Size = [120, 40], Offsets = [0, 0, 120, 40], Children = [Label("Line", "Here")] }, Over: "Npc_Plate", Stands: end));
+            OwnScreens.Put(Project, $"res://ui/Words{end}.tscn", new(OwnScreens.SceneOf($"Words{end}"), OwnScreens.Label, Label("Line", "Where did it go?"), Over: "Npc_Words", Stands: end));
+        }
         string wolf = OwnActors.GameName("local/test", new OwnActor("PaleWolf", "Enemy_Wolf"));
         File.WriteAllText(Path.Combine(ModScripts.Path(Project), "mine.ts"), """
             import { screens } from "./screens.generated.tsx";
@@ -469,6 +476,33 @@ public sealed class OwnScreensTests : IDisposable
                 await game.frames(5);
                 assert.equal(ui.worlds().length, 2);
                 assert.ok(ui.text().includes("The pale one"), ui.text());
+                clean(game, assert);
+              } },
+              "the end of a label that is over someone": { fake: true, run: async (game, assert) => {
+                const { ui } = game;
+                game.setFlag("Do", 0);
+                game.enterMap("test-field").setPlayer({ position: { x: 0, y: 0, z: 0 }, life: 12, maxLife: 12 });
+                for (const name of ["Npc_Plate", "Npc_Words"]) {
+                  game.setActor("someone", { file: name, type: name, position: { x: 1, y: 0, z: 0 }, life: 8, maxLife: 8 });
+                  await game.frames(5);
+                  const roots = ui.worlds();
+                  assert.equal(roots.length, 3);
+                  // (what has an end over them is in a room of two halves, and the other half is empty)
+                  const label = ({ children: [all] }) => all.children?.length === 2 ? all.children.find((half) => half.kind === "Text" || half.children?.length) : all;
+                  const [middle, left, right] = roots.map(({ root, x, y }) => {
+                    const it = ui.layout(label(root).id);
+                    return { from: it.x - x, to: it.x + it.width - x, below: it.y + it.height - y, wide: it.width };
+                  });
+                  const near = (is, wanted, what) => assert.ok(Math.abs(is - wanted) < 1, `${name}: ${what} is at ${is} and not ${wanted}`);
+                  if (name === "Npc_Plate") near(middle.wide, 180, "its width");
+                  assert.ok(middle.wide > 40, `${name}: it is ${middle.wide} wide`);
+                  for (const one of [middle, left, right]) { near(one.wide, middle.wide, "a width"); near(one.below, 0, "its lower side"); }
+                  near(middle.from, -middle.wide / 2, "the left end of one by its middle");
+                  near(left.from, 0, "the left end of one by its left end");
+                  near(right.to, 0, "the right end of one by its right end");
+                  game.removeActor("someone");
+                  await game.frames(5);
+                }
                 clean(game, assert);
               } },
             };

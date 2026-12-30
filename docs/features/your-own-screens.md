@@ -56,7 +56,7 @@ For the look of one certain thing, choose it as the node's **Theme Type Variatio
 | --- | --- |
 | `PanelContainer` | `TalkBox`, `NaviBox`, `Signboard`, `SystemMessage`, `ShopBox`, `ObjectiveBox`, `SideBox`, `NamePlate`, `NumberPlate`, `PricePlate`, `MapPlate`, `HintBar`, `TimerBar`, `QuestNotice`, `Balloon`, `PlaceFrame`, `HudSquare` |
 | `Button` | `ChoiceButton` (an answer), `ListRow` (a row of a menu), `ItemSquare` (a square of the page of items) |
-| `Label` | `Title` (the heading of a screen, as in the simple look), `PlaceName`, `TitleText`, `NameText`, `SectionTitle`, `TalkText`, `SmallText`, `DimText`, `NumberText`, `CountText` (how many there are of an item, on its square), `TotalText` (of how many), `MoreText`, `LessText`, `KeyCap`, `PlateText`, `GameOverText` |
+| `Label` | `Title` (the heading of a screen, as in the simple look), `PlaceName`, `TitleText`, `NameText`, `SectionTitle`, `TalkText`, `SmallText`, `DimText`, `NumberText`, `CountText` (how many there are of an item, on its square), `TotalText` (of how many), `MoreText`, `LessText`, `KeyCap`, `PlateText`, `BalloonText`, `GameOverText` |
 | `HSeparator` | `HeadingLine`, `KnotLine`, `CurlLine` |
 | `ProgressBar` | `MagicBar`, `LifeBar` |
 
@@ -142,7 +142,10 @@ On the topmost node, under **Screen**:
 | **Tab**, **Comes after** | a page | What its tab says, and which of the game's it is beside |
 | **Give it a page's size** | a page | There when the size is not the menu's |
 | **Over** | a label | The actor, the game's or your own (`:Name`): each one that is near has its label |
-| **Height**, **Seen within**, **Seen through things** | a label | How far above its feet, how near Link has to be, and whether walls hide it |
+| **Height** | a label | How far above its feet the label's lower side is |
+| **Put it over the head** | a label | Sets the height by the actor's model: a little above the top of it. It is there when the project has the model |
+| **Stands by** | a label | What of it is over the actor: its middle, its left end or its right end. [What someone says](#what-someone-says) in the game begins over them |
+| **Seen within**, **Seen through things** | a label | How near Link has to be, and whether walls hide it |
 
 On any node, under **In the game**:
 
@@ -160,6 +163,19 @@ On any node, under **In the game**:
 **How full a bar is:** one whose **Min Value** and **Max Value** are Godot's own, 0 and 100, is full at the most there can be of what it shows: Link's hearts, his magic, his wallet, or [what his bag holds](#how-many-link-can-carry).
 For what has no such most it is full at 100.
 A bar with a range of its own keeps it: a heart of a row is one from 2 to 3.
+
+### What someone says
+
+The game's balloon has its tail at the left, and begins over who speaks.
+A new screen with the look **What someone says in passing** does the same.
+Choose who it is **Over**, and press **Put it over the head**.
+
+A balloon you made with an older Forge has its middle over them.
+To have it where the game's is, set these:
+
+1. On the topmost node: **Stands by** to **Its left end**, and press **Put it over the head**.
+2. On the same node, under **Offset Transform**: on, with 7 and -7 as its position.
+3. On the `Label` in it: the **Theme Type Variation** `BalloonText`, which is as large as the game's letters.
 
 ### Values of the game
 
@@ -376,6 +392,8 @@ When a screen is deleted that a rule still names, Forge says so.
   In a simple screen Godot shows others, and a text can take more or less room in the game: leave some, or give it one of the fonts in `res://textures/fonts/`.
 - The signs of the game's buttons are a font Longshot has no name for: **Shows the button for** has them.
 - The game's numbers have a slight shadow, and those of a screen of yours have none.
+- The game's balloon sways a little, and one of yours stands still over its actor.
+- An actor that is larger or smaller on a map than its model is not measured so by **Put it over the head**: set the **Height** yourself.
 - A row of a `GridContainer` can be of another height than in Godot when a node in it has a most height.
 - A picture whose sides keep their size is drawn in the game in up to nine pieces, which meet without a line between them.
   While an animation makes such a box larger or smaller, a faint line can show between them.
@@ -416,6 +434,10 @@ The mod asks the player only for what its screens use: `ui.hud`, `ui.window`, `u
   Four that turn were laid beside Godot's at four moments of a second, and an adventure whose window has such a ring was exported by Godot's own Export and accepted by `mod check`.
 - **Where `enter` ends** (2026-12-29, Godot only): in the six of the 28 looks that move a node, it is where Godot lays that node out.
 - **Pictures in pieces** (2026-12-30, the same builder): 36 boxes of six sizes and six scales, at places between two px, whose pieces cover each px once by the rule the real game cuts them with, as read in Longshot's source.
+  Not seen in the real game yet.
+- **What someone says** (2026-12-30, the same builder): labels that stand by their middle and by either end, in the test game.
+  A balloon drawn by Godot was laid beside a picture of the real game's: the box, its tail and the letters are within two px of it.
+  How far it is above a head was measured on that one picture.
   Not seen in the real game yet.
 - **What was taken** (the same builder): rules that take rupees, items and items of the mod's own, one after another, more of the same, and what Link did not have.
 - **The keys of a window** were read in Longshot's source; Enter and the mouse were used in the game, and a controller's A and B in the test game only.

@@ -22,8 +22,11 @@ internal static class GameLook
     /// <summary>Which edition of the look a theme was last brought to, on the theme. One without it is of the first.</summary>
     const string EditionMeta = "_forge_look";
 
-    /// <summary>The second had another light round what is chosen, the third the game's own letters for its numbers, which the project may not have got yet.</summary>
-    const int Edition = 3, Lit = 2;
+    /// <summary>
+    /// The second had another light round what is chosen, the third the game's own letters for its numbers, which the project may
+    /// not have got yet, and the fourth the words of a balloon as low in it as the game's.
+    /// </summary>
+    const int Edition = 4, Numbered = 3, Lit = 2;
 
     static int Of(Theme theme) => theme.GetMeta(EditionMeta, 1).AsInt32();
 
@@ -45,7 +48,7 @@ internal static class GameLook
     /// <summary>What <see cref="ScreenExamples"/>' own theme has for a heading, so that a screen which changes to this one keeps it.</summary>
     public const string Heading = "Title";
     public const string PlaceName = "PlaceName", TitleText = "TitleText", NameText = "NameText", SectionTitle = "SectionTitle", TalkText = "TalkText", SmallText = "SmallText", DimText = "DimText",
-        NumberText = "NumberText", CountText = "CountText", TotalText = "TotalText", MoreText = "MoreText", LessText = "LessText", KeyCap = "KeyCap", PlateText = "PlateText", GameOverText = "GameOverText";
+        NumberText = "NumberText", CountText = "CountText", TotalText = "TotalText", MoreText = "MoreText", LessText = "LessText", KeyCap = "KeyCap", PlateText = "PlateText", BalloonText = "BalloonText", GameOverText = "GameOverText";
 
     // Lines and bars.
     public const string HeadingLine = "HeadingLine", KnotLine = "KnotLine", CurlLine = "CurlLine", MagicBar = "MagicBar", LifeBar = "LifeBar";
@@ -62,7 +65,7 @@ internal static class GameLook
         (ChoiceButton, "Button", "an answer in a conversation"), (ListRow, "Button", "a row of a list in the menu"), (ItemSquare, "Button", "a square of the page of items"),
         (PlaceName, "Label", "the name of a place Link comes to"), (Heading, "Label", "the heading of a screen, by the name the simple ones have for it"), (TitleText, "Label", "a heading of the menu"), (NameText, "Label", "the name of a ware or an enemy"), (SectionTitle, "Label", "a heading in a text"),
         (TalkText, "Label", "a conversation"), (SmallText, "Label", "what a button does"), (DimText, "Label", "what matters less"), (NumberText, "Label", "a number"), (CountText, "Label", "how many of an item there are, on its square"), (TotalText, "Label", "how many there may be"),
-        (MoreText, "Label", "how many more there are"), (LessText, "Label", "how many fewer there are"), (KeyCap, "Label", "a button of the controller"), (PlateText, "Label", "a text on a light plate"),
+        (MoreText, "Label", "how many more there are"), (LessText, "Label", "how many fewer there are"), (KeyCap, "Label", "a button of the controller"), (PlateText, "Label", "a text on a light plate"), (BalloonText, "Label", "the words in a balloon"),
         (GameOverText, "Label", "the end of the game"),
         (HeadingLine, "HSeparator", "the line below a heading"), (KnotLine, "HSeparator", "a line with a knot in it"), (CurlLine, "HSeparator", "the line below the name of a place"),
         (MagicBar, "ProgressBar", "Link's magic"), (LifeBar, "ProgressBar", "an enemy's health"),
@@ -95,7 +98,10 @@ internal static class GameLook
     {
         if (!ResourceLoader.Exists(File) || !Readable() || ResourceLoader.Load<Theme>(File) is not { } theme || Of(theme) is var was && was >= Within) return null;
         Load();
-        string[] said = [.. was < Lit ? ["the button that is chosen has the game's white line round it, with its words clear"] : Array.Empty<string>(), .. Within == Edition ? ["numbers have the game's own letters for them"] : Array.Empty<string>()];
+        var said = new List<string>();
+        if (was < Lit) said.Add("the button that is chosen has the game's white line round it, with its words clear");
+        if (was < Numbered && Within >= Numbered) said.Add("numbers have the game's own letters for them");
+        if (Within == Edition) said.Add("the words in a balloon are as low in it as the game's");
         return $"{File} has the look of this Forge now: {string.Join(", and ", said)}. What you changed in it is as it was.";
     }
 
@@ -186,15 +192,15 @@ internal static class GameLook
 
     /// <summary>
     /// Puts right what an earlier edition had wrong, once, and only where it is as Forge made it. True when the theme was of one.
-    /// The first had a light that covers the words of the button it is round, and none for the one the mouse is over, and both that
-    /// and the second had the letters of the other texts for numbers.
+    /// The first had a light that covers the words of the button it is round, and none for the one the mouse is over, both that and
+    /// the second had the letters of the other texts for numbers, and all three had the words of a balloon too high in it.
     /// </summary>
     static bool Right(Theme theme)
     {
         int was = Of(theme), now = Within;
         if (was >= now) return false;
         if (was < Lit) Relight(theme);
-        if (now == Edition)
+        if (was < Numbered && now >= Numbered)
             foreach (var (name, size) in new[] { (NumberText, 28), (CountText, 36), (TotalText, 19), (MoreText, 22), (LessText, 22) })
             {
                 if (!theme.HasFontSize("font_size", name) || theme.GetFontSize("font_size", name) != size || theme.HasFont("font", name) && theme.GetFont("font", name) != Face(GameFonts.Strong)) continue;
@@ -202,6 +208,8 @@ internal static class GameLook
                 theme.SetFont("font", name, Face(face));
                 theme.SetFontSize("font_size", name, own);
             }
+        if (now == Edition && theme.HasStylebox("panel", Balloon) && theme.GetStylebox("panel", Balloon) is StyleBoxLayers { ContentMarginLeft: 22, ContentMarginTop: 9, ContentMarginRight: 22, ContentMarginBottom: 17 } balloon)
+            Pad(balloon, 21, 13, 21, 11);
         theme.SetMeta(EditionMeta, now);
         return true;
     }
@@ -329,7 +337,7 @@ internal static class GameLook
             {
                 // (the game's has its tail below, at the left)
                 var own = Nine(Picture(GameIcons.Menus, "BalloonWindowCommon_00"), plate, 60, 42, 46, 48);
-                return own is null ? Pad(Flat(plate, null, 0, 16), 20, 8) : Pad(Layers(Layer(own, 0.5f)), 22, 9, 22, 17);
+                return own is null ? Pad(Flat(plate, null, 0, 16), 20, 8) : Pad(Layers(Layer(own, 0.5f)), 21, 13, 21, 11);
             }
             case PlaceFrame:
                 return Pad(Layers(Layer(All4(Drawing("corners"), Ink, 200, true), 0.5f)), 90, 60);
@@ -397,7 +405,7 @@ internal static class GameLook
             NumberText => own ? (GameFonts.Number, 30, Ink) : (GameFonts.Strong, 28, Ink), TotalText => own ? (GameFonts.Number, 20, Dim) : (GameFonts.Strong, 19, Dim),
             MoreText => own ? (GameFonts.Number, 24, Green) : (GameFonts.Strong, 22, Green), LessText => own ? (GameFonts.Number, 24, Red) : (GameFonts.Strong, 22, Red),
             CountText => (own ? GameFonts.NumberDeco : GameFonts.Strong, 36, Ink),
-            KeyCap => (GameFonts.Strong, 15, new Color("1c150c")), PlateText => (GameFonts.Title, 17, new Color("2c1f0b")), _ => (GameFonts.Title, 104, new Color("c22312")),
+            KeyCap => (GameFonts.Strong, 15, new Color("1c150c")), PlateText => (GameFonts.Title, 17, new Color("2c1f0b")), BalloonText => (GameFonts.Text, 19, Ink), _ => (GameFonts.Title, 104, new Color("c22312")),
         };
     }
 

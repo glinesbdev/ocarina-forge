@@ -178,8 +178,9 @@ public sealed record ScreenNode
 /// <param name="ByTaking">A HUD piece that opens by itself each time a rule takes something from Link and says to show it.</param>
 /// <param name="Stays">For how many seconds it is there then.</param>
 /// <param name="Hides">What it hides of the game's own HUD while it is there: the names of <see cref="GameHud"/>'s parts.</param>
+/// <param name="Stands">Which end of a label is over the actor (<see cref="OwnScreens.Ends"/>), or null for its middle.</param>
 public sealed record OwnScreen(string Scene, string Kind, ScreenNode Root, bool ByRule = false, List<string>? There = null, string Tab = "", string After = "items",
-    string Over = "", double Above = 1.8, double Within = 20, bool Through = false, bool ByTaking = false, double Stays = OwnScreens.UsualStay, List<string>? Hides = null)
+    string Over = "", double Above = OwnScreens.UsualHeight, double Within = 20, bool Through = false, bool ByTaking = false, double Stays = OwnScreens.UsualStay, List<string>? Hides = null, string? Stands = null)
 {
     [JsonIgnore] public string Name => OwnScreens.NameOf(Scene) ?? Scene;
 
@@ -221,6 +222,14 @@ public static class OwnScreens
     /// <summary>The game's tabs a page can come after, with their words. One after the map is in the menu of the - button, whose last page the map is.</summary>
     public static readonly IReadOnlyList<(string Tab, string Words)> Tabs =
         [("equipment", "Equipment"), ("items", "Items"), ("collection", "Collection"), ("system", "System"), ("map", "Map (the - menu's)")];
+
+    /// <summary>Which part of a label can be over its actor, with the words for it. The first is what it is when nothing is said.</summary>
+    public static readonly IReadOnlyList<(string End, string Words)> Ends = [("middle", "Its middle"), (LeftEnd, "Its left end"), (RightEnd, "Its right end")];
+
+    public const string LeftEnd = "left", RightEnd = "right";
+
+    /// <summary>How far above its actor's feet a label is, in metres, when its author says nothing.</summary>
+    public const double UsualHeight = 1.8;
 
     /// <summary>How many HUD pieces a mod can have on the screen at once, and labels in the world.</summary>
     public const int MostHud = 8, MostLabels = 64;
@@ -616,7 +625,7 @@ public static class OwnScreens
         if (always > MostHud) warnings.Add($"Longshot shows at most {MostHud} HUD pieces of a mod at once, and {always} of res://{Folder} are always there. Join some in one scene.");
     }
 
-    /// <summary>What a screen has that was not seen in the game yet, in words. (All four kinds, their values, a picture, an item's icon, how one comes, a box made of pictures, one of what was taken, the game's numbers, a node that is moved and a picture that turns as it comes were: the owner's runs of 2026-12-29.)</summary>
+    /// <summary>What a screen has that was not seen in the game yet, in words. (All four kinds, their values, a picture, an item's icon, how one comes, a box made of pictures, one of what was taken, the game's numbers, a node that is moved, a picture that turns as it comes and one of the game's menus were: the owner's runs of 2026-12-29.)</summary>
     public static List<string> Unseen(OwnScreen screen)
     {
         var nodes = All(screen.Root).ToList();
@@ -626,7 +635,7 @@ public static class OwnScreens
             .. new[]
             {
                 (screen.InPlaceOf.Count > 0, "hiding the game's HUD"), (screen.Root.Exit is not null, "how a screen goes"), (nodes.Any(node => node.Bar?.Room is not null), "a bar made of pictures"),
-                (pictures.Any(picture => picture.MapIcon is not null || picture.Piece is not null), "the pictures of the game's map and menus"),
+                (screen.Kind == Label && screen.Stands is LeftEnd or RightEnd, "a label by one of its ends"), (pictures.Any(picture => picture.Piece is not null), "the pieces of the game's frames"),
                 (nodes.Any(node => node.Text?.Weight > 0), "the game's letters"),
                 (nodes.Any(node => node.Zoom is not null), "a node with a scale"), (nodes.Any(node => node.Turn is { Duration: 0 }), "a picture that is turned and stays so"), (nodes.Any(node => node.Most is not null), "a maximum size"), (nodes.Any(node => node.Prompt is not null), "the player's own buttons"),
             }.Where(item => item.Item1).Select(item => item.Item2),

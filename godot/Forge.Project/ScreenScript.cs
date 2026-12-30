@@ -849,6 +849,18 @@ public static class ScreenScript
 
         // ---- the whole ----
 
+        /// <summary>
+        /// A label with its middle or one of its ends over the actor. Longshot has the middle of what it is given there, so for an
+        /// end that is a room of two halves, each as wide as the label, and one of them empty.
+        /// </summary>
+        string Standing(string? end, ScreenNode root, float[] tint)
+        {
+            if (end is not (OwnScreens.LeftEnd or OwnScreens.RightEnd)) return Node(root, In.World, tint, "      ");
+            const string Empty = "        <Box />\n";
+            string halves = "Box" + Keep("Halves", new Style().Set("display", "\"grid\"").Set("gridTemplateColumns", "[\"1fr\", \"1fr\"]")), placed = Node(root, In.World, tint, "        ");
+            return Whole("      ", halves, "Box", end == OwnScreens.LeftEnd ? Empty + placed : placed + Empty);
+        }
+
         public string Code()
         {
             float[] white = [1, 1, 1, 1];
@@ -874,7 +886,7 @@ public static class ScreenScript
                 case OwnScreens.Label:
                     used.Doing |= screen.ThereWhile.Count < GameDoing.All.Count;
                     body = $"    <World at={{who}} offset={{{{ x: 0, y: {Number(screen.Above)}, z: 0 }}}} maxDistance={{{Number(Math.Clamp(screen.Within, 1, 1000))}}} occlude=\"{(screen.Through ? "none" : "hide")}\">\n"
-                        + Node(root, In.World, white, "      ") + "    </World>\n";
+                        + Standing(screen.Stands, root, white) + "    </World>\n";
                     break;
                 default:
                     // (what is on the HUD is only as large as it says, so it says how large the screen is)

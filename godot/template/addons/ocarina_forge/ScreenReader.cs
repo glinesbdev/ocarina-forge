@@ -8,7 +8,7 @@ namespace OcarinaForge.Generated;
 internal static class ScreenMeta
 {
     public const string Kind = "_screen", ByRule = "_screen_by_rule", ByTaking = "_screen_by_taking", Stays = "_screen_stays", There = "_screen_there", Hides = "_screen_hides", WithoutHud = "_screen_without_hud", Tab = "_screen_tab", After = "_screen_after",
-        Over = OwnScreens.OverMeta, Above = "_screen_above", Within = "_screen_within", Through = "_screen_through";
+        Over = OwnScreens.OverMeta, Above = "_screen_above", Within = "_screen_within", Through = "_screen_through", Stands = "_screen_stands";
 
     public const string While = "_screen_while", Unless = "_screen_unless", Shows = "_screen_shows", Item = "_screen_item", Closes = "_screen_closes", Button = "_screen_button", Taken = "_screen_taken";
 
@@ -107,9 +107,10 @@ internal static class ScreenReader
         return new OwnScreen(scene, kind, made, taking || ScreenMeta.On(root, ScreenMeta.ByRule),
             kind is OwnScreens.Hud or OwnScreens.Label && ScreenMeta.ThereIn(root) is var there and not 1 ? GameDoing.From(there) : null,
             ScreenMeta.Text(root, ScreenMeta.Tab), ScreenMeta.Text(root, ScreenMeta.After) is { Length: > 0 } after ? after : "items", ScreenMeta.Text(root, ScreenMeta.Over),
-            ScreenMeta.Number(root, ScreenMeta.Above, 1.8), ScreenMeta.Number(root, ScreenMeta.Within, 20), ScreenMeta.On(root, ScreenMeta.Through),
+            ScreenMeta.Number(root, ScreenMeta.Above, OwnScreens.UsualHeight), ScreenMeta.Number(root, ScreenMeta.Within, 20), ScreenMeta.On(root, ScreenMeta.Through),
             taking, ScreenMeta.Number(root, ScreenMeta.Stays, OwnScreens.UsualStay),
-            kind != OwnScreens.Page && ScreenMeta.HidesIn(root) is var hidden and not 0 ? GameHud.From(hidden) : null);
+            kind != OwnScreens.Page && ScreenMeta.HidesIn(root) is var hidden and not 0 ? GameHud.From(hidden) : null,
+            kind == OwnScreens.Label && ScreenMeta.Text(root, ScreenMeta.Stands) is { Length: > 0 } end ? end : null);
     }
 
     /// <summary>

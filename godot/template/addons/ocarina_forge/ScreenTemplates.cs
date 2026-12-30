@@ -568,7 +568,10 @@ internal static class ScreenTemplates
     static Control Balloon()
     {
         var root = Box(GameLook.Balloon);
-        In(root, "Words", Middle("What a day!"));
+        In(root, "Words", Middle("What a day!", GameLook.BalloonText));
+        // (its tail is at the left, and that is over who speaks; the game has it as far from there as this, however near he is)
+        root.SetMeta(ScreenMeta.Stands, OwnScreens.LeftEnd);
+        (root.OffsetTransformEnabled, root.OffsetTransformPosition) = (true, new Vector2(7, -7));
         root.Size = Vector2.Zero;
         return root;
     }
