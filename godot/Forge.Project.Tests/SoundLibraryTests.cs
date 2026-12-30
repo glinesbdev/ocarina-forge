@@ -31,7 +31,7 @@ public sealed class SoundLibraryTests : IDisposable
         Assert.DoesNotContain(all, sound => sound.Name.StartsWith("NV_"));
         var plain = all.Single(sound => sound.Name == "BGM_Plain");
         Assert.Equal(3, plain.Parts.Count);
-        Assert.StartsWith("Heard in Hills_Child and HyruleField_Child", plain.Where);
+        Assert.StartsWith("Heard in Hills (child) and Hyrule Field (child)", plain.Where);
         Assert.Equal((SoundLibrary.Music, ""), all.Where(sound => sound.Name == "BGM_Lost").Select(sound => (sound.Group, sound.Where)).Single());
         var cry = all.Single(sound => sound.Name == "SE_Enemy_Bat_Cry_01");
         Assert.Equal(("Enemies", "Enemy Bat Cry 1", "Played by Enemy_Bat, the event Chest_Opened"), (cry.Group, cry.Words, cry.Where));
@@ -119,6 +119,7 @@ public sealed class SoundLibraryTests : IDisposable
         	await wait(3)
         	expect("a group does not open", line("Enemy Bat Cry 1") != null)
 
+        	expect("the names leave room for a mark that none has", not list.is_column_expanding(1))
         	await search("bat cry")
         	expect("the search does not find it", line("Enemy Bat Cry 1") != null and line("Music (") == null)
         	await pick("Enemy Bat Cry 1")
@@ -146,6 +147,7 @@ public sealed class SoundLibraryTests : IDisposable
         	picker.resource_changed.emit(load("res://music/mine.wav"))
         	await noticed()
         	expect("the list does not show whose it is", shop.get_text(1) == "mine.wav" and line("Shop").get_text(1) == "mine.wav")
+        	expect("whose it is has no room", list.is_column_expanding(1))
         	await wait(100)
         	print("the end")
         """;

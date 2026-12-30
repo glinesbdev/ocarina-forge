@@ -267,6 +267,8 @@ public sealed class ActorSoundsEditorTests : IDisposable
         	expect("an actor without sounds has the rows", section(inspector, EVERY) == null)
         	await select(nodes["Enemy_Zz_Wolf_Pale"])
         	expect("it does not sound as in the game", value(inspector, EVERY, "sounds_like") == "As the game has it")
+        	var titles = walk(inspector).filter(func(node): return node is FoldableContainer and not node.is_queued_for_deletion()).map(func(node): return node.title)
+        	expect("its sounds are above what it is: %s" % [titles], titles.has("Actor") and titles.find("Actor") < titles.find(EVERY))
 
         	# The names are read as they are asked for.
         	var box = row(inspector, EVERY, "sounds_like").find_children("*", "LineEdit", true, false)[0]

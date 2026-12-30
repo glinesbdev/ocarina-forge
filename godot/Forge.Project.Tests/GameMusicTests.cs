@@ -49,8 +49,8 @@ public sealed class GameMusicTests : IDisposable
     public void WhereASoundIsHeardIsSaidInWords()
     {
         var music = GameMusic.Of(_dump);
-        Assert.Equal("Hills_Child and HyruleField_Child; areas of Town_Child; a conversation", music.Where("BGM_Shop").Say());
-        Assert.Equal("HyruleField_Child; areas of Town_Child; a conversation", music.Where("BGM_Shop").Say("Hills_Child"));
+        Assert.Equal("Hills (child) and Hyrule Field (child); areas of Town (child); a conversation", music.Where("BGM_Shop").Say());
+        Assert.Equal("Hyrule Field (child); areas of Town (child); a conversation", music.Where("BGM_Shop").Say("Hills_Child"));
         Assert.Equal("the events Chest_Opened and 1 more", music.Where("BGM_Fanfare").Say());
         Assert.Equal("", music.Where("BGM_Nothing").Say());
     }

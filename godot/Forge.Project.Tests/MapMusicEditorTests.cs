@@ -95,6 +95,8 @@ public sealed class MapMusicEditorTests : IDisposable
         		if panel() != null and says(panel(), "in 3 parts"):
         			break
         	expect("the piece is not said", says(panel(), "Plain, in 3 parts."))
+        	for button in walk(panel()).filter(func(node): return node.name == "Listen"):
+        		expect("a button to listen is as high as the text beside it", button.size_flags_vertical == Control.SIZE_SHRINK_BEGIN)
         	expect("the areas of the map it is not of are shown", not says(panel(), "Music in its areas"))
 
         	# Listening, and stopping.

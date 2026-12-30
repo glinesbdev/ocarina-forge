@@ -176,7 +176,8 @@ internal partial class ListenButton : Godot.Button
 
     public static ListenButton Of(string words, IReadOnlyList<MusicSound> parts) => new()
     {
-        Name = "Listen", Words = words, Streams = [.. parts.Select(part => part.Stream)], Until = [.. parts.Select(part => part.Until ?? 0)], Disabled = parts.Count == 0,
+        // (beside a text of many lines it is no higher than beside a row)
+        Name = "Listen", SizeFlagsVertical = SizeFlags.ShrinkBegin, Words = words, Streams = [.. parts.Select(part => part.Stream)], Until = [.. parts.Select(part => part.Until ?? 0)], Disabled = parts.Count == 0,
     };
 
     string Key => string.Join(' ', Streams);

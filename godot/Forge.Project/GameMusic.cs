@@ -36,13 +36,21 @@ public sealed record MusicPlaces(IReadOnlyList<string> Maps, IReadOnlyList<strin
     public string Say(string? besides = null)
     {
         var said = new List<string>();
-        if (Listed(Maps.Where(map => map != besides).ToList()) is { } maps) said.Add(maps);
-        if (Listed(Zones.Where(map => map != besides).ToList()) is { } zones) said.Add($"areas of {zones}");
+        if (Listed(Maps.Where(map => map != besides).Select(Named).ToList()) is { } maps) said.Add(maps);
+        if (Listed(Zones.Where(map => map != besides).Select(Named).ToList()) is { } zones) said.Add($"areas of {zones}");
         // (a conversation's event has numbers for a name)
         var named = Events.Where(name => !char.IsDigit(name[0])).ToList();
         if (named.Count == 0 && Events.Count > 0) said.Add(Events.Count == 1 ? "a conversation" : $"{Events.Count} conversations");
         else if (Listed(named, Events.Count - named.Count) is { } events) said.Add($"the event{(Events.Count == 1 ? "" : "s")} {events}");
         return string.Join("; ", said);
+    }
+
+    /// <summary>A map as a person names it: Kakariko Village (child) for <c>KakarikoVillage_Child</c>.</summary>
+    static string Named(string map)
+    {
+        foreach (string age in new[] { "Child", "Adult" })
+            if (map.EndsWith("_" + age, StringComparison.Ordinal)) return $"{MapSelection.DisplayName(map[..^(age.Length + 1)])} ({age.ToLowerInvariant()})";
+        return MapSelection.DisplayName(map);
     }
 
     const int Most = 3;

@@ -93,7 +93,8 @@ public partial class SoundLibraryDock : VBoxContainer, IModFileUser
     {
         if (!path.EndsWith(OwnMusic.Shown, StringComparison.Ordinal) || _all.Count == 0) return;
         ReadOwn();
-        foreach (var item in Items(_list!.GetRoot())) Mark(item);
+        _list!.SetColumnExpand(1, _own.Count > 0);
+        foreach (var item in Items(_list.GetRoot())) Mark(item);
     }
 
     void ReadOwn()
@@ -107,6 +108,8 @@ public partial class SoundLibraryDock : VBoxContainer, IModFileUser
         if (_list is null || _note is null) return;
         string chosen = Held;
         ReadOwn();
+        // (the names need the width)
+        _list.SetColumnExpand(1, _own.Count > 0);
         _list.Clear();
         var root = _list.CreateItem();
         var words = _search.Split(' ', StringSplitOptions.RemoveEmptyEntries);
