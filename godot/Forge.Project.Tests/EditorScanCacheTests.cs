@@ -90,7 +90,9 @@ public sealed class EditorScanCacheTests : IDisposable
         await GodotRun.Passes(project, "--import");
         var read = Lines(cache);
         foreach (var (path, line) in noted) Assert.Equal(read[path], line);
-        Assert.Equal(read, used);
+        // (a file at a time, so that a failure names it)
+        Assert.Equal(read.Keys.Order(StringComparer.Ordinal), used.Keys.Order(StringComparer.Ordinal));
+        foreach (var (path, line) in read) Assert.Equal(line, used[path]);
     }
 
     static Dictionary<string, string> Lines(string cache)
