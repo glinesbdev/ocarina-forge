@@ -105,6 +105,9 @@ public sealed class BlocksWidthTests : IDisposable
         	await resize(Vector2i(1280, 720))
         	print("WIDE the tab shows %s of a small window, and Blocks ask for %d" % [view.size, blocks.get_combined_minimum_size().x])
         	expect("the code takes room in a small window", not code.visible)
+        	for node in EditorInterface.get_base_control().find_children("*", "EditorBottomPanel", true, false):
+        		print("WIDE the bottom panel ends at %d of %d, and Blocks ask for a height of %d" % [node.get_global_rect().end.y, get_tree().root.size.y, blocks.get_combined_minimum_size().y])
+        		expect("Blocks push the bottom panel out of a small window", node.get_global_rect().end.y <= get_tree().root.size.y + 1)
         	expect("a small window does not show %s" % [outside().slice(0, 5)], outside().is_empty())
         	var bottom = 0
         	for card in blocks.find_child("Row1", true, false).get_parent().get_children():

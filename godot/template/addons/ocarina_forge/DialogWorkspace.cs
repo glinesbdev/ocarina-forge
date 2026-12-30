@@ -41,7 +41,8 @@ public partial class DialogWorkspace : HSplitContainer, IModFileUser
     readonly Dictionary<int, PanelContainer> _byStep = [];
     /// <summary>The folded steps of each fold, with the button that opens it.</summary>
     readonly Dictionary<Control, (Godot.Button Toggle, string Title)> _folds = [];
-    readonly ScrollContainer _scroll = new() { SizeFlagsVertical = SizeFlags.ExpandFill, CustomMinimumSize = new Vector2(ForgeUi.Px(CardWidth + 40), 200) };
+    /// <summary>The cards. What they ask for in height is little: with more, the bottom panel would be out of a low window.</summary>
+    readonly ScrollContainer _scroll = new() { SizeFlagsVertical = SizeFlags.ExpandFill, CustomMinimumSize = new Vector2(ForgeUi.Px(CardWidth + 40), 120) };
 
     const string NoneShown = "Choose a conversation on the left.";
 
@@ -391,8 +392,9 @@ public partial class DialogWorkspace : HSplitContainer, IModFileUser
             await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
         if (!IsInstanceValid(panel)) return;
         var at = panel.GlobalPosition - _canvas.GlobalPosition;
-        // (in the middle, so that what is said before it shows too)
-        _scroll.ScrollVertical = Math.Max(0, (int)(at.Y - _scroll.Size.Y / 2));
+        // (in the middle, so that what is said before it shows too, or higher where the end of it would not)
+        float room = _scroll.Size.Y - (_scroll.GetHScrollBar() is { Visible: true } bar ? bar.Size.Y : 0);
+        _scroll.ScrollVertical = Math.Max(0, (int)Math.Ceiling(at.Y - Math.Max(0, Math.Min(room / 2, room - panel.Size.Y))));
         _scroll.ScrollHorizontal = Math.Max(0, (int)(at.X + panel.Size.X / 2 - _scroll.Size.X / 2));
     }
 
