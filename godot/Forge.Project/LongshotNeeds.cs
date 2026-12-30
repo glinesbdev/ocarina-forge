@@ -17,6 +17,9 @@ public sealed partial record LongshotNeeds(IReadOnlyList<string> Features, Versi
     /// <summary>An item of the mod's own that Link's bag takes and the save keeps (MagicBeanDev/Longshot#4574, nightly-1923).</summary>
     public const string KeptItems = "content.patch.flagItem";
 
+    /// <summary>An actor of the game's with another one's sounds. No release has it yet (types of nightly-2083).</summary>
+    public const string ActorSounds = "content.changeActor.sounds";
+
     /// <summary>What a mod with none of the below asks for.</summary>
     public static readonly LongshotNeeds None = new([], null, 0);
 
@@ -35,6 +38,10 @@ public sealed partial record LongshotNeeds(IReadOnlyList<string> Features, Versi
 
     [GeneratedRegex("""import\s*\{([^}]*)\}\s*from\s*"longshot/content"\s*;""")]
     private static partial Regex ContentImport();
+
+    /// <summary>A line of <see cref="ActorChanges"/> with sounds, which it writes last. Beside a content module of the author's, each is in an <c>add</c>.</summary>
+    [GeneratedRegex("""^(?:add\(\(\) => )?changeActor\(\{.*[ ]sounds: (?:"[^"]*"|\{[^{}]*\}) \}\)\)?;\r?$""", RegexOptions.Multiline)]
+    private static partial Regex SoundsLike();
 
     [GeneratedRegex(@"^\s*longshot\s*(?:(<=|>=|=|<|>)\s*([0-9]+(?:\.[0-9]+){0,2})\s*)?$")]
     private static partial Regex Dependency();
@@ -56,10 +63,13 @@ public sealed partial record LongshotNeeds(IReadOnlyList<string> Features, Versi
             }
             else if (GeneratedScripts.Has(path) || path == OwnItemPage.ScriptPath || path == GroundPickups.ScriptPath) Since(Scripts);
             else if (path is ModOverlay.ContentModule or ModOverlay.OtherContentModule)
+            {
+                if (SoundsLike().IsMatch(Encoding.UTF8.GetString(data))) features.Add(ActorSounds);
                 foreach (Match import in ContentImport().Matches(Encoding.UTF8.GetString(data)))
                     foreach (string name in import.Groups[1].Value.Split(',').Select(item => item.Split(" as ")[0].Trim()))
                         if (name is "actor" or "prop") Since(Scripts);
                         else if (name is "alias") Since(Copies);
+            }
         return features.Count == 0 && release is null ? None : new([.. features], release, nightly);
 
         void Since((Version Release, int Nightly) first)

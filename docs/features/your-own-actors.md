@@ -55,6 +55,7 @@ A row is there only when the actor it is made from has a value for it that a cop
 | **Your actor** | **Made from** (cannot be changed), **Name**, **Health**, **Attack power**, **Seen from** (how near the player must be for it to be there, in metres) |
 | **Drops** | **Drops**: as in the game, nothing, or one thing; **How many** |
 | **Look** | **Looks like**: another of the game's models with its colours, first those of the same body |
+| **Sounds** | **Sounds like**: another of the game's actors ([Music and sound](music-and-sound.md#an-actor-that-sounds-like-another)) |
 | **Pictures** | A PNG of yours for each colour picture of its model, and **Paint over the game's picture** |
 | **Holds** | **Right hand** and **Left hand**, for characters whose model has them |
 | **Conversation** | **Says**: a conversation of your mod, in place of all it says in the game |

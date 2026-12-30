@@ -43,6 +43,10 @@ public partial class OcarinaPlugin : ISerializationListener
     {
         _rebuilt = false;
         if (!IsInsideTree()) return;
+        // What was taken down is let go of now. C# does it whenever it likes, and Godot crashes if that is just as the next build
+        // is loaded.
+        GC.Collect();
+        GC.WaitForPendingFinalizers();
         Start(rebuilt: true);
         if (_stopped) EditorInterface.Singleton.GetResourceFilesystem().Scan();
         if (_shown) _MakeVisible(true);

@@ -45,9 +45,6 @@ public sealed class OwnModuleTests : IDisposable
     {
         _project = Path.Combine(_root.Path, "project");
         string dump = SyntheticDump.Write(Path.Combine(_root.Path, "dump"));
-        string stream = Path.Combine(dump, "romfs", "Sound", "Resource", "Stream");
-        Directory.CreateDirectory(stream);
-        foreach (string song in new[] { "BGM_Field", "BGM_House" }) File.WriteAllBytes(Path.Combine(stream, song + ".bwav"), [1, 2, 3, 4]);
         _dump = DumpFolder.Open(dump);
     }
 
@@ -67,7 +64,6 @@ public sealed class OwnModuleTests : IDisposable
         Mod(Mine, TheirLines);
         Mod("src/content/sizes.ts", "export const size = 3;\n");
         Mod("src/start/main.ts", "import log from \"longshot/log\";\nlog.info(\"mine\");\n");
-        Mod("music/BGM_Field.ogg", "OggS");
     }
 
     const string Script = "import { save } from \"longshot/storage\";\nif (!save.flags.get(\"forge.a\")) save.flags.set(\"forge.a\", 1);\n";
@@ -108,9 +104,8 @@ public sealed class OwnModuleTests : IDisposable
         Assert.Equal("# Added by Ocarina Forge.\ndependencies = [\"longshot >= 4.2.0\"]\nminNightly = 1668\n\n" + Toml.Replace("content = ", "# Ocarina Forge's module, which imports yours: src/content/mine.ts\ncontent = ").Replace($"\"{Mine}\"", "\"src/forge-content.ts\"")
             .Replace("[\n  \"content.add\"", "[\"storage\",\n  \"content.add\"") + "\n# Added by Ocarina Forge.\n[[saveFlags]]\nid = \"forge.a\"\nkind = \"switch\"\n", files["mod.toml"]);
         string module = files["src/forge-content.ts"];
-        Assert.StartsWith("// Written by Ocarina Forge from the files of mod/music.\n", module);
+        Assert.StartsWith("// Written by Ocarina Forge.\n", module);
         Assert.Contains("\nimport \"./content/mine.ts\";\n", module);
-        Assert.Contains("\nadd(() => sound({ replace: \"BGM_Field\", file: \"music/BGM_Field.ogg\" }));\n", module);
         Assert.Contains("\nfor (const [from, to] of newMapFiles) add(() => alias({ from, to }));\n", module);
         Assert.Contains("\nadd(() => changeActor({ actor: \"Obj_Tree\", components: { Life: { \"MaxLife\": 9 } } }));\n", module);
         Assert.Equal("import \"../forge-test.ts\";\n" + before["src/start/main.ts"], files["src/start/main.ts"]);
@@ -129,7 +124,6 @@ public sealed class OwnModuleTests : IDisposable
     public void WithNothingOfForgesTheManifestIsCopiedAsItIs()
     {
         All();
-        File.Delete(Own("music/BGM_Field.ogg"));
         var (folder, warnings) = Export(forges: false);
         Assert.Equal(Toml, Read(folder)["mod.toml"]);
         Assert.DoesNotContain("src/forge-content.ts", Read(folder).Keys);
@@ -139,27 +133,23 @@ public sealed class OwnModuleTests : IDisposable
     [Fact]
     public void AContentModuleWithNoManifestRuns()
     {
-        Mod(ModOverlay.ContentModule, "import { sound } from \"longshot/content\";\nsound({ replace: \"BGM_Field\", file: \"music/BGM_Field.ogg\" });\n");
-        Mod("music/BGM_Field.ogg", "OggS");
+        Mod(ModOverlay.ContentModule, "import { changeActor } from \"longshot/content\";\nchangeActor({ actor: \"Obj_Tree\", components: { Life: { MaxLife: 3 } } });\n");
         var (folder, warnings) = Export(forges: false);
         Assert.Contains("\ncontent = \"src/forge-content.ts\"\n", Read(folder)["mod.toml"]);
         Assert.Contains("permissions = [\"content.add\"]", Read(folder)["mod.toml"]);
-        Assert.Equal(["mod/music: BGM_Field: your own src/forge-content.ts has a sound() of that name, so Forge writes none.",
-            "mod/src/forge-content.ts: your own content module runs in the mod (an earlier Forge only copied it)."], warnings);
+        Assert.Equal(["mod/src/forge-content.ts: your own content module runs in the mod (an earlier Forge only copied it)."], warnings);
 
-        // With lines of Forge's, which go in another file. A song the author's module says nothing of is one.
-        Mod("music/BGM_House.ogg", "OggS");
-        (folder, warnings) = Export(forges: false);
+        // With lines of Forge's, which go in another file.
+        (folder, warnings) = Export();
         Assert.Contains($"content = \"{ModOverlay.OtherContentModule}\"", Read(folder)["mod.toml"]);
         Assert.Contains("import \"./forge-content.ts\";", Read(folder)[ModOverlay.OtherContentModule]);
-        Assert.DoesNotContain("BGM_Field", Read(folder)[ModOverlay.OtherContentModule]);
-        Assert.Contains("add(() => sound({ replace: \"BGM_House\"", Read(folder)[ModOverlay.OtherContentModule]);
-        Assert.Contains($"Forge's own lines are in {ModOverlay.OtherContentModule}, which runs yours first.", warnings[^1]);
+        Assert.Contains("add(() => changeActor({ actor: \"Obj_Barrel\"", Read(folder)[ModOverlay.OtherContentModule]);
+        Assert.Contains(warnings, line => line.Contains($"Forge's own lines are in {ModOverlay.OtherContentModule}, which runs yours first.", StringComparison.Ordinal));
 
         // The author's manifest names another module: this file is one of theirs that nothing names, and stays so.
         Mod("mod.toml", Toml);
         Mod(Mine, "");
-        Assert.Contains("import \"./content/mine.ts\";", Read(Export(forges: false).Folder)[ModOverlay.OtherContentModule]);
+        Assert.Contains("import \"./content/mine.ts\";", Read(Export().Folder)[ModOverlay.OtherContentModule]);
     }
 
     [Theory]
@@ -172,8 +162,7 @@ public sealed class OwnModuleTests : IDisposable
         Mod("mod.toml", Toml.Replace(part, instead));
         var (folder, warnings) = Export();
         Assert.Equal(Toml.Replace(part, instead), Read(folder)["mod.toml"]);
-        Assert.Contains(warnings, line => line.StartsWith("mod/music: the files are copied, but your content module has to declare them", StringComparison.Ordinal)
-            && line.Contains(why, StringComparison.Ordinal));
+        Assert.Contains(why, ModOverlay.WhyNoAliases(ModOverlay.Collect(_dump, _project, LongshotManifest.Toml, Id)));
         Assert.DoesNotContain(warnings, line => line.Contains("the mod's copy also has", StringComparison.Ordinal));
         Assert.DoesNotContain("src/forge-content.ts", Read(folder).Keys);
     }
@@ -278,7 +267,6 @@ public sealed class OwnModuleTests : IDisposable
                 assert.equal(game.content.error, null);
                 const made = JSON.stringify([game.content.plan, game.content.outputs]);
                 assert.equal(made.includes("Zz01_Test_Static"), true);
-                assert.equal(made.includes("BGM_Field"), true);
                 assert.equal(made.includes("Obj_Tree") && made.includes("Obj_Barrel"), true);
                 assert.equal(/MaxLife\W+(set |value\W+)?3\b/.test(made) || made, true);
                 assert.equal(/MaxLife\W+(set |value\W+)?9\b/.test(made), false);

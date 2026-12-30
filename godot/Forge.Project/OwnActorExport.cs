@@ -152,6 +152,11 @@ public static class OwnActorExport
                     foreach (string schedule in facts.Schedules)
                         Set(components, "AISchedule", schedule + "/EventEntry", Talk(row));
 
+            // Longshot's actor() has no sounds of another as changeActor() has, so its link to its sounds names the other's.
+            if (ActorSounds.OfOwn(projectDir, own.Id) is { } like)
+                if (ActorSounds.Why(dump, own.From, like) is { } why) LeftOut("what it sounds like", why);
+                else if (ActorSounds.SetOf(dump, like) is { } set && set != ActorSounds.SetOf(dump, own.From)) Set(components, "SLink", "UserName", set);
+
             // A flag its own map's logic sets decides whether some characters can be talked to at all.
             if (AttentionFlags.Gated(dump, own.From) is { Paths.Count: > 0 } gated)
                 foreach (var (path, value) in gated.Paths) Set(components, "AttentionSender", path, value);

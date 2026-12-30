@@ -15,6 +15,7 @@
 - [features/new-maps.md](features/new-maps.md): Make maps of your own.
 - [features/exits-and-start-points.md](features/exits-and-start-points.md): Exits, start points and place zones.
 - [features/trigger-areas.md](features/trigger-areas.md): Boxes in a map that start something when Link walks in or out.
+- [features/music-and-sound.md](features/music-and-sound.md): Your own music in place of the game's, a map's and a zone's music, sounds in a map, and actors that sound like others.
 - [features/prefabs.md](features/prefabs.md): Whole buildings as prefabs.
 - [features/assets-and-props.md](features/assets-and-props.md): The model catalog, the asset library and your own props.
 - [features/your-own-actors.md](features/your-own-actors.md): Characters, enemies and objects of your own, made from the game's.
@@ -59,7 +60,7 @@
 - [formats/buildings-and-logic-groups.md](formats/buildings-and-logic-groups.md): Which placements make a building, logic groups and boss rooms.
 - [formats/cutscenes.md](formats/cutscenes.md): Cutscene steps and the game's own cutscenes.
 - [formats/cameras.md](formats/cameras.md): Camera animations and the camera in events.
-- [formats/sounds.md](formats/sounds.md): Which sounds an event knows.
+- [formats/sounds.md](formats/sounds.md): Long sounds, the archives, a map's music, zones with music, and which sounds an event knows.
 - [formats/collision.md](formats/collision.md): Phive shapes, static compound bakes and what Snap can stand on.
 - [formats/collision-edits.md](formats/collision-edits.md): Adding, moving and removing baked collision.
 - [formats/terrain.md](formats/terrain.md): TerrainArc, baked ground and navigation.

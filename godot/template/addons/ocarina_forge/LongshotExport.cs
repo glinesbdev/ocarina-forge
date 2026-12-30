@@ -86,6 +86,8 @@ internal static class LongshotExport
         // Before the mod's own files are read, as the scripts of the areas and the screens are of them.
         TriggerAreaMaps.Refresh(projectDir, warnings);
         ScreenReader.Refresh(projectDir, warnings);
+        MusicMaker.Prepare(dump, projectDir);
+        PlacedSoundMaps.Refresh(projectDir, warnings);
         // Whether the mod can declare anything has to be known before the maps' own props are placed.
         var overlay = ModOverlay.Collect(dump, projectDir, format, id, request.RomFsFiles);
         string? noContent = format != LongshotManifest.Toml
@@ -112,6 +114,7 @@ internal static class LongshotExport
                     throw new InvalidOperationException($"Could not find the original placement bank for {path}.");
                 Collect(dump, banc, map, manifest!, id, edits, additions, known, used, foreign, prefabs, parts,
                     changes, collision, starts, exits, warnings);
+                ZoneMusicMaps.Add(dump, banc, map, id, used, additions, warnings);
             }
             finally
             {

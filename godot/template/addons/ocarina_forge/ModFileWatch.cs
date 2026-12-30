@@ -37,7 +37,7 @@ internal partial class ModFileWatch : Node, ISerializationListener
         $"{ModOverlay.Folder}/{CharacterEdits.Folder}", $"{ModOverlay.Folder}/{ModScripts.Folder}", ActorLooks.Folder, PrefabRecipes.Folder];
 
     /// <summary>What Forge's editors keep out of sight, but another program can change too.</summary>
-    static readonly string[] OutOfSight = [$"{ModOverlay.Folder}/{Blocks.Folder}/{Blocks.FileName}", $"{ModOverlay.Folder}/{Cutscenes.Folder}/{Cutscenes.FileName}"];
+    static readonly string[] OutOfSight = [$"{ModOverlay.Folder}/{Blocks.Folder}/{Blocks.FileName}", $"{ModOverlay.Folder}/{Cutscenes.Folder}/{Cutscenes.FileName}", OwnMusic.Shown];
 
     /// <summary>The files as they were at the last look.</summary>
     readonly Dictionary<string, (DateTime Written, long Length)> _seen = new(StringComparer.Ordinal);

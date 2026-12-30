@@ -14,7 +14,7 @@ An export puts its files into the mod:
 | `data/**.json` | `patches/data/`, only what changed | See [below](#edit-the-games-data-files) |
 | `romfs/**` | `romfs/` | A file identical to the game's is left out |
 | `textures/**` | `textures/`, and the permission `gfx.textures` | Image type and size; the texture's name where Forge can find its file |
-| `music/<stream>.ogg` or `.wav` | `music/`, and a content module `src/forge-content.ts` that calls `sound()` | The stream exists; at most 16 MB |
+| `music/<stream>.ogg`, `.wav` or `.mp3` | `romfs/Sound/Resource/Stream/`, and a patch of what the game knows of it: see [Music and sound](music-and-sound.md) | The game has a long sound of that name that can be replaced |
 | `mod.toml` | the manifest, in place of Forge's, with [what Forge's parts need](#your-own-manifest-and-content-module) added | Its ID, and that Forge can read it |
 | anything else, such as `src/` | copied as it is, without what is Godot's or git's (names that begin with a dot, `*.import`, `*.uid`, `*.translation`) | Not checked |
 
@@ -22,7 +22,7 @@ Put only your own work there.
 A mod must not hold the game's files or images made from them.
 
 Texture replacement, music, actors, items, models, schedules, and scripts are Longshot features: `textures.md`, `content.md`, and `assets.md` in its `docs/modding` describe them.
-Forge writes a content module for your music, looks, clips, own props, pickups, and shared new maps.
+Forge writes a content module for your looks, clips, own props, pickups, and shared new maps.
 For the rest, put your own `mod.toml` and scripts in `mod/`: Forge's parts go beside them.
 Longshot does not let one mod hold both textures and a content module, so export those as two mods.
 A manifest Forge wrote is rewritten when what the mod needs changes; one you edited is kept, and the export says what to add.
@@ -56,7 +56,7 @@ Where both declare the same thing, yours stays:
 - A game actor your module changes with `changeActor` is yours alone, as Longshot takes one `changeActor` of an actor from a mod.
   Forge leaves out all it changes of that actor (look, clips, talk checks), the files too, and names the actor.
   It does the same for an actor whose files the game shares with one of yours, as Forge's patches of those files would undo part of your change.
-- A song your module has a `sound()` for gets no line of Forge's.
+- A song your module has a `sound()` for is left to it, and the export says that it is likely to crackle ([why](../formats/sounds.md#the-archives)).
 - Forge finds these by the names in your module's text and in the files it imports.
   One it does not find, such as a name put together while the module runs, is passed over when the mod loads, and Longshot's log says so.
   What else Forge put in the mod for that actor is then still there, so its change can be half there.

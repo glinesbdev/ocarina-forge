@@ -216,15 +216,14 @@ public sealed class ModOverlayTests : IDisposable
         var result = ModOverlay.Collect(_dump, _project, LongshotManifest.Toml, "local/mine");
         Assert.Equal(new[]
         {
-            "music/BGM_Field.ogg", "patches/user/flags.json", "romfs/UI/Mine.bin", "src/extra.ts",
-            "src/forge-content.ts",
+            "patches/user/flags.json", "romfs/UI/Mine.bin", "src/extra.ts",
         }, result.Files.Select(file => file.Path).Order(StringComparer.Ordinal));
         Assert.Contains(result.Warnings, warning => warning.Contains("broken.json: not exported"));
         Assert.Contains(result.Warnings, warning => warning.Contains("no stream called BGM_None"));
         Assert.Contains(result.Warnings, warning => warning.Contains("the game's own file"));
-        Assert.Contains("sound({ replace: \"BGM_Field\", file: \"music/BGM_Field.ogg\" });",
-            Encoding.UTF8.GetString(result.Files.Single(file => file.Path == "src/forge-content.ts").Data));
-        Assert.Equal("src/forge-content.ts", result.Manifest.Content);
+        // What music needs of the game's files, a mod with no copies of them cannot have.
+        Assert.Contains(result.Warnings, warning => warning.StartsWith("Your music (mod/music/BGM_Field.ogg) is not exported, because Use game files"));
+        Assert.Null(result.Manifest.Content);
 
         // An older build has no manifest fields for these, and no flow or rail patches.
         var old = ModOverlay.Collect(_dump, _project, LongshotManifest.Json, "local/mine");

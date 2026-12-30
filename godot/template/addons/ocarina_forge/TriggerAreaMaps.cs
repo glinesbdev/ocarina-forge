@@ -27,9 +27,13 @@ internal static class TriggerAreaMaps
     /// what both ages share), whose areas are theirs. A scene of the author's own that a map places has none of its own.
     /// </summary>
     /// <param name="maps">The maps the scene is of, by the game's names.</param>
-    public static List<TriggerArea> Of(Node root, IReadOnlyList<string> maps)
+    public static List<TriggerArea> Of(Node root, IReadOnlyList<string> maps) =>
+        [.. Held(root, Is).SelectMany(area => maps.SelectMany(map => Boxes(area.Node.Name, map, area.Node, area.At)))];
+
+    /// <summary>The nodes of a kind that are a map's scene's own, as <see cref="Of"/> has it, and where each is in the map.</summary>
+    public static List<(Node Node, Transform3D At)> Held(Node root, Func<Node, bool> kind)
     {
-        var found = new List<TriggerArea>();
+        var found = new List<(Node, Transform3D)>();
         // The export leaves out the root's own place too.
         foreach (var child in root.GetChildren()) Walk(child, Transform3D.Identity);
         return found;
@@ -38,10 +42,7 @@ internal static class TriggerAreaMaps
         {
             if (node.SceneFilePath.StartsWith("res://models/", StringComparison.Ordinal)) return;
             var at = node is Node3D spatial ? spatial.TopLevel ? spatial.Transform : parent * spatial.Transform : parent;
-            if (Is(node) && Holds(node))
-                foreach (var box in node.GetChildren().OfType<CollisionShape3D>())
-                    if (box is { Disabled: false, Shape: BoxShape3D shape })
-                        found.AddRange(maps.Select(map => Area(node.Name, map, at * box.Transform, shape.Size)));
+            if (kind(node) && Holds(node)) found.Add((node, at));
             foreach (var child in node.GetChildren()) Walk(child, at);
         }
 
@@ -54,6 +55,12 @@ internal static class TriggerAreaMaps
         }
     }
 
+    /// <summary>The boxes of one area, which is at a place in the map.</summary>
+    public static IEnumerable<TriggerArea> Boxes(string name, string map, Node area, Transform3D at) =>
+        from box in area.GetChildren().OfType<CollisionShape3D>()
+        where box is { Disabled: false, Shape: BoxShape3D }
+        select Area(name, map, at * box.Transform, ((BoxShape3D)box.Shape).Size);
+
     /// <summary>A map's scene is in the metres and with the axes of the game's map, so a box is where its node is.</summary>
     static TriggerArea Area(string name, string map, Transform3D at, Vector3 size)
     {
@@ -63,7 +70,7 @@ internal static class TriggerAreaMaps
     }
 
     /// <summary>The maps a scene is of, by the game's names: both ages' for one they share. None for a scene of no map.</summary>
-    static List<string> MapsOf(string projectDir, string scene, List<string>? bancs = null) =>
+    public static List<string> MapsOf(string projectDir, string scene, List<string>? bancs = null) =>
         [.. (bancs ?? [.. ActorMaps.Bancs(projectDir)]).Where(banc =>
         {
             var paths = MapPaths.ForBanc(banc);

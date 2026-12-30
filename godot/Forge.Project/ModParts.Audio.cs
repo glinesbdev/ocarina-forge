@@ -1,78 +1,87 @@
-using System.Text;
+using OcarinaForge.Import;
 
 namespace OcarinaForge.Project;
 
 public static partial class ModParts
 {
-    static readonly IModPart[] Audio = [new MusicPart()];
+    static readonly IModPart[] Audio = [new MusicPart(), new MapSounds(), new PlacedSoundsPart(), new ActorSoundsPart()];
 }
 
-/// <summary>The author's music in place of the game's streams, which Forge's content module declares.</summary>
+/// <summary>
+/// The author's music in place of the game's (<see cref="OwnMusic"/>): the sound's own file whole, as it is the author's,
+/// and what the game's archives know of it, which is a patch of the game's file. Without that the game plays it with static
+/// and too low, as it goes by the old sound's header. So none of it is a <c>sound()</c> of Longshot's, which has only the first.
+/// </summary>
 sealed class MusicPart : IModPart
 {
+    /// <summary>The folder of <c>mod/</c> whose files are each named for the sound of the game's they are played in place of.</summary>
     public const string Folder = "music";
-    const long MostBytes = 16L << 20;
 
     public ModTurn Turn => ModTurn.AfterTalk;
-    public bool Any(string projectDir) => Files(projectDir).Any();
+    public bool Any(string projectDir) => File.Exists(OwnMusic.Path(projectDir)) || OwnMusic.Files(projectDir).Any();
+
     public void Add(ModBuild mod)
     {
-        var songs = Songs(mod.Dump, mod.ProjectDir);
         // (for an older Longshot ModOverlay says it, of the music and the textures together)
-        if (songs.Count == 0 || !mod.Current) return;
-        string shown = $"{ModOverlay.Folder}/{Folder}";
-        if (mod.Manifest.Textures)
+        if (!mod.Current) return;
+        var pieces = OwnMusic.All(mod.ProjectDir, mod.Warnings);
+        pieces = [.. pieces.Where(piece => piece.Chosen || Problem(mod.Dump, $"{Folder}/{Path.GetFileName(piece.File)}") is null)];
+        var own = OwnContent.Of(mod.Files, mod.Manifest);
+        // A file the author's own module names has to be in the mod for it.
+        foreach (var piece in pieces.Where(piece => !piece.Chosen))
+            if (own is not null && ($"{Folder}/{Path.GetFileName(piece.File)}" is var path) && own.Says("sound", path)) mod.Files.Add((path, File.ReadAllBytes(piece.File)));
+        if (pieces.Count == 0) return;
+        if (mod.Copies is null)
         {
-            mod.Warnings.Add($"{shown}: not exported. Longshot does not let one mod hold both textures and a "
-                + "content module: export the music as a mod of its own.");
+            mod.Warnings.Add($"Your music ({string.Join(", ", pieces.Select(piece => piece.Source).Distinct())}) is not exported, because Use game files "
+                + "where patches cannot is off: the game also has to be told of each piece in a sound file of its own.");
             return;
         }
-        mod.Files.AddRange(songs.Select(song => (Name(song), File.ReadAllBytes(song))));
-        // (not NeedsContentAs: the files are in the mod, for the author's own module to declare)
-        if (mod.Manifest.OwnRead?.WhyNoContent is { } why)
+        var changed = new SortedDictionary<string, byte[]>(StringComparer.Ordinal);
+        foreach (var piece in pieces)
         {
-            mod.Warnings.Add($"{shown}: the files are copied, but your content module has to declare them with sound(): {why}.");
-            return;
+            if (own?.Says("sound", piece.Stream) == true)
+            {
+                mod.Warnings.Add($"{piece.Source}: your own {own.Path} has a sound() of {piece.Stream}, so Forge leaves that one to you. It is likely to crackle: the game goes by what "
+                    + "its sound archive says of the old sound, which sound() does not change and Forge does. Take the sound() out to have Forge do it.");
+                continue;
+            }
+            if (Why(mod, piece, out byte[] made) is { } why) mod.Warnings.Add($"{piece.Source}: not exported in place of {piece.Stream}: {why}.");
+            else
+            {
+                foreach (var (archive, entry) in GameStreams.Archives(mod.Dump)[piece.Stream])
+                    SoundArchive.Put(changed.TryGetValue(archive, out var data) ? data : changed[archive] = mod.Dump.Read(archive), entry, made);
+                mod.Files.Add(($"romfs/{StreamFile.PathOf(piece.Stream)}", made));
+                if (StreamFile.Read(made).LoopStart is null && GameStreams.Header(mod.Dump, piece.Stream) is { LoopStart: not null })
+                    mod.Warnings.Add($"{piece.Source}: it is played once and then there is silence, where the game's {piece.Stream} goes on. "
+                        + "Turn its loop on in Godot's Import tab, and press Reimport.");
+            }
         }
-        if (OwnContent.Of(mod.Files, mod.Manifest) is { } own && songs.Where(song => own.Says("sound", Stream(song))).ToList() is { Count: > 0 } theirs)
-        {
-            mod.Warnings.Add($"{shown}: {string.Join(", ", theirs.Select(Stream))}: your own {own.Path} has a sound() of that name, "
-                + "so Forge writes none.");
-            songs = [.. songs.Except(theirs)];
-        }
-        if (songs.Count == 0) return;
-        var module = new StringBuilder("import { sound } from \"longshot/content\";\n\n");
-        foreach (string song in songs) module.Append($"sound({{ replace: \"{Stream(song)}\", file: \"{Name(song)}\" }});\n");
-        mod.Manifest = ModOverlay.AddContent(mod.Files, mod.Manifest, module.ToString(), "// Written by Ocarina Forge from the files of mod/music.\n");
+        foreach (var (archive, data) in changed) mod.Copies.Add(new GameCopy($"romfs/{archive}", mod.Dump.Pack(archive, data), "what the game knows of your music"));
     }
 
-    /// <summary>The files of <c>mod/music</c> the mod can hold, in the order of their names.</summary>
-    public static List<string> Songs(DumpFolder dump, string projectDir) =>
-        [.. Files(projectDir).Where(file => Problem(dump, Name(file), file) is null)];
+    /// <summary>Why a piece cannot be in the mod, or null with the sound to put there.</summary>
+    static string? Why(ModBuild mod, OwnPiece piece, out byte[] made)
+    {
+        made = [];
+        if (GameStreams.NotReplaced(mod.Dump, piece.Stream) is { } why) return why;
+        var header = GameStreams.Header(mod.Dump, piece.Stream)!;
+        if (OwnMusic.Made(mod.ProjectDir, piece, header.Channels, header.LoopStart is not null) is not { } path)
+            return File.Exists(piece.File) ? "Godot has not imported it as a sound yet. Open the project in Godot once" : "the file is not there";
+        if (!File.Exists(path)) return OwnMusic.WhyNotMade(path);
+        string file = $"romfs/{StreamFile.PathOf(piece.Stream)}";
+        if (mod.Files.Any(other => other.Path == file || other.Path == file + ".lspatch")) return $"your {ModOverlay.Folder}/ folder has {file}";
+        made = File.ReadAllBytes(path);
+        return null;
+    }
 
     /// <summary>Why a file in <c>mod/music</c> cannot be in the mod, or null when it can.</summary>
     /// <param name="path">Its path in the mod.</param>
-    public static string? Problem(DumpFolder dump, string path, string file)
+    public static string? Problem(DumpFolder dump, string path)
     {
         string stream = Path.GetFileNameWithoutExtension(path);
-        if (path.Split('/').Length != 2 || Path.GetExtension(path).ToLowerInvariant() is not (".ogg" or ".wav"))
-            return "Music is music/<stream>.ogg or .wav.";
-        if (!dump.Exists($"Sound/Resource/Stream/{stream}.bwav"))
-            return $"The game has no stream called {stream}: its streams are the files of Sound/Resource/Stream.";
-        return new FileInfo(file).Length > MostBytes ? "A sound is at most 16 MB." : null;
-    }
-
-    /// <summary>The game's stream a file is played in place of.</summary>
-    static string Stream(string file) => Path.GetFileNameWithoutExtension(file);
-
-    static string Name(string file) => $"{Folder}/{Path.GetFileName(file)}";
-
-    static IEnumerable<string> Files(string projectDir)
-    {
-        // (by its exact name, as ModOverlay goes by: Windows would take Music for it)
-        var root = new DirectoryInfo(ModOverlay.Path(projectDir));
-        var folder = root.Exists ? root.EnumerateDirectories().FirstOrDefault(found => found.Name == Folder) : null;
-        return folder is null ? [] : folder.EnumerateFiles().Select(file => file.FullName)
-            .Where(file => !ModFiles.IsSideFile(Path.GetFileName(file))).Order(StringComparer.Ordinal);
+        if (path.Split('/').Length != 2 || !OwnMusic.IsSound(path)) return "Music is music/<stream>.ogg, .wav or .mp3.";
+        return dump.Exists(StreamFile.PathOf(stream)) ? null
+            : $"The game has no stream called {stream}: its streams are the files of Sound/Resource/Stream.";
     }
 }

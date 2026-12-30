@@ -95,7 +95,7 @@ public static class ModOverlay
               you changed.
             - `romfs/`: whole files, or files inside a pack (`romfs/Pack/Actor/X.pack.zs/<path in the pack>`).
             - `textures/`: your PNG or KTX2 images, named `<texture>.png` or `<file without .bntx.zs>/<texture>.png`.
-            - `music/`: `<stream>.ogg` or `.wav`, replacing the game's stream of that name.
+            - `music/`: `<stream>.ogg`, `.wav` or `.mp3`, replacing the game's stream of that name.
             - `mod.toml`: your own manifest, used in place of the one Forge writes. The mod's copy of it also gets what
               Forge's parts of the mod need, and the export says what. This file is never changed.
             - `src/`: your scripts (TypeScript or JavaScript). The Forge tab writes them; the manifest names `src/main.ts` as its entry.
@@ -137,6 +137,8 @@ public static class ModOverlay
         try { Cutscenes.Refresh(projectDir); }
         catch (InvalidOperationException) { }
         try { TriggerAreas.Refresh(projectDir); }
+        catch (InvalidOperationException) { }
+        try { PlacedSounds.Refresh(projectDir); }
         catch (InvalidOperationException) { }
         try { OwnScreens.Refresh(projectDir); }
         catch (InvalidOperationException ex) { warnings.Add(ex.Message); }
@@ -217,7 +219,7 @@ public static class ModOverlay
                     break;
                 case MusicPart.Folder:
                     // (what can be used is added after the conversations)
-                    if (MusicPart.Problem(dump, path, file) is { } unusable) warnings.Add($"{shown}: not exported. {unusable}");
+                    if (MusicPart.Problem(dump, path) is { } unusable) warnings.Add($"{shown}: not exported. {unusable}");
                     break;
                 default:
                     byte[] other = File.ReadAllBytes(file);
@@ -260,7 +262,7 @@ public static class ModOverlay
         }
         if (current) mod.Manifest = Modules(files, mod.Manifest, warnings);
         ModParts.Add(mod, ModTurn.AfterTalk);
-        if (!current && (textures.Count > 0 || MusicPart.Songs(dump, projectDir).Count > 0))
+        if (!current && (textures.Count > 0 || OwnMusic.All(projectDir).Count > 0))
         {
             warnings.Add($"{Folder}: textures and music are not exported. The Longshot that reads this mods folder "
                 + "has neither.");

@@ -41,7 +41,7 @@
 - mod/mod.toml: the mod's copy also has what Forge's parts need: content = "src/forge-content.ts"; the permissions actors.read, actors.remove, actors.write, camera.write, content.add, input.write, items.read, state.write, storage, ui.hud; multiplayer = "all"; 1 save flag. Your own file is not changed.
 - Actors/Prefab_Pond: its water from Home_Child is not swimmable in Zz01_GoldenWoods_Child: only a blank map takes a prefab's water, a copy keeps its source's.
 - Zz02_GoldenPool_Child: the water boxes of Actors/Prefab_Pond (1) are copied from the game's into the map's collision, so the player swims in them, at the level their source has before any story change. Whether it all works in the new map is not checked.
-- Changed files of the game are in the mod as patches, not as whole files: romfs/Phive/StaticCompoundBody/Home/Zz01_GoldenWoods_Child.Nin_Ounce_NVN2.bphsc.lspatch (baked collision); romfs/Phive/StaticCompoundBody/KokiriForest/KokiriForest_Child.Nin_Ounce_NVN2.bphsc.lspatch (baked collision); romfs/RSDB/TestSettings.byml.lspatch (1 changed value of a data file). Longshot v4.2.0 or later makes each file on the player's PC from their own copy of the game. A patch fits only the game version your files are from, and Longshot uses one mod's version of such a file.
+- Changed files of the game are in the mod as patches, not as whole files: romfs/Phive/StaticCompoundBody/Home/Zz01_GoldenWoods_Child.Nin_Ounce_NVN2.bphsc.lspatch (baked collision); romfs/Phive/StaticCompoundBody/KokiriForest/KokiriForest_Child.Nin_Ounce_NVN2.bphsc.lspatch (baked collision); romfs/RSDB/TestSettings.byml.lspatch (1 changed value of a data file); romfs/Sound/Resource/Common.bars.zs.lspatch (what the game knows of your music). Longshot v4.2.0 or later makes each file on the player's PC from their own copy of the game. A patch fits only the game version your files are from, and Longshot uses one mod's version of such a file.
 - The mod holds changed copies of the game's files for what patches cannot say: romfs/Mals/USen.Product.110.sarc/ActorMsg/Rock.msbt (1 line of text); romfs/Pack/Actor/Npc_Test_Child.pack.zs/AI/Test.event.root.ainb (1 changed constant of the behaviour tree AI/Test.event.root.ainb, which 2 actors have (Npc_Test_Child, Npc_Test_Twin)). They are made from your game files, so do not share this mod. Longshot uses one mod's copy of a file, and a whole file also replaces the patches of it from mods higher in Longshot's list.
 - 1 deleted actor has collision baked into the map, so the mod hides it instead of removing it, which takes the collision away too. Hiding goes by the actor's position in the map's list. A mod that removes actors from the same map, higher in the list, would move it to another actor.
 - 1 scale or rotation value is added by the actor's position in the map's list, because this Longshot cannot add one by the actor's ID. A mod that removes actors from the same map, higher in the list, would move it to another actor.
@@ -58,7 +58,6 @@ wrote <here>/own-manifest/mods/golden
 anims/Npc_Test_Solo.anim.bfres (as in full.txt)
 anims/Npc_Test_Solo.loop.anim.bfres (as in full.txt)
 mod.toml
-music/BGM_Field.ogg (as in full.txt)
 notes/credits.txt (as in full.txt)
 patches/00-new-maps/Banc/BancBasedResource/StartPos.byml.json (as in full.txt)
 patches/00-new-maps/Banc/GameBancParam/Zz01_GoldenWoods_Child.game__banc__GameBancParam.bgyml.json (as in full.txt)
@@ -114,6 +113,8 @@ romfs/Phive/StaticCompoundBody/Home/Zz01_GoldenWoods_Child.Nin_Ounce_NVN2.bphsc.
 romfs/Phive/StaticCompoundBody/KokiriForest/KokiriForest_Child.Nin_Ounce_NVN2.bphsc.lspatch (as in full.txt)
 romfs/Phive/StaticCompoundBody/Market/Zz02_GoldenPool_Child.Nin_Ounce_NVN2.bphsc.lspatch (as in full.txt)
 romfs/RSDB/TestSettings.byml.lspatch (as in full.txt)
+romfs/Sound/Resource/Common.bars.zs.lspatch (as in full.txt)
+romfs/Sound/Resource/Stream/BGM_Field.bwav (as in full.txt)
 romfs/Tex/Forge_FF2030D2E95AF2.bntx.zs (as in full.txt)
 skins/Obj_Tree/Bark_Alb.png (as in full.txt)
 src/blocks-helpers.generated.ts (as in full.txt)
@@ -166,13 +167,13 @@ src/main.ts (as in full.txt)
   "patches/forge-cutscenes/texts/USen/names.json",
   "patches/forge-cutscenes/Banc/KokiriForest/KokiriForest_Child_Static.bcett.byml.json",
   "patches/forge-cutscenes/Banc/KokiriForest/KokiriForest_Child_Static.bcett.byml.groups.json",
-  "music/BGM_Field.ogg",
-  "src/forge-content.ts",
+  "romfs/Sound/Resource/Stream/BGM_Field.bwav",
   "romfs/Phive/StaticCompoundBody/Home/Zz01_GoldenWoods_Child.Nin_Ounce_NVN2.bphsc.lspatch",
   "romfs/Phive/StaticCompoundBody/KokiriForest/KokiriForest_Child.Nin_Ounce_NVN2.bphsc.lspatch",
   "romfs/Mals/USen.Product.110.sarc/ActorMsg/Rock.msbt",
   "romfs/Pack/Actor/Npc_Test_Child.pack.zs/AI/Test.event.root.ainb",
   "romfs/RSDB/TestSettings.byml.lspatch",
+  "romfs/Sound/Resource/Common.bars.zs.lspatch",
   "patches/00-new-maps/Banc/GameBancParam/Zz01_GoldenWoods_Child.game__banc__GameBancParam.bgyml.json",
   "patches/00-new-maps/Banc/Home/Zz01_GoldenWoods_Child_Static.bcett.byml.json",
   "patches/00-new-maps/Banc/GameBancParam/Zz02_GoldenPool_Child.game__banc__GameBancParam.bgyml.json",
@@ -180,6 +181,7 @@ src/main.ts (as in full.txt)
   "romfs/Phive/StaticCompoundBody/Market/Zz02_GoldenPool_Child.Nin_Ounce_NVN2.bphsc.lspatch",
   "patches/forge-new-maps.json",
   "patches/00-new-maps/Banc/BancBasedResource/StartPos.byml.json",
+  "src/forge-content.ts",
   "props/GardenTable/mesh.lsmesh",
   "props/GardenTable/basecolor.png",
   "skins/Obj_Tree/Bark_Alb.png",

@@ -174,6 +174,10 @@ public sealed class GameLibraryTests : IDisposable
 
         func run():
         	await wait(120)
+        	# The docks go where the layout has them once the first scan is through.
+        	while EditorInterface.get_resource_filesystem().is_scanning():
+        		await wait(1)
+        	await wait(60)
         	DisplayServer.window_set_size(Vector2i(1920, 1030))
         	get_tree().root.size = Vector2i(1920, 1030)
         	await wait(30)
@@ -195,7 +199,7 @@ public sealed class GameLibraryTests : IDisposable
         	var tabs = holder("Game Library")
         	tabs.current_tab = titles(tabs).find("Game Library")
         	await wait(5)
-        	if titles(sections) != ["Maps", "Actors", "Buildings"]:
+        	if titles(sections) != ["Maps", "Actors", "Buildings", "Sounds"]:
         		fail("the sections are %s" % [titles(sections)])
         	await maps()
         	await actors()

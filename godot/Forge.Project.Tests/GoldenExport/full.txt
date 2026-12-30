@@ -40,7 +40,7 @@
 - Actors/Prefab_Pond: its water from Home_Child is not swimmable in Zz01_GoldenWoods_Child: only a blank map takes a prefab's water, a copy keeps its source's.
 - Zz02_GoldenPool_Child: the water boxes of Actors/Prefab_Pond (1) are copied from the game's into the map's collision, so the player swims in them, at the level their source has before any story change. Whether it all works in the new map is not checked.
 - neighbour also changes romfs/Phive/StaticCompoundBody/KokiriForest/KokiriForest_Child.Nin_Ounce_NVN2.bphsc. Only one of the two is used: the one lower in Longshot's list.
-- Changed files of the game are in the mod as patches, not as whole files: romfs/Phive/StaticCompoundBody/Home/Zz01_GoldenWoods_Child.Nin_Ounce_NVN2.bphsc.lspatch (baked collision); romfs/Phive/StaticCompoundBody/KokiriForest/KokiriForest_Child.Nin_Ounce_NVN2.bphsc.lspatch (baked collision); romfs/RSDB/TestSettings.byml.lspatch (1 changed value of a data file). Longshot v4.2.0 or later makes each file on the player's PC from their own copy of the game. A patch fits only the game version your files are from, and Longshot uses one mod's version of such a file.
+- Changed files of the game are in the mod as patches, not as whole files: romfs/Phive/StaticCompoundBody/Home/Zz01_GoldenWoods_Child.Nin_Ounce_NVN2.bphsc.lspatch (baked collision); romfs/Phive/StaticCompoundBody/KokiriForest/KokiriForest_Child.Nin_Ounce_NVN2.bphsc.lspatch (baked collision); romfs/RSDB/TestSettings.byml.lspatch (1 changed value of a data file); romfs/Sound/Resource/Common.bars.zs.lspatch (what the game knows of your music). Longshot v4.2.0 or later makes each file on the player's PC from their own copy of the game. A patch fits only the game version your files are from, and Longshot uses one mod's version of such a file.
 - The mod holds changed copies of the game's files for what patches cannot say: romfs/Mals/USen.Product.110.sarc/ActorMsg/Rock.msbt (1 line of text); romfs/Pack/Actor/Npc_Test_Child.pack.zs/AI/Test.event.root.ainb (1 changed constant of the behaviour tree AI/Test.event.root.ainb, which 2 actors have (Npc_Test_Child, Npc_Test_Twin)). They are made from your game files, so do not share this mod. Longshot uses one mod's copy of a file, and a whole file also replaces the patches of it from mods higher in Longshot's list.
 - 1 deleted actor has collision baked into the map, so the mod hides it instead of removing it, which takes the collision away too. Hiding goes by the actor's position in the map's list. A mod that removes actors from the same map, higher in the list, would move it to another actor.
 - 1 scale or rotation value is added by the actor's position in the map's list, because this Longshot cannot add one by the actor's ID. A mod that removes actors from the same map, higher in the list, would move it to another actor.
@@ -65,7 +65,6 @@ loop.glb: nodes ForgeClipsExportRoot, Root, Arm L
 anims/Npc_Test_Solo.anim.bfres
 anims/Npc_Test_Solo.loop.anim.bfres
 mod.toml
-music/BGM_Field.ogg
 notes/credits.txt
 patches/00-new-maps/Banc/BancBasedResource/StartPos.byml.json
 patches/00-new-maps/Banc/GameBancParam/Zz01_GoldenWoods_Child.game__banc__GameBancParam.bgyml.json
@@ -121,6 +120,8 @@ romfs/Phive/StaticCompoundBody/Home/Zz01_GoldenWoods_Child.Nin_Ounce_NVN2.bphsc.
 romfs/Phive/StaticCompoundBody/KokiriForest/KokiriForest_Child.Nin_Ounce_NVN2.bphsc.lspatch
 romfs/Phive/StaticCompoundBody/Market/Zz02_GoldenPool_Child.Nin_Ounce_NVN2.bphsc.lspatch
 romfs/RSDB/TestSettings.byml.lspatch
+romfs/Sound/Resource/Common.bars.zs.lspatch
+romfs/Sound/Resource/Stream/BGM_Field.bwav
 romfs/Tex/Forge_FF2030D2E95AF2.bntx.zs
 skins/Obj_Tree/Bark_Alb.png
 src/blocks-helpers.generated.ts
@@ -173,13 +174,13 @@ src/main.ts
   "patches/forge-cutscenes/texts/USen/names.json",
   "patches/forge-cutscenes/Banc/KokiriForest/KokiriForest_Child_Static.bcett.byml.json",
   "patches/forge-cutscenes/Banc/KokiriForest/KokiriForest_Child_Static.bcett.byml.groups.json",
-  "music/BGM_Field.ogg",
-  "src/forge-content.ts",
+  "romfs/Sound/Resource/Stream/BGM_Field.bwav",
   "romfs/Phive/StaticCompoundBody/Home/Zz01_GoldenWoods_Child.Nin_Ounce_NVN2.bphsc.lspatch",
   "romfs/Phive/StaticCompoundBody/KokiriForest/KokiriForest_Child.Nin_Ounce_NVN2.bphsc.lspatch",
   "romfs/Mals/USen.Product.110.sarc/ActorMsg/Rock.msbt",
   "romfs/Pack/Actor/Npc_Test_Child.pack.zs/AI/Test.event.root.ainb",
   "romfs/RSDB/TestSettings.byml.lspatch",
+  "romfs/Sound/Resource/Common.bars.zs.lspatch",
   "patches/00-new-maps/Banc/GameBancParam/Zz01_GoldenWoods_Child.game__banc__GameBancParam.bgyml.json",
   "patches/00-new-maps/Banc/Home/Zz01_GoldenWoods_Child_Static.bcett.byml.json",
   "patches/00-new-maps/Banc/GameBancParam/Zz02_GoldenPool_Child.game__banc__GameBancParam.bgyml.json",
@@ -187,6 +188,7 @@ src/main.ts
   "romfs/Phive/StaticCompoundBody/Market/Zz02_GoldenPool_Child.Nin_Ounce_NVN2.bphsc.lspatch",
   "patches/forge-new-maps.json",
   "patches/00-new-maps/Banc/BancBasedResource/StartPos.byml.json",
+  "src/forge-content.ts",
   "props/GardenTable/mesh.lsmesh",
   "props/GardenTable/basecolor.png",
   "skins/Obj_Tree/Bark_Alb.png",
@@ -222,10 +224,6 @@ saveFlags = [{ id = "pickup.ItemRangeBow", kind = "switch" }]
 permissions = ["actors.read", "actors.remove", "actors.write", "camera.write", "content.add", "input.write", "items.read", "state.read", "state.write", "storage", "ui.hud"]
 dependencies = ["longshot >= 4.3.0"]
 minNightly = 1759
-
-===== music/BGM_Field.ogg
-OggS made up
-(no line end)
 
 ===== notes/credits.txt
 Made up for a test.
@@ -1511,6 +1509,10 @@ a behaviour tree of the author's
 
 ===== romfs/RSDB/TestSettings.byml.lspatch: a patch, head 92 bytes, sha256 7c20ba3005a139b692228486a743183384a513cfe79ec7db44b6e29ae623d1d9, zstd of 8 bytes, sha256 87def98b3b3d4b113d693b952aa75eb37447d4833487963f8a88b14bed23f97d
 
+===== romfs/Sound/Resource/Common.bars.zs.lspatch: a patch, head 92 bytes, sha256 849c8bb73c587714e19b9b2a20de4c07709c2e8fcf9332fe156e9c8f89e4d383, zstd of 163 bytes, sha256 191777762cb02efe4e0c16b00e92ddd3d3ddae616cf034f8260cd9d743a9f0e6
+
+===== romfs/Sound/Resource/Stream/BGM_Field.bwav: 27667 bytes, sha256 78740f9c5abcace5d361549daf14d382de0a617d92a1fd3ec8a9936f937accd3
+
 ===== romfs/Tex/Forge_FF2030D2E95AF2.bntx.zs: zstd of 8304 bytes, sha256 6cdfc6c380b20e536a4384043b0c8c2f7c77a833277aa3650c3599678d437020
 
 ===== skins/Obj_Tree/Bark_Alb.png: a picture of 4 by 4, pixels 64 bytes, sha256 632c616aea07d1c28dfeb2e605575097dea1a3c7797f016c34180cd855e70984
@@ -1627,10 +1629,7 @@ export const cutscenes = player({
 });
 
 ===== src/forge-content.ts
-// Written by Ocarina Forge from the files of mod/music.
-import { sound } from "longshot/content";
-
-sound({ replace: "BGM_Field", file: "music/BGM_Field.ogg" });
+// Written by Ocarina Forge.
 
 // The game's files of the new maps, under their names: Longshot copies each from the player's own
 // game, so the mod holds none of them.
