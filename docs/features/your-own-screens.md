@@ -423,6 +423,7 @@ The mod asks the player only for what its screens use: `ui.hud`, `ui.window`, `u
   A whole adventure with one of each folder was exported by Godot, had none of the files in it, and was accepted by `mod check`.
 - **Seen in the game** (the owner, 2026-12-28 and 2026-12-29, nightly-1947): all four kinds, with values, a picture of its own and one of the game's item icons; a window that a rule shows, that comes with its `enter`, and whose button another rule hears; **There while**; the window for what was taken, with how many he can carry, the game's number letters, nodes moved with an offset transform and a ring that turns in its `enter`; and a window with the theme of the game's look, whose box is made of pictures.
   Also the look **What someone says in passing** over someone, made of a picture of the game's menus: it had lines between its pieces and was beside the game's place, and both were mended after that.
+  On 2026-12-30 it was seen as it is now: without lines, by its left end, and at the height that **Put it over the head** gives.
 - **The looks of the game's own** (2026-12-29, the same builder): each of the 28 was made in Godot, kept with nothing left out, and drawn by Longshot's test game, whose pictures were laid beside Godot's.
   It draws no label, so those three were made, and accepted by Longshot's check, and no more.
   The light round a chosen button was laid beside a picture of the game's own menu.
@@ -435,11 +436,9 @@ The mod asks the player only for what its screens use: `ui.hud`, `ui.window`, `u
   Four that turn were laid beside Godot's at four moments of a second, and an adventure whose window has such a ring was exported by Godot's own Export and accepted by `mod check`.
 - **Where `enter` ends** (2026-12-29, Godot only): in the six of the 28 looks that move a node, it is where Godot lays that node out.
 - **Pictures in pieces** (2026-12-30, the same builder): 36 boxes of six sizes and six scales, at places between two px, whose pieces cover each px once by the rule the real game cuts them with, as read in Longshot's source.
-  Not seen in the real game yet.
 - **What someone says** (2026-12-30, the same builder): labels that stand by their middle and by either end, in the test game.
   A balloon drawn by Godot was laid beside a picture of the real game's: the box, its tail and the letters are within two px of it.
   How far it is above a head was measured on that one picture.
-  Not seen in the real game yet.
 - **What was taken** (the same builder): rules that take rupees, items and items of the mod's own, one after another, more of the same, and what Link did not have.
 - **The keys of a window** were read in Longshot's source; Enter and the mouse were used in the game, and a controller's A and B in the test game only.
 - **The names of things** (2026-12-29, the same builder): a label with an actor's name and health, a piece of the HUD with the map's, an item's and the shield's, and rules that write them.

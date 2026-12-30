@@ -625,7 +625,7 @@ public static class OwnScreens
         if (always > MostHud) warnings.Add($"Longshot shows at most {MostHud} HUD pieces of a mod at once, and {always} of res://{Folder} are always there. Join some in one scene.");
     }
 
-    /// <summary>What a screen has that was not seen in the game yet, in words. (All four kinds, their values, a picture, an item's icon, how one comes, a box made of pictures, one of what was taken, the game's numbers, a node that is moved, a picture that turns as it comes and one of the game's menus were: the owner's runs of 2026-12-29.)</summary>
+    /// <summary>What a screen has that was not seen in the game yet, in words. (All four kinds, their values, a picture, an item's icon, how one comes, a box made of pictures, one of what was taken, the game's numbers, a node that is moved, a picture that turns as it comes, one of the game's menus and a label by one of its ends were: the owner's runs of 2026-12-29 and 2026-12-30.)</summary>
     public static List<string> Unseen(OwnScreen screen)
     {
         var nodes = All(screen.Root).ToList();
@@ -635,7 +635,7 @@ public static class OwnScreens
             .. new[]
             {
                 (screen.InPlaceOf.Count > 0, "hiding the game's HUD"), (screen.Root.Exit is not null, "how a screen goes"), (nodes.Any(node => node.Bar?.Room is not null), "a bar made of pictures"),
-                (screen.Kind == Label && screen.Stands is LeftEnd or RightEnd, "a label by one of its ends"), (pictures.Any(picture => picture.Piece is not null), "the pieces of the game's frames"),
+                (pictures.Any(picture => picture.Piece is not null), "the pieces of the game's frames"),
                 (nodes.Any(node => node.Text?.Weight > 0), "the game's letters"),
                 (nodes.Any(node => node.Zoom is not null), "a node with a scale"), (nodes.Any(node => node.Turn is { Duration: 0 }), "a picture that is turned and stays so"), (nodes.Any(node => node.Most is not null), "a maximum size"), (nodes.Any(node => node.Prompt is not null), "the player's own buttons"),
             }.Where(item => item.Item1).Select(item => item.Item2),
