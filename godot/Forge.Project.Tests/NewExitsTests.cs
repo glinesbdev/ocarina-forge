@@ -151,11 +151,9 @@ public sealed class NewExitsTests : IDisposable
         exits.Finish(Of);
         // A pot beside it has nothing that ties it to the file.
         _added[Full].Add(new PlacementAddition(77, "Obj_Pot", [0, 0, 0], [0, 0, 0], [1, 1, 1], null));
-        NewPlacements.ToDynamicLayer(_dump, _added, _changes, _said, exits.Hashes);
+        NewPlacements.ToDynamicLayer(_dump, _added, _changes, _said);
         Assert.Equal((4, 77ul), (_added[Full].Count, Assert.Single(_added[FullDynamic]).Hash));
         Assert.Empty(_said);
-        NewPlacements.ToDynamicLayer(_dump, _added, _changes, _said);
-        Assert.Contains("4 new placements stay", Assert.Single(_said));
     }
 
     [Fact]

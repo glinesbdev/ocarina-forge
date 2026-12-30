@@ -176,7 +176,7 @@ internal static class LongshotExport
         files.AddRange(grown);
         whole.Add(grown.Select(file => file.Path), GameFileChanges.Collision);
         // Once baked collision has given rows to what it could: the rest cannot be in a static layer.
-        NewPlacements.ToDynamicLayer(dump, additions, changes.Banks, warnings, exits.Hashes);
+        NewPlacements.ToDynamicLayer(dump, additions, changes.Banks, warnings);
         // Then the named anchors a bare character's events find by name, in the file it ended up in.
         NewPlacements.NamedAnchors(dump, additions, changes.Banks, warnings, exits.Hashes);
         // An own actor was one of the game's until here, for all that is done for its kind.

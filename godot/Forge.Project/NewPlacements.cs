@@ -54,18 +54,20 @@ public static class NewPlacements
     /// <c>SRTHash</c>) to the map's dynamic file, which takes anything. A map author's notes (KeroJester's, §86) say
     /// the game draws a static piece only through its row and that one static placement without <c>SRTHash</c> hides
     /// the whole static layer. The second was not seen in the game: a blank Market drew its static Well room, solid,
-    /// beside 186 such placements (2026-12-16). Whether a piece with a model and no row shows was not checked. A
+    /// beside 186 such placements (2026-12-16). Of the game's own actors in static files, 1272 have a row wherever they
+    /// stand, 1419 never have one, and 2 have both (counted 2026-12-30); a shop's goods never have one, and
+    /// show in a new map (the owner's run of the adventure, 2026-12). So only what always has one is warned of. A
     /// placement linked or grouped with the static file's placements stays, since both ends of a link are in one
-    /// file, and the warning names how many. That holds for a link either way: one a placement holds
+    /// file. That holds for a link either way: one a placement holds
     /// keeps it, and so does one that another new placement of the file holds to it (an anchor a shopkeeper or a door
     /// links to). A link from the static file to the dynamic one finds nothing, and the game crashed when an event
     /// followed one (the Market shop's talk and door, 2026-12-16).
     /// </summary>
     /// <param name="additions">The new placements, by file, after baked collision gave some of them rows.</param>
-    /// <param name="plain">Placements that need no row, as they have no model (a new exit's parts): not counted in the warning.</param>
     public static void ToDynamicLayer(DumpFolder dump, Dictionary<string, List<PlacementAddition>> additions,
-        IReadOnlyDictionary<string, BankChanges> changes, ICollection<string> warnings, IReadOnlySet<ulong>? plain = null)
+        IReadOnlyDictionary<string, BankChanges> changes, ICollection<string> warnings)
     {
+        var baked = new BakedActors(dump);
         foreach (string bank in additions.Keys.Where(bank => bank.Contains("_Static.bcett", StringComparison.Ordinal))
             .Order(StringComparer.Ordinal).ToList())
         {
@@ -95,13 +97,12 @@ public static class NewPlacements
                 if (!additions.TryGetValue(dynamic, out var target)) additions.Add(dynamic, target = []);
                 target.AddRange(moving);
             }
-            int staying = bare.Except(moving).Count(placed => plain?.Contains(placed.Hash) != true);
-            if (staying > 0)
-                warnings.Add($"{bank}: {staying} new placement{(staying == 1 ? " stays" : "s stay")} in the map's static "
-                    + "layer with no row in its baked collision, because "
-                    + (dump.Exists(dynamic) ? "they are linked or grouped with its placements" : "the map has no dynamic file")
-                    + ". The rest of the layer is not affected, but a piece with a model may not show or be solid "
-                    + "there without a row.");
+            var staying = bare.Except(moving).Select(placed => placed.Gyaml).Where(actor => baked.Has(actor, bank)).ToList();
+            if (staying.Count > 0)
+                warnings.Add($"{bank}: {Counted(staying)} may not show or be solid. The game's own have a row in their map's "
+                    + "baked collision, and what is new here has none. "
+                    + (dump.Exists(dynamic) ? "It is linked or grouped with the map's static layer, so it cannot go in the dynamic one, where it needs none."
+                        : "The map has no dynamic layer, where it would need none."));
         }
     }
 

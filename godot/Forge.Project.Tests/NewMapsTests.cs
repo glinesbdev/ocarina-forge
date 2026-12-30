@@ -186,9 +186,19 @@ public sealed class NewMapsTests : IDisposable
         const string market = "Banc/Market/Market_Child_Static.bcett.byml";
         string dynamic = Bank.Replace("_Static.", "_Dynamic.");
         Game(dynamic, BymlWriter.Dump(new Dictionary<string, object?> { ["Actors"] = new List<object?>() }));
+        // A wall of the game's, with a row in the baked collision, and a shield in a shop, with none.
+        Game("Banc/Town/Town_Child_Static.bcett.byml", BymlWriter.Dump(new Dictionary<string, object?>
+        {
+            ["Actors"] = new List<object?>
+            {
+                new Dictionary<string, object?> { ["Gyaml"] = "Land_Wall_A_01", ["Hash"] = new BymlU64(0xb1), ["Translate"] = new List<object?> { 1f, 0f, 0f } },
+                new Dictionary<string, object?> { ["Gyaml"] = "Shop_Shield", ["Hash"] = new BymlU64(0xb2), ["Translate"] = new List<object?> { 2f, 0f, 0f } },
+            },
+        }));
+        Game("Phive/StaticCompoundBody/Town/Town_Child.Nin_Ounce_NVN2.bphsc", Import.Tests.CompoundFixture.File(new Import.Tests.CompoundFixture.Actor(0xb1, [1, 0, 0])));
         static LongshotPackage.PlacementAddition Placed(ulong hash, uint? srt = null,
-            IReadOnlyDictionary<string, object?>? extra = null) =>
-            new(hash, "Land_Wall_A_01", [0, 0, 0], [0, 0, 0], [1, 1, 1], SrtHash: srt, Extra: extra);
+            IReadOnlyDictionary<string, object?>? extra = null, string actor = "Land_Wall_A_01") =>
+            new(hash, actor, [0, 0, 0], [0, 0, 0], [1, 1, 1], SrtHash: srt, Extra: extra);
         // A shopkeeper that links to its anchor, as a prefab brings them: the anchor has no link of its own.
         var links = new Dictionary<string, object?>
         {
@@ -207,7 +217,7 @@ public sealed class NewMapsTests : IDisposable
             [Bank] = [Placed(0x4000000000000001), Placed(0x4000000000000002, 2), Placed(0x4000000000000003),
                 Placed(0x4000000000000005, extra: links), Placed(0x4000000000000006), Placed(0x4000000000000007)],
             // A map with no dynamic file keeps it, with a warning.
-            [market] = [Placed(0x4000000000000004)],
+            [market] = [Placed(0x4000000000000004), Placed(0x4000000000000008, actor: "Shop_Shield")],
         };
         var changes = new Dictionary<string, LongshotPackage.BankChanges> { [Bank] = new() };
         changes[Bank].Links.Add(new LongshotPackage.PlacementLink(0x4000000000000003, 0xa02, Rail: false));
@@ -224,10 +234,11 @@ public sealed class NewMapsTests : IDisposable
         Assert.Equal([0x4000000000000002ul, 0x4000000000000003, 0x4000000000000005, 0x4000000000000006,
                 0x4000000000000007],
             additions[Bank].Select(placed => placed.Hash));
-        Assert.Equal([0x4000000000000004ul], additions[market].Select(placed => placed.Hash));
+        Assert.Equal([0x4000000000000004ul, 0x4000000000000008], additions[market].Select(placed => placed.Hash));
         Assert.Equal(2, warnings.Count);
-        Assert.Contains(warnings, warning => warning.StartsWith(Bank) && warning.Contains("linked or grouped"));
-        Assert.Contains(warnings, warning => warning.StartsWith(market) && warning.Contains("no dynamic file"));
+        Assert.Contains(warnings, warning => warning.StartsWith($"{Bank}: Land_Wall_A_01 x4 may not show") && warning.Contains("linked or grouped"));
+        // (nothing is said of the shield: the game's own show without a row)
+        Assert.Contains(warnings, warning => warning.StartsWith($"{market}: Land_Wall_A_01 may not show") && warning.Contains("no dynamic layer"));
     }
 
     [Fact]
