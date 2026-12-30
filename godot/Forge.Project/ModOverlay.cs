@@ -63,6 +63,12 @@ public static class ModOverlay
 
     public static string Path(string projectDir) => System.IO.Path.Combine(projectDir, Folder);
 
+    /// <summary>The files in a folder and below it, each with its path from there, in an order that is the same on every system.</summary>
+    public static IEnumerable<(string Path, string File)> Sorted(string folder, string pattern) =>
+        Directory.EnumerateFiles(folder, pattern, SearchOption.AllDirectories)
+            .Select(file => (Path: System.IO.Path.GetRelativePath(folder, file).Replace('\\', '/'), File: file))
+            .OrderBy(file => file.Path, StringComparer.Ordinal);
+
     /// <summary>Makes the folder and its parts, with a note on each. Files that are there stay.</summary>
     public static void Create(string projectDir)
     {
@@ -138,10 +144,8 @@ public static class ModOverlay
         NewGameScript.Refresh(projectDir);
         OwnTalkScript.Refresh(projectDir);
         KeptFlags.Refresh(projectDir);
-        foreach (string file in Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories)
-            .Order(StringComparer.Ordinal))
+        foreach (var (path, file) in Sorted(root, "*"))
         {
-            string path = System.IO.Path.GetRelativePath(root, file).Replace('\\', '/');
             string[] parts = path.Split('/');
             string shown = $"{Folder}/{path}";
             if (ModFiles.IsSideFile(path) || parts[0] == DataEdits.Folder || path == "README.md") continue;

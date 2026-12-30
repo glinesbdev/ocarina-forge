@@ -57,6 +57,19 @@ public sealed class ModOverlayTests : IDisposable
     }
 
     [Fact]
+    public void TheModsFilesHaveOneOrderOnEverySystem()
+    {
+        string folder = ModOverlay.Path(_project);
+        // (Windows' own slash comes after capital letters, the other one before them)
+        foreach (string path in new[] { "data/aB.txt", "data/a/c.txt" })
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(Path.Combine(folder, path))!);
+            File.WriteAllText(Path.Combine(folder, path), "");
+        }
+        Assert.Equal(["data/a/c.txt", "data/aB.txt"], ModOverlay.Sorted(folder, "*").Select(file => file.Path));
+    }
+
+    [Fact]
     public void AnUneditedDataFileMakesNoPatch()
     {
         string folder = ModOverlay.Path(_project);
