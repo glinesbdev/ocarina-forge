@@ -81,7 +81,11 @@ public sealed class MapAddDockTests : IDisposable
         const SECOND_SCENE = "__SECOND_SCENE__"
         const HELD_SCENE = "__HELD_SCENE__"
 
+        # The frame in which Godot's list of files last changed.
+        var changed = 0
+
         func _enter_tree():
+        	EditorInterface.get_resource_filesystem().filesystem_changed.connect(func(): changed = Engine.get_process_frames())
         	run.call_deferred()
 
         func fail(what):
@@ -108,6 +112,11 @@ public sealed class MapAddDockTests : IDisposable
         		await get_tree().process_frame
         	return false
 
+        # Whenever the list of files changes, FileSystem makes its rows anew, and one that was found before is gone.
+        func quiet():
+        	if not await until(func(): return not EditorInterface.get_resource_filesystem().is_scanning() and Engine.get_process_frames() - changed > 60, 60):
+        		fail("Godot's list of files went on changing")
+
         func select(list, bank, extend):
         	for i in list.item_count:
         		if list.get_item_metadata(i) == bank:
@@ -118,6 +127,10 @@ public sealed class MapAddDockTests : IDisposable
 
         func run():
         	await wait(120)
+        	# The scene that Godot opens at its start would count as the author's work if maps were being added by then.
+        	if not await until(func(): return EditorInterface.get_edited_scene_root() != null, 60):
+        		fail("the editor did not open its first scene")
+        	await quiet()
         	var base = EditorInterface.get_base_control()
         	var dock = find(base, "AddMaps")
         	if dock == null:
@@ -216,7 +229,7 @@ public sealed class MapAddDockTests : IDisposable
         	var before = open_status.text
         	# The dock makes the rows of a folder's files as it is opened.
         	EditorInterface.get_file_system_dock().navigate_to_path(HELD_SCENE)
-        	await wait(5)
+        	await quiet()
         	var tree = null
         	var item = null
         	var pending = [EditorInterface.get_file_system_dock()]
@@ -236,6 +249,9 @@ public sealed class MapAddDockTests : IDisposable
         	tree.scroll_to_item(item)
         	item.select(0)
         	await wait(5)
+        	if not is_instance_valid(item):
+        		fail("FileSystem made its rows anew while one was looked for")
+        		return
         	var rect = tree.get_item_area_rect(item, 0)
         	var at = tree.get_global_transform_with_canvas() * (rect.position + rect.size / 2)
         	# A modal dialog takes all input; the editor of this test shows one ("Restart the editor?").
