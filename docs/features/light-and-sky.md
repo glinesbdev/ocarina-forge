@@ -19,6 +19,7 @@ The choice is kept for the project, for all its maps.
 
 It is close to the game's light, and not the same.
 Godot has no like for the clouds, the height of the mist, the white balance and what the weather does, so they are left out.
+The sun has no shadow in the editor and also shines under a roof: the white floor of Zora's Domain is washed out by it at noon.
 Many dungeons are lit in the game by light that is kept in their models, which Forge does not show: they keep the plain light, with the game's mist.
 What each value becomes in Godot is in [the page on the files](../formats/lighting.md).
 

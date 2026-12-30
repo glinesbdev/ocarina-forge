@@ -152,6 +152,7 @@ The measures are Forge's own, chosen so that the game's maps look right beside e
 
 - The brightness is taken into each strength: `1 / (1.2 * 2^ExposureValue)` times the game's strength.
 - The sun's energy is that divided by pi. What is above 2 counts for three tenths, and 3 is the most.
+  It has no shadow, so it also shines under a roof: Zora's Domain has 2.9 at noon, and its white floor is washed out by it.
 - The light from all sides is the hemisphere's colours by `HemiLightIntensity`, and a tenth of the sky's strength times `SkyLightAdhocScale`.
   It is never less than 0.12, so that a dark place can still be worked in.
 - The game works its sky out from the air. Here it is `SkySunColor` in a fixed blue above and a fixed haze at the horizon.
