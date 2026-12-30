@@ -31,7 +31,7 @@ public static class ForgeUi
     public static int Px(float design) => Mathf.RoundToInt(design * Scale);
 
     // Spacing and sizes, in design pixels (see the token table).
-    public const float Gap = 6, Pad = 10, RowGap = 8, CardGap = 12, Radius = 6, FirstColumn = 220, SecondColumn = 220, LabelColumn = 76;
+    public const float Gap = 6, Pad = 10, RowGap = 8, CardGap = 12, Radius = 6, FirstColumn = 200, SecondColumn = 200, LabelColumn = 76;
 
     /// <summary>A colour of the editor theme, or the fallback where the theme (or the editor) is not there.</summary>
     public static Color ThemeColor(string name, Color fallback)
@@ -500,6 +500,12 @@ public partial class ForgeRow : HBoxContainer
     /// <summary>The second column (the free field, wide).</summary>
     public HFlowContainer Second { get; } = ForgeUi.Flow("Second");
 
+    /// <summary>What is done with the whole row (duplicate, remove): at the right of its first line, or in a narrow card after its fields.</summary>
+    public HBoxContainer Tools { get; } = new() { Name = "Tools", SizeFlagsVertical = SizeFlags.ShrinkBegin };
+
+    /// <summary>How wide a row is that has room for its tools beside the fields.</summary>
+    const float ToolsBeside = 520;
+
     /// <summary>True when another row follows, so the line is drawn down to it.</summary>
     public bool JoinNext { get; set; }
 
@@ -517,17 +523,29 @@ public partial class ForgeRow : HBoxContainer
         Second.CustomMinimumSize = new Vector2(ForgeUi.Px(ForgeUi.SecondColumn), 0);
         First.AddThemeConstantOverride("separation", ForgeUi.Px(ForgeUi.Gap));
         First.ChildEnteredTree += child => { if (child is OptionButton choice) choice.SizeFlagsHorizontal = SizeFlags.ExpandFill; };
+        First.SizeFlagsVertical = SizeFlags.ShrinkBegin;
+        Tools.AddThemeConstantOverride("separation", ForgeUi.Px(ForgeUi.Gap));
         AddChild(_icon);
         AddChild(_word);
         _fields.AddChild(First);
         _fields.AddChild(Second);
         // (the icon and the word stay beside the first of two lines)
-        _fields.Resized += () => AtTop(_top ?? (_fields.GetLineCount() > 1 ? First : null));
+        _fields.Resized += () => AtTop(_top ?? (_fields.GetLineCount() > 1 || Second.GetLineCount() > 1 ? First : null));
         AddChild(_fields);
+        AddChild(Tools);
+        Resized += () => CallDeferred(MethodName.PlaceTools);
         Paint();
     }
 
     public ForgeRole Role => _role;
+
+    void PlaceTools()
+    {
+        Container home = Size.X >= ForgeUi.Px(ToolsBeside) ? this : Second;
+        if (Tools.GetParent() == home) return;
+        Tools.GetParent()?.RemoveChild(Tools);
+        home.AddChild(Tools);
+    }
 
     /// <summary>For a row that can be several lines high: its icon, word and other fields stay beside the first line.</summary>
     /// <param name="like">A field of one line, whose height the first line has.</param>
@@ -657,6 +675,7 @@ public partial class ForgePanel : PanelContainer
         _column.AddThemeConstantOverride("separation", ForgeUi.Px(ForgeUi.Gap));
         var heading = ForgeUi.Title(title);
         heading.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+        Tools.LastWrapAlignment = FlowContainer.LastWrapAlignmentMode.End;
         Tools.AddChild(heading);
         _column.AddChild(Tools);
         _column.AddChild(Content);

@@ -434,8 +434,8 @@ public partial class BlocksPanel : HSplitContainer
             line.Second.AddChild(kind);
             line.Second.AddChild(new Label { Text = "or, if left empty," });
             line.Second.AddChild(several ?? (Control)value);
-            line.Second.AddChild(copy);
-            line.Second.AddChild(remove);
+            line.Tools.AddChild(copy);
+            line.Tools.AddChild(remove);
             view.Panel.Body.AddChild(line);
             if (several is not null) line.KeepAtTop(kind);
             view.Inputs.Add((name, value, list));

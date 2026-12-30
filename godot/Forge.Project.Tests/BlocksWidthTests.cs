@@ -94,6 +94,13 @@ public sealed class BlocksWidthTests : IDisposable
         	expect("the code is not beside the cards in a large window", code.is_visible_in_tree())
         	expect("a row's fields are not beside each other in a large window", columns[0].position.y == columns[1].position.y)
         	expect("a large window does not show %s" % [outside().slice(0, 5)], outside().is_empty())
+        	var rows = 0
+        	for tools in blocks.find_child("Panel", true, false).find_children("Tools", "HBoxContainer", true, false):
+        		var fields = tools.get_parent().get_node_or_null("Fields")
+        		if fields != null and tools.get_child_count() > 0 and tools.is_visible_in_tree():
+        			rows += 1
+        			expect("%s is not at the right of its row's first line" % blocks.get_path_to(tools), absf(tools.global_position.y - fields.global_position.y) < 4 and tools.global_position.x >= fields.global_position.x + fields.size.x)
+        	expect("the rows have nothing to remove them with (%d)" % rows, rows > 20)
 
         	await resize(Vector2i(1280, 720))
         	print("WIDE the tab shows %s of a small window, and Blocks ask for %d" % [view.size, blocks.get_combined_minimum_size().x])

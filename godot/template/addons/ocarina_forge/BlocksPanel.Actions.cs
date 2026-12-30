@@ -176,7 +176,7 @@ public partial class BlocksPanel : HSplitContainer
                 Number = new LineEdit
                 {
                     Text = action.Number, PlaceholderText = numberHint, TooltipText = numberTip,
-                    CustomMinimumSize = new Vector2(ForgeUi.Px(110), 0), Visible = numberHint.Length > 0,
+                    CustomMinimumSize = new Vector2(ForgeUi.Px(90), 0), Visible = numberHint.Length > 0,
                 },
                 Remove = ForgeUi.Button(ForgeButtonKind.Icon, "", "Remove", "Take this away", "RemoveAction"),
                 Ops = ops,
@@ -237,12 +237,10 @@ public partial class BlocksPanel : HSplitContainer
             foreach (var control in equips ? new Control?[] { item.Property, item.ArgChoice, item.Op, item.Name, item.Text, item.Number }
                 : [item.Property, item.ArgChoice, item.Which, item.Name, item.Within, item.Op, item.Text, item.Number, item.Show])
                 if (control is not null) line.Second.AddChild(control);
-            // (with no wide box in the row, the bin still stands at its right edge)
-            if (!item.Name.Visible && !item.Text.Visible) line.Second.AddChild(new Control { SizeFlagsHorizontal = SizeFlags.ExpandFill });
             var copy = CopyButton("Duplicate this action", "CopyAction");
             copy.Disabled = then.Count >= Blocks.MostActions;
-            line.Second.AddChild(copy);
-            line.Second.AddChild(item.Remove);
+            line.Tools.AddChild(copy);
+            line.Tools.AddChild(item.Remove);
             card.Body.AddChild(line);
             views.Add(item);
             int index = k;

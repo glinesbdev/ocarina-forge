@@ -65,9 +65,8 @@ public partial class BlocksPanel : HSplitContainer
                     }));
                     line.Second.AddChild(addGroup);
                 }
-                line.Second.AddChild(new Control { SizeFlagsHorizontal = SizeFlags.ExpandFill });
-                line.Second.AddChild(copy);
-                line.Second.AddChild(remove);
+                line.Tools.AddChild(copy);
+                line.Tools.AddChild(remove);
                 view.Ands.Add(new ConditionView { Path = here, Group = group, Subject = group, Op = group, Remove = remove });
                 BuildConditions(view, at, item.Children, here, depth + 1);
                 continue;
@@ -127,8 +126,8 @@ public partial class BlocksPanel : HSplitContainer
             line.Second.AddChild(several ?? (Control)condition.Arg);
             line.Second.AddChild(condition.Op);
             line.Second.AddChild(condition.Value);
-            line.Second.AddChild(copy);
-            line.Second.AddChild(condition.Remove);
+            line.Tools.AddChild(copy);
+            line.Tools.AddChild(condition.Remove);
             if (several is not null) line.KeepAtTop(condition.Subject);
             view.Ands.Add(condition);
             if (subject.Id == "flag") FlagSuggest.Attach(condition.Arg, () => _data.Catalog, () => Try(() => Commit(at)), inputs);
