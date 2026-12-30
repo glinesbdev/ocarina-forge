@@ -191,8 +191,8 @@ public sealed class OwnModuleTests : IDisposable
         Assert.Contains("permissions = [\"actors.read\", \"actors.spawn\", \"state.write\", \"state.read\"]", Read(folder)["mod.toml"]);
         Assert.Contains("multiplayer = \"all\"", Read(folder)["mod.toml"]);
         Assert.Equal(["mod/mod.toml: src/main.ts seems to need state.write, which the permissions there do not have.",
-            "mod/mod.toml: the mod's copy also has what Forge's parts need: the permissions actors.read, actors.spawn, state.write; multiplayer = \"all\". Your own file is not changed."],
-            warnings);
+            "mod/mod.toml: the mod's copy also has what Forge's parts need: the permissions actors.read, actors.spawn, state.write; multiplayer = \"all\". Your own file is not changed.",
+            "mod/mod.toml: the mod's copy also says which Longshot it needs: longshot >= 4.3.0 in dependencies; minNightly = 1759. Your own file is not changed."], warnings);
 
         // What the author took back, may ask for later, or has ruled out is not added.
         ModScripts.SetTicked(_project, ["actors.read", "state.read", "state.write"]);
@@ -201,7 +201,8 @@ public sealed class OwnModuleTests : IDisposable
         Assert.Contains(warnings, line => line == $"mod/mod.toml: {blocks} seems to need actors.spawn, which the permissions there do not have. Forge does not add what you took back in the Forge tab.");
         Mod("mod.toml", File.ReadAllText(Own("mod.toml")) + "multiplayer = \"local\"\noptionalPermissions = [\"actors.read\"]\n");
         (folder, warnings) = Export(forges: false);
-        Assert.Equal(File.ReadAllText(Own("mod.toml")), Read(folder)["mod.toml"]);
+        // (only which Longshot it needs)
+        Assert.Equal("# Added by Ocarina Forge.\ndependencies = [\"longshot >= 4.3.0\"]\nminNightly = 1759\n\n" + File.ReadAllText(Own("mod.toml")), Read(folder)["mod.toml"]);
         Assert.Contains(warnings, line => line.Contains($"{blocks} needs actors.read, which is in optionalPermissions", StringComparison.Ordinal));
         Assert.Contains(warnings, line => line.Contains($"{blocks} seems to need actors.spawn, state.write", StringComparison.Ordinal) && line.Contains("(write \"all\" or \"host\")", StringComparison.Ordinal));
     }
