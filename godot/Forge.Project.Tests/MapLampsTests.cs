@@ -141,6 +141,36 @@ public sealed class MapLampsTests : IDisposable
     }
 
     [Fact]
+    public void ALampThatFadesInAnotherWayIsSaid()
+    {
+        var nodes = Nodes();
+        Change(nodes, "Fire", node => node with { Attenuation = 0.12 });
+        // The game has nothing for it, so nothing is in the mod.
+        Assert.Empty(Export(nodes));
+        string said = Assert.Single(_said);
+        Assert.StartsWith($"{SyntheticLight.Map}, Lamps/Fire: its Attenuation is 0.12, ", said);
+        Assert.Contains("lights less in the game", said);
+
+        _said.Clear();
+        nodes = Nodes();
+        nodes.Add(nodes.Single(node => node.Name == "Fire") with { Name = "Fire2", X = 20, Attenuation = 3 });
+        Assert.NotEmpty(Export(nodes));
+        Assert.Contains("lights more in the game", Assert.Single(_said));
+    }
+
+    [Fact]
+    public void HowFarALampLightsWellGoesWithItsEnergy()
+    {
+        // A lamp of the game's over a door: strength 10, three metres above its foot.
+        Assert.Equal(3.16, EditorLamps.LightsWell(10 * EditorLamps.Unit(true, 0)), 2);
+        var fire = Nodes().Single(node => node.Name == "Fire");
+        Assert.Equal(fire.Now.Energy, fire.Energy);
+        // More range alone is a stronger light. Beside another energy it is not.
+        Assert.Equal(4 * fire.Now.Energy, (fire with { Now = fire.Now with { Range = 2 * fire.Now.Range } }).Energy, 6);
+        Assert.Equal(7, (fire with { Now = fire.Now with { Range = 2 * fire.Now.Range, Energy = 7 } }).Energy);
+    }
+
+    [Fact]
     public void AnyLightOfTheAuthorsIsALamp()
     {
         // As an OmniLight3D of Godot's is: no setting, and nothing that Forge gave it.

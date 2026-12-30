@@ -11,8 +11,16 @@ namespace OcarinaForge.Project;
 /// <param name="Now">What the node shows.</param>
 /// <param name="Given">What Forge gave it for its setting, or null for a light that Forge gave nothing.</param>
 /// <param name="Unit">What a strength of 1 was in Godot's energy then (<see cref="EditorLamps.Unit"/>).</param>
+/// <param name="Attenuation">How the node lessens. The game has nothing for it, so any other than its own is only seen in Godot.</param>
 public sealed record LampNode(string Path, string Name, string Key, bool Spot, double X, double Y, double Z, double Latitude, double Longitude, string Setting,
-    ShownLamp Now, ShownLamp? Given, double Unit);
+    ShownLamp Now, ShownLamp? Given, double Unit, double Attenuation = EditorLamps.Attenuation)
+{
+    /// <summary>The energy that counts. The game's lamps have no end, so one that Forge gave a light and that is to go further is a stronger one.</summary>
+    public double Energy => Given is { } given && ShownLamp.Near(given.Energy, Now.Energy) && !ShownLamp.Near(given.Range, Now.Range) ? EditorLamps.EnergyOf(Now.Range) : Now.Energy;
+
+    /// <summary>Whether it fades as the game's lamps do.</summary>
+    public bool FadesRight => Math.Abs(Attenuation - EditorLamps.Attenuation) < 0.01;
+}
 
 /// <summary>What a map's scene says of its light.</summary>
 /// <param name="Map">The map, as the game names it.</param>
@@ -43,6 +51,9 @@ public static class MapLamps
     static bool InPlace(LightFiles game, MapLightFiles of) => of.Lamps.Length > 0 && game.Raw(of.Lamps) is not null
         && !Sharing(game, of.Map, of.Lamps).Except(MapLightFiles.Below(game, of.Map)).Any();
 
+    /// <summary>Which of the nodes that say they are one lamp is it. The others were copied: the name tells, as Godot gives a copy another.</summary>
+    public static LampNode Original(IEnumerable<LampNode> same, GameLamp lamp) => same.FirstOrDefault(node => node.Name == ProjectPaths.Safe(lamp.Name)) ?? same.First();
+
     /// <summary>Puts what a map's nodes changed into the files.</summary>
     /// <param name="word">The mod's word, for the names of its own files (<see cref="GroundPickups.Word"/>).</param>
     public static void Add(LightDocs docs, MapLightNodes map, string word, List<string> warnings)
@@ -57,15 +68,17 @@ public static class MapLamps
         var known = lamps.ToDictionary(lamp => lamp.Key, StringComparer.Ordinal);
         bool inPlace = InPlace(game, of);
         Dictionary<string, object?>? file = null;
+        foreach (var node in map.Lamps.Where(node => !node.FadesRight))
+            warnings.Add($"{Where(node)}: its Attenuation is {Math.Round(node.Attenuation, 2).ToString(System.Globalization.CultureInfo.InvariantCulture)}, and the game's lamps have none. "
+                + $"So it lights {(node.Attenuation < EditorLamps.Attenuation ? "less" : "more")} in the game than Godot shows. The lamp's Inspector has a button that shows it as it will be.");
 
         var stands = new HashSet<string>(StringComparer.Ordinal);
         var added = new List<LampNode>();
         foreach (var same in map.Lamps.GroupBy(node => known.ContainsKey(node.Key) ? node.Key : "").OrderBy(group => group.Key, StringComparer.Ordinal))
         {
             if (same.Key.Length == 0) { added.AddRange(same); continue; }
-            // Of two that say they are one lamp, one was copied: the name tells which, as Godot gives the copy another.
             var lamp = known[same.Key];
-            var original = same.FirstOrDefault(node => node.Name == ProjectPaths.Safe(lamp.Name)) ?? same.First();
+            var original = Original(same, lamp);
             stands.Add(same.Key);
             added.AddRange(same.Where(node => node != original));
             Changed(lamp, original);
@@ -89,7 +102,7 @@ public static class MapLamps
             string setting = Setting(node);
             if (setting.Length == 0)
             {
-                warnings.Add($"{node.Path}: this lamp has no light, so it is not exported. Choose one in the Inspector.");
+                warnings.Add($"{Where(node)}: this lamp has no light, so it is not exported. Choose one in the Inspector.");
                 continue;
             }
             var values = Lamp(Added, one);
@@ -102,11 +115,13 @@ public static class MapLamps
         }
         return;
 
+        string Where(LampNode node) => $"{map.Map}, {node.Path}";
+
         void Changed(GameLamp lamp, LampNode node)
         {
             if (node.Spot != (lamp.Kind == LampKind.Spot))
             {
-                warnings.Add($"{node.Path}: a lamp of the game's stays the kind it is, so this is as it was. Add a lamp of the other kind, and remove this one.");
+                warnings.Add($"{Where(node)}: a lamp of the game's stays the kind it is, so this is as it was. Add a lamp of the other kind, and remove this one.");
                 return;
             }
             bool moved = Math.Abs(node.X - lamp.X) > Moved || Math.Abs(node.Y - lamp.Y) > Moved || Math.Abs(node.Z - lamp.Z) > Moved;
@@ -172,9 +187,7 @@ public static class MapLamps
         var chosen = LampFiles.Setting(game, node.Setting, node.Spot);
         if (chosen is null && node.Given is { } nothing && nothing.Same(node.Now)) return node.Setting;
         if (chosen is not null && node.Given is { } same && same.Same(node.Now)) return node.Setting;
-        double energy = node.Now.Energy;
-        // The game's lamps have no end, so a light that is to go further is a stronger one.
-        if (node.Given is { } given && ShownLamp.Near(given.Energy, energy) && !ShownLamp.Near(given.Range, node.Now.Range)) energy = EditorLamps.EnergyOf(node.Now.Range);
+        double energy = node.Energy;
         double unit = node.Unit > 0 ? node.Unit : EditorLamps.Unit(true, 0);
         var values = new Dictionary<string, object?>(StringComparer.Ordinal);
         if (chosen is null)

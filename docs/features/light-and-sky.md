@@ -89,8 +89,13 @@ So where you move or remove one, the baked light of that place should stay (not 
   The arrow at **Light** goes back.
 
 A lamp of the game has no end, it only fades, so more range makes a stronger light.
+**Lights well** in the Inspector says how far away it is still as bright as the game's lamps are at the doors below them.
+Something twice as far away takes four times the energy: a lamp ten metres above the ground needs an energy of about 32.
 For a light added with Godot's own **Add Child Node** only the energy counts, until you choose one of the game's lights for it.
-Godot's other rows of a light (shadow, specular and so on) are not in the mod, and neither is the eye that hides a node.
+Godot's other rows of a light (attenuation, shadow, specular and so on) have nothing in the game, so the Inspector of a lamp leaves them out.
+A lamp whose Attenuation is another than the game's has a warning there, with a button that shows it as it will be, and the export warns of it too.
+Godot's own **Add Child Node** gives such a light.
+The eye that hides a node is not in the mod either.
 A lamp that is lost in the sun is shown as it is when the place is darkest, and the Inspector says which ones are.
 A few of the game's own lamps have no kind of light but change the light around them: they are not shown, and stay as they are.
 
@@ -98,8 +103,10 @@ The Inspector says which other maps have the same lamps, where a change goes for
 When another map only happens to use the same file, your map gets one of its own and the other stays as it is.
 A lamp you remove there is still in the game and gives no light.
 
-Seen in the game: added lamps on the ground, also with a light of the mod's own.
+Seen in the game: added lamps on the ground and above a roof, also with a light of the mod's own.
+The one above the roof, in Kakariko Village at night, was as bright there as in Godot, and like Godot's without a shadow it shone through the roof.
 Preview, not seen in the game yet: moved and removed lamps of the game's, added spots, and a map with a lamp file of its own.
+One added spot of the light of a house's lamp was not to be seen ten metres above the ground of Kakariko Village, where it gives a seventh of the light of a door's lamp.
 
 ## Effects
 

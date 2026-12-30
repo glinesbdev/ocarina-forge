@@ -127,9 +127,16 @@ There is no reach in the files: a lamp fades with the distance.
 - **Energy** is `Intensity` divided by pi, as a lamp of the game lights a surface by its strength over the square of the distance, and Godot multiplies its energy by pi.
   For a setting with `IsEnableExposure` it is also multiplied by `1 / (1.2 * 2^ExposureValue)`, with the lowest `ExposureValue` of the map's palettes: a node has one energy for all hours, and lamps are looked at in the dark.
 - **Attenuation** is 2, which is the square of the distance.
+  The game's files have nothing for another: a spot of strength 15 with an attenuation of 0.12 is about 70 times as bright in Godot, 9.5 metres away, as what the mod has of it.
 - **Range** is where the light is down to a hundredth: `sqrt(energy / 0.01)`, from 1 to 60 metres. The game has no such value.
 - **Colour** is `Color` times that of the temperature, brought to 1 at most; what was above goes into the energy.
 - **Angle** is `OuterAngle`.
+
+How bright a lamp looks where it falls is its strength over the square of the distance.
+The game's lamps over doors have 10 and hang about 3 metres above the door's foot, which makes about 1.
+In the game at night, added points were plain to see where they gave 5 and more, one above the roof of Kakariko's well tinted what it gave 1 to 8, and an added spot that gave the ground 0.15 was not to be seen.
+A picture of that well in Godot, with the same lamp and an attenuation of 2, looks as the game does.
+The roof throws no shadow of that lamp: the posts and the spring below it are lit too.
 
 Back again, a changed energy sets `Intensity` in proportion.
 If only the range was changed, the energy is `range² * 0.01`.

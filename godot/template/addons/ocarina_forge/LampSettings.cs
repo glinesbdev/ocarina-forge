@@ -28,6 +28,7 @@ public partial class LampSettings : FieldSettings
         var of = MapLightFiles.Of(game, name);
         var now = MapLampNodes.Of(Lamp!, Lamp!.GlobalTransform, Lamp.Name);
         var lamp = now.Key.Length == 0 || of is null ? null : LampFiles.Lamps(game, of.Lamps).Find(lamp => lamp.Key == now.Key);
+        if (lamp is not null && MapLampNodes.IsCopy(map, Lamp, lamp)) lamp = null;
         var words = LampWords.All(game, spot);
         string word = now.Setting.Length == 0 ? Own : words.Find(item => item.Setting == now.Setting) is { Word: { } known } ? known : now.Setting;
         var setting = LampFiles.Setting(game, now.Setting, spot);
@@ -47,6 +48,13 @@ public partial class LampSettings : FieldSettings
             },
         };
         if (setting is not null) fields.Add(InspectorField.Fixed(Section, "numbers", "The game's numbers", LampWords.Numbers(setting), "The light this one is made from, as the game has it."));
+        fields.Add(InspectorField.Fixed(Section, "lights", "Lights well", $"up to {EditorLamps.LightsWell(now.Energy).ToString("0.#", System.Globalization.CultureInfo.InvariantCulture)} m away",
+            "As bright there as it is at the game's doors, under their lamps. Twice as far takes four times the energy."));
+        if (!now.FadesRight)
+        {
+            fields.Add(Note(Section, "fades", $"Its Attenuation was changed. The game's lamps have none, so this one lights {(now.Attenuation < EditorLamps.Attenuation ? "less" : "more")} there than you see here.", warning: true));
+            fields.Add(new(Section, "fade", "Show It as in the Game", "Sets Attenuation to 2, which is how the game's lamps fade. Make it brighter with the energy or the range.") { Press = _ => FadeRight(map, spot) });
+        }
         if (now.Setting.Length > 0 && setting is null) fields.Add(Note(Section, "none", "The game has no such light, so this lamp gives none there. Choose another."));
         else if (setting is null || changed) fields.Add(Note(Section, "own", setting is null ? "The mod gets a light of its own for this lamp, as it is here." : "The mod gets a light of its own for this lamp: the game's with what you changed."));
         if (setting is { Steady: false }) fields.Add(Note(Section, "day", "This light is lost in the sun: by day it is hardly seen. It is shown here as it is when the place is darkest."));
@@ -56,10 +64,22 @@ public partial class LampSettings : FieldSettings
         // (what a range stood for is known only of a light that Forge gave)
         fields.Add(Note(Section, "range", now.Given is null ? "A lamp of the game only fades and has no end, so the energy counts for this one, and its range does not. It is close to the game here, and not the same."
             : "A lamp of the game only fades and has no end, so more range makes a stronger light. It is close to the game here, and not the same."));
-        if (of is not null && lamp is not null && MapLightFiles.Below(game, name) is { Count: > 0 } below)
-            fields.Add(Note(Section, "shared", $"{string.Join(", ", below)} {(below.Count == 1 ? "has" : "have")} the lamps of this map too, so what you change of it is changed there."));
+        fields.Add(Note(Section, "without", "Godot's rows that the game has nothing for, such as Attenuation and Shadow, are left out below."));
+        if (of is not null && MapLightFiles.Below(game, name) is { Count: > 0 } below)
+            fields.Add(Note(Section, "shared", $"{string.Join(", ", below)} {(below.Count == 1 ? "has" : "have")} the lamps of this map too, so {(lamp is null ? "this one is there as well" : "what you change of it is changed there")}."));
         AddRefused(fields, Section);
         return fields;
+    }
+
+    /// <summary>Has the lamp fade as the game's do, as one step to undo.</summary>
+    void FadeRight(Node3D map, bool spot)
+    {
+        if (UndoRedo is not { } undo) return;
+        var property = spot ? SpotLight3D.PropertyName.SpotAttenuation : OmniLight3D.PropertyName.OmniAttenuation;
+        undo.CreateAction($"Show {Lamp!.Name} as in the game", Godot.UndoRedo.MergeMode.Disable, map);
+        undo.AddDoProperty(Lamp, property, (float)EditorLamps.Attenuation);
+        undo.AddUndoProperty(Lamp, property, Lamp.Get(property));
+        undo.CommitAction();
     }
 
     /// <summary>Gives the lamp one of the game's lights, as one step to undo.</summary>

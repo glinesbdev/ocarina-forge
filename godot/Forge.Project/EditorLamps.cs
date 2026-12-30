@@ -29,6 +29,9 @@ public static class EditorLamps
 
     const double Shortest = 1, Longest = 60;
 
+    /// <summary>How Godot's light has to lessen to do it as the game's: with the square of the distance.</summary>
+    public const double Attenuation = 2;
+
     /// <summary>What a strength of 1 in the game's files is as Godot's energy.</summary>
     /// <param name="exposure">The place's <c>ExposureValue</c>, which counts for lamps that are not <see cref="LampSetting.Steady"/>.</param>
     public static double Unit(bool steady, double exposure) => (steady ? 1 : EditorLight.Camera(exposure)) / Math.PI;
@@ -48,6 +51,12 @@ public static class EditorLamps
 
     /// <summary>The energy of a lamp whose light goes as far as this.</summary>
     public static double EnergyOf(double range) => range * range * End;
+
+    /// <summary>
+    /// How far away a lamp still lights well, in metres: there it gives as much light as the game's lamps over doors do three
+    /// metres below them.
+    /// </summary>
+    public static double LightsWell(double energy) => Math.Sqrt(Math.Max(energy, 0) * Math.PI);
 
     /// <summary>
     /// The place's <c>ExposureValue</c> when it is darkest there, which is when lamps are seen. A node has one energy for all

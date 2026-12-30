@@ -184,6 +184,20 @@ public sealed class MapLightEditorTests : IDisposable
         			return true
         	return false
 
+        # The rows of the Inspector whose properties begin so.
+        func shown(starts):
+        	var found = []
+        	for row in EditorInterface.get_inspector().find_children("*", "EditorProperty", true, false):
+        		for start in starts.split(" "):
+        			if not row.is_queued_for_deletion() and str(row.get_edited_property()).begins_with(start) and row.get_edited_object() is Light3D:
+        				found.append(str(row.get_edited_property()))
+        	return found
+
+        # Its sections that show no row.
+        func sections():
+        	return EditorInterface.get_inspector().find_children("*", "EditorInspectorSection", true, false).filter(func(s):
+        		return s.visible and not s.is_queued_for_deletion() and s.find_children("*", "EditorProperty", true, false).is_empty()).map(func(s): return str(s))
+
         func undo(node, redo = false):
         	var manager = EditorInterface.get_editor_undo_redo()
         	var history = manager.get_history_undo_redo(manager.get_object_history_id(node))
@@ -442,6 +456,11 @@ public sealed class MapLightEditorTests : IDisposable
         	expect(says(rows, "It flickers in the game"), "the flicker is not said")
         	expect(not says(rows, "a light of its own for this lamp"), "it says that the lamp is changed")
         	expect(says(rows, "more range makes a stronger light"), "it does not say what the range does")
+        	expect(says(rows, "is baked into the map around it"), "it does not speak of the baked light")
+        	expect(not says(rows, "Its Attenuation was changed"), "it warns of an attenuation as the game's")
+        	# Of Godot's own rows, those that the game has something for.
+        	same(shown("light_ shadow_ omni_ distance_fade_ editor_only"), ["omni_range", "light_color", "light_energy"], "the rows of the flame")
+        	same(sections(), [], "the sections without a row")
         	var options = rows.find_children("*", "OptionButton", true, false)[0]
         	var energy = fire.light_energy
         	var at = -1
@@ -467,6 +486,22 @@ public sealed class MapLightEditorTests : IDisposable
         	await show(copy)
         	rows = panel("Lamp")
         	expect(says(rows, "a light of its own for this lamp"), "it does not say that the light is the mod's own")
+        	expect(not says(rows, "is baked into the map around it"), "a copy is taken for the game's lamp")
+
+        	# One that fades in another way than the game's.
+        	copy.omni_attenuation = 0.12
+        	await show(copy)
+        	rows = panel("Lamp")
+        	expect(says(rows, "Its Attenuation was changed"), "it does not say that the attenuation is not the game's")
+        	rows.find_child("fade", true, false).get_node("Button").pressed.emit()
+        	await wait()
+        	same(copy.omni_attenuation, 2.0, "the attenuation")
+        	expect(not says(panel("Lamp"), "Its Attenuation was changed"), "it still warns of the attenuation")
+        	await undo(copy)
+        	expect(copy.omni_attenuation < 1, "the attenuation was not undone")
+        	await undo(copy, true)
+        	await show(door)
+        	same(shown("light_ shadow_ spot_ distance_fade_ editor_only"), ["spot_range", "spot_angle", "light_color", "light_energy"], "the rows of the spot")
         	door.position.x = 11
         	group.get_node("Lost").free()
         	var light = OmniLight3D.new()
