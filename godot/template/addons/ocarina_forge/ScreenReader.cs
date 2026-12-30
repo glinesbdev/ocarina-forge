@@ -56,7 +56,9 @@ internal static class ScreenReader
             _view.AddChild(usual);
             usual.AddChild(project);
             project.AddChild(Root);
-            ((SceneTree)Engine.GetMainLoop()).Root.AddChild(_view);
+            // (the window takes nothing more while the scene that runs still starts, which is where an older Forge's Main.cs exports)
+            var tree = (SceneTree)Engine.GetMainLoop();
+            (tree.CurrentScene ?? tree.Root).AddChild(_view);
             // (without it nothing has a size or a theme, and the screen would be kept as nothing)
             if (!_view.IsInsideTree())
             {

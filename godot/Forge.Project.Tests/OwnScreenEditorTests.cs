@@ -94,6 +94,16 @@ public sealed class OwnScreenEditorTests : IDisposable
         Assert.Contains("\"Tick\" is not in the game, with all that is in it: Forge carries no CheckBox over", said);
         Assert.Contains("\"Taken\" is in the game without its picture: it was taken from your game", said);
 
+        // A project that an older Forge made has its Main.cs still, which exports before the window is ready for more.
+        string main = Path.Combine(Project, "Main.cs"), newer = File.ReadAllText(main);
+        File.WriteAllText(main, newer.Replace("Callable.From(() => ExportLongshot(output, args)).CallDeferred();", "ExportLongshot(output, args);"));
+        Assert.NotEqual(newer, File.ReadAllText(main));
+        Assert.True(GodotRun.Build(dump, Project, [SyntheticItems.Bank], log.Enqueue) == 0, string.Join(Environment.NewLine, log));
+        File.Delete(OwnScreens.Path(Project));
+        said = await GodotRun.Passes(Project, "--", "--export-longshot", Path.Combine(_folder.Path, "older", "mods"), "--mod-id", "local/screens");
+        Assert.DoesNotContain("could not be laid out", said);
+        Assert.Equal(kept, File.ReadAllText(OwnScreens.Path(Project)));
+
         // Longshot has every button where Godot has it. (What a text needs is not the same in both, so the buttons are as large as the scene says.)
         if (Environment.GetEnvironmentVariable("LONGSHOT_BUILDER") is not { Length: > 0 }) return;
         var places = JsonSerializer.Deserialize<Dictionary<string, float[]>>(File.ReadAllText(Path.Combine(Project, "places.json")))!;
