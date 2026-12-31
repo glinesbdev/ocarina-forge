@@ -3,8 +3,17 @@
 [An item of your own](your-own-items.md) can do something when Link uses it: a bomb of yours that he lifts over his head and throws, a horn that brings out a cucco, or whatever a script of yours does.
 What Longshot needs for it is [below](#what-it-needs).
 
-**What was seen in the game** (2026-12-30, Longshot nightly-2083, with a mod written by hand that does the same): a bomb and a copy of the Hookshot, each with a square of its own, chosen in Quick Select Items and used with ZR; the bomb lifted with both hands, the item putting itself away, the bomb thrown and going off; the number of its own in the bag, also after a save, a new start and a load; and the Goron Bracelet needed for it.
-**Preview:** all that is made with the Inspector as described here is not seen in the game yet. The parts that not even a mod by hand showed are named where they come up.
+**What was seen in the game** (2026-12-30, Longshot nightly-2083), set in the Inspector as described here:
+
+- a bomb lifted with both hands, the item putting itself away, and the bomb thrown and going off, or put back with B; a cucco lifted and thrown;
+- a bomb thrown ahead at once, a moment after ZR;
+- an item that does nothing by itself, with a script that takes Link to another map;
+- the number of its own in the bag, also after a save, a new start and a load, and none lost by a save with the bomb over his head;
+- two on the ground that gave three each: after a load the one he took stayed away, and the other lay there;
+- nothing taken out with a person right before him.
+
+With a mod written by hand also the Goron Bracelet needed for a bomb.
+**Preview:** taking out anything but a bomb and a cucco, a door, a chest or a sign before Link, and an item of this kind that a pot or an enemy drops.
 
 ## Choosing what happens
 
@@ -14,7 +23,7 @@ Select `items/<id>/item.json`: **When Link uses it** in the Inspector has the ro
 | --- | --- |
 | **What (the game's item) does** | The game does it. That works for what he uses and keeps, such as the boomerang. A copy of what he uses up does nothing this way, and the Inspector says so. |
 | **He takes it out and throws it** | He lifts a thing over his head, as he does a bomb or a pot. |
-| **He throws it ahead at once** (Preview) | A bomb flies from before him, lit. |
+| **He throws it ahead at once** | A bomb flies from before him, lit. |
 | **Something of yours happens** | Nothing by itself. [A script of yours](#a-script-of-yours) does the rest. |
 
 A new item made from a bomb begins with **He takes it out and throws it**, and one made from anything else that Link uses up with **Something of yours happens**.
@@ -29,7 +38,7 @@ In a square it shares with one of the game's, the button is the game's.
   The list has only what the game lets Link lift.
 - **Who can lift it**: anyone, or only with the Goron Bracelet, the Silver Gauntlets or the Golden Gauntlets.
   You choose it for a thing of your own; for one of the game's it only says what the game wants.
-- **B puts it back** (Preview, never seen in the game): while he holds it, B sets it down and it goes back in his bag.
+- **B puts it back**: while he holds it, B sets it down and it goes back in his bag.
   A pot, a rock or grass can only be thrown, so there is no such row for them.
 - **Uses one up**, **How many he can carry** (1 to 99) and **How many he gets at once** are [the number of its own](#how-many-he-has).
 
@@ -82,7 +91,7 @@ An item with **Uses one up** has a number of its own, whatever Link has of the g
 The number is beside it in Quick Select Items and on the mod's own page, and is kept with the save.
 
 - **How many he can carry** is 30 until you change it.
-- **How many he gets at once** (Preview) is what one on the ground gives, or one that a pot or an enemy drops.
+- **How many he gets at once** is what one on the ground gives, or one that a pot or an enemy drops.
   A chest, a shop and a conversation give one.
 - Without **Uses one up** he has it, and uses it as often as he likes.
 
@@ -92,7 +101,7 @@ The number is beside it in Quick Select Items and on the mod's own page, and is 
 
 ### On the ground in a map
 
-**Preview.** Any item of yours can lie in a map, also one that is not counted.
+Any item of yours can lie in a map, also one that is not counted.
 
 - Drag `items/<id>/<id>.tscn` from FileSystem into the map, or use **Put one on the ground** in the item's Inspector with the map open.
 - It is a node like any: move it, copy it, delete it, undo it.

@@ -9,7 +9,7 @@ namespace OcarinaForge.Generated;
 public partial class ItemSettings
 {
     const string Use = "When Link uses it", Itself = "Itself",
-        Throws = "He takes it out and throws it", Ahead = "He throws it ahead at once (Preview)", Yours = "Something of yours happens";
+        Throws = "He takes it out and throws it", Ahead = "He throws it ahead at once", Yours = "Something of yours happens";
 
     static bool s_looking;
 
@@ -72,23 +72,23 @@ public partial class ItemSettings
             if (lifted.Own && lifted.Facts.Grade != use.Lift)
                 fields.Add(Note(Use, "easier", $"Another item of yours takes it out too, and says that {LiftableThings.Who(lifted.Facts.Grade).ToLowerInvariant()} can lift it. That holds for both.", warning: true));
             if (lifted.Facts.CanSetDown)
-                Tick("puts_back", "B puts it back", "Preview. While he holds it, B sets it down and puts it back in his bag. Off: he sets it down with A or throws it, and it is used.", OwnItemUse.PutsBackKey, use.PutsBack);
+                Tick("puts_back", "B puts it back", "While he holds it, B sets it down and puts it back in his bag. Off: he sets it down with A or throws it, and it is used.", OwnItemUse.PutsBackKey, use.PutsBack);
             else fields.Add(Note(Use, "throw_only", "The game lets Link only throw it, not set it down, so he cannot put it back either."));
         }
         Tick("uses_up", "Uses one up", "Using it takes one away. Off: he has it, and uses it as often as he likes.", OwnItemUse.UsesUpKey, use.UsesUp);
         if (use.UsesUp)
         {
             Number("most", "How many he can carry", $"The number of its own that it has in the bag, whatever he has of {own.From}.", OwnItemUse.MostKey, use.Most, OwnItemUse.Usual, OwnItemUse.Largest);
-            Number("at_once", "How many he gets at once", "Preview. What one that lies on the ground gives, or one that a pot or an enemy drops. A chest, a shop and a conversation give one.",
+            Number("at_once", "How many he gets at once", "What one that lies on the ground gives, or one that a pot or an enemy drops. A chest, a shop and a conversation give one.",
                 OwnItemUse.AtOnceKey, Math.Min(use.AtOnce, use.Most), 1, use.Most);
         }
         fields.Add(Note(Use, "how", use.Kind switch
         {
             OwnItemUse.Throws => "Link chooses it in Quick Select Items and presses ZR. Once the thing is over his head, the item puts itself away and the item of the game's he had before is chosen: "
                 + "only then does the game let him throw. He chooses yours again for the next one, and needs one of the game's items for it. Nothing is taken out while someone to talk to, a chest or a door is right before him. "
-                + "Preview: seen in the game with a bomb of a mod made by hand, and with nothing else yet.",
-            OwnItemUse.Ahead => "Link chooses it in Quick Select Items and presses ZR. It flies from before him, lit, and the item stays chosen. He does not move his arms for it. Preview: not seen in the game yet.",
-            _ => "Link chooses it in Quick Select Items and presses ZR. Nothing happens by itself: a script of yours says what does. Preview: not seen in the game yet as Forge writes it.\n"
+                + "Seen in the game with a bomb and a cucco. Preview: another thing.",
+            OwnItemUse.Ahead => "Link chooses it in Quick Select Items and presses ZR. It flies from before him, lit, and the item stays chosen. He does not move his arms for it.",
+            _ => "Link chooses it in Quick Select Items and presses ZR. Nothing happens by itself: a script of yours says what does.\n"
                 + $"import {{ items }} from \"./{OwnItemEvents.Generated}\";\nitems.{own.Id}.used.on((e) => {{ }});",
         }));
         if (use.Kind == OwnItemUse.Yours)
@@ -185,7 +185,7 @@ public partial class ItemSettings
             fields.Add(Note(section, "own_problem", $"{id} is not in your mod, so it is not placed.", warning: true));
             return;
         }
-        fields.Add(Note(section, "own_item", $"Link gets your item {id} when he walks over it. Preview: not seen in the game yet."));
+        fields.Add(Note(section, "own_item", $"Link gets your item {id} when he walks over it."));
         fields.Add(new InspectorField(section, "open_own", $"Open {id}", "Its file, where its name, look and what it does are set.")
             { Press = _ => EditorInterface.Singleton.EditResource(ResourceLoader.Load("res://" + OwnItems.Shown(id))) });
     }

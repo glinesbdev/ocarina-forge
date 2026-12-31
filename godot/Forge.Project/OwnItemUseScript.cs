@@ -85,7 +85,7 @@ public static class OwnItemUseScript
             Requires = [.. (mod.Manifest.Requires ?? []).Concat(Needs).Concat(used.Any(item => item.Kind == OwnItemUse.Throws) ? ThrowNeeds : [])
                 .Concat(used.Any(item => item.Kind == OwnItemUse.Ahead) ? AheadNeeds : []).Distinct()],
         };
-        mod.Warnings.Add($"Preview: {string.Join(", ", used.Select(item => item.Id))}: Link chooses {(used.Count == 1 ? "it" : "them")} in Quick Select Items and presses ZR, and a script of Forge's does the rest."
+        mod.Warnings.Add($"{string.Join(", ", used.Select(item => item.Id))}: Link chooses {(used.Count == 1 ? "it" : "them")} in Quick Select Items and presses ZR, and a script of Forge's does the rest."
             + (used.Any(item => item.Kind == OwnItemUse.Throws) ? " What he takes out puts the item away, so he chooses it again for the next one, and he needs one of the game's own items for that." : ""));
     }
 

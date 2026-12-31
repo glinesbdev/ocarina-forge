@@ -54,7 +54,7 @@ With the game's `MaxNumGameData` the bag takes none until Link has the bag that 
 Longshot reads ZR for such an item once a script calls `items.registerUsable`, and shows the number `items.setUsableCount` gives, which it forgets at a load.
 
 A pickup made as an `item()` gives the copy when its `ActorInfo` row names it in `ActorName`; without that row the game's own bomb went into the bag (seen 2026-12-30).
-One that gives several says `BundleActor` and `BundleActorNum` in both places and `IsBundle` in its `PouchContent`, as the game's bundle of three arrows does (read from the files, not seen with a copy).
+One that gives several says `BundleActor` and `BundleActorNum` in both places and `IsBundle` in its `PouchContent`, as the game's bundle of three arrows does (seen 2026-12-30: one on the ground gave three).
 
 ### What Link lifts
 
