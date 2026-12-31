@@ -67,7 +67,7 @@
     It takes the same holes as a log line.
   - **take Link to a map** [a map]: to where he starts in it (seen in the game on 2026-12-30: Kakariko Village, the Lost Woods and Kokiri Forest).
     The rest of the rule goes on at once.
-    The pause menu then has the map of that place, also when Link was never there before (**Preview**: without this the menu showed "???" for Kakariko Village).
+    The pause menu then has the map of that place, also when Link was never there before (seen in the game on 2026-12-30: Kakariko Village).
 
   Longshot's fake game does not show what a message or a journey does: that they are asked for as Longshot wants is checked, and no more.
   Navi and the message need Longshot v4.2.0.

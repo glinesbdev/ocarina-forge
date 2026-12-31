@@ -3,7 +3,8 @@ namespace OcarinaForge.Project;
 /// <summary>
 /// The game's mark that Link was in a place (<c>IsVisitLocation.KokiriForest</c>). Without it the pause menu has no map of the place,
 /// and so none of a mod's markers either. The game sets it in the scene of his first arrival, which does not play where a mod takes
-/// him. Seen in the game on 2026-12-30: the mark alone opens the map.
+/// him. (The Lost Woods and two other places have no such scene: there it comes with the name on the screen.)
+/// Seen in the game on 2026-12-30: the mark alone opens the map.
 /// </summary>
 public static class VisitMarks
 {

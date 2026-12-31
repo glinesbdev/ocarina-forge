@@ -77,7 +77,7 @@ public static class GameBlocks
     public static readonly BlockKind ShowMessage = Kind("show-message", "show a message",
         "notify(text, { seconds }) of longshot/ui", "ui.hud", Seen + " Needs Longshot v4.2.0. A short line at the top of the screen, not the game's text box.");
     public static readonly BlockKind Travel = Kind("travel", "take Link to a map",
-        "world.travel(map) of longshot/world", "state.write", Seen + " To the place where Link starts in that map. The rest of the rule goes on at once. That the pause menu then has the map of that place was not seen yet.");
+        "world.travel(map) of longshot/world", "state.write", Seen + " To the place where Link starts in that map. The rest of the rule goes on at once. The pause menu then has the map of that place.");
 
     public static readonly BlockKind[] Triggers =
         [EntersArea, LeavesArea, AfterSeconds, EverySeconds, TimeReaches, SongIsPlayed, GameGoesTo, GameSaved, SaveLoads, HeartsReach, MagicReaches, RupeesReach, ActorLifted, ActorThrown];
