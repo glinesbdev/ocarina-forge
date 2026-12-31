@@ -140,7 +140,9 @@ public static class OwnItemUseScript
         const STAYS_CHOSEN: boolean = false;
 
         /** People, chests, doors and signs: with one before him, A would talk, open or read. */
-        const ANSWERS = /^(Npc|NPC)_|TBox|Door|Sign_?[bB]oard|GossipStone|^Shop_/;
+        const ANSWERS = /^Npc_|^Shop_|TBox|Door|Shutter|Sign_?[bB]oard|GuidePost|MessageBoard|StoneTablet|Tombstone|Monument|GossipStone/;
+        /** And what only has such a name. Navi is one: she is with Link wherever he goes. */
+        const SILENT = /^Npc_(Navi|EventStarter|Narrator|Animal|Invisible|Equipment|Fairy)|^Land_|^EftLoc|Locator|_Voice|Frame|Hinge|Pillar|Pedestal|KeepAway|AirWall|Dictionary|Generator/;
         const NEAR = 1.6;
         /** The one that is out of the bag and not used yet, in the save's data: a load gives it back. */
         const OWED = "forge.item-out";
@@ -246,13 +248,27 @@ public static class OwnItemUseScript
 
         const inHand = (actor: ActorInfo) => actor.lift === "lifting" || actor.lift === "carried";
 
-        /** Whether A would do something else than lift the thing: someone to talk to, a chest, a door, a sign. */
-        function answered(link: Link): boolean {
+        /** What A would do something with instead of lifting the thing: someone to talk to, a chest, a door, a sign. Empty for nothing. */
+        function answers(link: Link): string {
+          const turn = (link.yaw * Math.PI) / 180;
           const far = (actor: ActorInfo) => actor.position ? Math.hypot(actor.position.x - link.position.x, actor.position.y - link.position.y, actor.position.z - link.position.z) : 99;
+          // (half a metre behind him still counts: a door's place is at its edge)
+          const before = (actor: ActorInfo) => actor.position !== null && actor.key !== out?.key
+            && (actor.position.x - link.position.x) * Math.sin(turn) + (actor.position.z - link.position.z) * Math.cos(turn) > -0.5;
+          const named = (actor: ActorInfo, why: string) => `${actor.file} (${why}, ${far(actor).toFixed(1)} m)`;
           const seen = player.attention();
-          // (3 is an enemy: A does not speak to it)
-          if (seen && seen.kind !== 3 && seen.target.key !== out?.key && far(seen.target) < 2.5) return true;
-          return around(link.position).some((actor) => actor.key !== out?.key && ANSWERS.test(actor.file) && far(actor) < NEAR);
+          // (1 is someone to talk to and 2 a sign. 3 is an enemy, to whom A does not speak, and 0 is no kind at all)
+          if (seen && (seen.kind === 1 || seen.kind === 2) && !SILENT.test(seen.target.file) && before(seen.target) && far(seen.target) < 2.5)
+            return named(seen.target, `Navi's kind ${seen.kind}`);
+          const one = around(link.position).find((actor) => ANSWERS.test(actor.file) && !SILENT.test(actor.file) && before(actor) && far(actor) < NEAR);
+          return one ? named(one, "by its name") : "";
+        }
+
+        /** Whether there is such a one, which the log then names. */
+        function answered(link: Link): boolean {
+          const what = answers(link);
+          if (what !== "") log.info(`items: A is for ${what}`);
+          return what !== "";
         }
 
         // ---- using one

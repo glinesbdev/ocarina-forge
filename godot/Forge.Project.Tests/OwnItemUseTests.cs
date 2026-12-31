@@ -359,6 +359,39 @@ public sealed class OwnItemUseTests : IDisposable
                 await use(game, "Pebbles");
                 assert.equal(game.spawned.live.length, 0, texts(game));
               } },
+              "what flies round Link, stands behind him or only has such a name does not keep him from it": { fake: true, run: async (game, assert) => {
+                await start(game);
+                game.setHeld(name(game, "Pebbles"), 5);
+                const near = { x: 0.3, y: 10.8, z: 0.4 };
+                for (const [key, file] of [["navi", "Npc_Navi"], ["starter", "Npc_EventStarter"], ["hat", "Npc_Equipment_001"], ["fairy", "Npc_Fairy"], ["frame", "Land_SpiritTemple_DoorFrame_A_01"], ["hinge", "Obj_Door_Hinge_A_01"]])
+                  game.setActor(key, { file, position: near });
+                game.setActor("behind", { file: "Npc_Saria", position: { x: 0, y: 10, z: -1.2 } });
+                game.setActor("pot", { file: "Obj_Pot_A_01", position: near });
+                game.setAttention("pot", 0);
+                await use(game, "Pebbles");
+                assert.equal(game.spawned.live.length, 1, texts(game));
+                game.setActor(last(game), { lift: "carried" });
+                await game.frames(60);
+                game.setActor(last(game), { lift: "thrown", thrownVelocity: { x: 0, y: 4, z: 8 } });
+                await game.frames(30);
+                game.setAttention("pot", 4);
+                await use(game, "Pebbles");
+                assert.equal(held(":Pebbles"), 3, texts(game));
+                assert.ok(!texts(game).includes("too close"), texts(game));
+              } },
+              "the log names who would answer": { fake: true, run: async (game, assert) => {
+                await start(game);
+                game.setHeld(name(game, "Pebbles"), 3);
+                game.setActor("door", { file: "Obj_Kokiri_Door_A_01", position: { x: 0, y: 10, z: 1 } });
+                await use(game, "Pebbles");
+                assert.ok(texts(game).includes("items: A is for Obj_Kokiri_Door_A_01 (by its name, 1.0 m)"), texts(game));
+                game.removeActor("door");
+                game.setActor("cow", { file: "Animal_Cow", position: { x: 0, y: 10, z: 2 } });
+                game.setAttention("cow", 1);
+                await use(game, "Pebbles");
+                assert.ok(texts(game).includes("items: A is for Animal_Cow (Navi's kind 1, 2.0 m)"), texts(game));
+                assert.equal(game.spawned.live.length, 0, texts(game));
+              } },
               "a load with one out gives it back": { fake: true, run: async (game, assert) => {
                 await start(game);
                 game.setHeld(name(game, "Pebbles"), 3);
@@ -399,7 +432,7 @@ public sealed class OwnItemUseTests : IDisposable
               } },
             };
             """);
-        Assert.Contains("11 passed, 0 failed", output);
+        Assert.Contains("13 passed, 0 failed", output);
     }
 
     string Run(IEnumerable<(string Path, byte[] Data)> files, ModManifest manifest, string test)

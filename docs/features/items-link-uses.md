@@ -44,6 +44,8 @@ For that he needs one other item he can hold: without any, nothing is taken out 
 - A bomb is lit as soon as he lifts it. There is no bomb he can carry that is not lit.
 - Nothing is taken out while he is in the air, holds something, or talks, or in a menu or a cutscene.
 - With a person, a chest, a door or a sign right before him nothing is taken out either, as the button that lifts would talk or open.
+  The game says "Not here: something else is too close.", and Longshot's log names what it was and how far off.
+  Navi, a fairy and whoever stands behind Link do not count.
 - If he could not lift it after three tries, or the map is left with it in his hands, it is gone and one is back in his bag.
   A load gives it back too.
 
