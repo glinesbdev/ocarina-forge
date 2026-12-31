@@ -10,10 +10,10 @@ What Longshot needs for it is [below](#what-it-needs).
 - an item that does nothing by itself, with a script that takes Link to another map;
 - the number of its own in the bag, also after a save, a new start and a load, and none lost by a save with the bomb over his head;
 - two on the ground that gave three each: after a load the one he took stayed away, and the other lay there;
-- nothing taken out with a person right before him.
+- nothing taken out with a person or a door right before him, and the bomb out again once he turned away.
 
 With a mod written by hand also the Goron Bracelet needed for a bomb.
-**Preview:** taking out anything but a bomb and a cucco, a door, a chest or a sign before Link, and an item of this kind that a pot or an enemy drops.
+**Preview:** taking out anything but a bomb and a cucco, a chest or a sign before Link, and an item of this kind that a pot or an enemy drops.
 
 ## Choosing what happens
 
