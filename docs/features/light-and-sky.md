@@ -120,13 +120,13 @@ The Inspector says which other maps have the same lamps, where a change goes for
 When another map only happens to use the same file, your map gets one of its own and the other stays as it is.
 A lamp you remove there is still in the game and gives no light.
 
-Seen in the game: added lamps on the ground and above a roof, also with a light of the mod's own, an added spot that is bright right up to the lamp, a removed lamp, and a soldier's lamp in another colour.
+Seen in the game: added lamps on the ground and above a roof, also with a light of the mod's own, an added spot that is bright right up to the lamp, a removed lamp, a door's lamp that was moved, and a soldier's lamp in another colour.
 The one above the roof, in Kakariko Village at night, was as bright there as in Godot, and like Godot's without a shadow it shone through the roof.
 An added spot with an energy of 129 that faded in over 14 metres was as good as not there 9 metres below it.
-Preview, not seen in the game yet: moved lamps of the game's, and a map with a lamp file of its own.
-A door's lamp that was moved was not noticed in the game, neither in a lit place nor before the gate of Kakariko Village at night, four metres above the ground and pointing down.
-A picture of the gate has a warm patch about two metres wide under that spot, which is most likely its light; there is none without the lamp to compare.
-A door's lamp is faint, and gives little light nearer than 2.5 metres.
+Preview, not seen in the game yet: a map with a lamp file of its own.
+The moved lamp hung before the gate of Kakariko Village at night, four metres above the ground and pointing down.
+It made a warm patch about two metres wide, 2.4 times as red as the same gravel across the path; with the lamp back at its door the two were alike.
+That is easy to miss while playing: a door's lamp is faint, and gives little light nearer than 2.5 metres.
 One added spot of the light of a house's lamp was not to be seen ten metres above the ground of Kakariko Village, where it gives a seventh of the light of a door's lamp.
 
 ## Effects
