@@ -265,6 +265,8 @@ public partial class CharacterWorkspace : HSplitContainer, IModFileUser
 
         DrawBehaviour(profile);
         DrawLook(profile);
+        Section("Sounds");
+        Into.AddChild(new ActorSoundPanel { Name = "ActorSounds", Actor = profile.Gyaml, Always = true, UndoRedo = EditorInterface.Singleton.GetEditorUndoRedo() });
         DrawAnimations(profile);
         foreach (string note in profile.Notes) Into.AddChild(Wrapped("Note: " + note));
     }

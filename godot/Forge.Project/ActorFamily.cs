@@ -356,6 +356,8 @@ public static class ActorFamily
     {
         string actor = change.Actor;
         if (theirs(actor)) return actor;
+        // (its sounds are in none of its files)
+        if (Empty(change with { Sounds = null }) && change.Rows is null) return null;
         if (!dump.Exists($"Pack/Actor/{actor}.pack.zs")) return null;
         var index = Look(dump);
         var changed = new HashSet<string>((change.Components?.Keys ?? []).Concat(change.Copied?.Keys ?? []), StringComparer.Ordinal);
@@ -375,7 +377,7 @@ public static class ActorFamily
     static string Named(string member) => Path.GetFileName(member).Split('.')[0];
 
     static bool Empty(ActorChange change) => change.Model is null && change.Skin is not { Count: > 0 } && change.Clips is not { Count: > 0 }
-        && change.Components is not { Count: > 0 } && change.Copied is not { Count: > 0 };
+        && change.Components is not { Count: > 0 } && change.Copied is not { Count: > 0 } && change.Sounds is null;
 
     static (List<ActorChange> Changes, List<(string Path, byte[] Data)> Files) Settled(DumpFolder dump, List<ActorChange> all, List<string> warnings,
         List<(string Path, byte[] Data)> mod)

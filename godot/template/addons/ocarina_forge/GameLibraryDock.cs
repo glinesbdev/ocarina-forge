@@ -5,8 +5,9 @@ namespace OcarinaForge.Generated;
 /// <summary>
 /// The Game Library dock, beside FileSystem: what the game has, to open, add and place. FileSystem is the mod. Its
 /// sections are the maps (<see cref="MapOpenDock"/> and <see cref="MapAddDock"/>), the actors
-/// (<see cref="AssetLibraryDock"/>) and the buildings (<see cref="PrefabDock"/>), under one search box. A section reads
-/// the dump only when it is first shown, so the editor's start never does.
+/// (<see cref="AssetLibraryDock"/>), the buildings (<see cref="PrefabDock"/>) and the sounds
+/// (<see cref="SoundLibraryDock"/>), under one search box. A section reads the dump only when it is first shown, so the
+/// editor's start never does.
 /// </summary>
 [Tool]
 public partial class GameLibraryDock : VBoxContainer
@@ -18,6 +19,7 @@ public partial class GameLibraryDock : VBoxContainer
     public MapAddDock? Add { get; private set; }
     AssetLibraryDock? _actors;
     PrefabDock? _buildings;
+    SoundLibraryDock? _sounds;
 
     /// <summary>The dock with its controls. Not in a constructor, which a rebuild of the scripts runs again on this one.</summary>
     public static GameLibraryDock Make(EditorUndoRedoManager undo, ProjectImport import)
@@ -41,7 +43,8 @@ public partial class GameLibraryDock : VBoxContainer
         _actors = new AssetLibraryDock { UndoRedo = undo };
         _actors.Props.UndoRedo = undo;
         _buildings = new PrefabDock { UndoRedo = undo };
-        foreach (var page in new Control[] { maps, _actors, _buildings }) _sections.AddChild(DockScroll.Around(page));
+        _sounds = new SoundLibraryDock { Name = "Sounds", UndoRedo = undo };
+        foreach (var page in new Control[] { maps, _actors, _buildings, _sounds }) _sections.AddChild(DockScroll.Around(page));
         _sections.TabChanged += _ => ShowSection();
     }
 
@@ -58,14 +61,14 @@ public partial class GameLibraryDock : VBoxContainer
     }
 
     /// <summary>The section, what is searched for and what is chosen in each, for the dock that a Build puts in this one's place (<see cref="Hold"/>).</summary>
-    public string[] Held() => _search is null || _sections is null ? [] : [$"{_sections.CurrentTab}", _search.Text, Maps?.Held ?? "", _actors?.Held ?? "", _buildings?.Held ?? ""];
+    public string[] Held() => _search is null || _sections is null ? [] : [$"{_sections.CurrentTab}", _search.Text, Maps?.Held ?? "", _actors?.Held ?? "", _buildings?.Held ?? "", _sounds?.Held ?? ""];
 
     /// <summary>Has all of it again. What a section did not read yet is chosen once it is read.</summary>
     public void Hold(string[] held)
     {
-        if (_search is null || _sections is null || held is not [var section, var search, var map, var actor, var building]) return;
+        if (_search is null || _sections is null || held is not [var section, var search, var map, var actor, var building, var sound]) return;
         _search.Text = search;
-        (Maps!.Held, _actors!.Held, _buildings!.Held) = (map, actor, building);
+        (Maps!.Held, _actors!.Held, _buildings!.Held, _sounds!.Held) = (map, actor, building, sound);
         _sections.CurrentTab = int.TryParse(section, out int tab) ? Math.Clamp(tab, 0, _sections.GetTabCount() - 1) : 0;
         ShowSection();
     }
@@ -77,6 +80,7 @@ public partial class GameLibraryDock : VBoxContainer
         {
             1 => ("Filter actors, such as npc shop", _actors!.ShowPage),
             2 => ("Filter buildings, such as house", _buildings!.ShowPage),
+            3 => ("Filter music and sounds, such as kokiri", _sounds!.ShowPage),
             _ => ("Filter maps", (Action)Add!.ShowPage),
         };
         // What was typed before goes for this section too.
@@ -91,6 +95,7 @@ public partial class GameLibraryDock : VBoxContainer
         {
             case 1: _actors?.Find(_search.Text); break;
             case 2: _buildings?.Find(_search.Text); break;
+            case 3: _sounds?.Find(_search.Text); break;
             default: Maps?.Find(_search.Text); Add?.Find(_search.Text); break;
         }
     }

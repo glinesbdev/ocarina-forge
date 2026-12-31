@@ -3,7 +3,7 @@ using OcarinaForge.Project;
 
 namespace OcarinaForge.Generated;
 
-/// <summary>Buttons that add to the open map what has no model: an exit, a start point and a trigger area.</summary>
+/// <summary>Buttons that add to the open map what has no model: an exit, a start point, a trigger area and a sound.</summary>
 [Tool]
 public partial class MapPlacesPanel : VBoxContainer
 {
@@ -21,6 +21,7 @@ public partial class MapPlacesPanel : VBoxContainer
             MethodName.AddStart);
         Button("Trigger area", "A named box that starts something of your mod when Link walks into it or out of it.",
             MethodName.AddArea);
+        Button("Sound", "One of your sounds, heard from a place in this map. Drag its file onto Stream in the Inspector.", MethodName.AddSound);
         AddChild(_status = new Label { Name = "PlacesStatus", AutowrapMode = TextServer.AutowrapMode.WordSmart });
     }
 
@@ -39,6 +40,9 @@ public partial class MapPlacesPanel : VBoxContainer
 
     void AddArea() => Add(MapPlaces.Area(), "TriggerAreas", "Added a trigger area where the middle of the view is. Name it for the place, and "
         + "size it with the handles of its Box.");
+
+    void AddSound() => Add(PlacedSoundMaps.New(), "Sounds", "Added a sound where the middle of the view is. Drag one of your sound files "
+        + "onto Stream in the Inspector.");
 
     void Add(Node3D node, string group, string done)
     {

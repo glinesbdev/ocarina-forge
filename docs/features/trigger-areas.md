@@ -25,6 +25,9 @@ He is also told to be in an area when the map loads with him in it, and out of i
 A yellow triangle beside the node says what is wrong: no name of its own, a name that cannot be used, the same name twice, no box, no size, tilted.
 The Inspector says which rules, cutscenes and scripts have the area's name.
 
+**Music here** has a piece of the game's heard in the area, in place of the map's ([how](music-and-sound.md#a-zone-with-its-own-music)).
+An area that is there for its music alone needs no name.
+
 **Where they work.**
 In every map that Forge opens: the game's, your own new maps, and dungeons, each of which is a map file of its own.
 A house, shop or grotto has its room in the map it belongs to, so an area in it is one of that map's.

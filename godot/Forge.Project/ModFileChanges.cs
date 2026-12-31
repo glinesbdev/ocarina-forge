@@ -54,6 +54,7 @@ public static class ModFileChanges
         OwnQuestUsers.Moved(projectDir, others, outcome);
         OwnTalkUsers.Moved(projectDir, others, outcome);
         OwnItemUsers.Moved(projectDir, others, outcome, open);
+        OwnMusic.Moved(projectDir, others, outcome);
 
         foreach (var (from, to) in others)
         {
@@ -137,6 +138,7 @@ public static class ModFileChanges
         OwnQuestUsers.Deleted(projectDir, gone, outcome);
         OwnTalkUsers.Deleted(projectDir, gone, outcome);
         OwnItemUsers.Deleted(projectDir, gone, outcome);
+        OwnMusic.Deleted(projectDir, gone, outcome);
         if (ModScripts.EntryOf(projectDir) is { } entry && Gone(mod + entry) && ModScripts.Files(projectDir).Count > 0)
             outcome.Add($"The game starts your mod's scripts at {entry}, so without it none of them run.", mod + entry);
         return outcome;
@@ -161,6 +163,8 @@ public static class ModFileChanges
             project => Cutscenes.Read(project).Scenes.Count > 0 && Cutscenes.Refresh(project, needed: true)),
         new(TriggerAreas.Generated, "maps' trigger areas", "take the areas out of the maps",
             project => TriggerAreas.Read(project).Count > 0 && TriggerAreas.Refresh(project, needed: true)),
+        new(PlacedSounds.Generated, "maps' sounds", "take the sounds out of the maps",
+            project => PlacedSounds.Read(project).Count > 0 && PlacedSounds.Refresh(project, needed: true)),
         new(OwnScreens.Generated, "screens", "delete the scenes in ui",
             project => OwnScreens.Read(project).Count > 0 && OwnScreens.Refresh(project, needed: true)),
         new(OwnTalks.Generated, "conversations", "delete the files in mod/talks",

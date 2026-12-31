@@ -9,6 +9,9 @@ public partial class OcarinaPlugin
 
     void StartMaps()
     {
+        // The Inspector shows the last added first: what a node is, then its music.
+        _mapInspectors.AddRange([new MapMusicInspector { UndoRedo = GetUndoRedo() }, new ZoneMusicInspector { UndoRedo = GetUndoRedo() },
+            new PlacedSoundInspector { UndoRedo = GetUndoRedo() }]);
         _mapInspectors.AddRange([new TriggerAreaInspector(), new NewExitInspector { UndoRedo = GetUndoRedo() }, new NewGameInspector { UndoRedo = GetUndoRedo() },
             new KeptInspector { UndoRedo = GetUndoRedo() }]);
         foreach (var inspector in _mapInspectors) AddInspectorPlugin(inspector);
@@ -21,7 +24,12 @@ public partial class OcarinaPlugin
         SceneSaved -= MapSaved;
         foreach (var inspector in _mapInspectors) RemoveInspectorPlugin(inspector);
         _mapInspectors.Clear();
+        MusicListener.Leave();
     }
 
-    void MapSaved(string path) => TriggerAreaMaps.Saved(path);
+    void MapSaved(string path)
+    {
+        TriggerAreaMaps.Saved(path);
+        PlacedSoundMaps.Saved(path);
+    }
 }

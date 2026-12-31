@@ -54,7 +54,7 @@ internal partial class ModFileMoves : Node
         // (the scene of a cutscene, which its list names)
         if (from.StartsWith($"res://{Cutscenes.SceneFolder}/", StringComparison.Ordinal))
             foreach (var user in ModFileWatch.Users(this)) user.ModFileMoved(from, to);
-        if (ModFiles.Of(from) is null && ModFiles.Of(to) is null && !InMod(from)) return;
+        if (ModFiles.Of(from) is null && ModFiles.Of(to) is null && !InMod(from) && !OwnMusic.IsSound(from)) return;
         foreach (var user in ModFileWatch.Users(this)) user.ModFileMoved(from, to);
         if (s_former.Remove(from, out var was) && was != to) s_former[to] = was;
         _moved.Add((Below(from), Below(to)));
@@ -68,7 +68,7 @@ internal partial class ModFileMoves : Node
             _screensGone.Add(file);
             Later();
         }
-        if (ModFiles.Of(file) is null && !InMod(file)) return;
+        if (ModFiles.Of(file) is null && !InMod(file) && !OwnMusic.IsSound(file)) return;
         foreach (var user in ModFileWatch.Users(this)) user.ModFileRemoved(file);
         _gone.Add(Below(file));
         Later();
@@ -82,7 +82,8 @@ internal partial class ModFileMoves : Node
             _screensGone.Add(folder);
             Later();
         }
-        if (!InMod(folder) && !folder.StartsWith($"res://{OwnItems.Folder}/", StringComparison.Ordinal)) return;
+        if (!InMod(folder) && !folder.StartsWith($"res://{OwnItems.Folder}/", StringComparison.Ordinal)
+            && !OwnMusic.Uses(ProjectSettings.GlobalizePath("res://"), folder)) return;
         foreach (var user in ModFileWatch.Users(this)) user.ModFileRemoved(folder);
         _gone.Add(Below(folder));
         Later();

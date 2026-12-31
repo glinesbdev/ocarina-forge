@@ -13,6 +13,8 @@ extends Area3D
 const GROUP := &"_forge_trigger_areas"
 ## As a name can be in the mod's scripts (OcarinaForge.Project.TriggerAreas.IsName).
 const NAME := "^[A-Za-z][A-Za-z0-9_ ]{0,47}$"
+## An area with music in it needs no name (OcarinaForge.Project.ZoneMusic.Meta).
+const MUSIC := &"ocarina_zone_music"
 ## The size of a new area's box, which stands on the ground, in metres.
 const SIZE := Vector3(4, 3, 4)
 
@@ -98,7 +100,7 @@ func _problems() -> PackedStringArray:
 		return said
 	if RegEx.create_from_string(NAME).search(name) == null:
 		said.append("\"%s\" cannot be its name. A name starts with a letter, and has letters, digits, spaces and _ only (at most 48)." % name)
-	elif name.begins_with("ForgeTriggerArea") or name.begins_with("New area"):
+	elif not has_meta(MUSIC) and (name.begins_with("ForgeTriggerArea") or name.begins_with("New area")):
 		said.append("It has no name of its own yet. Name the node for the place, such as \"Cave mouth\": that is what you choose in Blocks.")
 	var same := 1
 	for other in get_tree().get_nodes_in_group(GROUP):

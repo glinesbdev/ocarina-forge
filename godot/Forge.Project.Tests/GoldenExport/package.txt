@@ -36,7 +36,7 @@
 - Dm_Test_0010: your mod folder has this cutscene's camera file, so your changes from the Cutscenes tab are not exported.
 - Talk and Navi's targeting of these characters wait on a flag only their own map's logic sets, so placed elsewhere they could never be talked to: they are given the game's standard checks instead, everywhere, their own map too: Npc_Test_Child (Home_Npc_Test_AttentionFlag).
 - The pictures of Npc_Test_Child are put on a copy of the model, as its files are in other actors' packs too. That needs a Longshot from 2026-12-18 on (nightly-1759, or v4.2.0 and later).
-- Changed files of the game are in the mod as patches, not as whole files: romfs/Phive/StaticCompoundBody/KokiriForest/KokiriForest_Child.Nin_Ounce_NVN2.bphsc.lspatch (baked collision); romfs/RSDB/TestSettings.byml.lspatch (1 changed value of a data file). Longshot v4.2.0 or later makes each file on the player's PC from their own copy of the game. A patch fits only the game version your files are from, and Longshot uses one mod's version of such a file.
+- Changed files of the game are in the mod as patches, not as whole files: romfs/Phive/StaticCompoundBody/KokiriForest/KokiriForest_Child.Nin_Ounce_NVN2.bphsc.lspatch (baked collision); romfs/RSDB/TestSettings.byml.lspatch (1 changed value of a data file); romfs/Sound/Resource/Common.bars.zs.lspatch (what the game knows of your music). Longshot v4.2.0 or later makes each file on the player's PC from their own copy of the game. A patch fits only the game version your files are from, and Longshot uses one mod's version of such a file.
 - The mod holds changed copies of the game's files for what patches cannot say: romfs/Mals/USen.Product.110.sarc/ActorMsg/Rock.msbt (1 line of text); romfs/Pack/Actor/Npc_Test_Child.pack.zs/AI/Test.event.root.ainb (1 changed constant of the behaviour tree AI/Test.event.root.ainb, which 2 actors have (Npc_Test_Child, Npc_Test_Twin)). They are made from your game files, so do not share this mod. Longshot uses one mod's copy of a file, and a whole file also replaces the patches of it from mods higher in Longshot's list.
 - 1 deleted actor has collision baked into the map, so the mod hides it instead of removing it, which takes the collision away too. Hiding goes by the actor's position in the map's list. A mod that removes actors from the same map, higher in the list, would move it to another actor.
 - 1 scale or rotation value is added by the actor's position in the map's list, because this Longshot cannot add one by the actor's ID. A mod that removes actors from the same map, higher in the list, would move it to another actor.
@@ -87,13 +87,14 @@ patches/forge-cutscenes/texts/USen/lines.json (as in full.txt)
 patches/forge-cutscenes/texts/USen/names.json (as in full.txt)
 patches/forge-cutscenes/Banc/KokiriForest/KokiriForest_Child_Static.bcett.byml.json (as in full.txt)
 patches/forge-cutscenes/Banc/KokiriForest/KokiriForest_Child_Static.bcett.byml.groups.json (as in full.txt)
-music/BGM_Field.ogg (as in full.txt)
-src/forge-content.ts
+romfs/Sound/Resource/Stream/BGM_Field.bwav (as in full.txt)
 romfs/Phive/StaticCompoundBody/KokiriForest/KokiriForest_Child.Nin_Ounce_NVN2.bphsc.lspatch
 romfs/Mals/USen.Product.110.sarc/ActorMsg/Rock.msbt (as in full.txt)
 romfs/Pack/Actor/Npc_Test_Child.pack.zs/AI/Test.event.root.ainb (as in full.txt)
 romfs/RSDB/TestSettings.byml.lspatch (as in full.txt)
+romfs/Sound/Resource/Common.bars.zs.lspatch (as in full.txt)
 patches/00-new-maps/Banc/BancBasedResource/StartPos.byml.json
+src/forge-content.ts
 props/GardenTable/mesh.lsmesh (as in full.txt)
 props/GardenTable/basecolor.png (as in full.txt)
 skins/Obj_Tree/Bark_Alb.png (as in full.txt)
@@ -379,48 +380,6 @@ romfs/
 }
 (no line end)
 
-===== src/forge-content.ts
-// Written by Ocarina Forge from the files of mod/music.
-import { sound } from "longshot/content";
-
-sound({ replace: "BGM_Field", file: "music/BGM_Field.ogg" });
-
-// Items only chests give in the game, dropped by other actors: a copy of the fire arrow's pickup
-// (Obj_Arrow_Fire) for each, which gives the item, with its model, animations and parameter table.
-import { actor, item, modelOf } from "longshot/content";
-
-item({
-  id: "ItemRangeBow",
-  from: "Obj_Arrow_Fire",
-  model: modelOf("Item_Range_Bow"),
-  components: { PouchContent: { PouchActor: "Work/Actor/Weapon_Range_Bow.engine__actor__ActorParam.gyml" } },
-  rows: { ActorInfo: { ActorName: "Weapon_Range_Bow" } },
-  pouch: { ExpansionAvility: "None", MPMax: 0, PouchTabCategory: "Equipment", WeaponType: "Bow" },
-  add: [{ ref: "GameParameterTableRef", from: "Item_Range_Bow" }],
-});
-
-// The author's own objects, new to the game. The maps' patches place them by the names Longshot gives them.
-import { prop } from "longshot/content";
-
-prop({ id: "GardenTable", mesh: "props/GardenTable/mesh.lsmesh", textures: { basecolor: "props/GardenTable/basecolor.png" }, collision: "box", material: "Wood" });
-
-// Clips made in Godot's animation editor (Forge's Character tab), each played in place of the game's
-// clip of its name: the files come last in the actor's animation list, as the game plays the last clip of a
-// name (a game run, 2026-12-19: put first, the game's own clip played).
-
-// The Look section of Forge's Character tab: another game model, the mod's pictures on the actor's own
-// model, or the author's own mesh (one of the three), on every one of the actor the game places.
-// An own mesh, or pictures on an actor other actors' packs hold: Longshot copies the actor's model from the
-// player's game to the mod's model name, the mod's asset patch beside it in romfs/ changes the copy, and the
-// actor names the copy.
-import { changeActor, modelOf as gameModel, alias as modelCopy } from "longshot/content";
-
-modelCopy({ from: "Model/Npc_Test_Child.Npc_Test_Child.bfres", to: "Model/Forge_Npc_Test_Child.Npc_Test_Child.bfres" });
-changeActor({ actor: "Npc_Test_Child", add: [{ ref: "AnimationRef", from: "Npc_Test_Twin", set: { "AnimationResources": [{"IsRetarget":false,"ModelProjectName":"Npc_Test_Child_Animation"},{"ModelProjectName":"Forge_Npc_Test_Child_Clips0"},{"ModelProjectName":"Forge_Npc_Test_Child_Clips1"}] } }, { ref: "AttentionSenderRef", from: "Npc_Test_Twin", set: { "ClientList/0": "Work/Attention/ClientParam/Std_Talk.game__attention__ClientParam.gyml" } }, { ref: "ModelInfoRef", from: "Npc_Test_Twin", set: { "ModelProjectName": "Forge_Npc_Test_Child" } }], rows: { ActorInfo: { "AnimationResources": [{"IsRetarget":false,"ModelProjectName":"Npc_Test_Child_Animation"},{"ModelProjectName":"Forge_Npc_Test_Child_Clips0"},{"ModelProjectName":"Forge_Npc_Test_Child_Clips1"}], "ModelProjectName": "Forge_Npc_Test_Child" } } });
-changeActor({ actor: "Npc_Test_Solo", animations: [{ file: "anims/Npc_Test_Solo.anim.bfres", order: "last" }, { file: "anims/Npc_Test_Solo.loop.anim.bfres", order: "last" }] });
-changeActor({ actor: "Obj_Post", model: gameModel("Obj_Lamp") });
-changeActor({ actor: "Obj_Tree", skin: { "Bark_Alb": "skins/Obj_Tree/Bark_Alb.png" } });
-
 ===== romfs/Phive/StaticCompoundBody/KokiriForest/KokiriForest_Child.Nin_Ounce_NVN2.bphsc.lspatch: a patch, head 92 bytes, sha256 2b4ed64960b48a9d31e28c9d77cb042a7a57335efc2a358c9568a7b00899110b, zstd of 34 bytes, sha256 96ef0b87356a0e17abf6ee15ef5dac1d7ffd33c06a1a92a13dc4761cc276b2ea
 
 ===== patches/00-new-maps/Banc/BancBasedResource/StartPos.byml.json
@@ -461,6 +420,45 @@ changeActor({ actor: "Obj_Tree", skin: { "Bark_Alb": "skins/Obj_Tree/Bark_Alb.pn
   ]
 }
 (no line end)
+
+===== src/forge-content.ts
+// Written by Ocarina Forge.
+
+// Items only chests give in the game, dropped by other actors: a copy of the fire arrow's pickup
+// (Obj_Arrow_Fire) for each, which gives the item, with its model, animations and parameter table.
+import { actor, item, modelOf } from "longshot/content";
+
+item({
+  id: "ItemRangeBow",
+  from: "Obj_Arrow_Fire",
+  model: modelOf("Item_Range_Bow"),
+  components: { PouchContent: { PouchActor: "Work/Actor/Weapon_Range_Bow.engine__actor__ActorParam.gyml" } },
+  rows: { ActorInfo: { ActorName: "Weapon_Range_Bow" } },
+  pouch: { ExpansionAvility: "None", MPMax: 0, PouchTabCategory: "Equipment", WeaponType: "Bow" },
+  add: [{ ref: "GameParameterTableRef", from: "Item_Range_Bow" }],
+});
+
+// The author's own objects, new to the game. The maps' patches place them by the names Longshot gives them.
+import { prop } from "longshot/content";
+
+prop({ id: "GardenTable", mesh: "props/GardenTable/mesh.lsmesh", textures: { basecolor: "props/GardenTable/basecolor.png" }, collision: "box", material: "Wood" });
+
+// Clips made in Godot's animation editor (Forge's Character tab), each played in place of the game's
+// clip of its name: the files come last in the actor's animation list, as the game plays the last clip of a
+// name (a game run, 2026-12-19: put first, the game's own clip played).
+
+// The Look section of Forge's Character tab: another game model, the mod's pictures on the actor's own
+// model, or the author's own mesh (one of the three), on every one of the actor the game places.
+// An own mesh, or pictures on an actor other actors' packs hold: Longshot copies the actor's model from the
+// player's game to the mod's model name, the mod's asset patch beside it in romfs/ changes the copy, and the
+// actor names the copy.
+import { changeActor, modelOf as gameModel, alias as modelCopy } from "longshot/content";
+
+modelCopy({ from: "Model/Npc_Test_Child.Npc_Test_Child.bfres", to: "Model/Forge_Npc_Test_Child.Npc_Test_Child.bfres" });
+changeActor({ actor: "Npc_Test_Child", add: [{ ref: "AnimationRef", from: "Npc_Test_Twin", set: { "AnimationResources": [{"IsRetarget":false,"ModelProjectName":"Npc_Test_Child_Animation"},{"ModelProjectName":"Forge_Npc_Test_Child_Clips0"},{"ModelProjectName":"Forge_Npc_Test_Child_Clips1"}] } }, { ref: "AttentionSenderRef", from: "Npc_Test_Twin", set: { "ClientList/0": "Work/Attention/ClientParam/Std_Talk.game__attention__ClientParam.gyml" } }, { ref: "ModelInfoRef", from: "Npc_Test_Twin", set: { "ModelProjectName": "Forge_Npc_Test_Child" } }], rows: { ActorInfo: { "AnimationResources": [{"IsRetarget":false,"ModelProjectName":"Npc_Test_Child_Animation"},{"ModelProjectName":"Forge_Npc_Test_Child_Clips0"},{"ModelProjectName":"Forge_Npc_Test_Child_Clips1"}], "ModelProjectName": "Forge_Npc_Test_Child" } } });
+changeActor({ actor: "Npc_Test_Solo", animations: [{ file: "anims/Npc_Test_Solo.anim.bfres", order: "last" }, { file: "anims/Npc_Test_Solo.loop.anim.bfres", order: "last" }] });
+changeActor({ actor: "Obj_Post", model: gameModel("Obj_Lamp") });
+changeActor({ actor: "Obj_Tree", skin: { "Bark_Alb": "skins/Obj_Tree/Bark_Alb.png" } });
 
 ===== romfs/
 

@@ -53,7 +53,9 @@ static class GoldenExportFixture
         foreach (string name in new[] { Taken, Changed })
             Game($"CameraAnimation/{name}.camera.bfres.zs", SyntheticCamera.Write(new SyntheticCamera.Shot("C01-0", 120, true, values,
                 [new(CameraChannel.Y, 16, [.. Enumerable.Range(0, 61).Select(i => new CurveKey(2 * i, 2 + i * 37 % 61 / 64f, (i * 23 % 31 - 15) / 256f))])])));
-        Game($"Sound/Resource/Stream/{Stream}.bwav", [1, 2, 3, 4]);
+        byte[] stream = SyntheticSounds.Stream();
+        Game(StreamFile.PathOf(Stream), stream);
+        Game(SyntheticMusic.Common, ZstdFrames.Compress(SyntheticSounds.Archive((Stream, stream, 0))));
         Game(ForestCollision, Compound.File(new Compound.Actor(0xa1, [1f, 0, 0]), new Compound.Actor(0xa3, [3f, 0, 0])));
         // The home's collision has its pool, which the prefab of its water plane brings along.
         Game("Phive/StaticCompoundBody/Home/Home_Child.Nin_Ounce_NVN2.bphsc", Compound.WithWater(Compound.File(new Compound.Actor(0x502, [101f, 0, 100])),
@@ -541,7 +543,7 @@ static class GoldenExportFixture
         Text("patches/broken.json", "{");
         Text("notes/credits.txt", "Made up for a test.\n");
         Text("src/main.ts", "import log from \"longshot/log\";\n\nlog.info(\"golden\");\n");
-        Text($"music/{Stream}.ogg", "OggS made up");
+        Mod($"music/{Stream}.wav", SyntheticMusic.Wav(StreamFile.Rate, 24000, 330, 550));
         Text("music/BGM_None.ogg", "OggS made up");
         // Two the export would write too: theirs stay, and what the export would have put there is left out.
         Text($"romfs/{GameCutscenes.CameraPath(Taken)}", "a camera file of the author's");
@@ -614,7 +616,7 @@ static class GoldenExportFixture
         (LongshotManifest.Toml, $"id = \"{ModId}\"\nname = \"Mine\"\nversion = \"1.0.0\"\napi = \"0.1\"\nruntime = \"js\"\nentry = \"src/main.ts\"\npermissions = [\"state.read\"]\n"),
         (LongshotManifest.Json, $$"""{ "id": "{{ModId}}", "name": "Mine", "version": "1.0.0" }""" + "\n"),
     ];
-    public const string OwnContent = "import { sound } from \"longshot/content\";\n\nsound({ replace: \"BGM_Field\", file: \"music/BGM_Field.ogg\" });\n";
+    public const string OwnContent = "import { sound } from \"longshot/content\";\n\nsound({ replace: \"BGM_Field\", file: \"music/BGM_Field.wav\" });\n";
 
     const string Clips = """
         [gd_resource type="AnimationLibrary" format=3]

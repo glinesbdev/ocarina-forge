@@ -83,6 +83,7 @@ public partial class ActorSettings
 
         if (facts.DropItems is { } items) AddDrops(fields, own, facts, edits, items);
         AddLook(fields, own, edits, dump);
+        AddSounds(fields, own, dump);
         if (facts.Person) AddHands(fields, own, facts, edits, dump);
         if (facts.Schedules is not null) AddTalk(fields, own);
         if (OwnShops.Like(dump, own.From) is { } shop) AddShop(fields, shop, Shops.OfActor(own.Id, shop.Id), null);

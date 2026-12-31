@@ -205,6 +205,14 @@ public partial class Main : Node3D
         }
     }
 
+    public override void _ExitTree()
+    {
+        // C# lets go of what is no longer used whenever it likes, and once Godot has closed that crashes: an export that
+        // had written everything then ended as a failure. Forge's plugin does the same as the editor closes.
+        GC.Collect();
+        GC.WaitForPendingFinalizers();
+    }
+
     public override void _UnhandledInput(InputEvent @event)
     {
         if (!_fly || _benchmark || !_open) return;

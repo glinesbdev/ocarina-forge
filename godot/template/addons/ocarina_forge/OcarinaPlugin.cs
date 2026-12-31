@@ -17,6 +17,7 @@ public partial class OcarinaPlugin : EditorPlugin
     /// <summary>In a list of Godot's, which a rebuild of the scripts keeps.</summary>
     Godot.Collections.Array<EditorDock> _docks = [];
     ActorInspector? _inspector;
+    ActorSoundInspector? _actorSounds;
     MapOpenDock? _maps;
     MapAddDock? _add;
     ProjectImport? _import;
@@ -150,6 +151,8 @@ public partial class OcarinaPlugin : EditorPlugin
                 _library.Hold(_libraryHeld);
                 _flags.Hold(_flagsHeld);
             }
+            // (the one added last is shown first)
+            AddInspectorPlugin(_actorSounds = new ActorSoundInspector { UndoRedo = GetUndoRedo() });
             AddInspectorPlugin(_inspector = new ActorInspector { UndoRedo = GetUndoRedo() });
             // The Forge tab beside 2D, 3D and Script.
             _forge = new ForgeWorkspace { Visible = false };
@@ -435,6 +438,8 @@ public partial class OcarinaPlugin : EditorPlugin
         (_import, _add) = (null, null);
         if (_inspector is not null) RemoveInspectorPlugin(_inspector);
         _inspector = null;
+        if (_actorSounds is not null) RemoveInspectorPlugin(_actorSounds);
+        _actorSounds = null;
         if (rebuild)
             foreach (var dock in _docks)
                 foreach (var content in dock.GetChildren()) PluginParts.Drop(content, rebuild);

@@ -428,6 +428,7 @@ public sealed class CutsceneTimelineTests : IDisposable
     }
 
     /// <summary>A file of sound links as the game's is laid out, as far as Forge reads it.</summary>
+    /// <param name="users">A sound is said as its name, and its file is SE_ and that, or as <c>name=file</c>.</param>
     internal static byte[] SoundLinks(params (string User, string[] Sounds)[] users)
     {
         var sorted = users.OrderBy(user => SoundBanks.Crc32(Encoding.UTF8.GetBytes(user.User))).ToList();
@@ -439,13 +440,14 @@ public sealed class CutsceneTimelineTests : IDisposable
         {
             starts.Add(body.Count * 4);
             body.AddRange([0, 0, (uint)sounds.Length]);
-            foreach (string sound in sounds)
+            foreach (string[] parts in sounds.Select(sound => sound.Split('=')))
             {
+                string sound = parts[0];
                 // (its asset has two values: a number, and its file's name)
                 body.AddRange([(uint)text.Count, 0, 0, 1, uint.MaxValue, 7, SoundBanks.Crc32(Encoding.UTF8.GetBytes(sound)), 0, (uint)(assets.Count * 4)]);
                 text.AddRange([.. Encoding.UTF8.GetBytes(sound), 0]);
                 assets.AddRange([0b101, 0, 0x01000002, 0x01000000 | (uint)text.Count]);
-                text.AddRange([.. Encoding.UTF8.GetBytes("SE_" + sound), 0]);
+                text.AddRange([.. Encoding.UTF8.GetBytes(parts.Length > 1 ? parts[1] : "SE_" + sound), 0]);
             }
         }
         int about = 0x60 + 12 * sorted.Count, first = about + 4 + 4 * assets.Count;
