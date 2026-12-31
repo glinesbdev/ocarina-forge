@@ -143,7 +143,7 @@ public class LightFilesTests
         var (x, y, z) = lamps[0].Direction;
         Assert.Equal((1, 0, 0), (Math.Round(x, 9), Math.Round(y, 9), Math.Round(z, 9)));
         var door = LampFiles.Setting(files, lamps[0].Setting, true)!;
-        Assert.Equal((10, 10, 25, 2, true), (door.Strength, door.Inner, door.Outer, door.StartsAt, door.Steady));
+        Assert.Equal((10, 10, 25, 2, true), (door.Strength, door.Inner, door.Outer, door.Near, door.Steady));
         var flame = LampFiles.Setting(files, lamps[1].Setting, false)!;
         Assert.Equal((2000, 0.5, 0.25), (flame.Temperature, flame.SourceRadius, flame.Flicker));
         // (glowing at 2000 it is redder than its colour alone)

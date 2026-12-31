@@ -56,9 +56,9 @@ public sealed record GameLamp(string Group, string Name, LampKind Kind, double X
 /// <param name="FlickerSpeed">How fast.</param>
 /// <param name="Inner">For a spot: the angle from its middle, in degrees, up to which it is at its full strength.</param>
 /// <param name="Outer">For a spot: the angle from its middle, in degrees, at which it ends.</param>
-/// <param name="StartsAt">For a spot: how far from the lamp its light begins to lessen, as Forge reads <c>SourceAttenuationDistance</c>. Not proven.</param>
+/// <param name="Near">For a spot: how far from the lamp its light is whole. Nearer there is less of it, and none beside the lamp.</param>
 public sealed record LampSetting(string Name, bool Spot, LightColour Colour, double? Temperature, double Strength, bool Steady, double SourceRadius,
-    double Flicker, double FlickerSpeed, double Inner, double Outer, double StartsAt)
+    double Flicker, double FlickerSpeed, double Inner, double Outer, double Near)
 {
     /// <summary>The colour with what the temperature does to it.</summary>
     public LightColour Shown => Temperature is { } kelvin ? Colour * LightColour.OfTemperature(kelvin) : Colour;
@@ -73,6 +73,7 @@ public static class LampFiles
     const string PointEnding = ".game__gfx__LocationalLightPointSetting.bgyml", SpotEnding = ".game__gfx__LocationalLightSpotSetting.bgyml";
 
     public const string Groups = "GroupSetting", Placed = "PlacementSetting", KindKey = "LightType", PointKey = "PointLightSetting", SpotKey = "SpotLightSetting";
+    public const string NearKey = "SourceAttenuationDistance";
 
     /// <summary>The game's numbers for the kinds, the hashes of their names.</summary>
     public const uint PointType = 3165067330, SpotType = 1420666488, AmplifierType = 399553389;
@@ -94,7 +95,7 @@ public static class LampFiles
     public static LampSetting Setting(string name, bool spot, LightValues values) => new(name, spot, values.Colour("Color") ?? LightColour.White,
         values.Flag("IsUseColorTemperature") ? values.Number("ColorTemperature", 6500) : null, values.Number("Intensity", PlainStrength), !values.Flag("IsEnableExposure", true),
         values.Number("SourceRadius", PlainRadius), values.Flag("IsEnableFlickering") ? values.Number("FlickeringIntensityRate", 0) : 0, values.Number("FlickeringSpeed", 0),
-        values.Number("InnerAngle", 0), values.Number("OuterAngle", PlainOuter), values.Number("SourceAttenuationDistance", 0));
+        values.Number("InnerAngle", 0), values.Number("OuterAngle", PlainOuter), values.Number(NearKey, 0));
 
     /// <summary>The lamps of a file, in its order. None for a file there is not.</summary>
     public static List<GameLamp> Lamps(LightFiles files, string path)

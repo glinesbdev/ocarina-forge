@@ -58,6 +58,8 @@ public sealed class MapLightEditorTests : IDisposable
         string patch = File.ReadAllText(Path.Combine(mod, $"{LightDocs.Folder}/{Path.GetFileNameWithoutExtension(LampFiles.FileOf(SyntheticLight.Map))}.bgyml.json"));
         Assert.Contains("PlacementSetting/DoorA/Position/X", patch);
         Assert.DoesNotContain("PlacementSetting/DoorA/Latitude", patch);
+        Assert.Contains("PlacementSetting/DoorA/SpotLightSetting", patch);
+        Assert.Single(files, file => file.Contains("LocationalLightSpotSetting"));
         Assert.Contains("\"remove\"", patch);
         Assert.Contains("PlacementSetting/Lost", patch);
         Assert.Contains("\"Fire2\"", patch);
@@ -525,6 +527,43 @@ public sealed class MapLightEditorTests : IDisposable
         	copy.light_energy = had[1]
         	await show(door)
         	same(shown("light_ shadow_ spot_ distance_fade_ editor_only"), ["spot_range", "spot_angle", "light_color", "light_energy"], "the rows of the spot")
+
+        	# A lamp of the game's fades in as it does there, until it is set otherwise.
+        	rows = panel("Lamp")
+        	expect(says(rows, "Nearer than 2 m it gives less light"), "it does not say that the spot fades in")
+        	expect(not says(rows, "a light of its own for this lamp"), "it says that the spot is changed")
+        	var near = rows.find_children("*", "EditorSpinSlider", true, false)
+        	same(near.size(), 1, "the numbers of the spot that can be set")
+        	same(near[0].value, 2.0, "the distance the spot fades in over")
+        	near[0].value = 0
+        	await wait()
+        	same(door.get_meta("ocarina_lamp_near"), 0.0, "the distance that was set")
+        	rows = panel("Lamp")
+        	expect(not says(rows, "it gives less light"), "it still says that the spot fades in")
+        	expect(says(rows, "a light of its own for this lamp"), "it does not say that the light is the mod's own")
+        	await undo(door)
+        	expect(not door.has_meta("ocarina_lamp_near"), "the distance was not undone")
+        	expect(says(panel("Lamp"), "Nearer than 2 m it gives less light"), "the Inspector did not follow the undo")
+        	await undo(door, true)
+
+        	# One with another of the game's lights is bright up to the lamp.
+        	var spot = door.duplicate()
+        	group.add_child(spot, true)
+        	spot.owner = root
+        	spot.remove_meta("ocarina_lamp_near")
+        	await show(spot)
+        	expect(says(panel("Lamp"), "Nearer than 2 m"), "a copy is another light than the game's")
+        	options = panel("Lamp").find_children("*", "OptionButton", true, false)[0]
+        	for i in options.item_count:
+        		if not options.is_item_separator(i) and i != options.selected:
+        			options.select(i)
+        			options.item_selected.emit(i)
+        			break
+        	await wait()
+        	same(spot.get_meta("ocarina_lamp_light"), "DoorWarm", "the light of the copy")
+        	expect(not says(panel("Lamp"), "it gives less light"), "a light that was chosen fades in")
+        	expect(says(panel("Lamp"), "a light of its own for this lamp"), "it does not say that the copy has a light of the mod's own")
+        	spot.free()
         	door.position.x = 11
         	group.get_node("Lost").free()
         	var light = OmniLight3D.new()

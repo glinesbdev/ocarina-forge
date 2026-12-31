@@ -101,7 +101,8 @@ internal static class MapLampNodes
         var kept = node.GetMeta(MapLamps.GivenMeta, System.Array.Empty<double>()).AsFloat64Array();
         ShownLamp? given = kept.Length == 6 ? new ShownLamp(new LightColour(kept[0], kept[1], kept[2]), kept[3], kept[4], kept[5]) : null;
         return new LampNode(path, node.Name, node.GetMeta(MapLamps.KeyMeta, "").AsString(), spot is not null, at.Origin.X, at.Origin.Y, at.Origin.Z, latitude, longitude,
-            node.GetMeta(MapLamps.SettingMeta, "").AsString(), now, given, node.GetMeta(MapLamps.UnitMeta, 0.0).AsDouble(), spot?.SpotAttenuation ?? ((OmniLight3D)node).OmniAttenuation);
+            node.GetMeta(MapLamps.SettingMeta, "").AsString(), now, given, node.GetMeta(MapLamps.UnitMeta, 0.0).AsDouble(), spot?.SpotAttenuation ?? ((OmniLight3D)node).OmniAttenuation,
+            node.HasMeta(MapLamps.NearMeta) ? Math.Max(0, node.GetMeta(MapLamps.NearMeta).AsDouble()) : null);
     }
 
     /// <summary>What a map's scene says of its light.</summary>

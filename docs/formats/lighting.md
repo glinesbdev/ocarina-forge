@@ -117,10 +117,26 @@ A lamp with no `LightType` is a point.
 Some lamps name a setting the game does not have, and some name none.
 
 A setting has `Color` or a temperature, `Intensity`, `SourceRadius`, and for a flame how it flickers.
-A spot's has its inner and outer angle.
+A spot's has its inner and outer angle, and `SourceAttenuationDistance`, its near distance in metres.
 With `IsEnableExposure` (which is on when it is not there) the brightness of the place goes for the lamp too, so one that is strong at night is lost in the sun.
 Without it a lamp is as strong by day as by night, and its number is far smaller. That is read from the sizes of the numbers, and not from the game's program.
-There is no reach in the files: a lamp fades with the distance.
+There is no reach in the files, and no greatest `Intensity`: the game's own go up to 500 for a point and 17,000 for a spot, both with `IsEnableExposure`.
+What a spot's file leaves out is an `InnerAngle` of 0, an `OuterAngle` of 30 and a near distance of 0, by the game's program.
+
+### How a lamp fades
+
+Longshot has it from the game's lighting shader, for its own shadows of lamps (`docs/dev/reference/ray-tracing.md` and `gpu/vk/shaders/rt_lamps.comp` there).
+
+- A spot gives a place its strength over the square of the distance, times the cone, times how much of it there is near the lamp, times how much of it is left at its reach.
+- Near the lamp that share is `t^6 * (7 - 6t)`, where `t` is the distance divided by the near distance, 1 at most.
+  So with a near distance of 14 m there is 0.06 % of the light 3 m away, 27 % at 9.4 m, and all of it from 14 m on.
+  With a near distance of 0 all of it is there right from the lamp.
+- A point gives its strength divided by `1 + max(distance - SourceRadius, 0)²`, and has no near distance.
+- The reach is worked out by the game's program. How is not known.
+
+That `SourceAttenuationDistance` is the shader's near distance is read from its name and its default, and it fits what was seen.
+A spot of strength 406 with one of 14 m, 9.4 m above the roof of Kakariko's well, left the roof as dark as the houses' roofs at night.
+23 of the game's 32 spot settings have a near distance, 21 of them of 1 m or more, and the greatest is 14 m.
 
 ### A lamp in Godot's measures
 
@@ -128,7 +144,11 @@ There is no reach in the files: a lamp fades with the distance.
   For a setting with `IsEnableExposure` it is also multiplied by `1 / (1.2 * 2^ExposureValue)`, with the lowest `ExposureValue` of the map's palettes: a node has one energy for all hours, and lamps are looked at in the dark.
 - **Attenuation** is 2, which is the square of the distance.
   The game's files have nothing for another: a spot of strength 15 with an attenuation of 0.12 is about 70 times as bright in Godot, 9.5 metres away, as what the mod has of it.
-- **Range** is where the light is down to a hundredth: `sqrt(energy / 0.01)`, from 1 to 60 metres. The game has no such value.
+- **Range** is where the light is down to a hundredth: `sqrt(energy / 0.01)`, from 1 to 60 metres. The game's files have no such value.
+- **The near distance** has nothing in Godot, which shows a spot bright right up to the lamp.
+  So a lamp of the game's, and a copy of one with the same light, keeps what its setting has.
+  One that an author added or gave another light has 0 in the mod, as Godot shows it.
+  The node's `ocarina_lamp_near` is another one that was set in the Inspector.
 - **Colour** is `Color` times that of the temperature, brought to 1 at most; what was above goes into the energy.
 - **Angle** is `OuterAngle`.
 
@@ -142,6 +162,7 @@ Back again, a changed energy sets `Intensity` in proportion.
 If only the range was changed, the energy is `range² * 0.01`.
 A changed colour sets `Color`, `Intensity`, and `IsUseColorTemperature` to false.
 A changed angle sets `OuterAngle`, and `InnerAngle` in the same proportion.
+A near distance other than the setting's sets `SourceAttenuationDistance`.
 A light with no setting of the game's becomes one with `Color`, `Intensity`, `IsEnableExposure` false and a `SourceRadius` of 0.1.
 
 ### What a mod has for changed lamps

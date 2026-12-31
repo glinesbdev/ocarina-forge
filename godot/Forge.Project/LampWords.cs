@@ -89,6 +89,7 @@ public static class LampWords
         if (setting.Temperature is { } kelvin) parts.Add($"{Number(kelvin)} K");
         if (setting.Spot) parts.Add($"{Number(setting.Outer)}°");
         parts.Add($"source {Number(setting.SourceRadius)} m");
+        if (setting.Spot && setting.Near > 0) parts.Add($"fades in over {Number(setting.Near)} m");
         return string.Join(", ", parts);
     }
 

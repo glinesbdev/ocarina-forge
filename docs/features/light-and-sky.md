@@ -88,9 +88,17 @@ So where you move or remove one, the baked light of that place should stay (not 
 - **Change the colour, the energy, the range or a spot's angle** in Godot's own rows, and the mod gets a light of its own, made from the one it had.
   The arrow at **Light** goes back.
 
-A lamp of the game has no end, it only fades, so more range makes a stronger light.
+The game has no range for a lamp, so more range makes a stronger light.
 **Lights well** in the Inspector says how far away it is still as bright as the game's lamps are at the doors below them.
 Something twice as far away takes four times the energy: a lamp ten metres above the ground needs an energy of about 32.
+There is no greatest energy that Forge or the game's files know of.
+
+Many of the game's spots give little light near the lamp and none beside it, up to 14 metres away.
+**Fades in over** in the Inspector of a spot says up to where, and **Lights well** counts with it.
+Godot cannot show it, so a spot that you add or give another light has 0 there: it is bright right up to the lamp in the game too, as you see it.
+The game's own spots keep what they have, and so do copies of them until you choose another light.
+Set it on any spot, and the arrow goes back.
+
 For a light added with Godot's own **Add Child Node** only the energy counts, until you choose one of the game's lights for it.
 Godot's other rows of a light (attenuation, shadow, specular and so on) have nothing in the game, so the Inspector of a lamp leaves them out.
 Where Godot shows a lamp otherwise than the game will, the Inspector says so, with a button that shows it as it will be:
@@ -111,7 +119,8 @@ A lamp you remove there is still in the game and gives no light.
 
 Seen in the game: added lamps on the ground and above a roof, also with a light of the mod's own.
 The one above the roof, in Kakariko Village at night, was as bright there as in Godot, and like Godot's without a shadow it shone through the roof.
-Preview, not seen in the game yet: moved and removed lamps of the game's, added spots, and a map with a lamp file of its own.
+An added spot with an energy of 129 that faded in over 14 metres was as good as not there 9 metres below it.
+Preview, not seen in the game yet: moved and removed lamps of the game's, added spots that are bright right up to the lamp, and a map with a lamp file of its own.
 One added spot of the light of a house's lamp was not to be seen ten metres above the ground of Kakariko Village, where it gives a seventh of the light of a door's lamp.
 
 ## Effects

@@ -4,7 +4,7 @@ namespace OcarinaForge.Project;
 
 /// <summary>What Godot's light node shows of a lamp.</summary>
 /// <param name="Colour">As a screen has it (sRGB), 1 at most.</param>
-/// <param name="Range">In metres. The game's lamps have none: they only fade.</param>
+/// <param name="Range">In metres. The game's files have none for a lamp.</param>
 /// <param name="Angle">For a spot: from its middle to its edge, in degrees.</param>
 public readonly record struct ShownLamp(LightColour Colour, double Energy, double Range, double Angle)
 {
@@ -52,11 +52,39 @@ public static class EditorLamps
     /// <summary>The energy of a lamp whose light goes as far as this.</summary>
     public static double EnergyOf(double range) => range * range * End;
 
+    /// <summary>How much of a spot's light there is at a distance: all of it from <see cref="LampSetting.Near"/> on, and nearer less.</summary>
+    public static double Share(double distance, double near)
+    {
+        double part = near > 0 ? Math.Clamp(distance / near, 0, 1) : 1;
+        return 7 * Math.Pow(part, 6) - 6 * Math.Pow(part, 7);
+    }
+
     /// <summary>
-    /// How far away a lamp still lights well, in metres: there it gives as much light as the game's lamps over doors do three
-    /// metres below them.
+    /// Between which distances a lamp lights well, in metres: there it gives at least as much light as the game's lamps over doors
+    /// do three metres below them. Both are where it is brightest when it nowhere gives as much.
     /// </summary>
-    public static double LightsWell(double energy) => Math.Sqrt(Math.Max(energy, 0) * Math.PI);
+    public static (double From, double To) LightsWell(double energy, double near = 0)
+    {
+        double strength = Math.Max(energy, 0) * Math.PI, far = Math.Sqrt(strength);
+        if (near <= 0) return (0, far);
+        // (where the share of the light over the square of the distance is the greatest)
+        double brightest = near * 14 / 15;
+        if (At(brightest) < 1) return (brightest, brightest);
+        return (Between(0, brightest), far >= near ? far : Between(near, brightest));
+
+        double At(double distance) => distance > 0 ? strength / (distance * distance) * Share(distance, near) : 0;
+
+        double Between(double darker, double brighter)
+        {
+            for (int step = 0; step < 50; step++)
+            {
+                double middle = (darker + brighter) / 2;
+                if (At(middle) < 1) darker = middle;
+                else brighter = middle;
+            }
+            return brighter;
+        }
+    }
 
     /// <summary>
     /// The place's <c>ExposureValue</c> when it is darkest there, which is when lamps are seen. A node has one energy for all

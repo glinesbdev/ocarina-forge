@@ -162,12 +162,98 @@ public sealed class MapLampsTests : IDisposable
     public void HowFarALampLightsWellGoesWithItsEnergy()
     {
         // A lamp of the game's over a door: strength 10, three metres above its foot.
-        Assert.Equal(3.16, EditorLamps.LightsWell(10 * EditorLamps.Unit(true, 0)), 2);
+        Assert.Equal((0, 3.16), Well(10, 0));
         var fire = Nodes().Single(node => node.Name == "Fire");
         Assert.Equal(fire.Now.Energy, fire.Energy);
         // More range alone is a stronger light. Beside another energy it is not.
         Assert.Equal(4 * fire.Now.Energy, (fire with { Now = fire.Now with { Range = 2 * fire.Now.Range } }).Energy, 6);
         Assert.Equal(7, (fire with { Now = fire.Now with { Range = 2 * fire.Now.Range, Energy = 7 } }).Energy);
+    }
+
+    /// <summary>Between which distances a lamp of a strength lights well.</summary>
+    static (double, double) Well(double strength, double near)
+    {
+        var (from, to) = EditorLamps.LightsWell(strength * EditorLamps.Unit(true, 0), near);
+        return (Math.Round(from, 2), Math.Round(to, 2));
+    }
+
+    [Fact]
+    public void ASpotThatFadesInGivesLittleLightNearTheLamp()
+    {
+        Assert.Equal((0, 1, 1), (EditorLamps.Share(0, 14), EditorLamps.Share(14, 14), EditorLamps.Share(30, 14)));
+        Assert.Equal((1, 1), (EditorLamps.Share(0, 0), EditorLamps.Share(3, 0)));
+        // Three metres below a lamp that is whole from fourteen on there is next to nothing.
+        Assert.Equal(0.0006, EditorLamps.Share(3, 14), 4);
+        Assert.Equal(0.27, EditorLamps.Share(9.4, 14), 2);
+
+        var (from, to) = EditorLamps.LightsWell(400 * EditorLamps.Unit(true, 0), 14);
+        Assert.Equal(20, to, 6);
+        Assert.InRange(from, 7, 9);
+        Assert.Equal(1, 400 / (from * from) * EditorLamps.Share(from, 14), 6);
+        // One that lights well only in the part where it fades in.
+        (from, to) = EditorLamps.LightsWell(190 * EditorLamps.Unit(true, 0), 14);
+        Assert.InRange(from, 11, 13);
+        Assert.InRange(to, 13.1, 14);
+        // And one that does nowhere: that is where it is brightest.
+        Assert.Equal((13.07, 13.07), Well(100, 14));
+        Assert.Equal((0, 0), Well(0, 0));
+    }
+
+    [Fact]
+    public void ASpotKeepsTheDistanceItFadesInOverOnlyWithTheGamesLight()
+    {
+        var door = Nodes().Single(node => node.Name == "DoorA");
+        var lamp = LampFiles.Lamps(_files, MapLightFiles.Of(_files, SyntheticLight.Map)!.Lamps).Single(lamp => lamp.Key == door.Key);
+        Assert.Equal(2, MapLamps.NearOf(_files, door, lamp));
+        // Brighter, it is still the game's lamp.
+        Assert.Equal(2, MapLamps.NearOf(_files, door with { Now = door.Now with { Energy = 50 } }, lamp));
+        // Another light of the game's, a lamp that was added, and one that an author set.
+        Assert.Equal(0, MapLamps.NearOf(_files, door with { Setting = "DoorWarm" }, lamp));
+        Assert.Equal(0, MapLamps.NearOf(_files, door with { Key = "" }, null));
+        Assert.Equal(5, MapLamps.NearOf(_files, door with { Near = 5 }, lamp));
+        Assert.Equal(0, MapLamps.NearOf(_files, door with { Near = 0 }, lamp));
+        // A light to all sides has none.
+        Assert.Equal(0, MapLamps.NearOf(_files, Nodes().Single(node => node.Name == "Fire") with { Near = 5 }, null));
+    }
+
+    [Fact]
+    public void ALightChosenForASpotIsBrightUpToTheLampInTheGameToo()
+    {
+        const string spots = "LocationalLightSpotSetting";
+        // One that was added, with a light of the game's as it is.
+        var nodes = Nodes();
+        var door = nodes.Single(node => node.Name == "DoorA");
+        nodes.Add(door with { Name = "Mine", Key = "", X = 30 });
+        var own = Own(Export(nodes), spots);
+        Assert.Equal([LightFiles.Parent, "Name", LampFiles.NearKey], own.Keys.Order(StringComparer.Ordinal));
+        Assert.Equal(LightFiles.ReferenceTo(LampFiles.SettingFile("Door", true)), own[LightFiles.Parent]);
+        Assert.Equal(0f, own[LampFiles.NearKey]);
+
+        // A copy of a lamp of the game's, given another of its lights.
+        nodes = Nodes();
+        nodes.Add(door with { Name = "DoorA2", X = 30, Setting = "DoorWarm" });
+        own = Own(Export(nodes), spots);
+        Assert.Equal((LightFiles.ReferenceTo(LampFiles.SettingFile("DoorWarm", true)), 0f), (own[LightFiles.Parent], own[LampFiles.NearKey]));
+
+        // A copy that has the light it was copied with has the game's.
+        nodes = Nodes();
+        nodes.Add(door with { Name = "DoorA2", X = 30 });
+        Assert.DoesNotContain(Export(nodes), file => file.Path.Contains(spots));
+        nodes[^1] = nodes[^1] with { Now = door.Now with { Energy = 2 * door.Now.Energy } };
+        own = Own(Export(nodes), spots);
+        Assert.Equal(20f, (float)own["Intensity"]!, 3);
+        Assert.False(own.ContainsKey(LampFiles.NearKey));
+
+        // Set by the author, on a lamp of the game's: nothing else of it changes.
+        nodes = Nodes();
+        Change(nodes, "DoorA", node => node with { Near = 0 });
+        var files = Export(nodes);
+        Assert.Equal(0f, Own(files, spots)[LampFiles.NearKey]);
+        Assert.StartsWith("set GroupSetting/Doors/PlacementSetting/DoorA/SpotLightSetting", Assert.Single(Patch(files).Ops));
+        // (as the game has it, it is no change)
+        nodes = Nodes();
+        Change(nodes, "DoorA", node => node with { Near = 2 });
+        Assert.Empty(Export(nodes));
     }
 
     [Fact]
@@ -199,6 +285,8 @@ public sealed class MapLampsTests : IDisposable
         var omni = new LampNode("OmniLight3D", "OmniLight3D", "", false, 1, 2, 3, 0, 0, "", new ShownLamp(new(1, 1, 1), 1, 5, 0), null, 0);
         var spot = new LampNode("Spot", "Spot", "", true, 4, 5, 6, 90, 180, "", new ShownLamp(new(1, 1, 1), 2, 5, 30), null, 0);
         // The town has no lamps of its own.
+        Assert.False(Own(Export([spot], SyntheticLight.Town, filled: false), "LocationalLightSpotSetting").ContainsKey(LampFiles.NearKey));
+        Assert.Equal(4f, Own(Export([spot with { Near = 4 }], SyntheticLight.Town, filled: false), "LocationalLightSpotSetting")[LampFiles.NearKey]);
         var files = Export([omni, spot], SyntheticLight.Town, filled: false);
         var light = Own(files, "LocationalLightPointSetting");
         Assert.Equal((float)Math.PI, (float)light["Intensity"]!, 4);

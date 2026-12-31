@@ -12,10 +12,11 @@ namespace OcarinaForge.Project;
 /// <param name="Given">What Forge gave it for its setting, or null for a light that Forge gave nothing.</param>
 /// <param name="Unit">What a strength of 1 was in Godot's energy then (<see cref="EditorLamps.Unit"/>).</param>
 /// <param name="Attenuation">How the node lessens. The game has nothing for it, so any other than its own is only seen in Godot.</param>
+/// <param name="Near">For a spot: how far from it its light is to be whole, or null when that was not set (<see cref="MapLamps.NearOf"/>).</param>
 public sealed record LampNode(string Path, string Name, string Key, bool Spot, double X, double Y, double Z, double Latitude, double Longitude, string Setting,
-    ShownLamp Now, ShownLamp? Given, double Unit, double Attenuation = EditorLamps.Attenuation)
+    ShownLamp Now, ShownLamp? Given, double Unit, double Attenuation = EditorLamps.Attenuation, double? Near = null)
 {
-    /// <summary>The energy that counts. The game's lamps have no end, so one that Forge gave a light and that is to go further is a stronger one.</summary>
+    /// <summary>The energy that counts. The game's lamps have no range, so one that Forge gave a light and that is to go further is a stronger one.</summary>
     public double Energy => Given is { } given && ShownLamp.Near(given.Energy, Now.Energy) && !ShownLamp.Near(given.Range, Now.Range) ? EditorLamps.EnergyOf(Now.Range) : Now.Energy;
 
     /// <summary>Whether it fades as the game's lamps do.</summary>
@@ -42,7 +43,7 @@ public sealed record MapLightNodes(string Map, string Path, bool Filled, IReadOn
 public static class MapLamps
 {
     /// <summary>The group node of a map's lamps, and what the nodes in it say.</summary>
-    public const string Group = "Lamps", FilledMeta = "ocarina_lamps", KeyMeta = "ocarina_lamp", SettingMeta = "ocarina_lamp_light", GivenMeta = "ocarina_lamp_given", UnitMeta = "ocarina_lamp_unit";
+    public const string Group = "Lamps", FilledMeta = "ocarina_lamps", KeyMeta = "ocarina_lamp", SettingMeta = "ocarina_lamp_light", GivenMeta = "ocarina_lamp_given", UnitMeta = "ocarina_lamp_unit", NearMeta = "ocarina_lamp_near";
 
     /// <summary>The group the added lamps have in the game's file.</summary>
     const string Added = "Forge";
@@ -62,6 +63,14 @@ public static class MapLamps
 
     /// <summary>Which of the nodes that say they are one lamp is it. The others were copied: the name tells, as Godot gives a copy another.</summary>
     public static LampNode Original(IEnumerable<LampNode> same, GameLamp lamp) => same.FirstOrDefault(node => node.Name == ProjectPaths.Safe(lamp.Name)) ?? same.First();
+
+    /// <summary>
+    /// From how far away a spot's light is whole. Godot has nothing for it and shows the light bright up to the lamp, so one that
+    /// an author chose is that in the game too until they set this. A lamp of the game's keeps what it has, and so does a copy of it.
+    /// </summary>
+    /// <param name="lamp">The game's lamp that the node is, or that it was copied from.</param>
+    public static double NearOf(LightFiles game, LampNode node, GameLamp? lamp) => !node.Spot ? 0
+        : node.Near ?? (lamp is { Kind: LampKind.Spot } && lamp.Setting == node.Setting ? LampFiles.Setting(game, node.Setting, true)?.Near ?? 0 : 0);
 
     /// <summary>Puts what a map's nodes changed into the files.</summary>
     /// <param name="word">The mod's word, for the names of its own files (<see cref="GroundPickups.Word"/>).</param>
@@ -183,19 +192,20 @@ public static class MapLamps
 
         static void Turn(Dictionary<string, object?> values, LampNode node) => (values["Latitude"], values["Longitude"]) = ((float)node.Latitude, (float)node.Longitude);
 
-        string Setting(LampNode node) => OwnSetting(docs, node, word);
+        string Setting(LampNode node) => OwnSetting(docs, node, word, NearOf(game, node, known.GetValueOrDefault(node.Key)));
     }
 
     /// <summary>
     /// The light setting of a node: the game's that was chosen, or one of the mod's own when the node shows another colour, energy,
-    /// range or angle than that gives. Two that are the same are one.
+    /// range or angle than that gives, or when its light is whole from another distance on. Two that are the same are one.
     /// </summary>
-    static string OwnSetting(LightDocs docs, LampNode node, string word)
+    static string OwnSetting(LightDocs docs, LampNode node, string word, double near)
     {
         var game = docs.Game;
         var chosen = LampFiles.Setting(game, node.Setting, node.Spot);
         if (chosen is null && node.Given is { } nothing && nothing.Same(node.Now)) return node.Setting;
-        if (chosen is not null && node.Given is { } same && same.Same(node.Now)) return node.Setting;
+        bool nearer = node.Spot && !ShownLamp.Near(chosen?.Near ?? 0, near);
+        if (chosen is not null && !nearer && node.Given is { } same && same.Same(node.Now)) return node.Setting;
         double energy = node.Energy;
         double unit = node.Unit > 0 ? node.Unit : EditorLamps.Unit(true, 0);
         var values = new Dictionary<string, object?>(StringComparer.Ordinal);
@@ -219,6 +229,7 @@ public static class MapLamps
             values["OuterAngle"] = (float)node.Now.Angle;
             values["InnerAngle"] = (float)(chosen is { Outer: > 0 } ? chosen.Inner / chosen.Outer * node.Now.Angle : node.Now.Angle * 0.5);
         }
+        if (nearer) values[LampFiles.NearKey] = (float)near;
         // Two lamps with the same light have one file.
         foreach (var (path, had) in docs.Own)
             if (path.StartsWith(node.Spot ? LampFiles.SpotFolder : LampFiles.PointFolder, StringComparison.Ordinal)
