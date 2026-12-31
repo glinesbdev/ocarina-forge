@@ -71,7 +71,7 @@ public partial class LampSettings : FieldSettings
         if (setting is { Steady: false }) fields.Add(Note(Section, "day", "This light is lost in the sun: by day it is hardly seen. It is shown here as it is when the place is darkest."));
         if (setting is { Flicker: > 0 }) fields.Add(Note(Section, "flicker", "It flickers in the game, and not here."));
         // (the game's lamps mostly stand beside baked light of the same fire: docs/formats/lighting.md)
-        if (lamp is not null) fields.Add(Note(Section, "baked", "Light that is baked into the map around it is not shown here, and should stay in the game when you move or remove this lamp."));
+        if (lamp is not null) fields.Add(Note(Section, "baked", "This is the lamp's light only: the lantern or the fire you see in the game is a thing of the map, and stays when you move or remove this. Light that is baked into the map around it is not shown here."));
         // (what a range stood for is known only of a light that Forge gave)
         fields.Add(Note(Section, "range", now.Given is null ? "The game has no range for a lamp, so the energy counts for this one, and its range does not. It is close to the game here, and not the same."
             : "The game has no range for a lamp, so more range makes a stronger light. It is close to the game here, and not the same."));

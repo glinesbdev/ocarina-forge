@@ -35,8 +35,8 @@ Only the light is the other place's.
 Lamps stay, and so does the light that is baked into the map, which is most of it in many dungeons.
 A choice is for one map: the adult's map keeps its light when the child's gets another, also where the game has them share one.
 
-Seen in the game: a map with other light parameters than its own.
-Preview, not seen in the game yet: one place's light in another place, and the light in a new map.
+Seen in the game: the Lost Woods with the light of Gerudo Valley.
+Preview, not seen in the game yet: the light in a new map.
 
 ## A light of your own
 
@@ -78,7 +78,10 @@ That alone changes nothing in the mod.
 
 They are few: Kakariko Village has 10 beside 460 lights that are baked into the map, and Kokiri Forest has none.
 A lamp mostly stands beside the baked light of the same fire or door.
-So where you move or remove one, the baked light of that place should stay (not tried in the game yet), and a lamp you add shines on top of it.
+A lamp you add shines on top of it, and where you move or remove one, only the baked light is left: a door in Kakariko Village without its lamp was dark in the game.
+
+A lamp is its light only.
+The lantern or the fire you see in the game is a thing of the map, so it stays where it is when you move or remove the light, and a lamp you add has none.
 
 - **Move, turn, copy, remove, rename** them as any node, with undo.
 - **Add** one with **Add lamp** under **Add to the open map** in the OcarinaForge dock, or with Godot's own **Add Child Node**: any `OmniLight3D` or `SpotLight3D` in a map is a lamp, also inside a scene of your own that you place.
@@ -117,10 +120,11 @@ The Inspector says which other maps have the same lamps, where a change goes for
 When another map only happens to use the same file, your map gets one of its own and the other stays as it is.
 A lamp you remove there is still in the game and gives no light.
 
-Seen in the game: added lamps on the ground and above a roof, also with a light of the mod's own.
+Seen in the game: added lamps on the ground and above a roof, also with a light of the mod's own, an added spot that is bright right up to the lamp, a removed lamp, and a soldier's lamp in another colour.
 The one above the roof, in Kakariko Village at night, was as bright there as in Godot, and like Godot's without a shadow it shone through the roof.
 An added spot with an energy of 129 that faded in over 14 metres was as good as not there 9 metres below it.
-Preview, not seen in the game yet: moved and removed lamps of the game's, added spots that are bright right up to the lamp, and a map with a lamp file of its own.
+Preview, not seen in the game yet: moved lamps of the game's, and a map with a lamp file of its own.
+A door's lamp that was moved to a lit place was not noticed there: it is faint, shines at a slant, and gives little light nearer than 2.5 metres.
 One added spot of the light of a house's lamp was not to be seen ten metres above the ground of Kakariko Village, where it gives a seventh of the light of a door's lamp.
 
 ## Effects
@@ -147,10 +151,16 @@ The Game Library and the Inspector say what was seen in the game:
 | Fire, Death Mountain Trail | shows |
 | Low mist, Fairy's Fountain | shows |
 | Pillar of light, Chamber of Sages | shows |
+| Waterfall, Great Fairy's Fountain | shows |
+| Lava fall, Death Mountain Crater | shows |
+| Shaft of light, Castle town | shows |
+| Fire, Inside Ganon's Castle | shows |
 | Aurora, Ice Cavern | shows nothing |
 | all others | not tried |
 
-Preview, not seen in the game yet: moved, turned, scaled and removed effects of the game's.
+Seen in the game: an effect of the game's that was moved.
+Preview, not seen in the game yet: turned, scaled and removed effects.
+The fire was not seen when it lay on its side, which was tried once.
 
 Code: for the light of a map `MapLooks.cs`, `OwnLight.cs`, `LightRows.cs`, `OwnLightUsers.cs`, `MapLookSettings.cs` and `LightFileSettings.cs`; for the view `EditorLight.cs`, `MapLights.cs`, `MapLightView.cs`, `MapLightInspector.cs`, and the readers in `Forge.Import/Scene/`; for lamps `EditorLamps.cs`, `LampWords.cs`, `MapLamps.cs`, `LightDocs.cs`, `ModParts.Visuals.cs`, `MapLampNodes.cs`, `LampInspector.cs`, `LampSettings.cs`; for effects `MapEffects.cs`, `MapEffectNodes.cs`, `LongshotExport.Effects.cs`, `EffectInspector.cs`, `EffectSettings.cs`, `EffectLibraryDock.cs`.
 Tests: `LightFilesTests.cs`, `EditorLightTests.cs`, `MapLampsTests.cs`, `MapLooksTests.cs`, `OwnLightsTests.cs`, `MapEffectsTests.cs`, `MapLightEditorTests.cs`.

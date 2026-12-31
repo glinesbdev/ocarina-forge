@@ -86,11 +86,14 @@ public sealed class MapLooksTests : IDisposable
         const string map = "Zz01_Valley_Child";
         var dump = NewMaps.Open(new ProjectRequest { Dump = Path.Combine(_root.Path, "romfs"), NewMaps = [new NewMapEntry { Name = map, Label = "Valley", From = SyntheticLight.Map }] });
         string file = "romfs/" + MapLightFiles.FileOf(map);
-        // (as an export that is not to be shared has it)
-        var mod = new ModBuild(dump, _root.Path, "local/looks", true, [(file, dump.Read(MapLightFiles.FileOf(map)))], _said) { Lights = [new(map, map, false, [], SyntheticLight.Town)] };
+        // (as an export that is not to be shared has it, with what another part changed in it before)
+        var had = (Dictionary<string, object?>)Byml.Load(dump.Read(MapLightFiles.FileOf(map)))!;
+        had["SoundSceneryName"] = "Another";
+        var mod = new ModBuild(dump, _root.Path, "local/looks", true, [(file, BymlWriter.Dump(had))], _said) { Lights = [new(map, map, false, [], SyntheticLight.Town)] };
         ModParts.Add(mod, ModTurn.AfterMaps);
         var values = (Dictionary<string, object?>)Byml.Load(Assert.Single(mod.Files).Data)!;
         Assert.Equal((file, SyntheticLight.World("Town"), "Town"), (mod.Files[0].Path, values[MapLightFiles.WorldKey], values[MapLightFiles.EnvSetKey]));
+        Assert.Equal("Another", values["SoundSceneryName"]);
         Assert.DoesNotContain(map, MapLooks.Places(new LightFiles(dump)));
         Assert.Empty(_said);
     }

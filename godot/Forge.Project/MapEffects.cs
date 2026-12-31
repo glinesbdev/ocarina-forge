@@ -37,13 +37,17 @@ public static partial class MapEffects
     /// <summary>On a marker: the effect's name in the game. On the map: the game's effects were put there, so one that is gone was deleted.</summary>
     public const string ActorMeta = "ocarina_effect", FilledMeta = "ocarina_effects";
 
-    /// <summary>What was seen in the game on 2026-12-30, each placed in Kokiri Forest. The first is of that forest, and stood elsewhere in it.</summary>
+    /// <summary>What was seen in the game on 2026-12-30, each placed upright in Kokiri Forest. The first is of that forest, and stood elsewhere in it.</summary>
     public static readonly IReadOnlyDictionary<string, EffectSeen> Tried = new Dictionary<string, EffectSeen>(StringComparer.Ordinal)
     {
         ["EftLoc_KokiriForest_WaterFall_DryIce_00"] = EffectSeen.Shows,
         ["EftLoc_DeathMtTrail_Kakariko_Fire_00"] = EffectSeen.Shows,
         ["EftLoc_FairyFountain_DryIce_00"] = EffectSeen.Shows,
         ["EftLoc_SageRoom_LightPillar_00"] = EffectSeen.Shows,
+        ["EftLoc_GreatFairyFountain_WaterFall_00"] = EffectSeen.Shows,
+        ["EftLoc_DeathMtCrater_LavaFall_A_01"] = EffectSeen.Shows,
+        ["EftLoc_HrlCity_TimeTemple_LightShaft_00"] = EffectSeen.Shows,
+        ["EftLoc_InsideGanonCastle_SageRoom_Fire_00"] = EffectSeen.Shows,
         ["EftLoc_IceCavern_Aurora"] = EffectSeen.ShowsNothing,
     };
 

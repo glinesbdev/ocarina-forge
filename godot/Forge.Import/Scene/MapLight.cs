@@ -142,10 +142,10 @@ public sealed class LightWorld
 public sealed record MapLightFiles(string Map, string World, string EnvSet, string Lamps)
 {
     public const string WorldKey = "WorldMgrName", EnvSetKey = "EnvSetName", LampsKey = "LocationalLightScenePlacement";
-    public const string Folder = "Banc/GameBancParam", Ending = ".game__banc__GameBancParam.bgyml";
+    public const string Folder = MapParams.Folder, Ending = MapParams.Ending;
 
     /// <summary>A map's parameter file.</summary>
-    public static string FileOf(string map) => $"{Folder}/{map}{Ending}";
+    public static string FileOf(string map) => MapParams.FileOf(map);
 
     public static MapLightFiles? Of(LightFiles files, string map)
     {

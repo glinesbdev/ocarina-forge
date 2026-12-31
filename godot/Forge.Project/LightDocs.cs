@@ -86,8 +86,16 @@ public sealed class LightDocs(LightFiles game)
             // (a new map that is not to be shared has its files whole in the mod, where the change is made at once)
             if (mod.Dump.NewMapOf(path) is not null && mod.Files.FindIndex(file => file.Path == "romfs/" + path) is >= 0 and var whole)
             {
-                byte[] had = mod.Files[whole].Data;
-                mod.Files[whole] = (mod.Files[whole].Path, BymlWriter.Dump(values, BymlWriter.Version(had), BymlWriter.IsBigEndian(had)));
+                byte[] data = mod.Files[whole].Data;
+                // (another part may have changed the file before, as the one for what is heard in the map: only the light is written into it)
+                if (Byml.Load(data) is not Dictionary<string, object?> all) continue;
+                var had = game.Raw(path)!;
+                foreach (string key in had.Keys.Union(values.Keys).Where(key => !Same(had.GetValueOrDefault(key), values.GetValueOrDefault(key))).ToList())
+                {
+                    if (values.TryGetValue(key, out var value)) all[key] = value;
+                    else all.Remove(key);
+                }
+                mod.Files[whole] = (mod.Files[whole].Path, BymlWriter.Dump(all, BymlWriter.Version(data), BymlWriter.IsBigEndian(data)));
                 continue;
             }
             ops = Beside(mod, path, ops);
