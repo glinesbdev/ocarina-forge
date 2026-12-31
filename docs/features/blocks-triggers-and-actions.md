@@ -65,12 +65,13 @@
   - **play a sound** [a file] [once / again and again / stop it] [volume in percent] [where from]: a file of your own, see [the next entry](#sounds-in-blocks).
   - **show a message** [text] [seconds]: a short line at the top of the screen, up to 200 letters, for 1 to 10 seconds.
     It takes the same holes as a log line.
-  - **take Link to a map** [a map]: to where he starts in it.
+  - **take Link to a map** [a map]: to where he starts in it (seen in the game on 2026-12-30: Kakariko Village, the Lost Woods and Kokiri Forest).
     The rest of the rule goes on at once.
+    The pause menu then has the map of that place, also when Link was never there before (**Preview**: without this the menu showed "???" for Kakariko Village).
 
   Longshot's fake game does not show what a message or a journey does: that they are asked for as Longshot wants is checked, and no more.
   Navi and the message need Longshot v4.2.0.
-- <a id="sounds-in-blocks"></a>**Blocks: sounds** (**Preview**: run in Longshot's fake game, not heard in a game yet).
+- <a id="sounds-in-blocks"></a>**Blocks: sounds** (**Preview**; heard in the game on 2026-12-30).
   Three actions play one, and each takes its name from a list.
   - **play a sound** plays a `.wav`, `.ogg` or `.mp3` file, wherever it is in your project.
     Pick it from the list, or drag it from FileSystem onto the box.
@@ -98,7 +99,7 @@
   **Music has no block**, since Longshot has no call that changes the game's music from a rule.
   What there is: [a map's own music](music-and-sound.md#a-maps-music), [an area with its own](music-and-sound.md#a-zone-with-its-own-music), and a sound of yours that goes again and again, with the game's music under it.
   Code: `Forge.Project/SoundBlocks.cs` and `Blocks.Sounds.cs`.
-- **Blocks: a marker on the map** (**Preview**: run in Longshot's fake game, not in a game yet).
+- **Blocks: a marker on the map** (**Preview**; seen in the game on 2026-12-30, on the pause menu's map and on the minimap).
   **put a marker on the map** [put it / take it away] [a name] [where] with [a picture] [words under it].
   The name is yours: a second rule that puts one of the same name moves it, and one that takes it away names it too.
 
@@ -113,9 +114,10 @@
   The picture is one of the game's own from the list, or a `.png` of your project, dragged onto the box; empty, it is the map's chest.
   A mod can have 16 pictures of its own.
   The words, at most 40 letters, are shown on the map of the pause menu and not on the minimap.
+  The pause menu has a map only of [a place Link has been to](../formats/new-maps.md#visited).
   A marker is not in the save: put it again in a rule for **a save has loaded**, with a [kept flag](flags.md) as its condition.
   Code: `Forge.Project/MapMarkers.cs` and `Blocks.Markers.cs`.
-- **Blocks: a prompt at a button** (**Preview**: run in Longshot's fake game, not in a game yet).
+- **Blocks: a prompt at a button** (**Preview**; seen in the game on 2026-12-30).
   This is the word beside a button, where the game shows Talk and Check.
   - **show a prompt at a button** [show it / hide it] [a word] [at A, B, X or Y]: the word is yours, at most 20 letters, such as `Read`.
   - **When the button of a prompt is pressed** [the word, or empty for any]: once for each press; `{prompt:word}` writes the word.
@@ -201,7 +203,7 @@
   A note on the card says when the rule runs at a time at which there is nothing to hide.
   Hiding everything needs `camera.write`, which Longshot tells the player of as "Can move the camera, pause the game and hide its HUD"; a part needs `ui.hud`.
   Code: `Forge.Project/GameHud.cs` and `Blocks.Hud.cs`.
-- **Blocks: the mod's own items** (**Preview**).
+- **Blocks: the mod's own items** (**Preview**; seen in the game on 2026-12-27 and, the rule for when Link uses one, on 2026-12-30).
   Every box that takes an item lists [those you made](your-own-items.md) first, marked *this mod's*, by a colon and their name (`:MoonDisc`): Link gets an item, how many Link holds of, give, take, and a function's input.
   One the project does not have, or one that cannot be made, is said on the card, and an export leaves that rule out.
   An item whose folder gets another name has it in your rules too.
@@ -226,7 +228,7 @@
   Tick [Kept in the save](flags.md) for the flag in the Flags dock.
   Rules use it like any other flag.
   A rule for its change does not run for what a load brings back.
-- **Blocks: count with a flag** (**Preview**: run in Longshot's fake game, not in a game yet).
+- **Blocks: count with a flag** (**Preview**; seen in the game on 2026-12-30, increased by 1 for each of two wolves, also after a load).
   **change** a flag [to true / to false / to the number / increase by / decrease by].
   An increase counts right also when two actors fall in the same moment: each is counted.
   So "when Enemy_Keese is defeated, increase `Keese_Beaten` by 1" and "when `Keese_Beaten` changes, if it is at least 10" is a hunt, and the flag can be [kept in the save](flags.md).

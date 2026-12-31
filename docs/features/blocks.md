@@ -173,5 +173,6 @@
   **Seen the same evening, in one small adventure made by hand, still marked Preview:** two own enemies of one kind, each with a rule on its defeat; flags kept in the save, set by rules and asked by each other's rules; an own item starts a cutscene; and a moment of that cutscene ends a quest.
   Then, with the lists of actors, a rule that runs once all of some own enemies are defeated.
   The owner says of that run that the new blocks work; a function that takes a list was not named in it, so it is not counted as seen.
+  **Seen in the owner's runs of 2026-12-30, still marked Preview** (nightly-2083): Link uses an item of yours, give one, take Link to a map, a flag's number made more, a sound from where an enemy fell, a sound placed in a map started and stopped and asked for, an actor's own sound, a marker at a trigger area and at a point, with the game's picture and one of the project's, and a prompt at a button and its press.
   The generated code of every block passes Longshot's own `mod check` with the permissions it declares and fails without them (a test with the real builder), and the permission each block declares is checked against the permission the builder's types tag the call with.
   What Forge needs from Longshot, with a PR plan for each, is kept in [longshot-needs.md](../longshot-needs.md).

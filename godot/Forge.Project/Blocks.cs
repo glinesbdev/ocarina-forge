@@ -159,7 +159,7 @@ public static partial class Blocks
         switch (action.Kind)
         {
             case "set-flag" when action.Op is "add" or "sub":
-                return (BlockStatus.Preview, "increase or decrease a flag's number", "Run in Longshot's fake game, not in a game yet. Two rules that change it in the same frame both count.");
+                return (BlockStatus.Preview, "increase or decrease a flag's number", $"{GameBlocks.Seen} By 1, for each of two enemies. Two rules that change it in the same frame both count.");
             case "link" when action.Name == "magic":
                 return (ChangeMagic.Status, ChangeMagic.Title, ChangeMagic.Note);
             case "link" when action is { Name: "hearts", Op: "set" } && zero:
@@ -181,7 +181,7 @@ public static partial class Blocks
             case "link" when action is { Name: "hearts", Op: "sub" }:
                 return (BlockStatus.Proven, "decrease Link's hearts", "Run in a game by the owner (2026-12-04): Link's hearts went down at each hit on a Tektite.");
             case "give-item" when IsOwn(action.Name, out _):
-                return (BlockStatus.Preview, "give Link an item of yours", "Run in Longshot's fake game, which takes its name; not in a game yet.");
+                return (BlockStatus.Preview, "give Link an item of yours", "Seen in a game run (2026-12-27, nightly-1947).");
             case "spawn" when action.Op == "alive":
                 return (BlockStatus.Proven, "make at most a number of actors appear at a time",
                     "Run in a game by the owner (2026-12-04): at most 1 at a time, made again once the last was gone.");

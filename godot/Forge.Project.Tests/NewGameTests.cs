@@ -101,10 +101,12 @@ public sealed class NewGameTests : IDisposable
             import type { FakeGame, Tests } from "longshot/testing";
             const GO = "GO_FLAG";
             const QUEST = "Step_Meet_DekuTree";
+            const VISITED = ["IsVisitLocation.KokiriForest", "IsVisitLocation.Field"];
             const begin = (game: FakeGame, played: number, step = "Step01") => {
               game.setGameDataList({ enums: { [QUEST]: ["NotReady", "Ready", "Step01", "Step02", "Step03", "Complete"] } });
               game.setFlag(QUEST, step, { kind: "enum" });
               game.setFlag(GO, 0, { kind: "bool" });
+              for (const mark of VISITED) if (game.flag(mark) !== 1) game.setFlag(mark, 0, { kind: "bool" });
               game.setFlag("PlayReport_PlaySecond", played, { kind: "int" });
               game.enterMap("KokiriForest_Child", { age: "child" }).setPlayer({ position: { x: 0, y: 0, z: 0 }, life: 12 });
             };
@@ -151,10 +153,13 @@ public sealed class NewGameTests : IDisposable
                 // The event takes him: off, a load, and he is there.
                 game.setFlag(GO, 0, { kind: "bool" }).setState({ mode: "loading" });
                 await game.frames(30);
+                assert.deepEqual(VISITED.map((mark) => game.flag(mark)), [0, 0]);
                 game.enterMap("Field_Child", { age: "child" });
                 await game.frames(400);
                 assert.equal(game.flag(GO), 0);
                 assert.equal(taken(game), 1);
+                // The pause menu has the maps of the forest and of where he starts.
+                assert.deepEqual(VISITED.map((mark) => game.flag(mark)), [1, 1]);
               } },
               "the save the opening ends with still goes there": { fake: true, run: async (game, assert) => {
                 await game.start();
@@ -182,6 +187,7 @@ public sealed class NewGameTests : IDisposable
                 begin(game, 5000);
                 await game.frames(400);
                 assert.equal(game.flag(GO), 0);
+                assert.deepEqual(VISITED.map((mark) => game.flag(mark)), [0, 0]);
                 assert.equal(taken(game), 0);
               } },
             } satisfies Tests;

@@ -20,7 +20,7 @@ public static partial class MapMarkers
     public const int LongestCaption = 40;
 
     public static readonly BlockKind Puts = new(Kind, "put a marker on the map", "layer(name).add({ id, at, icon }) and pageAt(position) of longshot/map; its words are a MapAnchor of longshot/ui", "map.draw, ui.hud with words", BlockStatus.Preview,
-        "Run in Longshot's fake game, not in a game yet. On the map of the pause menu and on the minimap, its words on the pause menu's only. It is not in the save: it is gone when the game is started again, and at the title screen.");
+        $"{GameBlocks.Seen} On the map of the pause menu and on the minimap, its words on the pause menu's only. It is not in the save: it is gone when the game is started again, and at the title screen.");
 
     public static readonly (string Kind, string Words, BlockKind Block)[] ActionKinds = [(Kind, Puts.Title, Puts)];
 

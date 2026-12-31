@@ -26,10 +26,10 @@ public static class ButtonPrompts
     public static readonly (string Op, string Words)[] Ways = [("", "show it"), ("hide", "hide it")];
 
     public static readonly BlockKind Shows = new(Kind, "show a prompt at a button", "showActionPrompt(button, command) of longshot/ui, and pad.intercept() of longshot/input", "ui.hud, input.write", BlockStatus.Preview,
-        "Run in Longshot's fake game, not in a game yet. It is where the game shows Talk and Check, in play only. The button is the prompt's while it is there, so Link does not use what he has on it.");
+        $"{GameBlocks.Seen} It is where the game shows Talk and Check, in play only. The button is the prompt's while it is there, so Link does not use what he has on it.");
 
     public static readonly BlockKind Presses = new(Pressed, "the button of a prompt is pressed", "pad.intercept() of longshot/input, while showActionPrompt() of longshot/ui shows it", "input.write", BlockStatus.Preview,
-        "Run in Longshot's fake game, not in a game yet. Once for each press; the prompt stays until a rule hides it.");
+        $"{GameBlocks.Seen} Once for each press; the prompt stays until a rule hides it.");
 
     public static readonly (string Kind, string Words, BlockKind Block)[] ActionKinds = [(Kind, Shows.Title, Shows)];
 

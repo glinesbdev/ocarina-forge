@@ -8,7 +8,7 @@ public static class OwnItemBlocks
 {
     public static readonly BlockKind Uses = new("own-item-used", "Link uses an item of yours",
         $"items.<name>.used.on(fn) of the mod's {OwnItemEvents.Generated}", "input.write", BlockStatus.Preview,
-        "Run in Longshot's fake game, not in a game yet. For your own items, not the game's: as Link uses one from Quick Select, before one of it is used up. After a load the item "
+        $"{GameBlocks.Seen} For your own items, not the game's: as Link uses one from Quick Select, before one of it is used up. After a load the item "
         + "has to be selected again, and ZL and ZR are the mod's while it is selected.");
 
     public const string Hint = "any item of yours";

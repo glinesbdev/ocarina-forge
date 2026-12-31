@@ -373,17 +373,30 @@ public static partial class Blocks
         if (actions.Contains("travel"))
             help.AddRange(
             [
+                "// The place Link is being taken to.",
+                "let bound = \"\";",
                 "// Takes Link to the place where he starts in a map, as the game loads any map.",
                 "function goTo(map: string) {",
                 "  inPlay(() => {",
+                "    const stay = (why: unknown) => {",
+                "      log.warn(`Link was not taken to ${map}: ${why}`);",
+                "      if (bound === placeOf(map)) bound = \"\";",
+                "    };",
                 "    try {",
-                "      world.travel(map).then((result) => { if (!result.done) log.warn(`Link was not taken to ${map}: ${result.why}`); })",
-                "        .catch((err) => log.warn(`Cannot take Link to ${map}: ${err}`));",
+                "      bound = placeOf(map);",
+                "      world.travel(map).then((result) => { if (!result.done) stay(result.why); }).catch(stay);",
                 "    } catch (err) {",
-                "      log.warn(`Cannot take Link to ${map}: ${err}`);",
+                "      stay(err);",
                 "    }",
                 "  });",
                 "}",
+                "// (the map that loads is the one for his age, whichever was named)",
+                "mapLoaded.on((e) => {",
+                "  if (placeOf(e.map) !== bound) return;",
+                "  bound = \"\";",
+                "  inPlay(() => visited(e.map));",
+                "});",
+                .. VisitMarks.Code,
                 "",
             ]);
         return help;

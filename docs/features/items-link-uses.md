@@ -7,7 +7,7 @@ What Longshot needs for it is [below](#what-it-needs).
 
 - a bomb lifted with both hands, the item putting itself away, and the bomb thrown and going off, or put back with B; a cucco lifted and thrown;
 - a bomb thrown ahead at once, a moment after ZR;
-- an item that does nothing by itself, with a script that takes Link to another map;
+- an item that does nothing by itself, with a rule in Blocks that takes Link to another map;
 - the number of its own in the bag, also after a save, a new start and a load, and none lost by a save with the bomb over his head;
 - two on the ground that gave three each: after a load the one he took stayed away, and the other lay there;
 - nothing taken out with a person or a door right before him, and the bomb out again once he turned away.
@@ -66,7 +66,7 @@ Link does not move his arms for it, and the item stays chosen.
 
 ### A rule in Blocks
 
-**Preview.** Choose **When Link uses an item of yours** in [Blocks](blocks-triggers-and-actions.md) and pick the item, or drag its file onto the box.
+Choose **When Link uses an item of yours** in [Blocks](blocks-triggers-and-actions.md) and pick the item, or drag its file onto the box.
 It runs for all the ways above, just before the thing is made, and cannot keep Link from using the item: that takes a script.
 Another rule can ask how many he has, give some or take some.
 

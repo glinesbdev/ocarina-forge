@@ -12,7 +12,7 @@ public sealed record ActorKey(string Key, string Words, string File);
 public static class SoundBlocks
 {
     static BlockKind Kind(string id, string title, string api, string permission, string note) =>
-        new(id, title, api, permission, BlockStatus.Preview, "Run in Longshot's fake game, not in a game yet. " + note);
+        new(id, title, api, permission, BlockStatus.Preview, $"{GameBlocks.Seen} {note}");
 
     public static readonly BlockKind MapSound = Kind("map-sound", "play or stop a sound placed in a map", $"sounds.play(name) and sounds.stop(name) of the mod's {PlacedSounds.Generated}", "audio",
         "A sound you put in a map with Add sound, by the name of its node, with the volume and distance chosen there. Nothing happens while Link is in another map.");

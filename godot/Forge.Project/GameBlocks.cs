@@ -11,8 +11,12 @@ public static class GameBlocks
     /// <summary>For what the fake game runs and has nothing to show of.</summary>
     const string Unseen = "Longshot's check accepts it and its fake game runs it, but cannot show what comes of it; not run in a game yet.";
 
+    /// <summary>For the blocks of 2026-12-30 that the owner's runs showed. Which of them are Proven is the owner's to say.</summary>
+    public const string Seen = "Seen in a game run (2026-12-30, nightly-2083).";
+
     static BlockKind Kind(string id, string title, string api, string permission, string note = "") =>
-        new(id, title, api, permission, BlockStatus.Preview, note.StartsWith(Unseen, StringComparison.Ordinal) ? note : (FakeOnly + " " + note).TrimEnd());
+        new(id, title, api, permission, BlockStatus.Preview,
+            note.StartsWith(Unseen, StringComparison.Ordinal) || note.StartsWith(Seen, StringComparison.Ordinal) ? note : (FakeOnly + " " + note).TrimEnd());
 
     // ---- triggers ----
 
@@ -71,9 +75,9 @@ public static class GameBlocks
         "audio.load(file), and audio.play(sound), sound.playOn(actor) or sound.playAt(place) of longshot/audio", "audio",
         "A .wav, .ogg or .mp3 file of your project, everywhere or from an actor or a place. The game's own music goes on under it.");
     public static readonly BlockKind ShowMessage = Kind("show-message", "show a message",
-        "notify(text, { seconds }) of longshot/ui", "ui.hud", Unseen + " Needs Longshot v4.2.0. A short line at the top of the screen, not the game's text box.");
+        "notify(text, { seconds }) of longshot/ui", "ui.hud", Seen + " Needs Longshot v4.2.0. A short line at the top of the screen, not the game's text box.");
     public static readonly BlockKind Travel = Kind("travel", "take Link to a map",
-        "world.travel(map) of longshot/world", "state.write", Unseen + " To the place where Link starts in that map. The rest of the rule goes on at once.");
+        "world.travel(map) of longshot/world", "state.write", Seen + " To the place where Link starts in that map. The rest of the rule goes on at once. That the pause menu then has the map of that place was not seen yet.");
 
     public static readonly BlockKind[] Triggers =
         [EntersArea, LeavesArea, AfterSeconds, EverySeconds, TimeReaches, SongIsPlayed, GameGoesTo, GameSaved, SaveLoads, HeartsReach, MagicReaches, RupeesReach, ActorLifted, ActorThrown];

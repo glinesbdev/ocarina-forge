@@ -371,6 +371,18 @@ public sealed class GameBlocksTests : IDisposable
                 await enter(game, "test-field");
                 assert.ok((await enter(game, "gate-field")).includes("there"));
               } },
+              "a journey opens the map of its place": { fake: true, run: async (game, assert) => {
+                await game.start();
+                const marks = ["KokiriForest", "KakarikoVillage"].map((place) => `IsVisitLocation.${place}`);
+                for (const mark of marks) game.setFlag(mark, 0, { kind: "bool" });
+                await enter(game, "far-field");
+                assert.equal(game.flag(marks[0]), 0, "not before he is there");
+                // The rule names the child's map, and the game takes a grown Link to his.
+                await enter(game, "KokiriForest_Adult");
+                assert.equal(game.flag(marks[0]), 1);
+                await enter(game, "KakarikoVillage_Child");
+                assert.equal(game.flag(marks[1]), 0, "a place he came to by himself is the game's");
+              } },
               "seconds of play": { fake: true, run: async (game, assert) => {
                 await game.start();
                 game.setPlayer({ position: { x: 50, y: 0, z: 0 } });

@@ -168,13 +168,13 @@ public static class NewGameScript
     /// <summary>Writes the script when a place is chosen, and keeps one that is there in line: a script that is imported and not there stops the whole mod.</summary>
     public static bool Refresh(string projectDir)
     {
-        bool any;
-        try { any = NewGame.Read(projectDir) is not null; }
+        NewGame? to;
+        try { to = NewGame.Read(projectDir); }
         catch (InvalidDataException) { return false; } // (said by the export)
         string script = Path(projectDir);
         bool there = File.Exists(script);
-        if (!there && !any || ChangedByHand(projectDir)) return false;
-        string code = Compile(projectDir, any);
+        if (!there && to is null || ChangedByHand(projectDir)) return false;
+        string code = Compile(projectDir, to);
         if (there && File.ReadAllText(script) == code) return false;
         OwnTalks.Put(script, code);
         if (!there) ModScripts.AddImported(projectDir, NewGame.Generated);
@@ -182,9 +182,10 @@ public static class NewGameScript
         return true;
     }
 
-    public static string Compile(string projectDir, bool any)
+    public static string Compile(string projectDir, NewGame? to)
     {
-        string body = Code.Replace("\r", "").Replace("GO_FLAG", any ? NewGame.GoFlag(projectDir) : "").Replace("KEPT", NewGame.Key(projectDir));
+        string body = Code.Replace("\r", "").Replace("GO_FLAG", to is null ? "" : NewGame.GoFlag(projectDir)).Replace("START_MAP", to?.Map ?? "")
+            .Replace("KEPT", NewGame.Key(projectDir)).Replace("VISITED\n", string.Join("\n", VisitMarks.Code) + "\n");
         return $"{Marker}\n{Mark}{Blocks.Hash(body)}\n{body}";
     }
 
@@ -200,8 +201,8 @@ public static class NewGameScript
         /** A game with more seconds of play than this is not a new one: the mod came to it later. */
         const NEW = 600;
 
-        /** Where every new game begins. */
-        const FOREST = "KokiriForest_Child";
+        /** Where every new game begins, and where this one starts. */
+        const FOREST = "KokiriForest_Child", START: string = "START_MAP";
         /**
          * The game's first quest, and its steps from before the opening. The opening is two events, with a moment of play between
          * them, and the second sets the next step while its screen is black. A trip before it is over cuts it off: the screen stays black.
@@ -214,7 +215,9 @@ public static class NewGameScript
 
         /** The flag was asked for, that many seconds ago, and has been on. Less than 0: it was not. And the seconds of play in a row. */
         let asked = -1, lit = false, calm = 0;
-        function forget(): void { asked = -1; lit = false; calm = 0; }
+        /** The map Link is in, once its place was looked at. */
+        let looked = "";
+        function forget(): void { asked = -1; lit = false; calm = 0; looked = ""; }
         function over(): boolean {
           const step = flags.has(QUEST) ? flags.enumValue(QUEST) : null;
           return calm >= (step !== null && !BEFORE.includes(step) ? CALM : CALM_WITHOUT);
@@ -224,6 +227,7 @@ public static class NewGameScript
           save.set(KEPT_NAME, "done");
           log.info("A new game: Link is taken to where it starts.");
         }
+        VISITED
         save.loaded.on(forget);
         // (the event turned the flag off as it took him away)
         mapLoaded.on(() => { if (asked >= 0 && flags.get(GO) !== 1) done(); });
@@ -237,6 +241,12 @@ public static class NewGameScript
             const played = flags.has("PlayReport_PlaySecond") ? flags.get("PlayReport_PlaySecond") : 0;
             kept = now.map === FOREST && played < NEW ? "go" : "old";
             save.set(KEPT_NAME, kept);
+          }
+          // (the trip leaves out what plays on Link's first morning in the forest and as he first comes to where he starts)
+          if (kept === "done" && now.map !== looked) {
+            looked = now.map;
+            visited(FOREST);
+            if (now.map === START) visited(START);
           }
           if (kept !== "go" || !flags.has(GO)) return;
           if (flags.get(GO) === 1) { lit = true; asked = Math.max(asked, 0); }
