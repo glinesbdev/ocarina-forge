@@ -29,6 +29,12 @@ public sealed record GroundPickup(string Item, string Gyaml, string? Id = null, 
     string? Table = null, string? Animation = null, string? Gives = null,
     IReadOnlyDictionary<string, object?>? PouchRow = null, string? Model = null, bool Again = false)
 {
+    /// <summary>What its own file says of the bag beside what it gives, for an item of the author's with a number of its own (<see cref="OwnItemUse"/>).</summary>
+    public IReadOnlyDictionary<string, object>? Content { get; init; }
+
+    /// <summary>The name and what is said when Link gets it, for one that gives several at once. Null: those of what it gives.</summary>
+    public (string Name, string GetMessage)? Says { get; init; }
+
     /// <summary>The actor the pickup gives: <see cref="Gives"/>, else the item.</summary>
     public string Pouch => Gives ?? Item;
 
@@ -256,6 +262,9 @@ public static class GroundPickups
             }
         }
         foreach (var (actor, item) in own?.ByActors ?? []) Pickup($"{OwnActors.Folder}/{actor}/{OwnActors.File}", actor, item);
+        // (what lies in a map is kept taken by its placement, not by the drop's switch)
+        foreach (string id in own?.Lying.Values.Distinct() ?? [])
+            if (!used.ContainsKey(OwnItems.Named(id)) && own!.Pickup(OwnItems.Named(id)) is { } lies) used[OwnItems.Named(id)] = lies with { Again = true };
         return [.. used.Values.OfType<GroundPickup>().DistinctBy(pickup => pickup.Item).OrderBy(pickup => pickup.Item,
             StringComparer.Ordinal)];
 
@@ -344,10 +353,12 @@ public static class GroundPickups
             // and the bow's gave nothing (the owner's run, 2026-12-17: the Insert menu's inv_bow stayed 0).
             module.Append($"{(pickup.PouchRow is null ? "actor" : "item")}({{\n  id: \"{pickup.Id}\",\n  from: \"{Template}\",\n")
                 .Append($"  model: modelOf(\"{pickup.Model ?? pickup.Item}\"),\n")
-                .Append($"  components: {{ PouchContent: {{ PouchActor: \"Work/Actor/{pickup.Pouch}.engine__actor__ActorParam.gyml\" }} }}");
+                .Append($"  components: {{ PouchContent: {{ PouchActor: \"Work/Actor/{pickup.Pouch}.engine__actor__ActorParam.gyml\"{string.Concat((pickup.Content ?? new Dictionary<string, object>()).Select(pair => $", {pair.Key}: {Js(pair.Value)}"))} }} }}");
+            if (pickup.Says is { } says)
+                module.Append($",\n  name: {OwnItemExport.Said(says.Name)}").Append(says.GetMessage.Length > 0 ? $", getMessage: {OwnItemExport.Said(says.GetMessage)}" : "");
             // Named in the actor table as what it gives, as the game's pickups are: the fire arrow's row, copied, names
             // the fire arrow, whose text the get scene showed (the owner's run, 2026-12-17).
-            module.Append($",\n  rows: {{ ActorInfo: {{ ActorName: \"{pickup.Pouch}\" }} }}");
+            module.Append($",\n  rows: {{ ActorInfo: {{ ActorName: \"{(pickup.Says is null ? pickup.Pouch : pickup.Gyaml)}\" }} }}");
             if (pickup.PouchRow is not null)
                 module.Append(",\n  pouch: { ").Append(string.Join(", ", pickup.PouchRow
                     .OrderBy(pair => pair.Key, StringComparer.Ordinal)

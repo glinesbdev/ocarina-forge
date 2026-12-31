@@ -140,9 +140,17 @@ public static class OwnItemExport
                 : page ? $"...(ownItemHas({Quote(OwnItemPage.Feature)}) ? {{}} : {{ slot: {{ with: {Quote(from)} }} }})" : $"slot: {{ with: {Quote(from)} }}");
 
             // What says by name what Link gets would still say the game's item.
-            if (facts.GivesItself) Set(components, "PouchContent", "PouchActor", Work(OwnItems.GameName(modId, own)));
+            var use = OwnItemUse.Read(projectDir, own.Id, warnings);
+            var content = use.Content(facts);
+            if (facts.GivesItself)
+                if (content is null) Set(components, "PouchContent", "PouchActor", Work(OwnItems.GameName(modId, own)));
+                else content["PouchActor"] = Work(OwnItems.GameName(modId, own));
+            // (a number of its own: seen in the game said in both places, its file and its row of the bag's table)
+            if (content is not null) fields.Add($"params: {{ PouchContent: {{ {string.Join(", ", content.Select(pair => $"{pair.Key}: {Value(pair.Value)}"))} }} }}");
+            if (OwnItemUse.GradeOf(projectDir, own.Id) is { } grade && LiftableThings.Of(dump, from) is not null) Set(components, "Liftable", "LiftGrade", LiftableThings.Hash(grade));
 
             var pouch = new List<string>();
+            foreach (var (key, value) in use.Row(facts) ?? []) pouch.Add($"{key}: {Value(value)}");
             if (edits.BuyPrice is { } buy) pouch.Add($"BuyingPrice: {buy}");
             if (edits.SellPrice is { } sell) pouch.Add($"SellingPrice: {sell}");
             if (edits.Carry is { } carry)
@@ -236,14 +244,14 @@ sealed class OwnItemPart : IModPart
     {
         var items = OwnItemExport.Usable(mod.Dump, mod.ProjectDir, null);
         if (items.Count == 0) return;
-        string? noPage = OwnItemPage.WhyNot(mod);
+        string? noPage = OwnItemPage.WhyNot(mod), noUse = OwnItemUseScript.WhyNot(mod);
         mod.Manifest = ModOverlay.AddContent(mod.Files, mod.Manifest,
             OwnItemExport.Module(mod.Dump, mod.ProjectDir, mod.Manifest.IdOr(mod.Id), items, mod.Files, mod.Warnings, page: noPage is null));
         mod.Manifest = OwnItemExport.Keep(mod.Manifest, mod.Warnings, [OwnItemExport.Permission], items.Count == 1 ? $"Your item {items.Keys.First()}" : "What Link has of your items");
         if (items.Values.Where(own => !OwnItemFacter.Read(mod.Dump, own.From).Seen).Select(own => own.Id).ToList() is { Count: > 0 } unseen)
             mod.Warnings.Add($"Preview: {string.Join(", ", unseen)}: no item made from the same one of the game's was seen in the game yet.");
         foreach (var own in items.Values)
-            if (OwnItemFacter.Read(mod.Dump, own.From).CannotBeUsed is { } why) mod.Warnings.Add($"{own.Id}: {why}");
+            if (OwnItemFacter.Read(mod.Dump, own.From).CannotBeUsed is { } why && !OwnItemUse.Read(mod.ProjectDir, own.Id).Any) mod.Warnings.Add($"{own.Id}: {why}");
         var bags = items.ToDictionary(item => item.Key, item => (item.Value.From, OwnItemEdits.Read(mod.ProjectDir, item.Key).Bag));
         foreach (var (id, (from, bag)) in bags)
             if (OwnItemFacter.WhenShown(mod.Dump, from, bag) is (var hidden, true)) mod.Warnings.Add($"{id}: {hidden}");
@@ -253,5 +261,6 @@ sealed class OwnItemPart : IModPart
             .Select(item => item.Key).ToList() is { Count: > 0 } alone)
             mod.Warnings.Add($"{string.Join(", ", alone)}: an item with a square of its own is in the game's Quick Select Items, and not on the page of the + menu.");
         OwnItemPage.Add(mod, items, noPage);
+        OwnItemUseScript.Add(mod, items, noUse);
     }
 }

@@ -47,6 +47,31 @@ Longshot's notes say that the box around a thing Link gets waits for ever for a 
 **In the save** an item is kept by its name, in lists made as the game starts.
 A mod's item needs a place in them, which Longshot adds (`content.patch.flagItem`).
 
+### A number of its own
+
+A copy counts by itself with `FixedMaxNum` in its row and in its own `PouchContent`, where `EnableStock` is true, `GetType` is the hash of `Small`, and `MaxNumGameData` and `SmallBagActor` are empty (seen 2026-12-30, nightly-2083).
+With the game's `MaxNumGameData` the bag takes none until Link has the bag that it names.
+Longshot reads ZR for such an item once a script calls `items.registerUsable`, and shows the number `items.setUsableCount` gives, which it forgets at a load.
+
+A pickup made as an `item()` gives the copy when its `ActorInfo` row names it in `ActorName`; without that row the game's own bomb went into the bag (seen 2026-12-30).
+One that gives several says `BundleActor` and `BundleActorNum` in both places and `IsBundle` in its `PouchContent`, as the game's bundle of three arrows does (seen 2026-12-30: one on the ground gave three).
+
+### What Link lifts
+
+What has `LiftableRef` in its actor file can be lifted.
+Its `LiftableParam` has, as murmur3_32 hashes of the words with seed 0:
+
+- `LiftGrade`: `None` (anyone), `Low` (Goron Bracelet; the game's bomb), `Middle` (Silver Gauntlets), `High` (Golden Gauntlets).
+- `PutThrowPossibility`: `PutAndThrow` or `ThrowOnly`.
+  A pot, a rock and grass have the second.
+- `LiftableType`: `Bomb`, `Tsubo`, `Stone` and more, which says how Link holds it.
+
+A mod changes the grade of a thing of its own with `components: { Liftable: { LiftGrade } }` (seen 2026-12-30).
+A script has Link lift one by making it 0.5 m before him and pressing A.
+A bomb is lit as he lifts it.
+While an item of a mod's is chosen Longshot keeps ZL and ZR from the game, so what he holds can be set down with A but not thrown; once another is chosen it can be (seen 2026-12-30).
+A Deku Nut bursts only when the game itself has Link throw it (read from the files and Longshot's calls: none throws one).
+
 ## Shops
 
 **The shopkeeper** has a component `ShopRef`, a file in `Component/ShopParam/`.

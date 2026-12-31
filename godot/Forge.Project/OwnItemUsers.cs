@@ -6,20 +6,22 @@ namespace OcarinaForge.Project;
 
 /// <summary>
 /// What of the project names an own item (<c>:MoonDisc</c>): the maps whose chests and enemies hold it, own actors that drop
-/// it, shops, conversations, quests, screens, blocks and scripts. They go by its folder's name, so they follow when that is renamed and
+/// it, other items that take it out, shops, conversations, quests, screens, blocks and scripts. They go by its folder's name, so they follow when that is renamed and
 /// are said when it is deleted (<see cref="ModFileChanges"/>). Scenes the editor has open, and those in Godot's binary form,
 /// are the add-on's to change.
 /// </summary>
 public static class OwnItemUsers
 {
     /// <summary>The files that name an item, below the project's folder, maps with the rest.</summary>
-    public static List<string> Of(string projectDir, string id) =>
-        [.. Files(projectDir, id).Concat(TextScenes(projectDir, id)).Concat(BinaryScenes(projectDir, id)).Concat(OwnActorPlaces.Names(projectDir, id)).Distinct()];
+    /// <param name="lying">With the maps where it lies on the ground (<see cref="OwnItemGround"/>).</param>
+    public static List<string> Of(string projectDir, string id, bool lying = false) =>
+        [.. Files(projectDir, id).Concat(TextScenes(projectDir, id, lying)).Concat(BinaryScenes(projectDir, id, lying)).Concat(OwnActorPlaces.Names(projectDir, id)).Distinct()];
 
-    /// <summary>The files Forge writes that name one: own actors, shops, conversations, quests. (The blocks have a renaming of their own.)</summary>
+    /// <summary>The files Forge writes that name one: own actors, other items, shops, conversations, quests. (The blocks have a renaming of their own.)</summary>
     static IEnumerable<string> Files(string projectDir, string id)
     {
-        var files = OwnActors.Ids(projectDir).Select(actor => $"{OwnActors.Folder}/{actor}/{OwnActors.File}").ToList();
+        var files = OwnActors.Ids(projectDir).Select(actor => $"{OwnActors.Folder}/{actor}/{OwnActors.File}")
+            .Concat(OwnItems.Ids(projectDir).Select(item => $"{OwnItems.Folder}/{item}/{OwnItems.File}")).ToList();
         foreach (string folder in new[] { Shops.Folder, OwnTalks.Folder, ModFiles.Quests }.Select(folder => $"{ModOverlay.Folder}/{folder}"))
             if (Directory.Exists(Path.Combine(projectDir, folder)))
                 files.AddRange(Directory.EnumerateFiles(Path.Combine(projectDir, folder), "*.json").Select(file => $"{folder}/{Path.GetFileName(file)}").Order(StringComparer.Ordinal));
@@ -27,15 +29,16 @@ public static class OwnItemUsers
     }
 
     /// <summary>The scenes in Godot's text form that hold one, in what a placement was given or in what a screen shows.</summary>
-    public static IEnumerable<string> TextScenes(string projectDir, string id) => OwnActorPlaces.TextScenes(projectDir)
-        .Where(scene => Text(Path.Combine(projectDir, scene)) is var text && (text.Contains(Quoted(id), StringComparison.Ordinal) || GameValues.NamesItem(text, id))).Order(StringComparer.Ordinal);
+    public static IEnumerable<string> TextScenes(string projectDir, string id, bool lying = false) => OwnActorPlaces.TextScenes(projectDir)
+        .Where(scene => Text(Path.Combine(projectDir, scene)) is var text && (text.Contains(Quoted(id), StringComparison.Ordinal) || GameValues.NamesItem(text, id)
+            || lying && text.Contains($"path=\"{OwnItemGround.Scene(id)}\"", StringComparison.Ordinal))).Order(StringComparer.Ordinal);
 
     /// <summary>The scenes in Godot's binary form that do (a map's <c>Actors.scn</c>). Only Godot can change those.</summary>
-    public static IEnumerable<string> BinaryScenes(string projectDir, string id)
+    public static IEnumerable<string> BinaryScenes(string projectDir, string id, bool lying = false)
     {
         // (a text is written with its end)
-        byte[] named = Encoding.UTF8.GetBytes(OwnItems.Named(id) + "\0");
-        return OwnActorPlaces.Binary(projectDir).Where(scene => Unpacked(Path.Combine(projectDir, scene)).AsSpan().IndexOf(named) >= 0).Order(StringComparer.Ordinal);
+        byte[] named = Encoding.UTF8.GetBytes(OwnItems.Named(id) + "\0"), scene = Encoding.UTF8.GetBytes(OwnItemGround.Scene(id) + "\0");
+        return OwnActorPlaces.Binary(projectDir).Where(file => Unpacked(Path.Combine(projectDir, file)) is var held && (held.AsSpan().IndexOf(named) >= 0 || lying && held.AsSpan().IndexOf(scene) >= 0)).Order(StringComparer.Ordinal);
     }
 
     static string Quoted(string id) => $"\"{OwnItems.Named(id)}\"";
@@ -115,7 +118,7 @@ public static class OwnItemUsers
             if (changed.Count > 0) outcome.Done.Add($"{string.Join(", ", changed)} {(changed.Count == 1 ? "follows" : "follow")} the new name.");
             foreach (string problem in problems) outcome.Add(problem, file, was);
             // (the maps the editor has to change itself come after this)
-            if (OwnActorPlaces.Names(projectDir, from) is { Count: > 0 } users)
+            if (OwnActorPlaces.Names(projectDir, from).Concat(OwnItemEvents.Named(projectDir, from)).Distinct().ToList() is { Count: > 0 } users)
                 outcome.Add($"{(users.Count == 1 ? "It is" : "They are")} still named {from} by {string.Join(", ", users)}. Change the name there too, or put it back.", file, was);
             outcome.Done.Add($"To the game {to} is a new item: in a save that has {from}, Link no longer has it.");
         }
@@ -125,7 +128,7 @@ public static class OwnItemUsers
     internal static void Deleted(string projectDir, IReadOnlyList<string> gone, ModFileOutcome outcome)
     {
         foreach (string id in gone.Select(IdOf).OfType<string>().Distinct())
-            if (!OwnItems.Ids(projectDir).Contains(id) && Of(projectDir, id) is { Count: > 0 } users)
+            if (!OwnItems.Ids(projectDir).Contains(id) && Of(projectDir, id).Concat(OwnItemEvents.Named(projectDir, id)).Distinct().ToList() is { Count: > 0 } users)
                 outcome.Add($"{string.Join(", ", users)} still name{(users.Count == 1 ? "s" : "")} it. An export leaves it out there: choose another item.", OwnItems.Shown(id));
     }
 

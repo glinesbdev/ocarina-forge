@@ -24,6 +24,8 @@ internal partial class KeptInspector : EditorInspectorPlugin
     /// <summary>The game's actor a node is of, or that an actor of the author's own is made from.</summary>
     static string Actor(Node node)
     {
+        // (an item of the author's own lies there as a pickup of the game's)
+        if (OwnItemGround.IdOf(node.SceneFilePath) is not null) return GroundPickups.Template;
         if (OwnActors.IdOf(node.SceneFilePath) is not { } own) return node.SceneFilePath.GetFile().GetBaseName();
         try { return OwnActors.Read(ProjectSettings.GlobalizePath("res://"), own).From; }
         catch (InvalidDataException) { return ""; }

@@ -288,7 +288,8 @@ public partial class ActorSettings
     /// <summary>What a placed actor has to do with the author's own: the scene it is of, or the button that makes one of it.</summary>
     void AddOwnPlaced(List<InspectorField> fields)
     {
-        if (OwnActors.IdOf(First.Node.SceneFilePath) is { } id)
+        if (OwnItemGround.IdOf(First.Node.SceneFilePath) is { } item) ItemSettings.AddPlaced(fields, About, Project, item);
+        else if (OwnActors.IdOf(First.Node.SceneFilePath) is { } id)
         {
             if (First.Own is null)
             {

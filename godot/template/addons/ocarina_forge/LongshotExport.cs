@@ -125,7 +125,7 @@ internal static partial class LongshotExport
         }
         // A copy can come from a map that is read later, so match these after every bank is known.
         AddForeignCopies(dump, request, id, known, used, foreign, additions, changes, collision, warnings,
-            props.Props.ToDictionary(prop => OwnProps.Scene(prop.Id), prop => OwnProps.GameName(named, prop.Id)), ownActors, ownPlaced, noContent);
+            props.Props.ToDictionary(prop => OwnProps.Scene(prop.Id), prop => OwnProps.GameName(named, prop.Id)), ownActors, ownPlaced, ownItems, noContent);
         var placed = AddPrefabs(dump, id, prefabs, used, additions, changes, collision, warnings);
         changes.Finish();
         exits.Finish(changes);
@@ -216,7 +216,7 @@ internal static partial class LongshotExport
         var modManifest = ModOverlay.AddAliases(files, overlay.Manifest, mapFiles.Aliases);
         modManifest = ModOverlay.AddContent(files, modManifest, GroundPickups.Module(pickups));
         modManifest = KeptPlacements.Add(files, modManifest, dump, additions,
-            OwnActors.All(projectDir).ToDictionary(actor => OwnActors.GameName(named, actor), actor => actor.From),
+            OwnActors.All(projectDir).Select(actor => KeyValuePair.Create(OwnActors.GameName(named, actor), actor.From)).Concat(ownItems.LyingKinds).ToDictionary(),
             changes.ComesBack, noContent, warnings);
         files.AddRange(props.Files.Where(file => placedProps.Any(prop => file.Path.StartsWith($"{OwnProps.Folder}/{prop.Id}/", StringComparison.Ordinal))));
         modManifest = ModOverlay.AddContent(files, modManifest, OwnProps.Module(placedProps));
@@ -948,7 +948,7 @@ internal static partial class LongshotExport
     static void AddForeignCopies(DumpFolder dump, ProjectRequest request, string modId, List<Original> known,
         HashSet<ulong> used, List<ForeignCopy> copies, Dictionary<string, List<PlacementAddition>> additions,
         MapEdits changes, Collision collision, List<string> warnings, IReadOnlyDictionary<string, string> props,
-        IReadOnlyDictionary<string, OwnActor> ownActors, Dictionary<ulong, OwnActor> ownPlaced, string? noContent)
+        IReadOnlyDictionary<string, OwnActor> ownActors, Dictionary<ulong, OwnActor> ownPlaced, OwnItemDrops ownItems, string? noContent)
     {
         var byHash = known.ToLookup(original => original.Actor.Hash);
         var created = new List<(ForeignCopy Instance, string Gyaml)>();
@@ -963,8 +963,10 @@ internal static partial class LongshotExport
             {
                 if (props.TryGetValue(copy.Scene, out var own)) ownProps.Add((copy, own));
                 else if (OwnActors.IdOf(copy.Scene) is { } made && ownActors.TryGetValue(made, out var from)) created.Add((copy, from.From));
-                else if ((OwnProps.IdOf(copy.Scene) ?? OwnActors.IdOf(copy.Scene)) is { } left)
-                    warnings.Add($"{copy.Path}: your {(OwnProps.IdOf(copy.Scene) is null ? "actor" : "prop")} {left} is not in the mod"
+                // (a pickup of the game's until it gets its own name: OwnItemDrops.Rename)
+                else if (OwnItemGround.IdOf(copy.Scene) is { } lies && ownItems.Has(lies)) created.Add((copy, GroundPickups.Template));
+                else if ((OwnProps.IdOf(copy.Scene) ?? OwnActors.IdOf(copy.Scene) ?? OwnItemGround.IdOf(copy.Scene)) is { } left)
+                    warnings.Add($"{copy.Path}: your {(OwnProps.IdOf(copy.Scene) is not null ? "prop" : OwnActors.IdOf(copy.Scene) is not null ? "actor" : "item")} {left} is not in the mod"
                         + (noContent is null ? ", so it is not placed." : $": {noContent}."));
                 else if (actors.TryGetValue(copy.Scene, out var gyaml)) created.Add((copy, gyaml));
                 else warnings.Add($"{copy.Path}: not an actor from the asset library or a generated map, "
@@ -1015,8 +1017,10 @@ internal static partial class LongshotExport
             if (hash == 0) continue;
             string? own = OwnActors.IdOf(instance.Scene);
             if (own is not null) ownPlaced[hash] = ownActors[own];
+            string? lying = OwnItemGround.IdOf(instance.Scene);
+            if (lying is not null) ownItems.Lying[hash] = lying;
             // (the map, not its file: which of the two it ends up in is known only later, ToDynamicLayer)
-            warnings.Add($"{instance.Path}: added {(own is null ? gyaml : $"your actor {own}")} to {StartTable.MapOf(target)} as a new actor with "
+            warnings.Add($"{instance.Path}: added {(own is not null ? $"your actor {own}" : lying is not null ? $"your item {lying}" : gyaml)} to {StartTable.MapOf(target)} as a new actor with "
                 + (instance.Parameters is { Count: > 0 } ? "your parameters. " : "default settings. ")
                 + (!kinds.ContainsKey(gyaml)
                     ? "No map in the dump places this actor, so it may not work."

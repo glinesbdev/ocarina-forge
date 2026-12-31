@@ -5,7 +5,7 @@ The game's own item stays as it is.
 What Longshot needs for each part is [below](#what-it-needs).
 
 **What was seen in the game** (2026-12-25 to 2026-12-27, Longshot nightly-1947): items made from the boomerang, from the bomb and from the Gerudo's token, with their names, texts, icons and prices; given by a chest, a pot, an enemy of your own, a conversation and a rule in Blocks, and sold in a shop; one sharing the boomerang's square and some with a square of their own; all kept with the save.
-The one from the bomb is only to have: [Link cannot use it](#making-one).
+The one from the bomb was only to have: [what Link does with it](items-link-uses.md) is chosen since.
 One made from the light arrow was sold in a shop; [the arrow's square never showed it](#where-the-bag-shows-it), and that of Din's Fire did.
 [The page of the mod's own](#the-mods-own-page) showed two items, one of them in Link's hand.
 **Preview:** everything else here is not seen in the game yet: items made from any other, another look or pictures, and how many Link can carry.
@@ -27,11 +27,14 @@ The list has only the items one can be made from, and the dialog says why anothe
 - What the game counts for its story.
 - What has no place among Link's items.
 
-What Link uses up can be copied, but **he cannot use the copy**: bombs, Bombchus, Deku Sticks, Deku Nuts, arrows, Magic Beans and the Business Scrub's seeds.
+What Link uses up **cannot be used as it is**: bombs, Bombchus, Deku Sticks, Deku Nuts, arrows, Magic Beans and the Business Scrub's seeds.
 Its button takes out the game's own, and with none of those Link puts it away again at once (seen with a bomb, 2026-12-27).
-He can still find, buy, collect and be asked for it, and the dialog, the Inspector and the export say so.
-What he uses and keeps, such as the boomerang, does not have this limit.
-How many he can carry is said by the game's bag, so it is the same as for the game's; a new bag has a number of its own to change.
+So you choose what happens: [**When Link uses it**](items-link-uses.md) in the Inspector.
+A new item made from a bomb begins with Link taking it out and throwing it, and one made from any other of these with something of yours happening.
+Where nothing is chosen, as in a project from an older Forge, he can still find, buy, collect and be asked for it, and the Inspector and the export say that he cannot use it.
+What he uses and keeps, such as the boomerang, works as the game's.
+How many he can carry is a number of its own once you chose what happens; else the game's bag says it, and it is the same as for the game's.
+A new bag has a number of its own to change.
 
 ## Changing it
 
@@ -41,6 +44,7 @@ Each shows the game's value until you change it, can be undone, and has an arrow
 | Section | Rows |
 | --- | --- |
 | **Item** | **Made from** (cannot be changed), **Name**, **Description**, **When Link gets it**, **Icon** |
+| **When Link uses it** | **What happens**, and what belongs to it: [its own page](items-link-uses.md) |
 | **Link's bag** | **Square**, **Page's name** while it is on [the mod's own page](#the-mods-own-page), **Price in a shop**, **Worth** (what the game's table has as the price Link gets for it), **How many he can carry** for a bag |
 | **Look** | **Looks like**: another of the game's items, with its colours |
 | **Pictures** | A PNG of yours for each colour picture of its model, and **Paint over the game's picture** |
@@ -99,6 +103,7 @@ Forge makes it: there is nothing to place or to draw.
   The button then does what it does with the item yours is made from.
   When the game does not let him hold it, the page says so: a boomerang while he is grown up, or an arrow while he has no such arrow of the game's.
   What Link [cannot use](#making-one), or only has, is shown without **Hold**.
+  So is one that [does something of your choosing](items-link-uses.md): the page says to choose it in Quick Select Items.
 - What he can hold is in Quick Select Items too, as with a square of its own.
 - The page's own words (**Hold**, "In Link's hand", "Link can't hold this now.", "Nothing here yet.") are English in every language of the game.
 
@@ -110,6 +115,7 @@ Your items are in the same lists as the game's, under **Your items**, and are ke
 - **An actor of your own**: **Drops** in its scene's Inspector.
 - **A shop**: [the shopkeeper's goods](shops.md).
 - **A conversation of your own**: [**An item for Link**](your-own-conversations.md).
+- **On the ground in a map**: [drag the scene in its folder into the map](items-link-uses.md#on-the-ground-in-a-map).
 - **A rule in Blocks**: [give, take, "Link gets an item" and "how many Link holds of"](blocks-triggers-and-actions.md).
 
 What drops it drops a pickup that looks like it and gives it, as with [the game's own items](actor-parameters-links-rails.md#what-an-actor-holds).
@@ -121,11 +127,11 @@ A conversation or a rule in Blocks that names it is left out whole.
 ## Rename and delete
 
 Rename the item's folder to rename its id: letters and digits, a letter first, 24 at most.
-The chests, pots, actors, shops, conversations, [screens](your-own-screens.md) and rules in Blocks that name it follow, in open and closed scenes.
-Your scripts are not changed.
+Those that lie in maps, and the chests, pots, actors, shops, conversations, [screens](your-own-screens.md) and rules in Blocks that name it follow, in open and closed scenes.
+Your scripts are not changed, and Forge names those that hear of it.
 Renaming only `item.json` is said, with a button to put it back.
 
-After a delete Forge says what still names the item.
+After a delete Forge says what still names the item, and asks to take those that lie in maps out of them.
 
 A new id is a new item for the game: what Link had of the old one in a save is not there any more.
 
@@ -168,7 +174,7 @@ A single setting that cannot be used is left out with a warning, and the rest st
 }
 ```
 
-Other keys: `sellPrice`, `carry`, `look.model`, and `look.skin` with a picture's file by its texture.
+Other keys: [what Link does with it](items-link-uses.md#files-and-code), `sellPrice`, `carry`, `look.model`, and `look.skin` with a picture's file by its texture.
 `bag` is `page`, `own` or one of the game's items; without it the item shares the square of `from`.
 A new item is made with `page`.
 The page's name is in `items/page.json`, `{ "name": "Odds and ends" }`, which is there only while it is not the mod's.

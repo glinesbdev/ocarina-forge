@@ -70,7 +70,7 @@ internal sealed class PlacedActor
         var source = maps?.PrefabSource(node);
         foreach (string age in Ages) _placements[age] = source ?? maps?.Placement(node, age);
         Gyaml = _placements[Ages[0]]?.Gyaml ?? (node.HasMeta(PrefabPlacer.ActorMeta)
-            ? node.GetMeta(PrefabPlacer.ActorMeta).AsString() : Own?.From ?? node.SceneFilePath.GetFile().GetBaseName());
+            ? node.GetMeta(PrefabPlacer.ActorMeta).AsString() : Own?.From ?? (OwnItemGround.IdOf(node.SceneFilePath) is not null ? GroundPickups.Template : null) ?? node.SceneFilePath.GetFile().GetBaseName());
         (New, About) = Identify(scene);
     }
 

@@ -24,7 +24,7 @@ public static class OwnItems
     /// <summary>The keys of <see cref="File"/> that <see cref="Read"/> knows. A feature may keep more of its own beside them.</summary>
     public const string From = "from", Name = "name";
 
-    static readonly OwnFolders Files = new(Folder, File, "Item", "an item's");
+    public static readonly OwnFolders Files = new(Folder, File, "Item", "an item's");
 
     public static string GameName(string modId, OwnItem item) => OwnFolders.GameName(modId, item.From, item.Id);
 

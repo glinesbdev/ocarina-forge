@@ -128,6 +128,7 @@ internal partial class ModFileMoves : Node
                 var outcome = ModFileChanges.Moved(project, moved, ModFilePanel.Dump(project), open);
                 FollowItems(moved, open);
                 MapLightView.FollowRenamed(moved);
+                OwnItemEvents.Refresh(project);
                 foreach (var (_, to) in moved)
                     if (!outcome.Back.ContainsKey(to)) s_former.Remove("res://" + to);
                 Say(outcome, "Renamed files of your mod");
