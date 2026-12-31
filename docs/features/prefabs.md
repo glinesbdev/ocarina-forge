@@ -14,6 +14,8 @@ Close the editor first.
 In the Game Library's **Buildings**, under **Find buildings**:
 
 1. Choose a map (the open one is chosen to begin with) and **List buildings**.
+   The list has the game's maps, as a recipe is made from the game's files.
+   With [a copy you made](new-maps.md) of one open, the map it is a copy of is chosen.
    It lists the meshes large enough to be a building, those with a building's word in their name first, with their size.
    The first 40 listed get a [picture](#pictures); the search box at the top of the dock narrows both lists by name.
 2. Select one, change its name if you like, and choose **Save**, or double-click it.

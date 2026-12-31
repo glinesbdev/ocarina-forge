@@ -57,6 +57,19 @@ public partial class GameLibraryDock : VBoxContainer
         _buildings!.ChooseNamed(System.IO.Path.GetFileName(file));
     }
 
+    /// <summary>The section, what is searched for and what is chosen in each, for the dock that a Build puts in this one's place (<see cref="Hold"/>).</summary>
+    public string[] Held() => _search is null || _sections is null ? [] : [$"{_sections.CurrentTab}", _search.Text, Maps?.Held ?? "", _actors?.Held ?? "", _buildings?.Held ?? ""];
+
+    /// <summary>Has all of it again. What a section did not read yet is chosen once it is read.</summary>
+    public void Hold(string[] held)
+    {
+        if (_search is null || _sections is null || held is not [var section, var search, var map, var actor, var building]) return;
+        _search.Text = search;
+        (Maps!.Held, _actors!.Held, _buildings!.Held) = (map, actor, building);
+        _sections.CurrentTab = int.TryParse(section, out int tab) ? Math.Clamp(tab, 0, _sections.GetTabCount() - 1) : 0;
+        ShowSection();
+    }
+
     void ShowSection()
     {
         if (_search is null || !IsInsideTree()) return;

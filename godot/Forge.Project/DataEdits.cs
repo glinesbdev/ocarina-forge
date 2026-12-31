@@ -114,10 +114,9 @@ public static class DataEdits
         string folder = Path.Combine(modFolder, Folder);
         if (!Directory.Exists(folder)) return files;
         var targets = new HashSet<string>(StringComparer.Ordinal);
-        foreach (string file in Directory.EnumerateFiles(folder, "*.json", SearchOption.AllDirectories)
-            .Order(StringComparer.Ordinal))
+        foreach (var (name, file) in ModOverlay.Sorted(folder, "*.json"))
         {
-            string path = Path.GetRelativePath(folder, file).Replace('\\', '/')[..^".json".Length];
+            string path = name[..^".json".Length];
             string shown = $"{Folder}/{path}.json";
             if (Find(dump, path) is not { } found)
             {

@@ -145,11 +145,12 @@ public static class FieldLoader
     /// An actor whose model cannot be found has no <see cref="FieldActor.Model"/>.
     /// </summary>
     /// <param name="animations">Also read the models' animations, which a picture of them does not need.</param>
-    public static ImportedField LoadActors(DumpFolder dump, IEnumerable<string> gyamls, bool animations = true)
+    /// <param name="reading">Told before each model is read how many are and how many there are, and once more when all are.</param>
+    public static ImportedField LoadActors(DumpFolder dump, IEnumerable<string> gyamls, bool animations = true, Action<int, int>? reading = null)
     {
         var field = new ImportedField();
         LoadModels(dump, gyamls.Select(gyaml => new ActorPlacement { Gyaml = gyaml, Draw = true }), field,
-            includeAnimations: animations);
+            includeAnimations: animations, reading: reading);
         return field;
     }
 

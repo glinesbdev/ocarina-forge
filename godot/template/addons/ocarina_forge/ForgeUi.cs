@@ -31,7 +31,7 @@ public static class ForgeUi
     public static int Px(float design) => Mathf.RoundToInt(design * Scale);
 
     // Spacing and sizes, in design pixels (see the token table).
-    public const float Gap = 6, Pad = 10, RowGap = 8, CardGap = 12, Radius = 6, FirstColumn = 220, SecondColumn = 420, LabelColumn = 76;
+    public const float Gap = 6, Pad = 10, RowGap = 8, CardGap = 12, Radius = 6, FirstColumn = 200, SecondColumn = 200, LabelColumn = 76;
 
     /// <summary>A colour of the editor theme, or the fallback where the theme (or the editor) is not there.</summary>
     public static Color ThemeColor(string name, Color fallback)
@@ -135,6 +135,15 @@ public static class ForgeUi
 
     /// <summary>An inline error: words in the error colour, hidden when there is nothing to say.</summary>
     public static Label Error() => new ForgeError();
+
+    /// <summary>A row whose controls go on under it where there is no room for them beside each other.</summary>
+    public static HFlowContainer Flow(string name)
+    {
+        var row = new HFlowContainer { Name = name, SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
+        row.AddThemeConstantOverride("h_separation", Px(Gap));
+        row.AddThemeConstantOverride("v_separation", Px(Gap));
+        return row;
+    }
 
     public static ForgeButton Button(ForgeButtonKind kind, string text = "", string icon = "", string tip = "", string name = "") =>
         new(kind, text, icon, tip, name);
@@ -306,7 +315,6 @@ public partial class ForgeBadge : HBoxContainer
 public partial class ForgeCard : PanelContainer
 {
     readonly PanelContainer _head = new() { Name = "Header" };
-    readonly HBoxContainer _headBox = new();
     readonly HBoxContainer _actions = new() { Name = "Actions" };
     readonly Control _divider = ForgeUi.Divider();
     readonly TextureRect _kindIcon = new()
@@ -380,7 +388,9 @@ public partial class ForgeCard : PanelContainer
         var column = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill };
         column.AddThemeConstantOverride("separation", 0);
         _head.MouseFilter = MouseFilterEnum.Pass;
-        _headBox.AddChild(_kindIcon);
+        var named = new HBoxContainer { Name = "Named", SizeFlagsHorizontal = SizeFlags.ExpandFill };
+        named.AddThemeConstantOverride("separation", ForgeUi.Px(ForgeUi.Gap));
+        named.AddChild(_kindIcon);
         if (editable)
         {
             NameEdit = new LineEdit
@@ -390,21 +400,25 @@ public partial class ForgeCard : PanelContainer
                 TooltipText = "The name of this card. Click to rename it.",
             };
             NameEdit.AddThemeFontSizeOverride("font_size", Math.Max(12, ForgeUi.Px(16)));
-            _headBox.AddChild(NameEdit);
+            named.AddChild(NameEdit);
         }
         else
         {
             NameLabel = ForgeUi.Title(name);
             NameLabel.SizeFlagsHorizontal = SizeFlags.ExpandFill;
-            _headBox.AddChild(NameLabel);
+            named.AddChild(NameLabel);
         }
-        _headBox.AddChild(Badge);
         _divider.Visible = false;
-        _headBox.AddChild(_divider);
-        _headBox.AddChild(_actions);
-        _headBox.AddThemeConstantOverride("separation", ForgeUi.Px(ForgeUi.Gap));
+        var tools = new HBoxContainer { Name = "Tools" };
+        tools.AddThemeConstantOverride("separation", ForgeUi.Px(ForgeUi.Gap));
+        tools.AddChild(_divider);
+        tools.AddChild(_actions);
         _actions.AddThemeConstantOverride("separation", ForgeUi.Px(4));
-        _head.AddChild(_headBox);
+        // (where a card can be narrow, its buttons go under its name rather than out of sight)
+        Container line = editable ? ForgeUi.Flow("Line") : new HBoxContainer { Name = "Line" };
+        if (!editable) line.AddThemeConstantOverride("separation", ForgeUi.Px(ForgeUi.Gap));
+        foreach (var part in new Control[] { named, Badge, tools }) line.AddChild(part);
+        _head.AddChild(line);
         column.AddChild(_head);
         var body = _bodyMargin;
         foreach (string side in new[] { "left", "right", "top", "bottom" })
@@ -480,8 +494,17 @@ public partial class ForgeRow : HBoxContainer
     /// <summary>The first column (a dropdown).</summary>
     public HBoxContainer First { get; } = new() { Name = "First" };
 
+    /// <summary>Both columns: side by side, or where there is no room for that, one under the other.</summary>
+    readonly HFlowContainer _fields = ForgeUi.Flow("Fields");
+
     /// <summary>The second column (the free field, wide).</summary>
-    public HBoxContainer Second { get; } = new() { Name = "Second", SizeFlagsHorizontal = SizeFlags.ExpandFill };
+    public HFlowContainer Second { get; } = ForgeUi.Flow("Second");
+
+    /// <summary>What is done with the whole row (duplicate, remove): at the right of its first line, or in a narrow card after its fields.</summary>
+    public HBoxContainer Tools { get; } = new() { Name = "Tools", SizeFlagsVertical = SizeFlags.ShrinkBegin };
+
+    /// <summary>How wide a row is that has room for its tools beside the fields.</summary>
+    const float ToolsBeside = 520;
 
     /// <summary>True when another row follows, so the line is drawn down to it.</summary>
     public bool JoinNext { get; set; }
@@ -499,15 +522,30 @@ public partial class ForgeRow : HBoxContainer
         First.CustomMinimumSize = new Vector2(ForgeUi.Px(ForgeUi.FirstColumn), 0);
         Second.CustomMinimumSize = new Vector2(ForgeUi.Px(ForgeUi.SecondColumn), 0);
         First.AddThemeConstantOverride("separation", ForgeUi.Px(ForgeUi.Gap));
-        Second.AddThemeConstantOverride("separation", ForgeUi.Px(ForgeUi.Gap));
+        First.ChildEnteredTree += child => { if (child is OptionButton choice) choice.SizeFlagsHorizontal = SizeFlags.ExpandFill; };
+        First.SizeFlagsVertical = SizeFlags.ShrinkBegin;
+        Tools.AddThemeConstantOverride("separation", ForgeUi.Px(ForgeUi.Gap));
         AddChild(_icon);
         AddChild(_word);
-        AddChild(First);
-        AddChild(Second);
+        _fields.AddChild(First);
+        _fields.AddChild(Second);
+        // (the icon and the word stay beside the first of two lines)
+        _fields.Resized += () => AtTop(_top ?? (_fields.GetLineCount() > 1 || Second.GetLineCount() > 1 ? First : null));
+        AddChild(_fields);
+        AddChild(Tools);
+        Resized += () => CallDeferred(MethodName.PlaceTools);
         Paint();
     }
 
     public ForgeRole Role => _role;
+
+    void PlaceTools()
+    {
+        Container home = Size.X >= ForgeUi.Px(ToolsBeside) ? this : Second;
+        if (Tools.GetParent() == home) return;
+        Tools.GetParent()?.RemoveChild(Tools);
+        home.AddChild(Tools);
+    }
 
     /// <summary>For a row that can be several lines high: its icon, word and other fields stay beside the first line.</summary>
     /// <param name="like">A field of one line, whose height the first line has.</param>
@@ -515,13 +553,20 @@ public partial class ForgeRow : HBoxContainer
     {
         foreach (var field in First.GetChildren().Concat(Second.GetChildren()).OfType<Control>().Where(field => field is not NameList))
             field.SizeFlagsVertical = SizeFlags.ShrinkBegin;
-        _icon.SizeFlagsVertical = _word.SizeFlagsVertical = SizeFlags.ShrinkBegin;
-        void Match()
-        {
-            _icon.CustomMinimumSize = _icon.CustomMinimumSize with { Y = like.Size.Y };
-            _word.CustomMinimumSize = _word.CustomMinimumSize with { Y = like.Size.Y };
-        }
-        like.Resized += Match;
+        _top = like;
+        AtTop(like);
+        like.Resized += () => AtTop(like);
+    }
+
+    /// <summary>The field whose line the icon and the word stay beside, whatever is under it.</summary>
+    Control? _top;
+
+    void AtTop(Control? like)
+    {
+        _icon.SizeFlagsVertical = like is null ? SizeFlags.ShrinkCenter : SizeFlags.ShrinkBegin;
+        _word.SizeFlagsVertical = like is null ? SizeFlags.Fill : SizeFlags.ShrinkBegin;
+        _icon.CustomMinimumSize = _icon.CustomMinimumSize with { Y = like?.Size.Y ?? ForgeUi.Px(24) };
+        _word.CustomMinimumSize = _word.CustomMinimumSize with { Y = like?.Size.Y ?? 0 };
     }
 
     public override void _Notification(int what)
@@ -571,8 +616,7 @@ public partial class ForgeFooter : PanelContainer
     public ForgeFooter()
     {
         Name = "Footer";
-        var box = new HBoxContainer();
-        box.AddThemeConstantOverride("separation", ForgeUi.Px(ForgeUi.Gap));
+        var box = ForgeUi.Flow("Line");
         box.AddChild(_state);
         box.AddChild(new Control { SizeFlagsHorizontal = SizeFlags.ExpandFill });
         Controls.AddThemeConstantOverride("separation", ForgeUi.Px(ForgeUi.Gap));
@@ -616,8 +660,8 @@ public partial class ForgeFooter : PanelContainer
 /// </summary>
 public partial class ForgePanel : PanelContainer
 {
-    /// <summary>The tools at the right of the title line.</summary>
-    public HBoxContainer Tools { get; } = new() { Name = "Tools" };
+    /// <summary>The title line, with the tools at its right. Those it has no room for are under it.</summary>
+    public HFlowContainer Tools { get; } = ForgeUi.Flow("Tools");
 
     /// <summary>Where the panel's content goes.</summary>
     public VBoxContainer Content { get; } = new() { Name = "Content", SizeFlagsVertical = SizeFlags.ExpandFill };
@@ -629,14 +673,11 @@ public partial class ForgePanel : PanelContainer
         SizeFlagsHorizontal = SizeFlags.ExpandFill;
         SizeFlagsVertical = SizeFlags.ExpandFill;
         _column.AddThemeConstantOverride("separation", ForgeUi.Px(ForgeUi.Gap));
-        var head = new HBoxContainer();
-        head.AddThemeConstantOverride("separation", ForgeUi.Px(ForgeUi.Gap));
         var heading = ForgeUi.Title(title);
         heading.SizeFlagsHorizontal = SizeFlags.ExpandFill;
-        head.AddChild(heading);
-        Tools.AddThemeConstantOverride("separation", ForgeUi.Px(ForgeUi.Gap));
-        head.AddChild(Tools);
-        _column.AddChild(head);
+        Tools.LastWrapAlignment = FlowContainer.LastWrapAlignmentMode.End;
+        Tools.AddChild(heading);
+        _column.AddChild(Tools);
         _column.AddChild(Content);
         AddChild(_column);
         Paint();

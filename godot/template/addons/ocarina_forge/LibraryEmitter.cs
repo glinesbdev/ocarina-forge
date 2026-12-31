@@ -71,8 +71,9 @@ public static partial class ProjectEmitter
         return scenes;
     }
 
+    /// <param name="told">What the import calls these models as it says how far it is, or null to say nothing.</param>
     static LibraryResult WriteLibrary(DumpFolder dump, IReadOnlyList<string> actors, ManifestDocument existing,
-        string projectDir, Dictionary<string, string> textureOwners, string run, bool full = false)
+        string projectDir, Dictionary<string, string> textureOwners, string run, bool full = false, string? told = null)
     {
         var unchanged = new Dictionary<string, ManifestEntry>(StringComparer.Ordinal);
         if (!full)
@@ -92,15 +93,18 @@ public static partial class ProjectEmitter
             if (needed.Count == 0) return new LibraryResult(unchanged, []);
             actors = needed;
         }
-        var field = FieldLoader.LoadActors(dump, actors);
-        AstcTranscode.Apply(field);
+        var field = FieldLoader.LoadActors(dump, actors, reading: Counted(Stage.Reading));
+        AstcTranscode.Apply(field, Counted(Stage.Converting));
+        if (told is not null) Tell(told, Stage.Comparing);
         var job = ProjectPlan.Build(dump, field, existing, projectDir, textureOwners, library: true);
-        var written = WriteModels(job, field, projectDir, run);
+        var written = WriteModels(job, field, projectDir, run, Counted(Stage.Writing));
         var files = ProjectPlan.ToManifest(job);
         DropFailed(files, job, written.FailedTextures);
         foreach (string note in field.Notes) GD.Print($"library {note}");
         var found = job.Models.Select(model => model.Gyaml).ToHashSet(StringComparer.Ordinal);
         foreach (var (path, entry) in unchanged) files.Files[path] = entry;
         return new LibraryResult(files.Files, actors.Where(actor => !found.Contains(actor)).ToList());
+
+        Action<int, int>? Counted(Stage stage) => told is null ? null : (part, parts) => Tell(told, stage, part, parts);
     }
 }

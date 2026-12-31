@@ -91,6 +91,9 @@ public static class ModFileChanges
                         : $"The changes of a shop are named for it, so the shop {was.Name} is as in the game now.";
                 case ModFileKind.Item when now?.Kind != ModFileKind.Item:
                     return $"Forge reads your own items only from {OwnItems.Folder}/<name>/{OwnItems.File}, {OwnTalkUsers.NameRule}, so an export leaves this one out.";
+                // (what becomes of a renamed folder of an actor's, OwnActorFiles says)
+                case ModFileKind.Actor when now?.Kind != ModFileKind.Actor && Path.GetFileName(files.First(file => file.From == was.Path).To) != OwnActors.File:
+                    return $"Forge reads your own actors only from {OwnActors.Folder}/<name>/{OwnActors.File}, so an export leaves this one out, wherever you placed it.";
                 case ModFileKind.Character when now?.Kind != ModFileKind.Character:
                     return $"Forge reads a character's changes only from {mod}{CharacterEdits.Folder}/<actor>{CharacterEdits.Suffix}, so an export leaves these out.";
                 case ModFileKind.Look when now?.Kind != ModFileKind.Look:

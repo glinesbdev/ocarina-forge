@@ -32,7 +32,7 @@ public partial class BlocksPanel : HSplitContainer
     }
 
     /// <summary>
-    /// A load-time change's card: "From the game's start, [actor]'s [property] ([weapon]) [set to] [value]", with the
+    /// A load-time change's card: "From the start, [actor]'s [property] ([weapon]) [set to] [value]", with the
     /// value the game's data gives it now, and the reason when the actor has not got that property.
     /// </summary>
     TuningView BuildTuning(int at)
@@ -53,7 +53,7 @@ public partial class BlocksPanel : HSplitContainer
         view.Panel.AddAction(copy);
         view.Panel.AddAction(delete);
 
-        var from = new ForgeRow(ForgeRole.When, "From the game's start") { JoinNext = true };
+        var from = new ForgeRow(ForgeRole.When, "From the start") { JoinNext = true };
         view.Actor = new LineEdit
         {
             Name = "TuningActor", Text = tuning.Actor, PlaceholderText = "actor's file", SizeFlagsHorizontal = SizeFlags.ExpandFill,

@@ -47,7 +47,8 @@ Under the list are panels that fold, as the outline of methods in the Script edi
 
 Godot's **Build** button puts the code of a plugin in again while the editor is open.
 Forge writes what you typed, takes its docks and tabs down, and puts them up again with the same documents open.
-What a dock had chosen or searched for is empty again.
+The Game Library keeps its section, its search and the chosen map, actor or building, and Flags keeps what its fields say, saved or not.
+The maps ticked under **Add maps**, and ticks of a building that are not saved, are gone: save a building first.
 A Build may write a few red lines to Output about "a custom script" or "variable to bytes".
 Godot tries to keep a copy of controls that Forge then makes anew; nothing is lost.
 

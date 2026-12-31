@@ -111,7 +111,7 @@ Keep its placement metadata.
 Forge finds the original in the banks of the project's generated maps and adds it to the destination's static or dynamic bank, matching the original's kind.
 A copy bound for a static bank goes to the dynamic one when it gets no row in the map's baked collision, that is, when **Copy baked collision** is off or cannot copy it, since the game draws a static piece through its row.
 A map author's notes (KeroJester's, §86) also say one static placement without a row hides the whole static layer; the game did not show that (a blank Market drew its static Well room beside 186 such placements, 2026-12-16; see [formats](../formats/new-maps.md#new-maps)).
-One linked or grouped with the static bank's placements stays, since both ends of a link are in one file, and the export warns that a piece with a model may not show or be solid there.
+One linked or grouped with the static bank's placements stays, since both ends of a link are in one file, and the export names it if the game's own always have a row in the baked collision, since without one it may not show or be solid there.
 The same applies to a copy between the child and adult versions of a map.
 The copy keeps the original's parameters (`Dynamic`).
 The game's links and rails are not copied, and baked collision only with **Copy baked collision** on; the export warns about what an addition goes without.

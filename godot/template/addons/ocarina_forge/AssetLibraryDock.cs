@@ -94,6 +94,15 @@ public partial class AssetLibraryDock : VBoxContainer
     string? Selected => Results.GetSelectedItems() is [var index, ..]
         ? Results.GetItemMetadata(index).AsString() : null;
 
+    string? _again;
+
+    /// <summary>The chosen actor, kept over a Build (<see cref="GameLibraryDock.Hold"/>).</summary>
+    public string Held
+    {
+        get => Selected ?? _again ?? "";
+        set => _again = value.Length > 0 ? value : null;
+    }
+
     static bool Imported(string actor) => Godot.FileAccess.FileExists(ProjectPaths.ModelScene(actor));
 
     bool Unplaced(string actor) => !_placed.ContainsKey(actor);
@@ -148,7 +157,8 @@ public partial class AssetLibraryDock : VBoxContainer
             Count.Text = $"The actors cannot be listed. {ex.Message}";
             return;
         }
-        string? chosen = Selected;
+        string? chosen = Selected ?? _again;
+        _again = null;
         var words = search.Split(' ', StringSplitOptions.RemoveEmptyEntries);
         var matches = _actors.Where(actor => words.All(word => actor.Contains(word, StringComparison.OrdinalIgnoreCase)))
             .ToList();

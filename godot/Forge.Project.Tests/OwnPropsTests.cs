@@ -7,7 +7,7 @@ namespace OcarinaForge.Project.Tests;
 [Trait("Area", "Actors")]
 public sealed class OwnPropsTests : IDisposable
 {
-    const string Box = "v -1 0 -0.5\nv 1 0 -0.5\nv 1 1 -0.5\nv -1 1 -0.5\nv -1 0 0.5\nv 1 0 0.5\nv 1 1 0.5\nv -1 1 0.5\n"
+    internal const string Box = "v -1 0 -0.5\nv 1 0 -0.5\nv 1 1 -0.5\nv -1 1 -0.5\nv -1 0 0.5\nv 1 0 0.5\nv 1 1 0.5\nv -1 1 0.5\n"
         + "f 5 6 7 8\nf 2 1 4 3\nf 1 5 8 4\nf 6 2 3 7\nf 8 7 3 4\nf 1 2 6 5\n";
 
     readonly string _root = Path.Combine(Path.GetTempPath(), "forge-props-" + Guid.NewGuid().ToString("N"));

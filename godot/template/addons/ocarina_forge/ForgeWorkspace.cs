@@ -82,10 +82,12 @@ public partial class ForgeWorkspace : HSplitContainer, IModFileUser
             pages.AddChild(page);
         }
         // (a page that is wider than the tab is scrolled: it does not push Godot's docks out of the window)
-        AddChild(new ScrollContainer
+        var view = new ScrollContainer
         {
             Name = "View", VerticalScrollMode = ScrollContainer.ScrollMode.Disabled, SizeFlagsHorizontal = SizeFlags.ExpandFill,
-        }.WithChild(pages));
+        }.WithChild(pages);
+        AddChild(view);
+        view.Resized += () => _blocks.Fit(view.Size.X);
         // (the pages have made theirs by now)
         left.AddChild(Panel(_finder, _dialog.Finder));
         left.AddChild(Panel(_permissions, _scripts.Permissions));

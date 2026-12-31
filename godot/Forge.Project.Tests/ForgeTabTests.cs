@@ -68,6 +68,8 @@ public sealed class ForgeTabTests : IDisposable
         request.ModsFolder = mods;
         ManifestStore.SaveRequest(Project, request);
         OwnItems.Set(Project, "MoonDisc", OwnItems.From, "Obj_Rupee");
+        // (the library lists an actor with a model, which nothing here reads)
+        File.WriteAllBytes(Directory.CreateDirectory(Path.Combine(_root.Path, "dump", "romfs", "Model")).FullName + $"/{SyntheticTalks.Who}.{SyntheticTalks.Who}.bfres", [0]);
 
         string log = await Run(Build.Replace("MODS", mods.Replace('\\', '/'))
             .Replace("__ACTORS__", MapPaths.ForBanc(SyntheticTalks.Map).Actors).Replace("__BANK__", SyntheticTalks.Map));
@@ -287,6 +289,13 @@ public sealed class ForgeTabTests : IDisposable
         			return node
         	return null
 
+        func actor_list():
+        	return walk(dock("Game Library").find_child("Sections", true, false).get_current_tab_control()).filter(func(node): return node is ItemList)[0]
+
+        func chosen_actor():
+        	var list = actor_list()
+        	return str(list.get_item_metadata(list.get_selected_items()[0])) if list.get_selected_items().size() > 0 else ""
+
         func check(when):
         	var titles = ["OcarinaForge", "Game Library", "Flags"]
         	for title in titles:
@@ -363,7 +372,25 @@ public sealed class ForgeTabTests : IDisposable
         	await choose_document("main.ts")
         	code().insert_text_at_caret("// typed last\n")
         	await choose_document("Fern")
+        	# What the docks have chosen and are searched for, and a flag that is typed and not added yet.
+        	var library = dock("Game Library")
+        	library.find_child("Sections", true, false).current_tab = 1
+        	library.find_child("Search", true, false).text = "npc"
+        	library.find_child("Search", true, false).text_changed.emit("npc")
+        	await wait(20)
+        	var actors = actor_list()
+        	expect("the library lists no actor: " + str(walk(library).filter(func(node): return node is Label or node is ItemList).map(func(node): return str(node.name) + "=" + (node.text if node is Label else str(node.item_count)))), actors.item_count > 0)
+        	if actors.item_count > 0:
+        		actors.select(actors.item_count - 1)
+        	var actor_chosen = chosen_actor()
+        	var flag_name = walk(dock("Flags")).filter(func(node): return node is LineEdit and node.placeholder_text.begins_with("Flag name"))[0]
+        	flag_name.text = "Typed_Flag"
         	await build()
+        	library = dock("Game Library")
+        	expect("the library shows another section", library.find_child("Sections", true, false).current_tab == 1)
+        	expect("the library's search is empty", library.find_child("Search", true, false).text == "npc")
+        	expect("the library lost its actor: %s, not %s" % [chosen_actor(), actor_chosen], actor_chosen != "" and chosen_actor() == actor_chosen)
+        	expect("the flag that was typed is lost", walk(dock("Flags")).any(func(node): return node is LineEdit and node.text == "Typed_Flag"))
         	expect("what was typed is lost", text_of("res://mod/src/main.ts").contains("// typed last"))
         	expect("the Inspector lost its rows: %s %s" % [EditorInterface.get_inspector().get_edited_object(), name_row().text if name_row() else ""], name_row() != null and name_row().text == "Moon before")
         	await check("after")

@@ -144,7 +144,7 @@ public static partial class ProjectEmitter
             if (request.LibraryActors.Count > 0)
             {
                 Tell("Looking at the models from the Game Library.", total, total);
-                var library = WriteLibrary(dump, request.LibraryActors, existing, projectDir, textureOwners, run, full);
+                var library = WriteLibrary(dump, request.LibraryActors, existing, projectDir, textureOwners, run, full, "The Game Library's models");
                 foreach (var (path, entry) in library.Files) manifest.Files[path] = entry;
                 foreach (string actor in library.Missing)
                     GD.PushWarning($"Asset library actor {actor} has no model that can be read in this dump.");
@@ -236,14 +236,15 @@ public static partial class ProjectEmitter
     static ManifestDocument GenerateField(DumpFolder dump, string banc, ManifestDocument existing, string projectDir,
         Dictionary<string, string> textureOwners, MapAreas areas, string run, Reuse? reuse)
     {
+        string whose = ProjectUpdate.Describe(banc);
         var field = FieldLoader.Load(dump, banc, includeAnimations: true, rebakeTerrain: true,
             inProject: reuse is null ? null : gyaml => reuse.Model(gyaml) is not null,
-            reading: (model, models) => Tell(banc, model < models ? Stage.Reading : Stage.Terrain, model, model < models ? models : 0));
-        AstcTranscode.Apply(field, (texture, textures) => Tell(banc, Stage.Converting, texture, textures));
-        Tell(banc, Stage.Comparing);
+            reading: (model, models) => Tell(whose, model < models ? Stage.Reading : Stage.Terrain, model, model < models ? models : 0));
+        AstcTranscode.Apply(field, (texture, textures) => Tell(whose, Stage.Converting, texture, textures));
+        Tell(whose, Stage.Comparing);
         var job = ProjectPlan.Build(dump, field, existing, projectDir, textureOwners, areas: areas, reuse: reuse);
-        var written = WriteModels(job, field, projectDir, run, (part, parts) => Tell(banc, Stage.Writing, part, parts));
-        Tell(banc, Stage.Scenes);
+        var written = WriteModels(job, field, projectDir, run, (part, parts) => Tell(whose, Stage.Writing, part, parts));
+        Tell(whose, Stage.Scenes);
         if (job.Map.Current) GD.Print($"generate map skipped {job.Map.Paths.Scene}");
         else
         {

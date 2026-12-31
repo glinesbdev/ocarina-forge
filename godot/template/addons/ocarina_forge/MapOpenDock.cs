@@ -197,7 +197,7 @@ public partial class MapOpenDock : VBoxContainer, IMapEditor, IFileLoader, ISeri
     {
         if (_list is null || _none is null) return;
         // Keep the choice, and begin with the map being edited.
-        string chosen = Chosen()
+        string chosen = Chosen() ?? _again
             ?? (Engine.IsEditorHint() ? EditorInterface.Singleton.GetEditedSceneRoot()?.SceneFilePath : null) ?? "";
         var words = _search.Split(' ', StringSplitOptions.RemoveEmptyEntries);
         var shown = _maps.Where(map => words.All(word => map.Title.Contains(word, StringComparison.OrdinalIgnoreCase))).ToList();
@@ -218,6 +218,7 @@ public partial class MapOpenDock : VBoxContainer, IMapEditor, IFileLoader, ISeri
             }
         }
         (Item(chosen) ?? (shown.Count > 0 ? Item(shown[0].Scene) : null))?.Select(0);
+        if (_maps.Count > 0) _again = null;
         _none.Text = _maps.Count == 0 ? "The project has no map yet. Add one of the game's below."
             : "No map of the project has this name. The game's others are under Add maps.";
         _none.Visible = shown.Count == 0;
@@ -226,6 +227,20 @@ public partial class MapOpenDock : VBoxContainer, IMapEditor, IFileLoader, ISeri
     /// <summary>The list's line for a map, or null when the list does not show it.</summary>
     TreeItem? Item(string scene) => _list?.GetRoot()?.GetChildren().SelectMany(age => age.GetChildren())
         .FirstOrDefault(item => item.GetMetadata(0).AsString() == scene);
+
+    string? _again;
+
+    /// <summary>The chosen map, kept over a Build (<see cref="GameLibraryDock.Hold"/>).</summary>
+    public string Held
+    {
+        get => Chosen() ?? _again ?? "";
+        set
+        {
+            if (value.Length == 0) return;
+            if (Item(value) is { } item) item.Select(0);
+            else _again = value;
+        }
+    }
 
     string? Chosen() => _list?.GetSelected()?.GetMetadata(0) is { VariantType: Variant.Type.String } scene
         ? scene.AsString() : null;

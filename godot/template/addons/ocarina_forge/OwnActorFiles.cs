@@ -5,26 +5,30 @@ using OcarinaForge.Project;
 namespace OcarinaForge.Generated;
 
 /// <summary>
-/// Keeps the files of the author's own actors (<see cref="OwnActors"/>) right while the editor is open: writes what the
-/// Inspector sets, as steps to undo, and follows their folders in the FileSystem dock. A folder's name is its actor's id, so
-/// a renamed one takes its placements and the rules that name it along, and what still stands for a deleted one is asked about.
+/// Keeps the files of the author's own actors (<see cref="OwnActors"/>) and props (<see cref="OwnProps"/>) right while the
+/// editor is open: writes what the Inspector sets, as steps to undo, and follows their folders in the FileSystem dock. A
+/// folder's name is the id of what is in it, so a renamed one takes its placements and the rules that name it along, and what
+/// still stands for a deleted one is asked about.
 /// </summary>
 [Tool]
 internal partial class OwnActorFiles : Node, ISerializationListener
 {
     const string Group = "ocarina_own_actors";
 
+    /// <summary>What stands in a map as a scene of its own folder.</summary>
+    static readonly OwnFolders[] Kinds = [OwnActors.Files, OwnProps.Files];
+
     readonly ConfirmationDialog _ask = new() { Name = "OwnActorAsk", DialogAutowrap = true };
     readonly Godot.Button _out = new() { Name = "TakeOut", Text = "Take them out" };
-    /// <summary>What each actor is made from, which is still asked for once its folder is gone.</summary>
-    readonly Dictionary<string, string> _from = new(StringComparer.Ordinal);
-    readonly List<string> _gone = [];
-    /// <summary>The folders the FileSystem dock gave these names, which are looked at next.</summary>
+    /// <summary>Those there are, with what an actor is made from, which is still asked for once its folder is gone. A prop is made from nothing.</summary>
+    readonly Dictionary<(OwnFolders Kind, string Id), string> _from = [];
+    readonly List<(OwnFolders Kind, string Id)> _gone = [];
+    /// <summary>The folders the FileSystem dock gave these places, which are looked at next.</summary>
     readonly HashSet<string> _moved = new(StringComparer.Ordinal);
-    /// <summary>The questions still to ask, each a deleted actor (its id) or a folder whose name is no id (and the id for it).</summary>
-    readonly Queue<(string Name, string? Id)> _questions = new();
+    /// <summary>The questions still to ask, each a deleted actor or prop (its id) or a folder whose name is no id (and the id for it).</summary>
+    readonly Queue<(OwnFolders Kind, string Name, string? Id)> _questions = new();
     /// <summary>The folders the author keeps under a name that is no id, which are not asked about again.</summary>
-    readonly HashSet<string> _kept = new(StringComparer.Ordinal);
+    readonly HashSet<(OwnFolders Kind, string Name)> _kept = [];
     bool _waiting, _asking;
 
     static string Project => ProjectSettings.GlobalizePath("res://");
@@ -104,25 +108,28 @@ internal partial class OwnActorFiles : Node, ISerializationListener
 
     void Remember()
     {
-        foreach (var own in OwnActors.All(Project)) _from[own.Id] = own.From;
+        foreach (var own in OwnActors.All(Project)) _from[(OwnActors.Files, own.Id)] = own.From;
+        foreach (string id in OwnProps.Ids(Project)) _from[(OwnProps.Files, id)] = "";
     }
+
+    static string Word(OwnFolders kind) => kind == OwnProps.Files ? "prop" : "actor";
 
     void Removed(string folder)
     {
         folder = folder.TrimEnd('/') + "/";
-        _gone.AddRange(_from.Keys.Where(id => $"res://{OwnActors.Folder}/{id}/".StartsWith(folder, StringComparison.Ordinal) && !_gone.Contains(id)));
+        _gone.AddRange(_from.Keys.Where(own => $"res://{own.Kind.Folder}/{own.Id}/".StartsWith(folder, StringComparison.Ordinal) && !_gone.Contains(own)));
         Later();
     }
 
     void RemovedFile(string file)
     {
-        if (_from.Keys.FirstOrDefault(id => file == $"res://{OwnActors.Folder}/{id}/{OwnActors.File}") is { } id && !_gone.Contains(id)) _gone.Add(id);
+        _gone.AddRange(_from.Keys.Where(own => file == $"res://{own.Kind.Shown(own.Id)}" && !_gone.Contains(own)));
         Later();
     }
 
     void MovedFolder(string from, string to)
     {
-        _moved.Add(to.TrimEnd('/').GetFile());
+        _moved.Add(to.TrimEnd('/'));
         Later();
     }
 
@@ -140,10 +147,14 @@ internal partial class OwnActorFiles : Node, ISerializationListener
         if (!IsInsideTree()) return;
         try
         {
-            foreach (string id in OwnActors.Ids(Project)) Adopt(id);
-            foreach (var item in OwnActorPlaces.Misnamed(Project)) if (!_kept.Contains(item.Folder) && !_questions.Any(asked => asked.Name == item.Folder)) _questions.Enqueue(item);
-            foreach (string id in _gone.ToList())
-                if (!File.Exists(OwnActors.Disk(Project, id, OwnActors.File))) _questions.Enqueue((id, null));
+            foreach (var kind in Kinds)
+            {
+                foreach (string id in kind.Ids(Project)) Adopt(kind, id);
+                foreach (var (folder, id) in OwnActorPlaces.Misnamed(Project, kind))
+                    if (!_kept.Contains((kind, folder)) && !_questions.Any(asked => asked.Kind == kind && asked.Name == folder)) _questions.Enqueue((kind, folder, id));
+            }
+            foreach (var (kind, id) in _gone.ToList())
+                if (!File.Exists(kind.Disk(Project, id, kind.File))) _questions.Enqueue((kind, id, null));
             _gone.Clear();
             _moved.Clear();
             Remember();
@@ -152,32 +163,40 @@ internal partial class OwnActorFiles : Node, ISerializationListener
         Next();
     }
 
-    /// <summary>Gives an actor's scene the name of its folder, once that is renamed or a copy of another, and says what goes along.</summary>
-    void Adopt(string id)
+    /// <summary>Gives a scene the name of its folder, once that is renamed or a copy of another, and says what goes along.</summary>
+    void Adopt(OwnFolders kind, string id)
     {
-        if (OwnActorPlaces.FormerScene(Project, id) is not { } former) return;
-        string was = $"res://{OwnActors.Folder}/{id}/{former}", scene = OwnActors.Scene(id), old = former.GetBaseName();
+        if (OwnActorPlaces.FormerScene(Project, kind, id) is not { } former) return;
+        string folder = $"res://{kind.Folder}/{id}/", was = folder + former, scene = kind.Scene(id), old = former.GetBaseName();
         var open = OpenScenes();
-        int placed = OwnActorPlaces.RenameScene(Project, id, former, open);
-        if (ResourceLoader.HasCached(was)) ResourceLoader.Load(was).TakeOverPath(scene);
-        Moved(was, scene);
+        int placed = OwnActorPlaces.RenameScene(Project, kind, id, former, open);
+        TakeOver(was, scene);
+        // (what open maps show of a prop, which a new picture changes)
+        if (kind.Beside.Length > 0) TakeOver(folder + old + kind.Beside, folder + id + kind.Beside);
         // (Godot saves a placement only of a scene that is there, so these come after it)
         placed += InBinary(was, scene, open);
         placed += InOpen(was, scene);
         // Renamed outside the editor, where nobody changed what names the folder's files. (Nor does the dock in a binary scene.)
-        if (!Directory.Exists(Path.Combine(Project, OwnActors.Folder, old)) && OwnActors.Scene(old) is var first)
-            placed += (_moved.Contains(id) ? ReadAgain(first, scene) : 0)
+        if (!Directory.Exists(Path.Combine(Project, kind.Folder, old)) && kind.Scene(old) is var first)
+            placed += (_moved.Contains(folder.TrimEnd('/')) ? ReadAgain(first, scene) : 0)
                 + OwnActorPlaces.Repoint(Project, first, scene, same: true, open) + InBinary(first, scene, open) + InOpen(first, scene);
-        // (the names of another actor that is still there are its own)
-        bool gone = !OwnActors.Ids(Project).Contains(old), wrong = false;
+        // (the names of another one that is still there are its own)
+        bool gone = !kind.Ids(Project).Contains(old), wrong = false;
         string rules = gone ? OwnActorPlaces.Follow(Project, old, id, out wrong) : "";
         var labels = gone ? OwnScreens.FollowActor(Project, old, id, open).Concat(LabelsInOpen(old, id)).ToList() : [];
         var named = gone ? OwnActorPlaces.Names(Project, old) : [];
-        Toast($"Your actor {old} is now {id}." + (placed > 0 ? $" {Placements(placed)} went with it." : "")
+        Toast((gone ? $"Your {Word(kind)} {old} is now {id}." : $"Your {Word(kind)} {id} is a copy of {old}.") + (placed > 0 ? $" {Placements(placed)} went with it." : "")
             + (rules.Length > 0 ? " " + rules : "") + (labels.Count > 0 ? $" {string.Join(", ", labels)} stay{(labels.Count == 1 ? "s" : "")} over it." : "")
             + (named.Count > 0 ? $" {string.Join(", ", named)} still say{(named.Count == 1 ? "s" : "")} {old}: choose {id} there." : ""),
             wrong || named.Count > 0 ? EditorToaster.Severity.Warning : EditorToaster.Severity.Info);
         Scan();
+    }
+
+    /// <summary>What Godot has open of a file goes along with its new name.</summary>
+    static void TakeOver(string was, string now)
+    {
+        if (ResourceLoader.HasCached(was)) ResourceLoader.Load(was).TakeOverPath(now);
+        Moved(was, now);
     }
 
     /// <summary>The labels over an actor, in the scenes the editor has open (<see cref="OwnScreens.FollowActor"/> does the others).</summary>
@@ -189,7 +208,7 @@ internal partial class OwnActorFiles : Node, ISerializationListener
     });
 
     /// <summary>
-    /// Tells Godot where a scene is now, which it otherwise learns at its next scan: it looks up what a map needs by its UID
+    /// Tells Godot where a file is now, which it otherwise learns at its next scan: it looks up what a map needs by its UID
     /// first, and a map read meanwhile would be without it.
     /// </summary>
     static void Moved(string was, string scene)
@@ -344,7 +363,7 @@ internal partial class OwnActorFiles : Node, ISerializationListener
         if (_asking) return;
         while (_questions.TryPeek(out var next))
         {
-            if (next.Id is null ? AskGone(next.Name) : AskName(next.Name, next.Id)) return;
+            if (next.Id is null ? AskGone(next.Kind, next.Name) : AskName(next.Kind, next.Name, next.Id)) return;
             _questions.Dequeue();
         }
     }
@@ -359,22 +378,22 @@ internal partial class OwnActorFiles : Node, ISerializationListener
     {
         if (!_asking) return;
         _asking = false;
-        if (_questions.TryDequeue(out var asked) && asked.Id is not null) _kept.Add(asked.Name);
+        if (_questions.TryDequeue(out var asked) && asked.Id is not null) _kept.Add((asked.Kind, asked.Name));
         Next();
     }
 
-    bool AskName(string folder, string id)
+    bool AskName(OwnFolders kind, string folder, string id)
     {
-        if (!File.Exists(OwnActors.Disk(Project, folder, OwnActors.File))) return false;
-        Ask("A folder of your own actors", $"{OwnActors.Folder}/{folder} is not in your mod under this name. The folder's name is the actor's id: letters "
+        if (!File.Exists(kind.Disk(Project, folder, kind.File))) return false;
+        Ask($"A folder of your own {Word(kind)}s", $"{kind.Folder}/{folder} is not in your mod under this name. The folder's name is the {Word(kind)}'s id: letters "
             + $"and digits, a letter first, {OwnIds.Longest} at most.", $"Rename it to {id}", "Keep", takeOut: false);
         return true;
     }
 
-    /// <summary>Says what still uses a deleted actor. A map with a placement whose scene is gone does not open, so those need an answer.</summary>
-    bool AskGone(string id)
+    /// <summary>Says what still uses a deleted actor or prop. A map with a placement whose scene is gone does not open, so those need an answer.</summary>
+    bool AskGone(OwnFolders kind, string id)
     {
-        string scene = OwnActors.Scene(id);
+        string scene = kind.Scene(id);
         var places = OwnActorPlaces.Scenes(Project, scene);
         EachBinary(scene, OpenScenes(), (file, root) => places[file["res://".Length..]] = Under(root).Count(node => node.SceneFilePath == scene));
         foreach (var root in EditorInterface.Singleton.GetOpenSceneRoots())
@@ -383,10 +402,10 @@ internal partial class OwnActorFiles : Node, ISerializationListener
         string names = named.Count == 0 ? "" : $"{string.Join(", ", named)} still name{(named.Count == 1 ? "s" : "")} it.";
         if (places.Count == 0)
         {
-            if (names.Length > 0) Toast($"Your actor {id} is gone. {names}", EditorToaster.Severity.Warning);
+            if (names.Length > 0) Toast($"Your {Word(kind)} {id} is gone. {names}", EditorToaster.Severity.Warning);
             return false;
         }
-        string from = _from.GetValueOrDefault(id, "");
+        string from = _from.GetValueOrDefault((kind, id), "");
         bool back = from.Length > 0 && ResourceLoader.Exists(ProjectPaths.ModelScene(from));
         Ask($"{id} is deleted", $"{string.Join(", ", places.Select(place => $"{place.Key} ({Placements(place.Value)})"))} still place{(places.Count == 1 ? "s" : "")} {id}, "
             + $"and a map does not open with a placement of what is gone. {names}\n\n"
@@ -406,43 +425,43 @@ internal partial class OwnActorFiles : Node, ISerializationListener
     void Answered()
     {
         if (!_questions.TryPeek(out var asked)) return;
-        if (asked.Id is { } id) Rename(asked.Name, id);
-        else Give(asked.Name, _out.Visible);
+        if (asked.Id is { } id) Rename(asked.Kind, asked.Name, id);
+        else Give(asked.Kind, asked.Name, _out.Visible);
     }
 
     void TakeOutAsked()
     {
-        if (_questions.TryPeek(out var asked) && asked.Id is null) Give(asked.Name, back: false);
+        if (_questions.TryPeek(out var asked) && asked.Id is null) Give(asked.Kind, asked.Name, back: false);
         _ask.Hide();
     }
 
     /// <summary>Has the placements of a deleted actor stand for what it was made from, or takes them out.</summary>
-    void Give(string id, bool back)
+    void Give(OwnFolders kind, string id, bool back)
     {
-        string scene = OwnActors.Scene(id);
-        string? to = back ? ProjectPaths.ModelScene(_from[id]) : null;
+        string scene = kind.Scene(id), from = _from.GetValueOrDefault((kind, id), "");
+        string? to = back ? ProjectPaths.ModelScene(from) : null;
         try
         {
             var open = OpenScenes();
             int changed = to is null ? OwnActorPlaces.TakeOut(Project, scene, open) : OwnActorPlaces.Repoint(Project, scene, to, same: false, open);
             changed += InBinary(scene, to, open) + InOpen(scene, to);
-            Toast(to is null ? $"Took out {Placements(changed)} of {id}." : $"{Placements(changed)} of {id} {(changed == 1 ? "is" : "are")} {_from[id]} again.", EditorToaster.Severity.Info);
+            Toast(to is null ? $"Took out {Placements(changed)} of {id}." : $"{Placements(changed)} of {id} {(changed == 1 ? "is" : "are")} {from} again.", EditorToaster.Severity.Info);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Toast(ex.Message, EditorToaster.Severity.Error); }
         Scan();
     }
 
-    static void Rename(string folder, string id)
+    static void Rename(OwnFolders kind, string folder, string id)
     {
-        string from = Path.Combine(Project, OwnActors.Folder, folder), to = Path.Combine(Project, OwnActors.Folder, id);
+        string from = Path.Combine(Project, kind.Folder, folder), to = Path.Combine(Project, kind.Folder, id);
         var open = OpenScenes();
         try
         {
             Directory.Move(from, to);
             // Its placements name the folder as it was: they come along with the scene's new name (Adopt), from the scene's old place.
-            if (OwnActorPlaces.FormerScene(Project, id) is { } former)
+            if (OwnActorPlaces.FormerScene(Project, kind, id) is { } former)
             {
-                string was = $"res://{OwnActors.Folder}/{folder}/{former}", now = $"res://{OwnActors.Folder}/{id}/{former}";
+                string was = $"res://{kind.Folder}/{folder}/{former}", now = $"res://{kind.Folder}/{id}/{former}";
                 OwnActorPlaces.Repoint(Project, was, now, same: true, open);
                 Moved(was, now);
                 InBinary(was, now, open);

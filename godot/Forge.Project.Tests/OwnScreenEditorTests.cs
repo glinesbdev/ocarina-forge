@@ -89,9 +89,20 @@ public sealed class OwnScreenEditorTests : IDisposable
         Assert.Contains("its scale, which is not the same across and down: change its size instead", said);
         Assert.Contains("its animation \"enter\", the track Odd:offset_transform_position: the node's offset transform is not enabled", said);
         Assert.Contains("its animation \"enter\", the track Odd:rotation: only a TextureRect with a picture of your own is turned", said);
+        Assert.Contains("its animation \"enter\", its loop: the game plays it once, and what it moves stays as the last key has it", said);
         Assert.Contains("its animation \"wobble\": only \"enter\" and \"exit\" are played", said);
         Assert.Contains("\"Tick\" is not in the game, with all that is in it: Forge carries no CheckBox over", said);
         Assert.Contains("\"Taken\" is in the game without its picture: it was taken from your game", said);
+
+        // A project that an older Forge made has its Main.cs still, which exports before the window is ready for more.
+        string main = Path.Combine(Project, "Main.cs"), newer = File.ReadAllText(main);
+        File.WriteAllText(main, newer.Replace("Callable.From(() => ExportLongshot(output, args)).CallDeferred();", "ExportLongshot(output, args);"));
+        Assert.NotEqual(newer, File.ReadAllText(main));
+        Assert.True(GodotRun.Build(dump, Project, [SyntheticItems.Bank], log.Enqueue) == 0, string.Join(Environment.NewLine, log));
+        File.Delete(OwnScreens.Path(Project));
+        said = await GodotRun.Passes(Project, "--", "--export-longshot", Path.Combine(_folder.Path, "older", "mods"), "--mod-id", "local/screens");
+        Assert.DoesNotContain("could not be laid out", said);
+        Assert.Equal(kept, File.ReadAllText(OwnScreens.Path(Project)));
 
         // Longshot has every button where Godot has it. (What a text needs is not the same in both, so the buttons are as large as the scene says.)
         if (Environment.GetEnvironmentVariable("LONGSHOT_BUILDER") is not { Length: > 0 }) return;
@@ -530,6 +541,7 @@ public sealed class OwnScreenEditorTests : IDisposable
         		comes.track_set_path(turning, "%s:%s" % [name, "offset_transform_rotation" if name == "Turns" else "rotation"])
         		comes.track_insert_key(turning, 0.1, 0.0)
         		comes.track_insert_key(turning, 0.6, PI / 4)
+        	comes.loop_mode = Animation.LOOP_LINEAR
         	library.add_animation("enter", comes)
         	for item in ["exit", "wobble"]:
         		var animation = Animation.new()

@@ -14,6 +14,7 @@ public partial class OcarinaPlugin : ISerializationListener
     // (Godot carries these over: simple values and its own objects)
     bool _rebuilt, _stopped;
     string _dockShown = "";
+    string[] _libraryHeld = [], _flagsHeld = [];
     GodotObject? _inspected;
 
     public void OnBeforeSerialize()

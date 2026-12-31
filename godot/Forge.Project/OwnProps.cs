@@ -36,9 +36,12 @@ public static class OwnProps
 
     static readonly JsonSerializerOptions Indented = new() { WriteIndented = true, Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
 
+    /// <summary>Their folders. The mesh makes one a prop: without <see cref="File"/> it is solid wood.</summary>
+    public static readonly OwnFolders Files = new(Folder, MeshFile, "Prop", "a prop's", ".mesh.res");
+
     public static bool ValidId(string id) => OwnIds.Valid(id);
 
-    public static string Scene(string id) => $"res://{Folder}/{id}/{id}.tscn";
+    public static string Scene(string id) => Files.Scene(id);
 
     /// <summary>The prop a scene is of, or null.</summary>
     public static string? IdOf(string scene)
@@ -50,22 +53,15 @@ public static class OwnProps
     /// <summary>The actor's name in the game, as Longshot names what a mod adds.</summary>
     public static string GameName(string modId, string id) => $"Obj_{GroundPickups.Word(modId)}_{id}";
 
-    public static string Disk(string projectDir, string id, string file) => Path.Combine(projectDir, Folder, id, file);
+    public static string Disk(string projectDir, string id, string file) => Files.Disk(projectDir, id, file);
 
     static string Picture(string slot) => slot + ".png";
 
     /// <summary>The project's props, by their ids: the folders with a mesh.</summary>
-    public static List<string> Ids(string projectDir)
-    {
-        string folder = Path.Combine(projectDir, Folder);
-        if (!Directory.Exists(folder)) return [];
-        return Directory.EnumerateDirectories(folder).Select(Path.GetFileName).OfType<string>()
-            .Where(id => ValidId(id) && System.IO.File.Exists(Disk(projectDir, id, MeshFile))).Order(StringComparer.Ordinal).ToList();
-    }
+    public static List<string> Ids(string projectDir) => Files.Ids(projectDir);
 
     /// <summary>An id made of a name (<c>picnic table</c>: <c>PicnicTable</c>) that no prop of the project has yet.</summary>
-    public static string NewId(string projectDir, string name) =>
-        OwnIds.New(name, "Prop", id => Directory.Exists(Path.Combine(projectDir, Folder, id)));
+    public static string NewId(string projectDir, string name) => Files.NewId(projectDir, name);
 
     public static OwnProp Read(string projectDir, string id)
     {
@@ -166,6 +162,8 @@ public static class OwnProps
     {
         var files = new List<(string Path, byte[] Data)>();
         var props = new List<OwnProp>();
+        foreach (var (folder, id) in OwnActorPlaces.Misnamed(projectDir, Files))
+            warnings.Add($"Your prop in {Folder}/{folder} is left out: a folder's name is its prop's id, of letters and digits with a letter first, {OwnIds.Longest} at most. Rename it, to {id} for example.");
         foreach (string id in Ids(projectDir))
         {
             try

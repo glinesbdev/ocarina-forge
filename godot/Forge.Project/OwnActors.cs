@@ -21,9 +21,9 @@ public static class OwnActors
     /// <summary>The keys of <see cref="File"/> that <see cref="Read"/> knows. A feature may keep more of its own beside them.</summary>
     public const string From = "from", Name = "name", Talk = "talk";
 
-    static readonly OwnFolders Files = new(Folder, File, "Actor", "an actor's");
+    public static readonly OwnFolders Files = new(Folder, File, "Actor", "an actor's");
 
-    public static string Scene(string id) => $"res://{Folder}/{id}/{id}.tscn";
+    public static string Scene(string id) => Files.Scene(id);
 
     /// <summary>The actor a scene is of, or null.</summary>
     public static string? IdOf(string scene)

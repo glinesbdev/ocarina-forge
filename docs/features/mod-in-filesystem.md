@@ -64,10 +64,12 @@ Choose **Keep** to leave it so: the Inspector then goes on saying what is wrong,
   Another name of the game's makes it that one's changes.
   A name the game does not have is said, and an export leaves the file out.
   A look's pictures are in the folder `looks/<actor>/`, which you rename too.
+- **A cutscene's scene** (`cutscenes/<name>.tscn`) can have any name in that folder: the cutscene goes on with it, under the name you gave it in the Cutscenes tab.
 - **A conversation of your own** can have any name of letters and digits that begins with a letter, directly in `mod/talks`.
   Your blocks and the characters that say it follow, and a script that still asks for the old name is said.
   Its "first time" comes again under a new name.
 - **An actor of your own** is renamed by [its folder](your-own-actors.md#in-filesystem), not by its `actor.json`.
+- **A prop of your own** is renamed by [its folder](assets-and-props.md#your-own-props) too.
 - **An item of your own** is renamed by [its folder](your-own-items.md#rename-and-delete) in `items/` too, not by its `item.json`.
 - **A quest of your own** can have any name of letters and digits that begins with a letter, directly in `mod/quests`.
 - **A screen of your own** has [the name of its scene](your-own-screens.md#rename-and-delete), directly in `ui/`: letters, digits, spaces and `_`, a letter first.

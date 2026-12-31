@@ -371,6 +371,30 @@ public partial class CutscenesWorkspace : HSplitContainer, IModFileUser
         });
     }
 
+    /// <summary>A cutscene goes on with its scene under another name. Its own name, which blocks and scripts say, stays.</summary>
+    void IModFileUser.ModFileMoved(string from, string to)
+    {
+        if (!from.StartsWith(CutsceneScene.Folder, StringComparison.Ordinal) || !File.Exists(Cutscenes.Path(ProjectSettings.GlobalizePath("res://")))) return;
+        Flush();
+        Try(() =>
+        {
+            Load();
+            if (!_all.Any(scene => scene.Timeline?.Scene == from)) return;
+            List<Cutscene> Follow(List<Cutscene> scenes) => [.. scenes.Select(scene => scene.Timeline is { } timeline && timeline.Scene == from
+                ? scene with { Timeline = timeline with { Scene = to } } : scene)];
+            _all = Follow(_all);
+            foreach (var steps in new[] { _done, _undone })
+                for (int i = 0; i < steps.Count; i++) steps[i] = Follow(steps[i]);
+            if (_latest.Remove(from, out var latest)) _latest[to] = latest with { Scene = to };
+            if (_kept is { } kept && kept.Scene == from) _kept = (to, kept.Version);
+            // (what another program changed in it is read first: it is no longer newer than the list once that is written)
+            if (!ReadChanged()) Save();
+            Rebuild();
+            if (!to.StartsWith(CutsceneScene.Folder, StringComparison.Ordinal))
+                EditorInterface.Singleton.GetEditorToaster().PushToast($"{to["res://".Length..]} is no longer in cutscenes/, so what you change in it does not reach the mod. Move it back.", EditorToaster.Severity.Warning);
+        });
+    }
+
     /// <summary>The mod is about to be exported, perhaps before this tab was ever shown.</summary>
     public void CatchUp() => Try(() =>
     {
