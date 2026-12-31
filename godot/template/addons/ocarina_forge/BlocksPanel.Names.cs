@@ -57,9 +57,12 @@ public partial class BlocksPanel : HSplitContainer
         .. Fighters(),
     ];
 
-    /// <summary>Makes a box a searchable list of the items: the author's own, then the game's.</summary>
-    void AttachItems(LineEdit box, Action commit, Func<IEnumerable<(string Name, string Note, bool Dim)>>? first = null) =>
+    /// <summary>Makes a box a searchable list of the items: the author's own, then the game's. The file of one of the author's can be dragged onto it too.</summary>
+    void AttachItems(LineEdit box, Action commit, Func<IEnumerable<(string Name, string Note, bool Dim)>>? first = null)
+    {
         FlagSuggest.AttachNames(box, "ItemList", () => (first?.Invoke() ?? []).Concat(ItemNames()), () => Try(commit));
+        TakesFile(box, ItemOf, () => Try(commit));
+    }
 
     /// <summary>
     /// An item name the dump has no item for: the game compares the name exactly, so such a rule never runs and such a

@@ -72,7 +72,7 @@ public sealed class GameBlocksTests : IDisposable
         Assert.Contains("from 0.1", Action(Wait("0")));
         Assert.Contains("comes after the wait", Only(When("saved", "", Say("x"), Wait("2"))));
         Assert.Contains("Navi's lines", Action(new BlockAction("navi", Name: "hey")));
-        Assert.Contains(".wav or .ogg", Action(new BlockAction("sound", Name: "../a.ogg")));
+        Assert.Contains(".wav, .ogg or .mp3", Action(new BlockAction("sound", Name: "../a.ogg")));
         Assert.Contains("from 0 to 200", Action(new BlockAction("sound", Name: "a.ogg", Number: "300")));
         Assert.Contains("says", Action(new BlockAction("message")));
         Assert.Contains("from 1 to 10", Action(new BlockAction("message", "a", Number: "20")));
@@ -221,8 +221,8 @@ public sealed class GameBlocksTests : IDisposable
         Blocks.Refresh(Project);
         Assert.Equal(old, File.ReadAllText(file));
         Blocks.Save(Project, kept.Rows, kept.AllRules, kept.AllTunings);
-        Assert.Equal(11, Blocks.Format);
-        Assert.Contains("11", File.ReadAllText(file).Split('\n')[1]);
+        Assert.Equal(12, Blocks.Format);
+        Assert.Contains("12", File.ReadAllText(file).Split('\n')[1]);
     }
 
     [Fact]
@@ -370,6 +370,18 @@ public sealed class GameBlocksTests : IDisposable
                 game.setPlayer({ position: { x: 0, y: 1, z: 0 } });
                 await enter(game, "test-field");
                 assert.ok((await enter(game, "gate-field")).includes("there"));
+              } },
+              "a journey opens the map of its place": { fake: true, run: async (game, assert) => {
+                await game.start();
+                const marks = ["KokiriForest", "KakarikoVillage"].map((place) => `IsVisitLocation.${place}`);
+                for (const mark of marks) game.setFlag(mark, 0, { kind: "bool" });
+                await enter(game, "far-field");
+                assert.equal(game.flag(marks[0]), 0, "not before he is there");
+                // The rule names the child's map, and the game takes a grown Link to his.
+                await enter(game, "KokiriForest_Adult");
+                assert.equal(game.flag(marks[0]), 1);
+                await enter(game, "KakarikoVillage_Child");
+                assert.equal(game.flag(marks[1]), 0, "a place he came to by himself is the game's");
               } },
               "seconds of play": { fake: true, run: async (game, assert) => {
                 await game.start();

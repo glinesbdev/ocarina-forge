@@ -933,7 +933,7 @@ public static class ScreenScript
         var hiding = new List<string>();
         for (int i = 0; i < screens.Count; i++)
         {
-            var writer = new Writer(screens[i], i + 1, used, project.Items, item => CarryLimits.Has(made.GetValueOrDefault(item, item)));
+            var writer = new Writer(screens[i], i + 1, used, project.Items, item => project.OwnMost?.Value.ContainsKey(item) == true || CarryLimits.Has(made.GetValueOrDefault(item, item)));
             parts.Append(writer.Code());
             if (screens[i].InPlaceOf is { Count: > 0 } hidden)
                 hiding.Add($"  {{ parts: [{string.Join(", ", hidden.Select(Quote))}], there: () => {writer.There()} }},\n");
@@ -1026,7 +1026,7 @@ public static class ScreenScript
             if (used.Totals.Count > 0) code.Append("  for (const item of Object.keys(most)) most[item] = mostOf(item);\n");
             code.Append("});\n\n");
         }
-        if (totals) code.Append(string.Join('\n', CarryLimits.Code(made))).Append('\n');
+        if (totals) code.Append(string.Join('\n', CarryLimits.Code(made, project.OwnMost?.Value))).Append('\n');
         if (prompts) code.Append("/** The game's own icons of the buttons, where this Longshot can show them. */\nconst ownIcons = has(\"ui.buttonPrompt.gameIcon\") ? { gameIcon: true } : {};\n\n");
         if (used.Doing) code.Append(string.Join('\n', GameDoing.Code(project.Plays))).Append('\n');
         if (hides.Count > 0) code.Append(string.Join('\n', GameHud.Code(hides))).Append('\n');

@@ -59,6 +59,9 @@ public static partial class Blocks
             case "item":
                 if (ListProblem(arg, ActorName.IsMatch, "An item's name has letters, digits and _ only, such as Item_Bomb (or leave it empty for any item).") is { } noItem) problems.Add(noItem);
                 break;
+            case "item-used":
+                if (ListProblem(arg, name => IsOwn(name, out _) && ActorName.IsMatch(name), "Name an item of your own, such as :StarBomb: pick one from the list (or leave it empty for any item of yours).") is { } notOwn) problems.Add(notOwn);
+                break;
             case "equipment":
                 if (IsOwn(arg, out _)) problems.Add(char.ToUpperInvariant(NoOwnWorn[0]) + NoOwnWorn[1..]);
                 else if (arg.Length > 0 && !TypeName.IsMatch(arg)) problems.Add("What he puts on has letters, digits and _ only, such as Weapon_Shield_Hylian (or leave it empty for any change).");
@@ -83,6 +86,9 @@ public static partial class Blocks
                 break;
             case "quest":
                 if (QuestProblem(row.When) is { } lacks) problems.Add(char.ToUpperInvariant(lacks[0]) + lacks[1..]);
+                break;
+            case ButtonPrompts.Pressed:
+                if (arg.Length > 0 && ButtonPrompts.WordProblem(arg) is { } noWord) problems.Add(char.ToUpperInvariant(noWord[0]) + noWord[1..]);
                 break;
             case "screen-button":
                 if (arg.Length > 0 && ScreenNameProblem(arg) is { } unlike) problems.Add($"{char.ToUpperInvariant(unlike[0])}{unlike[1..].TrimEnd('.')} (or leave it empty for any screen).");
@@ -127,6 +133,7 @@ public static partial class Blocks
             {
                 foreach (string hole in GameValues.NamesIn(action.Text).Where(hole => !Knows(row.When.Kind, hole) && FindInput(row, hole) is null))
                     problems.Add((label.Length == 0 ? "" : label + ": ") + $"{{{hole}}} is not known here: use {KnownWords(row)}.");
+                if (OwnItemHoleProblem(action.Text) is { } colon) Say(colon);
             }
             switch (action.Kind)
             {
@@ -136,12 +143,14 @@ public static partial class Blocks
                     break;
                 case "wait" or "navi" or "sound" or "message" or "travel":
                     CheckHoles(action);
-                    foreach (string text in MoreProblems(action, last: i == row.Then.Count - 1)) Say(text);
+                    foreach (string text in MoreProblems(action, row.When.Kind, last: i == row.Then.Count - 1)) Say(text);
                     break;
                 case "set-flag":
                     if (action.Name.Trim().Length == 0) Say($"name the flag to set.");
                     else if (!FlagHooks.ValidFlag(action.Name.Trim())) Say($"a flag's name has letters, digits, _ and . only.");
-                    if (!ValidWhole(action.Number, int.MinValue, int.MaxValue, out _)) Say($"the value is a whole number (1 turns a switch on, 0 off).");
+                    if (action.Op is "add" or "sub") { if (!ValidWhole(action.Number, 1, int.MaxValue, out _)) Say("how much is a whole number of 1 or more."); }
+                    else if (action.Op.Length > 0) Say("choose how the flag changes.");
+                    else if (!ValidWhole(action.Number, int.MinValue, int.MaxValue, out _)) Say($"the value is a whole number (1 turns a switch on, 0 off).");
                     break;
                 case "give-item" or "take-item":
                     if (!ActorName.IsMatch(action.Name.Trim())) Say($"name the item, such as Item_Bomb (letters, digits and _).");
@@ -217,6 +226,15 @@ public static partial class Blocks
                     break;
                 case "hud":
                     foreach (string text in HudProblems(action)) Say(text);
+                    break;
+                case "map-sound" or "actor-sound":
+                    foreach (string text in SoundProblems(action, row.When.Kind)) Say(text);
+                    break;
+                case ButtonPrompts.Kind:
+                    foreach (string text in PromptProblems(action)) Say(text);
+                    break;
+                case MapMarkers.Kind:
+                    foreach (string text in MarkerProblems(action, row.When.Kind)) Say(text);
                     break;
                 case "world":
                     if (BlockProperties.World(action.Name) is not { } state) Say("choose the world's state.");
@@ -322,6 +340,9 @@ public static partial class Blocks
                 return problems;
             case "hud":
                 if (HudNameProblem(arg) is { } unhidden) problems.Add(unhidden);
+                return problems;
+            case "map-sound":
+                if (MapSoundProblem(arg) is { } unheard) problems.Add(unheard);
                 return problems;
             case "area":
                 if (!TriggerAreas.IsName(value)) problems.Add("name the trigger area: pick one from the list.");

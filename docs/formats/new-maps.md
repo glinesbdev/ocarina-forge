@@ -89,7 +89,7 @@ Which of the entry's file and its table row the game reads is not known; Forge w
 Where the game says Link is comes from three things, none of them `AreaIndex`:
 
 - **Places** are the 36 rows of `RSDB/Location.Product.111.rstbl.byml.zs`, keyed `Work/Location/<place>.game__location__Location.gyml`; no pack holds such a file, the row is all there is.
-  A row has at most `Category` and `DisplayType` (the hash of `Dungeon` on 13), `IsShowLocationUIFirstTimeInDemo` (33 rows; not Mirage Desert, Inside Ganondorf's Castle, the Hall of Fallen Foes) and `HasDisplayTypeForAdult` (the Market).
+  A row has at most `Category` and `DisplayType` (the hash of `Dungeon` on 13), `IsShowLocationUIFirstTimeInDemo` (33 rows; not Mirage Desert, Inside Ganondorf's Castle, the Lost Woods) and `HasDisplayTypeForAdult` (the Market).
   A place's name is the label `<place>` of `LocationMsg/Location.msbt` ("Market" is "Hyrule Castle Town").
 - **Area zones** are `LocationArea` placements in a map, each with `Dynamic/Location` (the place's name, `Market`), a box (`Scale`; no body in the collision file: the sensor comes from the actor's own pack) and sometimes a `Presence` (the Market's appears only once `HavePlayedEvent.Dm_HrlCastle_0005` is set).
   The map's entry of `Banc/BancBasedResource/LocationArea.byml.zs` lists them again (`LocationName` the row path, `PointDataList` their ids).
@@ -104,6 +104,13 @@ Where the game says Link is comes from three things, none of them `AreaIndex`:
   **Seen (owner, 2026-12-17, run 6, bridge watching):** with a row of no settings (`{ "__RowId": ... }`, a `rows` `add` with `value`), the zone `ZzForgeTown` (centre (-34.9, 100, 40), `Scale` 200 x 200 x 20) showed the card "Forge Town" when the player walked from the start point at z 61 to z 57: so a zone's `Scale` looks like half its size, as Phive boxes are.
   And with Forge's export (run 9): the zone, without its `Presence`, at the start point (scale 1176 x 8 x 402) showed the card on arriving, the player standing still: a card shows on arriving inside a zone too.
   The runs without a card were a row with `IsShowLocationUIFirstTimeInDemo` (runs 1 to 5) and the Market zone's `Presence` on a save that had not played `Dm_HrlCastle_0005` (run 8).
+  <a id="visited"></a>**The pause menu has a map of a place only once its mark is on** (owner, 2026-12-30, nightly-2083): with `IsVisitLocation.KokiriForest` set by a mod and nothing else of Link's first morning played, the forest's map was there, with the mod's marker on it.
+  Kakariko Village, where a mod's trip had taken Link, was "???" in the same game, its mark being off.
+  A new game that starts elsewhere, `world.travel` and Longshot's own teleport all leave out the scene that sets it.
+  With the mark set by Forge as a trip ended there, the village's map was there too, with the mod's marker on it (round 7).
+  The three places without `IsShowLocationUIFirstTimeInDemo` have no such scene, and their mark comes with the card of their zone: a save made after trips to the Lost Woods, Kakariko Village and Hyrule Field, by a mod without this, had the mark of the Lost Woods alone.
+  In all 80 parameter files a map's name without `_Child`, `_Adult` and `_Alternative` is its place, for every map that has a mark; boss rooms have none.
+  Beside the menu, the marks are read by the zones' cards, three logic modules of Hyrule Field, a line of Navi's about the Market, and the scene in the Temple of Time.
 - **`AreaIndex`** (0 to 30 in the parameter file; shared by both ages of a place except the Market, 23 child and 22 adult; 1 for all of Hyrule Castle and Ganon's Castle; 0 for boss rooms, Dream World stages and `SageRoom`) is what the game stores as `System_CurrentBancIndex` on arriving (watched: 23 in a Market copy; an unnamed int `0x37c3f735` took the previous map's, 20).
   No data file reads it and no save array has 31 entries; what uses it is in the code.
   A new map keeps its source's.

@@ -35,7 +35,7 @@ public static class PlacedSounds
     const int MostBytes = 16 << 20, MostStreamedBytes = 32 << 20;
 
     /// <summary>From so many seconds on, an .ogg file is read as it plays, as whole ones share 32 MB.</summary>
-    const double Long = 20;
+    internal const double Long = 20;
 
     static readonly JsonSerializerOptions Json = new()
         { WriteIndented = true, PropertyNamingPolicy = JsonNamingPolicy.CamelCase, Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
@@ -315,8 +315,8 @@ public static class PlacedSounds
           play(name: string): void { for (const one of here(name)) start(one); },
           /** Stops it. */
           stop(name: string): void { for (const one of here(name)) voices.get(one)?.stop(); },
-          /** Whether it plays now. */
-          isPlaying(name: string): boolean { return here(name).some((one) => voices.get(one)?.playing() === true); },
+          /** Whether it plays now: not when he is elsewhere. */
+          isPlaying(name: string): boolean { return placed.some((one) => one.name === name && one.map === where && voices.get(one)?.playing() === true); },
         };
 
         """;

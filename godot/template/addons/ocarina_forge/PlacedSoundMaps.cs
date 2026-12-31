@@ -99,7 +99,8 @@ internal static class PlacedSoundMaps
     static void Prepare(string projectDir)
     {
         var used = new List<string>();
-        foreach (string source in PlacedSounds.Read(projectDir).Select(sound => sound.Source).Distinct(StringComparer.Ordinal))
+        // (the rules in Blocks play the project's files as well)
+        foreach (string source in PlacedSounds.Read(projectDir).Select(sound => sound.Source).Concat(Blocks.SoundsOf(projectDir)).Distinct(StringComparer.Ordinal))
         {
             if (PlacedSounds.Made(projectDir, source) is not { } path) continue;
             used.Add(path);

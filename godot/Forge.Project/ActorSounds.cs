@@ -62,10 +62,13 @@ public sealed class ActorSounds
         {
             var files = new SarcArchive(dump.Read(pack));
             return ActorBehaviour.Components(files, actor).TryGetValue("SLinkRef", out var link) && ActorFacter.Load(files, dump, link)?.GetValueOrDefault("UserName") is string { Length: > 0 } set
-                && s_links.GetOrAdd(dump.Romfs, _ => new(() => GameMusic.Links(dump))).Value?.Of(set) is not null ? set : null;
+                && Links(dump)?.Of(set) is not null ? set : null;
         }
         catch (Exception ex) when (ex is ImportException or IOException) { return null; }
     });
+
+    /// <summary>The game's sound links, read once.</summary>
+    internal static SoundBanks? Links(DumpFolder dump) => s_links.GetOrAdd(dump.Romfs, _ => new(() => GameMusic.Links(dump))).Value;
 
     /// <summary>Why an actor cannot sound like another, or null.</summary>
     public static string? Why(DumpFolder dump, string actor, string like) =>

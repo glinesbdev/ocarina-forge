@@ -24,6 +24,11 @@ public partial class BlocksPanel : HSplitContainer
         public LineEdit? Distance;
         /// <summary>Whether what it takes from Link is shown; null for an action that takes nothing a screen can show.</summary>
         public CheckBox? Show;
+        /// <summary>Plays one of an actor's own sounds, and what shows the button for the one the box names; null for another action.</summary>
+        public ListenButton? Listen;
+        public Action? ShowHeard;
+        /// <summary>A marker's picture and the words under it; null for another action.</summary>
+        public LineEdit? Icon, Caption;
         public ForgeButton Remove = null!;
         /// <summary>Shows again the quest and step its boxes hold; null for another action.</summary>
         public Action? ShowQuest;
@@ -45,6 +50,8 @@ public partial class BlocksPanel : HSplitContainer
         public Action Commit = null!, Preview = null!, Focus = null!;
         /// <summary>What a function's boxes can hold in place of a value: its inputs, as <c>{amount}</c>. None for a rule.</summary>
         public Func<IEnumerable<(string Name, string Note, bool Dim)>> Inputs = () => [];
+        /// <summary>The actors its trigger waits for by name; none where it waits for any, or for something else.</summary>
+        public Func<IReadOnlyList<string>> Actors = () => [];
     }
 
     /// <summary>The words a field shows for a kind of action: its placeholder and tooltip.</summary>
@@ -96,6 +103,7 @@ public partial class BlocksPanel : HSplitContainer
                 "actor" => ActorNames,
                 "area" => AreaNames,
                 "sound" => SoundNames,
+                "map-sound" => MapSoundNames,
                 "world" => StateNames,
                 "navi" => () => GameBlocks.NaviLines.Select(entry => (entry.Name, entry.Note, false)),
                 "map" => () => _data.Maps.Select(entry => (entry.Name, entry.Note, false)),
@@ -142,8 +150,8 @@ public partial class BlocksPanel : HSplitContainer
             {
                 // A switch is set true or false, a counter to a number, as the game's list says of the named flag.
                 ops = BlockValues.FlagOps(_data.Catalog.Flags.FirstOrDefault(flag => flag.Name == arg)?.Kind);
-                if (!ops.Contains(how)) how = ops[0] == "set" ? "set" : how == "set" ? ops[0] : how;
-                if (how != "set") numberHint = "";
+                if (!ops.Contains(how)) how = ops[0] == "set" ? "set" : how is "set" or "add" or "sub" ? ops[0] : how;
+                if (how is "true" or "false") numberHint = "";
             }
             // Link's equipment: put on what is named, or take off, which names nothing.
             bool equips = value is not null && BlockValues.SlotOf(value.Id) is not null;
@@ -220,6 +228,9 @@ public partial class BlocksPanel : HSplitContainer
                     item.Name.TooltipText = "Empty: whichever it is. A file, such as Enemy_Wolfos: only when it is one of those.";
                 }
             }
+            if (action.Kind is "sound" or "actor-sound") AddSource(item, action, host);
+            if (action.Kind == MapMarkers.Kind) AddMarker(item, action, host);
+            if (action.Kind == ButtonPrompts.Kind) AddPrompt(item, action, host);
             if (Blocks.CanShowTaken(action))
             {
                 item.Show = new CheckBox { Name = "ShowTaken", Text = "show it", ButtonPressed = action.Show == true, TooltipText = "The player sees what was taken, how many and how many are left, as the game shows what Link gets. "
@@ -235,7 +246,7 @@ public partial class BlocksPanel : HSplitContainer
             line.First.AddChild(item.Kind);
             // ("change [Link's shield] [put on, if he has it] [Weapon_Shield_Hylian]": how comes before what.)
             foreach (var control in equips ? new Control?[] { item.Property, item.ArgChoice, item.Op, item.Name, item.Text, item.Number }
-                : [item.Property, item.ArgChoice, item.Which, item.Name, item.Within, item.Op, item.Text, item.Number, item.Show])
+                : SoundBoxes(item, action.Kind) ?? [item.Property, item.ArgChoice, item.Which, item.Name, item.Within, item.Op, item.Text, item.Number, item.Show])
                 if (control is not null) line.Second.AddChild(control);
             var copy = CopyButton("Duplicate this action", "CopyAction");
             copy.Disabled = then.Count >= Blocks.MostActions;
@@ -252,6 +263,7 @@ public partial class BlocksPanel : HSplitContainer
                 DrawGiven(item, action, host);
                 if (item.Inputs.Count > 0) line.JoinNext = true;
             }
+            if (action.Kind == MapMarkers.Kind) BuildMarker(card, item, action, host, index, k < then.Count - 1);
             if (action.Kind == "spawn") BuildPlace(card, item, host, index, action.At ?? new BlockPlace(), k < then.Count - 1);
             // The name box offers what the value is of: the game's flags, its items, or the actors that have what changes.
             switch (value?.Arg)
@@ -295,8 +307,8 @@ public partial class BlocksPanel : HSplitContainer
             item.ArgChoice.ItemSelected += _ => Try(host.Commit);
             // (another target shows or hides the metres and makes the file optional: the card is drawn again)
             if (item.Which is { } whichChoice) { whichChoice.ItemSelected += _ => Try(() => host.Change(list => list)); whichChoice.FocusEntered += () => host.Focus(); }
-            // A flag's number box shows only for "to the number", a spawn's only with a limit, a sound's not to stop it, a screen's not to hide it, the HUD's not to show it, and only what is taken can be shown: draw the card again when that changes.
-            if (value is { Arg: ValueArg.Flag or ValueArg.Item } or { Id: "link:rupees" } || equips || action.Kind is "spawn" or "sound" or "screen" or "hud") item.Op.ItemSelected += _ => Try(() => host.Change(list => list));
+            // A flag's number box shows not for true and false, a spawn's only with a limit, a sound's not to stop it, a screen's not to hide it, the HUD's not to show it, a marker taken away and a prompt hidden have only their names, and only what is taken can be shown: draw the card again when that changes.
+            if (value is { Arg: ValueArg.Flag or ValueArg.Item } or { Id: "link:rupees" } || equips || action.Kind is "spawn" or "sound" or "screen" or "hud" or MapMarkers.Kind or ButtonPrompts.Kind) item.Op.ItemSelected += _ => Try(() => host.Change(list => list));
             else item.Op.ItemSelected += _ => Try(host.Commit);
             item.ArgChoice.FocusEntered += () => host.Focus();
             item.Op.FocusEntered += () => host.Focus();
@@ -305,7 +317,7 @@ public partial class BlocksPanel : HSplitContainer
             item.Remove.Pressed += () => Try(() => host.Change(list => [.. list.Where((_, idx) => idx != index)]));
             foreach (var edit in new[] { item.Number, item.Within }.OfType<LineEdit>())
                 if (host.Inputs().Any()) FlagSuggest.AttachNames(edit, "InputList", host.Inputs, () => Try(host.Commit));
-            foreach (var edit in new[] { item.Text, item.Name, item.Number, item.Within }.OfType<LineEdit>())
+            foreach (var edit in new[] { item.Text, item.Name, item.Number, item.Within, item.Icon, item.Caption }.OfType<LineEdit>())
             {
                 edit.TextSubmitted += _ => Try(host.Commit);
                 edit.FocusExited += () => Try(host.Commit);
@@ -321,6 +333,7 @@ public partial class BlocksPanel : HSplitContainer
         Kind = _rows[at].When.Kind,
         Change = make => ChangeRow(at, _ => { var now = Read(at); return now with { Then = make(now.Then) }; }),
         Commit = () => Commit(at), Preview = () => Preview(at), Focus = () => Select(at), Inputs = () => InputNames(at),
+        Actors = () => at < _rows.Count ? ActorsOf(_rows[at].When) : [],
     };
 
     /// <summary>The actions as their boxes say now, against the ones kept (what kind each is).</summary>
@@ -373,6 +386,21 @@ public partial class BlocksPanel : HSplitContainer
                 var given = item.Inputs.Count == 0 ? old[k].Inputs
                     : item.Inputs.Where(input => input.Value.Text.Trim().Length > 0).GroupBy(input => input.Name).ToDictionary(group => group.Key, group => group.First().Value.Text.Trim());
                 then.Add(new BlockAction("run", Name: item.Name.Text.Trim(), Inputs: given is { Count: 0 } ? null : given));
+                continue;
+            }
+            if (old[k].Kind is "sound" or "actor-sound")
+            {
+                then.Add(ReadSound(item, old[k]));
+                continue;
+            }
+            if (old[k].Kind == MapMarkers.Kind)
+            {
+                then.Add(ReadMarker(item, old[k]));
+                continue;
+            }
+            if (old[k].Kind == ButtonPrompts.Kind)
+            {
+                then.Add(ReadPrompt(item, old[k]));
                 continue;
             }
             then.Add(new BlockAction(old[k].Kind, item.Text.Text, item.Name.Text.Trim(), item.Number.Text.Trim(), WayOf(item, old[k].Kind)));

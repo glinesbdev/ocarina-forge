@@ -224,7 +224,7 @@ What stands beside them is the game's own name for the same thing: `{actor:file}
 | Arrows, bombs and Bombchus, Deku Nuts, Deku Seeds, Deku Sticks | What his quiver or bag holds now, a larger one of a mod's too; 0 while he has none |
 | Rupees | What his wallet holds |
 | Magic beans, business scrubs' seeds, gold Skulltula tokens | Always the same: 10, 30 and 100 |
-| [One of your own](your-own-items.md) | That of the item it is made from |
+| [One of your own](your-own-items.md) | That of the item it is made from, or, for one Link [uses up](items-link-uses.md#how-many-he-has), the number you gave it |
 | Everything else | 0, as nothing limits it |
 
 Bombs and Bombchus are in one bag, so both have its number.

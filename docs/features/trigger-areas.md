@@ -11,7 +11,7 @@ Seen in the game on 2026-12-26 (Longshot nightly-1947): a turned area in Kokiri 
    The map shows it above the box.
 4. Select its `Box` and drag Godot's handles to size it.
    Move and turn the area as any node; it stands upright in the game, so turn it about the up axis only.
-5. Choose the name where something starts from an area: in [Blocks](blocks.md), or in a script with `areas.onEnter("Cave mouth", ...)` from `./areas.generated.ts`.
+5. Choose the name where something starts from an area, or where [a marker on the map](blocks-triggers-and-actions.md) is put: in [Blocks](blocks.md), or in a script with `areas.onEnter("Cave mouth", ...)` from `./areas.generated.ts`.
 
 Save the scene, and the area is in the mod: there is nothing to export for the map itself.
 An area under `Actors` in a scene that both ages share is in both maps; one in a map's own scene is in that map alone.

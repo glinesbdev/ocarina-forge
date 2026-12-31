@@ -16,9 +16,14 @@ public partial class BlocksPanel : HSplitContainer
     {
         "wait" => ("", "", "seconds", $"Seconds of play until the actions under this one: 0.1 to {Blocks.LongestWait.ToString(Plain)}. Conversations, cutscenes, menus and loads do not count."),
         "navi" => ("Navi's line", "One of Navi's own lines: pick one from the list.", "", ""),
-        "sound" => ("sound file", "A .wav or .ogg file of your mod, by its path in the mod folder, such as sounds/chime.ogg. Put the file there with the FileSystem dock.",
+        "sound" => ("sound file", "A .wav, .ogg or .mp3 file of your project: pick one from the list, or drag one here from FileSystem.",
             "volume", "How loud, in percent: 0 to 200. Empty means 100."),
+        "map-sound" => ("sound in a map", SoundBlocks.MapTip, "", ""),
+        "actor-sound" => ("sound", "One of the actor's own sounds in the game: pick one from the list. A button beside it plays the few that have a file of their own; the others are heard only in the game. "
+            + "Where the actor can be any, choose its file first.", "", ""),
         "message" => ("", "", "seconds", "How many seconds it shows: 1 to 10. Empty means 3."),
+        MapMarkers.Kind => ("marker's name", "A name of your own, such as Camp: another rule moves it or takes it away by this name.", "", ""),
+        ButtonPrompts.Kind => ("word", $"The word beside the button, such as Read, at most {ButtonPrompts.LongestWord} letters. A rule that waits for \"the button of a prompt is pressed\", or that hides it, names it by this word.", "", ""),
         "travel" => ("map", "The game's name for a map, such as KokiriForest_Child: pick one from the list. Link stands where he starts in that map.", "", ""),
         "talk" => ("conversation's name", "One of this mod's conversations: pick one from the list, or make one with New conversation. It starts where Link is, "
             + "with nobody to talk to, in a map chosen for it there. The actions under this one are done when it is over; if it cannot start, they are not done and the log says why.", "", ""),
@@ -35,8 +40,8 @@ public partial class BlocksPanel : HSplitContainer
         ? ("what the message says", $"Shown at the top of the screen, at most {Blocks.LongestMessage} letters. ")
         : ("what the line says", "");
 
-    /// <summary>What an action does with what it names, in the box a value's change has: a sound is played or stopped, a screen or the game's HUD shown or hidden. Null for any other.</summary>
-    static (string Op, string Words)[]? WaysOf(string kind) => kind switch { "sound" => GameBlocks.SoundWays, "screen" => ScreenBlocks.Ways, "hud" => GameHud.Ways, _ => null };
+    /// <summary>What an action does with what it names, in the box a value's change has: a sound of a file or of a map is played or stopped, a screen or the game's HUD shown or hidden, a marker put or taken away, a prompt shown or hidden. Null for any other.</summary>
+    static (string Op, string Words)[]? WaysOf(string kind) => kind switch { "sound" => GameBlocks.SoundWays, "map-sound" => SoundBlocks.MapWays, "screen" => ScreenBlocks.Ways, "hud" => GameHud.Ways, MapMarkers.Kind => MapMarkers.Ways, ButtonPrompts.Kind => ButtonPrompts.Ways, _ => null };
 
     /// <summary>Makes the choice of <see cref="WaysOf"/>. A sound that is stopped has no volume, and a screen that is hidden no seconds, nor a HUD that is shown again.</summary>
     static void SetWays(ActionView item, BlockAction action)
@@ -48,11 +53,14 @@ public partial class BlocksPanel : HSplitContainer
         item.Op.TooltipText = action.Kind switch
         {
             "sound" => "Once; or again and again, until a rule stops it or the player goes to the title screen.",
+            "map-sound" => "From its beginning, as loud and as far as is chosen in the map. One that plays already begins again.",
+            MapMarkers.Kind => "Put where another rule put one of the same name, it is moved there.",
+            ButtonPrompts.Kind => "It shows in play until a rule hides it, or Link comes to another map. Of several, the newest shows.",
             "hud" => "Your own screens stay where they are. What one of them hides while it is there is not shown again by a rule.",
             _ => "A window takes the controller until it is closed. A HUD piece or a label that is always there can be hidden and shown again.",
         };
         item.Op.Visible = true;
-        item.Number.Visible = action.Op is not ("stop" or "hide" or "show");
+        item.Number.Visible = action.Kind is not ("map-sound" or MapMarkers.Kind or ButtonPrompts.Kind) && action.Op is not ("stop" or "hide" or "show");
     }
 
     static string WayOf(ActionView item, string kind) => WaysOf(kind) is { } ways ? ways[Math.Clamp(item.Op.Selected, 0, ways.Length - 1)].Op : "";
@@ -64,14 +72,16 @@ public partial class BlocksPanel : HSplitContainer
         {
             "navi" => () => GameBlocks.NaviLines.Select(line => (line.Name, line.Note, false)),
             "sound" => SoundNames,
+            "map-sound" => MapSoundNames,
             "travel" => () => _data.Maps.Select(map => (map.Name, map.Note, false)),
             "talk" => StartableTalks,
             "screen" => ScreenNames,
             "hud" => HudNames,
             _ => null,
         };
-        string list = action.Kind switch { "navi" => "NaviList", "sound" => "SoundList", "talk" => "TalkList", "screen" => "ScreenList", "hud" => "HudList", _ => "MapList" };
+        string list = action.Kind switch { "navi" => "NaviList", "sound" => "SoundList", "map-sound" => "MapSoundList", "talk" => "TalkList", "screen" => "ScreenList", "hud" => "HudList", _ => "MapList" };
         if (names is not null) FlagSuggest.AttachNames(item.Name, list, () => host.Inputs().Concat(names()), () => Try(host.Commit));
+        if (action.Kind == "sound") TakesFile(item.Name, SoundOf, () => Try(host.Commit));
     }
 
     /// <summary>A new trigger's list: the project's trigger areas, its conversations, its screens, the ocarina's songs, or what the game does.</summary>
@@ -82,6 +92,7 @@ public partial class BlocksPanel : HSplitContainer
         if (arg == "screen") FlagSuggest.AttachNames(box, "ScreenList", () => PressableScreens().Prepend(("", "any screen", false)), () => Try(commit));
         if (arg == "doing")
             FlagSuggest.AttachNames(box, "DoingList", () => GameDoing.All.Select(item => (item.Name, item.Begins, false)).Prepend(("", "any change", false)), () => Try(commit));
+        if (arg == "prompt") FlagSuggest.AttachNames(box, "PromptList", () => PromptWords().Prepend(("", "any prompt", false)), () => Try(commit));
         if (arg == "song") FlagSuggest.AttachNames(box, "SongList", SongNames, () => Try(commit), song => GameBlocks.Songs.FirstOrDefault(entry => entry.Name == song).Note ?? "");
     }
 
@@ -90,13 +101,24 @@ public partial class BlocksPanel : HSplitContainer
     {
         if (kind == "flag") FlagSuggest.Attach(box, () => _data.Catalog, chosen, first);
         else if (kind == "item") AttachItems(box, chosen, first);
+        else if (kind == UsedItems)
+        {
+            FlagSuggest.AttachNames(box, "ItemList", () => first().Concat(UsedItemNames()), chosen);
+            TakesFile(box, ItemOf, chosen);
+        }
         else
-            FlagSuggest.AttachNames(box, kind switch { "map" => "MapList", "area" => "AreaList", "quest" => "QuestList", "sound" => "SoundList", "screen" => "ScreenList", "hud" => "HudList", _ => "ActorList" }, () => first().Concat(kind switch
+        {
+            if (kind == "sound") TakesFile(box, SoundOf, chosen);
+            FlagSuggest.AttachNames(box, kind switch { "map" => "MapList", "area" => "AreaList", "quest" => "QuestList", "sound" => "SoundList", "map-sound" => "MapSoundList", "screen" => "ScreenList", "hud" => "HudList", _ => "ActorList" }, () => first().Concat(kind switch
             {
-                "map" => _data.Maps.Select(map => (map.Name, map.Note, false)), "area" => AreaNames(), "quest" => QuestNames(), "sound" => SoundNames(),
+                "map" => _data.Maps.Select(map => (map.Name, map.Note, false)), "area" => AreaNames(), "quest" => QuestNames(), "sound" => SoundNames(), "map-sound" => MapSoundNames(),
                 "screen" => ScreenNames(), "hud" => HudNames(), _ => ActorNames(),
             }), chosen);
+        }
     }
+
+    /// <summary>The kind of list a rule on the use of an item has: not every item, but those that do something then.</summary>
+    const string UsedItems = "used-item";
 
     // ---- the names ----
 
@@ -126,8 +148,6 @@ public partial class BlocksPanel : HSplitContainer
 
     static IEnumerable<(string Name, string Note, bool Dim)> SongNames() => GameBlocks.Songs.Select(song => (song.Name, song.Note, false));
 
-    IEnumerable<(string Name, string Note, bool Dim)> SoundNames() => GameBlocks.SoundFiles(_project).Select(file => (file, "this mod's", false));
-
     static IEnumerable<(string Name, string Note, bool Dim)> StateNames() => BlockProperties.OfferedWorldStates.Select(state => (state.Id, state.Listed, false));
 
     // ---- the notes ----
@@ -143,10 +163,6 @@ public partial class BlocksPanel : HSplitContainer
     string? UnknownArea(string name) => name.Trim().Length == 0 || Blocks.InputOf(name) is not null || Areas().Any(area => area.Name == name.Trim()) ? null
         : $"Note: no map has a trigger area called {name.Trim()}, so Link is never in it. Place one in a map's Actors scene and save the map, or pick one from the list.";
 
-    string? UnknownSound(string file) => file.Trim().Length == 0 || Blocks.InputOf(file) is not null || !GameBlocks.IsSound(file.Trim())
-        || System.IO.File.Exists(System.IO.Path.Combine(ModOverlay.Path(_project), file.Trim())) ? null
-        : $"Note: this mod has no file {file.Trim()}. Put it in the project's {ModOverlay.Folder} folder, or pick one from the list.";
-
     /// <summary>What the names of a row's new blocks, and of the mod's own actors in any of its boxes, have to be told about.</summary>
     IEnumerable<string> MoreNotes(BlockRow row, string arg)
     {
@@ -154,8 +170,11 @@ public partial class BlocksPanel : HSplitContainer
         if (kind == "area" && UnknownArea(arg) is { } area) yield return area;
         // (the triggers that need an actor's file say this themselves)
         if (kind == "actor" && row.When.Kind is not ("actor" or "animation" or "died") && UnknownOwn(arg) is { } own) yield return own;
+        if (kind == "prompt" && UnknownPrompt(arg) is { } word) yield return word;
+        if (row.When.Kind == "item-used" && OwnItemUse.Ids(_project).Count == 0) yield return "Note: " + OwnItemBlocks.WhereMade;
         foreach (var test in Blocks.Tests(row.And))
         {
+            if (test.Subject == "map-sound" && UnknownMapSound(test.Arg) is { } silent) yield return silent;
             if (test.Subject == "area" && UnknownArea(test.Value) is { } inside) yield return inside;
             if (test.Subject == "defeated")
                 foreach (string note in Blocks.NamesOf(test.Arg).Select(NeverFalls).OfType<string>()) yield return note;
@@ -164,9 +183,13 @@ public partial class BlocksPanel : HSplitContainer
     }
 
     /// <summary>What an action's own name has to be told about.</summary>
-    string? MoreNote(BlockAction action, string name) => action.Kind switch
+    /// <param name="when">What its rule waits for, if one does.</param>
+    string? MoreNote(BlockAction action, string name, BlockTrigger? when = null) => action.Kind switch
     {
-        "sound" => UnknownSound(name),
+        "sound" or "actor-sound" => SoundNote(action, name, when),
+        "map-sound" => UnknownMapSound(name),
+        MapMarkers.Kind => MarkerNote(action, name),
+        ButtonPrompts.Kind when action.Op == "hide" => UnknownPrompt(name),
         "travel" when name.Length > 0 => UnknownMap(name)?.Replace("so this rule would never run", "so Link would stay where he is", StringComparison.Ordinal),
         "actor" => UnknownOwn(name),
         _ => null,

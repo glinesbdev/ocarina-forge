@@ -24,9 +24,10 @@ public static partial class Blocks
     /// mod's own actors (<c>:PaleWolf</c>), and the actions wait, sound, message, Navi and travel, and reads 7's files unchanged;
     /// 9 has the mod's own conversations (the triggers <c>talk-begins</c> and <c>talk-ends</c>, the test and the action <c>talk</c>), and reads 8's files unchanged;
     /// 10 has the mod's own quests (the trigger, the test and the action <c>quest</c>) and its own items (<c>:MoonDisc</c>), and reads 9's files unchanged;
-    /// 11 has boxes of several names (a trigger's, with <c>which</c>, the test <c>defeated</c>, and a function's inputs with <c>list</c>), and reads 10's files unchanged.
+    /// 11 has boxes of several names (a trigger's, with <c>which</c>, the test <c>defeated</c>, and a function's inputs with <c>list</c>), and reads 10's files unchanged;
+    /// 12 has a flag's number made more or less (<c>set-flag</c> with <c>add</c> or <c>sub</c>), an item of the mod's own that Link uses, sounds that come from somewhere, markers on the map and prompts at a button, and reads 11's files unchanged.
     /// </summary>
-    public const int Format = 11;
+    public const int Format = 12;
     /// <summary>The line every generated file starts with. A file that lacks it is not Forge's to overwrite.</summary>
     public const string Marker = "// Written by Ocarina Forge from mod/.blocks/main.json. Do not edit: change the blocks.";
     /// <summary>The first line of the helpers' file.</summary>
@@ -157,6 +158,8 @@ public static partial class Blocks
         if (ShowsTaken(action)) return (ScreenBlocks.ShowsTaken.Status, ScreenBlocks.ShowsTaken.Title, ScreenBlocks.ShowsTaken.Note);
         switch (action.Kind)
         {
+            case "set-flag" when action.Op is "add" or "sub":
+                return (BlockStatus.Preview, "increase or decrease a flag's number", $"{GameBlocks.Seen} By 1, for each of two enemies. Two rules that change it in the same frame both count.");
             case "link" when action.Name == "magic":
                 return (ChangeMagic.Status, ChangeMagic.Title, ChangeMagic.Note);
             case "link" when action is { Name: "hearts", Op: "set" } && zero:
@@ -178,7 +181,7 @@ public static partial class Blocks
             case "link" when action is { Name: "hearts", Op: "sub" }:
                 return (BlockStatus.Proven, "decrease Link's hearts", "Run in a game by the owner (2026-12-04): Link's hearts went down at each hit on a Tektite.");
             case "give-item" when IsOwn(action.Name, out _):
-                return (BlockStatus.Preview, "give Link an item of yours", "Run in Longshot's fake game, which takes its name; not in a game yet.");
+                return (BlockStatus.Preview, "give Link an item of yours", "Seen in a game run (2026-12-27, nightly-1947).");
             case "spawn" when action.Op == "alive":
                 return (BlockStatus.Proven, "make at most a number of actors appear at a time",
                     "Run in a game by the owner (2026-12-04): at most 1 at a time, made again once the last was gone.");
@@ -308,7 +311,10 @@ public static partial class Blocks
         "hud" => new BlockAction(kind, Name: GameHud.Whole),
         "wait" => new BlockAction(kind, Number: "2"),
         "navi" => new BlockAction(kind, Name: GameBlocks.NaviLines[0].Name),
-        "sound" => new BlockAction(kind),
+        "sound" or "map-sound" => new BlockAction(kind),
+        "actor-sound" => new BlockAction(kind, Which: TargetsFor(trigger).Contains("event") ? "event" : "nearest"),
+        MapMarkers.Kind => new BlockAction(kind, At: new BlockPlace("point"), Which: "point"),
+        ButtonPrompts.Kind => new BlockAction(kind, Which: ButtonPrompts.UsualButton),
         "message" => new BlockAction(kind, Text: "Something happened"),
         "equip" => BlockValues.NewChange("link:shield"),
         "change" => BlockValues.NewChange("link:hearts"),
@@ -422,6 +428,7 @@ public static partial class Blocks
         "quest" => new("quest", "", "done"),
         "screen" => new("screen", "", "true", ""),
         "hud" => new("hud", GameHud.Whole, "true", ""),
+        "map-sound" => new("map-sound", "", "true", ""),
         "defeated" => new("defeated", Op: "all"),
         "link:age" => new(subject, "", "eq", "child"),
         "game:doing" => new(subject, "", "eq", GameDoing.Menu),

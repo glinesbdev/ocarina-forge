@@ -435,6 +435,113 @@ public sealed class OwnItemUseTests : IDisposable
         Assert.Contains("13 passed, 0 failed", output);
     }
 
+    /// <summary>Rules of the Blocks tab: what they do when one is used, and what they give and take is at once in the bag and on the square.</summary>
+    [LongshotFact]
+    public void RulesHearOfAUseAndChangeTheNumber()
+    {
+        Make("Charm", Disc, (OwnItemUse.Key, OwnItemUse.Yours), (OwnItemUse.MostKey, 12));
+        Make("Whistle", Disc, (OwnItemUse.Key, OwnItemUse.Yours), (OwnItemUse.UsesUpKey, false));
+        BlockRow When(string kind, string arg, string? eq, params BlockAction[] then) =>
+            Blocks.NewRow(kind, arg, null) with { If = eq is null ? new("any", "0") : new("eq", eq), Then = [.. then] };
+        Blocks.Save(Project,
+        [
+            When("item-used", ":Charm", null, Blocks.Log("used {item:name} {item:file} {item:Charm:count}/{item:Charm:total}")),
+            When("item-used", "", null, Blocks.Log("any {item:file}")),
+            When("item-used", ":Whistle, :Charm", null, Blocks.Log("one of two")),
+            When("flag", "Go", "1", new BlockAction("give-item", Name: ":Charm", Number: "2")),
+            When("flag", "Go", "2", new BlockAction("take-item", Name: ":Charm", Number: "1")),
+            When("flag", "Go", "4", new BlockAction("give-item", Name: ":Charm", Number: "2"), new BlockAction("give-item", Name: ":Charm", Number: "2")),
+            When("flag", "Go", "5", new BlockAction("take-item", Name: ":Charm", Number: "5")),
+            When("flag", "Go", "5", new BlockAction("give-item", Name: ":Charm", Number: "5")),
+            When("flag", "Go", "3", Blocks.Log("few")) with { And = [new("item:count", ":Charm", "lt", "4")] },
+            When("flag", "Go", "3", Blocks.Log("many")) with { And = [new("item:count", ":Charm", "ge", "4")] },
+        ]);
+        Assert.Empty(Blocks.Save(Project, Blocks.Read(Project).Rows).Code.Problems.SelectMany(said => said));
+        Assert.Contains("write {item:Charm:count}", Assert.Single(Blocks.ProblemsOf(When("saved", "", null, Blocks.Log("{item::Charm:count} left")))));
+        // The game counts a take a frame later (the fake game at once): what a rule took makes room in the same frame.
+        Assert.Contains("took[0] === (player.state()?.frame ?? 0) ? took[1] : items.held(item) ?? 0", File.ReadAllText(System.IO.Path.Combine(ModScripts.Path(Project), Blocks.GeneratedHelpers)));
+        var mod = Export();
+        ModScripts.AddNeeded(Project);
+        foreach (string file in Directory.EnumerateFiles(ModScripts.Path(Project)).Where(file => System.IO.Path.GetFileName(file) != ModScripts.Entry && System.IO.Path.GetFileName(file) != OwnItemEvents.Generated))
+            mod.Files.Add(($"src/{System.IO.Path.GetFileName(file)}", File.ReadAllBytes(file)));
+        mod.Manifest = ModOverlay.AddScript(mod.Files, mod.Manifest, "src/mine.ts", $"import \"./{Blocks.Generated}\";\n", ModScripts.Permissions(Project), []);
+        string output = Run(mod.Files, mod.Manifest, $$"""
+            import { held } from "longshot/items";
+            const table = new Uint8Array([{{string.Join(",", _dump.Read(OwnItemFacter.Squares))}}]);
+            const told = (game, from = 0) => game.logs.slice(from).map((line) => line.text).filter((text) => /^(used|any|one of|few|many|\d+ of)/.test(text)).join("; ");
+            async function start(game) {
+              game.romfs.add("{{OwnItemFacter.Squares}}", table);
+              game.setFlag("Go", 0, { kind: "int" });
+              await game.start();
+              if (game.content.error) throw new Error(game.content.error);
+              game.enterMap("KokiriForest_Child", { age: "child" }).setPlayer({ position: { x: 0, y: 10, z: 0 }, life: 12 });
+              game.setHeld("Item_NayruLove", 1);
+              await game.frames(60);
+            }
+            async function use(game, id) {
+              game.selectUsable(`:${id}`);
+              await game.frames(5);
+              game.input.setPad({ buttons: { zr: true } });
+              await game.frames(4);
+              game.input.setPad({ buttons: { zr: false } });
+              await game.frames(90);
+            }
+            const go = async (game, value) => { game.setFlag("Go", value); await game.frames(6); };
+            export default {
+              "used": { fake: true, run: async (game, assert) => {
+                await start(game);
+                game.setHeld(game.content.names.Charm, 3);
+                game.setHeld(game.content.names.Whistle, 1);
+                await use(game, "Charm");
+                // (a name in the game's words is read first, so that line comes last)
+                assert.match(told(game), /^any \S+_Charm; one of two; used \S+ \S+_Charm 2\/12$/);
+                const from = game.logs.length;
+                await use(game, "Whistle");
+                assert.match(told(game, from), /^any \S+_Whistle; one of two$/);
+                assert.equal(game.faults.length, 0);
+              } },
+              "the number": { fake: true, run: async (game, assert) => {
+                await start(game);
+                game.setHeld(game.content.names.Charm, 3);
+                await game.frames(3);
+                assert.equal(game.usableDisplay(":Charm").count, 3);
+                await go(game, 3);
+                assert.equal(told(game), "few");
+                await go(game, 1);
+                assert.deepEqual([held(":Charm"), game.usableDisplay(":Charm").count], [5, 5]);
+                await go(game, 3);
+                assert.equal(told(game), "few; many");
+                await go(game, 2);
+                assert.deepEqual([held(":Charm"), game.usableDisplay(":Charm").count], [4, 4]);
+              } },
+              "no more than he can carry": { fake: true, run: async (game, assert) => {
+                await start(game);
+                game.setHeld(game.content.names.Charm, 9);
+                await game.frames(3);
+                await go(game, 4);
+                await game.frames(60);
+                assert.equal(held(":Charm"), 12);
+                assert.match(told(game), /^1 of \S+_Charm not given: Link can carry 12\.$/);
+                await go(game, 1);
+                await game.frames(60);
+                assert.equal(held(":Charm"), 12);
+                // What came is no longer counted as on its way.
+                game.setHeld(game.content.names.Charm, 10);
+                await game.frames(3);
+                await go(game, 4);
+                await game.frames(60);
+                assert.equal(held(":Charm"), 12);
+                // Five taken make room for five, in the same frame.
+                await go(game, 5);
+                await game.frames(60);
+                assert.equal(held(":Charm"), 12, told(game));
+                assert.equal(game.faults.length, 0);
+              } },
+            };
+            """);
+        Assert.Contains("3 passed, 0 failed", output);
+    }
+
     string Run(IEnumerable<(string Path, byte[] Data)> files, ModManifest manifest, string test)
     {
         string mod = Path.Combine(_root.Path, "mod");

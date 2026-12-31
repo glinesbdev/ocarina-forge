@@ -57,7 +57,7 @@ public static partial class Blocks
     public static readonly BlockKind GiveItem = new("give-item", "give Link an item",
         "items.grant(item, { count, show: true }) of longshot/items", "items.grant", BlockStatus.Proven,
         "Run in a game by the owner (2026-12-23, Longshot nightly 1759): a bomb was given and shown over Link as one he picks up. Needs Longshot v4.2.0. "
-        + "A song or a dungeon's item has no picture to show. Ammunition his bag has no room for is not given, and the log says so. The item waits until the game can take it (in play, not in a cutscene). The game's own name, such as Item_Bomb.");
+        + "A song or a dungeon's item has no picture to show. Ammunition his bag has no room for is not given, nor more of an item of yours than he can carry, and the log says so. The item waits until the game can take it (in play, not in a cutscene). The game's own name, such as Item_Bomb.");
     public static readonly BlockKind TakeItem = new("take-item", "take an item from Link",
         "items.remove(item, { count }) of longshot/items", "items.grant", BlockStatus.Preview,
         "Run in Longshot's fake game, not in a game yet. Only in play; it takes what Link has, down to none. The game shows nothing of it: tick \"show it\" for a screen of the mod's own that does.");
@@ -210,8 +210,8 @@ public static partial class Blocks
         "Run in Longshot's fake game, not in a game yet. For this mod's own cutscenes, not the game's; none when none plays.");
 
     public static IReadOnlyList<BlockKind> Triggers { get; } =
-        [FlagChanges, MapLoads, ItemGranted, EquipmentChanges, ActorAppears, ActorHit, LinkHit, ActorBlocks, LinkBlocks, ActorDefeated, ActorAnimates, CutsceneEnds, CutsceneReaches, TalkBlocks.Begins, TalkBlocks.Ends, QuestBlocks.GetsTo, ScreenBlocks.Pressed, .. GameBlocks.Triggers, FunctionRuns];
-    public static IReadOnlyList<BlockKind> Conditions { get; } = [NewValue, FlagIs, GameIs, LinkIs, MagicIs, CanCarry, EquipmentIs, WornNow, ItemHeld, CutsceneIs, TalkBlocks.IsOpen, QuestBlocks.Is, ScreenBlocks.IsShown, ActorsDefeated, .. GameBlocks.Conditions];
+        [FlagChanges, MapLoads, ItemGranted, OwnItemBlocks.Uses, EquipmentChanges, ActorAppears, ActorHit, LinkHit, ActorBlocks, LinkBlocks, ActorDefeated, ActorAnimates, CutsceneEnds, CutsceneReaches, TalkBlocks.Begins, TalkBlocks.Ends, QuestBlocks.GetsTo, ScreenBlocks.Pressed, ButtonPrompts.Presses, .. GameBlocks.Triggers, FunctionRuns];
+    public static IReadOnlyList<BlockKind> Conditions { get; } = [NewValue, FlagIs, GameIs, LinkIs, MagicIs, CanCarry, EquipmentIs, WornNow, ItemHeld, CutsceneIs, TalkBlocks.IsOpen, QuestBlocks.Is, ScreenBlocks.IsShown, SoundBlocks.MapSoundPlays, ActorsDefeated, .. GameBlocks.Conditions];
     /// <summary>
     /// An actor's health or whether it is shown, on every actor of one actor file that is there when the rule runs
     /// (<c>actors.list({ file })</c>), within what the actor has: see <see cref="BlockProperties"/>.
@@ -230,7 +230,7 @@ public static partial class Blocks
         "a patch of the actor's data file (patches/blocks/...), a changed copy of it for what a patch cannot say", "content.patch",
         BlockStatus.Preview, "Longshot's typed patches (files.md); the values are the game's own files', checked per actor. Not run in a game.");
 
-    public static IReadOnlyList<BlockKind> Actions { get; } = [WriteLog, SetFlag, GiveItem, TakeItem, ChangeEquipment, Spawn, ChangeLink, ChangeMagic, ChangeActor, ChangeWorld, TuneActor, PlayCutscene, TalkBlocks.Start, QuestBlocks.MovesOn, ScreenBlocks.Shows, GameHud.Hides, RunFunction, .. GameBlocks.Actions];
+    public static IReadOnlyList<BlockKind> Actions { get; } = [WriteLog, SetFlag, GiveItem, TakeItem, ChangeEquipment, Spawn, ChangeLink, ChangeMagic, ChangeActor, ChangeWorld, TuneActor, PlayCutscene, TalkBlocks.Start, QuestBlocks.MovesOn, ScreenBlocks.Shows, GameHud.Hides, RunFunction, SoundBlocks.MapSound, SoundBlocks.ActorSound, MapMarkers.Puts, ButtonPrompts.Shows, .. GameBlocks.Actions];
 
     /// <summary>The kinds a rule's trigger takes, in the order the choice shows them: kind id and the words after "When".</summary>
     /// (Read from the catalog when first asked for, not when this class is made: the catalog's events name this class's kinds.)
@@ -248,7 +248,7 @@ public static partial class Blocks
         ("cutscene", "play a cutscene", PlayCutscene), ("run", "run a function", RunFunction),
         ("talk", "start a conversation", TalkBlocks.Start), ("quest", "move a quest on", QuestBlocks.MovesOn),
         ("screen", "show or hide a screen", ScreenBlocks.Shows), ("hud", GameHud.Hides.Title, GameHud.Hides),
-        .. GameBlocks.ActionKinds,
+        .. GameBlocks.ActionKinds, .. SoundBlocks.ActionKinds, .. MapMarkers.ActionKinds, .. ButtonPrompts.ActionKinds,
     ];
 
     /// <summary>
@@ -259,7 +259,7 @@ public static partial class Blocks
     public static readonly (string Kind, string Words)[] ActionChoices =
         [("log", "write to the log"), ("change", "change"), ("spawn", "make an actor appear"), ("run", "run a function"), ("cutscene", "play a cutscene"), ("talk", "start a conversation"), ("quest", "move a quest on"),
             ("screen", "show or hide a screen"), ("hud", GameHud.Hides.Title),
-            .. GameBlocks.ActionKinds.Select(item => (item.Kind, item.Words))];
+            .. GameBlocks.ActionKinds.Concat(SoundBlocks.ActionKinds).Concat(MapMarkers.ActionKinds).Concat(ButtonPrompts.ActionKinds).Select(item => (item.Kind, item.Words))];
 
     /// <summary>Where an action is in <see cref="ActionChoices"/>: every change of a value is "change".</summary>
     public static int ChoiceOf(BlockAction action) => Array.FindIndex(ActionChoices, item => item.Kind == action.Kind) is >= 0 and var at ? at : 1;
@@ -338,6 +338,7 @@ public static partial class Blocks
         "quest" => QuestBlocks.Is,
         "screen" => ScreenBlocks.IsShown,
         "hud" => GameHud.IsHidden,
+        "map-sound" => SoundBlocks.MapSoundPlays,
         "defeated" => ActorsDefeated,
         "area" => GameBlocks.InArea,
         "time:hour" or GameValues.Clock => GameBlocks.TimeIs,
@@ -357,6 +358,7 @@ public static partial class Blocks
         ("quest", _) => QuestBlocks.Asks.FirstOrDefault(ask => ask.Op == op).Words ?? op,
         ("screen", _) => ScreenBlocks.AskWords(op),
         ("hud", _) => GameHud.AskWords(op),
+        ("map-sound", _) => SoundBlocks.AskWords(op),
         ("defeated", _) => BlockValues.DefeatedAsks.FirstOrDefault(ask => ask.Op == op).Words ?? op,
         (_, "eq") when BlockValues.Named(subject) => "is",
         (_, "ne") when BlockValues.Named(subject) => "is not",

@@ -69,9 +69,12 @@ public sealed record BlockCondition(string Subject = "flag", string Arg = "", st
 /// actor of the file <c>Name</c> that is there), <c>event</c> (the event's own actor), <c>dealer</c> (who dealt the hit or the
 /// blocked hit), <c>nearest</c> (the one of the file nearest Link) or <c>near</c> (each of the file within <c>Within</c> metres of
 /// Link). For <c>event</c> and <c>dealer</c> the file is optional: given, only an actor of that file is changed.
+/// A <c>marker</c> is put on the game's map by the name <c>Name</c> (<c>Op</c> <c>remove</c> takes it away), with the picture <c>Icon</c> and the words <c>Caption</c>, at <c>Which</c>
+/// of <see cref="MapMarkers.Places"/>: the point <c>At</c>, or the area or actor <c>Text</c>.
+/// A <c>prompt</c> is shown with the word <c>Name</c> at the button <c>Which</c> (<c>Op</c> <c>hide</c> hides it).
 /// <c>Show</c> has what is taken from Link, an item or rupees, shown on the screens that wait for it (<see cref="Blocks.ShowsTaken"/>).
 public sealed record BlockAction(string Kind, string Text = "", string Name = "", string Number = "", string Op = "", BlockPlace? At = null,
-    string? Which = null, string? Within = null, Dictionary<string, string>? Inputs = null, bool? Show = null);
+    string? Which = null, string? Within = null, Dictionary<string, string>? Inputs = null, bool? Show = null, string? Icon = null, string? Caption = null);
 
 /// <summary>
 /// An input of a function: its name, used in the function's boxes as <c>{name}</c>, and what it is when a rule gives it no value (empty: a rule has to).

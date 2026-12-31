@@ -18,7 +18,7 @@ public static partial class Blocks
     [
         ("actor", "actors or objects", "an actor"), ("item", "items", "an item"), ("flag", "flags", "a flag"), ("quest", "quests", "a quest"),
         ("map", "maps", "a map"), ("area", "trigger areas", "a trigger area"), ("sound", "sounds", "a sound"), ("screen", "screens", "a screen"),
-        ("hud", "parts of the game's HUD", "a part of the game's HUD"),
+        ("hud", "parts of the game's HUD", "a part of the game's HUD"), ("map-sound", "sounds placed in maps", "a sound placed in a map"),
     ];
 
     /// <summary>The names in a box that takes several, without the empty ones.</summary>
@@ -82,8 +82,8 @@ public static partial class Blocks
         bool given = rows.Select(row => row.Then).Concat((rules ?? []).Select(rule => rule.AllThen)).SelectMany(then => then)
             .Any(action => action.Kind == "run" && FunctionId(action.Name) == FunctionId(function.When.Arg) && (action.Inputs?.Keys.Any(key => InputId(key) == InputId(name)) ?? false));
         bool used = Holds(function, name);
-        if (!given && !used && Regex.IsMatch(name, @"^(amount|actors|items|flags|quests|maps|areas|sounds|screens|parts)\d*$"))
-            name = FreeInputName([.. inputs.Where((_, i) => i != index)], kind switch { null => "amount", "hud" => "parts", _ => kind + "s" });
+        if (!given && !used && Regex.IsMatch(name, @"^(amount|actors|items|flags|quests|maps|areas|sounds|screens|parts|mapSounds)\d*$"))
+            name = FreeInputName([.. inputs.Where((_, i) => i != index)], kind switch { null => "amount", "hud" => "parts", "map-sound" => "mapSounds", _ => kind + "s" });
         inputs[index] = new BlockInput(name, value, kind);
         return function with { Inputs = inputs };
     }
@@ -116,7 +116,7 @@ public static partial class Blocks
     static bool FitsList(string kind, string name) => kind switch
     {
         "flag" => FlagHooks.ValidFlag(name), "quest" => OwnIds.Valid(name), "map" => MapName.IsMatch(name), "area" => TriggerAreas.IsName(name),
-        "sound" => GameBlocks.IsSound(name), "screen" => OwnScreens.IsName(name), "hud" => GameHud.Is(name), _ => ActorName.IsMatch(name),
+        "sound" => SoundFileProblem(name) is null, "map-sound" => MapSoundProblem(name) is null, "screen" => OwnScreens.IsName(name), "hud" => GameHud.Is(name), _ => ActorName.IsMatch(name),
     };
 
     /// <summary>What is wrong with an input that is a list: what of, or what it is when a rule leaves it empty; null when nothing is.</summary>

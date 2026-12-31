@@ -106,6 +106,8 @@ A game begun before the mod was there stays where it is, if it has been played f
 
 - **He comes as a child.** A map for the adult only cannot be chosen.
 - **The story is where the opening leaves it.** Link has no sword and no shield, Mido still stands in the way, and nothing of the forest has happened. He can go back and play it.
+- **He has a map of the forest and of the place he starts in** in the pause menu (**Preview** for a start outside the forest).
+  The game opens a place's map in the scene of his first arrival, and the trip leaves those scenes out, so the mod does it.
 - **What he has from the start** is a rule in [Blocks](blocks.md): when a map has loaded, once, give an item.
 - **Saves of its own** for your mod are a line in `mod/mod.toml`: `saves = "separate"`. A player of the mod then begins a new game, and their other saves are left alone.
 
@@ -129,5 +131,5 @@ A game begun before the mod was there stays where it is, if it has been played f
 - **Preview, not seen in the game:** a quest of the story's kind, one that a script of your own moves, a new game that starts in another map, and one after the whole opening.
 
 How the game keeps a quest: [formats/quests.md](../formats/quests.md).
-Code: `Forge.Project/OwnQuest.cs` (the file), `OwnQuests.cs`, `OwnQuestCheck.cs` (what is wrong, in words), `OwnQuestExport.cs`, `OwnQuestScript.cs`, `OwnQuestUsers.cs` (what asks for one, and follows its name), `Blocks.Quests.cs` (its blocks), `NewGame.cs`; in `addons/ocarina_forge`, `QuestInspector.cs`, `NewQuestDialog.cs`, `NewGameInspector.cs` and `files/quest.gd`.
+Code: `Forge.Project/OwnQuest.cs` (the file), `OwnQuests.cs`, `OwnQuestCheck.cs` (what is wrong, in words), `OwnQuestExport.cs`, `OwnQuestScript.cs`, `OwnQuestUsers.cs` (what asks for one, and follows its name), `Blocks.Quests.cs` (its blocks), `NewGame.cs`, `VisitMarks.cs` (the maps in the pause menu); in `addons/ocarina_forge`, `QuestInspector.cs`, `NewQuestDialog.cs`, `NewGameInspector.cs` and `files/quest.gd`.
 Tests: `OwnQuestTests.cs` and `NewGameTests.cs` (the files, the exports and the scripts), `QuestBlocksTests.cs` and `QuestBlocksPanelTests.cs` (its blocks), and `OwnQuestEditorTests.cs`, which does all of it in a headless editor.

@@ -118,6 +118,7 @@ The file of 7 names is not known, because they choose among several.
 For a fanfare, look among the music: `BGM_ItemGet_Large`, `BGM_ItemGet_Medium`, `BGM_HeartGet`.
 
 These are not all of the game's sounds: footsteps, voices and what else belongs to a character or an object are not known to the sound system by name, and are left out.
+Outside a cutscene, a rule in [Blocks](blocks-triggers-and-actions.md#sounds-in-blocks) can have a character make those.
 
 - **The sounds of one cutscene must be of one event.**
   The game keeps each sound with the events that use it ([how](../formats/sounds.md#which-sounds-an-event-knows)), and an event has the sounds of one.

@@ -62,16 +62,77 @@
   - **have Navi call out** [a call]: one of her own recorded calls, from the list, each with what it sounds like.
     Only her voice is heard: no text shows.
     For words on the screen, use **show a message** or start a conversation.
-  - **play a sound** [a file] [once / again and again / stop it] [volume in percent]: a `.wav` or `.ogg` file of your own.
-    Put it in the project's `mod` folder with the FileSystem dock, such as `mod/sounds/chime.ogg`, and pick it from the list.
-    The game's music goes on under it.
+  - **play a sound** [a file] [once / again and again / stop it] [volume in percent] [where from]: a file of your own, see [the next entry](#sounds-in-blocks).
   - **show a message** [text] [seconds]: a short line at the top of the screen, up to 200 letters, for 1 to 10 seconds.
     It takes the same holes as a log line.
-  - **take Link to a map** [a map]: to where he starts in it.
+  - **take Link to a map** [a map]: to where he starts in it (seen in the game on 2026-12-30: Kakariko Village, the Lost Woods and Kokiri Forest).
     The rest of the rule goes on at once.
+    The pause menu then has the map of that place, also when Link was never there before (seen in the game on 2026-12-30: Kakariko Village).
 
   Longshot's fake game does not show what a message or a journey does: that they are asked for as Longshot wants is checked, and no more.
   Navi and the message need Longshot v4.2.0.
+- <a id="sounds-in-blocks"></a>**Blocks: sounds** (**Preview**; heard in the game on 2026-12-30).
+  Three actions play one, and each takes its name from a list.
+  - **play a sound** plays a `.wav`, `.ogg` or `.mp3` file, wherever it is in your project.
+    Pick it from the list, or drag it from FileSystem onto the box.
+
+    | From | How it is heard |
+    | --- | --- |
+    | **everywhere** | As loud wherever Link is |
+    | **the event's actor**, **who dealt the hit**, **the nearest to Link of** an actor | From that actor, and along with it as it moves |
+    | **where Link is** | From the place he stood at, also when he walks on |
+
+    One with a place is heard for 50 metres, or as far as you write beside it (1 to 1,000).
+    One that goes **again and again** from an actor ends when the actor is gone, and one with a place ends when Link leaves the map.
+    **stop it** stops that file wherever it plays from.
+    An `.mp3` becomes a `.wav` at the export, and an `.ogg` of 20 seconds or more is read as it plays.
+  - **play a sound in a map** [play it / stop it] is for [a sound you placed in a map](music-and-sound.md#a-sound-with-a-place-in-a-map), by the name of its node, with the volume and distance chosen there.
+    Nothing happens while Link is in another map.
+    The condition **a sound in a map** is playing or is not playing.
+  - **have an actor make a sound** plays one of the game's own sounds that this actor has: its cry, its steps, a door's creak.
+    Choose whose it is (the event's actor, who dealt the hit, or the nearest to Link of a file), then the sound; the list has only what that actor can make.
+    **Listen** beside it plays it here, where the game has it as a file of its own.
+    How loud it is and how far it is heard is the game's.
+    Some sounds an actor makes only in some of what it does, and then nothing is heard.
+    A mod can ask for 8 of them a second.
+
+  **Music has no block**, since Longshot has no call that changes the game's music from a rule.
+  What there is: [a map's own music](music-and-sound.md#a-maps-music), [an area with its own](music-and-sound.md#a-zone-with-its-own-music), and a sound of yours that goes again and again, with the game's music under it.
+  Code: `Forge.Project/SoundBlocks.cs` and `Blocks.Sounds.cs`.
+- **Blocks: a marker on the map** (**Preview**; seen in the game on 2026-12-30, on the pause menu's map and on the minimap).
+  **put a marker on the map** [put it / take it away] [a name] [where] with [a picture] [words under it].
+  The name is yours: a second rule that puts one of the same name moves it, and one that takes it away names it too.
+
+  | Where | What it means |
+  | --- | --- |
+  | **at a point of a map** | Select a node in a map's Actors scene and press **Use the selected** |
+  | **at a trigger area** | The middle of [that area](trigger-areas.md), on each map that has one of the name |
+  | **at the event's actor**, **who dealt the hit**, **the nearest to Link of** | Where that actor is as the rule runs |
+  | **where Link is** | Where he stands as the rule runs |
+
+  It is put once and stays there: it does not go along with an actor or with Link.
+  The picture is one of the game's own from the list, or a `.png` of your project, dragged onto the box; empty, it is the map's chest.
+  A mod can have 16 pictures of its own.
+  The words, at most 40 letters, are shown on the map of the pause menu and not on the minimap.
+  The pause menu has a map only of [a place Link has been to](../formats/new-maps.md#visited).
+  A marker is not in the save: put it again in a rule for **a save has loaded**, with a [kept flag](flags.md) as its condition.
+  Code: `Forge.Project/MapMarkers.cs` and `Blocks.Markers.cs`.
+- **Blocks: a prompt at a button** (**Preview**; seen in the game on 2026-12-30).
+  This is the word beside a button, where the game shows Talk and Check.
+  - **show a prompt at a button** [show it / hide it] [a word] [at A, B, X or Y]: the word is yours, at most 20 letters, such as `Read`.
+  - **When the button of a prompt is pressed** [the word, or empty for any]: once for each press; `{prompt:word}` writes the word.
+
+  | A sign that can be read | When | Then |
+  | --- | --- | --- |
+  | 1 | Link enters the area **Sign** | show the prompt `Read` at Y |
+  | 2 | Link leaves the area **Sign** | hide the prompt `Read` |
+  | 3 | the button of the prompt `Read` is pressed | start a conversation, or show a message |
+
+  While it shows, the button is the prompt's and the game does not get it: at A Link does not talk, open or roll, at B he does not draw his sword, and at X and Y he does not use the item there.
+  It shows in play only, stays until a rule hides it, and goes when Link comes to another map.
+  Of several, the newest shows, and the one before it again after.
+  The word is the same in every language of the game.
+  Code: `Forge.Project/ButtonPrompts.cs`.
 - **Blocks: your own conversations** (**Preview**; [what a game showed](blocks.md)).
   They are those you make in the [Forge tab](your-own-conversations.md); the game's own are not told of here.
   - **When a conversation begins** / **ends** [one from the list, or **any conversation**]: whoever says it, and also one that starts by itself.
@@ -142,10 +203,19 @@
   A note on the card says when the rule runs at a time at which there is nothing to hide.
   Hiding everything needs `camera.write`, which Longshot tells the player of as "Can move the camera, pause the game and hide its HUD"; a part needs `ui.hud`.
   Code: `Forge.Project/GameHud.cs` and `Blocks.Hud.cs`.
-- **Blocks: the mod's own items** (**Preview**).
+- **Blocks: the mod's own items** (**Preview**; seen in the game on 2026-12-27 and, the rule for when Link uses one, on 2026-12-30).
   Every box that takes an item lists [those you made](your-own-items.md) first, marked *this mod's*, by a colon and their name (`:MoonDisc`): Link gets an item, how many Link holds of, give, take, and a function's input.
   One the project does not have, or one that cannot be made, is said on the card, and an export leaves that rule out.
   An item whose folder gets another name has it in your rules too.
+  - **When Link uses an item of yours** [one or more, or empty for any] runs as he uses one from Quick Select, before one of it is used up.
+    `{item:StarBomb:count}` in this rule can be the number from before the use: with a short **wait** before the text it is the number after.
+    The list has the items for which [**When Link uses it**](items-link-uses.md) is chosen in their Inspector, and an item's file can be dragged onto the box.
+    `{item:name}` and `{item:file}` write which it was.
+    The game's own items have no such trigger.
+    After a load the item is not selected any more, so Link has to choose it again in Quick Select Items; while it is selected, ZL and ZR are the mod's.
+  - An item that he uses up has [a number of its own](items-link-uses.md#how-many-he-has): **how many Link holds of** and **how many he can carry of** read it, **give** and **take** change it, in the bag and beside Quick Select, and `{item:StarBomb:count}` writes it, also on a screen (in braces the name has no colon before it).
+    **Give** gives no more than he has room for, and the log says how many were left out.
+    What is given is his a moment later: a rule that gives and then takes the same item finds only what he had before, so put a short **wait** between the two, and also before a message with the new number.
   - What Link wears or holds as sword, shield, tunic, mask or boots lists none, since no item of your own can be made from those.
   - **What it was hit with** lists none: Longshot tells the kind of damage, which is that of the item yours is made from.
   - An actor's box takes actors only.
@@ -158,10 +228,18 @@
   Tick [Kept in the save](flags.md) for the flag in the Flags dock.
   Rules use it like any other flag.
   A rule for its change does not run for what a load brings back.
+- **Blocks: count with a flag** (**Preview**; seen in the game on 2026-12-30, increased by 1 for each of two wolves, also after a load).
+  **change** a flag [to true / to false / to the number / increase by / decrease by].
+  An increase counts right also when two actors fall in the same moment: each is counted.
+  So "when Enemy_Keese is defeated, increase `Keese_Beaten` by 1" and "when `Keese_Beaten` changes, if it is at least 10" is a hunt, and the flag can be [kept in the save](flags.md).
+  It is for flags that hold a number; one that is on or off is set.
+  Code: `Forge.Project/Blocks.FlagSums.cs`.
 - **Blocks: what is left out, and why.**
   No trigger for a message being shown (Longshot's `textShown` is not there in the build).
   Nothing sets the time of day, the weather or the camera by one plain action (Longshot has no setter for the first two; a [cutscene](cutscenes.md) moves the camera).
-  The game's own sounds play only in a cutscene.
+  Nothing changes the light: Longshot has no call for it yet, so a map's light is chosen before the game starts, at the map's first node under [**Light in the game**](light-and-sky.md#give-a-map-the-light-of-another-place).
+  Nothing changes the game's music ([what there is](#sounds-in-blocks)).
+  Of the game's own sounds a rule has those that belong to an actor; the others, by the game's names for its events, play [in a cutscene](cutscenes.md#the-games-sounds-and-music).
   Some of what Longshot's docs still call unconfirmed (falls, heals, bottles, items dropped) waits for a run.
 - **Blocks: which item a hit was dealt with.**
   "What it was hit with" (an actor is hit, Link is hit) and a damage rule's "with" offer Link's items by the names the other blocks use (`BlockEvents.HitItems`): the Kokiri Sword, Master Sword, Giant's Knife (and broken), Biggoron's Sword, Deku Stick, Slingshot, Bow, Fire, Ice and Light Arrows, bomb, Bombchu, Megaton Hammer, Boomerang, Hookshot, Longshot and Din's Fire.

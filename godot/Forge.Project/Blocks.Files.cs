@@ -191,6 +191,8 @@ public static partial class Blocks
             if ((code.Text + code.Helpers).Contains($"\"./{Cutscenes.Generated}\"", StringComparison.Ordinal)) Cutscenes.Refresh(projectDir, needed: true);
             if (code.Text.Contains($"\"./{TriggerAreas.Generated}\"", StringComparison.Ordinal)) TriggerAreas.Refresh(projectDir, needed: true);
             if ((code.Text + code.Helpers).Contains($"\"./{OwnTalks.Generated}\"", StringComparison.Ordinal)) OwnTalkScript.Refresh(projectDir, needed: true);
+            if (code.Text.Contains($"\"./{PlacedSounds.Generated}\"", StringComparison.Ordinal)) PlacedSounds.Refresh(projectDir, needed: true);
+            if (code.Helpers.Contains($"\"./{OwnItemEvents.Generated}\"", StringComparison.Ordinal)) OwnItemEvents.Refresh(projectDir);
             if (code.Text.Contains($"\"./{OwnQuests.Generated}\"", StringComparison.Ordinal)) OwnQuestScript.Refresh(projectDir, needed: true);
             if ((code.Text + code.Helpers).Contains($"\"./{OwnScreens.Generated}\"", StringComparison.Ordinal)) OwnScreens.Refresh(projectDir, needed: true);
             if (code.Helpers.Contains($"\"./{KeptFlags.Generated}\"", StringComparison.Ordinal)) KeptFlags.Refresh(projectDir);
