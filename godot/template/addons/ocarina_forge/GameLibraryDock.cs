@@ -5,9 +5,9 @@ namespace OcarinaForge.Generated;
 /// <summary>
 /// The Game Library dock, beside FileSystem: what the game has, to open, add and place. FileSystem is the mod. Its
 /// sections are the maps (<see cref="MapOpenDock"/> and <see cref="MapAddDock"/>), the actors
-/// (<see cref="AssetLibraryDock"/>), the buildings (<see cref="PrefabDock"/>) and the sounds
-/// (<see cref="SoundLibraryDock"/>), under one search box. A section reads the dump only when it is first shown, so the
-/// editor's start never does.
+/// (<see cref="AssetLibraryDock"/>), the buildings (<see cref="PrefabDock"/>), the sounds (<see cref="SoundLibraryDock"/>)
+/// and the effects (<see cref="EffectLibraryDock"/>), under one search box. A section reads the dump only when it is first
+/// shown, so the editor's start never does.
 /// </summary>
 [Tool]
 public partial class GameLibraryDock : VBoxContainer
@@ -20,6 +20,7 @@ public partial class GameLibraryDock : VBoxContainer
     AssetLibraryDock? _actors;
     PrefabDock? _buildings;
     SoundLibraryDock? _sounds;
+    EffectLibraryDock? _effects;
 
     /// <summary>The dock with its controls. Not in a constructor, which a rebuild of the scripts runs again on this one.</summary>
     public static GameLibraryDock Make(EditorUndoRedoManager undo, ProjectImport import)
@@ -44,7 +45,8 @@ public partial class GameLibraryDock : VBoxContainer
         _actors.Props.UndoRedo = undo;
         _buildings = new PrefabDock { UndoRedo = undo };
         _sounds = new SoundLibraryDock { Name = "Sounds", UndoRedo = undo };
-        foreach (var page in new Control[] { maps, _actors, _buildings, _sounds }) _sections.AddChild(DockScroll.Around(page));
+        _effects = EffectLibraryDock.Make(undo);
+        foreach (var page in new Control[] { maps, _actors, _buildings, _sounds, _effects }) _sections.AddChild(DockScroll.Around(page));
         _sections.TabChanged += _ => ShowSection();
     }
 
@@ -81,6 +83,7 @@ public partial class GameLibraryDock : VBoxContainer
             1 => ("Filter actors, such as npc shop", _actors!.ShowPage),
             2 => ("Filter buildings, such as house", _buildings!.ShowPage),
             3 => ("Filter music and sounds, such as kokiri", _sounds!.ShowPage),
+            4 => ("Filter effects, such as mist", _effects!.ShowPage),
             _ => ("Filter maps", (Action)Add!.ShowPage),
         };
         // What was typed before goes for this section too.
@@ -96,6 +99,7 @@ public partial class GameLibraryDock : VBoxContainer
             case 1: _actors?.Find(_search.Text); break;
             case 2: _buildings?.Find(_search.Text); break;
             case 3: _sounds?.Find(_search.Text); break;
+            case 4: _effects?.Find(_search.Text); break;
             default: Maps?.Find(_search.Text); Add?.Find(_search.Text); break;
         }
     }

@@ -14,6 +14,7 @@ public partial class OcarinaPlugin
             new PlacedSoundInspector { UndoRedo = GetUndoRedo() }]);
         _mapInspectors.AddRange([new TriggerAreaInspector(), new NewExitInspector { UndoRedo = GetUndoRedo() }, new NewGameInspector { UndoRedo = GetUndoRedo() },
             new KeptInspector { UndoRedo = GetUndoRedo() }]);
+        StartLight();
         foreach (var inspector in _mapInspectors) AddInspectorPlugin(inspector);
         SceneSaved += MapSaved;
     }
@@ -22,6 +23,7 @@ public partial class OcarinaPlugin
     {
         if (_mapInspectors.Count == 0) return;
         SceneSaved -= MapSaved;
+        StopLight();
         foreach (var inspector in _mapInspectors) RemoveInspectorPlugin(inspector);
         _mapInspectors.Clear();
         MusicListener.Leave();

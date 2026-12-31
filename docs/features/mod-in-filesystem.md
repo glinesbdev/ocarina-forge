@@ -11,6 +11,7 @@ A double click or Enter opens a file in the Forge editor it belongs to, and the 
 | `looks/<actor>.json` | A character's or prop's look | Character |
 | `actors/<id>/actor.json` | [An actor of your own](your-own-actors.md) | 3D, its scene |
 | `items/<id>/item.json` | [An item of your own](your-own-items.md) | the Inspector |
+| `lights/<name>.json` | [A light of your own](light-and-sky.md#a-light-of-your-own) for your maps | the Inspector |
 | `items/page.json` | The name of [your items' page](your-own-items.md#the-mods-own-page) | the Inspector, at any item on it |
 | `mod/quests/<name>.json` | [A quest of your own](your-own-quests.md) | the Inspector |
 | `ui/<name>.tscn` | [A screen of your own](your-own-screens.md) | 2D, as a scene |
@@ -71,6 +72,8 @@ Choose **Keep** to leave it so: the Inspector then goes on saying what is wrong,
 - **An actor of your own** is renamed by [its folder](your-own-actors.md#in-filesystem), not by its `actor.json`.
 - **A prop of your own** is renamed by [its folder](assets-and-props.md#your-own-props) too.
 - **An item of your own** is renamed by [its folder](your-own-items.md#rename-and-delete) in `items/` too, not by its `item.json`.
+- **A light of your own** can have any name of letters and digits that begins with a letter, directly in `lights/`.
+  The maps that have it follow.
 - **A quest of your own** can have any name of letters and digits that begins with a letter, directly in `mod/quests`.
 - **A screen of your own** has [the name of its scene](your-own-screens.md#rename-and-delete), directly in `ui/`: letters, digits, spaces and `_`, a letter first.
   Your blocks follow.
@@ -84,7 +87,7 @@ Choose **Keep** to leave it so: the Inspector then goes on saying what is wrong,
   One that uses something from it is named, as the game stops the whole mod at an import that is not there.
 - **`flags.json`, `texts.json` and `mod.toml`** are read only under that name, directly in `mod/`.
 - **A building** can have any name, and is listed only in `prefabs/`.
-- **A subfolder** of `mod/flows`, `mod/talks`, `mod/quests`, `mod/shops`, `mod/characters`, `looks` or `prefabs` is not read by Forge.
+- **A subfolder** of `mod/flows`, `mod/talks`, `mod/quests`, `mod/shops`, `mod/characters`, `looks`, `lights` or `prefabs` is not read by Forge.
 
 Godot's Delete puts a file in your computer's bin.
 

@@ -9,7 +9,7 @@ using static OcarinaForge.Project.LongshotPackage;
 
 namespace OcarinaForge.Generated;
 
-internal static class LongshotExport
+internal static partial class LongshotExport
 {
     /// <summary>The hash chosen for an actor added from the asset library. It becomes the placement's hash.</summary>
     internal const string NewHashMeta = "ocarina_new_hash";
@@ -83,6 +83,7 @@ internal static class LongshotExport
             format == LongshotManifest.Toml, warnings);
         var starts = new StartTable();
         var exits = new NewExitNodes(dump, request, id, starts, warnings);
+        var lights = new List<MapLightNodes>();
         // Before the mod's own files are read, as the scripts of the areas and the screens are of them.
         TriggerAreaMaps.Refresh(projectDir, warnings);
         ScreenReader.Refresh(projectDir, warnings);
@@ -115,6 +116,7 @@ internal static class LongshotExport
                 Collect(dump, banc, map, manifest!, id, edits, additions, known, used, foreign, prefabs, parts,
                     changes, collision, starts, exits, warnings);
                 ZoneMusicMaps.Add(dump, banc, map, id, used, additions, warnings);
+                if (newMaps || dump.NewMapOf(banc) is null) lights.Add(MapLampNodes.Read(map, banc, path));
             }
             finally
             {
@@ -221,7 +223,7 @@ internal static class LongshotExport
         // What else the project puts in the mod, a part a feature (ModParts): looks, clips, the game's cutscenes.
         var mod = new ModBuild(dump, projectDir, id, format == LongshotManifest.Toml, files, warnings)
         {
-            Name = overlay.Manifest.OwnRead?.Name ?? options.ShownName, Manifest = modManifest, NoContent = noContent, Talks = overlay.Talks, Banks = changes.Banks, OwnShops = ownShops,
+            Name = overlay.Manifest.OwnRead?.Name ?? options.ShownName, Manifest = modManifest, NoContent = noContent, Talks = overlay.Talks, Banks = changes.Banks, OwnShops = ownShops, Lights = lights,
         };
         ModParts.Add(mod, ModTurn.AfterMaps, GodotModParts.All);
         // Characters placed away from their own map whose talk and targeting wait on a flag only that map's logic sets.
@@ -640,6 +642,7 @@ internal static class LongshotExport
             changes.ChangeParameters(original.Node, actor, target, age, original.Path);
             changes.ChangeCondition(original.Node, actor, target, original.Path);
         }
+        Effects(dump, modId, map, sources, placements, markers, edits, additions, used, changes, collision, warnings);
         Markers(dump, modId, age, sources, placements, markers, edits, additions, used, changes, collision, starts, exits, warnings);
         // Only an actor the map shows can have been deleted from it.
         foreach (var group in originals)

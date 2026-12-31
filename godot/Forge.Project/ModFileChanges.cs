@@ -55,6 +55,7 @@ public static class ModFileChanges
         OwnTalkUsers.Moved(projectDir, others, outcome);
         OwnItemUsers.Moved(projectDir, others, outcome, open);
         OwnMusic.Moved(projectDir, others, outcome);
+        OwnLightUsers.Moved(projectDir, others, outcome, open);
 
         foreach (var (from, to) in others)
         {
@@ -92,6 +93,8 @@ public static class ModFileChanges
                         : $"The changes of a shop are named for it, so the shop {was.Name} is as in the game now.";
                 case ModFileKind.Item when now?.Kind != ModFileKind.Item:
                     return $"Forge reads your own items only from {OwnItems.Folder}/<name>/{OwnItems.File}, {OwnTalkUsers.NameRule}, so an export leaves this one out.";
+                case ModFileKind.Light when now?.Kind != ModFileKind.Light:
+                    return $"Forge reads your own lights only from {OwnLights.Folder}/<name>.json, {OwnTalkUsers.NameRule}, so a map that has it keeps its own light.";
                 // (what becomes of a renamed folder of an actor's, OwnActorFiles says)
                 case ModFileKind.Actor when now?.Kind != ModFileKind.Actor && Path.GetFileName(files.First(file => file.From == was.Path).To) != OwnActors.File:
                     return $"Forge reads your own actors only from {OwnActors.Folder}/<name>/{OwnActors.File}, so an export leaves this one out, wherever you placed it.";
@@ -139,6 +142,7 @@ public static class ModFileChanges
         OwnTalkUsers.Deleted(projectDir, gone, outcome);
         OwnItemUsers.Deleted(projectDir, gone, outcome);
         OwnMusic.Deleted(projectDir, gone, outcome);
+        OwnLightUsers.Deleted(projectDir, gone, outcome);
         if (ModScripts.EntryOf(projectDir) is { } entry && Gone(mod + entry) && ModScripts.Files(projectDir).Count > 0)
             outcome.Add($"The game starts your mod's scripts at {entry}, so without it none of them run.", mod + entry);
         return outcome;
@@ -243,6 +247,7 @@ public static class ModFileChanges
         problems.AddRange(OwnTalkUsers.Follow(projectDir, moved.Select(pair => (Now: OwnTalks.IdOf(pair.Key), Was: OwnTalks.IdOf(pair.Value)))
             .Where(talk => talk.Now is not null && talk.Was is not null).ToDictionary(talk => talk.Now!, talk => talk.Was!, StringComparer.Ordinal)).Problems);
         foreach (var (now, was) in OwnItemUsers.Renamed(done.Select(file => (file, back[file])))) problems.AddRange(OwnItemUsers.Follow(projectDir, now, was, open).Problems);
+        OwnLightUsers.Follow(projectDir, OwnLightUsers.Renamed(done.Select(file => (file, back[file]))), open);
         return (done, problems);
     }
 }

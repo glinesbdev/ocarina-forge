@@ -83,7 +83,7 @@ internal partial class ModFileMoves : Node
             Later();
         }
         if (!InMod(folder) && !folder.StartsWith($"res://{OwnItems.Folder}/", StringComparison.Ordinal)
-            && !OwnMusic.Uses(ProjectSettings.GlobalizePath("res://"), folder)) return;
+            && folder != $"res://{OwnLights.Folder}/" && !OwnMusic.Uses(ProjectSettings.GlobalizePath("res://"), folder)) return;
         foreach (var user in ModFileWatch.Users(this)) user.ModFileRemoved(folder);
         _gone.Add(Below(folder));
         Later();
@@ -127,6 +127,7 @@ internal partial class ModFileMoves : Node
                 var open = OwnItemFiles.OpenScenes();
                 var outcome = ModFileChanges.Moved(project, moved, ModFilePanel.Dump(project), open);
                 FollowItems(moved, open);
+                MapLightView.FollowRenamed(moved);
                 foreach (var (_, to) in moved)
                     if (!outcome.Back.ContainsKey(to)) s_former.Remove("res://" + to);
                 Say(outcome, "Renamed files of your mod");
@@ -184,6 +185,7 @@ internal partial class ModFileMoves : Node
         var open = OwnItemFiles.OpenScenes();
         var (done, problems) = ModFileChanges.PutBack(ProjectSettings.GlobalizePath("res://"), back, open);
         FollowItems(done.Select(now => (now, back[now])), open);
+        MapLightView.FollowRenamed(done.Select(now => (now, back[now])));
         var files = EditorInterface.Singleton.GetResourceFilesystem();
         foreach (string now in done)
         {

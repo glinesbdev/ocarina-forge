@@ -19,6 +19,8 @@ public enum ModFileKind
     Quest,
     /// <summary>Changes to what one of the game's shops sells: the Inspector.</summary>
     Shop,
+    /// <summary>A light of the author's own: the Inspector.</summary>
+    Light,
     /// <summary>A script of the mod: the Forge tab.</summary>
     Script,
     /// <summary>A script Forge makes from the mod's blocks: Blocks, in the Forge tab.</summary>
@@ -90,6 +92,7 @@ public static class ModFiles
         }
         if (parts is [OwnActors.Folder, var actor, OwnActors.File] && OwnIds.Valid(actor)) return Is(ModFileKind.Actor, actor);
         if (parts is [OwnItems.Folder, var item, OwnItems.File] && OwnIds.Valid(item)) return Is(ModFileKind.Item, item);
+        if (OwnLights.IdOf(path) is { } light) return Is(ModFileKind.Light, light);
         if (parts[0] != ModOverlay.Folder || parts.Length < 2) return null;
         if (parts.Length == 2)
             switch (file)
@@ -121,7 +124,7 @@ public static class ModFiles
     {
         ModFileKind.Character or ModFileKind.Look => "Character",
         ModFileKind.Actor => "3D",
-        ModFileKind.Item or ModFileKind.Quest or ModFileKind.Shop => "Inspector",
+        ModFileKind.Item or ModFileKind.Quest or ModFileKind.Shop or ModFileKind.Light => "Inspector",
         ModFileKind.Cutscenes => "Cutscenes",
         ModFileKind.Flags => "Flags",
         ModFileKind.Prefab => "Game Library",

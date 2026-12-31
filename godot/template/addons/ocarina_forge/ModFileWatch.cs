@@ -34,7 +34,7 @@ internal partial class ModFileWatch : Node, ISerializationListener
 
     static readonly string[] Folders = [ModOverlay.Folder, $"{ModOverlay.Folder}/{Conversations.Folder}",
         $"{ModOverlay.Folder}/{OwnTalks.Folder}", $"{ModOverlay.Folder}/{ModFiles.Quests}", $"{ModOverlay.Folder}/{Shops.Folder}",
-        $"{ModOverlay.Folder}/{CharacterEdits.Folder}", $"{ModOverlay.Folder}/{ModScripts.Folder}", ActorLooks.Folder, PrefabRecipes.Folder];
+        $"{ModOverlay.Folder}/{CharacterEdits.Folder}", $"{ModOverlay.Folder}/{ModScripts.Folder}", ActorLooks.Folder, PrefabRecipes.Folder, OwnLights.Folder];
 
     /// <summary>What Forge's editors keep out of sight, but another program can change too.</summary>
     static readonly string[] OutOfSight = [$"{ModOverlay.Folder}/{Blocks.Folder}/{Blocks.FileName}", $"{ModOverlay.Folder}/{Cutscenes.Folder}/{Cutscenes.FileName}", OwnMusic.Shown];
@@ -237,7 +237,7 @@ internal partial class ModFileWatch : Node, ISerializationListener
                 files.Scan();
                 return;
             }
-            foreach (string folder in new[] { ModOverlay.Folder, ActorLooks.Folder, PrefabRecipes.Folder, OwnActors.Folder, OwnItems.Folder }) Enqueue(files.GetFilesystemPath($"res://{folder}/"));
+            foreach (string folder in new[] { ModOverlay.Folder, ActorLooks.Folder, PrefabRecipes.Folder, OwnActors.Folder, OwnItems.Folder, OwnLights.Folder }) Enqueue(files.GetFilesystemPath($"res://{folder}/"));
             _iconsDone = true;
             if (_plain.Count == 0) settings.SetProjectMetadata(section, key, true);
         }

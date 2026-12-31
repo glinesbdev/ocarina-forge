@@ -47,6 +47,7 @@ An actor is an instance of its model scene, with the banc translate / rotate / s
 In `Actors.scn`, actors are grouped under their area (`Actors/KokiriForest`), then by kind: a node for each first part of their names, such as `Land`, `Obj`, `Enemy` or `Npc` (`Actors/KokiriForest/Land/Land_Kokiri_Rock_B_01_...`).
 A shared area scene groups its actors the same way.
 Exits and start points, which have no model, are markers under `Exits` and `StartPoints` (see [Exits and start points](exits-and-start-points.md#exits-and-start-points)).
+Effects are markers too, under `Effects` in the map's own scene, put there when it is first opened ([effects](light-and-sky.md#effects)).
 The groups are only for finding things: the export reads every actor wherever it is in the map, and an actor moved to another group stays the same placement.
 Open `Actors.scn` to edit individual placements or enable **Editable Children** on the Actors instance to make overrides in the map.
 Helpers, bounds boxes, and the other omitted shapes are not written.
@@ -178,6 +179,7 @@ The first build after such an update takes longer for this.
   **Debug → Visible Navigation** controls the overlay in the running game.
   The generated project uses a finer navigation edge merge grid to retain the imported polygons' small edges.
 - The editor preview light rig: directional colour `(1, 0.949, 0.839)` energy 2.6 from `(18, 36, 14)`, ambient `(0.557, 0.627, 0.565)` energy 0.55, ACES exposure 1.05, shadows off.
+  An open map is shown in the game's light instead, unless you switch that off ([light and sky](light-and-sky.md)).
   Behind the map is a plain sky (`MapSky`), Forge's own and not the game's, which metal reflects.
   The ambient light does not come from it, so other surfaces keep their colours but for a faint sheen.
   Every map has it, those indoors too.
