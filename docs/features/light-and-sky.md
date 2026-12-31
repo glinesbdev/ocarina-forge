@@ -124,7 +124,9 @@ Seen in the game: added lamps on the ground and above a roof, also with a light 
 The one above the roof, in Kakariko Village at night, was as bright there as in Godot, and like Godot's without a shadow it shone through the roof.
 An added spot with an energy of 129 that faded in over 14 metres was as good as not there 9 metres below it.
 Preview, not seen in the game yet: moved lamps of the game's, and a map with a lamp file of its own.
-A door's lamp that was moved to a lit place was not noticed there: it is faint, shines at a slant, and gives little light nearer than 2.5 metres.
+A door's lamp that was moved was not noticed in the game, neither in a lit place nor before the gate of Kakariko Village at night, four metres above the ground and pointing down.
+A picture of the gate has a warm patch about two metres wide under that spot, which is most likely its light; there is none without the lamp to compare.
+A door's lamp is faint, and gives little light nearer than 2.5 metres.
 One added spot of the light of a house's lamp was not to be seen ten metres above the ground of Kakariko Village, where it gives a seventh of the light of a door's lamp.
 
 ## Effects
@@ -148,19 +150,21 @@ The Game Library and the Inspector say what was seen in the game:
 | Effect, placed in Kokiri Forest | In the game |
 | --- | --- |
 | Waterfall mist, Kokiri Forest | shows, away from the waterfall |
-| Fire, Death Mountain Trail | shows |
+| Fire, Death Mountain Trail | shows a wide red light with low mist, and no flame |
 | Low mist, Fairy's Fountain | shows |
 | Pillar of light, Chamber of Sages | shows |
 | Waterfall, Great Fairy's Fountain | shows |
 | Lava fall, Death Mountain Crater | shows |
 | Shaft of light, Castle town | shows |
 | Fire, Inside Ganon's Castle | shows |
+| Steam, Goron City | shows |
 | Aurora, Ice Cavern | shows nothing |
+| Fireflies, Hyrule Field | could not be told from the insects the forest has itself |
 | all others | not tried |
 
 Seen in the game: an effect of the game's that was moved.
 Preview, not seen in the game yet: turned, scaled and removed effects.
-The fire was not seen when it lay on its side, which was tried once.
+The fire of Death Mountain Trail was tried lying on its side and three times as large, and its red light is so wide that no difference could be told.
 
 Code: for the light of a map `MapLooks.cs`, `OwnLight.cs`, `LightRows.cs`, `OwnLightUsers.cs`, `MapLookSettings.cs` and `LightFileSettings.cs`; for the view `EditorLight.cs`, `MapLights.cs`, `MapLightView.cs`, `MapLightInspector.cs`, and the readers in `Forge.Import/Scene/`; for lamps `EditorLamps.cs`, `LampWords.cs`, `MapLamps.cs`, `LightDocs.cs`, `ModParts.Visuals.cs`, `MapLampNodes.cs`, `LampInspector.cs`, `LampSettings.cs`; for effects `MapEffects.cs`, `MapEffectNodes.cs`, `LongshotExport.Effects.cs`, `EffectInspector.cs`, `EffectSettings.cs`, `EffectLibraryDock.cs`.
 Tests: `LightFilesTests.cs`, `EditorLightTests.cs`, `MapLampsTests.cs`, `MapLooksTests.cs`, `OwnLightsTests.cs`, `MapEffectsTests.cs`, `MapLightEditorTests.cs`.

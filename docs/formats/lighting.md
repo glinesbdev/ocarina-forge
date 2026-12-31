@@ -260,7 +260,7 @@ What the fields mean is read from their values, and not from the game's program.
 
 49 of the 80 files differ, with 32,265 lights in them.
 Every lamp of Kakariko Village but one stands within 3 m of a baked light, and those at the fires of Hyrule Castle within 1 m: a lamp is an extra beside the baked light of the same fire or door, and not all of its light.
-So a lamp that is moved or removed should leave the baked light of its place behind. That was not looked at in the game yet.
+A lamp that is moved or removed leaves the baked light of its place behind, and that is little: a door in Kakariko Village without its lamp was dark in the game (2026-12-30).
 
 The game's program names these lists, and `BakeLightResourceRendererParam` has an `IntensityScale` of 0.05 and a `MaxSourceRadius` of 0.05.
 So it seems to draw them live too, at a twentieth of their strength, perhaps for the glints on what is wet or polished. That is not settled.

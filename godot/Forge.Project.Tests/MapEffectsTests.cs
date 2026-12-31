@@ -42,6 +42,14 @@ public sealed class MapEffectsTests
     }
 
     [Fact]
+    public void WhatLooksLikeSomethingElseThanItsNameIsSaid()
+    {
+        Assert.All(MapEffects.Shown.Keys, actor => Assert.Equal(EffectSeen.Shows, MapEffects.Tried[actor]));
+        Assert.Equal("Seen in the game in another place's map: a wide red light with low mist, and no flame.",
+            MapEffects.Named(["EftLoc_DeathMtTrail_Kakariko_Fire_00"]).Single().SeenWords);
+    }
+
+    [Fact]
     public void TheGamesEffectsAreFoundByTheirFiles()
     {
         using var root = new TempFolder("forge-effects");

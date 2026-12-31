@@ -19,6 +19,7 @@ public sealed record MapEffect(string Actor, string Word, string Place, int Numb
 
     public string SeenWords => Seen switch
     {
+        EffectSeen.Shows when MapEffects.Shown.TryGetValue(Actor, out string? what) => $"Seen in the game in another place's map: {what}.",
         EffectSeen.Shows => "Seen in the game: it shows in another place's map too.",
         EffectSeen.ShowsNothing => "Seen in the game: it shows nothing in another place's map.",
         _ => "Not tried in another place's map. It may show nothing there.",
@@ -48,7 +49,14 @@ public static partial class MapEffects
         ["EftLoc_DeathMtCrater_LavaFall_A_01"] = EffectSeen.Shows,
         ["EftLoc_HrlCity_TimeTemple_LightShaft_00"] = EffectSeen.Shows,
         ["EftLoc_InsideGanonCastle_SageRoom_Fire_00"] = EffectSeen.Shows,
+        ["EftLoc_GoronCity_SteamSmoke_00"] = EffectSeen.Shows,
         ["EftLoc_IceCavern_Aurora"] = EffectSeen.ShowsNothing,
+    };
+
+    /// <summary>What was seen, where the word made of an effect's name has one think of something else.</summary>
+    public static readonly IReadOnlyDictionary<string, string> Shown = new Dictionary<string, string>(StringComparer.Ordinal)
+    {
+        ["EftLoc_DeathMtTrail_Kakariko_Fire_00"] = "a wide red light with low mist, and no flame",
     };
 
     public static bool IsEffect(string actor) => ActorList.Category(actor) == "effect";
