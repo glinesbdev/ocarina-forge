@@ -71,33 +71,88 @@ public sealed class GameMusicTests : IDisposable
         Assert.Empty(MusicWords.Parts([]));
     }
 
-    ModOverlay.Result Export(bool gameFiles = true) => ModOverlay.Collect(_dump, _project, LongshotManifest.Toml, "local/mine", gameFiles);
+    const string Adult = "HyruleField_Adult", Mine = "Zz01_Mine_Child";
+
+    /// <summary>The adult's map says nothing of its music in its parameter file, so it has the child's.</summary>
+    void AddParams()
+    {
+        ManifestStore.SaveRequest(_project, new ProjectRequest { Dump = _dump.Romfs });
+        const string parent = "Work/Banc/GameBancParam/HyruleField_Child.game__banc__GameBancParam.gyml";
+        SyntheticMusic.Put(_dump.Root, MapParams.FileOf("HyruleField_Child"), BymlWriter.Dump(new Dictionary<string, object?> { ["AreaIndex"] = 3, ["SoundSceneryName"] = "open land" }));
+        SyntheticMusic.Put(_dump.Root, MapParams.FileOf(Adult), BymlWriter.Dump(new Dictionary<string, object?> { ["$parent"] = parent, ["AreaIndex"] = 4 }));
+        SyntheticMusic.Put(_dump.Root, MapParams.FileOf("Town_Child"), BymlWriter.Dump(new Dictionary<string, object?> { ["SoundSceneryName"] = "houses" }));
+    }
+
+    ModBuild Export(DumpFolder? dump = null, params (string Path, byte[] Data)[] files)
+    {
+        var mod = new ModBuild(dump ?? _dump, _project, "local/mine", current: true, [.. files], []);
+        ModParts.Add(mod, ModTurn.AfterMaps);
+        return mod;
+    }
+
+    static List<string> Patch(ModBuild mod, string path, string list = "ops") =>
+        [.. JsonNode.Parse(Assert.Single(mod.Files, file => file.Path == path).Data)![list]!.AsArray().Select(row => $"{row!["op"]} {(row["key"] is { } key ? key + " " : "")}{row["path"]} {row["value"]}")];
 
     [Fact]
     public void AMapSoundsLikeAnother()
     {
-        var request = new ProjectRequest { Dump = _dump.Romfs };
-        request.NewMaps.Add(new NewMapEntry { Name = "Zz01_Mine_Child", Label = "Mine", From = "HyruleField_Child" });
-        ManifestStore.SaveRequest(_project, request);
+        AddParams();
         OwnMusic.SoundLike(_project, "HyruleField_Child", "Town_Child");
-        OwnMusic.SoundLike(_project, "Zz01_Mine_Child", "Hills_Child");
         // The author chose what it is already, a map that was deleted, and two there never were.
         OwnMusic.SoundLike(_project, "Hills_Child", "Hills_Child");
         OwnMusic.SoundLike(_project, "Zz02_Gone_Child", "Hills_Child");
         OwnMusic.SoundLike(_project, "Nowhere", "Town_Child");
         OwnMusic.SoundLike(_project, "Town_Child", "Nowhere");
-        var result = Export();
-        Assert.Equal(["Nowhere does not sound like Town_Child in your mod: there is no such map.", "Town_Child does not sound like Nowhere in your mod: the game has no map Nowhere."], result.Warnings);
-        var file = Assert.Single(result.Files);
-        Assert.Equal(MapSounds.Patch, file.Path);
-        Assert.True(string.CompareOrdinal(MapSounds.Patch, NewMapExport.TablePatch) > 0);
-        var patch = JsonNode.Parse(file.Data)!;
-        Assert.Equal(SyntheticMusic.Table, (string?)patch["target"]);
-        Assert.Equal(["set HyruleField_Child SoundSceneryName houses", "set Zz01_Mine_Child SoundSceneryName high land"],
-            patch["rows"]!.AsArray().Select(row => $"{row!["op"]} {row["key"]} {row["path"]} {row["value"]}"));
-
-        Assert.Contains(Export(gameFiles: false).Warnings, said => said.StartsWith("Zz01_Mine_Child does not sound like Hills_Child", StringComparison.Ordinal));
+        var mod = Export();
+        Assert.Equal(["Nowhere does not sound like Town_Child in your mod: there is no such map.", "Town_Child does not sound like Nowhere in your mod: the game has no map Nowhere."], mod.Warnings);
+        // The table of maps and the map's own file: with the table alone the game goes on with the map's own music.
+        Assert.Equal([MapSounds.Patch, $"{MapSounds.Patches}/{Adult}.json", $"{MapSounds.Patches}/HyruleField_Child.json"], mod.Files.Select(file => file.Path));
+        Assert.Equal(SyntheticMusic.Table, (string?)JsonNode.Parse(mod.Files[0].Data)!["target"]);
+        Assert.Equal(["set HyruleField_Child SoundSceneryName houses"], Patch(mod, MapSounds.Patch, "rows"));
+        Assert.Equal(MapParams.FileOf("HyruleField_Child"), (string?)JsonNode.Parse(mod.Files[2].Data)!["target"]);
+        Assert.Equal(["set /SoundSceneryName houses"], Patch(mod, mod.Files[2].Path));
+        // The choice was for the child's map, so the adult's says what it had from it.
+        Assert.Equal(["add /SoundSceneryName open land"], Patch(mod, mod.Files[1].Path));
         Assert.Empty(ModOverlay.Collect(_dump, _project, LongshotManifest.Json, "local/mine").Files);
+    }
+
+    [Fact]
+    public void ANewMapSoundsLikeAnother()
+    {
+        AddParams();
+        var request = new ProjectRequest { Dump = _dump.Romfs };
+        request.NewMaps.Add(new NewMapEntry { Name = Mine, Label = "Mine", From = "HyruleField_Child" });
+        ManifestStore.SaveRequest(_project, request);
+        OwnMusic.SoundLike(_project, Mine, "Town_Child");
+        var none = Export();
+        Assert.Equal([$"{Mine} does not sound like Town_Child in your mod: it is a new map, and the mod has none of those."], none.Warnings);
+        Assert.Empty(none.Files);
+
+        // To be shared: patches, which come after those that make the map.
+        var dump = NewMaps.Open(request);
+        Assert.True(string.CompareOrdinal(MapSounds.Patch, NewMapExport.TablePatch) > 0);
+        var mod = Export(dump, (NewMapExport.TablePatch, "{}"u8.ToArray()));
+        Assert.Empty(mod.Warnings);
+        Assert.Equal([$"set {Mine} SoundSceneryName houses"], Patch(mod, MapSounds.Patch, "rows"));
+        Assert.Equal(["set /SoundSceneryName houses"], Patch(mod, $"{MapSounds.Patches}/{Mine}.json"));
+        Assert.True(string.CompareOrdinal(MapSounds.Patches, NewMapExport.Patches) > 0);
+
+        // Whole in the mod: Longshot passes over a patch of such a file, so it is changed itself, with what else is in it.
+        string whole = "romfs/" + MapParams.FileOf(Mine);
+        mod = Export(dump, (NewMapExport.TablePatch, "{}"u8.ToArray()), (whole, BymlWriter.Dump(new Dictionary<string, object?> { ["AreaIndex"] = 9, ["SoundSceneryName"] = "open land" })));
+        Assert.Equal([NewMapExport.TablePatch, whole, MapSounds.Patch], mod.Files.Select(file => file.Path));
+        var values = (Dictionary<string, object?>)Byml.Load(mod.Files[1].Data)!;
+        Assert.Equal((9, "houses"), (values["AreaIndex"], values["SoundSceneryName"]));
+    }
+
+    [Fact]
+    public void WhatAMapDoesNotSayIsItsParents()
+    {
+        AddParams();
+        Assert.Equal(("open land", 4, null), (MapParams.Value(_dump, Adult, "SoundSceneryName"), MapParams.Value(_dump, Adult, "AreaIndex"), MapParams.Value(_dump, Adult, "Nothing")));
+        Assert.Null(MapParams.Value(_dump, "Nowhere", "AreaIndex"));
+        Assert.Equal([Adult], MapParams.Below(_dump, "HyruleField_Child"));
+        Assert.Empty(MapParams.Below(_dump, Adult));
     }
 
     [Fact]

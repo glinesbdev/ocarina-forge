@@ -1,7 +1,7 @@
 # Music and sound
 
-**Preview:** what Forge writes was checked by decoding it again, not yet by ear in the game.
-Mods made by hand in the same way were heard in the game on 2026-12-30 (Longshot nightly-2083): a replaced piece without gaps, another map's music, and a zone with its own.
+Heard in the game on 2026-12-30 (Longshot nightly-2083), as Forge wrote it: the pieces of Kokiri Forest, Link's house and a shop replaced, areas with music of their own and the map's again outside them, sounds with a place in a map, and wolves that sound like a Stalchild.
+What was not heard yet says **Preview** below.
 
 ## Your own music in place of the game's
 
@@ -66,7 +66,9 @@ The Inspector begins with **Music**.
 - **Sounds like** has the map sound like another one of the game's: type a part of a map's name, or of its music's, and choose.
   The other map's background noises and echo come with the music, as the game keeps them together.
   Empty it, or press its arrow, for the game's own again.
-  A new map sounds like the one it is made from until you choose another (**Preview:** this was not seen in the game for a new map yet).
+  A new map sounds like the one it is made from until you choose another.
+  An adult's map that has its music from the child's keeps it when you choose another for the child's: a choice is for one map.
+  **Preview:** a map changed by hand had the other's music in the game; one changed by Forge was not heard yet, a new map neither.
 - **The piece** heard there is under it, with its parts: the game puts a morning, a day, an evening and a night together from several sounds.
   The button with the triangle plays a part, or the whole piece in turn.
 - **Your own**: drop a sound from FileSystem on a part, and the game plays it in place of that part ([above](#your-own-music-in-place-of-the-games)).
@@ -82,15 +84,14 @@ Every choice can be undone.
 
 **What is in the mod.**
 `mod/.music/main.json` also has a line for each map that sounds like another.
-The export writes `patches/forge-sounds-of-maps.json`, which changes `SoundSceneryName` of the map's row in the game's table of maps.
-For a new map it comes after the patch that adds its row, as patches are made in the order of their names.
+The game has the name of what is heard in a map in two places ([which](../formats/sounds.md#what-is-heard-in-a-map)), and the export changes both.
+`patches/forge-sounds-of-maps.json` has `SoundSceneryName` of the map's row in the game's table of maps, and for a new map it comes after the patch that adds its row, as patches are made in the order of their names.
+`patches/forge-sounds-of-maps/<map>.json` has the same name in the map's parameter file; where the mod has that file whole, it is changed there.
 
-Code: `Forge.Project/GameMusic.cs` (the game's pieces and where they are heard), `MapSounds.cs`; addon `MapMusicInspector.cs`, `MusicSettings.cs`, `MusicListener.cs`.
+Code: `Forge.Project/GameMusic.cs` (the game's pieces and where they are heard), `MapSounds.cs`, `Forge.Import/Scene/MapParams.cs`; addon `MapMusicInspector.cs`, `MusicSettings.cs`, `MusicListener.cs`.
 Tests: `GameMusicTests.cs`, `MapMusicEditorTests.cs`.
 
 ## A zone with its own music
-
-**Preview:** a round zone made by hand was heard in the game; the box Forge makes was not yet.
 
 1. Add a [trigger area](trigger-areas.md) to a map and size its box to the place.
 2. In its Inspector, under **Music here**, type a part of a piece's name and choose from the list.
@@ -120,8 +121,6 @@ Code: `Forge.Project/ZoneMusic.cs`; addon `ZoneMusicInspector.cs`, `ZoneMusicMap
 Tests: `ZoneMusicTests.cs`.
 
 ## A sound with a place in a map
-
-**Preview:** checked in Longshot's fake game, not yet by ear in the game.
 
 1. Open a map, look at the place and press **Add sound** under **Add to the open map** in the OcarinaForge dock.
    It is Godot's own `AudioStreamPlayer3D`, so **Add Child Node** makes the same.
@@ -163,7 +162,7 @@ Tests: `PlacedSoundsTests.cs`.
 
 ## An actor that sounds like another
 
-**Preview:** Longshot's check takes it; it has not been heard in the game yet.
+**Preview:** one of the game's with only the other's voice was heard in the game; the two voices together, and an actor of your own, were not yet.
 
 **One of the game's**, for every one the game places:
 

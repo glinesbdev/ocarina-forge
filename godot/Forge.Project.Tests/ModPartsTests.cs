@@ -20,8 +20,8 @@ public sealed class ModPartsTests : IDisposable
         [
             "BeforeOwnFiles: DataEditsPart, BlockTuningsPart",
             "AfterOwnFiles: OwnQuestExport, TextsPart",
-            "AfterTalk: OwnTalkExport, BehaviourPart, MusicPart, MapSounds, PlacedSoundsPart",
-            "AfterMaps: OwnItemPart, ShopPart, NewGameExport, LooksPart, OwnActorPart, Part, GameCutscenesPart, ActorSoundsPart",
+            "AfterTalk: OwnTalkExport, BehaviourPart, MusicPart, PlacedSoundsPart",
+            "AfterMaps: OwnItemPart, ShopPart, NewGameExport, LooksPart, OwnActorPart, Part, GameCutscenesPart, MapSounds, ActorSoundsPart",
         ], ModParts.All([new Part("Your clips")]).GroupBy(part => part.Turn).OrderBy(turn => turn.Key)
             .Select(turn => $"{turn.Key}: {string.Join(", ", turn.Select(part => part.GetType().Name))}"));
     }

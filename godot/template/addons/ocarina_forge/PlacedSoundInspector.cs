@@ -69,7 +69,6 @@ public partial class PlacedSoundSettings : FieldSettings
             yield return Note(Section, "pitch", $"The game plays it at a Pitch Scale from {PlacedSounds.LowestPitch} to {PlacedSounds.HighestPitch}.", warning: true);
         var not = Not(player).ToList();
         if (not.Count > 0) yield return Note(Section, "not", $"Only in Godot, and not in the game: {string.Join(", ", not)}.", warning: true);
-        yield return Note(Section, "preview", "Preview: a sound in a map has not been heard in the game yet.");
     }
 
     static bool LoopStart(AudioStream stream) => stream switch

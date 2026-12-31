@@ -145,7 +145,7 @@ public partial class ActorSoundSettings : FileSettings
             if (at != Actor) fields.Add(Note(Section, "at", $"It was chosen for {at}, which has the same sounds."));
             var with = ActorSoundNames.Of(Dump)?.Sharing(Actor) ?? [];
             if (with.Count > 0) fields.Add(Note(Section, "with", $"{Listed(with)} {(with.Count == 1 ? "has" : "have")} the same sounds, and {(with.Count == 1 ? "changes" : "change")} with it."));
-            fields.Add(Note(Section, "preview", "Preview: this has not been heard in the game yet."));
+            if (now.OwnVoice) fields.Add(Note(Section, "preview", "Preview: the two voices together have not been heard in the game yet."));
         }
         if (ActorSoundNames.Problem.Length > 0) fields.Add(Note(Section, "unread", ActorSoundNames.Problem, warning: true));
         AddRefused(fields, Section);

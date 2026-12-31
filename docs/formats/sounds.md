@@ -78,7 +78,10 @@ Code: `Forge.Import/Events/SoundArchive.cs`, `Forge.Project/GameStreams.cs`.
 
 ## What is heard in a map
 
-- A map's row of `RSDB/GameBancInfo` has a `SoundSceneryName`.
+- A map's `SoundSceneryName` stands twice: in its row of `RSDB/GameBancInfo`, and in its parameter file `Banc/GameBancParam/<map>.game__banc__GameBancParam.bgyml`.
+  With both changed, a map had the other's music in the game; with the row alone it kept its own (both 2026-12-30, nightly-2083), so the parameter file is what counts.
+  All 80 maps have it in the row.
+  A dozen files do not say it, most of them an adult's (`KokiriForest_Adult`, `HyruleField_Adult`, `LostWood_Adult`): they have it from their `$parent`, the child's.
   It is the `Label` (a Japanese name) of a `Sound/Scenery/<name>.game__sound__SceneryParam.bgyml` in `Pack/Bootup.*.pack.zs`, 80 in all.
   One row of the 1.1.0 dump, `Demo_ShootingLocation_Tapestry_ED`, has a name no file has.
 - A scenery's `BgmName` is its piece; 35 have one, some through `$parent`.

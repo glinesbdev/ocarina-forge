@@ -262,7 +262,6 @@ public sealed class PlacedSoundsEditorTests : IDisposable
         	await set_undone(bell, "stream", load("res://sounds/bell.wav"))
         	expect("it is not said when it plays", says(panel(), "once from when the map opens"))
         	expect("it is not said how far it is heard", says(panel(), "silent from 40 m"))
-        	expect("it is not said that it is unseen", says(panel(), "Preview"))
         	expect("something is not in the game", not says(panel(), "Only in Godot"))
         	await set_undone(bell, "doppler_tracking", AudioStreamPlayer3D.DOPPLER_TRACKING_IDLE_STEP)
         	await set_undone(bell, "panning_strength", 0.5)

@@ -87,7 +87,7 @@ public partial class MapMusicSettings : MusicSettings
         };
         AddRefused(fields, Section);
         if (like is not null) fields.Add(Note(Section, "with", $"{like}'s background noises and echo are heard here too."));
-        if (like is not null && entry is not null) fields.Add(Note(Section, "preview", "Preview: a new map that sounds like another was not seen in the game yet."));
+        if (like is not null) fields.Add(Note(Section, "preview", "Preview: a map that Forge made sound like another was not heard in the game yet."));
         if (piece is null || piece.Parts.Count == 0)
             fields.Add(Note(Section, "silent", $"{(like is null ? "The game" : like)} has no music for the whole map{(like is null && music.In(game).Any() ? ": it is in areas of it" : "")}."));
         else

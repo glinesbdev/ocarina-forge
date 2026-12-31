@@ -156,7 +156,6 @@ public sealed class ZoneMusicEditorTests : IDisposable
         	expect("one of a door is taken", says(panel(), "through a door") and not area.has_meta("ocarina_zone_music"))
         	await pick_music("Shop Actor")
         	expect("the choice is not kept", area.get_meta("ocarina_zone_music", "") == "BGM_ShopActor")
-        	expect("it is not said that it is unseen", says(panel(), "Preview"))
         	expect("there is no way to listen", panel().find_children("Listen", "", true, false).size() == 2)
         	expect("music alone needs a name", area._problems().is_empty())
         	await undo(root)

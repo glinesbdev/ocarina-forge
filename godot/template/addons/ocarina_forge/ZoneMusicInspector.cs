@@ -84,7 +84,6 @@ public partial class ZoneMusicSettings : MusicSettings
             return fields;
         }
         if (ZoneMusic.IsSilence(zone)) fields.Add(Note(Section, "silence", "No music is heard in this area."));
-        fields.Add(Note(Section, "preview", "Preview: an area made by hand worked in the game, and it was a round one. This one is a box, as most of the game's own are."));
         var own = OwnMusic.Choices(Project);
         foreach (var part in parts)
             fields.AddRange(Rows(Section, part.Stream, parts.Count > 1 ? part.Words : "Your own in its place", part, music.Where(part.Stream).Say(), music, own));
