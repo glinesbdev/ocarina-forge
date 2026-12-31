@@ -1,6 +1,6 @@
 # Music and sound
 
-Heard in the game on 2026-12-30 (Longshot nightly-2083), as Forge wrote it: the pieces of Kokiri Forest, Link's house and a shop replaced, areas with music of their own and the map's again outside them, sounds with a place in a map, and wolves that sound like a Stalchild.
+Heard in the game on 2026-12-30 (Longshot nightly-2083), as Forge wrote it: the pieces of Kokiri Forest, Link's house and a shop replaced, areas with music of their own and the map's again outside them, sounds with a place in a map, wolves that sound like a Stalchild, and the Lost Woods with Goron City's music.
 What was not heard yet says **Preview** below.
 
 ## Your own music in place of the game's
@@ -68,7 +68,7 @@ The Inspector begins with **Music**.
   Empty it, or press its arrow, for the game's own again.
   A new map sounds like the one it is made from until you choose another.
   An adult's map that has its music from the child's keeps it when you choose another for the child's: a choice is for one map.
-  **Preview:** a map changed by hand had the other's music in the game; one changed by Forge was not heard yet, a new map neither.
+  **Preview:** a new map that sounds like another was not heard in the game yet.
 - **The piece** heard there is under it, with its parts: the game puts a morning, a day, an evening and a night together from several sounds.
   The button with the triangle plays a part, or the whole piece in turn.
 - **Your own**: drop a sound from FileSystem on a part, and the game plays it in place of that part ([above](#your-own-music-in-place-of-the-games)).
