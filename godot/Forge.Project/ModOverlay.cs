@@ -15,11 +15,14 @@ namespace OcarinaForge.Project;
 /// <param name="SaveFlags">The switches Forge's scripts keep with the save (mod.toml's <c>saveFlags</c>).</param>
 /// <param name="OwnRead">What <paramref name="Own"/> says, when it is a <c>mod.toml</c>: the mod's copy gets what Forge's parts need.</param>
 /// <param name="Theirs">The user's own content module, which Forge's imports: a mod has one, so theirs runs through it. Or null.</param>
+/// <param name="Requires">The features of Longshot's that a part of the mod cannot do without, beside what <see cref="LongshotNeeds.Of"/> reads from the files.</param>
+/// <param name="Longshot">What the mod asks of the Longshot that runs it. An export fills it in once it has all the files.</param>
 /// <param name="Module">Where Forge's content module goes: another file than <see cref="ModOverlay.ContentModule"/> when the user has that one.</param>
 public sealed record ModManifest(byte[]? Own = null, bool Textures = false, string? Content = null,
     string? Entry = null, IReadOnlyList<string>? ScriptPermissions = null,
     IReadOnlyList<string>? ForgePermissions = null, IReadOnlyList<string>? SaveFlags = null,
-    OwnManifest? OwnRead = null, string? Theirs = null, string Module = ModOverlay.ContentModule)
+    OwnManifest? OwnRead = null, string? Theirs = null, string Module = ModOverlay.ContentModule,
+    IReadOnlyList<string>? Requires = null, LongshotNeeds? Longshot = null)
 {
     public IReadOnlyList<string> Permissions =>
         [.. (Textures ? ["gfx.textures"] : Content is null ? Array.Empty<string>() : ["content.add"])

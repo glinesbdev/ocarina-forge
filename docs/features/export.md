@@ -191,6 +191,29 @@ In a project made by an earlier Forge, always give `--mod-id`: its `Main.cs`, wh
 A path ending in `.lsmod` writes one package file instead, with a `mod.toml`, for current Longshot.
 Longshot's documentation says a package can carry placement patches; the older build checked in [formats.md](../formats/longshot-patches-and-manifest.md#a-nightly-build-that-did-not-apply-typed-patches) did not apply them, and no newer build has been tried.
 
+### Which Longshot the mod needs
+
+Not run in the game yet: `mod check` of nightly-2083 takes such manifests, and what an older Longshot does with them is read in its docs.
+
+The `mod.toml` says which Longshot the mod runs on, by what its files use.
+An older one then keeps the mod off and says why; it would otherwise start the mod and leave out what it does not know.
+
+| In the mod | In `mod.toml` |
+| --- | --- |
+| [An item of your own](your-own-items.md) that is kept with the save | `requires = ["content.patch.flagItem"]`: no release up to v4.3.1 has it |
+| Forge's scripts (blocks, conversations, quests, cutscenes, screens, areas, kept flags, pickups), an actor or an object of your own | Longshot v4.3.0 or nightly-1759 |
+| A new map, a quest, or another list entry that copies one of the game's | v4.3.0 or nightly-1696 |
+| A changed copy of a game model (`alias`) | v4.2.0 or nightly-1668 |
+| Changed files as `.lspatch` | v4.2.0 or nightly-1444 |
+| A patch file you wrote in `mod/patches`, in a form that Longshot's docs want a feature named for | that feature in `requires` |
+
+The newest of these counts.
+For the scripts and your own actors it is the oldest Longshot they were checked with, not the first that would do.
+A release is `longshot >= 4.3.0` in `dependencies`, a nightly `minNightly = 1759`, and both are written, as each says nothing of the other.
+Where a script asks the running Longshot itself and has another way (the square of an own item, a placed chest that stays open), the manifest does not ask.
+A `mod.json` says none of it.
+For the reasons see [the format notes](../formats/longshot-patches-and-manifest.md#what-a-manifest-can-ask-of-longshot), and for a `mod.toml` of your own [what is added to it](mod-files-and-data-edits.md#your-own-manifest-and-content-module).
+
 ## Remove actors
 
 Deleting an actor from a map leaves it in the game unless you turn on **Remove Deleted Actors** in the preset (from a terminal, a project created by this version also takes `--remove-actors`).
@@ -349,6 +372,7 @@ A feature is a part: a class with the interface `IModPart` (`Forge.Project/ModPa
 | Changes of the game's actors | `Actors`: all changes of one actor become one `changeActor` |
 | Declarations for Forge's content module | `Manifest = ModOverlay.AddContent(Files, Manifest, text)` |
 | A script | `Manifest = ModOverlay.AddScript(...)`, with the permissions and save flags it needs |
+| A feature of Longshot's that the mod is nothing without | `Manifest.Requires`. What the files themselves show is found in one place, `LongshotNeeds` |
 | Changed copies of the game's files | `Copies`, which is null when the mod is to hold none; the export makes a patch of each one it can (`GameFileChanges`) |
 | A conversation of the mod's own | `Talks`, before the maps, so that a part after them can give it to an actor |
 

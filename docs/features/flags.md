@@ -21,7 +21,7 @@ The same script keeps that a "first time" of [your own conversations](your-own-c
 Those flags are not in the dock, and Blocks does not offer them.
 The script adds the permissions `storage`, `state.read` and `state.write` to those the player is asked for.
 Until play begins after a load the game has the old value, so an actor shown by such a flag may come or go a moment after its map appears.
-It needs Longshot v4.3.0: [an older one](../formats/flags.md#a-flag-over-a-save-and-a-load) never wrote a mod's data, and until v4.3.0 the pause menu's Save could lose it.
+The export asks for Longshot v4.3.0, as for all of Forge's scripts: [an old one](../formats/flags.md#a-flag-over-a-save-and-a-load) never wrote a mod's data, and until v4.2.0 the pause menu's Save could lose it.
 Untick it and the flag is a flag of the running game again; what the saves hold of it is not used.
 
 ### Show or hide actors

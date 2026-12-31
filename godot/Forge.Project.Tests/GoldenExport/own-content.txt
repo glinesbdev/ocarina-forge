@@ -213,6 +213,8 @@ multiplayer = "all"
 entry = "src/main.ts"
 saveFlags = [{ id = "pickup.ItemRangeBow", kind = "switch" }]
 permissions = ["actors.read", "actors.remove", "actors.write", "camera.write", "content.add", "input.write", "items.read", "state.read", "state.write", "storage", "ui.hud"]
+dependencies = ["longshot >= 4.3.0"]
+minNightly = 1759
 
 ===== src/forge-content-lines.ts
 // Written by Ocarina Forge.

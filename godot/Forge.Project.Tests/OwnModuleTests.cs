@@ -104,7 +104,8 @@ public sealed class OwnModuleTests : IDisposable
         var before = Read(ModOverlay.Path(_project));
         var (folder, warnings) = Export();
         var files = Read(folder);
-        Assert.Equal(Toml.Replace("content = ", "# Ocarina Forge's module, which imports yours: src/content/mine.ts\ncontent = ").Replace($"\"{Mine}\"", "\"src/forge-content.ts\"")
+        // (alias copies a file of the game's, and a patch then changes the copy)
+        Assert.Equal("# Added by Ocarina Forge.\ndependencies = [\"longshot >= 4.2.0\"]\nminNightly = 1668\n\n" + Toml.Replace("content = ", "# Ocarina Forge's module, which imports yours: src/content/mine.ts\ncontent = ").Replace($"\"{Mine}\"", "\"src/forge-content.ts\"")
             .Replace("[\n  \"content.add\"", "[\"storage\",\n  \"content.add\"") + "\n# Added by Ocarina Forge.\n[[saveFlags]]\nid = \"forge.a\"\nkind = \"switch\"\n", files["mod.toml"]);
         string module = files["src/forge-content.ts"];
         Assert.StartsWith("// Written by Ocarina Forge from the files of mod/music.\n", module);
@@ -114,8 +115,9 @@ public sealed class OwnModuleTests : IDisposable
         Assert.Contains("\nadd(() => changeActor({ actor: \"Obj_Tree\", components: { Life: { \"MaxLife\": 9 } } }));\n", module);
         Assert.Equal("import \"../forge-test.ts\";\n" + before["src/start/main.ts"], files["src/start/main.ts"]);
         Assert.Equal(before[Mine], files[Mine]);
-        Assert.Equal("mod/mod.toml: the mod's copy also has what Forge's parts need: content = \"src/forge-content.ts\", which runs your src/content/mine.ts first; "
-            + "the permission storage; 1 save flag. Your own file is not changed.", Assert.Single(warnings));
+        Assert.Equal(["mod/mod.toml: the mod's copy also has what Forge's parts need: content = \"src/forge-content.ts\", which runs your src/content/mine.ts first; "
+            + "the permission storage; 1 save flag. Your own file is not changed.",
+            "mod/mod.toml: the mod's copy also says which Longshot it needs: longshot >= 4.2.0 in dependencies; minNightly = 1668. Your own file is not changed."], warnings);
 
         // A second export writes the same, and the project's own files are as they were.
         Assert.Equal(warnings, Export().Warnings);
@@ -189,8 +191,8 @@ public sealed class OwnModuleTests : IDisposable
         Assert.Contains("permissions = [\"actors.read\", \"actors.spawn\", \"state.write\", \"state.read\"]", Read(folder)["mod.toml"]);
         Assert.Contains("multiplayer = \"all\"", Read(folder)["mod.toml"]);
         Assert.Equal(["mod/mod.toml: src/main.ts seems to need state.write, which the permissions there do not have.",
-            "mod/mod.toml: the mod's copy also has what Forge's parts need: the permissions actors.read, actors.spawn, state.write; multiplayer = \"all\". Your own file is not changed."],
-            warnings);
+            "mod/mod.toml: the mod's copy also has what Forge's parts need: the permissions actors.read, actors.spawn, state.write; multiplayer = \"all\". Your own file is not changed.",
+            "mod/mod.toml: the mod's copy also says which Longshot it needs: longshot >= 4.3.0 in dependencies; minNightly = 1759. Your own file is not changed."], warnings);
 
         // What the author took back, may ask for later, or has ruled out is not added.
         ModScripts.SetTicked(_project, ["actors.read", "state.read", "state.write"]);
@@ -199,7 +201,8 @@ public sealed class OwnModuleTests : IDisposable
         Assert.Contains(warnings, line => line == $"mod/mod.toml: {blocks} seems to need actors.spawn, which the permissions there do not have. Forge does not add what you took back in the Forge tab.");
         Mod("mod.toml", File.ReadAllText(Own("mod.toml")) + "multiplayer = \"local\"\noptionalPermissions = [\"actors.read\"]\n");
         (folder, warnings) = Export(forges: false);
-        Assert.Equal(File.ReadAllText(Own("mod.toml")), Read(folder)["mod.toml"]);
+        // (only which Longshot it needs)
+        Assert.Equal("# Added by Ocarina Forge.\ndependencies = [\"longshot >= 4.3.0\"]\nminNightly = 1759\n\n" + File.ReadAllText(Own("mod.toml")), Read(folder)["mod.toml"]);
         Assert.Contains(warnings, line => line.Contains($"{blocks} needs actors.read, which is in optionalPermissions", StringComparison.Ordinal));
         Assert.Contains(warnings, line => line.Contains($"{blocks} seems to need actors.spawn, state.write", StringComparison.Ordinal) && line.Contains("(write \"all\" or \"host\")", StringComparison.Ordinal));
     }

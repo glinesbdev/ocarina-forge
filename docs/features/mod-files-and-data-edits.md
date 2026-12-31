@@ -45,6 +45,8 @@ Added is only what Forge's parts need and your file does not have:
 - `api`, `runtime`, `entry` and `multiplayer = "all"` are added only when you have none.
   An `entry` is added for a script of Forge's own (the pickups).
   When `mod/src/main.ts` is there and your file names no entry, the export says that it does not run.
+- [Which Longshot the mod needs](export.md#which-longshot-the-mod-needs): what `requires` lacks goes at its start, and `longshot >=` in `dependencies` and `minNightly` are added when you have none.
+  One you have stays, and the export says so when it lets in a Longshot that is too old.
 
 What your own scripts seem to need is only said, not added, and so is a permission you took back with **Undo** in the Forge tab.
 

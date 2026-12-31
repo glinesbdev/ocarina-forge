@@ -72,6 +72,16 @@ public static class LongshotManifest
             if (needs.Permissions.Any(item => item is "state.write" or "items.grant" or "content.add" or "actors.spawn" or "actors.remove"))
                 values["multiplayer"] = "all";
         }
+        // (a build from before profiles knows none of these)
+        if (format == Toml && needs?.Longshot is { } longshot)
+        {
+            if (longshot.Features.Count > 0) values["requires"] = longshot.Features;
+            if (longshot.Depends is { } release)
+            {
+                values["dependencies"] = new[] { release };
+                values["minNightly"] = longshot.Nightly;
+            }
+        }
         var fields = JsonSerializer.SerializeToElement(values);
         return format == Toml
             ? Write(fields)

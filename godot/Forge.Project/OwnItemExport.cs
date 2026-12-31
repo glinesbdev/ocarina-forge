@@ -15,7 +15,7 @@ public static class OwnItemExport
     public const string Permission = "save.flags";
 
     /// <summary>What a Longshot has that keeps an own item in the bag, and that gives one a square to itself.</summary>
-    const string Kept = "content.patch.flagItem", OwnSquare = "content.item.independentSlot";
+    const string Kept = LongshotNeeds.KeptItems, OwnSquare = "content.item.independentSlot";
 
     /// <summary>The project's own items that can be made, by their ids. Why another cannot is said, and it is then nowhere in the mod.</summary>
     public static SortedDictionary<string, OwnItem> Usable(DumpFolder dump, string projectDir, ICollection<string>? warnings)
@@ -198,12 +198,16 @@ public static class OwnItemExport
         if (manifest.OwnRead?.OptionalPermissions.Intersect(needed).ToList() is { Count: > 0 } optional)
         {
             warnings.Add($"{what} will not go in Link's bag: your own {OwnManifest.Shown} has {string.Join(", ", optional)} in optionalPermissions, and this needs it in permissions.");
-            needed = [.. needed.Except(optional)];
+            return manifest with { ForgePermissions = [.. (manifest.ForgePermissions ?? []).Concat(needed.Except(optional)).Distinct()] };
         }
-        else warnings.Add($"{what} is kept with the save. For this the mod changes what the game saves, so Longshot keeps the saves made with this mod "
+        warnings.Add($"{what} is kept with the save. For this the mod changes what the game saves, so Longshot keeps the saves made with this mod "
             + "in a folder of their own: the game starts without the saves made before, and has them again without the mod. "
-            + $"It needs a Longshot that has {Kept}: with an older one, 4.3.1 for example, Link's bag does not take it.");
-        return manifest with { ForgePermissions = [.. (manifest.ForgePermissions ?? []).Concat(needed).Distinct()] };
+            + $"It needs a Longshot that has {Kept}, and the mod says so: an older one, 4.3.1 for example, whose bag does not take it, keeps the mod off.");
+        return manifest with
+        {
+            ForgePermissions = [.. (manifest.ForgePermissions ?? []).Concat(needed).Distinct()],
+            Requires = [.. (manifest.Requires ?? []).Append(Kept).Distinct()],
+        };
     }
 
     internal static string Groups(SortedDictionary<string, Dictionary<string, object>> groups) => "{ " + string.Join(", ", groups.Select(group =>
