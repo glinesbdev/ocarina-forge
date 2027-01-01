@@ -19,7 +19,7 @@ static func kind(path: String) -> String:
 	var ending := file.get_extension()
 	if parts.size() == 2 and ending == "json" and file != ".json":
 		if parts[0] == "looks":
-			return "Character"
+			return "LinkLook" if file == "Link.json" else "Character"
 		if parts[0] == "prefabs":
 			return "Prefab"
 		if parts[0] == "lights" and _is_id(file.get_basename()):

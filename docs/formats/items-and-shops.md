@@ -31,7 +31,7 @@ With `slot: { id }` it copies the one of the item yours is made from.
 
 ### What Link wears
 
-The Equipment page has a list of its own in the same table, `EquipmentArray`: 0 to 2 are the squares of swords, 3 to 5 those of shields, and tunics, boots and more follow.
+The Equipment page has a list of its own in the same table, `EquipmentArray`: 0 to 2 are the squares of swords, 3 to 5 those of shields, 6 to 8 those of tunics, and boots and more follow.
 
 | Square | In it, in this order | For |
 | --- | --- | --- |
@@ -41,6 +41,9 @@ The Equipment page has a list of its own in the same table, `EquipmentArray`: 0 
 | 3 | Mirror Shield | grown-up Link |
 | 4 | Hylian Shield | both |
 | 5 | Deku Shield | young Link |
+| 6 | Zora Tunic | grown-up Link |
+| 7 | Goron Tunic | grown-up Link |
+| 8 | `Obj_Armor_Child_Normal`, `Armor_Adult_Normal`: the clothes he begins in | young Link, grown-up Link |
 
 **Which one a square shows** is the rule above: the first that Link has and that his age may use.
 This is read from the code only (nightly-1947): one function serves the Items, Equipment, ocarina and collection pages.
@@ -49,6 +52,10 @@ Square 0 has a `SpecialDeal`, `Biggoron`, which was not looked into: Forge fills
 **With nothing in it that he may use**, a square shows the last thing in it that he has, in grey (read in the code, and seen 2026-12-31 with one sword in two squares).
 So one for both Links that is in a square for each was in the other's square too, in grey, beside the one he could put on.
 Forge writes it a second time in each, after everything else, for the other Link.
+
+So a mod's entry put in front of the game's in a square is the one that shows while Link has both, and the game's is then not to be had there (read from the rule, and seen 2027-01-01 with a tunic before the Goron Tunic).
+Longshot's `add` to that list with an index does that.
+**No square is free for a tunic**: each of 6 to 8 has something for the grown-up.
 
 So a mod's sword that young Link may use is shown in the Master Sword's square whatever else he has, and in the Kokiri Sword's square never once he has that one.
 A copy with the Master Sword's look was put on from the Master Sword's square by young Link (seen 2026-12-31).
@@ -94,12 +101,30 @@ A mod's shields made around the origin sat askew, as if they turned about a corn
 A sheath has the origin of its sword, as if the sword were in it.
 A mesh of a mod's that was moved to stand on its base was held at the blade's end (seen 2026-12-31).
 
+**A tunic** says what it does in two places:
+
+| What | In `ArmorRef` (`ArmorParam`) | In its row of `RSDB/PouchActorInfo` |
+| --- | --- | --- |
+| Goron Tunic | `ArmorEffect`: `HeatResistant`, `CanEat` | `ArmorEffectType`: `HeatResistant` |
+| Zora Tunic | `ArmorEffect`: `UnderwaterBreathing`, `CanEat` | `ArmorEffectType`: `UnderwaterBreathing` |
+| The clothes he begins in | an empty list | none |
+
+The list holds hashes (Murmur3) of those names, and `CanEat` is for a Like Like, as with shields.
+The game reads the list: in a tunic with `HeatResistant` and `UnderwaterBreathing` there and only `HeatResistant` in its row, he was safe from the heat and could breathe under water (seen 2027-01-01).
+What the row is for is not known, so Forge writes both, the row with the first of the two that is for Link.
+A mod can write another number over one of a list, or an empty list, and not make the list longer: with one effect, Forge writes it into both places of the list (this, an empty list and a Like Like were not seen in the game).
+
+A tunic's model is put over Link's, bone for bone (`SameBoneModelBindParam`), and his own clothes are hidden by the names in `HideMaterialGroupNameList`; `HiddenMaterialGroupList` has what of the tunic is hidden while he wears gauntlets or boots.
+So a colour for Link's clothes does not touch it.
+The thing that lies on the ground is `Obj_Armor_Goron` or `Obj_Armor_Zora`, and that of a shop's shelf `Shop_Armor_Goron` or `Shop_Armor_Zora`: each has a model with the same pictures as the tunic.
+
 **What he wears as he grows up or back** is kept by name: the flow `ReplaceEquipmentForEraChange` exchanges `PlayerStatus.EquipWeapon` and `EquipShield` for `AnotherEraEquipWeapon` and `AnotherEraEquipShield`.
 It is called by the Door of Time and by the Market as he comes out in the other age.
 What was not set yet is the Kokiri Sword or the Master Sword, and the Hylian Shield where he has one.
 A grown-up's sword is the one he had on before the pedestal put the Master Sword in his hand (`PlayerWeaponBeforeForceEquipMasterSword`).
 **A shield that is none of the game's three is emptied before the exchange**, and so is one of the three that he has no more, so a mod's shield is off as he comes back to the age he wore it in.
 A sword is not looked at that way.
+The tunic he wears (`PlayerStatus.EquipArmor`) is in no flow: it is neither kept for the other age nor taken off there.
 This is read from the flow, and was not seen in the game.
 
 Longshot's own change of age (`player.setAge()`, and **Switch age** in its Debug tab) does not run that flow: what he wears stays on him, and a child kept a shield that only a grown-up may use (seen 2026-12-31, nightly-2083).

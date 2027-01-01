@@ -71,8 +71,9 @@ public sealed class GearBlocksTests : IDisposable
         Assert.Contains("Leaf is a sword of yours, and this names a shield", Only(If(When("saved", "", Say("x")), "link:shield", ":Leaf")));
         Assert.Contains("Bark is a shield of yours, and this names a sword", Only(If(When("hit", "", Say("x")), "hit:with", ":Bark")));
         Assert.Contains("Bark is a shield of yours", Assert.Single(Blocks.Save(Project, [], [Blocks.NewRule() with { With = ":Bark", Scale = "2" }]).Code.Problems[0]));
-        Assert.Contains("only swords and shields can be made", Only(If(When("saved", "", Say("x")), "link:tunic", ":Leaf")));
-        Assert.Contains("only swords and shields can be made", Only(When("saved", "", PutOn("boots", ":Leaf", "give"))));
+        Assert.Contains("only swords, shields and tunics can be made", Only(If(When("saved", "", Say("x")), "link:mask", ":Leaf")));
+        Assert.Contains("Leaf is a sword of yours, and this names a tunic", Only(If(When("saved", "", Say("x")), "link:tunic", ":Leaf")));
+        Assert.Contains("only swords, shields and tunics can be made", Only(When("saved", "", PutOn("boots", ":Leaf", "give"))));
         // A sword is no actor, but where an enemy's block is said to be of one.
         Assert.Contains("this names an actor", Only(If(When("hit", "", Say("x")), "hit:source", ":Oak")));
         // Longshot puts on only the game's own.

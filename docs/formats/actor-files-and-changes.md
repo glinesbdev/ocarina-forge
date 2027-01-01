@@ -31,6 +31,8 @@ How it meets a `changeActor` of the same mod (nightly-1759's own `content::merge
 - The patched members are put over the pack `changeActor` made.
   A patched ActorParam therefore loses every other reference `changeActor` set in it (clips, another component).
 
+Link's figures are left to `changeActor` when only his look changes, since every one of them is changed then, and that was seen in the game.
+
 Forge (`ActorFamily.Settle`, once every actor change of the export is known) does one of these for each component of an actor change.
 Where other packs hold the actor's ActorParam, or the changed component's file under the actor's own name, or the actor is made from such a changed one, everything it is given is first put as components changed in copies, and nothing is left to `changeActor`'s own `model`, `skin`, `animations` and `components`:
 

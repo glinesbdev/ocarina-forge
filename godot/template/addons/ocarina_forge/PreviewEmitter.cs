@@ -24,7 +24,7 @@ public static partial class ProjectEmitter
         var root = new Node3D();
         foreach (var part in near.Length > 0 ? near : drawn)
         {
-            var material = new StandardMaterial3D { Roughness = 0.85f };
+            var material = new StandardMaterial3D { Roughness = 0.85f, ResourceName = part.Texture };
             material.CullMode = part.DoubleSided ? BaseMaterial3D.CullModeEnum.Disabled
                 : BaseMaterial3D.CullModeEnum.Back;
             if (part.Alpha == "mask")

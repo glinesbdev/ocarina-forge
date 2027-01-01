@@ -3,17 +3,26 @@ using OcarinaForge.Import;
 
 namespace OcarinaForge.Project;
 
-/// <summary>What is different of a sword or a shield of the author's own, beside what every item has (<see cref="OwnItemEdits"/>).</summary>
+/// <summary>What is different of a sword, a shield or a tunic of the author's own, beside what every item has (<see cref="OwnItemEdits"/>).</summary>
 /// <param name="Strength">How much a sword takes off, or null for the game's.</param>
 /// <param name="Reach">How far from Link's hand a sword hits, in metres, or null where nobody chose it.</param>
 /// <param name="Worn">Who wears it: <see cref="ByYoung"/>, <see cref="ByGrown"/>, <see cref="ByBoth"/>, or empty for who wears the game's.</param>
-/// <param name="Square">The game's sword or shield whose square it is in too, or empty for one where the game has nothing.</param>
+/// <param name="Square">The game's sword, shield or tunic whose square it is in too, or empty for one where the game has nothing.</param>
 /// <param name="Sheath">The pictures the author gave the sheath of a sword that looks like one of the game's.</param>
 /// <param name="Fits">Young Link holds a shield on his arm that is made from one too large for him (<see cref="GearFacts.Large"/>).</param>
 public sealed record GearEdits(int? Strength, double? Reach, string Worn, string Square, ActorLook Sheath, bool Fits)
 {
+    /// <summary>It is in front of the game's in its square, so that Link finds it there and not the game's while he has both.</summary>
+    public bool Before { get; init; }
+
+    /// <summary>What a tunic does and does not, by <see cref="TunicEffect.Key"/>, where the author said so. What is not there is as in the one it is made from.</summary>
+    public IReadOnlyDictionary<string, bool> Effects { get; init; } = new Dictionary<string, bool>();
+
+    /// <summary>The colours of a tunic's cloth, by the game's pictures they take the place of.</summary>
+    public IReadOnlyDictionary<string, string> Colours { get; init; } = new Dictionary<string, string>();
+
     /// <summary>The keys of <see cref="OwnItems.File"/>.</summary>
-    public const string StrengthKey = "strength", ReachKey = "reach", WornKey = "wornBy", SquareKey = "square", SheathKey = "sheath", FitsKey = "fitsYoung";
+    public const string StrengthKey = "strength", ReachKey = "reach", WornKey = "wornBy", SquareKey = "square", SheathKey = "sheath", FitsKey = "fitsYoung", BeforeKey = "before", ColoursKey = "colours";
 
     public const string ByYoung = "young", ByGrown = "grownUp", ByBoth = "both";
 
@@ -42,11 +51,24 @@ public sealed record GearEdits(int? Strength, double? Reach, string Worn, string
         }
         return new GearEdits((int?)Number(StrengthKey, 1, MostStrength, whole: true), Number(ReachKey, LeastReach, MostReach, whole: false), worn, square,
             root[SheathKey] is JsonObject sheath ? ActorLooks.Parse(sheath) with { Mesh = null, Model = null } : ActorLook.None,
-            root[FitsKey] is JsonValue fits && fits.TryGetValue<bool>(out bool so) && so);
+            Yes(FitsKey) is true)
+        {
+            Before = Yes(BeforeKey) is true,
+            Effects = GearTunic.Effects.Select(effect => (effect.Key, So: Yes(effect.Key))).Where(effect => effect.So is not null).ToDictionary(effect => effect.Key, effect => effect.So!.Value, StringComparer.Ordinal),
+            Colours = ClothPicture.Read(root[ColoursKey], OwnItems.Shown(id), warnings),
+        };
+
+        bool? Yes(string key)
+        {
+            if (root[key] is not { } node) return null;
+            if (node is JsonValue value && value.TryGetValue<bool>(out bool so)) return so;
+            warnings?.Add($"{OwnItems.Shown(id)}: \"{key}\" is neither true nor false, so it is left out.");
+            return null;
+        }
     }
 
     /// <summary>Who wears it.</summary>
-    public (bool Grown, bool Young) Ages(GearFacts facts) => Worn.Length == 0 ? (facts.Grown, facts.Young) : (Worn != ByYoung, Worn != ByGrown);
+    public (bool Grown, bool Young) Ages(GearFacts facts) => Worn.Length == 0 || facts.Kind == GearKind.Tunic ? (facts.Grown, facts.Young) : (Worn != ByYoung, Worn != ByGrown);
 
     /// <summary>What <see cref="WornKey"/> says for two ages.</summary>
     public static string WornBy(bool grown, bool young) => grown && young ? ByBoth : grown ? ByGrown : ByYoung;

@@ -61,7 +61,7 @@ public partial class ItemSettings : FileSettings
         if (Dump is null || facts is null)
         {
             fields.Add(Note(Item, "dump", "The game dump cannot be read, so its other settings are not shown.", warning: true));
-            if (GearFacter.KindOf(own.From) is { } kind) AddShape(fields, own, kind, Dump);
+            if (GearFacter.KindOf(own.From) is { } kind and not GearKind.Tunic) AddShape(fields, own, kind, Dump);
         }
         else if (facts.Problem is null)
         {

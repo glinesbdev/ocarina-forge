@@ -21,6 +21,8 @@ public enum ModFileKind
     Shop,
     /// <summary>A light of the author's own: the Inspector.</summary>
     Light,
+    /// <summary>How Link looks: the Inspector.</summary>
+    LinkLook,
     /// <summary>A script of the mod: the Forge tab.</summary>
     Script,
     /// <summary>A script Forge makes from the mod's blocks: Blocks, in the Forge tab.</summary>
@@ -87,6 +89,7 @@ public static class ModFiles
         if (parts.Length == 2 && ending == ".json" && file.Length > ending.Length)
         {
             string name = file[..^ending.Length];
+            if (path == LinkLooks.Shown) return Is(ModFileKind.LinkLook, name);
             if (parts[0] == ActorLooks.Folder) return Is(ModFileKind.Look, name);
             if (parts[0] == PrefabRecipes.Folder) return Is(ModFileKind.Prefab, name);
         }
@@ -124,7 +127,7 @@ public static class ModFiles
     {
         ModFileKind.Character or ModFileKind.Look => "Character",
         ModFileKind.Actor => "3D",
-        ModFileKind.Item or ModFileKind.Quest or ModFileKind.Shop or ModFileKind.Light => "Inspector",
+        ModFileKind.Item or ModFileKind.Quest or ModFileKind.Shop or ModFileKind.Light or ModFileKind.LinkLook => "Inspector",
         ModFileKind.Cutscenes => "Cutscenes",
         ModFileKind.Flags => "Flags",
         ModFileKind.Prefab => "Game Library",

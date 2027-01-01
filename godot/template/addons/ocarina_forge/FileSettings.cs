@@ -21,6 +21,7 @@ public abstract partial class FileSettings : FieldSettings
         ModFileKind.Quest => new QuestSettings { File = file },
         ModFileKind.Shop => new ShopSettings { File = file },
         ModFileKind.Light => new LightFileSettings { File = file },
+        ModFileKind.LinkLook => new LinkLookSettings { File = file },
         _ => null,
     };
 

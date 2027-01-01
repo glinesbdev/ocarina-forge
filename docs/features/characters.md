@@ -62,6 +62,8 @@ For a character of your own that begins as a copy of one, see [Your own actors](
 
 The Character tab's **Sounds** section has it sound like another actor: see [Music and sound](music-and-sound.md#an-actor-that-sounds-like-another).
 
+Link has a file of his own, which changes all his figures at once: see [Link's look](links-look.md).
+
 The Character tab's **Look** section changes how every one of a game actor looks, through Longshot's `changeActor` (the game's own actor, wherever the game places it; after the game's next start):
 
 - **Another character's model:** type a character's name (the box suggests the characters the maps place) or a model's (`Octorok`, or `<project>.<fmdb>`), then **Use this model**.

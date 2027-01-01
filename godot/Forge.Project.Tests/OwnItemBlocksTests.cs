@@ -71,9 +71,9 @@ public sealed class OwnItemBlocksTests : IDisposable
         OwnItems.Set(Project, "MoonDisc", OwnItems.From, Disc);
         string Only(BlockRow row) => Assert.Single(Blocks.Save(Project, [row]).Code.Problems[0]);
         foreach (string slot in new[] { "link:sword", "link:shield", "link:tunic", "link:mask", "link:boots" })
-            Assert.Contains(slot is "link:sword" or "link:shield" ? "neither a sword nor a shield" : "only swords and shields can be made", Only(When("saved", "", Say("x")) with { And = [new(slot, "", "eq", Moon)] }));
-        Assert.Contains("neither a sword nor a shield", Only(When("equipment", Moon, Say("x"))));
-        Assert.Contains("neither a sword nor a shield", Only(When("saved", "", new BlockAction("equip", "shield", Moon, "", "give"))));
+            Assert.Contains(slot is "link:sword" or "link:shield" or "link:tunic" ? "is no sword, shield or tunic" : "only swords, shields and tunics can be made", Only(When("saved", "", Say("x")) with { And = [new(slot, "", "eq", Moon)] }));
+        Assert.Contains("is no sword, shield or tunic", Only(When("equipment", Moon, Say("x"))));
+        Assert.Contains("is no sword, shield or tunic", Only(When("saved", "", new BlockAction("equip", "shield", Moon, "", "give"))));
         // An actor's box is of an actor: an item with that name is not made there.
         foreach (var row in new[] { When("actor", Moon, Say("x")), When("saved", "", new BlockAction("spawn", Name: Moon, At: new BlockPlace())), When("hit", "", Say("x")) with { And = [new("hit:source", "", "eq", Moon)] } })
             Assert.Contains("MoonDisc is an item of yours, and this names an actor", Only(row));

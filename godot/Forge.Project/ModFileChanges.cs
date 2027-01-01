@@ -106,6 +106,8 @@ public static class ModFileChanges
                     return $"Forge reads a look only from {ActorLooks.Folder}/<actor>.json, so an export leaves it out.";
                 case ModFileKind.Look when Directory.Exists(ActorLooks.Images(projectDir, was.Name)) && !Directory.Exists(ActorLooks.Images(projectDir, now.Name)):
                     return $"Its pictures are still in {ActorLooks.Folder}/{was.Name}/. Rename that folder to {now.Name} too.";
+                case ModFileKind.LinkLook:
+                    return $"Forge reads how Link looks only from {was.Path}, so he looks as in the game now.";
                 case ModFileKind.Flags or ModFileKind.Texts:
                     return $"Forge reads {(was.Kind == ModFileKind.Flags ? "the mod's flags" : "the texts of Game texts")} only from {was.Path}, so the mod has none of these now.";
                 case ModFileKind.Prefab when now?.Kind != ModFileKind.Prefab:

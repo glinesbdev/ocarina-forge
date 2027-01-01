@@ -547,12 +547,13 @@ public static partial class Blocks
         if (takesOff)
             help.AddRange(
             [
+                .. TakesOff(project),
                 "// Boots and a mask are switched off and stay on their button; the rest is taken out of its slot.",
                 "function takeOff(slot: Slot) {",
                 "  inPlay(() => {",
                 "    try {",
                 "      const off = slot === \"accessory\" || slot === \"boots\"",
-                "        ? items.equipmentWorn(slot) === false || items.setEquipmentWorn(slot, false) : items.clearEquipment(slot);",
+                $"        ? items.equipmentWorn(slot) === false || items.setEquipmentWorn(slot, false) : items.clearEquipment(slot){(HasTunic(project.Gear) ? " || (slot === \"tunic\" && clearTunic())" : "")};",
                 "      if (!off) log.warn(`Link's ${slot} was not taken off.`);",
                 "    } catch (err) {",
                 "      log.warn(`Cannot take off Link's ${slot}: ${err}`);",

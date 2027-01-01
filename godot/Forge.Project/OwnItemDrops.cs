@@ -5,7 +5,7 @@ namespace OcarinaForge.Project;
 
 /// <summary>
 /// The author's own items where a map or an own actor names one (<c>:MoonDisc</c>): in a chest, dropped by an enemy or a pot, on the ground.
-/// A chest hands over the item itself, or what Link holds up as he gets a sword or a shield (<see cref="GearHeld"/>). What lies on the ground is a pickup that gives it, as for the game's items that only
+/// A chest hands over the item itself, or what Link holds up as he gets a sword, a shield or a tunic (<see cref="GearHeld"/>). What lies on the ground is a pickup that gives it, as for the game's items that only
 /// chests hold (<see cref="GroundPickups"/>).
 /// </summary>
 /// <param name="modId">The mod's id in its manifest (<see cref="ModManifest.IdOr"/>).</param>
@@ -65,12 +65,15 @@ public sealed class OwnItemDrops(DumpFolder dump, string projectDir, string modI
         {
             // (what puts it on him is the thing itself, which the pickup gives)
             foreach (string worn in new[] { "ChildEquipment", "AdultEquipment", "WeaponSheathName" }) row?.Remove(worn);
-            string moves = OwnGearExport.Moving(GearHeld.LookOf(dump, projectDir, own));
+            string moves = OwnGearExport.Moving(GearHeld.LookOf(dump, projectDir, own)), first = CopyId(projectDir, "PickupBase", id);
+            // (a tunic on him bends with his body. The one that lies there is another model, folded)
+            if (facts.Gear == GearKind.Tunic && GroundPickups.Pack(dump, moves) is not null) model = moves;
             return new GroundPickup(named, copy, copy[(copy.LastIndexOf('_') + 1)..], GroundPickups.Donor(dump, template, own.From, pack, GroundPickups.NameRef), null,
                 GroundPickups.Pack(dump, moves) is { } moving ? GroundPickups.Donor(dump, template, moves, moving, GroundPickups.AnimationRef) : null, gives, row, model ?? own.From)
             {
                 Content = OwnItemFacter.Explains(dump, GroundPickups.Template) ? new Dictionary<string, object> { [OwnItemFacter.Card] = false } : null,
                 Shape = OwnGearExport.Body(dump, projectDir, own, "Lying"),
+                Painted = GearCloth.Of(dump, projectDir, own) is { } cloth ? (cloth, first, OwnFolders.GameName(modId, GroundPickups.Template, first)) : null,
             };
         }
         bool bundle = counted?.Row.ContainsKey("BundleActor") == true;

@@ -97,3 +97,25 @@ Which one the game reads has not been seen.
 Longshot's `modelOf` sets only the model's project and FMDB, so an actor given another character's model keeps its own variation: a game run (2026-12-19) gave 008 007's model and nothing changed.
 Forge's Look section carries the chosen character's variation into the component and the rows (`ActorLooks.Variation`), only at paths the actor's own files have, since Longshot sets a row's fields only where the row has them.
 Longshot's own test vectors set `ModelVariationAnims/0/Frame` in ModelInfo and `ModelVariationFmabFrame` in ActorInfo on an item.
+
+## Link's figures
+
+Seven actors are Link, and a change of how he looks has to be made for each:
+
+| Model | Actors with it |
+| --- | --- |
+| `Player_Child` | `Player_Child`, and `PouchPlayer_Child` in the + menu |
+| `Player_Child_Op` | `Dm_Player_Child_Op`, in the opening |
+| `Dm_Obj_ChildHat_A_01` | `Dm_Obj_ChildHat_A_01`, his cap in the opening |
+| `Player_Adult` | `Player_Adult`, `PouchPlayer_Adult` in the + menu, and `Player_Base` |
+
+`Player_Event` has no model.
+The cloth is `Angin_Tile_A_Alb` in all of them but the cap of the opening, and `Angin_Tile_A_Dark_Alb`, his shorts, in the two models of the child.
+Those reach from 0.42 m to 0.6 m above the ground, and the hem of his tunic to 0.38 m, so they are seen from below only.
+That cap has only the darker one, so in the opening it takes the colour of the shorts (seen 2027-01-01).
+A mod's picture for the first on both figures of each age changed the tunic and the cap, in play and in the + menu (seen 2026-12-31, nightly-2083).
+The same cloth is on others who are not Link: Mido, Saria, his bed, the ocarina's holder and Dark Link.
+
+**Only one model has all the bones** that the grown-up's clips move: `Player_Adult_Dark`, which is `Enemy_MiddleBoss_DarkLink`.
+None has all of the child's: the nearest, `Player_Child_Op`, lacks 18.
+`Player_Adult_Dark` names Link's own pictures, and is dark by its materials.

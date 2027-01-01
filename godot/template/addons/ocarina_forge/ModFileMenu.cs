@@ -3,11 +3,11 @@ using OcarinaForge.Project;
 
 namespace OcarinaForge.Generated;
 
-/// <summary>"Mod Script...", "Conversation...", "Quest...", "Screen..." and "Item..." under Create New in the FileSystem dock's menu, for the mod's folders and the project's own; the last two for their own folders too.</summary>
+/// <summary>"Mod Script...", "Conversation...", "Quest...", "Screen...", "Item..." and "Link's Look" under Create New in the FileSystem dock's menu, for the mod's folders and the project's own; the last three for their own folders too.</summary>
 [Tool]
 internal partial class ModFileMenu : EditorContextMenuPlugin
 {
-    const string Item = "Mod Script...", Talk = "Conversation...", Quest = "Quest...", OwnScreen = "Screen...", OwnItem = "Item...";
+    const string Item = "Mod Script...", Talk = "Conversation...", Quest = "Quest...", OwnScreen = "Screen...", OwnItem = "Item...", LinkLook = "Link's Look";
 
     public override void _PopupMenu(string[] paths)
     {
@@ -17,16 +17,21 @@ internal partial class ModFileMenu : EditorContextMenuPlugin
         if (!folder.EndsWith('/')) folder += "/";
         bool items = folder.StartsWith($"res://{OwnItems.Folder}/", StringComparison.Ordinal);
         bool screens = folder.StartsWith($"res://{OwnScreens.Folder}/", StringComparison.Ordinal);
-        if (folder != "res://" && !items && !screens && !folder.StartsWith($"res://{ModOverlay.Folder}/", StringComparison.Ordinal)) return;
-        if (!items && !screens)
+        bool looks = folder.StartsWith($"res://{ActorLooks.Folder}/", StringComparison.Ordinal);
+        if (folder != "res://" && !looks && !items && !screens && !folder.StartsWith($"res://{ModOverlay.Folder}/", StringComparison.Ordinal)) return;
+        if (!items && !screens && !looks)
         {
             AddContextMenuItem(Item, new Callable(this, MethodName.Ask), ResourceLoader.Load<Texture2D>("res://addons/ocarina_forge/files/script.svg"));
             AddContextMenuItem(Talk, new Callable(this, MethodName.AskTalk), ResourceLoader.Load<Texture2D>("res://addons/ocarina_forge/files/talk.svg"));
             AddContextMenuItem(Quest, new Callable(this, MethodName.AskQuest), ResourceLoader.Load<Texture2D>("res://addons/ocarina_forge/files/quest.svg"));
         }
-        if (!items) AddContextMenuItem(OwnScreen, new Callable(this, MethodName.AskScreen), ResourceLoader.Load<Texture2D>("res://addons/ocarina_forge/files/screen.svg"));
-        if (!screens) AddContextMenuItem(OwnItem, new Callable(this, MethodName.AskItem), ResourceLoader.Load<Texture2D>("res://addons/ocarina_forge/files/item.svg"));
+        if (!items && !looks) AddContextMenuItem(OwnScreen, new Callable(this, MethodName.AskScreen), ResourceLoader.Load<Texture2D>("res://addons/ocarina_forge/files/screen.svg"));
+        if (!screens && !looks) AddContextMenuItem(OwnItem, new Callable(this, MethodName.AskItem), ResourceLoader.Load<Texture2D>("res://addons/ocarina_forge/files/item.svg"));
+        // (there is one of him, so nothing is asked)
+        if (!items && !screens) AddContextMenuItem(LinkLook, new Callable(this, MethodName.MakeLinkLook), ResourceLoader.Load<Texture2D>("res://addons/ocarina_forge/files/link_look.svg"));
     }
+
+    void MakeLinkLook(string[] _) => LinkLookSettings.Open();
 
     void AskQuest(string[] _) => NewQuestDialog.Ask();
 

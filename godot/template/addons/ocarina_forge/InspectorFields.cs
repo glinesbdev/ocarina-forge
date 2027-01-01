@@ -36,6 +36,8 @@ internal sealed record InspectorField(string Section, string Name, string Label,
     /// <summary>Its number is a time of day in minutes: one to set, or one to look at with a slider.</summary>
     public bool Clock { get; init; }
     public bool Slider { get; init; }
+    /// <summary>A control of its own in place of a property: a picture.</summary>
+    public Func<Control>? Show { get; init; }
     /// <summary>A small control at the end of its line.</summary>
     public Func<Control>? Beside { get; init; }
 

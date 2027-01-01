@@ -30,7 +30,7 @@ public static class GearShape
 
     public static bool Has(string projectDir, string id) => System.IO.File.Exists(OwnItems.Disk(projectDir, id, File));
 
-    public static IReadOnlyList<string> Parts(GearKind kind) => kind == GearKind.Sword ? [Sword, Sheath] : [Shield];
+    public static IReadOnlyList<string> Parts(GearKind kind) => kind switch { GearKind.Sword => [Sword, Sheath], GearKind.Shield => [Shield], _ => [] };
 
     public static string MeshFile(string projectDir, string id, string part) => OwnItems.Disk(projectDir, id, Path.Combine(Made, $"{part.ToLowerInvariant()}.lsmesh"));
 

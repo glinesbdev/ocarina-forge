@@ -219,7 +219,7 @@ internal static partial class LongshotExport
         if (theirs is not null && mapFiles.Aliases.Where(alias => theirs.Says("alias", alias.To)).Select(alias => alias.To).ToList() is { Count: > 0 } both)
             warnings.Add($"Your own {theirs.Path} names files of the new maps, and what it gives them is what the mod has: {string.Join(", ", both)}.");
         var modManifest = ModOverlay.AddAliases(files, overlay.Manifest, mapFiles.Aliases);
-        modManifest = ModOverlay.AddContent(files, modManifest, GroundPickups.Module(GearBody.With(files, pickups, pickups.Select(pickup => pickup.Shape))));
+        modManifest = ModOverlay.AddContent(files, modManifest, GroundPickups.Module(GearCloth.With(files, GearBody.With(files, pickups, pickups.Select(pickup => pickup.Shape)), pickups.Select(pickup => pickup.Painted?.Cloth))));
         modManifest = KeptPlacements.Add(files, modManifest, dump, DayMaps.Whole(additions, placedDays),
             OwnActors.All(projectDir).Select(actor => KeyValuePair.Create(OwnActors.GameName(named, actor), actor.From)).Concat(ownItems.LyingKinds).ToDictionary(),
             changes.ComesBack, noContent, warnings);
@@ -241,7 +241,7 @@ internal static partial class LongshotExport
         if (mod.Actors.Count > 0)
         {
             // (once every change is known: an actor's files are in other actors' packs too, and every copy has to agree)
-            var family = ActorFamily.Settle(dump, mod.Actors, warnings, files, id);
+            var family = ActorFamily.Settle(dump, mod.Actors, warnings, files, id, LinkLooks.Changed(dump, projectDir));
             files.AddRange(family.Files);
             mod.Manifest = ModOverlay.AddContent(files, mod.Manifest, ActorChanges.Module(family.Changes));
         }

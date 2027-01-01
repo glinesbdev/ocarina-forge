@@ -3,7 +3,7 @@ namespace OcarinaForge.Project;
 public static partial class ModParts
 {
     // (the clips made in Godot's animation editor come after the looks, from the add-on: GodotModParts.cs)
-    static readonly IModPart[] Actors = [new BehaviourPart(), new LooksPart(), new LentWalkPart(), new OwnActorPart(), new DaysPart()];
+    static readonly IModPart[] Actors = [new BehaviourPart(), new LooksPart(), new LinkLookPart(), new LentWalkPart(), new OwnActorPart(), new DaysPart()];
 }
 
 /// <summary>
@@ -35,8 +35,21 @@ sealed class LooksPart : IModPart
     public bool Any(string projectDir) => ActorLooks.Actors(projectDir).Count > 0;
     public void Add(ModBuild mod)
     {
-        var looks = ActorLooks.Collect(mod.Dump, mod.ProjectDir, mod.Warnings);
+        var looks = ActorLooks.Collect(mod.Dump, mod.ProjectDir, mod.Warnings, LinkLooks.Changed(mod.Dump, mod.ProjectDir));
         mod.Files.AddRange(looks.Files);
         mod.Actors.AddRange(looks.Changes);
+    }
+}
+
+/// <summary>How Link looks: the colour of his clothes, the author's pictures, another of the game's models for the grown-up.</summary>
+sealed class LinkLookPart : IModPart
+{
+    public string NeedsContentAs => $"The looks of Link ({LinkLooks.Shown})";
+    public bool Any(string projectDir) => LinkLooks.Any(projectDir);
+    public void Add(ModBuild mod)
+    {
+        var link = LinkLooks.Collect(mod.Dump, mod.ProjectDir, mod.Warnings);
+        mod.Files.AddRange(link.Files);
+        mod.Actors.AddRange(link.Changes);
     }
 }

@@ -20,7 +20,7 @@ namespace OcarinaForge.Project;
 public sealed record OwnItemFacts(string From, string? Problem, string Name, string Description, string GetMessage, int BuyPrice, int SellPrice,
     int? Carry, string CarriedIn, bool OwnSquare, bool UsedUp, bool GivesItself, bool Explained, string Button, bool Seen)
 {
-    /// <summary>For a sword or a shield, which of the two: it is on the Equipment page, and not in the bag (<see cref="GearFacter"/>).</summary>
+    /// <summary>For a sword, a shield or a tunic, which of them: it is on the Equipment page, and not in the bag (<see cref="GearFacter"/>).</summary>
     public GearKind? Gear { get; init; }
 
     /// <summary>What to say of an item that cannot be used as it is, or null for one that can.</summary>
@@ -80,7 +80,7 @@ public static class OwnItemFacter
                 null, "", false, false, says?.GetValueOrDefault("PouchActor") is string { Length: > 0 }, says?.GetValueOrDefault(Card) is true, "", GearFacter.SeenCopied.Contains(from)) { Gear = gear.Kind };
         }
         if (Worn(from, ActorLooks.Row(dump, "ActorInfo", from)?.GetValueOrDefault("ActorName") as string) is { } worn)
-            return None($"{from} is something Link holds or wears ({worn}), which the game puts on him in ways of its own. Of those, you can make a sword from the Kokiri Sword, the Master Sword or Biggoron's Sword, and a shield from the Deku, the Hylian or the Mirror Shield");
+            return None($"{from} is something Link holds or wears ({worn}), which the game puts on him in ways of its own. Of those, you can make a sword from the Kokiri Sword, the Master Sword or Biggoron's Sword, a shield from the Deku, the Hylian or the Mirror Shield, and a tunic from the Goron Tunic or the Zora Tunic");
         string? list = Lists(dump).Where(entry => entry.Actor == from).Select(entry => entry.List).FirstOrDefault();
         if (!from.StartsWith("Item_", StringComparison.Ordinal) || list is not (Used or Collected))
             return None($"{from} has no place among Link's items");

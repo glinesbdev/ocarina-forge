@@ -38,6 +38,9 @@ public sealed record GroundPickup(string Item, string Gyaml, string? Id = null, 
     /// <summary>The model of a sword or a shield with a shape of the author's own, as the content module makes it, with the files that takes. Null for one of the game's models.</summary>
     public GearBody? Shape { get; init; }
 
+    /// <summary>The author's colours and pictures on a tunic of their own, and the first copy they go on: Longshot paints only the model a thing has already.</summary>
+    public (GearCloth Cloth, string Base, string BaseName)? Painted { get; init; }
+
     /// <summary>The actor the pickup gives: <see cref="Gives"/>, else the item.</summary>
     public string Pouch => Gives ?? Item;
 
@@ -354,8 +357,9 @@ public static class GroundPickups
         {
             // An item(), with a row in the pouch's table as each of the game's pickups has: an actor() copy has none,
             // and the bow's gave nothing (the owner's run, 2026-12-17: the Insert menu's inv_bow stayed 0).
-            module.Append($"{(pickup.PouchRow is null ? "actor" : "item")}({{\n  id: \"{pickup.Id}\",\n  from: \"{Template}\",\n")
-                .Append($"  model: {pickup.Shape?.Model ?? $"modelOf(\"{pickup.Model ?? pickup.Item}\")"},\n")
+            if (pickup.Painted is { } first) module.Append($"item({{ id: \"{first.Base}\", from: \"{Template}\", model: modelOf(\"{pickup.Model ?? pickup.Item}\") }});\n");
+            module.Append($"{(pickup.PouchRow is null ? "actor" : "item")}({{\n  id: \"{pickup.Id}\",\n  from: \"{pickup.Painted?.BaseName ?? Template}\",\n")
+                .Append(pickup.Painted is { } painted ? $"  skin: {painted.Cloth.Skin},\n" : $"  model: {pickup.Shape?.Model ?? $"modelOf(\"{pickup.Model ?? pickup.Item}\")"},\n")
                 .Append($"  components: {{ PouchContent: {{ PouchActor: \"Work/Actor/{pickup.Pouch}.engine__actor__ActorParam.gyml\"{string.Concat((pickup.Content ?? new Dictionary<string, object>()).Select(pair => $", {pair.Key}: {Js(pair.Value)}"))} }} }}");
             if (pickup.Says is { } says)
                 module.Append($",\n  name: {OwnItemExport.Said(says.Name)}").Append(says.GetMessage.Length > 0 ? $", getMessage: {OwnItemExport.Said(says.GetMessage)}" : "");
