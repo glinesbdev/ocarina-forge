@@ -171,6 +171,7 @@ A room can be in more than one map, run differently in each.
 The Phantom Ganon room under `ForestTemple` follows the Sage of Forest quest; the copy under `DreamWorld/PhantomGanonStage` is the boss challenge's, and waits on flags of that challenge.
 The temple's room, placed in Hyrule Field with both its groups, was tried on a save past the boss: the warp pad worked as in the base game and no boss appeared.
 Its boss door came too, and stayed locked without the key until the door was moved aside in the editor, which took its lock and lattice with it.
+A locked door that a prefab brings keeps its lock, which takes a key of the dungeon the map belongs to, and stays unlocked after a load (seen on 2027-01-01 with the Forest Temple's door on hinges).
 A boss may also need what its room links it to: a new Phantom Ganon from the asset library, with no links, did nothing in the game, where a Ganondorf placed the same way worked ([why](../formats/buildings-and-logic-groups.md#sub-modules-and-what-runs-a-boss-room)).
 On 2026-12-17 the temple's room, placed in a blank map with its `ForestTemple_Level_Room_22_Prefab` group and every member, on a save before the boss, started the fight as Link walked in: the appearance scene and the boss music played.
 Its painting riders ride rails, and before rails came with prefabs none rode out; with the rails copied, the phantoms rode out of the paintings, the boss could be beaten, and the room ran on as in the base game, through the Forest Medallion and the story flags that follow it.

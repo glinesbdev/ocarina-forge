@@ -35,6 +35,18 @@ Counted over the 382 `Npc_*` of the dump on 2026-12-31; 318 of them have a sched
 - **Sleeps:** `Sleep` (lying down) 61 actors, `Rest_Sleep` (sitting on the ground) 27, `Act_SitChair_Sleep` (on a chair) 35, `Act_StandSleep` 11, and a few of one character each: `Act_Counter_Wait_Sleep`, `Act_Ingo_Sleep`, `Act_Malon_Sleep`, and `Act_Sleep_R`, Talon in his bed.
   No child of the forest that was looked at has `Sleep`.
 
+## Young Link on ice
+
+Read on the dump and seen in the game (owner, 2027-01-01, a copy of the Ice Cavern, nightly-2083).
+Only grown-up Link walks on ice in the game.
+The child's command file, `AS/Player_Child.root.asb.zs`, asks for ice clips as the grown-up's does, but his animation file has none of them: 43 clip nodes name one of 23 such clips.
+On ice he stands stiff and hops.
+
+`IceSteps` gives each of those nodes the name of his own plain clip for the same step: the node's name offset points at that name, which the file has already, so nothing in it grows.
+The rule: a node whose clip is a `Move_…_Ice…` he lacks takes the same name without the ice, or with its foot said in full (`_L`, `_FootL`), or the bare walk or run, whichever he has first.
+The change is a patch of the game's file (`romfs/AS/Player_Child.root.asb.zs.lspatch`), made from the dump.
+A mod gets it when a new map the child can enter has a body of ice in its baked collision ([materials](collision.md#static-compound-bakes)), or when the mod adds such a body to a map.
+
 ## A mod's animation file (Longshot `mod anim`) and Godot's glTF
 
 Longshot's `mod anim` (`game/crates/modtool/src/anim.rs`, read at `main` `34c23bfc6`) writes a BFRES 10.4 with no model and FSKA clips of flags `0x2200` (`| 4` looping, one flag for the whole file).

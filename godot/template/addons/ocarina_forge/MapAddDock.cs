@@ -204,6 +204,7 @@ public partial class MapAddDock : VBoxContainer
 
     OptionButton? _dungeonMap;
     OptionButton? _dungeon;
+    Label? _ownDungeonNote;
     /// <summary>The new maps and their dungeons as last listed, so the lists are made again only when they change.</summary>
     string _dungeonsShown = "";
     /// <summary>The game's dungeons and each game map's own, read once a dump.</summary>
@@ -228,6 +229,8 @@ public partial class MapAddDock : VBoxContainer
         _dungeon.ItemSelected += SetDungeon;
         page.AddChild(new Label { Text = "Its dungeon" });
         page.AddChild(_dungeon);
+        _ownDungeonNote = new Label { Name = "OwnDungeonNote", Text = NewMaps.OwnDungeonNote, AutowrapMode = TextServer.AutowrapMode.WordSmart, Visible = false };
+        page.AddChild(_ownDungeonNote);
     }
 
     /// <summary>Lists the project's new maps for the dungeon choice, when they or their dungeons have changed.</summary>
@@ -260,6 +263,7 @@ public partial class MapAddDock : VBoxContainer
         if (_dungeonMap is null || _dungeon is null) return;
         _dungeon.Clear();
         _dungeon.Disabled = true;
+        _ownDungeonNote!.Visible = false;
         if (_dungeonMap.Selected < 0) return;
         string name = _dungeonMap.GetItemMetadata(_dungeonMap.Selected).AsString();
         try
@@ -278,15 +282,17 @@ public partial class MapAddDock : VBoxContainer
                 info.Own[entry.From] = own = NewMaps.DungeonOf(DumpFolder.Open(request.Dump), entry.From);
             _dungeon.AddItem($"As {entry.From}: {own ?? "none"}");
             _dungeon.SetItemMetadata(0, "");
-            foreach (string dungeon in info.Dungeons)
+            // (its own first, as the one that is no other map's)
+            foreach (string dungeon in info.Dungeons.OrderBy(item => item != NewMaps.OwnDungeon))
             {
-                _dungeon.AddItem(dungeon);
+                _dungeon.AddItem(NewMaps.DungeonWord(dungeon));
                 _dungeon.SetItemMetadata(_dungeon.ItemCount - 1, dungeon);
             }
             _dungeon.Select(0);
             for (int i = 1; i < _dungeon.ItemCount; i++)
                 if (_dungeon.GetItemMetadata(i).AsString() == entry.Dungeon) _dungeon.Select(i);
             _dungeon.Disabled = Busy;
+            _ownDungeonNote!.Visible = entry.Dungeon == NewMaps.OwnDungeon;
         }
         catch (Exception ex) when (ex is InvalidOperationException or ImportException or System.Text.Json.JsonException
             or IOException)
@@ -307,6 +313,7 @@ public partial class MapAddDock : VBoxContainer
             _dungeonsShown = "";
             Say(entry.Dungeon is null
                 ? $"{name} keeps {entry.From}'s dungeon. Export again to put it in the mod."
+                : entry.Dungeon == NewMaps.OwnDungeon ? $"{name} has a dungeon of its own: its keys and dungeon items count for it alone. Export again to put it in the mod."
                 : $"{name} belongs to {entry.Dungeon}: its keys and dungeon items count there. Export again to put it in "
                     + "the mod.");
         }

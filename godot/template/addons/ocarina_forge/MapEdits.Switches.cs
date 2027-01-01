@@ -19,10 +19,13 @@ internal sealed partial class MapEdits
     internal static string TurnsOn(Node node) => Text(node, SwitchTies.TurnsOnMeta);
 
     /// <summary>The flags a node waits for, in the author's order.</summary>
-    internal static List<string> Waits(Node node)
+    internal static List<string> Waits(Node node) => Names(node, SwitchTies.WaitsMeta);
+
+    /// <summary>The names a node's metadata holds, in the author's order.</summary>
+    internal static List<string> Names(Node node, string meta)
     {
-        if (!node.HasMeta(SwitchTies.WaitsMeta)) return [];
-        var held = node.GetMeta(SwitchTies.WaitsMeta);
+        if (!node.HasMeta(meta)) return [];
+        var held = node.GetMeta(meta);
         IEnumerable<string> names = held.VariantType switch
         {
             Variant.Type.Array => held.AsGodotArray().Select(item => item.AsString()),

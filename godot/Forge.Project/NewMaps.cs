@@ -175,6 +175,19 @@ public static class NewMaps
     }
 
     /// <summary>
+    /// The dungeon the game counts for and has no map of: a new map that belongs to it has keys, a map, a compass and a boss key of its own.
+    /// Seen in the game (2026-12-31): keys taken there open its doors, and no other dungeon's are fewer. There is one, so every new map that
+    /// is its own, of any mod, shares it. Shown as <see cref="OwnDungeonWord"/>, never by this name.
+    /// </summary>
+    public const string OwnDungeon = "FinalBattleField", OwnDungeonWord = "Its own";
+
+    /// <summary>What a list says under <see cref="OwnDungeonWord"/>.</summary>
+    public const string OwnDungeonNote = "One map, or the maps of one dungeon, can have it, and only one mod at a time: another mod with its own dungeon would share these keys.";
+
+    /// <summary>What a dungeon is called on screen.</summary>
+    public static string DungeonWord(string dungeon) => dungeon == OwnDungeon ? OwnDungeonWord : dungeon;
+
+    /// <summary>
     /// The dungeons a new map can belong to: the rows of the game's dungeon table whose keys count toward a dungeon
     /// (those with a <c>TargetGameData</c>), with their files, by name, such as <c>BottomOfTheWell</c>. Gerudo Fortress's
     /// is <c>GerudoFortress_Adult</c>.

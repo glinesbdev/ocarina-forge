@@ -57,6 +57,31 @@ public sealed class KeptPlacementsTests : IDisposable
         Assert.Contains("in a folder of their own", said);
     }
 
+    /// <summary>The game remembers that a door was unlocked by the door's own number. One with no lock has nothing to remember.</summary>
+    [Fact]
+    public void ALockedDoorStaysUnlocked()
+    {
+        Dictionary<string, List<PlacementAddition>> doors = new()
+        {
+            ["Banc/A.byml"] =
+            [
+                Door(21, 22), Door(23, 24), Door(25, 26), new(22, "Obj_DoorChainLock_A_01", [0, 0, 0], [0, 0, 0], [1, 1, 1]), new(24, "PushAirWall_DoorFront", [0, 0, 0], [0, 0, 0], [1, 1, 1]),
+                new(26, "Obj_SpiritTemple_DoorChainLock_A_01", [0, 0, 0], [0, 0, 0], [1, 1, 1]),
+            ],
+        };
+        // (one of them is to come back locked)
+        KeptPlacements.Add(_files, new ModManifest(), _dump, doors, new Dictionary<string, string>(), new HashSet<ulong> { 25 }, null, _said);
+        Assert.Contains("[\"21\", \"3180753716225647997\"]", Module);
+        Assert.DoesNotContain("\"23\"", Module);
+        Assert.DoesNotContain("\"25\"", Module);
+        string said = Assert.Single(_said);
+        Assert.StartsWith("1 locked door that the maps add stay", said);
+        Assert.DoesNotContain("Preview", said);
+
+        static PlacementAddition Door(ulong hash, ulong to) => new(hash, "Obj_Well_SwitchShutter_A_01", [0, 0, 0], [0, 0, 0], [1, 1, 1],
+            Extra: new Dictionary<string, object?> { ["Links"] = new List<object?> { new Dictionary<string, object?> { ["Dst"] = new BymlU64(to), ["Src"] = new BymlU64(hash) } } });
+    }
+
     [LongshotFact]
     public void LongshotTakesTheSwitches()
     {

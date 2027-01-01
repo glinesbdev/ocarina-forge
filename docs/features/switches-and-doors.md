@@ -53,13 +53,63 @@ The gate stays open all the same if the counter's flag is kept; tick **Resets on
 It is not there until then, and comes while the player is in the map; [Condition](flags.md#show-or-hide-actors) is asked as the map loads.
 A switch cannot appear.
 
+## Doors of dungeons
+
+Put any door of a dungeon from the **Game Library** in a map, such as `Obj_ForestTemple_Door_A_01` or `Obj_Well_SwitchShutter_A_01`.
+It is one node, and Link opens it with A.
+Select it: **Switches and doors** has what it is locked with and when its bars open.
+Forge writes the locks, the bars, the wall that pushes Link through, the camera's places and the logic.
+The locks and bars are drawn in the 3D view; they are not nodes of the scene, and go where the door goes.
+
+While a door is selected, an arrow on the floor runs through it to the side called **behind**, where Link goes through to.
+He comes from **in front**.
+
+- **Locked with**: nothing, a small key, or the boss key for a boss door, which begins with it.
+  A lock opens from either side, and once: the door stays unlocked.
+- **Barred in front until**, **Barred behind until**: the lines of **Opens when**, with a switch, a counter or a flag for each.
+  Bars stand on that side until all of them are done; with none there are no bars.
+  To have a room cleared first, choose an [enemy counter](#what-can-be-a-switch).
+- **Keys go to**: the dungeon whose keys open the door.
+  A map that belongs to no dungeon counts no keys, so nothing opens a lock there.
+  For a new map the button **Give this map its own dungeon** sets that right ([its dungeon](new-maps.md)).
+  A map of the game's own keeps the dungeon it has or has not.
+- Below it: how many doors here a small key opens, and how many small keys there are to find.
+  Fewer keys than doors is said there and at the export: a shop, a conversation or a script may give the rest.
+- **Comes back locked after a load** (off): off, the save keeps that the door was unlocked.
+
+| Door | Locked with | Bars | Actors |
+| --- | --- | --- | --- |
+| Gate | nothing, small key | both sides; with a lock on one side alone | the Well's, the Ice Cavern's, the Shadow, Water and Forest Temple's, two of Ganon's Castle's |
+| Large gate | the same | the same | Dodongo's Cavern's, the Spirit Temple's, two of Ganon's Castle's |
+| Jabu-Jabu's gate | nothing | both sides | `Obj_InsideJabu_Jabu_SwitchShutter_A_01` |
+| Door on hinges | nothing, small key | none | the Forest, Shadow and Fire Temple's |
+| Boss door | boss key, nothing | behind alone | `Obj_SwitchShutter_A_04` and the temples' |
+
+The kind is told from the actor's own files ([how the game builds them](../formats/dungeon-doors.md)), so an [actor of your own](your-own-actors.md) made from a door has it too.
+
+**A duplicate is a door of its own**, with its own record in the save; it waits for the same flags as the first.
+A duplicate of one of the game's doors has the lock of that door and none of its bars: what opens those is in the logic of its map.
+The game's own doors, in a converted map or a copy of one, keep their logic and cannot be changed: duplicate one, and delete the first.
+A door that is part of a [building](prefabs.md) comes with the building's logic.
+
+**Seen in the game** (owner, 2027-01-01, nightly-2083), all set in the Inspector, in a copy of the Ice Cavern made with Forge:
+
+- gates and a door on hinges, with and without a small key;
+- a gate with bars in front, which a floor switch opened, and one with bars behind, which an enemy counter opened;
+- a gate with a lock in front and bars behind;
+- a boss door with its key, with bars behind and without.
+
+Nothing that was shut let Link through.
+After a load what was unlocked stayed so, and a door with **Comes back locked after a load** had its lock again.
+Other doors are **Preview**, and the Inspector says so: large gates and large doors on hinges, Jabu-Jabu's, the Fire Temple's boss door, a gate with bars on both sides, and a boss door without a lock.
+
 ## What cannot be done
 
 The Inspector says so in place of the lines, and an export says it again:
 
 - **The game keeps this one in the map's dynamic file**, or **the game's own logic runs this one already**: duplicate it (Ctrl+D), set the tie on the copy, and delete the first.
   An actor has no logic in the first and cannot have two in the second.
-- **Doors of dungeons**, with keys or without, go by the dungeon's record.
+- **Doors of houses and shops** go by the game's own record of them, and the doors of the Gerudo's cells by scenes of their own.
 - **Boxes to push, silver rupees, walls of fire and areas** are not offered; for an area use [a trigger area](trigger-areas.md).
 - Actors with no logic of their own, and those [Forge cannot be sure of](../formats/behaviour-and-logic.md#what-a-switch-gives-and-a-door-takes).
 
@@ -92,6 +142,7 @@ A save made before a switch was pressed, loaded in the same run while its flag i
 For each actor with a tie one file, `romfs/Logic/ForgeTie_*.logic.module.ainb`, and one logic group in the map's static file ([the format](../formats/behaviour-and-logic.md#a-logic-module-written-from-nothing)).
 A new actor with a tie, and what it is linked to, goes in the static file.
 In the scene a tie is the metadata `ocarina_turns_on` (a name), `ocarina_waits_for` (names) and `ocarina_lit`.
+A door of a dungeon has `ocarina_locked_with` (`none`, `small_key`, `boss_key`), `ocarina_barred_front` and `ocarina_barred_behind` (names) and `ocarina_comes_back`; its module, when it has bars, is `romfs/Logic/ForgeDoor_*.logic.module.ainb`.
 
-Code: `ActorLogic.cs` (an actor's logic class), `SwitchUses.cs` (what each class can be), `SwitchTies.cs` (the modules and groups); in the project `ActorInspectorSwitches.cs`, `SwitchEdit.cs`, `SwitchData.cs` and `MapEdits.Switches.cs`.
+Code: `ActorLogic.cs` (an actor's logic class), `SwitchUses.cs` (what each class can be), `SwitchTies.cs` (the modules and groups); for doors of dungeons [their own](../formats/dungeon-doors.md); in the project `ActorInspectorSwitches.cs`, `SwitchEdit.cs`, `SwitchData.cs` and `MapEdits.Switches.cs`.
 Tests: `SwitchTiesTests.cs`, `ResetFlagsTests.cs`, `SwitchesEditorTests.cs`, `LogicModuleWriterTests.cs`.

@@ -7,6 +7,9 @@ namespace OcarinaForge.Generated;
 /// <summary>An actor of the open scene with something set under "Switches and doors".</summary>
 internal sealed record TiedNode(Node3D Node, string TurnsOn, List<string> Waits)
 {
+    /// <summary>The metadata that names flags an actor waits for: a gate's or a chest's, and those of a door's bars.</summary>
+    public static readonly string[] Waiting = [SwitchTies.WaitsMeta, DungeonDoors.FrontMeta, DungeonDoors.BehindMeta];
+
     /// <summary>All of a scene's. Only the metadata of its actors is asked for, not what their models are made of.</summary>
     public static List<TiedNode> In(Node? scene)
     {
@@ -18,8 +21,8 @@ internal sealed record TiedNode(Node3D Node, string TurnsOn, List<string> Waits)
         {
             foreach (var child in at.GetChildren())
             {
-                if (child is Node3D node && (node.HasMeta(SwitchTies.TurnsOnMeta) || node.HasMeta(SwitchTies.WaitsMeta)))
-                    found.Add(new TiedNode(node, MapEdits.Lit(node) ? "" : MapEdits.TurnsOn(node), MapEdits.Waits(node)));
+                if (child is Node3D node && (node.HasMeta(SwitchTies.TurnsOnMeta) || Waiting.Any(meta => node.HasMeta(meta))))
+                    found.Add(new TiedNode(node, MapEdits.Lit(node) ? "" : MapEdits.TurnsOn(node), [.. Waiting.SelectMany(meta => MapEdits.Names(node, meta)).Distinct(StringComparer.Ordinal)]));
                 // (as PlacedInScene: of the scenes in a map only the map's own hold placed actors)
                 if (child.SceneFilePath.Length == 0 || child.SceneFilePath.StartsWith("res://maps/", StringComparison.Ordinal)) Walk(child);
             }
@@ -69,10 +72,11 @@ internal sealed class SwitchEdit(ActorMaps maps, Node scene)
 
     public void Set(Node node, string meta, Variant? value) => _metas.Add((node, meta, value));
 
-    public void SetWaits(Node node, IEnumerable<string> flags)
+    /// <param name="meta">One of <see cref="TiedNode.Waiting"/>.</param>
+    public void SetWaits(Node node, string meta, IEnumerable<string> flags)
     {
         string[] all = [.. flags.Distinct(StringComparer.Ordinal)];
-        Set(node, SwitchTies.WaitsMeta, all.Length == 0 ? null : all);
+        Set(node, meta, all.Length == 0 ? null : all);
     }
 
     /// <summary>Makes a flag, or changes how long one stays.</summary>

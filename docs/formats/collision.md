@@ -221,6 +221,10 @@ Of 82,510 rows with bodies, the `SRTHash` at `+0x10` equals the placement's in 6
 `+0x00` u32 its own index, `+0x04` four flag bytes, `+0x08` u16 actor row, `+0x0A` u16 compound instance, `+0x0C` u32 first material entry, `+0x10` u32 how many.
 Bodies are in the order of their rows.
 Bodies often share material entries.
+An entry of the first of the two sections begins with the material's number (u32).
+Told by what the bodies are: `0x05` snow, `0x07` stone, `0x0F` ice (every ice block, icicle and frozen pool, and the Ice Cavern's floors), `0x10` cloth, `0x11` glass, `0x12` bone, `0x2D` the ice of bricks and rubble in the Ice Cavern and of Lake Hylia frozen over.
+Maps with `0x0F`: the Ice Cavern, the Forest Temple, the Sacred Forest Meadow, Zora's Domain, Fountain and River, inside Ganon's Castle and the Dream World (2027-01-01).
+The export looks for both ices ([young Link on ice](animations.md#young-link-on-ice)).
 There is one body for each instance of the root compounds: 104,343 of each.
 
 **Instance, the rest of it.**

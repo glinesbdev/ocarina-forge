@@ -101,17 +101,21 @@ The game remembers what Link opened, took or beat by the placement's `Hash`:
 | `Obj_TBox_A_04`, which an event brings in | A `Bool64bitKey` row with the placement's hash | A row of its own |
 | Heart pieces and containers, hearts, rupees, magic jars, arrows, small keys and such lying about | A `Bool64bitKey` row with the placement's hash, `ResetTypeValue` 24, saved | A row of its own |
 | Gold Skulltulas | Such a row, and the struct `IsGoldSkullDead` (`ResetTypeValue` 25, `SaveFileIndex` -1: not saved) | Both |
+| Locked doors of dungeons | The struct `IsChainLockDoorOpen`: a bool per door, a member named by the door's hash (`<hash>.5dce1b79`) | A member of its own, as a chest's |
 | Fairies | A row with `ResetTypeValue` 25 | Nothing: the game's come back too |
 
 - **`IsGet` is not about placements.**
   Its members are items by name, the ones Link has had, so a new heart piece has no place in it.
 - **Chests, seen in the game on 2026-12-25:** a new chest with a `bool64` flag alone was closed again after a load; with a member of `IsTreasureBoxOpen` it stayed open.
+- **Doors, seen in the game on 2027-01-01:** new locked doors with a member of `IsChainLockDoorOpen` stood unlocked after a save and a load.
+  The game writes it a few seconds after the door opened, once Link is through.
 - The other rows of the table are read from the game's files and have not been seen to hold for a new placement: Preview.
 - `Bool64bitKey` has more keys than the maps have placements; what the rest are is not known.
 - A mod that saves such flags needs `save.flags`, and Longshot then keeps its saves in a folder of their own.
 - A new map copied from one of the game's keeps the hashes of its placements, so a chest opened in one is open in the other.
 
-Forge does this for every placement a map adds (`KeptPlacements`), unless **Comes back after a load** is on for it.
+Forge does this for every placement a map adds (`KeptPlacements`), unless **Comes back after a load** is on for it (**Comes back locked after a load** for a door).
+A door counts when it links to a lock, so a locked door that a [prefab](../features/prefabs.md) brings is kept too.
 The builder of `nightly-1947` puts all four kinds of switch in the real list (2026-12-26).
 
 **Icons on the map.**

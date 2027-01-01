@@ -127,6 +127,10 @@ public sealed class DropContents
     /// <summary>Whether actors of this kind are chests, which hand over what they hold with a get scene.</summary>
     public static bool IsChest(string gyaml) => gyaml.Contains("TBox", StringComparison.OrdinalIgnoreCase);
 
+    /// <summary>The kinds of chest that hold an item in the game, the most used first. Empty for one no chest holds.</summary>
+    public IReadOnlyList<string> ChestsOf(string item) => [.. (_uses.GetValueOrDefault(Actor) ?? []).Where(kind => IsChest(kind.Key) && kind.Value.ContainsKey(item))
+        .OrderByDescending(kind => kind.Value[item]).ThenBy(kind => kind.Key, StringComparer.Ordinal).Select(kind => kind.Key)];
+
     /// <summary>Whether actors of this kind play a scene for what they hold, as the game's chests do.</summary>
     public bool PlaysScenes(string gyaml) => _withScenes.Contains(gyaml);
 

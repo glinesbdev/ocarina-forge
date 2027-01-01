@@ -143,7 +143,7 @@ public static class SwitchTies
                         new Dictionary<string, object?>(StringComparer.Ordinal) { ["Id"] = instance, ["Path"] = instance, ["Reference"] = new BymlU64(tie.Hash) },
                     },
                 }, root?.ContainsKey("AiGroups") != true && change.Groups.Count == 0));
-                if (use.Counts) Together(tie, root, change);
+                if (use.Counts) Together([tie.Hash, .. tie.Counted], root, change);
                 done.Add(tie);
             }
         }
@@ -153,15 +153,20 @@ public static class SwitchTies
                 warnings.Add($"{string.Join(", ", flag.Take(3))}: waits for {flag.Key}, and nothing in this mod turns that flag on.");
         return files;
 
-        string? Problem(string flag, bool set)
-        {
-            uint hash = Murmur3.Hash32(flag);
-            string? kind = known.TryGetValue(flag, out var own) ? own.Number ? "int" : "bool" : added.GetValueOrDefault(hash) ?? game.GetValueOrDefault(hash);
-            return kind is null ? $"The project has no flag {flag}. Make it in the Flags dock, or choose another."
-                : !kind.Equals("bool", StringComparison.OrdinalIgnoreCase) ? $"{flag} is no on/off flag."
-                : set && game.ContainsKey(hash) ? $"{flag} is a flag of the game's own, which would change the game's story. Use one of your own."
-                : null;
-        }
+        string? Problem(string flag, bool set) => SwitchTies.Problem(flag, set, known, added, game);
+    }
+
+    /// <summary>Why a flag cannot be used for a switch or a door, or null.</summary>
+    /// <param name="set">It is to be turned on, not only asked for.</param>
+    /// <param name="added">Every flag the mod adds, by the hash of its name, with its kind.</param>
+    internal static string? Problem(string flag, bool set, IReadOnlyDictionary<string, ProjectFlag> known, IReadOnlyDictionary<uint, string> added, IReadOnlyDictionary<uint, string> game)
+    {
+        uint hash = Murmur3.Hash32(flag);
+        string? kind = known.TryGetValue(flag, out var own) ? own.Number ? "int" : "bool" : added.GetValueOrDefault(hash) ?? game.GetValueOrDefault(hash);
+        return kind is null ? $"The project has no flag {flag}. Make it in the Flags dock, or choose another."
+            : !kind.Equals("bool", StringComparison.OrdinalIgnoreCase) ? $"{flag} is no on/off flag."
+            : set && game.ContainsKey(hash) ? $"{flag} is a flag of the game's own, which would change the game's story. Use one of your own."
+            : null;
     }
 
     /// <summary>Why an actor of the map's dynamic file cannot be tied: none of the game's has a logic group.</summary>
@@ -174,9 +179,8 @@ public static class SwitchTies
     /// The game has each of its counters come and go together with the enemies it counts (70 of 71). So has a new one, unless one of them
     /// is in such a list already.
     /// </summary>
-    static void Together(SwitchTie tie, Dictionary<string, object?>? root, BankChanges change)
+    internal static void Together(ulong[] all, Dictionary<string, object?>? root, BankChanges change)
     {
-        ulong[] all = [tie.Hash, .. tie.Counted];
         foreach (string key in new[] { "SimultaneousGroups", "FarDeleteGroups" })
         {
             var listed = (root?.GetValueOrDefault(key) as List<object?> ?? []).OfType<List<object?>>().SelectMany(list => list.Select(PlacementMap.Hash))
@@ -201,7 +205,7 @@ public static class SwitchTies
         return flag => texts.Value.Any(text => text.Contains(flag, StringComparison.Ordinal));
     }
 
-    static IEnumerable<ulong> Members(IReadOnlyDictionary<string, object?> group) =>
+    internal static IEnumerable<ulong> Members(IReadOnlyDictionary<string, object?> group) =>
         (group.GetValueOrDefault("References") as List<object?> ?? []).OfType<Dictionary<string, object?>>().Select(member => PlacementMap.Hash(member.GetValueOrDefault("Reference")));
 
     /// <summary>

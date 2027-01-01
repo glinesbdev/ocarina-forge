@@ -28,7 +28,7 @@
 - [features/actor-parameters-links-rails.md](features/actor-parameters-links-rails.md): What the Inspector shows of a placed actor: contents, parameters, links, rails and walking them.
 - [features/daily-routines.md](features/daily-routines.md): A character's day: where it walks, stands, sleeps and goes home by the hour.
 - [features/flags.md](features/flags.md): New flags, and which flag shows an actor.
-- [features/switches-and-doors.md](features/switches-and-doors.md): A switch that opens a gate, a chest that appears, a room to clear.
+- [features/switches-and-doors.md](features/switches-and-doors.md): A switch that opens a gate, a chest that appears, a room to clear, and the doors of dungeons: locked, barred or plain.
 - [features/conversations-and-dialog.md](features/conversations-and-dialog.md): Changing the game's conversations in the Forge tab.
 - [features/your-own-conversations.md](features/your-own-conversations.md): Conversations of your own, with choices, for any character.
 - [features/your-own-quests.md](features/your-own-quests.md): Quests of your own in the quest log, and where a new game starts.
@@ -63,6 +63,7 @@
 - [formats/quests.md](formats/quests.md): Quests: their table, their log, what moves one and what a save keeps.
 - [formats/registering-events.md](formats/registering-events.md): Event tables, what starts an event and schedules.
 - [formats/behaviour-and-logic.md](formats/behaviour-and-logic.md): Behaviour and logic files.
+- [formats/dungeon-doors.md](formats/dungeon-doors.md): How the game builds the doors of dungeons: locks, bars, modules and keys.
 - [formats/buildings-and-logic-groups.md](formats/buildings-and-logic-groups.md): Which placements make a building, logic groups and boss rooms.
 - [formats/cutscenes.md](formats/cutscenes.md): Cutscene steps and the game's own cutscenes.
 - [formats/cameras.md](formats/cameras.md): Camera animations and the camera in events.

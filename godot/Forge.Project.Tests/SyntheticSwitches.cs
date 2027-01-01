@@ -63,7 +63,7 @@ static class SyntheticSwitches
         static Dictionary<string, object?> Row(string name) => new() { ["Hash"] = new BymlU32(Murmur3.Hash32(name)), ["DefaultValue"] = false };
     }
 
-    static void Put(string dump, string path, byte[] data)
+    internal static void Put(string dump, string path, byte[] data)
     {
         string file = Path.Combine(dump, "romfs", path.Replace('/', Path.DirectorySeparatorChar));
         Directory.CreateDirectory(Path.GetDirectoryName(file)!);
