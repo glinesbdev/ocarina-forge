@@ -5,9 +5,10 @@ using OcarinaForge.Project;
 namespace OcarinaForge.Generated;
 
 /// <summary>
-/// The Forge tab's page for a conversation (<see cref="ForgeWorkspace"/>): a game conversation as cards. Game steps are locked
-/// and show the game's own line. A "+" before a step adds a line of the project's own (see DialogWorkspace.Editing.cs).
-/// What finds a conversation of the game is in DialogWorkspace.Finder.cs.
+/// The Forge tab's page for a conversation (<see cref="ForgeWorkspace"/>), as cards: one of the game's or one of the author's own.
+/// What an author puts into one of the game's is in DialogWorkspace.Editing.cs, what is changed in the game's own steps in
+/// DialogWorkspace.Texts.cs, and how both kinds are changed, written and undone in DialogWorkspace.Own.cs. What finds a conversation
+/// of the game is in DialogWorkspace.Finder.cs.
 /// </summary>
 [Tool]
 public partial class DialogWorkspace : HSplitContainer, IModFileUser
@@ -40,11 +41,16 @@ public partial class DialogWorkspace : HSplitContainer, IModFileUser
     /// <summary>The card drawn for each step, where a link to the step goes.</summary>
     readonly Dictionary<int, PanelContainer> _byStep = [];
     /// <summary>The folded steps of each fold, with the button that opens it.</summary>
-    readonly Dictionary<Control, (Godot.Button Toggle, string Title)> _folds = [];
+    readonly Dictionary<Control, (Godot.Button Toggle, DialogCard Card)> _folds = [];
+    /// <summary>The steps in folds that were opened, which stay open as the cards are drawn again.</summary>
+    readonly HashSet<int> _unfolded = [];
+    /// <summary>How often the cards were drawn, and how often a card was scrolled to: both wait for a frame, and may come between one another.</summary>
+    int _drawn, _went;
+    int _shownSteps;
     /// <summary>The cards. What they ask for in height is little: with more, the bottom panel would be out of a low window.</summary>
     readonly ScrollContainer _scroll = new() { SizeFlagsVertical = SizeFlags.ExpandFill, CustomMinimumSize = new Vector2(ForgeUi.Px(CardWidth + 40), 120) };
 
-    const string NoneShown = "Choose a conversation on the left.";
+    const string NoneShown = "Choose a conversation on the left.", ClickOne = "Click a card to read it and to change it.";
 
     /// <summary>The conversation shown, or null.</summary>
     internal ForgeDocument? Document => _own is not null ? new(DocumentKind.Talk, _own) : _flow is not null ? new(DocumentKind.Flow, _flow.Name) : null;
@@ -91,12 +97,14 @@ public partial class DialogWorkspace : HSplitContainer, IModFileUser
         var selectedCard = new ForgeCard("Selected card", editable: false) { Name = "SelectedCard" };
         selectedCard.Body.AddChild(_detail);
         right.AddChild(selectedCard);
-        BuildEditing(bar, right);
-        BuildTexts(right);
+        AddToGroup(ModFileWatch.Group);
+        bar.AddChild(_undo);
+        bar.AddChild(_redo);
+        _undo.Disabled = _redo.Disabled = true;
+        _undo.Pressed += () => Try(() => StepOwn(undo: true));
+        _redo.Pressed += () => Try(() => StepOwn(undo: false));
+        BuildGameFields(right);
         BuildOwnFields(right);
-        Carded(right, _editor, "Your change");
-        Carded(right, _gameFlagGroup, "Change this flag");
-        Carded(right, _textGroup, "Change this text");
         // What is shown for a change is taller than the tab may be.
         var side = new ScrollContainer
         {
@@ -105,9 +113,10 @@ public partial class DialogWorkspace : HSplitContainer, IModFileUser
         side.AddChild(right);
         AddChild(side);
 
-        _entries.ItemSelected += _ => Try(() => { ShowCards(); KeepStart(); });
-        _result.Toggled += _ => Try(() => { CommitEditor(); CommitText(); ShowCards(); });
-        _detail.Text = "Click a card to read it.";
+        _entries.ItemSelected += _ => Try(() => { CommitOwn(); DrawNow(); _status.Text = Standing(); KeepStart(); });
+        _result.Toggled += _ => Try(() => { CommitOwn(); _ownStep = 0; DrawNow(); FillOwn(); _status.Text = Standing(); });
+        _detail.Text = ClickOne;
+        SetProcessInput(false);
     }
 
     void Try(Action work)
@@ -127,7 +136,7 @@ public partial class DialogWorkspace : HSplitContainer, IModFileUser
         _dumpPath = path;
         _sources = EventScripts.Discover(_dump);
         _lines = null;
-        _flow = null;
+        _export = null;
         return _dump;
     }
 
@@ -149,18 +158,22 @@ public partial class DialogWorkspace : HSplitContainer, IModFileUser
         if (document.Kind == DocumentKind.Talk) OpenTalk(document.Name);
         else OpenFlow(document.Name, place?.Entry ?? "");
         if (place is null || Document != document) return;
-        if (_own is not null && _talk?.Find(place.Step) is not null) ChooseOwn(place.Step);
+        if (place.Step >= 0 && _talk?.All().ElementAtOrDefault(place.Step) is { } step) ChooseOwn(step.Id);
+        else if (_flow is not null && _byStep.TryGetValue(place.Game, out var panel)) Select(panel);
         ScrollTo(place);
     }
 
     /// <summary>Where a conversation was when another was opened.</summary>
-    sealed record Place(string Entry, int Step, int Down, int Across);
+    /// <param name="Step">The chosen step of the author's, by its place among them, or -1.</param>
+    /// <param name="Game">The chosen step of the game's, or -1.</param>
+    sealed record Place(string Entry, int Step, int Game, int Down, int Across);
     readonly Dictionary<ForgeDocument, Place> _places = [];
 
     void RememberPlace()
     {
         if (Document is { } document)
-            _places[document] = new(_flow is not null && _entries.Selected >= 0 ? _entries.GetItemText(_entries.Selected) : "", _ownStep, _scroll.ScrollVertical, _scroll.ScrollHorizontal);
+            _places[document] = new(_flow is not null && _entries.Selected >= 0 ? _entries.GetItemText(_entries.Selected) : "",
+                _talk?.All().ToList().FindIndex(step => step.Id == _ownStep) ?? -1, _gameStep, _scroll.ScrollVertical, _scroll.ScrollHorizontal);
     }
 
     async void ScrollTo(Place place)
@@ -168,6 +181,7 @@ public partial class DialogWorkspace : HSplitContainer, IModFileUser
         // (the cards have their places two frames after they are drawn, and those of an own one are drawn at the end of this)
         for (int frame = 0; frame < 4; frame++) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
         if (!IsInstanceValid(this)) return;
+        _went++;
         (_scroll.ScrollVertical, _scroll.ScrollHorizontal) = (place.Down, place.Across);
     }
 
@@ -175,27 +189,37 @@ public partial class DialogWorkspace : HSplitContainer, IModFileUser
     internal void CloseConversation()
     {
         ModFileWatch.Leave(this);
-        Try(PutAway);
-        _title.Text = NoneShown;
+        Try(() => PutAway());
         _status.Text = "";
     }
 
-    void PutAway()
+    /// <param name="keep">What is typed is written first. Not when the file is gone, or cannot be read.</param>
+    void PutAway(bool keep = true)
     {
-        CommitEditor();
-        CommitText();
-        LeaveOwn();
-        _flow = null;
-        _edit = null;
-        _entries.Clear();
-        ShowCards();
+        if (keep) CommitOwn();
+        Forget();
+        DrawNow();
+        FillOwn();
+        EnableUndo();
         MarkFound();
+        _title.Text = NoneShown;
+    }
+
+    /// <summary>Nothing of the conversation that was shown is left. The fields still hold what it says, and none of it is the next one's.</summary>
+    void Forget()
+    {
+        StopPicking();
+        _ownTake = null;
+        (_own, _flow, _talk, _ownStep, _gameStep, _ownProblems, _valueProblems) = (null, null, null, 0, -1, [], []);
+        _entries.Clear();
+        _unfolded.Clear();
+        _ownFile.Close();
     }
 
     /// <summary>Says in the place of a conversation why it cannot be shown.</summary>
     void Cannot(string name, string why)
     {
-        Try(PutAway);
+        Try(() => PutAway());
         _title.Text = name;
         _status.Text = why;
     }
@@ -204,21 +228,32 @@ public partial class DialogWorkspace : HSplitContainer, IModFileUser
     {
         var flow = GameFlow.Load(Dump(), name, _sources) ?? throw new InvalidOperationException($"{name} holds no conversation.");
         RememberPlace();
-        CommitEditor();
-        CommitText();
-        LeaveOwn();
+        CommitOwn();
+        Forget();
         _flow = flow;
-        _entries.Clear();
+        var (edit, unread) = Conversations.Read(_project, name);
+        _talk = Held(new GameTalkEdit(edit, step => GameTalkExport.Plain(flow, step)));
+        _ownFile.Took(Conversations.File(_project, name));
         _title.Text = name;
+        OwnShown(false);
+        LoadNames();
         foreach (var point in _flow.Chart.EntryPoints) _entries.AddItem(point.Name);
         // The entry asked for, else the one to see the project's change from, else the one for talking.
         int chosen = EntryAt(entry);
-        var start = chosen < 0 ? StartFor(Conversations.Read(_project, name).Edit, KeptStart(name)) : null;
+        var start = chosen < 0 ? StartFor(edit, KeptStart(name)) : null;
+        // (a change at the start of an entry point is at no step)
+        var first = chosen < 0 && start is null ? Game!.Steps.FirstOrDefault(part => part.Part!.At.Kind == TalkAt.Entry && EntryAt(part.Part.At.Name) >= 0) : null;
         if (start is { } change) chosen = EntryAt(change.Entry);
-        _entries.Selected = chosen >= 0 ? chosen : Math.Max(0, EntryAt("Talk"));
-        ShowCards();
+        else if (first is not null) chosen = EntryAt(first.Part!.At.Name);
+        if (_entries.ItemCount > 0) _entries.Selected = chosen >= 0 ? chosen : Math.Max(0, EntryAt("Talk"));
+        Look();
+        DrawNow();
+        FillOwn();
+        EnableUndo();
         MarkFound();
+        _status.Text = unread.Count > 0 ? string.Join("\n", unread) : Standing();
         if (start is not null) GoToChange(start.Value.Step);
+        else if (first is not null) GoToOwn(First(first));
         Turned?.Invoke(Document!);
     }
 
@@ -240,14 +275,16 @@ public partial class DialogWorkspace : HSplitContainer, IModFileUser
     /// </summary>
     void KeepStart()
     {
-        if (_flow is null || _edit is null || _entries.Selected < 0) return;
+        if (_flow is null || _entries.Selected < 0) return;
         string entry = _entries.GetItemText(_entries.Selected);
-        if (StartFor(_edit, entry)?.Entry == entry && KeptStart(_flow.Name) != entry)
+        if (StartFor(Game!.Edit(), entry)?.Entry == entry && KeptStart(_flow.Name) != entry)
             EditorInterface.Singleton.GetEditorSettings().SetProjectMetadata(Settings, StartSetting + _flow.Name, entry);
     }
 
-    void ShowCards()
+    /// <summary>Draws the cards of the conversation shown, and marks the one that is chosen.</summary>
+    void DrawNow()
     {
+        _drawn++;
         // Taken out at once, not only queued for freeing: a queued card stays in the tree and drawn until the end of the
         // frame (and the editor may not run one for a while), so the graph showed twice after a change.
         foreach (var child in _canvas.GetChildren())
@@ -255,40 +292,42 @@ public partial class DialogWorkspace : HSplitContainer, IModFileUser
             _canvas.RemoveChild(child);
             child.QueueFree();
         }
-        ClearChosen();
         _cards.Clear();
         _byStep.Clear();
         _folds.Clear();
+        _slots.Clear();
+        _endings.Clear();
+        _ownPanels.Clear();
         _selected = null;
-        _detail.Text = "Click a card to read it.";
-        if (_flow is null || _entries.ItemCount == 0) return;
-        string entry = _entries.GetItemText(_entries.Selected);
-        FileOf(_flow.Name).Took();
-        var edit = _edit = Conversations.Read(_project, _flow.Name).Edit;
-        var lines = Lines();
-        // With the project's changes in it, the flow has steps of theirs, after the game's.
-        var after = _result.ButtonPressed ? DialogEditing.Exported(Dump(), _project, _flow, edit) : null;
-        var cards = _result.ButtonPressed
-            ? DialogCards.Build(after?.Flow ?? _flow, entry, key => after?.Lines.GetValueOrDefault(key) ?? lines.Plain(key),
-                edit with { Steps = [] })
-            : DialogCards.Build(_flow, entry, lines.Plain, edit);
-        _canvas.AddChild(Chain(cards));
-        _status.Text = (_result.ButtonPressed ? "This is the conversation with your changes. Turn that off below to go on changing it."
-                : _flow.CannotChange ?? _flow.CannotSet ?? "Click a + to add a line before a step, or a blue card to change it.")
-            + $" {DialogCards.Count(cards)} steps from {entry}.";
+        if (_talk is null) { _detail.Text = ClickOne; return; }
+        if (_own is not null) _canvas.AddChild(Chain(Yours(new OwnTalkCards(_talk))));
+        else if (_entries.Selected >= 0) DrawGame(_entries.GetItemText(_entries.Selected));
+        if (_ownPanels.TryGetValue(_ownStep, out var chosen)) chosen.Selected = true;
+        if (_byStep.TryGetValue(_gameStep, out var game)) Mark(_selected = game, true);
+        SayDetail();
+    }
+
+    /// <summary>Cards of the author's, each with the place a step put before it goes to.</summary>
+    List<DialogCard> Yours(OwnTalkCards own)
+    {
+        foreach (var (card, slot) in own.Slots) _slots[card] = slot;
+        return own.Cards;
     }
 
     /// <summary>Whether a card of the shown result is a step the project's changes add.</summary>
     bool Added(DialogCard card) => _flow is not null && card.Step >= _flow.Chart.Events.Count;
 
-    Control Chain(List<DialogCard> cards)
+    /// <param name="head">The way or the entry point of the game's the cards come after.</param>
+    /// <param name="bare">The first card has its "+" elsewhere.</param>
+    Control Chain(List<DialogCard> cards, TalkSpot? head = null, bool bare = false)
     {
         var column = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ShrinkBegin };
         column.AddThemeConstantOverride("separation", 0);
+        if (head is not null) AddPlace(column, head, () => GameTalkPlaces.Head(_flow!, head, cards.FirstOrDefault()?.Kind != CardKind.Goto));
         for (int i = 0; i < cards.Count; i++)
         {
             if (i > 0) column.AddChild(Wire());
-            column.AddChild(DrawCard(cards[i]));
+            column.AddChild(DrawCard(cards[i], bare && i == 0));
         }
         return column;
     }
@@ -299,25 +338,26 @@ public partial class DialogWorkspace : HSplitContainer, IModFileUser
         SizeFlagsHorizontal = SizeFlags.ShrinkCenter,
     };
 
-    Control DrawCard(DialogCard card)
+    Control DrawCard(DialogCard card, bool bare)
     {
         var box = new VBoxContainer { SizeFlagsHorizontal = SizeFlags.ShrinkBegin };
         box.AddThemeConstantOverride("separation", 0);
         if (card.Kind == CardKind.Folded)
         {
-            var hidden = Chain(card.Hidden);
-            hidden.Visible = false;
-            var toggle = new Godot.Button { Text = $"▸ {card.Title}", Flat = true, CustomMinimumSize = new Vector2(CardWidth, 0) };
-            toggle.Pressed += () => SetFold(hidden, toggle, card.Title, !hidden.Visible);
-            _folds[hidden] = (toggle, card.Title);
+            if (!bare) AddPlace(box, card.Hidden[0]);
+            var hidden = Chain(card.Hidden, bare: true);
+            var toggle = new Godot.Button { Flat = true, CustomMinimumSize = new Vector2(CardWidth, 0) };
+            _folds[hidden] = (toggle, card);
+            SetFold(hidden, card.Hidden.Any(step => _unfolded.Contains(step.Step)));
+            toggle.Pressed += () => SetFold(hidden, !hidden.Visible);
             box.AddChild(toggle);
             box.AddChild(hidden);
             return box;
         }
-        if (_own is null) AddEditing(box, card);
-        else AddOwnInsert(box, card);
-        StyleInserts(box);
-        box.AddChild(_own is null ? Panel(card) : OwnPanel(card));
+        bool mine = _slots.TryGetValue(card, out var slot);
+        if (mine) box.AddChild(Insert("Add a step here, or drop one here to move it", _ => slot!));
+        else if (!bare) AddPlace(box, card);
+        box.AddChild(mine ? OwnPanel(card, slot!) : Panel(card));
         if (card.Lanes.Count > 0)
         {
             box.AddChild(Wire());
@@ -332,7 +372,7 @@ public partial class DialogWorkspace : HSplitContainer, IModFileUser
                     Text = lane.Label, HorizontalAlignment = HorizontalAlignment.Center,
                     Modulate = ForgeUi.Muted,
                 });
-                one.AddChild(Chain(lane.Cards));
+                one.AddChild(Chain(lane.Cards, !mine && lane.Answer >= 0 && !_result.ButtonPressed ? new TalkSpot(TalkAt.Way, card.Name, lane.Answer) : null));
                 lanes.AddChild(one);
             }
             box.AddChild(lanes);
@@ -359,38 +399,47 @@ public partial class DialogWorkspace : HSplitContainer, IModFileUser
         return panel;
     }
 
-    static void SetFold(Control hidden, Godot.Button toggle, string title, bool open)
+    void SetFold(Control hidden, bool open)
     {
+        var (toggle, card) = _folds[hidden];
         hidden.Visible = open;
-        toggle.Text = (open ? "▾ " : "▸ ") + title;
+        toggle.Text = (open ? "▾ " : "▸ ") + card.Title;
+        foreach (var step in card.Hidden) { if (open) _unfolded.Add(step.Step); else _unfolded.Remove(step.Step); }
     }
 
     /// <summary>Selects the card of a step and scrolls it into view, opening any fold it is in.</summary>
     void GoTo(int step)
     {
         if (_byStep.TryGetValue(step, out var panel) && IsInstanceValid(panel)) GoTo(panel, Select);
-        else _status.Text = "That step is not shown.";
+        else _status.Text = "That step is not shown from where this starts. Choose another start above.";
     }
 
-    /// <summary>The same for the first of the project's changes at a step, or for the step when only its text is changed.</summary>
+    /// <summary>The same for the first of what the author put in at a step, or for the step when only the step itself is changed.</summary>
     void GoToChange(int step)
     {
-        if (_flow is null) return;
-        string name = _flow.Chart.Events[step].Name;
-        if (_changePanels.FirstOrDefault(pair => pair.Value == (name, 0)).Key is { } change) GoTo(change, ChooseChange);
+        string name = _flow!.Chart.Events[step].Name;
+        if (Game!.Steps.FirstOrDefault(part => part.Part!.At.Kind != TalkAt.Entry && part.Part.At.Name == name && _ownPanels.ContainsKey(part.Id)) is { } part) GoToOwn(First(part));
         else if (_byStep.ContainsKey(step)) GoTo(step);
     }
 
     async void GoTo(PanelContainer panel, Action<PanelContainer> select)
     {
         for (Node? above = panel.GetParent(); above is not null && above != _canvas; above = above.GetParent())
-            if (above is Control control && _folds.TryGetValue(control, out var fold))
-                SetFold(control, fold.Toggle, fold.Title, true);
+            if (above is Control control && _folds.ContainsKey(control)) SetFold(control, true);
         select(panel);
-        // The folds just opened have no place, and the scroll area no new size, until a frame or two later.
-        for (int frame = 0; frame < 2; frame++)
-            await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+        // The folds just opened have no place, and the scroll area no new size, until a frame or two later. When the cards
+        // are drawn again meanwhile (the names of the game's were read), the new card of what is chosen is the one to show.
+        int drawn;
+        do
+        {
+            drawn = _drawn;
+            for (int frame = 0; frame < 2; frame++)
+                await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+            if (!IsInstanceValid(this)) return;
+        } while (drawn != _drawn);
+        if (!IsInstanceValid(panel) && (_ownPanels.TryGetValue(_ownStep, out var card) ? card : _byStep.GetValueOrDefault(_gameStep)) is { } again) panel = again;
         if (!IsInstanceValid(panel)) return;
+        _went++;
         var at = panel.GlobalPosition - _canvas.GlobalPosition;
         // (in the middle, so that what is said before it shows too, or higher where the end of it would not)
         float room = _scroll.Size.Y - (_scroll.GetHScrollBar() is { Visible: true } bar ? bar.Size.Y : 0);
@@ -402,38 +451,40 @@ public partial class DialogWorkspace : HSplitContainer, IModFileUser
 
     void Select(PanelContainer panel)
     {
-        // A text box that still has the keyboard saves as the click lands, before this runs, and that draws every card
-        // again: the panel that was clicked is then an old one, though it still answers. Its step is kept on it so the
-        // same step's new card can be selected instead (a click on an old card must not be lost, or the selection stays
-        // where it was until something else redraws).
+        // A card of a drawing that is gone still answers a click. Its step is kept on it, so that the same step's new card is taken.
         if (!_cards.ContainsKey(panel))
         {
             int old = panel.HasMeta(StepMeta) ? panel.GetMeta(StepMeta).AsInt32() : -1;
             if (old < 0 || !_byStep.TryGetValue(old, out var current)) return;
             panel = current;
         }
-        var wanted = _cards[panel];
-        Try(CommitEditor);
-        Try(CommitText);
-        // Saving a typed text here draws every card again too: go on with the same step's new card.
-        if (!IsInstanceValid(panel) || !_cards.ContainsKey(panel))
-        {
-            if (wanted.Kind == CardKind.Goto || wanted.Step < 0 || !_byStep.TryGetValue(wanted.Step, out var again)) return;
-            panel = again;
-        }
-        if (_chosenPanel is not null && IsInstanceValid(_chosenPanel))
-            _chosenPanel.AddThemeStyleboxOverride("panel", ChangeStyle(selected: false));
-        _chosenPanel = null;
-        _chosen = null;
-        _editor.Visible = false;
-        if (_selected is not null && IsInstanceValid(_selected) && _cards.TryGetValue(_selected, out var before))
-            Mark(_selected, false);
-        _selected = panel;
         var card = _cards[panel];
-        Mark(panel, true);
+        if (_picking != 0) { Try(() => PickGame(card)); return; }
+        Try(CommitOwn);
+        if (_ownPanels.TryGetValue(_ownStep, out var own) && IsInstanceValid(own)) own.Selected = false;
+        if (_selected is not null && IsInstanceValid(_selected)) Mark(_selected, false);
+        _ownStep = 0;
+        // (a step that is only in the result is none of the game's)
+        _gameStep = card.Kind is CardKind.Goto or CardKind.End || Added(card) ? -1 : card.Step;
+        Mark(_selected = panel, true);
+        SayDetail();
+        FillOwn();
+    }
+
+    /// <summary>What the chosen card is, in words.</summary>
+    void SayDetail()
+    {
+        if (_talk?.Find(_ownStep) is { } own && Game?.PlaceOf(own.Id) is { } part)
+        {
+            string where = GameTalkEdit.Words(part.Part!.At);
+            int next = _flow is null ? -1 : GameTalkCheck.Target(_flow, part.Part.At);
+            _detail.Text = $"[b]Yours[/b]\n{char.ToUpperInvariant(where[0])}{where[1..]}.{(next < 0 ? "" : $"\nThe game's next step: {GameWords(next).Replace("[", "[lb]")}")}";
+            return;
+        }
+        if (_selected is null || !_cards.TryGetValue(_selected, out var card)) { _detail.Text = ClickOne; return; }
         var lines = new List<string> { $"[b]{card.Title}[/b]" };
         if (card.Text.Length > 0) lines.Add(card.Text.Replace("[", "[lb]"));
-        if (card.Step >= 0 && _flow is not null)
+        if (card.Step >= 0 && _flow is not null && !Added(card))
         {
             lines.Add($"\n[b]Step[/b] {card.Name}");
             var entries = _flow.Entries(card.Step);
@@ -441,13 +492,15 @@ public partial class DialogWorkspace : HSplitContainer, IModFileUser
                 lines.Add($"[b]Reached from[/b] {string.Join(", ", entries.Take(6))}"
                     + (entries.Count > 6 ? $" and {entries.Count - 6} more" : "")
                     + (entries.Count > 1 ? "\nA change here shows in all of them." : ""));
-            if (CanChange(card))
-                lines.Add(_flow.Template(card.Step) is { } template ? $"A new line here is said as {template.Actor}."
-                    : "No line of this conversation can be copied, so a change here can only set flags.");
+            if (card.Kind != CardKind.Goto && _flow.CannotChange is null && !_result.ButtonPressed)
+                lines.Add(_flow.Template(card.Step) is { } template ? $"A new line here is said by {(template.Actor == OwnTalkFlow.Partner ? "whoever Link is talking to" : template.Actor)}, or by whom you choose."
+                    : $"Nobody speaks in this conversation, so a new line here is said by Navi, or under a name you give.");
         }
+        else if (!_result.ButtonPressed && card.Kind == CardKind.End)
+            lines.Add("Nothing can be put here. Add it before the step above, or choose \"The conversation ends\" after yours.");
+        if (card.Kind == CardKind.Goto && !_result.ButtonPressed && _own is null)
+            lines.Add("This only leads on. Double-click it to go to that step, and add something before it there.");
         _detail.Text = string.Join('\n', lines);
-        ShowText(card);
-        ShowGameFlag(card);
     }
 }
 

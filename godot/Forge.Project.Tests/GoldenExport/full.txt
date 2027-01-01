@@ -1381,17 +1381,28 @@ Made up for a test.
     {
       "op": "action",
       "id": "ForgeTalk1",
+      "actor": "GameSystemActor",
+      "action": "EventWait",
+      "params": {
+        "Frames": 1,
+        "IsWaitEnd": true
+      }
+    },
+    {
+      "op": "action",
+      "id": "ForgeTalk2",
       "actor": "GameDataActor",
       "action": "EventTriggerSetGameDataBool",
       "params": {
         "GameDataName": "My_Flag",
         "Value": true,
         "Index": -1
-      }
+      },
+      "next": "ForgeTalk1"
     },
     {
       "op": "action",
-      "id": "ForgeTalk2",
+      "id": "ForgeTalk3",
       "actor": "Npc_EventStarter",
       "action": "EventTalk",
       "params": {
@@ -1401,28 +1412,28 @@ Made up for a test.
         "IsWaitEnd": false,
         "MessageId": "Talk/Test:ForgeTalk_e6931d74_1"
       },
-      "next": "ForgeTalk1"
+      "next": "ForgeTalk2"
     },
     {
       "op": "branch",
-      "id": "ForgeTalk3",
+      "id": "ForgeTalk4",
       "before": "Bye",
       "flag": "ForgeTalk_Always_bdad7f22",
       "then": "Bye"
     },
     {
       "op": "branch",
-      "id": "ForgeTalk4",
-      "before": "ForgeTalk2",
+      "id": "ForgeTalk5",
+      "before": "ForgeTalk3",
       "flag": "My_Flag",
       "then": "Bye"
     },
     {
       "op": "branch",
-      "id": "ForgeTalk5",
-      "before": "ForgeTalk3",
+      "id": "ForgeTalk6",
+      "before": "ForgeTalk4",
       "flag": "ForgeTalk_Always_bdad7f22",
-      "then": "ForgeTalk4"
+      "then": "ForgeTalk5"
     }
   ]
 }

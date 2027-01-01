@@ -59,5 +59,5 @@ A flag that a script's content module declares (`M<8 digits>.<name>`) is not che
 Conditions on new flags have worked in the game from hand-written patches ([a pot and a rock](../formats/flags.md#a-flow-that-sets-a-new-flag)).
 A mod made with the Flags dock, which set conditions then, was played on 2026-12-01, on a guard of Hyrule Castle and a flag that starts on.
 Set to show while it is off, he was not in the game, nor was his collision or any interaction; set to show while it is on, he was there as normal ([the notes](../formats/flags.md#a-condition-added-to-one-of-the-games-placements)).
-Something has to set the flag: a [conversation change](conversations-and-dialog.md#conversations), a hand-written [`flow` patch](mod-files-and-data-edits.md#files-of-your-mod), or a script.
+Something has to set the flag: a [conversation change](conversations-and-dialog.md), a hand-written [`flow` patch](mod-files-and-data-edits.md#files-of-your-mod), or a script.
 A project made before this dock needs a rebuild with the builder, or its addon refreshed, to get it.

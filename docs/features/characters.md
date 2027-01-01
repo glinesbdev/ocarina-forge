@@ -47,7 +47,7 @@ A project with no maps (a models-only project) has no tab.
   See [Your own clips](#your-own-clips).
 - **Also shown:** whether its schedule has it walk a rail, and the gait.
 - **Not in it yet** (the sections but Animations are read only): opening the character's map in the editor, changing what a character does.
-  Events a map's logic starts are not listed (see [Conversations](conversations-and-dialog.md#conversations)).
+  Events a map's logic starts are not listed (see [Conversations](conversations-and-dialog.md)).
 
 Command line: `ocarina-forge-godot character <dump>` lists the characters and their map counts; `character <dump> <actor> [--project <dir>]` prints the same sections for one.
 `behaviour <dump>` reads every AINB file of the dump and counts the ones that could not be read; `behaviour <dump> <actor>` outlines the actor's trees; `behaviour <dump> <actor> <pack member>` prints one file of its pack (`... <tree> constants` lists a tree's constants and the component that names it; `... export <projectDir>` lists the tree files the project's changes make).

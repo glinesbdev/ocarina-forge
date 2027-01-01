@@ -33,7 +33,8 @@ public static class GearHeld
         return OwnItemEdits.Read(projectDir, own.Id).Look.Model is { } other && GearFacter.KindOf(other) == kind && ActorLooks.Fit(dump, own.From, other).Fits ? other : own.From;
     }
 
-    internal static string CopyId(string projectDir, string id) => OwnItemDrops.CopyId(projectDir, "Held", id);
+    /// <summary>The id of what is held up for one. The scene that shows it reads no long name.</summary>
+    internal static string CopyId(string projectDir, string id) => HandedItems.Short(OwnItemDrops.CopyId(projectDir, "Held", id), "Item_");
 
     /// <summary>The name in the game of what is held up for one, or null for what is no sword, shield or tunic, and where the game has no such thing.</summary>
     public static string? Name(DumpFolder dump, string projectDir, string modId, OwnItem own) =>
@@ -49,6 +50,13 @@ public static class GearHeld
         if (!used.Contains(id)) used.Add(id);
         return held;
     }
+
+    /// <summary>
+    /// The name that a conversation gives the game's scene for an item: that of what Link holds up. For one of the game's that is often
+    /// another than the item's own (<see cref="HandedItems"/>). What looks for an item in the bag names the item (<see cref="ItemChoices.InGame"/>).
+    /// </summary>
+    public static string? Handed(DumpFolder dump, string projectDir, string modId, IReadOnlyDictionary<string, OwnItem> items, string named, ICollection<string> used) =>
+        OwnItems.IdOf(named) is null ? HandedItems.Of(dump, named)?.Name : InGame(dump, projectDir, modId, items, named, used);
 
     /// <summary>Those things in the content module, or nothing.</summary>
     /// <param name="files">Gets their meshes and pictures, where the mod does not have them yet.</param>

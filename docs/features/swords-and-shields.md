@@ -253,6 +253,7 @@ Each is one line of Forge's content module, `item()`, with an entry in the table
 A mesh is `items/<id>/sword.lsmesh` and `sheath.lsmesh`, or `shield.glb`, with a picture for its colour and one for its roughness.
 Beside what other items ask for, the mod asks for `content.patch`, for the table of the squares.
 What Link holds up is one more `item()`, named `Held` and its id, for each that a chest or a conversation gives.
+An id of more than 12 letters is made shorter there, since the game reads 31 letters of the whole name.
 That, and one made from the Deku Shield, need a Longshot with `content.item.gameParams`, which the manifest asks for.
 
 ## Files and code

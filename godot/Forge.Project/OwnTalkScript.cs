@@ -87,7 +87,8 @@ public static class OwnTalkScript
     public static List<string> FirstTimes(string projectDir)
     {
         var flags = new List<string>();
-        if (OwnTalks.Ids(projectDir).Count == 0) return flags;
+        var edits = Conversations.Changed(projectDir).Select(flow => (Flow: flow, Conversations.Read(projectDir, flow).Edit)).Where(item => item.Edit.Talks.Count > 0).ToList();
+        if (OwnTalks.Ids(projectDir).Count + edits.Count == 0) return flags;
         var world = TalkWorld.Of(projectDir, dump: null);
         foreach (var (id, talk) in OwnTalks.All(projectDir))
         {
@@ -96,6 +97,7 @@ public static class OwnTalkScript
             var reached = new OwnTalkGraph(talk).Reached;
             flags.AddRange(talk.All().Where(step => step.Do == TalkDo.Once && reached.Contains(step.Id)).Select(step => OwnTalkFlow.OnceFlag(key, step)));
         }
+        foreach (var (flow, edit) in edits) flags.AddRange(GameTalkFlow.FirstTimes(new GameTalkEdit(edit), GameTalkFlow.Key(projectDir, flow), world));
         return flags;
     }
 

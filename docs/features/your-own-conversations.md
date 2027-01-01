@@ -6,7 +6,7 @@ What else was checked, and how, is [at the end](#what-was-checked).
 
 A conversation of your own has lines, questions with answers, and things that happen: a flag, an item, a cutscene.
 A character of yours can say it, one of the game's characters can say it, and it can start by itself, with nobody to talk to.
-To change what the game's own conversations say instead, see [Conversations and dialog](conversations-and-dialog.md).
+To change one of the game's own instead, with the same steps, see [Conversations and dialog](conversations-and-dialog.md).
 
 ## Make one
 
@@ -26,15 +26,29 @@ One whose file cannot be read has a red mark in the list of open documents, and 
 | **A line of text** | Somebody says it. Name nobody, and it is the character Link talks to |
 | **A question with answers** | It is asked, and Link has 2 to 4 answers. Each answer is a way of its own, side by side |
 | **The first time, and after that** | Goes one way the first time and another way every time after. It is kept with the save |
-| **One way or another, by a flag, a quest or the hour** | Goes one way while a flag of your mod's or an on/off flag of the game's is on, another way while it is off. It can go by a [quest of your own](your-own-quests.md) instead: not begun, before, at or after a step, or done (seen in the game: at a step, and done). Or by **the hour of the day**: one way between two hours, another way outside them (**Preview**: not seen in the game yet) |
-| **A flag to turn on or off** | Turns a [flag](flags.md) of your mod's on or off |
+| **One way or another** | Goes one way or the other by one of [the things below](#what-a-way-can-go-by) |
+| **A flag to turn on or off, or a number** | Turns a [flag](flags.md) of your mod's on or off. One that holds a number is set to it, or added to: below 0 takes off |
 | **A quest to move on** | Takes [a quest of your own](your-own-quests.md) to a step, or ends it |
 | **An item for Link** | Link gets it, holds it up and reads its text, as the game's own characters give things |
+| **Rupees to give or take** | Link gets them or gives them, and the count is shown on the screen |
 | **A cutscene, which ends it** | The conversation is over, and a [cutscene](cutscenes.md) of your mod's plays |
 | **Go on at another step** | Goes on at the step you choose: back to the question, say |
 | **The end** | It is over here |
 
 A way whose end is reached goes on below, where the ways meet again.
+Rupees and numbers were seen in the game in [a conversation of the game's](conversations-and-dialog.md#what-was-checked), which gets the same steps; in one of your own they are **Preview**.
+
+### What a way can go by
+
+| It goes by | One way | The other |
+| --- | --- | --- |
+| **A flag** | A flag of your mod's or an on/off flag of the game's is on | It is off |
+| **Where one of your quests is** | [Your quest](your-own-quests.md) is not begun, before, at or after a step, or done (seen in the game: at a step, and done) | It is not |
+| **The hour of the day** | Between two hours (**Preview**) | Outside them |
+| **A flag that holds a number** | It is exactly, less than or more than what you write (seen in a conversation of the game's). The game's own can be looked at too | It is not |
+| **How many rupees Link has** | He has at least so many (seen in the game with a mod made by hand) | He has fewer |
+| **An item in his bag** | He has it (seen in a conversation of the game's) | He has not |
+| **Whether Link is a child or grown up** | A child (**Preview**) | Grown up |
 
 **Move a step** by dragging its card onto another: it goes before it.
 Its menu (a right click) moves, copies, cuts, pastes and deletes it, and so do Alt+Up, Alt+Down, Ctrl+C, Ctrl+X, Ctrl+V, Ctrl+D and Delete.
@@ -56,7 +70,13 @@ What does not fit is said on the right as you type it, and marked on the card.
   [Your own items](your-own-items.md) come first there (one given by a conversation was seen in the game on 2026-12-27).
   One that is gone or cannot be made is said at the step, and an export leaves the conversation out until you choose another.
   What is in a bottle cannot be given: nothing says which bottle.
+  Nor can what Link never holds up in the game: the Master Sword, a medallion, a song or the small wallet, say.
+  The list for this step leaves these out, and dims one of your own that is made from them.
+  The Deku Shield, a mask or a tunic is handed over as the thing the game holds up for it; Forge finds that, and you choose the shield itself.
+  Arrows, Deku Seeds and Bombchus come as a handful of 3, 3 and 5, as the game has no single one to hold up, and the step says so.
+  The file name of one of your own may have 16 letters at most here (a sword, a shield or a tunic: any), since the game reads no more of it; a longer one is said at the step.
   A few items make the game save by itself, and that is said.
+- **Rupees** that Link gives: when he may have fewer, it is said, with what to put before it.
 - **A flag** you turn on or off is one of your mod's.
   The game's own can only be looked at, since its story and its saves go by them.
 - **A quest** is one of your mod's, and never goes back to an earlier step: one that is further already stays where it is.
@@ -153,10 +173,9 @@ Two mods that give the same character of the game's a conversation are: the late
 
 ## What cannot be done yet
 
-- A number in a flag: only on or off is looked at and set.
 - A voice, a character's look on their face, or a camera of its own during a line.
 - More than one character moving in a conversation: others can speak by name, and stay where they are.
-- Taking something from Link, or a price.
+- Taking an item from Link. Rupees can be taken: that is a price.
 - Hearing it in the editor: there is no "play from here".
 
 ## What was checked
@@ -170,5 +189,5 @@ Two mods that give the same character of the game's a conversation are: the late
 - By the hour (2026-12-31): an exported flow asks it as the game's own flows do, with whole hours, and a hand-made mod that asks it so said one thing in the morning and another at noon in the game (nightly-2083). One made with Forge was not seen.
 - **Not seen in the game:** one of the game's characters saying one, and whether one that starts by itself does so in every part of a big map.
 
-Code: `Forge.Project/OwnTalk.cs` (the file and its steps), `OwnTalkGraph.cs`, `OwnTalkCheck.cs` (what is wrong, in words), `OwnTalkFlow.cs` (the event flow), `OwnTalkExport.cs`, `OwnTalkCharacters.cs` (the game's characters), `OwnTalkScript.cs`, `OwnTalkCards.cs`, `OwnTalkUsers.cs` (what asks for one, and follows its name), `Blocks.Talks.cs` (its blocks), `OwnEvents.cs` (shared with the cutscenes); in `addons/ocarina_forge`, `DialogWorkspace.Own.cs`, `DialogWorkspace.OwnFields.cs`, `NewTalkDialog.cs` and `files/talk.gd`.
+Code: `Forge.Project/OwnTalk.cs` (the file and its steps), `OwnTalkGraph.cs`, `OwnTalkCheck.cs` (what is wrong, in words), `OwnTalkFlow.cs` (the event flow), `HandedItems.cs` (what Link holds up as he gets an item), `OwnTalkExport.cs`, `OwnTalkCharacters.cs` (the game's characters), `OwnTalkScript.cs`, `OwnTalkCards.cs`, `OwnTalkUsers.cs` (what asks for one, and follows its name), `Blocks.Talks.cs` (its blocks), `OwnEvents.cs` (shared with the cutscenes); in `addons/ocarina_forge`, `DialogWorkspace.Own.cs`, `DialogWorkspace.OwnFields.cs`, `NewTalkDialog.cs` and `files/talk.gd`.
 Tests: `OwnTalkTests.cs` (what is exported, and the script), `OwnTalkFilesTests.cs`, `TalkBlocksTests.cs` (its blocks), and `OwnTalkWorkspaceTests.cs`, which makes, changes, renames and deletes one in a headless editor.

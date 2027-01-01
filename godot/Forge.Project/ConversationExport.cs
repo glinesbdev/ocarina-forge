@@ -14,8 +14,7 @@ public sealed class FlagBook(IReadOnlyDictionary<uint, string> mod, IReadOnlyDic
     /// <summary>Why a conversation cannot check or set the flag, or null.</summary>
     public string? Problem(string flag)
     {
-        // A content module's flag is declared in a script, under a name Longshot makes: M, eight digits, a dot.
-        if (Regex.IsMatch(flag, @"\AM[0-9a-f]{8}\.[A-Za-z0-9]+\z")) return null;
+        if (OfScript(flag)) return null;
         if (ProjectFlags.NameProblem(flag) is { } why) return why;
         uint hash = Murmur3.Hash32(flag);
         string? kind = mod.GetValueOrDefault(hash) ?? game.GetValueOrDefault(hash);
@@ -24,6 +23,9 @@ public sealed class FlagBook(IReadOnlyDictionary<uint, string> mod, IReadOnlyDic
         return kind.Equals("bool", StringComparison.OrdinalIgnoreCase) ? null
             : $"{flag} is not an on/off flag, and a conversation can only check or set those.";
     }
+
+    /// <summary>Whether it is a content module's flag: that is declared in a script, under a name Longshot makes (M, eight digits, a dot).</summary>
+    internal static bool OfScript(string flag) => Regex.IsMatch(flag, @"\AM[0-9a-f]{8}\.[A-Za-z0-9]+\z");
 
     public bool IsGames(string flag) => !mod.ContainsKey(Murmur3.Hash32(flag)) && game.ContainsKey(Murmur3.Hash32(flag));
 }
@@ -38,6 +40,18 @@ public sealed record ConversationLine(string Label, string File, string Text);
 public sealed record CompiledConversation(GameFlow Flow, List<FlowOp> Ops, List<ConversationLine> Lines,
     List<string> Steps)
 {
+    /// <summary>The check in front of everything put before a step, by the step's name: who comes to it passes by all of that.</summary>
+    public Dictionary<string, string> Fronts { get; init; } = [];
+
+    /// <summary>The game's step each op was made for, by the op's id.</summary>
+    public Dictionary<string, string> Of { get; init; } = [];
+
+    /// <summary>Flows of the mod's own that the steps call.</summary>
+    public List<Flowchart> Flows { get; init; } = [];
+
+    /// <summary>The flags those need, and whether each is a number.</summary>
+    public IReadOnlyList<(string Name, bool Number)> Flags { get; init; } = [];
+
     public bool UsesAlways(string always) => Ops.OfType<AddCheck>().Any(check => check.Flag == always);
 }
 
@@ -64,12 +78,7 @@ public static class ConversationExport
     /// <summary>The flags the project's mod adds, as an export would have them, without the always-on one.</summary>
     public static Dictionary<uint, string> ModFlags(DumpFolder dump, string projectDir)
     {
-        var flags = new Dictionary<uint, string>();
-        string patches = Path.Combine(ModOverlay.Path(projectDir), "patches");
-        if (Directory.Exists(patches))
-            foreach (string file in Directory.EnumerateFiles(patches, "*.json", SearchOption.AllDirectories))
-                foreach (var (hash, kind) in PatchCheck.AddedFlags(File.ReadAllBytes(file)))
-                    flags.TryAdd(hash, kind);
+        var flags = PatchFlags(projectDir);
         var game = ProjectFlags.Game(dump, out _);
         foreach (var flag in ProjectFlags.Read(projectDir).Flags)
         {
@@ -80,12 +89,24 @@ public static class ConversationExport
         return flags;
     }
 
+    /// <summary>The flags that patches written by hand add, by the hash of their names.</summary>
+    public static Dictionary<uint, string> PatchFlags(string projectDir)
+    {
+        var flags = new Dictionary<uint, string>();
+        string patches = Path.Combine(ModOverlay.Path(projectDir), "patches");
+        if (Directory.Exists(patches))
+            foreach (string file in Directory.EnumerateFiles(patches, "*.json", SearchOption.AllDirectories))
+                foreach (var (hash, kind) in PatchCheck.AddedFlags(File.ReadAllBytes(file)))
+                    flags.TryAdd(hash, kind);
+        return flags;
+    }
+
     public sealed record Result(List<(string Path, byte[] Data)> Files, Dictionary<uint, string> Flags);
 
     /// <param name="modFlags">The flags the mod adds, by the hash of their names, with their kind.</param>
     /// <param name="patched">The flow files that patches of the project's own change.</param>
     public static Result Collect(DumpFolder dump, string projectDir, string modId,
-        IReadOnlyDictionary<uint, string> modFlags, IReadOnlySet<string> patched, List<string> warnings)
+        IReadOnlyDictionary<uint, string> modFlags, IReadOnlySet<string> patched, List<string> warnings, ModBuild? mod = null)
     {
         var result = new Result([], []);
         var changed = Conversations.Changed(projectDir);
@@ -96,6 +117,7 @@ public static class ConversationExport
         string always = AlwaysFlag(modId);
         List<(string Source, string Code, HashSet<string> Members)>? languages = null;
         GameLines? game_lines = null;
+        GameTalkExport? more = null;
         foreach (string name in changed)
         {
             string shown = Shown(name);
@@ -107,7 +129,7 @@ public static class ConversationExport
                 game_lines ??= new GameLines(dump);
                 ReplaceTexts(result, languages, game_lines, name, edit, shown, warnings);
             }
-            if (edit.Steps.Count == 0) continue;
+            if (edit.Steps.Count == 0 && edit.IsPlain) continue;
             CompiledConversation? compiled;
             try
             {
@@ -116,7 +138,8 @@ public static class ConversationExport
                     warnings.Add($"{shown}: not exported. The dump has no flowchart called {name}.");
                     continue;
                 }
-                compiled = Compile(flow, edit, modId, book, warnings);
+                compiled = GameTalkExport.Plain(flow, edit) ? Compile(flow, edit, modId, book, warnings)
+                    : (more ??= new GameTalkExport(dump, projectDir, modId, sources, game_lines ??= new GameLines(dump), mod)).Compile(flow, edit, book, warnings);
             }
             catch (ImportException ex)
             {
@@ -124,7 +147,8 @@ public static class ConversationExport
                 continue;
             }
             if (compiled is null) continue;
-            if (compiled.UsesAlways(always) && list is null)
+            foreach (var (step, left) in LeftOut(compiled, modId)) warnings.Add($"{shown}: {step}: not in the game. {left}");
+            if ((compiled.UsesAlways(always) || more is not null) && list is null)
             {
                 warnings.Add($"{shown}: not exported. The dump has no GameData/GameDataList to add a flag to.");
                 continue;
@@ -144,6 +168,9 @@ public static class ConversationExport
                     + "try the two together.");
 
             result.Files.Add(($"{FlowFolder}/{name}.json", FlowPatching.Json(compiled.Flow.Path, compiled.Ops)));
+            string folder = compiled.Flow.Path[..^Path.GetFileName(compiled.Flow.Path).Length];
+            foreach (var chart in compiled.Flows)
+                result.Files.Add(($"romfs/{folder}{chart.Name}{compiled.Flow.Path[(folder.Length + name.Length)..]}", dump.Pack(compiled.Flow.Path, EventFlowWriter.Write(chart))));
             foreach (var group in compiled.Lines.GroupBy(line => line.File, StringComparer.Ordinal))
             {
                 string member = group.Key + ".msbt";
@@ -154,6 +181,7 @@ public static class ConversationExport
             }
             if (compiled.UsesAlways(always)) result.Flags.TryAdd(Murmur3.Hash32(always), "bool");
         }
+        more?.Finish(result.Files, list, languages ??= Languages(dump));
         if (result.Flags.Count > 0)
             result.Files.Add((FlagPatch, Bytes(new JsonObject
             {
@@ -222,7 +250,7 @@ public static class ConversationExport
         WriteIndented = true, Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
     });
 
-    static string Shown(string flow) => $"{ModOverlay.Folder}/{Conversations.Folder}/{flow}{Conversations.Suffix}";
+    internal static string Shown(string flow) => $"{ModOverlay.Folder}/{Conversations.Folder}/{flow}{Conversations.Suffix}";
 
     /// <summary>A step whose changes can be exported.</summary>
     sealed record Planned(string Step, int At, List<(ConversationChange Change, string? Line)> Changes,
@@ -232,8 +260,9 @@ public static class ConversationExport
     /// The patch for one flow's changes, or null when none of them can be one. A step with a change that cannot be
     /// exported is left out whole, since its other changes would then happen at other times than meant.
     /// </summary>
+    /// <param name="bare">The flags changed between a question of the game's and its answer (<see cref="FlagPause.Fresh"/>), or null for those of the edit.</param>
     public static CompiledConversation? Compile(GameFlow flow, ConversationEdit edit, string modId, FlagBook flags,
-        List<string> warnings)
+        List<string> warnings, ILookup<int, string>? bare = null)
     {
         string shown = Shown(flow.Name);
         if (flow.CannotChange is { } why)
@@ -244,12 +273,23 @@ public static class ConversationExport
         var planned = edit.Steps.Select(step => Plan(flow, step, flags, shown, warnings)).OfType<Planned>().ToList();
         if (planned.Count == 0) return null;
 
+        // Where a line asks a question of the game's in other words, the answer is read after it. The game's own flows change flags between the two with no pause.
+        bool Asks(Planned step, ConversationChange change) => change.Then == ConversationThen.Instead && !change.Balloon && change.Say.Trim().Length > 0 && flow.Chart.Events[step.At] is ActionEvent asks && GameFlow.Choices(asks.Parameters) > 0;
+        bare ??= planned.SelectMany(step => step.Changes.Where(item => Asks(step, item.Change)).SelectMany(item => item.Change.Set.Select(value => (step.At, value.Flag))))
+            .ToLookup(item => item.At, item => item.Flag);
         var ops = new List<FlowOp>();
         var lines = new List<ConversationLine>();
         string always = AlwaysFlag(modId);
         uint labels = Murmur3.Hash32($"{modId}/{flow.Name}");
         int count = 0;
-        string Id() => $"ForgeTalk{++count}";
+        var of = new Dictionary<string, string>(StringComparer.Ordinal);
+        string now = "";
+        string Id()
+        {
+            string id = $"ForgeTalk{++count}";
+            of[id] = now;
+            return id;
+        }
 
         // A check moves everything that leads to its step, steps added earlier too. So a change that goes on to the
         // game's step cannot name it: the check that makes the change would lead its own steps back to itself. First,
@@ -257,6 +297,7 @@ public static class ConversationExport
         var entry = planned.ToDictionary(step => step.Step, step => step.Step, StringComparer.Ordinal);
         foreach (var step in planned.Where(step => step.Changes.Any(item => item.Change.Then == ConversationThen.Before)))
         {
+            now = step.Step;
             string gate = Id();
             ops.Add(new AddCheck(gate, step.Step, always, step.Step));
             entry[step.Step] = gate;
@@ -266,6 +307,7 @@ public static class ConversationExport
         var heads = new Dictionary<(string Step, int Change), string>();
         foreach (var step in planned)
         {
+            now = step.Step;
             for (int i = 0; i < step.Changes.Count; i++)
             {
                 var (change, line) = step.Changes[i];
@@ -277,6 +319,12 @@ public static class ConversationExport
                     _ => null,
                 };
                 // Last first, since an action names a step that is there already.
+                if (change.Set.Count > 0 && !Asks(step, change))
+                {
+                    string id = Id();
+                    ops.Add(FlagPause.Op(id, exit));
+                    exit = id;
+                }
                 foreach (var value in change.Set.Reverse())
                 {
                     string id = Id();
@@ -301,8 +349,10 @@ public static class ConversationExport
 
         // Then the checks, from the last change to the first: each goes in front of the ones after it, so the first
         // that fits is the one that happens.
+        var fronts = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (var step in planned)
         {
+            now = step.Step;
             string front = entry[step.Step];
             for (int i = step.Changes.Count - 1; i >= 0; i--)
             {
@@ -324,8 +374,26 @@ public static class ConversationExport
                 ops.Add(new AddCheck(lead, gate, always, off));
                 front = lead;
             }
+            // What the game has just changed can be asked for a frame later. The two checks bring what led here to the pause.
+            if (step.Changes.Select(item => item.Change.When?.Flag).OfType<string>().ToList() is { Count: > 0 } asked && FlagPause.Fresh(flow.Chart, step.At, bare).Overlaps(asked))
+            {
+                string gate = Id(), pause = Id(), lead = Id();
+                ops.Add(new AddCheck(gate, front, always, front));
+                ops.Add(FlagPause.Op(pause, front));
+                ops.Add(new AddCheck(lead, gate, always, pause));
+                front = lead;
+            }
+            fronts[step.Step] = front;
         }
-        return new CompiledConversation(flow, ops, lines, planned.Select(step => step.Step).ToList());
+        return new CompiledConversation(flow, ops, lines, planned.Select(step => step.Step).ToList()) { Fronts = fronts, Of = of };
+    }
+
+    /// <summary>What Longshot leaves out of a patch in this conversation, in words.</summary>
+    public static IEnumerable<(string Step, string Why)> LeftOut(CompiledConversation made, string modId)
+    {
+        var refused = new List<(FlowOp Op, string Why)>();
+        FlowPatching.Apply(made.Flow.Chart, made.Ops, modId, refused);
+        return refused.Where(item => made.Of.ContainsKey(item.Op.Id)).Select(item => (made.Of[item.Op.Id], GameTalkFlow.Words(item.Why))).Distinct();
     }
 
     /// <summary>The name of the step after one that has a single way on, or null when the flow ends there.</summary>
@@ -371,7 +439,6 @@ public static class ConversationExport
                 problems.Add($"{which} cannot skip a step with more than one way on: put it before the step, or end "
                     + "the conversation after it");
             if (change.When is { } when && flags.Problem(when.Flag) is { } unknown) problems.Add($"{which}: {unknown}");
-            if (change.Set.Count > 0 && flow.CannotSet is { } cannot) problems.Add($"{which}: {cannot}");
             foreach (var value in change.Set)
             {
                 if (flags.Problem(value.Flag) is { } bad) problems.Add($"{which}: {bad}");
@@ -386,9 +453,7 @@ public static class ConversationExport
                 {
                     balloon ??= flow.BalloonTemplate(at);
                     if (balloon is null)
-                        problems.Add($"{which}: the flow has no text balloon step that a patch can copy, and its "
-                            + $"character has no {GameFlow.TextBalloon} action to start one, so it cannot be given a "
-                            + "text balloon");
+                        problems.Add($"{which}: nobody in the flow has a text balloon, and it has no character Link talks to, so it cannot be given a text balloon");
                 }
                 else
                 {

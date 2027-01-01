@@ -5,9 +5,9 @@ using OcarinaForge.Project;
 namespace OcarinaForge.Generated;
 
 /// <summary>
-/// The on/off flags of the game that a conversation can check or set, by name, for a conversation's search boxes. The dump
+/// The flags of the game that a conversation can check or set, by name, for a conversation's search boxes. The dump
 /// holds only the hash of each flag's name, so the names are the ones found in its text (see <see cref="GameFlagCatalog"/>):
-/// read once in the background, away from the editor's thread, and kept for the session. The project's own on/off flags are
+/// read once in the background, away from the editor's thread, and kept for the session. The project's own flags are
 /// read each time, so one made a moment ago is offered.
 /// </summary>
 public static class GameFlagNames
@@ -43,11 +43,21 @@ public static class GameFlagNames
     /// <param name="quests">Those that say where the mod's quests are, too. Only to look at: the quests' script writes them.</param>
     public static FlagCatalog Bools(string project, bool quests = true)
     {
-        var mine = ProjectFlags.Read(project).Flags.Where(flag => !flag.Number)
-            .Select(flag => new GameFlag(flag.Name, "bool", "this mod", true)).OrderBy(flag => flag.Name, StringComparer.Ordinal).ToList();
+        var mine = Mine(project, numbers: false);
         if (quests) mine.AddRange(OwnQuests.Conditions(project).Select(flag => new GameFlag(flag.Flag, "bool", flag.Says, true)));
+        return With(mine, "bool");
+    }
+
+    /// <summary>The same of the flags that hold a whole number.</summary>
+    public static FlagCatalog Numbers(string project) => With(Mine(project, numbers: true), "int");
+
+    static List<GameFlag> Mine(string project, bool numbers) => [.. ProjectFlags.Read(project).Flags.Where(flag => flag.Number == numbers)
+        .Select(flag => new GameFlag(flag.Name, numbers ? "int" : "bool", "this mod", true)).OrderBy(flag => flag.Name, StringComparer.Ordinal)];
+
+    static FlagCatalog With(List<GameFlag> mine, string kind)
+    {
         var names = mine.Select(flag => flag.Name).ToHashSet();
-        var game = s_game?.Flags.Where(flag => flag.Kind == "bool" && flag.Group == "game" && !names.Contains(flag.Name)) ?? [];
+        var game = s_game?.Flags.Where(flag => flag.Kind == kind && flag.Group == "game" && !names.Contains(flag.Name)) ?? [];
         return new FlagCatalog([.. mine, .. game], new Dictionary<string, int>(), s_game?.TableTotal ?? 0, s_game?.Named ?? 0);
     }
 }

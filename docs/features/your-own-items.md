@@ -118,7 +118,7 @@ Your items are in the same lists as the game's, under **Your items**, and are ke
 - **A chest or a pot**, or anything else that holds or drops something: **Contents > Holds** of the placed actor.
 - **An actor of your own**: **Drops** in its scene's Inspector.
 - **A shop**: [the shopkeeper's goods](shops.md).
-- **A conversation of your own**: [**An item for Link**](your-own-conversations.md).
+- **A conversation**, [of your own](your-own-conversations.md) or [one of the game's](conversations-and-dialog.md#put-something-of-yours-in): **An item for Link**.
 - **On the ground in a map**: [drag the scene in its folder into the map](items-link-uses.md#on-the-ground-in-a-map).
 - **A rule in Blocks**: [give, take, "Link gets an item", "Link uses an item of yours" and "how many Link holds of"](blocks-triggers-and-actions.md).
 

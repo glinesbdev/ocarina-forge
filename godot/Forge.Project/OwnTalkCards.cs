@@ -13,11 +13,22 @@ public sealed class OwnTalkCards
 {
     readonly Dictionary<DialogCard, TalkSlot> _slots = [];
     readonly OwnTalk _talk;
+    readonly string? _nobody;
 
     public OwnTalkCards(OwnTalk talk)
     {
         _talk = talk;
         Cards = Chain(talk.Steps, new TalkSlot(0), "The conversation ends", CardKind.End);
+    }
+
+    /// <summary>The steps put into a conversation of the game's at one place.</summary>
+    /// <param name="after">What the card at their end says.</param>
+    /// <param name="nobody">Who says a line that names nobody, where it is not whoever speaks there.</param>
+    public OwnTalkCards(OwnTalk talk, TalkStep yours, string after, string? nobody = null)
+    {
+        _talk = talk;
+        _nobody = nobody;
+        Cards = Chain(yours.Then ??= [], new TalkSlot(yours.Id, 0), after, CardKind.Join);
     }
 
     public List<DialogCard> Cards { get; }
@@ -46,23 +57,25 @@ public sealed class OwnTalkCards
     }
 
     /// <summary>Whether something behind a list of steps is ever come to.</summary>
-    static bool GoesOn(List<TalkStep> steps) => steps.Count == 0
+    internal static bool GoesOn(List<TalkStep> steps) => steps.Count == 0
         || !steps[^1].Leaves && (steps[^1].Lanes.Count == 0 || steps[^1].Lanes.Any(lane => GoesOn(lane.Steps)));
 
     DialogCard Card(TalkStep step)
     {
+        string? by = step.Speaker is { Length: > 0 } speaker ? speaker : _nobody;
         var (kind, title, text) = step.Do switch
         {
-            TalkDo.Say => (CardKind.Say, step.Speaker is { Length: > 0 } who ? $"{who} says" : "Says", OwnTalkCheck.Wrapped(step.Text ?? "")),
-            TalkDo.Ask => (CardKind.Ask, step.Speaker is { Length: > 0 } who ? $"{who} asks" : "Asks", OwnTalkCheck.Wrapped(step.Text ?? "")),
-            TalkDo.If when step.Quest is not null => (CardKind.CheckFlag, $"Is {Asked(step)}?", ""),
-            TalkDo.If when step.ByHour => (CardKind.CheckFlag, $"Is it {Hours(step)}?", ""),
-            TalkDo.If => (CardKind.CheckFlag, step.Flag is { Length: > 0 } flag ? $"Is {flag} on?" : "Is a flag on?", ""),
+            TalkDo.Say => (CardKind.Say, by is not null ? $"{by} says" : "Says", OwnTalkCheck.Wrapped(step.Text ?? "")),
+            TalkDo.Ask => (CardKind.Ask, by is not null ? $"{by} asks" : "Asks", OwnTalkCheck.Wrapped(step.Text ?? "")),
+            TalkDo.Balloon => (CardKind.Balloon, "Text balloon", step.Text ?? ""),
+            TalkDo.If => (CardKind.CheckFlag, Sentence(Question(step)), ""),
             TalkDo.Once => (CardKind.Switch, "The first time, or after that", ""),
-            TalkDo.Set => (CardKind.SetFlag, "Sets a flag", $"{(step.Flag is { Length: > 0 } flag ? flag : "(no flag yet)")} → {(step.Off ? "off" : "on")}"),
+            TalkDo.Set => (CardKind.SetFlag, "Sets a flag", Sets(step)),
+            TalkDo.Rupees => (CardKind.Action, step.Rupees < 0 ? "Takes rupees" : "Gives rupees", RupeeWords(Math.Abs((long)(step.Rupees ?? 0)))),
             TalkDo.Give => (CardKind.Action, "Gives an item", step.Item is { Length: > 0 } item ? Blocks.ItemWords(item) : "(no item yet)"),
             TalkDo.Quest => (CardKind.Action, "Moves a quest on", Moved(step)),
             TalkDo.Cutscene => (CardKind.Action, "Ends, and plays a cutscene", step.Cutscene is { Length: > 0 } scene ? scene : "(no cutscene yet)"),
+            TalkDo.Goto when step.At is { } at => (CardKind.Goto, "Goes on at a step of the game's", at.Length > 0 ? at : "(no step yet)"),
             TalkDo.Goto => (CardKind.Goto, "Goes on at another step", step.To is { } to && _talk.Find(to) is not null ? Name(_talk, to) : "(no step yet)"),
             _ => (CardKind.End, "The conversation ends", ""),
         };
@@ -70,6 +83,25 @@ public sealed class OwnTalkCards
     }
 
     static string Moved(TalkStep step) => step.Quest is { Length: > 0 } quest ? $"{quest} → {(step.Step is { Length: > 0 } to ? to : "done")}" : "(no quest yet)";
+
+    static string Sets(TalkStep step) => $"{(step.Flag is { Length: > 0 } flag ? flag : "(no flag yet)")} → "
+        + (step.Number is not { } number ? step.Off ? "off" : "on" : !step.Add ? number.ToString() : number < 0 ? $"{-(long)number} less" : $"{number} more");
+
+    public static string RupeeWords(long count) => count == 1 ? "1 rupee" : $"{count} rupees";
+
+    static string Sentence(string text) => char.ToUpperInvariant(text[0]) + text[1..];
+
+    /// <summary>What a step that goes one way or another asks, in words.</summary>
+    static string Question(TalkStep step) => step.By switch
+    {
+        TalkBy.Quest => $"is {Asked(step)}?",
+        TalkBy.Hour => $"is it {Hours(step)}?",
+        TalkBy.Number => $"is {(step.Flag is { Length: > 0 } flag ? flag : "a number")} {step.Than switch { TalkThan.Less => "less than ", TalkThan.More => "more than ", _ => "" }}{step.Number}?",
+        TalkBy.Rupees => $"has Link {RupeeWords(step.Rupees!.Value)}?",
+        TalkBy.Item => $"has Link {(step.Item is { Length: > 0 } item ? Blocks.ItemWords(item) : "an item")} in his bag?",
+        TalkBy.Age => "is Link a child?",
+        _ => step.Flag is { Length: > 0 } flag ? $"is {flag} on?" : "is a flag on?",
+    };
 
     static string Hours(TalkStep step) => $"between {Hour(step.From)} and {Hour(step.Until)}";
     static string Hour(int? hour) => hour is { } at ? $"{at}:00" : "(no hour yet)";
@@ -84,18 +116,17 @@ public sealed class OwnTalkCards
     /// <summary>A step by its place in the conversation and its first words, for a list to choose one in.</summary>
     public static string Name(OwnTalk talk, int id)
     {
-        var all = talk.All().ToList();
+        var all = talk.All().Where(step => step.Do != TalkDo.Yours).ToList();
         int at = all.FindIndex(step => step.Id == id);
         if (at < 0) return "a step that is gone";
         var step = all[at];
         string text = step.Do switch
         {
-            TalkDo.Say or TalkDo.Ask => (step.Text ?? "").Replace('\n', ' ').Trim(),
-            TalkDo.If when step.Quest is not null => $"is {Asked(step)}?",
-            TalkDo.If when step.ByHour => $"is it {Hours(step)}?",
-            TalkDo.If => $"is {step.Flag} on?",
+            TalkDo.Say or TalkDo.Ask or TalkDo.Balloon => (step.Text ?? "").Replace('\n', ' ').Trim(),
+            TalkDo.If => Question(step),
             TalkDo.Once => "the first time, or after that",
-            TalkDo.Set => $"{step.Flag} {(step.Off ? "off" : "on")}",
+            TalkDo.Set => step.Number is null ? $"{step.Flag} {(step.Off ? "off" : "on")}" : Sets(step),
+            TalkDo.Rupees => $"{(step.Rupees < 0 ? "takes" : "gives")} {RupeeWords(Math.Abs((long)(step.Rupees ?? 0)))}",
             TalkDo.Give => Blocks.ItemWords(step.Item ?? ""),
             TalkDo.Quest => Moved(step),
             TalkDo.Cutscene => step.Cutscene ?? "",

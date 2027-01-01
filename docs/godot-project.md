@@ -146,7 +146,7 @@ Moved to [features/flags.md](features/flags.md#flags).
 
 ### Conversations
 
-Moved to [features/conversations-and-dialog.md](features/conversations-and-dialog.md#conversations).
+Moved to [features/conversations-and-dialog.md](features/conversations-and-dialog.md).
 
 ### The Dialog tab
 

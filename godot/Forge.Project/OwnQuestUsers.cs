@@ -25,10 +25,11 @@ public static class OwnQuestUsers
         try { if (Blocks.NamesQuest(projectDir, id)) users.Add("a rule in Blocks"); }
         catch (InvalidOperationException) { if (Text(Blocks.Path(projectDir)).Contains($"\"{id}\"", StringComparison.Ordinal)) users.Add("a rule in Blocks"); }
         users.AddRange(Talks(projectDir).Where(talk => Named(talk.Talk).Any(step => step.Quest == id)).Select(talk => OwnTalks.Shown(talk.Id)));
+        users.AddRange(Changed(projectDir).Where(edit => Named(edit).Any(step => step.Quest == id)).Select(edit => Conversations.Shown(edit.Flow)));
         users.AddRange(Scripts(projectDir, id));
         if (key is null) return users;
         string changed = Path.Combine(ModOverlay.Path(projectDir), Conversations.Folder);
-        if (Directory.Exists(changed)) users.AddRange(Holding(Directory.EnumerateFiles(changed, "*" + Conversations.Suffix)));
+        if (Directory.Exists(changed)) users.AddRange(Holding(Directory.EnumerateFiles(changed, "*" + Conversations.Suffix)).Where(file => !users.Contains(file)));
         if (maps) users.AddRange(Holding(Directory.EnumerateDirectories(projectDir).Where(folder => Path.GetFileName(folder) is var name && name[0] != '.' && name != "addons")
             .SelectMany(folder => Directory.EnumerateFiles(folder, "*.tscn", SearchOption.AllDirectories)).Concat(Directory.EnumerateFiles(projectDir, "*.tscn"))));
         return users;
@@ -40,6 +41,11 @@ public static class OwnQuestUsers
     static List<(string Id, OwnTalk Talk)> Talks(string projectDir) => OwnTalks.All(projectDir);
 
     static IEnumerable<TalkStep> Named(OwnTalk talk) => talk.All().Where(step => step.Quest is not null);
+
+    /// <summary>The changes of the game's conversations whose files can be read whole.</summary>
+    static List<ConversationEdit> Changed(string projectDir) => [.. Conversations.Changed(projectDir).Select(flow => Conversations.Read(projectDir, flow)).Where(read => read.Problems.Count == 0).Select(read => read.Edit)];
+
+    static IEnumerable<TalkStep> Named(ConversationEdit edit) => OwnTalk.Every(edit.Talks.SelectMany(item => item.Steps)).Where(step => step.Quest is not null);
 
     /// <summary>The author's scripts that name one.</summary>
     static List<string> Scripts(string projectDir, string id)
@@ -91,6 +97,14 @@ public static class OwnQuestUsers
             foreach (var step in steps) step.Quest = names[step.Quest!];
             OwnTalks.Save(projectDir, id, talk.Write());
             changed.Add(OwnTalks.Shown(id));
+        }
+        foreach (var edit in Changed(projectDir))
+        {
+            var steps = Named(edit).Where(step => names.ContainsKey(step.Quest!)).ToList();
+            if (steps.Count == 0) continue;
+            foreach (var step in steps) step.Quest = names[step.Quest!];
+            Conversations.Save(projectDir, edit.Flow, Conversations.Json(edit));
+            changed.Add(Conversations.Shown(edit.Flow));
         }
         return (changed, problems);
     }

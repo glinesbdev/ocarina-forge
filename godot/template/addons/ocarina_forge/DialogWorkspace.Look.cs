@@ -6,9 +6,7 @@ namespace OcarinaForge.Generated;
 /// <summary>
 /// How a conversation looks, in the shared design language (docs/research/editor-design-language.md): a card of the game's
 /// flow is a <see cref="ForgeCard"/> (kind icon and name in the header, a badge for who owns it, a hover and selected
-/// border), a change of the project's wears the same header, the "+" insert points are small icon buttons, and the side
-/// groups are cards. This file holds all the drawing so that the files that hold the behaviour (DialogWorkspace.cs,
-/// DialogWorkspace.Editing.cs, DialogWorkspace.Texts.cs) change as little as possible.
+/// border), what the author puts into one is in a frame that says so, and the "+" insert points are small icon buttons.
 ///
 /// What a card reads as follows the roles of the Blocks tab: what a step says is the blue When colour, what it checks is
 /// the amber If colour, what it does is the green Then colour; structure (goes on, ends, waits) is muted.
@@ -50,7 +48,7 @@ public partial class DialogWorkspace
         {
             Name = "FlowCard", CustomMinimumSize = new Vector2(ForgeUi.Px(CardWidth), 0), MouseFilter = MouseFilterEnum.Stop,
             Tint = RoleOf(card.Kind) is { } role ? ForgeUi.Role(role) : null,
-            Edge = card.Changes > 0 ? ForgeUi.Accent with { A = 0.7f } : null,
+            Edge = card.Altered || card.Replaced ? ForgeUi.Accent with { A = 0.7f } : null,
             Hoverable = true,
         };
         shown.SetIcon(KindIcon(card), KindColor(card.Kind));
@@ -67,11 +65,10 @@ public partial class DialogWorkspace
         }
         else if (card.Kind is CardKind.Goto)
             shown.Badge.Set(ForgeStatus.Muted, "Jump", "Double-click to go to " + card.Target, "ArrowRight");
-        else if (card.Changes > 0)
-            shown.Badge.Set(ForgeStatus.Documented, $"{card.Changes} yours",
-                $"{card.Changes} of your changes are at this step. They show above it.", "Edit");
+        else if (card.Altered || card.Replaced)
+            shown.Badge.Set(ForgeStatus.Documented, "Changed", "A step of the game's with a text or values of yours. Click it to see them on the right.", "Edit");
         else
-            shown.Badge.Set(ForgeStatus.Muted, "Game", "From the game, locked: your changes go in with a + above a step.", "Lock");
+            shown.Badge.Set(ForgeStatus.Muted, "Game", "A step of the game's. Click it to change its text or what it does on the right.", "Lock");
         if (card.Text.Length > 0)
             shown.Body.AddChild(new Label
             {
@@ -90,79 +87,18 @@ public partial class DialogWorkspace
         if (panel is ForgeCard card) card.Selected = selected;
     }
 
-    /// <summary>
-    /// The "+" before a step becomes the shared small icon button: an Add icon, no text, a tooltip (the one the editing code
-    /// gave it). The menu it opens and what it does are the editing code's.
-    /// </summary>
-    static void StyleInserts(VBoxContainer box)
+    /// <summary>The frame what an author put in at one place of a conversation of the game's is in.</summary>
+    static PanelContainer YoursFrame()
     {
-        foreach (var child in box.GetChildren())
+        var frame = new StyleBoxFlat
         {
-            if (child is not MenuButton { Text: "+" } insert) continue;
-            insert.Text = "";
-            insert.Name = "Insert";
-            insert.Flat = true;
-            insert.Icon = ForgeUi.Icon("Add");
-            insert.CustomMinimumSize = new Vector2(ForgeUi.Px(30), ForgeUi.Px(22));
-            insert.AddThemeColorOverride("icon_normal_color", ForgeUi.Muted);
-            insert.AddThemeColorOverride("icon_hover_color", ForgeUi.Accent);
-            insert.AddThemeColorOverride("icon_pressed_color", ForgeUi.Accent);
-        }
-    }
-
-    /// <summary>
-    /// Gives a change of the project's the header of a shared card: its kind (Says, Text balloon, Sets a flag) with the
-    /// kind's icon and role colour, and a "Yours" badge; its first line then says only when it applies. Reads the kind
-    /// from what the card already says, so it does not depend on how the editing code words it.
-    /// </summary>
-    static PanelContainer Dress(PanelContainer panel, ConversationChange change)
-    {
-        if (panel.GetChildCount() == 0 || panel.GetChild(0) is not VBoxContainer inside || inside.GetChildCount() == 0
-            || inside.GetChild(0) is not Label first) return panel;
-        bool flagOnly = DialogEditing.SetsOnly(change);
-        string kind = flagOnly ? "Sets a flag" : first.Text.Contains("text balloon", StringComparison.OrdinalIgnoreCase) ? "Text balloon" : "Says";
-        var role = flagOnly ? ForgeRole.Then : ForgeRole.When;
-        first.Text = change.When is null ? "Always" : $"While {change.When.Flag} is {(change.When.On ? "on" : "off")}";
-        first.Modulate = ForgeUi.Muted;
-        var head = new HBoxContainer { Name = "Header", MouseFilter = Control.MouseFilterEnum.Ignore };
-        head.AddThemeConstantOverride("separation", ForgeUi.Px(ForgeUi.Gap));
-        head.AddChild(new TextureRect
-        {
-            Texture = ForgeUi.Icon(kind == "Text balloon" ? "Notification" : flagOnly ? "Edit" : "Label"), Modulate = ForgeUi.Role(role),
-            CustomMinimumSize = new Vector2(ForgeUi.Px(18), ForgeUi.Px(18)), MouseFilter = Control.MouseFilterEnum.Ignore,
-            StretchMode = TextureRect.StretchModeEnum.KeepCentered, ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
-        });
-        var title = new Label { Text = kind, SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, MouseFilter = Control.MouseFilterEnum.Ignore };
-        title.AddThemeColorOverride("font_color", ForgeUi.Role(role));
-        head.AddChild(title);
-        var yours = new ForgeBadge { MouseFilter = Control.MouseFilterEnum.Ignore };
-        yours.Set(ForgeStatus.Documented, "Yours", "A change of your project's. Click it to edit it on the right.", "Edit");
-        head.AddChild(yours);
-        inside.AddChild(head);
-        inside.MoveChild(head, 0);
+            BgColor = ForgeUi.Accent with { A = 0.08f }, BorderColor = ForgeUi.Accent with { A = 0.6f },
+            ContentMarginLeft = 6, ContentMarginRight = 6, ContentMarginTop = 6, ContentMarginBottom = 6,
+        };
+        frame.SetBorderWidthAll(1);
+        frame.SetCornerRadiusAll(ForgeUi.Px(ForgeUi.Radius + 2));
+        var panel = new PanelContainer { Name = "Yours", SizeFlagsHorizontal = SizeFlags.ShrinkBegin, CustomMinimumSize = new Vector2(ForgeUi.Px(CardWidth), 0) };
+        panel.AddThemeStyleboxOverride("panel", frame);
         return panel;
-    }
-
-    /// <summary>
-    /// Puts a group of the side column in a card with the group's title, and keeps the card shown only while the group is.
-    /// The group's own separator and title line (which the card's header now says) are taken out.
-    /// </summary>
-    static void Carded(VBoxContainer column, Control group, string title)
-    {
-        int at = group.GetIndex();
-        foreach (var child in group.GetChildren())
-        {
-            if (child is not HSeparator && !(child is Label label && label.Text == title)) continue;
-            group.RemoveChild(child);
-            child.QueueFree();
-        }
-        column.RemoveChild(group);
-        var card = new ForgeCard(title, editable: false) { Name = title.Replace(' ', '_') };
-        card.Body.AddChild(group);
-        // The editing code shows and hides the group; the card follows (the group's own flag, so there is no loop).
-        card.Visible = group.Visible;
-        group.VisibilityChanged += new NotKept(() => card.Visible = group.Visible).Do;
-        column.AddChild(card);
-        column.MoveChild(card, at);
     }
 }

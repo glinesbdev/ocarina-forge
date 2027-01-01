@@ -210,11 +210,11 @@ Read on 2026-12-30 in `docs/modding/manifest.md` and `files.md`, `services/featu
 | An `ops` `add` with `from` and `set` (#4098) | v4.3.0 | 1696 | |
 | `prop()` (#3819) | v4.3.0 | 1755 | |
 | `create` and `instance` in a flow patch | v4.3.0 | 1759 | `content.patch.flowActor` |
-| `switch`, `subflow`, `entry` and `actor` in a flow patch, a content flag in an event's params | | 1914 | `content.patch.flowCalls` |
+| `switch`, `subflow`, `entry` and `actor` in a flow patch, a content flag in an event's params: in a [conversation of the game's](../features/conversations-and-dialog.md), all but lines, flags, and a text or a value changed in place | | 1914 | `content.patch.flowCalls` |
 | A new file made `from` another | | 1914 | `content.patch.from` |
 | An asset patch made from several files (#4613) | | 1921 | `content.patch.assetSources` |
 | The `item` op of the flag list (#4574) | | 1923 | `content.patch.flagItem` |
-| A vector in an event's params, and the op `case` | | 1981 | `content.patch.vector`, `content.patch.flowCase` |
+| A vector in an event's params, and the op `case`: something of the author's at one answer of the game's | | 1981 | `content.patch.vector`, `content.patch.flowCase` |
 
 What Forge wrote for two whole mods of 2026-12-30 (own map, characters, items, quests, shops, a cutscene, screens) was checked against nightly-1759 outside the game: its `mod check` found no problem, and the scripts passed the type check but for the `item` op, which they ask `has()` for, and the type of a colour.
 

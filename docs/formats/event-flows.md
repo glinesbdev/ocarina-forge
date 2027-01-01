@@ -8,7 +8,14 @@
 - `EventQueryIsGameDataBool` takes case 0 for a set flag.
   `EventQueryIsGameDataInt` takes 0, 1, or 2 for less than, equal to, or greater than its `Value`.
   `EventQueryPlayerIsChild` takes 0 for a child, and `EventQueryIsOnRecentTalkFlag` takes 0 for a repeat talk.
-  The last three are from outside notes and have not been checked by Forge.
+  The last three are from outside notes. Less and equal or greater were seen in the game for the number (2027-01-01); the other two have not been checked by Forge.
+- **A changed flag is asked for a frame later.**
+  In the frame in which a flow sets a flag, or sets or adds to a number, a question about it still gets the old value.
+  Seen on 2027-01-01 (nightly-2083): a talk that added one to a number and asked for it at once was one behind, and took the way for "fewer than three" at the third talk.
+  The game's own flows have a line or an `EventWait` of 1 or 2 `Frames` in each of the 64 places where they ask for what they have just changed.
+  Between a question and the step that reads its answer they change flags with no pause (7 places).
+  Forge writes a pause of one frame after an author's step that changes a flag, a number or a quest, and before an author's check where the game's steps have just changed its flag.
+  It writes none between a question and its answer.
 - Message tag `0:4` starts a page.
   `0:3` sets a colour by a u16 index, with `FFFF` to return.
   Tags in group 2 carry a value name as a u16 length and ASCII.
@@ -70,7 +77,7 @@ Timeline time units have not been measured.
 
 ### Adding and replacing lines by patch
 
-What Forge's [conversation changes](../features/conversations-and-dialog.md#conversations) rest on.
+What Forge's [conversation changes](../features/conversations-and-dialog.md) rest on.
 Read on 2026-12-01 from Longshot `e58f22d68` (`content/src/evfl.rs`, `content/src/patch/parse.rs`, `docs/modding/files.md`) and measured on the `modding-with-editor` dump.
 
 **How the two operations combine** (source; the doc says the same of the first two points):
@@ -95,13 +102,16 @@ The order below keeps every route as meant, with `X` the game's step and `A` a f
 | The same, always | the actions; `branch` before `X`, flag `A`, then the first action |
 | New steps that go on to `X` | first of all, `G`: `branch` before `X`, flag `A`, then `X`. The actions end at `X`; the check goes before `G` |
 | New steps while `F` is **clear** | with `P` the first check or step at `X` so far: `Q`: `branch` before `P`, `A`, then `P`; `C`: `branch` before the first action, `F`, then `P`; `branch` before `Q`, `A`, then `C` |
+| New steps that set a flag | after the last flag, an `EventWait` of one frame ([why](#dialogue-calls)) |
+| A check of a flag that the game's steps before `X` have just changed | with `P` the first check at `X` so far: `Q`: `branch` before `P`, `A`, then `P`; an `EventWait` that ends at `P`; `branch` before `Q`, `A`, then the wait |
 | Several changes at one step | all actions first, then each change's checks from the last to the first, each before the one so far |
 | Changes at several steps | every `G`, then every action, then every check. A route that goes past one step into another names that step's `G` where it has one |
 
 **Talk steps.**
 9,949 `EventTalk` steps; 9,613 have only bool, int, float, and string parameters, so a patch can copy them.
 9,937 have the same 22 parameters and 12 have two more.
-Of the 349 flowcharts a `branch` can change, 289 have a talk step to copy from an actor found by name, and 324 can set a bool flag.
+Of the 349 flowcharts that check a flag themselves, 289 have a talk step to copy from an actor found by name, and 324 can set a bool flag.
+A newer Longshot (read at nightly-2083) gives a flow that checks none the game's checking actor by itself, so a `branch` goes into every flow with an entry point.
 
 **Text boxes.**
 Over the 20,748 boxes of the `USen` event messages (split at tag `0:4`, tags removed): 10,493 hold one line, 9,108 two, 1,147 three, and **none more**.
@@ -125,6 +135,59 @@ The game's log shows the merged copies of the flow, the flag list, and `Mals/USe
 
 **Not tried in the game:** new steps that go on to the game's step, an always-on change made with the dock, several changes at one step or at steps that lead to one another, lines added at a fork, and a message file created in a language that lacks it.
 A line in place of the game's behind an always-set flag, and a flag set by a flow, have also worked from hand-written patches ([test 1](#a-flow-patch-applied-and-played), [test 2](flags.md#a-flow-that-sets-a-new-flag)).
+
+### The other operations
+
+Read on 2027-01-01 from Longshot's text on flow patches at nightly-2083, and tried with its patch code on the 1.1.0 dump.
+
+| Operation | What Forge uses it for | Needs |
+| --- | --- | --- |
+| `params` (`event`, `set`) | Another value in a step of the game's: a text, a pause, an animation, a flag | nothing |
+| `switch` (`actor`, `query`, `params`, 2 to 8 `cases`) | A question's answers, and every check but that of an on/off flag | `content.patch.flowCalls` |
+| `subflow` (`flowchart`, `entry`, `next`) | A gift, and steps that go back to one before them, which are a flow of the mod's own | `content.patch.flowCalls` |
+| `entry` (`entry`, `to`) | Something at an entry point alone. `"@<entry>"` as a next step is where it led before | `content.patch.flowCalls` |
+| `actor` | Who a new step is of, where the flow does not have them | `content.patch.flowCalls` |
+| `case` (`switch`, `answer`, `to`) | Something at one answer of the game's alone | `content.patch.flowCase` |
+
+- What comes after a step of the game's cannot be changed by itself: only through an entry point, an answer, or a check put before the next step.
+- A value that is a list, an argument of the caller's or an actor cannot be set.
+- A patch's steps cannot lead back to one before them, since an operation names only those that are there.
+- **637 of the 640 flowcharts can be changed.**
+  `Meet_GreatFairy`, `SubEvent_GetGlassTruth` and `DungeonHint_CommonModule` have no entry point.
+- 612 events, in 49 flows, are in a round of the game's own.
+- 392 flows have a talk step.
+  In the others a line is said with [the step that takes any speaker](#the-talk-step-that-takes-any-speaker), by Navi where nobody is named.
+
+**What the game asks and does** (actor, call, and its uses in all flows):
+
+| What | Call | Case 0 |
+| --- | --- | --- |
+| Rupees he has | `PouchSystemActor` `EventQueryHasRuppe {Value}` (the game's spelling) | has at least so many (seen in the game) |
+| Something in his bag | `PouchSystemActor` `EventQueryIsExistInPouch {Actor, Num}`, 155 uses, always `Num` 1 | has it |
+| A number | `GameDataActor` `EventQueryIsGameDataInt {GameDataName, Value, Index: -1}`, 277 uses | less; 1 is equal, 2 is more |
+| His age | `Player_Event` `EventQueryPlayerIsChild`, 269 uses | a child |
+| Give or take rupees | `PouchSystemActor` `EventTriggerIncreaseRupee {Value}`, 22 uses, below 0 takes | |
+| Set a number | `GameDataActor` `EventTriggerSetGameDataInt`, 196 uses; `EventTriggerAddOrSubGameDataInt` adds | |
+
+Round the rupees the game shows their count: `UISystemActor` `EventOpenRupeeDisplay` before, `EventWaitStableNumDisplay` and `EventCloseRupeeDisplay` after.
+
+### The other operations, played
+
+In the game (owner, 2026-12-31, nightly-2083), with a mod made by hand:
+
+- A question with two and with three answers before a talk's own words, asked by `Npc_EventStarter`, with its texts in a message file of the mod's own.
+- A gift inside a talk (`Dm_SY_GetInEvent`, entry `GetInEvent_NotTurn`), once, by a flag.
+- `params`: another message, a pause three times as long, another animation of Link's.
+- `case`: one answer of the game's question sent to a line of the mod's.
+- Lines after a sign's text, in a flow with no check and no character: said by Navi, or from a second flow made from the game's.
+  Said by the sign's own actor they held up the key presses.
+- A check of the purse with two lines.
+
+### What Forge writes for them
+
+Checked outside the game on 2027-01-01, with the 1.1.0 dump: Forge put random changes of every kind at steps, answers and entry points of all 637 flows, several at a place and inside one another, and Longshot's own patch code applied them.
+In the last run that was 49,917 places with 539,989 operations and 3,219 flows of the mod's own; 5,897 more Forge left out before, with the reason, most because they would have gone round or were never reached.
+Longshot refused none, each written flow read back by Forge's reader was the one Forge shows, and none goes round without a text that waits for the button.
 
 ### Navi's speech balloons
 
@@ -161,7 +224,7 @@ Read on 2026-11-30, newest file of each of the 901 names (640 flowcharts, 261 ti
 - Actor records: 1,359 have a second name, 222 an argument name, and 6,313 have a parameter list, each of those with `EventMemberCreateMethod`, `IsBindNearestActor`, `IsGrounding`, `IsWorld`, `UseEventModelAnime` and `UseEventAS`; others add equipment and binding keys.
   581 distinct actor names.
   Forge's reader returns these, and its C# conversion keeps only the two names.
-- 349 of the 640 flowcharts (52,596 of the 72,048 events) have the actor `GameDataActor` with the query `EventQueryIsGameDataBool`, which Longshot's `branch` flow patch needs.
+- 349 of the 640 flowcharts (52,596 of the 72,048 events) have the actor `GameDataActor` with the query `EventQueryIsGameDataBool`, which a `branch` of an older Longshot needed ([a newer one does not](#the-other-operations)).
   Of 43,866 action events, 7,304 have a parameter that is not a bool, int, float or string (arrays, arguments), which a flow patch cannot write.
 
 ### Node definitions
@@ -263,6 +326,11 @@ What a conversation of the mod's own is made of ([the feature](../features/your-
 - **Giving an item:** a call of `Dm_SY_GetInEvent`, entry `GetInEvent_NotTurn` with a character and `GetInEvent_NotTurn_NotNpc` without, with the item's actor name.
   The item is a row of `PouchActorInfo`.
   A row with `BottleItem` is what is in a bottle, and nothing in the call says which; one with `IsAutoSaveAfterGet` saves the game.
+  The name is the one of [the thing Link holds up](items-and-shops.md#what-link-wears), which for a sword, a shield, a tunic, boots or a mask is not the thing itself: with `Weapon_Shield_Deku` the game closed as Link reached for it (seen 2027-01-01, nightly-2083).
+  `EventCreateShowItemFromActorFileName` makes that thing and `OneShotShowItemInvalidateShadow` takes it without asking whether there is one.
+  All 79 names the game's own calls give are of things with the animations `Item_Common_Animation` (`AnimationResources` in `RSDB/ActorInfo`), and none begins with `Weapon_` or `Armor_`; its Deku Shield is `Obj_Shield_Deku`.
+  The game keeps the first 31 characters of the name (read from its code), so a longer one is not found.
+  A query about the bag (`EventQueryIsExistInPouch`) names the thing itself, `Weapon_Shield_Deku`.
 - **Flags** are set by `GameDataActor`'s `EventTriggerSetGameDataBool` (played) and `EventTriggerSetGameDataInt`.
 - **Starting by itself** is as with a cutscene: an `EventRequestActor` in the map and a [logic module](behaviour-and-logic.md#a-logic-module-written-from-nothing) that asks for the event while a flag is on.
   A big map is loaded in pieces of 160 m, so each piece with actors in it gets one; the first to ask turns the flag off.

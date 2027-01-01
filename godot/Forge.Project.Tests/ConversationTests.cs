@@ -285,21 +285,22 @@ public sealed class ConversationTests : IDisposable
     }
 
     [Fact]
-    public void SaysWhyAFlowCannotBeChanged()
+    public void AFlowThatChecksNoFlagIsGivenTheCheckAndOneWithNoEntryPointCannotBeChanged()
     {
         var warnings = new List<string>();
-        var edit = new ConversationEdit(Name, [Step("Bye", new ConversationChange("x"))]);
-        Assert.Null(ConversationExport.Compile(new GameFlow(Name, Flow, Chart(flags: false)), edit, Mod, Book(),
-            warnings));
-        Assert.Contains("Forge does not write flow files", Assert.Single(warnings));
+        var edit = new ConversationEdit(Name, [Step("Bye", new ConversationChange("x", Set: [new("A")]))]);
+        foreach (var chart in new[] { Chart(flags: false), Chart(set: false) })
+        {
+            var compiled = ConversationExport.Compile(new GameFlow(Name, Flow, chart), edit, Mod, Book(), warnings)!;
+            Assert.Empty(warnings);
+            var patched = FlowPatching.Apply(chart, compiled.Ops, Mod);
+            var actor = Assert.Single(patched.Actors, actor => actor.Name == FlowPatching.FlagActor);
+            Assert.Contains(FlowPatching.FlagQuery, actor.Queries);
+            Assert.Contains(GameFlow.SetFlag, actor.Actions);
+        }
 
-        warnings.Clear();
-        var noSet = new GameFlow(Name, Flow, Chart(set: false));
-        Assert.NotNull(ConversationExport.Compile(noSet, edit, Mod, Book(), warnings));
-        Assert.Empty(warnings);
-        Assert.Null(ConversationExport.Compile(noSet,
-            new ConversationEdit(Name, [Step("Bye", new ConversationChange(Set: [new("A")]))]), Mod, Book(), warnings));
-        Assert.Contains("that sets an on/off flag", Assert.Single(warnings));
+        Assert.Null(ConversationExport.Compile(new GameFlow(Name, Flow, Chart() with { EntryPoints = [] }), edit, Mod, Book(), warnings));
+        Assert.Contains("has no entry point", Assert.Single(warnings));
     }
 
     [Fact]
@@ -369,8 +370,10 @@ public sealed class ConversationTests : IDisposable
         Assert.Equal((always, true), (flag.GetProperty("name").GetString(), flag.GetProperty("default").GetBoolean()));
         var flow = Json(result, "patches/forge-talk/Test_Talk.json");
         Assert.Equal(Flow, flow.GetProperty("target").GetString());
-        Assert.Equal(["branch", "action", "action", "branch"],
+        Assert.Equal(["branch", "action", "action", "action", "branch"],
             flow.GetProperty("flow").EnumerateArray().Select(op => op.GetProperty("op").GetString()));
+        // (last first: the game goes by the flag from the next frame on)
+        Assert.Equal(["EventWait", GameFlow.SetFlag, "EventTalk"], flow.GetProperty("flow").EnumerateArray().Skip(1).Take(3).Select(op => op.GetProperty("action").GetString()));
         var english = Json(result, "patches/forge-talk-text/USen/Test_Talk/Talk.Test.json");
         Assert.Equal("Talk/Test.msbt", english.GetProperty("file").GetString());
         Assert.False(english.TryGetProperty("create", out _));
@@ -654,10 +657,10 @@ public sealed class ConversationTests : IDisposable
     }
 
     [Fact]
-    public void RefusesATextBalloonWhereTheCharacterHasNoSuchAction()
+    public void RefusesATextBalloonWhereNobodyCanHaveOne()
     {
         var chart = Chart();
-        var talker = new FlowActor("Npc_EventStarter", "", "", ["EventTalk"], [], []);
+        var talker = new FlowActor("Npc_Somebody", "", "", ["EventTalk"], [], []);
         chart = chart with { Actors = [chart.Actors[0], talker] };
         var warnings = new List<string>();
         var compiled = ConversationExport.Compile(new GameFlow(Name, Flow, chart),
@@ -734,6 +737,12 @@ public sealed class ConversationTests : IDisposable
         var flags = on.Append(ConversationExport.AlwaysFlag(Mod)).ToHashSet(StringComparer.Ordinal);
         var lines = compiled.Lines.ToDictionary(line => $"{line.File}:{line.Label}", line => line.Text);
         var said = new List<string>();
+        var changes = new List<Action>();
+        void Pass()
+        {
+            foreach (var change in changes) change();
+            changes.Clear();
+        }
         for (int steps = 0; at >= 0; steps++)
         {
             // The flow itself has no way round, so a long run is one the changes made.
@@ -743,12 +752,17 @@ public sealed class ConversationTests : IDisposable
                 case ActionEvent action when action.Action == GameFlow.SetFlag:
                     string flag = (string)action.Parameters.Single(p => p.Name == "GameDataName").Value;
                     bool value = (bool)action.Parameters.Single(p => p.Name == "Value").Value;
-                    if (value) flags.Add(flag);
-                    else flags.Remove(flag);
+                    // As in the game, a question in the frame of the change still gets the old value.
+                    changes.Add(() => { if (value) flags.Add(flag); else flags.Remove(flag); });
                     said.Add($"set {flag} {value}");
                     at = action.Next;
                     break;
+                case ActionEvent { Action: "EventWait" } wait:
+                    Pass();
+                    at = wait.Next;
+                    break;
                 case ActionEvent action:
+                    if (action.Parameters.FirstOrDefault(p => p.Name == "IsWaitEnd")?.Value is true) Pass();
                     said.Add($"say {lines.GetValueOrDefault(GameFlow.MessageKey(action)!, action.Name)}");
                     at = action.Next;
                     break;

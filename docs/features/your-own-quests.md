@@ -40,7 +40,7 @@ The log then has the game's own quests in it too.
 
 ## What moves it on
 
-**A conversation of your own.**
+**A conversation**, of your own or one of the game's that you change.
 **A quest to move on** takes it to the step you choose, or ends it.
 Steps between are passed.
 A conversation can also go one way or another by a quest: not begun, before, at or after a step, or done.
@@ -77,8 +77,7 @@ Select it, and choose the flag of the quest under **Condition** in the Inspector
 There is one for "at" each step, one for "at or after" each, and one for "done"; the list names them by the quest's title.
 They are conditions for the game's own conversations as well, and nothing but the quest should set them.
 
-The Forge tab moves a quest in conversations of your own only.
-In one of the game's, a flag can be set, and a rule in Blocks or a script can move the quest by it.
+[One of the game's conversations](conversations-and-dialog.md#put-something-of-yours-in) can move a quest too, and go one way or another by it (**Preview**: not seen in the game yet).
 
 ## Rename and delete
 
