@@ -25,6 +25,7 @@
 - [features/shops.md](features/shops.md): What the game's shops sell, prices and stock, and shops of your own.
 - [features/actor-parameters-links-rails.md](features/actor-parameters-links-rails.md): What the Inspector shows of a placed actor: contents, parameters, links, rails and walking them.
 - [features/flags.md](features/flags.md): New flags, and which flag shows an actor.
+- [features/switches-and-doors.md](features/switches-and-doors.md): A switch that opens a gate, a chest that appears, a room to clear.
 - [features/conversations-and-dialog.md](features/conversations-and-dialog.md): Changing the game's conversations in the Forge tab.
 - [features/your-own-conversations.md](features/your-own-conversations.md): Conversations of your own, with choices, for any character.
 - [features/your-own-quests.md](features/your-own-quests.md): Quests of your own in the quest log, and where a new game starts.

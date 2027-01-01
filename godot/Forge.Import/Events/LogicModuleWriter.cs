@@ -4,15 +4,25 @@ using System.Text;
 namespace OcarinaForge.Import;
 
 /// <summary>An input of a logic node: a constant, or what another node gives (<see cref="From"/>, by its output's place).</summary>
-/// <param name="Value">An int, a bool or a text; what a fed input has beside its source is false.</param>
-public sealed record LogicInput(string Name, object Value, int From = -1, int Output = 0);
+/// <param name="Value">A whole number, a yes or no, a decimal or a text. A fed input keeps its class's own beside its source.</param>
+/// <param name="Output">The place among the source's outputs of this input's type.</param>
+public sealed record LogicInput(string Name, object Value, int From = -1, int Output = 0)
+{
+    /// <summary>What feeds it when it takes several values, as <c>OperateAND</c> does. Empty for one that takes one.</summary>
+    public IReadOnlyList<(int From, int Output)> Sources { get; init; } = [];
+
+    /// <summary>A constant that is said for this node. One that is not is what the class has by itself, and the game marks it so.</summary>
+    public bool Told { get; init; }
+
+    /// <summary>Every value it takes from another node.</summary>
+    internal IEnumerable<(int From, int Output)> Taken => Sources.Count > 0 ? Sources : From >= 0 ? [(From, Output)] : [];
+}
 
 /// <summary>A node of a logic module: a class of the game's code, by name, with what it takes and gives.</summary>
 /// <param name="Texts">Its text constants (name and value).</param>
-/// <param name="Outputs">The names of the yes-or-no values it gives.</param>
-/// <param name="Open">The outputs carry the mark the game's files put on a query's one output.</param>
+/// <param name="Outputs">The names of the values it gives: yes or no, or with <c>int:</c> or <c>float:</c> before the name a number.</param>
 public sealed record LogicNode(string Class, IReadOnlyList<(string Name, string Value)> Texts, IReadOnlyList<LogicInput> Inputs,
-    IReadOnlyList<string> Outputs, bool Open = false);
+    IReadOnlyList<string> Outputs);
 
 /// <summary>
 /// Writes a map's logic module (<c>Logic/&lt;name&gt;.logic.module.ainb</c>) from nothing: small ones, of nodes that take and
@@ -38,12 +48,14 @@ public static class LogicModuleWriter
         ["Dead", "EventBool", "EventBoolEX1", "EventBoolEX2", "EventFinish", "Logic_Alive"]);
 
     public static LogicNode FlagIsOn(string flag) => new("HoldGameDataGetBoolSimple", [],
-        [new("GameDataArrayIndex", -1), new("GameDataNameBool", flag)], ["Bool"], Open: true);
+        [new("GameDataArrayIndex", -1), new("GameDataNameBool", flag)], ["Bool"]);
 
     static int TypeOf(object value) => value switch
     {
-        int => 0, bool => 1, string => 3, _ => throw new ArgumentException($"a logic input is not a {value.GetType().Name}"),
+        int => 0, bool => 1, float => 2, string => 3, _ => throw new ArgumentException($"a logic input is not a {value.GetType().Name}"),
     };
+
+    static int TypeOfOutput(string output) => output.Split(':') switch { ["int", _] => 0, ["float", _] => 2, _ => 1 };
 
     public static byte[] Write(string name, IReadOnlyList<LogicNode> nodes)
     {
@@ -82,11 +94,14 @@ public static class LogicModuleWriter
         for (int i = 0; i < nodes.Count; i++)
         {
             int at = records + NodeSize * i;
-            var sources = nodes[i].Inputs.Where(input => input.From >= 0).Select(input => input.From).Distinct().ToList();
+            // (one for each value taken: a node that feeds two inputs is there twice, as in the game's files)
+            var sources = nodes[i].Inputs.SelectMany(input => input.Taken).Select(source => source.From).ToList();
             W16(at + 2, i);
             data[at + 6] = 1;
             Text(at + 8, nodes[i].Class);
             W32(at + 0x0C, Murmur3.Hash32(nodes[i].Class));
+            // (the game makes room for the sources of inputs that take several by this; with 0 it stops at the node)
+            W16(at + 0x1C, nodes[i].Inputs.Sum(input => input.Sources.Count));
             W16(at + 0x24, sources.Count == 0 ? 0 : before.Count);
             W16(at + 0x26, sources.Count);
             before.AddRange(sources);
@@ -99,14 +114,14 @@ public static class LogicModuleWriter
         int[] constants = new int[Types], ins = new int[Types], outs = new int[Types];
         for (int i = 0; i < nodes.Count; i++)
         {
-            var fed = nodes[i].Inputs.Where(input => input.From >= 0).ToList();
+            var fed = nodes[i].Inputs.Where(input => input.Taken.Any()).ToList();
             int body = Alloc(BodySize + 12 * fed.Count);
             W32(records + NodeSize * i + 0x14, (uint)body);
             for (int type = 0; type < Types; type++)
             {
                 Range(body + 8 * type, constants, type, type == 3 ? nodes[i].Texts.Count : 0);
                 Range(body + 0x30 + 16 * type, ins, type, nodes[i].Inputs.Count(input => TypeOf(input.Value) == type));
-                Range(body + 0x38 + 16 * type, outs, type, type == 1 ? nodes[i].Outputs.Count : 0);
+                Range(body + 0x38 + 16 * type, outs, type, nodes[i].Outputs.Count(output => TypeOfOutput(output) == type));
             }
             for (int kind = 0; kind < 10; kind++)
             {
@@ -117,7 +132,7 @@ public static class LogicModuleWriter
             {
                 int entry = body + BodySize + 4 * fed.Count + 8 * k;
                 W32(body + BodySize + 4 * k, (uint)entry);
-                W32(entry, (uint)fed[k].From);
+                W32(entry, (uint)fed[k].Taken.First().From);
                 Text(entry + 4, fed[k].Name);
             }
         }
@@ -129,6 +144,10 @@ public static class LogicModuleWriter
         }
 
         // The constants, then what is taken and given: each a list a type, behind a table of where the lists begin.
+        var several = new List<(int From, int Output)>();
+        // (an output that another node takes is marked)
+        var taken = nodes.SelectMany(node => node.Inputs)
+            .SelectMany(input => input.Taken.Select(source => (TypeOf(input.Value), source.From, source.Output))).ToHashSet();
         int table = Alloc(4 * Types);
         foreach (int at in new[] { 0x2C, 0x3C, 0x40 }) W32(at, (uint)table);
         for (int type = 0; type < Types; type++)
@@ -151,21 +170,40 @@ public static class LogicModuleWriter
             {
                 int at = Alloc(16);
                 Text(at, input.Name);
+                if (input.Sources.Count > 0)
+                {
+                    W16(at + 4, -100 - several.Count);
+                    W16(at + 6, input.Sources.Count);
+                    several.AddRange(input.Sources);
+                    continue;
+                }
                 W16(at + 4, input.From);
                 W16(at + 6, input.Output);
-                if (input.From >= 0) continue;
-                W32(at + 8, type == 3 ? 0x00800000u : 0x01800000u);
+                if (input.From < 0) W32(at + 8, type == 3 || input.Told ? 0x00800000u : 0x01800000u);
                 if (input.Value is string text) Text(at + 12, text);
-                else W32(at + 12, input.Value is int number ? unchecked((uint)number) : (bool)input.Value ? 1u : 0u);
+                else W32(at + 12, input.Value switch
+                {
+                    int number => unchecked((uint)number), float number => BitConverter.SingleToUInt32Bits(number), _ => (bool)input.Value ? 1u : 0u,
+                });
             }
             W32(table + 8 * type + 4, (uint)data.Count);
-            if (type != 1) continue;
-            foreach (var node in nodes)
-                foreach (string output in node.Outputs) W32(Alloc(4), S(output) | (node.Open ? 0x80000000u : 0));
+            for (int i = 0; i < nodes.Count; i++)
+            {
+                int place = 0;
+                foreach (string output in nodes[i].Outputs.Where(item => TypeOfOutput(item) == type))
+                    W32(Alloc(4), S(output[(output.IndexOf(':') + 1)..]) | (taken.Contains((type, i, place++)) ? 0x80000000u : 0));
+            }
         }
 
-        // What small modules have nothing in: several sources of one input, and updates of a node that stays.
-        foreach (int at in new[] { 0x30, 0x38, 0x4C, 0x50 }) W32(at, (uint)data.Count);
+        // The sources of the inputs that take several, then what these modules have nothing in, such as updates of a node that stays.
+        W32(0x38, (uint)data.Count);
+        foreach (var (from, output) in several)
+        {
+            int at = Alloc(8);
+            W16(at, from);
+            W16(at + 2, output);
+        }
+        foreach (int at in new[] { 0x30, 0x4C, 0x50 }) W32(at, (uint)data.Count);
         foreach (int node in before) W16(Alloc(4), node);
         W32(0x5C, (uint)Alloc(4)); // modules
         W32(0x68, (uint)Alloc(4)); // entry strings

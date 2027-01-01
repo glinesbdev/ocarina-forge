@@ -13,7 +13,7 @@ namespace OcarinaForge.Generated;
 /// What a map says beyond where its actors are: which are gone, their settings, what they are linked to, and rails.
 /// Maps are read one at a time and freed, so nodes are remembered by a key.
 /// </summary>
-internal sealed class MapEdits(DumpFolder dump, bool removeActors, bool gameFiles, string modId,
+internal sealed partial class MapEdits(DumpFolder dump, bool removeActors, bool gameFiles, string modId,
     ProjectSchedules schedules, List<string> warnings)
 {
     /// <summary>The most points of a rail that is not one <c>add</c>: a long patch, or a copy of the game's file (<see cref="LongRails"/>).</summary>
@@ -140,6 +140,7 @@ internal sealed class MapEdits(DumpFolder dump, bool removeActors, bool gameFile
         if (node.GetMeta(KeptPlacements.ComesBackMeta, false).AsBool()) _comesBack.Add(Key(map, node));
         Read(LinkMeta, rail: false);
         Read(RailMeta, rail: true);
+        Switches(Key(map, node), node, path);
 
         void Read(string meta, bool rail)
         {

@@ -140,6 +140,7 @@ internal static partial class LongshotExport
                 collision.Leave(bank);
             }
         }
+        var switches = changes.TieSwitches(projectDir, additions, overlay.Flags, format == LongshotManifest.Toml, bank => !newMaps && dump.NewMapOf(bank) is not null);
         // Once every new placement has the links it is going to have.
         NewPlacements.Check(dump, additions, changes.Banks, warnings);
         // With every start point and exit in its place: what the maps have for Link to arrive at.
@@ -172,7 +173,7 @@ internal static partial class LongshotExport
             .Union(changes.Banks.Where(pair => pair.Value.Any).Select(pair => pair.Key)).Count();
         // A build from before profiles is not known to leave out the collision of a hidden actor.
         if (request.RomFsFiles && format == LongshotManifest.Json) collision.Sink(changes);
-        var files = text.Files.Concat(overlay.Files).ToList();
+        var files = text.Files.Concat(overlay.Files).Concat(switches).ToList();
         string? folder = package ? null : ModFolder(output, id);
         // The game's files changed whole become patches of them at the end, where the build takes one.
         var whole = new GameFileChanges(dump, format == LongshotManifest.Toml, folder, warnings);
@@ -625,7 +626,7 @@ internal static partial class LongshotExport
                 original = named[0];
                 foreach (var copy in valid.Where(instance => instance != original).OrderBy(instance => instance.Path, StringComparer.Ordinal))
                 {
-                    if (AddCopy(modId, target, actor, copy.Transform, copy.Path, copy.Key,
+                    if (AddCopy(modId, changes.Fixed(copy.Key) ? sources.OrderBy(item => item.Kind == "static" ? 0 : 1).First().Path : target, actor, copy.Transform, copy.Path, copy.Key,
                             MapEdits.Parameters(copy.Node, age, copy.Path, warnings), used, additions, changes,
                             collision, new CollisionSource(target, actor.Hash), warnings,
                             condition: MapEdits.Condition(copy.Node, copy.Path, warnings).Condition) == 0)
@@ -989,7 +990,7 @@ internal static partial class LongshotExport
                 continue;
             }
             // Keep the static or dynamic kind the actor had. A map with one bank takes either.
-            string kept = copy.Follows ? "static" : source.Actor.Source;
+            string kept = copy.Follows || changes.Fixed(copy.Key) ? "static" : source.Actor.Source;
             string target = copy.Targets.OrderBy(item => item.Kind == kept ? 0 : 1).First().Path;
             if (AddCopy(modId, target, source.Actor, copy.Transform, copy.Path, copy.Key, copy.Parameters, used,
                     additions, changes, collision, new CollisionSource(source.Bank, source.Actor.Hash), warnings,
@@ -1008,8 +1009,8 @@ internal static partial class LongshotExport
         // The instance that is named after a chosen hash takes it before any duplicate of it.
         foreach (var (instance, gyaml) in created.OrderBy(item => item.Instance.Named ? 0 : 1))
         {
-            // Only an actor of the static file can follow a rail.
-            string? kind = instance.Follows ? "static" : kinds.GetValueOrDefault(gyaml);
+            // Only an actor of the static file can follow a rail, or have logic.
+            string? kind = instance.Follows || changes.Fixed(instance.Key) ? "static" : kinds.GetValueOrDefault(gyaml);
             string target = instance.Targets.OrderBy(item => item.Kind == kind ? 0 : 1).First().Path;
             ulong hash = AddCopy(modId, target, new ActorPlacement { Gyaml = gyaml }, instance.Transform, instance.Path,
                 instance.Key, instance.Parameters, used, additions, changes, collision, null, warnings,

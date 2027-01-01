@@ -22,9 +22,15 @@ public partial class FlagDock : VBoxContainer, IModFileUser
     };
     readonly CheckBox _kept = new()
     {
-        Name = "Kept", Text = "Kept in the save (Preview)",
+        Name = "Kept", Text = "Kept in the save",
         TooltipText = "Each save slot keeps its value, and gives it back as play begins after that save loads. A script Forge writes "
-            + "does this, so the game asks the player to let the mod keep data. Needs Longshot v4.3.0. Run in Longshot's fake game, not in a game yet.",
+            + "does this, so the game asks the player to let the mod keep data. Needs Longshot v4.3.0.",
+    };
+    readonly CheckBox _resets = new()
+    {
+        Name = "Resets", Text = "Resets on load",
+        TooltipText = "Each time a save loads it starts again as it says above, also when the game was not quit in between. A script Forge writes "
+            + "does this.",
     };
     readonly LineEdit _note = new() { PlaceholderText = "What it is for (kept in the project only)" };
     readonly Godot.Button _save = ForgeUi.Button(ForgeButtonKind.Primary, "Save flag", "Save", "", "SaveFlag");
@@ -45,7 +51,7 @@ public partial class FlagDock : VBoxContainer, IModFileUser
         AddChild(new Label { Text = "Project flags" });
         AddChild(new Label
         {
-            Text = "A flag your mod adds lasts until the game quits, unless it is kept in the save. To show an actor by one, "
+            Text = "A flag your mod adds lasts until the game quits, unless it is kept in the save or resets on load. To show an actor by one, "
                 + "select the actor and set its Condition in the Inspector.",
             AutowrapMode = TextServer.AutowrapMode.WordSmart,
         });
@@ -58,6 +64,10 @@ public partial class FlagDock : VBoxContainer, IModFileUser
         AddChild(_on);
         AddChild(_number);
         AddChild(_kept);
+        AddChild(_resets);
+        // (one or neither, never both)
+        _kept.Toggled += on => { if (on) _resets.ButtonPressed = false; };
+        _resets.Toggled += on => { if (on) _kept.ButtonPressed = false; };
         AddChild(_note);
         var edit = new HBoxContainer();
         edit.AddChild(_save);
@@ -89,13 +99,13 @@ public partial class FlagDock : VBoxContainer, IModFileUser
     {
         _number.Apply();
         var flag = Shown();
-        return [_chosen?.Name ?? "", flag.Name, flag.Number ? "1" : "0", $"{flag.Default}", _note.Text, flag.Kept ? "1" : "0"];
+        return [_chosen?.Name ?? "", flag.Name, flag.Number ? "1" : "0", $"{flag.Default}", _note.Text, flag.Kept ? "1" : "0", flag.Resets ? "1" : "0"];
     }
 
     /// <summary>Has them again.</summary>
     public void Hold(string[] held)
     {
-        if (held is not [var chosen, var name, var number, var start, var note, var kept]) return;
+        if (held is not [var chosen, var name, var number, var start, var note, var kept, .. var more]) return;
         if (_listed.FindIndex(flag => flag.Name == chosen) is >= 0 and var at)
         {
             _flags.Select(at);
@@ -105,6 +115,7 @@ public partial class FlagDock : VBoxContainer, IModFileUser
         (_name.Text, _kind.Selected, _note.Text, _kept.ButtonPressed) = (name, number == "1" ? 1 : 0, note, kept == "1");
         if (number == "1") _number.Value = value;
         else _on.ButtonPressed = value != 0;
+        _resets.ButtonPressed = more is ["1"];
         ShowStart();
     }
 
@@ -112,7 +123,7 @@ public partial class FlagDock : VBoxContainer, IModFileUser
     ProjectFlag Shown()
     {
         bool number = _kind.Selected == 1;
-        return new ProjectFlag(_name.Text.Trim(), number, number ? (int)_number.Value : _on.ButtonPressed ? 1 : 0, _note.Text.Trim(), _kept.ButtonPressed);
+        return new ProjectFlag(_name.Text.Trim(), number, number ? (int)_number.Value : _on.ButtonPressed ? 1 : 0, _note.Text.Trim(), _kept.ButtonPressed, _resets.ButtonPressed);
     }
 
     /// <summary>Reads the file again.</summary>
@@ -124,7 +135,7 @@ public partial class FlagDock : VBoxContainer, IModFileUser
         foreach (var flag in _listed)
             _flags.AddItem((flag.Number
                 ? $"{flag.Name}: number, starts at {flag.Default}"
-                : $"{flag.Name}: starts {(flag.Default != 0 ? "on" : "off")}") + (flag.Kept ? ", kept in the save" : ""));
+                : $"{flag.Name}: starts {(flag.Default != 0 ? "on" : "off")}") + (flag.Kept ? ", kept in the save" : flag.Resets ? ", resets on load" : ""));
         // Saving over entries that could not be read would lose them.
         _save.Disabled = _remove.Disabled = content.Problems.Count > 0;
         if (content.Problems.Count > 0)
@@ -141,6 +152,7 @@ public partial class FlagDock : VBoxContainer, IModFileUser
         _number.Value = flag.Number ? flag.Default : 0;
         _note.Text = flag.Note;
         _kept.ButtonPressed = flag.Kept;
+        _resets.ButtonPressed = flag.Resets;
         ShowStart();
     }
 
@@ -169,8 +181,8 @@ public partial class FlagDock : VBoxContainer, IModFileUser
         _chosen = flag;
         Refresh();
         _status.Text = $"Saved {name} in mod/{ProjectFlags.FileName}. The next export adds it to the game.{taken}"
-            + (flag.Kept && KeptFlags.ChangedByHand(_project)
-                ? $" {ModOverlay.Folder}/src/{KeptFlags.Generated} was changed by hand, so it was left as it is and does not keep this flag. Delete it and save the flag again to have it written anew." : "");
+            + ((flag.Kept || flag.Resets) && KeptFlags.ChangedByHand(_project)
+                ? $" {ModOverlay.Folder}/src/{KeptFlags.Generated} was changed by hand, so it was left as it is and does not see to this flag. Delete it and save the flag again to have it written anew." : "");
         EditorInterface.Singleton.GetResourceFilesystem().Scan();
     }
 

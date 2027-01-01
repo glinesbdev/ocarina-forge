@@ -138,7 +138,7 @@ internal sealed class PlacedActor
         }
     }
 
-    static OwnActor? OwnOf(Node node)
+    internal static OwnActor? OwnOf(Node node)
     {
         if (OwnActors.IdOf(node.SceneFilePath) is not { } id) return null;
         try { return OwnActors.Read(ProjectSettings.GlobalizePath("res://"), id); }

@@ -2,6 +2,7 @@
 
 The **Flags** dock declares flags of your own.
 Which flag shows an actor is set on the actor, in the Inspector.
+So is which flag [a switch turns on and a gate waits for](switches-and-doors.md), which makes its flags by itself.
 
 **Declare a flag.**
 Give it a name, choose **On or off** or **Number**, say what it starts as, and press **Save flag**.
@@ -11,7 +12,7 @@ Choose a name no other mod is likely to use, such as one that starts with your m
 A name is at most 255 bytes, without colons.
 The export leaves out, with a warning, a name the game has already and one your own patch in `mod/patches` adds.
 
-**A flag lasts from the game's start until it quits, unless you tick "Kept in the save".**
+**A flag lasts from the game's start until it quits, unless you tick "Kept in the save" or "Resets on load".**
 It is not cleared by loading a save without quitting ([seen in the game](../formats/flags.md#a-flag-over-a-save-and-a-load)).
 
 **Kept in the save** (seen in the game on 2026-12-26, Longshot nightly-1947: a flag set by a conversation was still on after a save, quitting the game and a load; a new game beside it and a second save slot are Preview).
@@ -23,6 +24,11 @@ The script adds the permissions `storage`, `state.read` and `state.write` to tho
 Until play begins after a load the game has the old value, so an actor shown by such a flag may come or go a moment after its map appears.
 The export asks for Longshot v4.3.0, as for all of Forge's scripts: [an old one](../formats/flags.md#a-flag-over-a-save-and-a-load) never wrote a mod's data, and until v4.2.0 the pause menu's Save could lose it.
 Untick it and the flag is a flag of the running game again; what the saves hold of it is not used.
+
+**Resets on load** (seen in the game on 2026-12-31, Longshot nightly-2083: [a switch and its gate](switches-and-doors.md#what-was-seen-in-the-game), after a restart and after a load in the same run).
+Each load gives the flag the value it starts with, also when the game was not quit in between.
+The same script does it, so the same permissions are asked for, and the old value is there until play begins.
+A flag is kept, or resets, or neither.
 
 ### Show or hide actors
 

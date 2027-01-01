@@ -87,7 +87,7 @@ public sealed class CutsceneEventsTests : IDisposable
         Assert.Contains(module.Nodes[0].Params, item => item.Name == "InstanceName" && Equals(item.Value, "Actor_1"));
         Assert.Equal((1, 0), module.Nodes[0].Inputs.Where(input => input.Name == "EventRequestTrigger").Select(input => (input.From, input.Output)).Single());
         Assert.Contains(module.Nodes[1].Inputs, input => input.Name == "GameDataNameBool" && Equals(input.Value, "Go"));
-        Assert.Throws<ArgumentException>(() => LogicModuleWriter.Write("x", [LogicModuleWriter.RequestActor("a", new LogicInput("b", 1.5f))]));
+        Assert.Throws<ArgumentException>(() => LogicModuleWriter.Write("x", [LogicModuleWriter.RequestActor("a", new LogicInput("b", 1.5))]));
     }
 
     [Fact]

@@ -8,7 +8,8 @@ namespace OcarinaForge.Project;
 /// "first time" of a conversation was (<see cref="OwnTalkScript.FirstTimes"/>), which no list shows. The game itself keeps none
 /// that a mod adds: it forgets them when it quits. So Forge writes a script, <c>mod/src/kept-flags.generated.ts</c>, that keeps
 /// their values in Longshot's data for the save slot (<c>storage.save</c>) and gives them back to the game when a save loads. The
-/// rules of Blocks read and set such a flag through it.
+/// rules of Blocks read and set such a flag through it. A flag that resets on load (<see cref="ProjectFlag.Resets"/>) is in no save:
+/// the same script puts it back to the value it starts with at each load, which the game does not do either.
 /// </summary>
 public static class KeptFlags
 {
@@ -18,8 +19,8 @@ public static class KeptFlags
 
     static string ScriptPath(string projectDir) => System.IO.Path.Combine(ModScripts.Path(projectDir), Generated);
 
-    /// <summary>The flags the author keeps in the save.</summary>
-    public static List<ProjectFlag> Of(string projectDir) => [.. ProjectFlags.Read(projectDir).Flags.Where(flag => flag.Kept)];
+    /// <summary>The author's flags that the script looks after: those kept in the save and those that reset on load.</summary>
+    public static List<ProjectFlag> Of(string projectDir) => [.. ProjectFlags.Read(projectDir).Flags.Where(flag => flag.Kept || flag.Resets)];
 
     /// <summary>All that the script keeps.</summary>
     static List<ProjectFlag> All(string projectDir)
@@ -67,7 +68,30 @@ public static class KeptFlags
         string body = flags.Count == 0 ? Empty : Code.Replace("{{flags}}", string.Concat(flags.Select(flag =>
             $"\n  {JsonSerializer.Serialize(flag.Name)}: flag({(flag.Number ? "true" : "false")}, {flag.Default}),")), StringComparison.Ordinal);
         body = body.Replace("\r\n", "\n", StringComparison.Ordinal);
+        if (flags.Any(flag => flag.Resets)) body = WithResets(body, flags);
         return new StringBuilder(Marker).Append('\n').Append("// ").Append(Blocks.Hash(body)).Append('\n').Append(body).ToString();
+    }
+
+    /// <summary>The script with flags in it that reset on load: they are given back to the game as the others are, and no save has them.</summary>
+    static string WithResets(string body, IReadOnlyList<ProjectFlag> flags)
+    {
+        Put("A new game starts with the values the flags are declared with.\n", text => text
+            + "// Those that reset on load are in no save: each load gives them the values they are declared with.\n");
+        Put("""type Kept = { number: boolean; start: number;""", text => text + " resets: boolean;");
+        Put("function flag(number: boolean, start: number): Kept {", _ => "function flag(number: boolean, start: number, resets = false): Kept {");
+        Put("return { number, start, now: start,", _ => "return { number, start, resets, now: start,");
+        Put("    try { value = save.get(name); }", _ => "    if (!one.resets) try { value = save.get(name); }");
+        Put("  all[name].now = value;\n", text => text + "  if (all[name].resets) return;\n");
+        foreach (var flag in flags.Where(flag => flag.Resets))
+            Put($"\n  {JsonSerializer.Serialize(flag.Name)}: flag({(flag.Number ? "true" : "false")}, {flag.Default}", text => text + ", true");
+        return body;
+
+        void Put(string there, Func<string, string> now)
+        {
+            int at = body.IndexOf(there, StringComparison.Ordinal);
+            if (at < 0) throw new InvalidOperationException($"The script that keeps flags has no \"{there}\".");
+            body = body[..at] + now(there) + body[(at + there.Length)..];
+        }
     }
 
     const string Empty = """
