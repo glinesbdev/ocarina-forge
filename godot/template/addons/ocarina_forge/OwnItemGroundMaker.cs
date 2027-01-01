@@ -17,7 +17,8 @@ public static class OwnItemGroundMaker
     {
         try
         {
-            var body = OwnActorMaker.Model(OwnItemEdits.Read(project, id).Look.Model ?? OwnItems.Read(project, id).From);
+            // (a sword or a shield with a shape of the author's own is that)
+            var body = GearShapes.Body(project, id) ?? OwnActorMaker.Model(OwnItemEdits.Read(project, id).Look.Model ?? OwnItems.Read(project, id).From);
             var root = new Node3D { Name = id };
             try
             {

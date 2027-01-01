@@ -35,6 +35,9 @@ public sealed record GroundPickup(string Item, string Gyaml, string? Id = null, 
     /// <summary>The name and what is said when Link gets it, for one that gives several at once. Null: those of what it gives.</summary>
     public (string Name, string GetMessage)? Says { get; init; }
 
+    /// <summary>The model of a sword or a shield with a shape of the author's own, as the content module makes it, with the files that takes. Null for one of the game's models.</summary>
+    public GearBody? Shape { get; init; }
+
     /// <summary>The actor the pickup gives: <see cref="Gives"/>, else the item.</summary>
     public string Pouch => Gives ?? Item;
 
@@ -346,13 +349,13 @@ public static class GroundPickups
         var module = new StringBuilder()
             .Append("\n// Items only chests give in the game, dropped by other actors: a copy of the fire arrow's pickup\n")
             .Append($"// ({Template}) for each, which gives the item, with its model, animations and parameter table.\n")
-            .Append("import { actor, item, modelOf } from \"longshot/content\";\n\n");
+            .Append($"import {{ actor, item, modelOf{(copies.Any(pickup => pickup.Shape is not null) ? $", model as {GearBody.Word}" : "")} }} from \"longshot/content\";\n\n");
         foreach (var pickup in copies)
         {
             // An item(), with a row in the pouch's table as each of the game's pickups has: an actor() copy has none,
             // and the bow's gave nothing (the owner's run, 2026-12-17: the Insert menu's inv_bow stayed 0).
             module.Append($"{(pickup.PouchRow is null ? "actor" : "item")}({{\n  id: \"{pickup.Id}\",\n  from: \"{Template}\",\n")
-                .Append($"  model: modelOf(\"{pickup.Model ?? pickup.Item}\"),\n")
+                .Append($"  model: {pickup.Shape?.Model ?? $"modelOf(\"{pickup.Model ?? pickup.Item}\")"},\n")
                 .Append($"  components: {{ PouchContent: {{ PouchActor: \"Work/Actor/{pickup.Pouch}.engine__actor__ActorParam.gyml\"{string.Concat((pickup.Content ?? new Dictionary<string, object>()).Select(pair => $", {pair.Key}: {Js(pair.Value)}"))} }} }}");
             if (pickup.Says is { } says)
                 module.Append($",\n  name: {OwnItemExport.Said(says.Name)}").Append(says.GetMessage.Length > 0 ? $", getMessage: {OwnItemExport.Said(says.GetMessage)}" : "");

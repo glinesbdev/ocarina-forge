@@ -199,6 +199,14 @@ public sealed class CutscenesWorkspaceTests : IDisposable
         	for i in frames:
         		await get_tree().process_frame
 
+        # (Godot opens the main scene after its first look through the files, which on a busy PC is later than any number of frames)
+        func started():
+        	for i in 6000:
+        		if EditorInterface.get_edited_scene_root() != null and not EditorInterface.get_resource_filesystem().is_scanning():
+        			break
+        		await wait(1)
+        	await wait(120)
+
         func named(root, name):
         	return root.find_child(name, true, false)
 
@@ -270,7 +278,7 @@ public sealed class CutscenesWorkspaceTests : IDisposable
         	fail("its scene did not open")
 
         func run():
-        	await wait(120)
+        	await started()
         	EditorInterface.set_main_screen_editor("Cutscenes")
         	await wait(20)
         	var tab = named(EditorInterface.get_editor_main_screen(), "Cutscenes")
@@ -362,7 +370,7 @@ public sealed class CutscenesWorkspaceTests : IDisposable
 
     const string Check = """
         func run():
-        	await wait(120)
+        	await started()
         	EditorInterface.open_scene_from_path("__MAP__")
         	await wait(30)
         	EditorInterface.set_main_screen_editor("Cutscenes")

@@ -14,7 +14,11 @@ namespace OcarinaForge.Project;
 /// <param name="Animation">The actor whose animations it plays, or null for none.</param>
 /// <param name="Own">It is an item of the author's.</param>
 public sealed record ShopOffer(string Id, string Base, string Donor, string Gives, string Model, string? Animation, int Price, int SellPrice, bool Own,
-    string Name, string Description, string GetMessage, string? Text);
+    string Name, string Description, string GetMessage, string? Text)
+{
+    /// <summary>The model of a sword or a shield with a shape of the author's own (<see cref="GroundPickup.Shape"/>).</summary>
+    public GearBody? Shape { get; init; }
+}
 
 /// <summary>What changes of one of a shop's goods, once it is known what each thing for sale is called in the game.</summary>
 /// <param name="Offer">The actor that stands on the shelf, or null for the game's.</param>
@@ -192,6 +196,7 @@ public static class ShopExport
         else if (Existing(dump, item) is not null) return null;
         else if (item.StartsWith(':') || item.StartsWith("Shop_", StringComparison.Ordinal)) return $"there is nothing called {item} to sell";
         else if (OwnItemFacter.Read(dump, item).Problem is { } why) return $"{item} cannot be sold: {why}";
+        else if (GearFacter.KindOf(item) is not null) return $"{item} cannot be sold: no shop of the game sells it. Make an item of your own from it, and sell that";
         return PriceOf(dump, projectDir, item, change, all) is null ? $"{item} has no price. Give it one here{(item.StartsWith(':') ? ", or in the item's own settings" : "")}" : null;
     }
 
@@ -236,10 +241,13 @@ public static class ShopExport
             sell = OwnItemFacter.Read(dump, item).SellPrice;
         }
         if (GroundPickups.Pack(dump, donor) is not { } pack) return null;
-        string key = item.TrimStart(':');
+        // (Link holds the goods up as he buys them. What turns a sword or a shield then, the weapon itself does not have)
+        string key = item.TrimStart(':'), moves = GearFacter.KindOf(donor) is null ? donor : OwnGearExport.Moving(OwnItems.IdOf(item) is { } worn ? GearHeld.LookOf(dump, projectDir, items[worn]) : donor);
+        if (GroundPickups.Pack(dump, moves) is not { } moving) (moves, moving) = (donor, pack);
         return new ShopOffer(OwnItemDrops.CopyId(projectDir, "Offer", key), OwnItemDrops.CopyId(projectDir, "OfferBase", key), donor, gives, model,
-            GroundPickups.Donor(dump, GroundPickups.Pack(dump, Template), donor, pack, GroundPickups.AnimationRef),
-            PriceOf(dump, projectDir, item, change, all) ?? 0, sell, item.StartsWith(':'), name, description, message, change.Text ?? all.FirstOrDefault(other => other.Item == item && other.Text is not null)?.Text);
+            GroundPickups.Donor(dump, GroundPickups.Pack(dump, Template), moves, moving, GroundPickups.AnimationRef),
+            PriceOf(dump, projectDir, item, change, all) ?? 0, sell, item.StartsWith(':'), name, description, message, change.Text ?? all.FirstOrDefault(other => other.Item == item && other.Text is not null)?.Text)
+        { Shape = OwnItems.IdOf(item) is { } shaped ? OwnGearExport.Body(dump, projectDir, items[shaped], "Shelf") : null };
     }
 
     /// <summary>The content module's declarations, for <see cref="ModOverlay.AddContent"/>.</summary>
@@ -260,7 +268,7 @@ public static class ShopExport
                 + $"{Q(Table + "/BuyingPrice")}: {offer.Price} }} }},\n}});");
             string add = $"{{ ref: \"PouchContentRef\", from: {Q(offer.Donor)}, set: {{ PouchActor: {Q(OwnItemExport.Work(offer.Gives))} }} }}"
                 + (offer.Animation is { } moves ? $", {{ ref: \"{GroundPickups.AnimationRef}\", from: {Q(moves)} }}" : "");
-            lines.Add($"shopActor({{\n  id: {Q(offer.Id)}, from: {Q(first)}, model: shopModel({Q(offer.Model)}),\n  add: [{add}],\n"
+            lines.Add($"shopActor({{\n  id: {Q(offer.Id)}, from: {Q(first)}, model: {offer.Shape?.Model ?? $"shopModel({Q(offer.Model)})"},\n  add: [{add}],\n"
                 // (the template's animations move bones of its own model)
                 + (offer.Animation is null ? $"  remove: [\"{GroundPickups.AnimationRef}\"],\n" : "")
                 + $"  components: {{ GameParameterTable: {{ {Q(Table)}: {Q(PriceFile(first, "?", "bgyml"))} }} }},\n"
@@ -288,7 +296,7 @@ public static class ShopExport
                 + $"const ownShops: [string, string][] = [\n{string.Concat(plan.Own.Select(own => $"  [{Q(OwnActors.GameName(modId, own.Shop.Actor))}, {Q(own.Shop.Actor.From)}],\n"))}];\n"
                 + $"for (const [name, from] of shopHas(\"{OwnShops.Feature}\") ? ownShops : []) shopPatch({{\n  target: {Q(GameDataDefaults.Newest(dump) ?? "")},\n"
                 + "  flags: [{ op: \"item\", name, from, saved: true }],\n});");
-        var uses = new[] { ("actor", "shopActor"), ("change", "shopChange"), ("modelOf", "shopModel"), ("patch", "shopPatch"), ("text", "shopText") }
+        var uses = new[] { ("actor", "shopActor"), ("change", "shopChange"), ("modelOf", "shopModel"), ("model", GearBody.Word), ("patch", "shopPatch"), ("text", "shopText") }
             .Where(name => lines.Any(line => line.Contains(name.Item2 + "(", StringComparison.Ordinal)));
         return new StringBuilder("\n// The shops of the game with the author's goods, prices and stock.\n")
             .Append($"import {{ {string.Join(", ", uses.Select(name => $"{name.Item1} as {name.Item2}"))} }} from \"longshot/content\";\n")
@@ -338,7 +346,7 @@ sealed class ShopPart : IModPart
             return;
         }
         mod.Manifest = ModOverlay.AddContent(mod.Files, mod.Manifest,
-            ShopExport.Module(mod.Dump, plan, id, (bank, hash) => mod.Banks.TryGetValue(bank, out var changes) && changes.Removals.Contains(hash)));
+            ShopExport.Module(mod.Dump, GearBody.With(mod.Files, plan, plan.Offers.Select(offer => offer.Shape)), id, (bank, hash) => mod.Banks.TryGetValue(bank, out var changes) && changes.Removals.Contains(hash)));
         mod.Shops = plan;
         mod.Manifest = mod.Manifest with { ForgePermissions = [.. (mod.Manifest.ForgePermissions ?? []).Concat(plan.Own.Count > 0 ? OwnShops.Permissions : [ShopExport.Permission]).Distinct()] };
         if (plan.Own.Count > 0)

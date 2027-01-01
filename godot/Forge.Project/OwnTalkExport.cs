@@ -113,7 +113,7 @@ public sealed class OwnTalkExport : IModPart
                 var told = new List<string>();
                 var chart = OwnTalkFlow.Write(talk, new OwnTalkMake(key, byItself, begins, can, said.Parameters, who => speakers.Of(who, shown, told))
                 {
-                    Quests = world.Quests, ItemOf = item => ItemChoices.InGame(mod.Manifest.IdOr(mod.Id), items, item) ?? item,
+                    Quests = world.Quests, ItemOf = item => GearHeld.InGame(dump, mod.ProjectDir, mod.Manifest.IdOr(mod.Id), items, item, mod.HeldUp) ?? item,
                 });
                 // (once, though more than one line and flow has the speaker)
                 foreach (string word in told.Distinct()) if (!mod.Warnings.Contains(word)) mod.Warnings.Add(word);

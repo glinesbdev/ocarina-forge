@@ -27,10 +27,11 @@ public sealed partial record BlockProject(IReadOnlyCollection<string> Kept, IRea
         void Add(string id, string from) => own.TryAdd(id, from.Split('_') is { Length: > 1 } parts ? parts[0] : "Mod");
         foreach (var (id, from, _) in Blocks.OwnNames(projectDir)) Add(id, from);
         var items = OwnItems.Ids(projectDir).Where(id => !own.ContainsKey(id)).ToHashSet(StringComparer.Ordinal);
-        foreach (var item in OwnItems.All(projectDir)) Add(item.Id, item.From);
+        var mine = OwnItems.All(projectDir);
+        foreach (var item in mine) Add(item.Id, item.From);
         return new BlockProject(kept, own)
         {
-            Talks = new(() => BlockTalk.Of(projectDir)), Quests = new(() => TalkWorld.QuestsOf(projectDir)), Screens = new(() => OwnScreens.ByName(projectDir)), Items = items, ItemProblem = ItemProblems(projectDir),
+            Gear = BlockProject.GearOf(mine), Talks = new(() => BlockTalk.Of(projectDir)), Quests = new(() => TalkWorld.QuestsOf(projectDir)), Screens = new(() => OwnScreens.ByName(projectDir)), Items = items, ItemCopies = new(() => CopiesOf(projectDir, items)), ItemProblem = ItemProblems(projectDir),
             Plays = Cutscenes.Names(projectDir).Count > 0, ItemFaces = new(() => OwnScreens.ItemFaces(projectDir)),
             Used = new(() => OwnItemUse.Ids(projectDir)), OwnMost = new(() => OwnItemUse.Counted(projectDir, DumpOf(projectDir))),
             Gifts = new(() => DumpOf(projectDir) is { } dump ? new GameGifts(dump, projectDir) : null), AsksGave = new(() => OwnScreens.AsksGave(projectDir)),

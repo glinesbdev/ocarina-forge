@@ -2,6 +2,7 @@
 
 An item of your own, made from one of the game's: a boomerang with another name, icon and look, given in a chest, by a character, by an enemy or [in a shop](shops.md).
 The game's own item stays as it is.
+[Swords and shields](swords-and-shields.md) have a page of their own.
 What Longshot needs for each part is [below](#what-it-needs).
 
 **What was seen in the game** (2026-12-25 to 2026-12-27, Longshot nightly-1947): items made from the boomerang, from the bomb and from the Gerudo's token, with their names, texts, icons and prices; given by a chest, a pot, an enemy of your own, a conversation and a rule in Blocks, and sold in a shop; one sharing the boomerang's square and some with a square of their own; all kept with the save.
@@ -22,7 +23,7 @@ It is made as `items/<id>/item.json`, with an id made of the name, and the Inspe
 A new item is used as the one it is made from is, except what Link uses up (below).
 The list has only the items one can be made from, and the dialog says why another cannot:
 
-- Swords, shields and other weapons, clothes, boots, masks and gauntlets: the game puts these on Link in ways of its own, and no copy of one was seen working.
+- Weapons but [three swords and three shields](swords-and-shields.md), clothes, boots, masks and gauntlets: the game puts these on Link in ways of its own, and no copy of one was seen working.
 - Bottles and what is in them: the game keeps those in Link's four bottles, not by their names.
 - What the game counts for its story.
 - What has no place among Link's items.
@@ -53,7 +54,7 @@ Each shows the game's value until you change it, can be undone, and has an arrow
 
 - **Texts** are the same in every language.
   The game's own are only shown: they cannot go into a mod, so without a text of yours it says the item's name.
-- **Icon** is a PNG as wide as it is high; the game's are 341 x 341.
+- **Icon** is a PNG as wide as it is high; the game's are 341 x 341, and those of swords 683 x 683.
   It is copied into the item's folder.
 - **Square** is [where Link's bag shows it](#where-the-bag-shows-it).
 - **Looks like** begins with **As in the game** and the item yours is made from, which is how it looks until you choose another; that item is not in the lists below it.
@@ -61,7 +62,7 @@ Each shows the game's value until you change it, can be undone, and has an arrow
   A look and pictures do not go together: Longshot takes another model or new pictures.
 - **Pictures** are on the item itself.
   On a shop's shelf, and lying on the ground, it has its model but not your pictures.
-- A model of your own cannot be its look yet.
+- A model of your own can be that of [a sword or a shield](swords-and-shields.md#a-shape-of-your-own), and not of another item yet.
 
 ## Where the bag shows it
 
@@ -183,7 +184,7 @@ A single setting that cannot be used is left out with a warning, and the rest st
 }
 ```
 
-Other keys: [what Link does with it](items-link-uses.md#files-and-code), `sellPrice`, `carry`, `look.model`, and `look.skin` with a picture's file by its texture.
+Other keys: [what Link does with it](items-link-uses.md#files-and-code), [those of a sword or a shield](swords-and-shields.md#files-and-code), `sellPrice`, `carry`, `look.model`, and `look.skin` with a picture's file by its texture.
 `bag` is `page`, `own` or one of the game's items; without it the item shares the square of `from`.
 A new item is made with `page`.
 The page's name is in `items/page.json`, `{ "name": "Odds and ends" }`, which is there only while it is not the mod's.

@@ -64,13 +64,30 @@ internal partial class NewItemDialog : ConfirmationDialog
         _items.Clear();
         if (_dump is null) return;
         string[] words = _search.Text.Split(' ', StringSplitOptions.RemoveEmptyEntries);
-        foreach (string item in OwnItemFacter.Donors(_dump))
+        // What Link wears is told apart from what he uses, where there is any.
+        var worn = Group(GearFacter.Donors(_dump));
+        if (worn.Count > 0) Head("Swords and shields, which Link wears");
+        Put(worn);
+        var used = Group(OwnItemFacter.Donors(_dump));
+        if (worn.Count > 0 && used.Count > 0) Head("Items he uses or has");
+        Put(used);
+
+        List<(string Item, string Shown)> Group(IEnumerable<string> items) => [.. items.Select(item => (item, OwnItemFacter.NameOf(_dump, item) is { Length: > 0 } name ? $"{name} ({item})" : item))
+            .Where(item => words.All(word => item.Item2.Contains(word, StringComparison.OrdinalIgnoreCase)))];
+        void Head(string title)
         {
-            string shown = OwnItemFacter.NameOf(_dump, item) is { Length: > 0 } name ? $"{name} ({item})" : item;
-            if (!words.All(word => shown.Contains(word, StringComparison.OrdinalIgnoreCase))) continue;
+            int at = _items.AddItem(title, selectable: false);
+            _items.SetItemDisabled(at, true);
+        }
+        void Put(List<(string Item, string Shown)> items)
+        {
+            foreach (var (item, shown) in items) Row(item, shown);
+        }
+        void Row(string item, string shown)
+        {
             int at = _items.AddItem(shown);
             _items.SetItemMetadata(at, item);
-            if (item != _from) continue;
+            if (item != _from) return;
             _items.Select(at);
             _items.EnsureCurrentIsVisible();
         }
@@ -87,13 +104,18 @@ internal partial class NewItemDialog : ConfirmationDialog
         string? unused = null, square = null;
         if (_dump is not null && _from is not null && OwnItemFacter.Read(_dump, _from) is { Problem: null } facts)
         {
-            unused = OwnItemUse.For(_dump, _from) switch
+            if (GearFacter.Read(_dump, _from) is { } gear)
+                (unused, square) = ($"{gear.Does} {gear.Story}", "Link puts it on on the Equipment page of the + menu, in a square where the game has nothing for him.");
+            else
             {
-                OwnItemUse.Throws => "Link takes it out over his head and throws it. The Inspector has more for him to do with it, at \"When Link uses it\".",
-                OwnItemUse.Yours => "Your mod cannot use it as the game does: what happens when Link uses it is for a script of yours, or for what you choose at \"When Link uses it\" in the Inspector.",
-                _ => facts.CannotBeUsed,
-            };
-            square = $"It is on your mod's own page of the + menu. {OwnItemFacter.WhenShown(_dump, _from, OwnItemEdits.OwnPage)?.Text}".TrimEnd();
+                unused = OwnItemUse.For(_dump, _from) switch
+                {
+                    OwnItemUse.Throws => "Link takes it out over his head and throws it. The Inspector has more for him to do with it, at \"When Link uses it\".",
+                    OwnItemUse.Yours => "Your mod cannot use it as the game does: what happens when Link uses it is for a script of yours, or for what you choose at \"When Link uses it\" in the Inspector.",
+                    _ => facts.CannotBeUsed,
+                };
+                square = $"It is on your mod's own page of the + menu. {OwnItemFacter.WhenShown(_dump, _from, OwnItemEdits.OwnPage)?.Text}".TrimEnd();
+            }
         }
         _about.Text = string.Join("\n", new[]
         {
@@ -110,8 +132,10 @@ internal partial class NewItemDialog : ConfirmationDialog
         {
             OwnItems.Set(Project, id, OwnItems.From, _from);
             if (name != OwnItemEdits.Words(id)) OwnItems.Set(Project, id, OwnItems.Name, name);
-            OwnItems.Set(Project, id, OwnItemEdits.BagKey, OwnItemEdits.OwnPage);
-            if (_dump is not null && OwnItemUse.For(_dump, _from) is { Length: > 0 } use) OwnItems.Set(Project, id, OwnItemUse.Key, use);
+            // (what he wears is on the game's own page for that)
+            bool worn = GearFacter.KindOf(_from) is not null;
+            if (!worn) OwnItems.Set(Project, id, OwnItemEdits.BagKey, OwnItemEdits.OwnPage);
+            if (!worn && _dump is not null && OwnItemUse.For(_dump, _from) is { Length: > 0 } use) OwnItems.Set(Project, id, OwnItemUse.Key, use);
             OwnItemEvents.Refresh(Project);
             OwnItemGroundMaker.Make(Project, id);
         }

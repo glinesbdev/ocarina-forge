@@ -189,7 +189,7 @@ public static class OwnActorPlaces
     public static string? FormerScene(string projectDir, OwnFolders kind, string id)
     {
         if (File.Exists(kind.Disk(projectDir, id, id + ".tscn"))) return null;
-        return Directory.EnumerateFiles(Path.Combine(projectDir, kind.Folder, id), "*.tscn").Select(Path.GetFileName).ToList() is [{ } only] ? only : null;
+        return Directory.EnumerateFiles(Path.Combine(projectDir, kind.Folder, id), "*.tscn").Select(Path.GetFileName).Where(name => name != GearShape.File).ToList() is [{ } only] ? only : null;
     }
 
     /// <summary>

@@ -109,22 +109,7 @@ public static class OwnItemExport
             void Set(SortedDictionary<string, Dictionary<string, object>> groups, string group, string path, object value) =>
                 (groups.TryGetValue(group, out var paths) ? paths : groups[group] = new(StringComparer.Ordinal))[path] = value;
 
-            // The game's own texts are not Forge's to put in a mod, and a chest waits for ever for an item without any.
-            var fields = new List<string> { $"name: {Said(OwnItemEdits.NameOf(own))}" };
-            if (edits.Description.Length > 0) fields.Add($"description: {Said(edits.Description)}");
-            if (edits.GetMessage.Length > 0) fields.Add($"getMessage: {Said(edits.GetMessage)}");
-
-            if (edits.Icon.Length > 0)
-            {
-                string png = OwnItems.Disk(projectDir, own.Id, edits.Icon);
-                if (OwnItemEdits.IconProblem(png) is { } problem) LeftOut("its icon", $"{OwnItems.Folder}/{own.Id}/{edits.Icon}: {problem}");
-                else
-                {
-                    string path = IconPath(own.Id);
-                    files.Add((path, File.ReadAllBytes(png)));
-                    fields.Add($"icon: {Quote(path)}");
-                }
-            }
+            var fields = Texts(projectDir, own, edits, files, LeftOut);
 
             string? with = OwnItemFacter.SharedWith(dump, from, edits.Bag);
             if (edits.Bag == OwnItemEdits.OwnSquare)
@@ -161,30 +146,7 @@ public static class OwnItemExport
                 else pouch.Add($"AfterExpansionMaxNum: {carry}");
             if (pouch.Count > 0) fields.Add($"pouch: {{ {string.Join(", ", pouch)} }}");
 
-            if (edits.Look.Model is { } model)
-            {
-                var fit = ActorLooks.Fit(dump, from, model);
-                if (!fit.Fits) LeftOut("its look", fit.Lacks(from).TrimEnd('.'));
-                else
-                {
-                    bool same = ActorLooks.SameModel(dump, from, model) && ActorLooks.ModelInfo(dump, model) is not null;
-                    // (one body in other colours: the other's component says them, as own actors have it)
-                    if (same) add.Add($"{{ ref: \"ModelInfoRef\", from: {Quote(model)} }}");
-                    else fields.Add($"model: ownItemModel({Quote(model)})");
-                    var variation = ActorLooks.Variation(dump, from, model, copy: true);
-                    foreach (var (group, paths) in same ? [] : variation.Components)
-                        foreach (var (path, value) in paths) Set(components, group, path, value);
-                    foreach (var (group, paths) in variation.Rows)
-                        foreach (var (path, value) in paths) Set(rows, group, path, value);
-                    if (!same) foreach (string note in variation.Notes) warnings.Add($"{shown}: {note}.");
-                }
-            }
-            else if (edits.Look.Skin.Count > 0)
-            {
-                var skin = ActorLooks.Pictures(dump, from, edits.Look, OwnItemEdits.Pictures(projectDir, own.Id), shown, $"{OwnItems.Folder}/{own.Id}", own.Id,
-                    files, fromGame, warnings);
-                if (skin.Count > 0) fields.Add($"skin: {{ {string.Join(", ", skin.Select(item => $"{Quote(item.Texture)}: {Quote(item.File)}"))} }}");
-            }
+            Look(dump, projectDir, own, edits.Look, "ownItemModel", fields, add, Set, components, rows, files, fromGame, warnings, LeftOut);
 
             if (components.Count > 0) fields.Add($"components: {Groups(components)}");
             if (add.Count > 0) fields.Add($"add: [{string.Join(", ", add)}]");
@@ -192,6 +154,70 @@ public static class OwnItemExport
             return $"ownItem({{ id: {Quote(own.Id)}, from: {Quote(from)}, {string.Join(", ", fields)} }});";
         }
     }
+
+    /// <summary>What an item says of itself: its name, its texts and its icon.</summary>
+    internal static List<string> Texts(string projectDir, OwnItem own, OwnItemEdits edits, List<(string Path, byte[] Data)> files, Action<string, string> leftOut)
+    {
+        // The game's own texts are not Forge's to put in a mod, and a chest waits for ever for an item without any.
+        var fields = new List<string> { $"name: {Said(OwnItemEdits.NameOf(own))}" };
+        if (edits.Description.Length > 0) fields.Add($"description: {Said(edits.Description)}");
+        if (edits.GetMessage.Length > 0) fields.Add($"getMessage: {Said(edits.GetMessage)}");
+
+        if (edits.Icon.Length > 0)
+        {
+            string png = OwnItems.Disk(projectDir, own.Id, edits.Icon);
+            if (OwnItemEdits.IconProblem(png) is { } problem) leftOut("its icon", $"{OwnItems.Folder}/{own.Id}/{edits.Icon}: {problem}");
+            else
+            {
+                string path = IconPath(own.Id);
+                files.Add((path, File.ReadAllBytes(png)));
+                string dark = OwnItems.Disk(projectDir, own.Id, ShadowOf(edits.Icon)), shadow = path[..^4] + "_shadow.png";
+                if (OwnItemEdits.IconProblem(dark) is not null) fields.Add($"icon: {Quote(path)}");
+                else
+                {
+                    files.Add((shadow, File.ReadAllBytes(dark)));
+                    fields.Add($"icon: {{ file: {Quote(path)}, shadow: {Quote(shadow)} }}");
+                }
+            }
+        }
+        return fields;
+    }
+
+    /// <summary>What an item looks like: another model of the game's, or the author's pictures on its own.</summary>
+    /// <param name="modelOf">What the module calls Longshot's <c>modelOf</c>.</param>
+    internal static void Look(DumpFolder dump, string projectDir, OwnItem own, ActorLook look, string modelOf, List<string> fields, List<string> add,
+        Action<SortedDictionary<string, Dictionary<string, object>>, string, string, object> set, SortedDictionary<string, Dictionary<string, object>> components,
+        SortedDictionary<string, Dictionary<string, object>> rows, List<(string Path, byte[] Data)> files, List<string> fromGame, List<string> warnings, Action<string, string> leftOut)
+    {
+        string shown = OwnItems.Shown(own.Id), from = own.From;
+        if (look.Model is { } model)
+        {
+            var fit = ActorLooks.Fit(dump, from, model);
+            if (!fit.Fits) leftOut("its look", fit.Lacks(from).TrimEnd('.'));
+            else
+            {
+                bool same = ActorLooks.SameModel(dump, from, model) && ActorLooks.ModelInfo(dump, model) is not null;
+                // (one body in other colours: the other's component says them, as own actors have it)
+                if (same) add.Add($"{{ ref: \"ModelInfoRef\", from: {Quote(model)} }}");
+                else fields.Add($"model: {modelOf}({Quote(model)})");
+                var variation = ActorLooks.Variation(dump, from, model, copy: true);
+                foreach (var (group, paths) in same ? [] : variation.Components)
+                    foreach (var (path, value) in paths) set(components, group, path, value);
+                foreach (var (group, paths) in variation.Rows)
+                    foreach (var (path, value) in paths) set(rows, group, path, value);
+                if (!same) foreach (string note in variation.Notes) warnings.Add($"{shown}: {note}.");
+            }
+        }
+        else if (look.Skin.Count > 0)
+        {
+            var skin = ActorLooks.Pictures(dump, from, look, OwnItemEdits.Pictures(projectDir, own.Id), shown, $"{OwnItems.Folder}/{own.Id}", own.Id,
+                files, fromGame, warnings);
+            if (skin.Count > 0) fields.Add($"skin: {{ {string.Join(", ", skin.Select(item => $"{Quote(item.Texture)}: {Quote(item.File)}"))} }}");
+        }
+    }
+
+    /// <summary>The picture of an icon's shadow, beside the icon in the item's folder: the game draws it under the icon. Longshot makes one where there is none.</summary>
+    public static string ShadowOf(string icon) => Path.GetFileNameWithoutExtension(icon) + "_shadow.png";
 
     /// <summary>An item's icon in the mod.</summary>
     internal static string IconPath(string id) => $"{OwnItems.Folder}/{id}/icon.png";
@@ -224,7 +250,7 @@ public static class OwnItemExport
     internal static string Groups(SortedDictionary<string, Dictionary<string, object>> groups) => "{ " + string.Join(", ", groups.Select(group =>
         $"{group.Key}: {{ {string.Join(", ", group.Value.OrderBy(pair => pair.Key, StringComparer.Ordinal).Select(pair => $"{Quote(pair.Key)}: {Value(pair.Value)}"))} }}")) + " }";
 
-    static string Value(object value) => value is double number ? number.ToString("R", CultureInfo.InvariantCulture) : JsonSerializer.Serialize(value);
+    internal static string Value(object value) => value is double number ? number.ToString("R", CultureInfo.InvariantCulture) : JsonSerializer.Serialize(value);
 
     internal static string Quote(string text) => JsonSerializer.Serialize(text);
 
@@ -247,10 +273,16 @@ sealed class OwnItemPart : IModPart
     {
         var items = OwnItemExport.Usable(mod.Dump, mod.ProjectDir, null);
         if (items.Count == 0) return;
+        var gear = items.Where(item => OwnItemFacter.Read(mod.Dump, item.Value.From).Gear is not null).ToDictionary(item => item.Key, item => item.Value);
+        mod.Manifest = OwnGearExport.Add(mod, gear);
+        string whose = items.Count == 1 ? $"Your item {items.Keys.First()}" : "What Link has of your items";
+        // (what is not on the Equipment page is in the bag)
+        foreach (string id in gear.Keys) items.Remove(id);
         string? noPage = OwnItemPage.WhyNot(mod), noUse = OwnItemUseScript.WhyNot(mod), noCards = OwnItemCards.WhyNot(mod);
-        mod.Manifest = ModOverlay.AddContent(mod.Files, mod.Manifest,
+        if (items.Count > 0) mod.Manifest = ModOverlay.AddContent(mod.Files, mod.Manifest,
             OwnItemExport.Module(mod.Dump, mod.ProjectDir, mod.Manifest.IdOr(mod.Id), items, mod.Files, mod.Warnings, page: noPage is null));
-        mod.Manifest = OwnItemExport.Keep(mod.Manifest, mod.Warnings, [OwnItemExport.Permission], items.Count == 1 ? $"Your item {items.Keys.First()}" : "What Link has of your items");
+        mod.Manifest = OwnItemExport.Keep(mod.Manifest, mod.Warnings, [OwnItemExport.Permission, .. gear.Count > 0 ? new[] { OwnGearExport.Permission } : []], whose);
+        if (items.Count == 0) return;
         if (items.Values.Where(own => !OwnItemFacter.Read(mod.Dump, own.From).Seen).Select(own => own.Id).ToList() is { Count: > 0 } unseen)
             mod.Warnings.Add($"Preview: {string.Join(", ", unseen)}: no item made from the same one of the game's was seen in the game yet.");
         foreach (var own in items.Values)

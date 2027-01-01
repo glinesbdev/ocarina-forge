@@ -54,6 +54,7 @@ public partial class BlocksPanel : HSplitContainer
         ("Player", what && trigger is not ("blocks" or "link-blocks") ? "Link: a blow or a seed" : "Link", false),
         .. !what ? [] : BlockEvents.HitItems.Where(item => item.Source.Length > 0 || (trigger is "blocks" && item.Name.StartsWith("Weapon_Sword_", StringComparison.Ordinal)))
             .Select(item => (item.Name, item.Note, false)),
+        .. what && trigger is "blocks" ? GearNames("hit:source") : [],
         .. Fighters(),
     ];
 
@@ -79,11 +80,14 @@ public partial class BlocksPanel : HSplitContainer
 
     /// <summary>Makes a box a searchable list of what Link can wear: a slot's, or every one for the equipment event.</summary>
     void AttachEquipment(LineEdit box, string subject, Action commit, Func<IEnumerable<(string Name, string Note, bool Dim)>>? first = null) =>
-        FlagSuggest.AttachNames(box, "EquipmentList", () => (first?.Invoke() ?? []).Concat(BlockValues.EquipmentFor(subject)!.Select(item => (item.Name, item.Note, false))), () => Try(commit));
+        FlagSuggest.AttachNames(box, "EquipmentList", () => (first?.Invoke() ?? []).Concat(GearNames(subject)).Concat(BlockValues.EquipmentFor(subject)!.Select(item => (item.Name, item.Note, false))), () => Try(commit));
+
+    /// <summary>The author's own swords and shields that a box takes.</summary>
+    IEnumerable<(string Name, string Note, bool Dim)> GearNames(string subject) => Blocks.OwnGear(subject, BlockProject.GearIn(_project)).Select(item => (item.Name, item.Note, false));
 
     /// <summary>Makes a box a searchable list of what an action can put in one of Link's slots.</summary>
     void AttachWearable(LineEdit box, string value, Action commit, Func<IEnumerable<(string Name, string Note, bool Dim)>>? first = null) =>
-        FlagSuggest.AttachNames(box, "EquipmentList", () => (first?.Invoke() ?? []).Concat(BlockValues.WearableFor(value).Select(item => (item.Name, item.Note, false))), () => Try(commit));
+        FlagSuggest.AttachNames(box, "EquipmentList", () => (first?.Invoke() ?? []).Concat(GearNames(value)).Concat(BlockValues.WearableFor(value).Select(item => (item.Name, item.Note, false))), () => Try(commit));
 
     /// <summary>A name the game has no equipment for. A note only: a mod's own copy of an item is not in the dump.</summary>
     string? UnknownEquipment(string name)

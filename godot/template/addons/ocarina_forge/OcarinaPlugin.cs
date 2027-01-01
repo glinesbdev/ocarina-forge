@@ -160,6 +160,7 @@ public partial class OcarinaPlugin : EditorPlugin
             StartFiles(projectDir);
             StartMaps();
             StartScreens();
+            StartGear();
             StartExport(projectDir);
             Callable.From(EnableCharacterTab).CallDeferred();
             Callable.From(EnableCutscenesTab).CallDeferred();
@@ -425,6 +426,7 @@ public partial class OcarinaPlugin : EditorPlugin
         SceneChanged -= ShowClips;
         StopFiles(rebuild);
         StopScreens();
+        StopGear();
         StopMaps();
         StopExport(rebuild);
         if (!rebuild) EditorFeatures.Release();

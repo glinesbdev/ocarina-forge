@@ -128,6 +128,7 @@ public static partial class Blocks
             string InValues(string text) => kind != "item" ? text : names.Aggregate(text, (kept, name) => IsOwn(name.Key, out string from) && IsOwn(name.Value, out string to) ? GameValues.WithItem(kept, from, to) : kept);
             var made = MapBoxes(row, (text, use) => use.Kind == kind && !(use.Of == "open" && text.Trim() == BlockValues.NoEquipment)
                 || (use.Kind == "passed" && IsOne(use.Of.Split('\n')[0], use.Of.Split('\n')[1])) ? New(text) : InValues(text));
+            if (kind == "item") made = WithGearNames(made, New);
             made = made with { Then = [.. made.Then.Select(action => HasText(action) ? action with { Text = InValues(action.Text) } : action)] };
             if (BlockEvents.Of(row.When.Kind) is { } when && when.Arg == kind) made = made with { When = row.When with { Arg = when.TakesList ? EachName(row.When.Arg, New) : New(row.When.Arg) } };
             if (row.When.Kind == "function" && row.Inputs is { } inputs)
@@ -137,6 +138,7 @@ public static partial class Blocks
         DamageBlock Rule(DamageBlock rule)
         {
             if (ActionsOf(rule) is { } then) rule = rule with { Then = Row(then).Then };
+            if (kind == "item" && IsOwn(rule.With, out _)) rule = rule with { With = New(rule.With) };
             return actors ? rule with { From = New(rule.From), Target = New(rule.Target) } : rule;
         }
         return kept with

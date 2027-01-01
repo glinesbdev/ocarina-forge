@@ -127,25 +127,27 @@ public static class ActorFacter
     public static Dictionary<string, object?>? Load(SarcArchive files, DumpFolder dump, string reference)
     {
         var chain = new List<Dictionary<string, object?>>();
-        string member = ActorBehaviour.Member(reference);
-        for (int depth = 0; depth < 16; depth++)
+        for (int depth = 0; depth < 16 && Own(files, dump, reference) is { } parameters; depth++)
         {
-            byte[]? bytes = files.TryRead(member, out var inPack) ? inPack
-                : dump.Exists(member) ? dump.Read(member) : Shared(dump, member);
-            if (bytes is null) break;
-            object? root;
-            try { root = Byml.Load(bytes); }
-            catch (ImportException) { break; }
-            if (root is not Dictionary<string, object?> parameters) break;
             chain.Add(parameters);
             if (parameters.GetValueOrDefault("$parent") is not string parent || parent.Length == 0) break;
-            member = ActorBehaviour.Member(parent);
+            reference = parent;
         }
         if (chain.Count == 0) return null;
         var merged = new Dictionary<string, object?>(StringComparer.Ordinal);
         for (int i = chain.Count - 1; i >= 0; i--) merged = Merge(merged, chain[i]);
         merged.Remove("$parent");
         return merged;
+    }
+
+    /// <summary>The same without those of its <c>$parent</c>.</summary>
+    internal static Dictionary<string, object?>? Own(SarcArchive files, DumpFolder dump, string reference)
+    {
+        string member = ActorBehaviour.Member(reference);
+        byte[]? bytes = files.TryRead(member, out var inPack) ? inPack : dump.Exists(member) ? dump.Read(member) : Shared(dump, member);
+        if (bytes is null) return null;
+        try { return Byml.Load(bytes) as Dictionary<string, object?>; }
+        catch (ImportException) { return null; }
     }
 
     static readonly Dictionary<string, Dictionary<string, string>> SharedPacks = [];

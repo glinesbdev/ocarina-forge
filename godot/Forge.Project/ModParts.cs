@@ -54,6 +54,9 @@ public sealed class ModBuild(DumpFolder dump, string projectDir, string id, bool
     /// </summary>
     public Dictionary<string, string> Talks { get; init; } = new(StringComparer.Ordinal);
 
+    /// <summary>The author's swords and shields that Link is handed somewhere, by their ids: each needs what he then holds up (<see cref="GearHeld"/>).</summary>
+    public SortedSet<string> HeldUp { get; init; } = new(StringComparer.Ordinal);
+
     /// <summary>What the mod changes in each of the game's maps, by the map's file. Known after the maps.</summary>
     public IReadOnlyDictionary<string, LongshotPackage.BankChanges> Banks { get; init; } = new Dictionary<string, LongshotPackage.BankChanges>();
 

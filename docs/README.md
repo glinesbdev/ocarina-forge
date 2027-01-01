@@ -21,6 +21,7 @@
 - [features/assets-and-props.md](features/assets-and-props.md): The model catalog, the asset library and your own props.
 - [features/your-own-actors.md](features/your-own-actors.md): Characters, enemies and objects of your own, made from the game's.
 - [features/your-own-items.md](features/your-own-items.md): Items of your own, made from the game's, and where Link gets them.
+- [features/swords-and-shields.md](features/swords-and-shields.md): Swords and shields of your own: how hard and how far they hit, who wears them, and a shape of your own.
 - [features/items-link-uses.md](features/items-link-uses.md): What happens when Link uses an item of yours, how many he has, and items on the ground.
 - [features/shops.md](features/shops.md): What the game's shops sell, prices and stock, and shops of your own.
 - [features/actor-parameters-links-rails.md](features/actor-parameters-links-rails.md): What the Inspector shows of a placed actor: contents, parameters, links, rails and walking them.

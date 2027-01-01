@@ -68,7 +68,26 @@ public static class PropMaker
     /// </summary>
     public static void WriteScene(string project, string id)
     {
-        var geometry = StaticMesh.Read(File.ReadAllBytes(OwnProps.Disk(project, id, OwnProps.MeshFile)));
+        var mesh = Keep($"res://{OwnProps.Folder}/{id}/{id}.mesh.res", File.ReadAllBytes(OwnProps.Disk(project, id, OwnProps.MeshFile)), slot => OwnProps.Disk(project, id, slot + ".png"));
+        var root = new Node3D { Name = id };
+        try
+        {
+            var body = new MeshInstance3D { Name = "Mesh", Mesh = mesh };
+            root.AddChild(body);
+            body.Owner = root;
+            using var scene = new PackedScene();
+            Check(scene.Pack(root), OwnProps.Scene(id));
+            Check(ResourceSaver.Save(scene, OwnProps.Scene(id)), OwnProps.Scene(id));
+        }
+        finally { root.Free(); }
+    }
+
+    /// <summary>Keeps one of Longshot's meshes as Godot's, as it looks in the game.</summary>
+    /// <param name="shown">Where.</param>
+    /// <param name="pictures">The file of each of its pictures by its slot. One that is not there is plain.</param>
+    internal static ArrayMesh Keep(string shown, byte[] file, Func<string, string> pictures)
+    {
+        var geometry = StaticMesh.Read(file);
         var (vertices, turns) = (geometry.Mesh.Vertices, geometry.Turns);
         var tangents = new float[vertices.Count * 4];
         for (int i = 0; i < vertices.Count; i++)
@@ -96,7 +115,6 @@ public static class PropMaker
         if (Picture("normal") is { } normal) (material.NormalEnabled, material.NormalTexture) = (true, normal);
         if (Picture("roughness") is { } rough) (material.Roughness, material.RoughnessTexture) = (1, rough);
         if (Picture("metallic") is { } metal) (material.Metallic, material.MetallicTexture) = (1, metal);
-        string shown = $"res://{OwnProps.Folder}/{id}/{id}.mesh.res";
         // The mesh that open maps already show is changed itself: they would go on showing it if another took its place.
         var mesh = ResourceLoader.Exists(shown) ? ResourceLoader.Load(shown) as ArrayMesh : null;
         if (mesh is null)
@@ -108,32 +126,21 @@ public static class PropMaker
         mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays);
         mesh.SurfaceSetMaterial(0, material);
         Check(ResourceSaver.Save(mesh, shown, ResourceSaver.SaverFlags.Compress), shown);
-
-        var root = new Node3D { Name = id };
-        try
-        {
-            var body = new MeshInstance3D { Name = "Mesh", Mesh = mesh };
-            root.AddChild(body);
-            body.Owner = root;
-            using var scene = new PackedScene();
-            Check(scene.Pack(root), OwnProps.Scene(id));
-            Check(ResourceSaver.Save(scene, OwnProps.Scene(id)), OwnProps.Scene(id));
-        }
-        finally { root.Free(); }
+        return mesh;
 
         ImageTexture? Picture(string slot)
         {
-            string file = OwnProps.Disk(project, id, slot + ".png");
-            if (!File.Exists(file)) return null;
+            string picture = pictures(slot);
+            if (!File.Exists(picture)) return null;
             using var image = new Image();
-            if (image.LoadPngFromBuffer(File.ReadAllBytes(file)) != Error.Ok) return null;
+            if (image.LoadPngFromBuffer(File.ReadAllBytes(picture)) != Error.Ok) return null;
             image.GenerateMipmaps();
             return ImageTexture.CreateFromImage(image);
         }
+    }
 
-        static void Check(Error error, string file)
-        {
-            if (error != Error.Ok) throw new IOException($"{file} could not be written ({error}).");
-        }
+    static void Check(Error error, string file)
+    {
+        if (error != Error.Ok) throw new IOException($"{file} could not be written ({error}).");
     }
 }

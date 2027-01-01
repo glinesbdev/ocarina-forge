@@ -157,7 +157,7 @@ public partial class BlocksPanel : HSplitContainer
                 AttachTalks(condition.Value, () => [.. inputs(), .. TalkNames(), .. subject.Id == "talk:open" ? [(BlockValues.NoEquipment, "no conversation of this mod", false)] : Array.Empty<(string, string, bool)>()], () => Commit(at));
             else if (BlockValues.EquipmentFor(subject.Id) is not null) AttachEquipment(condition.Value, subject.Id, () => Commit(at), inputs);
             else if (field?.Choices is { } choices)
-                FlagSuggest.AttachNames(condition.Value, "ChoiceList", () => choices.Select(choice => (choice.Name, choice.Note, false)), () => Try(() => Commit(at)));
+                FlagSuggest.AttachNames(condition.Value, "ChoiceList", () => (subject.Id == "hit:with" ? GearNames(subject.Id) : []).Concat(choices.Select(choice => (choice.Name, choice.Note, false))), () => Try(() => Commit(at)));
             else if (subject.Id is "hit:source" or "hit:owner")
                 FlagSuggest.AttachNames(condition.Value, "DealerList", () => inputs().Concat(Dealers(subject.Id == "hit:source", _rows[at].When.Kind)), () => Try(() => Commit(at)));
             else if (subject.Id == "actor:animation")

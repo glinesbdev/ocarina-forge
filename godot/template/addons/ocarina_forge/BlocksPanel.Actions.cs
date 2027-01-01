@@ -116,7 +116,7 @@ public partial class BlocksPanel : HSplitContainer
                 "quest" => QuestNames,
                 "screen" => ScreenNames,
                 "hud" => HudNames,
-                "worn" => () => BlockValues.WearableFor("link:" + use.Of).Select(entry => (entry.Name, entry.Note, false)),
+                "worn" => () => GearNames("link:" + use.Of).Concat(BlockValues.WearableFor("link:" + use.Of).Select(entry => (entry.Name, entry.Note, false))),
                 _ => () => [],
             };
             void Suggest(LineEdit edit, Action chosen) => FlagSuggest.AttachNames(edit, "GivenList",
