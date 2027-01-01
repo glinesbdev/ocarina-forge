@@ -26,7 +26,7 @@ One whose file cannot be read has a red mark in the list of open documents, and 
 | **A line of text** | Somebody says it. Name nobody, and it is the character Link talks to |
 | **A question with answers** | It is asked, and Link has 2 to 4 answers. Each answer is a way of its own, side by side |
 | **The first time, and after that** | Goes one way the first time and another way every time after. It is kept with the save |
-| **One way or another, by a flag or a quest** | Goes one way while a flag of your mod's or an on/off flag of the game's is on, another way while it is off. It can go by a [quest of your own](your-own-quests.md) instead: not begun, before, at or after a step, or done (seen in the game: at a step, and done) |
+| **One way or another, by a flag, a quest or the hour** | Goes one way while a flag of your mod's or an on/off flag of the game's is on, another way while it is off. It can go by a [quest of your own](your-own-quests.md) instead: not begun, before, at or after a step, or done (seen in the game: at a step, and done). Or by **the hour of the day**: one way between two hours, another way outside them (**Preview**: not seen in the game yet) |
 | **A flag to turn on or off** | Turns a [flag](flags.md) of your mod's on or off |
 | **A quest to move on** | Takes [a quest of your own](your-own-quests.md) to a step, or ends it |
 | **An item for Link** | Link gets it, holds it up and reads its text, as the game's own characters give things |
@@ -60,6 +60,9 @@ What does not fit is said on the right as you type it, and marked on the card.
 - **A flag** you turn on or off is one of your mod's.
   The game's own can only be looked at, since its story and its saves go by them.
 - **A quest** is one of your mod's, and never goes back to an earlier step: one that is further already stays where it is.
+- **The hours** are whole ones, as in the game's own conversations.
+  An end before the beginning is the next morning: from 21:00 until 4:00 is the night.
+  It is for characters with [a day](daily-routines.md), who say one thing at the well and another at home.
 - **A cutscene** ends the conversation.
   One that belongs to a map plays in that map only.
 
@@ -164,6 +167,7 @@ Two mods that give the same character of the game's a conversation are: the late
 - The step of a line, the step of a question and the row are of the kind a hand-made test mod had that the owner played.
 - In the game (owner, 2026-12-26, nightly-1947): the box opened with the right name, each answer went its way, a long answer among three, the item was held up, the cutscene followed, the "first time" was kept over a save, quitting and a load, and a Blocks rule started one with nobody there.
 - In the game (owner, 2026-12-27, nightly-1947): conversations that ask for a quest's step, move it on and give an item of your own.
+- By the hour (2026-12-31): an exported flow asks it as the game's own flows do, with whole hours, and a hand-made mod that asks it so said one thing in the morning and another at noon in the game (nightly-2083). One made with Forge was not seen.
 - **Not seen in the game:** one of the game's characters saying one, and whether one that starts by itself does so in every part of a big map.
 
 Code: `Forge.Project/OwnTalk.cs` (the file and its steps), `OwnTalkGraph.cs`, `OwnTalkCheck.cs` (what is wrong, in words), `OwnTalkFlow.cs` (the event flow), `OwnTalkExport.cs`, `OwnTalkCharacters.cs` (the game's characters), `OwnTalkScript.cs`, `OwnTalkCards.cs`, `OwnTalkUsers.cs` (what asks for one, and follows its name), `Blocks.Talks.cs` (its blocks), `OwnEvents.cs` (shared with the cutscenes); in `addons/ocarina_forge`, `DialogWorkspace.Own.cs`, `DialogWorkspace.OwnFields.cs`, `NewTalkDialog.cs` and `files/talk.gd`.

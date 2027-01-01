@@ -100,5 +100,43 @@ This is a naming habit and not a rule: of 886 such references in the loose files
 They look like per-step overrides in challenge flows.
 
 `ActionType` and `ActionTimeDivision` are MurmurHash3 values of names.
-Over the 502 files there are 13 action types, of which only `Wander1` (71 uses) and `Sleep1` (18) were recovered by hashing strings from the dump.
-`ActionTimeDivision` is mostly `Always` or `Free`, with `Night` and one unnamed value.
+Over the 502 files there are 13 action types, all of them named since 2026-12-31: `Wander1` (71 uses), `Sleep1` (18), `GoBackHome`, and `Action1` to `Action10`.
+`ActionTimeDivision` is mostly `Always` or `Free`, with `Night` and `Noon`.
+
+### A character's day
+
+Read from the dump on 2026-12-31, and seen in the game the same day with days that Longshot's `schedule()` made (nightly-2083, Kokiri Forest).
+
+- `DefaultSchedule/ActionSchedule` is the usual day, a list of actions; 73 of the 315 loose files have one with hours.
+  An action of the division `Free` begins at `StartTime` (the hour) and `StartTime_Minutes`, and holds until the next one's.
+  Before the first hour the last one of the evening still holds.
+  `Always` holds at every hour, and `Noon` and `Night` are taken to be the day and the night; their hours were not looked for.
+- Where it takes the character is a link of its placement, by the kind of the target:
+
+| `ActionType` | What the character does | The placement's link |
+| --- | --- | --- |
+| none | Stays where it is placed | |
+| `Wander1` | Walks its rail | its `Rails` |
+| `Action1` to `Action10` | Goes to a place and does something there | `AnchorAction1` to `AnchorAction10` |
+| `GoBackHome` | Goes home | `AnchorGoBackHome` (49 placements) |
+| `Sleep1` | Goes to bed | `AnchorSleep` (18) |
+
+- The anchors and the rail are the placement's, so all days of a character share one set of them.
+- In `Setting`, `MovingAS` is the gait (`Run` for running) and `IsSleepInBed` lies in a bed of the game's (only Talon in Kakariko Village has it, and no `Npc_*` has a state named for it).
+  `IsWarpToActionPos` beside it, in the action and not in its `Setting`, has the character there without walking.
+  The game holds such a change back while Link is within the character's `NearPlayerDistance` (of its `NpcSpecialParam`), and while the place is in the camera's view with nothing in front of it.
+  Both were seen in the game on 2026-12-31: with `IsSleepInBed` a character stands at the bed for about a second and then lies on top of the blanket, without getting into it.
+- `ConditionalSchedule` has the days of the story, each with its flag.
+  The last one that holds is the day, also when the flag changes while the character is there.
+- In the game the characters left 2 to 3 seconds after the hour turned.
+  One far from Link is not there at all; coming back, it is in its place.
+
+**Longshot's `schedule()` with `actions` writes them into every state of the story too**, not only into the usual day, so they hold on the story's days as well (read back from an export on 2026-12-31).
+With `states` alone the game's own days stay, and the mod's come after them.
+
+### Steps of a quest that give a character a day
+
+`RSDB/Challenge.Product.<version>.rstbl.byml` has, in the `Steps` of 23 of its rows, `Participants`: `ActorName`, `InstanceName`, `IsNotClipping` and `Schedule`.
+While the step is, the character has that schedule in place of its own.
+45 actors are named so, and their schedules are the 187 of `Pack/AIScheduleParam.pack.zs`.
+What a mod changes in the character's own schedule does not reach them.

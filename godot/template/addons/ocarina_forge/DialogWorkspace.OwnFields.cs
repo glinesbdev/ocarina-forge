@@ -93,11 +93,13 @@ public partial class DialogWorkspace
                     var by = new OptionButton { Name = "GoesBy" };
                     by.AddItem("A flag");
                     by.AddItem("Where one of your quests is");
-                    by.Selected = step.Quest is null ? 0 : 1;
+                    by.AddItem("The hour of the day");
+                    by.Selected = step.Quest is not null ? 1 : step.ByHour ? 2 : 0;
                     by.ItemSelected += at => Try(() => ChangeOwn(talk =>
                     {
                         var there = talk.Find(id)!;
-                        (there.Flag, there.Quest, there.Step, there.When) = (at == 0 ? "" : null, at == 0 ? null : OnlyQuest(), null, QuestWhen.At);
+                        (there.Flag, there.Quest, there.Step, there.When) = (at == 0 ? "" : null, at == 1 ? OnlyQuest() : null, null, QuestWhen.At);
+                        (there.From, there.Until) = at == 2 ? (6, 18) : ((int?)null, (int?)null);
                         return id;
                     }));
                     body.AddChild(by);
@@ -112,6 +114,14 @@ public partial class DialogWorkspace
                         if (there.When is QuestWhen.NotStarted or QuestWhen.Done) there.Step = null;
                     }, "", anew: true);
                     if (step.When is not (QuestWhen.NotStarted or QuestWhen.Done)) Choice("Step", QuestSteps(step.Quest), step.Step ?? "", PutStep, "Choose the step");
+                    break;
+                }
+                if (step.ByHour)
+                {
+                    Heading(body, "The left way between");
+                    HourChoice("From", step.From, (there, hour) => there.From = hour);
+                    HourChoice("Until", step.Until, (there, hour) => there.Until = hour);
+                    Say(body, "An end before the beginning is the next morning. The game holds its clock still at times: a new game stays at 6:00 for a while.");
                     break;
                 }
                 Heading(body, sets ? "The flag, one of your mod's" : "The flag, your mod's or the game's");
@@ -190,6 +200,9 @@ public partial class DialogWorkspace
                 there.Quest = name;
             }, quests.Count == 0 ? "The mod has none: right click in FileSystem, Create New, Quest..." : "Choose one", anew: true);
         }
+
+        void HourChoice(string name, int? held, Action<TalkStep, int?> put) => Choice(name, [.. Enumerable.Range(0, 24).Select(hour => ($"{hour}:00", hour.ToString()))],
+            held?.ToString() ?? "", (there, hour) => put(there, int.TryParse(hour, out int number) ? number : null), "Choose the hour");
 
         // A list to choose from. What is no longer in it stays chosen, so that it is seen and not lost.
         void Choice(string name, List<(string Shown, string Value)> offers, string held, Action<TalkStep, string> put, string none, bool anew = false)

@@ -54,6 +54,14 @@ public sealed class AnimationLocator(DumpFolder dump)
         SkinBinder.Apply(model);
     }
 
+    /// <summary>The animation files an actor names, by their names in <c>Model/</c>, in the game's order.</summary>
+    public static IReadOnlyList<string> Named(DumpFolder dump, string actor)
+    {
+        var found = new List<string>();
+        new AnimationLocator(dump).ReadAnimationRef(actor, found, [], allowRetargeted: true);
+        return [.. found.Where(ValidProject).Distinct(StringComparer.Ordinal)];
+    }
+
     void ReadAnimationRef(string actor, List<string> projects, List<string> sources, bool allowRetargeted)
     {
         var visited = new HashSet<string>(StringComparer.Ordinal);

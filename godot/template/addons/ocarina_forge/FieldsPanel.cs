@@ -113,7 +113,7 @@ internal abstract partial class FieldsPanel : VBoxContainer, ISerializationListe
 
     /// <summary>What decides which controls there are. The values are read by the controls.</summary>
     string Shape() => string.Join('\n', Settings.Fields.Select(field =>
-        $"{field.Path}|{field.Type}|{field.HintText}|{field.Note}|{string.Join(',', field.Choices?.SelectMany(group => group.Values) ?? [])}"));
+        $"{field.Path}|{field.Type}|{field.HintText}|{field.Note}|{(field.Press is null ? "" : field.Label + field.Icon)}|{string.Join(',', field.Choices?.SelectMany(group => group.Values) ?? [])}"));
 
     void Build()
     {
@@ -170,6 +170,7 @@ internal abstract partial class FieldsPanel : VBoxContainer, ISerializationListe
         bool fixedValue = field.Set is null;
         var editor = field.Choices is { } choices ? new ListProperty { Choices = choices }
             : field.Flag || field.Names is not null ? new NameProperty { Names = field.Names }
+            : field.Clock ? field.Slider ? new HourProperty() : new ClockProperty()
             : EditorInspector.InstantiatePropertyEditor(Settings, field.Type, field.Path, field.Hint, field.HintText,
                 (uint)PropertyUsageFlags.Editor);
         // Metadata that is new to a node has Godot build the whole Inspector again, in the middle of a drag too.

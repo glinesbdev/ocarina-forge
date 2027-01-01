@@ -10,6 +10,7 @@ Select an actor in a map's `Actors` scene, and Godot's Inspector starts with wha
 | **Contents** | What it holds or drops, for actors that do ([below](#what-an-actor-holds)) |
 | **Condition** | The flag it waits for ([Flags](flags.md#show-or-hide-actors)) |
 | **Connections** | The actors it links to and the rail it follows ([below](#links-and-rails)) |
+| **Day** | What a character does by the hour ([Daily routines](daily-routines.md)) |
 | **Parameters** | Its settings ([below](#actor-parameters)), in two sections when both ages share it |
 
 They work as Godot's own properties do.
@@ -91,6 +92,15 @@ When a rail you changed reaches past the radius of an actor that follows it, the
 
 ### Make a character walk a rail
 
+Give it [a day](daily-routines.md) with one part: in the Inspector's **Day** section press **Add a part**, choose **Walks a rail** and then the rail, and leave **Follows rail** empty.
+One part has no hour, so the character walks there always.
+No file has to be edited, and a character that lacks some steps of a walk is lent them.
+Its usual day and its days in the story are gone, except at the steps of a few quests.
+
+What follows is the older way, by hand.
+It is still the one where Longshot takes no day: a map with no age in its file's name, and a character that came with a new map from the one that was copied.
+It is also the one for a character that is placed twice and walks a rail of its own in each place: only the schedule is shared, and **Follows rail** says which rail, for each placement.
+
 1. Press **Edit a game file** with the schedule file the Inspector or the export named, usually `Component/AIScheduleParam/<actor>.game__component__AIScheduleParam.bgyml`.
 2. In the copy under `mod/data/`, keep one entry in `data/DefaultSchedule/ActionSchedule`.
    Set `ActionTimeDivision` to `3710534274` (always), `ActionType` to `1644798398` (`Wander1`), and `Setting` to `{ "IsTurnToTargetFromVeryClose": false, "WaitMovePostTalkTime": 0 }`.
@@ -101,7 +111,6 @@ When a rail you changed reaches past the radius of an actor that follows it, the
 
 The schedule belongs to the actor, so every placement of that actor follows it and loses its other actions.
 An actor that names no schedule cannot be given one this way.
-Longshot's `patrol` in a script of your own is the other route, which Forge does not write.
 The owner reported on 2026-11-30 that a new rail with this edit worked in the game.
 
 ### Preview who walks where

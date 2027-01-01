@@ -3,7 +3,7 @@ namespace OcarinaForge.Project;
 public static partial class ModParts
 {
     // (the clips made in Godot's animation editor come after the looks, from the add-on: GodotModParts.cs)
-    static readonly IModPart[] Actors = [new BehaviourPart(), new LooksPart(), new OwnActorPart()];
+    static readonly IModPart[] Actors = [new BehaviourPart(), new LooksPart(), new LentWalkPart(), new OwnActorPart(), new DaysPart()];
 }
 
 /// <summary>

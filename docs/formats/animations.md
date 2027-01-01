@@ -11,8 +11,29 @@ Link's are in `Player_Child.root.asb`.
 - u32 at `+0x14` the number of nodes, at `+0x18` their offset: 0x24 bytes each, a u16 kind and at `+0x08` the body's offset.
 - u32 at `+0x3C` the texts' offset.
 - A node of kind 3 is a clip, its name's offset at the body's `+0x04`.
-  Others lead to more nodes: a list with a count byte, four more bytes, then u32 offsets of records, whose last word is the child's number.
+  Others lead to more nodes: a list with a count byte, from `+0x08` of the list the u32 offsets of its records (not right after the count), whose last word is the child's number.
   Where the list is in the body, and how many words a record has, by kind: 1 (`0x18`, 5), 2 (`0x18`, 3), 6 (`0x10`, 5), 7 (`0x1C`, 1), 8 (`0x18`, 3), 9 (`0x08`, 1), 14 (`0x24`, 3), 16 (`0x08`, 2), 17 (`0x24`, 5), 20 (`0x20`, 1), 21 (`0x18`, 1), 27 (`0x18`, 1).
+- The first clip of a state may be a change now and then (`Act_LookAround_Random_A`); the one that goes on is another of the state's clips.
+
+## Which bodies walk, run and sleep
+
+A state can be there without its clip, and what then plays is another animation.
+So what a character can do is asked of its animation files, those its pack names, and not of its states (`WalkingBody` in `Forge.Import`).
+Counted over the 382 `Npc_*` of the dump on 2026-12-31; 318 of them have a schedule.
+
+- **Walks (249, of whom 15 never do):** the file has `Def_Move_Walk`.
+  In 17 of the 91 `AS/Npc_*.root.asb` the states `Walk` and `Stop` are there but lead to a node of kind 13, which holds nothing; a girl with one of those had no normal steps in the game, also with the 32 clips lent (`Npc_Kokiri_012_Child`, 2026-12-31).
+  Of the 318, 34 name such a file, 15 of them with the clip: `Npc_Kokiri_009`, `012`, `013`, Fado, Saria and the grown Ruto among them.
+  Its states `Walk` and `Stop` ask for more: setting off to eight sides (`St_L90`), stopping (`Ed_025_R90`), bends and slopes.
+- **Lacks some of those (5 of those who do walk):** the girls `Npc_Kokiri_010` and `011`, 32 clips each.
+  Such a character slides as it sets off and stops (seen in the game).
+  `Npc_Kokiri_MC_Animation` and `Npc_Zora_ZN_Animation` have the 32 for a body of nearly the same limbs; with the first the girls walked normally in the game.
+  Clips whose name ends in `_Cba` in the file are asked for without that.
+- **Runs (50):** besides `Def_Move_Run` it has `Def_Move_RunToWalk_*`, the slowing down.
+  Without that a runner stopped short of its place in the game.
+  The files with it: `Npc_Hylia_MF`, `MM`, `MN`, `MN_103`, `MU_001`, `MU_101`, `MU_Dampe`, `WU_002` and `WU_Zelda_Adult`, all of them Hylians'.
+- **Sleeps:** `Sleep` (lying down) 61 actors, `Rest_Sleep` (sitting on the ground) 27, `Act_SitChair_Sleep` (on a chair) 35, `Act_StandSleep` 11, and a few of one character each: `Act_Counter_Wait_Sleep`, `Act_Ingo_Sleep`, `Act_Malon_Sleep`, and `Act_Sleep_R`, Talon in his bed.
+  No child of the forest that was looked at has `Sleep`.
 
 ## A mod's animation file (Longshot `mod anim`) and Godot's glTF
 

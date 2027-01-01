@@ -62,6 +62,7 @@ public partial class ActorSettings : FieldSettings
         AddCondition(fields);
         AddSwitches(fields);
         AddConnections(fields);
+        AddDay(fields);
         if (alike) foreach (string age in First.Ages) AddParameters(fields, age, covered);
         Show(fields);
         return true;

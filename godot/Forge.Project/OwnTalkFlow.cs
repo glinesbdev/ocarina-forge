@@ -38,6 +38,9 @@ public static class OwnTalkFlow
     public const int Running = 1, Over = 2, Plays = 3;
 
     /// <summary>What moves the game's quests, and its answer to which step one is at: 0 when it is at the one asked for.</summary>
+    /// <summary>Who tells a conversation the hour, and the question, with the game's own spelling of its second value. Its answer 0 is "in between".</summary>
+    public const string ClockActor = "EventWorldManagerController", ClockQuery = "EventQueryIsCurrentTimeInSpecifiedTimeRange", ClockFrom = "StartTime", ClockUntil = "EndTme";
+
     public const string QuestActor = "ChallengeSystemActor", MoveQuest = "EventExecuteProgressChallengeStep", StepQuery = "EventQueryIsGameDataEnum";
 
     public const string Entry = "Talk";
@@ -240,6 +243,10 @@ public static class OwnTalkFlow
                         new("IsIgnoreCompletedChallenge", false), new("IsIgnoreChallengeProgressUI", false));
                     ToStep(move, behind);
                     at = AtOneOf(quest, i => i < goal, () => move, () => starts[behind]);
+                    break;
+                case TalkDo.If when step.ByHour:
+                    events.Add(new SwitchEvent(Name(), Actor(ClockActor, query: ClockQuery), ClockQuery, [new(ClockFrom, step.From!.Value), new(ClockUntil, step.Until!.Value)], []));
+                    Split(at = events.Count - 1, graph.Lane(step, 0), graph.Lane(step, 1));
                     break;
                 case TalkDo.If:
                     // (the game's answer 0 is "on")

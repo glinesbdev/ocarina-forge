@@ -31,6 +31,11 @@ internal sealed record InspectorField(string Section, string Name, string Label,
     /// <summary>It is a button with the label on it, in place of a property. Given what was chosen from its menu, if it has one.</summary>
     public Action<string>? Press { get; init; }
     public IReadOnlyList<string> Menu { get; init; } = [];
+    /// <summary>The editor's icon before a button's label. A button with one is a line to read, so it is flat and begins at the left.</summary>
+    public string Icon { get; init; } = "";
+    /// <summary>Its number is a time of day in minutes: one to set, or one to look at with a slider.</summary>
+    public bool Clock { get; init; }
+    public bool Slider { get; init; }
     /// <summary>A small control at the end of its line.</summary>
     public Func<Control>? Beside { get; init; }
 
@@ -150,6 +155,8 @@ internal partial class FieldButton : MarginContainer
         if (field.Menu.Count == 0)
         {
             var button = new Godot.Button { Name = "Button", Text = field.Label, TooltipText = field.Tip, ClipText = true };
+            if (field.Icon.Length > 0)
+                (button.Icon, button.Flat, button.Alignment) = (EditorInterface.Singleton.GetEditorTheme().GetIcon(field.Icon, "EditorIcons"), true, HorizontalAlignment.Left);
             button.Pressed += Pressed;
             AddChild(button);
             return;

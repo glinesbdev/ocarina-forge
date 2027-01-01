@@ -76,6 +76,26 @@ public static class ActorBehaviour
         return found;
     }
 
+    /// <summary>The brain most characters of the game have, which keeps to a schedule.</summary>
+    public const string UsualBrain = "NpcCommon.brain.root";
+
+    /// <summary>The tree that decides what an actor does next, such as <c>NpcCommon.brain.root</c>, or empty for one without.</summary>
+    public static string Brain(DumpFolder dump, string gyaml)
+    {
+        string pack = $"Pack/Actor/{gyaml}.pack.zs";
+        if (!dump.Exists(pack)) pack = pack[..^3];
+        if (!dump.Exists(pack)) return "";
+        var files = new SarcArchive(dump.Read(pack));
+        string? next = Components(files, gyaml).GetValueOrDefault("BSARef") is { } reference ? Member(reference) : null;
+        for (int depth = 0; depth < 16 && next is not null && files.TryRead(next, out var bytes); depth++)
+        {
+            if (Byml.Load(bytes) is not Dictionary<string, object?> parameters) break;
+            if (parameters.GetValueOrDefault("BrainAinPath") is string { Length: > 0 } path) return Name(path);
+            next = parameters.GetValueOrDefault("$parent") is string parent ? Member(parent) : null;
+        }
+        return "";
+    }
+
     /// <summary>The BSA component's tree slots, through the actor's component chain, the child's value first.</summary>
     static IEnumerable<(string Key, string Path)> BsaTrees(SarcArchive files, string gyaml, List<string> notes)
     {

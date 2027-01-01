@@ -98,6 +98,7 @@ internal static partial class LongshotExport
         // The new placements that are own actors, which get their names in the game at the end (OwnActorExport.Rename).
         var ownPlaced = new Dictionary<ulong, OwnActor>();
         string named = overlay.Manifest.IdOr(id);
+        var days = changes.Days = new DayMaps(dump, named, ownActors, warnings);
         var items = noContent is null ? OwnItemExport.Usable(dump, projectDir, warnings) : [];
         var ownItems = new OwnItemDrops(dump, projectDir, named, items, ownActors.Values);
         foreach (string path in maps)
@@ -182,15 +183,17 @@ internal static partial class LongshotExport
         files.AddRange(grown);
         whole.Add(grown.Select(file => file.Path), GameFileChanges.Collision);
         // Once baked collision has given rows to what it could: the rest cannot be in a static layer.
-        NewPlacements.ToDynamicLayer(dump, additions, changes.Banks, warnings);
+        NewPlacements.ToDynamicLayer(dump, additions, changes.Banks, warnings, days.New);
         // Then the named anchors a bare character's events find by name, in the file it ended up in.
-        NewPlacements.NamedAnchors(dump, additions, changes.Banks, warnings, exits.Hashes);
+        NewPlacements.NamedAnchors(dump, additions, changes.Banks, warnings, exits.Hashes, days.New);
         // An own actor was one of the game's until here, for all that is done for its kind.
         OwnActorExport.Rename(additions, ownPlaced, named);
         ownItems.Rename(additions, changes.Banks, noContent, warnings);
         // A shopkeeper added to a map keeps a shop of its own, as an actor of the mod's own.
         var ownShops = OwnShops.Take(dump, projectDir, named, ownActors.Values, additions, OwnShops.WhyNot(dump, overlay.Manifest.OwnRead, noContent), warnings);
         if (noContent is null) ShopExport.Place(dump, ShopExport.Plan(dump, projectDir, named, items, null, ownShops), named, additions);
+        // A new character with a day is placed by the content module that gives it the day.
+        var placedDays = days.Take(additions, noContent is null);
         if (format == LongshotManifest.Toml) files.AddRange(LongRails.Take(changes.Banks, request.RomFsFiles, warnings));
         if (request.RomFsFiles)
         {
@@ -216,7 +219,7 @@ internal static partial class LongshotExport
             warnings.Add($"Your own {theirs.Path} names files of the new maps, and what it gives them is what the mod has: {string.Join(", ", both)}.");
         var modManifest = ModOverlay.AddAliases(files, overlay.Manifest, mapFiles.Aliases);
         modManifest = ModOverlay.AddContent(files, modManifest, GroundPickups.Module(pickups));
-        modManifest = KeptPlacements.Add(files, modManifest, dump, additions,
+        modManifest = KeptPlacements.Add(files, modManifest, dump, DayMaps.Whole(additions, placedDays),
             OwnActors.All(projectDir).Select(actor => KeyValuePair.Create(OwnActors.GameName(named, actor), actor.From)).Concat(ownItems.LyingKinds).ToDictionary(),
             changes.ComesBack, noContent, warnings);
         files.AddRange(props.Files.Where(file => placedProps.Any(prop => file.Path.StartsWith($"{OwnProps.Folder}/{prop.Id}/", StringComparison.Ordinal))));
@@ -224,12 +227,12 @@ internal static partial class LongshotExport
         // What else the project puts in the mod, a part a feature (ModParts): looks, clips, the game's cutscenes.
         var mod = new ModBuild(dump, projectDir, id, format == LongshotManifest.Toml, files, warnings)
         {
-            Name = overlay.Manifest.OwnRead?.Name ?? options.ShownName, Manifest = modManifest, NoContent = noContent, Talks = overlay.Talks, Banks = changes.Banks, OwnShops = ownShops, Lights = lights,
+            Name = overlay.Manifest.OwnRead?.Name ?? options.ShownName, Manifest = modManifest, NoContent = noContent, Talks = overlay.Talks, Banks = changes.Banks, OwnShops = ownShops, Lights = lights, Days = placedDays,
         };
         ModParts.Add(mod, ModTurn.AfterMaps, GodotModParts.All);
         // Characters placed away from their own map whose talk and targeting wait on a flag only that map's logic sets.
         // Named too where the mod cannot have the checks, as nothing else says why nobody can talk to them.
-        var waiting = AttentionFlags.Find(dump, additions);
+        var waiting = AttentionFlags.Find(dump, DayMaps.Whole(additions, placedDays));
         if (noContent is null) mod.Actors.AddRange(waiting.Select(item => item.Change));
         // An actor the author's own content module changes is theirs.
         var given = ActorFamily.GiveWay(dump, mod.Actors, files, theirs, warnings);
@@ -1060,6 +1063,7 @@ internal static partial class LongshotExport
             warnings.Add($"{path}: the actor has an unsupported transform, such as a skew, and is not exported.");
             return 0;
         }
+        if (changes.Days is { } days) (target, chosen) = days.Place(key, target, chosen, condition is not null);
         ulong hash = chosen;
         int retry = 0;
         while (hash == 0 || !used.Add(hash))

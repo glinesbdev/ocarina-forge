@@ -52,8 +52,10 @@ public static class OwnActorExport
     /// <param name="talks">The mod's conversations, with the row that starts each (<see cref="ModBuild.Talks"/>).</param>
     /// <param name="files">Gets the actors' pictures.</param>
     /// <param name="shops">What those of them sell that keep a shop.</param>
+    /// <param name="days">Those with a day, each with the file of the clips of walking it is lent, or null.</param>
     public static string Module(DumpFolder dump, string projectDir, string modId, IReadOnlyDictionary<string, OwnActor> actors,
-        IReadOnlyDictionary<string, string> talks, List<(string Path, byte[] Data)> files, List<string> warnings, ShopPlan? shops = null)
+        IReadOnlyDictionary<string, string> talks, List<(string Path, byte[] Data)> files, List<string> warnings, ShopPlan? shops = null,
+        IReadOnlyDictionary<string, string?>? days = null)
     {
         var taken = actors.Keys.ToHashSet(StringComparer.OrdinalIgnoreCase);
         var fromGame = new List<string>();
@@ -151,6 +153,8 @@ public static class OwnActorExport
                 if (facts.Schedules is null) LeftOut("its conversation", $"the player cannot talk to {own.From}, or its schedule is one it shares with others");
                 else if (!talks.TryGetValue(own.Talk, out var row))
                     warnings.Add($"{shown}: your mod has no conversation {own.Talk}, so {own.Id} says what {own.From} says.");
+                // (its day is a change of the same component, which Longshot takes from one of the two)
+                else if (days?.ContainsKey(own.Id) == true) fields.Add($"talk: {Quote(row)}");
                 else
                     foreach (string schedule in facts.Schedules)
                         Set(components, "AISchedule", schedule + "/EventEntry", Talk(row));
@@ -167,6 +171,7 @@ public static class OwnActorExport
             foreach (var (path, value) in shops?.GoodsOf(own.Id) ?? new Dictionary<string, object>()) Set(components, "Shop", path, value);
 
             if (edits.Range is { } range) fields.Add($"range: {range}");
+            if (days?.GetValueOrDefault(own.Id) is { } lent) fields.Add($"animations: [{{ made: {Quote(lent)} }}]");
 
             if (edits.Right is not null || edits.Left is not null)
                 if (!facts.Person) LeftOut("what it holds", "only characters hold something");
@@ -281,7 +286,21 @@ sealed class OwnActorPart : IModPart
         var actors = OwnActorExport.Usable(mod.Dump, mod.ProjectDir, null);
         // The shopkeepers the author added to maps are actors of the mod's own too, which Forge makes.
         foreach (var shop in mod.OwnShops) actors.TryAdd(shop.Actor.Id, shop.Actor);
-        mod.Manifest = ModOverlay.AddContent(mod.Files, mod.Manifest,
-            OwnActorExport.Module(mod.Dump, mod.ProjectDir, mod.Manifest.IdOr(mod.Id), actors, mod.Talks, mod.Files, mod.Warnings, mod.Shops));
+        string id = mod.Manifest.IdOr(mod.Id);
+        var (names, lent) = (Names(mod), DayActors.Lent(mod.Dump, mod.Days));
+        var days = mod.Days.Where(day => names.ContainsKey(day.Actor)).DistinctBy(day => day.Actor)
+            .ToDictionary(day => names[day.Actor], day => lent.TryGetValue(day.Actor, out var body) ? DayContent.Lent(id, body) : null, StringComparer.Ordinal);
+        string module = OwnActorExport.Module(mod.Dump, mod.ProjectDir, id, actors, mod.Talks, mod.Files, mod.Warnings, mod.Shops, days);
+        mod.Manifest = ModOverlay.AddContent(mod.Files, mod.Manifest, module);
+        if (actors.Values.Any(own => own.Talk.Length > 0 && days.ContainsKey(own.Id)))
+            mod.Manifest = mod.Manifest with { Requires = [.. (mod.Manifest.Requires ?? []).Append(DayActors.Talk).Distinct()] };
+    }
+
+    /// <summary>The ids of the mod's own actors by their names in the game.</summary>
+    internal static Dictionary<string, string> Names(ModBuild mod)
+    {
+        string id = mod.Manifest.IdOr(mod.Id);
+        return OwnActors.All(mod.ProjectDir).Concat(mod.OwnShops.Select(shop => shop.Actor)).DistinctBy(own => own.Id)
+            .ToDictionary(own => OwnActors.GameName(id, own), own => own.Id, StringComparer.Ordinal);
     }
 }

@@ -185,6 +185,8 @@ internal sealed class PlacedInScene(Node root)
         return _actors[hash];
     }
 
+    public IEnumerable<Node> All => Walk(root);
+
     static IEnumerable<Node3D> Walk(Node at)
     {
         foreach (var child in at.GetChildren())

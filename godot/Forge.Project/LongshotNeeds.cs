@@ -29,6 +29,12 @@ public sealed partial record LongshotNeeds(IReadOnlyList<string> Features, Versi
     /// <summary>A path's <c>add</c> that copies another of the file (#4098, 2026-12-18).</summary>
     static readonly (Version, int) CopyingAdd = (new(4, 3, 0), 1696);
 
+    /// <summary>A day's other days, its home and its bed (nightly-1696, 2026-12-18). <c>path</c>, <c>place</c> and a plain <c>schedule</c> are in release 4.0.0 already.</summary>
+    static readonly (Version, int) Schedules = (new(4, 3, 0), 1696);
+
+    /// <summary>An animation file made of the game's clips (nightly-2000). No release has it yet.</summary>
+    const string MadeClips = "content.animationFile";
+
     /// <summary>Asset patches (#3774), and one of a file that <c>alias</c> copies (#4099, 2026-12-18).</summary>
     static readonly (Version, int) AssetPatch = (new(4, 2, 0), 1444), Copies = (new(4, 2, 0), 1668);
 
@@ -69,6 +75,8 @@ public sealed partial record LongshotNeeds(IReadOnlyList<string> Features, Versi
                     foreach (string name in import.Groups[1].Value.Split(',').Select(item => item.Split(" as ")[0].Trim()))
                         if (name is "actor" or "prop") Since(Scripts);
                         else if (name is "alias") Since(Copies);
+                        else if (name is "schedule") Since(Schedules);
+                        else if (name is "animationFile") features.Add(MadeClips);
             }
         return features.Count == 0 && release is null ? None : new([.. features], release, nightly);
 

@@ -64,8 +64,9 @@ public static class NewPlacements
     /// followed one (the Market shop's talk and door, 2026-12-16).
     /// </summary>
     /// <param name="additions">The new placements, by file, after baked collision gave some of them rows.</param>
+    /// <param name="days">The new characters with a day, which Longshot gives only to what is in a static file.</param>
     public static void ToDynamicLayer(DumpFolder dump, Dictionary<string, List<PlacementAddition>> additions,
-        IReadOnlyDictionary<string, BankChanges> changes, ICollection<string> warnings)
+        IReadOnlyDictionary<string, BankChanges> changes, ICollection<string> warnings, IReadOnlySet<ulong>? days = null)
     {
         var baked = new BakedActors(dump);
         foreach (string bank in additions.Keys.Where(bank => bank.Contains("_Static.bcett", StringComparison.Ordinal))
@@ -85,6 +86,7 @@ public static class NewPlacements
                 // (what the file's new placements link to themselves)
                 .Concat(list.SelectMany(placed => Entries(placed.Extra?.GetValueOrDefault("Links")))
                     .Select(link => PlacementMap.Hash(link.GetValueOrDefault("Dst"))))
+                .Concat(days ?? new HashSet<ulong>())
                 .ToHashSet();
             var moving = dump.Exists(dynamic)
                 ? bare.Where(placed => !tied.Contains(placed.Hash) && !Entries(placed.Extra?.GetValueOrDefault("Links")).Any()
@@ -118,9 +120,11 @@ public static class NewPlacements
     /// <param name="additions">The new placements, by file, once each is in the file it goes to.</param>
     /// <param name="changes">The links added to those files.</param>
     /// <param name="exits">The new exits' parts: an exit has its own anchors, and one that only receives Link has none.</param>
+    /// <param name="days">The new characters with a day, which cannot have them.</param>
     /// <returns>How many anchors were added.</returns>
     public static int NamedAnchors(DumpFolder dump, Dictionary<string, List<PlacementAddition>> additions,
-        IReadOnlyDictionary<string, BankChanges> changes, ICollection<string> warnings, IReadOnlySet<ulong>? exits = null)
+        IReadOnlyDictionary<string, BankChanges> changes, ICollection<string> warnings, IReadOnlySet<ulong>? exits = null,
+        IReadOnlySet<ulong>? days = null)
     {
         var bare = new List<(string Bank, PlacementAddition Placed)>();
         foreach (var (bank, added) in additions)
@@ -138,6 +142,12 @@ public static class NewPlacements
         foreach (var (bank, placed) in bare)
         {
             if (!found.TryGetValue(placed.Gyaml, out var game)) continue;
+            if (days?.Contains(placed.Hash) == true)
+            {
+                warnings.Add($"{placed.Gyaml}: with a day of yours it goes without the named places its events find in the game (as a talk's camera points), "
+                    + "so its talk may not start. Longshot places it itself, and gives it one link of a kind.");
+                continue;
+            }
             var list = additions[bank];
             var links = new List<object?>();
             double turn = Turn(placed.Rotate) - Turn(game.Placement.GetValueOrDefault("Rotate"));

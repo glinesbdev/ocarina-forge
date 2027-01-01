@@ -151,7 +151,7 @@ public static class ActorFamily
             if (!dump.Exists($"Pack/Actor/{change.Actor}.pack.zs")) return false;
             var changed = (change.Components?.Keys ?? []).ToHashSet(StringComparer.Ordinal);
             if (change.Model is not null || change.Skin is { Count: > 0 }) changed.Add(Model);
-            if (change.Clips is { Count: > 0 }) changed.Add(Animation);
+            if (Moves(change)) changed.Add(Animation);
             return changed.Count > 0 && ActorBehaviour.Components(Pack(dump, change.Actor), change.Actor)
                 .Where(pair => changed.Contains(pair.Key[..^(pair.Key.EndsWith("Ref", StringComparison.Ordinal) ? 3 : 0)])).Select(pair => ActorBehaviour.Member(pair.Value))
                 .Any(member => Path.GetFileName(member).Split('.')[0] == change.Actor && index.Packs.GetValueOrDefault(member) > 1);
@@ -217,10 +217,11 @@ public static class ActorFamily
                 warnings.Add($"{actor}'s pictures may not show in every map: its files are in other actors' packs too, and Forge cannot change them there: {e.Message}.");
             }
         }
-        if (change.Clips is { Count: > 0 } clips && Reference(Animation) is { } animation && clips.All(file => Shipped(file) is not null))
+        if (Moves(change) && (change.Clips ?? []) is var clips && Reference(Animation) is { } animation && clips.All(file => Shipped(file) is not null))
         {
             // (the game's entries and the mod's after them: the game plays the last clip of a name)
-            var added = new List<object>();
+            // (the lent clips are a file of this name, which Longshot makes from the game)
+            var added = (change.Made ?? []).Select(name => (object)new Dictionary<string, object> { [ModelName] = name }).ToList();
             for (int i = 0; i < clips.Count; i++)
             {
                 string name = $"{ClipsOf(actor)}{i}";
@@ -231,7 +232,7 @@ public static class ActorFamily
             List<object> With(object? list) => [.. (list as List<object?> ?? []).Select(Plain), .. added];
             Give(Animation, new Dictionary<string, object> { [Clips] = With(ActorFacter.Load(pack, dump, animation)?.GetValueOrDefault(Clips)) });
             Name(Clips, With(ActorLooks.Row(dump, "ActorInfo", actor)?.GetValueOrDefault(Clips)));
-            change = change with { Clips = null };
+            change = change with { Clips = null, Made = null };
         }
         foreach (var (component, values) in change.Components ?? new Dictionary<string, IReadOnlyDictionary<string, object>>())
         {
@@ -362,7 +363,7 @@ public static class ActorFamily
         var index = Look(dump);
         var changed = new HashSet<string>((change.Components?.Keys ?? []).Concat(change.Copied?.Keys ?? []), StringComparer.Ordinal);
         if (change.Model is not null || change.Skin is { Count: > 0 }) changed.Add(Model);
-        if (change.Clips is { Count: > 0 }) changed.Add(Animation);
+        if (Moves(change)) changed.Add(Animation);
         var files = ActorBehaviour.Components(Pack(dump, actor), actor).Where(pair => pair.Key.EndsWith("Ref", StringComparison.Ordinal)
             && changed.Contains(pair.Key[..^3])).Select(pair => (Component: pair.Key[..^3], Member: ActorBehaviour.Member(pair.Value))).ToList();
         // (no other pack has the actor's files: no patches, its changeActor is all there is)
@@ -376,7 +377,10 @@ public static class ActorFamily
     /// <summary>The actor a component's file has the name of: <c>Component/ModelInfo/Obj_Tree.engine__...</c> is Obj_Tree's.</summary>
     static string Named(string member) => Path.GetFileName(member).Split('.')[0];
 
-    static bool Empty(ActorChange change) => change.Model is null && change.Skin is not { Count: > 0 } && change.Clips is not { Count: > 0 }
+    /// <summary>It gives the actor animation files besides its own.</summary>
+    static bool Moves(ActorChange change) => change.Clips is { Count: > 0 } || change.Made is { Count: > 0 };
+
+    static bool Empty(ActorChange change) => change.Model is null && change.Skin is not { Count: > 0 } && !Moves(change)
         && change.Components is not { Count: > 0 } && change.Copied is not { Count: > 0 } && change.Sounds is null;
 
     static (List<ActorChange> Changes, List<(string Path, byte[] Data)> Files) Settled(DumpFolder dump, List<ActorChange> all, List<string> warnings,
@@ -386,7 +390,7 @@ public static class ActorFamily
         if (copied.Count == 0) return (all, []);
         var index = Look(dump);
         // (what is left to change an actor's own file in its pack besides: a patch of that file would undo it)
-        var more = all.Where(change => change.Model is not null || change.Skin is { Count: > 0 } || change.Clips is { Count: > 0 } || change.Components is { Count: > 0 })
+        var more = all.Where(change => change.Model is not null || change.Skin is { Count: > 0 } || Moves(change) || change.Components is { Count: > 0 })
             .Select(change => change.Actor).ToHashSet(StringComparer.Ordinal);
         var packs = new Dictionary<string, SarcArchive>(StringComparer.Ordinal);
         SarcArchive Of(string actor) => packs.TryGetValue(actor, out var had) ? had : packs[actor] = Pack(dump, actor);

@@ -254,6 +254,10 @@ What a conversation of the mod's own is made of ([the feature](../features/your-
   Without a character it is `Common` / `AirStartUp`, as in a [cutscene](../features/cutscenes.md#the-event-behind-a-cutscene).
 - **A question:** `EventTalk` with `ChoiceNumber` and `ChoiceLabel1` to `ChoiceLabel4` (numbers of texts in the same message file, under the label in four digits), then a switch of `EventSystemActor` named `EventQueryTalkChoice2`, `3` or `4`; case 0 is the first answer (played with two).
   There is no query for more than four.
+- **The hour:** a switch of the actor `EventWorldManagerController` named `EventQueryIsCurrentTimeInSpecifiedTimeRange`, with `StartTime` and `EndTme` (the game's spelling), both whole hours as Int32, 0 to 24.
+  Case 0 is inside, case 1 outside.
+  An end before the beginning is the next morning (21 to 4).
+  The game asks it 83 times (all flows read on 2026-12-31), and it worked in the game from a mod's own flow (nightly-2083, the same day).
   `ChoiceCancelNo` is the answer for the button that goes back, counted from 0 (inferred: the game's two-answer questions have 1, the "no").
   The longest answers of the game in `USen` have 24, 25 and 26 characters beside one, two and three others.
 - **Giving an item:** a call of `Dm_SY_GetInEvent`, entry `GetInEvent_NotTurn` with a character and `GetInEvent_NotTurn_NotNpc` without, with the item's actor name.

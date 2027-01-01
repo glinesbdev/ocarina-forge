@@ -12,7 +12,8 @@ public enum TalkDo
     Say,
     /// <summary>Somebody asks Link something, and each answer has steps of its own.</summary>
     Ask,
-    /// <summary>One way when a flag is on, another when it is off. Or one when a quest is at a step (<see cref="TalkStep.When"/>), another when it is not.</summary>
+    /// <summary>One way when a flag is on, another when it is off. Or one when a quest is at a step (<see cref="TalkStep.When"/>)
+    /// or it is between two hours (<see cref="TalkStep.From"/>), another when it is not.</summary>
     If,
     /// <summary>One way the first time Link comes here, another every time after that. Forge keeps the flag for it.</summary>
     Once,
@@ -69,6 +70,13 @@ public sealed class TalkStep
     /// <summary>For <see cref="TalkDo.If"/> with a quest: where that is.</summary>
     public QuestWhen When { get; set; }
 
+    /// <summary>For <see cref="TalkDo.If"/>, in place of a flag: from this full hour of the game's day, 0 to 23, until <see cref="Until"/>, which can be the next morning.</summary>
+    public int? From { get; set; }
+    public int? Until { get; set; }
+    /// <summary>It goes by the hour.</summary>
+    [JsonIgnore]
+    public bool ByHour => From is not null || Until is not null;
+
     /// <summary>What is given: one of the game's items, or one of the mod's own (<see cref="OwnItems.Named"/>).</summary>
     public string? Item { get; set; }
     public string? Cutscene { get; set; }
@@ -80,7 +88,7 @@ public sealed class TalkStep
     public List<(string Label, List<TalkStep> Steps)> Lanes => Do switch
     {
         TalkDo.Ask => [.. (Answers ??= []).Select(answer => (answer.Text, answer.Steps))],
-        TalkDo.If when Quest is not null => [("It is", Then ??= []), ("It is not", Else ??= [])],
+        TalkDo.If when Quest is not null || ByHour => [("It is", Then ??= []), ("It is not", Else ??= [])],
         TalkDo.If => [(Off ? "It is off" : "It is on", Then ??= []), (Off ? "It is on" : "It is off", Else ??= [])],
         TalkDo.Once => [("The first time", Then ??= []), ("After that", Else ??= [])],
         _ => [],
