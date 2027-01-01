@@ -1,6 +1,6 @@
 # Your own screens
 
-**Preview:** all four kinds were seen in the game, and [what was taken from Link](#what-was-taken-from-link); of [the looks of the game's own](#the-looks-of-the-games-own) only a window with their theme.
+**Preview:** all four kinds were seen in the game, and what was [taken from Link](#what-was-taken-from-link) and [given to him](#what-was-given-to-link); of [the looks of the game's own](#the-looks-of-the-games-own) only a window with their theme.
 What was checked, and how, is [at the end](#what-was-checked).
 
 A screen of your own is a scene of Godot's ordinary UI nodes, laid out in the 2D view.
@@ -38,7 +38,7 @@ Change the words, the values and the pictures; what you do not need, delete.
 
 | It is | It can start as |
 | --- | --- |
-| **On the screen while playing** | What was taken from Link, what Link found, a number with its picture, hearts and magic, an item in play, what the buttons do, what to do next, the name of a place, the name of a large place, a new quest, a small notice, the time of a minigame, how something is done, what Navi tells of an enemy, words without a box |
+| **On the screen while playing** | What was taken from Link, what was given to him, what Link found, a number with its picture, hearts and magic, an item in play, what the buttons do, what to do next, the name of a place, the name of a large place, a new quest, a small notice, the time of a minigame, how something is done, what Navi tells of an enemy, words without a box |
 | **A window with choices** | A conversation with answers, Navi speaks, a signboard, a question of the game, a ware in a shop, what an item is, the end of the game |
 | **A page of the + menu** | The page of quests, the page of items, the page of options |
 | **A label over someone** | What someone says in passing, an enemy's name and health, a name on a plate |
@@ -111,7 +111,7 @@ To have it in a window of your own, add a `Label` and set **Shows the button for
 
 ## What was taken from Link
 
-The game shows what Link gets, and nothing when a rule takes something from him.
+The game shows nothing when a rule takes something from Link.
 A screen of yours does it: what it was, how many went, and how many are left.
 
 1. In Blocks, tick **show it** beside **take an item from Link** or a decrease of his rupees.
@@ -128,6 +128,32 @@ Any piece of the HUD can be such a screen: set **Shown** on its topmost node to 
 - What Link did not have is not shown, since nothing was taken.
 - When it is taken in a menu or a conversation, it is shown when Link is in play again.
 
+## What was given to Link
+
+The game shows only what Link gets a number of: rupees, ammunition, magic beans, and an item of yours that is used up.
+A sword, a shield, a tunic, a mask, a bag, a bottle, a song or a key item that a rule gives comes with nothing to see.
+A screen of yours shows those.
+This was seen in the game (2026-12-31, nightly-2083, as a child, outside and in a house): whole names, over Link's head and going with him, as the game's own window does.
+
+1. In Blocks, choose such an item beside **give Link an item** or **put on, given if he lacks it**: **show it** is ticked at once.
+2. When the mod has no screen for it yet, Forge makes `ui/Given.tscn`: change it as you like.
+
+Any piece of the HUD can be such a screen: set **Shown** on its topmost node to **When a rule gives something**, and **Stays** to the seconds it is there.
+
+- **The picture:** a `TextureRect` with **Shows what was given** ticked has the icon of what it was, one of your own items too.
+  The game has no icon of a song, a medallion or a spiritual stone, so those have only their name.
+- **Its name:** `{item:name}`, in the player's language, as long as it is.
+- **The numbers:** `{item:given}`, `{item:has}` and `{item:total}` in a text: how many it was, how many he has now, and [how many he can carry](#how-many-link-can-carry).
+  The screen Forge makes has the name where the game's window has its number, and is over Link's head and [moves with him](#what-the-inspector-has), as the game's is.
+  When he has more than one of it, that number is below the name.
+- **Once he has it:** it opens after the gift has arrived, and not when the game could not take it.
+  What is to be put on and he had already is no gift, and is not shown.
+  A sword that a rule gives to him a second time is shown again, though he still has one: ask for **how many Link holds of** it in the rule to prevent that.
+- **One after another**, as [what was taken](#what-was-taken-from-link) is, and never at the same time as that.
+- **In a conversation, a menu or a cutscene** the gift itself waits: he gets it, and sees it, when he is in play again.
+- What the game shows itself is never shown a second time here.
+  When one rule gives a sword and rupees, though, the game's window and yours can be over Link together, since a mod is not told when the game's is there.
+
 ## What the Inspector has
 
 On the topmost node, under **Screen**:
@@ -135,8 +161,9 @@ On the topmost node, under **Screen**:
 | Row | For | What it does |
 | --- | --- | --- |
 | **What it is** | all | One of the four above, or a part |
-| **Shown** | the HUD, a label | From the start, or only from when a rule in Blocks shows it; a piece of the HUD also [when a rule takes something](#what-was-taken-from-link) |
+| **Shown** | the HUD, a label | From the start, or only from when a rule in Blocks shows it; a piece of the HUD also [when a rule takes something](#what-was-taken-from-link) or [when a rule gives something](#what-was-given-to-link) |
 | **Stays** | such a piece | For how many seconds it is there each time |
+| **Moves with Link** | the HUD | The middle of the scene is on the top of Link's head and goes where he goes, as the game's own window for what he picks up does. Off, the piece keeps its place on the screen. The three looks for what was taken, given and found have it on |
 | **There while** | the HUD, a label | [What the game is doing](#what-the-game-is-doing) while it is there. A new one has **Link is in play** alone |
 | **Hides of the game's HUD** | the HUD, a label, a window | [What the game does not show](#in-place-of-the-games-own) while your screen is there |
 | **Tab**, **Comes after** | a page | What its tab says, and which of the game's it is beside |
@@ -157,8 +184,12 @@ On any node, under **In the game**:
 | **Shows the button for** | a `Label` | The button that does this in place of the text: the player's own, of a controller or a keyboard |
 | **Bar shows** | a `ProgressBar`, a `TextureProgressBar` | What the bar is as full as, see below |
 | **The game's icon** | a `TextureRect` | One of [the game's icons](#the-games-icons) as its **Texture** |
-| **Shows what was taken** | a `TextureRect` | The picture of [what a rule took](#what-was-taken-from-link) |
+| **Shows what was taken** | a `TextureRect` | The picture of [what a rule took](#what-was-taken-from-link), or **Shows what was given** for [what it gave](#what-was-given-to-link) |
 | **Closes the window** | a `Button` in a window | The window goes when the player presses it |
+
+**How long a text is:** as long as its words in the game, as a `Label` is in Godot: it goes on past the edge of what it is in, to the side its **Grow Direction** says.
+So it has room for a name that is longer than the sample you see, and the width you give it is the least it has.
+To have it cut off where the `Label` ends, tick **Clip Text** or choose a **Text Overrun Behavior**; to have it go on below, choose an **Autowrap Mode**.
 
 **How full a bar is:** one whose **Min Value** and **Max Value** are Godot's own, 0 and 100, is full at the most there can be of what it shows: Link's hearts, his magic, his wallet, or [what his bag holds](#how-many-link-can-carry).
 For what has no such most it is full at 100.
@@ -202,6 +233,7 @@ A value is named by what it is of, a colon, and what of it: `{actor:name}`, `{ac
 | `{actor:name}`, `{actor:file}` | Of whom a label is over |
 | `{actor:health}`, `{actor:maxHealth}` | Its health, and the most it can have, in the points a hit takes |
 | `{item:name}`, `{item:file}`, `{item:taken}`, `{item:left}`, `{item:total}` | Of [what a rule took](#what-was-taken-from-link), on the screen that shows it |
+| `{item:name}`, `{item:file}`, `{item:given}`, `{item:has}`, `{item:total}` | Of [what a rule gave](#what-was-given-to-link), on the screen that shows it |
 
 A name in braces that is none of these is shown as it is written, and the Inspector says so.
 Where no text stands around it, as in **Shown while** and **Bar shows**, a value has no braces: `actor:health`, `flag:Name`.
@@ -319,7 +351,7 @@ It turns once, and stays as the last key has it.
 Longshot turns none of a mod's own pictures, so Forge draws yours at each angle, all in one picture, and the mod shows one after the other.
 This is what follows from it:
 
-- What is in the node is not turned with it, and neither is anything that is no picture of yours, such as one of the game's icons or the picture of what was taken.
+- What is in the node is not turned with it, and neither is anything that is no picture of yours, such as one of the game's icons or the picture of what was taken or given.
 - It does not turn as the screen goes: only the topmost node moves in `exit`.
 - A fast turn of a large picture goes in steps you may see, since Longshot takes 4 MB for one picture: one of 120 by 80 px has about 30 of them for a full turn.
   Clear dots round a picture cost nothing, only how far what is seen goes from the middle.
@@ -352,7 +384,7 @@ To show one at some time only, open its eye and use **Shown while**.
 
 A rule shows a screen for some seconds or until another hides it, asks whether it is shown, and hears which button of a window or a page was pressed: [Blocks: your own screens](blocks-triggers-and-actions.md).
 When a rule for the menu shows a piece that is there in play alone, its card says so.
-Where a rule takes something from Link, **show it** opens [the screen for that](#what-was-taken-from-link).
+Where a rule takes something from Link, **show it** opens [the screen for that](#what-was-taken-from-link), and where it gives something the game does not show, [the one for that](#what-was-given-to-link).
 
 A window that asks for a fight, for example, is two rules:
 
@@ -376,6 +408,7 @@ screens.pressed.on((e) => { if (e.screen === "Ask" && e.button === "Yes") { /* T
 | `screens.hide(name)` | Hides one |
 | `screens.isShown(name)` | Whether it is there |
 | `screens.took(what, taken, left)` | Opens the screens that show [what was taken](#what-was-taken-from-link), as **show it** does: the item's name in the game, how many, and how many are left |
+| `screens.gave(what, given, has)` | The same for [what was given](#what-was-given-to-link): the item's name in the game, how many, and how many he has now. It is there when the mod has such a screen or a script calls it |
 | `screens.pressed.on(then)` | Calls you with the screen and the button each time one is pressed |
 
 ## Rename and delete
@@ -411,7 +444,7 @@ When a screen is deleted that a rule still names, Forge says so.
 
 It was built against nightly-1947.
 **Shows the button for** asks for `ui.buttonPrompt.gameIcon`; where a Longshot lacks it, the button is Longshot's own drawing.
-The mod asks the player only for what its screens use: `ui.hud`, `ui.window`, `ui.pausemenu`, `gfx.world` and `actors.read` for labels, `state.read` for what the game is doing and for values, `items.read` for how many Link has, `content.read` for [the names of things](#the-names-of-things), `camera.write` to hide [the game's whole HUD](#in-place-of-the-games-own) (`ui.hud` for a part of it), and `romfs.read` for [the game's numbers](#the-letters-of-its-numbers).
+The mod asks the player only for what its screens use: `ui.hud`, `ui.window`, `ui.pausemenu`, `gfx.world` and `actors.read` for labels, `state.read` for what the game is doing and for values, `items.read` for how many Link has, `content.read` for [the names of things](#the-names-of-things) and the icon of what was given, `camera.write` to hide [the game's whole HUD](#in-place-of-the-games-own) (`ui.hud` for a part of it), and `romfs.read` for [the game's numbers](#the-letters-of-its-numbers).
 
 ## What was checked
 
@@ -441,11 +474,17 @@ The mod asks the player only for what its screens use: `ui.hud`, `ui.window`, `u
   A balloon drawn by Godot was laid beside a picture of the real game's: the box, its tail and the letters are within two px of it.
   How far it is above a head was measured on that one picture.
 - **What was taken** (the same builder): rules that take rupees, items and items of the mod's own, one after another, more of the same, and what Link did not have.
+- **What was given** (2026-12-31, the builder of nightly-2083): rules that give a sword, a shield and a tunic that are put on, a key item, a bag, a song, two things at once, an item of the mod's own and what the game shows itself, also through a function's input, and a gift while an event goes on.
+  The test game was not asked for the game's own picture of each.
 - **The keys of a window** were read in Longshot's source; Enter and the mouse were used in the game, and a controller's A and B in the test game only.
 - **The names of things** (2026-12-29, the same builder): a label with an actor's name and health, a piece of the HUD with the map's, an item's and the shield's, and rules that write them.
 - **In place of the game's own** (the same): a piece of the HUD, a window and a label that hide the whole or a part, through play, a menu, a conversation, a load and the title screen, with a rule that hides the same.
   The test game tells only whether the whole HUD and the lock-on arrows are hidden; the other parts were accepted by Longshot's check, and no more.
-- **Not seen in the game, or not told of:** a screen that hides the game's HUD, the names of things, a picture that is turned and stays so, the 28 looks as they are made, the light round a chosen button as it is now, a window's foot with the keys, an `exit`, the pieces of the game's frames, the game's icons of the map, and a rule in Blocks that asks what the game is doing.
+- **What moves with Link** (2026-12-31, the builder of nightly-2083): a piece of the HUD over him as a child and grown up, as he goes and in another map, beside one that keeps its place, one that a rule shows for a second, and a window.
+  How tall he is was measured on his models, and how high the game's window is over him on two pictures of the game.
+- **A text beside the edge of what it is in** (the same): eight that grow to either side or both, in a container and by themselves, were measured where Longshot lays them out.
+- **Seen in the game** (the owner, 2026-12-31, nightly-2083, as a child): what was given, a sword, a tunic, a song and an item of the mod's own, with their whole names, over Link and moving with him, outside and in a house, beside the game's own window for 5 rupees.
+- **Not seen in the game, or not told of:** what moves with Link when he is grown up, a screen that hides the game's HUD, the names of things, a picture that is turned and stays so, the 28 looks as they are made, the light round a chosen button as it is now, a window's foot with the keys, an `exit`, the pieces of the game's frames, the game's icons of the map, and a rule in Blocks that asks what the game is doing.
 
 Code: `Forge.Project/OwnScreens.cs` (the list of screens, their names and what is wrong, in words), `ScreenValues.cs`, `GameDoing.cs` (what the game is doing), `GameHud.cs` (what of the game's HUD can be hidden), `GameIcons.cs` and `GameFonts.cs` (the icons and the letters in a project), `GameNumbers.cs` (the letters for numbers in a mod), `CarryLimits.cs` (how many Link can carry; `Forge.Import/Bntx/GameIconReader.cs` and `Fonts/GameFontReader.cs` read them), `TurnedPictures.cs` (pictures at all their angles in one), `ScreenScript.cs` (the script), `Blocks.Screens.cs` (its blocks); in `addons/ocarina_forge`, `ScreenReader.cs` (a scene, read), `ScreenInspector.cs`, `ScreenExamples.cs`, `ScreenTemplates.cs` (the looks of the game's own), `GameLook.cs` (their theme, with Forge's drawings in `ui/`), `StyleBoxLayers.cs` and `NewScreenDialog.cs`.
 Tests: `OwnScreensTests.cs`, `TurnedPicturesTests.cs`, `GameDoingTests.cs`, `GameHudTests.cs`, `GameIconsTests.cs`, `GameIconTests.cs`, `GameFontTests.cs`, `ScreenBlocksTests.cs` and `ScreenBlocksPanelTests.cs`, and `OwnScreenEditorTests.cs`, which makes each of the looks, and lays out, exports and renames screens, in a headless editor.

@@ -145,10 +145,10 @@ public static partial class Blocks
         "log" => $"log.info({Template(action.Text, row.When.Kind, flag, row)});",
         "set-flag" when action.Op is "add" or "sub" => FlagSumCode(action),
         "set-flag" => $"setFlag({NameCode(action.Name)}, {Number(action.Number)});",
-        "give-item" => $"giveItem({NameCode(action.Name)}, {Number(action.Number)});",
+        "give-item" => $"giveItem({NameCode(action.Name)}, {Number(action.Number)}{(ShowsGiven(action) ? ", true" : "")});",
         "take-item" => $"takeItem({NameCode(action.Name)}, {Number(action.Number)}{(ShowsTaken(action) ? ", true" : "")});",
         "equip" => action.Op == "off" ? $"takeOff({Quote(BlockValues.SlotOf("link:" + action.Text)!)});"
-            : $"{(action.Op == "give" ? "giveAndPutOn" : "putOn")}({Quote(BlockValues.SlotOf("link:" + action.Text)!)}, {NameCode(action.Name)});",
+            : $"{(action.Op == "give" ? "giveAndPutOn" : "putOn")}({Quote(BlockValues.SlotOf("link:" + action.Text)!)}, {NameCode(action.Name)}{(ShowsGiven(action) ? ", true" : "")});",
         "spawn" => action.Op is "alive" or "total"
             ? $"spawnAt({SpawnCode(action.Name)}, () => {PlaceCode(action.At ?? new BlockPlace())}, {slot}, {Number(action.Number)}, {(action.Op == "alive" ? "true" : "false")});"
             : $"spawnAt({SpawnCode(action.Name)}, () => {PlaceCode(action.At ?? new BlockPlace())});",
@@ -218,6 +218,7 @@ public static partial class Blocks
     {
         rules ??= [];
         project ??= BlockProject.None;
+        (rows, rules) = (WithoutTwice(rows, project), WithoutTwice(rules, project));
         var problems = AllProblems(rows, rules, project);
         var lines = new List<(int From, int To)?>(Enumerable.Repeat<(int, int)?>(null, rows.Count + rules.Count));
         var warnings = new List<string>();
@@ -262,6 +263,9 @@ public static partial class Blocks
         // What is taken and shown on a screen of the mod's own: an item, and rupees.
         bool showsItems = done.Any(row => row.Then.Any(action => action.Kind == "take-item" && ShowsTaken(action))),
             showsRupees = done.Any(row => row.Then.Any(action => action.Kind == "link" && ShowsTaken(action)));
+        // What is given and shown on one, where the game does not show it.
+        bool showsGifts = done.Any(row => row.Then.Any(action => action.Kind == "give-item" && ShowsGiven(action))),
+            showsWorn = done.Any(row => row.Then.Any(action => action.Kind == "equip" && ShowsGiven(action)));
         var equips = done.SelectMany(row => row.Then).Where(action => action.Kind == "equip").ToList();
         bool givesWorn = equips.Any(action => action.Op == "give"), putsOn = equips.Any(action => action.Op != "off"),
             takesOff = equips.Any(action => action.Op == "off");
@@ -434,20 +438,28 @@ public static partial class Blocks
         var countedGift = CountedGiftHelper(given, takes, project);
         bool countsTakes = showsItems || countedGift.Count > 0;
         help.AddRange(countedGift);
+        if (showsGifts || showsWorn) help.AddRange(GiftHelper(ran, project));
         if (gives)
             help.AddRange(
             [
-                "// The item waits in the mod's queue until the game can take it, and is shown over Link as one he picks up.",
-                "function giveItem(item: string, count: number) {",
+                showsGifts ? "// The item waits in the mod's queue until the game can take it. What has a number the game shows over Link as one he picks up."
+                    : "// The item waits in the mod's queue until the game can take it, and is shown over Link as one he picks up.",
+                $"function giveItem(item: string, count: number{(showsGifts ? ", show = false" : "")}) {{",
                 .. (live ? new[] { "  count = Math.min(Math.round(count), 999);", "  if (!(count >= 1)) return;" } : []),
                 .. (countedGift.Count > 0 ? new[] { "  if (countedMost(item) > 0) { giveCounted(item, count); return; }" } : []),
                 "  try {",
-                .. (ammunition.Count > 0 ? new[]
-                {
+                .. (ammunition.Count > 0 ?
+                [
                     "    if (!hasRoom(item)) return;",
                     "    const given = items.grant(item, { count, show: true });",
                     "    onTheWay[item] = (onTheWay[item] ?? 0) + count;",
                     "    given.catch((err) => log.warn(`Cannot give ${item}: ${err}`)).then(() => { onTheWay[item] -= count; });",
+                    .. (showsGifts ? new[] { "    if (show) given.then((result) => { if (result === \"given\") showGiven(item, count); }, () => {});" } : []),
+                ] : showsGifts ? new[]
+                {
+                    "    items.grant(item, { count, show: true })",
+                    "      .then((result) => { if (result === \"dropped\") log.warn(`The game cannot give ${item}.`); else if (show && result === \"given\") showGiven(item, count); })",
+                    "      .catch((err) => log.warn(`Cannot give ${item}: ${err}`));",
                 } : ["    items.grant(item, { count, show: true }).catch((err) => log.warn(`Cannot give ${item}: ${err}`));"]),
                 "  } catch (err) {",
                 "    log.warn(`Cannot give ${item}: ${err}`);",
@@ -508,9 +520,10 @@ public static partial class Blocks
         if (givesWorn)
             help.AddRange(
             [
-                "// Gives what Link lacks, to keep (shown over him as one he picks up), and puts it on once he has it. One on its way is not given twice.",
+                showsWorn ? "// Gives what Link lacks, to keep, and puts it on once he has it. One on its way is not given twice."
+                    : "// Gives what Link lacks, to keep (shown over him as one he picks up), and puts it on once he has it. One on its way is not given twice.",
                 "const coming: Record<string, boolean> = {};",
-                "function giveAndPutOn(slot: Slot, item: string) {",
+                $"function giveAndPutOn(slot: Slot, item: string{(showsWorn ? ", show = false" : "")}) {{",
                 "  inPlay(() => {",
                 "    if (coming[item]) return;",
                 "    try {",
@@ -519,7 +532,8 @@ public static partial class Blocks
                 "      if (has > 0) { putOn(slot, item); return; }",
                 "      coming[item] = true;",
                 "      items.grant(item, { show: true })",
-                "        .then((result) => { coming[item] = false; if (result === \"dropped\") log.warn(`The game cannot give ${item}.`); else putOn(slot, item); })",
+                showsWorn ? "        .then((result) => { coming[item] = false; if (result === \"dropped\") log.warn(`The game cannot give ${item}.`); else { if (show && result === \"given\") showGiven(item, 1); putOn(slot, item); } })"
+                    : "        .then((result) => { coming[item] = false; if (result === \"dropped\") log.warn(`The game cannot give ${item}.`); else putOn(slot, item); })",
                 "        .catch((err) => { coming[item] = false; log.warn(`Cannot give ${item}: ${err}`); });",
                 "    } catch (err) {",
                 "      coming[item] = false;",

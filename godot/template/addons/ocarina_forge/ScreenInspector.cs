@@ -42,7 +42,7 @@ internal partial class ScreenPanel : FieldsPanel
 [Tool]
 internal partial class ScreenSettings : FieldSettings
 {
-    const string Screen = "Screen", InGame = "In the game", Part = "A part of other screens", FromStart = "From the start", ByRule = "When a rule shows it", ByTaking = OwnScreens.ByTakingWords, NoButton = "None, it is a text";
+    const string Screen = "Screen", InGame = "In the game", Part = "A part of other screens", FromStart = "From the start", ByRule = "When a rule shows it", ByTaking = OwnScreens.ByTakingWords, ByGiving = OwnScreens.ByGivingWords, NoButton = "None, it is a text";
 
     Node? _node;
 
@@ -78,13 +78,15 @@ internal partial class ScreenSettings : FieldSettings
             [Part, .. OwnScreens.Kinds.Select(item => item.Words)], OwnScreens.Kinds.FirstOrDefault(item => item.Kind == kind).Words ?? Part,
             chosen => Keep("Change what a screen is", (ScreenMeta.Kind, Some(OwnScreens.Kinds.FirstOrDefault(item => item.Words == chosen).Kind)))));
         if (OwnScreens.NameOf(root.SceneFilePath) is null) fields.Add(Note(Screen, "name", $"The file's name is the screen's, and {OwnScreens.NameRule}. Rename the file in the FileSystem dock.", true));
-        bool taking = kind == OwnScreens.Hud && ScreenMeta.On(root, ScreenMeta.ByTaking);
+        var (taking, giving) = ForAThing(root, kind);
         if (kind is OwnScreens.Hud or OwnScreens.Label)
-            fields.Add(Choice(Screen, "shown", "Shown", "From the start of the game, or only from when a rule in Blocks shows it until one hides it. A piece of the HUD can also open by itself each time a rule takes something from Link and has \"show it\" ticked.",
-                kind == OwnScreens.Hud ? [FromStart, ByRule, ByTaking] : [FromStart, ByRule], taking ? ByTaking : ScreenMeta.On(root, ScreenMeta.ByRule) ? ByRule : FromStart,
-                chosen => Keep("Change when a screen is shown", (ScreenMeta.ByRule, chosen == ByRule ? true : null), (ScreenMeta.ByTaking, chosen == ByTaking ? true : null))));
-        if (taking)
+            fields.Add(Choice(Screen, "shown", "Shown", "From the start of the game, or only from when a rule in Blocks shows it until one hides it. A piece of the HUD can also open by itself each time a rule takes something from Link, or gives him something, and has \"show it\" ticked.",
+                kind == OwnScreens.Hud ? [FromStart, ByRule, ByTaking, ByGiving] : [FromStart, ByRule], taking ? ByTaking : giving ? ByGiving : ScreenMeta.On(root, ScreenMeta.ByRule) ? ByRule : FromStart,
+                chosen => Keep("Change when a screen is shown", (ScreenMeta.ByRule, chosen == ByRule ? true : null), (ScreenMeta.ByTaking, chosen == ByTaking ? true : null), (ScreenMeta.ByGiving, chosen == ByGiving ? true : null))));
+        if (taking || giving)
             fields.Add(Number(Screen, "stays", "Stays", "For how long it is there each time.", ScreenMeta.Stays, OwnScreens.UsualStay, $"0.5,{OwnScreens.LongestStay},0.1,suffix:s"));
+        if (kind == OwnScreens.Hud)
+            fields.Add(Flag(Screen, "overLink", "Moves with Link", "On, the middle of the scene is on the top of Link's head, and all of it goes where he goes, as the game's own window for what he picks up does. Off, it keeps its place on the screen.", ScreenMeta.OverLink));
         if (kind is OwnScreens.Hud or OwnScreens.Label)
         {
             fields.Add(There(root, kind));
@@ -156,13 +158,17 @@ internal partial class ScreenSettings : FieldSettings
         UndoRedo.CommitAction();
     }
 
+    /// <summary>Whether a screen opens by itself for what a rule takes, or for what it gives.</summary>
+    static (bool Taking, bool Giving) ForAThing(Node root, string? kind) => kind != OwnScreens.Hud ? default
+        : ScreenMeta.On(root, ScreenMeta.ByTaking) ? (true, false) : (false, ScreenMeta.On(root, ScreenMeta.ByGiving));
+
     // ---- any node ----
 
     void Node(List<InspectorField> fields, Node node, string? kind)
     {
         // (a part may be in any of them, with the values of each)
-        bool taking = kind == OwnScreens.Hud && ScreenInspector.RootOf(node) is { } root && ScreenMeta.On(root, ScreenMeta.ByTaking);
-        var has = kind switch { null => ScreenValues.Has.All, OwnScreens.Label => ScreenValues.Has.Actor, _ => taking ? ScreenValues.Has.Taken : ScreenValues.Has.None };
+        var (taking, giving) = ScreenInspector.RootOf(node) is { } root ? ForAThing(root, kind) : default;
+        var has = kind switch { null => ScreenValues.Has.All, OwnScreens.Label => ScreenValues.Has.Actor, _ => taking ? ScreenValues.Has.Taken : giving ? ScreenValues.Has.Given : ScreenValues.Has.None };
         if (node is Control control)
         {
             string name = ScreenReader.ClassOf(control);
@@ -184,10 +190,10 @@ internal partial class ScreenSettings : FieldSettings
                     fields.Add(Value("shows", "Bar shows", "The value of the game it is as full as: empty at its Min Value, full at its Max Value. So one of a row of hearts is from 2 to 3.", ScreenMeta.Shows, has, false));
                     break;
                 case TextureRect rect:
-                    if (kind is null || taking || ScreenMeta.On(rect, ScreenMeta.Taken))
-                        fields.Add(Flag(InGame, "taken", "Shows what was taken", "On, the game shows the picture of what the rule took in its place. The one you see here is only for you.", ScreenMeta.Taken));
+                    if (kind is null || taking || giving || ScreenMeta.On(rect, ScreenMeta.Taken))
+                        fields.Add(Flag(InGame, "taken", giving ? "Shows what was given" : "Shows what was taken", $"On, the game shows the picture of what the rule {(giving ? "gave" : kind is null ? "took or gave" : "took")} in its place. The one you see here is only for you.", ScreenMeta.Taken));
                     if (!ScreenMeta.On(rect, ScreenMeta.Taken)) fields.Add(Icon(rect));
-                    else if (kind is not null && !taking) fields.Add(Note(InGame, "nothing taken", $"Only a screen whose \"Shown\" is \"{ByTaking}\" knows what was taken, so this picture is not in the game.", true));
+                    else if (kind is not null && !taking && !giving) fields.Add(Note(InGame, "nothing taken", $"Only a screen whose \"Shown\" is \"{ByTaking}\" or \"{ByGiving}\" knows what that was, so this picture is not in the game.", true));
                     break;
                 case Godot.Label:
                     fields.Add(Value("shows", "Shows", "A value of the game in place of the text, which is then only what you see in Godot. A text with values in braces is taken too: x{item:Item_Bomb:count}.", ScreenMeta.Shows, has, false, true));

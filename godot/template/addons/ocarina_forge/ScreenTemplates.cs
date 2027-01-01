@@ -21,7 +21,8 @@ internal static class ScreenTemplates
     public static readonly IReadOnlyList<Template> All =
     [
         new(OwnScreens.Hud, "taken", "What was taken from Link", "It opens over Link when a rule takes rupees or an item: what it was, how many went and how many are left.", Taken, true),
-        new(OwnScreens.Hud, "found", "What Link found", $"The light, the item and how many he has of it, over Link. {ByARule}", Found, true),
+        new(OwnScreens.Hud, "given", "What was given to Link", "It opens over Link when a rule gives what the game does not show itself, such as a sword or a mask: its picture and its name.", Gift, true),
+        new(OwnScreens.Hud, "found", "What Link found", $"The item and how many he has of it, over Link. {ByARule}", Found, true),
         new(OwnScreens.Hud, "number", "A number with its picture", "Link's rupees on a plate at the right edge. Another value and picture make it a counter of your own.", Counter),
         new(OwnScreens.Hud, "hearts", "Hearts and magic", "Link's hearts and his magic, each heart there once he has it.", Hearts),
         new(OwnScreens.Hud, "item", "An item in play", "A square with an item, how many Link has, and the button it is on.", Item),
@@ -185,21 +186,21 @@ internal static class ScreenTemplates
     // ---- on the HUD ----
 
     /// <summary>The light behind an item, with its ring.</summary>
-    static Control Light(Node parent, float size, float bright = 0.85f)
+    static Control Light(Node parent, float size)
     {
         var light = In(parent, "Light", new Control { CustomMinimumSize = new Vector2(size, size), MouseFilter = Control.MouseFilterEnum.Ignore });
-        In(light, "Glow", Picture(GameLook.Drawing("light"), 0, 0, new Color(1, 0.98f, 0.88f, bright))).SetAnchorsPreset(Control.LayoutPreset.FullRect);
-        In(light, "Ring", Picture(GameLook.Drawing("ring"), 0, 0, new Color(new Color("ffd98a"), bright < 0.5f ? bright / 3 : 1))).SetAnchorsPreset(Control.LayoutPreset.FullRect);
+        In(light, "Glow", Picture(GameLook.Drawing("light"), 0, 0, new Color(1, 0.98f, 0.88f, 0.85f))).SetAnchorsPreset(Control.LayoutPreset.FullRect);
+        In(light, "Ring", Picture(GameLook.Drawing("ring"), 0, 0, new Color("ffd98a"))).SetAnchorsPreset(Control.LayoutPreset.FullRect);
         return light;
     }
 
-    /// <summary>What Link has just had or lost, as the game shows it: the item in a light, and at its corner how many he has now of how many he can carry.</summary>
-    static Control Over(string item, bool taken)
+    /// <summary>What Link has just had or lost, as the game shows it: the item over his head, and at its corner how many he has now of how many he can carry.</summary>
+    static Control Over(string item, bool taken, bool given = false)
     {
         var root = Whole();
-        // (over Link, who is a little below the middle of the screen)
-        var notice = At(In(root, "Notice", new Control { MouseFilter = Control.MouseFilterEnum.Ignore }), 0.5f, 0.5f, -5, -47, width: 112, height: 112);
-        Light(notice, 112, 0.35f).SetAnchorsPreset(Control.LayoutPreset.FullRect);
+        // (the middle is the top of his head; the game has the item 60 to 87 of 1080 px above that, which are two thirds as many here)
+        root.SetMeta(ScreenMeta.OverLink, true);
+        var notice = At(In(root, "Notice", new Control { MouseFilter = Control.MouseFilterEnum.Ignore }), 0.5f, 0.5f, -5, -50, width: 112, height: 112);
         var icon = At(In(notice, "Item", Icon(item, 60)), 0.5f, 0.5f, 0, 0, width: 60, height: 60);
         if (taken)
         {
@@ -207,8 +208,19 @@ internal static class ScreenTemplates
             root.SetMeta(ScreenMeta.ByTaking, true);
             At(In(notice, "Taken", Shown("-{item:taken}", "-5", GameLook.LessText)), 0.5f, 0.5f, 17, -14, 0);
         }
-        string has = taken ? "item:left" : GameValues.Count(item), most = taken ? "item:total" : GameValues.Total(item);
-        var counts = At(Row(notice, 2, "Counts"), 0.5f, 0.5f, 16, 17, 0);
+        string has = taken ? "item:left" : given ? "item:has" : GameValues.Count(item), most = taken || given ? "item:total" : GameValues.Total(item);
+        Control counts;
+        if (given)
+        {
+            icon.SetMeta(ScreenMeta.Taken, true);
+            root.SetMeta(ScreenMeta.ByGiving, true);
+            // (one sword has no number: its name is where the number would be, and above the number of what he has more of)
+            var words = At(Rows(notice, 0, "Words"), 0.5f, 0.5f, 17, 32, 0, 1);
+            In(words, "Name", Shown("item:name", "Kokiri Sword", GameLook.SectionTitle));
+            counts = Row(words, 2, "Counts");
+            counts.SetMeta(ScreenMeta.While, "item:has > 1");
+        }
+        else counts = At(Row(notice, 2, "Counts"), 0.5f, 0.5f, 16, 17, 0);
         In(counts, "Count", Shown(has, taken ? "45" : "12"));
         // (nothing limits how many he has of most things)
         var of = Row(counts, 2, "Of");
@@ -222,6 +234,8 @@ internal static class ScreenTemplates
     }
 
     static Control Taken() => Over("Obj_Rupee_Green", true);
+
+    static Control Gift() => Over("Weapon_Sword_Kokiri", false, true);
 
     static Control Found() => Over("Item_Bomb", false);
 

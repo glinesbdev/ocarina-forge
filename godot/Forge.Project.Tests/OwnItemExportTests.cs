@@ -126,6 +126,22 @@ public sealed class OwnItemExportTests : IDisposable
         Assert.Contains("name: \"Star Disc\"", lines[2]);
     }
 
+    /// <summary>The game's card of how an item is used has the name and the words of the game's own, so a copy shows none.</summary>
+    [Fact]
+    public void ACopyIsNotExplainedAsTheGamesOwn()
+    {
+        Make("MoonDisc", Disc);
+        Make("Glow", Light);
+        Make("Spark", Light, ("whenUsed", "yours"), ("carry", 9));
+        var lines = Module().Split('\n').Where(line => line.StartsWith("ownItem(", StringComparison.Ordinal)).ToDictionary(line => line.Split('"')[1]);
+        Assert.DoesNotContain(OwnItemFacter.Card, lines["MoonDisc"]);
+        Assert.Contains($"components: {{ PouchContent: {{ \"{OwnItemFacter.Card}\": false }} }}", lines["Glow"]);
+        Assert.Contains($"{OwnItemFacter.Card}: false", lines["Spark"]);
+        // What lies on the ground is a copy of an arrow the game explains.
+        var drops = new OwnItemDrops(_dump, Project, Mod, Usable());
+        Assert.Contains($"{OwnItemFacter.Card}: false", GroundPickups.Module([drops.Pickup(":MoonDisc")!]));
+    }
+
     [Fact]
     public void TwoThingsOfOneNameAreNotBothInTheMod()
     {
@@ -282,7 +298,7 @@ public sealed class OwnItemExportTests : IDisposable
         Assert.Equal([ShopExport.Permission], Export().Manifest.ForgePermissions);
         Make("MoonDisc", Disc);
         var both = Export();
-        Assert.Equal(["content.patch", "save.flags"], both.Manifest.ForgePermissions!.Order());
+        Assert.Equal(["content.patch", "items.read", "save.flags", "state.read", "state.write", "storage"], both.Manifest.ForgePermissions!.Order(StringComparer.Ordinal));
         Assert.Contains(both.Warnings, warning => warning.Contains("kept with the save"));
         Assert.DoesNotContain(both.Warnings, warning => warning.Contains("cannot use it"));
         Make("Pebbles", Seeds);

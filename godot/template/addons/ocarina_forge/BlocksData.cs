@@ -95,6 +95,9 @@ public partial class BlocksData : Node
     static string s_factsFor = "";
     DumpFolder? _dump;
 
+    /// <summary>Which items the game shows as Link gets them. Null until the lists are read, which reads its table too, and without a dump.</summary>
+    public GameGifts? Gifts => MapsReady && _dump is { } dump ? new GameGifts(dump, _project) : null;
+
     /// <summary>What each actor the lists offer has that a block can change (its life, attack...), read from the dump.</summary>
     public IReadOnlyDictionary<string, ActorFacts> Facts { get; private set; } = new Dictionary<string, ActorFacts>();
     public bool FactsReady { get; private set; }
@@ -223,6 +226,8 @@ public partial class BlocksData : Node
                 var packs = dump.Files("Pack/Actor", "*.pack*").ToList();
                 var items = Blocks.GameItemNames(packs)
                     .Select(item => (Name: item, Note: Blocks.ItemWords(item))).ToList();
+                // (kept once read, so that a card does not wait for it)
+                new GameGifts(dump).Shows("Item_Bomb");
                 var every = Blocks.GameActorNames(packs);
                 var actors = every.Where(name => Blocks.SpawnKind(name) is not null)
                     .Select(name => (Name: name, Note: Blocks.SpawnKind(name)!)).ToList();

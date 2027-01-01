@@ -227,7 +227,7 @@ public static class ModScripts
     [
         ("longshot/game", ["state.read"],
             [(@"\b(flags\.set|textShown)\b", "state.write"), (@"\bpause\s*\(", "camera.write")]),
-        ("longshot/player", ["state.read"], [(@"\bplayer\.(set|setPosition|setAge|provideStat)\b", "state.write")]),
+        ("longshot/player", ["state.read"], [(@"\bplayer\.(set|setPosition|setAge|provideStat)\b", "state.write"), (@"\bplayer\.(actor|target)\s*\(", "actors.read")]),
         ("longshot/world", ["state.read"], [(@"\b(travel|setState)\b", "state.write")]),
         ("longshot/rules", ["state.write"], []),
         ("longshot/actors", ["actors.read"],

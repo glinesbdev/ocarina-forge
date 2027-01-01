@@ -112,6 +112,8 @@ public static class GameValues
         "  let name: string | null = null;",
         "  try {",
         "    if (kind === \"map\") name = await texts.mapName(file);",
+        "    // (a mod's copy of an item has a name of its own, and its files still name what it is a copy of)",
+        "    else if (/^:|_M[0-9a-f]{8}_/.test(file)) name = await texts.actorName(file) ?? (await texts.item(file))?.name ?? null;",
         "    else name = (kind === \"item\" ? (await texts.item(file))?.name : null) ?? await texts.actorName(file);",
         "  } catch { /* (its own name, then) */ }",
         "  shownNames.set(`${kind} ${file}`, name || (file === \"Player\" ? \"Link\" : file));",

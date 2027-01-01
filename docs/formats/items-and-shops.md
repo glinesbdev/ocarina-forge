@@ -38,6 +38,15 @@ What is counted names its bag there too, `SmallBagActor`, and the bag's row says
 That number is the game's own item's too, so a copy with the same value shows in Quick Select Items but cannot be used: with no Bombs of the game's, Link takes out a copy of `Item_Bomb` and puts it away at once (seen 2026-12-27).
 A copy of `Item_Boomerang`, which has no number, works.
 
+### What the game shows as Link gets it
+
+The pickup window over Link, which Longshot asks for with `show: true`, is only for what is counted.
+It takes the row of the item in `RSDB/PouchActorInfo`, or, where that has a `BundleActor`, the row of the actor it names, and shows nothing unless `PouchStockable` is true.
+It shows nothing either where `PouchSpecialDeal` is `SmallKey`, `HeartContainer`, `HeartPiece` or `TokenGold`: the game counts those in ways of its own.
+Of the 395 rows of the game, 71 are shown: rupees, ammunition and its bundles, magic beans, and the seeds of the Business Scrubs.
+A dungeon's item has the row of its first three words, `Item_Dungeon_SmallKey` for `Item_Dungeon_SmallKey_FireTemple`.
+To set `PouchStockable` on a sword is no way to have it shown: it says that Link can have several of it.
+
 **Its texts** are in `ActorMsg/PouchContent.msbt`: `<name>_Name`, `_Caption`, `_GetMessage` and `_GetCaption`.
 The name is the `ActorName` of its row in `RSDB/ActorInfo`, which is not always the actor: goods and chests' contents have that of what is in them.
 Longshot's notes say that the box around a thing Link gets waits for ever for a text no file has, so an item of a mod always has all four.
@@ -46,6 +55,33 @@ Longshot's notes say that the box around a thing Link gets waits for ever for a 
 
 **In the save** an item is kept by its name, in lists made as the game starts.
 A mod's item needs a place in them, which Longshot adds (`content.patch.flagItem`).
+
+### The card that explains it
+
+At the lower left the game can show a card with an item's name, a line on what it does, and its button.
+The cards are a list, `Game/UI/ActionGuideTutorialSetTable/ActionGuideTable` in the boot pack, with their buttons, and their words are in `LayoutMsg/ActionGuide_00.msbt` as `Guide_Boomerang_00` and `Msg_Boomerang`.
+The game shows them in two places.
+
+- **As something comes to the button.**
+  The game takes the value the button has for it, `AssignableItem` of its row in `RSDB/PouchActorInfo`, and asks for the card of the same name, once in a save.
+  It does so at the moment it changes the button: as Link chooses the item, and also as he gets it, while the chest's event still runs.
+  The card itself comes once he can move again.
+  Where the button has that value already, nothing changes and nothing is asked, as with the boomerang while a disc made from it is on the button.
+  As the item page of the + menu closes, it asks again for what is on the button.
+  22 of the values have one: `AlarmCucco`, `Bomb`, `Bombchu`, `Boomerang`, `Bow`, `DekuNut`, `DekuStick`, `DinFire`, `FaroreWind`, `FireArrow`, `FishingRod`, `Hammer`, `Hookshot`, `IceArrow`, `LightArrow`, `Longshot`, `MagicBean`, `NayruLove`, `ScrubBusinessSeed`, `SheikahWarp`, `SlingShot` and `ZeldaLetter`.
+  All bottles have the card `Bottle`.
+  Nothing of the item's own file is asked, so a copy has the card of the one it is made from, with that one's name (seen in the game 2026-12-31, also with the switch below off).
+- **As Link gets it**, from the event `ActionGuide`.
+  Whether it does is `IsOpenActionGuide` in the item's `PouchContentParam`, with a card named by `ActionGuideType` there, a hash of its name, which the row in `RSDB/PouchActorInfo` has in plain letters.
+  That event has only the cards of the + menu and its shortcuts, not that of the boomerang.
+
+Which cards were shown is in the save: `ActionGuide_IsEnd.<card>`, a plain switch of `GameData/GameDataList`, which a mod can write in play (`flags.set`).
+Forge turns `IsOpenActionGuide` off in a copy and in the pickup that gives it, and adds a script that sets the switch of the button's card until Link has the game's own item.
+It does so from the start of a save, since no mod can write the switch while an event runs: set once the mod's item had come out of a chest, it was too late, and the card came all the same (seen in the game 2026-12-31).
+Once he has the game's own, the script turns the switch back, and the game explains that one the next time it asks.
+The + menu's list of what the game explained has none of these cards, so a switch set early does not show there.
+Seen in the game 2026-12-31 (nightly-2083, a new save file): a disc made from the boomerang came without a card, from a window of the mod's and out of a chest, and the boomerang's own card came as soon as the + menu had been opened and closed.
+(How the game does all this was read in its program and its events; that choosing the item for the button asks as well is known from there alone.)
 
 ### A number of its own
 

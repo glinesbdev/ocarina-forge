@@ -28,8 +28,10 @@ static class SyntheticItems
 
         Item(Disc, new() { ["PouchActor"] = Work(Disc) });
         Item(Seeds, new() { ["SmallBagActor"] = Work(Bag) });
-        foreach (string item in new[] { Stone, Bag, Bottle, Shield, Arrow, Light }) Item(item, []);
-        foreach (string actor in new[] { GroundPickups.Template, Chest, "Obj_Pot_Zz", Masks }) Pack(actor, [], []);
+        foreach (string item in new[] { Stone, Bag, Bottle, Shield, Arrow }) Item(item, []);
+        // (the game tells how these are used)
+        foreach (string item in new[] { Light, GroundPickups.Template }) Item(item, new() { [OwnItemFacter.Card] = true });
+        foreach (string actor in new[] { Chest, "Obj_Pot_Zz", Masks }) Pack(actor, [], []);
         foreach (string offer in new[] { ShopExport.Template, Nuts, Dear })
             Pack(offer, new()
             {
@@ -54,7 +56,7 @@ static class SyntheticItems
 
         Rows("ActorInfo", [.. new[] { Disc, Seeds, Stone, Bag, Bottle, Shield, Arrow, Light, GroundPickups.Template, Chest, "Obj_Pot_Zz", ShopExport.Template, Nuts, Dear, Keeper, Early, Masks }
             .Select(actor => (actor, new Dictionary<string, object?> { ["ActorName"] = actor == Nuts ? "Item_Zz_Nuts" : actor, ["ModelProjectName"] = "Thing", ["FmdbName"] = "Thing" }))]);
-        Rows("PouchActorInfo", (Disc, new() { ["PouchTabCategory"] = "Item" }), (Seeds, new() { ["PouchTabCategory"] = "Item", ["BuyingPrice"] = 7, ["SellingPrice"] = 2, ["PouchStockable"] = true }), (Stone, new() { ["PouchStockable"] = true }),
+        Rows("PouchActorInfo", (Disc, new() { ["PouchTabCategory"] = "Item", ["AssignableItem"] = "Boomerang" }), (Seeds, new() { ["PouchTabCategory"] = "Item", ["BuyingPrice"] = 7, ["SellingPrice"] = 2, ["PouchStockable"] = true }), (Stone, new() { ["PouchStockable"] = true }),
             (Bag, new() { ["AfterExpansionMaxNum"] = 20 }), (Bottle, new() { ["AssignableItem"] = "BottleZz" }), (Shield, []), (Arrow, new() { ["AssignableItem"] = "ZzArrow" }), (Light, new() { ["AssignableItem"] = "ZzLight" }), (GroundPickups.Template, []),
             (ShopExport.Template, new() { ["BuyingPrice"] = 15 }), (Nuts, new() { ["BuyingPrice"] = 10 }), (Dear, new() { ["BuyingPrice"] = 80 }));
         Put(OwnItemFacter.Squares, BymlWriter.Dump(new Dictionary<string, object?>

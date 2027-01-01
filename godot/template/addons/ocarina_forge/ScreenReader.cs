@@ -7,8 +7,8 @@ namespace OcarinaForge.Generated;
 /// <summary>The metadata a screen's settings are kept in, on the nodes of its scene. (Godot's own Inspector leaves out names that begin with an underscore.)</summary>
 internal static class ScreenMeta
 {
-    public const string Kind = "_screen", ByRule = "_screen_by_rule", ByTaking = "_screen_by_taking", Stays = "_screen_stays", There = "_screen_there", Hides = "_screen_hides", WithoutHud = "_screen_without_hud", Tab = "_screen_tab", After = "_screen_after",
-        Over = OwnScreens.OverMeta, Above = "_screen_above", Within = "_screen_within", Through = "_screen_through", Stands = "_screen_stands";
+    public const string Kind = "_screen", ByRule = "_screen_by_rule", ByTaking = "_screen_by_taking", ByGiving = "_screen_by_giving", Stays = "_screen_stays", There = "_screen_there", Hides = "_screen_hides", WithoutHud = "_screen_without_hud", Tab = "_screen_tab", After = "_screen_after",
+        Over = OwnScreens.OverMeta, Above = "_screen_above", Within = "_screen_within", Through = "_screen_through", Stands = "_screen_stands", OverLink = "_screen_over_link";
 
     public const string While = "_screen_while", Unless = "_screen_unless", Shows = "_screen_shows", Item = "_screen_item", Closes = "_screen_closes", Button = "_screen_button", Taken = "_screen_taken";
 
@@ -105,14 +105,14 @@ internal static class ScreenReader
         var made = Made(control, root, motions);
         List<string> still = [.. Players(root).SelectMany(player => OfPlayer(player, root)).Select(said => $"its animation {said}")];
         if (still.Count > 0) made = made with { LeftOut = [.. made.LeftOut ?? [], .. still] };
-        bool taking = kind == OwnScreens.Hud && ScreenMeta.On(root, ScreenMeta.ByTaking);
-        return new OwnScreen(scene, kind, made, taking || ScreenMeta.On(root, ScreenMeta.ByRule),
+        bool taking = kind == OwnScreens.Hud && ScreenMeta.On(root, ScreenMeta.ByTaking), giving = kind == OwnScreens.Hud && !taking && ScreenMeta.On(root, ScreenMeta.ByGiving);
+        return new OwnScreen(scene, kind, made, taking || giving || ScreenMeta.On(root, ScreenMeta.ByRule),
             kind is OwnScreens.Hud or OwnScreens.Label && ScreenMeta.ThereIn(root) is var there and not 1 ? GameDoing.From(there) : null,
             ScreenMeta.Text(root, ScreenMeta.Tab), ScreenMeta.Text(root, ScreenMeta.After) is { Length: > 0 } after ? after : "items", ScreenMeta.Text(root, ScreenMeta.Over),
             ScreenMeta.Number(root, ScreenMeta.Above, OwnScreens.UsualHeight), ScreenMeta.Number(root, ScreenMeta.Within, 20), ScreenMeta.On(root, ScreenMeta.Through),
             taking, ScreenMeta.Number(root, ScreenMeta.Stays, OwnScreens.UsualStay),
             kind != OwnScreens.Page && ScreenMeta.HidesIn(root) is var hidden and not 0 ? GameHud.From(hidden) : null,
-            kind == OwnScreens.Label && ScreenMeta.Text(root, ScreenMeta.Stands) is { Length: > 0 } end ? end : null);
+            kind == OwnScreens.Label && ScreenMeta.Text(root, ScreenMeta.Stands) is { Length: > 0 } end ? end : null, giving, kind == OwnScreens.Hud && ScreenMeta.On(root, ScreenMeta.OverLink));
     }
 
     /// <summary>
@@ -242,7 +242,8 @@ internal static class ScreenReader
         // (what is between two lines is above none that is alone)
         if (label.GetLineCount() > 1) height += settings?.LineSpacing ?? label.GetThemeConstant("line_spacing");
         return new ScreenText(SaidBy(label) is { } value ? value : label.Uppercase ? Capitals(label.Text) : label.Text, size, height, Colour(settings?.FontColor ?? label.GetThemeColor("font_color")),
-            (int)label.HorizontalAlignment, (int)label.VerticalAlignment, label.AutowrapMode != TextServer.AutowrapMode.Off, Math.Max(label.MaxLinesVisible, 0), WeightOf(settings?.Font ?? label.GetThemeFont("font")), NumbersOf(settings?.Font ?? label.GetThemeFont("font")));
+            (int)label.HorizontalAlignment, (int)label.VerticalAlignment, label.AutowrapMode != TextServer.AutowrapMode.Off, Math.Max(label.MaxLinesVisible, 0), WeightOf(settings?.Font ?? label.GetThemeFont("font")), NumbersOf(settings?.Font ?? label.GetThemeFont("font")),
+            label.ClipText || label.TextOverrunBehavior != TextServer.OverrunBehavior.NoTrimming);
     }
 
     /// <summary>A text in capitals, but for the names of values in it.</summary>
@@ -269,7 +270,8 @@ internal static class ScreenReader
         return node with
         {
             Look = button.Flat ? new ScreenLook(Padding: normal?.Padding) : normal, Looks = looks, Inks = inks, Closes = ScreenMeta.On(button, ScreenMeta.Closes), Disabled = button.Disabled,
-            Text = new ScreenText(button.Text, size, Height(button, size), Colour(button.GetThemeColor("font_color")), (int)button.Alignment, 1, Weight: WeightOf(button.GetThemeFont("font"))),
+            Text = new ScreenText(button.Text, size, Height(button, size), Colour(button.GetThemeColor("font_color")), (int)button.Alignment, 1, Weight: WeightOf(button.GetThemeFont("font")),
+                Clips: button.ClipText || button.TextOverrunBehavior != TextServer.OverrunBehavior.NoTrimming),
         };
     }
 

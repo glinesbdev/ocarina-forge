@@ -14,9 +14,11 @@ namespace OcarinaForge.Project;
 /// <param name="OwnSquare">Whether a copy can have a square to itself: only the items Link uses can.</param>
 /// <param name="UsedUp">Using it takes one away. The game finds what to take out by the button, which knows only its own item, so a copy cannot be used until the author says what happens (<see cref="OwnItemUse"/>).</param>
 /// <param name="GivesItself">Its file says by name what Link gets, so a copy has to say its own.</param>
+/// <param name="Explained">Its file has the game explain something as Link gets it (<see cref="OwnItemFacter.Card"/>).</param>
+/// <param name="Button">The value the button has for it, which a copy has too, or empty for one he does not use. The game explains by it what comes to the button (<see cref="OwnItemCards"/>).</param>
 /// <param name="Seen">A copy of it was seen in the game.</param>
 public sealed record OwnItemFacts(string From, string? Problem, string Name, string Description, string GetMessage, int BuyPrice, int SellPrice,
-    int? Carry, string CarriedIn, bool OwnSquare, bool UsedUp, bool GivesItself, bool Seen)
+    int? Carry, string CarriedIn, bool OwnSquare, bool UsedUp, bool GivesItself, bool Explained, string Button, bool Seen)
 {
     /// <summary>What to say of an item that cannot be used as it is, or null for one that can.</summary>
     public string? CannotBeUsed => !UsedUp ? null
@@ -62,7 +64,7 @@ public static class OwnItemFacter
 
     static OwnItemFacts ReadNow(DumpFolder dump, string from)
     {
-        OwnItemFacts None(string why) => new(from, why, NameOf(dump, from), Text(dump, from, "Caption"), Text(dump, from, "GetMessage"), 0, 0, null, "", false, false, false, false);
+        OwnItemFacts None(string why) => new(from, why, NameOf(dump, from), Text(dump, from, "Caption"), Text(dump, from, "GetMessage"), 0, 0, null, "", false, false, false, false, "", false);
         if (!ActorLooks.ValidName(from) || GroundPickups.Pack(dump, from) is not { } files) return None($"the game has no item {from}");
         if (ActorLooks.Row(dump, "PouchActorInfo", from) is not { } row) return None($"{from} is not one of the things Link's bag knows");
         string kind = row.GetValueOrDefault("AssignableItem") as string ?? "";
@@ -76,14 +78,27 @@ public static class OwnItemFacter
         if (row.GetValueOrDefault("PouchSpecialDeal") is string deal and not ("" or "None"))
             return None($"the game counts {from} for its story, and a copy would not be counted");
 
-        var content = ActorBehaviour.Components(files, from).GetValueOrDefault("PouchContentRef") is { } reference ? ActorFacter.Load(files, dump, reference) : null;
+        var content = Content(dump, files, from);
         int carry = Whole(row.GetValueOrDefault("AfterExpansionMaxNum"));
         string bag = content?.GetValueOrDefault("SmallBagActor") is string small ? Path.GetFileName(small).Split('.')[0] : "";
         return new OwnItemFacts(from, null, NameOf(dump, from), Text(dump, from, "Caption"), Text(dump, from, "GetMessage"),
             Whole(row.GetValueOrDefault("BuyingPrice")), Whole(row.GetValueOrDefault("SellingPrice")), carry > 0 ? carry : null, bag, list == Used,
             list == Used && row.GetValueOrDefault("PouchStockable") is true,
-            content?.GetValueOrDefault("PouchActor") is string { Length: > 0 }, SeenCopied.Contains(from));
+            content?.GetValueOrDefault("PouchActor") is string { Length: > 0 }, content?.GetValueOrDefault(Card) is true, kind, SeenCopied.Contains(from));
     }
+
+    /// <summary>
+    /// What an item's file says when the game may explain something as Link gets it, on a card at the lower left. The cards are the
+    /// game's own, with its words (<c>LayoutMsg/ActionGuide_00.msbt</c>), so a copy says no. The card that comes with the item on the
+    /// button is another matter (<see cref="OwnItemCards"/>).
+    /// </summary>
+    public const string Card = "IsOpenActionGuide";
+
+    /// <summary>The game explains this thing on a card (<see cref="Card"/>).</summary>
+    internal static bool Explains(DumpFolder dump, string actor) => GroundPickups.Pack(dump, actor) is { } files && Content(dump, files, actor)?.GetValueOrDefault(Card) is true;
+
+    static Dictionary<string, object?>? Content(DumpFolder dump, SarcArchive files, string actor) =>
+        ActorBehaviour.Components(files, actor).GetValueOrDefault("PouchContentRef") is { } reference ? ActorFacter.Load(files, dump, reference) : null;
 
     /// <summary>What of Link's a thing is by its name in the bag, or null for one he only has.</summary>
     static string? Worn(string item, string? kept)
@@ -107,6 +122,10 @@ public static class OwnItemFacter
 
     /// <summary>The game's items that Link can have in his hand from the bag.</summary>
     public static IReadOnlyList<string> Held(DumpFolder dump) => [.. Lists(dump).Where(entry => entry.List == Used).Select(entry => entry.Actor).Distinct()];
+
+    /// <summary>The game's items for which the button has a value.</summary>
+    internal static IReadOnlyList<string> OnButton(DumpFolder dump, string value) =>
+        [.. Held(dump).Where(item => ActorLooks.Row(dump, "PouchActorInfo", item)?.GetValueOrDefault("AssignableItem") as string == value)];
 
     /// <summary>The game's items whose square a copy of one can be in too: those of the same page of the bag whose square shows a mod's item.</summary>
     public static IReadOnlyList<string> SquaresFor(DumpFolder dump, string from) => Read(dump, from) is { Problem: null } facts

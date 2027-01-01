@@ -456,7 +456,10 @@ public static class ActorLooks
     static readonly Dictionary<(string Dump, string Table), Dictionary<string, Dictionary<string, object?>>> Tables = [];
 
     /// <summary>The actor's row of an RSDB table (<c>ActorInfo</c>, <c>GameActorInfo</c>), or null; tables kept for the session.</summary>
-    internal static Dictionary<string, object?>? Row(DumpFolder dump, string table, string actor)
+    internal static Dictionary<string, object?>? Row(DumpFolder dump, string table, string actor) => Rows(dump, table).GetValueOrDefault(actor);
+
+    /// <summary>All the rows of one, by their actors.</summary>
+    internal static IReadOnlyDictionary<string, Dictionary<string, object?>> Rows(DumpFolder dump, string table)
     {
         Dictionary<string, Dictionary<string, object?>>? rows;
         lock (Tables) Tables.TryGetValue((dump.Root, table), out rows);
@@ -469,7 +472,7 @@ public static class ActorLooks
                     if (row.GetValueOrDefault("__RowId") is string id) rows[id] = row;
             lock (Tables) Tables[(dump.Root, table)] = rows;
         }
-        return rows.GetValueOrDefault(actor);
+        return rows;
     }
 
     static readonly Dictionary<(string Dump, string Model), (string Path, HashSet<string> Bones, List<string> Textures)?> Skeletons = [];

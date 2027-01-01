@@ -77,6 +77,8 @@ public sealed class ModScriptsTests : IDisposable
             ModScripts.Detect("import { flags } from 'longshot/game';\nflags.set(\"A\", 1);"));
         Assert.Equal(["actors.read", "actors.spawn"],
             ModScripts.Detect("import { spawn } from \"longshot/actors\";\nspawn({});"));
+        Assert.Contains("actors.read", ModScripts.Detect("import player from \"longshot/player\";\nplayer.actor()?.key;"));
+        Assert.DoesNotContain("actors.read", ModScripts.Detect("import player from \"longshot/player\";\nplayer.state();"));
         Assert.Equal(["state.write"], ModScripts.Detect("import { damageTaken } from \"longshot/rules\";"));
 
         // The camera's setPosition is not an actor's, by whatever name the camera is held.

@@ -59,11 +59,14 @@ public sealed class OwnItemDrops(DumpFolder dump, string projectDir, string modI
         if (row is not null)
             foreach (var (key, value) in counted?.Row ?? []) row[key] = value;
         bool bundle = counted?.Row.ContainsKey("BundleActor") == true;
+        var content = new SortedDictionary<string, object>(counted?.Content ?? [], StringComparer.Ordinal);
+        // (it would explain the arrow it is a copy of)
+        if (OwnItemFacter.Explains(dump, GroundPickups.Template)) content[OwnItemFacter.Card] = false;
         return new GroundPickup(named, copy, copy[(copy.LastIndexOf('_') + 1)..], GroundPickups.Donor(dump, template, own.From, pack, GroundPickups.NameRef),
             GroundPickups.Donor(dump, template, own.From, pack, GroundPickups.TableRef), GroundPickups.Donor(dump, template, own.From, pack, GroundPickups.AnimationRef),
             gives, row, model ?? own.From, Again: counted is { } said ? said.Content.Count > 0 : facts.CarriedIn.Length > 0)
         {
-            Content = counted?.Content.Count > 0 ? counted.Value.Content : null,
+            Content = content.Count > 0 ? content : null,
             // (what gives several is a thing of its own to the game, and has to say its name itself)
             Says = bundle ? (OwnItemEdits.NameOf(own), edits.GetMessage) : null,
         };

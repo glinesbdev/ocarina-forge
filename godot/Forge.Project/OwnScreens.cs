@@ -38,7 +38,8 @@ public sealed record ScreenFrame(ScreenPicture Picture, float[] Margins, float[]
 /// <param name="Lines">How many of its lines are seen, or 0 for all.</param>
 /// <param name="Weight">Which of the game's faces it has (<see cref="GameFonts"/>), or 0 when the author chose none.</param>
 /// <param name="Numbers">Which of the game's two for numbers it has (<see cref="GameFonts.Numbers"/>), or null.</param>
-public sealed record ScreenText(string Text, float Size, float LineHeight, string Color, int AlignX = 0, int AlignY = 0, bool Wraps = false, int Lines = 0, int Weight = 0, string? Numbers = null);
+/// <param name="Clips">It is no wider than the author made it, and is cut there.</param>
+public sealed record ScreenText(string Text, float Size, float LineHeight, string Color, int AlignX = 0, int AlignY = 0, bool Wraps = false, int Lines = 0, int Weight = 0, string? Numbers = null, bool Clips = false);
 
 /// <summary>What a TextureRect shows.</summary>
 /// <param name="Path">The picture's file, or the scene and the node (<c>res://ui/A.tscn::Icon</c>) for one that is in no file.</param>
@@ -46,7 +47,7 @@ public sealed record ScreenText(string Text, float Size, float LineHeight, strin
 /// <param name="Item">The game's icon of this item instead, by its name (<c>Item_Bomb</c>).</param>
 /// <param name="MapIcon">Another of the game's icons (<see cref="GameIcons"/>) instead, by the name Longshot has for it.</param>
 /// <param name="Piece">A piece of the game's frames instead, by its name.</param>
-/// <param name="Taken">The picture of what a rule took from Link instead (<see cref="OwnScreen.ByTaking"/>).</param>
+/// <param name="Taken">The picture of what a rule took from Link or gave to him instead (<see cref="OwnScreen.ByTaking"/>, <see cref="OwnScreen.ByGiving"/>).</param>
 public sealed record ScreenPicture(string Path = "", float Width = 0, float Height = 0, int Mode = 0, string? Item = null, string? MapIcon = null, string? Piece = null, bool Taken = false)
 {
     /// <summary>It is one of the game's icons, which the mod names and has no file of.</summary>
@@ -176,11 +177,13 @@ public sealed record ScreenNode
 /// <param name="Above">How far above the actor's feet, in metres, and from how far it is seen.</param>
 /// <param name="Through">A label that is seen through what is in front of it.</param>
 /// <param name="ByTaking">A HUD piece that opens by itself each time a rule takes something from Link and says to show it.</param>
+/// <param name="ByGiving">One that opens by itself each time a rule gives him something the game does not show, and says to show it.</param>
 /// <param name="Stays">For how many seconds it is there then.</param>
 /// <param name="Hides">What it hides of the game's own HUD while it is there: the names of <see cref="GameHud"/>'s parts.</param>
 /// <param name="Stands">Which end of a label is over the actor (<see cref="OwnScreens.Ends"/>), or null for its middle.</param>
+/// <param name="OverLink">A HUD piece that moves with Link: the middle of its scene is on the top of his head.</param>
 public sealed record OwnScreen(string Scene, string Kind, ScreenNode Root, bool ByRule = false, List<string>? There = null, string Tab = "", string After = "items",
-    string Over = "", double Above = OwnScreens.UsualHeight, double Within = 20, bool Through = false, bool ByTaking = false, double Stays = OwnScreens.UsualStay, List<string>? Hides = null, string? Stands = null)
+    string Over = "", double Above = OwnScreens.UsualHeight, double Within = 20, bool Through = false, bool ByTaking = false, double Stays = OwnScreens.UsualStay, List<string>? Hides = null, string? Stands = null, bool ByGiving = false, bool OverLink = false)
 {
     [JsonIgnore] public string Name => OwnScreens.NameOf(Scene) ?? Scene;
 
@@ -192,7 +195,10 @@ public sealed record OwnScreen(string Scene, string Kind, ScreenNode Root, bool 
     [JsonIgnore] public IReadOnlyList<string> InPlaceOf => Kind == OwnScreens.Page ? [] : [.. GameHud.All.Select(part => part.Name).Where(part => Hides?.Contains(part) == true)];
 
     /// <summary>The values it has that others have not.</summary>
-    [JsonIgnore] public ScreenValues.Has Has => Kind == OwnScreens.Label ? ScreenValues.Has.Actor : ByTaking ? ScreenValues.Has.Taken : ScreenValues.Has.None;
+    [JsonIgnore] public ScreenValues.Has Has => Kind == OwnScreens.Label ? ScreenValues.Has.Actor : ByTaking ? ScreenValues.Has.Taken : ByGiving ? ScreenValues.Has.Given : ScreenValues.Has.None;
+
+    /// <summary>It opens by itself for a thing, which it has the picture and the name of.</summary>
+    [JsonIgnore] public bool ForAThing => ByTaking || ByGiving;
 }
 
 /// <summary>
@@ -231,13 +237,19 @@ public static class OwnScreens
     /// <summary>How far above its actor's feet a label is, in metres, when its author says nothing.</summary>
     public const double UsualHeight = 1.8;
 
+    /// <summary>How tall Link is with his cap, in metres, as his two models are.</summary>
+    public const double ChildLink = 1.2, AdultLink = 1.7;
+
     /// <summary>How many HUD pieces a mod can have on the screen at once, and labels in the world.</summary>
     public const int MostHud = 8, MostLabels = 64;
 
     /// <summary>When a screen that shows what was taken is there, as its "Shown" says it.</summary>
     public const string ByTakingWords = "When a rule takes something";
 
-    /// <summary>For how many seconds a screen that shows what was taken is there, when its author says nothing, and at most.</summary>
+    /// <summary>The same of a screen that shows what was given.</summary>
+    public const string ByGivingWords = "When a rule gives something";
+
+    /// <summary>For how many seconds a screen that shows what was taken or given is there, when its author says nothing, and at most.</summary>
     public const double UsualStay = 2.5, LongestStay = 60;
 
     /// <summary>The most bytes Longshot takes for what a tab says.</summary>
@@ -571,10 +583,18 @@ public static class OwnScreens
         return $"{Pictures}/{(safe.Length == 0 ? "picture" : safe.Length > 40 ? safe[..40] : safe)}-{Blocks.Hash(drawn.Length == 0 ? picture : $"{picture} {drawn}")[..8].ToLowerInvariant()}.png";
     }
 
-    // ---- what a rule takes from Link ----
+    // ---- what a rule takes from Link, and gives to him ----
 
-    /// <summary>Whether a screen has the picture of what was taken.</summary>
-    public static bool PicturesTaken(OwnScreen screen) => screen.ByTaking && All(screen.Root).Any(node => node.Picture is { Taken: true });
+    /// <summary>Whether a script of the project's other than the screens' own calls <c>screens.gave</c>. One that is not there would stop it.</summary>
+    public static bool AsksGave(string projectDir)
+    {
+        string folder = ModScripts.Path(projectDir);
+        return Directory.Exists(folder) && Directory.EnumerateFiles(folder, "*.ts*", SearchOption.AllDirectories)
+            .Any(file => System.IO.Path.GetFileName(file) != Generated && File.ReadAllText(file).Contains("screens.gave(", StringComparison.Ordinal));
+    }
+
+    /// <summary>Whether a screen has the picture of what was taken or given.</summary>
+    public static bool PicturesTaken(OwnScreen screen) => screen.ForAThing && All(screen.Root).Any(node => node.Picture is { Taken: true });
 
     /// <summary>What shows each of the project's own items: the game's item it is made from, and whether it has an icon of its own.</summary>
     public static Dictionary<string, (string From, bool Icon)> ItemFaces(string projectDir) =>
@@ -583,7 +603,7 @@ public static class OwnScreens
     /// <summary>An own item's icon in the mod, as a screen shows it.</summary>
     public static string ItemPicture(string id) => $"{Pictures}/item-{id}.png";
 
-    /// <summary>The icons of the project's own items for the screens that show what was taken: no larger than one needs them.</summary>
+    /// <summary>The icons of the project's own items for the screens that show what was taken or given: no larger than one needs them.</summary>
     public static List<(string Path, byte[] Data)> ItemPictures(string projectDir, IEnumerable<OwnScreen> screens)
     {
         const int side = 256;

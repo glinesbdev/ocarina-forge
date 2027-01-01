@@ -61,7 +61,7 @@ public sealed partial record LongshotNeeds(IReadOnlyList<string> Features, Versi
                 if (data.Length >= 12 && data.AsSpan().StartsWith("LSPATCH\0"u8) && BinaryPrimitives.ReadUInt32LittleEndian(data.AsSpan(8)) == 2)
                     features.Add("content.patch.assetSources");
             }
-            else if (GeneratedScripts.Has(path) || path == OwnItemPage.ScriptPath || path == OwnItemUseScript.ScriptPath || path == GroundPickups.ScriptPath) Since(Scripts);
+            else if (GeneratedScripts.Has(path) || path == OwnItemPage.ScriptPath || path == OwnItemUseScript.ScriptPath || path == OwnItemCards.ScriptPath || path == GroundPickups.ScriptPath) Since(Scripts);
             else if (path is ModOverlay.ContentModule or ModOverlay.OtherContentModule)
             {
                 if (SoundsLike().IsMatch(Encoding.UTF8.GetString(data))) features.Add(ActorSounds);

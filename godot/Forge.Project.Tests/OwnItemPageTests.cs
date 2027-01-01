@@ -124,9 +124,8 @@ public sealed class OwnItemPageTests : IDisposable
         Make("MoonDisc", Disc, "");
         Make("StarDisc", Disc, OwnItemEdits.OwnSquare);
         var mod = Export();
-        Assert.Null(mod.Manifest.Entry);
         Assert.DoesNotContain(mod.Files, file => file.Path == OwnItemPage.ScriptPath);
-        Assert.Equal([OwnItemExport.Permission], mod.Manifest.ForgePermissions);
+        Assert.DoesNotContain("ui.pausemenu", mod.Manifest.ForgePermissions!);
     }
 
     [Fact]
@@ -336,6 +335,40 @@ public sealed class OwnItemPageTests : IDisposable
             };
             """);
         Assert.Contains("2 passed, 0 failed", output);
+    }
+
+    /// <summary>What the scripts call an item of the mod's own: its files still name the one it is a copy of, and Longshot reads the name there.</summary>
+    [LongshotFact]
+    public void AnOwnItemGoesByItsOwnName()
+    {
+        Make("MoonDisc", Disc, values: (OwnItems.Name, "Moon Disc"));
+        var mod = Export();
+        mod.Manifest = ModOverlay.AddScript(mod.Files, mod.Manifest, "src/mine.ts", string.Join('\n',
+        [
+            "import log from \"longshot/log\";", "import { mapLoaded } from \"longshot/game\";", GameValues.NamesImport, .. GameValues.NamesCode(waits: true),
+            $"mapLoaded.on((e) => withNames([[\"item\", e.map], [\"item\", \":MoonDisc\"], [\"item\", \"{Disc}\"]], () => log.info(`names: ${{nameOf(\"item\", e.map)}}, ${{nameOf(\"item\", \":MoonDisc\")}}, ${{nameOf(\"item\", \"{Disc}\")}}`)));", "",
+        ]), ["content.read", "state.read"], []);
+        string output = Run(mod.Files, mod.Manifest, $$"""
+            export default {
+              "each by its own name": { fake: true, run: async (game, assert) => {
+                game.romfs.add("{{OwnItemFacter.Squares}}", new Uint8Array([{{string.Join(",", _dump.Read(OwnItemFacter.Squares))}}]));
+                await game.start();
+                assert.equal(game.content.error, null, JSON.stringify(game.content));
+                const mine = game.content.names.MoonDisc;
+                game.contentData({
+                  language: "en-US", texts: { USen: { "ActorMsg/PouchContent.msbt": { {{Disc}}_Name: "Boomerang" } } },
+                  items: { {{Disc}}: {}, [mine]: { alias: "{{Disc}}" } },
+                });
+                game.enterMap("test-field");
+                await game.frames(5);
+                // (the map is called as the item is, which gives the script its name)
+                game.enterMap(mine);
+                await game.frames(30);
+                assert.equal(game.logs.map((line) => line.text).filter((line) => line.startsWith("names")).join(), "names: Moon Disc, Moon Disc, Boomerang");
+              } },
+            };
+            """);
+        Assert.Contains("1 passed, 0 failed", output);
     }
 
     string Run(IEnumerable<(string Path, byte[] Data)> files, ModManifest manifest, string test)

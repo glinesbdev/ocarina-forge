@@ -145,6 +145,9 @@ public static class OwnItemExport
             if (facts.GivesItself)
                 if (content is null) Set(components, "PouchContent", "PouchActor", Work(OwnItems.GameName(modId, own)));
                 else content["PouchActor"] = Work(OwnItems.GameName(modId, own));
+            if (facts.Explained)
+                if (content is null) Set(components, "PouchContent", OwnItemFacter.Card, false);
+                else content[OwnItemFacter.Card] = false;
             // (a number of its own: seen in the game said in both places, its file and its row of the bag's table)
             if (content is not null) fields.Add($"params: {{ PouchContent: {{ {string.Join(", ", content.Select(pair => $"{pair.Key}: {Value(pair.Value)}"))} }} }}");
             if (OwnItemUse.GradeOf(projectDir, own.Id) is { } grade && LiftableThings.Of(dump, from) is not null) Set(components, "Liftable", "LiftGrade", LiftableThings.Hash(grade));
@@ -244,7 +247,7 @@ sealed class OwnItemPart : IModPart
     {
         var items = OwnItemExport.Usable(mod.Dump, mod.ProjectDir, null);
         if (items.Count == 0) return;
-        string? noPage = OwnItemPage.WhyNot(mod), noUse = OwnItemUseScript.WhyNot(mod);
+        string? noPage = OwnItemPage.WhyNot(mod), noUse = OwnItemUseScript.WhyNot(mod), noCards = OwnItemCards.WhyNot(mod);
         mod.Manifest = ModOverlay.AddContent(mod.Files, mod.Manifest,
             OwnItemExport.Module(mod.Dump, mod.ProjectDir, mod.Manifest.IdOr(mod.Id), items, mod.Files, mod.Warnings, page: noPage is null));
         mod.Manifest = OwnItemExport.Keep(mod.Manifest, mod.Warnings, [OwnItemExport.Permission], items.Count == 1 ? $"Your item {items.Keys.First()}" : "What Link has of your items");
@@ -262,5 +265,6 @@ sealed class OwnItemPart : IModPart
             mod.Warnings.Add($"{string.Join(", ", alone)}: an item with a square of its own is in the game's Quick Select Items, and not on the page of the + menu.");
         OwnItemPage.Add(mod, items, noPage);
         OwnItemUseScript.Add(mod, items, noUse);
+        OwnItemCards.Add(mod, items, noCards);
     }
 }

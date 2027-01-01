@@ -176,10 +176,16 @@
   - **show it**, a tick beside what a rule takes from Link: **take an item from Link**, and his rupees decreased or set to fewer.
     The mod's [screen for that](your-own-screens.md#what-was-taken-from-link) opens over him and says what it was, how many went and how many are left.
     Forge makes that screen, `ui/Taken.tscn`, when the mod has none.
-    What a rule gives has the game's own window, and so no tick.
     It is off at first, and a rule made before it was there stays as it was.
+  - **show it**, the same tick beside what a rule gives to him and the game does not show: **give Link an item**, and his equipment **put on, given if he lacks it**, of a sword, a mask, a bag or a key item.
+    The mod's [screen for that](your-own-screens.md#what-was-given-to-link) opens over him once he has it, with its picture and its name.
+    It is on from the start when you choose such an item, and Forge makes the screen, `ui/Given.tscn`, when the mod has none.
+    There is no tick beside an item the game shows itself, such as arrows, and pointing at its name says so.
+    Beside a function's input there always is one: the script then shows only what the game does not.
+    A rule made before it was there stays as it was, and its card says that the game shows nothing of the gift.
+    This was seen in the game on 2026-12-31.
 
-  A note on the card says when the mod has no screen of that name, when it is a page that is to be shown, when no screen has a button of that name, and when the screen for what was taken is shown by itself, with nothing to say.
+  A note on the card says when the mod has no screen of that name, when it is a page that is to be shown, when no screen has a button of that name, and when the screen for what was taken or given is shown by a rule, with nothing to say.
   The rule is made all the same, and the rest of it works.
   A function's input can be a screen, or a list of them, which one action then shows or hides together.
   A screen whose scene gets another name has it in your rules too.

@@ -256,6 +256,18 @@ public static class ScreenScript
         /// <summary>Whether a node is as large as what is in it, across or down, and not as the author made it.</summary>
         static bool Follows(ScreenNode node, int axis) => node.Offsets[axis + 2] - node.Offsets[axis] <= node.Needs[axis] + 0.5f && !(axis == 0 && Wraps(node));
 
+        /// <summary>
+        /// Whether a text is what makes a node as wide as it is: its own, or one in what is in it. Not one that wraps or is cut, which is as
+        /// wide as it is let.
+        /// </summary>
+        /// <param name="changes">Only one with a value in it, which can be longer in the game than it is in the editor.</param>
+        static bool WideByText(ScreenNode node, bool changes = false) => node.Class switch
+        {
+            "Label" or "Button" => node.Text is { Wraps: false, Clips: false } text && (!changes || text.Text.Contains('{')),
+            "HBoxContainer" or "VBoxContainer" or "GridContainer" or "MarginContainer" or "PanelContainer" or "CenterContainer" => node.Under.Any(child => WideByText(child, changes)),
+            _ => false,
+        };
+
         /// <summary>Puts a node with anchors into its place in its parent. True, for each way, when it is round a point and has to be put in a box there.</summary>
         static (bool X, bool Y) Free(Style style, ScreenNode node)
         {
@@ -288,6 +300,8 @@ public static class ScreenScript
                     size.Add($"{length}: {Px(to - from)}");
                     return false;
                 }
+                // (Longshot gives it no more room than its parent has left from there, and cuts a text to that. In Godot it goes on past its parent.)
+                if (axis == 0 && node.Grow[0] != 2 && WideByText(node)) margin.Add($"{(node.Grow[0] == 0 ? start : end)}: -1920");
                 switch (node.Grow[axis])
                 {
                     case 0: Edge(end, 1 - a, -to); return false;
@@ -354,6 +368,12 @@ public static class ScreenScript
         /// <param name="shares">Others in the row or column take of its free room too.</param>
         Style? Place(Style style, ScreenNode node, In place, bool shares)
         {
+            // (the width that the author gave it is the least it has, as in Godot, since the text in the game can need more)
+            if (place == In.Free && !Stretches(node, 0) && !Follows(node, 0) && WideByText(node, changes: true))
+            {
+                float wide = node.Offsets[2] - node.Offsets[0];
+                node = node with { Least = [Math.Max(wide, node.Least[0]), node.Least[1]], Needs = [wide, node.Needs[1]] };
+            }
             Least(style, node);
             Most(style, node, Wraps(node) && place != In.Free);
             if (Wraps(node) && place != In.Free) style.Set("size", $"{{ width: {Px(Limited(node, 0) ? node.Size[0] : Math.Max(node.Size[0], node.Least[0]))} }}");
@@ -760,7 +780,7 @@ public static class ScreenScript
         string Picture(ScreenNode node, float[] tint, string indent)
         {
             if (node.Picture is not { } picture) return "";
-            if (picture.Taken && screen.ByTaking)
+            if (picture.Taken && screen.ForAThing)
             {
                 var place = new Style().Set("position", "\"absolute\"").Set("inset", "0").Set("size", "{ width: \"100%\", height: \"100%\" }");
                 if (tint[3] < 1) place.Set("opacity", Number(tint[3], 3));
@@ -861,6 +881,29 @@ public static class ScreenScript
             return Whole("      ", halves, "Box", end == OwnScreens.LeftEnd ? Empty + placed : placed + Empty);
         }
 
+        /// <summary>
+        /// A whole screen that moves with Link, its middle on the top of his head. Longshot has what it is given there stand on the point,
+        /// so it is given the upper half, and the lower one hangs out of it. (Who he is is asked again: a load makes another of him.)
+        /// </summary>
+        string OverLink(Style all, string inside)
+        {
+            _hooks.Append($"  const link = useGame(() => player.actor()?.key), tall = useGame(() => state().age === \"adult\" ? {Number(OwnScreens.AdultLink)} : {Number(OwnScreens.ChildLink)});\n");
+            string half = Keep("Over Link", all.Set("size", "{ width: 1920, height: 540 }")), gone = Gone();
+            string whole = Keep("Whole screen", new Style().Set("position", "\"absolute\"").Set("inset", "{ left: 0, top: 0 }").Set("size", "{ width: 1920, height: 1080 }"));
+            if (gone.Length > 0) whole = $" style={{[{whole[" style={".Length..^1]}{gone}]}}";
+            return $"    <World at={{link ?? {{ x: 0, y: -10000, z: 0 }}}} offset={{{{ x: 0, y: tall, z: 0 }}}} maxDistance={{1000}} occlude=\"none\"{half}>\n"
+                + Whole("      ", "Box" + whole, "Box", inside) + "    </World>\n";
+        }
+
+        /// <summary>What hides a HUD piece while the game does what it is not there for, as one more of the styles of the box it is in.</summary>
+        string Gone()
+        {
+            if (screen.ThereWhile.Count >= GameDoing.All.Count) return "";
+            used.Doing = true;
+            _hooks.Append($"  const there = useGame(() => {GameDoing.Test(screen.ThereWhile)});\n");
+            return ", there ? {} : { display: \"none\" }";
+        }
+
         public string Code()
         {
             float[] white = [1, 1, 1, 1];
@@ -891,20 +934,19 @@ public static class ScreenScript
                 default:
                     // (what is on the HUD is only as large as it says, so it says how large the screen is)
                     if (exit.Length > 0) all.Set("exit", exit);
+                    if (screen.OverLink)
+                    {
+                        body = OverLink(all, Node(root, In.Free, white, "        "));
+                        break;
+                    }
                     string kept = Keep("Whole screen", all);
                     _hooks.Append("  const across = useGame(() => room(\"width\"));\n  const down = useGame(() => room(\"height\"));\n");
                     // (what the game does now may hide it: it stays where it is, so that it does not come in anew when a menu closes)
-                    string gone = "";
-                    if (screen.ThereWhile.Count < GameDoing.All.Count)
-                    {
-                        used.Doing = true;
-                        _hooks.Append($"  const there = useGame(() => {GameDoing.Test(screen.ThereWhile)});\n");
-                        gone = ", there ? {} : { display: \"none\" }";
-                    }
+                    string gone = Gone();
                     body = Whole("    ", $"Box style={{[{kept[" style={".Length..^1]}, {{ size: {{ width: across, height: down }} }}{gone}]}}", "Box", Node(root, In.Free, white, "      "));
                     break;
             }
-            string given = Label ? "{ who, actor }: { who: Who; actor: Its }" : screen.ByTaking ? "{ what, taken, left, total }: Took" : "";
+            string given = Label ? "{ who, actor }: { who: Who; actor: Its }" : screen.ByTaking ? "{ what, taken, left, total }: Took" : screen.ByGiving ? "{ what, given, has, total }: Gave" : "";
             return $"// ---- {screen.Name} ({screen.Scene}) ----\n\nconst {S} = styles({{\n{_styles}}});\n\nfunction {name}({given}) {{\n{_hooks}  return (\n{body}  );\n}}\n\n";
         }
     }
@@ -942,18 +984,23 @@ public static class ScreenScript
 
         var code = new StringBuilder(Marker + "\n" + About.ReplaceLineEndings("\n"));
         bool labels = screens.Any(screen => screen.Kind == OwnScreens.Label), pages = screens.Any(screen => screen.Kind == Page);
-        bool hud = screens.Any(screen => screen.Kind == Hud), windows = screens.Any(screen => screen.Kind == OwnScreens.Window);
+        bool hud = screens.Any(screen => screen is { Kind: Hud, OverLink: false }), over = screens.Any(screen => screen is { Kind: Hud, OverLink: true }), windows = screens.Any(screen => screen.Kind == OwnScreens.Window);
         // (what is read as it is shown is not kept from what the game was last seen with)
         var seen = used.Values.Where(value => LinkCode.ContainsKey(value) || StateCode.ContainsKey(value) || value is "link:magic" or "link:maxMagic").ToList();
         bool ofLink = seen.Any(LinkCode.ContainsKey), ofState = seen.Any(StateCode.ContainsKey);
         bool magic = seen.Contains("link:magic"), mostMagic = seen.Contains("link:maxMagic");
         bool wears = used.Values.Overlaps(["link:sword", "link:shield", "link:tunic"]), puts = used.Values.Overlaps(["link:mask", "link:boots"]), talks = used.Values.Contains("talk:open");
-        bool totals = used.Totals.Count > 0 || screens.Any(screen => screen is { Kind: Hud, ByTaking: true });
+        bool totals = used.Totals.Count > 0 || screens.Any(screen => screen is { Kind: Hud, ForAThing: true });
         bool marks = used.Flags.Count > 0 || magic || mostMagic || totals || wears || puts, keeps = used.Flags.Any(kept.Contains);
         bool reads = seen.Count + used.Flags.Count + used.Items.Count + used.Totals.Count > 0;
         var taking = screens.Where(screen => screen is { Kind: Hud, ByTaking: true }).ToList();
-        used.Doing |= taking.Any(screen => screen.ThereWhile.Count < GameDoing.All.Count);
-        bool link = ofLink || labels, plays = used.Doing && project.Plays || used.Values.Contains("cutscene:playing");
+        var giving = screens.Where(screen => screen is { Kind: Hud, ByTaking: false, ByGiving: true }).ToList();
+        List<OwnScreen> things = [.. taking, .. giving];
+        // (a mask is given by one name and has its icon under another, which the game is asked for)
+        bool asksIcons = giving.Any(OwnScreens.PicturesTaken);
+        used.Names |= asksIcons;
+        used.Doing |= things.Any(screen => screen.ThereWhile.Count < GameDoing.All.Count);
+        bool link = ofLink || labels || over, plays = used.Doing && project.Plays || used.Values.Contains("cutscene:playing");
 
         var own = screens.Where(screen => screen.Kind == OwnScreens.Label && Blocks.IsOwn(screen.Over, out _)).Select(screen => screen.Over.Trim()[1..]).Distinct().Order(StringComparer.Ordinal).ToList();
         string body = parts.ToString();
@@ -962,7 +1009,7 @@ public static class ScreenScript
         if (shared.Length > 0) code.Append($"import {{ {string.Join(", ", shared)} }} from \"longshot\";\n");
         if (labels) code.Append("import type { ActorInfo } from \"longshot\";\nimport { list } from \"longshot/actors\";\n");
         if (used.Names) code.Append(GameValues.NamesImport).Append('\n');
-        string[] game = [.. new[] { marks ? "flags" : "", ofState || used.Doing ? "state" : "", reads || labels || taking.Count > 0 || hides.Count > 0 ? "update" : "" }.Where(name => name.Length > 0)];
+        string[] game = [.. new[] { marks ? "flags" : "", ofState || used.Doing || over ? "state" : "", reads || labels || things.Count > 0 || hides.Count > 0 ? "update" : "" }.Where(name => name.Length > 0)];
         if (game.Length > 0) code.Append($"import {{ {string.Join(", ", game)} }} from \"longshot/game\";\n");
         if (used.Items.Count > 0) code.Append("import { held } from \"longshot/items\";\n");
         if (puts) code.Append("import items from \"longshot/items\";\n");
@@ -975,9 +1022,10 @@ public static class ScreenScript
         bool turning = body.Contains("<Turning ", StringComparison.Ordinal);
         if (turning) code.Append("import * as time from \"longshot/time\";\n");
         bool frames = body.Contains("<Frame ", StringComparison.Ordinal), whole = body.Contains("<Picture ", StringComparison.Ordinal);
-        bool turned = turning || body.Contains("<Turned ", StringComparison.Ordinal), ofTaken = taking.Any(OwnScreens.PicturesTaken), images = frames || whole || ofTaken;
+        bool turned = turning || body.Contains("<Turned ", StringComparison.Ordinal), ofTaken = things.Any(OwnScreens.PicturesTaken), images = frames || whole || ofTaken;
         var pieces = new[] { "Box", "ButtonPrompt", "Icon", "Image", "Pressable", "Scroll", "Text", "Window", "World" }.Where(piece => body.Contains($"<{piece}", StringComparison.Ordinal)).ToHashSet(StringComparer.Ordinal);
         if (ofTaken) pieces.Add("Icon");
+        if (asksIcons) pieces.Add("useGame");
         if (images) pieces.Add("Image");
         if (turned) pieces.UnionWith(turning ? ["Box", "Image", "useEffect", "useState"] : ["Box", "Image"]);
         if (numbers) pieces.UnionWith(["Box", "Canvas", "Text", "useGame"]);
@@ -1047,34 +1095,30 @@ public static class ScreenScript
         if (labels) code.Append("type Who = ActorInfo[\"actor\"];\n/** What a label shows of who it is over. */\ntype Its = { file: string; health: number; maxHealth: number };\n\n");
         if (taking.Count > 0)
             code.Append("/** What a rule took from Link: its name in the game, how many, how many he has left, and how many he can carry. */\ntype Took = { what: string; taken: number; left: number; total: number };\n\n");
+        if (giving.Count > 0)
+            code.Append("/** What a rule gave to Link: its name in the game, how many, how many he has now, and how many he can carry. */\ntype Gave = { what: string; given: number; has: number; total: number };\n\n");
         if (ofTaken)
-            code.Append(TakenPicture.Replace("/*FACES*/", string.Join(", ", (project.ItemFaces?.Value ?? []).OrderBy(item => item.Key, StringComparer.Ordinal)
+            code.Append((asksIcons ? GivenPicture : TakenPicture).Replace("/*FACES*/", string.Join(", ", (project.ItemFaces?.Value ?? []).OrderBy(item => item.Key, StringComparer.Ordinal)
                 .Select(item => $"{Quote(item.Key)}: {(item.Value.Icon ? $"{{ icon: {Quote(OwnScreens.ItemPicture(item.Key))} }}" : $"{{ from: {Quote(item.Value.From)} }}")}"))));
         code.Append(body);
 
         code.Append("// ---- showing them ----\n\n");
         if (own.Count > 0) code.Append(string.Join('\n', Blocks.OwnHelper(own, project, []))).Append('\n');
         // (Longshot hides what goes with the game wherever the game's own HUD is off, so one that is there in a scene, a load or the title does not)
-        code.Append("type Screen = { kind: \"hud\" | \"window\" | \"label\"; draw: () => UiElement; withGame: boolean };\n\nconst all: Record<string, Screen> = {\n");
+        code.Append("type Screen = { kind: \"hud\" | \"window\" | \"label\"" + (over ? " | \"over\"" : "") + "; draw: () => UiElement; withGame: boolean };\n\nconst all: Record<string, Screen> = {\n");
         for (int i = 0; i < screens.Count; i++)
             if (screens[i] is { Kind: Hud or OwnScreens.Window } screen)
-                code.Append($"  {Quote(screen.Name)}: {{ kind: \"{screen.Kind}\", draw: () => <Screen{i + 1}{(screen.ByTaking ? " {...took}" : "")} />, withGame: {(screen.ThereWhile.All(state => state is GameDoing.Play or GameDoing.Menu) ? "true" : "false")} }},\n");
+                code.Append($"  {Quote(screen.Name)}: {{ kind: \"{(screen is { Kind: Hud, OverLink: true } ? "over" : screen.Kind)}\", draw: () => <Screen{i + 1}{(screen.ByTaking ? " {...took}" : screen is { Kind: Hud, ByGiving: true } ? " {...gave}" : "")} />, withGame: {(screen.ThereWhile.All(state => state is GameDoing.Play or GameDoing.Menu) ? "true" : "false")} }},\n");
         code.Append("};\n");
-        code.Append((hud, windows) switch
-        {
-            (true, true) => Showing.Replace("/*OPEN*/", "screen.kind === \"window\" ? mount(screen.draw(), { surface: \"window\", open: true, focus: true, ...time })\n      : " + OpenHud),
-            (false, true) => Showing.Replace("/*OPEN*/", "mount(screen.draw(), { surface: \"window\", open: true, focus: true, ...time })"),
-            (true, false) => Showing.Replace("/*OPEN*/", OpenHud),
-            _ => NoShowing,
-        });
+        (string Kind, string Open)[] ways = [.. new[] { ("window", windows ? OpenWindow : ""), ("over", over ? OpenOver : ""), (Hud, hud ? OpenHud : "") }.Where(way => way.Item2.Length > 0)];
+        code.Append(ways.Length == 0 ? NoShowing : Showing.Replace("/*OPEN*/", string.Join("\n      : ", ways.Select((way, i) => (i < ways.Length - 1 ? $"screen.kind === \"{way.Kind}\" ? " : "") + way.Open))));
         code.Append(labels ? Labels.Replace("/*LABELS*/\n", string.Concat(screens.Select((screen, i) => (screen, i)).Where(item => item.screen.Kind == OwnScreens.Label).Select(item =>
             $"  {{ screen: {Quote(item.screen.Name)}, file: {(Blocks.IsOwn(item.screen.Over, out string id) ? $"own({Quote(id)})" : Quote(item.screen.Over.Trim()))}, within: {Number(Math.Clamp(item.screen.Within, 1, 1000))}, on: {(item.screen.ByRule ? "false" : "true")},\n"
             + $"    there: () => {(item.screen.ThereWhile.Count < GameDoing.All.Count ? GameDoing.Test(item.screen.ThereWhile) : "true")},\n"
             + $"    draw: (who, actor) => <Screen{item.i + 1} who={{who}} actor={{actor}} /> }},\n"))) : "");
         if (hides.Count > 0) code.Append(Hiding.Replace("/*HIDING*/\n", string.Concat(hiding)));
-        if (taking.Count > 0)
-            code.Append(Taking.Replace("/*TAKING*/\n", string.Concat(taking.Select(screen => $"  {{ screen: {Quote(screen.Name)}, stays: {Number(Math.Clamp(screen.Stays, 0.1, OwnScreens.LongestStay))}, there: () => {(screen.ThereWhile.Count < GameDoing.All.Count ? GameDoing.Test(screen.ThereWhile) : "true")} }},\n"))));
-        code.Append(Outside.Replace("/*TOOK*/\n", taking.Count > 0 ? Took : NoTook).Replace("/*LABEL-SHOW*/\n", labels ? "    const label = labels.find((one) => one.screen === name);\n    if (label) { label.on = true; label.until = seconds > 0 ? seconds : null; return; }\n" : "")
+        if (things.Count > 0) code.Append(ThingsCode(taking, giving));
+        code.Append(Outside.Replace("/*TOOK*/\n", (taking.Count > 0 ? Took : NoTook) + (giving.Count > 0 ? Gave : project.AsksGave?.Value == true ? NoGave : "")).Replace("/*LABEL-SHOW*/\n", labels ? "    const label = labels.find((one) => one.screen === name);\n    if (label) { label.on = true; label.until = seconds > 0 ? seconds : null; return; }\n" : "")
             .Replace("/*LABEL-HIDE*/\n", labels ? "    const label = labels.find((one) => one.screen === name);\n    if (label) label.on = false;\n" : "")
             .Replace("/*LABEL-SHOWN*/", labels ? "labels.some((one) => one.screen === name && one.on) || " : ""));
         for (int i = 0; i < screens.Count; i++)
@@ -1211,6 +1255,7 @@ public static class ScreenScript
 
         """;
 
+    const string OpenWindow = "mount(screen.draw(), { surface: \"window\", open: true, focus: true, ...time })", OpenOver = "mount(screen.draw(), { surface: \"world\", ...time })";
     const string OpenHud = "mount(screen.draw(), { surface: \"hud\", stack: false, hideWithGame: screen.withGame, ...time })";
 
     const string NoShowing = """
@@ -1277,7 +1322,7 @@ public static class ScreenScript
 
         """;
 
-    /// <summary>The picture of what was taken. One of the mod's own items is known by its name in the game: a word, the mod's, and its own.</summary>
+    /// <summary>The picture of what was taken or given. One of the mod's own items is known by its name in the game: a word, the mod's, and its own.</summary>
     const string TakenPicture = """
         const faces: Record<string, { icon?: string; from?: string }> = { /*FACES*/ };
 
@@ -1285,6 +1330,30 @@ public static class ScreenScript
         function TakenPicture({ what, style }: { what: string; style: StyleRef }): UiElement {
           const face = faces[/_M[0-9a-f]{8}_(\w+)$/.exec(what)?.[1] ?? ""];
           return face?.icon ? <Image src={face.icon} fit="contain" style={style} /> : <Icon item={face?.from ?? what} style={style} />;
+        }
+
+
+        """;
+
+    /// <summary>The same where something is given: gear can have its icon under another name than the one it is given by, and a song has none.</summary>
+    const string GivenPicture = """
+        const faces: Record<string, { icon?: string; from?: string }> = { /*FACES*/ };
+
+        const icons = new Map<string, string | null>();
+        /** What the game has an item's icon under, once it has answered: null until then, and for what has none, such as a song. */
+        function iconOf(item: string): string | null {
+          if (!icons.has(item)) {
+            icons.set(item, null);
+            texts.item(item).then((found) => { icons.set(item, found ? found.icon : item); }, () => { icons.set(item, item); });
+          }
+          return icons.get(item) ?? null;
+        }
+
+        /** The icon of an item, the game's or this mod's own. */
+        function TakenPicture({ what, style }: { what: string; style: StyleRef }): UiElement | null {
+          const face = faces[/_M[0-9a-f]{8}_(\w+)$/.exec(what)?.[1] ?? ""];
+          const icon = useGame(() => iconOf(face?.from ?? what));
+          return face?.icon ? <Image src={face.icon} fit="contain" style={style} /> : icon ? <Icon item={icon} style={style} /> : null;
         }
 
 
@@ -1305,21 +1374,29 @@ public static class ScreenScript
 
         """;
 
-    const string Taking = """
+    /// <summary>What shows what was taken and what was given: one line of them for both, so that no two are over Link at a time.</summary>
+    static string ThingsCode(IReadOnlyList<OwnScreen> taking, IReadOnlyList<OwnScreen> giving)
+    {
+        static string Lists(string words, string first, string list, string waiting, string type, IReadOnlyList<OwnScreen> screens) =>
+            $"\n// {words} Link: shown one after another, as soon as he is in play again.\nlet {first} }};\nconst {list} = [\n"
+            + string.Concat(screens.Select(screen => $"  {{ screen: {Quote(screen.Name)}, stays: {Number(Math.Clamp(screen.Stays, 0.1, OwnScreens.LongestStay))}, there: () => {(screen.ThereWhile.Count < GameDoing.All.Count ? GameDoing.Test(screen.ThereWhile) : "true")} }},\n"))
+            + $"];\nconst {waiting}: {type}[] = [];\n";
 
-        // What was taken from Link: shown one after another, as soon as he is in play again.
-        let took: Took = { what: "Obj_Rupee_Green", taken: 0, left: 0, total: 0 };
-        const takings = [
-        /*TAKING*/
-        ];
-        const waiting: Took[] = [];
+        const string Take = "took = waiting.shift() ?? took;", Give = "gave = gifts.shift() ?? gave;";
+        string take = "waiting.length === 0 ? [] : takings.filter((one) => one.there());", give = "gifts.length === 0 ? [] : givings.filter((one) => one.there());";
+        return (taking.Count > 0 ? Lists("What was taken from", "took: Took = { what: \"Obj_Rupee_Green\", taken: 0, left: 0, total: 0", "takings", "waiting", "Took", taking) : "")
+            + (giving.Count > 0 ? Lists("What was given to", "gave: Gave = { what: \"Obj_Rupee_Green\", given: 0, has: 0, total: 0", "givings", "gifts", "Gave", giving) : "")
+            + Things.Replace("/*NEXT*/\n", taking.Count > 0 && giving.Count > 0
+                ? $"  let now = {take}\n  if (now.length > 0) {Take}\n  else {{\n    now = {give}\n    if (now.length === 0) return;\n    {Give}\n  }}\n"
+                : $"  const now = {(taking.Count > 0 ? take : give)}\n  if (now.length === 0) return;\n  {(taking.Count > 0 ? Take : Give)}\n");
+    }
+
+    const string Things = """
         let until = 0;
 
         update.on((frame) => {
           if (until > 0) { until -= frame?.dt ?? 0; return; }
-          const now = waiting.length === 0 ? [] : takings.filter((one) => one.there());
-          if (now.length === 0) return;
-          took = waiting.shift() ?? took;
+        /*NEXT*/
           for (const one of now) open(one.screen, one.stays);
           // (the next one waits until this one has gone)
           until = Math.max(...now.map((one) => one.stays)) + 0.3;
@@ -1341,6 +1418,23 @@ public static class ScreenScript
     const string NoTook = """
           /** Shows what was taken from Link, on a screen that opens when a rule takes something. This mod has none. */
           took(_what: string, _taken: number, _left: number): void {},
+
+        """;
+
+    const string Gave = """
+          /** Shows what was given to Link: its name in the game, how many, and how many he has now. The same thing given again before it is shown is added to it. */
+          gave(what: string, given: number, has: number): void {
+            if (!(given > 0)) return;
+            const same = gifts.find((one) => one.what === what);
+            if (same) { same.given += given; same.has = has; }
+            else if (gifts.length < 16) gifts.push({ what, given, has, total: mostOf(what) });
+          },
+
+        """;
+
+    const string NoGave = """
+          /** Shows what was given to Link, on a screen that opens when a rule gives something. This mod has none. */
+          gave(_what: string, _given: number, _has: number): void {},
 
         """;
 
