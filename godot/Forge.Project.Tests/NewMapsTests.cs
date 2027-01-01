@@ -242,6 +242,11 @@ public sealed class NewMapsTests : IDisposable
         Assert.Contains(warnings, warning => warning.StartsWith($"{Bank}: Land_Wall_A_01 x4 may not show") && warning.Contains("linked or grouped"));
         // (nothing is said of the shield: the game's own show without a row; nor of the step switch: a mod's own was pressed without one)
         Assert.Contains(warnings, warning => warning.StartsWith($"{market}: Land_Wall_A_01 may not show") && warning.Contains("no dynamic layer"));
+
+        // A character with a day stays where its schedule looks for it.
+        var day = new Dictionary<string, List<LongshotPackage.PlacementAddition>> { [Bank] = [Placed(0x4000000000000001), Placed(0x4000000000000009)] };
+        NewPlacements.ToDynamicLayer(DumpFolder.Open(_dump), day, new Dictionary<string, LongshotPackage.BankChanges>(), [], new HashSet<ulong> { 0x4000000000000001 });
+        Assert.Equal([0x4000000000000001ul], day[Bank].Select(placed => placed.Hash));
     }
 
     [Fact]
@@ -289,6 +294,16 @@ public sealed class NewMapsTests : IDisposable
         };
         NewPlacements.NamedAnchors(DumpFolder.Open(_dump), again, changes, []);
         Assert.Equal(anchors.Select(anchor => anchor.Hash), again[dynamic].Skip(1).Select(anchor => anchor.Hash));
+
+        // One with a day is placed by Longshot, which gives it no such links: said, and left as it is.
+        var day = new Dictionary<string, List<LongshotPackage.PlacementAddition>>
+        {
+            [dynamic] = [new(0x4000000000000001, gate, [100, 5, 100], [0, 0, 0], [1, 1, 1])],
+        };
+        warnings.Clear();
+        Assert.Equal(0, NewPlacements.NamedAnchors(DumpFolder.Open(_dump), day, changes, warnings, days: new HashSet<ulong> { 0x4000000000000001 }));
+        Assert.Null(Assert.Single(day[dynamic]).Extra);
+        Assert.Contains("with a day of yours", Assert.Single(warnings));
     }
 
     [GodotFact]

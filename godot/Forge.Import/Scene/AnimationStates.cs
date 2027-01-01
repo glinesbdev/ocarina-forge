@@ -4,12 +4,13 @@ namespace OcarinaForge.Import;
 /// An animation an actor can be asked for by name, and the clips behind it, the one that shows it best first. The game
 /// asks for a state (<c>Act_Cheer</c>), whose clips have other names (<c>Act_Cheer_St</c>, <c>Act_Cheer_Wait</c>).
 /// </summary>
-public sealed record AnimationState(string Name, IReadOnlyList<string> Clips);
+/// <param name="Empty">The file holds the place of this state and nothing in it, as the walk of a character that the game never has walk.</param>
+public sealed record AnimationState(string Name, IReadOnlyList<string> Clips, bool Empty = false);
 
 /// <summary>Reads the states of an animation state file, <c>AS/&lt;name&gt;.root.asb.zs</c> (<c>docs/formats/animations.md</c>, "Animation states").</summary>
 public static class AnimationStates
 {
-    const int CommandSize = 0x30, NodeSize = 0x24, Clip = 3;
+    const int CommandSize = 0x30, NodeSize = 0x24, Clip = 3, Nothing = 13;
 
     /// <summary>Where a node's list of children is in its body, the words of a child's record, and whether the last child shows it best.</summary>
     static readonly Dictionary<int, (int List, int Words, bool Last)> Children = new()
@@ -28,8 +29,9 @@ public static class AnimationStates
         for (int i = 0; i < commands; i++)
         {
             var clips = new List<string>();
-            Walk(Word(0x80 + CommandSize * i + 0x2C), clips, []);
-            found.Add(new AnimationState(Text(Word(0x80 + CommandSize * i)), clips));
+            int root = Word(0x80 + CommandSize * i + 0x2C);
+            Walk(root, clips, []);
+            found.Add(new AnimationState(Text(Word(0x80 + CommandSize * i)), clips, root >= 0 && root < nodes && (Word(first + NodeSize * root) & 0xFFFF) == Nothing));
         }
         return found;
 

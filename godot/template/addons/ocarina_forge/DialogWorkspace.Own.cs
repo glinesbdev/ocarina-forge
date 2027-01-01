@@ -16,7 +16,7 @@ public partial class DialogWorkspace
     static readonly (TalkDo Do, string Text, string Icon)[] s_kinds =
     [
         (TalkDo.Say, "A line of text", "Label"), (TalkDo.Ask, "A question with answers", "Help"),
-        (TalkDo.Once, "The first time, and after that", "VcsBranches"), (TalkDo.If, "One way or another, by a flag or a quest", "VcsBranches"),
+        (TalkDo.Once, "The first time, and after that", "VcsBranches"), (TalkDo.If, "One way or another, by a flag, a quest or the hour", "VcsBranches"),
         (TalkDo.Set, "A flag to turn on or off", "Edit"), (TalkDo.Give, "An item for Link", "Play"),
         (TalkDo.Quest, "A quest to move on", "Edit"),
         (TalkDo.Cutscene, "A cutscene, which ends it", "Play"), (TalkDo.Goto, "Go on at another step", "ArrowRight"),

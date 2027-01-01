@@ -44,6 +44,14 @@ The referenced face ranges and edges at local ±125 identify the pair.
 Across the `X7_Z9` to `X7_Z10` seam, just four of 70 records have identical endpoints.
 The full Child bake has 1,810 stitched crossings, Adult has 1,808, and Adult with Lake Hylia drained has 1,831.
 
+### The navigation of a single map
+
+`Phive/NavMesh/<map>.Nin_Ounce_NVN2.bphnm.zs` (78 files) has the layout of one of those tiles, with its corners in the map's own coordinates (read on 2026-12-31).
+In the 24-byte edge, `+0x0c` is the same side's number in the piece of ground beside it and `+0x10` that piece's number; both are `0xffffffff` where the ground ends.
+So a way from one place to another is found from piece to piece (`MapNavigation` in `Forge.Import`), and the free width of a side is how far it is to the nearest end of the ground.
+Characters of the game go by this ground: they take no ladder and no jump.
+What an actor is in the way is not in it; the fire pit of Kokiri Forest is not, for one.
+
 ## TerrainArc
 
 The ground under a scene is not `Model/<Area>_01`.

@@ -56,6 +56,7 @@ public sealed class OwnTalkCards
             TalkDo.Say => (CardKind.Say, step.Speaker is { Length: > 0 } who ? $"{who} says" : "Says", OwnTalkCheck.Wrapped(step.Text ?? "")),
             TalkDo.Ask => (CardKind.Ask, step.Speaker is { Length: > 0 } who ? $"{who} asks" : "Asks", OwnTalkCheck.Wrapped(step.Text ?? "")),
             TalkDo.If when step.Quest is not null => (CardKind.CheckFlag, $"Is {Asked(step)}?", ""),
+            TalkDo.If when step.ByHour => (CardKind.CheckFlag, $"Is it {Hours(step)}?", ""),
             TalkDo.If => (CardKind.CheckFlag, step.Flag is { Length: > 0 } flag ? $"Is {flag} on?" : "Is a flag on?", ""),
             TalkDo.Once => (CardKind.Switch, "The first time, or after that", ""),
             TalkDo.Set => (CardKind.SetFlag, "Sets a flag", $"{(step.Flag is { Length: > 0 } flag ? flag : "(no flag yet)")} → {(step.Off ? "off" : "on")}"),
@@ -69,6 +70,9 @@ public sealed class OwnTalkCards
     }
 
     static string Moved(TalkStep step) => step.Quest is { Length: > 0 } quest ? $"{quest} → {(step.Step is { Length: > 0 } to ? to : "done")}" : "(no quest yet)";
+
+    static string Hours(TalkStep step) => $"between {Hour(step.From)} and {Hour(step.Until)}";
+    static string Hour(int? hour) => hour is { } at ? $"{at}:00" : "(no hour yet)";
 
     static string Asked(TalkStep step) => step.Quest is not { Length: > 0 } quest ? "a quest at a step" : step.When switch
     {
@@ -88,6 +92,7 @@ public sealed class OwnTalkCards
         {
             TalkDo.Say or TalkDo.Ask => (step.Text ?? "").Replace('\n', ' ').Trim(),
             TalkDo.If when step.Quest is not null => $"is {Asked(step)}?",
+            TalkDo.If when step.ByHour => $"is it {Hours(step)}?",
             TalkDo.If => $"is {step.Flag} on?",
             TalkDo.Once => "the first time, or after that",
             TalkDo.Set => $"{step.Flag} {(step.Off ? "off" : "on")}",

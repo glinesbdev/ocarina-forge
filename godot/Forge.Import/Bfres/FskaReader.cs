@@ -96,15 +96,16 @@ public static class FskaReader
     /// <summary>A curve whose keys are whole quaternions, four floats each.</summary>
     const int WholeTurn = 8;
 
-    public static List<ImportedClip> ReadFile(byte[] data)
+    /// <param name="only">The names of the clips to decode, or null for all of them.</param>
+    public static List<ImportedClip> ReadFile(byte[] data, Func<string, bool>? only = null)
     {
         if (data.Length < 0x68 || !data.AsSpan(0, 8).SequenceEqual("FRES    "u8)
             || Bin.U16(data, 0x0C) != 0xFEFF)
             throw new ImportException("not a little-endian Switch BFRES animation file");
-        return Read(data, Bin.U16(data, 0x0A));
+        return Read(data, Bin.U16(data, 0x0A), only);
     }
 
-    public static List<ImportedClip> Read(byte[] data, int major)
+    public static List<ImportedClip> Read(byte[] data, int major, Func<string, bool>? only = null)
     {
         var clips = new List<ImportedClip>();
         if (major < 9 || data.Length < 0x68) return clips;
@@ -118,6 +119,7 @@ public static class FskaReader
             if (at + Header > data.Length) break;
             if (data[at] != (byte)'F' || data[at + 1] != (byte)'S' || data[at + 2] != (byte)'K' || data[at + 3] != (byte)'A')
                 break;
+            if (only is not null && !only(names[index])) continue;
             var clip = Clip(data, at, names[index]);
             if (clip is not null) clips.Add(clip);
         }

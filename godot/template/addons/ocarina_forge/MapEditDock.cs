@@ -30,6 +30,7 @@ public partial class MapEditDock : VBoxContainer
         _walk = Button(Preview, "Walks a stand-in along the rail of every actor linked to one, and of the game's "
             + "walkers. Select actors or rails to see only theirs. Nothing is saved.", TogglePreview);
         AddSpeed();
+        AddDays();
         AddChild(_status);
     }
 
@@ -55,6 +56,7 @@ public partial class MapEditDock : VBoxContainer
 
     void TogglePreview(Node[] selected)
     {
+        if (_preview is { Days: true }) StopPreview();
         if (_preview is not null)
         {
             StopPreview();
@@ -74,6 +76,7 @@ public partial class MapEditDock : VBoxContainer
 
     void StopPreview()
     {
+        if (_preview is { Days: true }) DaysStopped();
         _preview?.Stop();
         _preview = null;
         if (_walk is not null) _walk.Text = Preview;
@@ -86,6 +89,7 @@ public partial class MapEditDock : VBoxContainer
         if (!_preview.Alive || EditorInterface.Singleton.GetEditedSceneRoot() != _preview.Scene) StopPreview();
         // Faster time moves the stand-ins and their animations together.
         else _preview.Advance(delta * (_speed?.Value ?? 1));
+        FollowDays();
     }
 
     public override void _ExitTree() => StopPreview();
@@ -259,6 +263,12 @@ internal sealed class ActorMaps
         }
         return null;
     }
+
+    /// <summary>One of those rails, or null.</summary>
+    public IReadOnlyDictionary<string, object?>? Rail(string bank, ulong hash) => Rails(bank).FirstOrDefault(rail => rail.Hash == hash).Rail;
+
+    /// <summary>The kinds of actors one of the game's placements is linked to.</summary>
+    public IReadOnlySet<string> Linked(ActorPlacement placement) => DayMaps.Linked(Read(placement.Source), placement);
 
     /// <summary>The game's start point that a marker stands for, or null for one that was added.</summary>
     public ActorPlacement? StartPoint(Node3D marker) =>

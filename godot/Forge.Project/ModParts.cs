@@ -63,6 +63,9 @@ public sealed class ModBuild(DumpFolder dump, string projectDir, string id, bool
     /// <summary>The shops of the mod's own (<see cref="Project.OwnShops"/>), whose shopkeepers' placements have their names already.</summary>
     public IReadOnlyList<OwnShop> OwnShops { get; init; } = [];
 
+    /// <summary>The placed characters with a day of the author's (<see cref="CharacterDay"/>), as the maps' scenes have them.</summary>
+    public IReadOnlyList<PlacedDay> Days { get; init; } = [];
+
     /// <summary>What the mod has of shops, once their part's turn was (<see cref="ShopExport"/>). The actors that keep them come after it.</summary>
     public ShopPlan Shops { get; set; } = ShopPlan.None;
 

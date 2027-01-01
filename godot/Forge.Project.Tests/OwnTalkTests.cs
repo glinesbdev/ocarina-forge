@@ -144,6 +144,31 @@ public sealed class OwnTalkTests : IDisposable
         Assert.DoesNotContain(OwnTalkCheck.Problems(game, World), problem => problem.Stops);
     }
 
+    /// <summary>As the game's own characters ask for the hour: whole hours, and an end that can be the next morning.</summary>
+    [Fact]
+    public void AConversationCanGoByTheHour()
+    {
+        Prepare();
+        TalkStep hours = new() { Id = 1, Do = TalkDo.If, From = 20, Until = 0, Then = [Say(2, "Good night.")], Else = [Say(3, "Good day.")] };
+        var talk = new OwnTalk { Steps = [hours] };
+        Assert.Empty(OwnTalkCheck.Problems(talk, World));
+        Assert.Contains("\"until\": 0", talk.Write());
+        Assert.Equal("1: is it between 20:00 and 0:00?", OwnTalkCards.Name(talk, 1));
+        OwnTalks.Save(_project, "Lost", talk);
+        var mod = Export();
+        var chart = Assert.Single(EventFlowReader.Read(mod.Files.Single(file => file.Path.EndsWith(OwnTalks.Key(_project, "Lost") + ".bfevfl", StringComparison.Ordinal)).Data).Flowcharts);
+        var asked = Assert.Single(chart.Events.OfType<SwitchEvent>());
+        Assert.Equal(("EventWorldManagerController", "EventQueryIsCurrentTimeInSpecifiedTimeRange"), (chart.Actors[asked.Actor].Name, asked.Query));
+        Assert.Equal([("StartTime", 20), ("EndTme", 0)], asked.Parameters.Select(item => (item.Name, (int)item.Value)));
+        Assert.Contains("Talk_002", Run(chart, _ => 0)[^2]);
+        Assert.Contains("Talk_003", Run(chart, _ => 1)[^2]);
+
+        hours.Until = 20;
+        Assert.Contains("the same", Assert.Single(OwnTalkCheck.Problems(talk, World)).Text);
+        hours.Until = null;
+        Assert.Contains("Choose both hours", Assert.Single(OwnTalkCheck.Problems(talk, World)).Text);
+    }
+
     /// <summary>What happens in a flow from its start, with the answer given to each question by its name.</summary>
     static List<string> Run(Flowchart chart, Func<string, int> answer)
     {

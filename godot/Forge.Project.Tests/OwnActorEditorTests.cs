@@ -201,6 +201,7 @@ public sealed class OwnActorEditorTests : IDisposable
         	var root = await open(ACTORS)
         	var girl = each(root).filter(func(node): return node.get_meta("ocarina_hash", "") == "00000000000000a1")[0]
         	var place = girl.transform
+        	girl.set_meta("ocarina_day", {"parts": [{"does": "goes", "place": "../../Places/Well"}]})
         	await select(girl)
         	await press("Actor", "make_own")
         	await make("Zelda one", true)
@@ -213,6 +214,9 @@ public sealed class OwnActorEditorTests : IDisposable
         	expect(not girl.is_inside_tree() and made[0].transform == place, "it does not stand where the other stood")
         	same(made[0].get_meta("ocarina_params", {}), {"Speed": 2.5}, "its parameters")
         	same(made[0].get_meta("ocarina_presence", {}).get("FlagName"), "Town_Open", "its condition")
+        	same(made[0].get_meta("ocarina_day", {}), girl.get_meta("ocarina_day"), "its day")
+        	made[0].remove_meta("ocarina_day")
+        	girl.remove_meta("ocarina_day")
         	await undo()
         	expect(girl.is_inside_tree() and not made[0].is_inside_tree(), "an undo did not bring the game's back")
         	await undo(true)

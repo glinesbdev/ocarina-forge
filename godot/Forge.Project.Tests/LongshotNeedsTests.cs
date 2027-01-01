@@ -52,6 +52,7 @@ public sealed class LongshotNeedsTests
     [InlineData("src/forge-content.ts", "import { sound } from \"longshot/content\";", 0)]
     [InlineData("src/forge-content.ts", "import { sound } from \"longshot/content\";\nimport { patch as keep, prop as own } from \"longshot/content\";", 1759)]
     [InlineData("src/forge-content-lines.ts", "import { actor } from \"longshot/content\";", 1759)]
+    [InlineData("src/forge-content.ts", "import { schedule as daySchedule, path as dayPath } from \"longshot/content\";", 1696)]
     [InlineData("src/mine.ts", "import { actor } from \"longshot/content\";", 0)]
     [InlineData("src/blocks-main.generated.ts", "", 1759)]
     [InlineData("src/forge-pickups.ts", "", 1759)]

@@ -33,19 +33,8 @@ public sealed record ActorSchedule(RailWalking Walking, string Gait = "")
     /// </param>
     public static ActorSchedule Read(DumpFolder dump, string actor, Func<string, object?>? edited = null)
     {
-        if (Find(dump, actor, edited) is not { } found) return new(RailWalking.NoSchedule);
-        var (pack, files, reference) = found;
-
-        List<object?>? usual = null, conditional = null;
-        string? next = Member(reference);
-        for (int depth = 0; depth < 16 && next is not null; depth++)
-        {
-            if (Open(next) is not Dictionary<string, object?> schedule) break;
-            usual ??= (schedule.GetValueOrDefault("DefaultSchedule") as Dictionary<string, object?>)
-                ?.GetValueOrDefault("ActionSchedule") as List<object?>;
-            conditional ??= schedule.GetValueOrDefault("ConditionalSchedule") as List<object?>;
-            next = schedule.GetValueOrDefault("$parent") is string parent ? Member(parent) : null;
-        }
+        if (Lists(dump, actor, edited) is not { } lists) return new(RailWalking.NoSchedule);
+        var (usual, conditional) = lists;
 
         uint walk = Murmur3.Hash32(WalkAction);
         var daily = Actions(usual).ToList();
@@ -58,24 +47,46 @@ public sealed record ActorSchedule(RailWalking Walking, string Gait = "")
         return new(daily.Count > 0 && daily.All(action => Type(action) == walk)
             ? RailWalking.Usually : RailWalking.Sometimes, gait);
 
+        static IEnumerable<Dictionary<string, object?>> Actions(List<object?>? list) =>
+            list?.OfType<Dictionary<string, object?>>() ?? [];
+    }
+
+    /// <summary>
+    /// The actions of an actor's usual day, and its days in the story, through the schedule files it builds on. Null for an
+    /// actor without a schedule.
+    /// </summary>
+    internal static (List<object?>? Usual, List<object?>? Conditional)? Lists(DumpFolder dump, string actor, Func<string, object?>? edited)
+    {
+        if (Find(dump, actor, edited) is not { } found) return null;
+        var (pack, files, reference) = found;
+        List<object?>? usual = null, conditional = null;
+        string? next = Member(reference);
+        for (int depth = 0; depth < 16 && next is not null; depth++)
+        {
+            if (Open(next) is not Dictionary<string, object?> schedule) break;
+            usual ??= (schedule.GetValueOrDefault("DefaultSchedule") as Dictionary<string, object?>)
+                ?.GetValueOrDefault("ActionSchedule") as List<object?>;
+            conditional ??= schedule.GetValueOrDefault("ConditionalSchedule") as List<object?>;
+            next = schedule.GetValueOrDefault("$parent") is string parent ? Member(parent) : null;
+        }
+        return (usual, conditional);
+
         object? Open(string path)
         {
             foreach (string file in new[] { path, path + ".zs" })
                 if (dump.Exists(file)) return edited?.Invoke(file) ?? dump.ReadByml(file);
             return files.TryRead(path, out var bytes) ? edited?.Invoke($"{pack}/{path}") ?? Byml.Load(bytes) : null;
         }
-
-        static IEnumerable<Dictionary<string, object?>> Actions(List<object?>? list) =>
-            list?.OfType<Dictionary<string, object?>>() ?? [];
-
-        // An edited file holds plain whole numbers.
-        static uint Type(Dictionary<string, object?> action) => action.GetValueOrDefault("ActionType") switch
-        {
-            BymlU32 type => type.Value,
-            long type and >= 0 and <= uint.MaxValue => (uint)type,
-            _ => 0,
-        };
     }
+
+    /// <summary>What an action is, as the hash of its name, or 0 when it names none.</summary>
+    // An edited file holds plain whole numbers.
+    internal static uint Type(Dictionary<string, object?> action, string field = "ActionType") => action.GetValueOrDefault(field) switch
+    {
+        BymlU32 type => type.Value,
+        long type and >= 0 and <= uint.MaxValue => (uint)type,
+        _ => 0,
+    };
 
     /// <summary>
     /// The events an actor's schedule names, by the state they belong to, through the schedule files it builds on.

@@ -10,7 +10,7 @@ namespace OcarinaForge.Generated;
 /// linked to a rail in the editor, and for those the game's own schedules walk. The stand-ins and lines have no owner,
 /// so they are never saved or exported, and the actors themselves are not moved.
 /// </summary>
-internal sealed class WalkPreview
+internal sealed partial class WalkPreview
 {
     /// <summary>The speed shown when an actor's walk animation does not move it.</summary>
     const float UnknownSpeed = 1;
@@ -18,8 +18,12 @@ internal sealed class WalkPreview
     sealed class Walker
     {
         public required Node3D Body;
-        public required RailWalk Walk;
-        public required IReadOnlyList<RailPoint> Points;
+        // The line it walks, or null for one that is at a place.
+        public RailWalk? Walk;
+        public IReadOnlyList<RailPoint> Points = [];
+        public Transform3D Place;
+        public string? Doing;
+        public float Speed;
         public AnimationPlayer? Player;
         public string? Walking, Standing, Playing;
         public Vector3 Scale;
@@ -146,34 +150,8 @@ internal sealed class WalkPreview
         }
 
         // A rail node's curve, with the waits of the game's rail it shows.
-        Line? Shown(Path3D path)
-        {
-            if (path.Curve is not { PointCount: >= 2 } curve) return null;
-            var transform = Transform3D.Identity;
-            for (Node? node = path; node is Node3D spatial && node != scene; node = node.GetParent())
-                transform = spatial.Transform * transform;
-            var points = new List<RailPoint>();
-            for (int i = 0; i < curve.PointCount; i++)
-            {
-                var at = curve.GetPointPosition(i);
-                Vector3 toward = curve.GetPointIn(i), away = curve.GetPointOut(i);
-                points.Add(new RailPoint(0, Floats(transform * at),
-                    toward.IsZeroApprox() ? null : Floats(transform * (at + toward)),
-                    away.IsZeroApprox() ? null : Floats(transform * (at + away))));
-            }
-            string kind = path.GetMeta(MapEdits.RailKindMeta, "Guide").AsString();
-            string bank = path.GetMeta(MapEdits.RailBankMeta, "").AsString();
-            if (bank.Length > 0 && ulong.TryParse(path.GetMeta(MapEdits.RailHashMeta, "").AsString(),
-                    NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out ulong hash)
-                && maps.Rails(bank).FirstOrDefault(rail => rail.Hash == hash).Rail is { } original)
-            {
-                points = MapRails.Merge(original, points);
-                kind = original.GetValueOrDefault("Gyaml") as string ?? "Rail";
-            }
-            return new Line(path.Name.ToString(), path, points, curve.Closed, kind);
-
-            static float[] Floats(Vector3 value) => [value.X, value.Y, value.Z];
-        }
+        Line? Shown(Path3D path) => KeptDay.RailOf(path, scene, maps.Rail) is { } rail
+            ? new Line(path.Name.ToString(), path, rail.Points, rail.Closed, rail.Kind) : null;
 
         static bool Imported(Path3D path, string bank, ulong hash) =>
             path.GetMeta(MapEdits.RailBankMeta, "").AsString() == bank
@@ -188,14 +166,23 @@ internal sealed class WalkPreview
         _seconds += (float)delta;
         foreach (var walker in _walkers)
         {
-            var state = walker.Walk.At(_seconds);
-            var facing = Basis.FromEuler(new Vector3(0, MathF.Atan2(state.DirectionX, state.DirectionZ), 0));
-            walker.Body.Transform = new Transform3D(facing.ScaledLocal(walker.Scale),
-                new Vector3(state.X, state.Y, state.Z));
+            string? clip;
+            if (walker.Walk is null)
+            {
+                walker.Body.Transform = walker.Place;
+                clip = walker.Doing ?? walker.Standing;
+            }
+            else
+            {
+                var state = walker.Walk.At(_seconds);
+                var facing = Basis.FromEuler(new Vector3(0, MathF.Atan2(state.DirectionX, state.DirectionZ), 0));
+                walker.Body.Transform = new Transform3D(facing.ScaledLocal(walker.Scale),
+                    new Vector3(state.X, state.Y, state.Z));
+                clip = state.Waiting
+                    ? Wait(walker, RailWalk.WaitAnimation(walker.Points[state.WaitingAt])) ?? walker.Standing
+                    : walker.Walking;
+            }
             if (walker.Player is null) continue;
-            string? clip = state.Waiting
-                ? Wait(walker, RailWalk.WaitAnimation(walker.Points[state.WaitingAt])) ?? walker.Standing
-                : walker.Walking;
             if (clip != walker.Playing)
             {
                 walker.Playing = clip;
@@ -216,6 +203,22 @@ internal sealed class WalkPreview
 
     string Add(Node3D actor, Line line, ActorSchedule schedule)
     {
+        var walker = Stand(actor, schedule.Gait, out string? used);
+        bool known = walker.Speed > 0.01f;
+        (walker.Walk, walker.Points) = (new RailWalk(line.Points, line.Closed, known ? walker.Speed : UnknownSpeed), line.Points);
+        int waits = line.Points.Count(point => RailWalk.WaitSeconds(point) > 0);
+        return $"{actor.Name} walks {line.Name} ({line.Points.Count} points, {(line.Closed ? "round" : "there and back")}"
+            + (waits > 0 ? $", stops at {waits}" : "") + "), "
+            + (known ? $"at {walker.Speed.ToString("0.##", CultureInfo.InvariantCulture)} m/s from {used}"
+                : "at a stand-in speed: its walk animation was not found")
+            + "." + (line.Kind != "Guide" ? $" This is a {line.Kind} rail; walkers use Guide rails." : "");
+    }
+
+    /// <summary>A stand-in of an actor, with its animations of walking and standing.</summary>
+    /// <param name="gait">How it moves, as the game's schedules say it, or empty.</param>
+    /// <param name="used">The animation its speed is from, or null.</param>
+    Walker Stand(Node3D actor, string gait, out string? used)
+    {
         var body = ResourceLoader.Load<PackedScene>(actor.SceneFilePath)?.Instantiate<Node3D>()
             ?? throw new InvalidOperationException($"{actor.SceneFilePath} could not be opened.");
         body.Name = $"Walking_{actor.Name}";
@@ -223,15 +226,16 @@ internal sealed class WalkPreview
         var scale = actor.Transform.Basis.Scale.Abs();
         var player = body.FindChildren("*", "AnimationPlayer", true, false).OfType<AnimationPlayer>()
             .FirstOrDefault();
-        GameClips.Attach(player, actor.SceneFilePath);
+        // (one's own character has the model in its scene, and the clips are the model's)
+        GameClips.Attach(player, player?.Owner is { SceneFilePath.Length: > 0 } model ? model.SceneFilePath : actor.SceneFilePath);
         float speed = 0;
-        string? walking = null, standing = null, used = null;
+        string? walking = null, standing = null;
+        used = null;
         if (player is not null)
         {
             // Time moves only when the preview says so.
             player.Stop();
             player.CallbackModeProcess = AnimationMixer.AnimationCallbackModeProcess.Manual;
-            string gait = schedule.Gait;
             used = Find(player, gait.Length > 0
                 ? [$"Def_Move_{gait}", $"Move_{gait}", $"Def_{gait}", gait, "Def_Move_Walk", "Move_Walk"]
                 : ["Def_Move_Walk", "Move_Walk"]);
@@ -243,24 +247,14 @@ internal sealed class WalkPreview
             if (Find(player, ["Def_Wait", "Wait", "Def_Stand_Wait"]) is { } idle)
                 standing = Copy(player, idle, "wait", out _);
         }
-        bool known = speed > 0.01f;
-        var walk = new RailWalk(line.Points, line.Closed, known ? speed : UnknownSpeed);
-        _walkers.Add(new Walker
-        {
-            Body = body, Walk = walk, Points = line.Points, Player = player, Walking = walking, Standing = standing,
-            Scale = scale,
-        });
+        var walker = new Walker { Body = body, Player = player, Walking = walking, Standing = standing, Speed = speed, Scale = scale };
+        _walkers.Add(walker);
         body.AddChild(new Label3D
         {
             Text = actor.Name, Billboard = BaseMaterial3D.BillboardModeEnum.Enabled, NoDepthTest = true,
             Position = new Vector3(0, 2.2f, 0), PixelSize = 0.004f, OutlineSize = 8,
         });
-        int waits = line.Points.Count(point => RailWalk.WaitSeconds(point) > 0);
-        return $"{actor.Name} walks {line.Name} ({line.Points.Count} points, {(line.Closed ? "round" : "there and back")}"
-            + (waits > 0 ? $", stops at {waits}" : "") + "), "
-            + (known ? $"at {speed.ToString("0.##", CultureInfo.InvariantCulture)} m/s from {used}"
-                : "at a stand-in speed: its walk animation was not found")
-            + "." + (line.Kind != "Guide" ? $" This is a {line.Kind} rail; walkers use Guide rails." : "");
+        return walker;
     }
 
     /// <summary>The stop animation a rail point names, added the first time it is needed.</summary>

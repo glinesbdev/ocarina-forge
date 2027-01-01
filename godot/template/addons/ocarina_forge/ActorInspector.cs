@@ -46,7 +46,12 @@ internal partial class ActorInspectorPanel : FieldsPanel
     protected override void Open() => _settings.Edit(Actors);
 
     /// <summary>The 3D view's lines follow what they join as it is moved.</summary>
-    public override void _Process(double delta) => _lines?.Show(_connected);
+    public override void _Process(double delta)
+    {
+        _lines?.Show(_connected);
+        // What its day needs is read in the background.
+        if (_settings.DayArrived()) Later();
+    }
 
     protected override void Shown()
     {

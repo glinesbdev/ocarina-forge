@@ -75,6 +75,18 @@ public sealed class OwnActorExportTests : IDisposable
         Assert.DoesNotContain("ActorName", module);
     }
 
+    /// <summary>A day is a change of the schedule's file, which Longshot takes from one of the two.</summary>
+    [Fact]
+    public void ACharacterWithADayTalksByLongshotAndHasTheWalkItIsLent()
+    {
+        Make("Robin", Girl, (OwnActors.Talk, "Lost"));
+        string module = OwnActorExport.Module(_dump, Project, Mod, OwnActorExport.Usable(_dump, Project, _warnings), new Dictionary<string, string> { ["Lost"] = "Test_Lost" },
+            _files, _warnings, days: new Dictionary<string, string?> { ["Robin"] = "M12345678_Walk12345678" });
+        Assert.Contains("talk: \"Test_Lost\"", module);
+        Assert.Contains("animations: [{ made: \"M12345678_Walk12345678\" }]", module);
+        Assert.DoesNotContain("EventEntry", module);
+    }
+
     /// <summary>What is in braces is a control tag to Longshot, which refuses one it does not know, and with it every actor.</summary>
     [Fact]
     public void ANameWithBracesIsReadAsItIsWritten()

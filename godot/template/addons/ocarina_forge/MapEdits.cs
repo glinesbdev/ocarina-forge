@@ -58,6 +58,9 @@ internal sealed partial class MapEdits(DumpFolder dump, bool removeActors, bool 
     /// <summary>The placements of the nodes that are to be there again after a load.</summary>
     public IReadOnlySet<ulong> ComesBack => _comesBack.Where(_placed.ContainsKey).Select(key => _placed[key].Hash).ToHashSet();
 
+    /// <summary>The days of the maps' characters, or null when nothing is to be done with them.</summary>
+    public DayMaps? Days { get; set; }
+
     public static string Key(Node map, Node node) => $"{map.SceneFilePath}|{map.GetPathTo(node)}";
 
     internal BankChanges Bank(string path)
@@ -141,6 +144,7 @@ internal sealed partial class MapEdits(DumpFolder dump, bool removeActors, bool 
         Read(LinkMeta, rail: false);
         Read(RailMeta, rail: true);
         Switches(Key(map, node), node, path);
+        Days?.Read(map, node, path);
 
         void Read(string meta, bool rail)
         {
@@ -207,6 +211,7 @@ internal sealed partial class MapEdits(DumpFolder dump, bool removeActors, bool 
     public void Finish()
     {
         Removals();
+        Days?.Settle(key => _placed.TryGetValue(key, out var at) ? (at.Bank, at.Hash, at.Original) : null, Conditions);
         var rails = Rails();
         foreach (var reference in _references)
         {
@@ -336,7 +341,7 @@ internal sealed partial class MapEdits(DumpFolder dump, bool removeActors, bool 
             }
             bool replaces = original is not null && written.Add((rail.Bank, rail.Hash));
             if (!replaces && original is not null) original = null;
-            if (original is null && !rail.Wanted && !rail.Imported && !referenced.Contains(rail.Key)) continue;
+            if (original is null && !(rail.Wanted && Days?.Walked(rail.Key) != true) && !rail.Imported && !referenced.Contains(rail.Key)) continue;
             int most = gameFiles ? MostInFile : MapRails.MaxPoints;
             if (rail.Points.Count < 2 || rail.Points.Count > most)
             {

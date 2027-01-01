@@ -147,6 +147,10 @@ public static class OwnTalkCheck
             case TalkDo.If when step.Quest is not null:
                 if (QuestProblem(step, world, step.When is not (QuestWhen.NotStarted or QuestWhen.Done)) is { } gone) yield return Stop(gone);
                 break;
+            case TalkDo.If when step.ByHour:
+                if (step.From is not (>= 0 and < 24) || step.Until is not (>= 0 and < 24)) yield return Stop("Choose both hours, each from 0:00 to 23:00.");
+                else if (step.From == step.Until) yield return Stop("Both hours are the same. Choose a later one for the end, or an earlier one for the next morning.");
+                break;
             case TalkDo.If or TalkDo.Set:
                 if (FlagProblem(step, world) is { } unknown) yield return Stop(unknown);
                 break;
