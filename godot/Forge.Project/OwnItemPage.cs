@@ -108,7 +108,7 @@ public static class OwnItemPage
         foreach (var own in items.Values)
         {
             var edits = OwnItemEdits.Read(projectDir, own.Id);
-            if (edits.Bag != OwnItemEdits.OwnPage) continue;
+            if (edits.Bag != OwnItemEdits.OwnPage || GearFacter.KindOf(own.From) is not null) continue;
             var facts = OwnItemFacter.Read(dump, own.From);
             var use = OwnItemUse.Read(projectDir, own.Id);
             string icon = OwnItemExport.IconPath(own.Id);

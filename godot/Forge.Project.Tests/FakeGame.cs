@@ -23,11 +23,11 @@ static class FakeGame
         Test(program, mod, Path.Combine(project, "fake-cache"));
     }
 
-    /// <summary>Runs the tests of a mod's folder.</summary>
-    public static void Test(string program, string mod, string cache)
+    /// <summary>Runs the tests of a mod's folder, or with "check" Longshot's check of it.</summary>
+    public static void Test(string program, string mod, string cache, string does = "test")
     {
         var start = new System.Diagnostics.ProcessStartInfo(program) { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false };
-        foreach (string argument in new[] { "mod", "test", mod }) start.ArgumentList.Add(argument);
+        foreach (string argument in new[] { "mod", does, mod }) start.ArgumentList.Add(argument);
         start.Environment["LONGSHOT_CACHE"] = cache;
         using var process = System.Diagnostics.Process.Start(start)!;
         var errors = process.StandardError.ReadToEndAsync();

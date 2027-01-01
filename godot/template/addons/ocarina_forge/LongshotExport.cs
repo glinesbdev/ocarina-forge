@@ -87,6 +87,7 @@ internal static partial class LongshotExport
         // Before the mod's own files are read, as the scripts of the areas and the screens are of them.
         TriggerAreaMaps.Refresh(projectDir, warnings);
         ScreenReader.Refresh(projectDir, warnings);
+        GearShapes.Refresh(projectDir, dump, warnings);
         MusicMaker.Prepare(dump, projectDir);
         PlacedSoundMaps.Refresh(projectDir, warnings);
         // Whether the mod can declare anything has to be known before the maps' own props are placed.
@@ -218,7 +219,7 @@ internal static partial class LongshotExport
         if (theirs is not null && mapFiles.Aliases.Where(alias => theirs.Says("alias", alias.To)).Select(alias => alias.To).ToList() is { Count: > 0 } both)
             warnings.Add($"Your own {theirs.Path} names files of the new maps, and what it gives them is what the mod has: {string.Join(", ", both)}.");
         var modManifest = ModOverlay.AddAliases(files, overlay.Manifest, mapFiles.Aliases);
-        modManifest = ModOverlay.AddContent(files, modManifest, GroundPickups.Module(pickups));
+        modManifest = ModOverlay.AddContent(files, modManifest, GroundPickups.Module(GearBody.With(files, pickups, pickups.Select(pickup => pickup.Shape))));
         modManifest = KeptPlacements.Add(files, modManifest, dump, DayMaps.Whole(additions, placedDays),
             OwnActors.All(projectDir).Select(actor => KeyValuePair.Create(OwnActors.GameName(named, actor), actor.From)).Concat(ownItems.LyingKinds).ToDictionary(),
             changes.ComesBack, noContent, warnings);
@@ -227,7 +228,7 @@ internal static partial class LongshotExport
         // What else the project puts in the mod, a part a feature (ModParts): looks, clips, the game's cutscenes.
         var mod = new ModBuild(dump, projectDir, id, format == LongshotManifest.Toml, files, warnings)
         {
-            Name = overlay.Manifest.OwnRead?.Name ?? options.ShownName, Manifest = modManifest, NoContent = noContent, Talks = overlay.Talks, Banks = changes.Banks, OwnShops = ownShops, Lights = lights, Days = placedDays,
+            Name = overlay.Manifest.OwnRead?.Name ?? options.ShownName, Manifest = modManifest, NoContent = noContent, Talks = overlay.Talks, HeldUp = [.. overlay.HeldUp, .. ownItems.HeldUp], Banks = changes.Banks, OwnShops = ownShops, Lights = lights, Days = placedDays,
         };
         ModParts.Add(mod, ModTurn.AfterMaps, GodotModParts.All);
         // Characters placed away from their own map whose talk and targeting wait on a flag only that map's logic sets.

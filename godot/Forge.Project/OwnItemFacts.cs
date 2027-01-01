@@ -20,6 +20,9 @@ namespace OcarinaForge.Project;
 public sealed record OwnItemFacts(string From, string? Problem, string Name, string Description, string GetMessage, int BuyPrice, int SellPrice,
     int? Carry, string CarriedIn, bool OwnSquare, bool UsedUp, bool GivesItself, bool Explained, string Button, bool Seen)
 {
+    /// <summary>For a sword or a shield, which of the two: it is on the Equipment page, and not in the bag (<see cref="GearFacter"/>).</summary>
+    public GearKind? Gear { get; init; }
+
     /// <summary>What to say of an item that cannot be used as it is, or null for one that can.</summary>
     public string? CannotBeUsed => !UsedUp ? null
         : $"Link cannot use it as it is: its button takes out the game's own {(Name.Length > 0 ? Name : From)}, and nothing when he has none of those. Choose what happens at \"When Link uses it\" in its Inspector.";
@@ -70,8 +73,14 @@ public static class OwnItemFacter
         string kind = row.GetValueOrDefault("AssignableItem") as string ?? "";
         if (from.StartsWith("Item_Bottle", StringComparison.Ordinal) || kind.StartsWith("Bottle", StringComparison.Ordinal))
             return None($"{from} is a bottle or what is in one, and the game keeps that in one of Link's four bottles, not by its name");
+        if (GearFacter.Read(dump, from) is { } gear)
+        {
+            var says = Content(dump, files, from);
+            return new OwnItemFacts(from, null, NameOf(dump, from), Text(dump, from, "Caption"), Text(dump, from, "GetMessage"), Whole(row.GetValueOrDefault("BuyingPrice")), Whole(row.GetValueOrDefault("SellingPrice")),
+                null, "", false, false, says?.GetValueOrDefault("PouchActor") is string { Length: > 0 }, says?.GetValueOrDefault(Card) is true, "", GearFacter.SeenCopied.Contains(from)) { Gear = gear.Kind };
+        }
         if (Worn(from, ActorLooks.Row(dump, "ActorInfo", from)?.GetValueOrDefault("ActorName") as string) is { } worn)
-            return None($"{from} is something Link holds or wears ({worn}), which the game puts on him in ways of its own. No copy of one was seen working yet");
+            return None($"{from} is something Link holds or wears ({worn}), which the game puts on him in ways of its own. Of those, you can make a sword from the Kokiri Sword, the Master Sword or Biggoron's Sword, and a shield from the Deku, the Hylian or the Mirror Shield");
         string? list = Lists(dump).Where(entry => entry.Actor == from).Select(entry => entry.List).FirstOrDefault();
         if (!from.StartsWith("Item_", StringComparison.Ordinal) || list is not (Used or Collected))
             return None($"{from} has no place among Link's items");
@@ -167,7 +176,7 @@ public static class OwnItemFacter
     }
 
     /// <summary>The actors the bag shows, each with the list and the square it is in, in their order.</summary>
-    static List<(string List, string Actor, BagSquare Square)> Lists(DumpFolder dump)
+    internal static List<(string List, string Actor, BagSquare Square)> Lists(DumpFolder dump)
     {
         lock (KnownSquares)
             if (KnownSquares.TryGetValue(dump.Root, out var known)) return known;
@@ -189,7 +198,10 @@ public static class OwnItemFacter
     }
 
     /// <summary>The name the player reads for a thing of the game's, or empty when it has none.</summary>
-    public static string NameOf(DumpFolder dump, string item) => Text(dump, item, "Name");
+    public static string NameOf(DumpFolder dump, string item) => Mark.Replace(Text(dump, item, "Name"), "");
+
+    /// <summary>A mark for the game's text box in a name (what a word's article is), which no one is to read.</summary>
+    static readonly System.Text.RegularExpressions.Regex Mark = new(@"\{/?\d+:\d+(:[^{}]*)?\}");
 
     /// <summary>One of an item's texts on one line, or empty.</summary>
     /// <param name="which">What its label ends with: <c>Name</c>, <c>Caption</c>, <c>GetMessage</c>.</param>

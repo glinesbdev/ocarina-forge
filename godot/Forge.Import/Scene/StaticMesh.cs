@@ -18,12 +18,13 @@ public static class StaticMesh
     static ReadOnlySpan<byte> Magic => "LSMESH1\0"u8;
 
     /// <summary>The mesh as a file, stood on its base (its lowest point at 0) and centred on X and Z, as <c>mod mesh</c> does.</summary>
-    public static byte[] Write(MeshGeometry mesh)
+    /// <param name="stand">False keeps the mesh where it is: what Link holds is measured from his hand.</param>
+    public static byte[] Write(MeshGeometry mesh, bool stand = true)
     {
         if (mesh.Vertices.Count > MostVertices || mesh.Triangles > MostTriangles)
             throw new ImportException($"the mesh has {mesh.Vertices.Count:N0} vertices and {mesh.Triangles:N0} triangles, and "
                 + $"Longshot takes at most {MostVertices:N0} of each: reduce its detail");
-        double x = (mesh.Min.X + mesh.Max.X) / 2, y = mesh.Min.Y, z = (mesh.Min.Z + mesh.Max.Z) / 2;
+        double x = stand ? (mesh.Min.X + mesh.Max.X) / 2 : 0, y = stand ? mesh.Min.Y : 0, z = stand ? (mesh.Min.Z + mesh.Max.Z) / 2 : 0;
         if (new[] { mesh.Max.X - x, mesh.Max.Y - y, mesh.Max.Z - z }.Any(side => side > MostMetres))
             throw new ImportException($"the mesh is over {MostMetres:N0} m in size: check the file's units (metres)");
         var turns = Turns(mesh);

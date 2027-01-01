@@ -80,7 +80,7 @@ public static partial class Blocks
     {
         if (CleanName(rule.Name) is { Length: > 0 } name) return name;
         string from = rule.From.Trim().Length > 0 ? " from " + rule.From.Trim() : "";
-        string with = rule.With.Trim().Length > 0 ? " with " + rule.With.Trim() : "";
+        string with = rule.With.Trim().Length > 0 ? " with " + Shown(rule.With) : "";
         return (rule.Side == "dealt" ? "Damage others take" : "Damage Link takes") + from + with;
     }
 
@@ -106,7 +106,7 @@ public static partial class Blocks
                     : test.Subject == "hit:with" && BlockEvents.HitItemOf(test.Value.Trim()) is { } item
                         ? item.Name == "Weapon_Sword_Master"
                             ? (BlockStatus.Proven, "hit with " + item.Name, "Run in a game by the owner (2026-12-24): a rule for the Master Sword ran at his hits with it.")
-                            : (BlockStatus.Preview, "hit with " + item.Name, BlockEvents.HitItemNote)
+                            : (BlockStatus.Preview, "hit with " + Shown(item.Name), BlockEvents.HitItemNote)
                     : (block.Status, block.Title, block.Note);
         var fields = BlockEvents.For(row.When.Kind).Fields.Where(field => field.Testable).ToDictionary(field => field.Name);
         if (row.Then.Any(action => ShownNamesIn(action, row, "").Any())) yield return (ShownName.Status, ShownName.Title, ShownName.Note);
@@ -228,7 +228,7 @@ public static partial class Blocks
         // Seen in an owner's run (2026-12-05): both sides, with a kind of damage, multiply, add, at least and at most.
         var parts = new List<string>();
         if (rule.Target.Trim().Length > 0) parts.Add("only hits to " + rule.Target.Trim());
-        if (BlockEvents.HitItemOf(rule.With.Trim()) is { } item) parts.Add($"hit with {item.Name}: {BlockEvents.HitItemNote}");
+        if (BlockEvents.HitItemOf(rule.With.Trim()) is { } item) parts.Add($"hit with {Shown(item.Name)}: {BlockEvents.HitItemNote}");
         if (ActionsOf(rule) is { } then)
             parts.AddRange(StatusesOf(then).Where(item => item.Status != BlockStatus.Proven).Select(item => $"{item.What}: {item.Note}"));
         return parts.Distinct().ToList();

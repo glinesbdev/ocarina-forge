@@ -508,6 +508,7 @@ public static partial class Blocks
                 "function putOn(slot: Slot, item: string) {",
                 "  inPlay(() => {",
                 "    try {",
+                .. OwnNotPutOn(project),
                 "      if (!items.setEquipment(slot, item)) log.warn(`${item} was not put on: Link does not have it, or cannot use it now (his age).`);",
                 "      else if ((slot === \"accessory\" || slot === \"boots\") && !items.setEquipmentWorn(slot, true)) log.warn(`${item} was not switched on.`);",
                 "    } catch (err) {",
@@ -914,6 +915,7 @@ public static partial class Blocks
                 : each ? $"for (const one of {ListCode(arg, row)}) {when.Listen.Replace("{0}", "one", StringComparison.Ordinal)}"
                 : when.Listen.Replace("{0}", ArgCode(when, arg), StringComparison.Ordinal)
                 .Replace("{1}", Quote((row.When.Step ?? "").Trim()), StringComparison.Ordinal));
+            if (GetsOwn(row, project)) TellItself(code);
             string indent = checks.Count > 0 ? "    " : "  ";
             if (checks.Count > 0) code.Add($"  if ({string.Join(" && ", checks)}) {{");
             code.AddRange(ThenCode(row, rows, arg, $"{i + 1}", indent));
@@ -929,7 +931,7 @@ public static partial class Blocks
             int from = code.Count + 1;
             code.Add(CleanName(rule.Name) is { Length: > 0 } name
                 ? $"// Damage rule {j + 1}, {name}: {Describe(rule)}." : $"// Damage rule {j + 1}: {Describe(rule)}.");
-            var item = BlockEvents.HitItemOf(rule.With.Trim());
+            var item = BlockEvents.HitItemOf(rule.With.Trim(), project);
             bool held = item is { Now.Length: > 0 };
             code.Add((held ? $"onlyWhile(() => {item!.Now}, () => " : "") + (rule.Side == "dealt" ? "damageDealt" : "damageTaken") + ".add({");
             if (rule.Scale.Trim().Length > 0) code.Add($"  scale: {Number(rule.Scale)},");
@@ -980,6 +982,7 @@ public static partial class Blocks
         warnings.AddRange(ScreenWarnings(rows, rules, complete, completeRules, project));
         warnings.AddRange(HudWarnings(rows, rules, complete, completeRules));
         warnings.AddRange(OrderWarnings(rows, complete));
+        if (project.Gear.Count > 0) for (int n = 0; n < code.Count; n++) code[n] = BlockEvents.WithOwnSwords(code[n], project);
         var own = OwnNamesIn(code.Concat(help));
         if (own.Count > 0) help.AddRange(OwnHelper(own, project, warnings));
         string helpers = "";

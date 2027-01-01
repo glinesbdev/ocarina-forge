@@ -51,6 +51,7 @@ The export adds a script, `src/forge-pickups.ts`: when Link picks up a copy (`gr
 It logs `pickups: <item> picked up: ...` and `pickups: <copy> taken away: picked up before`.
 The script is the mod's entry when the project has no script of its own; else the mod's copy of `src/main.ts` imports it.
 It asks for `actors.read`, `actors.remove` (high), `actors.write`, `items.read` and `storage`.
+A rule in Blocks that waits for [an item of your own](../features/your-own-items.md) hears it all the same: its code knows the names of the copies on the ground, in a shop and [held up by Link](items-and-shops.md#what-link-wears), and takes each as the item it gives.
 The switch is one per copy, so any dropper of the same item stops dropping it once one is picked up; an item given another way (a chest, `reason` `event`) sets nothing.
 Longshot nightly-1542's fake game ran it: the switch set on a pickup, the next drop's `despawn` answered true, a pickup given by an event set nothing (the fake game does not take its own actors away, so the drop's going is not seen there).
 The first in-game run set nothing: the script matched only what a copy gives, and the game named the copy (2026-12-17).

@@ -222,8 +222,11 @@
   - An item that he uses up has [a number of its own](items-link-uses.md#how-many-he-has): **how many Link holds of** and **how many he can carry of** read it, **give** and **take** change it, in the bag and beside Quick Select, and `{item:StarBomb:count}` writes it, also on a screen (in braces the name has no colon before it).
     **Give** gives no more than he has room for, and the log says how many were left out.
     What is given is his a moment later: a rule that gives and then takes the same item finds only what he had before, so put a short **wait** between the two, and also before a message with the new number.
-  - What Link wears or holds as sword, shield, tunic, mask or boots lists none, since no item of your own can be made from those.
-  - **What it was hit with** lists none: Longshot tells the kind of damage, which is that of the item yours is made from.
+  - **[Swords and shields of your own](swords-and-shields.md)** (**Preview** here: no rule of them was seen in the game yet) are in the boxes for what Link wears as sword or shield, for a change of it, for the shield that blocked, and in **what it was hit with**.
+    Longshot tells only the kind of damage, which is that of the sword yours is made from, so a hit is by yours when it is of that kind and Link wears yours at that moment.
+    **Put on** takes only the game's: choose **give**, and Link puts it on himself in the + menu.
+    The card says so, and an export leaves out a rule that puts one on.
+  - Tunic, mask and boots list none, since no item of your own can be made from those.
   - An actor's box takes actors only.
 - **Blocks: the mod's own actors and objects** (**Preview**).
   Every box that takes an actor lists those you made first, marked *this mod's*, by a colon and their name (`:PaleWolf`).

@@ -51,6 +51,7 @@ public static partial class Blocks
         "equip" => action.Op switch
         {
             "off" => $"take off Link's {action.Text}",
+            "give" when IsOwn(action.Name, out string own) => $"give Link {own} if he lacks it, to put on in the + menu",
             "give" => $"put {action.Name.Trim()} on Link, given if he lacks it",
             _ => $"put {action.Name.Trim()} on Link if he has it",
         },
@@ -143,7 +144,7 @@ public static partial class Blocks
         string who = rule.Side == "dealt" ? "a hit others take" : "a hit Link takes";
         if (rule.From.Trim().Length > 0) who += " from " + Shown(rule.From);
         if (rule.Target.Trim().Length > 0) who += " on " + Shown(rule.Target);
-        if (rule.With.Trim().Length > 0) who += " with " + rule.With.Trim();
+        if (rule.With.Trim().Length > 0) who += " with " + Shown(rule.With);
         string also = rule.AllThen.Count == 0 ? "" : ", then " + string.Join(", then ", rule.AllThen.Select(Phrase));
         return $"Always, for {who}: {string.Join(", ", parts)}{also}";
     }

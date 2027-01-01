@@ -21,7 +21,7 @@ public static partial class Blocks
     /// <summary>The functions the generated helpers export: what the rules' code can call.</summary>
     static readonly HashSet<string> HelperNames =
     [
-        "when", "listen", "read", "stat", "magic", "worn", "putOnNow", "ready", "onlyWhile", "held", "mostOf", "setFlag", "giveItem", "takeItem", "putOn", "giveAndPutOn",
+        "when", "listen", "itself", "read", "stat", "magic", "worn", "putOnNow", "ready", "onlyWhile", "held", "mostOf", "setFlag", "giveItem", "takeItem", "putOn", "giveAndPutOn",
         "takeOff", "near", "at", "spawnAt", "actorsByKey", "actorsNear", "changeActors", "showActors", "setWorld", "giveRupees",
         "changeLink", "wait", "afterPlay", "everyPlay", "whenLoaded", "clock", "atTime", "reaches", "worldIs", "naviSays", "playSound", "stopSound", "showMessage",
         "goTo", "own", "startTalk", "defeated", "allDefeated", "doing", "goesTo", "clockText", "nameOf", "withNames",

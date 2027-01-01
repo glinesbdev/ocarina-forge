@@ -43,6 +43,19 @@ internal abstract partial class FieldsPanel : VBoxContainer, ISerializationListe
     // The property editors can only show their values once they are ready.
     public override void _Ready() => _editors.ForEach(Update);
 
+    public override void _Notification(int what)
+    {
+        if (what == NotificationSortChildren) Callable.From(Fit).CallDeferred();
+    }
+
+    /// <summary>A text that wraps while the rows are laid out grows its section after the section got its place, and Godot leaves it at that: the last line was cut off.</summary>
+    void Fit()
+    {
+        if (!IsInsideTree() || !GetChildren().OfType<FoldableContainer>().Any(fold => fold.Visible && fold.Size.Y < fold.GetCombinedMinimumSize().Y)) return;
+        UpdateMinimumSize();
+        QueueSort();
+    }
+
     /// <summary>The project's code is built again and loaded anew, which keeps this control but not what it was doing.</summary>
     public void OnBeforeSerialize() => End();
 

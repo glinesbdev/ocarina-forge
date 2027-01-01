@@ -29,6 +29,115 @@ Both read from Longshot's source (nightly-1947) and tried in its test game.
 Longshot's `slot` copies the entry of the item whose square it is, so the model is that item's.
 With `slot: { id }` it copies the one of the item yours is made from.
 
+### What Link wears
+
+The Equipment page has a list of its own in the same table, `EquipmentArray`: 0 to 2 are the squares of swords, 3 to 5 those of shields, and tunics, boots and more follow.
+
+| Square | In it, in this order | For |
+| --- | --- | --- |
+| 0 | Biggoron's Sword, and the Giant's Knife, whole and broken | grown-up Link |
+| 1 | Master Sword | grown-up Link |
+| 2 | Kokiri Sword | young Link |
+| 3 | Mirror Shield | grown-up Link |
+| 4 | Hylian Shield | both |
+| 5 | Deku Shield | young Link |
+
+**Which one a square shows** is the rule above: the first that Link has and that his age may use.
+This is read from the code only (nightly-1947): one function serves the Items, Equipment, ocarina and collection pages.
+None of the squares 0 to 5 has `IsChangeActorEquipState`, so that exception is not theirs.
+Square 0 has a `SpecialDeal`, `Biggoron`, which was not looked into: Forge fills square 1 before it.
+**With nothing in it that he may use**, a square shows the last thing in it that he has, in grey (read in the code, and seen 2026-12-31 with one sword in two squares).
+So one for both Links that is in a square for each was in the other's square too, in grey, beside the one he could put on.
+Forge writes it a second time in each, after everything else, for the other Link.
+
+So a mod's sword that young Link may use is shown in the Master Sword's square whatever else he has, and in the Kokiri Sword's square never once he has that one.
+A copy with the Master Sword's look was put on from the Master Sword's square by young Link (seen 2026-12-31).
+One thing in two squares, each for one age, works too: the mark on what he wears is right, and it stays on him through a load and through Longshot's change of age (seen 2026-12-31).
+
+**A sword** says some things twice, and a copy has to change both:
+
+| What | In `WeaponRef` (`WeaponParam`) | In its row of `RSDB/PouchActorInfo` |
+| --- | --- | --- |
+| Strength: 1, 2 and 4 | `BaseAttack` | `EquipmentPerformance` |
+| Sheath, an actor of its own | `SheathName` | `WeaponSheathName` |
+
+Strength 4 took off four times as much as the Kokiri Sword (seen 2026-12-31).
+`SheathTransOffset` and `SheathRotateOffset` say where the sheath hangs, in the sword's file or in the sheath's `SheathParam`.
+
+**Where it hits** is a capsule in its physics: `PhysicsRef` > `ControllerSetPath` > the entry `Atk` of `ShapeNamePathAry` > `Capsule/0`, with `CenterA`, `CenterB` and `Radius`.
+It goes from Link's hand along +Z: to 0.8 m for the Kokiri Sword and 1.5 m for the Master Sword, with a radius of 0.15 m, and to 2.2 m for the Biggoron's Sword with 0.22 m.
+`AutoCalc` beside it has the middle, the box, the volume and the tensor of the same shape.
+The Biggoron's Sword has its list of shapes in the file that its own is based on (`$parent`).
+`Range` in `WeaponParam` is beside it: 0.9, 1.6 and 2.2.
+A longer capsule hits farther: with 3 m from 2.49 m away, with 1.26 m from 1.67 m at most, and a copy of the Kokiri Sword from 1.46 m (seen 2026-12-31).
+
+**A shield** says of what kinds it is twice too: `SubType` in `ShieldRef` (`ShieldParam`), a list of hashes, and `WeaponSubType` in its row, the same by name.
+
+| Shield | Its kinds |
+| --- | --- |
+| Deku Shield | `Blunt`, `DekuShield`, `CanEat` |
+| Hylian Shield | `Blunt`, `ForAdult`, `HyliaShield`, `CanEat` |
+| Mirror Shield | `Blunt`, `ForAdult`, `MirrorShield` |
+
+`CanEat` is for a Like Like.
+**`ForAdult`** is what has young Link leave it on his back with his sword drawn: a copy of the Mirror Shield that he may use stayed there, and a copy of the Deku Shield went on his arm (seen 2027-01-01).
+Nothing in Link's own files names it, so what reads it is code.
+A mod can change a number of that list and not take one out, so Forge writes another of the shield's own kinds in its place.
+Without the mark he held that same shield on his arm and blocked with it standing, and grown-up Link held it as before (seen 2027-01-01).
+
+**The Deku Shield** names itself twice as what Link puts on, and a copy that keeps the game's name puts on the game's: `ChildEquipment` and `AdultEquipment` of its row, and `PlayerEquipmentActor` (`Child`, `Adult`) in its table of game parameters.
+No other sword or shield of the six does.
+
+**Their models** have Link's hand as their origin: a blade along +Z, a shield's front along +Y with its top at +Z.
+A shield is not around its origin but around its bone `Skl_Root`, which the game turns it about on his arm and hangs it on his back by: at (0.079, 0.068, -0.012) for the Deku Shield, and at (0.143, 0.075, 0) for the Hylian and the Mirror Shield.
+A mod's shields made around the origin sat askew, as if they turned about a corner (seen 2026-12-31), and those made around that bone sat right (seen 2027-01-01).
+A sheath has the origin of its sword, as if the sword were in it.
+A mesh of a mod's that was moved to stand on its base was held at the blade's end (seen 2026-12-31).
+
+**What he wears as he grows up or back** is kept by name: the flow `ReplaceEquipmentForEraChange` exchanges `PlayerStatus.EquipWeapon` and `EquipShield` for `AnotherEraEquipWeapon` and `AnotherEraEquipShield`.
+It is called by the Door of Time and by the Market as he comes out in the other age.
+What was not set yet is the Kokiri Sword or the Master Sword, and the Hylian Shield where he has one.
+A grown-up's sword is the one he had on before the pedestal put the Master Sword in his hand (`PlayerWeaponBeforeForceEquipMasterSword`).
+**A shield that is none of the game's three is emptied before the exchange**, and so is one of the three that he has no more, so a mod's shield is off as he comes back to the age he wore it in.
+A sword is not looked at that way.
+This is read from the flow, and was not seen in the game.
+
+Longshot's own change of age (`player.setAge()`, and **Switch age** in its Debug tab) does not run that flow: what he wears stays on him, and a child kept a shield that only a grown-up may use (seen 2026-12-31, nightly-2083).
+
+**What he holds up as he gets one** is not the weapon.
+The game has a thing of its own for it, and that is what a chest (`Drop__DropActor`, `Drop__DropActor_Substitute`) and a conversation name:
+
+| Held up | Gives | Explained on a card |
+| --- | --- | --- |
+| `Item_Sword_Kokiri` | Kokiri Sword | yes |
+| `Item_Sword_Biggoron` | Biggoron's Sword | yes |
+| `Item_Shield_Mirror` | Mirror Shield | yes |
+| `TBox_Shield_Hylian` | Hylian Shield | yes |
+| `TBox_Shield_Deku` | Deku Shield | no |
+
+Each is based on `Item_EventObject_Base`, and has the weapon's model with animations that turn it over his head.
+A weapon in a chest has none of these: it stood still with its tip to the camera (seen 2026-12-31).
+There is none for the Master Sword, which comes out of no chest: for one made from it Forge takes the Kokiri Sword's, with the other model.
+
+What one gives is said in up to four places, and a copy has to change them all:
+
+- `ActorName` of its row in `RSDB/ActorInfo`, whose name and text are then shown;
+- `ChildEquipment` and `AdultEquipment` of its row in `RSDB/PouchActorInfo`;
+- `PlayerEquipmentActor` (`Child`, `Adult`) in its table of game parameters;
+- `PouchActor` in `PouchContent`, which the two swords do not have.
+
+`Obj_Shield_Deku` and `Obj_Shield_Hylian` are others again, which lie on the ground.
+`Drop__CheckActor` of a few chests is named the same way.
+A merchant's `ScrubBusiness_ShopItemActorName0` names the weapon itself.
+
+**In a shop** Link holds up the goods themselves (`Shop_SelectItemName` in `Dm_SY_ShopGet`).
+The game's shields there have the animations of `Obj_Shield_Deku` and `Obj_Shield_Hylian`, which pose them on the shelf and turn them in his hands.
+The weapon's own animations only pose it.
+
+**Events that put something on him by name** are in the game's flows, and no mod was seen using one.
+`EventTriggerPlayerRequestCreateDynamicEquipmentNoRelationPouch` and `EventTriggerEquipmentUserRequestCreateStaticEquipment` on `Player_Event` take an `EquipmentActorName`, such as `Weapon_Sword_Kokiri` as Link finds it in `Dm_Kokiri_0063`.
+`EventTriggerSyncPlayerEquipmentAndPouch` on `UISystemActor` has him wear again what the save says.
+
 **What it gives** is `PouchActor` in its `PouchContent` component.
 Only some items name themselves there, the boomerang among them: a copy that keeps it gives the game's item.
 What is counted names its bag there too, `SmallBagActor`, and the bag's row says how many fit, `AfterExpansionMaxNum`.
@@ -51,7 +160,9 @@ To set `PouchStockable` on a sword is no way to have it shown: it says that Link
 The name is the `ActorName` of its row in `RSDB/ActorInfo`, which is not always the actor: goods and chests' contents have that of what is in them.
 Longshot's notes say that the box around a thing Link gets waits for ever for a text no file has, so an item of a mod always has all four.
 
-**Icons** are 341 x 341.
+**Icons** are 341 x 341, and those of the swords 683 x 683.
+Each has a shadow, black with a soft edge, at three fifths of that: 205 and 411.
+The swords lean to the right by about 20 degrees.
 
 **In the save** an item is kept by its name, in lists made as the game starts.
 A mod's item needs a place in them, which Longshot adds (`content.patch.flagItem`).

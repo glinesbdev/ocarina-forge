@@ -129,6 +129,7 @@ public static partial class Blocks
         // (an item of the mod's own in a text is in no box)
         foreach (string item in row.Then.Where(HasText).SelectMany(action => ValuesIn(action, row)).Select(GameValues.ItemOf).OfType<(string Item, string What)>().Select(of => ItemIn(of.Item)))
             Box(item, new InputUse("item"));
+        problems.AddRange(GearProblems(row, project));
         if (row.When.Kind == "item-used") problems.AddRange(WaitsFor(row.When).Where(name => ActorName.IsMatch(name)).Select(name => UsedItemProblem(name, project)).OfType<string>());
         foreach (var action in row.Then.Where(action => action.Kind == "quest")) Quest(action.Name, action.Text.Trim());
         foreach (var input in row.AllInputs)
@@ -141,7 +142,8 @@ public static partial class Blocks
             if (InputOf(text) is not null) return;
             if (use.Kind == "quest") Quest(text, "");
             else if (use.Kind == "item" && IsOwn(text, out _) && project.ItemProblem?.Invoke(text.Trim()) is { } wrong) problems.Add(wrong);
-            else if (use.Kind == "actor" && IsOwn(text, out string id) && project.Items.Contains(id))
+            else if (use.Kind == "worn" && GearProblem(text, "link:" + use.Of, project) is { } other) problems.Add(other);
+            else if (use.Kind == "actor" && IsOwn(text, out string id) && project.Items.Contains(id) && !IsBlockedSword(row, id, project))
                 problems.Add($"{id} is an item of yours, and this names an actor. A rule can give the item to Link.");
         }
 
@@ -159,6 +161,7 @@ public static partial class Blocks
     static List<string> ProjectProblems(DamageBlock rule, IReadOnlyList<BlockRow> rows, BlockProject project) =>
     [
         .. new[] { rule.From, rule.Target }.SelectMany(actor => ProjectProblems(NewRow("actor", actor, null), rows, project)).Distinct(),
+        .. GearProblem(rule.With, "hit:with", project) is { } with ? new[] { with } : [],
         .. ActionsOf(rule) is { } then ? ProjectProblems(then, rows, project) : [],
     ];
 

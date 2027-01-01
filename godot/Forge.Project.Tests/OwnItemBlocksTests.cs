@@ -55,7 +55,7 @@ public sealed class OwnItemBlocksTests : IDisposable
         Assert.Contains("hand(own(\"MoonDisc\"))", code);
         // (the rest of the code is what a rule with one of the game's items has)
         var game = Blocks.Compile(Everywhere("Item_Bomb"), [], BlockProject.Of(Project));
-        Assert.Equal(game.Text.Replace("Item_Bomb", "MoonDisc"), sync.Code.Text.Replace("own(\"MoonDisc\")", "\"MoonDisc\"").Replace(", own }", " }").Replace("own, ", ""));
+        Assert.Equal(game.Text.Replace("Item_Bomb", "MoonDisc"), sync.Code.Text.Replace("((got) => {\n  const e = { ...got, item: itself(got.item) };", "((e) => {").Replace("itself, ", "").Replace("own(\"MoonDisc\")", "\"MoonDisc\"").Replace(", own }", " }").Replace("own, ", ""));
         // Its words are its name, without the colon the file keeps.
         Assert.Equal("When a save is made, if how many Link holds of MoonDisc is at least 1, give Link 2 of MoonDisc, then take 1 of MoonDisc from Link",
             Blocks.Describe(rows[1]).Replace("When the game is saved", "When a save is made"));
@@ -71,9 +71,9 @@ public sealed class OwnItemBlocksTests : IDisposable
         OwnItems.Set(Project, "MoonDisc", OwnItems.From, Disc);
         string Only(BlockRow row) => Assert.Single(Blocks.Save(Project, [row]).Code.Problems[0]);
         foreach (string slot in new[] { "link:sword", "link:shield", "link:tunic", "link:mask", "link:boots" })
-            Assert.Contains("none can be made from what Link holds or wears", Only(When("saved", "", Say("x")) with { And = [new(slot, "", "eq", Moon)] }));
-        Assert.Contains("none can be made from what Link holds or wears", Only(When("equipment", Moon, Say("x"))));
-        Assert.Contains("none can be made from what Link holds or wears", Only(When("saved", "", new BlockAction("equip", "shield", Moon, "", "wear"))));
+            Assert.Contains(slot is "link:sword" or "link:shield" ? "neither a sword nor a shield" : "only swords and shields can be made", Only(When("saved", "", Say("x")) with { And = [new(slot, "", "eq", Moon)] }));
+        Assert.Contains("neither a sword nor a shield", Only(When("equipment", Moon, Say("x"))));
+        Assert.Contains("neither a sword nor a shield", Only(When("saved", "", new BlockAction("equip", "shield", Moon, "", "give"))));
         // An actor's box is of an actor: an item with that name is not made there.
         foreach (var row in new[] { When("actor", Moon, Say("x")), When("saved", "", new BlockAction("spawn", Name: Moon, At: new BlockPlace())), When("hit", "", Say("x")) with { And = [new("hit:source", "", "eq", Moon)] } })
             Assert.Contains("MoonDisc is an item of yours, and this names an actor", Only(row));
@@ -156,6 +156,7 @@ public sealed class OwnItemBlocksTests : IDisposable
     {
         OwnItems.Set(Project, "MoonDisc", OwnItems.From, "Item_Boomerang");
         string named = OwnItems.GameName("local/test", OwnItems.Read(Project, "MoonDisc"));
+        string copy = OwnItemDrops.PickupName(Project, "local/test", "MoonDisc");
         Blocks.Save(Project,
         [
             When("item", Moon, Say("got {item:got}")), When("flag", "Look", Say("has it")) with { And = [Holds(Moon)] }, When("flag", "Look", Say("has none")) with { And = [new("item:count", Moon, "lt", "1")] },
@@ -188,6 +189,12 @@ public sealed class OwnItemBlocksTests : IDisposable
                 await game.give(disc, 2);
                 await game.frames(5);
                 assert.equal(game.logs.slice(from).map((l) => l.text).join("; "), "got 2");
+                // What lies on the ground, is for sale or is held up has a name of its own, and gives the item all the same.
+                const more = game.logs.length;
+                await game.give("{{copy}}", 1);
+                await game.give("{{copy.Replace(GroundPickups.Word("local/test"), "M00000000")}}", 1);
+                await game.frames(5);
+                assert.equal(game.logs.slice(more).map((l) => l.text).join("; "), "got 1");
               } },
             };
             """, """

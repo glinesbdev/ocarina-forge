@@ -28,11 +28,12 @@ public partial class ActorSettings : FieldSettings
     internal static bool IsPlaced(Node node)
     {
         if (!MapEditDock.IsActor(node) && !node.HasMeta(PrefabPlacer.SourceMeta)) return false;
-        // A model's own scene has the model as its root, and a cutscene's stage places nothing.
+        // A model's own scene has the model as its root, and a cutscene's stage and the game's sword beside one of the author's place nothing.
         var scene = EditorInterface.Singleton.GetEditedSceneRoot();
         return scene is not null && node != scene
             && !scene.SceneFilePath.StartsWith("res://cutscenes/", StringComparison.Ordinal)
-            && !scene.SceneFilePath.StartsWith("res://game_cutscenes/", StringComparison.Ordinal);
+            && !scene.SceneFilePath.StartsWith("res://game_cutscenes/", StringComparison.Ordinal)
+            && GearShape.IdOf(scene.SceneFilePath) is null;
     }
 
     internal void Edit(IEnumerable<Node> nodes)

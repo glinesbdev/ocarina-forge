@@ -22,7 +22,6 @@ public static partial class Blocks
     }
 
     static readonly Regex TypeName = new(@"^[A-Za-z0-9_]{1,63}$", RegexOptions.Compiled);
-    const string NoOwnWorn = "an item of yours cannot be named here: none can be made from what Link holds or wears.";
     static readonly Regex MapName = new(@"^[A-Za-z0-9_.\-]{1,63}$", RegexOptions.Compiled);
 
     static void CheckNumber(List<string> problems, string label, string text, double least, double most, bool whole = false, bool quarters = false)
@@ -63,8 +62,7 @@ public static partial class Blocks
                 if (ListProblem(arg, name => IsOwn(name, out _) && ActorName.IsMatch(name), "Name an item of your own, such as :StarBomb: pick one from the list (or leave it empty for any item of yours).") is { } notOwn) problems.Add(notOwn);
                 break;
             case "equipment":
-                if (IsOwn(arg, out _)) problems.Add(char.ToUpperInvariant(NoOwnWorn[0]) + NoOwnWorn[1..]);
-                else if (arg.Length > 0 && !TypeName.IsMatch(arg)) problems.Add("What he puts on has letters, digits and _ only, such as Weapon_Shield_Hylian (or leave it empty for any change).");
+                if (arg.Length > 0 && !ActorName.IsMatch(arg)) problems.Add("What he puts on has letters, digits and _ only, such as Weapon_Shield_Hylian (or leave it empty for any change).");
                 break;
             case "enter" or "leave" or "after" or "every" or "time" or "song" or "doing" or "saved" or "loaded" or "hearts" or "magic" or "rupees":
                 if (ArgProblem(row.When.Kind, arg) is { } wrong) problems.Add(wrong);
@@ -162,8 +160,9 @@ public static partial class Blocks
                     if (action.Op == "off") break;
                     string wear = action.Name.Trim();
                     if (wear is BlockValues.NoEquipment or "Armor_Adult_Normal") Say("to wear nothing there (for the tunic: the Kokiri Tunic), choose take off.");
-                    else if (IsOwn(wear, out _)) Say(NoOwnWorn);
-                    else if (!TypeName.IsMatch(wear)) Say($"name what he puts on, such as {BlockValues.EquipmentFor(slot.Id)![0].Name} (letters, digits and _).");
+                    else if (IsOwn(wear, out _) && OwnWornProblem(BlockValues.SlotOf(slot.Id)) is { } noneOfYours) Say(noneOfYours);
+                    else if (IsOwn(wear, out string mine) && action.Op != "give") Say($"{mine} is your own, and {PutsOnHimself}");
+                    else if (!ActorName.IsMatch(wear)) Say($"name what he puts on, such as {BlockValues.EquipmentFor(slot.Id)![0].Name} (letters, digits and _).");
                     else if (BlockValues.Equipment.FirstOrDefault(item => item.Name == wear) is { Name: not null } other && other.Slot != BlockValues.SlotOf(slot.Id))
                         Say($"{wear} is {other.Note}, which does not go there ({slot.Words}).");
                     break;
@@ -266,11 +265,11 @@ public static partial class Blocks
         if (rule.Side is not ("taken" or "dealt")) problems.Add("Choose whose hits the rule changes.");
         if (rule.From.Trim().Length > 0 && !ActorName.IsMatch(rule.From.Trim())) problems.Add("Who dealt it: a type name has letters, digits and _ only (or leave it empty for every hit).");
         if (rule.Target.Trim().Length > 0 && !ActorName.IsMatch(rule.Target.Trim())) problems.Add("Who is hit: a type name has letters, digits and _ only (or leave it empty).");
-        // (a rule is of one kind of damage, which a mod's own sword does not say)
-        if (rule.With.Trim().Length > 0 && !BlockEvents.HitThings.Any(item => item.Name == rule.With.Trim()))
+        // (a rule is of one kind of damage, which another mod's sword does not say)
+        if (rule.With.Trim().Length > 0 && !IsOwn(rule.With, out _) && !BlockEvents.HitThings.Any(item => item.Name == rule.With.Trim()))
             problems.Add($"Hit with: an item or a kind of damage from the list, such as Weapon_Sword_Master or smallWeapon, not {rule.With.Trim()} (or leave it empty for every hit).");
         else if (BlockEvents.HitItemOf(rule.With.Trim()) is { } item && rule.From.Trim() is { Length: > 0 } and not "Player")
-            problems.Add($"Hit with {item.Name}: that is Link's, so no hit from {rule.From.Trim()} is dealt with it. Choose a kind of damage, such as body.");
+            problems.Add($"Hit with {Shown(item.Name)}: that is Link's, so no hit from {rule.From.Trim()} is dealt with it. Choose a kind of damage, such as body.");
         var used = new[] { rule.Scale, rule.Add, rule.Min, rule.Max }.Count(text => text.Trim().Length > 0);
         if (used == 0) problems.Add("Say what the rule does to a hit: multiply it, add to it, or keep it above or below a number.");
         if (rule.Scale.Trim().Length > 0) CheckNumber(problems, "Multiply by", rule.Scale, 0, 1000);
@@ -307,7 +306,6 @@ public static partial class Blocks
                 problems.Add($"{field.Words} is an item or a kind of damage from the list, such as Weapon_Sword_Master or smallWeapon, not {value}.");
             else if (!field.Number && !field.Allows(value))
                 problems.Add($"{field.Words} is one of {string.Join(", ", field.Choices!.Select(choice => choice.Name))}, not {value}.");
-            else if (test.Subject is "equipment:now" or "equipment:was" or "hit:blocker" && IsOwn(value, out _)) problems.Add(NoOwnWorn);
             else if (test.Subject == "hit:blocker" && BlockValues.Equipment.FirstOrDefault(item => item.Name == value) is { Name: not null, Slot: not "shield" } other)
                 problems.Add($"{value} is {other.Note}, which is no shield.");
             return problems;
@@ -365,8 +363,8 @@ public static partial class Blocks
                 return problems;
             case var _ when BlockValues.SlotOf(test.Subject) is { } slot:
                 string worn = BlockValues.ShortOf(test.Subject), example = BlockValues.EquipmentFor(test.Subject)![0].Name;
-                if (IsOwn(value, out _)) problems.Add(NoOwnWorn);
-                else if (!TypeName.IsMatch(value)) problems.Add($"name the {worn}, such as {example}, or none.");
+                if (IsOwn(value, out _) && OwnWornProblem(slot) is { } none) problems.Add(none);
+                else if (!ActorName.IsMatch(value)) problems.Add($"name the {worn}, such as {example}, or none.");
                 else if (BlockValues.Equipment.FirstOrDefault(item => item.Name == value) is { Name: not null } known && known.Slot != slot)
                     problems.Add($"{value} is {known.Note}, which is never Link's {worn}.");
                 return problems;

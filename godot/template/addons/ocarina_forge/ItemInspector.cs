@@ -53,17 +53,26 @@ public partial class ItemSettings : FileSettings
             Revert = () => Set("Change icon", OwnItemEdits.IconKey, null),
             Changed = () => edits.Icon.Length > 0,
         });
+        if (facts?.Gear is not null) AddDrawn(fields, own);
         if (edits.Icon.Length > 0 && OwnItemEdits.IconProblem(OwnItems.Disk(Project, own.Id, edits.Icon)) is { } wrong)
             fields.Add(Note(Item, "icon_problem", $"{edits.Icon} is left out: {wrong}.", warning: true));
         for (int at = 0; at < notes.Count; at++) fields.Add(Note(Item, $"unread_{at}", notes[at], warning: true));
         AddRefused(fields, Item);
-        if (Dump is null || facts is null) fields.Add(Note(Item, "dump", "The game dump cannot be read, so its other settings are not shown.", warning: true));
+        if (Dump is null || facts is null)
+        {
+            fields.Add(Note(Item, "dump", "The game dump cannot be read, so its other settings are not shown.", warning: true));
+            if (GearFacter.KindOf(own.From) is { } kind) AddShape(fields, own, kind, Dump);
+        }
         else if (facts.Problem is null)
         {
             if (!facts.Seen) fields.Add(Note(Item, "preview", $"Preview: an item made from {own.From} was not seen in the game yet."));
-            AddUse(fields, own, edits, facts, Dump);
-            AddBag(fields, own, edits, facts, Dump);
-            AddLook(fields, own, edits, Dump);
+            if (facts.Gear is not null) AddGear(fields, own, edits, facts, Dump);
+            else
+            {
+                AddUse(fields, own, edits, facts, Dump);
+                AddBag(fields, own, edits, facts, Dump);
+                AddLook(fields, own, edits, Dump);
+            }
         }
         // (every map is gone through for it, so once for as long as it is shown)
         _users ??= [.. OwnItemUsers.Of(Project, own.Id, lying: true).Concat(OwnItemEvents.Named(Project, own.Id)).Distinct()];
@@ -113,24 +122,30 @@ public partial class ItemSettings : FileSettings
             if (OwnItemExport.Crowded(dump, Project, OwnItemExport.Usable(dump, Project, null)).FirstOrDefault(square => square.Ids.Contains(own.Id)).Ids is { } ids)
                 fields.Add(Note(Bag, "crowded", $"{string.Join(", ", ids.Where(id => id != own.Id))} of yours {(ids.Count > 2 ? "are" : "is")} in the same square, which shows one of them at a time."));
         }
-        Number("buy_price", "Price in a shop", "What a shop asks for it, in rupees, unless the shop says another price.", OwnItemEdits.BuyPriceKey, edits.BuyPrice, facts.BuyPrice, 0, OwnItemEdits.MostPrice);
-        Number("sell_price", "Worth", "What the game's table has as the price Link gets for it.", OwnItemEdits.SellPriceKey, edits.SellPrice, facts.SellPrice, 0, OwnItemEdits.MostPrice);
+        AddPrices(fields, edits, facts);
         // (what he uses in a way of the author's has a number of its own, beside what happens then)
         if (!use.Any && facts.Carry is { } carry)
-            Number("carry", "How many he can carry", "How many of what goes in it Link can have.", OwnItemEdits.CarryKey, edits.Carry, carry, 1, OwnItemEdits.MostCarry);
+            fields.Add(Number(Bag, "carry", "How many he can carry", "How many of what goes in it Link can have.", OwnItemEdits.CarryKey, edits.Carry, carry, 1, OwnItemEdits.MostCarry));
         else if (!use.Any && facts.CarriedIn.Length > 0)
             fields.Add(Note(Bag, "carried_in", $"How many Link can carry is said by his {facts.CarriedIn}, and is the same as for {own.From}."));
         AddRefused(fields, Bag);
-
-        void Number(string name, string label, string tip, string key, int? now, int game, int least, int most) => fields.Add(new InspectorField(Bag, name, label, tip)
-        {
-            Type = Variant.Type.Int, Hint = PropertyHint.Range, HintText = $"{least},{most}",
-            Get = () => now ?? game,
-            Set = value => Set($"Change {label.ToLowerInvariant()}", key, value.AsInt32() is var given && given != game ? given : null),
-            Revert = () => Set($"Change {label.ToLowerInvariant()}", key, null),
-            Changed = () => now is not null,
-        });
     }
+
+    void AddPrices(List<InspectorField> fields, OwnItemEdits edits, OwnItemFacts facts)
+    {
+        fields.Add(Number(Bag, "buy_price", "Price in a shop", "What a shop asks for it, in rupees, unless the shop says another price.", OwnItemEdits.BuyPriceKey, edits.BuyPrice, facts.BuyPrice, 0, OwnItemEdits.MostPrice));
+        fields.Add(Number(Bag, "sell_price", "Worth", "What the game's table has as the price Link gets for it.", OwnItemEdits.SellPriceKey, edits.SellPrice, facts.SellPrice, 0, OwnItemEdits.MostPrice));
+    }
+
+    /// <summary>A whole number of the item's file, which is the game's until it is set.</summary>
+    InspectorField Number(string section, string name, string label, string tip, string key, int? now, int game, int least, int most) => new(section, name, label, tip)
+    {
+        Type = Variant.Type.Int, Hint = PropertyHint.Range, HintText = $"{least},{most}",
+        Get = () => now ?? game,
+        Set = value => Set($"Change {label.ToLowerInvariant()}", key, value.AsInt32() is var given && given != game ? given : null),
+        Revert = () => Set($"Change {label.ToLowerInvariant()}", key, null),
+        Changed = () => now is not null,
+    };
 
     /// <summary>What there is to say of the mod's own page: its name, which is one for all the items on it.</summary>
     void AddPage(List<InspectorField> fields, OwnItemFacts facts, bool chosen)
@@ -171,30 +186,37 @@ public partial class ItemSettings : FileSettings
         });
         AddRefused(fields, Look);
         if (edits.Look.Model is not null) return;
-        var shown = ActorLooks.TexturesOf(dump, own.From).Where(name => ActorLooks.Kind(name) == "colour" || edits.Look.Skin.ContainsKey(name)).ToList();
+        AddPictures(fields, Pictures, own, dump, own.From, edits.Look, (texture, png, fromGame) => Paint(own, texture, png, fromGame), look => KeepLook("Change picture", look));
+    }
+
+    /// <summary>The pictures of a model of the game's, each to be replaced by one of the author's.</summary>
+    /// <param name="paint">Takes a PNG in place of a texture, and whether it is the game's own to paint over.</param>
+    void AddPictures(List<InspectorField> fields, string section, OwnItem own, DumpFolder dump, string actor, ActorLook look, Action<string, string, bool> paint, Action<ActorLook> keep)
+    {
+        var shown = ActorLooks.TexturesOf(dump, actor).Where(name => ActorLooks.Kind(name) == "colour" || look.Skin.ContainsKey(name)).ToList();
         foreach (string texture in shown)
-            fields.Add(new InspectorField(Pictures, ProjectPaths.Safe(texture), texture, $"The picture {texture} of its model. Give it a PNG of yours: it is copied into {OwnItems.Folder}/{own.Id}.")
+            fields.Add(new InspectorField(section, ProjectPaths.Safe(texture), texture, $"The picture {texture} of its model. Give it a PNG of yours: it is copied into {OwnItems.Folder}/{own.Id}.")
             {
                 Type = Variant.Type.Object, Hint = PropertyHint.ResourceType, HintText = nameof(Texture2D),
-                Get = () => (edits.Look.Skin.TryGetValue(texture, out var file) ? OwnActorMaker.Picture($"res://{OwnItems.Folder}/{own.Id}/{file}")
+                Get = () => (look.Skin.TryGetValue(texture, out var file) ? OwnActorMaker.Picture($"res://{OwnItems.Folder}/{own.Id}/{file}")
                     : OwnActorMaker.GamePicture(texture)) is { } picture ? Variant.From(picture) : default,
-                Set = value => Paint(own, texture, Png(value), fromGame: false),
-                Revert = () => KeepLook("Change picture", edits.Look with { Skin = edits.Look.Skin.Where(pair => pair.Key != texture).ToDictionary(StringComparer.Ordinal) }),
-                Changed = () => edits.Look.Skin.ContainsKey(texture),
+                Set = value => paint(texture, Png(value), false),
+                Revert = () => keep(look with { Skin = look.Skin.Where(pair => pair.Key != texture).ToDictionary(StringComparer.Ordinal) }),
+                Changed = () => look.Skin.ContainsKey(texture),
             });
-        if (shown.Where(name => !edits.Look.Skin.ContainsKey(name) && OwnActorMaker.GamePicture(name) is not null).ToList() is { Count: > 0 } left)
-            fields.Add(new InspectorField(Pictures, "paint_over", "Paint over the game's picture", "Saves the game's picture as a PNG in the item's folder, to paint "
+        if (shown.Where(name => !look.Skin.ContainsKey(name) && OwnActorMaker.GamePicture(name) is not null).ToList() is { Count: > 0 } left)
+            fields.Add(new InspectorField(section, "paint_over", "Paint over the game's picture", "Saves the game's picture as a PNG in the item's folder, to paint "
                 + "over in a program of yours. It is your game's: a mod with it, even painted over, is not to share, and left unchanged it is left out.")
             {
                 Menu = left,
                 Press = texture =>
                 {
                     string png = OwnActorMaker.SaveGamePicture(texture);
-                    try { Paint(own, texture, png, fromGame: true); }
+                    try { paint(texture, png, true); }
                     finally { System.IO.File.Delete(png); }
                 },
             });
-        AddRefused(fields, Pictures);
+        AddRefused(fields, section);
     }
 
     static string Png(Variant value) => value.As<Texture2D>()?.ResourcePath is { } path && path.EndsWith(".png", StringComparison.OrdinalIgnoreCase)

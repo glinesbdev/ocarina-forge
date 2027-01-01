@@ -221,13 +221,15 @@ public partial class Thumbnails : Node
     void Prepare()
     {
         if (_view is not null) return;
-        _view = new SubViewport
-        {
-            Size = new Vector2I(Edge, Edge), OwnWorld3D = true, TransparentBg = true,
-            Msaa3D = Viewport.Msaa.Msaa4X, RenderTargetUpdateMode = SubViewport.UpdateMode.Disabled,
-        };
-        AddChild(_view);
-        _view.AddChild(new WorldEnvironment
+        AddChild(_view = View(Edge, out _camera));
+        _view.Msaa3D = Viewport.Msaa.Msaa4X;
+    }
+
+    /// <summary>A view with a clear ground and the light the pictures have, drawn when it is told to.</summary>
+    internal static SubViewport View(int edge, out Camera3D camera)
+    {
+        var view = new SubViewport { Size = new Vector2I(edge, edge), OwnWorld3D = true, TransparentBg = true, RenderTargetUpdateMode = SubViewport.UpdateMode.Disabled };
+        view.AddChild(new WorldEnvironment
         {
             Environment = new Godot.Environment
             {
@@ -236,10 +238,11 @@ public partial class Thumbnails : Node
             },
         });
         // A light from over the camera's shoulder, and a weaker one for the sides it leaves dark.
-        _view.AddChild(new DirectionalLight3D { RotationDegrees = new Vector3(-40, 20, 0), LightEnergy = 1.2f });
-        _view.AddChild(new DirectionalLight3D { RotationDegrees = new Vector3(-20, -100, 0), LightEnergy = 0.5f });
-        _camera = new Camera3D { Fov = 30 };
-        _view.AddChild(_camera);
+        view.AddChild(new DirectionalLight3D { RotationDegrees = new Vector3(-40, 20, 0), LightEnergy = 1.2f });
+        view.AddChild(new DirectionalLight3D { RotationDegrees = new Vector3(-20, -100, 0), LightEnergy = 0.5f });
+        camera = new Camera3D { Fov = 30 };
+        view.AddChild(camera);
+        return view;
     }
 
     /// <summary>Points the camera at everything shown, from in front, to the side, and above, to fill the picture.</summary>

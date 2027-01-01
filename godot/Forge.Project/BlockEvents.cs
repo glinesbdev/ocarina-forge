@@ -114,7 +114,7 @@ public static partial class BlockEvents
         new("Weapon_Sword_BrokenGiant", "the Giant's Knife, broken", "largeWeapon", Now: Sword("Weapon_Sword_BrokenGiant")),
         new("Weapon_Sword_Biggoron", "the Biggoron's Sword", "largeWeapon", Now: Sword("Weapon_Sword_Biggoron")),
         new("Item_DekuStick", "a Deku Stick", "largeWeapon",
-            Now: "![\"Weapon_Sword_Giant\", \"Weapon_Sword_BrokenGiant\", \"Weapon_Sword_Biggoron\"].includes(worn(\"Weapon\"))"),
+            Now: $"![{LargeSwords}].includes(worn(\"Weapon\"))"),
         new("Weapon_Range_SlingShot", "the Slingshot", "slingshotBullet"),
         new("Weapon_Range_Bow", "the Bow, with normal arrows", "arrow", Now: "!ready(\"Item_Arrow_Fire\", \"Item_Arrow_Ice\", \"Item_Arrow_Light\")"),
         new("Item_Arrow_Fire", "Fire Arrows", "arrow", Now: "ready(\"Item_Arrow_Fire\")"),
@@ -132,7 +132,7 @@ public static partial class BlockEvents
     static string Sword(string name) => $"worn(\"Weapon\") === \"{name}\"";
 
     /// <summary>The item a hit's <c>with</c> names; a sword of a mod's own (<c>Weapon_Sword_...</c>) is one too. Null for a kind of damage or no item.</summary>
-    public static HitItem? HitItemOf(string name) => HitItems.FirstOrDefault(item => item.Name == name)
+    public static HitItem? HitItemOf(string name) => HitItems.FirstOrDefault(item => item.Name == name) ?? OwnSword(name)
         ?? (System.Text.RegularExpressions.Regex.IsMatch(name, @"^Weapon_Sword_\w+$") ? new HitItem(name, "a sword of a mod's own", "", Now: Sword(name)) : null);
 
     /// <summary>What a hit's <c>with</c> offers: Link's items, then the game's kinds of damage (any sword, an enemy's blow...).</summary>

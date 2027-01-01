@@ -68,7 +68,8 @@ static class SyntheticItems
         string texts = Path.Combine(romfs, "Mals", "USen.Product.110.sarc");
         var held = File.Exists(texts) ? new SarcArchive(File.ReadAllBytes(texts)) : null;
         var files = held?.Names.ToDictionary(name => name, name => held.Read(name)) ?? [];
-        files[OwnItemFacter.TextFile] = SyntheticMsbt.Write([(Disc + "_Name", Text("Flat thing")), (Disc + "_Caption", Text("It flies.")), (Seeds + "_Name", Text("Seeds")), (Stone + "_Name", Text("Stone"))]);
+        // (some of the game's names begin with a mark for its text box, which no one is to read)
+        files[OwnItemFacter.TextFile] = SyntheticMsbt.Write([(Disc + "_Name", [0x0E, 201, 0, 13, 0, 0, 0, .. Text("Flat thing")]), (Disc + "_Caption", Text("It flies.")), (Seeds + "_Name", Text("Seeds")), (Stone + "_Name", Text("Stone"))]);
         Put("Mals/USen.Product.110.sarc", SarcArchive.Pack(files));
 
         Put(Bank, ZstdFrames.Compress(BymlWriter.Dump(new Dictionary<string, object?>

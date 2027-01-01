@@ -5,7 +5,7 @@ namespace OcarinaForge.Project;
 
 /// <summary>
 /// The author's own items where a map or an own actor names one (<c>:MoonDisc</c>): in a chest, dropped by an enemy or a pot, on the ground.
-/// A chest hands over the item itself. What lies on the ground is a pickup that gives it, as for the game's items that only
+/// A chest hands over the item itself, or what Link holds up as he gets a sword or a shield (<see cref="GearHeld"/>). What lies on the ground is a pickup that gives it, as for the game's items that only
 /// chests hold (<see cref="GroundPickups"/>).
 /// </summary>
 /// <param name="modId">The mod's id in its manifest (<see cref="ModManifest.IdOr"/>).</param>
@@ -19,6 +19,9 @@ public sealed class OwnItemDrops(DumpFolder dump, string projectDir, string modI
 
     /// <summary>The placements of the maps that are an item of the author's on the ground, by their hashes, with the item (<see cref="OwnItemGround"/>).</summary>
     public Dictionary<ulong, string> Lying { get; } = [];
+
+    /// <summary>The swords and shields of the author's that a placement hands to Link, by their ids (<see cref="GearHeld"/>). Known after <see cref="Rename"/>.</summary>
+    public SortedSet<string> HeldUp { get; } = new(StringComparer.Ordinal);
 
     /// <summary>Whether the mod has an item, which can then lie on the ground.</summary>
     public bool Has(string id) => items.ContainsKey(id);
@@ -58,6 +61,18 @@ public sealed class OwnItemDrops(DumpFolder dump, string projectDir, string modI
         var counted = OwnItemUse.Read(projectDir, id).Pickup(facts, gives);
         if (row is not null)
             foreach (var (key, value) in counted?.Row ?? []) row[key] = value;
+        if (facts.Gear is not null)
+        {
+            // (what puts it on him is the thing itself, which the pickup gives)
+            foreach (string worn in new[] { "ChildEquipment", "AdultEquipment", "WeaponSheathName" }) row?.Remove(worn);
+            string moves = OwnGearExport.Moving(GearHeld.LookOf(dump, projectDir, own));
+            return new GroundPickup(named, copy, copy[(copy.LastIndexOf('_') + 1)..], GroundPickups.Donor(dump, template, own.From, pack, GroundPickups.NameRef), null,
+                GroundPickups.Pack(dump, moves) is { } moving ? GroundPickups.Donor(dump, template, moves, moving, GroundPickups.AnimationRef) : null, gives, row, model ?? own.From)
+            {
+                Content = OwnItemFacter.Explains(dump, GroundPickups.Template) ? new Dictionary<string, object> { [OwnItemFacter.Card] = false } : null,
+                Shape = OwnGearExport.Body(dump, projectDir, own, "Lying"),
+            };
+        }
         bool bundle = counted?.Row.ContainsKey("BundleActor") == true;
         var content = new SortedDictionary<string, object>(counted?.Content ?? [], StringComparer.Ordinal);
         // (it would explain the arrow it is a copy of)
@@ -110,7 +125,7 @@ public sealed class OwnItemDrops(DumpFolder dump, string projectDir, string modI
                         && Settings(bank, At(), settings, () => Placement(edit.Hash) is { } was ? PlacementParameters.Of(was) : null) is { } named) changes.Values[i] = edit with { Value = named };
                 }
                 else if (edit.Path.StartsWith(PlacementParameters.Key + "/", StringComparison.Ordinal) && edit.Value is string text && OwnItems.IdOf(text) is not null)
-                    if (Named(bank, At(), text) is { } name) changes.Values[i] = edit with { Value = name };
+                    if (Named(bank, At(), edit.Path[(edit.Path.LastIndexOf('/') + 1)..], text) is { } name) changes.Values[i] = edit with { Value = name };
                     else changes.Values.RemoveAt(i);
             }
         }
@@ -123,16 +138,16 @@ public sealed class OwnItemDrops(DumpFolder dump, string projectDir, string modI
             {
                 if (value is not string text || OwnItems.IdOf(text) is null) continue;
                 changed ??= new Dictionary<string, object?>(settings, StringComparer.Ordinal);
-                if (Named(bank, gyaml, text) is { } name) changed[key] = name;
+                if (Named(bank, gyaml, key, text) is { } name) changed[key] = name;
                 else if (game()?.GetValueOrDefault(key) is { } was) changed[key] = was;
                 else changed.Remove(key);
             }
             return changed;
         }
 
-        string? Named(string bank, string gyaml, string named)
+        string? Named(string bank, string gyaml, string setting, string named)
         {
-            if (ItemChoices.InGame(modId, items, named) is { } name) return name;
+            if ((GearHeld.Hands(setting) ? GearHeld.InGame(dump, projectDir, modId, items, named, HeldUp) : ItemChoices.InGame(modId, items, named)) is { } name) return name;
             string id = OwnItems.IdOf(named)!;
             warnings.Add($"{bank}: {gyaml} has your item {id}, which is left out there: "
                 + (noContent ?? OwnItemExport.Problem(dump, projectDir, id) ?? "it is not in the mod") + ".");

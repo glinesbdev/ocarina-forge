@@ -71,7 +71,7 @@ public partial class BlocksPanel : HSplitContainer
         always.Second.AddChild(view.From);
         always.Second.AddChild(view.Target);
         always.Second.AddChild(view.With);
-        FlagSuggest.AttachNames(view.With, "WithList", () => BlockEvents.HitThings.Select(item => (item.Name, item.Note, false)), () => Try(() => CommitRule(at)));
+        FlagSuggest.AttachNames(view.With, "WithList", () => GearNames("hit:with").Concat(BlockEvents.HitThings.Select(item => (item.Name, item.Note, false))), () => Try(() => CommitRule(at)));
         FlagSuggest.AttachNames(view.From, "DealerList", () => Dealers(false, ""), () => Try(() => CommitRule(at)));
         FlagSuggest.AttachNames(view.Target, "TargetList", Fighters,
             () => Try(() => CommitRule(at)));
@@ -173,6 +173,6 @@ public partial class BlocksPanel : HSplitContainer
     {
         if (at >= _ruleViews.Count || at >= _rules.Count) return;
         _ruleViews[at].Error.Say([.. problems, .. new[] { _ruleViews[at].From.Text, _ruleViews[at].Side.Selected == 1 ? _ruleViews[at].Target.Text : "" }
-            .Select(UnknownOwn).OfType<string>().Distinct(), .. Blocks.OtherActions(typed ?? _rules[at]) is { } then ? TalkNotes(then).Concat(ScreenNotes(then)).Concat(Blocks.HudNotes(then).Select(note => "Note: " + note)) : []]);
+            .Select(UnknownOwn).OfType<string>().Distinct(), .. Blocks.OtherActions(typed ?? _rules[at]) is { } then ? TalkNotes(then).Concat(ScreenNotes(then)).Concat(Blocks.HudNotes(then).Concat(Blocks.GearNotes(then)).Select(note => "Note: " + note)) : []]);
     }
 }

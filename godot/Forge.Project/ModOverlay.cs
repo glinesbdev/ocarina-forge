@@ -59,6 +59,9 @@ public static class ModOverlay
 
         /// <summary>The mod's own conversations (<see cref="ModBuild.Talks"/>).</summary>
         public Dictionary<string, string> Talks { get; init; } = [];
+
+        /// <summary>The author's swords and shields that are handed to Link in one (<see cref="ModBuild.HeldUp"/>).</summary>
+        public SortedSet<string> HeldUp { get; init; } = [];
     }
 
     public static string Path(string projectDir) => System.IO.Path.Combine(projectDir, Folder);
@@ -267,7 +270,7 @@ public static class ModOverlay
         {
             warnings.Add($"{Folder}: textures and music are not exported. The Longshot that reads this mods folder "
                 + "has neither.");
-            return new Result(files, mod.Manifest, warnings) { Copies = copies, Flags = flags, Talks = mod.Talks };
+            return new Result(files, mod.Manifest, warnings) { Copies = copies, Flags = flags, Talks = mod.Talks, HeldUp = mod.HeldUp };
         }
         if (mod.Manifest.Textures && mod.Manifest.Own is not null
             && !Encoding.UTF8.GetString(mod.Manifest.Own).Contains("gfx.textures", StringComparison.Ordinal))
@@ -278,7 +281,7 @@ public static class ModOverlay
         else if (!current && ModScripts.HasEntry(projectDir))
             warnings.Add($"{Folder}/{ModScripts.Folder}: the scripts are copied, but the Longshot that reads this mods "
                 + "folder takes only mod.json, which has no scripts.");
-        return new Result(files, mod.Manifest, warnings) { Copies = copies, Flags = flags, Talks = mod.Talks };
+        return new Result(files, mod.Manifest, warnings) { Copies = copies, Flags = flags, Talks = mod.Talks, HeldUp = mod.HeldUp };
     }
 
     const string NoRoom = "Longshot does not let one mod hold both textures and a content module";

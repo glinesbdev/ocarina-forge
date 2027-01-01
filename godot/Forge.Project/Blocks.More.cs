@@ -323,6 +323,7 @@ public static partial class Blocks
                 "",
             ]);
         if (kinds.Contains("item-used")) help.AddRange(UsedHelper(done, project));
+        help.AddRange(CopiesHelper(done, project));
         if (actions.Contains(MapMarkers.Kind)) help.AddRange(MarkerHelper(done, project, warnings));
         if (actions.Contains(ButtonPrompts.Kind) || kinds.Contains(ButtonPrompts.Pressed)) help.AddRange(PromptHelper(actions, kinds.Contains(ButtonPrompts.Pressed)));
         if (actions.Contains("actor-sound")) help.AddRange(ActorSoundHelper);
