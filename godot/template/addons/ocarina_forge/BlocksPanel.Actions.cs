@@ -22,8 +22,10 @@ public partial class BlocksPanel : HSplitContainer
         public LineEdit? Within;
         public string[] Targets = [];
         public LineEdit? Distance;
-        /// <summary>Whether what it takes from Link is shown; null for an action that takes nothing a screen can show.</summary>
+        /// <summary>Whether what it takes from Link or gives to him is shown; null for an action that does neither.</summary>
         public CheckBox? Show;
+        /// <summary>What the name box says of itself, for when the game does not show what it names.</summary>
+        public string NameTip = "";
         /// <summary>Plays one of an actor's own sounds, and what shows the button for the one the box names; null for another action.</summary>
         public ListenButton? Listen;
         public Action? ShowHeard;
@@ -242,10 +244,11 @@ public partial class BlocksPanel : HSplitContainer
                     host.Commit();
                 });
             }
+            else if (Blocks.GivesItem(action)) (item.Show, item.NameTip) = (GiftTick(action, host), item.Name.TooltipText);
             // "change [an actor's health] [of every] [Enemy_Octorok] [decrease by] [1]": the value, which, what it is of, how, how much.
             line.First.AddChild(item.Kind);
             // ("change [Link's shield] [put on, if he has it] [Weapon_Shield_Hylian]": how comes before what.)
-            foreach (var control in equips ? new Control?[] { item.Property, item.ArgChoice, item.Op, item.Name, item.Text, item.Number }
+            foreach (var control in equips ? new Control?[] { item.Property, item.ArgChoice, item.Op, item.Name, item.Text, item.Number, item.Show }
                 : SoundBoxes(item, action.Kind) ?? [item.Property, item.ArgChoice, item.Which, item.Name, item.Within, item.Op, item.Text, item.Number, item.Show])
                 if (control is not null) line.Second.AddChild(control);
             var copy = CopyButton("Duplicate this action", "CopyAction");
@@ -337,7 +340,7 @@ public partial class BlocksPanel : HSplitContainer
     };
 
     /// <summary>The actions as their boxes say now, against the ones kept (what kind each is).</summary>
-    static List<BlockAction> ReadActions(List<ActionView> views, IReadOnlyList<BlockAction> old)
+    List<BlockAction> ReadActions(List<ActionView> views, IReadOnlyList<BlockAction> old)
     {
         var then = new List<BlockAction>();
         for (int k = 0; k < views.Count && k < old.Count; k++)
@@ -365,7 +368,8 @@ public partial class BlocksPanel : HSplitContainer
                 var made = BlockValues.Change(changed.Id, arg, item.Ops[Math.Clamp(item.Op.Selected, 0, item.Ops.Length - 1)],
                     item.Number.Text.Trim());
                 // (a change that gives and one that takes are drawn apart: a tick is kept only for what still takes)
-                if (item.Show?.ButtonPressed == true && Blocks.CanShowTaken(made)) made = made with { Show = true };
+                if (item.Show?.ButtonPressed == true && Blocks.CanShowTaken(made) && !Blocks.GivesItem(old[k])) made = made with { Show = true };
+                made = WithTick(made, old[k], item);
                 if (changed.Arg == ValueArg.Actor)
                 {
                     // (every actor of a file is kept as no target, so a rule that never chose one is the same file it was)

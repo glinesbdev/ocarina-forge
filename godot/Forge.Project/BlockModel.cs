@@ -72,7 +72,8 @@ public sealed record BlockCondition(string Subject = "flag", string Arg = "", st
 /// A <c>marker</c> is put on the game's map by the name <c>Name</c> (<c>Op</c> <c>remove</c> takes it away), with the picture <c>Icon</c> and the words <c>Caption</c>, at <c>Which</c>
 /// of <see cref="MapMarkers.Places"/>: the point <c>At</c>, or the area or actor <c>Text</c>.
 /// A <c>prompt</c> is shown with the word <c>Name</c> at the button <c>Which</c> (<c>Op</c> <c>hide</c> hides it).
-/// <c>Show</c> has what is taken from Link, an item or rupees, shown on the screens that wait for it (<see cref="Blocks.ShowsTaken"/>).
+/// <c>Show</c> has what is taken from Link, an item or rupees, shown on the screens that wait for it (<see cref="Blocks.ShowsTaken"/>), and what is
+/// given to him where the game does not show it (<see cref="Blocks.ShowsGiven"/>): false for a gift whose author wants none, null for one no one was asked about.
 public sealed record BlockAction(string Kind, string Text = "", string Name = "", string Number = "", string Op = "", BlockPlace? At = null,
     string? Which = null, string? Within = null, Dictionary<string, string>? Inputs = null, bool? Show = null, string? Icon = null, string? Caption = null);
 

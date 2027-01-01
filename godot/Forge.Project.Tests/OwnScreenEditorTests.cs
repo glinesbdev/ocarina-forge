@@ -161,7 +161,7 @@ public sealed class OwnScreenEditorTests : IDisposable
         await GodotRun.Checks(Project, "FILES", minutes: 10);
 
         var made = OwnScreens.Read(Project).Where(screen => screen.Name.StartsWith("Made", StringComparison.Ordinal)).ToList();
-        Assert.Equal([(OwnScreens.Hud, 15), (OwnScreens.Label, 3), (OwnScreens.Page, 3), (OwnScreens.Window, 7)], made.GroupBy(screen => screen.Kind).Select(group => (group.Key, group.Count())).Order());
+        Assert.Equal([(OwnScreens.Hud, 16), (OwnScreens.Label, 3), (OwnScreens.Page, 3), (OwnScreens.Window, 7)], made.GroupBy(screen => screen.Kind).Select(group => (group.Key, group.Count())).Order());
         Assert.Equal(["it is over no one yet. Choose an actor for it on the topmost node."], made.SelectMany(OwnScreens.Problems).Distinct());
         Assert.Single(made, screen => screen is { ByTaking: true, ByRule: true, Stays: 4 });
         // What someone says begins over them, a little above and beside.
@@ -771,7 +771,7 @@ public sealed class OwnScreenEditorTests : IDisposable
         	var count = 0
         	for kind in 4:
         		var looks = await offered(kind)
-        		same(looks.size(), [15, 7, 3, 3][kind], "how many looks there are of kind %d" % kind)
+        		same(looks.size(), [16, 7, 3, 3][kind], "how many looks there are of kind %d" % kind)
         		for look in looks:
         			expect("\"%s\" is not said to be the game's" % look, look.begins_with("The game's: "))
         			count += 1
@@ -781,7 +781,9 @@ public sealed class OwnScreenEditorTests : IDisposable
         			await stands(root, look)
         			if look == "The game's: what was taken from Link":
         				await takes(root)
-        	same(standing, ["what was taken from Link", "what Link found", "the name of a place", "a new quest", "what Navi tells of an enemy", "what an item is"].map(func(look): return "The game's: " + look), "what comes from somewhere")
+        			if look == "The game's: what was given to Link":
+        				await gives(root)
+        	same(standing, ["what was taken from Link", "what was given to Link", "what Link found", "the name of a place", "a new quest", "what Navi tells of an enemy", "what an item is"].map(func(look): return "The game's: " + look), "what comes from somewhere")
         	# The theme is one of Godot's, with a type for each of the game's boxes and texts.
         	var theme = load("res://ui/game.tres")
         	for type in [["TalkBox", "PanelContainer"], ["ChoiceButton", "Button"], ["PlaceName", "Label"], ["CurlLine", "HSeparator"], ["LifeBar", "ProgressBar"]]:
@@ -864,6 +866,24 @@ public sealed class OwnScreenEditorTests : IDisposable
         	expect("the numbers do not have the game's letters", now.has_font("font", "NumberText") and now.get_font("font", "NumberText").resource_path == letters and now.get_font_size("font_size", "NumberText") == 30)
         	expect("the number that was changed by hand has another look", not now.has_font("font", "LessText") and now.get_font_size("font_size", "LessText") == 50)
 
+        # The rows of a screen that shows what was given.
+        func gives(root):
+        	await select(root)
+        	same(value("Screen", "shown"), "When a rule gives something", "when what was given is shown")
+        	same(value("Screen", "stays"), 2.5, "how long a gift stays")
+        	for node in walk(root):
+        		if node is TextureRect and node.get_meta("_screen_taken", false):
+        			await select(node)
+        			same(value("In the game", "taken"), true, "that it shows what was given")
+        			expect("it is said that nothing is given", not noted("In the game", "knows what that was"))
+        			await select(root)
+        			await edit("Screen", "shown", "When a rule shows it")
+        			expect("nothing of a gift is left", not root.has_meta("_screen_by_giving"))
+        			await select(node)
+        			expect("nothing says that nothing is given", noted("In the game", "knows what that was"))
+        			return
+        	fail("it has no picture of what was given")
+
         # The rows of a screen that shows what was taken.
         func takes(root):
         	await select(root)
@@ -884,7 +904,7 @@ public sealed class OwnScreenEditorTests : IDisposable
         		fail("it has no picture or no number of what was taken")
         		return
         	await select(picture)
-        	expect("nothing says that nothing is taken", noted("In the game", "knows what was taken"))
+        	expect("nothing says that nothing is taken", noted("In the game", "knows what that was"))
         	await select(root)
         	await edit("Screen", "shown", "When a rule takes something")
         	await select(picture)

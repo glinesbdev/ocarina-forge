@@ -154,6 +154,140 @@ public sealed class OwnScreensTests : IDisposable
     }
 
     /// <summary>
+    /// A text near the side of what it is in goes on past it, as in Godot, and is not cut where that ends. It is as long as the game's
+    /// text needs, also when the author made it as wide as the one that stands for it in the editor. One that Godot cuts is cut.
+    /// </summary>
+    [LongshotFact]
+    public void ATextIsNotCutByWhatItIsIn()
+    {
+        ScreenNode Line(string name, float anchor, int grow, float from, float to, float top, float needs = 10, bool clips = false) => new()
+        {
+            Name = name, Class = "Label", Anchors = [anchor, 0, anchor, 0], Offsets = [from, top, to, top + 23], Size = [to - from, 23], Needs = [needs, 23], Grow = [grow, 1],
+            Text = new(name + " has a long name and {link:rupees} rupees", 16, 23, "#ffffff", Clips: clips),
+        };
+        OwnScreens.Put(Project, "res://ui/Near.tscn", Hud("Near", new ScreenNode
+        {
+            Name = "Small", Offsets = [600, 200, 700, 500], Size = [100, 300],
+            Children =
+            [
+                Line("After", 0.5f, 1, 20, 30, 0), Line("Before", 0.5f, 0, -30, -20, 30), Line("Round", 0.5f, 2, 15, 25, 60),
+                new() { Name = "Rows", Class = "VBoxContainer", Anchors = [0.5f, 0, 0.5f, 0], Offsets = [20, 90, 30, 113], Size = [10, 23], Needs = [10, 23], Children = [Line("Inside", 0, 1, 0, 10, 0)] },
+                Line("Wide", 0, 1, 10, 60, 120), Line("Wide before", 0, 0, 10, 60, 150), Line("Wide round", 0, 2, 10, 60, 180), Line("Short", 0, 1, 10, 60, 210, 1, true),
+            ],
+        }));
+        ModScripts.AddNeeded(Project);
+        var check = ScriptCheck.Run(LongshotFactAttribute.Program(), Project, "local/test");
+        Assert.True(check.Ran && check.Problems.Count == 0, string.Join('\n', check.Problems.Select(item => $"{item.File}:{item.Line} {item.Text}")));
+        FakeGame.Run(LongshotFactAttribute.Program(), Project, """
+            export default {
+              "texts near a side": { fake: true, run: async (game, assert) => {
+                const { ui } = game;
+                game.enterMap("test-field").setPlayer({ position: { x: 0, y: 0, z: 0 }, life: 12, maxLife: 12, rupees: 25, maxRupees: 100 });
+                await game.frames(10);
+                assert.equal(game.faults.length, 0, JSON.stringify(game.faults));
+                const all = new Map(ui.nodes().filter((node) => node.kind === "Text").map((node) => [node.text.split(" has ")[0], ui.layout(node)]));
+                const there = [...all].map(([name, at]) => `${name}: ${at.x} to ${at.x + at.width}`).join("\n");
+                // (what they are in is from 900 to 1050, so its middle is at 975)
+                const near = (name, is, wanted) => assert.ok(Math.abs(is - wanted) <= 1, `${name} is at ${is} and not ${wanted}\n${there}`);
+                const from = (name) => all.get(name).x, to = (name) => all.get(name).x + all.get(name).width;
+                assert.equal(all.size, 8, there);
+                for (const [name, at] of all) if (name !== "Short") assert.ok(at.width > 350, `${name} is cut\n${there}`);
+                near("After", from("After"), 1005);
+                near("Before", to("Before"), 945);
+                near("Round", (from("Round") + to("Round")) / 2, 1005);
+                near("Inside", from("Inside"), 1005);
+                near("Wide", from("Wide"), 915);
+                near("Wide before", to("Wide before"), 990);
+                near("Wide round", (from("Wide round") + to("Wide round")) / 2, 952.5);
+                near("Short", from("Short"), 915);
+                near("Short", to("Short"), 990);
+              } },
+            };
+            """);
+    }
+
+    /// <summary>
+    /// A screen that moves with Link has the middle of its scene on the top of his head, as a child and grown up, wherever he goes and
+    /// also after a load. It is hidden and gone as one that keeps its place is.
+    /// </summary>
+    [LongshotFact]
+    public void AScreenMovesWithLink()
+    {
+        ScreenNode here = new()
+        {
+            Name = "Here", Class = "Label", Anchors = [0.5f, 0.5f, 0.5f, 0.5f], Offsets = [-20, -60, 20, -37], Size = [40, 23], Needs = [40, 23], Grow = [2, 1], Text = new("Here he is, and that is long", 16, 23, "#ffffff"),
+        };
+        OwnScreens.Put(Project, "res://ui/Still.tscn", Hud("Still", here with { Text = here.Text! with { Text = "Not with him" } }));
+        OwnScreens.Put(Project, "res://ui/With.tscn", Hud("With", here) with { OverLink = true });
+        OwnScreens.Put(Project, "res://ui/Now.tscn", Hud("Now", here with { Text = here.Text! with { Text = "A while" } }) with { OverLink = true, ByRule = true });
+        OwnScreens.Put(Project, "res://ui/Ask.tscn", new(OwnScreens.SceneOf("Ask"), OwnScreens.Window, Whole("Ask", Label("Words", "A window"))));
+        File.WriteAllText(Path.Combine(ModScripts.Path(Project), "main.ts"), """
+            import { flags, update } from "longshot/game";
+            import { screens } from "./screens.generated.tsx";
+            let was = 0;
+            update.on(() => {
+              const now = flags.has("Do") ? flags.get("Do") : 0;
+              if (now === was) return;
+              was = now;
+              if (now === 1) screens.show("Now", 1);
+              if (now === 2) screens.show("Ask");
+            });
+            """);
+        ModScripts.AddNeeded(Project);
+        var check = ScriptCheck.Run(LongshotFactAttribute.Program(), Project, "local/test");
+        Assert.True(check.Ran && check.Problems.Count == 0, string.Join('\n', check.Problems.Select(item => $"{item.File}:{item.Line} {item.Text}")));
+        FakeGame.Run(LongshotFactAttribute.Program(), Project, """
+            export default {
+              "a screen that moves with Link": { fake: true, run: async (game, assert) => {
+                const { ui } = game;
+                game.setFlag("Do", 0);
+                const link = (x, y = 0) => game.setPlayer({ position: { x, y, z: 0 }, life: 12, maxLife: 12 });
+                const words = (text) => { const node = ui.nodes().find((one) => one.kind === "Text" && one.text === text); return node && ui.layout(node); };
+                const near = (is, wanted, what) => assert.ok(Math.abs(is - wanted) <= 1, `${what} is ${is} and not ${wanted}`);
+                // Where the text is from the point it is over, which is so high over his feet.
+                const over = (tall, x, y = 0) => {
+                  const roots = ui.worlds();
+                  assert.equal(roots.length, 1, JSON.stringify(roots));
+                  const [root] = roots, at = words("Here he is, and that is long");
+                  assert.ok(root.visible && at, JSON.stringify(root));
+                  near(root.point.x ?? root.point[0], x, "the point's x");
+                  assert.ok(Math.abs((root.point.y ?? root.point[1]) - y - tall) < 0.01, `it is over ${JSON.stringify(root.point)}`);
+                  assert.ok(at.width > 100, `it is cut: ${at.width}`);
+                  near(at.x + at.width / 2 - root.x, 0, "its middle");
+                  near(at.y - root.y, -90, "its upper side");
+                };
+                game.enterMap("test-field", { age: "child" });
+                link(0);
+                await game.frames(5);
+                assert.equal(game.faults.length, 0, JSON.stringify(game.faults));
+                const still = words("Not with him");
+                over(1.2, 0);
+                link(1, 0.5);
+                await game.frames(5);
+                over(1.2, 1, 0.5);
+                assert.equal(words("Not with him").x, still.x);
+                game.enterMap("test-field", { age: "adult" });
+                link(-1);
+                await game.frames(5);
+                over(1.7, -1);
+                // One that a rule shows goes by itself.
+                game.setFlag("Do", 1);
+                await game.frames(5);
+                assert.equal(ui.worlds().length, 2);
+                assert.ok(words("A while"), "it is not there");
+                await game.frames(90);
+                over(1.7, -1);
+                assert.equal(words("A while"), undefined);
+                game.setFlag("Do", 2);
+                await game.frames(5);
+                assert.ok(words("A window"), "no window");
+                assert.equal(game.faults.length, 0, JSON.stringify(game.faults));
+              } },
+            };
+            """);
+    }
+
+    /// <summary>
     /// Boxes and bars made of pictures in Longshot's fake game: its check takes the script, the corners of a picture are as large as
     /// they are and the rest is as long as there is room, and what fills a bar is cut off and not made shorter. The pieces are cut as
     /// the game does it, which the fake game's own picture does not: to whole pixels, where each starts and how long it is by itself.

@@ -33,6 +33,8 @@ So you choose what happens: [**When Link uses it**](items-link-uses.md) in the I
 A new item made from a bomb begins with Link taking it out and throwing it, and one made from any other of these with something of yours happening.
 Where nothing is chosen, as in a project from an older Forge, he can still find, buy, collect and be asked for it, and the Inspector and the export say that he cannot use it.
 What he uses and keeps, such as the boomerang, works as the game's.
+The first time such a thing comes to the button, the game explains at the lower left how it is used, on a card with the name and the words of its own: "Boomerang" for a disc made from it (seen 2026-12-31).
+A mod cannot change those words, so [your item comes without that card](#without-the-games-card) (seen in the game 2026-12-31): say in its **Description** which button does what.
 How many he can carry is a number of its own once you chose what happens; else the game's bag says it, and it is the same as for the game's.
 A new bag has a number of its own to change.
 
@@ -157,6 +159,13 @@ A single setting that cannot be used is left out with a warning, and the rest st
 - The mod's own page needs `game.pauseMenu.addPage`, and its **Hold** button `items.selectNativeItem`; Longshot 4.3.0 has both by its source.
   The page is a script (`src/forge-items-page.tsx`), which asks for `items.read`, `state.write` and `ui.pausemenu`.
   Without it, in an older Longshot or with a manifest of your own that keeps scripts out, the export or the game's log says so, and Link has the items in Quick Select Items alone.
+- <a id="without-the-games-card"></a>**Without the game's card.**
+  An item made from something [the game explains](../formats/items-and-shops.md#the-card-that-explains-it), whose use you left as it is, adds a script to the mod (`src/forge-items-cards.ts`), which asks for `items.read`, `state.read`, `state.write` and `storage`.
+  Until Link has the game's own item, the game's save says that its card was shown.
+  Once he has it, the save says that it was not, and the game explains that one the next time he chooses it for the button or closes the item page of the + menu, not as he gets it.
+  A card that the game had shown before is left alone.
+  A save keeps this when the mod is taken out: if Link gets the game's own item only after that, the game does not explain it.
+  Without the script, the export says that the game will explain your item with the name of its own.
 
 ## Files and code
 
@@ -179,6 +188,6 @@ Other keys: [what Link does with it](items-link-uses.md#files-and-code), `sellPr
 A new item is made with `page`.
 The page's name is in `items/page.json`, `{ "name": "Odds and ends" }`, which is there only while it is not the mod's.
 
-Code: `Forge.Project/OwnItems.cs` (the folder and its file), `OwnItemFacts.cs` (what a game's item has, and which can be copied), `OwnItemEdits.cs`, `OwnItemExport.cs`, `OwnItemPage.cs` (the mod's own page and its script), `OwnItemDrops.cs` (chests and pickups), `OwnItemUsers.cs` (who names it), `ItemChoices.cs` (the list for anything that names an item); add-on `ItemInspector.cs`, `NewItemDialog.cs`, `OwnItemFiles.cs`.
-Tests: `OwnItemsTests.cs`, `OwnItemExportTests.cs`, `OwnItemPageTests.cs` (with Longshot's test game) and, with Godot, `OwnItemEditorTests.cs`; in Blocks and conversations, `OwnItemBlocksTests.cs`.
+Code: `Forge.Project/OwnItems.cs` (the folder and its file), `OwnItemFacts.cs` (what a game's item has, and which can be copied), `OwnItemEdits.cs`, `OwnItemExport.cs`, `OwnItemPage.cs` (the mod's own page and its script), `OwnItemCards.cs` (the script that holds back the game's card), `OwnItemDrops.cs` (chests and pickups), `OwnItemUsers.cs` (who names it), `ItemChoices.cs` (the list for anything that names an item); add-on `ItemInspector.cs`, `NewItemDialog.cs`, `OwnItemFiles.cs`.
+Tests: `OwnItemsTests.cs`, `OwnItemExportTests.cs`, `OwnItemPageTests.cs` and `OwnItemCardsTests.cs` (with Longshot's test game) and, with Godot, `OwnItemEditorTests.cs`; in Blocks and conversations, `OwnItemBlocksTests.cs`.
 The game's side: [Items and shops](../formats/items-and-shops.md).

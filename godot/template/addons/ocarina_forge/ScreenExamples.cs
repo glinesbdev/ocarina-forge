@@ -48,8 +48,8 @@ internal static class ScreenExamples
             root.Name = name;
             root.Theme = theme;
             root.SetMeta(ScreenMeta.Kind, kind);
-            // (one that opens by itself for what is taken has said so)
-            if (template is { ByRule: true } && !ScreenMeta.On(root, ScreenMeta.ByTaking)) root.SetMeta(ScreenMeta.ByRule, true);
+            // (one that opens by itself for what is taken or given has said so)
+            if (template is { ByRule: true } && !ScreenMeta.On(root, ScreenMeta.ByTaking) && !ScreenMeta.On(root, ScreenMeta.ByGiving)) root.SetMeta(ScreenMeta.ByRule, true);
             ToItsPlace(root);
             Own(root, root);
             using var packed = new PackedScene();

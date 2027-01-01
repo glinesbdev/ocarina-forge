@@ -10,9 +10,9 @@ namespace OcarinaForge.Project;
 /// </summary>
 public static class ScreenValues
 {
-    /// <summary>What a screen has values of that others have not: who a label is over, and what a rule took from Link.</summary>
+    /// <summary>What a screen has values of that others have not: who a label is over, and what a rule took from Link or gave to him.</summary>
     [Flags]
-    public enum Has { None = 0, Actor = 1, Taken = 2, All = Actor | Taken }
+    public enum Has { None = 0, Actor = 1, Taken = 2, Given = 4, All = Actor | Taken | Given }
 
     public const string StateStart = "state:";
 
@@ -33,11 +33,20 @@ public static class ScreenValues
         new("item:file", "what a rule took, by the game's own name", false),
     ];
 
-    /// <summary>The values with nothing to name that a screen with what <paramref name="has"/> says can show: its own first.</summary>
-    public static IEnumerable<GameValue> In(Has has) => [.. has.HasFlag(Has.Actor) ? OfActor : [], .. has.HasFlag(Has.Taken) ? OfTaken : [], .. GameValues.All];
+    /// <summary>What a rule gave to Link. (The names it shares with what was taken are read in the same way.)</summary>
+    static readonly GameValue[] OfGiven =
+    [
+        new("item:name", "what a rule gave, as the game shows its name", false, Shows: "item", Of: "item:file"),
+        new("item:given", "how many a rule gave"), new("item:has", "how many Link has now of what a rule gave", Most: "item:total"),
+        new("item:total", "how many Link can carry of what a rule gave, or 0 when nothing limits it"),
+        new("item:file", "what a rule gave, by the game's own name", false),
+    ];
 
-    /// <summary>Whether it is one only a label or a screen for what was taken has, which is given to it as it is drawn.</summary>
-    public static bool Given(string name) => OfActor.Concat(OfTaken).Any(value => value.Name == name);
+    /// <summary>The values with nothing to name that a screen with what <paramref name="has"/> says can show: its own first.</summary>
+    public static IEnumerable<GameValue> In(Has has) => [.. has.HasFlag(Has.Actor) ? OfActor : [], .. has.HasFlag(Has.Taken) ? OfTaken : [], .. has.HasFlag(Has.Given) ? OfGiven.Where(value => !has.HasFlag(Has.Taken) || OfTaken.All(taken => taken.Name != value.Name)) : [], .. GameValues.All];
+
+    /// <summary>Whether it is one only a label or a screen for what was taken or given has, which is given to it as it is drawn.</summary>
+    public static bool Given(string name) => OfActor.Concat(OfTaken).Concat(OfGiven).Any(value => value.Name == name);
 
     static readonly Regex Comparison = new(@"^(.+?)\s*(>=|<=|!=|==|=|>|<)\s*(-?\d+(?:\.\d+)?)$", RegexOptions.Compiled);
 

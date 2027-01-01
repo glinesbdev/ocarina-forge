@@ -26,7 +26,7 @@ public static partial class Blocks
         "changeLink", "wait", "afterPlay", "everyPlay", "whenLoaded", "clock", "atTime", "reaches", "worldIs", "naviSays", "playSound", "stopSound", "showMessage",
         "goTo", "own", "startTalk", "defeated", "allDefeated", "doing", "goesTo", "clockText", "nameOf", "withNames",
         "hideHud", "showHud", "isHudHidden", "whenUsed", "addToFlag", "actorSound", "mark", "unmark", "spotOf", "areaSpots",
-        "showPrompt", "hidePrompt", "promptPressed",
+        "showPrompt", "hidePrompt", "promptPressed", "showGiven", "gameShows",
     ];
 
     /// <summary>What a script imports from Longshot: the name, how its use reads in the code, and the module (a default export has no braces).</summary>

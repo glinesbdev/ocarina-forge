@@ -156,6 +156,7 @@ public static partial class Blocks
     {
         bool zero = ValidNumber(action.Number, out double number) && number == 0;
         if (ShowsTaken(action)) return (ScreenBlocks.ShowsTaken.Status, ScreenBlocks.ShowsTaken.Title, ScreenBlocks.ShowsTaken.Note);
+        if (ShowsGiven(action)) return (ScreenBlocks.ShowsGiven.Status, ScreenBlocks.ShowsGiven.Title, ScreenBlocks.ShowsGiven.Note);
         switch (action.Kind)
         {
             case "set-flag" when action.Op is "add" or "sub":

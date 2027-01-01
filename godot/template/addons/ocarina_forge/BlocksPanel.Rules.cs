@@ -149,10 +149,12 @@ public partial class BlocksPanel : HSplitContainer
         _ruleViews[at].Target.Visible = now.Side == "dealt";
         _ruleViews[at].Name.PlaceholderText = Blocks.NameOf(now with { Name = null });
         if (Blocks.Serialize([], [now]) == Blocks.Serialize([], [_rules[at]])) return;
+        ShowNewGifts(_rules[at].AllThen, now.AllThen);
         _done.Add(Blocks.Serialize(_rows, _rules, _tunings));
         _undone.Clear();
         _rules[at] = now;
         ShowAllRuns();
+        ShowGiftTicks();
         Save();
     }
 

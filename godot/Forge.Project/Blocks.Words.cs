@@ -39,7 +39,7 @@ public static partial class Blocks
 
     // ---- words ----
 
-    static string Phrase(BlockAction action) => PhraseOf(action) + (ShowsTaken(action) ? " and show it" : "");
+    static string Phrase(BlockAction action) => PhraseOf(action) + (ShowsTaken(action) || ShowsGiven(action) ? " and show it" : "");
 
     static string PhraseOf(BlockAction action) => action.Kind switch
     {

@@ -57,7 +57,7 @@ public static partial class Blocks
     public static readonly BlockKind GiveItem = new("give-item", "give Link an item",
         "items.grant(item, { count, show: true }) of longshot/items", "items.grant", BlockStatus.Proven,
         "Run in a game by the owner (2026-12-23, Longshot nightly 1759): a bomb was given and shown over Link as one he picks up. Needs Longshot v4.2.0. "
-        + "A song or a dungeon's item has no picture to show. Ammunition his bag has no room for is not given, nor more of an item of yours than he can carry, and the log says so. The item waits until the game can take it (in play, not in a cutscene). The game's own name, such as Item_Bomb.");
+        + "The game shows only what has a number: rupees, bombs, arrows and other ammunition, and an item of yours that Link uses up. For a sword, a mask, a bag, a song or a dungeon's item, tick \"show it\" for a screen of the mod's own. Ammunition his bag has no room for is not given, nor more of an item of yours than he can carry, and the log says so. The item waits until the game can take it (in play, not in a cutscene). The game's own name, such as Item_Bomb.");
     public static readonly BlockKind TakeItem = new("take-item", "take an item from Link",
         "items.remove(item, { count }) of longshot/items", "items.grant", BlockStatus.Preview,
         "Run in Longshot's fake game, not in a game yet. Only in play; it takes what Link has, down to none. The game shows nothing of it: tick \"show it\" for a screen of the mod's own that does.");
@@ -65,7 +65,7 @@ public static partial class Blocks
         "items.setEquipment(slot, item), items.clearEquipment(slot) and, for a mask and boots, items.setEquipmentWorn(slot, on) of longshot/items; "
         + "items.grant(item) first for \"given if he lacks it\"", "state.write", BlockStatus.Preview,
         "Run in Longshot's fake game; this change of this slot is not run in a game yet. Needs Longshot v4.2.0. Only in play. Longshot puts on only what Link has and can use at "
-        + "his age, and never gives it. A change not saved yet is put back when the mod stops; an item given stays his.");
+        + "his age, and never gives it. A change not saved yet is put back when the mod stops; an item given stays his. The game shows nothing of it: tick \"show it\" for a screen of the mod's own that does.");
     public static readonly BlockKind Spawn = new("spawn", "make an actor appear",
         "actors.spawn({ type, position, rotation }) of longshot/actors, at a place: near Link (player.state() and his facing from "
         + "actors.list), a point of a map, or a placed actor's point", "actors.spawn", BlockStatus.Preview,

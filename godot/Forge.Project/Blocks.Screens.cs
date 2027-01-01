@@ -19,6 +19,9 @@ public static class ScreenBlocks
     public static readonly BlockKind ShowsTaken = Kind("show-taken", "show what is taken from Link", "screens.took(item, taken, left)", "ui.hud",
         $"The screens whose \"Shown\" is \"{OwnScreens.ByTakingWords}\" open over Link, one thing after another, as soon as he is in play. What he did not have is not shown.");
 
+    public static readonly BlockKind ShowsGiven = Kind("show-given", "show what is given to Link", "screens.gave(item, given, has)", "ui.hud",
+        $"For what the game does not show itself, such as a sword or a mask. The screens whose \"Shown\" is \"{OwnScreens.ByGivingWords}\" open over Link once he has it, one thing after another.");
+
     /// <summary>What the action does with the screen: its change, and its words.</summary>
     public static readonly (string Op, string Words)[] Ways = [("", "show it"), ("hide", "hide it")];
 
@@ -31,7 +34,7 @@ public sealed partial record BlockProject
     /// <summary>The mod's own screens by their names, looked at only when a rule names one. Null when they cannot be read, and then nothing is said of them.</summary>
     public Lazy<IReadOnlyDictionary<string, OwnScreen>?>? Screens { get; init; }
 
-    /// <summary>What shows the mod's own items on a screen (<see cref="OwnScreens.ItemFaces"/>), looked at only for a screen that shows what was taken.</summary>
+    /// <summary>What shows the mod's own items on a screen (<see cref="OwnScreens.ItemFaces"/>), looked at only for a screen that shows what was taken or given.</summary>
     public Lazy<Dictionary<string, (string From, bool Icon)>>? ItemFaces { get; init; }
 }
 
@@ -91,6 +94,8 @@ public static partial class Blocks
             foreach (string name in NamesOf(test.Arg)) Shown(name, "so it is never shown", "so it never counts as shown");
         if (row.Then.Any(ShowsTaken) && Known() is { } mine && !mine.Values.Any(screen => screen.ByTaking))
             notes.Add("no screen of this mod shows what is taken from Link, so the player does not see it. Take the tick from \"show it\" and set it again: that makes one.");
+        if (row.Then.Any(ShowsGiven) && Known() is { } those && !those.Values.Any(screen => screen.ByGiving))
+            notes.Add("no screen of this mod shows what is given to Link, so the player does not see it. Take the tick from \"show it\" and set it again: that makes one.");
         foreach (var action in row.Then)
         {
             if (action.Kind == "screen") Shows(action);
@@ -126,6 +131,8 @@ public static partial class Blocks
             Shown(action.Name, action.Op == "hide" ? "so nothing is hidden" : "so nothing is shown", "which is there by itself: a rule cannot show or hide it");
             if (action.Op != "hide" && Named(action.Name, "so nothing is shown") is { ByTaking: true } taking)
                 notes.Add($"{taking.Name} opens by itself for what a rule takes from Link, and shown here it has nothing new to say. Tick \"show it\" where the rule takes something instead.");
+            if (action.Op != "hide" && Named(action.Name, "so nothing is shown") is { ByGiving: true } giving)
+                notes.Add($"{giving.Name} opens by itself for what a rule gives to Link, and shown here it has nothing new to say. Tick \"show it\" where the rule gives something instead.");
             // (a rule for when a menu opens, whose piece is there in play alone, seems to do nothing)
             if (action.Op == "hide" || GameDoing.Of(StateOf(row)) is not { } state || InputOf(action.Name.Trim()) is not null) return;
             if (Known()?.GetValueOrDefault(action.Name.Trim()) is { Waits: true } screen && !screen.ThereWhile.Contains(state.Name))

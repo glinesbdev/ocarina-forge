@@ -24,20 +24,23 @@ public partial class BlocksPanel : HSplitContainer
     /// <summary>What the screen that shows what was taken is called when a tick makes it.</summary>
     const string TakenScreen = "Taken";
 
-    /// <summary>Makes the screen that shows what was taken from Link, when the mod has none. It is the author's from then on.</summary>
-    void MakeTakenScreen()
+    void MakeTakenScreen() => MakeScreen(TakenScreen, "taken", screen => screen.ByTaking, "shows what is taken from Link");
+
+    /// <summary>Makes a screen that opens by itself for what a rule takes or gives, when the mod has none: its scene, or null. It is the author's from then on.</summary>
+    string? MakeScreen(string called, string template, Func<OwnScreen, bool> isOne, string does)
     {
-        if (Screens().Any(screen => screen.ByTaking)) return;
-        string name = TakenScreen;
-        for (int i = 2; OwnScreens.Scenes(_project).Any(scene => scene.Equals(OwnScreens.SceneOf(name), StringComparison.OrdinalIgnoreCase)); i++) name = $"{TakenScreen} {i}";
-        string made = ScreenExamples.Make(OwnScreens.Hud, name, ScreenTemplates.Of(OwnScreens.Hud, "taken"));
+        if (Screens().Any(isOne)) return null;
+        string name = called;
+        for (int i = 2; OwnScreens.Scenes(_project).Any(scene => scene.Equals(OwnScreens.SceneOf(name), StringComparison.OrdinalIgnoreCase)); i++) name = $"{called} {i}";
+        string made = ScreenExamples.Make(OwnScreens.Hud, name, ScreenTemplates.Of(OwnScreens.Hud, template));
         ScreenReader.Saved(made);
-        if (!Engine.IsEditorHint()) return;
+        if (!Engine.IsEditorHint()) return made;
         // (its folder may be new, so Godot has to look for it)
         EditorInterface.Singleton.GetResourceFilesystem().Scan();
-        EditorInterface.Singleton.GetEditorToaster().PushToast($"{made} shows what is taken from Link. Open it to change how it looks.", EditorToaster.Severity.Info);
+        EditorInterface.Singleton.GetEditorToaster().PushToast($"{made} {does}. Open it to change how it looks.", EditorToaster.Severity.Info);
+        return made;
     }
 
     /// <summary>The notes of a card, looking the screens up only when it names one.</summary>
-    IEnumerable<string> ScreenNotes(BlockRow row) => Blocks.ScreenNotes(row, _rows, () => OwnScreens.ByName(_project)).Select(note => "Note: " + note);
+    IEnumerable<string> ScreenNotes(BlockRow row) => Blocks.ScreenNotes(row, _rows, () => OwnScreens.ByName(_project)).Concat(Blocks.GiftNotes(row, _data.Gifts)).Select(note => "Note: " + note);
 }

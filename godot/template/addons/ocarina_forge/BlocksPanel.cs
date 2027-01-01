@@ -291,6 +291,7 @@ public partial class BlocksPanel : HSplitContainer
         var rows = new List<BlockRow>(_rows);
         var rules = new List<DamageBlock>(_rules);
         make(rows, rules);
+        ShowNewGifts(_rows.SelectMany(row => row.Then).Concat(_rules.SelectMany(rule => rule.AllThen)), rows.SelectMany(row => row.Then).Concat(rules.SelectMany(rule => rule.AllThen)));
         _rows = rows;
         _rules = rules;
         _selected = Math.Min(select, Cards - 1);
@@ -327,7 +328,7 @@ public partial class BlocksPanel : HSplitContainer
         string permission = needed.Count > 0 && ModScripts.Permissions(_project).Intersect(needed).Any() && Cards > 0
             ? "\nIt asks the player to allow: " + string.Join(", ", needed.Where(item => !item.EndsWith(".read", StringComparison.Ordinal) || item == "state.read"))
               + " (the game asks once)." : "";
-        _status.Text = sync.Message + permission + (sync.Code.Warnings.Count > 0 ? "\n" + string.Join("\n", sync.Code.Warnings) : "");
+        _status.Text = sync.Message + permission + TakeGiftSaid() + (sync.Code.Warnings.Count > 0 ? "\n" + string.Join("\n", sync.Code.Warnings) : "");
         // The rows are always kept; "Autosaved" is only said when the generated script was written too.
         if (sync.Written) _footer.Saved(); else _footer.NotSaved(sync.Message);
         _undo.Disabled = _done.Count == 0;
@@ -393,6 +394,7 @@ public partial class BlocksPanel : HSplitContainer
             _list.AddChild(view.Panel);
         }
         for (int t = 0; t < _tuningViews.Count; t++) ShowTuning(t, _tunings[t]);
+        ShowGiftTicks();
         var problems = Blocks.Compile(_rows, _rules, BlockProject.Of(_project)).Problems;
         for (int i = 0; i < _views.Count; i++) ShowProblems(i, problems[i]);
         for (int j = 0; j < _ruleViews.Count; j++) ShowRuleProblems(j, problems[_rows.Count + j]);
@@ -671,12 +673,14 @@ public partial class BlocksPanel : HSplitContainer
         if (_views[at].Value is { } number) number.Visible = Blocks.NeedsNumber(now.If.Op);
         _views[at].Name.PlaceholderText = Blocks.NameOf(now with { Name = null });
         if (Blocks.Serialize([now]) == Blocks.Serialize([_rows[at]])) return;
+        ShowNewGifts(_rows[at].Then, now.Then);
         _done.Add(Blocks.Serialize(_rows, _rules, _tunings));
         _undone.Clear();
         (_rows, _rules) = With(at, now);
         // (what runs a function that was given another name says the new one)
         ShowBoxes(_views[at], _rows[at]);
         ShowAllRuns();
+        ShowGiftTicks();
         Save();
     }
 
@@ -811,6 +815,9 @@ public partial class BlocksPanel : HSplitContainer
     /// <summary>The flag names arrived: rows are checked again.</summary>
     void Rewarn()
     {
+        // (the project can be closed before they do)
+        if (!IsInstanceValid(_list)) return;
+        ShowGiftTicks();
         var problems = Blocks.AllProblems(_rows, _rules, BlockProject.Of(_project));
         for (int i = 0; i < _views.Count && i < _rows.Count; i++) ShowProblems(i, problems[i]);
         for (int j = 0; j < _ruleViews.Count && j < _rules.Count; j++) ShowRuleProblems(j, problems[_rows.Count + j]);

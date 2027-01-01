@@ -216,11 +216,11 @@ public sealed class ScreenBlocksPanelTests : IDisposable
         	await tick(true)
         	if FileAccess.file_exists("res://ui/Taken 2.tscn"):
         		fail("a second tick makes a second screen")
-        	# What Link gets has the game's own window, and no tick.
+        	# What Link gets has a tick of its own, for what the game does not show.
         	await choose(card(), "increase by", -1)
         	expect_tick(false, "an action that gives an item")
-        	if first()["then"][1].has("show"):
-        		fail("what is given has the tick of what was taken: %s" % [first()["then"]])
+        	if first()["then"][1].get("show") != true or not FileAccess.file_exists("res://ui/Given.tscn"):
+        		fail("what is given and the game does not show is not ticked: %s" % [first()["then"]])
         	await press(blocks, "Undo")
         	expect_tick(true, "the same after an undo")
         	if not ticked():
