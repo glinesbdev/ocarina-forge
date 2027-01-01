@@ -112,7 +112,7 @@ public static class OwnActorMaker
         if (placed.HasMeta(PrefabPlacer.PresenceMeta)) made.SetMeta(PrefabPlacer.PresenceMeta, placed.GetMeta(PrefabPlacer.PresenceMeta));
         else if (!was.New && was.GameConditions().Select(item => item.Condition).FirstOrDefault(item => item is not null) is { } condition)
             made.SetMeta(PrefabPlacer.PresenceMeta, MapEdits.ToVariant(condition.Value));
-        foreach (string meta in new[] { MapEdits.LinkMeta, MapEdits.RailMeta })
+        foreach (string meta in new[] { MapEdits.LinkMeta, MapEdits.RailMeta, SwitchTies.TurnsOnMeta, SwitchTies.WaitsMeta, SwitchTies.LitMeta })
             if (placed.HasMeta(meta)) made.SetMeta(meta, placed.GetMeta(meta));
 
         undo.CreateAction($"Turn {placed.Name} into {id}", Godot.UndoRedo.MergeMode.Disable, map);

@@ -216,6 +216,7 @@ The owner talked, saved to a slot, and loaded it **without quitting**.
 
 So a persistent flag cannot be made this way on this build.
 Later builds report the slots: read in the source on 2026-12-26, `game_save_note` (`longshot-game/src/save_notes.rs`) sends the notes from v4.1.0 on, and MagicBeanDev/Longshot#3810 and #3923, both in v4.2.0 (by its history, 2026-12-30), mend the pause menu's Save.
+A flag that is to be off after each load therefore needs a script too: Forge's sets it back as play begins (**Resets on load**, [flags](../features/flags.md)).
 Seen in a game too (the owner, 2026-12-25, nightly-1947): a value of `storage.save` was still there after a save, a quit, a start and a load, twice.
 
 ## A condition added to one of the game's placements

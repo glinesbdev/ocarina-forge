@@ -60,6 +60,7 @@ public partial class ActorSettings : FieldSettings
         var covered = alike ? AddContents(fields) : [];
         AddShop(fields);
         AddCondition(fields);
+        AddSwitches(fields);
         AddConnections(fields);
         if (alike) foreach (string age in First.Ages) AddParameters(fields, age, covered);
         Show(fields);
@@ -351,7 +352,7 @@ public partial class ActorSettings : FieldSettings
     internal IReadOnlyList<(Node3D From, Node3D To)> Connected() => [.. _actors.Select(actor => actor.Node).OfType<Node3D>()
         .SelectMany(from => Paths(from, MapEdits.LinkMeta).Concat(Paths(from, MapEdits.RailMeta))
             .Where(path => path.Length > 0).Select(path => from.GetNodeOrNull<Node3D>(path)).OfType<Node3D>()
-            .Select(to => (from, to)))];
+            .Select(to => (from, to))), .. SwitchLines()];
 
     /// <summary>Why a link would not be exported, or not surely.</summary>
     IEnumerable<string> LinkWarnings(PlacedActor actor)

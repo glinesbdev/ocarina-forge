@@ -6,6 +6,7 @@ namespace OcarinaForge.Generated;
 public partial class OcarinaPlugin
 {
     readonly List<EditorInspectorPlugin> _mapInspectors = [];
+    SwitchMenu? _switchMenu;
 
     void StartMaps()
     {
@@ -16,6 +17,7 @@ public partial class OcarinaPlugin
             new KeptInspector { UndoRedo = GetUndoRedo() }]);
         StartLight();
         foreach (var inspector in _mapInspectors) AddInspectorPlugin(inspector);
+        AddContextMenuPlugin(EditorContextMenuPlugin.ContextMenuSlot.SceneTree, _switchMenu = new SwitchMenu { UndoRedo = GetUndoRedo() });
         SceneSaved += MapSaved;
     }
 
@@ -23,6 +25,8 @@ public partial class OcarinaPlugin
     {
         if (_mapInspectors.Count == 0) return;
         SceneSaved -= MapSaved;
+        if (_switchMenu is not null) RemoveContextMenuPlugin(_switchMenu);
+        _switchMenu = null;
         StopLight();
         foreach (var inspector in _mapInspectors) RemoveInspectorPlugin(inspector);
         _mapInspectors.Clear();

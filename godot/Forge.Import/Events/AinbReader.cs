@@ -16,6 +16,9 @@ public sealed record AinbInput(string Type, string Name, int From, int Output, u
 
     /// <summary>Fed by an expression.</summary>
     public bool FromExpression => (Flags & 0xC2000000) == 0xC2000000;
+
+    /// <summary>The outputs that feed it when it takes several values (<see cref="From"/> is then -100 or less). Else empty.</summary>
+    public IReadOnlyList<(int From, int Output)> Sources { get; init; } = [];
 }
 
 /// <summary>A link from a node to another. Type 2 is a child; the other types are conditions, resident updates and so on.</summary>
@@ -157,7 +160,7 @@ public sealed class AinbFile
                 if (entry < 0) continue;
                 long source = t == 5 ? entry + 8 : entry + 4;
                 inputs.Add(new AinbInput(ParamTypes[t], Text(U32(entry)), (short)U16(source), (short)U16(source + 2),
-                    U32(source + 4), t == 5 ? null : Value(t, entry + 12)));
+                    U32(source + 4), t == 5 ? null : Value(t, entry + 12)) { Sources = Several((short)U16(source), U16(source + 2)) });
                 // An input another node feeds, or one bound to the blackboard or an expression, has no value of its own.
                 if (t != 5 && (short)U16(source) < 0 && (U32(source + 4) & 0x80000000) == 0)
                     _where.TryAdd((index, "input", Text(U32(entry))), ((int)entry + 12, t, U32(source + 4)));
@@ -182,6 +185,13 @@ public sealed class AinbFile
             }
         }
         return found with { Params = parameters, Inputs = inputs, Outputs = outputs, Links = links };
+    }
+
+    (int, int)[] Several(int from, int count)
+    {
+        long at = U32(0x38) + 8L * (-100 - from);
+        return from > -100 || !Fits(at, 8L * count) ? []
+            : [.. Enumerable.Range(0, count).Select(k => (U16(at + 8 * k), U16(at + 8 * k + 2)))];
     }
 
     (int First, int Count) Pair(int body, int at)

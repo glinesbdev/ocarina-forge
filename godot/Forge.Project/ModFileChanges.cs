@@ -177,7 +177,7 @@ public static class ModFileChanges
             project => OwnTalks.Ids(project).Count > 0 && OwnTalkScript.Refresh(project, needed: true)),
         new(OwnQuests.Generated, "quests", "delete the files in mod/quests",
             project => OwnQuests.Ids(project).Count > 0 && OwnQuestScript.Refresh(project, needed: true)),
-        new(KeptFlags.Generated, "flags kept in the save", "untick Kept in the save for each in Project flags, and take each \"first time\" out of your conversations", project =>
+        new(KeptFlags.Generated, "flags kept in the save or reset on load", "untick Kept in the save and Resets on load for each in Project flags, and take each \"first time\" out of your conversations", project =>
         {
             if (!KeptFlags.Any(project)) return false;
             // (the conversations' script may have written it already)

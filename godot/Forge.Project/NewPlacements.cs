@@ -97,7 +97,7 @@ public static class NewPlacements
                 if (!additions.TryGetValue(dynamic, out var target)) additions.Add(dynamic, target = []);
                 target.AddRange(moving);
             }
-            var staying = bare.Except(moving).Select(placed => placed.Gyaml).Where(actor => baked.Has(actor, bank)).ToList();
+            var staying = bare.Except(moving).Select(placed => placed.Gyaml).Where(actor => baked.Has(actor, bank) && !SwitchUses.WorksBare(actor)).ToList();
             if (staying.Count > 0)
                 warnings.Add($"{bank}: {Counted(staying)} may not show or be solid. The game's own have a row in their map's "
                     + "baked collision, and what is new here has none. "

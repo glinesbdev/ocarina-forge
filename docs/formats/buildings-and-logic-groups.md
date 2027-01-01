@@ -61,6 +61,12 @@ Read on 2026-11-30 from the `modding-with-editor` dump, after a boss room placed
 - `SimultaneousGroups` and `FarDeleteGroups` (lists of lists of uint64) go with groups: of the groups with two or more placements, all 604 with sub-modules, all 1,612 others not named `Common_`, and 163 of 164 `Common_` ones had every placement in one `SimultaneousGroups` list.
   What the engine does with a placement left out of them was not tried.
   A prefab export appends the game's lists with the new hashes: each whose every member was placed, and, of one holding an added group's members, those placed.
+- **No placement is in two groups** (counted on 2026-12-31 over all 167 `Banc` files, 3,803 groups).
+  So Forge ties no switch or gate that a group of the game's holds.
+- **Enemy counters** (`Obj_EnemyCounter_*`, 71 placed): each has links named `Reference` to one to nine enemies, but for one with none.
+  70 of them are in one group, one `SimultaneousGroups` list and one `FarDeleteGroups` list together with all their enemies.
+  A counter of [switches and doors](../features/switches-and-doors.md) gets the two lists with its enemies, but its group holds the counter alone: the enemies are in no group, or each in its own if it turns on a flag itself.
+  The second was seen in the game (2026-12-31); the first is Preview.
 - `Logic` ending `.logic.root.ain` is a root logic: 43 such groups in 28 maps, 8 of them with more than one.
   `HyruleField_Child` has none.
 - The Phantom Ganon room (`Land_ForestTemple_Room_A_22`) is in two maps.
