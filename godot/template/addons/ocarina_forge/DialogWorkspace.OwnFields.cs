@@ -5,8 +5,8 @@ using OcarinaForge.Project;
 namespace OcarinaForge.Generated;
 
 /// <summary>
-/// The fields of an own conversation on the right of the Forge tab: those of the chosen step, and those of the conversation
-/// itself (who says it, and where it can start). What is wrong is said beside them while they are typed in.
+/// The fields of a step of the author's on the right of the Forge tab, in an own conversation and in one of the game's, and those of an
+/// own conversation itself (who says it, and where it can start). What is wrong is said beside them while they are typed in.
 /// </summary>
 public partial class DialogWorkspace
 {
@@ -28,9 +28,6 @@ public partial class DialogWorkspace
 
     void ClearFields(ForgeCard card)
     {
-        // A field that has the keyboard says goodbye as it is taken out, and what it holds is no longer of this step.
-        _ownTake = null;
-        (_ownFirst, _ownWrong, _ownNotes, _ownBoxes, _ownTalkNotes, _ownCharacterWords) = (null, null, null, null, null, null);
         foreach (var child in card.Body.GetChildren())
         {
             card.Body.RemoveChild(child);
@@ -40,14 +37,20 @@ public partial class DialogWorkspace
 
     void FillOwn()
     {
+        // A field that has the keyboard says goodbye as it is taken out, and what it holds is no longer of this step.
+        _ownTake = null;
+        (_ownFirst, _ownWrong, _ownNotes, _ownBoxes, _ownTalkNotes, _ownCharacterWords, _textWrong, _valueWrong, _textSize) = (null, null, null, null, null, null, null, null, null);
+        _backs.Clear();
+        _typedWrong.Clear();
+        foreach (var card in new[] { _ownStepCard, _ownTalkCard, _textCard, _valueCard }) { ClearFields(card); card.Visible = false; }
         if (_talk is null) return;
-        ClearFields(_ownStepCard);
-        ClearFields(_ownTalkCard);
         var take = new List<Action<OwnTalk>>();
-        var step = _talk.Find(_ownStep);
+        var step = _result.ButtonPressed && _own is null ? null : _talk.Find(_ownStep);
         _ownStepCard.Visible = step is not null;
+        _ownTalkCard.Visible = _own is not null;
         if (step is not null) FillStep(step, take);
-        FillTalk(take);
+        else FillGame(take);
+        if (_own is not null) FillTalk(take);
         _ownTake = talk => { foreach (var one in take) one(talk); };
         SayFields();
     }
@@ -59,12 +62,13 @@ public partial class DialogWorkspace
         var body = _ownStepCard.Body;
         int id = step.Id;
         void Take(Action<TalkStep> one) => take.Add(talk => { if (talk.Find(id) is { } there) one(there); });
-        _ownStepCard.NameLabel!.Text = s_kinds.First(kind => kind.Do == step.Do).Text;
+        if (step.Do != TalkDo.Yours) _ownStepCard.NameLabel!.Text = s_kinds.First(kind => kind.Do == step.Do).Text;
 
         switch (step.Do)
         {
-            case TalkDo.Say or TalkDo.Ask:
-                Heading(body, step.Do == TalkDo.Ask ? "What is asked" : "What is said");
+            case TalkDo.Yours: FillPart(step, Take); break;
+            case TalkDo.Say or TalkDo.Ask or TalkDo.Balloon:
+                Heading(body, step.Do switch { TalkDo.Ask => "What is asked", TalkDo.Balloon => "The short line over the character's head", _ => "What is said" });
                 var text = new TextEdit
                 {
                     Name = "Text", Text = step.Text ?? "", CustomMinimumSize = new Vector2(0, ForgeUi.Px(110)), WrapMode = TextEdit.LineWrappingMode.Boundary,
@@ -77,8 +81,9 @@ public partial class DialogWorkspace
                 Take(there => there.Text = text.Text.TrimEnd());
                 body.AddChild(_ownBoxes = Words("Boxes"));
                 if (step.Do == TalkDo.Ask) FillAnswers(body, step, Take);
+                if (step.Do == TalkDo.Balloon) break;
                 Heading(body, "Who says it");
-                var who = Field(body, "Speaker", step.Speaker ?? "", "Whoever Link talks to", "A name, or one of the game's characters");
+                var who = Field(body, "Speaker", step.Speaker ?? "", Game is null ? "Whoever Link talks to" : SpeaksThere(id) ? "Whoever speaks there now" : "Navi", "A name, or one of the game's characters");
                 FlagSuggest.AttachNames(who, "SpeakerList", () => (_names?.Characters ?? []).Select(name => (name, "one of the game's", false)), () => Try(CommitOwn));
                 Take(there => there.Speaker = Filled(who.Text));
                 break;
@@ -94,12 +99,21 @@ public partial class DialogWorkspace
                     by.AddItem("A flag");
                     by.AddItem("Where one of your quests is");
                     by.AddItem("The hour of the day");
-                    by.Selected = step.Quest is not null ? 1 : step.ByHour ? 2 : 0;
+                    by.AddItem("A flag that holds a number");
+                    by.AddItem("How many rupees Link has");
+                    by.AddItem("An item in his bag");
+                    by.AddItem("Whether Link is a child or grown up");
+                    by.Selected = Array.IndexOf(s_by, step.By);
                     by.ItemSelected += at => Try(() => ChangeOwn(talk =>
                     {
                         var there = talk.Find(id)!;
-                        (there.Flag, there.Quest, there.Step, there.When) = (at == 0 ? "" : null, at == 1 ? OnlyQuest() : null, null, QuestWhen.At);
-                        (there.From, there.Until) = at == 2 ? (6, 18) : ((int?)null, (int?)null);
+                        var now = s_by[at];
+                        (there.Flag, there.Quest, there.Step, there.When) = (now is TalkBy.Flag or TalkBy.Number ? "" : null, now == TalkBy.Quest ? OnlyQuest() : null, null, QuestWhen.At);
+                        (there.From, there.Until) = now == TalkBy.Hour ? (6, 18) : ((int?)null, (int?)null);
+                        (there.Number, there.Than) = (now == TalkBy.Number ? 1 : null, TalkThan.Equal);
+                        (there.Rupees, there.Item, there.Young) = (now == TalkBy.Rupees ? 10 : null, now == TalkBy.Item ? "" : null, now == TalkBy.Age);
+                        // (which way is which is the same for all of them)
+                        there.Off = false;
                         return id;
                     }));
                     body.AddChild(by);
@@ -116,7 +130,24 @@ public partial class DialogWorkspace
                     if (step.When is not (QuestWhen.NotStarted or QuestWhen.Done)) Choice("Step", QuestSteps(step.Quest), step.Step ?? "", PutStep, "Choose the step");
                     break;
                 }
-                if (step.ByHour)
+                if (!sets && step.By == TalkBy.Rupees)
+                {
+                    Heading(body, "The left way when he has at least");
+                    Number("Rupees", step.Rupees, (there, count) => there.Rupees = count);
+                    break;
+                }
+                if (!sets && step.By == TalkBy.Item)
+                {
+                    Heading(body, "The left way when he has");
+                    ItemField();
+                    break;
+                }
+                if (!sets && step.By == TalkBy.Age)
+                {
+                    Say(body, "The left way while Link is a child, the right one when he is grown up.");
+                    break;
+                }
+                if (step.By == TalkBy.Hour)
                 {
                     Heading(body, "The left way between");
                     HourChoice("From", step.From, (there, hour) => there.From = hour);
@@ -124,19 +155,38 @@ public partial class DialogWorkspace
                     Say(body, "An end before the beginning is the next morning. The game holds its clock still at times: a new game stays at 6:00 for a while.");
                     break;
                 }
-                Heading(body, sets ? "The flag, one of your mod's" : "The flag, your mod's or the game's");
-                var flag = Field(body, "Flag", step.Flag ?? "", sets ? "Search your flags" : "Search your flags and the game's", "");
-                FlagSuggest.Attach(flag, () => sets ? OwnFlagNames() : GameFlagNames.Bools(_project), () => Try(CommitOwn));
+                bool number = step.Number is not null, anyFlag = Game is not null || !sets;
+                Heading(body, number && !sets ? "The number flag, your mod's or the game's" : anyFlag ? "The flag, your mod's or the game's" : "The flag, one of your mod's");
+                var flag = Field(body, "Flag", step.Flag ?? "", anyFlag ? "Search your flags and the game's" : "Search your flags", "");
+                FlagSuggest.Attach(flag, () => sets ? SetFlagNames(anyFlag) : number ? GameFlagNames.Numbers(_project) : GameFlagNames.Bools(_project), () => Try(CommitOwn));
                 _ownFirst = flag;
-                Take(there => there.Flag = flag.Text.Trim());
+                Take(there =>
+                {
+                    there.Flag = flag.Text.Trim();
+                    if (!sets || IsNumber(there.Flag) is not { } now || now == there.Number is not null) return;
+                    (there.Number, there.Add, there.Off) = (now ? 1 : null, now, false);
+                });
+                if (number)
+                {
+                    var how = new OptionButton { Name = sets ? "Value" : "Than" };
+                    foreach (string word in sets ? new[] { "Set it to", "Add to it (below 0 takes off)" } : ["Left way when it is exactly", "Left way when it is less than", "Left way when it is more than"]) how.AddItem(word);
+                    how.Selected = sets ? step.Add ? 1 : 0 : (int)step.Than;
+                    how.ItemSelected += _ => Try(CommitOwn);
+                    body.AddChild(how);
+                    Take(there => { if (there.Number is null) return; if (sets) there.Add = how.Selected == 1; else there.Than = (TalkThan)how.Selected; });
+                    Number("Number", step.Number, (there, count) => { if (there.Number is not null) there.Number = count; });
+                }
                 if (!sets) break;
-                var value = new OptionButton { Name = "Value" };
-                value.AddItem("Turn it on");
-                value.AddItem("Turn it off");
-                value.Selected = step.Off ? 1 : 0;
-                value.ItemSelected += _ => Try(CommitOwn);
-                body.AddChild(value);
-                Take(there => there.Off = value.Selected == 1);
+                if (!number)
+                {
+                    var value = new OptionButton { Name = "Value" };
+                    value.AddItem("Turn it on");
+                    value.AddItem("Turn it off");
+                    value.Selected = step.Off ? 1 : 0;
+                    value.ItemSelected += _ => Try(CommitOwn);
+                    body.AddChild(value);
+                    Take(there => there.Off = there.Number is null && value.Selected == 1);
+                }
                 Say(body, "To have it remembered with the save, tick \"Kept in the save\" for this flag in the Flags dock.");
                 break;
             case TalkDo.Quest:
@@ -147,12 +197,18 @@ public partial class DialogWorkspace
                 break;
             case TalkDo.Give:
                 Heading(body, "What Link gets");
-                var item = Field(body, "Item", step.Item ?? "", "Search your items and the game's", "");
-                FlagSuggest.AttachNames(item, "ItemList", () => ItemChoices.Own(_project).Select(own => (own, $"this mod's · {ItemChoices.Shown(null, _project, own)}", _world?.ItemProblem(own) is not null))
-                    .Concat((_names?.World.Items?.Values ?? []).Where(known => !known.Bottled).OrderBy(known => known.Name, StringComparer.Ordinal)
-                        .Select(known => (known.Name, Blocks.ItemWords(known.Name), false))), () => Try(CommitOwn), Blocks.ItemWords);
-                _ownFirst = item;
-                Take(there => there.Item = item.Text.Trim());
+                ItemField();
+                break;
+            case TalkDo.Rupees:
+                Heading(body, "Rupees");
+                var gives = new OptionButton { Name = "Gives" };
+                gives.AddItem("Link gets");
+                gives.AddItem("Link gives");
+                gives.Selected = step.Rupees < 0 ? 1 : 0;
+                gives.ItemSelected += _ => Try(CommitOwn);
+                body.AddChild(gives);
+                // (which of the two it is says the list above, so that no sign has to be typed)
+                Number("Rupees", step.Rupees is { } has ? Math.Abs(has) : null, (there, count) => there.Rupees = gives.Selected == 1 ? -Math.Abs(count) : Math.Abs(count));
                 break;
             case TalkDo.Cutscene:
                 Heading(body, "The cutscene, one of your mod's");
@@ -161,6 +217,7 @@ public partial class DialogWorkspace
                     scenes.Count == 0 ? "The mod has none: make one in the Cutscenes tab" : "Choose one");
                 Say(body, "The conversation is over then, and the cutscene plays.");
                 break;
+            case TalkDo.Goto when Game is not null: FillGoesOn(step, Take); break;
             case TalkDo.Goto:
                 Heading(body, "The step it goes on at");
                 Choice("To", _talk!.All().Where(other => other.Id != id).Select(other => (OwnTalkCards.Name(_talk, other.Id), other.Id.ToString())).ToList(), step.To?.ToString() ?? "",
@@ -201,6 +258,29 @@ public partial class DialogWorkspace
             }, quests.Count == 0 ? "The mod has none: right click in FileSystem, Create New, Quest..." : "Choose one", anew: true);
         }
 
+        // What Link gets or must have: the mod's own items, then the game's.
+        void ItemField()
+        {
+            bool has = step.Do == TalkDo.If;
+            var item = Field(body, "Item", step.Item ?? "", "Search your items and the game's", "");
+            FlagSuggest.AttachNames(item, "ItemList", () => ItemChoices.Own(_project).Select(own => (own, $"this mod's · {ItemChoices.Shown(null, _project, own)}", _world is not null && (_world.ItemProblem(own) ?? (has ? null : OwnTalkCheck.CannotHand(own, _world))) is not null))
+                .Concat(GameItems(item => has || _world is null || OwnTalkCheck.CannotHand(item.Name, _world) is null)), () => Try(CommitOwn), Blocks.ItemWords);
+            _ownFirst = item;
+            Take(there => there.Item = item.Text.Trim());
+        }
+
+        // A whole number. What is no number is said, and the step keeps the one it had.
+        void Number(string name, int? held, Action<TalkStep, int> put)
+        {
+            var box = Field(body, name, held?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "", "A whole number", "");
+            _ownFirst ??= box;
+            Take(there =>
+            {
+                if (int.TryParse(box.Text.Trim(), System.Globalization.NumberStyles.AllowLeadingSign, System.Globalization.CultureInfo.InvariantCulture, out int typed)) put(there, typed);
+                else _typedWrong.Add(box.Text.Trim().Length == 0 ? "Write a whole number." : $"{box.Text.Trim()} is no whole number.");
+            });
+        }
+
         void HourChoice(string name, int? held, Action<TalkStep, int?> put) => Choice(name, [.. Enumerable.Range(0, 24).Select(hour => ($"{hour}:00", hour.ToString()))],
             held?.ToString() ?? "", (there, hour) => put(there, int.TryParse(hour, out int number) ? number : null), "Choose the hour");
 
@@ -217,6 +297,33 @@ public partial class DialogWorkspace
             _ownFirst ??= pick;
             Take(there => { if (pick.Selected >= 0) put(there, offers[pick.Selected].Value); });
         }
+    }
+
+    /// <summary>What a step can go by, in the order of its list.</summary>
+    static readonly TalkBy[] s_by = [TalkBy.Flag, TalkBy.Quest, TalkBy.Hour, TalkBy.Number, TalkBy.Rupees, TalkBy.Item, TalkBy.Age];
+
+    /// <summary>Whether somebody speaks in the game's conversation, who can say a new line. Else Navi does.</summary>
+    bool SpeaksThere(int step) => _flow?.Template(Math.Max(0, GameTalkCheck.Target(_flow, Game!.PlaceOf(step)!.Part!.At))) is not null;
+
+    IEnumerable<(string Name, string Note, bool Dim)> GameItems(Func<TalkItem, bool> can) => (_names?.World.Items?.Values ?? []).Where(can)
+        .OrderBy(known => known.Name, StringComparer.Ordinal).Select(known => (known.Name, Blocks.ItemWords(known.Name), false));
+
+    /// <summary>Whether a flag holds a number, or null for one that is not known.</summary>
+    bool? IsNumber(string flag)
+    {
+        if (_world is null) return null;
+        if (_world.Flags.TryGetValue(flag, out bool number)) return number;
+        uint hash = Murmur3.Hash32(flag);
+        string? kind = _world.PatchFlags.GetValueOrDefault(hash) ?? _world.GameFlags?.GetValueOrDefault(hash);
+        return Game is null || kind is null ? null : kind.Equals("int", StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>The flags a step can change: the mod's, and in a conversation of the game's the game's too.</summary>
+    FlagCatalog SetFlagNames(bool game)
+    {
+        if (!game) return new([.. ProjectFlags.Read(_project).Flags.Select(flag => new GameFlag(flag.Name, flag.Number ? "int" : "bool", "this mod", true))], new Dictionary<string, int>(), 0, 0);
+        var bools = GameFlagNames.Bools(_project, quests: false);
+        return bools with { Flags = [.. bools.Flags.Concat(GameFlagNames.Numbers(_project).Flags).OrderBy(flag => flag.Group == "this mod" ? 0 : 1).ThenBy(flag => flag.Name, StringComparer.Ordinal)] };
     }
 
     static readonly (QuestWhen When, string Text)[] s_whens =
@@ -389,19 +496,28 @@ public partial class DialogWorkspace
     void SayFields()
     {
         if (_talk is null || _ownTake is null) return;
-        var typed = OwnTalk.Read(_talk.Write(), "");
-        _ownTake(typed);
-        SayProblems(OwnTalkCheck.Problems(typed, _world ?? TalkWorld.Of(_project, null)), typed);
+        var typed = _talk.Copy();
+        TakeTyped(typed);
+        var (steps, values) = ProblemsOf(typed);
+        SayProblems(steps, values, typed);
     }
 
-    void SayOwnProblems() => SayProblems(_ownProblems, _talk!);
-
-    void SayProblems(List<TalkProblem> problems, OwnTalk talk)
+    /// <summary>Puts what the fields hold into a conversation.</summary>
+    void TakeTyped(OwnTalk talk)
     {
+        _typedWrong.Clear();
+        _ownTake!(talk);
+    }
+
+    void SayOwnProblems() => SayProblems(_ownProblems, _valueProblems, _talk!);
+
+    void SayProblems(List<TalkProblem> problems, List<(string Step, string Text)> values, OwnTalk talk)
+    {
+        if (talk is GameTalkEdit game) SayValues(values, game);
         if (_ownWrong is not null)
         {
             var mine = problems.Where(problem => problem.Step == _ownStep).ToList();
-            _ownWrong.Say(mine.Where(problem => problem.Stops).Select(problem => problem.Text));
+            _ownWrong.Say(mine.Where(problem => problem.Stops).Select(problem => problem.Text).Concat(_typedWrong));
             Put(_ownNotes!, string.Join("\n", mine.Where(problem => !problem.Stops).Select(problem => problem.Text)));
         }
         if (_ownBoxes is not null && talk.Find(_ownStep) is { } step)
@@ -418,8 +534,6 @@ public partial class DialogWorkspace
     // ---- small parts ----
 
     static string? Filled(string text) => text.Trim() is { Length: > 0 } filled ? filled : null;
-
-    FlagCatalog OwnFlagNames() => new([.. ProjectFlagNames().Select(name => new GameFlag(name, "bool", "this mod", true))], new Dictionary<string, int>(), 0, 0);
 
     static void Heading(Container body, string text) => body.AddChild(new Label { Text = text });
 

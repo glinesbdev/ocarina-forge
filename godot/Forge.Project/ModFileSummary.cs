@@ -51,9 +51,10 @@ public sealed record ModFileSummary(IReadOnlyList<string> Lines, IReadOnlyList<s
                 var (talk, unread) = Conversations.Read(projectDir, file.Name);
                 problems.AddRange(unread);
                 lines.Add($"Your changes to the game's conversation {file.Name}: "
-                    + (talk is { Steps.Count: 0, Texts.Count: 0 } ? "none yet." : string.Join(", ", new[]
+                    + (talk.IsEmpty ? "none yet." : string.Join(", ", new[]
                     {
-                        talk.Steps.Count > 0 ? Count(talk.Steps.Count, "changed step") : "", talk.Texts.Count > 0 ? $"{Count(talk.Texts.Count, "text")} written over" : "",
+                        talk.Talks.Count == 0 ? talk.Steps.Count > 0 ? Count(talk.Steps.Count, "changed step") : "" : $"steps of yours at {Count(talk.Steps.Select(step => new TalkSpot(TalkAt.Step, step.Step)).Concat(talk.Talks.Select(item => item.At)).Distinct().Count(), "place")}",
+                        talk.Here.Count > 0 ? $"{Count(talk.Here.Count, "text")} of your own" : "", talk.Values.Count > 0 ? $"{Count(talk.Values.Count, "step")} of the game's with other values" : "", talk.Texts.Count > 0 ? $"{Count(talk.Texts.Count, "text")} written over" : "",
                     }.Where(part => part.Length > 0)) + "."));
                 break;
             case ModFileKind.Talk:

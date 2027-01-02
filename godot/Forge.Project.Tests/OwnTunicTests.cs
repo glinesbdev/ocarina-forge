@@ -50,6 +50,32 @@ public sealed class OwnTunicTests : IDisposable
     static (string, JsonNode?) Colour(string texture, string colour) => (GearEdits.ColoursKey, new JsonObject { [texture] = colour });
     static uint Word(string word) => Murmur3.Hash32(word);
 
+    /// <summary>A conversation hands over the folded one that Link holds up, by a name the game's scene reads to its end.</summary>
+    [Fact]
+    public void AConversationHandsOverWhatLinkHoldsUp()
+    {
+        string dump = SyntheticDump.Write(Path.Combine(_root.Path, "dump2"));
+        SyntheticActors.Write(dump);
+        SyntheticTalks.Add(dump);
+        SyntheticGear.Write(dump);
+        SyntheticLink.Write(dump);
+        string[] ids = ["Ember", "TwentyFourLettersInAWord"];
+        foreach (string id in ids) Make(id, Goron);
+        OwnTalks.Save(Project, "Gift", new OwnTalk { Steps = [.. ids.Select((id, i) => new TalkStep { Id = i + 1, Do = TalkDo.Give, Item = ":" + id })] });
+        var mod = new ModBuild(DumpFolder.Open(dump), Project, Mod, current: true, [], []);
+        new OwnTalkExport().Add(mod);
+        Assert.Equal(ids, mod.HeldUp);
+        string all = string.Join("\n", mod.Files.Where(file => file.Path.Contains("/EventFlow/", StringComparison.Ordinal))
+            .Select(file => Encoding.Latin1.GetString(file.Path.EndsWith(".zs", StringComparison.Ordinal) ? ZstdFrames.Decompress(file.Data, null) : file.Data)));
+        foreach (string id in ids)
+        {
+            string held = GearHeld.Name(mod.Dump, Project, Mod, new OwnItem(id, Goron))!;
+            Assert.True(held.Length <= HandedItems.LongestName, held);
+            Assert.Contains(held, all);
+            Assert.DoesNotContain(Named(id), all);
+        }
+    }
+
     [Fact]
     public void TheGamesTwoSayWhatOneMadeFromThemDoes()
     {

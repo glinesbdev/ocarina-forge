@@ -174,10 +174,10 @@ public sealed class DialogWorkspaceTests : IDisposable
         		if node is Label:
         			shown.append(node.text)
         	for text in shown:
-        		if text in ["Asks", "Says", "Answer 0", "Answer 1", "The conversation ends"]:
+        		if text in ["Asks", "Says", "Answer 1", "Answer 2", "The conversation ends"]:
         			titles.append(text)
         	print("DIALOG labels: ", titles)
-        	for wanted in ["Asks", "Says", "Answer 0", "Answer 1", "The conversation ends"]:
+        	for wanted in ["Asks", "Says", "Answer 1", "Answer 2", "The conversation ends"]:
         		if not titles.has(wanted):
         			fail("no card or lane named " + wanted)
         	if not shown.has("Game words"):
@@ -293,21 +293,37 @@ public sealed class DialogWorkspaceTests : IDisposable
         func saved():
         	return FileAccess.file_exists(edit_file()) and FileAccess.get_file_as_string(edit_file()).contains("Hello there")
 
+        # The + before a step of the game's, as it is drawn now.
+        func plus(dialog, step):
+        	for node in walk(dialog):
+        		if node is PanelContainer and node.name.begins_with("FlowCard") and node.tooltip_text == step:
+        			return node.get_parent().get_node_or_null("Insert")
+        	return null
+
+        func field(dialog, name):
+        	return dialog.find_child("OwnStep", true, false).find_child(name, true, false)
+
+        func click_on(card):
+        	var click = InputEventMouseButton.new()
+        	click.button_index = MOUSE_BUTTON_LEFT
+        	click.pressed = true
+        	card.gui_input.emit(click)
+        	await wait(5)
+
+        const SAY = 0
+        const SET = 4
+        const BALLOON = 11
+
         # A + adds a line, the fields change it, and undo and redo take it out and put it back.
         func change_a_line(dialog):
-        	var add = button_of(dialog, "", "Add a line, a text balloon")
-        	var field
-        	for node in walk(dialog):
-        		if node is TextEdit and node.placeholder_text.begins_with("What the character says"):
-        			field = node
-        	if add == null or field == null:
-        		fail("the + button or the line field was not found")
+        	var add = plus(dialog, "Ask")
+        	if add == null:
+        		fail("the + before the question was not found")
         		return
         	var once = asks_cards(dialog)
         	if once != 1:
         		fail("the graph holds the Asks card %d times before the change" % once)
-        	# The + is a menu: a line of text, or a flag to set.
-        	add.get_popup().id_pressed.emit(0)
+        	add.get_popup().id_pressed.emit(SAY)
         	# At once, before any frame: the old drawing is not still in the tree beside the new one.
         	if asks_cards(dialog) != once:
         		fail("the graph holds the Asks card %d times right after adding a line" % asks_cards(dialog))
@@ -317,10 +333,12 @@ public sealed class DialogWorkspaceTests : IDisposable
         	if not FileAccess.file_exists(edit_file()):
         		fail("adding a line saved nothing")
         		return
-        	if not field.is_visible_in_tree() or field.text != "New line":
-        		fail("the new line was not selected for editing: '%s'" % field.text)
-        	field.text = "Hello there"
-        	field.focus_exited.emit()
+        	var text = field(dialog, "Text")
+        	if text == null or not text.is_visible_in_tree() or text.text != "New line":
+        		fail("the new line was not selected for editing")
+        		return
+        	text.text = "Hello there"
+        	text.focus_exited.emit()
         	await wait(5)
         	if not saved():
         		fail("the new text was not saved")
@@ -341,170 +359,134 @@ public sealed class DialogWorkspaceTests : IDisposable
         	await wait(5)
         	if not saved():
         		fail("redo did not bring the text back")
+        	undo.pressed.emit()
+        	undo.pressed.emit()
+        	await wait(5)
 
         # The + offers a text balloon: it is a card of its own kind, saved as a balloon, and undone like any change.
         func change_a_balloon(dialog):
-        	var add = button_of(dialog, "", "Add a line, a text balloon")
-        	var field
-        	for node in walk(dialog):
-        		if node is TextEdit and node.placeholder_text.begins_with("What the character says"):
-        			field = node
-        	if add == null or field == null:
-        		fail("the + button or the line field was not found for a balloon")
-        		return
-        	if add.get_popup().get_item_text(add.get_popup().get_item_index(2)) != "A text balloon":
+        	var add = plus(dialog, "Ask")
+        	add.about_to_popup.emit()
+        	var menu = add.get_popup()
+        	if menu.get_item_text(menu.get_item_index(BALLOON)) != "A text balloon":
         		fail("the + menu has no text balloon choice")
         		return
-        	# The line from before is taken back first, since one that always happens leaves no room for another.
-        	var undo = button_of(dialog, "Undo")
-        	undo.pressed.emit()
-        	undo.pressed.emit()
+        	menu.id_pressed.emit(BALLOON)
         	await wait(5)
-        	add = button_of(dialog, "", "Add a line, a text balloon")
-        	add.get_popup().id_pressed.emit(2)
-        	await wait(5)
-        	if not FileAccess.file_exists(edit_file()) or not FileAccess.get_file_as_string(edit_file()).contains('"balloon": true'):
-        		fail("adding a text balloon did not save a balloon: " + (FileAccess.get_file_as_string(edit_file()) if FileAccess.file_exists(edit_file()) else "no file"))
+        	if not texts_file().contains('"balloon": true'):
+        		fail("adding a text balloon did not save a balloon: " + texts_file())
         		return
-        	if not field.is_visible_in_tree() or field.text != "New text balloon":
-        		fail("the new balloon was not selected for editing: '%s'" % field.text)
+        	var text = field(dialog, "Text")
+        	if text == null or text.text != "New text balloon":
+        		fail("the new balloon was not selected for editing")
+        		return
         	if not (dialog_has_label(dialog, "Text balloon") and dialog_has_label(dialog, "Yours")):
         		fail("the balloon's card does not say it is a text balloon")
-        	field.text = "Balloon words"
-        	field.focus_exited.emit()
+        	text.text = "Balloon words"
+        	text.focus_exited.emit()
         	await wait(5)
         	if not texts_file().contains("Balloon words") or not texts_file().contains('"balloon": true'):
         		fail("the balloon text was not saved: " + texts_file())
-        	undo = button_of(dialog, "Undo")
+        	# What this test added is taken out, so the next ones start from a flow with no change.
+        	var undo = button_of(dialog, "Undo")
         	undo.pressed.emit()
         	undo.pressed.emit()
         	await wait(5)
         	if FileAccess.file_exists(edit_file()):
         		fail("undo left the balloon")
-        	var redo = button_of(dialog, "Redo")
-        	redo.pressed.emit()
-        	redo.pressed.emit()
-        	await wait(5)
-        	if not texts_file().contains("Balloon words"):
-        		fail("redo did not bring the balloon back")
-        	# What this test added is taken out, so the next ones start from a flow with no change.
-        	undo.pressed.emit()
-        	undo.pressed.emit()
-        	await wait(5)
 
         func texts_file():
-        	return FileAccess.get_file_as_string(edit_file())
+        	return FileAccess.get_file_as_string(edit_file()) if FileAccess.file_exists(edit_file()) else "no file"
 
-        # A change can wait on any flag found by searching, not only the picker's few, and a typed set-flag box searches too.
+        # What is put in can wait for any flag found by searching, and a flag to set is searched for too.
         func change_when_searched(dialog):
         	var made = FileAccess.open(ProjectSettings.globalize_path("res://") + "mod/flags.json", FileAccess.WRITE)
         	made.store_string('{"flags":[{"name":"Dlg_First","kind":"bool"},{"name":"Dlg_Searched","kind":"bool"}]}')
         	made.close()
-        	var add = button_of(dialog, "", "Add a line, a text balloon")
-        	if add == null:
-        		fail("the + button was not found for a searched flag")
-        		return
-        	add.get_popup().id_pressed.emit(0)
+        	plus(dialog, "Ask").get_popup().id_pressed.emit(SAY)
         	await wait(5)
-        	var when = null
-        	var search = null
-        	var set_box = null
-        	for node in walk(dialog):
-        		if node is OptionButton and node.item_count == 3 and node.get_item_text(0) == "Always":
-        			when = node
-        		if node is LineEdit and node.placeholder_text == "Or search every on/off flag of the game":
-        			search = node
-        		if node is LineEdit and node.placeholder_text == "Search your flags and the game's":
-        			set_box = node
-        	if when == null or search == null or set_box == null:
-        		fail("the change has no condition choice or no flag search box")
+        	await click_on(dialog.find_child("Part*", true, false))
+        	var when = field(dialog, "PartWhen")
+        	if when == null:
+        		fail("the place has no choice of when")
         		return
         	when.select(1)
         	when.item_selected.emit(1)
         	await wait(5)
-        	if not search.is_visible_in_tree():
+        	var search = field(dialog, "PartFlag")
+        	if search == null or not search.is_visible_in_tree():
         		fail("the flag search box is not shown for a flag condition")
+        		return
         	search.text = "Dlg_Searched"
         	search.text_submitted.emit("Dlg_Searched")
         	await wait(5)
         	if not texts_file().contains("Dlg_Searched"):
         		fail("the searched flag was not made the condition: " + texts_file())
-        	var offered = null
-        	set_box.text = "Dlg_"
-        	set_box.text_changed.emit("Dlg_")
+        	search.text = "Dlg_"
+        	search.text_changed.emit("Dlg_")
         	await wait(3)
-        	for node in walk(set_box):
+        	var offered = null
+        	for node in walk(search):
         		if node is ItemList:
         			offered = node
         	if offered == null or offered.item_count != 2 or not offered.get_item_text(0).contains("this mod"):
-        		fail("the set-flag search did not offer the project's flags")
+        		fail("the flag search did not offer the project's flags")
+        	search.text = "Dlg_Searched"
         	var undo = button_of(dialog, "Undo")
         	for tries in 4:
         		undo.pressed.emit()
         	await wait(5)
         	DirAccess.remove_absolute(ProjectSettings.globalize_path("res://") + "mod/flags.json")
 
-        # One change can say a line and set a flag, the result can be read as the mod leaves it, and a conversation opens at
-        # the entry point that has a change.
+        # A line and a flag after it, the result as the mod leaves it, and a conversation that opens at the entry point with a change.
         func say_and_set(dialog, list):
         	var made = FileAccess.open(ProjectSettings.globalize_path("res://") + "mod/flags.json", FileAccess.WRITE)
         	made.store_string('{"flags":[{"name":"Dlg_First","kind":"bool"}]}')
         	made.close()
-        	button_of(dialog, "", "Add a line, a text balloon").get_popup().id_pressed.emit(0)
-        	await wait(5)
-        	var also = dialog.find_child("AlsoSet", true, false)
-        	var field
-        	var set_box
         	var entries
         	for node in walk(dialog):
-        		if node is TextEdit and node.placeholder_text.begins_with("What the character says"):
-        			field = node
-        		if node is LineEdit and node.placeholder_text == "Search your flags and the game's":
-        			set_box = node
         		if node is OptionButton and node.item_count == 4 and node.get_item_text(1) == "Later":
         			entries = node
-        	if also == null or not also.is_visible_in_tree() or set_box.is_visible_in_tree() or entries == null:
-        		fail("a new line does not offer to set a flag too, or the entry points are missing")
+        	if entries == null:
+        		fail("the entry points are missing")
         		return
-        	field.text = "Hello there"
-        	field.focus_exited.emit()
+        	plus(dialog, "Ask").get_popup().id_pressed.emit(SAY)
         	await wait(5)
-        	also.pressed.emit()
-        	await wait(2)
-        	if not set_box.is_visible_in_tree() or not field.is_visible_in_tree():
-        		fail("the line does not show its flags beside it")
-        	set_box.text = "Dlg_First"
-        	button_of(dialog, "Set this flag").pressed.emit()
+        	var text = field(dialog, "Text")
+        	text.text = "Hello there"
+        	text.focus_exited.emit()
         	await wait(5)
-        	if not texts_file().contains("Hello there") or not texts_file().contains("Dlg_First"):
-        		fail("the change does not say its line and set its flag: " + texts_file())
+        	# (the + before what comes after yours)
+        	var ending = dialog.find_child("OwnEnd", true, false)
+        	if ending == null or not find_text(ending, "The game goes on"):
+        		fail("the frame does not say how it goes on")
+        		return
+        	ending.get_parent().get_node("Insert").get_popup().id_pressed.emit(SET)
+        	await wait(5)
+        	var flag = field(dialog, "Flag")
+        	flag.text = "Dlg_First"
+        	flag.text_submitted.emit("Dlg_First")
+        	await wait(5)
+        	if not texts_file().contains("Hello there") or not texts_file().contains("Dlg_First") or texts_file().contains("talks"):
+        		fail("the line and the flag are not saved as one change of the first form: " + texts_file())
         	# The result, to read.
         	var result = dialog.find_child("Result", true, false)
         	result.button_pressed = true
         	await wait(5)
-        	if button_of(dialog, "", "Add a line, a text balloon") != null:
+        	if dialog.find_child("Insert", true, false) != null:
         		fail("the result can be changed")
         	var added = panel_of(dialog, "Hello there", "")
         	if added == null or not find_text(added, "Yours"):
         		fail("the result does not show the added line as yours")
         	else:
-        		var click = InputEventMouseButton.new()
-        		click.button_index = MOUSE_BUTTON_LEFT
-        		click.pressed = true
-        		added.gui_input.emit(click)
-        		await wait(2)
+        		await click_on(added)
         	result.button_pressed = false
         	await wait(5)
-        	var asks = panel_of(dialog, "Asks", "")
-        	var press = InputEventMouseButton.new()
-        	press.button_index = MOUSE_BUTTON_LEFT
-        	press.pressed = true
-        	asks.gui_input.emit(press)
-        	await wait(5)
-        	if not walk(dialog).any(func(node): return node is RichTextLabel and node.text.contains("said as Npc_EventStarter")):
+        	await click_on(panel_of(dialog, "Asks", ""))
+        	if not walk(dialog).any(func(node): return node is RichTextLabel and node.text.contains("said by whoever Link is talking to")):
         		fail("the step does not say who would say a new line")
         	var undo = button_of(dialog, "Undo")
-        	for tries in 3:
+        	for tries in 4:
         		undo.pressed.emit()
         	await wait(5)
         	if FileAccess.file_exists(edit_file()):
@@ -513,7 +495,7 @@ public sealed class DialogWorkspaceTests : IDisposable
         	entries.select(1)
         	entries.item_selected.emit(1)
         	await wait(5)
-        	button_of(dialog, "", "Add a line, a text balloon").get_popup().id_pressed.emit(0)
+        	plus(dialog, "Else").get_popup().id_pressed.emit(SAY)
         	await wait(5)
         	button_of(tab, "My changes").pressed.emit()
         	await wait(5)
@@ -524,6 +506,8 @@ public sealed class DialogWorkspaceTests : IDisposable
         		fail("the conversation does not open at the entry point with a change")
         	undo.pressed.emit()
         	await wait(5)
+        	if FileAccess.file_exists(edit_file()):
+        		fail("undo after opening it again left the line")
         	entries.select(0)
         	entries.item_selected.emit(0)
         	await wait(5)
@@ -540,16 +524,13 @@ public sealed class DialogWorkspaceTests : IDisposable
         func open_at_a_change(dialog, list):
         	var entries
         	var scroll
-        	var line
         	for node in walk(dialog):
         		if node is OptionButton and node.item_count == 4 and node.get_item_text(3) == "Nearest":
         			entries = node
         		if node is ScrollContainer and node.get_node_or_null("Pad") != null:
         			scroll = node
-        		if node is TextEdit and node.placeholder_text.begins_with("What the character says"):
-        			line = node
-        	if entries == null or scroll == null or line == null:
-        		fail("the entry points, the cards or the line's field were not found")
+        	if entries == null or scroll == null:
+        		fail("the entry points or the cards were not found")
         		return
         	var pick = func(name):
         		for index in entries.item_count:
@@ -565,14 +546,15 @@ public sealed class DialogWorkspaceTests : IDisposable
         		if entries.get_item_text(entries.selected) != name:
         			fail("%s: the conversation opens at %s, not %s" % [what, entries.get_item_text(entries.selected), name])
         	var line_shown = func(what):
-        		if not line.is_visible_in_tree() or line.text != "So long":
+        		var line = field(dialog, "Text")
+        		if line == null or line.text != "So long":
         			fail(what + ": the change is not selected")
         		var card
         		for node in walk(dialog):
         			if node is Label and node.text == "So long" and node.is_visible_in_tree():
         				card = node
         		if card == null or not scroll.get_global_rect().grow(1).encloses(card.get_global_rect()):
-        			fail(what + ": the change is not in view")
+        			fail(what + ": the change is not in view: %s in %s, scrolled %d of %d, %d of %d" % [card.get_global_rect() if card != null else null, scroll.get_global_rect(), scroll.scroll_horizontal, scroll.get_h_scroll_bar().max_value, scroll.scroll_vertical, scroll.get_v_scroll_bar().max_value])
         	write_changes('{"steps": [{"step": "Bye", "changes": [{"say": "So long", "then": "before"}]}]}')
         	await opens_at.call("Near", "with no entry point picked")
         	line_shown.call("with no entry point picked")
@@ -585,7 +567,17 @@ public sealed class DialogWorkspaceTests : IDisposable
         	await opens_at.call("Later", "with only a text of the game's changed")
         	if panel_of(dialog, "Says", "Else") == null:
         		fail("the changed text's step is not shown")
+        	# A change of the file outside the tab is read again.
         	DirAccess.remove_absolute(edit_file())
+        	var told = false
+        	for i in 400:
+        		await wait(1)
+        		told = walk(dialog).any(func(node): return node is Label and node.text.contains("was changed outside this tab, so it was read again"))
+        		if told:
+        			break
+        		OS.delay_msec(10)
+        	if not told:
+        		fail("the tab did not read the file again after a change outside it")
         	await pick.call("Talk")
 
         # A game line is written over from the card's own fields, and taken back.
@@ -599,15 +591,19 @@ public sealed class DialogWorkspaceTests : IDisposable
         	click.pressed = true
         	card.gui_input.emit(click)
         	await wait(5)
-        	var field
-        	for node in walk(dialog):
-        		if node is TextEdit and node.placeholder_text.begins_with("The text to show instead"):
-        			field = node
-        	if field == null or not field.is_visible_in_tree() or field.text != "Game words":
-        		fail("the game's text was not offered for change: '%s'" % (field.text if field != null else "no field"))
+        	var text = dialog.find_child("GameWords", true, false)
+        	if text == null or not text.is_visible_in_tree() or text.text != "Game words":
+        		fail("the game's text was not offered for change")
         		return
-        	field.text = "Changed words"
-        	field.focus_exited.emit()
+        	# A new text counts for this step alone, until the author says it is for everywhere.
+        	text.text = "Changed words"
+        	text.focus_exited.emit()
+        	await wait(5)
+        	if not texts_file().contains('"here"') or texts_file().contains('"texts"'):
+        		fail("the text for this step alone was not saved: " + texts_file())
+        	var where = dialog.find_child("TextWhere", true, false)
+        	where.select(1)
+        	where.item_selected.emit(1)
         	await wait(5)
         	if not texts_file().contains('"texts"') or not texts_file().contains("Changed words") or not texts_file().contains("Talk/Test"):
         		fail("the written-over text was not saved: " + texts_file())
@@ -632,11 +628,12 @@ public sealed class DialogWorkspaceTests : IDisposable
         	card = panel_of(dialog, "Says", "Yes")
         	card.gui_input.emit(click)
         	await wait(5)
-        	field.text = "Typed then clicked away"
+        	text = dialog.find_child("GameWords", true, false)
+        	text.text = "Typed then clicked away"
         	other = panel_of(dialog, "Asks", "")
         	# The box that has the keyboard lets go as the click lands, before the card hears the click, and that saves
         	# and draws every card again: the card that is clicked is an old one by then.
-        	field.focus_exited.emit()
+        	text.focus_exited.emit()
         	other.gui_input.emit(click)
         	await wait(5)
         	for node in walk(dialog):
@@ -648,14 +645,13 @@ public sealed class DialogWorkspaceTests : IDisposable
         	if not texts_file().contains("Typed then clicked away"):
         		fail("clicking away did not save the typed text")
         		return
-        	var restore = button_of(dialog, "Use the game's text again")
         	card = panel_of(dialog, "Says", "Yes")
         	card.gui_input.emit(click)
         	await wait(5)
-        	restore.pressed.emit()
+        	button_of(dialog, "Use the game's text again").pressed.emit()
         	await wait(5)
-        	if texts_file().contains('"texts"'):
-        		fail("taking the text back left it in the file")
+        	if FileAccess.file_exists(edit_file()):
+        		fail("taking the text back left it in the file: " + texts_file())
 
         func dialog_has_label(dialog, text):
         	for node in walk(dialog):

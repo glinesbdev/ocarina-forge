@@ -60,23 +60,12 @@ public sealed class GameFlow
         catch (ImportException) { return false; }
     }
 
-    /// <summary>Why no patch can add anything to this flow, or null.</summary>
-    public string? CannotChange =>
-        HasFlagActor(actor => actor.Queries.Contains(FlowPatching.FlagQuery)) ? null
-            : $"Longshot's flow patches add a step only behind a flag check, and {Name} has no "
-              + $"{FlowPatching.FlagActor} that checks one. Only a changed copy of the flow file could change it, and "
-              + "Forge does not write flow files.";
+    /// <summary>Why no patch can add anything to this flow, or null. (Of the game's 640, three have no entry point.)</summary>
+    public string? CannotChange => Chart.EntryPoints.Count > 0 ? null
+        : $"{Name} has no entry point: the game starts nothing in it, so nothing put into it would ever happen.";
 
-    /// <summary>Why no patch can make this flow set a flag, or null.</summary>
-    public string? CannotSet =>
-        HasFlagActor(actor => actor.Actions.Contains(SetFlag)) ? null
-            : $"{Name} has no {FlowPatching.FlagActor} that sets an on/off flag, and a patch cannot give it one.";
-
-    bool HasFlagActor(Func<FlowActor, bool> can)
-    {
-        int actor = FlowPatching.Actor(Chart, FlowPatching.FlagActor);
-        return actor >= 0 && can(Chart.Actors[actor]);
-    }
+    /// <summary>The conversation has the character Link talks to.</summary>
+    public bool HasPartner => FlowPatching.Actor(Chart, OwnCharacter) >= 0;
 
     public int Find(string step)
     {
@@ -154,8 +143,8 @@ public sealed class GameFlow
 
     /// <summary>
     /// The text balloon step a new balloon at <paramref name="step"/> copies: the nearest one after it, else any in the
-    /// flow, the flow's own character before others. Without one, the usual settings, when the flow's own character
-    /// has the action. Null when a patch cannot add a balloon to this flow.
+    /// flow, the flow's own character before others. Without one, the usual settings for the flow's own character, whom a
+    /// patch gives the action. Null when a patch cannot add a balloon to this flow.
     /// </summary>
     public TalkTemplate? BalloonTemplate(int step)
     {
@@ -165,8 +154,7 @@ public sealed class GameFlow
                 .Select(Copyable).OfType<TalkTemplate>().ToList();
             if (balloons.Count > 0) return balloons.FirstOrDefault(item => item.Actor == OwnCharacter) ?? balloons[0];
         }
-        int actor = FlowPatching.Actor(Chart, OwnCharacter);
-        return actor >= 0 && Chart.Actors[actor].Actions.Contains(TextBalloon)
+        return HasPartner
             ? new TalkTemplate(-1, OwnCharacter, TextBalloon, BalloonDefaults, "EventFlowMsg/" + Name) : null;
     }
 
@@ -245,6 +233,33 @@ public sealed class GameFlow
         return _reached.Where(pair => pair.Value.Contains(step)).Select(pair => pair.Key)
             .Order(StringComparer.Ordinal).ToList();
     }
+
+    List<TalkSpot>[]? _leads;
+    HashSet<int>? _rounds;
+
+    /// <summary>
+    /// What leads to a step: the steps before it, by their names, the ways of questions and checks, and the entry points that start at it.
+    /// </summary>
+    public IReadOnlyList<TalkSpot> Leads(int step)
+    {
+        if (_leads is null)
+        {
+            _leads = [.. Chart.Events.Select(_ => new List<TalkSpot>())];
+            void Add(int to, TalkSpot from) { if (to >= 0 && to < _leads.Length && !_leads[to].Contains(from)) _leads[to].Add(from); }
+            foreach (var point in Chart.EntryPoints) Add(point.Event, new(TalkAt.Entry, point.Name));
+            foreach (var item in Chart.Events)
+                switch (item)
+                {
+                    case SwitchEvent asks: foreach (var way in asks.Cases) Add(way.Next, new(TalkAt.Way, item.Name, (int)way.Value)); break;
+                    case SubFlowSwitchEvent asks: foreach (var way in asks.Cases) Add(way.Next, new(TalkAt.Way, item.Name, (int)way.Value)); break;
+                    default: foreach (int to in FlowPatching.Targets(item)) Add(to, new(TalkAt.Step, item.Name)); break;
+                }
+        }
+        return step < 0 ? [] : _leads[step];
+    }
+
+    /// <summary>Whether the game's conversation comes back to a step once it was there. No check can be put before one of those.</summary>
+    public bool ComesRound(int step) => (_rounds ??= GameTalkCheck.Rounds(Chart, lines: true)).Contains(step);
 
     /// <summary>One line about a step.</summary>
     /// <param name="text">The game's text of a <c>file:label</c> key, or null.</param>

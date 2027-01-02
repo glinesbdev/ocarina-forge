@@ -10,7 +10,7 @@ An export puts its files into the mod:
 | --- | --- | --- |
 | `patches/**.json` | `patches/user/` | Longshot's patch rules, and the ops against your dump: paths, rows, placements, rails, flag names, and a flow's events, actors, and actions |
 | `flags.json` | `patches/forge-flags.json` | See [Flags](flags.md#flags) |
-| `flows/<flow>.edit.json` | `patches/forge-talk*` | See [Conversations](conversations-and-dialog.md#conversations) |
+| `flows/<flow>.edit.json` | `patches/forge-talk*` | See [Conversations](conversations-and-dialog.md) |
 | `data/**.json` | `patches/data/`, only what changed | See [below](#edit-the-games-data-files) |
 | `romfs/**` | `romfs/` | A file identical to the game's is left out |
 | `textures/**` | `textures/`, and the permission `gfx.textures` | Image type and size; the texture's name where Forge can find its file |

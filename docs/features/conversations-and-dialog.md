@@ -1,150 +1,165 @@
 # Conversations and dialog
 
-This page is about changing what the game's conversations say.
-To make one of your own, with questions and answers, see [Your own conversations](your-own-conversations.md).
+This page is about changing the game's own conversations: what is said in them, and what happens.
+To make one of your own, for a character or for nobody, see [Your own conversations](your-own-conversations.md).
 
-### Conversations
+Lines, flags and the game's own texts have been changeable for long.
+The rest was [seen in the game](#what-was-checked) on 2027-01-01 (Longshot nightly-2083): questions, ways, a gift, rupees, an answer sent elsewhere, changed values, a text changed only here, and a sign without a check of its own.
+**Preview: not seen in the game yet:** a quest to move on, a text balloon, and ways by the hour, by a quest or by Link's age.
 
-The [**Forge** tab](#the-games-conversations-in-the-forge-tab) adds and replaces a character's lines, and has a conversation check and set your [flags](flags.md#flags).
-The export writes Longshot patches, so the mod holds your lines and the names of the game's steps, and nothing of the game's files.
-An earlier Forge also had a **Talk** dock for this: the tab reads and writes the same files, so changes made there are kept, and a rebuild or a refresh of the addon takes the dock away.
+## The game's conversations in the Forge tab
 
-**Find the conversation.**
-The tab lists the characters of the open map.
-Or select a character in a map's `Actors` scene and press **Talks of the selected character**: it lists the entry points the character's schedule starts for talking and for coming near, and the states of the story they belong to (the tooltip names them).
-Or enter part of a flow's name and press **Find**; a character's flow usually has the character's name.
-**My changes** lists the flows you changed.
-One opens with your change selected, at the entry point you last picked for it or made a change at.
-Several entry points can lead to the same step: before you picked one, it is the one that comes to your change soonest and shows the steps right before it.
-Events a map's logic or a placement's settings start are not listed under a character.
+A conversation of the game opens in the [**Forge** tab](editor.md#the-forge-tab), in projects made with game data.
 
-**Choose a step.**
-Pick an entry point; a conversation with a change opens at one that reaches it.
-The cards show each step it can reach, with the English text of talk steps, read from your dump.
-Click the step you want to change; the right side shows its whole text, who would say a new line there, and whether other entry points share the step.
-A step shared by several entries changes in all of them.
-A character often says different lines in different states of the story, from different entries or behind the game's own flag checks, so change the step your save will reach.
+**Find it** under **Game conversations**, on the left below the open documents.
+Search it by the name of its flow, which usually has the character's name.
+**My changes** lists those you changed, and **Selected actor** those of what is selected in the scene.
+**Characters** lists who is in the map that is open and has a conversation; several of one kind show as "x3".
+A character whose conversation is not in its schedule, or is started by the map's logic, is not listed: search for its flow.
 
-**Make a change** with the **+** above the step:
+**Choose where it starts** at the top.
+A character says different things in different states of the story, and each state starts the conversation at an entry point.
+A conversation you changed opens at the entry point you last picked, or at the one that comes to your change soonest.
+
+**Read the cards.**
+Each step stands below the one before it.
+A question, and a check, has a way for each answer, side by side.
+Where ways come together, the step is shown once, and the others say **Goes on at ...**: a double click goes there.
+Steps that say nothing (a camera, a wait, an animation) are folded into "3 game steps": press it to see them.
+Cards of the game say **Game**.
+What is yours stands in a frame that says **Yours**.
+
+## Put something of yours in
+
+Press a **+** and choose what.
+It is what [your own conversations](your-own-conversations.md#make-one) have, with the same cards, the same fields on the right, the same menu, keys and dragging, and steps can be copied from one kind to the other.
+
+| Step | In a conversation of the game's |
+| --- | --- |
+| **A line of text** | Said by whoever Link is talking to, by another character, or under a name of your own. Where nobody speaks, such as at a sign, it is Navi who says it unless you name somebody |
+| **A question with answers** | 2 to 4 answers, each with a way of its own |
+| **The first time, and after that** | Kept with the save |
+| **One way or another** | By a flag, a quest of yours, the hour, a number, rupees, an item in his bag, or whether Link is a child |
+| **A flag to turn on or off, or a number** | A flag of your mod's, or an on/off flag of the game's: that changes its story or its saves, and is said |
+| **An item for Link**, **Rupees to give or take**, **A quest to move on** | As in your own |
+| **A text balloon** | The short line over a character's head. Not where nobody can have one, and that is said |
+| **Go on at another step** | One of the game's, or one of yours in the same frame. **Click it among the cards**, or search it by its name or by what is said there |
+| **The end** | The conversation is over |
+
+A cutscene at the end is not among them: [end a conversation of your own](your-own-conversations.md) with it.
+
+**Where the + stands is who it counts for.**
+Its tooltip says it.
+
+- **Before a step:** for everybody who comes to that step, from wherever. It names the ways that lead there.
+- **Below an answer:** only after this answer, or only on this side of a check.
+- **At the top:** only for when the conversation starts at this entry point.
+
+Where only one way leads to a step they are the same, and there is one **+**.
+To send one of the game's answers somewhere else, press the **+** of that answer and choose **Go on at another step**.
+Where the game's conversation comes back to a step, nothing can be put before it for everybody, and its **+** says so.
+Behind the last step nothing can be put either: put it before the last step.
+
+**When, and what comes after**, are on the right when you click the head of the frame ("Always").
 
 | Field | Choices |
 | --- | --- |
-| When | **Always**, or while one of your on/off flags (or an on/off flag of the game, by name) is on, or off |
-| The line | What the character says. Break lines yourself. A blank line starts a new box. The game's tags work as in the [text files](game-texts.md#text-in-an-exported-mod), so a brace is written twice |
-| Sets these flags | On/off flags switched on or off after the line. Search each (the box lists your flags first, then every on/off flag of the game whose name Forge found in the dump, as in Blocks), or type a name, and press **Set this flag** |
-| After it | In place of the game's step, the game's step runs (your line comes first), or the conversation ends |
+| **When** | Always, or while a flag is on or off |
+| **After yours** | **The game goes on**, **In place of this step of the game's**, or **The conversation ends** |
 
-A change needs a line, a flag to set, or both.
-A step can have several changes: **the first whose flag fits is the one that happens**, and with none fitting the game's step runs as before.
-**Move up** changes their order; a new change goes before an **Always** one, which nothing can follow.
-For "first time, then afterwards": add *while Met is off*: say the first line, set `Met` on, in place; then *Always*: say the other line, in place.
+**Something else while a flag is on or off** adds a second set of steps at the same place.
+**The first that fits is the one that happens**, and with none fitting the game goes on as before.
+So one that is always done has to be last; the buttons beside **Delete** change the order.
 
-The changes are saved in `mod/flows/<flow>.edit.json` as you make them, and a change the export would leave out is refused with the reason.
-**Show with my changes**, under the cards, shows the conversation as the exported mod leaves it, with added steps marked **Yours**; turn it off to go on changing it.
-The preview player still plays the game's own flow.
+**What is lost is said once.**
+When your steps end the conversation, take the place of a step, or go on further down, the right side names what the game then does not do: a flag it sets, an item it gives, a quest it moves.
+An item for Link with no "first time" and no check before it gets a note, since he can have it again at every talk.
+What still needs something (an item that is not chosen, an answer with no words) is marked on its card, and an export leaves that place out until it is right.
 
-**What the export writes:**
+## Change what the game's steps say
+
+Click a card that says something: **Change this text** is on the right.
+
+- **Only here:** this step alone says your words.
+  A question can be changed this way with its answers, and what each answer leads to stays the same.
+- **Wherever the game uses it:** the game's text itself is changed.
+  This also works in a conversation nothing else can be changed in.
+
+The game's colours, pauses and other tags are gone where you change a text, and the export says so.
+**Use the game's text again** takes it back, and so does typing the game's own words.
+
+Navi's balloon names an entry of her table and not a text, so the card asks **Which of Navi's lines is this?** with her 245 lines.
+The list begins at a best guess where there is one, and says that it is a guess ([why](../formats/event-flows.md#navis-speech-balloons)).
+
+## Change what the game's steps do
+
+Click a card: **Change what it does** has its values, with a field that fits each.
+A pause is in seconds, a flag and an item are searched, an animation is chosen from those the conversation uses or typed.
+The arrow beside a changed value brings the game's back.
+**All its values** has the rest, by the game's own names.
+What cannot be changed is grey, and its tooltip says why: a list of numbers, or a value the conversation's caller gives.
+Where the step hands Link an item, the list has those [Link can hold up](your-own-conversations.md#what-the-games-text-box-takes).
+
+To leave a step out, press the **+** above it, open the frame's head, and choose **In place of this step of the game's** with nothing in the frame.
+
+## See it, undo it
+
+**Show with my changes**, under the cards, shows the conversation as the exported mod leaves it.
+Steps of yours that go back to one before them are one card there, **Your steps that can come again**.
+Turn it off to go on.
+**Undo** and **Redo** are at the top, and Ctrl+Z on a card of yours.
+They are of this conversation alone, and last until the editor closes or something else changes its file.
+Everything is written to `mod/flows/<flow>.edit.json` as you leave a field.
+There is no "play from here": Longshot cannot load a mod again in a running game, and the preview player plays the game's own conversation.
+
+## What the export writes
+
+The mod holds your words and the names of the game's steps, and nothing of the game's files.
 
 | File in the mod | Holds |
 | --- | --- |
-| `patches/forge-talk/<flow>.json` | A `flow` patch: your new steps and the flag checks that lead to them |
-| `patches/forge-talk-text/<language>/<flow>/<message file>.json` | A `texts` patch adding your lines, **the same text in every language** |
-| `patches/forge-talk-flag.json` | One flag of the mod that is always on, when a change needs it (Longshot adds a step only behind a flag check) |
+| `patches/forge-talk/<flow>.json` | Your steps, and what leads to them |
+| `patches/forge-talk-text/<language>/<flow>/<message file>.json` | Your lines and answers, **the same words in every language** |
+| `patches/forge-talk-replace/<language>/<flow>/<message file>.json` | The game's texts you changed wherever it uses them |
+| `patches/forge-talk-own/` | The flags of your first times, and an actor and a text for each name of your own over the box |
+| `patches/forge-talk-flag.json` | One flag that is always on, where a step needs it to be led to |
+| `romfs/Event/EventFlow/<key>_R<n>.bfevfl.zs` | Steps that go back to one before them, such as a question asked again: no patch can lead back |
 
-**What cannot be done this way.**
-A `flow` patch only adds an action step, of a character and an action the flow already has, and a check of an on/off flag ([the layout](../formats/event-flows.md#adding-and-replacing-lines-by-patch)).
-So:
+**Which Longshot it needs.**
+Lines, flags, a text changed only here and changed values go into any build the export is for.
+Anything more needs nightly-1914, and something of yours at one answer of the game's needs nightly-1981.
+The export asks for them by name only when the mod uses them, so an older game says what is missing and leaves the mod off ([the table](../formats/longshot-patches-and-manifest.md)).
+An older Forge does not read such a file and says which part it does not know.
+Mods for older builds (`mod.json`) get no conversation changes.
+
+**Flags set by a conversation last until the game quits**, unless the flag is [kept in the save](flags.md#flags).
+A flag can show or hide actors at once.
+
+**Two mods, or a patch of your own, on one conversation.**
+Longshot applies every patch in turn, so two mods' changes before one step both happen, one after the other.
+Of two that put something at the same answer, the later one wins.
+The export warns when your own patches in `mod/patches` change a conversation the tab also changes.
+
+## What cannot be done
 
 | Not possible | Why |
 | --- | --- |
-| Any change to 291 of the game's 640 conversations | They have no check for the patch to use. The tab says so |
-| Lines in 60 of the other 349 | No talk step in them can be copied. Changes there can only set flags |
-| Setting flags in 25 of the 349 | They have no action that sets one |
-| New answers to choose from, or a new question | A patch adds no question. A line put in place of a question keeps the game's answers. [A conversation of your own](your-own-conversations.md) has them |
-| Checking a number flag or the game's expressions, or giving an item | A patch adds only the on/off check, and no new action or character |
-| Skipping a step with several ways on | Put the change before it, or end the conversation there |
+| Changing three of the game's 640 conversations (`Meet_GreatFairy`, `SubEvent_GetGlassTruth`, `DungeonHint_CommonModule`) | They have no entry point, so nothing leads into them that a mod could change. A text "wherever the game uses it" still can be |
+| Something before a step the conversation comes back to | A patch would lead round to itself for ever. 612 steps in 49 conversations are in such a round. An answer that leads there can have it |
+| Something behind the last step | Nothing leads from there. Put it before the step, or end it |
+| In place of a question or a check | It goes more than one way. Put yours before it, or go on at another step from there |
+| A question of yours between the game's question and the step that looks at the answer | Link's last answer is then the one to yours. It is said: ask before the game's question, or after one of its answers |
+| A new line for Navi's own balloon | Her lines are in a table no patch adds to. Change one of hers, or let her say a line in the text box |
+| A cutscene of yours at the end, a voice, a camera for a line | Not made yet |
 
-Only a changed or new flow file could do these.
-Forge writes game files where [patches cannot](export.md#changes-a-patch-cannot-say), and it can write a flow file, but only for events that are new: the [Cutscenes tab](cutscenes.md#the-cutscenes-tab)'s and [your own conversations](your-own-conversations.md).
-So where a patch is not enough, make a conversation of your own and give it to the character.
+## What was checked
 
-**Flags set this way last until the game quits**, unless the flag is kept in the save ([Project flags](flags.md#flags)).
-A conversation that sets one of the game's own flags changes the story or the save; the tab and the export warn.
-A flag a conversation sets can show or hide actors at once ([Flags](flags.md#flags)).
-Mods for older builds (`mod.json`) get no conversation changes.
+- **Against Longshot's own patch code, outside the game** (2027-01-01): [random changes of every kind](../formats/event-flows.md#what-forge-writes-for-them) in all 637 conversations that can be changed came out as Forge shows them.
+- **In the game** (2026-12-31, nightly-2083, from a mod made by hand): a question of two and of three answers, a gift once in a talk, rupees checked, one answer of the game's sent to another line, a changed pause, text and animation, and Navi's lines after a sign.
+- **In the game** (2027-01-01, nightly-2083, a mod made with Forge): a question with four answers, a way back to it, rupees given, taken and too few, a Deku Shield as a gift, ways by what is in the bag and by a number, lines before the game's own, a question in place of the game's words, a longer wait, another animation, one answer of the game's sent to another step, and two lines before a notice board opens.
+  Two faults were found and put right: the gift named the shield Link wears, which [closed the game](../formats/event-flows.md#a-conversation-written-from-nothing), and a number was asked for [in the frame it was changed in](../formats/event-flows.md#dialogue-calls).
+- **In the game** (2026-12-01, a mod made with Forge): while a flag is off a character says a new line, turns it on and ends the talk.
+- **Not seen in the game:** what is Preview above, several changes at one step, and everything in a conversation of another language than English.
 
-**Two mods, or a patch of your own, on one flow.**
-Longshot applies every patch of a flow in turn.
-A check a later patch puts before a step also moves what earlier ones added that leads there, so two changes to the same step chain, and a hand-written patch in `mod/patches` for the same flow should be tried together with the tab's changes.
-The export warns when your own patches change a flow the tab also changes, and when the steps of a hand-written patch lead round to themselves.
-
-Patches of these shapes were applied by Longshot's own code outside the game to every conversation a patch can change, and one exported from the Talk dock passed Longshot's `mod check` ([the checks](../formats/event-flows.md#adding-and-replacing-lines-by-patch)).
-A mod made with that dock was played on 2026-12-01 and reported as working: while a project flag is off, a character says a new line, switches the flag on, and ends the talk ([the notes](../formats/event-flows.md#adding-and-replacing-lines-by-patch)).
-A game's step that runs after a change, several changes at once, and the other forms have not been tried in the game.
-
-### The game's conversations in the Forge tab
-
-A conversation of the game opens in the [**Forge** tab](editor.md#the-forge-tab) (projects made with game data only).
-It shows one entry point of a game conversation as cards instead of a list: each step below the one before it, a question split into a lane for each answer ("Yes, it is on" and "No, it is off" for a flag check), a step several routes reach shown once with a "Goes on at ..." link from the others (**double-click the link** to select that step and scroll it into view, opening the fold it is in), and runs of steps that are not lines (camera, animation, waiting) folded into one "N game steps" card.
-Game cards are locked and show the game's own line, read from the dump when it opens and never saved.
-A card shows how many changes the project has there; clicking one shows its step name and the entry points that reach it on the right.
-
-**Find it** under **Game conversations**, on the left below the open documents.
-Search it by the name of its flow, press **My changes** for those you changed, or **Selected actor** for those of what is selected in the scene.
-
-**Characters** in the same place lists who is in the open map.
-As the panel is shown, Forge looks at the actors of the scene open in the editor (a map, or its Actors scene), works out which of the game's actors each is, and lists those that have a conversation (several of one kind show as "x3", and the tooltip names them).
-Choosing one lists its conversations and opens the first.
-The schedules are read in the background, so the editor stays usable; the list is made again when another scene is open, or with **Look in the open map again** (after adding or removing actors).
-A character the game starts no conversation for, or whose conversation is not in its schedule, is not listed; search for its flow by name.
-
-[The ones you make yourself](your-own-conversations.md) open in the same cards.
-
-Choose the entry the conversation starts at from the top.
-**Changing a line or setting a flag.**
-A **+** above a game step asks for **A line of text**, **A flag to set**, or **A text balloon**.
-**Also set a flag**, under a line's text, has the same change set flags too.
-A line is added before the step; a flag change is a green card (**Yours: sets a flag**, `flag → on`) that sets the flag on and goes on to the game's step, and its flag is picked from the project's flags and the flags the open conversation's own steps set or check, or typed.
-It shows as a blue card in a frame above the step (**Yours**; with several, **Yours, the first that fits**), starting as "New line" (a text balloon starts as "New text balloon" and its card says **Yours: a text balloon**; a character's own balloon step of the game shows as **Text balloon** instead of **Says**) with the text selected, and goes on to the game's step.
-Click a blue card to change it on the right: **When** (always, or while a project flag is on or off), the **line** (a count says how many boxes it is and its longest line against the game's 73 characters, and warns when a box would hold more than 3 lines), **Sets these flags** (the way the game's own set-flag steps do: pick one of the project's flags or type the name of any on/off flag of the game's, choose on or off, and press **Set this flag**; **Remove selected** takes one out; a change may set flags and say no line; a game flag is allowed with a note, since its story may depend on it; a name the game and the project do not have is refused with the reason), and **After it** (the game's step runs, the conversation ends, or in place of the game's step), with **Move up**, **Move down**, and **Remove**.
-A change is kept when the cursor leaves the line or another field is changed, and is written at once to `mod/flows/<flow>.edit.json` (Export the mod to try it).
-It is checked first as the export would make it, and not saved with the reason when it cannot be a patch.
-**A text balloon** is the short line over a character's head (a "Near" line), not the dialog box: it exports as an `EventTriggerBalloonMessage` step (the nearest one in the same flow is copied for its settings, else the usual `IsChallenge` false, `DisplayFrame` 180, `IsIgnoreDisplayKeepDepth`, `IsDisplayInTerror` and `NotOverriddenByInterestBalloon` false, when the flow's `Npc_EventStarter` has that action; a flow without either refuses it with the reason), with a new label `Near_ForgeTalk_<hash>_<n>` in the balloon's message file (`EventFlowMsg/<flow>`, created in every language when the dump lacks it), through the same texts patch a new line uses.
-It is saved as `"balloon": true` on the change in `mod/flows/<flow>.edit.json`.
-**Not tried in the game yet.**
-Navi's balloons stay replace-only (her lines are in a table a patch cannot add to).
-A change that always happens has to be last; one that waits for a flag needs a flag declared in the Flags tab.
-**Undo** and **Redo** are buttons at the top (not Ctrl+Z); the history lasts until the editor closes, or until something else changes the conversation's file.
-A conversation no patch can change (see [Changes a patch cannot say](export.md#changes-a-patch-cannot-say)) shows no **+**.
-
-**Flags in a change.**
-The picker of "While a flag is on / off" lists your flags and those the open conversation uses; the box under it, **Or search every on/off flag of the game**, finds any other (typing narrows the list, choosing one makes it the condition).
-The names are read from the dump once in the background (about 3,100 of the game's flags have a name Forge can find; the rest are known by hash only), and only on/off flags are listed, since a conversation can only check or set those.
-A game flag the story or the save depends on changes them when set: the export notes it as before.
-Your own flags are read each time, so one made a moment ago is offered.
-
-**Changing the game's own text.**
-Click a game card that says a line (**Says**, a character's line, including the short "Near" lines a character says nearby) or Navi's balloon, and **Change this text** appears on the right with the text in a box.
-Write the new text; it is kept when the cursor leaves the box, shown on the card, and exported as a texts patch that sets the game's existing label (`patches/forge-talk-replace/<language>/<flow>/<message file>.json`, the same words in every language that has the file).
-**Use the game's text again** takes it back, and so does typing the game's own words.
-It changes that text everywhere the game uses it, and drops the game's own tags in it (colours, expressions); the export says so.
-A question's text is left alone, since its answers are part of it.
-It does not need the conversation to be one a patch can add steps to.
-Navi's balloon names an entry of her table, not a message, so the card asks **Which of Navi's lines is this?** and lists her 245 lines (`EventFlowMsg/NaviChat`) for you to pick from; Forge does not know how the step's `Index` finds its entry (see [formats.md](../formats/event-flows.md#navis-speech-balloons)).
-The change is not in Undo and Redo.
-A new line for Navi's balloon cannot be added, since her lines come from a table a patch cannot add to; change one of hers instead.
-With no line chosen, the list starts on a **best guess** (an amber note says so): the entry of her table whose condition names a flag the conversation checks or sets, when the conversation has one balloon step; the list stays, so choose another if it is wrong.
-Only about 20 of the 188 balloon steps have such a link.
-
-**Change this flag.**
-Choosing one of the game's own set-flag cards ("Sets a flag") offers **Change what it sets**.
-It adds a change of yours in place of the game's step that sets the same flag the other way and goes on to what followed; choose that card to change the flag (add another, remove the first) or the value.
-A step that already has a change that always happens takes no second one: set that change's **After it** to "In place of the game's step".
-A game step cannot be skipped without setting something, since a change must say a line or set a flag.
-
-Not there yet for the game's conversations: number flags, new questions, and changing a game line in place (a change is added before it; use **After it: in place of the game's step** to replace).
-There is no "play from here": Longshot cannot reload a mod in a running game.
-The design is in [dialogue-editors.md](../research/dialogue-editors.md#design-draft-the-dialog-tab-2026-12-01-for-review-nothing-built).
-
-Code: `Forge.Project/DialogCards.cs` (the cards) and `DialogEditing.cs` (adding, replacing, moving, and checking changes), no Godot types; addon `DialogWorkspace.cs` and `DialogWorkspace.Editing.cs`, `DialogWorkspace.Finder.cs` (the search on the left).
-Tests: `DialogCardsTests.cs`, `DialogEditingTests.cs`, and `DialogWorkspaceTests.cs`, which opens one in a headless editor, adds and changes a line, and undoes and redoes it.
+Code, without Godot types: `Forge.Project/GameTalkEdit.cs` (the changes as steps of an own conversation), `GameTalkPlaces.cs` (the **+**), `GameTalkCheck.cs` (what is wrong or lost, in words), `GameTalkFlow.cs` (the patch), `GameTalkExport.cs`, `GameStepValues.cs` (the values of a step), `Conversations.cs` (the file), `ConversationExport.cs` (lines and flags alone), `FlowPatching.cs` (a patch as Longshot applies it), `DialogCards.cs`; in the add-on, `DialogWorkspace*.cs`.
+Tests: `GameTalkTests.cs`, `ConversationTests.cs`, `DialogCardsTests.cs`, `DialogEditingTests.cs`, and in a headless editor `DialogWorkspaceTests.cs` and `GameTalkWorkspaceTests.cs`.

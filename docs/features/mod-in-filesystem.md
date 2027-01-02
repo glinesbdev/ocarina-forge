@@ -103,9 +103,8 @@ A copy of the text that lost goes to `.ocarina/backups/<date and time>/`, at its
 Which part your typing goes over:
 
 - **Game texts:** only the texts you typed. All others stay as the file has them now.
-- **A conversation:** only the step you changed.
 - **A character or a look:** only the value you set.
-- **A script, the blocks, the cutscenes, a conversation of your own, a building's ticks:** the whole file.
+- **A script, the blocks, the cutscenes, a conversation, a building's ticks:** the whole file.
 
 A file that cannot be read, such as one git left half merged, is not written over by the Forge tab and the Flags dock: correct it, and what you typed in Game texts is written then.
 

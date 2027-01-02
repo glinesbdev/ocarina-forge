@@ -248,7 +248,7 @@ public static class ModOverlay
 
         if (current)
         {
-            var talk = ConversationExport.Collect(dump, projectDir, id, flags, flows, warnings);
+            var talk = ConversationExport.Collect(dump, projectDir, id, flags, flows, warnings, mod);
             files.AddRange(talk.Files);
             foreach (var (hash, kind) in talk.Flags) flags.TryAdd(hash, kind);
             var events = CutsceneEvents.Collect(dump, projectDir, warnings);

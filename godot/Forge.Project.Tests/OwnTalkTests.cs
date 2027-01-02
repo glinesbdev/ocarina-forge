@@ -178,6 +178,7 @@ public sealed class OwnTalkTests : IDisposable
             Assert.True(steps < 100, "It does not end.");
             switch (chart.Events[next])
             {
+                case ActionEvent { Action: "EventWait" } pause: done.Add("pause"); next = pause.Next; break;
                 case ActionEvent step:
                     object? Value(string name) => step.Parameters.FirstOrDefault(item => item.Name == name)?.Value;
                     done.Add(step.Action.Contains("Talk") ? $"{chart.Actors[step.Actor].Name}:{Value("SpeakerActor")} {((string)Value("MessageId")!).Split(':')[1]}" : $"{((string)Value("GameDataName")!).Split('_')[^1]}={Value("Value")}");
@@ -210,11 +211,11 @@ public sealed class OwnTalkTests : IDisposable
         // The character's flow, by all its ways. (The game's answer 0 to a flag is that it is on.)
         var chart = Assert.Single(EventFlowReader.Read(mod.Files.Single(file => file.Path == $"romfs/Event/EventFlow/{key}.bfevfl").Data).Flowcharts);
         string me = OwnTalkFlow.Partner + ":", voice = "ForgeSpeaker_" + Murmur3.Hash32("A voice").ToString("x8"), somebody = "ForgeSpeaker_" + Murmur3.Hash32("Somebody").ToString("x8");
-        string[] start = ["At=1", "InitTalk<InitTalk>"], first = [.. start, "F1=True", $"{me} Talk_002", $"{me} Talk_003"];
-        Assert.Equal([.. first, "Helped=True", "Dm_SY_GetInEvent<GetInEvent_NotTurn>", "At=3"], Run(chart, name => name == "F1" ? 1 : 0));
+        string[] start = ["At=1", "InitTalk<InitTalk>"], first = [.. start, "F1=True", $"{me} Talk_002", $"{me} Talk_003"], helped = ["Helped=True", "pause", "Dm_SY_GetInEvent<GetInEvent_NotTurn>", "At=3"];
+        Assert.Equal([.. first, .. helped], Run(chart, name => name == "F1" ? 1 : 0));
         Assert.Equal([.. first, $"GameSystemActor:{voice} Talk_007", "At=2"], Run(chart, name => name == "F1" ? 1 : 1));
         Assert.Equal([.. start, $"{me} Talk_010", "At=2"], Run(chart, name => 0));
-        Assert.Equal([.. start, $"{me} Talk_003", "Helped=True", "Dm_SY_GetInEvent<GetInEvent_NotTurn>", "At=3"], Run(chart, name => name == "Helped" ? 1 : 0));
+        Assert.Equal([.. start, $"{me} Talk_003", .. helped], Run(chart, name => name == "Helped" ? 1 : 0));
         // The one that starts by itself has nobody who was talked to, and only the first that asks for it gets it.
         var alone = Assert.Single(EventFlowReader.Read(mod.Files.Single(file => file.Path == $"romfs/Event/EventFlow/{key}_S.bfevfl").Data).Flowcharts);
         Assert.DoesNotContain(alone.Actors, actor => actor.Name == OwnTalkFlow.Partner);

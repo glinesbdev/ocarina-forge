@@ -113,7 +113,8 @@ public sealed class OwnTalkExport : IModPart
                 var told = new List<string>();
                 var chart = OwnTalkFlow.Write(talk, new OwnTalkMake(key, byItself, begins, can, said.Parameters, who => speakers.Of(who, shown, told))
                 {
-                    Quests = world.Quests, ItemOf = item => GearHeld.InGame(dump, mod.ProjectDir, mod.Manifest.IdOr(mod.Id), items, item, mod.HeldUp) ?? item,
+                    Quests = world.Quests, ItemOf = item => GearHeld.Handed(dump, mod.ProjectDir, mod.Manifest.IdOr(mod.Id), items, item, mod.HeldUp) ?? item,
+                    BagOf = item => ItemChoices.InGame(mod.Manifest.IdOr(mod.Id), items, item) ?? item,
                 });
                 // (once, though more than one line and flow has the speaker)
                 foreach (string word in told.Distinct()) if (!mod.Warnings.Contains(word)) mod.Warnings.Add(word);
@@ -158,10 +159,13 @@ public sealed class OwnTalkExport : IModPart
     }
 
     /// <summary>The step a problem is about, by its place and first words, for a message that is read away from the editor.</summary>
-    public static string Where(OwnTalk talk, int id)
+    public static string Where(OwnTalk talk, int id) => Where(talk.Steps, id);
+
+    public static string Where(List<TalkStep> steps, int id)
     {
-        if (talk.Find(id) is not { } step) return "";
-        int number = talk.All().ToList().IndexOf(step) + 1;
+        var all = OwnTalk.Every(steps).ToList();
+        if (all.Find(one => one.Id == id) is not { } step) return "";
+        int number = all.IndexOf(step) + 1;
         string text = (step.Text ?? "").Replace('\n', ' ').Trim();
         return $"step {number}{(text.Length == 0 ? "" : $" (\"{(text.Length > 30 ? text[..30].TrimEnd() + "..." : text)}\")")}: ";
     }

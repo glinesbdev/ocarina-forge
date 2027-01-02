@@ -152,13 +152,15 @@ public static class DialogEditing
     /// steps it adds come after the game's own. Null when the export would change nothing in it.
     /// </summary>
     public static (GameFlow Flow, IReadOnlyDictionary<string, string> Lines)? Exported(DumpFolder dump, string projectDir,
-        GameFlow flow, ConversationEdit edit)
+        GameFlow flow, ConversationEdit edit, GameTalkExport? more = null)
     {
-        if (edit.Steps.Count == 0) return null;
+        if (edit.Steps.Count == 0 && edit.IsPlain) return null;
         // A stand-in for the mod ID, which the export's preset has: it only names the added steps and flags.
         string id = LongshotPackage.DefaultId(projectDir);
         var book = new FlagBook(ConversationExport.ModFlags(dump, projectDir), ProjectFlags.Game(dump, out _));
-        if (ConversationExport.Compile(flow, edit, id, book, []) is not { } compiled) return null;
+        var compiled = GameTalkExport.Plain(flow, edit) ? ConversationExport.Compile(flow, edit, id, book, [])
+            : (more ?? new GameTalkExport(dump, projectDir, id, EventScripts.Discover(dump), new GameLines(dump))).Compile(flow, edit, book, []);
+        if (compiled is null) return null;
         var lines = compiled.Lines.ToDictionary(line => $"{line.File}:{line.Label}",
             line => Regex.Replace(line.Text.Replace("{tag:0.4}", "\n\n"), @"\{/?tag:[^{}]*\}", ""), StringComparer.Ordinal);
         var patched = FlowPatching.Straighten(FlowPatching.Apply(flow.Chart, compiled.Ops, id),

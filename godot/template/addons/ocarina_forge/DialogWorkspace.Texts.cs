@@ -5,93 +5,174 @@ using OcarinaForge.Project;
 namespace OcarinaForge.Generated;
 
 /// <summary>
-/// Writing over the game's own text in the Forge tab: the line a character says at a card, or one of Navi's balloon
-/// lines. It is kept in the conversation's <c>mod/flows/&lt;flow&gt;.edit.json</c> and exported as a texts patch that
-/// sets the game's existing label.
+/// What is changed in a step of the game's own, on the right of the Forge tab: its text, for this step alone or wherever the game uses
+/// it, with the answers of a question, and its values (<see cref="GameStepValues"/>), each with a way back to the game's. All of it is
+/// in the conversation's <c>mod/flows/&lt;flow&gt;.edit.json</c>.
 /// </summary>
 public partial class DialogWorkspace
 {
-    readonly VBoxContainer _textGroup = new() { Visible = false };
-    readonly OptionButton _balloonPick = new() { FitToLongestItem = false, ClipText = true, Visible = false };
-    readonly Label _guessNote = new()
-    {
-        AutowrapMode = TextServer.AutowrapMode.WordSmart, CustomMinimumSize = new Vector2(180, 0), Visible = false,
-        Modulate = ForgeUi.Role(ForgeRole.If),
-    };
-    string _guessKey = "";
-    readonly Label _textKey = new() { AutowrapMode = TextServer.AutowrapMode.Arbitrary, CustomMinimumSize = new Vector2(180, 0) };
-    readonly TextEdit _replace = new()
-    {
-        CustomMinimumSize = new Vector2(0, 110), WrapMode = TextEdit.LineWrappingMode.None,
-        PlaceholderText = "The text to show instead.\nA blank line starts a new box.",
-    };
-    readonly Label _replaceSize = new() { AutowrapMode = TextServer.AutowrapMode.WordSmart, CustomMinimumSize = new Vector2(180, 0) };
-    readonly Godot.Button _restore = new() { Text = "Use the game's text again" };
+    readonly ForgeCard _textCard = new("Change this text", editable: false) { Name = "GameText", Visible = false };
+    readonly ForgeCard _valueCard = new("Change what it does", editable: false) { Name = "GameValues", Visible = false };
+    ForgeError? _textWrong, _valueWrong;
+    Label? _textSize;
+    /// <summary>What sets the buttons beside the fields as the fields are now.</summary>
+    readonly List<Action<GameTalkEdit>> _backs = [];
+    /// <summary>What is typed in a field and cannot be taken, such as letters for a number. The step has what it had then.</summary>
+    readonly List<string> _typedWrong = [];
+    bool _allValues;
+    /// <summary>Which of Navi's lines a balloon step is, where the author chose one and wrote nothing yet. Empty: none of them.</summary>
+    readonly Dictionary<(string Flow, string Step), string> _naviPicks = [];
 
-    /// <summary>The card whose text the fields hold, and the labels Navi's picker lists (the first item is no line).</summary>
-    DialogCard? _textFor;
-    List<string> _balloonLabels = [];
-
-    void BuildTexts(VBoxContainer right)
+    void BuildGameFields(VBoxContainer right)
     {
-        _textGroup.AddChild(new HSeparator());
-        _textGroup.AddChild(new Label { Text = "Change this text" });
-        _textGroup.AddChild(_balloonPick);
-        _textGroup.AddChild(_guessNote);
-        _textGroup.AddChild(_textKey);
-        _textGroup.AddChild(_replace);
-        _textGroup.AddChild(_replaceSize);
-        _textGroup.AddChild(_restore);
-        right.AddChild(_textGroup);
-
-        _replace.TextChanged += ShowReplaceSize;
-        _replace.FocusExited += () => Try(CommitText);
-        _balloonPick.ItemSelected += index => Try(() => PickBalloon((int)index));
-        _restore.Pressed += () => Try(RestoreText);
+        right.AddChild(_textCard);
+        right.AddChild(_valueCard);
     }
 
-    /// <summary>Shows the fields for the selected card when it has a text a project can write over.</summary>
-    void ShowText(DialogCard card)
+    /// <summary>The fields for the chosen step of the game's.</summary>
+    void FillGame(List<Action<OwnTalk>> take)
     {
-        _textFor = null;
-        bool can = _flow is not null && !_result.ButtonPressed && card.Step >= 0 && card.Kind is CardKind.Say or CardKind.Balloon;
-        _textGroup.Visible = can;
-        if (!can) return;
-        _loading = true;
-        _balloonPick.Visible = card.Kind == CardKind.Balloon;
-        _guessNote.Visible = false;
-        _guessKey = "";
-        string key = card.Key;
-        if (card.Kind == CardKind.Balloon)
+        if (_flow is null || _result.ButtonPressed || _gameStep < 0 || _gameStep >= _flow.Chart.Events.Count) return;
+        FillText(take);
+        if (_flow.CannotChange is null) FillValues(take);
+    }
+
+    // ---- its text ----
+
+    void FillText(List<Action<OwnTalk>> take)
+    {
+        if (_flow!.Chart.Events[_gameStep] is not ActionEvent step) return;
+        bool navi = step.Action == GameFlow.NaviBalloon;
+        string key = navi ? NaviKey(step) : GameFlow.MessageKey(step) ?? "";
+        if (!navi && key.IndexOf(':') <= 0) return;
+        int asks = navi ? 0 : GameFlow.Choices(step.Parameters);
+        // (what the game says "only here" is a value of the step, and which line a balloon shows is not one)
+        bool here = !navi && _flow.CannotChange is null;
+        if (asks > 0 && !here) return;
+        _textCard.Visible = true;
+        var body = _textCard.Body;
+        if (navi) FillNavi(body, step, key);
+        var over = Game!.Texts.FirstOrDefault(item => item.Step == step.Name);
+        var own = Game.Here.FirstOrDefault(item => item.Step == step.Name);
+        string plain = key.Length == 0 ? "" : Lines().Plain(key) ?? "";
+
+        OptionButton? where = null;
+        if (here && asks == 0)
         {
-            var labels = Lines().Labels(GameFlow.NaviFile);
-            _balloonLabels = [.. labels.Select(item => item.Label)];
-            _balloonPick.Clear();
-            _balloonPick.AddItem("Which of Navi's lines is this?");
-            foreach (var (label, text) in labels)
-            {
-                string one = text.Replace('\n', ' ');
-                _balloonPick.AddItem($"{label}: {(one.Length > 50 ? one[..50] + "…" : one)}");
-            }
-            // No line chosen yet: offer the best guess, which the list can still override.
-            if (key.Length == 0 && GuessFor() is { } pick)
-            {
-                key = $"{GameFlow.NaviFile}:{pick.Label}";
-                _guessKey = key;
-                string more = pick.Lines > 1 ? $" It has {pick.Lines} lines in the game; the first is shown." : "";
-                _guessNote.Text = $"Best guess, not sure: {pick.Entry} shares the flag {pick.Flags[0]} with this conversation.{more} "
-                    + "If it is not the line you heard, choose another in the list.";
-                _guessNote.Visible = true;
-            }
-            _balloonPick.Selected = key.Length == 0 ? 0 : 1 + _balloonLabels.IndexOf(key[(key.IndexOf(':') + 1)..]);
+            where = new OptionButton { Name = "TextWhere", FitToLongestItem = false, ClipText = true };
+            where.AddItem("Only here");
+            where.AddItem("Wherever the game uses it");
+            where.Selected = over is null ? 0 : 1;
+            where.ItemSelected += _ => Try(CommitOwn);
+            body.AddChild(where);
         }
-        _textKey.Text = key.Length > 0 ? key : "Choose her line above first.";
-        _replace.Editable = key.Length > 0;
-        _replace.Text = key.Length == 0 ? "" : card.Key.Length > 0 ? card.Text : Lines().Plain(key) ?? "";
-        _restore.Disabled = !card.Replaced;
-        _textFor = card;
-        _loading = false;
-        ShowReplaceSize();
+        var file = Words("TextKey");
+        file.Text = key.Length > 0 ? key : "Choose her line above first.";
+        file.AutowrapMode = TextServer.AutowrapMode.Arbitrary;
+        body.AddChild(file);
+        var text = new TextEdit
+        {
+            Name = "GameWords", Text = own?.Text ?? over?.Text ?? plain, Editable = key.Length > 0, CustomMinimumSize = new Vector2(0, ForgeUi.Px(110)),
+            WrapMode = TextEdit.LineWrappingMode.Boundary, PlaceholderText = "The text to show instead.\nAn empty line starts a new box.",
+            TooltipText = "The game's colours, pauses and other tags are not in it, and are gone where you change the text. A brace is written twice: {{ or }}.",
+        };
+        text.TextChanged += SayFields;
+        text.FocusExited += () => Try(CommitOwn);
+        body.AddChild(text);
+        body.AddChild(_textSize = Words("TextSize"));
+
+        var answers = new List<(LineEdit Box, string Game)>();
+        if (asks > 0) Heading(body, "What Link can answer");
+        for (int i = 0; i < asks; i++)
+        {
+            string? game = DialogCards.AnswerText(step, i, Lines().Plain);
+            var box = Field(body, $"GameAnswer{i + 1}", own?.Answers.ElementAtOrDefault(i) ?? game ?? "", $"Answer {i + 1}", game is null ? "The game's answer was not found, so it cannot be changed." : "");
+            box.Editable = game is not null;
+            answers.Add((box, game ?? ""));
+        }
+
+        take.Add(talk =>
+        {
+            if (key.Length == 0) return;
+            var game = (GameTalkEdit)talk;
+            bool everywhere = where is null ? !here : where.Selected == 1;
+            string typed = text.Text.TrimEnd();
+            string? held = game.Here.FirstOrDefault(item => item.Step == step.Name)?.Text ?? game.Texts.FirstOrDefault(item => item.Step == step.Name)?.Text;
+            string? made = typed == plain.TrimEnd() ? null : typed;
+            if (made is { Length: 0 })
+            {
+                _typedWrong.Add("A text needs some words. \"Use the game's text again\" takes the change back.");
+                made = held;
+            }
+            else if (made is not null && everywhere && ConversationExport.Line(made, out string problem, out _) is null)
+            {
+                _typedWrong.Add($"Not saved, because of {problem}.");
+                made = held;
+            }
+            int colon = key.IndexOf(':');
+            game.Over(step.Name, made is null || !everywhere ? null : new TextChange(step.Name, key[..colon], key[(colon + 1)..], made));
+            game.Say(step.Name, everywhere ? null : made, [.. answers.Select(answer => answer.Box.Text.Trim() is { Length: > 0 } said && said != answer.Game.Trim() ? said : null)]);
+        });
+
+        var back = ForgeUi.Button(ForgeButtonKind.Secondary, "Use the game's text again", "Undo", "", "GameTextAgain");
+        back.Pressed += () => Try(() =>
+        {
+            text.Text = plain;
+            foreach (var (box, game) in answers) box.Text = game;
+            CommitOwn();
+            SayFields();
+        });
+        body.AddChild(back);
+        body.AddChild(_textWrong = new ForgeError { Name = "TextProblems" });
+        _backs.Add(game =>
+        {
+            bool everywhere = where is null ? !here : where.Selected == 1;
+            back.Disabled = game.Here.All(item => item.Step != step.Name) && game.Texts.All(item => item.Step != step.Name);
+            _textSize!.Text = key.Length == 0 ? "" : TextSize(text.Text, everywhere);
+            _textSize.Visible = _textSize.Text.Length > 0;
+        });
+    }
+
+    static string TextSize(string text, bool everywhere)
+    {
+        // (a text for this step alone is broken into rows by Forge, one the game uses everywhere stays as it is typed)
+        if (!everywhere) return OwnTalkCheck.Boxes(text).Count is > 0 and var count ? $"{count} box{(count > 1 ? "es" : "")} in the game, each of up to {DialogEditing.BoxLines} rows. Only this step says it." : "";
+        var size = DialogEditing.Measure(text);
+        return size.Boxes == 0 ? "" : $"{size.Boxes} box{(size.Boxes > 1 ? "es" : "")}, longest line {size.LongestLine} of {DialogEditing.LineWidth}. It is changed wherever the game uses it."
+            + (size.Fits ? "" : $"\nThe game's boxes hold {DialogEditing.BoxLines} lines of {DialogEditing.LineWidth} characters. What does not fit may be cut off.");
+    }
+
+    /// <summary>The line of Navi's a balloon shows: the one written over, the one chosen, else the best guess.</summary>
+    string NaviKey(ActionEvent step) => Game!.Texts.FirstOrDefault(item => item.Step == step.Name) is { } held ? $"{held.File}:{held.Label}"
+        : _naviPicks.TryGetValue((_flow!.Name, step.Name), out string? chosen) ? chosen : GuessFor() is { } pick ? $"{GameFlow.NaviFile}:{pick.Label}" : "";
+
+    void FillNavi(Container body, ActionEvent step, string key)
+    {
+        var labels = Lines().Labels(GameFlow.NaviFile).ToList();
+        var pick = new OptionButton { Name = "NaviLine", FitToLongestItem = false, ClipText = true };
+        pick.AddItem("Which of Navi's lines is this?");
+        foreach (var (label, text) in labels)
+        {
+            string one = text.Replace('\n', ' ');
+            pick.AddItem($"{label}: {(one.Length > 50 ? one[..50] + "…" : one)}");
+        }
+        pick.Selected = key.Length == 0 ? 0 : 1 + labels.FindIndex(item => item.Label == key[(key.IndexOf(':') + 1)..]);
+        pick.ItemSelected += at => Try(() =>
+        {
+            CommitOwn();
+            _naviPicks[(_flow!.Name, step.Name)] = at == 0 ? "" : $"{GameFlow.NaviFile}:{labels[(int)at - 1].Label}";
+            // (another line was written over for this balloon: it is no longer the one, so it is the game's again)
+            _ownTake = null;
+            ChangeOwn(talk => { ((GameTalkEdit)talk).Over(step.Name, null); return 0; });
+            FillOwn();
+        });
+        body.AddChild(pick);
+        if (Game!.Texts.Any(item => item.Step == step.Name) || _naviPicks.ContainsKey((_flow!.Name, step.Name)) || GuessFor() is not { } guess) return;
+        string more = guess.Lines > 1 ? $" It has {guess.Lines} lines in the game; the first is shown." : "";
+        var note = Words("NaviGuess");
+        note.Modulate = ForgeUi.Role(ForgeRole.If);
+        note.Text = $"Best guess, not sure: {guess.Entry} shares the flag {guess.Flags[0]} with this conversation.{more} If it is not the line you heard, choose another in the list.";
+        body.AddChild(note);
     }
 
     /// <summary>The best guess for the open conversation's balloon, when it has one balloon step and one link.</summary>
@@ -99,114 +180,112 @@ public partial class DialogWorkspace
     {
         if (_flow is null || _flow.Chart.Events.Count(item => item is ActionEvent { Action: GameFlow.NaviBalloon }) != 1) return null;
         var pick = NaviGuess.For(Dump(), _flow.Chart).FirstOrDefault();
-        return pick is not null && _balloonLabels.Contains(pick.Label) ? pick : null;
+        return pick is not null && Lines().Labels(GameFlow.NaviFile).Any(line => line.Label == pick.Label) ? pick : null;
     }
 
-    void ShowReplaceSize()
-    {
-        var size = DialogEditing.Measure(_replace.Text);
-        _replaceSize.Text = size.Boxes == 0 ? ""
-            : $"{size.Boxes} box{(size.Boxes > 1 ? "es" : "")}, longest line {size.LongestLine} of {DialogEditing.LineWidth}"
-              + (size.Fits ? "" : "\nThe game's boxes hold 3 lines of 73 characters. What does not fit may be cut off.");
-        _replaceSize.Modulate = size.Fits ? ForgeUi.Muted : ForgeUi.Role(ForgeRole.If);
-    }
+    // ---- its values ----
 
-    /// <summary>The key of the text the fields are for: the card's, or the one picked for Navi's balloon.</summary>
-    string TextKey(DialogCard card) => card.Kind == CardKind.Balloon
-        ? _balloonPick.Selected <= 0 ? "" : $"{GameFlow.NaviFile}:{_balloonLabels[_balloonPick.Selected - 1]}"
-        : card.Key;
-
-    void PickBalloon(int index)
+    void FillValues(List<Action<OwnTalk>> take)
     {
-        if (_loading || _textFor is not { } card || _flow is null) return;
-        // Choosing for oneself ends the guess, even when it is the same line.
-        _guessNote.Visible = false;
-        var held = _edit?.TextAt(card.Name);
-        if (index <= 0)
+        var chart = _flow!.Chart;
+        int at = _gameStep;
+        string step = chart.Events[at].Name;
+        var values = GameStepValues.Of(chart, at);
+        if (values.Count == 0) return;
+        _valueCard.Visible = true;
+        var body = _valueCard.Body;
+        foreach (var value in values.Where(value => value.Main)) FillValue(body, value);
+        var rest = values.Where(value => !value.Main).ToList();
+        if (rest.Count > 0)
         {
-            if (held is not null) Put(card, null);
-            RedrawText(card);
-            return;
+            var all = new VBoxContainer { Name = "AllValues" };
+            // (what the author changed there is not hidden)
+            bool open = _allValues || Game!.Values.FirstOrDefault(item => item.Step == step)?.Values.Any(one => rest.Any(value => value.Name == one.Name)) == true;
+            var toggle = new Godot.Button { Name = "AllValuesToggle", Flat = true, Alignment = HorizontalAlignment.Left };
+            void Show(bool shown) { all.Visible = shown; toggle.Text = $"{(shown ? "▾" : "▸")} All its values ({rest.Count})"; }
+            Show(open);
+            toggle.Pressed += () => Show(_allValues = !all.Visible);
+            body.AddChild(toggle);
+            body.AddChild(all);
+            foreach (var value in rest) FillValue(all, value);
         }
-        string key = TextKey(card);
-        // Another line was written over for this balloon: it is no longer the one, so it goes back to the game's.
-        if (held is not null && $"{held.File}:{held.Label}" != key)
-            Put(card, null);
-        RedrawText(card, key);
-    }
+        body.AddChild(_valueWrong = new ForgeError { Name = "ValueProblems" });
 
-    void Put(DialogCard card, TextChange? change) =>
-        Keep(_flow!.Name, () => Conversations.PutText(_project, _flow.Name, card.Name, change));
-
-    /// <summary>Takes the typed text into the project, or takes a written-over text back when it matches the game's.</summary>
-    void CommitText()
-    {
-        if (_loading || _textFor is not { } card || _flow is null) return;
-        string key = TextKey(card);
-        if (key.Length == 0) return;
-        string typed = _replace.Text.TrimEnd();
-        string game = (Lines().Plain(key) ?? "").TrimEnd();
-        var held = _edit?.TextAt(card.Name);
-        int colon = key.IndexOf(':');
-        var change = new TextChange(card.Name, key[..colon], key[(colon + 1)..], typed);
-        if (typed == game)
+        void FillValue(Container into, StepValue value)
         {
-            if (held is null) return;
-            Put(card, null);
-            RedrawText(card, key);
-            _status.Text = "That is the game's text again, so nothing is changed.";
-            return;
-        }
-        if (held == change) return;
-        if (typed.Length == 0)
-        {
-            _status.Text = "A text needs some words. Use \"Use the game's text again\" to take the change back.";
-            return;
-        }
-        if (ConversationExport.Line(typed, out string problem, out var sizes) is null)
-        {
-            _status.Text = $"Not saved, because of {problem}.";
-            return;
-        }
-        Put(card, change);
-        RedrawText(card, key);
-        KeepStart();
-        _status.Text = $"Saved in mod/{Conversations.Folder}/{_flow.Name}{Conversations.Suffix}. Export the mod to try it. "
-            + $"It replaces {key} wherever the game uses it, and drops the game's own tags in it."
-            + (sizes.Count > 0 ? "\nNotes: " + string.Join("\n", sizes) : "");
-    }
-
-    void RestoreText()
-    {
-        if (_textFor is not { } card || _flow is null) return;
-        Put(card, null);
-        RedrawText(card);
-        _status.Text = "The game's text is used again.";
-    }
-
-    /// <summary>Draws the cards again and selects the card of the step, keeping the status line.</summary>
-    void RedrawText(DialogCard card, string pickedKey = "")
-    {
-        string status = _status.Text;
-        int step = card.Step;
-        Redraw(card.Name, -1);
-        if (_byStep.TryGetValue(step, out var panel)) Select(panel);
-        // A balloon the user has picked a line for, without any text written yet, is not in the file: keep the pick.
-        if (pickedKey.Length > 0 && _textFor is { Kind: CardKind.Balloon } now && TextKey(now).Length == 0)
-        {
-            int at = _balloonLabels.IndexOf(pickedKey[(pickedKey.IndexOf(':') + 1)..]);
-            if (at >= 0)
+            object held = Game!.Values.FirstOrDefault(item => item.Step == step)?.Values.FirstOrDefault(one => one.Name == value.Name)?.Value ?? value.Game;
+            string tip = $"{value.Name}, {TypeWords(value.Game)}. The game has {(ValueText(value, value.Game) is { Length: > 0 } game ? game : "nothing")}.";
+            into.AddChild(new Label { Text = value.Words, TooltipText = tip, MouseFilter = MouseFilterEnum.Pass, AutowrapMode = TextServer.AutowrapMode.WordSmart, CustomMinimumSize = new Vector2(ForgeUi.Px(150), 0) });
+            var row = new HBoxContainer();
+            into.AddChild(row);
+            Func<object?> typed;
+            string name = "Value" + value.Name;
+            if (value.Kind is StepValueKind.OnOff or StepValueKind.YesNo)
             {
-                _loading = true;
-                _guessNote.Visible = false;
-                _balloonPick.Selected = at + 1;
-                _textKey.Text = pickedKey;
-                _replace.Editable = true;
-                _replace.Text = Lines().Plain(pickedKey) ?? "";
-                _loading = false;
-                ShowReplaceSize();
+                var pick = new OptionButton { Name = name, SizeFlagsHorizontal = SizeFlags.ExpandFill, TooltipText = tip };
+                foreach (string word in value.Kind == StepValueKind.OnOff ? new[] { "on", "off" } : ["yes", "no"]) pick.AddItem(word);
+                pick.Selected = held is true ? 0 : 1;
+                pick.ItemSelected += _ => Try(CommitOwn);
+                row.AddChild(pick);
+                typed = () => pick.Selected == 0;
+            }
+            else
+            {
+                string shown = ValueText(value, held);
+                var box = Field(row, name, shown, value.Kind == StepValueKind.Seconds ? "The game decides" : "", value.Why ?? tip);
+                box.SizeFlagsHorizontal = SizeFlags.ExpandFill;
+                if (value.Kind == StepValueKind.Fixed) { box.Editable = false; return; }
+                Suggest(box, value);
+                typed = () =>
+                {
+                    string now = box.Text.Trim();
+                    // (what is not touched stays as it is, whatever is lost of a number as it is shown)
+                    if (now == shown) return held;
+                    if (now == ValueText(value, value.Game) || now.Length == 0 && value.Kind is not (StepValueKind.Text or StepValueKind.Animation)) return value.Game;
+                    var made = GameStepValues.Typed(value, now, out string problem);
+                    if (made is null) _typedWrong.Add(problem);
+                    return made;
+                };
+            }
+            var back = ForgeUi.Button(ForgeButtonKind.Icon, "", "Reload", $"Back to the game's: {(ValueText(value, value.Game) is { Length: > 0 } was ? was : "nothing")}", "Back" + value.Name);
+            back.Pressed += () => Try(() => { ChangeOwn(talk => { ((GameTalkEdit)talk).Change(step, value.Name, null); return 0; }); FillOwn(); });
+            row.AddChild(back);
+            take.Add(talk => { if (typed() is { } made) ((GameTalkEdit)talk).Change(step, value.Name, made.Equals(value.Game) ? null : made); });
+            _backs.Add(game => back.Disabled = game.Values.All(item => item.Step != step || item.Values.All(one => one.Name != value.Name)));
+        }
+
+        void Suggest(LineEdit box, StepValue value)
+        {
+            Action chosen = () => Try(CommitOwn);
+            switch (value.Kind)
+            {
+                case StepValueKind.Flag: FlagSuggest.Attach(box, () => GameFlagNames.Bools(_project), chosen); break;
+                case StepValueKind.NumberFlag: FlagSuggest.Attach(box, () => GameFlagNames.Numbers(_project), chosen); break;
+                case StepValueKind.Item: FlagSuggest.AttachNames(box, "ItemList", () => GameItems(item => !value.Handed || item.Held is not null), chosen, Blocks.ItemWords); break;
+                case StepValueKind.Animation:
+                    var names = new Lazy<List<string>>(() => GameStepValues.Animations(chart, at));
+                    FlagSuggest.AttachNames(box, "AnimationList", () => names.Value.Select(one => (one, "in this conversation", false)), chosen);
+                    break;
             }
         }
-        _status.Text = status;
+    }
+
+    /// <summary>A value as its field shows it. A time below 0 means that the game decides, and is shown as none.</summary>
+    static string ValueText(StepValue value, object held) => value.Kind == StepValueKind.Seconds && held is int frames ? frames < 0 ? "" : GameStepValues.Seconds(frames)
+        : value.Kind == StepValueKind.OnOff ? held is true ? "on" : "off" : GameStepValues.Say(held);
+
+    static string TypeWords(object held) => held switch { bool => "yes or no", int => "a whole number", float => "a number", string => "a text", _ => "not to be changed" };
+
+    /// <summary>Says what is wrong with the chosen step's own text and values.</summary>
+    void SayValues(List<(string Step, string Text)> problems, GameTalkEdit game)
+    {
+        foreach (var back in _backs) back(game);
+        if (_gameStep < 0 || _flow is null) return;
+        string step = _flow.Chart.Events[_gameStep].Name;
+        var wrong = problems.Where(problem => problem.Step == step).Select(problem => char.ToUpperInvariant(problem.Text[0]) + problem.Text[1..].TrimEnd('.') + ".").Concat(_typedWrong).ToList();
+        bool words = game.Here.Any(item => item.Step == step);
+        // (both cards have a place for it, and what is typed in one is said there)
+        _textWrong?.Say(words || _valueWrong is null ? wrong : []);
+        _valueWrong?.Say(words && _textWrong is not null ? [] : wrong);
     }
 }

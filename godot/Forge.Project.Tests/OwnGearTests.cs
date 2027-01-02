@@ -229,6 +229,19 @@ public sealed class OwnGearTests : IDisposable
         Assert.StartsWith("heldGear({ id: \"HeldZweihander\", from: \"Item_Sword_Kokiri\", model: heldGearModel({ ", lines[4]);
     }
 
+    /// <summary>The game's scene reads 31 letters of the name, so what is held up for one with a long name has a shorter one.</summary>
+    [Fact]
+    public void WhatLinkHoldsUpHasANameTheGameReadsToItsEnd()
+    {
+        string[] ids = ["TwelveLetter", "ThirteenLetteA", "ThirteenLetteB", "TwentyFourLettersInAWord"];
+        foreach (string id in ids) Make(id, Hylian);
+        string[] lines = HeldUp(out _, ids).Split('\n'), names = lines[..4];
+        Assert.Equal(4, names.Distinct().Count());
+        Assert.All(names, name => Assert.True(name.Length <= HandedItems.LongestName, name));
+        Assert.Equal($"TBox_{GroundPickups.Word(Mod)}_HeldTwelveLetter", names[0]);
+        foreach (string name in names) Assert.Contains(lines[4..], line => line.StartsWith($"heldGear({{ id: \"{name[(name.LastIndexOf('_') + 1)..]}\"", StringComparison.Ordinal));
+    }
+
     /// <summary>A conversation hands it over as a chest does.</summary>
     [Fact]
     public void AConversationHandsOverWhatLinkHoldsUp()

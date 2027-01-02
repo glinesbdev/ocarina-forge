@@ -112,6 +112,19 @@ public static class PatchCheck
         && ulong.TryParse(text.AsSpan(2), NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out var hash)
             ? hash : null;
 
+    /// <summary>The ops of a flow patch, with the keys each takes and those it needs.</summary>
+    static readonly Dictionary<string, (string[] Keys, string[] Needs)> s_steps = new(StringComparer.Ordinal)
+    {
+        ["action"] = (["op", "id", "actor", "action", "params", "next", "create", "instance"], ["actor", "action"]),
+        ["branch"] = (["op", "id", "before", "flag", "then"], ["before", "flag", "then"]),
+        ["params"] = (["op", "event", "set"], ["event", "set"]),
+        ["switch"] = (["op", "id", "actor", "query", "params", "cases", "create", "instance"], ["actor", "query", "cases"]),
+        ["subflow"] = (["op", "id", "flowchart", "entry", "params", "next"], ["flowchart", "entry"]),
+        ["entry"] = (["op", "id", "entry", "to"], ["entry", "to"]),
+        ["case"] = (["op", "id", "switch", "answer", "like", "to"], ["switch", "answer"]),
+        ["actor"] = (["op", "id", "actor", "actions", "queries", "create", "instance"], ["actor"]),
+    };
+
     /// <summary>Why Longshot would refuse the file for this op, or null.</summary>
     static string? Shape(string kind, JsonElement op)
     {
@@ -124,7 +137,7 @@ public static class PatchCheck
             "rails" => ["op", "hash", "path", "value", "type"],
             "texts" => ["op", "label", "text"],
             "flags" => ["op", "name", "kind", "default", "values", "reset", "saved"],
-            _ => ["op", "id", "actor", "action", "params", "next", "before", "flag", "then"],
+            _ => s_steps.TryGetValue(Text(op, "op") ?? "", out var known) ? known.Keys : [.. s_steps.Values.SelectMany(step => step.Keys).Distinct()],
         };
         foreach (var property in op.EnumerateObject())
             if (!keys.Contains(property.Name) && !(kind == "ops" && (property.Name.StartsWith('$')
@@ -133,14 +146,12 @@ public static class PatchCheck
         string name = Text(op, "op") ?? "";
         if (kind == "flow")
         {
-            if (name is not ("action" or "branch")) return "\"op\" is action or branch.";
+            if (!s_steps.TryGetValue(name, out var step)) return $"\"op\" is {string.Join(", ", s_steps.Keys)}.";
             string id = Text(op, "id") ?? "";
-            if (id.Length is 0 or > 24 || !char.IsAsciiLetter(id[0]) || !id.All(char.IsAsciiLetterOrDigit))
+            if (step.Keys.Contains("id") && !(name == "actor" && id.Length == 0) && (id.Length is 0 or > 24 || !char.IsAsciiLetter(id[0]) || !id.All(char.IsAsciiLetterOrDigit)))
                 return "\"id\" is a letter, then letters and digits, at most 24.";
-            string[] needed = name == "action" ? ["actor", "action"] : ["before", "flag", "then"];
-            string[] barred = name == "action" ? ["before", "flag", "then"] : ["actor", "action", "params", "next"];
-            if (needed.FirstOrDefault(key => Text(op, key) is null) is { } missing) return $"it needs \"{missing}\".";
-            return barred.FirstOrDefault(key => Has(op, key)) is { } extra ? $"it cannot have \"{extra}\"." : null;
+            if (step.Needs.FirstOrDefault(key => key is "set" or "cases" or "answer" ? !Has(op, key) : Text(op, key) is null) is { } missing) return $"it needs \"{missing}\".";
+            return name == "case" && Has(op, "like") == Has(op, "to") ? "a case op has \"to\" or \"like\", one of them." : null;
         }
         if (kind == "flags")
         {
@@ -374,12 +385,13 @@ public static class PatchCheck
         var events = chart.Events.Select(item => item.Name).ToHashSet(StringComparer.Ordinal);
         var added = new HashSet<string>(StringComparer.Ordinal);
         var applied = new List<FlowOp>();
+        bool whole = true;
         for (int i = 0; i < ops.Count; i++)
         {
             var op = ops[i];
-            string id = Text(op, "id")!;
+            string id = Text(op, "id") ?? "";
             var problems = new List<string>();
-            if (added.Contains(id)) problems.Add($"the id {id} is used already");
+            if (id.Length > 0 && added.Contains(id)) problems.Add($"the id {id} is used already");
             if (Text(op, "op") == "action")
             {
                 if (Text(op, "next") is { } next) Event(next, "next");
@@ -396,6 +408,13 @@ public static class PatchCheck
                 else if (problems.Count == 0 && !chart.Actors[at].Actions.Contains(what))
                     chart = chart with { Actors = [.. chart.Actors.Select((actor, k) => k == at ? actor with { Actions = [.. actor.Actions, what] } : actor)] };
             }
+            else if (Text(op, "op") != "branch")
+            {
+                // Of the other ops only what they name is looked at, and then nothing is said of loops.
+                whole = false;
+                foreach (string key in new[] { "event", "switch", "next", "to" })
+                    if (Text(op, key) is { } named) Event(named, key);
+            }
             else
             {
                 Event(Text(op, "before")!, "before");
@@ -408,8 +427,8 @@ public static class PatchCheck
             }
             if (problems.Count == 0)
             {
-                added.Add(id);
-                applied.Add(Text(op, "op") == "action"
+                if (id.Length > 0) added.Add(id);
+                if (Text(op, "op") is "action" or "branch") applied.Add(Text(op, "op") == "action"
                     ? new AddAction(id, Text(op, "actor")!, Text(op, "action")!, [], Text(op, "next"))
                     : new AddCheck(id, Text(op, "before")!, Text(op, "flag")!, Text(op, "then")!));
             }
@@ -417,12 +436,14 @@ public static class PatchCheck
 
             void Event(string name, string key)
             {
-                if (!added.Contains(name) && !events.Contains(name))
+                // (an at sign names where an entry point starts)
+                if (name.StartsWith('@') ? chart.EntryPoints.All(entry => entry.Name != name[1..]) : !added.Contains(name) && !events.Contains(name))
                     problems.Add($"the flow has no event {name} ({key})");
             }
         }
+        if (!whole) return;
         const string mod = "patch";
-        var looping = FlowPatching.Loops(FlowPatching.Apply(chart, applied, mod), chart.Events.Count)
+        var looping = FlowPatching.Loops(FlowPatching.Apply(chart, applied, mod, rounds: true), chart.Events.Count)
             .Select(name => name[(mod.Length + 1)..]).ToList();
         if (looping.Count > 0)
             warnings.Add($"the added steps {string.Join(", ", looping)} lead round to themselves, so the conversation "

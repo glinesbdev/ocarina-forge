@@ -152,6 +152,9 @@ What one gives is said in up to four places, and a copy has to change them all:
 - `PouchActor` in `PouchContent`, which the two swords do not have.
 
 `Obj_Shield_Deku` and `Obj_Shield_Hylian` are others again, which lie on the ground.
+A conversation of the game's hands over `Obj_Shield_Deku`: they have the same animations.
+Forge finds the one for any item by these columns and the animations (`HandedItems.cs`): an `Obj_` before an `Item_`, a `TBox_` and a `Shop_`, and one of it before a bundle (`BundleActorNum`).
+A conversation that names the weapon itself [closes the game](event-flows.md#a-conversation-written-from-nothing).
 `Drop__CheckActor` of a few chests is named the same way.
 A merchant's `ScrubBusiness_ShopItemActorName0` names the weapon itself.
 
