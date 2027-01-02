@@ -46,6 +46,22 @@ public sealed class DropContentsTests
     }
 
     [Fact]
+    public void AnItemsChestsAreThoseTheGameHasItInTheMostUsedFirst()
+    {
+        var game = DropContents.Of([
+            Placed("Obj_TBox_A_02", (DropContents.Actor, "Item_Dungeon_Map")),
+            Placed("Obj_TBox_A_02_NoBake", (DropContents.Actor, "Item_Dungeon_Map")),
+            Placed("Obj_TBox_A_02_NoBake", (DropContents.Actor, "Item_Dungeon_Map")),
+            Placed("Obj_TBox_A_01", (DropContents.Actor, DungeonKeys.SmallKey)),
+            Placed("Pot", (DropContents.Actor, DungeonKeys.SmallKey)),
+        ]);
+        Assert.Equal(["Obj_TBox_A_02_NoBake", "Obj_TBox_A_02"], game.ChestsOf("Item_Dungeon_Map"));
+        // A pot is no chest, and an item no chest holds has none.
+        Assert.Equal(["Obj_TBox_A_01"], game.ChestsOf(DungeonKeys.SmallKey));
+        Assert.Empty(game.ChestsOf("Rupee_Red"));
+    }
+
+    [Fact]
     public void ChoicesListTheKindsOwnValuesFirstThenTheRest()
     {
         var (own, others) = Game.Choices("Obj_TBox", DropContents.Actor);

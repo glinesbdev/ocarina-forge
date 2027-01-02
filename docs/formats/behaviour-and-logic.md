@@ -89,10 +89,11 @@ What the game's modules take from a class and feed to it, and the use Forge make
 | `TreasureBox` | 10 | `Logic_Create` and `isSpawnAct`. Seen |
 | The 72 classes whose `Logic_Create` a module of the game feeds, but the switches and doors above | about 7,000 | `Logic_Create` |
 
-Not offered: doors that go by a dungeon's record (`SwitchShutter`, `RestrictedDoorInOutSeparateCondition`, `DoorChainLock`, `DungeonDoor`), `AreaActor`, `MovableBox`, `RupeeCounter`, walls of fire, and those whose inputs are not clear from the modules (`SwitchStepForRuto`, `LightSwitch`, `TrapTreasureBox`, `OnOffActor`, `OnOffActorGetState`, `BootUpActor`).
+The doors of dungeons (`SwitchShutter`, `DungeonDoor`) have [rows of their own](../features/switches-and-doors.md#doors-of-dungeons) and [modules of several actors](dungeon-doors.md).
+Not offered: doors of houses and shops (`RestrictedDoorInOutSeparateCondition`), a door's lock by itself (`DoorChainLock`), `AreaActor`, `MovableBox`, `RupeeCounter`, walls of fire, and those whose inputs are not clear from the modules (`SwitchStepForRuto`, `LightSwitch`, `TrapTreasureBox`, `OnOffActor`, `OnOffActorGetState`, `BootUpActor`).
 Nor is an enemy whose class has an input that every module of the game feeds, as its value without that is not known: some bosses, Guays, Moblins and Poes.
 
-**A tied actor's module** has the actor and flags, never a second actor:
+**A tied actor's module** has the actor and flags, never a second actor (but a door of a dungeon's, which has its own pieces):
 
 - `HoldGameDataGetBoolSimple` for each flag asked (inputs `GameDataArrayIndex` -1 and `GameDataNameBool`; output `Bool`).
 - `OperateAND` where there are several (`BoolMulti`, `UpdateOnce`; outputs `False` and `True`, so what waits takes the second).

@@ -138,12 +138,13 @@ internal sealed partial class MapEdits(DumpFolder dump, bool removeActors, bool 
     }
 
     /// <summary>Reads what an actor node is linked to and follows.</summary>
-    public void Links(Node map, Node node, string path)
+    public void Links(Node map, Node node, string path, string age)
     {
         if (node.GetMeta(KeptPlacements.ComesBackMeta, false).AsBool()) _comesBack.Add(Key(map, node));
         Read(LinkMeta, rail: false);
         Read(RailMeta, rail: true);
         Switches(Key(map, node), node, path);
+        Doors(Key(map, node), node, path, age);
         Days?.Read(map, node, path);
 
         void Read(string meta, bool rail)

@@ -97,10 +97,19 @@ public static class OwnActorMaker
     /// </summary>
     internal static void Turn(string id, Node3D placed, EditorUndoRedoManager undo)
     {
+        Put(OwnActors.Scene(id), id, $"Turn {placed.Name} into {id}", placed, undo);
+    }
+
+    /// <summary>The same with one of the game's actors, as another kind of chest for one.</summary>
+    internal static void Change(string actor, Node3D placed, EditorUndoRedoManager undo) =>
+        Put(ProjectEmitter.ImportActor(actor), actor, $"Change {placed.Name} to {actor}", placed, undo);
+
+    static void Put(string scene, string id, string action, Node3D placed, EditorUndoRedoManager undo)
+    {
         var map = EditorInterface.Singleton.GetEditedSceneRoot();
         var parent = placed.GetParent();
-        var made = ResourceLoader.Load<PackedScene>(OwnActors.Scene(id))?.Instantiate<Node3D>(PackedScene.GenEditState.Instance)
-            ?? throw new InvalidOperationException($"{OwnActors.Scene(id)} could not be opened.");
+        var made = ResourceLoader.Load<PackedScene>(scene)?.Instantiate<Node3D>(PackedScene.GenEditState.Instance)
+            ?? throw new InvalidOperationException($"{scene} could not be opened.");
         ulong hash = AssetLibraryDock.NewHash();
         made.Name = $"{id}_{hash:x}";
         made.SetMeta(LongshotExport.NewHashMeta, $"{hash:x16}");
@@ -112,10 +121,13 @@ public static class OwnActorMaker
         if (placed.HasMeta(PrefabPlacer.PresenceMeta)) made.SetMeta(PrefabPlacer.PresenceMeta, placed.GetMeta(PrefabPlacer.PresenceMeta));
         else if (!was.New && was.GameConditions().Select(item => item.Condition).FirstOrDefault(item => item is not null) is { } condition)
             made.SetMeta(PrefabPlacer.PresenceMeta, MapEdits.ToVariant(condition.Value));
-        foreach (string meta in new[] { MapEdits.LinkMeta, MapEdits.RailMeta, SwitchTies.TurnsOnMeta, SwitchTies.WaitsMeta, SwitchTies.LitMeta, KeptDay.Meta })
+        foreach (string meta in new[] { MapEdits.LinkMeta, MapEdits.RailMeta, SwitchTies.TurnsOnMeta, SwitchTies.WaitsMeta, SwitchTies.LitMeta, KeptDay.Meta, DungeonDoors.LockMeta, DungeonDoors.FrontMeta, DungeonDoors.BehindMeta })
             if (placed.HasMeta(meta)) made.SetMeta(meta, placed.GetMeta(meta));
 
-        undo.CreateAction($"Turn {placed.Name} into {id}", Godot.UndoRedo.MergeMode.Disable, map);
+        // (what one of the game's doors is locked with is known by its placement alone)
+        if (!made.HasMeta(DungeonDoors.LockMeta) && PlacedDoor.LockOfGame(was, ActorInspectorData.Maps(out _)) is { } locked) made.SetMeta(DungeonDoors.LockMeta, DungeonDoors.Word(locked));
+
+        undo.CreateAction(action, Godot.UndoRedo.MergeMode.Disable, map);
         undo.AddDoMethod(parent, Node.MethodName.RemoveChild, placed);
         undo.AddDoMethod(parent, Node.MethodName.AddChild, made, true);
         undo.AddDoMethod(parent, Node.MethodName.MoveChild, made, placed.GetIndex());

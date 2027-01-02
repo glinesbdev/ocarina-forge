@@ -43,7 +43,13 @@ A save made inside a deleted map loads into the next new map made (its row), whi
 Small keys count per dungeon, and so do the map, compass and boss key.
 A map's dungeon is the `DungeonParam` its parameter file names ([how](../formats/new-maps.md#new-maps), "A map's dungeon").
 A new map has its source's: a copy of `Market_Child` has none, so a chest there with `Item_Dungeon_SmallKey` plays the get scene and gives no key.
-Under **Your new maps** in the Game Library's **Maps**, choose the new map, then its dungeon: **As <source>: <its own or none>**, or one of the 14 rows of the game's dungeon table whose keys count toward a dungeon (`BottomOfTheWell`, `ForestTemple`, `GerudoFortress_Adult`, and so on; `NewMaps.Dungeons`).
+Under **Your new maps** in the Game Library's **Maps**, choose the new map, then its dungeon: **As <source>: <its own or none>**, **Its own**, or one of the other rows of the game's dungeon table whose keys count toward a dungeon (`BottomOfTheWell`, `ForestTemple`, `GerudoFortress_Adult`, and so on; `NewMaps.Dungeons`).
+**Its own** is a dungeon that counts keys, a map, a compass and a boss key for your map and for none of the game's.
+There is one: give it to one map, or to the maps of one dungeon, which then share its keys, and use one mod with it at a time.
+It is the game's row `FinalBattleField`, which the game counts for and has no map of (`NewMaps.OwnDungeon`); a project that chose it by that name shows **Its own**.
+A [locked door](switches-and-doors.md#doors-of-dungeons) or a [chest](actor-parameters-links-rails.md#what-an-actor-holds) in a new map that counts no keys has a button that chooses it.
+Seen in the game (owner, 2027-01-01, a new map of Forge's): small keys and the boss key found in such a map opened its doors, and there was one small key fewer with each.
+Not there: a page of the pause map, which says "Unavailable right now." for it, and with that the number of small keys, which the game shows nowhere else.
 The choice is saved at once as `dungeon` on the map's entry in `newMaps` (`NewMaps.SetDungeon`; left out when it is the source's).
 The next export gives the map a dungeon entry of its own, as Gerudo Fortress has (a field map whose keys count): a copy of the dungeon's with its `TargetGameData`, `IsFieldData: true` and one plain room (no lighting, hints or boss room of its own), as the file `Scene/Component/DungeonParam/<map>.game__scene__DungeonParam.bgyml` (`NewMapLayer`; shared, an alias of the dungeon's with a patch) and as a row of `RSDB/DungeonParam` (`patches/forge-new-maps-dungeons.json`).
 The map's `DungeonParam` names that entry.
@@ -67,6 +73,10 @@ A new map has neither, so with the Well's own entry the Well room prefab's chest
 Nothing else of the map changes: not its `AreaIndex`, `BaseLocation`, `WorldMapLocationType`, `AgonyStoneReactType` or `EnvSetName`.
 Seen in the game (owner, 2026-12-17, Zz01 set to `BottomOfTheWell`): the Well room prefabs' pieces all came back, the chest's small key counted and the key count showed it, and the key opened a locked door.
 The pause map and compass are not expected to show the new map.
+
+**Ice.**
+In the game only grown-up Link walks on ice, and young Link has no clips for it: he stands stiff and hops.
+When a new map he can enter has ice to walk on, or a prefab brings some into a map, the export gives him his plain steps there, by itself, and says so ([how](../formats/animations.md#young-link-on-ice)).
 
 A map has one dungeon: every key, map, compass and boss key found in it counts toward that one, and every locked door in it takes that dungeon's keys, whichever dungeon a prefab came from (seen: a locked door of another dungeon's prefab opened with the map's keys, owner, 2026-12-17).
 Prefabs of other dungeons lose their room numbers too, so they show as well.

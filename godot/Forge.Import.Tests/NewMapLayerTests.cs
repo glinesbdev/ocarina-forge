@@ -145,6 +145,72 @@ public sealed class NewMapLayerTests : IDisposable
         Assert.False(dump.Exists("Logic/Module/Zz01_Square_Child_Prefab/Zz01_Square_Child_Prefab_1.logic.module.ain"));
     }
 
+    /// <summary>
+    /// A dungeon has its area's name, so the game's folders of that name hold the copy's files too. Renamed with them, the
+    /// copy had no placements and no floor: Link fell for ever behind a black screen (seen on 2027-01-01).
+    /// </summary>
+    [Fact]
+    public void ACopyOfAMapNamedForItsAreaStaysInTheAreasFolders()
+    {
+        const string cave = "Cave", own = "Zz02_Hollow";
+        byte[] bank = ZstdFrames.Compress(BymlWriter.Dump(new Dictionary<string, object?>
+        {
+            ["Actors"] = new List<object?> { Actor(0x31, "StartPos") }, ["FilePath"] = "Work/Banc/Scene/Cave/Cave.bcett.json",
+        }));
+        const string param = "Banc/GameBancParam/Cave.game__banc__GameBancParam.bgyml";
+        Write(param, BymlWriter.Dump(new Dictionary<string, object?>
+        {
+            ["Banc"] = new Dictionary<string, object?> { ["Main"] = "Work/Banc/Scene/Cave/Cave.bcett.json" },
+            ["FoliageScene"] = "Work/Foliage/ResFoliageScene/Cave.game__foliage__ResFoliageScene.gyml",
+            ["TerrainSceneName"] = "Cave_01",
+        }));
+        // Each file of the map, and its copy's.
+        (string Game, string Copy)[] files =
+        [
+            ("Bake/Light/Cave.bklight.zs", "Bake/Light/Zz02_Hollow.bklight.zs"),
+            ("Bake/Probe/Scene/Cave/X0_Y0_Z0_0.bkprb.zs", "Bake/Probe/Scene/Zz02_Hollow/X0_Y0_Z0_0.bkprb.zs"),
+            ("Bake/Scene/Cave_G_0_0.bkres.zs", "Bake/Scene/Zz02_Hollow_G_0_0.bkres.zs"),
+            ("Banc/Cave/Cave_Dynamic.bcett.byml.zs", "Banc/Cave/Zz02_Hollow_Dynamic.bcett.byml.zs"),
+            ("Banc/Cave/Cave_Static.bcett.byml.zs", "Banc/Cave/Zz02_Hollow_Static.bcett.byml.zs"),
+            (param, "Banc/GameBancParam/Zz02_Hollow.game__banc__GameBancParam.bgyml"),
+            // (the second name is the plant scene the parameter file names, which the copy keeps)
+            ("Foliage/Placement/Scene/Cave/Cave.Cave.Moss.flnt.zs", "Foliage/Placement/Scene/Cave/Zz02_Hollow.Cave.Moss.flnt.zs"),
+            ("Phive/NavMesh/Cave.Nin_Ounce_NVN2.bphnm.zs", "Phive/NavMesh/Zz02_Hollow.Nin_Ounce_NVN2.bphnm.zs"),
+            ("Phive/StaticCompoundBody/Cave/Cave_X0_Z0.Nin_Ounce_NVN2.bphsc.zs",
+                "Phive/StaticCompoundBody/Cave/Zz02_Hollow_X0_Z0.Nin_Ounce_NVN2.bphsc.zs"),
+            ("Phive/VolumeStats/Cave/Cave.bpvsts.zs", "Phive/VolumeStats/Cave/Zz02_Hollow.bpvsts.zs"),
+            ("PreComputedCulling/Cave/Boxes.bbox.zs", "PreComputedCulling/Zz02_Hollow/Boxes.bbox.zs"),
+            ("Tex/RBake_Scene_Cave_G_0_0_d0_t0.bntx.zs", "Tex/RBake_Scene_Zz02_Hollow_G_0_0_d0_t0.bntx.zs"),
+        ];
+        // What is called for the dungeon and found by its own name, the ground its parameter file names, and another map's.
+        string[] others =
+        [
+            "Banc/Cave/CaveDepths_Static.bcett.byml.zs", "Event/EventFlow/Goto_Cave.bfevfl.zs", "Foliage/Placement/Scene/Dream/GhoulStage.Cave.Moss.flnt.zs",
+            "Model/Obj_Cave_Door_A_01.Obj_Cave_Door_A_01.bfres.zs", "Pack/Actor/Obj_Cave_Door_A_01.pack.zs", "Phive/NavMesh/InsideCave.Nin_Ounce_NVN2.bphnm.zs",
+            "Sound/Resource/Stream/BGM_Cave.bwav", "TerrainArc/Cave_01/0100000000.hght", "TerrainArc/Cave/0100000000.hght", "Tex/Land_Cave_Wall_A_Alb.bntx.zs",
+        ];
+        foreach (var (game, _) in files.Where(file => file.Game != param)) Write(game, game.Contains("bcett") ? bank : ZstdFrames.Compress([1]));
+        foreach (string other in others) Write(other, other.Contains("bcett") ? bank : [2]);
+        var dump = DumpFolder.Open(_dump).WithNewMaps([new NewMapSource(own, cave, Blank: false)]);
+
+        Assert.Equal(files.Select(file => file.Copy).Order(StringComparer.Ordinal), dump.NewMapFiles(dump.NewMaps[0]).Order(StringComparer.Ordinal));
+        Assert.Equal(["Banc/Cave/Zz02_Hollow_Dynamic.bcett.byml.zs", "Banc/Cave/Zz02_Hollow_Static.bcett.byml.zs"],
+            dump.NewMapBanks(dump.NewMaps[0]).Order(StringComparer.Ordinal));
+        foreach (var (game, copy) in files)
+        {
+            Assert.Equal(game, dump.NewMapSourceOf(copy)?.Source);
+            string folder = copy[..copy.LastIndexOf('/')];
+            Assert.Equal([copy], dump.Files(folder, "*").Where(path => path == copy));
+        }
+        // The folder its own parameter file names is where they are.
+        var copied = (Dictionary<string, object?>)dump.ReadByml("Banc/GameBancParam/Zz02_Hollow.game__banc__GameBancParam.bgyml")!;
+        Assert.Equal("Work/Banc/Scene/Cave/Zz02_Hollow.bcett.json", ((Dictionary<string, object?>)copied["Banc"]!)["Main"]);
+        Assert.Equal("Cave_01", copied["TerrainSceneName"]);
+        Assert.False(dump.Exists("Banc/Zz02_Hollow/Zz02_Hollow_Static.bcett.byml.zs"));
+        Assert.Empty(dump.Files("Banc/Zz02_Hollow", "*"));
+        foreach (string other in others) Assert.False(dump.Exists(other.Replace(cave, own)));
+    }
+
     [Fact]
     public void ANewMapInADungeonHasAFieldEntryOfItsOwnAndNoRooms()
     {

@@ -137,7 +137,7 @@ public sealed record NewMapSource(string Name, string From, bool Blank, string? 
 }
 
 /// <summary>
-/// Serves the files of new maps from the dump: each file named for the source map, under the new map's name, with
+/// Serves the files of new maps from the dump: each of the source map's own files, under the new map's name, with
 /// the placement files and the parameter file naming the new map as their own. A blank map's placement files are
 /// served with only what it keeps, its collision files with every body moved far below the map, and its parameter
 /// file without its source's ground height; it has none of its source's volume stats or plant placements.
@@ -174,6 +174,24 @@ internal sealed class NewMapLayer
     /// </summary>
     internal static readonly string[] BlankParamLeavesOut = ["HeightMapParam", "VolumeStatsMode"];
 
+    /// <summary>
+    /// Where a map's files are in a folder named for its area, which may hold several maps (<c>Banc/Market/</c> has
+    /// <c>Market_Child</c> and <c>Market_Adult</c>). The area is the one of the map's <c>Banc.Main</c> path, which a new
+    /// map keeps, so the folder keeps its name even where the source map is called the same, as 15 dungeons are: with
+    /// <c>Banc/Zz01_Cave/</c> for <c>Banc/IceCavern/</c> the game found no placements and no floor (seen on 2027-01-01).
+    /// Any other folder with a map's name (<c>PreComputedCulling/</c>, <c>Bake/Probe/Scene/</c>) is the map's own.
+    /// </summary>
+    internal static readonly string[] AreaFolders = ["Banc/", "Phive/StaticCompoundBody/", "Phive/VolumeStats/", "Foliage/Placement/Scene/"];
+
+    /// <summary>
+    /// Folders a map's parameter file names by path, and a new map's still names its source's: the ground's tiles are not
+    /// copied with it. Logic modules are named so too, from inside the placements.
+    /// </summary>
+    static readonly string[] NamedByPath = ["TerrainArc/", "Logic/", NewMapSource.DungeonFolder + "/"];
+
+    /// <summary>What stands before the map's name in the names of its files: nothing, its baked light's, its small map picture's.</summary>
+    static readonly string[] Leads = ["", "RBake_Scene_", "Mini_"];
+
     readonly DumpFolder _game;
     readonly List<(NewMapSource Map, string[] Longer)> _maps = [];
     readonly Dictionary<string, byte[]?> _served = new(StringComparer.Ordinal);
@@ -198,6 +216,38 @@ internal sealed class NewMapLayer
 
     public IReadOnlyList<NewMapSource> Maps => [.. _maps.Select(item => item.Map)];
 
+    /// <summary>
+    /// The path of a map's file under another map's name, or null when it is no file of the map. A file is a map's when its
+    /// name begins with the map's (and no longer map's), or when it is in a folder of the map's own. Only that name
+    /// changes: what follows in a plant file's (<c>IceCavern.IceCavern.Moss.flnt</c>) is the plant scene its parameter file
+    /// names, and a piece called for the dungeon it was made for (<c>Obj_IceCavern_Door_A_01</c>) is found by its own name.
+    /// </summary>
+    static string? Renamed(string path, string from, string to, string[] longer)
+    {
+        if (NamedByPath.Any(folder => path.StartsWith(folder, StringComparison.Ordinal))) return null;
+        bool area = AreaFolders.Any(folder => path.StartsWith(folder, StringComparison.Ordinal)), its = false;
+        string[] parts = path.Split('/');
+        for (int at = 0; at < parts.Length - 1 && !area; at++)
+        {
+            if (parts[at] != from) continue;
+            parts[at] = to;
+            its = true;
+        }
+        string file = parts[^1];
+        foreach (string lead in Leads)
+        {
+            if (!Begins(file, lead + from) || longer.Any(name => Begins(file, lead + name))) continue;
+            parts[^1] = lead + to + file[(lead.Length + from.Length)..];
+            its = true;
+            break;
+        }
+        return its ? string.Join('/', parts) : null;
+    }
+
+    /// <summary>Whether a file's name begins with a whole name: <c>Market_Child_Static</c> with Market_Child, not with Market_Ch.</summary>
+    static bool Begins(string file, string name) => file.StartsWith(name, StringComparison.Ordinal)
+        && (file.Length == name.Length || file[name.Length] is '.' or '_');
+
     /// <summary>The new map a path is a file of, and the game's file it is made from, or null.</summary>
     public (NewMapSource Map, string Source)? Source(string relative)
     {
@@ -210,13 +260,10 @@ internal sealed class NewMapLayer
                 return map.Dungeon is { Length: > 0 } dungeon && relative == NewMapSource.DungeonFile(map.Name)
                     && _game.Exists(NewMapSource.DungeonFile(dungeon))
                     ? (map, NewMapSource.DungeonFile(dungeon)) : null;
-            // Logic modules are named by path from inside the placements, never by the map.
-            if (relative.StartsWith("Logic/", StringComparison.Ordinal)) return null;
             if (map.Blank && BlankLeavesOut.Any(folder => relative.StartsWith(folder, StringComparison.Ordinal)))
                 return null;
-            string source = relative.Replace(map.Name, map.From, StringComparison.Ordinal);
-            if (longer.Any(name => source.Contains(name, StringComparison.Ordinal))) return null;
-            return _game.Exists(source) ? (map, source) : null;
+            return Renamed(relative, map.Name, map.From, []) is { } source
+                && Renamed(source, map.From, map.Name, longer) == relative && _game.Exists(source) ? (map, source) : null;
         }
         return null;
     }
@@ -243,7 +290,7 @@ internal sealed class NewMapLayer
     {
         string dir = relativeDirectory.Replace('\\', '/').TrimEnd('/');
         var seen = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var (map, _) in _maps)
+        foreach (var (map, longer) in _maps)
         {
             if (dir == NewMapSource.DungeonFolder)
             {
@@ -254,15 +301,12 @@ internal sealed class NewMapLayer
                 continue;
             }
             // A folder named for the new map lists its source's folder; any other folder, its files named for the source.
-            bool named = dir.Contains(map.Name, StringComparison.Ordinal);
-            string from = named ? dir.Replace(map.Name, map.From, StringComparison.Ordinal) : dir;
+            string from = string.Join('/', dir.Split('/').Select(part => part == map.Name ? map.From : part));
             foreach (string file in _game.Files(from, "*"))
             {
-                string name = file[(file.LastIndexOf('/') + 1)..];
-                if (!named && !name.Contains(map.From, StringComparison.Ordinal)) continue;
-                string served = name.Replace(map.From, map.Name, StringComparison.Ordinal);
-                string path = dir + "/" + served;
-                if (!FileSystemName.MatchesSimpleExpression(search, served, ignoreCase: true)) continue;
+                if (Renamed(file, map.From, map.Name, longer) is not { } path
+                    || !path.StartsWith(dir + "/", StringComparison.Ordinal)) continue;
+                if (!FileSystemName.MatchesSimpleExpression(search, path.AsSpan(path.LastIndexOf('/') + 1), ignoreCase: true)) continue;
                 if (Source(path) is null || _game.Exists(path) || !seen.Add(path)) continue;
                 yield return path;
             }
@@ -272,6 +316,7 @@ internal sealed class NewMapLayer
     /// <summary>A new map's placement files, by their path in the RomFS.</summary>
     public IEnumerable<string> Banks(NewMapSource map)
     {
+        string[] longer = _maps.Find(item => item.Map == map).Longer ?? [];
         string banc = Path.Combine(_game.Romfs, "Banc");
         if (!Directory.Exists(banc)) yield break;
         foreach (string folder in Directory.EnumerateDirectories(banc).Order(StringComparer.Ordinal))
@@ -279,8 +324,8 @@ internal sealed class NewMapLayer
             string name = Path.GetFileName(folder);
             foreach (string file in _game.Files($"Banc/{name}", map.From + "_*.bcett.byml*"))
             {
-                string served = file.Replace(map.From, map.Name, StringComparison.Ordinal);
-                if (Source(served) is { } found && found.Map == map) yield return served;
+                if (Renamed(file, map.From, map.Name, longer) is { } served && Source(served) is { } found && found.Map == map)
+                    yield return served;
             }
         }
     }
@@ -291,13 +336,10 @@ internal sealed class NewMapLayer
         _all ??= [.. Directory.EnumerateFiles(_game.Romfs, "*", SearchOption.AllDirectories)
             .Select(path => Path.GetRelativePath(_game.Romfs, path).Replace('\\', '/'))
             .Order(StringComparer.Ordinal)];
+        string[] longer = _maps.Find(item => item.Map == map).Longer ?? [];
         foreach (string path in _all)
-        {
-            if (!path.Contains(map.From, StringComparison.Ordinal)
-                || path.StartsWith(NewMapSource.DungeonFolder + "/", StringComparison.Ordinal)) continue;
-            string served = path.Replace(map.From, map.Name, StringComparison.Ordinal);
-            if (Source(served) is { } found && found.Map == map && found.Source == path) yield return served;
-        }
+            if (path.Contains(map.From, StringComparison.Ordinal) && Renamed(path, map.From, map.Name, longer) is { } served
+                && Source(served) is { } found && found.Map == map && found.Source == path) yield return served;
         string dungeon = NewMapSource.DungeonFile(map.Name);
         if (Source(dungeon) is { } own && own.Map == map) yield return dungeon;
     }

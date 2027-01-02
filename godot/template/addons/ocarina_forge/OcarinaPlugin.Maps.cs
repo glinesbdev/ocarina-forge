@@ -16,6 +16,7 @@ public partial class OcarinaPlugin
         _mapInspectors.AddRange([new TriggerAreaInspector(), new NewExitInspector { UndoRedo = GetUndoRedo() }, new NewGameInspector { UndoRedo = GetUndoRedo() },
             new KeptInspector { UndoRedo = GetUndoRedo() }]);
         StartLight();
+        StartDoors();
         foreach (var inspector in _mapInspectors) AddInspectorPlugin(inspector);
         AddContextMenuPlugin(EditorContextMenuPlugin.ContextMenuSlot.SceneTree, _switchMenu = new SwitchMenu { UndoRedo = GetUndoRedo() });
         SceneSaved += MapSaved;
@@ -28,6 +29,7 @@ public partial class OcarinaPlugin
         if (_switchMenu is not null) RemoveContextMenuPlugin(_switchMenu);
         _switchMenu = null;
         StopLight();
+        StopDoors();
         foreach (var inspector in _mapInspectors) RemoveInspectorPlugin(inspector);
         _mapInspectors.Clear();
         MusicListener.Leave();

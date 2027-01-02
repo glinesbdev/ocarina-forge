@@ -148,6 +148,7 @@ public partial class ActorSettings : FieldSettings
             if (holds && ItemChoices.Problem(_maps.Dump, Project, current) is { } missing) fields.Add(Note(Contents, "own_item", missing, warning: true));
             else if (holds && OwnItems.IdOf(current) is not null && !DropContents.IsChest(gyaml))
                 fields.Add(Note(Contents, "own_item", "What it drops is a pickup that looks like your item and gives it, which Longshot makes as the game starts."));
+            if (holds) AddDungeonItem(fields, contents, gyaml, current);
             if (holds && contents.PlaysScenes(gyaml))
             {
                 covered.Add(DropContents.Scene);

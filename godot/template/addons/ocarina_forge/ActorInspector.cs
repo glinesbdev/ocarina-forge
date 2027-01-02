@@ -39,6 +39,7 @@ internal partial class ActorInspectorPanel : FieldsPanel
     readonly ActorSettings _settings = new();
     IReadOnlyList<(Node3D From, Node3D To)> _connected = [];
     ActorLines? _lines;
+    DoorArrow? _arrow;
 
     protected override FieldSettings Settings => _settings;
     protected override string About => "This actor's settings";
@@ -49,6 +50,7 @@ internal partial class ActorInspectorPanel : FieldsPanel
     public override void _Process(double delta)
     {
         _lines?.Show(_connected);
+        _arrow?.Show(_settings.Door);
         // What its day needs is read in the background.
         if (_settings.DayArrived()) Later();
     }
@@ -58,10 +60,14 @@ internal partial class ActorInspectorPanel : FieldsPanel
         _connected = _settings.Connected();
         if (_connected.Count > 0) _lines ??= new ActorLines();
         _lines?.Show(_connected);
+        if (_settings.Door is not null) _arrow ??= new DoorArrow();
+        _arrow?.Show(_settings.Door);
     }
 
     protected override void Closed()
     {
+        _arrow?.Dispose();
+        _arrow = null;
         _lines?.Dispose();
         _lines = null;
     }

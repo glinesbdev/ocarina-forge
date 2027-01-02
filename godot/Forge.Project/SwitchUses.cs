@@ -59,8 +59,11 @@ public static class SwitchUses
     /// <summary>
     /// Whether an actor was stood on and pressed in the static file with no row in the map's baked collision, where the game's own have one
     /// (the owner's play of nightly-2083, 2026-12-31). A torch was seen and lit there too, but not whether it is solid.
+    /// The doors of dungeons and their locks were unlocked, opened and gone through there, and none that was shut let Link through, nor did the bars (the same, 2027-01-01).
     /// </summary>
-    public static bool WorksBare(string actor) => actor is "Obj_StepSwitch_A_01" or "Obj_StepSwitch_A_02";
+    public static bool WorksBare(string actor) => actor is "Obj_StepSwitch_A_01" or "Obj_StepSwitch_A_02"
+        or "Obj_Well_SwitchShutter_A_01" or "Obj_IceCave_SwitchShutter_A_02" or "Obj_ForestTemple_Door_A_01" or "Obj_ShadowTemple_Door_A_01"
+        or "Obj_ForestTemple_SwitchShutter_A_04" or "Obj_DoorChainLock_A_01" or "Obj_DoorChainLock_A_02" or "Obj_SwitchShutter_A_02" or "Obj_SwitchShutter_A_06";
 
     const string Pressed = "it is pressed", Hit = "it is hit", Broken = "it is broken";
 
@@ -107,8 +110,9 @@ public static class SwitchUses
     /// <summary>Why a class that looks like one of these is not offered.</summary>
     static readonly Dictionary<string, string> Not = new(StringComparer.Ordinal)
     {
-        ["ActorLogicSwitchShutter"] = Locked, ["ActorLogicRestrictedDoorInOutSeparateCondition"] = Locked, ["ActorLogicDoorChainLock"] = Locked,
-        ["ActorLogicDungeonDoor"] = Locked,
+        [DungeonDoors.GateClass] = Door, [DungeonDoors.HingedClass] = Door,
+        ["ActorLogicRestrictedDoorInOutSeparateCondition"] = "It is the door of a house or a shop, which goes by the game's own record of it.",
+        ["ActorLogicDoorChainLock"] = "It is the lock of a door, which goes with its door: choose \"Locked with\" on a door of a dungeon.",
         ["ActorLogicAreaActor"] = "An area is for a trigger area: place one, and a block or a script turns the flag on.",
         ["ActorLogicMovableBox"] = "Pushing it onto something is not offered yet.",
         ["ActorLogicRupeeCounter"] = "Silver rupees and their counter are not offered yet.",
@@ -116,7 +120,7 @@ public static class SwitchUses
         ["ActorLogicOnOffActor"] = Unsure, ["ActorLogicOnOffActorGetState"] = Unsure, ["ActorLogicBootUpActor"] = Unsure,
     };
 
-    const string Locked = "It is a door of a dungeon, which goes by the dungeon's own record. A gate such as Obj_SwitchShutter_A_02 can be opened.",
+    const string Door = "It is a door of a dungeon, which Link opens himself. What it is locked with, and when its bars open, is set on the door.",
         Unsure = "What the game gives its logic is not known well enough to offer it.";
 
     /// <summary>What an actor can be, or null with the reason why it can be nothing.</summary>

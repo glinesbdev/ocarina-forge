@@ -387,7 +387,11 @@ public sealed class NewMapsTests : IDisposable
         Game(DungeonTableFile, BymlWriter.Dump(new List<object?>
         {
             new Dictionary<string, object?> { ["__RowId"] = "BottomOfTheWell", ["TargetGameData"] = new BymlU32(996379930) },
+            new Dictionary<string, object?> { ["__RowId"] = NewMaps.OwnDungeon, ["TargetGameData"] = new BymlU32(6) },
         }));
+        Game($"{NewMapSource.DungeonFolder}/{NewMaps.OwnDungeon}.game__scene__DungeonParam.bgyml", BymlWriter.Dump(new Dictionary<string, object?> { ["TargetGameData"] = new BymlU32(6) }));
+        // (a project that took it by the game's name, before it was offered as the map's own)
+        NewMaps.SetDungeon(project, entry.Name, NewMaps.OwnDungeon);
         File.WriteAllText(Path.Combine(project, "dungeon.gd"), """
             extends SceneTree
 
@@ -418,15 +422,20 @@ public sealed class NewMapsTests : IDisposable
             	for i in dungeon.item_count:
             		names.append(dungeon.get_item_text(i))
             	print("dungeons ", ", ".join(names), " chosen ", dungeon.selected)
-            	dungeon.select(1)
-            	dungeon.item_selected.emit(1)
+            	var note = dock.find_child("OwnDungeonNote", true, false)
+            	print("its note ", note.visible)
+            	dungeon.select(2)
+            	dungeon.item_selected.emit(2)
+            	print("then its note ", note.visible)
             	print("said ", dock.find_child("Status", true, false).text)
             	quit()
             """);
         string chose = await GodotRun.Passes(project, "--script", "res://dungeon.gd");
         Assert.Contains("own maps shown true", chose);
         Assert.Contains($"dungeon maps 1 {entry.Name}", chose);
-        Assert.Contains("dungeons As KokiriForest_Child: none, BottomOfTheWell chosen 0", chose);
+        Assert.Contains("dungeons As KokiriForest_Child: none, Its own, BottomOfTheWell chosen 1", chose);
+        Assert.Contains("\nits note true", chose);
+        Assert.Contains("then its note false", chose);
         Assert.Contains($"said {entry.Name} belongs to BottomOfTheWell", chose);
         Assert.Equal("BottomOfTheWell", Assert.Single(ManifestStore.LoadRequest(project).NewMaps).Dungeon);
         string mods = Path.Combine(_root, "mods");
@@ -791,6 +800,7 @@ public sealed class NewMapsTests : IDisposable
         Assert.Throws<InvalidOperationException>(() => NewMaps.SetDungeon(project, entry.Name, "KokiriForest_Child"));
         Assert.Throws<InvalidOperationException>(() => NewMaps.SetDungeon(project, "Zz09_None", Well));
 
+        Assert.Equal(("Its own", Well), (NewMaps.DungeonWord(NewMaps.OwnDungeon), NewMaps.DungeonWord(Well)));
         NewMaps.SetDungeon(project, entry.Name, Well);
 
         var request = ManifestStore.LoadRequest(project);

@@ -12,6 +12,15 @@ A row of `RSDB/GameBancInfo.Product.111.rstbl.byml.zs` (80 rows: `__RowId`, the 
 - `Phive/StaticCompoundBody/<folder>/<map>_X<i>_Z<j>.Nin_Ounce_NVN2.bphsc.zs` (collision tiles), `Phive/NavMesh/<map>`, `Phive/VolumeStats`, `PreComputedCulling/<map>/`, `Bake/Light`, `Bake/Scene/<map>_G_*`, `Bake/Probe/Scene/<map>/`, foliage, `Game/BakeSceneLayerConfig`, `Game/VolumeStatsAABB`: 136 files for `LostWood_Adult`;
 - an entry under the map's name in the dictionary files of `Banc/BancBasedResource/`: `StartPos` (every start point by name: without it Link fell through empty fog), `MapParam`, `LocationArea`, `GmdReset` (`NoEscapeRangeArea`, `AlternativeAnchor` and `StaticGameDataArea` have none for the Lost Woods).
 
+**Whose name a folder has** (read on the dump, 2027-01-01).
+`<folder>` above is the map's area, the one in its `Banc.Main` path, and may hold several maps (`Market` has `Market_Child` and `Market_Adult`).
+It is so in `Banc/`, `Phive/StaticCompoundBody/`, `Phive/VolumeStats/` and `Foliage/Placement/Scene/`; the folders in `PreComputedCulling/` and `Bake/Probe/Scene/` have the map's own name.
+15 maps are called the same as their area, all of them dungeons, castles or the Chamber of Sages (`IceCavern`, `ForestTemple`, `BottomOfTheWell`, `HyruleCastle`, ...).
+A copy keeps the area's folder there too: Forge once named it for the copy, and the game, which looked in the folder of `Banc.Main`, found no placements and no collision; Link fell for ever behind a black screen (owner, 2027-01-01).
+In the area's folder the same copy had its floor, doors, chests and enemies (the same day).
+A plant file has two names, `<map>.<plant scene>.<kind>.flnt.zs`: the second is the `FoliageScene` of the parameter file, which a copy keeps, so only the first is the copy's (Longshot's own content call names them so).
+What only has the name inside its own (`Obj_IceCavern_Door_A_01`, its model and sounds, and the ground's tiles) is not the map's: it is found by its own name and is not copied.
+
 Files the placements name by path (logic modules under `Logic/`, terrain through `TerrainSceneName`, world manager, minimap and render textures) stay the game's and are shared.
 
 **Saves record a map by its row's place.**
@@ -73,6 +82,7 @@ A parameter file may leave it to its parent (`$parent`, as `DeathMountainCrater_
 A dungeon file holds `TargetGameData`, the murmur3 hash of the dungeon's name (`BottomOfTheWell` 996379930, `GerudoFortress` 3425387737), `RoomParam`, one entry per room (`Label`, `RoomStep` with Navi's hints, `IsHintEmpty`, `IsBossRoom`, `EnvParamFile` naming a `DungeonRoomEnvParam` for the room's lighting, `EnvConditionParam`, `LoopEvent`), and `IsFieldData: true` for a field map's (`GerudoFortress_Adult`, whose keys count; `KokiriForest_Child`, `ZoraDomain_Adult` and others, with no `TargetGameData`, for the room lighting alone; `DreamWorld`, the boss-rematch stages').
 Placements name their room by `Dynamic/DefaultDungeonRoomIndex` (532 kinds of placement carry it) and by `DungeonRoomArea`; the pause map's rooms are `DungeonRoomCenterAnchor`, `DungeonRoomIdAnchor` and `DungeonAreaCenterAnchor` placements.
 The maps with a `DungeonParam`: the nine dungeons, `BottomOfTheWell`, `IceCavern`, `GerudoTrainingGround`, `InsideGanonCastle`, `FinalBattleField`, `GerudoFortress_Adult`, the field maps above, and every Dream World stage (`DreamWorld`).
+Of these only `FinalBattleField` counts keys and has no door or chest of the game's that uses them, so Forge gives it to a new map as a dungeon of its own ([the doors of dungeons](dungeon-doors.md)).
 `Market_Child` has none.
 Beside it, the game's dungeons set in the parameter file `AreaIndex` (a number per area, 2 for the Well), `BaseLocation` (a row of `RSDB/Location`, whose `Category` and `DisplayType` are the hash of `Dungeon` for a dungeon; it is the location the map shows), `WorldMapLocationType`, `AgonyStoneReactType` and `EnvSetName` (`Dungeon` for every indoor dungeon).
 `LocationArea` placements hold only `Dynamic/Location` (the dungeon's name in the Well); no placement names a dungeon for its keys.

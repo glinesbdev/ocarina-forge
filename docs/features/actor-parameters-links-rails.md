@@ -53,6 +53,10 @@ Select a chest, pot, plant, rock, enemy or any actor whose kind holds or drops s
   The section notes it when a dropper holds one.
   [Items of your own](your-own-items.md#giving-it-to-link) are in the list too.
   The copies are not run in the game yet; see docs/formats/ground-pickups.md, "Ground pickups".
+- **A dungeon's things**: small keys, the map, the compass and the boss key count for the dungeon a map belongs to.
+  In a map that belongs to none the section says that what the chest gives is counted nowhere, with a button that gives a new map [its own dungeon](new-maps.md).
+  The game has each in a chest of its own: small keys in `Obj_TBox_A_01`, maps and compasses in the big `Obj_TBox_A_02`, boss keys in `Obj_TBox_A_03`.
+  For another chest the section says so, and **Change it to …** puts the right one in its place, with its turn and settings, in one step to undo.
 - **Drops from** sets `Drop__DropTable`, the table a pot, plant or enemy picks a random drop from.
 - **Opening scene**, for a chest, sets `GetEventName`, the scene it plays as it opens.
   The game has one for some items, such as a temple's compass or bow, and it may set that item's story flags.

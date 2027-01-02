@@ -17,7 +17,7 @@ public partial class ActorSettings
 
     void AddSwitches(List<InspectorField> fields)
     {
-        _tied = null;
+        (_tied, Door) = (null, null);
         if (_maps is null) return;
         if (_actors.Count > 1)
         {
@@ -38,6 +38,7 @@ public partial class ActorSettings
                 : Note(Switches, "reading", $"The game's logic cannot be read: {SwitchData.Problem}", warning: true));
             return;
         }
+        if (AddDoor(fields)) return;
         if (said) _tied = Tied;
         var use = SwitchUses.Of(_maps.Dump, First.Gyaml, out string why);
         string? not = use is null ? why : SwitchEdit.WhyNot(First, _maps);
@@ -45,7 +46,9 @@ public partial class ActorSettings
 
         if (use?.Turns is { } gives) AddTurnsOn(fields, use, gives, turns, lit);
         else if (turns.Length > 0) AddLeft(fields, "turns_left", "Turns on", turns, SwitchTies.TurnsOnMeta);
-        if (use?.Reacts is { } takes) AddWaits(fields, takes, waits);
+        if (use?.Reacts is { } takes)
+            AddWaits(fields, new Waiting(SwitchTies.WaitsMeta, "waits", takes.Appears ? "Appears when" : "Opens when",
+                takes.Appears ? "It is not there until then, and comes while the player is in the map. (Condition is asked as the map loads.)" : "It is shut until then."));
         else if (waits.Count > 0) AddLeft(fields, "waits_left", "Waits for", string.Join(", ", waits), SwitchTies.WaitsMeta);
         AddRefused(fields, Switches);
         if (not is not null) fields.Add(Note(Switches, "none", $"Nothing of this is exported. {not}", warning: true));
@@ -169,7 +172,8 @@ public partial class ActorSettings
                 var scene = TiedNode.In(EditorInterface.Singleton.GetEditedSceneRoot());
                 if (had.Length > 0 && !scene.Any(other => other.Node != node && other.TurnsOn == had))
                     foreach (var user in scene.Where(other => other.Waits.Contains(had)))
-                        edit.SetWaits(user.Node, user.Waits.Select(name => name == had ? flag : name));
+                        foreach (string meta in TiedNode.Waiting)
+                            if (MapEdits.Names(user.Node, meta) is var names && names.Contains(had)) edit.SetWaits(user.Node, meta, names.Select(name => name == had ? flag : name));
             }
             edit.Set(node, SwitchTies.TurnsOnMeta, flag.Length > 0 ? flag : null);
         });
@@ -177,23 +181,32 @@ public partial class ActorSettings
 
     // ---- Opens when, appears when
 
-    void AddWaits(List<InspectorField> fields, Reacts takes, List<string> waits)
+    /// <summary>What an actor waits for.</summary>
+    /// <param name="Meta">Where its flags are kept.</param>
+    /// <param name="Name">What its rows' names begin with.</param>
+    /// <param name="When">The first row's label.</param>
+    /// <param name="Until">What the actor is like until then.</param>
+    sealed record Waiting(string Meta, string Name, string When, string Until);
+
+    void AddWaits(List<InspectorField> fields, Waiting row)
     {
         var node = First.Node;
-        string when = takes.Appears ? "Appears when" : "Opens when";
+        var (when, all, key) = (row.When, row.Until, row.Name);
+        // (a door has these rows twice)
+        string remark = key == "waits" ? "" : key + "_";
+        var waits = MapEdits.Names(node, row.Meta);
         var from = waits.Select(flag => Tied.Find(other => other.Node != node && other.TurnsOn == flag)?.Node).ToList();
         for (int i = 0; i < waits.Count; i++)
         {
             int at = i;
             string flag = waits[i], tip = $"It waits for the flag {flag}. All of these have to be on at once.";
             if (from[i] is { } source)
-                fields.Add(Picker($"waits_{i + 1}", i == 0 ? when : "and when", $"What turns on {flag}. All of these have to be done.", source, at));
-            else fields.Add(Flag($"waits_{i + 1}_flag", i == 0 ? $"{when} flag" : "and flag", tip, flag, at));
+                fields.Add(Picker($"{key}_{i + 1}", i == 0 ? when : "and when", $"What turns on {flag}. All of these have to be done.", source, at));
+            else fields.Add(Flag($"{key}_{i + 1}_flag", i == 0 ? $"{when} flag" : "and flag", tip, flag, at));
         }
-        string all = takes.Appears ? "It is not there until then, and comes while the player is in the map. (Condition is asked as the map loads.)" : "It is shut until then.";
-        fields.Add(Picker($"waits_on_{waits.Count}", waits.Count == 0 ? when : "and when",
+        fields.Add(Picker($"{key}_on_{waits.Count}", waits.Count == 0 ? when : "and when",
             $"The switch, torch, chest, enemy or counter of this scene that it waits for. One that has no flag yet gets one. {all}", null, waits.Count));
-        fields.Add(Flag($"waits_flag_{waits.Count}", waits.Count == 0 ? "or flag" : "and flag",
+        fields.Add(Flag($"{key}_flag_{waits.Count}", waits.Count == 0 ? "or flag" : "and flag",
             $"A flag it waits for: one of your project's, also of a switch in another map, or an on/off flag of the game. {all}", "", waits.Count));
 
         for (int i = 0; i < waits.Count; i++)
@@ -202,14 +215,14 @@ public partial class ActorSettings
             if (from[i] is not null) continue;
             bool own = Own(flag) is not null;
             if (new SwitchEdit(_maps!, node).Problem(flag, set: false) is { } problem)
-                fields.Add(Note(Switches, $"problem_{i + 1}", own ? problem : $"There is no flag {flag} any more. Choose another, or clear it.", warning: true));
-            else if (own) fields.Add(Note(Switches, $"elsewhere_{i + 1}", $"Nothing in this scene turns on {flag}. Another map, a script, a conversation or Blocks may."));
+                fields.Add(Note(Switches, $"{remark}problem_{i + 1}", own ? problem : $"There is no flag {flag} any more. Choose another, or clear it.", warning: true));
+            else if (own) fields.Add(Note(Switches, $"{remark}elsewhere_{i + 1}", $"Nothing in this scene turns on {flag}. Another map, a script, a conversation or Blocks may."));
         }
         var enemies = from.OfType<Node3D>().Where(SwitchEdit.IsEnemy).Distinct().ToList();
         if (enemies.Count > 1)
         {
-            fields.Add(Note(Switches, "cleared", "Enemies come back when the map loads again, while their flags stay on. A counter of these starts anew with them."));
-            fields.Add(new InspectorField(Switches, "count_together", "Count them together", "Adds an enemy counter linked to them, and waits for that in their place.")
+            fields.Add(Note(Switches, $"{remark}cleared", "Enemies come back when the map loads again, while their flags stay on. A counter of these starts anew with them."));
+            fields.Add(new InspectorField(Switches, $"{remark}count_together", "Count them together", "Adds an enemy counter linked to them, and waits for that in their place.")
             {
                 Press = _ => Edit("Count enemies together", edit =>
                 {
@@ -217,7 +230,7 @@ public partial class ActorSettings
                     string flag = edit.NewFlag(counter.Name, SwitchKind.Once);
                     counter.SetMeta(SwitchTies.TurnsOnMeta, flag);
                     var theirs = enemies.Select(MapEdits.TurnsOn).ToHashSet(StringComparer.Ordinal);
-                    edit.SetWaits(node, waits.Where(name => !theirs.Contains(name)).Append(flag));
+                    edit.SetWaits(node, row.Meta, waits.Where(name => !theirs.Contains(name)).Append(flag));
                 }),
             });
         }
@@ -230,7 +243,7 @@ public partial class ActorSettings
             {
                 if (value.As<Node>() is not { } chosen) { Put(at, null); return; }
                 if (chosen == node) throw new InvalidOperationException("It cannot wait for itself.");
-                Edit(Said, edit => edit.SetWaits(node, With(at, edit.FlagOf(chosen))));
+                Edit(Said, edit => edit.SetWaits(node, row.Meta, With(at, edit.FlagOf(chosen))));
             },
             Revert = () => Put(at, null), Changed = () => held is not null,
         };
@@ -251,12 +264,12 @@ public partial class ActorSettings
         void Put(int at, string? flag)
         {
             var list = With(at, flag);
-            if (!list.SequenceEqual(MapEdits.Waits(node))) Edit(Said, edit => edit.SetWaits(node, list));
+            if (!list.SequenceEqual(MapEdits.Names(node, row.Meta))) Edit(Said, edit => edit.SetWaits(node, row.Meta, list));
         }
 
         List<string> With(int at, string? flag)
         {
-            var list = MapEdits.Waits(node);
+            var list = MapEdits.Names(node, row.Meta);
             if (at < list.Count) list.RemoveAt(at);
             if (!string.IsNullOrEmpty(flag)) list.Insert(Math.Min(at, list.Count), flag);
             return list;

@@ -247,7 +247,8 @@ internal sealed class ActorMaps
     /// actor.
     /// </summary>
     /// <param name="only">The age to look in, or empty for whichever has the actor.</param>
-    public ActorPlacement? Placement(Node node, string only = "")
+    /// <param name="first">The files of the map the actor is in: a new map has its source's placements, by the same numbers.</param>
+    public ActorPlacement? Placement(Node node, string only = "", string[]? first = null)
     {
         string[] ages = only.Length > 0 ? [only]
             : [.. new[] { "child", "adult" }.OrderBy(age => node.HasMeta($"ocarina_{age}_hash") ? 0 : 1)];
@@ -256,7 +257,7 @@ internal sealed class ActorMaps
             ulong hash = node is Node3D actor ? LongshotExport.PlacementHash(actor, age) : 0;
             if (hash == 0) continue;
             foreach (string bank in _banks.OrderBy(bank =>
-                bank.Contains($"_{age}_", StringComparison.OrdinalIgnoreCase) ? 0 : 1))
+                bank.Contains($"_{age}_", StringComparison.OrdinalIgnoreCase) ? 0 : 1).OrderBy(bank => first?.Contains(bank) == true ? 0 : 1))
                 if (Read(bank).FirstOrDefault(found => found.Hash == hash
                         && ProjectPaths.ModelScene(found.Gyaml) == node.SceneFilePath) is { } placement)
                     return placement;
