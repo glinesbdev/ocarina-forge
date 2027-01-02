@@ -9,6 +9,7 @@ A double click or Enter opens a file in the Forge editor it belongs to, and the 
 | `mod/talks/<name>.json` | [A conversation of your own](your-own-conversations.md) | Forge |
 | `mod/characters/<actor>.edit.json` | Your changes to what a character does | Character |
 | `looks/<actor>.json` | A character's or prop's look | Character |
+| `looks/Link.json` | [Link's look](links-look.md) | Inspector |
 | `actors/<id>/actor.json` | [An actor of your own](your-own-actors.md) | 3D, its scene |
 | `items/<id>/item.json` | [An item of your own](your-own-items.md) | the Inspector |
 | `lights/<name>.json` | [A light of your own](light-and-sky.md#a-light-of-your-own) for your maps | the Inspector |
@@ -86,6 +87,7 @@ Choose **Keep** to leave it so: the Inspector then goes on saying what is wrong,
 - **A deleted script** is taken out of the scripts that only import it.
   One that uses something from it is named, as the game stops the whole mod at an import that is not there.
 - **`flags.json`, `texts.json` and `mod.toml`** are read only under that name, directly in `mod/`.
+- **`looks/Link.json`** is read only under that name too, and his pictures are in `looks/Link/`.
 - **A building** can have any name, and is listed only in `prefabs/`.
 - **A subfolder** of `mod/flows`, `mod/talks`, `mod/quests`, `mod/shops`, `mod/characters`, `looks`, `lights` or `prefabs` is not read by Forge.
 
@@ -114,6 +116,7 @@ The script goes to `mod/src`, is imported by `src/main.ts`, and opens in the For
 **Create New > Conversation...** asks for a name, makes [a conversation of your own](your-own-conversations.md) in `mod/talks`, and opens it in the Forge tab.
 **Create New > Item...** asks what [an item of your own](your-own-items.md) is made from, makes it in `items/`, and shows it in the Inspector.
 **Create New > Screen...** asks for a name, what [a screen of your own](your-own-screens.md) is, and which of the game's own it is to look like, makes its scene in `ui/`, and opens it in the 2D view.
+**Create New > Link's Look** asks nothing, as there is one: it makes `looks/Link.json`, or opens the one that is there, and [Link's look](links-look.md) is in the Inspector.
 Changes to the game's conversations and characters are not in that menu: begin them in their tabs.
 
 ## Your mod in git

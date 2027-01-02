@@ -4,13 +4,13 @@ using OcarinaForge.Project;
 
 namespace OcarinaForge.Generated;
 
-/// <summary>What a sword or a shield of the author's own has beside what every item has: what it does in Link's hands, who wears it and where he finds it, and a shape of its own (<see cref="GearShapes"/>).</summary>
+/// <summary>What a sword, a shield or a tunic of the author's own has beside what every item has: what it does in Link's hands, who wears it and where he finds it, and a shape of its own (<see cref="GearShapes"/>).</summary>
 public partial class ItemSettings
 {
     const string Shapes = "Shape", SheathPictures = "Its sheath's pictures", Empty = "Where the game has nothing";
     const string WornYoung = "Young Link", WornGrown = "Grown-up Link", WornBoth = "Both";
 
-    static string TitleOf(GearKind kind) => kind == GearKind.Sword ? "Sword" : "Shield";
+    static string TitleOf(GearKind kind) => kind switch { GearKind.Sword => "Sword", GearKind.Shield => "Shield", _ => "Tunic" };
 
     void AddGear(List<InspectorField> fields, OwnItem own, OwnItemEdits edits, OwnItemFacts item, DumpFolder dump)
     {
@@ -20,6 +20,11 @@ public partial class ItemSettings
         var gear = GearEdits.Read(Project, own.Id);
         AddDoes(fields, own, facts, gear, dump);
         AddWorn(fields, own, edits, item, facts, gear, dump);
+        if (facts.Kind == GearKind.Tunic)
+        {
+            AddTunicLook(fields, own, edits, gear, dump);
+            return;
+        }
         AddShape(fields, own, facts.Kind, dump);
         AddGearLook(fields, own, edits, facts, gear, dump);
         GearShapes.Follow(Project, own.Id, dump);
@@ -28,9 +33,10 @@ public partial class ItemSettings
     void AddDoes(List<InspectorField> fields, OwnItem own, GearFacts facts, GearEdits gear, DumpFolder dump)
     {
         string section = TitleOf(facts.Kind), name = Called(dump, own.From);
-        fields.Add(Note(section, "does", facts.Does));
+        fields.Add(Note(section, "does", facts.Kind == GearKind.Tunic ? GearTunic.Does(GearTunic.Kept(facts, gear)) : facts.Does));
         fields.Add(Note(section, "story", facts.Story));
-        if (facts.Kind == GearKind.Sword)
+        if (facts.Kind == GearKind.Tunic) AddEffects(fields, section, facts, gear, name);
+        else if (facts.Kind == GearKind.Sword)
         {
             string others = string.Join(", ", GearFacter.Donors(dump).Select(item => GearFacter.Read(dump, item)!).Where(other => other.Kind == GearKind.Sword).Select(other => $"the {Called(dump, other.From)} {other.Strength}"));
             fields.Add(Number(section, "strength", "Strength", $"How much a hit takes off. The game's have: {others}. A jump and a spin take off more, as with the game's.", GearEdits.StrengthKey, gear.Strength, facts.Strength, 1, GearEdits.MostStrength));
@@ -61,7 +67,8 @@ public partial class ItemSettings
     {
         var (grown, young) = gear.Ages(facts);
         string usual = GearEdits.WornBy(facts.Grown, facts.Young);
-        fields.Add(new InspectorField(Bag, "worn_by", "Worn by", $"Who can put it on. The {Called(dump, own.From)} is for {Who(usual).ToLowerInvariant()}.")
+        if (facts.Kind == GearKind.Tunic) fields.Add(Note(Bag, "worn_by", "It is for grown-up Link. The game has no model of a tunic for young Link."));
+        else fields.Add(new InspectorField(Bag, "worn_by", "Worn by", $"Who can put it on. The {Called(dump, own.From)} is for {Who(usual).ToLowerInvariant()}.")
         {
             Choices = [("", [WornYoung, WornGrown, WornBoth])],
             Get = () => Who(GearEdits.WornBy(grown, young)),
@@ -70,16 +77,20 @@ public partial class ItemSettings
             Changed = () => gear.Worn.Length > 0,
         });
         var squares = GearFacter.Squares(dump).Where(square => square.Kind == facts.Kind).ToList();
+        bool tunic = facts.Kind == GearKind.Tunic;
+        // (a tunic is in that of the one it is made from until another is chosen)
+        string first = tunic ? squares.FirstOrDefault(square => square.Actors.Contains(own.From)) is { } its ? With(its) : "" : Empty;
         string With(GearSquare square) => $"With the {Called(dump, square.Actors[0])}";
         fields.Add(new InspectorField(Bag, "square", "Square", $"Where it is on the Equipment page of the + menu, where Link puts it on. The page has {squares.Count} squares for {TitleOf(facts.Kind).ToLowerInvariant()}s, and a mod cannot add one. "
-            + "Each shows the first thing in it that he has and may wear, the game's before yours.")
+            + "Each shows the first thing in it that he has and may wear.")
         {
-            Choices = [("", [Empty]), ("In the square of another", [.. squares.Select(With)])],
-            Get = () => squares.FirstOrDefault(square => square.Actors.Contains(gear.Square)) is { } chosen ? With(chosen) : Empty,
-            Set = value => Set("Change square", GearEdits.SquareKey, squares.FirstOrDefault(square => With(square) == value.AsString())?.Actors[0]),
+            Choices = [("", tunic ? [] : [Empty]), (tunic ? "" : "In the square of another", [.. squares.Select(With)])],
+            Get = () => squares.FirstOrDefault(square => square.Actors.Contains(gear.Square)) is { } chosen ? With(chosen) : first,
+            Set = value => Set("Change square", GearEdits.SquareKey, value.AsString() == first ? null : squares.FirstOrDefault(square => With(square) == value.AsString())?.Actors[0]),
             Revert = () => Set("Change square", GearEdits.SquareKey, null),
             Changed = () => gear.Square.Length > 0,
         });
+        AddBefore(fields, gear, squares.FirstOrDefault(square => square.Actors.Contains(gear.Square.Length > 0 ? gear.Square : tunic ? own.From : "")), grown, young);
         var places = GearFacter.Places(dump, Project, OwnItems.All(Project).Where(other => GearFacter.KindOf(other.From) is not null));
         var said = GearFacter.Shown(dump, own.Id, facts.Kind, places);
         for (int at = 0; at < said.Count; at++) fields.Add(Note(Bag, $"shown_{at}", said[at], warning: said[at].Contains("this one is not shown", StringComparison.Ordinal)));
@@ -206,11 +217,13 @@ public partial class ItemSettings
 
     // ---- its picture
 
-    void AddDrawn(List<InspectorField> fields, OwnItem own) => fields.Add(new InspectorField(Item, "draw", "Make a picture of it", "Godot draws the shape you gave it, as the game has its own in the bag, with the shadow under it. It is the file "
-        + $"{GearIcon.File} in the item's folder, and is the icon from then on. Press it again once the shape has changed.")
+    void AddDrawn(List<InspectorField> fields, OwnItem own) => fields.Add(new InspectorField(Item, "draw", "Make a picture of it", (GearFacter.KindOf(own.From) == GearKind.Tunic ? "Forge draws a tunic in the colour you gave it, with the shadow under it. It is the file "
+        : "Godot draws the shape you gave it, as the game has its own in the bag, with the shadow under it. It is the file ")
+        + $"{GearIcon.File} in the item's folder, and is the icon from then on. Press it again once the {(GearFacter.KindOf(own.From) == GearKind.Tunic ? "colour" : "shape")} has changed.")
     {
         Press = _ =>
         {
+            if (GearFacter.KindOf(own.From) == GearKind.Tunic) { DrawTunic(own); return; }
             if (GearShapes.Body(Project, own.Id) is not { } body)
                 throw new InvalidOperationException("It has no shape of its own yet, and a picture of the game's would be the game's art, which a mod must not hold. Make it a shape first, or give it a picture of yours.");
             if (!Thumbnails.CanDraw)

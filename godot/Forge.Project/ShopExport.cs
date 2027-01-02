@@ -18,6 +18,9 @@ public sealed record ShopOffer(string Id, string Base, string Donor, string Give
 {
     /// <summary>The model of a sword or a shield with a shape of the author's own (<see cref="GroundPickup.Shape"/>).</summary>
     public GearBody? Shape { get; init; }
+
+    /// <summary>The author's colours and pictures on a tunic of their own.</summary>
+    public GearCloth? Cloth { get; init; }
 }
 
 /// <summary>What changes of one of a shop's goods, once it is known what each thing for sale is called in the game.</summary>
@@ -196,7 +199,7 @@ public static class ShopExport
         else if (Existing(dump, item) is not null) return null;
         else if (item.StartsWith(':') || item.StartsWith("Shop_", StringComparison.Ordinal)) return $"there is nothing called {item} to sell";
         else if (OwnItemFacter.Read(dump, item).Problem is { } why) return $"{item} cannot be sold: {why}";
-        else if (GearFacter.KindOf(item) is not null) return $"{item} cannot be sold: no shop of the game sells it. Make an item of your own from it, and sell that";
+        else if (GearFacter.KindOf(item) is not null) return $"{item} cannot be sold: {(Goods(dump, item) is { } goods ? $"the game's shops sell it as {goods}. Choose that, or make" : "no shop of the game sells it. Make")} an item of your own from it, and sell that";
         return PriceOf(dump, projectDir, item, change, all) is null ? $"{item} has no price. Give it one here{(item.StartsWith(':') ? ", or in the item's own settings" : "")}" : null;
     }
 
@@ -221,6 +224,9 @@ public static class ShopExport
             ? offers.FirstOrDefault(offer => ActorLooks.Row(dump, "ActorInfo", offer)?.GetValueOrDefault("ActorName") as string == item) : null;
     }
 
+    /// <summary>The game's goods that put one of its tunics on him, or null.</summary>
+    static string? Goods(DumpFolder dump, string worn) => ShopFacter.Offers(dump).FirstOrDefault(offer => ActorLooks.Row(dump, "ActorInfo", offer)?.GetValueOrDefault("ActorName") as string == worn);
+
     static ShopOffer? Offer(DumpFolder dump, string projectDir, string modId, IReadOnlyDictionary<string, OwnItem> items, string item, ShopChange change, IEnumerable<ShopChange> all)
     {
         if (Problem(dump, projectDir, item, change, all) is not null) return null;
@@ -244,10 +250,15 @@ public static class ShopExport
         // (Link holds the goods up as he buys them. What turns a sword or a shield then, the weapon itself does not have)
         string key = item.TrimStart(':'), moves = GearFacter.KindOf(donor) is null ? donor : OwnGearExport.Moving(OwnItems.IdOf(item) is { } worn ? GearHeld.LookOf(dump, projectDir, items[worn]) : donor);
         if (GroundPickups.Pack(dump, moves) is not { } moving) (moves, moving) = (donor, pack);
+        // (a tunic on him bends with his body. One in a shop is another model, folded)
+        else if (GearFacter.KindOf(donor) == GearKind.Tunic) model = moves;
         return new ShopOffer(OwnItemDrops.CopyId(projectDir, "Offer", key), OwnItemDrops.CopyId(projectDir, "OfferBase", key), donor, gives, model,
             GroundPickups.Donor(dump, GroundPickups.Pack(dump, Template), moves, moving, GroundPickups.AnimationRef),
             PriceOf(dump, projectDir, item, change, all) ?? 0, sell, item.StartsWith(':'), name, description, message, change.Text ?? all.FirstOrDefault(other => other.Item == item && other.Text is not null)?.Text)
-        { Shape = OwnItems.IdOf(item) is { } shaped ? OwnGearExport.Body(dump, projectDir, items[shaped], "Shelf") : null };
+        {
+            Shape = OwnItems.IdOf(item) is { } shaped ? OwnGearExport.Body(dump, projectDir, items[shaped], "Shelf") : null,
+            Cloth = GearCloth.Of(dump, projectDir, OwnItems.IdOf(item) is { } sewn ? items[sewn] : null),
+        };
     }
 
     /// <summary>The content module's declarations, for <see cref="ModOverlay.AddContent"/>.</summary>
@@ -264,11 +275,13 @@ public static class ShopExport
             string sell = offer.SellPrice > 0 ? $", SellingPrice: {offer.SellPrice}" : "";
             // The goods' price is in a file their table names as "?....bgyml", which a component's path does not go through. A first
             // copy says that name as "Work/....gyml" and goes through it. The goods, a copy of that, name the file made there as the game does.
-            lines.Add($"shopActor({{\n  id: {Q(offer.Base)}, from: {Q(Template)},\n  components: {{ GameParameterTable: {{ {Q(Table)}: {Q(PriceFile(Template, "Work/", "gyml"))}, "
+            // (Longshot paints only the model a thing has already)
+            string shelf = offer.Cloth is null ? "" : $" model: shopModel({Q(offer.Model)}),", body = offer.Cloth is { } cloth ? $"skin: {cloth.Skin}" : $"model: {offer.Shape?.Model ?? $"shopModel({Q(offer.Model)})"}";
+            lines.Add($"shopActor({{\n  id: {Q(offer.Base)}, from: {Q(Template)},{shelf}\n  components: {{ GameParameterTable: {{ {Q(Table)}: {Q(PriceFile(Template, "Work/", "gyml"))}, "
                 + $"{Q(Table + "/BuyingPrice")}: {offer.Price} }} }},\n}});");
             string add = $"{{ ref: \"PouchContentRef\", from: {Q(offer.Donor)}, set: {{ PouchActor: {Q(OwnItemExport.Work(offer.Gives))} }} }}"
                 + (offer.Animation is { } moves ? $", {{ ref: \"{GroundPickups.AnimationRef}\", from: {Q(moves)} }}" : "");
-            lines.Add($"shopActor({{\n  id: {Q(offer.Id)}, from: {Q(first)}, model: {offer.Shape?.Model ?? $"shopModel({Q(offer.Model)})"},\n  add: [{add}],\n"
+            lines.Add($"shopActor({{\n  id: {Q(offer.Id)}, from: {Q(first)}, {body},\n  add: [{add}],\n"
                 // (the template's animations move bones of its own model)
                 + (offer.Animation is null ? $"  remove: [\"{GroundPickups.AnimationRef}\"],\n" : "")
                 + $"  components: {{ GameParameterTable: {{ {Q(Table)}: {Q(PriceFile(first, "?", "bgyml"))} }} }},\n"
@@ -346,7 +359,7 @@ sealed class ShopPart : IModPart
             return;
         }
         mod.Manifest = ModOverlay.AddContent(mod.Files, mod.Manifest,
-            ShopExport.Module(mod.Dump, GearBody.With(mod.Files, plan, plan.Offers.Select(offer => offer.Shape)), id, (bank, hash) => mod.Banks.TryGetValue(bank, out var changes) && changes.Removals.Contains(hash)));
+            ShopExport.Module(mod.Dump, GearCloth.With(mod.Files, GearBody.With(mod.Files, plan, plan.Offers.Select(offer => offer.Shape)), plan.Offers.Select(offer => offer.Cloth)), id, (bank, hash) => mod.Banks.TryGetValue(bank, out var changes) && changes.Removals.Contains(hash)));
         mod.Shops = plan;
         mod.Manifest = mod.Manifest with { ForgePermissions = [.. (mod.Manifest.ForgePermissions ?? []).Concat(plan.Own.Count > 0 ? OwnShops.Permissions : [ShopExport.Permission]).Distinct()] };
         if (plan.Own.Count > 0)

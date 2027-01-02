@@ -1,8 +1,10 @@
-# Your own swords and shields
+# Your own swords, shields and tunics
 
 A sword or a shield of your own, made from one of the game's: with another name, icon and price, harder or weaker, longer or shorter, with another look or a shape you made, for young Link, grown-up Link or both.
-It is [an item of your own](your-own-items.md) like any other, and that page has what all of them have.
+And a tunic for grown-up Link, in any colour, that keeps out the heat, lets him breathe under water, or does neither: [below](#tunics).
+Each is [an item of your own](your-own-items.md) like any other, and that page has what all of them have.
 This one has what Link wears beside that.
+The colour of the clothes he begins in, and of the game's own two tunics, is [Link's look](links-look.md).
 
 **What was seen in the game** (2026-12-31 and 2027-01-01, Longshot nightly-2083), with mods of Forge's:
 
@@ -16,14 +18,17 @@ This one has what Link wears beside that.
 - one worn by both Links in the squares of both, put on from either, and changed for the game's Master Sword and Hylian Shield and back;
 - a strength of 4, which took off four times as much as 1;
 - the reach: a blade of 3 m hit from 2.49 m away, one of 1.26 m from 1.67 m at most, and one like the Kokiri Sword from 1.46 m;
-- what he wears and has is kept by a save and a load, and as Longshot changes his age.
+- what he wears and has is kept by a save and a load, and as Longshot changes his age;
+- tunics made from the Goron and from the Zora Tunic, each with a colour and the picture that Forge draws of it: on grown-up Link and in the + menu, kept by a save, and taken off for his own clothes;
+- a tunic that keeps out the heat and lets him breathe under water, both in one;
+- a tunic shown before the game's in its square, and one made from the Goron Tunic in the Zora Tunic's.
 
-**Preview: not seen in the game yet:** one that Link gets in a conversation or in a shop, one on a shop's shelf, one made from Biggoron's Sword, and [what he wears after the game itself changes his age](#when-link-changes-his-age).
+**Preview: not seen in the game yet:** one that Link gets in a conversation or in a shop, one on a shop's shelf, one made from Biggoron's Sword, [what he wears after the game itself changes his age](#when-link-changes-his-age), and a [tunic](#tunics) that only dresses him, that a Like Like takes or leaves, that looks like the other one, that lies on the ground or that he holds up as he gets it.
 
 ## Making one
 
 - In FileSystem, right-click `res://`, `items/` or a folder of `mod/`, and choose **Create New > Item...**.
-  **Swords and shields, which Link wears** head the list.
+  **Swords, shields and tunics, which Link wears** head the list.
 - Or choose one in the **Game Library** and use **Make my own from this…**.
 
 What it is made from decides what it does in Link's hands.
@@ -37,12 +42,14 @@ The dialog and the Inspector say it, as the game's files have it:
 | Deku Shield | young Link | Of wood: fire burns it, and it is gone. A Like Like can take it. |
 | Hylian Shield | both | Too large for young Link, who has it on his back and crouches under it. A Like Like can take it. |
 | Mirror Shield | grown-up Link | It throws light back. Too large for young Link as well, where one made from it is for him. |
+| Goron Tunic | grown-up Link | It keeps out the heat. A Like Like can take it. |
+| Zora Tunic | grown-up Link | Link can breathe under water in it. A Like Like can take it. |
 
 **The story asks for the game's own by name.**
 One made from the Master Sword does nothing at its pedestal.
 The Kokiri at the forest's edge want the real Kokiri Sword and Deku Shield, whatever else Link wears.
 
-None can be made from the Giant's Knife, which breaks into a thing the game finds by name, from Dark Link's, or from clothes, boots and masks.
+None can be made from the Giant's Knife, which breaks into a thing the game finds by name, from Dark Link's, from the clothes Link begins in, which are no thing of their own in the game, or from boots and masks.
 
 ## Changing it
 
@@ -54,9 +61,10 @@ Each shows the game's value until you change it, can be undone, and has an arrow
 | **Item** | As for any item, and **Make a picture of it** |
 | **Sword** | What it does, **Strength**, **Reach** |
 | **Shield** | What it does, and **Fits young Link** for a large one that he wears |
-| **Link's bag** | **Worn by**, **Square**, **Price in a shop**, **Worth** |
+| **Tunic** | What it does, and three boxes for it: [below](#tunics) |
+| **Link's bag** | **Worn by**, **Square**, **Shown before the game's**, **Price in a shop**, **Worth** |
 | **Shape** | **Make a shape of its own** or **Open its shape**, **Choose a mesh file** |
-| **Look** | **Looks like** |
+| **Look** | **Looks like**, and **Colour** for a tunic |
 | **Pictures**, **Its sheath's pictures** | A PNG of yours for each colour picture of the game's model |
 
 A shield has no numbers: none was found in its files.
@@ -68,6 +76,8 @@ A shield has no numbers: none was found in its files.
 - **Worn by** is young Link, grown-up Link or both.
 - **Looks like** has the swords for a sword and the shields for a shield.
   A sword's sheath comes with the look.
+
+A tunic has no **Worn by** and no **Shape**.
 
 ### A shield too large for young Link
 
@@ -81,11 +91,11 @@ One made from the Deku Shield fits him as it is.
 
 ### Where he finds it
 
-A sword or a shield is on the **Equipment** page of the + menu, where Link puts it on.
+A sword, a shield or a tunic is on the **Equipment** page of the + menu, where Link puts it on.
 It is not on your mod's own page, and not in Quick Select.
 
-The page has three squares for swords and three for shields, and a mod cannot add one.
-A square shows the first thing in it that Link has and may wear at his age, and the game's come before yours.
+The page has three squares for swords, three for shields, one for each of the two tunics and one for his own clothes, and a mod cannot add one.
+A square shows the first thing in it that Link has and may wear at his age, and the game's come before yours until you [say otherwise](#before-or-after-the-games).
 
 - **Where the game has nothing**, which a new one begins with, is a square whose things of the game's are for the other Link.
   For young Link a sword is in the square of the Master Sword or of Biggoron's, for grown-up Link in that of the Kokiri Sword.
@@ -99,21 +109,68 @@ Two of yours take different ones where they can.
 Where they cannot, the first by its name is shown, and the other only once he does not have that one.
 The Inspector and the export say so.
 
+**A tunic has no free square**, as both are for grown-up Link, so it is in that of the tunic it is made from until you choose the other.
+
+#### Before or after the game's
+
+**Shown before the game's** is for anything that shares a square with a thing of the game's for the same Link.
+
+- **Not ticked**, as a new one begins: while Link has the game's too, its square shows that one, and he cannot put on yours.
+- **Ticked**: while he has yours, its square shows yours, and he cannot put on the game's.
+
+The Inspector says which of the two is not shown.
+What he wears already stays on him either way.
+
 How the game chooses what a square shows is in [what Link wears](../formats/items-and-shops.md#what-link-wears).
 
 ### When Link changes his age
 
-The game keeps what each of the two Links wore by its name, and puts it on him again as he comes back to that age.
+The game keeps which sword and which shield each of the two Links wore by its name, and puts it on him again as he comes back to that age.
 
 - **A sword** of yours is put on again like the game's.
 - **A shield** of yours is not: the game does that for its own three only, and has him wear none.
   It is still his, on the Equipment page.
 - **The first time** he grows up he has the Master Sword on, and the Hylian Shield if he has one.
 
+**A tunic** is not in that event: it exchanges the sword and the shield only, and no other event names the tunic he wears.
+No tunic has a shape for young Link, so what he has on as he comes back to his childhood in a tunic is the game's to say, with its own and with yours alike.
+With Longshot's change of age he was in his own clothes as a child, and in his tunic again once he was grown up (seen in the game).
+
 This is read from the game's own event for it, and was not seen yet.
 Longshot's own change of age, which its Debug tab and a mod's `player.setAge()` make, leaves on him what he wears, even what only the other Link can wear (seen in the game).
 
+## Tunics
+
+One made from the Goron Tunic or the Zora Tunic is for grown-up Link: the game has no model of a tunic for the young one.
+
+**What it does** is three boxes, and each begins as the tunic it is made from has it:
+
+- **Keeps out the heat**: no time runs out where it is too hot for him, as in the crater of Death Mountain.
+- **Lets him breathe under water**: no time runs out while he walks on the ground of a lake in the Iron Boots.
+- **A Like Like can take it**: it eats the tunic while it holds him, as it does the game's.
+
+With none of them it only dresses him.
+The game's tunics have room for two of these, so with all three ticked a Like Like leaves it to him, and the Inspector and the export say so.
+A mod can change what is in that list and not make it longer.
+
+**Its look** is one of these:
+
+- **Colour**: its cloth in a colour of yours, with the folds, the seams and the clasps of the game's.
+- **Pictures**: a PNG of yours for the cloth, the clasps or anything else of it.
+- **Looks like**: the other of the two tunics, in its own colours.
+  Your colour stays in the file, and is used again once you choose its own look.
+
+**Make a picture of it**, below **Icon**, draws a tunic in the colour you gave it, with the soft shadow under it, 341 x 341 as the game's are.
+The drawing is Forge's own and not the game's.
+It is for a tunic with a colour: choose the colour first, and press it again once that has changed.
+
+On the ground, on a shop's shelf and over Link's head as he gets it, it has your colour and your pictures too.
+
+There is no mesh of yours for a tunic: the game's is put over Link's body, and moves with his bones.
+
 ## A shape of your own
+
+For a sword or a shield.
 
 **Choose a mesh file** takes a `.glb`, `.gltf` or `.obj` as it is, for the sword or for its sheath.
 A file from outside your project is copied into `items/<id>/mesh/`.
@@ -187,6 +244,8 @@ A rule in Blocks gives him one without a window: use **show it** there.
 **In Blocks** yours are in the lists with the game's, marked *this mod's*: [give, take, show it, what he wears, what it was hit with](blocks-triggers-and-actions.md).
 **Put on** cannot put on yours: Longshot takes the game's names only.
 The card says so where you choose it.
+**Take off** his tunic takes off one of yours only while he has the Goron or the Zora Tunic too: Longshot takes off the game's own only, so that one is put on for a moment.
+Without them it stays on, and the log says so.
 
 ## In the mod
 
@@ -198,7 +257,7 @@ That, and one made from the Deku Shield, need a Longshot with `content.item.game
 
 ## Files and code
 
-`item.json` has these beside [the keys of any item](your-own-items.md#files-and-code):
+`item.json` has these beside [the keys of any item](your-own-items.md#files-and-code), here for a sword and for a tunic:
 
 ```json
 {
@@ -211,8 +270,21 @@ That, and one made from the Deku Shield, need a Longshot with `content.item.game
 }
 ```
 
+```json
+{
+  "from": "Armor_Adult_Goron",
+  "keepsOutHeat": true,
+  "breathesUnderWater": true,
+  "likeLikeTakesIt": false,
+  "square": "Armor_Adult_Zora",
+  "before": true,
+  "colours": { "Mt_Angin_Armor_Adult_Goron_Alb": "#c01818" }
+}
+```
+
 `wornBy` is `young`, `grownUp` or `both`, `fitsYoung` is `true` for a large shield that young Link holds on his arm, `square` is one of the game's whose square it shares, and `sheath` has the sheath's pictures as `look` has the sword's.
+`before` is `true` for one shown before the game's in its square, and `colours` has a tunic's colour by the name of its cloth's texture.
 `items/<id>/made/` has what was made of the scene: Forge writes it, and Godot does not look into it.
 
-Code: `Forge.Project/OwnGear.cs` (what the game's six are, and the squares), `GearEdits.cs` (the keys above), `GearShape.cs` (the files made of a scene), `GearAtlas.cs` (one mesh and one picture of several, and the icon), `OwnGearExport.cs`, `GearHeld.cs` (what Link holds up), `OwnItemCopies.cs` (whose each of those is, for Blocks), `GearBlocks.cs`; `Forge.Import/Scene/GlbMesh.cs`; add-on `ItemInspector.Gear.cs`, `GearShapes.cs` (the scene), `GearMeshes.cs` (what is read from it), `GearPortrait.cs` (the icon's picture), `OcarinaPlugin.Gear.cs`.
-Tests: `OwnGearTests.cs`, `GearAtlasTests.cs`, `GearBlocksTests.cs` and, with Godot, `GearEditorTests.cs`.
+Code: `Forge.Project/OwnGear.cs` (what the game's six are, and the squares), `GearEdits.cs` (the keys above), `GearShape.cs` (the files made of a scene), `GearAtlas.cs` (one mesh and one picture of several, and the icon), `OwnGearExport.cs`, `GearHeld.cs` (what Link holds up), `OwnItemCopies.cs` (whose each of those is, for Blocks), `GearBlocks.cs`, `GearTunic.cs` (what a tunic does, and its cloth), `TunicIcon.cs` (its picture), `ClothPicture.cs` (a colour as a picture of cloth); `Forge.Import/Scene/GlbMesh.cs`; add-on `ItemInspector.Gear.cs`, `ItemInspector.Tunic.cs`, `LinkGame.cs` (the rows of colours and pictures), `GearShapes.cs` (the scene), `GearMeshes.cs` (what is read from it), `GearPortrait.cs` (the icon's picture), `OcarinaPlugin.Gear.cs`.
+Tests: `OwnGearTests.cs`, `OwnTunicTests.cs`, `GearAtlasTests.cs`, `GearBlocksTests.cs` and, with Godot, `GearEditorTests.cs` and `LinkLookEditorTests.cs`.

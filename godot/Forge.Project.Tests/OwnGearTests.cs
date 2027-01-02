@@ -69,7 +69,8 @@ public sealed class OwnGearTests : IDisposable
     [Fact]
     public void TheGamesSixSayWhatOneMadeFromThemDoes()
     {
-        Assert.Equal(GearFacter.All, GearFacter.Donors(_dump));
+        // (the tunics are in another made-up game: OwnTunicTests)
+        Assert.Equal(GearFacter.All.Where(from => GearFacter.KindOf(from) != GearKind.Tunic), GearFacter.Donors(_dump));
         var (kokiri, master, big) = (GearFacter.Read(_dump, Kokiri)!, GearFacter.Read(_dump, Master)!, GearFacter.Read(_dump, Biggoron)!);
         Assert.Equal((1, 0.9, false, true, KokiriSheath), (kokiri.Strength, kokiri.Hit!.Reach, kokiri.Grown, kokiri.Young, kokiri.Sheath));
         Assert.Equal((2, 1.2, true, false, MasterSheath), (master.Strength, master.Hit!.Reach, master.Grown, master.Young, master.Sheath));

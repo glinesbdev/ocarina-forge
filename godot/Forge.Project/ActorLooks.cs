@@ -84,7 +84,7 @@ public static class ActorLooks
         string folder = Path.Combine(projectDir, Folder);
         if (!Directory.Exists(folder)) return [];
         return Directory.EnumerateFiles(folder, "*.json").Select(Path.GetFileNameWithoutExtension)
-            .OfType<string>().Where(ValidName).Order(StringComparer.Ordinal).ToList();
+            .OfType<string>().Where(name => ValidName(name) && name != LinkLooks.Name).Order(StringComparer.Ordinal).ToList();
     }
 
     /// <summary>The look of an actor, <see cref="ActorLook.None"/> when it has none. A file that cannot be read throws.</summary>
@@ -257,23 +257,23 @@ public static class ActorLooks
     /// does not count a bone the game already does without). Null when the actor's own model is not known, as Longshot
     /// then lets any model through. Kept for the session, as reading every animation of an actor takes a second or two.
     /// </summary>
-    public static (IReadOnlySet<string> Moved, IReadOnlySet<string> Named)? UsedBones(DumpFolder dump, string actor)
+    public static (IReadOnlySet<string> Moved, IReadOnlySet<string> Named)? UsedBones(DumpFolder dump, string actor, CancellationToken cancel = default)
     {
         lock (Used)
             if (Used.TryGetValue((dump.Root, actor), out var known)) return known;
-        var found = FindUsedBones(dump, actor);
+        var found = FindUsedBones(dump, actor, cancel);
         lock (Used) Used[(dump.Root, actor)] = found;
         return found;
     }
 
     static readonly Dictionary<(string Dump, string Actor), (IReadOnlySet<string> Moved, IReadOnlySet<string> Named)?> Used = [];
 
-    static (IReadOnlySet<string> Moved, IReadOnlySet<string> Named)? FindUsedBones(DumpFolder dump, string actor)
+    static (IReadOnlySet<string> Moved, IReadOnlySet<string> Named)? FindUsedBones(DumpFolder dump, string actor, CancellationToken cancel)
     {
         var notes = new List<string>();
         var own = ModelLocator.Find(dump, actor, notes);
         if (own is null || own.Model.Skeleton.Count == 0) return null;
-        new AnimationLocator(dump).Attach(actor, own, notes);
+        new AnimationLocator(dump).Attach(actor, own, notes, cancel);
         var has = own.Model.Skeleton.Select(bone => bone.Name).ToHashSet(StringComparer.Ordinal);
         var moved = own.Model.Clips.SelectMany(clip => clip.Bones).Select(track => track.Bone)
             .Where(has.Contains).ToHashSet(StringComparer.Ordinal);
@@ -520,7 +520,7 @@ public static class ActorLooks
     public static List<string> Fitting(DumpFolder dump, string actor, IEnumerable<string> candidates, Action<int>? progress = null,
         CancellationToken cancel = default)
     {
-        var used = UsedBones(dump, actor);
+        var used = UsedBones(dump, actor, cancel);
         var fits = new List<string>();
         int looked = 0;
         foreach (string candidate in candidates)
@@ -540,8 +540,9 @@ public static class ActorLooks
     /// The mod's pictures and each actor's change, for an export. A look that cannot be in the game is left out, or the
     /// part of it that cannot, with the reason as a warning.
     /// </summary>
+    /// <param name="taken">The actors whose look another file of the project's says (<see cref="LinkLooks"/>).</param>
     public static (List<(string Path, byte[] Data)> Files, List<ActorChange> Changes) Collect(DumpFolder dump, string projectDir,
-        List<string> warnings)
+        List<string> warnings, IReadOnlySet<string>? taken = null)
     {
         var files = new List<(string Path, byte[] Data)>();
         var changes = new List<ActorChange>();
@@ -551,6 +552,11 @@ public static class ActorLooks
         foreach (string actor in Actors(projectDir))
         {
             string shown = $"{Folder}/{actor}.json";
+            if (taken?.Contains(actor) == true)
+            {
+                warnings.Add($"{shown} is left out: {LinkLooks.Shown} says how {actor} looks.");
+                continue;
+            }
             ActorLook look;
             try { look = Read(projectDir, actor); }
             catch (InvalidDataException e)
@@ -621,11 +627,12 @@ public static class ActorLooks
     /// <param name="shownFolder">Their folder, to speak of it.</param>
     /// <param name="id">Whose they are in the mod's folder of pictures.</param>
     /// <param name="fromGame">Gets those that began as the game's.</param>
+    /// <param name="names">The textures there are, where they are not those of <paramref name="actor"/>'s model alone.</param>
     internal static List<(string Texture, string File)> Pictures(DumpFolder dump, string actor, ActorLook look, string folder, string shown,
-        string shownFolder, string id, List<(string Path, byte[] Data)> files, List<string> fromGame, List<string> warnings)
+        string shownFolder, string id, List<(string Path, byte[] Data)> files, List<string> fromGame, List<string> warnings,
+        IReadOnlySet<string>? names = null)
     {
-        var own = ModelLocator.Find(dump, actor, []);
-        var names = own is null ? null : Textures(own.Model).ToHashSet(StringComparer.Ordinal);
+        names ??= Resolved(dump, actor)?.Textures.ToHashSet(StringComparer.Ordinal);
         var skin = new List<(string Texture, string File)>();
         foreach (var (texture, name) in look.Skin.OrderBy(pair => pair.Key, StringComparer.Ordinal))
         {

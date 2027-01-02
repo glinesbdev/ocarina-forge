@@ -127,13 +127,15 @@ public static class ActorFamily
     /// <param name="mod">The mod's files, the pictures and clips the changes name among them: those shipped another way
     /// are taken out and the files that take their place put in.</param>
     /// <param name="seed">The mod's id: the names of its textures are made of it.</param>
+    /// <param name="alone">Actors that are left to <c>changeActor</c> though others are made from one of them, since every one of those is
+    /// changed too: Link's figures (<see cref="LinkLooks"/>), which were seen in the game that way. Not one that gets clips as well.</param>
     public static (List<ActorChange> Changes, List<(string Path, byte[] Data)> Files) Settle(DumpFolder dump, IEnumerable<ActorChange> changes,
-        List<string> warnings, List<(string Path, byte[] Data)>? mod = null, string seed = "")
+        List<string> warnings, List<(string Path, byte[] Data)>? mod = null, string seed = "", IReadOnlySet<string>? alone = null)
     {
         var all = ActorChanges.Merged(changes).Values.ToList();
         if (all.Count == 0) return ([], []);
         mod ??= [];
-        return Settled(dump, Spread(dump, all, warnings, mod, seed), warnings, mod);
+        return Settled(dump, Spread(dump, all, warnings, mod, seed, alone), warnings, mod);
     }
 
     /// <summary>
@@ -141,12 +143,13 @@ public static class ActorFamily
     /// pictures, clips and component changes as components changed in copies, and its rows with them. What cannot be put
     /// so stays as it was.
     /// </summary>
-    static List<ActorChange> Spread(DumpFolder dump, List<ActorChange> all, List<string> warnings, List<(string Path, byte[] Data)> mod, string seed)
+    static List<ActorChange> Spread(DumpFolder dump, List<ActorChange> all, List<string> warnings, List<(string Path, byte[] Data)> mod, string seed, IReadOnlySet<string>? alone)
     {
         var index = Look(dump);
         // (a component file of the actor's own name is changed where it is, and other packs may have it though not the actor's)
         bool Elsewhere(ActorChange change)
         {
+            if (alone?.Contains(change.Actor) == true && !Moves(change)) return false;
             if (index.Holders.ContainsKey(change.Actor)) return true;
             if (!dump.Exists($"Pack/Actor/{change.Actor}.pack.zs")) return false;
             var changed = (change.Components?.Keys ?? []).ToHashSet(StringComparer.Ordinal);

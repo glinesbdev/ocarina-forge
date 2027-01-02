@@ -297,11 +297,14 @@ static class GoldenExportFixture
     /// The synthetic tree as a character's model: with its file's name in it, a texture whose name is as long as the
     /// game's are, and a skeleton, each bone under the one before it and a metre up.
     /// </summary>
-    static byte[] Rigged(string actor, params string[] bones)
+    static byte[] Rigged(string actor, params string[] bones) => Rigged(actor, [Skin], bones);
+
+    /// <param name="textures">The names of its colours and, where a second is given, of what it has for its bumps.</param>
+    internal static byte[] Rigged(string actor, string[] textures, string[] bones)
     {
         byte[] tree = SyntheticDump.TreeBytes();
         var file = tree.Concat(new byte[(16 - tree.Length % 16) % 16]).ToList();
-        int model = tree.AsSpan().IndexOf("FMDL"u8), texture = tree.AsSpan().IndexOf("Bark_Alb"u8) - 2;
+        int model = tree.AsSpan().IndexOf("FMDL"u8), texture = tree.AsSpan().IndexOf("Bark_Alb"u8) - 2, bumps = tree.AsSpan().IndexOf("Bark_Nrm"u8) - 2;
         int skeleton = file.Count, names = skeleton + 0x48, list = names + 8 + 16 * (bones.Length + 1);
         const int size = 88;
         file.AddRange(new byte[list + size * bones.Length - skeleton]);
@@ -312,7 +315,7 @@ static class GoldenExportFixture
             file.AddRange(Encoding.ASCII.GetBytes(text + (text.Length % 2 == 0 ? "\0\0" : "\0")));
             return at;
         }
-        int own = Text($"{actor}.{actor}"), skin = Text(Skin);
+        int own = Text($"{actor}.{actor}"), skin = Text(textures[0]), other = textures.Length > 1 ? Text(textures[1]) : bumps;
         int[] texts = [.. bones.Select(Text)];
         var data = file.ToArray();
         void U64(int at, int value) => BinaryPrimitives.WriteUInt64LittleEndian(data.AsSpan(at), (ulong)value);
@@ -320,6 +323,7 @@ static class GoldenExportFixture
         U64(0x20, own);
         for (int at = 0x28; at + 8 <= tree.Length; at += 4)
             if (BinaryPrimitives.ReadUInt64LittleEndian(data.AsSpan(at)) == (ulong)texture) U64(at, skin);
+            else if (other != bumps && BinaryPrimitives.ReadUInt64LittleEndian(data.AsSpan(at)) == (ulong)bumps) U64(at, other);
         U64(model + 24, skeleton);
         "FSKL"u8.CopyTo(data.AsSpan(skeleton));
         U64(skeleton + 8, names);

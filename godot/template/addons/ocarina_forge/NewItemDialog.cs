@@ -66,7 +66,7 @@ internal partial class NewItemDialog : ConfirmationDialog
         string[] words = _search.Text.Split(' ', StringSplitOptions.RemoveEmptyEntries);
         // What Link wears is told apart from what he uses, where there is any.
         var worn = Group(GearFacter.Donors(_dump));
-        if (worn.Count > 0) Head("Swords and shields, which Link wears");
+        if (worn.Count > 0) Head("Swords, shields and tunics, which Link wears");
         Put(worn);
         var used = Group(OwnItemFacter.Donors(_dump));
         if (worn.Count > 0 && used.Count > 0) Head("Items he uses or has");
@@ -105,7 +105,8 @@ internal partial class NewItemDialog : ConfirmationDialog
         if (_dump is not null && _from is not null && OwnItemFacter.Read(_dump, _from) is { Problem: null } facts)
         {
             if (GearFacter.Read(_dump, _from) is { } gear)
-                (unused, square) = ($"{gear.Does} {gear.Story}", "Link puts it on on the Equipment page of the + menu, in a square where the game has nothing for him.");
+                (unused, square) = ($"{gear.Does} {gear.Story}", gear.Kind == GearKind.Tunic ? $"Link puts it on on the Equipment page of the + menu, in the square of the {(OwnItemFacter.NameOf(_dump, _from) is { Length: > 0 } name ? name : _from)}. You can choose the other tunic's square."
+                    : "Link puts it on on the Equipment page of the + menu, in a square where the game has nothing for him.");
             else
             {
                 unused = OwnItemUse.For(_dump, _from) switch

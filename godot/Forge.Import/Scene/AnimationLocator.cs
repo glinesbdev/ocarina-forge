@@ -7,7 +7,7 @@ public sealed class AnimationLocator(DumpFolder dump)
 
     public void ClearDecoded() => _clipsByFile.Clear();
 
-    public void Attach(string actor, ResolvedModel resolved, List<string> notes)
+    public void Attach(string actor, ResolvedModel resolved, List<string> notes, CancellationToken cancel = default)
     {
         var model = resolved.Model;
         if (model.Skeleton.Count == 0) return;
@@ -37,7 +37,7 @@ public sealed class AnimationLocator(DumpFolder dump)
             if (!dump.Exists(path)) continue;
             if (!_clipsByFile.TryGetValue(path, out var external))
             {
-                try { external = FskaReader.ReadFile(dump.Read(path)); }
+                try { external = FskaReader.ReadFile(dump.Read(path), _ => { cancel.ThrowIfCancellationRequested(); return true; }); }
                 catch (ImportException exc)
                 {
                     notes.Add($"{path}: {exc.Message}");

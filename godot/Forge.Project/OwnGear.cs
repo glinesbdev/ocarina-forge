@@ -2,8 +2,8 @@ using OcarinaForge.Import;
 
 namespace OcarinaForge.Project;
 
-/// <summary>What of Link's a thing in his hands is.</summary>
-public enum GearKind { Sword, Shield }
+/// <summary>What of Link's a thing he wears is.</summary>
+public enum GearKind { Sword, Shield, Tunic }
 
 /// <summary>Where a sword hits, as its file has it: a capsule from Link's hand along the blade.</summary>
 /// <param name="Path">The path of its numbers in the sword's <c>Physics</c>.</param>
@@ -16,7 +16,7 @@ public sealed record GearHit(string Path, double From, double To, double Radius,
     public double Reach => Math.Round(To + Radius, 3);
 }
 
-/// <summary>What one of the game's swords or shields is, which one made from it takes over. Read from the dump.</summary>
+/// <summary>What one of the game's swords, shields or tunics is, which one made from it takes over. Read from the dump.</summary>
 /// <param name="Strength">How much a sword takes off: the game's are 1, 2 and 4. 0 for a shield.</param>
 /// <param name="Hit">Where a sword hits, or null for a shield, and for one whose file says it in another way.</param>
 /// <param name="Sheath">The actor of a sword's sheath, or empty.</param>
@@ -29,7 +29,14 @@ public sealed record GearHit(string Path, double From, double To, double Radius,
 /// <param name="Hangs">Where the sword says its sheath hangs, by the paths in its <c>WeaponRef</c>. Empty where the sheath says so itself.</param>
 /// <param name="Large">What makes a shield too large for young Link, or null for one he holds on his arm, and for a sword.</param>
 public sealed record GearFacts(string From, GearKind Kind, int Strength, GearHit? Hit, string Sheath, bool Grown, bool Young, string Does, string Story,
-    bool Worn, bool Table, IReadOnlyDictionary<string, double> Hangs, GearLarge? Large = null);
+    bool Worn, bool Table, IReadOnlyDictionary<string, double> Hangs, GearLarge? Large = null)
+{
+    /// <summary>What a tunic does, by <see cref="TunicEffect.Key"/>.</summary>
+    public IReadOnlyList<string> Effects { get; init; } = [];
+
+    /// <summary>How many things its file has room for that it does.</summary>
+    public int Places { get; init; }
+}
 
 /// <summary>The mark of a shield that young Link has on his back and crouches under: one of the kinds its files say it is of.</summary>
 /// <param name="Path">Where the mark is in the shield's <c>ShieldRef</c>.</param>
@@ -51,29 +58,33 @@ public sealed record GearLarge(string Path, uint Other, string Kinds)
     }
 }
 
-/// <summary>One square of the + menu's Equipment page for swords or shields.</summary>
+/// <summary>One square of the + menu's Equipment page for swords, shields or tunics.</summary>
 /// <param name="At">Its number in the game's list.</param>
 /// <param name="Actors">The game's things in it, in the order it looks for them: it shows the first that Link has and that his age may use.</param>
 public sealed record GearSquare(int At, GearKind Kind, IReadOnlyList<string> Actors, bool Grown, bool Young);
 
 /// <summary>One entry a mod puts in a square: who is shown it there.</summary>
-public sealed record GearPlace(int At, bool Grown, bool Young);
+public sealed record GearPlace(int At, bool Grown, bool Young)
+{
+    /// <summary>It comes before the game's in the square.</summary>
+    public bool Before { get; init; }
+}
 
-/// <summary>Reads what the game's swords and shields are (<see cref="GearFacts"/>), and finds the squares for the author's own.</summary>
+/// <summary>Reads what the game's swords, shields and tunics are (<see cref="GearFacts"/>), and finds the squares for the author's own.</summary>
 public static class GearFacter
 {
     /// <summary>The list of <see cref="OwnItemFacter.Squares"/> with what Link wears.</summary>
     public const string Page = "EquipmentArray";
 
     /// <summary>
-    /// The swords and shields one can be made from. The Giant's Knife breaks, which the game does by its name, and Dark Link's are
-    /// nobody's to wear.
+    /// The swords, shields and tunics one can be made from. The Giant's Knife breaks, which the game does by its name, and Dark Link's are
+    /// nobody's to wear. What he wears without a tunic is no thing with a look of its own.
     /// </summary>
     public static readonly IReadOnlyList<string> All =
-        ["Weapon_Sword_Kokiri", "Weapon_Sword_Master", "Weapon_Sword_Biggoron", "Weapon_Shield_Deku", "Weapon_Shield_Hylian", "Weapon_Shield_Mirror"];
+        ["Weapon_Sword_Kokiri", "Weapon_Sword_Master", "Weapon_Sword_Biggoron", "Weapon_Shield_Deku", "Weapon_Shield_Hylian", "Weapon_Shield_Mirror", GearTunic.Goron, GearTunic.Zora];
 
     /// <summary>Those one was seen made from in the game.</summary>
-    internal static readonly HashSet<string> SeenCopied = ["Weapon_Sword_Kokiri", "Weapon_Sword_Master", "Weapon_Shield_Deku", "Weapon_Shield_Hylian", "Weapon_Shield_Mirror"];
+    internal static readonly HashSet<string> SeenCopied = ["Weapon_Sword_Kokiri", "Weapon_Sword_Master", "Weapon_Shield_Deku", "Weapon_Shield_Hylian", "Weapon_Shield_Mirror", GearTunic.Goron, GearTunic.Zora];
 
     /// <summary>The sword that is in one piece: a sheath of the author's own is made from its one, which was seen in the game, and a shape on the ground from its model.</summary>
     public const string PlainSword = "Weapon_Sword_Kokiri";
@@ -81,11 +92,14 @@ public static class GearFacter
     static readonly Dictionary<(string Dump, string Item), GearFacts?> Known = [];
     static readonly Dictionary<string, IReadOnlyList<GearSquare>> KnownSquares = [];
 
-    /// <summary>What kind a thing of the game's is by its name, or null for one that is no sword and no shield of Link's.</summary>
+    /// <summary>What kind a thing of the game's is by its name, or null for one that is none of <see cref="All"/>.</summary>
     public static GearKind? KindOf(string item) => !All.Contains(item) ? null
-        : item.StartsWith("Weapon_Sword_", StringComparison.Ordinal) ? GearKind.Sword : GearKind.Shield;
+        : item.StartsWith("Weapon_Sword_", StringComparison.Ordinal) ? GearKind.Sword : item.StartsWith("Armor_", StringComparison.Ordinal) ? GearKind.Tunic : GearKind.Shield;
 
-    /// <summary>The swords and shields of this game that one can be made from.</summary>
+    /// <summary>What a kind is called in a sentence.</summary>
+    public static string Word(GearKind kind) => kind switch { GearKind.Sword => "sword", GearKind.Shield => "shield", _ => "tunic" };
+
+    /// <summary>The swords, shields and tunics of this game that one can be made from.</summary>
     public static IReadOnlyList<string> Donors(DumpFolder dump) => [.. All.Where(item => Read(dump, item) is not null)];
 
     /// <summary>The facts of one of the game's, or null for one of no use here.</summary>
@@ -119,10 +133,11 @@ public static class GearFacter
                     foreach (var (axis, value) in offset) hangs[$"{key}/{axis}"] = Number(value);
         var numbers = Part("GameParameterTableRef")?.GetValueOrDefault("Components") as Dictionary<string, object?> ?? [];
         string name = OwnItemFacter.NameOf(dump, from) is { Length: > 0 } read ? read : from;
+        var (effects, places) = kind == GearKind.Tunic ? GearTunic.Read(Part("ArmorRef")) : ([], 0);
         return new GearFacts(from, kind, kind == GearKind.Sword ? OwnItemFacter.Whole(weapon.GetValueOrDefault("BaseAttack")) : 0,
             kind == GearKind.Sword ? Hit(files, dump, Part("PhysicsRef"), Number(weapon.GetValueOrDefault("Range"))) : null, sheath, own.Grown, own.Young,
-            Does(kind, row, components, numbers), Story(from, name), row.ContainsKey("ChildEquipment") || row.ContainsKey("AdultEquipment"),
-            numbers.ContainsKey("PlayerEquipmentActor"), hangs, kind == GearKind.Shield ? GearLarge.Of(Part("ShieldRef"), row.GetValueOrDefault("WeaponSubType") as string ?? "") : null);
+            kind == GearKind.Tunic ? GearTunic.Does(effects) : Does(kind, row, components, numbers), Story(from, name), row.ContainsKey("ChildEquipment") || row.ContainsKey("AdultEquipment"),
+            numbers.ContainsKey("PlayerEquipmentActor"), hangs, kind == GearKind.Shield ? GearLarge.Of(Part("ShieldRef"), row.GetValueOrDefault("WeaponSubType") as string ?? "") : null) { Effects = effects, Places = places };
     }
 
     /// <summary>What the files say that it does in his hands.</summary>
@@ -174,7 +189,7 @@ public static class GearFacter
         return values.ToDictionary(value => $"{hit.Path}/{value.Path}", value => (object)Math.Round(value.Value, 4), StringComparer.Ordinal);
     }
 
-    /// <summary>The squares of the Equipment page that hold swords or shields, in the game's order.</summary>
+    /// <summary>The squares of the Equipment page that hold swords, shields or the two tunics, in the game's order.</summary>
     public static IReadOnlyList<GearSquare> Squares(DumpFolder dump)
     {
         lock (KnownSquares)
@@ -182,16 +197,19 @@ public static class GearFacter
         IReadOnlyList<GearSquare> squares = [.. OwnItemFacter.Lists(dump).Where(entry => entry.List == Page).GroupBy(entry => entry.Square.Place)
             .Select(square => (At: int.Parse(square.Key[(square.Key.LastIndexOf('/') + 1)..], System.Globalization.CultureInfo.InvariantCulture), Entries: square.ToList()))
             .Select(square => (square.At, square.Entries, First: square.Entries[0].Actor))
-            .Where(square => square.First.StartsWith("Weapon_Sword", StringComparison.Ordinal) || square.First.StartsWith("Weapon_Shield", StringComparison.Ordinal))
-            .Select(square => new GearSquare(square.At, square.First.StartsWith("Weapon_Sword", StringComparison.Ordinal) ? GearKind.Sword : GearKind.Shield,
+            .Select(square => (square.At, square.Entries, Kind: square.First.StartsWith("Weapon_Sword", StringComparison.Ordinal) ? GearKind.Sword
+                : square.First.StartsWith("Weapon_Shield", StringComparison.Ordinal) ? GearKind.Shield : square.First is GearTunic.Goron or GearTunic.Zora ? GearKind.Tunic : (GearKind?)null))
+            .Where(square => square.Kind is not null)
+            .Select(square => new GearSquare(square.At, square.Kind!.Value,
                 [.. square.Entries.Select(entry => entry.Actor)], square.Entries.Any(entry => entry.Square.Grown), square.Entries.Any(entry => entry.Square.Young))).OrderBy(square => square.At)];
         lock (KnownSquares) KnownSquares[dump.Root] = squares;
         return squares;
     }
 
     /// <summary>
-    /// The squares the project's swords and shields get. One with no square chosen has, for each Link that wears it, one where the
-    /// game has nothing for him, and the next such when another of the author's is there already.
+    /// The squares the project's swords, shields and tunics get. One with no square chosen has, for each Link that wears it, one where the
+    /// game has nothing for him, and the next such when another of the author's is there already. For a tunic there is no such square: it
+    /// has that of the one it is made from.
     /// </summary>
     public static Dictionary<string, IReadOnlyList<GearPlace>> Places(DumpFolder dump, string projectDir, IEnumerable<OwnItem> items)
     {
@@ -204,7 +222,7 @@ public static class GearFacter
         {
             var (grown, young) = edits.Ages(facts);
             var mine = new List<GearPlace>();
-            if (Chosen(facts, edits) is { } chosen) mine.Add(new GearPlace(chosen.At, grown, young));
+            if (Chosen(facts, edits) is { } chosen) mine.Add(Placed(chosen, edits, grown, young));
             else
                 foreach (bool old in new[] { false, true })
                     if (old ? grown : young)
@@ -213,12 +231,16 @@ public static class GearFacter
                         var free = squares.Where(square => square.Kind == facts.Kind && !(old ? square.Grown : square.Young)).OrderBy(square => square.Actors.Count).ThenBy(square => square.At).ToList();
                         var at = free.FirstOrDefault(square => !taken.Any(place => place.At == square.At && (old ? place.Grown : place.Young))) ?? free.FirstOrDefault()
                             ?? squares.First(square => square.Actors.Contains(facts.From));
-                        mine.Add(new GearPlace(at.At, old, !old));
+                        mine.Add(Placed(at, edits, old, !old));
                     }
             taken.AddRange(mine);
             places[id] = mine;
         }
         return places;
+
+        // (before nothing of the game's for him, it is as any other there)
+        static GearPlace Placed(GearSquare square, GearEdits edits, bool grown, bool young) =>
+            new(square.At, grown, young) { Before = edits.Before && (grown && square.Grown || young && square.Young) };
 
         GearSquare? Chosen(GearFacts facts, GearEdits edits) => edits.Square.Length == 0 ? null : squares.FirstOrDefault(square => square.Kind == facts.Kind && square.Actors.Contains(edits.Square));
     }
@@ -230,7 +252,14 @@ public static class GearFacter
         : places.Select(place => new GearPlace(place.At, !place.Grown, !place.Young))
             .Where(spare => !places.Any(place => place.At == spare.At && (spare.Grown && place.Grown || spare.Young && place.Young)));
 
-    /// <summary>What to say of where a sword or a shield of the author's own is on the Equipment page, and when it is not seen there.</summary>
+    /// <summary>What ends a line of <see cref="Shown"/> about one of the game's that the author's takes the place of.</summary>
+    internal const string Hidden = "not shown there";
+
+    /// <summary>Some of the author's own in the order they are in one square: those before the game's, and those after it, each by their ids.</summary>
+    static IEnumerable<string> Ordered(IReadOnlyDictionary<string, IReadOnlyList<GearPlace>> all, IEnumerable<string> ids, int at) =>
+        ids.OrderBy(id => !all[id].Any(place => place.At == at && place.Before)).ThenBy(id => id, StringComparer.Ordinal);
+
+    /// <summary>What to say of where a sword, a shield or a tunic of the author's own is on the Equipment page, and when it is not seen there.</summary>
     /// <param name="all">The squares of all of them (<see cref="Places"/>).</param>
     public static List<string> Shown(DumpFolder dump, string id, GearKind kind, IReadOnlyDictionary<string, IReadOnlyList<GearPlace>> all)
     {
@@ -243,9 +272,10 @@ public static class GearFacter
             // (the first of a square's things that he has and may use is the one it shows)
             var before = OwnItemFacter.Lists(dump).Where(entry => entry.Square.Place == $"{Page}/{place.At}" && (place.Grown && entry.Square.Grown || place.Young && entry.Square.Young)).Select(entry => Name(entry.Actor)).ToList();
             said.Add(before.Count == 0 ? $"{who} has it in {where}, where the game has nothing for him."
+                : place.Before ? $"{who} has it in {where}, before the game's: while he has this one, the {string.Join(" or the ", before)} is {Hidden}."
                 : $"{who} has it in {where}, which shows the first thing in it that he has: with the {string.Join(" or the ", before)}, this one is not shown.");
             // (in the order the export writes them)
-            var first = all.Where(other => string.CompareOrdinal(other.Key, id) < 0 && other.Value.Any(there => there.At == place.At && (there.Grown && place.Grown || there.Young && place.Young))).Select(other => other.Key).Order(StringComparer.Ordinal).ToList();
+            var first = Ordered(all, all.Where(other => other.Value.Any(there => there.At == place.At && (there.Grown && place.Grown || there.Young && place.Young))).Select(other => other.Key), place.At).TakeWhile(other => other != id).ToList();
             if (first.Count > 0) said.Add($"Your {string.Join(" and your ", first)} {(first.Count == 1 ? "is" : "are")} in that square before it: while he has {(first.Count == 1 ? "that one" : "one of them")}, this one is not shown{(mine.Count > 1 ? " there" : "")}.");
         }
         // (else the game has it there in grey)
@@ -260,7 +290,7 @@ public static class GearFacter
     {
         foreach (bool old in new[] { false, true })
             foreach (var square in Squares(dump))
-                if (all.Where(own => own.Value.Any(place => place.At == square.At && (old ? place.Grown : place.Young))).Select(own => own.Key).Order(StringComparer.Ordinal).ToList() is { Count: > 1 } ids)
+                if (all.Where(own => own.Value.Any(place => place.At == square.At && (old ? place.Grown : place.Young))).Select(own => own.Key).ToList() is { Count: > 1 } there && Ordered(all, there, square.At).ToList() is var ids)
                 {
                     var spare = ids.Skip(1).Where(id => Spare(all[id]).Any()).ToList();
                     yield return $"{string.Join(", ", ids)} are in one square of the Equipment page for {(old ? "grown-up" : "young")} Link, as there is no other free one or as you chose it. It shows the first of them that he has, in this order, and he cannot put on the others while he has that one: take it from him as he gets another."

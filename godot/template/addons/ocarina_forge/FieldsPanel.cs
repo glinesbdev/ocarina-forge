@@ -126,7 +126,7 @@ internal abstract partial class FieldsPanel : VBoxContainer, ISerializationListe
 
     /// <summary>What decides which controls there are. The values are read by the controls.</summary>
     string Shape() => string.Join('\n', Settings.Fields.Select(field =>
-        $"{field.Path}|{field.Type}|{field.HintText}|{field.Note}|{(field.Press is null ? "" : field.Label + field.Icon)}|{string.Join(',', field.Choices?.SelectMany(group => group.Values) ?? [])}"));
+        $"{field.Path}|{field.Type}|{field.HintText}|{field.Note}|{field.Beside is null}|{(field.Press is null ? "" : field.Label + field.Icon)}|{string.Join(',', field.Choices?.SelectMany(group => group.Values) ?? [])}"));
 
     void Build()
     {
@@ -139,7 +139,7 @@ internal abstract partial class FieldsPanel : VBoxContainer, ISerializationListe
             var rows = new VBoxContainer();
             fold.AddChild(rows);
             AddChild(fold);
-            foreach (var field in section) rows.AddChild(Line(field, field.Note.Length > 0 ? Note(field) : field.Press is not null ? new FieldButton(Settings, field) : Editor(field)));
+            foreach (var field in section) rows.AddChild(Line(field, field.Note.Length > 0 ? Note(field) : field.Show is not null ? field.Show() : field.Press is not null ? new FieldButton(Settings, field) : Editor(field)));
         }
         if (IsNodeReady()) _editors.ForEach(Update);
     }

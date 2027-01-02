@@ -97,6 +97,11 @@ public sealed record ModFileSummary(IReadOnlyList<string> Lines, IReadOnlyList<s
                 lines.Add(OwnLightUsers.Maps(projectDir, file.Name) is { Count: > 0 } lit ? $"It is the light of {string.Join(", ", lit)}."
                     : "No map has it yet: open one, select its first node, and choose it at Looks like.");
                 break;
+            case ModFileKind.LinkLook:
+                var link = LinkLooks.Read(projectDir, problems);
+                lines.Add(link.Values.All(part => part.IsEmpty) ? "How Link looks: as in the game." : "How Link looks: " + string.Join(", ", LinkLooks.Parts
+                    .Where(part => link.TryGetValue(part.Key, out var said) && !said.IsEmpty).Select(part => part.Label)) + " not as in the game.");
+                break;
             case ModFileKind.Shop:
                 var (map, list) = Shops.Split(file.Name);
                 string changed = Count(Shops.Read(projectDir, file.Name, problems).Count, "of its goods", "of its goods");

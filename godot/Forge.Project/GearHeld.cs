@@ -4,7 +4,7 @@ using static OcarinaForge.Project.OwnItemExport;
 namespace OcarinaForge.Project;
 
 /// <summary>
-/// What Link holds up as he gets a sword or a shield of the author's own, out of a chest or from somebody. The game has a thing of its
+/// What Link holds up as he gets a sword, a shield or a tunic of the author's own, out of a chest or from somebody. The game has a thing of its
 /// own for that, which turns and gives him the real one: a weapon held up by itself stands still, its tip to the player. So where one is
 /// handed over, the mod names a copy of the game's such thing, with the look of the author's, that gives the author's.
 /// </summary>
@@ -28,14 +28,14 @@ public static class GearHeld
     internal static string LookOf(DumpFolder dump, string projectDir, OwnItem own)
     {
         if (GearFacter.KindOf(own.From) is not { } kind) return own.From;
-        if (GearShape.Mesh(projectDir, own.Id, kind == GearKind.Sword ? GearShape.Sword : GearShape.Shield) is not null)
+        if (kind != GearKind.Tunic && GearShape.Mesh(projectDir, own.Id, kind == GearKind.Sword ? GearShape.Sword : GearShape.Shield) is not null)
             return kind == GearKind.Sword ? GearFacter.PlainSword : OwnGearExport.ShieldModel(dump, own.From);
         return OwnItemEdits.Read(projectDir, own.Id).Look.Model is { } other && GearFacter.KindOf(other) == kind && ActorLooks.Fit(dump, own.From, other).Fits ? other : own.From;
     }
 
     internal static string CopyId(string projectDir, string id) => OwnItemDrops.CopyId(projectDir, "Held", id);
 
-    /// <summary>The name in the game of what is held up for one, or null for what is no sword or shield, and where the game has no such thing.</summary>
+    /// <summary>The name in the game of what is held up for one, or null for what is no sword, shield or tunic, and where the game has no such thing.</summary>
     public static string? Name(DumpFolder dump, string projectDir, string modId, OwnItem own) =>
         GearFacter.Read(dump, own.From) is not null && Like(LookOf(dump, projectDir, own)) is var like && GroundPickups.Pack(dump, like) is not null
             ? OwnFolders.GameName(modId, like, CopyId(projectDir, own.Id)) : null;
@@ -52,8 +52,9 @@ public static class GearHeld
 
     /// <summary>Those things in the content module, or nothing.</summary>
     /// <param name="files">Gets their meshes and pictures, where the mod does not have them yet.</param>
-    public static string Module(DumpFolder dump, string projectDir, string modId, IEnumerable<OwnItem> gear, List<(string Path, byte[] Data)> files)
+    public static string Module(DumpFolder dump, string projectDir, string modId, IEnumerable<OwnItem> held, List<(string Path, byte[] Data)> files)
     {
+        var gear = held.ToList();
         var lines = new List<string>();
         foreach (var own in gear.OrderBy(own => own.Id, StringComparer.Ordinal))
         {
@@ -66,6 +67,10 @@ public static class GearHeld
             {
                 GearBody.With(files, 0, [shape]);
                 body = $", model: {shape.Model}";
+            }
+            else if (GearFacter.KindOf(own.From) == GearKind.Tunic)
+            {
+                if (GearTunic.SkinOff(dump, projectDir, own, files) is { } cloth) body = $", skin: {cloth}";
             }
             else if (look == own.From && Pictures(own) is { Count: > 0 } skin)
             {
@@ -81,14 +86,15 @@ public static class GearHeld
             else if (other) body = $", model: heldGearModelOf({Quote(look)})";
 
             // The game's say what they give in up to three places, and name the weapon itself in each. Its name and its text are the weapon's too.
+            bool tunic = GearFacter.KindOf(own.From) == GearKind.Tunic;
             string weapon = Quote(Work(gives)), card = OwnItemFacter.Explains(dump, like) ? $", {OwnItemFacter.Card}: false" : "";
             lines.Add($"heldGear({{ id: {Quote(id)}, from: {Quote(from)}{body}, components: {{ PouchContent: {{ PouchActor: {weapon}{card} }} }}, rows: {{ ActorInfo: {{ ActorName: {Quote(gives)} }} }}, "
-                + $"pouch: {{ ChildEquipment: {weapon}, AdultEquipment: {weapon} }}, gameParams: {{ PlayerEquipmentActor: {{ set: {{ Child: {weapon}, Adult: {weapon} }} }} }} }});");
+                + $"pouch: {{ {(tunic ? "" : $"ChildEquipment: {weapon}, ")}AdultEquipment: {weapon} }}, gameParams: {{ PlayerEquipmentActor: {{ set: {{ {(tunic ? "" : $"Child: {weapon}, ")}Adult: {weapon} }} }} }} }});");
         }
         if (lines.Count == 0) return "";
         string all = string.Join("\n", lines);
         string Use(string function, string name) => all.Contains(name + "(", StringComparison.Ordinal) ? $", {function} as {name}" : "";
-        return "\n// What Link holds up as he gets one of them out of a chest or from somebody: it turns, and gives him the sword or the shield itself.\n"
+        return $"\n// What Link holds up as he gets one of them out of a chest or from somebody: it turns, and gives him the {(gear.Any(own => GearFacter.KindOf(own.From) == GearKind.Tunic) ? "thing" : "sword or the shield")} itself.\n"
             + $"import {{ item as heldGear{Use("model", "heldGearModel")}{Use("modelOf", "heldGearModelOf")} }} from \"longshot/content\";\n\n{all}\n";
 
         // (what is wrong with one of them was said of the sword or the shield itself)

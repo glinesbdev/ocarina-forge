@@ -766,7 +766,7 @@ public partial class BlocksPanel : HSplitContainer
             if (_rows[at].When.Kind is "cutscene" or "moment" && UnknownCutscene(_views[at].Arg.Text) is { } endsNote) lines.Add(endsNote);
             lines.AddRange(TalkNotes(typed ?? _rows[at]));
             lines.AddRange(ScreenNotes(typed ?? _rows[at]));
-            lines.AddRange(Blocks.HudNotes(typed ?? _rows[at]).Concat(Blocks.GearNotes(typed ?? _rows[at])).Select(note => "Note: " + note));
+            lines.AddRange(Blocks.HudNotes(typed ?? _rows[at]).Concat(Blocks.GearNotes(typed ?? _rows[at])).Concat(Blocks.TunicNotes(typed ?? _rows[at], BlockProject.GearIn(_project))).Select(note => "Note: " + note));
             lines.AddRange(Blocks.OrderNotes(typed is null ? _rows : [.. _rows.Take(at), typed, .. _rows.Skip(at + 1)], at).Select(note => "Note: " + note));
             if (_rows[at].When.Kind == "moment")
             {

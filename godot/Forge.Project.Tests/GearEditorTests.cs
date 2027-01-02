@@ -226,7 +226,7 @@ public sealed class GearEditorTests : IDisposable
         	await wait(10)
         	var ask = dialog("NewItem")
         	var list = ask.find_child("MadeFrom", true, false)
-        	same(list.get_item_text(0), "Swords and shields, which Link wears", "the first heading")
+        	same(list.get_item_text(0), "Swords, shields and tunics, which Link wears", "the first heading")
         	expect("a heading can be chosen", not list.is_item_selectable(0))
         	same(list.get_item_metadata(1), "Weapon_Sword_Kokiri", "the first of them")
         	same(list.get_item_text(7), "Items he uses or has", "the second heading")

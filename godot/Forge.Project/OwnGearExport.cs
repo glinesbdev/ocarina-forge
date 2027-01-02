@@ -21,7 +21,7 @@ public sealed record GearBody(string Model, IReadOnlyList<(string Path, byte[] D
 }
 
 /// <summary>
-/// The author's own swords and shields in a mod (<see cref="GearFacter"/>): each one of Longshot's <c>item()</c>, with a sheath of its own
+/// The author's own swords, shields and tunics in a mod (<see cref="GearFacter"/>): each one of Longshot's <c>item()</c>, with a sheath of its own
 /// where the author made or painted one, and an entry in the table of the Equipment page's squares for who wears it.
 /// </summary>
 public static class OwnGearExport
@@ -47,6 +47,7 @@ public static class OwnGearExport
     public static string Module(DumpFolder dump, string projectDir, string modId, IReadOnlyDictionary<string, OwnItem> gear, List<(string Path, byte[] Data)> files, List<string> warnings, ISet<string> requires)
     {
         var (lines, fromGame, entries) = (new List<string>(), new List<string>(), new List<string>());
+        var first = new List<string>();
         var places = GearFacter.Places(dump, projectDir, gear.Values);
         foreach (var own in gear.Values.OrderBy(own => own.Id, StringComparer.Ordinal))
         {
@@ -67,17 +68,21 @@ public static class OwnGearExport
         // Link, beside the one he can put on. Last, so that the game's and the author's others come before it.
         foreach (var own in gear.Values.OrderBy(own => own.Id, StringComparer.Ordinal))
             foreach (var place in GearFacter.Spare(places[own.Id])) Enter(own, place);
+        // (each goes in front of what is there, so the first of them is the last to go in)
+        first.Reverse();
+        entries.AddRange(first);
         if (fromGame.Count > 0) warnings.Add($"{string.Join(", ", fromGame)} began as the game's pictures painted over: do not share this mod.");
         if (lines.Count == 0) return "";
         string all = string.Join("\n", lines);
         string Use(string function, string name) => all.Contains(name + "(", StringComparison.Ordinal) ? $", {function} as {name}" : "";
-        return "\n// The author's own swords and shields, each a copy of one of the game's.\n"
+        bool tunics = gear.Values.Any(own => GearFacter.KindOf(own.From) == GearKind.Tunic);
+        return $"\n// The author's own {(tunics ? "swords, shields and tunics" : "swords and shields")}, each a copy of one of the game's.\n"
             + $"import {{ item as ownGear, patch as ownGearPatch{Use("actor", "ownGearActor")}{Use("model", "ownGearModel")}{Use("modelOf", "ownGearModelOf")} }} from \"longshot/content\";\n\n"
-            + all + "\n\n// The squares of the + menu's Equipment page: each shows the first thing in it that Link has and that his age may use, so the game's own stay first.\n"
+            + all + $"\n\n// The squares of the + menu's Equipment page: each shows the first thing in it that Link has and that his age may use, {(first.Count == 0 ? "so the game's own stay first" : "so those put in at 0 go before the game's own")}.\n"
             + $"ownGearPatch({{ target: {Quote(OwnItemFacter.Squares)}, ops: [\n{string.Concat(entries)}] }});\n";
 
         void Enter(OwnItem own, GearPlace place) =>
-            entries.Add($"  {{ op: \"add\", path: \"{GearFacter.Page}/{place.At}/Actor/-\", value: {{ ActorShort: {Quote(OwnItems.GameName(modId, own))}{(place.Grown ? ", IsUsableAdult: true" : "")}{(place.Young ? ", IsUsableChild: true" : "")} }} }},\n");
+            (place.Before ? first : entries).Add($"  {{ op: \"add\", path: \"{GearFacter.Page}/{place.At}/Actor/{(place.Before ? "0" : "-")}\", value: {{ ActorShort: {Quote(OwnItems.GameName(modId, own))}{(place.Grown ? ", IsUsableAdult: true" : "")}{(place.Young ? ", IsUsableChild: true" : "")} }} }},\n");
 
         void Declare(OwnItem own, string name)
         {
@@ -124,14 +129,24 @@ public static class OwnGearExport
                 Set(components, "ShieldRef", large.Path, large.Other);
                 pouch.Add($"WeaponSubType: {Quote(large.Kinds)}");
             }
+            if (facts.Kind == GearKind.Tunic && GearTunic.Chosen(facts, mine) is { } does)
+            {
+                foreach (var (path, value) in does.Component) Set(components, GearTunic.Component, path, value);
+                pouch.Add($"ArmorEffectType: {Quote(does.Row)}");
+                if (does.Left is { } left) warnings.Add($"{shown}: {left}");
+            }
             if (edits.BuyPrice is { } buy) pouch.Add($"BuyingPrice: {buy}");
             if (edits.SellPrice is { } sell) pouch.Add($"SellingPrice: {sell}");
 
             string body = facts.Kind == GearKind.Sword ? GearShape.Sword : GearShape.Shield;
-            var shape = Shape(own.Id, body, LeftOut);
+            var shape = facts.Kind == GearKind.Tunic ? null : Shape(own.Id, body, LeftOut);
             string? model = edits.Look.Model is { } chosen && GearFacter.KindOf(chosen) == facts.Kind ? chosen : null;
-            if (edits.Look.Model is not null && model is null) LeftOut("its look", $"{edits.Look.Model} is no {(facts.Kind == GearKind.Sword ? "sword" : "shield")} that Forge knows");
-            if (shape is null) Look(dump, projectDir, own, model is null ? edits.Look with { Model = null } : edits.Look, "ownGearModelOf", fields, add, Set, components, rows, files, fromGame, warnings, LeftOut);
+            if (edits.Look.Model is not null && model is null) LeftOut("its look", $"{edits.Look.Model} is no {GearFacter.Word(facts.Kind)} that Forge knows");
+            if (facts.Kind == GearKind.Tunic && model is null)
+            {
+                if (GearTunic.Skin(dump, projectDir, own, from, files, fromGame, warnings) is { Length: > 0 } skin) fields.Add($"skin: {skin}");
+            }
+            else if (shape is null) Look(dump, projectDir, own, model is null ? edits.Look with { Model = null } : edits.Look, "ownGearModelOf", fields, add, Set, components, rows, files, fromGame, warnings, LeftOut);
             else if (facts.Kind == GearKind.Sword)
             {
                 fields.Add($"mesh: {{ file: {Quote(Put($"{folder}/sword.lsmesh", StaticMesh.Write(shape, stand: false)))}, shape: {Quote(GearModel.Of(dump, from)!.Shape)} }}");
@@ -167,6 +182,10 @@ public static class OwnGearExport
                 }
                 if (looks != facts) foreach (var (path, value) in looks.Hangs) Set(components, "WeaponRef", path, value);
             }
+
+            // (what of him a tunic hides belongs to how it looks)
+            if (facts.Kind == GearKind.Tunic && model is not null)
+                foreach (var (path, value) in GearTunic.Hiding(dump, from, model)) Set(components, GearTunic.Component, path, value);
 
             if (pouch.Count > 0) fields.Add($"pouch: {{ {string.Join(", ", pouch)} }}");
             if (components.Count > 0) fields.Add($"components: {Groups(components)}");
@@ -227,6 +246,8 @@ public static class OwnGearExport
         "Weapon_Shield_Hylian" => "Obj_Shield_Hylian",
         "Weapon_Shield_Mirror" => "Item_Shield_Mirror",
         "Weapon_Sword_Biggoron" => "Item_Sword_Biggoron",
+        GearTunic.Goron => "Obj_Armor_Goron",
+        GearTunic.Zora => "Obj_Armor_Zora",
         _ => "Item_Sword_Kokiri",
     };
 
@@ -237,7 +258,7 @@ public static class OwnGearExport
     /// <param name="kind">What the model is for, for its id.</param>
     internal static GearBody? Body(DumpFolder dump, string projectDir, OwnItem own, string kind, string word = GearBody.Word)
     {
-        if (GearFacter.KindOf(own.From) is not { } gear) return null;
+        if (GearFacter.KindOf(own.From) is not { } gear || gear == GearKind.Tunic) return null;
         string part = gear == GearKind.Sword ? GearShape.Sword : GearShape.Shield, like = gear == GearKind.Sword ? GearFacter.PlainSword : ShieldModel(dump, own.From);
         if (GearShape.Mesh(projectDir, own.Id, part) is not { } mesh || GearModel.Of(dump, like) is not { } game) return null;
         var files = new List<(string Path, byte[] Data)>();
@@ -245,7 +266,7 @@ public static class OwnGearExport
         return new GearBody($"{word}({{ id: {Quote(OwnItemDrops.CopyId(projectDir, kind, own.Id))}, gltf: {Quote(file)}, from: {Quote(like)}, skin: {SkinOf(projectDir, own.Id, part, game, files)} }})", files);
     }
 
-    /// <summary>Puts the swords and shields in the mod, and says what the author should know of them. Returns the manifest.</summary>
+    /// <summary>Puts the swords, shields and tunics in the mod, and says what the author should know of them. Returns the manifest.</summary>
     internal static ModManifest Add(ModBuild mod, IReadOnlyDictionary<string, OwnItem> gear)
     {
         if (gear.Count == 0) return mod.Manifest;
@@ -259,15 +280,16 @@ public static class OwnGearExport
         if (requires.Count > 0) manifest = manifest with { Requires = [.. (manifest.Requires ?? []).Concat(requires).Distinct()] };
         if (gear.Values.Where(own => !GearFacter.SeenCopied.Contains(own.From)).Select(own => own.Id).Order(StringComparer.Ordinal).ToList() is { Count: > 0 } unseen)
             mod.Warnings.Add($"Preview: {string.Join(", ", unseen)}: nothing made from the same sword or shield of the game's was seen in the game yet.");
+        GearTunic.Preview(mod, gear.Values);
         var places = GearFacter.Places(mod.Dump, mod.ProjectDir, gear.Values);
         foreach (var own in gear.Values.OrderBy(own => own.Id, StringComparer.Ordinal))
         {
             var facts = GearFacter.Read(mod.Dump, own.From)!;
             // (a square the author chose himself can hide it)
-            foreach (string said in GearFacter.Shown(mod.Dump, own.Id, facts.Kind, places).Where(said => said.EndsWith("this one is not shown.", StringComparison.Ordinal) && !said.StartsWith("Your ", StringComparison.Ordinal))) mod.Warnings.Add($"{own.Id}: {said}");
+            foreach (string said in GearFacter.Shown(mod.Dump, own.Id, facts.Kind, places).Where(said => (said.EndsWith("this one is not shown.", StringComparison.Ordinal) || said.EndsWith(GearFacter.Hidden + ".", StringComparison.Ordinal)) && !said.StartsWith("Your ", StringComparison.Ordinal))) mod.Warnings.Add($"{own.Id}: {said}");
             var edits = GearEdits.Read(mod.ProjectDir, own.Id);
             if (edits.Square.Length > 0 && !GearFacter.Squares(mod.Dump).Any(square => square.Kind == facts.Kind && square.Actors.Contains(edits.Square)))
-                mod.Warnings.Add($"{OwnItems.Shown(own.Id)}: its square is left out: {edits.Square} is no {(facts.Kind == GearKind.Sword ? "sword" : "shield")} of the game's. It has one where the game has nothing.");
+                mod.Warnings.Add($"{OwnItems.Shown(own.Id)}: its square is left out: {edits.Square} is no {GearFacter.Word(facts.Kind)} of the game's. It has {(facts.Kind == GearKind.Tunic ? "that of the one it is made from" : "one where the game has nothing")}.");
         }
         mod.Warnings.AddRange(GearFacter.Crowded(mod.Dump, places));
         return manifest;

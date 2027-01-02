@@ -176,7 +176,7 @@ public partial class Thumbnails : Node
             }
             Prepare();
             _view!.AddChild(shown);
-            if (!Frame(shown))
+            if (!Frame(_camera!, shown))
             {
                 _blank.Add(wanted.File);
                 return;
@@ -246,7 +246,7 @@ public partial class Thumbnails : Node
     }
 
     /// <summary>Points the camera at everything shown, from in front, to the side, and above, to fill the picture.</summary>
-    bool Frame(Node3D shown)
+    internal static bool Frame(Camera3D camera, Node3D shown)
     {
         Aabb? all = null;
         var corners = new List<Vector3>();
@@ -258,17 +258,17 @@ public partial class Thumbnails : Node
         var right = Vector3.Up.Cross(from).Normalized();
         var up = from.Cross(right);
         // Far enough back that every corner of every mesh is inside the view.
-        float half = MathF.Tan(Mathf.DegToRad(_camera!.Fov) / 2);
+        float half = MathF.Tan(Mathf.DegToRad(camera.Fov) / 2);
         float distance = Math.Max(0.05f, corners.Max(corner =>
         {
             var at = corner - middle;
             return Math.Max(Math.Abs(at.Dot(right)), Math.Abs(at.Dot(up))) / half + at.Dot(from);
         })) * 1.05f;
-        _camera.Position = middle + from * distance;
-        _camera.LookAt(middle);
-        _camera.Near = Math.Max(0.01f, distance - radius * 1.5f);
-        _camera.Far = distance + radius * 1.5f;
-        _camera.Current = true;
+        camera.Position = middle + from * distance;
+        camera.LookAt(middle);
+        camera.Near = Math.Max(0.01f, distance - radius * 1.5f);
+        camera.Far = distance + radius * 1.5f;
+        camera.Current = true;
         return true;
 
         void Walk(Node node)

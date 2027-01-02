@@ -82,7 +82,7 @@ public partial class BlocksPanel : HSplitContainer
     void AttachEquipment(LineEdit box, string subject, Action commit, Func<IEnumerable<(string Name, string Note, bool Dim)>>? first = null) =>
         FlagSuggest.AttachNames(box, "EquipmentList", () => (first?.Invoke() ?? []).Concat(GearNames(subject)).Concat(BlockValues.EquipmentFor(subject)!.Select(item => (item.Name, item.Note, false))), () => Try(commit));
 
-    /// <summary>The author's own swords and shields that a box takes.</summary>
+    /// <summary>The author's own swords, shields and tunics that a box takes.</summary>
     IEnumerable<(string Name, string Note, bool Dim)> GearNames(string subject) => Blocks.OwnGear(subject, BlockProject.GearIn(_project)).Select(item => (item.Name, item.Note, false));
 
     /// <summary>Makes a box a searchable list of what an action can put in one of Link's slots.</summary>
